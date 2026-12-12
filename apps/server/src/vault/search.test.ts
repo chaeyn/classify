@@ -55,6 +55,19 @@ describe("vault search", () => {
     expect(found).toContain("Long.md");
   });
 
+  it("ranks a Notes page above raw sources when both match", async () => {
+    const raw = Object.fromEntries(Array.from({ length: 4 }, (_, index) => [`raw/Source ${String(index)}.md`, `budget review ${filler("filler", 10)}`]));
+    const vault = await open(folderWith({ ...raw, "Notes/Summary.md": "budget review summary" }));
+    expect(paths(vault, "budget review")[0]).toBe("Notes/Summary.md");
+  });
+
+  it("keeps filler words in a long question from outranking the Notes page", async () => {
+    const raw = Object.fromEntries(Array.from({ length: 6 }, (_, index) => [`raw/Source ${String(index)}.md`, `now remaining left today ${filler("now remaining left", 30)} ${filler("budget", 2)}`]));
+    const common = Object.fromEntries(Array.from({ length: 6 }, (_, index) => [`Misc ${String(index)}.md`, "now remaining left today"]));
+    const vault = await open(folderWith({ ...raw, ...common, "Notes/Zeppelin budget.md": "zeppelin budget plan" }));
+    expect(paths(vault, "now remaining left today zeppelin budget")[0]).toBe("Notes/Zeppelin budget.md");
+  });
+
   it("ranks a title hit above a body hit", async () => {
     const vault = await open(folderWith({ "Budget.md": "the plan for next year", "Other.md": "a line about the budget and the plan" }));
     expect(paths(vault, "budget")).toEqual(["Budget.md", "Other.md"]);

@@ -121,6 +121,8 @@ CREATE VIRTUAL TABLE vault_fts USING fts5 (
 Arguments and result fields stay as in spec 0052 §3, so connected agents keep working.
 
 - The match is FTS5 over `vault_fts` with the `terms()` of the query joined by `OR`, ranked by `bm25(vault_fts, 10.0, 8.0, 5.0, 1.0)` (title, aliases, tags, body).
+- A page under `Notes/` has its BM25 score multiplied by 1.5, so it ranks above a `raw/` source with a similar match.
+- A term found in more than half of the indexed notes (a vault of at least 10 notes, a query of three or more terms) is common. Results sort first by how many of the query's rare terms they hold, then by score. A note also qualifies when it holds at least half of the rare terms, so filler words in a long question do not hide the page about the rare ones.
 - A result must hold at least half of the query's distinct terms, so a long query does not return notes that share one common word. A query of one or two terms needs all of them. A query uses at most its first 16 distinct terms.
 - `#tag` words filter as today: a note must have the tag or a child tag. `folder` filters by path prefix.
 - The score is then multiplied by `1 + 0.1 × ln(1 + uses)`, so a note bots read often moves up a little but never past a much better match. A tie goes to the newer note.
