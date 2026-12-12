@@ -1,5 +1,4 @@
 import * as Dialog from '@radix-ui/react-dialog'
-import * as RadioGroup from '@radix-ui/react-radio-group'
 import { useMemo, useState } from 'react'
 import type { Agent } from '../../shared/assistant'
 import { MAX_TEAM_MEMBERS, MIN_TEAM_MEMBERS, normalizeTeamMembers } from '../../shared/teamModel'
@@ -18,36 +17,47 @@ function MemberToggle({
   agent,
   checked,
   disabled,
-  locked,
+  isLeader,
   onChange,
-  note,
+  onLead,
 }: {
   agent: Agent
   checked: boolean
   disabled: boolean
-  locked: boolean
+  isLeader: boolean
   onChange(next: boolean): void
-  note?: string
+  onLead(): void
 }) {
   const t = useT()
   const appearance = useResolvedAppearance(agent.id, agent.name)
   return (
-    <label className="team-member-row" data-locked={locked || undefined}>
-      <input
-        type="checkbox"
-        checked={checked}
-        disabled={disabled || locked}
-        onChange={(event) => onChange(event.target.checked)}
-      />
-      <AgentAvatar id={agent.id} name={agent.name} size="sm" />
-      <span className="team-member-meta">
-        <span className="team-member-name">{appearance.displayName}</span>
-        {agent.title && <span className="team-member-title">{agent.title}</span>}
-        {locked && (
-          <span className="team-member-note">{note ?? t('sidebar.team.coordinator')}</span>
-        )}
-      </span>
-    </label>
+    <div className="team-member-row" data-leader={isLeader || undefined}>
+      <label className="team-member-pick">
+        <input
+          type="checkbox"
+          checked={checked}
+          disabled={disabled}
+          onChange={(event) => onChange(event.target.checked)}
+        />
+        <AgentAvatar id={agent.id} name={agent.name} size="sm" />
+        <span className="team-member-meta">
+          <span className="team-member-name">{appearance.displayName}</span>
+          {agent.title && <span className="team-member-title">{agent.title}</span>}
+        </span>
+      </label>
+      {checked && (
+        <label className="team-leader-pick" data-on={isLeader || undefined}>
+          <input
+            type="radio"
+            name="team-leader"
+            checked={isLeader}
+            aria-label={`${t('sidebar.team.teamLeader')}: ${appearance.displayName}`}
+            onChange={onLead}
+          />
+          <span>{isLeader ? t('sidebar.team.leader') : t('sidebar.team.makeLeader')}</span>
+        </label>
+      )}
+    </div>
   )
 }
 
@@ -56,13 +66,15 @@ export function NewTeamDialog({ agents: roster, onClose }: Props) {
   const { store } = useAssistant()
   const container = usePortalContainer()
   const agents = useMemo(() => roster.filter((agent) => !agent.id.startsWith('pending:')), [roster])
-  const [leaderId, setLeaderId] = useState<string | null>(() => agents[0]?.id ?? null)
-  const coordinator = agents.find((agent) => agent.id === leaderId) ?? agents[0] ?? null
   const [name, setName] = useState('')
-  const [selected, setSelected] = useState<string[]>(() => (coordinator ? [coordinator.id] : []))
+  const [picked, setPicked] = useState<{ selected: string[]; leaderId: string | null }>({
+    selected: [],
+    leaderId: null,
+  })
   const [error, setError] = useState<string | null>(null)
 
-  const others = agents.filter((agent) => agent.id !== coordinator?.id)
+  const { selected, leaderId } = picked
+  const coordinator = agents.find((agent) => agent.id === leaderId) ?? null
   const memberCount = selected.length
   const blocker =
     agents.length < MIN_TEAM_MEMBERS
@@ -76,13 +88,16 @@ export function NewTeamDialog({ agents: roster, onClose }: Props) {
     memberCount <= MAX_TEAM_MEMBERS
 
   const toggle = (id: string, next: boolean) => {
-    setSelected((current) => {
+    setPicked((current) => {
       if (next) {
-        if (current.includes(id) || current.length >= MAX_TEAM_MEMBERS) return current
-        return [...current, id]
+        if (current.selected.includes(id) || current.selected.length >= MAX_TEAM_MEMBERS) {
+          return current
+        }
+        return { selected: [...current.selected, id], leaderId: current.leaderId ?? id }
       }
-      if (id === coordinator?.id) return current
-      return current.filter((member) => member !== id)
+      const rest = current.selected.filter((member) => member !== id)
+      const leader = current.leaderId === id ? (rest[0] ?? null) : current.leaderId
+      return { selected: rest, leaderId: leader }
     })
   }
 
@@ -120,46 +135,21 @@ export function NewTeamDialog({ agents: roster, onClose }: Props) {
               <legend className="team-field-label">
                 {t('sidebar.team.members', { count: memberCount, max: MAX_TEAM_MEMBERS })}
               </legend>
-              {coordinator && (
-                <MemberToggle
-                  agent={coordinator}
-                  checked
-                  disabled={false}
-                  locked
-                  onChange={() => undefined}
-                  note={t('sidebar.team.leader')}
-                />
-              )}
-              {others.map((agent) => {
+              {agents.map((agent) => {
                 const checked = selected.includes(agent.id)
-                const atCap = !checked && memberCount >= MAX_TEAM_MEMBERS
                 return (
                   <MemberToggle
                     key={agent.id}
                     agent={agent}
                     checked={checked}
-                    disabled={atCap}
-                    locked={false}
+                    disabled={!checked && memberCount >= MAX_TEAM_MEMBERS}
+                    isLeader={agent.id === leaderId}
                     onChange={(next) => toggle(agent.id, next)}
+                    onLead={() => setPicked((current) => ({ ...current, leaderId: agent.id }))}
                   />
                 )
               })}
             </fieldset>
-            {selected.length > 1 && (
-              <RadioGroup.Root
-                className="segmented"
-                aria-label={t('sidebar.team.teamLeader')}
-                orientation="horizontal"
-                value={coordinator?.id ?? ''}
-                onValueChange={(value) => setLeaderId(value)}
-              >
-                {selected.map((id) => (
-                  <RadioGroup.Item key={id} value={id} className="segment">
-                    {agents.find((agent) => agent.id === id)?.name ?? id}
-                  </RadioGroup.Item>
-                ))}
-              </RadioGroup.Root>
-            )}
             {blocker && (
               <p className="memory-dialog-description" data-tone="danger" role="status">
                 {blocker}
