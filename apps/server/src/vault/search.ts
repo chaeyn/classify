@@ -26,9 +26,8 @@ const MAX_TERMS = 16;
 const FUSION_K = 60;
 export const FUSION_DEPTH = 50;
 const SNIPPET_RADIUS = 80;
-const NOTES_LAYER_WEIGHT = 1.5;
-const COMMON_SHARE = 0.5;
-const COMMON_MIN_NOTES = 10;
+const NOTES_LAYER_WEIGHT = 2;
+const COUNTED_TERMS = 4;
 
 export class VaultSearch {
   private readonly db: DatabaseSync;
@@ -124,7 +123,6 @@ RETURNING rowid`);
     const words = query.toLowerCase().split(/\s+/u).filter((word) => word.length > 0);
     const tags = words.filter((word) => word.startsWith("#") && word.length > 1).map((word) => word.slice(1));
     const wanted = [...new Set(terms(words.filter((word) => !word.startsWith("#") || word.length === 1).join(" "), VAULT_TERMS))].slice(0, MAX_TERMS);
-    const rare = this.rare(wanted);
     const prefix = folder === undefined || folder.length === 0 ? null : `${folder}/`;
     const tagged = (note: Note): boolean => {
       const have = note.tags.map((tag) => tag.toLowerCase());
@@ -136,11 +134,11 @@ RETURNING rowid`);
         const note = index.get(path);
         return note !== undefined && (prefix === null || path.startsWith(prefix)) && tagged(note) ? note : undefined;
       };
-      notes = this.fuse([this.match(wanted, rare, prefix, tags.length === 0 && complete ? FUSION_DEPTH : null, false), semantic].map((paths) => paths.filter((path) => keep(path) !== undefined).slice(0, FUSION_DEPTH)))
+      notes = this.fuse([this.match(wanted, prefix, tags.length === 0 && complete ? FUSION_DEPTH : null, false), semantic].map((paths) => paths.filter((path) => keep(path) !== undefined).slice(0, FUSION_DEPTH)))
         .map(keep)
         .filter((note): note is Note => note !== undefined);
     } else if (wanted.length > 0) {
-      notes = this.match(wanted, rare, prefix, tags.length === 0 && complete ? limit : null)
+      notes = this.match(wanted, prefix, tags.length === 0 && complete ? limit : null)
         .map((path) => index.get(path))
         .filter((note): note is Note => note !== undefined && tagged(note));
     } else if (tags.length > 0) {
@@ -169,32 +167,30 @@ RETURNING rowid`);
       .map((entry) => entry.path);
   }
 
-  private rare(wanted: readonly string[]): string[] {
-    if (wanted.length <= 2) return [];
+  private weights(wanted: readonly string[]): number[] {
+    if (wanted.length <= COUNTED_TERMS) return wanted.map(() => 1);
     const total = (this.db.prepare("SELECT count(*) AS n FROM vault_notes").get() as { n: number }).n;
-    if (total < COMMON_MIN_NOTES) return [];
     const count = this.db.prepare("SELECT count(*) AS n FROM vault_fts WHERE vault_fts MATCH ?");
-    const kept = wanted.filter((term) => (count.get(`"${term}"`) as { n: number }).n <= total * COMMON_SHARE);
-    return kept.length === wanted.length ? [] : kept;
+    return wanted.map((term) => {
+      const have = (count.get(`"${term}"`) as { n: number }).n;
+      return have === 0 ? 0 : Math.log(1 + (total - have + 0.5) / (have + 0.5));
+    });
   }
 
-  private match(wanted: readonly string[], rare: readonly string[], prefix: string | null, limit: number | null, boosted = true): string[] {
+  private match(wanted: readonly string[], prefix: string | null, limit: number | null, boosted = true): string[] {
     const quoted = wanted.map((term) => `"${term}"`);
-    const need = wanted.length <= 2 ? wanted.length : Math.ceil(wanted.length / 2);
-    const group = (terms: readonly string[]): string => `SELECT rowid FROM (${terms.map(() => "SELECT rowid FROM vault_fts WHERE vault_fts MATCH ?").join(" UNION ALL ")}) GROUP BY rowid HAVING count(*) >= ?`;
-    const rareQuoted = rare.map((term) => `"${term}"`);
-    const enough = rare.length === 0 ? group(quoted) : `${group(quoted)} UNION ${group(rare)}`;
+    const weights = this.weights(wanted);
+    const need = wanted.length <= 2 ? weights.reduce((sum, weight) => sum + weight, 0) - 1e-9 : weights.reduce((sum, weight) => sum + weight, 0) / 2 - 1e-9;
+    const each = quoted.map(() => "SELECT rowid, ? AS w FROM vault_fts WHERE vault_fts MATCH ?").join(" UNION ALL ");
     const sql = `
 SELECT n.path AS path FROM vault_fts JOIN vault_notes n ON n.rowid = vault_fts.rowid
 WHERE vault_fts MATCH ?
-  AND +vault_fts.rowid IN (${enough})
+  AND +vault_fts.rowid IN (SELECT rowid FROM (${each}) GROUP BY rowid HAVING sum(w) >= ?)
   ${prefix === null ? "" : "AND substr(n.path, 1, ?) = ?"}
-ORDER BY ${rare.map(() => "(n.rowid IN (SELECT rowid FROM vault_fts WHERE vault_fts MATCH ?))").join(" + ") || "(0 + 0)"} DESC, bm25(vault_fts, 10.0, 8.0, 5.0, 1.0) * (CASE WHEN substr(n.path, 1, 6) = 'Notes/' THEN ${String(NOTES_LAYER_WEIGHT)} ELSE 1 END)${boosted ? " * (1 + 0.1 * ln(1 + n.uses))" : ""}, n.updated DESC, n.path
+ORDER BY bm25(vault_fts, 10.0, 8.0, 5.0, 1.0) * (CASE WHEN substr(n.path, 1, 6) = 'Notes/' THEN ${String(NOTES_LAYER_WEIGHT)} ELSE 1 END)${boosted ? " * (1 + 0.1 * ln(1 + n.uses))" : ""}, n.updated DESC, n.path
 ${limit === null ? "" : "LIMIT ?"}`;
-    const params: (string | number)[] = [quoted.join(" OR "), ...quoted, need];
-    if (rare.length > 0) params.push(...rareQuoted, Math.ceil(rare.length / 2));
+    const params: (string | number)[] = [quoted.join(" OR "), ...quoted.flatMap((term, index) => [weights[index] ?? 1, term]), need];
     if (prefix !== null) params.push(prefix.length, prefix);
-    params.push(...rareQuoted);
     if (limit !== null) params.push(limit);
     return (this.db.prepare(sql).all(...params) as { path: string }[]).map((row) => row.path);
   }

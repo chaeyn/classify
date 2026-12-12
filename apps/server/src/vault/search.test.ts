@@ -68,6 +68,13 @@ describe("vault search", () => {
     expect(paths(vault, "now remaining left today zeppelin budget")[0]).toBe("Notes/Zeppelin budget.md");
   });
 
+  it("keeps the best match of a short three-word query first when one word is common", async () => {
+    const common = Object.fromEntries(Array.from({ length: 12 }, (_, index) => [`Misc ${String(index)}.md`, "monthly report for the team"]));
+    const vault = await open(folderWith({ ...common, "Notes/Quarterly.md": "monthly report zeppelin", "Other.md": "monthly report" }));
+    expect(paths(vault, "monthly report zeppelin")[0]).toBe("Notes/Quarterly.md");
+    expect(paths(vault, "monthly zeppelin")).toContain("Notes/Quarterly.md");
+  });
+
   it("ranks a title hit above a body hit", async () => {
     const vault = await open(folderWith({ "Budget.md": "the plan for next year", "Other.md": "a line about the budget and the plan" }));
     expect(paths(vault, "budget")).toEqual(["Budget.md", "Other.md"]);
