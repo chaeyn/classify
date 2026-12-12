@@ -8442,7 +8442,8 @@ p.subscription-add-note {
   margin-left: var(--space-1-5);
 }
 
-.devices-mac-status[data-state='failed'] {
+.devices-mac-status[data-state='failed'],
+.devices-mac-status[data-state='mismatch'] {
   color: var(--text-danger-primary);
 }
 

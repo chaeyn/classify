@@ -11,7 +11,7 @@ export type InstalledServer =
 
 export type AppPairing = 'none' | 'this-mac' | 'other'
 
-export type JoinState = 'none' | 'this-primary' | 'other-primary'
+export type JoinState = 'none' | 'this-primary' | 'other-primary' | 'mismatch'
 
 export type MacServerFacts =
   | { readonly kind: 'unsupported' }
@@ -36,6 +36,7 @@ type MacServerPlan =
   | { readonly kind: 'unsupported' }
   | { readonly kind: 'off' }
   | { readonly kind: 'recover' }
+  | { readonly kind: 'mismatch'; readonly bundled: string }
   | {
       readonly kind: 'run'
       readonly bundled: string
@@ -44,7 +45,7 @@ type MacServerPlan =
       readonly role: RoleStep
     }
 
-const ROLE: Record<AppPairing, Record<JoinState, RoleStep>> = {
+const ROLE: Record<AppPairing, Record<Exclude<JoinState, 'mismatch'>, RoleStep>> = {
   none: { none: 'connect', 'this-primary': 'joined', 'other-primary': 'joined' },
   'this-mac': { none: 'main', 'this-primary': 'main', 'other-primary': 'main' },
   other: { none: 'join', 'this-primary': 'joined', 'other-primary': 'join' },
@@ -72,6 +73,7 @@ function installSteps(
 export function planMacServer(facts: MacServerFacts): MacServerPlan {
   if (facts.kind !== 'on') return facts
   if (facts.leftover) return { kind: 'recover' }
+  if (facts.join === 'mismatch') return { kind: 'mismatch', bundled: facts.bundled }
   return {
     kind: 'run',
     bundled: facts.bundled,

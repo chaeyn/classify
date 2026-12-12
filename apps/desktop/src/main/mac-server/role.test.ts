@@ -39,6 +39,9 @@ function fake(options: Fake = {}) {
         calls.push(['device.add', name])
         return options.addJoined ? options.addJoined(name) : 'JOIN-456'
       },
+      revoke: async (device) => {
+        calls.push(['device.revoke', device])
+      },
       pairAt: async (reach, code) => {
         calls.push(['pairAt', reach, code])
         return options.pairError
@@ -53,6 +56,9 @@ function fake(options: Fake = {}) {
     installService: async () => {
       calls.push(['service install'])
       return { ok: true }
+    },
+    stopService: async () => {
+      calls.push(['service stop'])
     },
     computerName: async () => 'Test Mac',
   }
@@ -95,6 +101,7 @@ describe('joinThisMac', () => {
     expect(await joinThisMac(deps)).toEqual({ ok: true, role: 'joined' })
     expect(calls).toEqual([
       ['device.add', 'Test Mac'],
+      ['service stop'],
       ['run', `${DIR}/bin/maru`, 'join', 'ssh:test-box:8787', '--code', 'JOIN-456'],
       ['service install'],
     ])
@@ -103,7 +110,7 @@ describe('joinThisMac', () => {
   it('passes an address reach as its origin', async () => {
     const { deps, calls } = fake({ reach: { kind: 'address', url: 'wss://maru.example.com/' } })
     await joinThisMac(deps)
-    expect(calls[1]).toEqual([
+    expect(calls[2]).toEqual([
       'run',
       `${DIR}/bin/maru`,
       'join',

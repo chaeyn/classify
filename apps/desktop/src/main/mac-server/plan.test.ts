@@ -95,6 +95,15 @@ describe('planMacServer role step', () => {
 })
 
 describe('planMacServer guards', () => {
+  it('stops before any install step when device.key does not match join.json', () => {
+    expect(
+      planMacServer(on({ installed: byApp('0.3.0'), pairing: 'other', join: 'mismatch' })),
+    ).toEqual({
+      kind: 'mismatch',
+      bundled: B,
+    })
+  })
+
   it('does nothing when the switch is off', () => {
     expect(planMacServer({ kind: 'off' })).toEqual({ kind: 'off' })
   })

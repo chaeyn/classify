@@ -1060,6 +1060,7 @@ export const STATES = [
     ["settings-devices-mac-shadowed", "devices-mac-shadowed"],
     ["settings-devices-mac-foreign", "devices-mac-foreign"],
     ["settings-devices-mac-failed", "devices-mac-failed"],
+    ["settings-devices-mac-mismatch", "devices-mac-mismatch"],
     ["settings-devices-mac-off", "devices-mac-off"],
   ].map(([id, scenario]) => ({
     id,
@@ -1758,6 +1759,7 @@ export const SCENARIOS = {
       ["devices-mac-shadowed", "joined", "shadowed"],
       ["devices-mac-foreign", "joined", "foreign"],
       ["devices-mac-failed", "failed", "linked"],
+      ["devices-mac-mismatch", "mismatch", "linked"],
       ["devices-mac-off", "off", "linked"],
     ].map(([name, fakeMacServer, fakeMacCli]) => [
       name,

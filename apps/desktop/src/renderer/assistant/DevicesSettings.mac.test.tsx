@@ -117,6 +117,7 @@ function spyOn(api: MacServerApi) {
   return {
     ...api,
     retry: vi.fn(api.retry),
+    rejoin: vi.fn(api.rejoin),
     setRun: vi.fn(api.setRun),
     linkCli: vi.fn(api.linkCli),
     addToPath: vi.fn(api.addToPath),
@@ -188,6 +189,23 @@ describe('Settings → Devices on this Mac', () => {
       fireEvent.click(row.getByRole('button', { name: 'Try again' }))
     })
     expect(macApi.retry).toHaveBeenCalledTimes(1)
+  })
+
+  it('offers Join again instead of Try again when the device key does not match', async () => {
+    const { row, macApi } = await open([HOME_SERVER, JOINED_MAC], 'mismatch')
+    expect(
+      row.getByText(
+        'This Mac’s device key does not match its join record, so Maru Server cannot start.',
+      ),
+    ).toBeTruthy()
+    expect(row.queryByRole('button', { name: 'Try again' })).toBeNull()
+    await act(async () => {
+      fireEvent.click(row.getByRole('button', { name: 'Join again' }))
+    })
+    expect(macApi.rejoin).toHaveBeenCalledTimes(1)
+    expect(
+      row.getByText('Maru Server 20261204.1 runs on this Mac for the main device.'),
+    ).toBeTruthy()
   })
 
   it.each<[FakeMacCliMode, string, string | null]>([

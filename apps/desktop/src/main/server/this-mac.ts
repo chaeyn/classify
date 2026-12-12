@@ -1,3 +1,4 @@
+import { createPrivateKey } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -30,6 +31,7 @@ export type JoinRecordView = {
   readonly device: string
   readonly primary: string
   readonly reach: MaruServerReach | null
+  readonly keyMatches: boolean
 }
 
 function joinReach(raw: unknown): MaruServerReach | null {
@@ -55,11 +57,26 @@ export function readJoinRecord(
       return null
     }
     if (typeof parsed !== 'object' || parsed === null) return null
-    const { device, primary, reach } = parsed as Record<string, unknown>
+    const { device, primary, reach, publicKey } = parsed as Record<string, unknown>
     if (typeof device !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(device)) {
       return null
     }
-    return { device, primary: typeof primary === 'string' ? primary : '', reach: joinReach(reach) }
+    return {
+      device,
+      primary: typeof primary === 'string' ? primary : '',
+      reach: joinReach(reach),
+      keyMatches: typeof publicKey !== 'string' || (await deviceKeyOf(root)) === publicKey,
+    }
+  }
+}
+
+async function deviceKeyOf(root: string): Promise<string | null> {
+  try {
+    const key = createPrivateKey(await readFile(join(root, 'device.key'), 'utf8'))
+    const { x } = key.export({ format: 'jwk' })
+    return key.asymmetricKeyType === 'ed25519' && typeof x === 'string' ? x : null
+  } catch {
+    return null
   }
 }
 
