@@ -9,13 +9,17 @@ import {
   fakeSidebarUpdate,
   nextSidebarUpdate,
   sidebarUpdateLabel,
+  sidebarUpdateActionable,
   sidebarUpdateLines,
   sidebarUpdateProgress,
   sidebarUpdateTarget,
+  sidebarUpdateWaiting,
   type SidebarUpdate,
+  type SidebarUpdateRow,
 } from './sidebar-update'
 import './sidebar-update.css'
 import { Hint } from './ui'
+import { WaitingDevicesDialog } from './WaitingDevicesDialog'
 
 type HintSide = 'top' | 'right'
 
@@ -132,6 +136,8 @@ export function SidebarUpdateButton({ hintSide = 'top' }: { hintSide?: HintSide 
   const [problem, setProblem] = useState<string | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
   const [dialog, setDialog] = useState(false)
+  const [waiting, setWaiting] = useState<readonly SidebarUpdateRow[]>(fake?.waiting ?? [])
+  const offeredUpdate = offered.update
 
   const go = useCallback(
     async (confirmed: boolean) => {
@@ -141,6 +147,7 @@ export function SidebarUpdateButton({ hintSide = 'top' }: { hintSide?: HintSide 
       setFailure(null)
       const api = window.maru?.updater
       if (fake || !api || !target) return
+      const waitingRows = sidebarUpdateWaiting(offeredUpdate)
       try {
         if (target === 'devices') {
           const outcome = await api.updateDevices()
@@ -150,7 +157,7 @@ export function SidebarUpdateButton({ hintSide = 'top' }: { hintSide?: HintSide 
             setProblem(outcome.message)
             setFailure(outcome.message)
             setDialog(true)
-          }
+          } else setWaiting(waitingRows)
           return
         }
         if (target === 'server') {
@@ -162,7 +169,7 @@ export function SidebarUpdateButton({ hintSide = 'top' }: { hintSide?: HintSide 
             setProblem(outcome.message)
             setFailure(outcome.message)
             setDialog(true)
-          }
+          } else setWaiting(waitingRows)
           return
         }
         const result = await installReadyUpdate({
@@ -197,10 +204,11 @@ export function SidebarUpdateButton({ hintSide = 'top' }: { hintSide?: HintSide 
         setBusy(false)
       }
     },
-    [fake, store, target],
+    [fake, store, target, offeredUpdate],
   )
 
-  if (offered.update.length === 0 && percent === null) return null
+  const actionable = sidebarUpdateActionable(offered.update)
+  if (!actionable && percent === null && waiting.length === 0) return null
   const actionLabel = translate('sidebar.update.update')
   const progressLabel =
     percent === null ? undefined : translate('system.updates.status.downloading', { percent })
@@ -233,33 +241,38 @@ export function SidebarUpdateButton({ hintSide = 'top' }: { hintSide?: HintSide 
 
   return (
     <>
-      <Hint label={hintLabel || actionLabel} content={hint} side={hintSide}>
-        <button
-          type="button"
-          className="sidebar-footer-update"
-          aria-label={hintLabel ? `${actionLabel}. ${hintLabel}` : actionLabel}
-          aria-describedby={progressLabel ? progressId : undefined}
-          aria-busy={busy || percent !== null}
-          aria-disabled={!target || undefined}
-          disabled={busy || (!target && percent !== null)}
-          onClick={() => {
-            if (target) void go(false)
-          }}
-        >
-          {percent !== null ? (
-            <DownloadPercentage percent={percent} />
-          ) : busy ? (
-            <span className="spinner" aria-hidden="true" />
-          ) : (
-            <Icon name="cloudDownload" size={18} />
-          )}
-        </button>
-      </Hint>
+      {actionable || percent !== null ? (
+        <Hint label={hintLabel || actionLabel} content={hint} side={hintSide}>
+          <button
+            type="button"
+            className="sidebar-footer-update"
+            aria-label={hintLabel ? `${actionLabel}. ${hintLabel}` : actionLabel}
+            aria-describedby={progressLabel ? progressId : undefined}
+            aria-busy={busy || percent !== null}
+            aria-disabled={!target || undefined}
+            disabled={busy || (!target && percent !== null)}
+            onClick={() => {
+              if (target) void go(false)
+            }}
+          >
+            {percent !== null ? (
+              <DownloadPercentage percent={percent} />
+            ) : busy ? (
+              <span className="spinner" aria-hidden="true" />
+            ) : (
+              <Icon name="cloudDownload" size={18} />
+            )}
+          </button>
+        </Hint>
+      ) : null}
       {progressLabel && (
         <span id={progressId} className="sr-only">
           {progressLabel}
         </span>
       )}
+      {waiting.length > 0 ? (
+        <WaitingDevicesDialog rows={waiting} onClose={() => setWaiting([])} />
+      ) : null}
       {dialog ? (
         <OptionalUpdateDialog
           text={problem ?? translate('sidebar.update.newerReady')}

@@ -636,6 +636,11 @@ export const STATES = [
     tooltip: true,
   },
   {
+    id: "sidebar-update-waiting",
+    scenario: "update-waiting",
+    enter: null,
+  },
+  {
     id: "sidebar-update-restarting",
     scenario: "update-ready",
     enter: ["update-restart"],
@@ -1599,6 +1604,7 @@ export const SCENARIOS = {
   },
   "update-several": { messages: 0, query: { fakeUpdate: "several" } },
   "update-devices": { messages: 0, query: { fakeUpdate: "devices" } },
+  "update-waiting": { messages: 0, query: { fakeUpdate: "waiting" } },
   "media-size": { messages: 0, query: { fakeMediaSize: "large" } },
   "media-size-empty": { messages: 0, query: { fakeMediaSize: "empty" } },
   "media-size-error": { messages: 0, query: { fakeMediaSize: "error" } },

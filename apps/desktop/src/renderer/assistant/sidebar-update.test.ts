@@ -8,7 +8,10 @@ import {
   sidebarUpdateLabel,
   sidebarUpdateLines,
   sidebarUpdateProgress,
+  sidebarUpdateActionable,
   sidebarUpdateTarget,
+  sidebarUpdateWaiting,
+  waitingDeviceStale,
   type SidebarUpdateRow,
 } from './sidebar-update'
 import { t } from '../i18n'
@@ -149,6 +152,35 @@ describe('sidebarUpdate', () => {
     expect(label).toContain('Test Mac (joined device)')
     expect(label).toContain('0.0.9 → 0.1.0')
     expect(label).toContain('Offline, last seen')
+  })
+
+  it('does not keep the update pending for an offline joined device', () => {
+    const offline = sidebarUpdate(
+      view({ kind: 'not-available' }, undefined, '0.1.0', [mac('0.0.9', false)]),
+    )
+    expect(sidebarUpdateTarget(offline)).toBeNull()
+    expect(sidebarUpdateActionable(offline)).toBe(false)
+    expect(sidebarUpdateWaiting(offline)).toHaveLength(1)
+
+    const mixed = sidebarUpdate(
+      view({ kind: 'not-available' }, undefined, '0.1.0', [
+        mac('0.0.9', false),
+        { ...mac('0.0.9'), id: 'box', name: 'Test Box' },
+      ]),
+    )
+    expect(sidebarUpdateTarget(mixed)).toBe('devices')
+    expect(sidebarUpdateWaiting(mixed).map((row) => row.name)).toEqual(['Test Mac'])
+  })
+
+  it('calls a device stale when it never connected or was last seen over a week ago', () => {
+    const [row] = sidebarUpdate(
+      view({ kind: 'not-available' }, undefined, '0.1.0', [mac('0.0.9', false)]),
+    )
+    if (!row) throw new Error('no row')
+    const seen = new Date('2026-03-04T09:30:00.000Z').getTime()
+    expect(waitingDeviceStale(row, seen + 60_000)).toBe(false)
+    expect(waitingDeviceStale(row, seen + 8 * 24 * 60 * 60 * 1000)).toBe(true)
+    expect(waitingDeviceStale({ ...row, lastSeenAt: null }, seen)).toBe(true)
   })
 
   it('names a date version in its short form', () => {
