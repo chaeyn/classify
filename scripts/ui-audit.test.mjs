@@ -214,6 +214,7 @@ test("every state has a unique id and a known scenario", () => {
         "devices-mac-shadowed",
         "devices-mac-foreign",
         "devices-mac-failed",
+        "devices-mac-mismatch",
         "devices-mac-off",
         "import-conflict",
         "media-size",
