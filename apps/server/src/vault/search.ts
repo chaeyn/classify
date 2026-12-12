@@ -5,6 +5,8 @@ import type { NoteIndex } from "./note-index.js";
 import type { Note } from "./note.js";
 
 const INDEX_ROOT_SETTING = "vault.index.root";
+const TERMS_SETTING = "vault.index.terms";
+const TERMS_VERSION = "2";
 const LAYOUT_SETTING = "vault.layout.root";
 const VAULT_TERMS = { plural: true } as const;
 
@@ -33,12 +35,10 @@ export class VaultSearch {
     this.db = db;
     this.root = root;
     withTransaction(db, () => {
-      if (this.live()) return;
+      if (this.live() && this.setting(TERMS_SETTING) === JSON.stringify(TERMS_VERSION)) return;
       db.exec("DELETE FROM vault_fts; DELETE FROM vault_notes;");
-      db.prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(
-        INDEX_ROOT_SETTING,
-        JSON.stringify(root),
-      );
+      this.store(INDEX_ROOT_SETTING, JSON.stringify(root));
+      this.store(TERMS_SETTING, JSON.stringify(TERMS_VERSION));
     });
   }
 
@@ -202,8 +202,15 @@ ${limit === null ? "" : "LIMIT ?"}`;
   }
 
   private live(): boolean {
-    const row = this.db.prepare("SELECT value FROM settings WHERE key = ?").get(INDEX_ROOT_SETTING) as { value?: unknown } | undefined;
-    return row?.value === JSON.stringify(this.root);
+    return this.setting(INDEX_ROOT_SETTING) === JSON.stringify(this.root);
+  }
+
+  private setting(key: string): unknown {
+    return (this.db.prepare("SELECT value FROM settings WHERE key = ?").get(key) as { value?: unknown } | undefined)?.value;
+  }
+
+  private store(key: string, value: string): void {
+    this.db.prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, value);
   }
 }
 

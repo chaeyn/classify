@@ -113,6 +113,7 @@ CREATE VIRTUAL TABLE vault_fts USING fts5 (
 
 - `terms` is `terms(body)` from `apps/server/src/memory/rank.ts` joined by spaces: lower-cased words, Korean particles and the plural `-들` removed (the vault passes `{ plural: true }`; recall keeps `-들`), and Korean, Chinese, and Japanese words split into pairs of characters. `title` and `aliases` go through the same function. The query goes through it too, so `보안을` finds a note with `보안`, `문제들` finds a note with `문제`, and a two-letter Korean word matches, which the trigram tokenizer cannot do (see "What is weak today"). Recall (spec 0062) and the vault otherwise rank text the same way.
 - The rows are keyed by vault path, and `rowid` joins the two tables. The setting `vault.index.root` names the vault the rows belong to. When another vault opens (`vault.use`), both tables are emptied and rebuilt ([ADR 0039](../adr/0039-vault-search-index-in-the-database.md)).
+- The setting `vault.index.terms` holds the version of the term rules above. When it differs from the server's version (a release changed `terms()` for the vault), both tables are emptied and rebuilt on open, once, so notes indexed under the old rules are found without being edited. Change the version whenever the vault's term rules change.
 - On open, the server walks the files as today and compares each file's `version` with the row. Only changed files are read into FTS, so a restart of a 3 000-note vault does not re-tokenize every note. The watcher updates one row per changed file in one transaction.
 
 #### 4.2 `search_documents`
