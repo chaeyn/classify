@@ -254,6 +254,7 @@ test("every state has a unique id and a known scenario", () => {
         "update-server-behind",
         "update-several",
         "update-devices",
+        "update-waiting",
         "uuid-bots",
         "memory-empty",
         "memory-many",

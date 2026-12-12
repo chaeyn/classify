@@ -485,4 +485,48 @@ describe('SidebarUpdateButton', () => {
     await screen.findByRole('alertdialog')
     expect(button.getAttribute('aria-label')).toContain('Failed: No network.')
   })
+
+  it('hides the button when only an offline joined device is behind', async () => {
+    const current = snapshot({ kind: 'not-available' }, undefined, '0.1.0', [
+      {
+        id: 'mac',
+        name: 'Test Mac',
+        version: '0.0.9',
+        online: false,
+        lastSeenAt: '2026-03-04T09:30:00.000Z',
+      },
+    ])
+    ;(window as { maru?: unknown }).maru = {
+      updater: { get: async () => current, onChange: () => () => undefined },
+    }
+    renderButton()
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(screen.queryByRole('button', { name: /^Update/ })).toBeNull()
+  })
+
+  it('finishes for online devices, names the waiting one, and removes a device that never connected', async () => {
+    const devices = [
+      { id: 'box', name: 'Test Box', version: '0.0.9', online: true, lastSeenAt: null },
+      { id: 'mac', name: 'Test Mac', version: '0.0.9', online: false, lastSeenAt: null },
+    ]
+    const current = snapshot({ kind: 'not-available' }, undefined, '0.1.0', devices)
+    const updateDevices = vi.fn(async () => ({ ok: true as const }))
+    const revoke = vi.fn(async () => ({ ok: true as const }))
+    ;(window as { maru?: unknown }).maru = {
+      updater: { get: async () => current, updateDevices, onChange: () => () => undefined },
+      serverDevices: { revoke },
+    }
+    renderButton()
+    fireEvent.click(await screen.findByRole('button', { name: /^Update/ }))
+    await waitFor(() => expect(updateDevices).toHaveBeenCalledOnce())
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog.textContent).toContain('Test Mac (joined device)')
+    expect(dialog.textContent).toContain('Never connected')
+    expect(dialog.textContent).not.toContain('Test Box')
+    fireEvent.click(screen.getByRole('button', { name: 'Remove device' }))
+    await waitFor(() => expect(revoke).toHaveBeenCalledWith('mac'))
+    await waitFor(() => expect(screen.queryByText('Test Mac (joined device)')).toBeNull())
+  })
 })

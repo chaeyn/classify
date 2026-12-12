@@ -127,10 +127,30 @@ export function sidebarUpdate(snapshot: UpdateView | null | undefined): SidebarU
   return nextSidebarUpdate([], snapshot)
 }
 
+const STALE_DEVICE_MS = 7 * 24 * 60 * 60 * 1000
+
+function isWaiting(row: SidebarUpdateRow): boolean {
+  return row.device === 'joined' && (row.state === 'offline' || row.state === 'queued')
+}
+
+export function sidebarUpdateWaiting(update: SidebarUpdate): SidebarUpdateRow[] {
+  return update.filter(isWaiting)
+}
+
+export function sidebarUpdateActionable(update: SidebarUpdate): boolean {
+  return update.some((row) => !isWaiting(row))
+}
+
+export function waitingDeviceStale(row: SidebarUpdateRow, now: number): boolean {
+  if (!row.lastSeenAt) return true
+  const seen = new Date(row.lastSeenAt).getTime()
+  return Number.isNaN(seen) || now - seen > STALE_DEVICE_MS
+}
+
 export function sidebarUpdateTarget(update: SidebarUpdate): SidebarUpdateTarget | null {
   if (update.some((row) => row.device === 'app')) return 'app'
   if (update.some((row) => row.device === 'server')) return 'server'
-  return update.some((row) => row.device === 'joined') ? 'devices' : null
+  return update.some((row) => row.device === 'joined' && !isWaiting(row)) ? 'devices' : null
 }
 
 export function sidebarUpdateProgress(
@@ -150,13 +170,13 @@ export function sidebarUpdateProgress(
   })
 }
 
-function rowName(row: SidebarUpdateRow, translate: T): string {
+export function rowName(row: SidebarUpdateRow, translate: T): string {
   if (row.device === 'app') return translate('sidebar.update.device.app')
   if (row.device === 'server') return translate('sidebar.update.device.server')
   return translate('sidebar.update.device.joined', { name: row.name ?? '' })
 }
 
-function seenText(row: SidebarUpdateRow): string | null {
+export function seenText(row: SidebarUpdateRow): string | null {
   if (!row.lastSeenAt) return null
   const at = new Date(row.lastSeenAt)
   if (Number.isNaN(at.getTime())) return null
@@ -224,6 +244,7 @@ export function sidebarUpdateLabel(update: SidebarUpdate, translate: T): string 
 type FakeSidebarUpdate = {
   readonly update: SidebarUpdate
   readonly percent: number | null
+  readonly waiting?: SidebarUpdate
 }
 
 const fakeApp = (state: SidebarUpdateState, percent?: number): SidebarUpdateRow => ({
@@ -309,6 +330,21 @@ export function fakeSidebarUpdate(search: string): FakeSidebarUpdate | null {
           { ...fakeMac(false), key: 'joined:old', name: 'Test Pi', deviceId: 'pi', state: 'old' },
         ],
         percent: null,
+      }
+    case 'waiting':
+      return {
+        update: [fakeApp('ready')],
+        percent: null,
+        waiting: [
+          fakeMac(true),
+          {
+            ...fakeMac(true),
+            key: 'joined:box',
+            name: 'Test Box',
+            deviceId: 'box',
+            lastSeenAt: null,
+          },
+        ],
       }
     default:
       return null
