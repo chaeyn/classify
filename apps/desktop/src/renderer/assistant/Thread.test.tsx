@@ -1499,6 +1499,141 @@ describe('Thread stream scroll hold', () => {
     },
   )
 
+  it.each(['reading inside the reply', 'at the bottom'])(
+    'keeps the view in place when a streamed turn ends while %s',
+    (position) => {
+      let notify: ResizeObserverCallback | null = null
+      class FakeResizeObserver {
+        constructor(callback: ResizeObserverCallback) {
+          notify = callback
+        }
+        observe() {}
+        disconnect() {
+          notify = null
+        }
+      }
+      vi.stubGlobal('ResizeObserver', FakeResizeObserver)
+      const rows = () => Array.from(document.querySelectorAll<HTMLElement>('.thread > *'))
+      const heightOf = (row: HTMLElement) =>
+        20 * (1 + Math.ceil((row.textContent ?? '').length / 40))
+      const topOf = (row: HTMLElement) => {
+        let top = 0
+        for (const other of rows()) {
+          if (other === row) break
+          top += heightOf(other)
+        }
+        return top
+      }
+      const contentHeight = () => rows().reduce((sum, row) => sum + heightOf(row), 0)
+      const bottom = () => Math.max(0, contentHeight() - 400)
+      const rowAt = (y: number) =>
+        rows().find((row) => y >= topOf(row) && y < topOf(row) + heightOf(row))
+      const offsetTop = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetTop')
+      Object.defineProperty(HTMLElement.prototype, 'offsetTop', {
+        configurable: true,
+        get(this: HTMLElement) {
+          const row = this.closest<HTMLElement>('.thread > *')
+          return row ? topOf(row) : 0
+        },
+      })
+      Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+        configurable: true,
+        get: () => Math.max(400, contentHeight()),
+      })
+      Object.defineProperty(HTMLElement.prototype, 'scrollTop', {
+        configurable: true,
+        get(this: ScrollBox) {
+          this._scrollTop = Math.min(bottom(), Math.max(0, this._scrollTop ?? 0))
+          return this._scrollTop
+        },
+        set(this: ScrollBox, value: number) {
+          this._scrollTop = Math.min(bottom(), Math.max(0, value))
+        },
+      })
+      const bounds = vi
+        .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+        .mockImplementation(function (this: HTMLElement) {
+          const row = this.closest<HTMLElement>('.thread > *')
+          if (!row) return new DOMRect(0, 0, 420, 400)
+          return new DOMRect(0, topOf(row) - scrollerBox().scrollTop, 420, heightOf(row))
+        })
+      Object.defineProperty(document, 'elementsFromPoint', {
+        configurable: true,
+        value: (_x: number, y: number) => {
+          const row = rowAt(scrollerBox().scrollTop + y)
+          return row ? [row] : []
+        },
+      })
+
+      try {
+        const reply = Array.from({ length: 80 }, (_, line) => `Line ${String(line)} of the reply.`)
+        const answer: Message = {
+          ...message('a1', 'assistant', reply.join(' ')),
+          timestamp: NOW + 4_000,
+          serverTurnId: 'run-1',
+        }
+        const turn = (draft: string, state: Run['state'] = 'running'): Run => ({
+          ...run(draft),
+          state,
+          progress: null,
+          statusLine: true,
+          endedAt: state === 'running' ? null : NOW + 5_000,
+        })
+        const asked = [1, 2, 3].flatMap((n) => [
+          message(`q${String(n)}`, 'user', `Earlier question ${String(n)}. `.repeat(6)),
+          message(`r${String(n)}`, 'assistant', `Earlier answer ${String(n)}. `.repeat(12)),
+        ])
+        asked.push(message('u1', 'user', 'Write the long reply'))
+        const timeline = (entries: Message[], current: Run, draft: Run | null) =>
+          buildTimeline({
+            entries: entries.map((entry) => ({ message: entry, delivery: { state: 'delivered' } })),
+            firstUnreadId: null,
+            runs: [current],
+            draft,
+            subagents: [],
+            now: NOW + 6_000,
+          })
+        const live = turn(answer.text)
+        const { box, rerenderItems } = renderThread(timeline(asked, live, live), {
+          compactWorkTrace: true,
+        })
+        act(() => notify?.([], {} as ResizeObserver))
+        expect(atTrueBottom(box)).toBe(true)
+
+        const reading = position === 'reading inside the reply'
+        if (reading) {
+          fireEvent.wheel(box, { deltaY: -100, clientY: 200 })
+          box.scrollTop -= 200
+          fireEvent.scroll(box)
+          expect(rowAt(box.scrollTop + 200)).toBe(rows().at(-1))
+        }
+        const heldTop = box.scrollTop
+        const ended: Message = {
+          ...answer,
+          workTurn: { id: 'run-1', state: 'done', startedAt: NOW, endedAt: NOW + 5_000 },
+        }
+        for (const items of [
+          timeline([...asked, answer], live, null),
+          timeline([...asked, answer], turn(''), turn('')),
+          timeline([...asked, ended], turn('', 'done'), null),
+        ]) {
+          act(() => rerenderItems(items, { compactWorkTrace: true }))
+          act(() => notify?.([], {} as ResizeObserver))
+          if (reading) {
+            expect(box.scrollTop).toBe(heldTop)
+            expect(rowAt(box.scrollTop + 200)?.dataset.messageId).toBe('a1')
+          } else {
+            expect(atTrueBottom(box)).toBe(true)
+          }
+        }
+      } finally {
+        if (offsetTop) Object.defineProperty(HTMLElement.prototype, 'offsetTop', offsetTop)
+        bounds.mockRestore()
+        Reflect.deleteProperty(document, 'elementsFromPoint')
+      }
+    },
+  )
+
   function grow(rerenderItems: (next: ThreadItem[]) => void, draft: string, box: ScrollBox) {
     box._scrollHeight = (box._scrollHeight ?? box.scrollHeight) + 80
     act(() => {
