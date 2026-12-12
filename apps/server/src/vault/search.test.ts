@@ -84,6 +84,18 @@ describe("vault search", () => {
     for (const query of ["남은 문제들", "문제들이", "문제들을", "문제들의", "문제들에서"]) expect(paths(vault, query)).toEqual(["현재 문제 목록.md"]);
   });
 
+  it("rebuilds an index made under older term rules without editing the notes", async () => {
+    const root = folderWith({ "Plural.md": "남은 문제들 정리", "Other.md": "nothing here" });
+    const db = database();
+    await (await open(root, db)).close();
+    vaults.length = 0;
+    db.prepare("DELETE FROM settings WHERE key = 'vault.index.terms'").run();
+    db.exec("UPDATE vault_fts SET terms = replace(terms, '문제', '문제들')");
+    expect(db.prepare("SELECT count(*) AS n FROM vault_fts WHERE vault_fts MATCH '문제들'").get()).toEqual({ n: 1 });
+    const vault = await open(root, db);
+    expect(paths(vault, "문제들")).toEqual(["Plural.md"]);
+  });
+
   it("needs at least half of the query terms, and every term of a two-term query", async () => {
     const vault = await open(
       folderWith({ "One.md": "apple only", "Two.md": "apple banana", "Three.md": "apple banana cherry", "Four.md": "cherry durian" }),
