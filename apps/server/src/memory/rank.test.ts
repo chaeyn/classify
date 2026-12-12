@@ -10,6 +10,15 @@ describe("memory ranking", () => {
     expect(terms("when?")).toEqual(["when"]);
   });
 
+  it("keeps the plural -들 unless asked to strip it", () => {
+    expect(terms("문제들")).toEqual(["문제", "제들"]);
+    expect(terms("문제들이")).toEqual(["문제", "제들"]);
+    expect(terms("문제들", { plural: true })).toEqual(["문제"]);
+    expect(terms("문제들이", { plural: true })).toEqual(["문제"]);
+    expect(terms("아들", { plural: true })).toEqual(["아들"]);
+    expect(terms("사람들", { plural: true })).toEqual(["사람"]);
+  });
+
   it("orders by score, reports matched terms, and prefers the newer of equal lines", () => {
     const ranked = rank("orchid launch date", [
       doc("The kettle is descaled monthly"),
