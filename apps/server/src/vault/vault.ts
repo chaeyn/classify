@@ -14,6 +14,7 @@ import { parseNote, versionOf, type Note } from "./note.js";
 import { readObsidianSettings } from "./obsidian.js";
 import { loadRules, NO_RULES, RULES_FILE, type VaultRules } from "./rules.js";
 import type { Embedder } from "./embeddings.js";
+import type { QueryRewriter } from "./rewrite.js";
 import { VaultSearch, type SearchHit } from "./search.js";
 import { VaultVectors } from "./vectors.js";
 
@@ -39,6 +40,7 @@ interface VaultOptions {
   readonly git: RunGit | null;
   readonly log?: (message: string) => void;
   readonly embedder?: Embedder;
+  readonly rewrite?: QueryRewriter;
 }
 
 export function isSkippedSegment(segment: string): boolean {
@@ -82,6 +84,7 @@ export class Vault {
   readonly index = new NoteIndex();
   readonly fts: VaultSearch;
   readonly vectors: VaultVectors | null;
+  private readonly rewrite: QueryRewriter | null;
   private readonly committer: Committer | null;
   private readonly log: (message: string) => void;
   private watcher: FSWatcher | null = null;
@@ -96,17 +99,18 @@ export class Vault {
 
   readonly root: string;
 
-  private constructor(root: string, db: DatabaseSync, git: RunGit | null, log: (message: string) => void, embedder: Embedder | undefined) {
+  private constructor(root: string, db: DatabaseSync, git: RunGit | null, log: (message: string) => void, embedder: Embedder | undefined, rewrite: QueryRewriter | undefined) {
     this.root = root;
     this.fts = new VaultSearch(db, root);
     this.vectors = embedder === undefined ? null : new VaultVectors(db, root, embedder);
+    this.rewrite = rewrite ?? null;
     this.log = log;
     this.committer = git === null ? null : new Committer(git, root, log);
   }
 
   static async open(options: VaultOptions): Promise<Vault> {
     const root = await realpath(options.root);
-    const vault = new Vault(root, options.db, options.git, options.log ?? (() => undefined), options.embedder);
+    const vault = new Vault(root, options.db, options.git, options.log ?? (() => undefined), options.embedder, options.rewrite);
     await vault.rescan();
     await vault.reloadRules();
     return vault;
@@ -146,11 +150,17 @@ export class Vault {
     return this.fts.search(index, query, limit, folder, index === this.index);
   }
 
-  async find(query: string, limit: number, folder?: string, index: NoteIndex = this.index): Promise<SearchHit[]> {
+  async find(query: string, limit: number, folder?: string, index: NoteIndex = this.index, bot: string | null = null): Promise<SearchHit[]> {
     const prefix = folder === undefined || folder.length === 0 ? null : `${folder}/`;
-    const words = query.split(/\s+/u).filter((word) => !(word.startsWith("#") && word.length > 1));
-    const semantic = this.vectors === null ? null : await this.vectors.rank(words.join(" "), (path) => index.get(path) !== undefined && (prefix === null || path.startsWith(prefix)));
-    return this.fts.search(index, query, limit, folder, index === this.index, semantic);
+    const text = query
+      .split(/\s+/u)
+      .filter((word) => word.length > 0 && !(word.startsWith("#") && word.length > 1))
+      .join(" ");
+    const [semantic, rewritten] = await Promise.all([
+      this.vectors === null ? null : this.vectors.rank(text, (path) => index.get(path) !== undefined && (prefix === null || path.startsWith(prefix))),
+      this.rewrite === null || text.length === 0 ? null : this.rewrite(text, bot),
+    ]);
+    return this.fts.search(index, query, limit, folder, index === this.index, semantic, rewritten);
   }
 
   seedLayout(author: string): Promise<string[]> {

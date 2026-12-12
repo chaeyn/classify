@@ -148,7 +148,14 @@ Arguments and result fields stay as in spec 0052 §3, so connected agents keep w
 
 #### 4.6 Query rewrite
 
-Not in the first phases. `terms()` already drops question words and particles from a long question. A light model turns a long message into keywords only if the comparison set (§7) shows misses that rewriting fixes, and only when the fast task model is set.
+The owner's comparison (§7 step 4, issue #1757) found misses of meaning that `terms()` cannot fix, such as a question about checks before starting the AI server and a note titled "preflight". So `search_documents` asks the fast task model for keywords ([ADR 0045](../adr/0045-vault-search-query-rewrite.md)).
+
+- Only when the Fast tier is set (spec 0043). Without it, search makes no model call.
+- The prompt is the query without its `#tag` words. Note contents, titles, paths, and private folders (§3) are never sent. A query with no words besides tags makes no call.
+- The model answers one line of 2 to 6 keywords. The first non-empty line is used, cut to 200 characters.
+- The call has a 3 second timeout and at most 300 output tokens. On a timeout, an error, or an empty answer, search returns the result of the original query alone and the server logs the failure. No toast, no notice in a chat.
+- The call runs in parallel with the query embedding (§6). The original and the rewritten terms are each matched with the rules of §4.2 and cut to 50, and the lists, with the vector list when there is one, are merged by reciprocal rank fusion (`k = 60`), then the usage boost and filters of §4.2 apply. A rewrite with the same terms as the query adds no list. Snippets are cut around the first term of either.
+- Each call is metered with the usage kind `vault-tidy` and the searching bot (§5.6).
 
 ### 5. Background tidying
 
@@ -202,7 +209,7 @@ No model call.
 
 - Each run that writes is one commit with author `Maru` and the message `tidy: 3 notes, 1 proposal` (spec 0052 §5).
 - `vault_runs` keeps each run: kind, start, end, items seen, notes written, proposals, input and output tokens, and the error. Rows older than 90 days are removed.
-- `maru vault` prints the last run in one line, such as "Last tidy run 2026-12-12 03:00 UTC: 12 notes seen, 1 note written, 2 proposals" (`lastRun` in `vault.status`). Each model call is metered on the account like other background calls (#1658), with the usage kind `vault-tidy` (spec 0076).
+- `maru vault` prints the last run in one line, such as "Last tidy run 2026-12-12 03:00 UTC: 12 notes seen, 1 note written, 2 proposals" (`lastRun` in `vault.status`). Each model call is metered on the account like other background calls (#1658), with the usage kind `vault-tidy` (spec 0076), as is the query rewrite of §4.6.
 
 ### 6. Optional semantic search
 
@@ -233,7 +240,7 @@ Maru Documents (spec 0040) are not part of the vault and are not moved. The Noti
 
 ## Security and approvals
 
-- Private folders (§3) are filtered in the tool layer, so every path to a note (search, read, list, backlinks, links, tasks) goes through one check. They are never sent to the task model, and to an embeddings server only when it is local.
+- Private folders (§3) are filtered in the tool layer, so every path to a note (search, read, list, backlinks, links, tasks) goes through one check. They are never sent to the task model, and to an embeddings server only when it is local. The query rewrite (§4.6) sends the query alone.
 - The job writes only through the vault with version checks and commits every change. It never moves or deletes a note, so the approvals of spec 0052 §4 are not needed and not bypassed.
 - Text the job sends to a model is redacted like stored tool output.
 - `vault_runs`, `vault_notes`, `vault_fts`, and `vault_vectors` hold derived data. Losing them costs a rebuild, not a note.
@@ -254,7 +261,7 @@ Each step is one issue and one PR, ends in a check, and leaves the product worki
 | 8 | Optional embeddings: setting, CLI, vectors, fusion, Setup check line, local rule (§6) | Fusion finds a synonym note FTS misses; server stopped gives FTS results and the line; external server never gets private or local-only notes |
 | 9 | `vault use --bring` and `scripts/vault-compare.mjs` with the synthetic set (§1, §7) | Bring is idempotent and keeps both copies on a clash; compare runs in `npm run check` |
 | 10 | The owner's move (§7 steps 1 to 6). Operator work, no code | Private comparison passes; old cron and MCP server off |
-| 11 | Query rewrite (§4.6), only if step 10's comparison shows misses it fixes | Comparison before and after |
+| 11 | Query rewrite on the fast task model (§4.6), because step 10's comparison showed misses of meaning. ADR for the model call on the search path | A fake model's keywords find a note the query misses; only the query is sent; no call without a fast model; failure or timeout gives the keyword result; private folders stay hidden. Owner's comparison before and after |
 
 ## Test plan
 
@@ -262,6 +269,7 @@ All tests use synthetic vaults in temporary folders and synthetic conversations.
 
 - FTS: ranking order, title and tag weights, the half-terms rule, Korean particles and two-letter words, folder and tag filters, rebuild only of changed files, watcher updates.
 - Fusion: a note found only by vectors is merged in; with the server stopped search still answers.
+- Query rewrite: a note found only by the rewritten keywords is merged in; the prompt holds only the query; no call without a fast model or for a tag-only query; a failing, timed-out, or empty answer gives the keyword result.
 - Tidy: no model call when nothing changed; input holds only changed notes; job-owned files applied; edits to other notes and every merge become proposals; a concurrent edit becomes a proposal; lock takeover; backoff.
 - Private folders: absent for another bot in every tool, present for the owner and the person, never in a model prompt, never sent to an external embeddings server.
 - Owners: another bot's write refused with the inbox hint; the owner, the person, and the job can write.

@@ -5,7 +5,7 @@ import { removeTempDirs, tempDatabaseFile } from "../db/temp-database.test-util.
 import { applyTaskUpdate } from "../models/tasks.js";
 import type { ModelEvent, ModelRequest, Provider, ProviderAccount } from "../providers/index.js";
 import type { SecretStore } from "../secrets/store.js";
-import { vaultTaskModel } from "./task-model.js";
+import { SEARCH_LIMITS, vaultTaskModel } from "./task-model.js";
 
 const NOW = new Date("2026-12-12T03:00:00.000Z");
 const dbs: DatabaseSync[] = [];
@@ -15,7 +15,7 @@ afterEach(() => {
   removeTempDirs();
 });
 
-function seed(fast: boolean, events: readonly ModelEvent[]) {
+function seed(fast: boolean, events: readonly ModelEvent[], limits?: Parameters<typeof vaultTaskModel>[1]) {
   const db = openDatabase(tempDatabaseFile());
   dbs.push(db);
   migrate(db);
@@ -32,6 +32,10 @@ function seed(fast: boolean, events: readonly ModelEvent[]) {
       requests.push(request);
       return (async function* () {
         await Promise.resolve();
+        if (events.length === 0) {
+          await new Promise((resolve) => request.signal?.addEventListener("abort", resolve));
+          yield { type: "done", stop: "error", rawStop: undefined, refusal: "", output: [], error: { type: "aborted", message: "aborted" } } satisfies ModelEvent;
+        }
         yield* events;
       })();
     },
@@ -44,7 +48,7 @@ function seed(fast: boolean, events: readonly ModelEvent[]) {
     fetch: () => Promise.reject(new Error("no network")),
     now: () => NOW,
     loadProvider: () => Promise.resolve({ provider, account }),
-  });
+  }, limits);
   return { db, model, requests };
 }
 
@@ -65,5 +69,14 @@ describe("vaultTaskModel", () => {
   it("throws when the model stops with an error, so the work stays for the next run", async () => {
     const { model } = seed(true, [{ type: "done", stop: "error", rawStop: undefined, refusal: "", output: [], error: { type: "overloaded", message: "overloaded" } }]);
     await expect(model?.("system", "prompt", null)).rejects.toThrow("overloaded");
+  });
+
+  it("caps a search rewrite at a few hundred tokens and gives up at its timeout", async () => {
+    const answered = seed(true, [{ type: "text", text: "preflight checklist" }, USAGE, { type: "done", stop: "end", rawStop: "end", refusal: "", output: [], error: undefined }], SEARCH_LIMITS);
+    expect((await answered.model?.("system", "what to check", "bot-1"))?.text).toBe("preflight checklist");
+    expect(answered.requests[0]?.maxTokens).toBe(SEARCH_LIMITS.maxTokens);
+    expect(answered.db.prepare("SELECT kind, bot_id FROM model_usage").all()).toEqual([{ kind: "vault-tidy", bot_id: "bot-1" }]);
+    const stuck = seed(true, [], { ...SEARCH_LIMITS, timeoutMs: 20 });
+    await expect(stuck.model?.("system", "what to check", null)).rejects.toThrow();
   });
 });
