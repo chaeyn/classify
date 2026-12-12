@@ -53,7 +53,7 @@ async function search(vault: Vault, args: Args, context: VaultCallContext): Prom
   if (query.trim().length === 0) throw new MethodError("invalid_params", "the query is empty");
   const limit = boundedInt(args, "limit", 1, 20, 20);
   const folder = optionalString(args, "folder");
-  const hits = await vault.find(query, limit, folder === undefined ? undefined : folderPath(folder), visible(vault, context));
+  const hits = await vault.find(query, limit, folder === undefined ? undefined : folderPath(folder), visible(vault, context), context.bot);
   return { documents: hits.map((hit) => ({ id: hit.path, path: hit.path, title: hit.title, snippet: hit.snippet, updated: hit.updated })) };
 }
 

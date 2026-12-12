@@ -9,6 +9,7 @@ import { MethodError } from "../protocol/errors.js";
 import { bringNotes, overlaps } from "./bring.js";
 import { Embedder, readEmbeddings, writeEmbeddings } from "./embeddings.js";
 import { initRepository, insideRepository, MARU_AUTHOR, systemGit, type RunGit } from "./git.js";
+import type { QueryRewriter } from "./rewrite.js";
 import { lastRun } from "./runs.js";
 import { Vault } from "./vault.js";
 
@@ -24,6 +25,7 @@ interface VaultHostOptions {
   readonly log?: (message: string) => void;
   readonly watch?: boolean;
   readonly fetch?: FetchLike;
+  readonly rewrite?: QueryRewriter;
   readonly onSwitch?: (previous: Vault | null, next: Vault) => Promise<void>;
 }
 
@@ -186,6 +188,7 @@ export class VaultHost {
       db: this.options.db,
       git: git ? this.git : null,
       embedder: this.embedder,
+      ...(this.options.rewrite === undefined ? {} : { rewrite: this.options.rewrite }),
       ...(this.options.log === undefined ? {} : { log: this.options.log }),
     });
     await vault.seedLayout(MARU_AUTHOR);
