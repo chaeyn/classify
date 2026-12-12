@@ -1,14 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { readdir } from "node:fs/promises";
+import { mkdir, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { callMethod } from "../cli/client.js";
 import { run } from "../cli/run.js";
 import { startDaemon, type RunningDaemon } from "../daemon/serve.js";
 import { removeTempHomes, tempHome } from "../daemon/temp-home.test-util.js";
-import { HOLDS_CONVERSATIONS, pairJoined } from "./enrol.js";
-import { readJoin } from "./files.js";
+import { HOLDS_CONVERSATIONS, pairJoined, SERVER_RUNNING } from "./enrol.js";
+import { readDeviceKey, readJoin, writeJoin } from "./files.js";
 
 const quiet = () => undefined;
 const running: RunningDaemon[] = [];
@@ -125,6 +125,35 @@ describe("maru join", () => {
     expect(again.exitCode).toBe(0);
     expect(await readJoin(dataDir)).toMatchObject({ primary: second.url });
     expect(await readJoin(join(dataDir, "before-join-20261207T093015.123Z"))).toMatchObject({ primary: first.url });
+  });
+
+  it("refuses a second pairing while the joined daemon runs, and the key still matches join.json", async () => {
+    const main = await mainDevice();
+    const { home, dataDir } = tempHome();
+    expect((await joinCli(dataDir, home, [main.url, "--code", await joinedCode(main.daemon)])).exitCode).toBe(0);
+    const first = await readJoin(dataDir);
+    const joined = await startDaemon({ dataDir, home, port: 0, join: main.url, retryMs: 20, stderr: quiet });
+    running.push(joined);
+
+    const again = await joinCli(dataDir, home, [main.url, "--code", await joinedCode(main.daemon)]);
+    await stop(joined);
+
+    expect(again.exitCode).toBe(1);
+    expect(again.stderr).toBe(`maru: ${SERVER_RUNNING}\n`);
+    const record = await readJoin(dataDir);
+    expect(record).toMatchObject({ device: first?.device, publicKey: first?.publicKey });
+    await expect(readDeviceKey(dataDir, record?.publicKey ?? "")).resolves.toBeDefined();
+  });
+
+  it("never writes a join record over one with another device key", async () => {
+    const { dataDir } = tempHome();
+    const main = await mainDevice();
+    const { record } = await pairJoined({ join: main.url, code: await joinedCode(main.daemon), fetch: globalThis.fetch });
+    await mkdir(dataDir, { recursive: true });
+    await writeJoin(dataDir, record);
+
+    await expect(writeJoin(dataDir, { ...record, publicKey: "AAAA", lastSeq: 7 })).rejects.toThrow(/another device key/);
+    expect(await readJoin(dataDir)).toEqual(record);
   });
 
   it("pairs through the ssh forward and keeps the ssh reach as the primary", async () => {

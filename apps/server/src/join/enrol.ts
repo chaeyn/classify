@@ -5,15 +5,16 @@ import { hostname } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { DaemonError, errorCode } from "../daemon/errors.js";
-import { ensureLayout } from "../daemon/listen.js";
+import { ensureLayout, socketIsLive } from "../daemon/listen.js";
 import { DATABASE_FILENAME, DIRECTORY_MODE, dataPaths } from "../daemon/paths.js";
 import { dialReach, type DialReach } from "../primary/dial.js";
 import { SECRETS_FILENAME } from "../secrets/names.js";
-import { DEVICE_KEY_FILENAME, JOIN_FILENAME, newDeviceKey, writeDeviceKey, writeJoin, type JoinRecord } from "./files.js";
+import { DEVICE_KEY_FILENAME, JOIN_FILENAME, newDeviceKey, writeJoined, type JoinRecord } from "./files.js";
 import { pairWithPrimary } from "./pair.js";
 import { parseJoinReach, parsePrimary, reachText } from "./primary.js";
 
 export const HOLDS_CONVERSATIONS = "This Mac holds conversations. Move the main device in Settings → Devices instead.";
+export const SERVER_RUNNING = "Maru Server is running for this data directory. Stop it before you join again.";
 
 const REPLACED = [
   DATABASE_FILENAME,
@@ -39,6 +40,7 @@ interface Entered {
 
 export async function enterJoined(input: EnterInput): Promise<Entered> {
   const paths = dataPaths(input.dataDir);
+  if (await socketIsLive(paths.socketPath)) throw new DaemonError("running", SERVER_RUNNING);
   if (holdsConversation(paths.databasePath)) throw new DaemonError("refused", HOLDS_CONVERSATIONS);
   const paired = await pairJoined({ join: input.join, code: input.code, fetch: input.fetch });
   await ensureLayout(paths);
@@ -105,8 +107,7 @@ export async function pairJoined(input: PairJoinedInput): Promise<Paired> {
 }
 
 export async function saveJoined(root: string, paired: Paired): Promise<void> {
-  await writeDeviceKey(root, paired.privateKey);
-  await writeJoin(root, paired.record);
+  await writeJoined(root, paired.record, paired.privateKey);
 }
 
 function deviceName(): string {
