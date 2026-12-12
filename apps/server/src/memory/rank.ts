@@ -18,7 +18,7 @@ const PARTICLES = [
 const HANGUL = /^[가-힣]+$/;
 const CJK = /[぀-ヿ㐀-鿿가-힣]/;
 
-export interface TermOptions {
+interface TermOptions {
   readonly plural?: boolean;
 }
 
