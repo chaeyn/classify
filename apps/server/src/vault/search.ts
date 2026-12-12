@@ -6,7 +6,7 @@ import type { Note } from "./note.js";
 
 const INDEX_ROOT_SETTING = "vault.index.root";
 const TERMS_SETTING = "vault.index.terms";
-const TERMS_VERSION = "2";
+const TERMS_VERSION = "3";
 const LAYOUT_SETTING = "vault.layout.root";
 const VAULT_TERMS = { plural: true } as const;
 
@@ -26,7 +26,7 @@ const MAX_TERMS = 16;
 const FUSION_K = 60;
 export const FUSION_DEPTH = 50;
 const SNIPPET_RADIUS = 80;
-const NOTES_LAYER_WEIGHT = 2;
+const NOTES_LAYER_WEIGHT = 1.25;
 const COUNTED_TERMS = 4;
 
 export class VaultSearch {
@@ -173,7 +173,6 @@ RETURNING rowid`);
   }
 
   private weights(wanted: readonly string[]): number[] {
-    if (wanted.length <= COUNTED_TERMS) return wanted.map(() => 1);
     const total = (this.db.prepare("SELECT count(*) AS n FROM vault_notes").get() as { n: number }).n;
     const count = this.db.prepare("SELECT count(*) AS n FROM vault_fts WHERE vault_fts MATCH ?");
     return wanted.map((term) => {
@@ -185,16 +184,19 @@ RETURNING rowid`);
   private match(wanted: readonly string[], prefix: string | null, limit: number | null, boosted = true): string[] {
     const quoted = wanted.map((term) => `"${term}"`);
     const weights = this.weights(wanted);
-    const need = wanted.length <= 2 ? weights.reduce((sum, weight) => sum + weight, 0) - 1e-9 : weights.reduce((sum, weight) => sum + weight, 0) / 2 - 1e-9;
+    const total = weights.reduce((sum, weight) => sum + weight, 0) || 1;
+    const need = wanted.length <= 2 ? wanted.length : Math.ceil(wanted.length / 2);
+    const half = wanted.length > COUNTED_TERMS ? 0.5 - 1e-9 : Number.POSITIVE_INFINITY;
     const each = quoted.map(() => "SELECT rowid, ? AS w FROM vault_fts WHERE vault_fts MATCH ?").join(" UNION ALL ");
     const sql = `
-SELECT n.path AS path FROM vault_fts JOIN vault_notes n ON n.rowid = vault_fts.rowid
+WITH h AS (SELECT rowid, count(*) AS matched, sum(w) / ? AS covered FROM (${each}) GROUP BY rowid)
+SELECT n.path AS path FROM vault_fts JOIN vault_notes n ON n.rowid = vault_fts.rowid JOIN h ON h.rowid = vault_fts.rowid
 WHERE vault_fts MATCH ?
-  AND +vault_fts.rowid IN (SELECT rowid FROM (${each}) GROUP BY rowid HAVING sum(w) >= ?)
+  AND (h.matched >= ? OR h.covered >= ?)
   ${prefix === null ? "" : "AND substr(n.path, 1, ?) = ?"}
-ORDER BY bm25(vault_fts, 10.0, 8.0, 5.0, 1.0) * (CASE WHEN substr(n.path, 1, 6) = 'Notes/' THEN ${String(NOTES_LAYER_WEIGHT)} ELSE 1 END)${boosted ? " * (1 + 0.1 * ln(1 + n.uses))" : ""}, n.updated DESC, n.path
+ORDER BY bm25(vault_fts, 10.0, 8.0, 5.0, 1.0) * h.covered * h.matched * (CASE WHEN substr(n.path, 1, 6) = 'Notes/' THEN ${String(NOTES_LAYER_WEIGHT)} ELSE 1 END)${boosted ? " * (1 + 0.1 * ln(1 + n.uses))" : ""}, n.updated DESC, n.path
 ${limit === null ? "" : "LIMIT ?"}`;
-    const params: (string | number)[] = [quoted.join(" OR "), ...quoted.flatMap((term, index) => [weights[index] ?? 1, term]), need];
+    const params: (string | number)[] = [total, ...quoted.flatMap((term, index) => [weights[index] ?? 0, term]), quoted.join(" OR "), need, half];
     if (prefix !== null) params.push(prefix.length, prefix);
     if (limit !== null) params.push(limit);
     return (this.db.prepare(sql).all(...params) as { path: string }[]).map((row) => row.path);

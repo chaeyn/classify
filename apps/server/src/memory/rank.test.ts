@@ -8,6 +8,8 @@ describe("memory ranking", () => {
     expect(terms("What is the Orchid launch date?")).toEqual(["orchid", "launch", "date"]);
     expect(terms("신제품 출시일이 언제야?")).toEqual(["신제", "제품", "출시", "시일"]);
     expect(terms("when?")).toEqual(["when"]);
+    expect(terms("3의 수련법")).toEqual(["3", "수련", "련법"]);
+    expect(terms("API를 쓰는 법")).toEqual(["api", "쓰는", "법"]);
   });
 
   it("keeps the plural -들 unless asked to strip it", () => {

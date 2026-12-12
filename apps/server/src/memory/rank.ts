@@ -31,8 +31,9 @@ function words(text: string, options: TermOptions = {}): string[] {
 function informative(tokens: readonly string[], options: TermOptions): string[] {
   const out: string[] = [];
   for (const raw of tokens) {
-    for (const part of splitScripts(raw)) {
+    for (const [index, part] of splitScripts(raw).entries()) {
       if (STOP.has(part)) continue;
+      if (index > 0 && PARTICLES.includes(part)) continue;
       const stem = HANGUL.test(part) ? stemOf(part, options) : part;
       if (STOP.has(stem)) continue;
       if (!CJK.test(stem) && stem.length < 2 && !/\d/.test(stem)) continue;

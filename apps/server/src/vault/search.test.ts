@@ -75,6 +75,28 @@ describe("vault search", () => {
     expect(paths(vault, "monthly zeppelin")).toContain("Notes/Quarterly.md");
   });
 
+  it("drops a Korean particle after a number and keeps the page with every term above Notes pages with the last word", async () => {
+    const notes = Object.fromEntries(["검술", "궁술", "창술", "봉술", "권술"].map((skill, index) => [`Notes/Sword ${"ABCDE"[index] ?? ""}.md`, `${skill}의 수련법`]));
+    const common = Object.fromEntries(Array.from({ length: 10 }, (_, index) => [`Misc ${String(index)}.md`, index < 6 ? "AI의 마법 일정 3 정리" : "AI의 일정 3 정리"]));
+    const vault = await open(folderWith({ ...notes, ...common, "Topics/Practice.md": `3의 마법 수련법 정리 ${filler("회사의 일정", 6)}` }));
+    expect(paths(vault, "3의 마법 수련법")[0]).toBe("Topics/Practice.md");
+  });
+
+  it("does not let rare filler words in a long question hide the page with the topic words", async () => {
+    const logs = Object.fromEntries(Array.from({ length: 10 }, (_, index) => [`raw/Log ${String(index)}.md`, "클로드 워커 세션 로그"]));
+    const vault = await open(folderWith({ ...logs, "Misc/Chat.md": "이게 되나 싶다", "Misc/Count.md": "세 개까지 가능", "Notes/Workers.md": "클로드 워커 동시 세션 제한" }));
+    expect(paths(vault, "클로드 워커 동시 세션은 몇 개까지 되나")[0]).toBe("Notes/Workers.md");
+  });
+
+  it("finds the Notes page of a long Korean question that holds fewer than half of its words", async () => {
+    const raw = Object.fromEntries(
+      Array.from({ length: 6 }, (_, index) => [`raw/Source ${String(index)}.md`, `오늘 기준으로 아직 남아있는 ${filler("오늘 아직 남아있는", 30)} ${filler("예산", 2)}`]),
+    );
+    const common = Object.fromEntries(Array.from({ length: 6 }, (_, index) => [`Misc ${String(index)}.md`, "오늘 기준으로 아직 남아있는 일"]));
+    const vault = await open(folderWith({ ...raw, ...common, "Notes/제펠린 예산.md": "제펠린 예산 계획" }));
+    expect(paths(vault, "오늘 기준으로 아직 남아있는 제펠린 예산")[0]).toBe("Notes/제펠린 예산.md");
+  });
+
   it("ranks a title hit above a body hit", async () => {
     const vault = await open(folderWith({ "Budget.md": "the plan for next year", "Other.md": "a line about the budget and the plan" }));
     expect(paths(vault, "budget")).toEqual(["Budget.md", "Other.md"]);
