@@ -6,6 +6,7 @@ import type { Note } from "./note.js";
 
 const INDEX_ROOT_SETTING = "vault.index.root";
 const LAYOUT_SETTING = "vault.layout.root";
+const VAULT_TERMS = { plural: true } as const;
 
 export interface SearchHit {
   readonly path: string;
@@ -119,7 +120,7 @@ RETURNING rowid`);
   search(index: NoteIndex, query: string, limit: number, folder: string | undefined, complete: boolean, semantic: readonly string[] | null = null): SearchHit[] {
     const words = query.toLowerCase().split(/\s+/u).filter((word) => word.length > 0);
     const tags = words.filter((word) => word.startsWith("#") && word.length > 1).map((word) => word.slice(1));
-    const wanted = [...new Set(terms(words.filter((word) => !word.startsWith("#") || word.length === 1).join(" ")))].slice(0, MAX_TERMS);
+    const wanted = [...new Set(terms(words.filter((word) => !word.startsWith("#") || word.length === 1).join(" "), VAULT_TERMS))].slice(0, MAX_TERMS);
     const prefix = folder === undefined || folder.length === 0 ? null : `${folder}/`;
     const tagged = (note: Note): boolean => {
       const have = note.tags.map((tag) => tag.toLowerCase());
@@ -207,7 +208,7 @@ ${limit === null ? "" : "LIMIT ?"}`;
 }
 
 function text(value: string): string {
-  return terms(value).join(" ");
+  return terms(value, VAULT_TERMS).join(" ");
 }
 
 function snippetOf(body: string, wanted: readonly string[]): string {

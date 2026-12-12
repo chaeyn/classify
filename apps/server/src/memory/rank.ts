@@ -18,18 +18,22 @@ const PARTICLES = [
 const HANGUL = /^[가-힣]+$/;
 const CJK = /[぀-ヿ㐀-鿿가-힣]/;
 
-function words(text: string): string[] {
+export interface TermOptions {
+  readonly plural?: boolean;
+}
+
+function words(text: string, options: TermOptions = {}): string[] {
   const raw = text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
-  const kept = informative(raw);
+  const kept = informative(raw, options);
   return kept.length > 0 ? kept : raw;
 }
 
-function informative(tokens: readonly string[]): string[] {
+function informative(tokens: readonly string[], options: TermOptions): string[] {
   const out: string[] = [];
   for (const raw of tokens) {
     for (const part of splitScripts(raw)) {
       if (STOP.has(part)) continue;
-      const stem = HANGUL.test(part) ? stemOf(part) : part;
+      const stem = HANGUL.test(part) ? stemOf(part, options) : part;
       if (STOP.has(stem)) continue;
       if (!CJK.test(stem) && stem.length < 2 && !/\d/.test(stem)) continue;
       out.push(stem);
@@ -38,9 +42,9 @@ function informative(tokens: readonly string[]): string[] {
   return out;
 }
 
-export function terms(text: string): string[] {
+export function terms(text: string, options: TermOptions = {}): string[] {
   const out: string[] = [];
-  for (const word of words(text)) {
+  for (const word of words(text, options)) {
     if (!CJK.test(word) || word.length <= 2) {
       out.push(word);
       continue;
@@ -54,7 +58,13 @@ function splitScripts(word: string): string[] {
   return word.match(/[぀-ヿ㐀-鿿가-힣]+|[^぀-ヿ㐀-鿿가-힣]+/gu) ?? [];
 }
 
-function stemOf(word: string): string {
+function stemOf(word: string, options: TermOptions): string {
+  const stem = stripParticle(word);
+  if (options.plural !== true) return stem;
+  return stem.length >= 3 && stem.endsWith("들") ? stem.slice(0, -1) : stem;
+}
+
+function stripParticle(word: string): string {
   for (const particle of PARTICLES) {
     if (word.length - particle.length >= 2 && word.endsWith(particle)) return word.slice(0, word.length - particle.length);
   }

@@ -79,6 +79,11 @@ describe("vault search", () => {
     expect(vault.search("보안을", 1)[0]?.snippet).toContain("보안");
   });
 
+  it("finds a note through the Korean plural -들 and the particles after it", async () => {
+    const vault = await open(folderWith({ "현재 문제 목록.md": "남은 문제 정리", "Other.md": "nothing here" }));
+    for (const query of ["남은 문제들", "문제들이", "문제들을", "문제들의", "문제들에서"]) expect(paths(vault, query)).toEqual(["현재 문제 목록.md"]);
+  });
+
   it("needs at least half of the query terms, and every term of a two-term query", async () => {
     const vault = await open(
       folderWith({ "One.md": "apple only", "Two.md": "apple banana", "Three.md": "apple banana cherry", "Four.md": "cherry durian" }),
