@@ -7,8 +7,13 @@ import type { SecretStore } from "../secrets/store.js";
 import { meteredStream } from "../usage/model-usage.js";
 import type { IngestModel } from "./ingest.js";
 
-const TASK_MODEL_TIMEOUT_MS = 60_000;
-const MAX_TOKENS = 4000;
+interface TaskModelLimits {
+  readonly timeoutMs: number;
+  readonly maxTokens: number;
+}
+
+const TIDY_LIMITS: TaskModelLimits = { timeoutMs: 60_000, maxTokens: 4000 };
+export const SEARCH_LIMITS: TaskModelLimits = { timeoutMs: 3000, maxTokens: 300 };
 
 interface TaskModelHost {
   readonly db: DatabaseSync;
@@ -18,13 +23,13 @@ interface TaskModelHost {
   readonly loadProvider?: ProviderSource;
 }
 
-export function vaultTaskModel(host: TaskModelHost): IngestModel | null {
+export function vaultTaskModel(host: TaskModelHost, limits: TaskModelLimits = TIDY_LIMITS): IngestModel | null {
   const target = backgroundTarget(host.db);
   if (target === null) return null;
   return async (system, prompt, bot) => {
     const load = host.loadProvider ?? ((db, secrets, account) => providerAccountFor(db, secrets, account, { fetch: host.fetch, now: host.now() }));
     const loaded = await load(host.db, host.secrets, target.account);
-    const signal = AbortSignal.timeout(TASK_MODEL_TIMEOUT_MS);
+    const signal = AbortSignal.timeout(limits.timeoutMs);
     let text = "";
     let inputTokens = 0;
     let outputTokens = 0;
@@ -35,7 +40,7 @@ export function vaultTaskModel(host: TaskModelHost): IngestModel | null {
         model: target.model,
         system,
         messages: [{ role: "user", text: prompt }],
-        maxTokens: MAX_TOKENS,
+        maxTokens: limits.maxTokens,
         signal,
         ...(target.effort === null || target.effort.length === 0 ? {} : { effort: target.effort }),
       },

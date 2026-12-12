@@ -119,22 +119,26 @@ RETURNING rowid`);
     });
   }
 
-  search(index: NoteIndex, query: string, limit: number, folder: string | undefined, complete: boolean, semantic: readonly string[] | null = null): SearchHit[] {
+  search(index: NoteIndex, query: string, limit: number, folder: string | undefined, complete: boolean, semantic: readonly string[] | null = null, rewritten: string | null = null): SearchHit[] {
     const words = query.toLowerCase().split(/\s+/u).filter((word) => word.length > 0);
     const tags = words.filter((word) => word.startsWith("#") && word.length > 1).map((word) => word.slice(1));
-    const wanted = [...new Set(terms(words.filter((word) => !word.startsWith("#") || word.length === 1).join(" "), VAULT_TERMS))].slice(0, MAX_TERMS);
+    const wanted = queryTerms(words.filter((word) => !word.startsWith("#") || word.length === 1).join(" "));
+    const again = rewritten === null ? [] : queryTerms(rewritten);
+    const other = again.length === 0 || [...again].sort().join(" ") === [...wanted].sort().join(" ") ? null : again;
     const prefix = folder === undefined || folder.length === 0 ? null : `${folder}/`;
     const tagged = (note: Note): boolean => {
       const have = note.tags.map((tag) => tag.toLowerCase());
       return tags.every((tag) => have.some((one) => one === tag || one.startsWith(`${tag}/`)));
     };
     let notes: Note[];
-    if (wanted.length > 0 && semantic !== null) {
+    if (wanted.length > 0 && (semantic !== null || other !== null)) {
       const keep = (path: string): Note | undefined => {
         const note = index.get(path);
         return note !== undefined && (prefix === null || path.startsWith(prefix)) && tagged(note) ? note : undefined;
       };
-      notes = this.fuse([this.match(wanted, prefix, tags.length === 0 && complete ? FUSION_DEPTH : null, false), semantic].map((paths) => paths.filter((path) => keep(path) !== undefined).slice(0, FUSION_DEPTH)))
+      const depth = tags.length === 0 && complete ? FUSION_DEPTH : null;
+      const lists = [this.match(wanted, prefix, depth, false), ...(other === null ? [] : [this.match(other, prefix, depth, false)]), ...(semantic === null ? [] : [semantic])];
+      notes = this.fuse(lists.map((paths) => paths.filter((path) => keep(path) !== undefined).slice(0, FUSION_DEPTH)))
         .map(keep)
         .filter((note): note is Note => note !== undefined);
     } else if (wanted.length > 0) {
@@ -149,7 +153,8 @@ RETURNING rowid`);
     } else {
       notes = [];
     }
-    return notes.slice(0, limit).map((note) => ({ path: note.path, title: note.title, snippet: snippetOf(note.body, wanted), updated: note.updated }));
+    const shown = other === null ? wanted : [...wanted, ...other];
+    return notes.slice(0, limit).map((note) => ({ path: note.path, title: note.title, snippet: snippetOf(note.body, shown), updated: note.updated }));
   }
 
   private fuse(lists: readonly (readonly string[])[]): string[] {
@@ -225,6 +230,10 @@ ${limit === null ? "" : "LIMIT ?"}`;
   private store(key: string, value: string): void {
     this.db.prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, value);
   }
+}
+
+function queryTerms(query: string): string[] {
+  return [...new Set(terms(query, VAULT_TERMS))].slice(0, MAX_TERMS);
 }
 
 function text(value: string): string {

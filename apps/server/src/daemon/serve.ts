@@ -48,7 +48,8 @@ import { seedDocumentsPlugin } from "../vault/mcp/seed.js";
 import { VaultHost } from "../vault/host.js";
 import { linkAllBotMemory } from "../vault/service.js";
 import { ingestStep } from "../vault/ingest.js";
-import { vaultTaskModel } from "../vault/task-model.js";
+import { queryRewriter } from "../vault/rewrite.js";
+import { SEARCH_LIMITS, vaultTaskModel } from "../vault/task-model.js";
 import { integrateStep } from "../vault/integrate.js";
 import { startTidyJob } from "../vault/tidy.js";
 import { startVectorJob } from "../vault/vectors.js";
@@ -369,6 +370,12 @@ async function openListeners(options: ServeOptions, paths: DataPaths, host: stri
     log: (message) => {
       logger.write("error", "vault", { message });
     },
+    rewrite: queryRewriter(
+      () => vaultTaskModel(services, SEARCH_LIMITS),
+      (message) => {
+        logger.write("info", "vault search", { message });
+      },
+    ),
     onSwitch: (_previous, next) => linkAllBotMemory({ db, dataDir: paths.root }, next),
   });
   const voiceInstaller = createInstaller({
