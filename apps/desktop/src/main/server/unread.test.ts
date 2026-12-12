@@ -169,6 +169,45 @@ describe('Maru Server unread on two clients', () => {
     await vi.waitFor(() => expect(two.session()).toMatchObject({ unreadCount: 0, readSeq: 3 }))
     expect(one.session()?.unreadCount).toBe(0)
   })
+
+  it('moves the read mark past progress seen at the bottom when the chat is left (#1781)', async () => {
+    const { server, one, two } = await setup()
+    await one.open()
+    one.unread.reading(KEY, true)
+    replies(server)
+    await vi.waitFor(() => expect(two.session()?.readSeq).toBe(3))
+    for (const [id, text] of [
+      ['note-1', 'Checking the calendar'],
+      ['note-2', 'Still checking'],
+    ] as const)
+      server.addRow({
+        kind: 'assistant',
+        id,
+        conversation: CONVERSATION,
+        turn: null,
+        text,
+        post: 'progress',
+        attachments: [],
+        model: null,
+      })
+    await vi.waitFor(() => expect(one.session()?.preview).toBe('Still checking'))
+
+    one.unread.open('agent:other:main')
+    await vi.waitFor(() => expect(two.session()?.readSeq).toBe(5))
+    server.addRow({
+      kind: 'assistant',
+      id: 'reply-3',
+      conversation: CONVERSATION,
+      turn: null,
+      text: 'And Wednesday',
+      post: 'reply',
+      attachments: [],
+      model: null,
+    })
+    await vi.waitFor(() => expect(two.session()?.unreadCount).toBe(1))
+    const history = await two.chat.openSession(KEY)
+    expect(firstUnreadAfterSeq(history.messages, two.session()?.readSeq ?? -1)).toBe('reply-3')
+  })
 })
 
 describe('Maru Server team unread', () => {

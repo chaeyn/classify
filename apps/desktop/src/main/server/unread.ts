@@ -56,10 +56,10 @@ export function createServerUnread(deps: ServerUnreadDeps): ServerUnread {
     if (seq > (newest.get(conversationId) ?? 0)) newest.set(conversationId, seq)
   }
 
-  const markRead = () => {
+  const markRead = (settle = false) => {
     if (!openKey || !following || !deps.isFocused()) return
     const conversation = conversationOf(openKey)
-    if (!conversation || conversation.unread === 0) return
+    if (!conversation || (conversation.unread === 0 && !settle)) return
     const seq = newest.get(conversation.id)
     if (seq === undefined || seq <= conversation.readSeq) return
     if ((asked.get(conversation.id) ?? 0) >= seq) return
@@ -95,11 +95,15 @@ export function createServerUnread(deps: ServerUnreadDeps): ServerUnread {
 
   return {
     open(sessionKey) {
-      if (sessionKey !== openKey) following = false
+      if (sessionKey !== openKey) {
+        markRead(true)
+        following = false
+      }
       openKey = sessionKey
     },
     reading(sessionKey, atBottom) {
       if (sessionKey !== openKey) return
+      if (following && !atBottom) markRead(true)
       following = atBottom
       markRead()
     },

@@ -3410,7 +3410,9 @@ export class FakeMaruServer {
   #unreadAfter(conversationId: string, readSeq: number): number {
     return this.messages(conversationId).filter(
       (row) =>
-        !row.replaced && row.seq > readSeq && (row.kind === 'assistant' || row.kind === 'card'),
+        !row.replaced &&
+        row.seq > readSeq &&
+        ((row.kind === 'assistant' && row.post !== 'progress') || row.kind === 'card'),
     ).length
   }
 
