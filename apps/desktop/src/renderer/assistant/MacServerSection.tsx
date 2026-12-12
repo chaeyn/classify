@@ -19,6 +19,8 @@ function statusText(status: MacServerStatus, t: T): string {
       return t('system.devices.mac.off')
     case 'failed':
       return status.reason
+    case 'mismatch':
+      return t('system.devices.mac.mismatch')
     case 'waiting':
       return t('system.devices.mac.waiting', {
         version: displayVersion(status.version),
@@ -111,6 +113,16 @@ export function MacServerSection({
             onClick={() => void api.retry()}
           >
             {t('common.tryAgain')}
+          </button>
+        )}
+        {status.kind === 'mismatch' && (
+          <button
+            type="button"
+            className="link-button devices-mac-action"
+            disabled={busy}
+            onClick={() => void act(() => api.rejoin())}
+          >
+            {t('system.devices.mac.rejoin')}
           </button>
         )}
       </span>

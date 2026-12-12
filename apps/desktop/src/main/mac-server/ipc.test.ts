@@ -22,6 +22,7 @@ function setup() {
     setRun: vi.fn(async () => ({ ok: true as const })),
     linkCli: vi.fn(async () => ({ ok: true as const })),
     addToPath: vi.fn(async () => ({ ok: true as const })),
+    rejoin: vi.fn(async () => ({ ok: true as const })),
     onChange: (listener: (view: typeof MAC_SERVER_UNSUPPORTED) => void) => {
       push = listener
       return () => undefined

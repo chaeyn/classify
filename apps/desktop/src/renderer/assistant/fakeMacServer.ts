@@ -15,6 +15,7 @@ const STATUSES = {
   },
   ready: { kind: 'ready', version: VERSION, role: 'main', newer: false },
   joined: { kind: 'ready', version: VERSION, role: 'joined', newer: false },
+  mismatch: { kind: 'mismatch' },
   off: { kind: 'off' },
 } as const satisfies Record<string, MacServerStatus>
 
@@ -55,6 +56,10 @@ export function createFakeMacServer(
   return {
     view: async () => view,
     retry: async () => set({ status: STATUSES.ready }),
+    rejoin: async () => {
+      set({ status: STATUSES.joined })
+      return { ok: true }
+    },
     setRun: async (run) => {
       set({ run, status: run ? STATUSES.ready : STATUSES.off })
       return { ok: true }

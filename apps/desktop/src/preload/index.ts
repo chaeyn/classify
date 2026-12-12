@@ -504,6 +504,7 @@ function listen<T>(channel: string, listener: (value: T) => void): () => void {
 const macServer: MacServerApi = {
   view: () => ipcRenderer.invoke(MAC_SERVER_CHANNELS.view),
   retry: () => ipcRenderer.invoke(MAC_SERVER_CHANNELS.retry),
+  rejoin: () => ipcRenderer.invoke(MAC_SERVER_CHANNELS.rejoin),
   setRun: (run) => ipcRenderer.invoke(MAC_SERVER_CHANNELS.setRun, run),
   linkCli: () => ipcRenderer.invoke(MAC_SERVER_CHANNELS.linkCli),
   addToPath: () => ipcRenderer.invoke(MAC_SERVER_CHANNELS.addToPath),

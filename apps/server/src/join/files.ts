@@ -48,11 +48,34 @@ export async function readJoin(root: string): Promise<JoinRecord | null> {
 }
 
 export async function writeJoin(root: string, record: JoinRecord): Promise<void> {
-  const target = joinFile(root);
+  const onDisk = await readJoin(root);
+  if (onDisk !== null && onDisk.publicKey !== record.publicKey) {
+    throw new DaemonError("refused", `${JOIN_FILENAME} on disk names another device key; leaving it as it is`);
+  }
+  await replaceFile(joinFile(root), joinText(record));
+}
+
+export async function writeJoined(root: string, record: JoinRecord, key: KeyObject): Promise<void> {
+  if ((await readJoin(root)) !== null) throw new DaemonError("refused", `${JOIN_FILENAME} already exists`);
+  const keyTemporary = await writeTemporary(deviceKeyFile(root), key.export({ format: "pem", type: "pkcs8" }));
+  const joinTemporary = await writeTemporary(joinFile(root), joinText(record));
+  await rename(keyTemporary, deviceKeyFile(root));
+  await rename(joinTemporary, joinFile(root));
+}
+
+function joinText(record: JoinRecord): string {
+  return `${JSON.stringify(record, null, 2)}\n`;
+}
+
+async function writeTemporary(target: string, text: string | Buffer): Promise<string> {
   const temporary = `${target}.tmp`;
-  await writeFile(temporary, `${JSON.stringify(record, null, 2)}\n`, { mode: FILE_MODE });
+  await writeFile(temporary, text, { mode: FILE_MODE });
   await chmod(temporary, FILE_MODE);
-  await rename(temporary, target);
+  return temporary;
+}
+
+async function replaceFile(target: string, text: string): Promise<void> {
+  await rename(await writeTemporary(target, text), target);
 }
 
 export function newDeviceKey(): DeviceKey {
@@ -60,12 +83,6 @@ export function newDeviceKey(): DeviceKey {
   const jwk = publicKey.export({ format: "jwk" });
   if (typeof jwk.x !== "string") throw new DaemonError("internal", "the device key has no public part");
   return { publicKey: jwk.x, privateKey };
-}
-
-export async function writeDeviceKey(root: string, key: KeyObject): Promise<void> {
-  const pem = key.export({ format: "pem", type: "pkcs8" });
-  await writeFile(deviceKeyFile(root), pem, { mode: FILE_MODE, flag: "w" });
-  await chmod(deviceKeyFile(root), FILE_MODE);
 }
 
 export async function readDeviceKey(root: string, publicKey: string): Promise<KeyObject> {

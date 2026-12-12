@@ -9,6 +9,7 @@ export type RoleServer = {
   connected(): boolean
   reach(): MaruServerReach | null
   addJoined(name: string): Promise<string>
+  revoke(device: string): Promise<void>
   pairAt(reach: MaruServerReach, code: string): Promise<MaruServerPairResult>
 }
 
@@ -21,6 +22,7 @@ export type RoleDeps = {
   readonly signal: AbortSignal
   run(command: string, args: readonly string[]): Promise<RunResult>
   installService(): Promise<StepResult>
+  stopService(): Promise<void>
   computerName(): Promise<string>
   sleep?(ms: number): Promise<void>
 }
@@ -73,6 +75,7 @@ export async function joinThisMac(deps: RoleDeps): Promise<RoleOutcome> {
       reason: `The main device did not add this Mac: ${message}`,
     }
   }
+  await deps.stopService()
   const joined = await deps.run(serverLayout(deps.dir).launcher, [
     'join',
     joinReachText(reach),
@@ -83,4 +86,18 @@ export async function joinThisMac(deps: RoleDeps): Promise<RoleOutcome> {
   const started = await deps.installService()
   if (!started.ok) return { ok: false, step: 'join', reason: started.reason }
   return { ok: true, role: 'joined' }
+}
+
+export async function rejoinThisMac(deps: RoleDeps, device: string): Promise<RoleOutcome> {
+  try {
+    await deps.server.revoke(device)
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    return {
+      ok: false,
+      step: 'join',
+      reason: `The main device did not remove the old row: ${message}`,
+    }
+  }
+  return joinThisMac(deps)
 }

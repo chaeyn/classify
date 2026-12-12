@@ -86,6 +86,9 @@ export const system = defineMessages(
     'system.devices.mac.start': 'Starting Maru Server…',
     'system.devices.mac.connect': 'Connecting this app to Maru Server…',
     'system.devices.mac.join': 'Joining the main device…',
+    'system.devices.mac.mismatch':
+      'This Mac’s device key does not match its join record, so Maru Server cannot start.',
+    'system.devices.mac.rejoin': 'Join again',
     'system.devices.mac.waiting': {
       one: 'Maru Server {version} waits for {count} Worker on this Mac to finish.',
       other: 'Maru Server {version} waits for {count} Workers on this Mac to finish.',
@@ -580,6 +583,9 @@ export const system = defineMessages(
     'system.devices.mac.start': 'Maru Server 시작하는 중…',
     'system.devices.mac.connect': '이 앱을 Maru Server에 연결하는 중…',
     'system.devices.mac.join': '주 기기에 합류하는 중…',
+    'system.devices.mac.mismatch':
+      '이 Mac의 기기 키가 합류 기록과 맞지 않아 Maru Server를 시작할 수 없어요.',
+    'system.devices.mac.rejoin': '다시 합류',
     'system.devices.mac.waiting': {
       one: 'Maru Server {version}이(가) 이 Mac의 Worker {count}개가 끝나기를 기다려요.',
       other: 'Maru Server {version}이(가) 이 Mac의 Worker {count}개가 끝나기를 기다려요.',

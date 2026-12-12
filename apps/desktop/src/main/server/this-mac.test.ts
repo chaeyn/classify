@@ -1,3 +1,4 @@
+import { generateKeyPairSync } from 'node:crypto'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -95,6 +96,35 @@ describe('this Mac for iCloud', () => {
       device: 'dev-mac',
       primary: 'ws://127.0.0.1:41234',
       reach: { kind: 'ssh', host: 'test-box', port: 8787 },
+      keyMatches: true,
     })
+  })
+
+  it('tells whether device.key holds the key that join.json names', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'maru-this-mac-'))
+    dirs.push(root)
+    const key = (): { pem: string; publicKey: string } => {
+      const pair = generateKeyPairSync('ed25519')
+      return {
+        pem: pair.privateKey.export({ format: 'pem', type: 'pkcs8' }).toString(),
+        publicKey: pair.publicKey.export({ format: 'jwk' }).x ?? '',
+      }
+    }
+    const first = key()
+    const second = key()
+    const record = {
+      primary: 'ssh:test-box:8787',
+      device: 'dev-mac',
+      publicKey: first.publicKey,
+      lastSeq: 3,
+    }
+    writeFileSync(join(root, 'join.json'), JSON.stringify(record))
+    const read = readJoinRecord({ MARU_HOME: root })
+
+    expect(await read()).toMatchObject({ device: 'dev-mac', keyMatches: false })
+    writeFileSync(join(root, 'device.key'), first.pem)
+    expect(await read()).toMatchObject({ keyMatches: true })
+    writeFileSync(join(root, 'device.key'), second.pem)
+    expect(await read()).toMatchObject({ keyMatches: false })
   })
 })

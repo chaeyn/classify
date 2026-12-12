@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { SettingsFile } from '../connection/config'
-import { isLoopbackUrl, type MaruServerReach } from '../../shared/connection'
+import { isLoopbackUrl, MARU_SERVER_PORT, type MaruServerReach } from '../../shared/connection'
 import type {
   CliLink,
   MacServerResult,
@@ -37,6 +37,7 @@ import {
 import {
   connectThisMac,
   joinThisMac,
+  rejoinThisMac,
   type RoleDeps,
   type RoleOutcome,
   type RoleServer,
@@ -44,6 +45,7 @@ import {
 
 export const WAIT_RECHECK_MS = 5 * 60 * 1000
 export const MAIN_REFUSAL = 'This Mac is the main device. Move it to another device first.'
+export const REJOIN_OFFLINE = 'Connect to the main device first, then join again.'
 
 export type MacServerLink = RoleServer & {
   onChange(listener: () => void): () => void
@@ -71,6 +73,7 @@ export type MacServerManager = {
   ownsServer(): boolean
   ownDaemon(): Promise<string | null>
   update(): Promise<UpdateRestart>
+  rejoin(): Promise<MacServerResult>
   onChange(listener: (view: MacServerView) => void): () => void
   stop(): void
 }
@@ -88,13 +91,24 @@ function hostOf(url: string): string | null {
   }
 }
 
+function primaryReach(primary: string): MaruServerReach | null {
+  const ssh = /^ssh:([^:\s]+)(?::(\d{1,5}))?$/.exec(primary)
+  if (ssh?.[1] === undefined) return null
+  return {
+    kind: 'ssh',
+    host: ssh[1],
+    port: ssh[2] === undefined ? MARU_SERVER_PORT : Number(ssh[2]),
+  }
+}
+
 export function joinStateOf(
   record: JoinRecordView | null,
   reach: MaruServerReach | null,
 ): JoinState {
   if (record === null) return 'none'
+  if (!record.keyMatches) return 'mismatch'
   if (reach === null) return 'other-primary'
-  const joined = record.reach
+  const joined = record.reach ?? primaryReach(record.primary)
   if (reach.kind === 'ssh') {
     return joined?.kind === 'ssh' && joined.host === reach.host && joined.port === reach.port
       ? 'this-primary'
@@ -136,6 +150,7 @@ export function createMacServerManager(deps: MacServerManagerDeps): MacServerMan
   let installedByApp = false
   let running: Promise<void> | null = null
   let again = false
+  let rejoinWanted = false
   let cancelWait: (() => void) | null = null
   const controller = new AbortController()
 
@@ -183,18 +198,31 @@ export function createMacServerManager(deps: MacServerManagerDeps): MacServerMan
     }
   }
 
-  async function runRole(role: RoleStep, version: string): Promise<RoleOutcome> {
-    if (role === 'main' || role === 'joined') return { ok: true, role }
-    publish({ kind: 'working', step: role, version })
-    const roleDeps: RoleDeps = {
+  function roleDeps(): RoleDeps {
+    return {
       ...deps.role,
       dir: host.dir,
       server: deps.link,
       signal: controller.signal,
       run: (command, args) => host.run(command, args),
       installService: () => serviceInstall(host),
+      stopService: () => host.stopAgent(),
     }
-    return role === 'connect' ? connectThisMac(roleDeps) : joinThisMac(roleDeps)
+  }
+
+  async function runRole(role: RoleStep, version: string): Promise<RoleOutcome> {
+    if (role === 'main' || role === 'joined') return { ok: true, role }
+    publish({ kind: 'working', step: role, version })
+    return role === 'connect' ? connectThisMac(roleDeps()) : joinThisMac(roleDeps())
+  }
+
+  async function rejoin(version: string): Promise<boolean> {
+    const device = (await deps.joinRecord())?.device
+    if (device === undefined) return true
+    publish({ kind: 'working', step: 'join', version })
+    const outcome = await rejoinThisMac(roleDeps(), device)
+    if (!outcome.ok) publish({ kind: 'failed', step: outcome.step, reason: outcome.reason })
+    return outcome.ok
   }
 
   async function execute(plan: Extract<ReturnType<typeof planMacServer>, { kind: 'run' }>) {
@@ -265,6 +293,15 @@ export function createMacServerManager(deps: MacServerManagerDeps): MacServerMan
           },
         )
         if (!recovered) return
+        continue
+      }
+      if (plan.kind === 'mismatch') {
+        if (!rejoinWanted) {
+          publish({ kind: 'mismatch' })
+          return
+        }
+        rejoinWanted = false
+        if (!(await rejoin(plan.bundled))) return
         continue
       }
       await execute(plan)
@@ -362,6 +399,15 @@ export function createMacServerManager(deps: MacServerManagerDeps): MacServerMan
           return { ok: true }
       }
     },
+    async rejoin() {
+      if (deps.link.reach() === null || !deps.link.connected()) {
+        return { ok: false, error: REJOIN_OFFLINE }
+      }
+      rejoinWanted = true
+      await run()
+      rejoinWanted = false
+      return status.kind === 'failed' ? { ok: false, error: status.reason } : { ok: true }
+    },
     onChange(listener) {
       listeners.add(listener)
       return () => listeners.delete(listener)
@@ -385,6 +431,9 @@ export function macServerLink(
       const result = await server.call('device.add', { kind: 'joined', name, key: randomUUID() })
       if (result.kind !== 'joined') throw new Error('The main device answered without a code.')
       return result.code
+    },
+    async revoke(device) {
+      await server.call('device.revoke', { id: device, key: randomUUID() })
     },
     pairAt: (reach, code) => server.pairAt(reach, code),
     async stopDaemon() {

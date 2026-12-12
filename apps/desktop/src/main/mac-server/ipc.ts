@@ -30,6 +30,9 @@ export function registerMacServerIpc({ ipc, manager, getWindow }: MacServerIpcDe
   ipc.handle(MAC_SERVER_CHANNELS.retry, (event) => {
     if (fromWindow(event.sender)) void manager.run()
   })
+  ipc.handle(MAC_SERVER_CHANNELS.rejoin, (event) =>
+    fromWindow(event.sender) ? manager.rejoin() : UNKNOWN,
+  )
   ipc.handle(MAC_SERVER_CHANNELS.setRun, (event, run: unknown) =>
     fromWindow(event.sender) && typeof run === 'boolean' ? manager.setRun(run) : UNKNOWN,
   )

@@ -13,8 +13,7 @@ import { readPrimary } from "../devices/devices.js";
 import {
   fileExists,
   readJoin,
-  writeDeviceKey,
-  writeJoin,
+  writeJoined,
   type JoinRecord,
 } from "../join/files.js";
 import { reachText } from "../join/primary.js";
@@ -41,13 +40,13 @@ export async function retireSource(input: {
   if (!(await fileExists(copy))) await rename(dataDir, copy);
   const joined =
     (await readJoin(dataDir)) ??
-    (await writeJoined(dataDir, copy, record.reach));
+    (await joinFromCopy(dataDir, copy, record.reach));
   await rm(joinedKeyFile(dataDir), { force: true });
   await input.service.start();
   return joined;
 }
 
-async function writeJoined(
+async function joinFromCopy(
   dataDir: string,
   copy: string,
   reach: Parameters<typeof reachText>[0],
@@ -72,7 +71,6 @@ async function writeJoined(
   await mkdir(dataDir, { recursive: true, mode: DIRECTORY_MODE });
   if (await fileExists(join(copy, CONFIG_FILENAME)))
     await copyFile(join(copy, CONFIG_FILENAME), join(dataDir, CONFIG_FILENAME));
-  await writeDeviceKey(dataDir, privateKey);
   const joined: JoinRecord = {
     primary: reachText(reach),
     reach,
@@ -80,7 +78,7 @@ async function writeJoined(
     publicKey,
     lastSeq: null,
   };
-  await writeJoin(dataDir, joined);
+  await writeJoined(dataDir, joined, privateKey);
   return joined;
 }
 

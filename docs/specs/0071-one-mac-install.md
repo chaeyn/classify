@@ -61,7 +61,7 @@ There is no `install.sh` beside `app/` in an app install. The data directory (`~
 
 A packaged app on macOS runs one plan at start and when the person turns the switch on. The plan is a pure function of facts, so every shape is one table row and one test.
 
-**Facts.** The switch (on by default). The bundled version `B`. The installed version `V`, its `installed-by`, and whether the LaunchAgent is loaded. The app's pairing: none, this Mac (a loopback reach), or another computer. Whether `join.json` names a primary.
+**Facts.** The switch (on by default). The bundled version `B`. The installed version `V`, its `installed-by`, and whether the LaunchAgent is loaded. The app's pairing: none, this Mac (a loopback reach), or another computer. Whether `join.json` names a primary, read from its `reach`, or from `primary` when it has none (`ssh:<host>:<port>` or a URL, as `maru join` writes it). Whether `device.key` holds the key that `join.json` names.
 
 **Install step.**
 
@@ -89,10 +89,11 @@ A packaged app on macOS runs one plan at start and when the person turns the swi
 | Another computer | Names that primary | **Joined.** Nothing to do |
 | Another computer | None, or another primary | **Join** |
 | None | Names a primary | **Joined.** Get started still asks where Maru lives |
+| Any | `device.key` does not match | **Mismatch.** No install step and no role step run. Status `mismatch` |
 
-**Join.** The app asks its primary for a joined code with `device.add { kind: "joined", name }`, where `name` is this Mac's computer name. It runs `maru join <reach> --code <code>` with the installed launcher, then restarts the service. The reach is the app's own reach: an address, or `ssh:<host>:<port>` from the same ssh config.
+**Join.** The app asks its primary for a joined code with `device.add { kind: "joined", name }`, where `name` is this Mac's computer name. It stops the LaunchAgent, runs `maru join <reach> --code <code>` with the installed launcher, then installs and starts the service again. The reach is the app's own reach: an address, or `ssh:<host>:<port>` from the same ssh config.
 
-`maru join` is a new command. It pairs with the primary (`pairWithPrimary`), writes `join.json`, and exits. It refuses a data directory whose primary database holds a conversation, with "This Mac holds conversations. Move the main device in Settings → Devices instead." A primary database with no conversation, as first launch leaves it, is moved aside to `<data dir>/before-join-<timestamp>/`, not deleted, with `secrets.enc` and any earlier `join.json` and `device.key`. It pairs before it moves anything, so a refused code leaves the directory as it was. It prints the next step, `maru service install`, which writes the service with `serve --join`.
+`maru join` is a new command. It pairs with the primary (`pairWithPrimary`), writes `join.json`, and exits. It refuses a data directory whose primary database holds a conversation, with "This Mac holds conversations. Move the main device in Settings → Devices instead." A primary database with no conversation, as first launch leaves it, is moved aside to `<data dir>/before-join-<timestamp>/`, not deleted, with `secrets.enc` and any earlier `join.json` and `device.key`. It pairs before it moves anything, so a refused code leaves the directory as it was. It refuses while Maru Server runs for the data directory (its socket answers), with "Maru Server is running for this data directory. Stop it before you join again.", because a running joined daemon would write the old `join.json` over the new key. It writes `device.key` and `join.json` to temporary files and renames `join.json` last. A joined daemon never writes `join.json` over a record whose `publicKey` differs from its own. It prints the next step, `maru service install`, which writes the service with `serve --join`.
 
 **Status.** The main process keeps one value and sends it to the renderer:
 
@@ -106,9 +107,10 @@ type MacServerStatus =
   | { kind: 'waiting'; version: string; workers: number }
   | { kind: 'ready'; version: string; role: 'main' | 'joined' | 'alone'; newer: boolean }
   | { kind: 'failed'; step: MacServerStep; reason: string }
+  | { kind: 'mismatch' }
 ```
 
-`unsupported` is any platform but macOS, an unpackaged build, or a bundle with no `server/`. `alone` is a running server the app is not paired to and that has not joined. `newer` marks the Beta case above. `failed` keeps the last reason. **Try again** runs the plan again.
+`unsupported` is any platform but macOS, an unpackaged build, or a bundle with no `server/`. `alone` is a running server the app is not paired to and that has not joined. `newer` marks the Beta case above. `failed` keeps the last reason. **Try again** runs the plan again. `mismatch` means `device.key` does not hold the key `join.json` names, so the joined daemon cannot start. **Join again** revokes the row `join.json` names (`device.revoke`), then runs the join above, which moves the old files aside, and runs the plan again. It needs the app connected to its primary.
 
 ### Get started
 
@@ -173,13 +175,14 @@ Unit tests:
 - The plan table: every row of the install step and the role step, the switch off, a crash leftover (`app.next/`, `app.previous/`), and the Beta case.
 - Copy and Swap on a temporary directory with a fake `launchctl` and a fake `/healthz`: success, a failed check that rolls back, Workers that make it wait.
 - The join: `device.add` then `maru join`, a primary without the feature, a data directory with conversations (refused) and without (moved aside).
-- `maru join`: pairs, writes `join.json`, refuses and moves aside as above.
+- `maru join`: pairs, writes `join.json`, refuses and moves aside as above, and refuses while the joined daemon runs, leaving `device.key` matching `join.json`.
+- A joined Mac whose `join.json` names the app's ssh primary only in `primary` stays joined across an update, with no second pairing. A key mismatch shows **Join again**, which revokes the old row and joins.
 - The CLI link: each `CliLink` kind, the replace rule, and the PATH line written once.
 - `server.update` and `device.update` refuse an app install. The desktop update skips the server step for this Mac's app install.
 - `install.sh --server` on Darwin is a pointer, and still installs with `MARU_SERVER_KEEP_PREVIOUS=1` (shell test with a fake `uname`).
 - Each device picker renders one row per machine from `machine.list`, and **This Mac**.
 
-`npm run ui:audit` covers Get started on a Mac (working, failed, ready) and Settings → Devices with the switch and the CLI check. `npm run e2e:get-started` runs on Linux, where the status is `unsupported` and the step is unchanged.
+`npm run ui:audit` covers Get started on a Mac (working, failed, ready) and Settings → Devices with the switch, the CLI check, and the key mismatch. `npm run e2e:get-started` runs on Linux, where the status is `unsupported` and the step is unchanged.
 
 A real Mac is needed for:
 

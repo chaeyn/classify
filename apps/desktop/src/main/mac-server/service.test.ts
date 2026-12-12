@@ -11,6 +11,7 @@ import {
   createMacServerManager,
   joinStateOf,
   MAIN_REFUSAL,
+  REJOIN_OFFLINE,
   WAIT_RECHECK_MS,
   type MacServerLink,
 } from './service'
@@ -69,6 +70,9 @@ function setup(patch: Partial<World> = {}, prefs = memoryFile()) {
     copyTree: (from, to) => cp(from, to, { recursive: true }),
     run: async (command, args) => {
       world.calls.push([command, ...args])
+      if (args[0] === 'join') {
+        world.join = { device: 'dev-new', primary: args[1] ?? '', reach: null, keyMatches: true }
+      }
       return { code: 0, stdout: '', stderr: '' }
     },
     verifyBundle: async () => (world.unsigned ? 'This build of Maru is not signed.' : null),
@@ -104,6 +108,9 @@ function setup(patch: Partial<World> = {}, prefs = memoryFile()) {
     },
     stopDaemon: async () => {
       world.calls.push(['machine.daemon.stop'])
+    },
+    revoke: async (device) => {
+      world.calls.push(['device.revoke', device])
     },
   }
   const manager = createMacServerManager({
@@ -262,6 +269,7 @@ describe('createMacServerManager', () => {
     expect(manager.view().status).toMatchObject({ kind: 'ready', role: 'joined' })
     expect(world.calls).toEqual([
       ['device.add', 'Test Mac'],
+      ['bootout'],
       [join(dir, 'bin', 'maru'), 'join', 'ssh:test-box:8787', '--code', 'JOIN-456'],
       [
         '/Applications/Maru.app/node',
@@ -271,6 +279,58 @@ describe('createMacServerManager', () => {
       ],
     ])
     expect(manager.ownsServer()).toBe(false)
+  })
+
+  it('keeps a Mac that joined the ssh primary joined across an update, with no second pairing', async () => {
+    await installedByApp('0.3.0')
+    const joined: JoinRecordView = {
+      device: 'dev-mac',
+      primary: 'ssh:test-box:8787',
+      reach: null,
+      keyMatches: true,
+    }
+    const { manager, world } = setup({ reach: OTHER, connected: true, join: joined })
+    await manager.run()
+    expect(manager.view().status).toMatchObject({ kind: 'ready', role: 'joined' })
+    expect(world.calls.some((call) => call[0] === 'device.add' || call[1] === 'join')).toBe(false)
+  })
+
+  it('offers Join again when device.key does not match join.json, and joins again on request', async () => {
+    await installedByApp(B)
+    const broken: JoinRecordView = {
+      device: 'dev-mac',
+      primary: 'ssh:test-box:8787',
+      reach: null,
+      keyMatches: false,
+    }
+    const { manager, world } = setup({ reach: OTHER, connected: true, join: broken })
+    await manager.run()
+    expect(manager.view().status).toEqual({ kind: 'mismatch' })
+    expect(world.calls).toEqual([])
+
+    expect(await manager.rejoin()).toEqual({ ok: true })
+    expect(manager.view().status).toMatchObject({ kind: 'ready', role: 'joined' })
+    expect(world.calls.slice(0, 4)).toEqual([
+      ['device.revoke', 'dev-mac'],
+      ['device.add', 'Test Mac'],
+      ['bootout'],
+      [join(dir, 'bin', 'maru'), 'join', 'ssh:test-box:8787', '--code', 'JOIN-456'],
+    ])
+  })
+
+  it('does not join again while the app is not connected to the main device', async () => {
+    await installedByApp(B)
+    const broken: JoinRecordView = {
+      device: 'dev-mac',
+      primary: 'ssh:test-box:8787',
+      reach: null,
+      keyMatches: false,
+    }
+    const { manager, world } = setup({ reach: OTHER, connected: false, join: broken })
+    await manager.run()
+    expect(await manager.rejoin()).toEqual({ ok: false, error: REJOIN_OFFLINE })
+    expect(manager.view().status).toEqual({ kind: 'mismatch' })
+    expect(world.calls).toEqual([])
   })
 
   it('joins once the app connects to its primary', async () => {
@@ -332,7 +392,7 @@ describe('createMacServerManager', () => {
 
   it('names this Mac’s daemon from join.json only for an app install', async () => {
     await installedByApp(B)
-    const join = { device: 'dev-mac', primary: 'ssh:test-box:8787', reach: OTHER }
+    const join = { device: 'dev-mac', primary: 'ssh:test-box:8787', reach: OTHER, keyMatches: true }
     const { manager } = setup({ reach: OTHER, connected: true, join })
     await manager.run()
     expect(await manager.ownDaemon()).toBe('dev-mac')
@@ -344,6 +404,7 @@ describe('joinStateOf', () => {
     device: 'dev-mac',
     primary: 'ws://192.0.2.10:8787',
     reach: null,
+    keyMatches: true,
     ...patch,
   })
 
@@ -354,6 +415,15 @@ describe('joinStateOf', () => {
     [record({}), { kind: 'address', url: 'ws://192.0.2.10:8787/' }, 'this-primary'],
     [record({}), { kind: 'address', url: 'wss://maru.example.com' }, 'other-primary'],
     [record({}), null, 'other-primary'],
+    [record({ primary: 'ssh:test-box:8787' }), OTHER, 'this-primary'],
+    [record({ primary: 'ssh:test-box:8787', keyMatches: false }), OTHER, 'mismatch'],
+    [record({ primary: 'ssh:test-box' }), OTHER, 'this-primary'],
+    [record({ primary: 'ssh:other-box:8787' }), OTHER, 'other-primary'],
+    [
+      record({ primary: 'ssh:test-box:8787' }),
+      { kind: 'address', url: 'ws://test-box:8787' },
+      'other-primary',
+    ],
   ])('%j with %j is %s', (joined, reach, state) => {
     expect(joinStateOf(joined, reach)).toBe(state)
   })

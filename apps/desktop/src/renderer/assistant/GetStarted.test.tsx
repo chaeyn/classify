@@ -148,6 +148,7 @@ describe('GetStarted on a Mac that runs Maru Server', () => {
       setRun: vi.fn(async () => ({ ok: true }) as const),
       linkCli: vi.fn(),
       addToPath: vi.fn(),
+      rejoin: vi.fn(),
       onChange: vi.fn(() => () => undefined),
     }
     const placeApi = createFakePlace('connected')

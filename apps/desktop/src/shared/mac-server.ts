@@ -14,6 +14,7 @@ export type MacServerStatus =
       readonly newer: boolean
     }
   | { readonly kind: 'failed'; readonly step: MacServerStep; readonly reason: string }
+  | { readonly kind: 'mismatch' }
 
 export type CliLink =
   | { readonly kind: 'linked'; readonly path: string }
@@ -40,6 +41,7 @@ export const MAC_SERVER_CHANNELS = {
   view: 'mac-server:view',
   changed: 'mac-server:changed',
   retry: 'mac-server:retry',
+  rejoin: 'mac-server:rejoin',
   setRun: 'mac-server:set-run',
   linkCli: 'mac-server:link-cli',
   addToPath: 'mac-server:add-to-path',
@@ -48,6 +50,7 @@ export const MAC_SERVER_CHANNELS = {
 export interface MacServerApi {
   view(): Promise<MacServerView>
   retry(): Promise<void>
+  rejoin(): Promise<MacServerResult>
   setRun(run: boolean): Promise<MacServerResult>
   linkCli(): Promise<MacServerResult>
   addToPath(): Promise<MacServerResult>

@@ -112,7 +112,7 @@ export async function prepareSocket(socketPath: string): Promise<void> {
   await unlink(socketPath);
 }
 
-function socketIsLive(socketPath: string): Promise<boolean> {
+export function socketIsLive(socketPath: string): Promise<boolean> {
   return new Promise((resolve) => {
     const socket = connect(socketPath);
     const finish = (live: boolean) => {
