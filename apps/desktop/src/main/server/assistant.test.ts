@@ -405,6 +405,30 @@ describe('Maru Server chat: streaming', () => {
     expect(h.chat.runs()).toEqual([])
   })
 
+  it('keeps the streamed reply in the app until the stored reply replaces it', async () => {
+    const h = await setup()
+    await h.chat.openSession(KEY)
+    await h.chat.send({ sessionKey: KEY, text: 'Plan my day', attachments: [] })
+    await until(() => h.lastRun('turn-id-1')?.state === 'running')
+    h.server.delta('turn-id-1', 'answer-1', 'Good morning')
+    await until(() => h.lastRun('turn-id-1')?.draft === 'Good morning')
+    const from = h.pushes.length
+
+    h.server.reply('turn-id-1')
+    await until(() => h.lastRun('turn-id-1')?.state === 'done')
+
+    let draft = 'Good morning'
+    let stored = false
+    const replyShown = h.pushes.slice(from).map((push) => {
+      if (push.type === 'run' && push.run.runId === 'turn-id-1') draft = push.run.draft
+      if (push.type === 'draft' && push.runId === 'turn-id-1') draft += push.text
+      if (push.type === 'message' && push.message.id === 'answer-1') stored = true
+      return stored || draft !== ''
+    })
+    expect(stored).toBe(true)
+    expect(replyShown).not.toContain(false)
+  })
+
   it('moves streamed narration from the draft into live and saved tool steps', async () => {
     const h = await setup()
     h.server.userMessage(CONVERSATION, 'q', 'Check the disk')

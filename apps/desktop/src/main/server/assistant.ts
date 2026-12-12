@@ -785,10 +785,10 @@ export function createServerAssistant(deps: ServerAssistantDeps): ServerAssistan
       }
       return
     }
-    applyRowToTurn(frame.data)
     const open = reads.get(frame.data.conversation)
     if (open) for (const read of open) read.held.push(frame)
     else pushRow(frame.data)
+    applyRowToTurn(frame.data)
   }
 
   const summaries = (messageId: string): ReactionSummary[] =>
