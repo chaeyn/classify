@@ -155,4 +155,41 @@ describe('team chat message actions', () => {
       reply: { id: NOTE.id, text: NOTE.text, sender: 'Research' },
     })
   })
+
+  it('keeps the action row beside a member post so it adds no height', async () => {
+    const store = createAssistantStore(stubApi())
+    store.start()
+    await vi.waitFor(() => expect(store.getState().view).not.toBeNull())
+    store.dispatch({
+      type: 'select-group',
+      groupId: TEAM.id,
+      coordinatorId: TEAM.coordinatorId,
+      sessionKey: TEAM.sessionKey,
+    })
+    render(
+      <AssistantContext.Provider
+        value={{
+          store,
+          platform: 'linux',
+          versions: null,
+          hasApprovals: false,
+          connection: null,
+          memory: null,
+          workers: null,
+          workspaceLayout: null,
+        }}
+      >
+        <UiProvider container={null}>
+          <Conversation onOpenConnection={vi.fn()} />
+        </UiProvider>
+      </AssistantContext.Provider>,
+    )
+
+    const note = (await screen.findByText(NOTE.text)).closest('article')
+    if (!note) throw new Error('expected the member post')
+    expect(note.getAttribute('data-actions-aside')).toBe('')
+    const own = document.querySelector('article[data-role="user"]')
+    expect(own).not.toBeNull()
+    expect(own?.hasAttribute('data-actions-aside')).toBe(false)
+  })
 })
