@@ -75,7 +75,7 @@ type Pick = { key: string; name: string } & (
 );
 
 const GAP_MS = 30 * 60 * 1000;
-const FOLLOW_PX = 80;
+const BOTTOM_PX = 4;
 
 function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -122,6 +122,13 @@ export default function Chat() {
   const keyboard = useKeyboardHeight();
   const thread = useRef<FlatList<Row>>(null);
   const following = useRef(true);
+  const dragging = useRef(false);
+  const [reading, setReading] = useState(false);
+  const follow = (on: boolean) => {
+    if (following.current === on) return;
+    following.current = on;
+    setReading(!on);
+  };
 
   useEffect(() => {
     void openChat(id);
@@ -318,7 +325,7 @@ export default function Chat() {
     setText("");
     const kept = picks;
     setPicks([]);
-    following.current = true;
+    follow(true);
     thread.current?.scrollToOffset({ offset: 0, animated: true });
     try {
       await sendMessage(id, body, ready);
@@ -386,10 +393,22 @@ export default function Chat() {
               top: composerHeight + keyboard,
               bottom: headerTop + 50,
             }}
-            onScroll={(e) => {
-              following.current = e.nativeEvent.contentOffset.y < FOLLOW_PX;
+            maintainVisibleContentPosition={
+              reading ? { minIndexForVisible: 1 } : undefined
+            }
+            onScrollBeginDrag={() => {
+              dragging.current = true;
+              follow(false);
             }}
-            scrollEventThrottle={64}
+            onScrollEndDrag={(e) => {
+              dragging.current = false;
+              follow(e.nativeEvent.contentOffset.y < BOTTOM_PX);
+            }}
+            onScroll={(e) => {
+              if (!dragging.current)
+                follow(e.nativeEvent.contentOffset.y < BOTTOM_PX);
+            }}
+            scrollEventThrottle={16}
             keyboardDismissMode="interactive"
             renderItem={({ item }) => {
               switch (item.kind) {
