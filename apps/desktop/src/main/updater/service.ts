@@ -38,7 +38,7 @@ export type AutoUpdaterLike = {
   allowPrerelease: boolean
   allowDowngrade: boolean
   setFeedURL(options: string | { provider: 'generic'; url: string }): void
-  checkForUpdates(): Promise<unknown>
+  checkForUpdates(): Promise<{ downloadPromise?: Promise<unknown> | null } | null>
   quitAndInstall(isSilent?: boolean, isForceRunAfter?: boolean): void
   on(event: string, listener: (...args: unknown[]) => void): void
   removeAllListeners(event?: string): void
@@ -160,29 +160,31 @@ export function createUpdaterService(deps: UpdaterServiceDeps): UpdaterService {
       applyChannel(updater, settingsCache.channel)
       updater.on('checking-for-update', () => {
         checking = true
-        publish({ kind: 'checking' })
+        if (status.kind !== 'ready') publish({ kind: 'checking' })
       })
       updater.on('update-available', (info) => {
         const version = versionOf(info)
+        if (!replacesReady(version)) return
         publish({ kind: 'available', version })
       })
       updater.on('update-not-available', () => {
         checking = false
-        publish({ kind: 'not-available' })
+        if (status.kind !== 'ready') publish({ kind: 'not-available' })
       })
       updater.on('download-progress', (progress) => {
-        const percent = percentOf(progress)
-        publish({ kind: 'downloading', percent })
+        if (status.kind === 'ready') return
+        publish({ kind: 'downloading', percent: percentOf(progress) })
       })
       updater.on('update-downloaded', (info) => {
         checking = false
-        publish({ kind: 'ready', version: versionOf(info) })
+        const version = versionOf(info)
+        if (replacesReady(version)) publish({ kind: 'ready', version })
       })
       updater.on('error', (error) => {
         checking = false
         const message = error instanceof Error ? error.message : String(error)
         log('updater error', error)
-        publish({ kind: 'error', message: friendlyError(message) })
+        if (status.kind !== 'ready') publish({ kind: 'error', message: friendlyError(message) })
       })
       return updater
     } catch (error) {
@@ -193,6 +195,10 @@ export function createUpdaterService(deps: UpdaterServiceDeps): UpdaterService {
       })
       return null
     }
+  }
+
+  function replacesReady(version: string): boolean {
+    return status.kind !== 'ready' || isBehind(status.version, version)
   }
 
   async function refreshSettings(): Promise<UpdaterSettings> {
@@ -250,21 +256,37 @@ export function createUpdaterService(deps: UpdaterServiceDeps): UpdaterService {
     if (!allowed) return snapshot()
     await refreshSettings()
     await refreshGate()
-    if (status.kind === 'ready' || status.kind === 'updating-server') return snapshot()
+    if (status.kind === 'updating-server') return snapshot()
     const instance = attachUpdater()
     if (!instance) return snapshot()
     if (checking) return snapshot()
     try {
       checking = true
-      publish({ kind: 'checking' })
+      if (status.kind !== 'ready') publish({ kind: 'checking' })
       await instance.checkForUpdates()
     } catch (error) {
       checking = false
       const message = error instanceof Error ? error.message : String(error)
       log('checkForUpdates failed', error)
-      publish({ kind: 'error', message: friendlyError(message) })
+      if (status.kind !== 'ready') publish({ kind: 'error', message: friendlyError(message) })
     }
     return snapshot()
+  }
+
+  async function newestDownload(
+    instance: AutoUpdaterLike,
+  ): Promise<{ ok: true; version: string } | { ok: false; message: string }> {
+    try {
+      const result = await instance.checkForUpdates()
+      await result?.downloadPromise
+    } catch (error) {
+      checking = false
+      log('could not check for a newer update before restarting', error)
+    }
+    if (status.kind === 'ready') return { ok: true, version: status.version }
+    const reason =
+      status.kind === 'error' ? status.message : 'The newest update did not finish downloading.'
+    return { ok: false, message: reason }
   }
 
   function jointTarget(): string {
@@ -351,15 +373,26 @@ export function createUpdaterService(deps: UpdaterServiceDeps): UpdaterService {
     }
     const instance = attachUpdater()
     if (!instance) throw new Error('Updates are not available in this build.')
-    const version = status.version
-    if (deps.peer) {
-      publish({ kind: 'updating-server', version })
-      await updateJoined(version)
-      const outcome = deps.ownServer?.owns()
-        ? ({ ok: true } as const)
-        : await updateServerTo(deps.peer, version, deps.clock ?? realClock)
-      await readServer()
-      publish({ kind: 'ready', version })
+    let newest = await newestDownload(instance)
+    if (!newest.ok) return { ok: false, message: `${newest.message} The app was not restarted.` }
+    const peer = deps.peer
+    if (peer) {
+      const updateTo = async (version: string): Promise<UpdateRestart> => {
+        publish({ kind: 'updating-server', version })
+        await updateJoined(version)
+        const outcome = deps.ownServer?.owns()
+          ? ({ ok: true } as const)
+          : await updateServerTo(peer, version, deps.clock ?? realClock)
+        await readServer()
+        publish({ kind: 'ready', version })
+        return outcome
+      }
+      const tried = newest.version
+      let outcome = await updateTo(tried)
+      if (!outcome.ok) {
+        newest = await newestDownload(instance)
+        if (newest.ok && newest.version !== tried) outcome = await updateTo(newest.version)
+      }
       if (!outcome.ok)
         return { ok: false, message: `${outcome.message} The app was not restarted.` }
     }

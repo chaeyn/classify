@@ -91,12 +91,16 @@ When a joined device reports its version with `features.report` after `hello`, t
 
 When an update is `ready` and the person clicks Update or Restart:
 
-1. Read the server version. No paired server, a server that does not answer, or one at the target version or newer: restart the app at once.
-2. Otherwise the status becomes `updating-server` ("Updating Maru Server to X…"). The sidebar button keeps the version and the click stays busy.
-3. Call `devices.update` with the app's target version. Its outcomes land on the rows. An error, a failed device, a busy device, an offline device, or an old device does not stop the steps below. A server too old to have `devices.update` is the same case.
-4. Call `server.update` with the app's target version. An error stops here.
-5. Poll `app.version` every 2 seconds for up to 3 minutes, longer than the server's own rollback wait. The server must answer on the target version.
-6. Install the app update and restart.
+1. Check the feed again. The installer installs only the newest release on a line, so a download that a newer release replaced would be refused by the server and installed stale on the app (#1798). When the feed has a newer version, download it (the status shows `downloading`) and use it as the target. A failed check keeps the downloaded version. A failed download stops here.
+2. Read the server version. No paired server, a server that does not answer, or one at the target version or newer: restart the app at once.
+3. Otherwise the status becomes `updating-server` ("Updating Maru Server to X…"). The sidebar button keeps the version and the click stays busy.
+4. Call `devices.update` with the app's target version. Its outcomes land on the rows. An error, a failed device, a busy device, an offline device, or an old device does not stop the steps below. A server too old to have `devices.update` is the same case.
+5. Call `server.update` with the app's target version.
+6. Poll `app.version` every 2 seconds for up to 3 minutes, longer than the server's own rollback wait. The server must answer on the target version.
+
+   When step 5 or 6 fails, check the feed once more. When a newer version downloads, run steps 3 to 6 again with it, once. Otherwise stop here.
+
+7. Install the app update and restart.
 
 The app restarts last, because its connection goes through the server and has to stay up to show progress. A started device row shows "Updating…" until the device reports the new version. The desktop reads `device.list` every 2 seconds for up to 3 minutes while a started device is behind, and shows a failure ("It did not come back on X.") when none reports it.
 
