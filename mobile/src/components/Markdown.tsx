@@ -98,13 +98,19 @@ function block(token: Token, t: Theme): ReactNode {
 
 function list(token: Tokens.List, t: Theme): ReactNode {
   const start = typeof token.start === 'number' ? token.start : 1;
+  const markerWidth = token.ordered ? Math.max(22, String(start + token.items.length - 1).length * 10 + 14) : 22;
   return (
     <View style={styles.list}>
       {token.items.map((item, i) => {
         const marker = item.task ? (item.checked ? '☑' : '☐') : token.ordered ? `${start + i}.` : '•';
         return (
           <View key={i} style={styles.item}>
-            <Text variant="reading" tone="tertiary" style={[styles.marker, token.ordered && { fontVariant: ['tabular-nums'] }]}>
+            <Text
+              variant="reading"
+              tone="tertiary"
+              numberOfLines={1}
+              style={[styles.marker, { width: markerWidth }, token.ordered && { fontVariant: ['tabular-nums'] }]}
+            >
               {marker}
             </Text>
             <View style={styles.itemBody}>{blocks(item.tokens.filter((x) => x.type !== 'checkbox'), t)}</View>
@@ -209,7 +215,7 @@ const styles = StyleSheet.create({
   quote: { borderLeftWidth: 3, paddingLeft: 12, gap: 8 },
   list: { gap: 6 },
   item: { flexDirection: 'row' },
-  marker: { width: 22 },
+  marker: { flexShrink: 0 },
   itemBody: { flex: 1, gap: 6 },
   hr: { height: StyleSheet.hairlineWidth, marginVertical: 4 },
   table: { borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.md, overflow: 'hidden' },
