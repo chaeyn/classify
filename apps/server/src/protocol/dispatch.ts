@@ -130,6 +130,8 @@ import {
 import type { CommandRunner } from "../desktop/runner.js";
 import { findOnAnyDevice, pullFromAnyDevice, pushToAnyDevice, readOnAnyDevice } from "../devices/work-methods.js";
 import type { Voice } from "../voice/sessions.js";
+import type { PushSender } from "../push/sender.js";
+import { dropPushToken, registerPush } from "../push/tokens.js";
 import { writeExternal, writeTtsVoice } from "../voice/settings.js";
 import { MethodError } from "./errors.js";
 import type { Hub, Subscriber } from "./hub.js";
@@ -171,6 +173,7 @@ export interface Services {
   readonly platform?: NodeJS.Platform;
   readonly selfUpdate?: SelfUpdate;
   readonly voice?: Voice;
+  readonly push?: PushSender;
 }
 
 export type Caller =
@@ -607,6 +610,19 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
     }
     return result.approval;
   },
+  "push.register": ({ db, now }, caller, params) => {
+    registerPush(db, pushDevice(db, caller), params, now().toISOString());
+    return {};
+  },
+  "push.unregister": ({ db }, caller) => {
+    dropPushToken(db, pushDevice(db, caller));
+    return {};
+  },
+  "push.viewing": ({ db }, caller, params) => {
+    pushDevice(db, caller);
+    if (caller.kind === "device" && caller.connection !== undefined) caller.connection.viewing = params.conversation;
+    return {};
+  },
   "connector.list": ({ db }) => listConnectors(db),
   "connector.add": ({ db, now }, _caller, params) => addConnector(db, params, now().toISOString()),
   "connector.update": ({ db, mcp, now }, _caller, params) => updateConnector(db, params, now().toISOString(), mcp),
@@ -784,6 +800,14 @@ function refuseUnlessPerson(db: DatabaseSync, caller: Caller, action = "update M
   if (caller.kind === "local") return;
   if (caller.kind === "device" && readDevice(db, caller.id)?.kind === "client") return;
   throw new MethodError("forbidden", `only the person can ${action}`);
+}
+
+function pushDevice(db: DatabaseSync, caller: Caller): string {
+  if (caller.kind === "device") {
+    const device = readDevice(db, caller.id);
+    if (device !== null && device.kind === "client" && !device.revoked) return device.id;
+  }
+  throw new MethodError("forbidden", "only a paired app gets push notifications");
 }
 
 function actorOf(caller: Caller): string {

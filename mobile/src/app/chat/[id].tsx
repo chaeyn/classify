@@ -61,6 +61,7 @@ import {
   useMaru,
   type LocalFile,
 } from "../../lib/store";
+import { useViewing } from "../../lib/push";
 
 type Row =
   | { key: string; kind: "message"; message: Message; speaker?: Bot }
@@ -130,6 +131,7 @@ export default function Chat() {
     setReading(!on);
   };
 
+  useViewing(id);
   useEffect(() => {
     void openChat(id);
   }, [id]);

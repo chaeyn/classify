@@ -46,7 +46,13 @@ npx expo-doctor
 - Android APK on this computer: `npx expo prebuild -p android`, then `./gradlew assembleRelease` in `android/`.
 - With EAS: `npx eas-cli@latest build -p android --profile preview` makes an APK. iPhone builds need a paid Apple Developer account.
 
-`ios/` and `android/` are generated and ignored. Native settings live in `app.json`.
+The app id is `com.chaeyn.maru.mobile`. With `APP_VARIANT=development` it is `com.chaeyn.maru.mobile.dev`, so a development build installs next to a release one: `APP_VARIANT=development npx expo run:ios --device`, or the EAS `development` profile, which sets that variable.
+
+`ios/` and `android/` are generated and ignored. Native settings live in `app.json`; `app.config.ts` only adds the `.dev` suffix.
+
+## Notifications
+
+On iPhone, Maru Server sends notifications through APNs once its APNs key is saved. Expo Go cannot get them, so use a development or release build. The app asks for permission after pairing and registers this phone each time it connects. Settings → Notifications turns them off or hides the message preview. Android has no notifications yet.
 
 ## Layout
 
@@ -56,6 +62,7 @@ npx expo-doctor
 | `src/lib/client.ts` | The WebSocket client: challenge, signed hello, replay after `lastSeq`, back-off |
 | `src/lib/identity.ts` | The Ed25519 key and the pairing, in SecureStore. Disconnect deletes both |
 | `src/lib/store.ts` | App state, live events, and the actions that change the server |
+| `src/lib/push.ts` | Notification permission, APNs registration, the open chat sent as `push.viewing`, and taps |
 | `src/lib/demo.ts` | Demo fixtures |
 | `src/i18n/` | English and Korean messages |
 | `src/app/` | Expo Router screens |

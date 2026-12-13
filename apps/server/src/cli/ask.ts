@@ -23,7 +23,9 @@ export const ASK_USAGE = `  ask --option <label>[=<description>] --option … <q
                                        value before saving: anthropic-key, openai-key, google-key,
                                        xai-key, openrouter-key; a web search key
                                        (account:exa/exa, account:brave/brave, account:tavily/tavily)
-                                       is always checked: exa-key, brave-key, tavily-key
+                                       is always checked: exa-key, brave-key, tavily-key; an APNs
+                                       key for iPhone push (account:apns/<TEAM ID>.<KEY ID>, the
+                                       .p8 file) is always checked with APNs
 `;
 
 export type AskArgs = ChoiceRequest | RunRequest | SecretRequest;

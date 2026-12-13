@@ -1,6 +1,6 @@
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
-import { Brain, Gauge, Globe, Laptop, Mic, Plug, Search, Settings as Cog, Waypoints, Zap, type LucideIcon } from 'lucide-react-native';
+import { Bell, Brain, Gauge, Globe, Laptop, Mic, Plug, Search, Settings as Cog, Waypoints, Zap, type LucideIcon } from 'lucide-react-native';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FloatingHeader, useHeaderSpace } from '../../components/FloatingHeader';
@@ -10,12 +10,19 @@ import { Text } from '../../components/Text';
 import { radius, useTheme } from '../../components/theme';
 import { useT, type MessageKey } from '../../i18n';
 import { initials } from '../../lib/initials';
+import { PUSH_SETTINGS } from '../../lib/push';
 import { useMaru } from '../../lib/store';
 
-export type Section = 'general' | 'models' | 'usage' | 'memory' | 'websearch' | 'teamrouting' | 'voice' | 'connection' | 'devices' | 'connectors';
+export type Section = 'general' | 'notifications' | 'models' | 'usage' | 'memory' | 'websearch' | 'teamrouting' | 'voice' | 'connection' | 'devices' | 'connectors';
 
 const NAVIGATION: { label: MessageKey; items: { id: Section; icon: LucideIcon; tint: string }[] }[] = [
-  { label: 'settings.group.app', items: [{ id: 'general', icon: Cog, tint: '#8e8e93' }] },
+  {
+    label: 'settings.group.app',
+    items: [
+      { id: 'general', icon: Cog, tint: '#8e8e93' },
+      ...(PUSH_SETTINGS ? [{ id: 'notifications' as const, icon: Bell, tint: '#ff3b30' }] : []),
+    ],
+  },
   {
     label: 'settings.group.bots',
     items: [

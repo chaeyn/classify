@@ -1,7 +1,8 @@
+import { PermissionStatus } from 'expo';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ArrowRightLeft, Fingerprint, Laptop, Link, LogOut, Monitor, Pencil, RefreshCw, Server, Smartphone, Terminal, Trash2 } from 'lucide-react-native';
 import { useState, type ReactNode } from 'react';
-import { RefreshControl, ScrollView, View } from 'react-native';
+import { Linking, RefreshControl, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ActionSheet, type Sheet } from '../../components/ActionSheet';
 import { FloatingHeader, useHeaderSpace } from '../../components/FloatingHeader';
@@ -10,6 +11,7 @@ import { Text } from '../../components/Text';
 import { useTheme } from '../../components/theme';
 import { localeTag, setLanguagePreference, useT, type LanguagePreference, type T } from '../../i18n';
 import { setThemePreference, useThemePreference, type ThemePreference } from '../../lib/prefs';
+import { setNotifications, setPreview, usePush } from '../../lib/push';
 import { call, key, useServer } from '../../lib/server';
 import { changeAddress, reconnect, renameThisDevice, unpair, useMaru } from '../../lib/store';
 import { shortTime } from '../../lib/time';
@@ -18,6 +20,7 @@ import type { Section } from './index';
 
 const SECTIONS: Record<Section, () => ReactNode> = {
   general: General,
+  notifications: Notifications,
   models: Models,
   usage: Usage,
   memory: Memory,
@@ -94,6 +97,40 @@ function General() {
           value={theme}
           onChange={setThemePreference}
           options={(['system', 'light', 'dark'] as const).map((v) => ({ value: v, label: tr(`settings.theme.${v}`) }))}
+        />
+      </Card>
+      <ActionSheet sheet={sheet} onClose={() => setSheet(null)} />
+    </Page>
+  );
+}
+
+function Notifications() {
+  const { t: tr } = useT();
+  const push = usePush();
+  const blocked = push.permission === PermissionStatus.DENIED;
+  const on = push.enabled && !blocked;
+  const [sheet, setSheet] = useState<Sheet | null>(null);
+  const toggle = (next: boolean) => {
+    if (next && blocked) {
+      setSheet({
+        title: tr('notifications.blocked'),
+        message: tr('notifications.blockedBody'),
+        actions: [{ label: tr('notifications.openSettings'), onPress: () => void Linking.openSettings() }],
+      });
+      return;
+    }
+    void setNotifications(next);
+  };
+  return (
+    <Page>
+      <Card>
+        <SwitchRow label={tr('notifications.show')} detail={tr('notifications.showHint')} value={on} onChange={toggle} />
+        <SwitchRow
+          label={tr('notifications.preview')}
+          detail={tr('notifications.previewHint')}
+          value={push.preview}
+          disabled={!on}
+          onChange={(preview) => void setPreview(preview)}
         />
       </Card>
       <ActionSheet sheet={sheet} onClose={() => setSheet(null)} />

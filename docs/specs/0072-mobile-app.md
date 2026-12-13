@@ -3,11 +3,11 @@
 - Status: accepted (with the first implementation)
 - Date: 2026-12-10
 - Issue: #1639
-- Related: spec [0027](0027-maru-server.md) (pairing, the signed hello, event replay), spec [0018](0018-bot-first-conversations.md) (one main conversation per bot), spec [0024](0024-notifications-and-unread.md) (unread)
+- Related: spec [0027](0027-maru-server.md) (pairing, the signed hello, event replay), spec [0018](0018-bot-first-conversations.md) (one main conversation per bot), spec [0024](0024-notifications-and-unread.md) (unread), spec [0082](0082-push-notifications.md) (push notifications)
 
 ## Goal
 
-A person talks to their bots from a phone. An Expo app in `mobile/` pairs with Maru Server as a `client` device and covers what a person does away from the computer: read and send messages, answer approvals, start chats, and change a bot or a setting. Maru Server does not change.
+A person talks to their bots from a phone. An Expo app in `mobile/` pairs with Maru Server as a `client` device and covers what a person does away from the computer: read and send messages, answer approvals, start chats, and change a bot or a setting. Maru Server changed only to send push notifications ([spec 0082](0082-push-notifications.md)).
 
 ## User stories
 
@@ -23,13 +23,14 @@ A person talks to their bots from a phone. An Expo app in `mobile/` pairs with M
 
 | In | Out |
 | --- | --- |
-| Pairing, reconnect, and replay after `lastSeq` | Push notifications (the server has no APNs or FCM) |
+| Pairing, reconnect, and replay after `lastSeq` | Android push (FCM) |
 | Home, chat, approvals, new chat, bot info | Attachments, media, choice cards, terminals, notes |
 | Quick chat (`quick.open`), team chat (`team.create`), new bot (`bot.create`) | Editing a team after it is made |
-| Settings: General, Models, Usage, Memory, Web search, Team routing, Voice, Connection, Devices | Connecting apps (OAuth needs a loopback redirect the phone cannot serve) |
+| Settings: General, Notifications, Models, Usage, Memory, Web search, Team routing, Voice, Connection, Devices | Connecting apps (OAuth needs a loopback redirect the phone cannot serve) |
 | Connectors as a read-only list | Moving the main device, imports, plugins |
 | English and Korean | Other languages |
-| Demo mode with fixtures | Store builds and signing (no bundle id yet) |
+| Demo mode with fixtures | Store builds and signing |
+| iPhone push through APNs (spec 0082) | |
 
 ## Design
 
@@ -71,6 +72,10 @@ Bot info writes with `bot.update`: name, look, the main model (the head of the f
 
 Settings keep the desktop's groups and order, minus what only a desktop does. Each section reads its method once connected and offers retry on failure.
 
+### Push notifications
+
+On iOS the app registers its APNs token with Maru Server on every connect, reports the open chat with `push.viewing`, and opens a conversation from a tapped notification ([spec 0082](0082-push-notifications.md)). Settings → Notifications turns notifications and message previews on and off. The bundle id and Android package are `com.chaeyn.maru.mobile`; `APP_VARIANT=development` adds `.dev` (`app.config.ts`, the EAS `development` profile).
+
 ### Demo mode
 
 `EXPO_PUBLIC_DEMO=1` answers every call from `src/lib/demo.ts`, so every screen can be looked at in a browser without a server. The fixtures use synthetic names only.
@@ -95,6 +100,5 @@ The app has no automated tests. Event handling (`message.delta`, replay after re
 
 ## Open questions
 
-- Push notifications need the server to send through APNs and FCM.
-- The bundle id and package name (`com.example.marumobile`) are placeholders until store builds.
+- Android push needs an FCM client on the server (spec 0082 leaves the seam).
 - Connecting apps from the phone needs an OAuth redirect to the app instead of a loopback address.
