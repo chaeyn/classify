@@ -74,6 +74,16 @@ Shown notices use `silent: !sound`. With preview off the body is "New message" (
 
 Clicking a notice focuses the window and pushes `open-session` for the conversation (the starting conversation for a Worker, the bot's main conversation for a routine card). The view lands on the NEW divider, which sits above the first unread reply.
 
+### Phone push (spec 0082)
+
+Maru Server pushes the same notices to a paired phone through APNs ([spec 0082](0082-push-notifications.md)). The rules follow this section, applied on the server:
+
+1. The phone registered a token (notifications on in the app) → it can get a push.
+2. A `notice` of kind `reply`, `failed`, `worker`, or `input`, and an approval that becomes `pending`, are pushed. A backup notice is not.
+3. The phone reports the chat it shows with `push.viewing`. While one of its sockets shows the notice's conversation, it gets no push.
+
+With preview off the body is the generic text above ("Needs your approval" for an approval). The badge is the Dock badge's sum: unread counts plus pending approvals. Per-bot and per-team mute stay desktop settings.
+
 ### Settings
 
 `notifications.json` under the app's user data directory: `{ enabled, sound, preview, mutedBots, mutedTeams }`, parsed at the boundary like the updater settings. Older files omit `mutedTeams` and read as none. IPC: `notifications:get`, `notifications:save`, `notifications:changed`. Settings → Notifications holds three switches and a list of bots with a mute switch each. The bot's ... menu toggles the same `mutedBots` entry. A team's menu toggles `mutedTeams` by that team's session key (`withTeamMuted`), which mutes the team without muting the bot's other chats.
