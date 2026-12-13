@@ -1999,6 +1999,20 @@ CREATE TABLE vault_vectors (
 );
 `,
   },
+  {
+    version: 79,
+    name: "push_tokens",
+    sql: `
+CREATE TABLE push_tokens (
+  device_id TEXT PRIMARY KEY REFERENCES devices (id),
+  token TEXT NOT NULL,
+  environment TEXT NOT NULL CHECK (environment IN ('sandbox', 'production')),
+  topic TEXT NOT NULL,
+  preview INTEGER NOT NULL DEFAULT 1 CHECK (preview IN (0, 1)),
+  updated_at TEXT NOT NULL
+);
+`,
+  },
 ];
 
 const latestMigration = MIGRATIONS.at(-1);

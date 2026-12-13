@@ -8,6 +8,9 @@ import {
   allowlist,
   appearance,
   approval,
+  PUSH_ENVIRONMENTS,
+  pushToken,
+  pushTopic,
   artifactListEntry,
   attachment,
   base64url,
@@ -676,6 +679,19 @@ export const METHODS = {
   "approval.resolve": {
     params: object({ id, decision: oneOf(["allow-once", "deny", "send", "discard"]), key }),
     result: approval,
+  },
+
+  "push.register": {
+    params: object({ token: pushToken, environment: oneOf(PUSH_ENVIRONMENTS), topic: pushTopic, preview: boolean }),
+    result: empty,
+  },
+  "push.unregister": {
+    params: empty,
+    result: empty,
+  },
+  "push.viewing": {
+    params: object({ conversation: nullable(id) }),
+    result: empty,
   },
 
   "account.list": {

@@ -991,6 +991,23 @@ export type BotTemplate = Infer<typeof botTemplate>;
 
 export const NOTICE_KINDS = ["reply", "failed", "worker", "input", "approval", "backup"] as const;
 
+export const PUSH_ENVIRONMENTS = ["sandbox", "production"] as const;
+export type PushEnvironment = (typeof PUSH_ENVIRONMENTS)[number];
+
+export const pushToken = string({
+  min: 64,
+  max: 200,
+  pattern: /^[0-9A-Fa-f]+$/,
+  message: "must be a device token in hex",
+});
+
+export const pushTopic = string({
+  min: 3,
+  max: 155,
+  pattern: /^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/,
+  message: "must be an app bundle id such as com.example.app",
+});
+
 export const backupClock = string({
   pattern: /^([01]\d|2[0-3]):[0-5]\d$/,
   message: "must be a time of day HH:MM",

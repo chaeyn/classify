@@ -33,6 +33,9 @@ export function postSecret(
   if (target.kind === "search" && request.check !== undefined && request.check !== `${target.provider}-key`) {
     throw new MethodError("invalid_params", `${request.target} is checked with --check ${target.provider}-key`);
   }
+  if (target.kind === "apns" && request.check !== undefined) {
+    throw new MethodError("invalid_params", `${request.target} is always checked with APNs; leave out --check`);
+  }
   const check = target.kind === "search" ? undefined : request.check;
   withTransaction(services.db, () => {
     const existing = services.db.prepare("SELECT conversation_id FROM messages WHERE id = ?").get(params.id);
@@ -123,8 +126,9 @@ export async function answerSecret(
   saving.add(params.message);
   try {
     if (found.card.check !== undefined) await runSecretCheck(found.card.check, params.value, services.fetch);
-    await writeSecret(services, parseSecretTarget(found.card.target), found.card.label, params.value, found.asker);
-    const card = storeOutcome(services, params.message, { by: "saved", last4: lastFour(params.value) });
+    const target = parseSecretTarget(found.card.target);
+    await writeSecret(services, target, found.card.label, params.value, found.asker);
+    const card = storeOutcome(services, params.message, { by: "saved", last4: target.kind === "apns" ? "" : lastFour(params.value) });
     writeAudit(services.db, services.now().toISOString(), actor, "secret.save", `${params.message} ${card.target}`);
     tellBot(services, found.conversationId, `Saved: ${card.label} is stored in ${card.target}.`);
     return card;

@@ -45,6 +45,7 @@ export const READ_METHODS = [
   "vault.status",
   "document.open",
   "document.close",
+  "push.viewing",
   "collection.query",
   "backup.status",
   "usage.list",
