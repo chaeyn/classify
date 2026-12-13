@@ -17,6 +17,7 @@ import {
   type ComposerIntent,
   type ComposerUploads,
 } from './Composer'
+import { composerAttachments } from './composerAttachments'
 import { composerDrafts } from './composerDrafts'
 import { ToastHost } from './ToastHost'
 import { resetToasts } from './toasts'
@@ -568,6 +569,7 @@ describe('Composer uploads', () => {
 describe('Composer drafts', () => {
   afterEach(() => {
     composerDrafts.reset()
+    composerAttachments.reset()
     localStorage.clear()
   })
 
@@ -602,6 +604,65 @@ describe('Composer drafts', () => {
 
     const again = renderKeyed('chat:agent:writer:main')
     expect(again.input().value).toBe('for writer')
+  })
+
+  it('keeps attachments with their conversation and never moves them to another chat', async () => {
+    const fake = fakeUploads()
+    const onSend = vi.fn()
+    const props = {
+      placeholder: 'Message Research',
+      running: false,
+      disabled: false,
+      uploads: fake.uploads,
+      onSend,
+      onAbort: () => undefined,
+    }
+    const view = render(<Composer {...props} draftKey="chat:a" />, {
+      wrapper: ({ children }) => <UiProvider container={null}>{children}</UiProvider>,
+    })
+    pick(new File(['x'], 'notes.pdf', { type: 'application/pdf' }))
+    await settle()
+    expect(screen.getByText('notes.pdf')).toBeTruthy()
+
+    view.rerender(<Composer {...props} draftKey="chat:b" />)
+    expect(screen.queryByText('notes.pdf')).toBeNull()
+
+    view.rerender(<Composer {...props} draftKey="chat:a" />)
+    await settle()
+    expect(screen.getByText('notes.pdf')).toBeTruthy()
+
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Message Research' }), { key: 'Enter' })
+    expect(onSend).toHaveBeenCalledOnce()
+    view.rerender(<Composer {...props} draftKey="chat:b" />)
+    view.rerender(<Composer {...props} draftKey="chat:a" />)
+    expect(screen.queryByText('notes.pdf')).toBeNull()
+  })
+
+  it('restarts an upload that was running when the chat was left', async () => {
+    const fake = fakeUploads({ instant: false })
+    const props = {
+      placeholder: 'Message Research',
+      running: false,
+      disabled: false,
+      uploads: fake.uploads,
+      onSend: vi.fn(),
+      onAbort: () => undefined,
+    }
+    const view = render(<Composer {...props} draftKey="chat:a" />, {
+      wrapper: ({ children }) => <UiProvider container={null}>{children}</UiProvider>,
+    })
+    pick(new File(['x'], 'clip.mov', { type: 'video/quicktime' }))
+    await settle()
+    view.rerender(<Composer {...props} draftKey="chat:b" />)
+    expect(fake.uploads.cancelUpload).toHaveBeenCalledExactlyOnceWith(
+      fake.started[0]?.request.upload,
+    )
+
+    view.rerender(<Composer {...props} draftKey="chat:a" />)
+    await settle()
+    expect(fake.started).toHaveLength(2)
+    await act(async () => fake.started[1]?.finish({ ok: true, attachment: storedAs('clip.mov') }))
+    expect(screen.getByRole('button', { name: 'Send' })).toBeTruthy()
   })
 
   it('clears the stored draft on send', () => {

@@ -24,6 +24,7 @@ import {
 } from './attachmentModel'
 import { AttachmentList } from './Attachments'
 import { composerActivity } from './composerActivity'
+import { composerAttachments } from './composerAttachments'
 import { composerDrafts } from './composerDrafts'
 import { applyComposerTextEdit, continueComposerList } from './composerListContinue'
 import { hasBlockingOverlay, isImeComposing, isPlainEscape } from './escapeStop'
@@ -122,6 +123,9 @@ export function Composer({
   const storedDraft = () => (draftKey ? composerDrafts.get(draftKey) : '')
   const [text, setLocalText] = useState(storedDraft)
   const [seenDraftKey, setSeenDraftKey] = useState(draftKey)
+  const [pending, setPending] = useState<PendingFile[]>(() =>
+    draftKey ? composerAttachments.get(draftKey) : [],
+  )
   const [selection, setSelection] = useState<{ start: number; end: number } | null>(null)
   const [dismissedAt, setDismissedAt] = useState<number | null>(null)
   const [fill, setFill] = useState(0)
@@ -130,6 +134,7 @@ export function Composer({
   if (draftKey !== seenDraftKey) {
     setSeenDraftKey(draftKey)
     setLocalText(storedDraft())
+    setPending(draftKey ? composerAttachments.get(draftKey) : [])
     setSelection(null)
     setDismissedAt(null)
     setSeenMentionKey(null)
@@ -144,7 +149,6 @@ export function Composer({
     setLocalText(next)
     if (draftKey && !editing) composerDrafts.set(draftKey, next)
   }
-  const [pending, setPending] = useState<PendingFile[]>([])
   const [error, setError] = useState<string | null>(null)
   const input = useRef<HTMLTextAreaElement>(null)
   const highlightRef = useRef<HTMLDivElement>(null)
@@ -304,14 +308,30 @@ export function Composer({
   const pendingRef = useRef(pending)
   useEffect(() => {
     pendingRef.current = pending
-  }, [pending])
+    if (draftKey) composerAttachments.set(draftKey, pending)
+  }, [pending, draftKey])
+  useEffect(() => {
+    if (!uploads || !pendingRef.current.some((item) => item.upload.kind === 'uploading')) return
+    const restarted = pendingRef.current.map((item) =>
+      item.upload.kind === 'uploading'
+        ? {
+            ...item,
+            id: crypto.randomUUID(),
+            upload: { kind: 'uploading' as const, sent: 0, total: item.file.size },
+          }
+        : item,
+    )
+    setPending(restarted)
+    for (const item of restarted)
+      if (item.upload.kind === 'uploading') void startUpload(item, uploads)
+  }, [draftKey, uploads])
   useEffect(
     () => () => {
       for (const item of pendingRef.current) {
         if (item.upload.kind === 'uploading') uploads?.cancelUpload(item.id)
       }
     },
-    [uploads],
+    [uploads, draftKey],
   )
 
   const resize = () => {
