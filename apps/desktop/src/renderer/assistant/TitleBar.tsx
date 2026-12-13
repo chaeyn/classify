@@ -3,7 +3,8 @@ import type { Agent } from '../../shared/assistant'
 import { documentShortcutLabel, quickChatShortcutLabel } from '../appShortcuts'
 import { searchDocuments } from '../artifacts/commands'
 import { useResolvedAppearance } from './botAppearance'
-import { AgentAvatar, Avatar } from './Avatar'
+import { AgentAvatar } from './Avatar'
+import { AvatarStack } from './AvatarStack'
 import { BotComputerStatus } from './BotComputer'
 import { ConversationMenu } from './ConversationMenu'
 import { shortcutLabel, useAssistant, useSteadyAssistantState } from './context'
@@ -35,17 +36,17 @@ function ContextChip({
   if (view.kind === 'group') {
     const group = getBotTeam(view.groupId)
     const name = group?.name ?? t('sidebar.titlebar.team')
+    const members = (group?.memberIds ?? (agent ? [agent.id] : [])).map((id) => ({
+      id,
+      name: state.index.agents.find((candidate) => candidate.id === id)?.name ?? id,
+    }))
     return (
       <div
         className="context-chip"
         data-team=""
         aria-label={t('sidebar.titlebar.teamLabel', { name })}
       >
-        {agent && (
-          <span className="bot-avatar-frame">
-            <Avatar appearance={appearance} size="xs" variant="character" />
-          </span>
-        )}
+        <AvatarStack members={members} size="xs" max={4} />
         <span className="context-chip-name">{name}</span>
       </div>
     )

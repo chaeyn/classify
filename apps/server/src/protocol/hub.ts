@@ -8,6 +8,7 @@ export interface Subscriber {
   readonly device: string;
   sentSeq: number;
   events?: ReadonlySet<string>;
+  viewing?: string | null;
   send(frame: EventFrame): void;
   close(code: number, reason: string): void;
 }
@@ -48,6 +49,14 @@ export class Hub {
       if (subscriber.device === device) return true;
     }
     return false;
+  }
+
+  viewing(): { device: string; conversation: string }[] {
+    const found: { device: string; conversation: string }[] = [];
+    for (const subscriber of this.#subscribers) {
+      if (typeof subscriber.viewing === "string") found.push({ device: subscriber.device, conversation: subscriber.viewing });
+    }
+    return found;
   }
 
   flush(): void {

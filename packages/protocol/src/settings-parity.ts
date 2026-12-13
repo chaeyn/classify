@@ -209,6 +209,9 @@ export const HANDSHAKE_METHODS = [
   "voice.external.set",
   "voice.install",
   "voice.tts.voice.set",
+  "push.register",
+  "push.unregister",
+  "push.viewing",
 ] as const satisfies readonly MethodName[];
 
 export type MaruCommand = {

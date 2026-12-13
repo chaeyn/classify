@@ -33,3 +33,22 @@
   > .message-toolbar {
   margin-inline-start: calc(var(--space-4) + var(--reply-action-offset));
 }
+
+.thread {
+  container-type: inline-size;
+}
+
+.message[data-actions-aside] {
+  --aside-actions-width: calc(var(--size-control-sm) * 5 + var(--space-8));
+  position: relative;
+  width: fit-content;
+}
+
+.message[data-actions-aside] > .message-actions {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline-start: min(100%, calc(100cqw - var(--aside-actions-width)));
+  padding-block: 0;
+  white-space: nowrap;
+  min-height: 0;
+}

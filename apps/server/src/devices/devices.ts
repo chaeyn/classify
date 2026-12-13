@@ -5,6 +5,7 @@ import { isSshHost } from "@chaeyn/maru-runner";
 import { appendEvent, withTransaction } from "../db/database.js";
 import { jsonOrNull, text, textOrNull, type Row } from "../db/rows.js";
 import { MethodError } from "../protocol/errors.js";
+import { dropPushToken } from "../push/tokens.js";
 import type { PendingPairing } from "./pairing.js";
 import { serverVersion } from "../release/version.js";
 import { statusOf } from "./capacity.js";
@@ -135,6 +136,7 @@ export function revokeDevice(db: DatabaseSync, id: string, actor: string, now: s
     if (text(row, "kind") === "primary") throw new MethodError("forbidden", "the main device cannot be revoked");
     if (textOrNull(row, "revoked_at") !== null) return;
     db.prepare("UPDATE devices SET revoked_at = ? WHERE id = ?").run(now, id);
+    dropPushToken(db, id);
     appendEvent(db, { type: "device", ref: id, createdAt: now });
     audit(db, now, actor, "device.revoke", id);
   });

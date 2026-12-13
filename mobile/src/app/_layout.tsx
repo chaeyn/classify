@@ -3,15 +3,26 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { useColorScheme } from 'react-native';
 import { useTheme } from '../components/theme';
-import { boot } from '../lib/store';
+import { boot, useMaru, type State } from '../lib/store';
 import { loadLanguagePreference, useT } from '../i18n';
 import { loadThemePreference } from '../lib/prefs';
+import { useBadge, usePushTaps } from '../lib/push';
+
+const badge = (s: State): number | null => {
+  if (!s.booted) return null;
+  if (!s.pairing) return 0;
+  if (s.connection?.kind !== 'connected') return null;
+  const unread = Object.values(s.conversations).reduce((n, c) => n + c.unread, 0);
+  return unread + Object.values(s.approvals).filter((a) => a.state === 'pending').length;
+};
 
 export default function RootLayout() {
   const t = useTheme();
   const scheme = useColorScheme();
 
   const { t: tr } = useT();
+  usePushTaps(useMaru((s) => s.booted && s.pairing !== null));
+  useBadge(useMaru(badge));
 
   useEffect(() => {
     void loadThemePreference();

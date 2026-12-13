@@ -21,6 +21,7 @@ import { checkAddress, MaruClient, RequestError, type ConnectionState } from './
 import { clearIdentity, clearPairing, loadIdentity, loadPairing, savePairing, type Pairing } from './identity';
 import { DEMO, demoApprovals, demoBots, demoConversations, demoMessages, demoPins } from './demo';
 import { pairWithServer } from './pair';
+import { pushConnected, unregisterPush } from './push';
 import { currentLanguage, t } from '../i18n';
 import { AVATAR_COLORS, AVATAR_IDS } from '../avatar/appearance';
 
@@ -142,6 +143,7 @@ export async function renameThisDevice(name: string): Promise<void> {
 }
 
 export async function unpair(): Promise<void> {
+  void unregisterPush();
   client?.stop();
   client = null;
   await clearPairing();
@@ -169,16 +171,18 @@ export function reconnect(): void {
 async function connect(pairing: Pairing): Promise<void> {
   client?.stop();
   const identity = await loadIdentity();
-  client = new MaruClient(pairing, identity, {
+  const next: MaruClient = new MaruClient(pairing, identity, {
     onState: (connection) => set((s) => ({ ...s, connection })),
     onConnected: ({ resumed }) => {
 
       if (!resumed) void reloadAll();
       else void reloadOpenChats();
+      void pushConnected(next);
     },
     onReset: () => void reloadAll(),
     onEvent: applyEvent,
   });
+  client = next;
   client.start();
 }
 

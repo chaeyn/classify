@@ -1271,6 +1271,15 @@ export const METHOD_SAMPLES: MethodSamples = {
     params: [{ id: "appr-1", decision: "allow-once", key: "k-12" }],
     result: [{ ...sampleApproval, state: "allowed", decidedBy: "dev-1", decidedAt: at }],
   },
+  "push.register": {
+    params: [
+      { token: "0a".repeat(32), environment: "sandbox", topic: "com.example.app.dev", preview: true },
+      { token: "F0".repeat(50), environment: "production", topic: "com.example.app", preview: false },
+    ],
+    result: [{}],
+  },
+  "push.unregister": { params: [{}], result: [{}] },
+  "push.viewing": { params: [{ conversation: "conv-main" }, { conversation: null }], result: [{}] },
   "account.list": { params: [{}], result: [{ accounts: sampleAccounts }] },
   "account.add": {
     params: [

@@ -233,6 +233,7 @@ export const Bubble = memo(function Bubble({
   const editable = delivered && actions?.targets.editable === message.id
   const regenerable = delivered && actions?.targets.regenerable === message.id
   const speakerAgentId = speakerFromItem ?? actions?.speakerAgentId?.(message) ?? null
+  const statusLine = message.progressNote === true && speakerAgentId === null
   const speakerName = useAssistantSelector((state) =>
     speakerAgentId
       ? state.index.agents.find((agent) => agent.id === speakerAgentId)?.name
@@ -261,7 +262,7 @@ export const Bubble = memo(function Bubble({
     const key = event.key.toLowerCase()
     let handled = true
     if (event.key === 'Enter') {
-      if (message.progressNote) return
+      if (statusLine) return
       event.currentTarget.querySelector<HTMLElement>('[data-toolbar-item][tabindex="0"]')?.focus()
     } else if (key === 'c') {
       if (event.shiftKey) copyPlain()
@@ -480,6 +481,9 @@ export const Bubble = memo(function Bubble({
       data-continued={continued || undefined}
       data-file-only={isFileOnly(message) || undefined}
       data-message-id={message.id}
+      data-actions-aside={
+        speakerAgentId && role === 'assistant' && !compactDirectActions ? '' : undefined
+      }
       data-delivery={delivery.state}
       data-error={message.error || undefined}
       data-progress-note={message.progressNote}
@@ -558,7 +562,7 @@ export const Bubble = memo(function Bubble({
       <div
         className="message-actions"
         data-persistent={persistentActions || undefined}
-        hidden={message.progressNote}
+        hidden={statusLine}
       >
         {delivery.state === 'failed' ? (
           <>

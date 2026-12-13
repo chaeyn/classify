@@ -160,6 +160,7 @@ describe('TitleBar sidebar toggle', () => {
 
     const chip = screen.getByRole('button', { name: 'Bot' })
     expect(chip.classList.contains('lg-button')).toBe(true)
+    expect(chip.querySelector('.avatar')).toBeTruthy()
     expect(chip.getAttribute('aria-pressed')).toBe('false')
     expect(chip.getAttribute('aria-controls')).toBe('bot-info-rail')
     expect(
@@ -205,13 +206,13 @@ describe('TitleBar sidebar toggle', () => {
     ).toBe('true')
   })
 
-  it('shows Team Chat separately from the team name and coordinator character', () => {
+  it('shows Team Chat separately from the team name and every member avatar', () => {
     seedBotTeams([
       {
         id: 'design-review',
         name: 'Design review',
         coordinatorId: 'chief',
-        memberIds: ['chief', 'research'],
+        memberIds: ['chief', 'research', 'writing'],
         sessionKey: 'agent:chief:group-design-review',
         createdAt: 1,
         updatedAt: 1,
@@ -237,7 +238,7 @@ describe('TitleBar sidebar toggle', () => {
     const chip = screen.getByLabelText('Design review, team')
     const label = screen.getByText('Team Chat')
     expect(chip.textContent).toBe('Design review')
-    expect(chip.querySelector('.avatar-character')).toBeTruthy()
+    expect(chip.querySelectorAll('.avatar-stack .avatar')).toHaveLength(3)
     expect(chip.contains(label)).toBe(false)
 
     currentView = {

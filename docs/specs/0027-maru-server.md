@@ -465,6 +465,7 @@ One WebSocket per client, JSON text frames, plus plain HTTP for bytes. Joined de
 | Routines | `routine.list / create / update / delete / run` | `routine`, `routine.run` |
 | Hooks | `hook.list / create / update / delete` (spec [0033](0033-bot-hooks.md)); `create` returns the path and the signing secret once, and no method returns the secret again | `hook` |
 | Approvals | `approval.list / resolve` | `approval` |
+| Push | `push.register / unregister / viewing` (a paired phone's APNs token and the chat it shows; spec [0082](0082-push-notifications.md)). Only a paired `client` device may call them; no `maru` command | — |
 | Models | `account.list / add / remove / test`, `account.signIn / signIn.code / signIn.wait / signIn.key / signIn.cancel` (§2.2, §2.9), `model.list / refresh`, `skill.list` | `account`, `account.signIn`, `model` |
 | Connectors | `plugin.*`, `connector.*`, `connection.*` (spec [0028](0028-connectors.md) §9) | `plugin`, `connector`, `connection` |
 | Devices | `device.list / add / rename / revoke / report`, `devices.update`, `agent.list / connect / disconnect`, `pin.list / set / clear` | `device`, `agent` |
@@ -637,7 +638,7 @@ A device is a machine the user registered. It can show Maru (a client), run work
   - **CLI.** `maru account signin <device> --engine antigravity` prints the link, reads the code from the terminal or standard input, and prints "signed in Antigravity on <device>"; Ctrl-C or an empty line cancels the sign-in; `--cancel` ends an open sign-in. `maru worker start --engine antigravity` starts an Antigravity Worker.
 - **Device to device.** Devices never need a route to each other. The primary relays: a Worker on one device is steered by a bot whose turn runs on the primary, and its result can start a Worker on another device.
 - **Secrets stay on the primary.** A Worker on another device that needs an API key receives it in its process environment for that job, over the signed connection. It is never written to that device's disk or cache.
-- **Revoke:** `maru device revoke <id>` or from any paired device. A revoked device is disconnected at once. All paired devices are the owner; read state, approvals, and settings are shared.
+- **Revoke:** `maru device revoke <id>` or from any paired device. A revoked device is disconnected at once, and its push token (spec [0082](0082-push-notifications.md)) is deleted in the same transaction. All paired devices are the owner; read state, approvals, and settings are shared.
 
 #### Joining a device (task 5.1s)
 

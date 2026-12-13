@@ -79,6 +79,8 @@ import type { Services } from "../protocol/dispatch.js";
 import type { FetchLike } from "../providers/index.js";
 import { closeAgentProcesses, removeStaleSdkSessions, setAgentLog } from "../providers/agent/index.js";
 import { Hub, startEventTrim, type Subscriber } from "../protocol/hub.js";
+import { APPLE_ORIGINS, createApnsClient, type ApnsOrigins } from "../push/apns.js";
+import { createPushSender } from "../push/sender.js";
 import { stopAdapters, syncAdapters } from "../workers/adapters.js";
 import { loadConfig } from "./config.js";
 import { HOST_ID_FILENAME, readOrCreateHostId } from "./host-id.js";
@@ -175,6 +177,7 @@ export interface ServeOptions {
   readonly probeCapacity?: CapacityProbe;
   readonly deviceOf?: DeviceOf;
   readonly exitProcess?: boolean;
+  readonly apns?: ApnsOrigins;
 }
 
 export interface RunningDaemon extends DaemonStatus {
@@ -397,6 +400,16 @@ async function openListeners(options: ServeOptions, paths: DataPaths, host: stri
     ...(options.voiceTtsWorker === undefined ? {} : { ttsWorker: options.voiceTtsWorker }),
   });
   void removeSonioxKey(secrets);
+  const push = createPushSender({
+    db,
+    hub,
+    secrets,
+    client: createApnsClient(options.apns ?? APPLE_ORIGINS),
+    now,
+    log: (level, event, fields) => {
+      logger.write(level, event, fields);
+    },
+  });
   const services: Services = {
     vault,
     db,
@@ -442,6 +455,7 @@ async function openListeners(options: ServeOptions, paths: DataPaths, host: stri
       logger.write(level, event, fields);
     },
     platform: options.platform ?? process.platform,
+    push,
     ...(options.desktopRun === undefined ? {} : { desktopRun: options.desktopRun }),
     selfUpdate: systemSelfUpdate({
       current: serverVersion,
@@ -559,6 +573,7 @@ async function openListeners(options: ServeOptions, paths: DataPaths, host: stri
     const maintenance = startModelMaintenance(services);
     const quickSweep = startQuickSweep(db, services.now);
     const eventTrim = startEventTrim(hub);
+    push.start();
     const manifestRefresh = engineGuardActive()
       ? { stop() {} }
       : startManifestRefresh({
@@ -638,6 +653,7 @@ async function openListeners(options: ServeOptions, paths: DataPaths, host: stri
         maintenance.stop();
         quickSweep.stop();
         eventTrim.stop();
+        push.close();
         reflector.stop();
         stopScheduler();
         stopHooks();
@@ -667,6 +683,7 @@ async function openListeners(options: ServeOptions, paths: DataPaths, host: stri
     await closeQuietly(() => closeServer(unix));
     await closeQuietly(() => unlinkIfPresent(paths.socketPath));
     stopDesktopIdle?.();
+    push.close();
     if (previousRunner !== undefined) setToolRunner(previousRunner);
     await closeQuietly(() => vault.close());
     services.uploads?.close();

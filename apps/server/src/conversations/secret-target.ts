@@ -13,6 +13,7 @@ import { deviceAsks } from "../join/ask.js";
 import { noteAccountAdded } from "../models/refresh.js";
 import type { Services } from "../protocol/dispatch.js";
 import { MethodError } from "../protocol/errors.js";
+import { apnsIds, APNS_PROVIDER, saveApnsKey } from "../push/key.js";
 import { saveSearchKey } from "../websearch/store.js";
 import { TYPESAFE_SECRET } from "./typesafe.js";
 
@@ -22,6 +23,7 @@ type SecretTarget =
   | { readonly kind: "account"; readonly id: string; readonly provider: HttpProvider | null }
   | { readonly kind: "search"; readonly provider: WebSearchKeyProvider }
   | { readonly kind: "typesafe" }
+  | { readonly kind: "apns"; readonly teamId: string; readonly keyId: string }
   | { readonly kind: "connector"; readonly connector: string; readonly label: string; readonly field: string }
   | { readonly kind: "device"; readonly device: string; readonly path: string }
   | { readonly kind: "env"; readonly name: string };
@@ -47,10 +49,15 @@ function accountTarget(rest: string): SecretTarget {
   if (!parse(idSchema, id).ok) throw new MethodError("invalid_params", TARGET_FORMS);
   if (provider === null) return { kind: "account", id, provider: null };
   if (provider === TYPESAFE_SECRET) return { kind: "typesafe" };
+  if (provider === APNS_PROVIDER) {
+    const ids = apnsIds(id);
+    if (ids === null) throw new MethodError("invalid_params", "an APNs key target is account:apns/<TEAM ID>.<KEY ID>, each 10 letters or digits");
+    return { kind: "apns", ...ids };
+  }
   const search = WEB_SEARCH_KEY_PROVIDERS.find((item) => item === provider);
   if (search !== undefined) return { kind: "search", provider: search };
   if (!isHttpProvider(provider)) {
-    throw new MethodError("invalid_params", `unknown provider ${provider}; use one of ${[...HTTP_PROVIDERS, ...WEB_SEARCH_KEY_PROVIDERS, TYPESAFE_SECRET].join(", ")}`);
+    throw new MethodError("invalid_params", `unknown provider ${provider}; use one of ${[...HTTP_PROVIDERS, ...WEB_SEARCH_KEY_PROVIDERS, TYPESAFE_SECRET, APNS_PROVIDER].join(", ")}`);
   }
   return { kind: "account", id, provider };
 }
@@ -104,7 +111,7 @@ export function assertSecretTarget(db: DatabaseSync, target: SecretTarget): void
     resolveDevice(db, target.device);
     return;
   }
-  if (target.kind === "env" || target.kind === "search" || target.kind === "typesafe") return;
+  if (target.kind === "env" || target.kind === "search" || target.kind === "typesafe" || target.kind === "apns") return;
   if (target.kind === "account") {
     const existing = readAccount(db, target.id);
     if (existing !== null) {
@@ -134,7 +141,7 @@ export function assertSecretTarget(db: DatabaseSync, target: SecretTarget): void
 }
 
 export async function writeSecret(
-  services: Pick<Services, "db" | "secrets" | "now" | "fetch" | "mcp" | "hub" | "dataDir" | "runEnv"> &
+  services: Pick<Services, "db" | "secrets" | "now" | "fetch" | "mcp" | "hub" | "dataDir" | "runEnv" | "push"> &
     Parameters<typeof noteAccountAdded>[0],
   target: SecretTarget,
   label: string,
@@ -146,6 +153,7 @@ export async function writeSecret(
   if (target.kind === "device") return writeDeviceFile(services, resolveDevice(services.db, target.device), target.path, value);
   if (target.kind === "env") return putEnvSetting(services.db, services.secrets, target.name, asker, value, now);
   if (target.kind === "search") return saveSearchKey(services, target.provider, value);
+  if (target.kind === "apns") return saveApnsKey(services, target, value);
   if (target.kind === "typesafe") {
     if (services.secrets.locked()) throw lockedError(services.secrets);
     try {
