@@ -1609,11 +1609,17 @@ html:lang(ko)
   font-weight: var(--weight-medium);
 }
 
+.titlebar .context-chip.lg-button > * {
+  pointer-events: none;
+}
+
 .titlebar .context-chip.lg-button[aria-pressed='true'] {
   background-color: var(--bg-secondary-active);
 }
 
 .context-chip[data-team] {
+  --avatar-stack-ring: var(--bg-hover);
+
   padding: var(--space-1) var(--space-2);
   background-color: var(--bg-hover);
   background-image: linear-gradient(
