@@ -40,9 +40,10 @@ const SITE_TYPES: ReadonlyMap<string, string> = new Map([
   ["woff2", "font/woff2"],
   ["txt", CONTENT_TYPE],
   ["xml", "application/xml; charset=utf-8"],
+  ["json", "application/json"],
 ]);
 
-const SHORT_CACHE = new Set(["html", "txt", "xml"]);
+const SHORT_CACHE = new Set(["html", "txt", "xml", "json"]);
 
 type Target = {
   readonly key: string;

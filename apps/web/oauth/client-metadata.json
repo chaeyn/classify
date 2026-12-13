@@ -1,7 +1,7 @@
 {
-  "client_id": "https://google.maru.chaeyn.com/oauth/client-metadata.json",
+  "client_id": "https://maru.chaeyn.com/oauth/client-metadata.json",
   "client_name": "Maru",
-  "client_uri": "https://google.maru.chaeyn.com",
+  "client_uri": "https://maru.chaeyn.com",
   "redirect_uris": ["http://127.0.0.1/oauth/callback", "http://localhost/oauth/callback"],
   "grant_types": ["authorization_code", "refresh_token"],
   "response_types": ["code"],
