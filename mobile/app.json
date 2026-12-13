@@ -8,7 +8,7 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.example.marumobile",
+      "bundleIdentifier": "com.chaeyn.maru.mobile",
       "infoPlist": {
         "NSAppTransportSecurity": {
           "NSAllowsArbitraryLoads": true
@@ -23,7 +23,7 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.example.marumobile"
+      "package": "com.chaeyn.maru.mobile"
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -51,6 +51,7 @@
         }
       ],
       "expo-document-picker",
+      "expo-notifications",
       "expo-status-bar"
     ],
     "scheme": "maru",
