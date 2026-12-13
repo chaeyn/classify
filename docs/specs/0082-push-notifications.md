@@ -38,7 +38,7 @@ The secret card target `account:apns/<TEAM ID>.<KEY ID>` takes the `.p8` file. B
 On Save the server:
 
 1. Normalizes the text. The card's field is one line, so newlines may be gone: the `BEGIN`/`END` lines and all white space are dropped, the rest is decoded from base64 and read as a PKCS #8 key. It must be an EC P-256 key, else `invalid_params` with a fixed message that never repeats the value.
-2. Checks the key: it signs a token and sends one request to the production origin for a device token of 64 zeros. A `403` refuses the Save with "APNs check failed: <APNs reason>. Nothing was saved." Any other answer, such as `400 BadDeviceToken`, means APNs took the key. No answer refuses the Save as `unavailable`.
+2. Checks the key: it signs a token and sends one request to the production origin for a device token of 64 zeros. A `403` refuses the Save with "APNs check failed: <APNs reason>. Nothing was saved." A `5xx` or no answer refuses the Save as `unavailable`, since it says nothing about the key. Any other answer, such as `400 BadDeviceToken`, means APNs took the key.
 3. Seals one entry, `apns`, holding `{ teamId, keyId, key }` with the key as PEM. No database column holds any of it.
 
 The card stores `last4` as empty for this target, and `--check` is refused on it (the check always runs).
@@ -124,7 +124,7 @@ The app (`mobile/`, spec 0072) uses `expo-notifications`:
 
 Server tests run against a fake APNs server (`http2.createServer` on 127.0.0.1) that verifies the JWT with the test key's public key (`apps/server/src/push/push.daemon.test.ts`, `core.test.ts`):
 
-- The secret card seals a key APNs accepts, and the key text and the JWT are in no database row, no file under the data directory, and no log line. A key pasted as one line works. A 403 or a text that is not a P-256 key stores nothing.
+- The secret card seals a key APNs accepts, and the key text and the JWT are in no database row, no file under the data directory, and no log line. A key pasted as one line works. A 403, a 5xx, or a text that is not a P-256 key stores nothing.
 - `push.register` replaces the token, `push.unregister` stops pushes, a bot turn, the local CLI, and a joined computer are `forbidden`, and revoking the phone deletes its row.
 - A reply sends one push with the title, a body of at most 100 characters, the thread, the badge, and the topic, to the sandbox or the production origin by the token's environment. The JWT is reused for the next push.
 - Viewing the conversation suppresses the push; viewing another one, or a closed socket, does not.

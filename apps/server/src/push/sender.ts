@@ -159,6 +159,9 @@ export function createPushSender(deps: PushDeps): PushSender {
       if (reply.status === 403) {
         throw new MethodError("invalid_params", `APNs check failed: ${reply.reason ?? "the key was refused"}. Nothing was saved.`);
       }
+      if (reply.status >= 500) {
+        throw new MethodError("unavailable", `APNs check failed: APNs answered ${String(reply.status)}. Nothing was saved.`);
+      }
       signed = null;
     },
     idle: () => queue,

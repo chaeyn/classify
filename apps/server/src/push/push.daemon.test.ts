@@ -301,6 +301,16 @@ describe("APNs key from the secret card", () => {
     expect(world.production.requests).toHaveLength(1);
     expect(await world.daemon.secrets.ids()).not.toContain("apns");
   });
+
+  it("stores nothing when APNs is down during the check", async () => {
+    const world = await boot({ key: false });
+    world.production.respond = () => ({ status: 503, reason: "ServiceUnavailable" });
+    world.script.push({ ask: true });
+    const card = await askForKey(world);
+    const down = await world.phone.call("secret.answer", { by: "save", message: card, key: randomUUID(), value: pem(world.key) });
+    expect(down).toMatchObject({ ok: false, error: { code: "unavailable" } });
+    expect(await world.daemon.secrets.ids()).not.toContain("apns");
+  });
 });
 
 interface Step {
