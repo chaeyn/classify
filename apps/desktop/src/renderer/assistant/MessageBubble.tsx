@@ -481,6 +481,9 @@ export const Bubble = memo(function Bubble({
       data-continued={continued || undefined}
       data-file-only={isFileOnly(message) || undefined}
       data-message-id={message.id}
+      data-actions-aside={
+        speakerAgentId && role === 'assistant' && !compactDirectActions ? '' : undefined
+      }
       data-delivery={delivery.state}
       data-error={message.error || undefined}
       data-progress-note={message.progressNote}
