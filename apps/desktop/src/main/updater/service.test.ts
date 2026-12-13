@@ -362,6 +362,118 @@ describe('update timing', () => {
   })
 })
 
+function movingFeed(versions: { feed: string }) {
+  const auto = fakeUpdater()
+  auto.checkForUpdates = async () => {
+    auto.emit('checking-for-update')
+    auto.emit('update-available', { version: versions.feed })
+    auto.emit('download-progress', { percent: 50 })
+    auto.emit('update-downloaded', { version: versions.feed })
+    return null
+  }
+  return auto
+}
+
+describe('stale ready update', () => {
+  it('updates the server and the app to the newest release when a newer one came out after the download', async () => {
+    const feed = { feed: '0.4.0' }
+    const auto = movingFeed(feed)
+    const peer = fakePeer('0.3.0')
+    const service = createUpdaterService({
+      eligibility: signedMac,
+      currentVersion: '0.3.0',
+      settings: memorySettings(),
+      createAutoUpdater: () => auto,
+      peer,
+      clock: instantClock,
+    })
+    await service.check()
+    expect(service.snapshot().status).toEqual({ kind: 'ready', version: '0.4.0' })
+    feed.feed = '0.5.0'
+    const kinds: string[] = []
+    service.onChange((snap) => kinds.push(snap.status.kind))
+
+    await expect(service.restartToUpdate()).resolves.toEqual({ ok: true })
+
+    expect(peer.calls).toEqual(['0.5.0'])
+    expect(kinds).toContain('downloading')
+    expect(service.snapshot().status).toEqual({ kind: 'ready', version: '0.5.0' })
+    expect(auto.quitAndInstall).toHaveBeenCalledWith(false, true)
+  })
+
+  it('replaces a stale ready update on the next check and keeps it while the feed is unchanged', async () => {
+    const feed = { feed: '0.4.0' }
+    const auto = movingFeed(feed)
+    const service = createUpdaterService({
+      eligibility: signedMac,
+      currentVersion: '0.3.0',
+      settings: memorySettings(),
+      createAutoUpdater: () => auto,
+    })
+    await service.check()
+    const kinds: string[] = []
+    service.onChange((snap) => kinds.push(snap.status.kind))
+
+    await service.check()
+    expect(kinds.filter((kind) => kind !== 'ready')).toEqual([])
+    expect(service.snapshot().status).toEqual({ kind: 'ready', version: '0.4.0' })
+
+    feed.feed = '0.5.0'
+    await service.check()
+    expect(service.snapshot().status).toEqual({ kind: 'ready', version: '0.5.0' })
+  })
+
+  it('keeps the ready update when a check fails', async () => {
+    const feed = { feed: '0.4.0' }
+    const auto = movingFeed(feed)
+    const service = createUpdaterService({
+      eligibility: signedMac,
+      currentVersion: '0.3.0',
+      settings: memorySettings(),
+      createAutoUpdater: () => auto,
+    })
+    await service.check()
+    auto.checkForUpdates = async () => {
+      auto.emit('error', new Error('net::ERR_INTERNET_DISCONNECTED network'))
+      throw new Error('net::ERR_INTERNET_DISCONNECTED network')
+    }
+
+    await service.check()
+    expect(service.snapshot().status).toEqual({ kind: 'ready', version: '0.4.0' })
+    await expect(service.restartToUpdate()).resolves.toEqual({ ok: true })
+    expect(auto.quitAndInstall).toHaveBeenCalled()
+  })
+
+  it('checks again and retries once when the server refuses a release that is no longer the newest', async () => {
+    const feed = { feed: '0.4.0' }
+    const auto = movingFeed(feed)
+    const peer = fakePeer('0.3.0')
+    const update = peer.update
+    peer.update = async (target) => {
+      if (target === '0.4.0') {
+        peer.calls.push(target)
+        feed.feed = '0.5.0'
+        throw new Error('maru install: MARU_VERSION=v0.4.0 is not the newest release (0.5.0)')
+      }
+      await update(target)
+    }
+    const service = createUpdaterService({
+      eligibility: signedMac,
+      currentVersion: '0.3.0',
+      settings: memorySettings(),
+      createAutoUpdater: () => auto,
+      peer,
+      clock: instantClock,
+    })
+    await service.check()
+
+    await expect(service.restartToUpdate()).resolves.toEqual({ ok: true })
+
+    expect(peer.calls).toEqual(['0.4.0', '0.5.0'])
+    expect(auto.quitAndInstall).toHaveBeenCalledWith(false, true)
+  })
+})
+
 describe('joint update', () => {
   it('updates the paired server first, then restarts the app', async () => {
     const peer = fakePeer('0.3.0')

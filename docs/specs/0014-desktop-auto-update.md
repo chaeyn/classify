@@ -208,6 +208,9 @@ when those secrets are absent. That workflow is not the public stable release. T
   channel changes.
 - `autoDownload` on; push status to the renderer (`checking`, `available`,
   `downloading`, `ready`, `not-available`, `error`, `disabled`).
+- A check while `ready` keeps `ready` on screen, and a failed check keeps it.
+  Only a newer release replaces it, going through `available` and
+  `downloading` to `ready` for the newer version (#1798).
 - `restartToUpdate` updates the paired server first, then calls
   `quitAndInstall` after the renderer confirms (spec
   [0048](0048-joint-update.md)).
