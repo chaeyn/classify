@@ -59,6 +59,7 @@ import {
   stopTurn,
   uploadFile,
   useMaru,
+  type ChatState,
   type LocalFile,
 } from "../../lib/store";
 import { useViewing } from "../../lib/push";
@@ -70,6 +71,13 @@ type Row =
   | { key: string; kind: "draft"; text: string; speaker?: Bot }
   | { key: string; kind: "working"; label: string; speaker?: Bot }
   | { key: string; kind: "approval"; approval: Approval };
+
+type Hold = {
+  seq: number;
+  draft: ChatState["draft"];
+  turns: ChatState["turns"];
+  approvals: ReadonlySet<string>;
+};
 
 type Pick = { key: string; name: string } & (
   { state: "uploading" } | { state: "ready"; attachment: Attachment }
@@ -124,11 +132,20 @@ export default function Chat() {
   const thread = useRef<FlatList<Row>>(null);
   const following = useRef(true);
   const dragging = useRef(false);
-  const [reading, setReading] = useState(false);
+  const [hold, setHold] = useState<Hold | null>(null);
   const follow = (on: boolean) => {
     if (following.current === on) return;
     following.current = on;
-    setReading(!on);
+    setHold(
+      on || !chat
+        ? null
+        : {
+            seq: Math.max(0, ...Object.values(chat.messages).map((m) => m.seq)),
+            draft: chat.draft,
+            turns: chat.turns,
+            approvals: new Set(Object.keys(approvals)),
+          },
+    );
   };
 
   useViewing(id);
@@ -155,8 +172,10 @@ export default function Chat() {
 
   const rows = useMemo<Row[]>(() => {
     if (!chat) return [];
+    const draft = hold ? hold.draft : chat.draft;
+    const turns = hold ? hold.turns : chat.turns;
     const ordered = Object.values(chat.messages)
-      .filter((m) => !m.replaced)
+      .filter((m) => !m.replaced && (!hold || m.seq <= hold.seq))
       .sort((a, b) => a.seq - b.seq);
     const list: Row[] = [];
     let last = 0;
@@ -187,15 +206,16 @@ export default function Chat() {
         speaker: showSpeaker,
       });
     }
-    if (chat.draft && !chat.messages[chat.draft.message]) {
+    const stored = draft && chat.messages[draft.message];
+    if (draft && !(stored && (!hold || stored.seq <= hold.seq))) {
       list.push({
-        key: `d-${chat.draft.turn}`,
+        key: `d-${draft.turn}`,
         kind: "draft",
-        text: chat.draft.text,
+        text: draft.text,
         speaker: isTeam ? bot : undefined,
       });
     }
-    const active = Object.values(chat.turns)
+    const active = Object.values(turns)
       .filter((turn) => turn.state === "running" || turn.state === "queued")
       .sort((a, b) =>
         a.state === b.state
@@ -206,7 +226,7 @@ export default function Chat() {
       )[0];
     if (
       active &&
-      chat.draft?.turn !== active.id &&
+      draft?.turn !== active.id &&
       !ordered.some(
         (m) =>
           m.turn === active.id && (m.kind === "assistant" || m.kind === "step"),
@@ -220,11 +240,12 @@ export default function Chat() {
       });
     }
     for (const a of Object.values(approvals)) {
+      if (hold && !hold.approvals.has(a.id)) continue;
       if (a.state === "pending" && a.conversation === id)
         list.push({ key: `a-${a.id}`, kind: "approval", approval: a });
     }
     return list.reverse();
-  }, [chat, approvals, id, speakerOf, isTeam, bot, tr]);
+  }, [chat, approvals, hold, id, speakerOf, isTeam, bot, tr]);
 
   useEffect(() => {
     if (following.current)
@@ -395,9 +416,6 @@ export default function Chat() {
               top: composerHeight + keyboard,
               bottom: headerTop + 50,
             }}
-            maintainVisibleContentPosition={
-              reading ? { minIndexForVisible: 1 } : undefined
-            }
             onScrollBeginDrag={() => {
               dragging.current = true;
               follow(false);
