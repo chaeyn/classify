@@ -150,6 +150,12 @@ describe("install worker", () => {
       "public, max-age=3600",
     ],
     [
+      "/oauth/client-metadata.json",
+      "site/oauth/client-metadata.json",
+      "application/json",
+      "public, max-age=300",
+    ],
+    [
       "/robots.txt",
       "site/robots.txt",
       "text/plain; charset=utf-8",

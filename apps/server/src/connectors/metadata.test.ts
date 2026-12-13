@@ -2,21 +2,29 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parseClientMetadata } from "@chaeyn/maru-sign-in";
 
-const metadataPath = new URL("../../oauth/client-metadata.json", import.meta.url);
+const metadataPath = new URL("../../../web/oauth/client-metadata.json", import.meta.url);
+const SITE_URL = "https://maru.chaeyn.com/oauth/client-metadata.json";
+const GATEWAY_URL = "https://google.maru.chaeyn.com/oauth/client-metadata.json";
+
+function published(): Record<string, unknown> {
+  return JSON.parse(readFileSync(metadataPath, "utf8")) as Record<string, unknown>;
+}
 
 describe("connector client metadata", () => {
   it("parses the published loopback document", () => {
-    const document: unknown = JSON.parse(readFileSync(metadataPath, "utf8"));
-    expect(parseClientMetadata(document)).toEqual({
-      clientId: "https://google.maru.chaeyn.com/oauth/client-metadata.json",
+    expect(parseClientMetadata(published())).toEqual({
+      clientId: SITE_URL,
       redirectUris: ["http://127.0.0.1/oauth/callback", "http://localhost/oauth/callback"],
     });
+    expect(published()).toMatchObject({ client_name: "Maru", client_uri: "https://maru.chaeyn.com" });
   });
 
-  it.skipIf(process.env.MARU_OAUTH_METADATA_FETCH !== "1")("matches the site when MARU_OAUTH_METADATA_FETCH=1", async () => {
-    const response = await fetch("https://google.maru.chaeyn.com/oauth/client-metadata.json");
+  it.skipIf(process.env.MARU_OAUTH_METADATA_FETCH !== "1").each([
+    [SITE_URL, published()],
+    [GATEWAY_URL, { ...published(), client_id: GATEWAY_URL, client_uri: "https://google.maru.chaeyn.com" }],
+  ])("serves %s as the repository file when MARU_OAUTH_METADATA_FETCH=1", async (url, expected) => {
+    const response = await fetch(url);
     expect(response.ok).toBe(true);
-    const remote: unknown = await response.json();
-    expect(remote).toEqual(JSON.parse(readFileSync(metadataPath, "utf8")));
+    expect(await response.json()).toEqual(expected);
   });
 });

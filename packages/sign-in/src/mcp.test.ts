@@ -18,8 +18,34 @@ import {
 
 const NOW = new Date("2026-11-19T00:00:00.000Z");
 const METADATA_URL = "https://example.com/oauth/client-metadata.json";
+const GATEWAY_CLIENT_ID = "https://google.maru.chaeyn.com/oauth/client-metadata.json";
 
 describe("client metadata", () => {
+  it("signs in new connections with the document on the project site", async () => {
+    vi.stubEnv("MARU_OAUTH_CLIENT_METADATA_URL", "");
+    const fake = await startIssuer({ metadataDocument: true });
+    try {
+      const result = await signInConnector({
+        serverUrl: fake.origin,
+        fetch,
+        now: NOW,
+        clientMetadataUrl: clientMetadataUrl(process.env),
+        open: async (authorizeUrl) => {
+          await fetch(callbackUrl(authorizeUrl, fake.origin, "browser-code"));
+          return true;
+        },
+      });
+      expect(result).toMatchObject({
+        ok: true,
+        client: "document",
+        credential: { clientId: "https://maru.chaeyn.com/oauth/client-metadata.json" },
+      });
+    } finally {
+      await fake.close();
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("reads the default url and only loopback redirects", () => {
     expect(clientMetadataUrl({})).toBe(DEFAULT_CLIENT_METADATA_URL);
     expect(clientMetadataUrl({ MARU_OAUTH_CLIENT_METADATA_URL: METADATA_URL })).toBe(METADATA_URL);
@@ -574,6 +600,32 @@ describe("connector refresh", () => {
       await grant.close();
       await client.close();
     }
+  });
+
+  it("refreshes a saved connection with the client id it signed in with", async () => {
+    const sent: string[] = [];
+    const credential: ConnectorCredential = {
+      issuer: "https://issuer.example",
+      tokenEndpoint: "https://issuer.example/token",
+      clientId: GATEWAY_CLIENT_ID,
+      accessToken: "access-old",
+      refreshToken: "refresh-old",
+      expiresAt: NOW.toISOString(),
+      scopes: ["read"],
+      resource: "https://mcp.example",
+    };
+    const result = await refreshConnector(credential, {
+      fetch: (_url, init) => {
+        const body = init?.body;
+        sent.push(body instanceof URLSearchParams ? (body.get("client_id") ?? "") : "");
+        return Promise.resolve(
+          Response.json({ access_token: "access-new", token_type: "Bearer", expires_in: 3600, refresh_token: "refresh-new" }),
+        );
+      },
+      now: NOW,
+    });
+    expect(sent).toEqual([GATEWAY_CLIENT_ID]);
+    expect(result).toMatchObject({ ok: true, credential: { clientId: GATEWAY_CLIENT_ID, accessToken: "access-new" } });
   });
 
   it("reports a rejected fetch as a network failure", async () => {

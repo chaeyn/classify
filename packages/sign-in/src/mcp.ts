@@ -10,7 +10,7 @@ import { GOOGLE_AUTHORIZE_PARAMS, googleDefaultClient, googleScope, googleWorksp
 import { OAuthError, checkState, createState, listenLoopback } from "./index.js";
 import type { LoopbackPage } from "./callback-page.js";
 
-export const DEFAULT_CLIENT_METADATA_URL = "https://google.maru.chaeyn.com/oauth/client-metadata.json";
+export const DEFAULT_CLIENT_METADATA_URL = "https://maru.chaeyn.com/oauth/client-metadata.json";
 
 const CLIENT_METADATA_URL_ENV = "MARU_OAUTH_CLIENT_METADATA_URL";
 const CALLBACK_PATH = "/oauth/callback";
