@@ -7,6 +7,7 @@ import {
   ipcMain,
   nativeImage,
   net,
+  Notification,
   powerMonitor,
   protocol,
   safeStorage,
@@ -42,6 +43,8 @@ import { readLocalImageBytes, registerLocalFiles } from './local-files'
 import { startAssistant } from './assistant/ipc'
 import { startDiscordPresence } from './discord/start'
 import { startApprovals } from './approvals/ipc'
+import { createAvatarCache } from './notifications/avatar-cache'
+import { createDesktopNotificationFactory, loadNativeNotifier } from './notifications/communication'
 import { conversationSessionKey } from './server/assistant'
 import { BUILD_COMMIT } from './build-info'
 import { logRendererConsole } from './feedback/console'
@@ -1192,6 +1195,22 @@ async function runApp(): Promise<void> {
   app.on('will-quit', () => dockIcon.restore())
   await createMainWindow()
   const dockBadge = createDockBadge((count) => app.setBadgeCount(count))
+  const nativeNotifications = loadNativeNotifier({
+    platform: process.platform,
+    load: () => {
+      const require = createRequire(__filename)
+      return require(join(__dirname, '..', 'macos-communication-notifications.node')) as unknown
+    },
+    log: (message) => log.warn('notifications', message),
+  })
+  const avatarCache = createAvatarCache(join(userData, 'notification-avatars'))
+  const createNotification = createDesktopNotificationFactory({
+    native: nativeNotifications,
+    avatarPath: (agentId) => avatarCache.get(agentId),
+    fallback: (options) => new Notification(options),
+  })
+  const notificationSenderName = (agentId: string): string =>
+    maruServer.roster().bots.find((bot) => bot.id === agentId)?.name ?? agentId
   const discordPresence = await startDiscordPresence({
     userData,
     ipc: ipcMain,
@@ -1207,6 +1226,8 @@ async function runApp(): Promise<void> {
     headers: (url) => cloudflareAccessHeaders(url, loaded.access),
     warn: (message) => log.warn('maru-server', message),
     onRun: (run) => discordPresence.noteRun(run),
+    createNotification,
+    avatarCache,
   })
   const stopApprovals = startApprovals(
     () => BrowserWindow.getAllWindows()[0] ?? null,
@@ -1218,6 +1239,7 @@ async function runApp(): Promise<void> {
         .conversations.find((candidate) => candidate.id === conversationId)
       return conversation ? conversationSessionKey(conversation) : null
     },
+    { create: createNotification, senderName: notificationSenderName },
   )
   app.on('will-quit', stopApprovals)
   app.on('activate', () => {

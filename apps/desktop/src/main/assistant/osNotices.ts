@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto'
 import type { ShownNotice } from './notices'
 
 export type OsNotificationOptions = {
+  agentId: string
+  senderName: string
   title: string
   body: string
   silent: boolean
@@ -29,6 +31,8 @@ export function createNoticeShower({
     const group = delivered.get(notice.sessionKey) ?? new Set<OsNotification>()
     delivered.set(notice.sessionKey, group)
     const notification = create({
+      agentId: notice.agentId,
+      senderName: notice.title,
       title: notice.title,
       body: notice.body,
       silent: notice.silent,

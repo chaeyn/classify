@@ -15,6 +15,7 @@ files:
 
 asarUnpack:
   - out/macos-window-glass.node
+  - out/macos-communication-notifications.node
 
 afterPack: scripts/after-pack.cjs
 
@@ -59,11 +60,13 @@ mac:
         - arm64
   hardenedRuntime: true
   gatekeeperAssess: false
-  entitlements: build/entitlements.mac.plist
+  entitlements: build/entitlements.mac.app.plist
   entitlementsInherit: build/entitlements.mac.plist
   sign: scripts/sign-mac-with-hash.cjs
   notarize: true
   extendInfo:
+    NSUserActivityTypes:
+      - INSendMessageIntent
     NSCalendarsUsageDescription: Maru reads and changes your iCloud calendar events when a bot asks.
     NSCalendarsFullAccessUsageDescription: Maru reads and changes your iCloud calendar events when a bot asks.
     NSRemindersUsageDescription: Maru reads your iCloud reminders, adds new ones, and marks them done when a bot asks.

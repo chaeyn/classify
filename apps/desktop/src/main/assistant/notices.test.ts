@@ -31,6 +31,7 @@ describe('gateNotice', () => {
 
   it('shows a notice while the window is in the background, even for the open chat', () => {
     expect(gateNotice(notice, context)).toEqual({
+      agentId: 'chief',
       title: 'Chief',
       body: 'Here is the plan',
       sessionKey: DESK,
@@ -66,6 +67,7 @@ describe('gateNotice', () => {
   it('hides the preview and the sound when they are off', () => {
     const quiet = { ...NOTIFICATION_DEFAULTS, preview: false, sound: false }
     expect(gateNotice(notice, { ...context, settings: quiet })).toEqual({
+      agentId: 'chief',
       title: 'Chief',
       body: 'New message',
       sessionKey: DESK,

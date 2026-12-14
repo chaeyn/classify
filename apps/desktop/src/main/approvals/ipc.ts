@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { ipcMain, Notification, type BrowserWindow } from 'electron'
 import {
   APPROVALS_CHANNELS,
@@ -7,20 +8,39 @@ import {
 import type { DockBadge } from '../dock-badge'
 import { notificationBody } from './notificationBody'
 import { createServerApprovalsService, type ServerApprovalsSource } from '../server/approvals'
+import type { DesktopNotificationFactory } from '../notifications/communication'
+import type { OsNotification, OsNotificationOptions } from '../assistant/osNotices'
+
+type ApprovalNotifications = {
+  create: DesktopNotificationFactory
+  senderName: (agentId: string) => string
+  newId?: () => string
+}
 
 export function startApprovals(
   mainWindow: () => BrowserWindow | null,
   dockBadge: DockBadge,
   source: ServerApprovalsSource,
   sessionKeyOf?: (conversationId: string) => string | null,
+  notifications?: ApprovalNotifications,
 ): () => void {
-  const shown = new Set<Notification>()
+  const shown = new Set<OsNotification>()
+  const create: DesktopNotificationFactory =
+    notifications?.create ?? ((options: OsNotificationOptions) => new Notification(options))
+  const senderName = notifications?.senderName ?? ((agentId: string) => agentId)
+  const newId = notifications?.newId ?? randomUUID
   const notify = (request: ApprovalRequest) => {
     const window = mainWindow()
     if (!Notification.isSupported() || window?.isFocused()) return
-    const notification = new Notification({
+    const agentId = request.agentId
+    const notification = create({
+      agentId: agentId ?? '',
+      senderName: agentId ? senderName(agentId) : 'Maru',
       title: 'Approval needed',
       body: notificationBody(request),
+      silent: false,
+      id: newId(),
+      groupId: request.sessionKey ?? agentId ?? 'approval',
     })
     shown.add(notification)
     notification.on('click', () => {

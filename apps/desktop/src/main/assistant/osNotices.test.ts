@@ -49,6 +49,7 @@ function harness() {
 }
 
 const notice = (sessionKey: string, body = 'Here is the plan'): ShownNotice => ({
+  agentId: 'chief',
   title: 'Chief',
   body,
   sessionKey,
@@ -61,8 +62,24 @@ describe('createNoticeShower', () => {
     show(notice(DESK, 'first'))
     show(notice(DESK, 'second'))
     expect(made.map((entry) => entry.options)).toEqual([
-      { title: 'Chief', body: 'first', silent: false, id: 'n1', groupId: DESK },
-      { title: 'Chief', body: 'second', silent: false, id: 'n2', groupId: DESK },
+      {
+        agentId: 'chief',
+        senderName: 'Chief',
+        title: 'Chief',
+        body: 'first',
+        silent: false,
+        id: 'n1',
+        groupId: DESK,
+      },
+      {
+        agentId: 'chief',
+        senderName: 'Chief',
+        title: 'Chief',
+        body: 'second',
+        silent: false,
+        id: 'n2',
+        groupId: DESK,
+      },
     ])
   })
 

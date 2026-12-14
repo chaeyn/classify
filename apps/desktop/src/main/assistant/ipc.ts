@@ -31,6 +31,9 @@ import {
 import { startDesktopActivity } from './activity'
 import type { ShownNotice } from './notices'
 import { createNoticeShower } from './osNotices'
+import type { DesktopNotificationFactory } from '../notifications/communication'
+import type { AvatarCache } from '../notifications/avatar-cache'
+import { NOTICE_AVATAR_CHANNELS, NOTICE_AVATAR_PNG_MAX } from '../../shared/notice-avatar'
 import { registerMemoryIpc } from './memoryIpc'
 import { registerRoutinesIpc } from './routinesIpc'
 import { registerWorkersIpc } from './workersIpc'
@@ -45,6 +48,8 @@ export function startAssistant(
     headers,
     warn,
     onRun,
+    createNotification,
+    avatarCache,
   }: {
     notificationSettings: NotificationSettingsStore
     dockBadge: DockBadge
@@ -56,6 +61,8 @@ export function startAssistant(
     headers?: (url: string) => Record<string, string> | undefined
     warn: (message: string) => void
     onRun?: (run: Run) => void
+    createNotification?: DesktopNotificationFactory
+    avatarCache?: AvatarCache
   },
 ): void {
   const liveWindow = () => {
@@ -85,7 +92,7 @@ export function startAssistant(
   }
   const rebroadcast = () => broadcast({ type: 'index', index: index() })
   const showNotice = createNoticeShower({
-    create: (options) => new Notification(options),
+    create: createNotification ?? ((options) => new Notification(options)),
     open: (sessionKey) => {
       const window = liveWindow()
       if (!window) return
@@ -97,6 +104,28 @@ export function startAssistant(
   })
   const show = (notice: ShownNotice) => {
     if (Notification.isSupported()) showNotice(notice)
+  }
+  if (avatarCache) {
+    ipcMain.handle(
+      NOTICE_AVATAR_CHANNELS.drawn,
+      (event, bot: unknown, key: unknown, png: unknown) => {
+        const window = liveWindow()
+        if (
+          !window ||
+          event.sender !== window.webContents ||
+          event.senderFrame !== window.webContents.mainFrame
+        )
+          return
+        if (typeof bot !== 'string' || bot === '' || typeof key !== 'string' || key === '') return
+        if (
+          typeof png !== 'string' ||
+          !png.startsWith('data:image/png;base64,') ||
+          png.length > NOTICE_AVATAR_PNG_MAX
+        )
+          return
+        avatarCache.put(bot, key, Buffer.from(png.slice('data:image/png;base64,'.length), 'base64'))
+      },
+    )
   }
   const isBot = (agentId: string): boolean => server.roster().bots.some((bot) => bot.id === agentId)
   const unread = createServerUnread({

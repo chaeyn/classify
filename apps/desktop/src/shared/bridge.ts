@@ -45,6 +45,7 @@ import type { WorkspaceLayoutApi } from './workspace-layout'
 import type { LanguageApi } from './i18n/ipc'
 import type { WindowFullscreenApi } from './window-fullscreen'
 import type { DockFaceBridge } from './dock-face'
+import type { NoticeAvatarBridge } from './notice-avatar'
 import type { AppIcon } from './app-icon'
 import type { ResolvedTheme, WindowMaterial } from './window-material'
 
@@ -107,6 +108,7 @@ export interface MaruBridge {
   readonly windowFullscreen?: WindowFullscreenApi
   setAppIcon(icon: AppIcon): Promise<void>
   readonly dockFace?: DockFaceBridge
+  readonly noticeAvatars?: NoticeAvatarBridge
   setWindowMaterial(material: WindowMaterial, theme: ResolvedTheme): Promise<WindowMaterial | null>
   relaunchApp(): Promise<void>
 }

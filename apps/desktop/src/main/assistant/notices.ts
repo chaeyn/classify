@@ -28,7 +28,13 @@ export function workerEndNotice(notice: { kind: string; text: string }): boolean
   )
 }
 
-export type ShownNotice = { title: string; body: string; sessionKey: string; silent: boolean }
+export type ShownNotice = {
+  agentId: string
+  title: string
+  body: string
+  sessionKey: string
+  silent: boolean
+}
 
 export function desktopActive(idleSeconds: number, timeoutMinutes: number): boolean {
   return idleSeconds < timeoutMinutes * 60
@@ -58,6 +64,7 @@ export function gateNotice(notice: Notice, context: NoticeContext): ShownNotice 
   if (settings.mutedTeams.includes(notice.sessionKey)) return null
   if (focused && openKey === notice.sessionKey) return null
   return {
+    agentId: notice.agentId,
     title: notice.title,
     body: settings.preview ? notice.body : t(QUIET_BODY[notice.kind]),
     sessionKey: notice.sessionKey,

@@ -8,11 +8,11 @@
   "main": "./out/main/index.js",
   "scripts": {
     "postinstall": "node -e \"require(require.resolve('electron/install.js'))\"",
-    "predev": "npm run build -w @chaeyn/maru-jobs && node scripts/build-macos-window-glass.mjs",
+    "predev": "npm run build -w @chaeyn/maru-jobs && node scripts/build-macos-window-glass.mjs && node scripts/build-macos-communication-notifications.mjs",
     "dev": "electron-vite dev",
     "prebuild": "npm run build -w @chaeyn/maru-jobs",
     "build": "electron-vite build",
-    "postbuild": "node scripts/build-macos-window-glass.mjs",
+    "postbuild": "node scripts/build-macos-window-glass.mjs && node scripts/build-macos-communication-notifications.mjs",
     "start": "electron-vite preview",
     "pretypecheck": "npm run build -w @chaeyn/maru-jobs",
     "compile:package": "rm -rf out && npm run build",

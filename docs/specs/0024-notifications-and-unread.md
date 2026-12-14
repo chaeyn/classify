@@ -5,6 +5,7 @@
 - Issue: #268 (notifications, unread), #269 (new-messages pill, see spec 0020)
 - Related: spec 0020 (thread stick-to-bottom), spec 0021 (Workers), DESIGN.md (Sidebar count badge, Settings)
 - Updated 2026-11-22 for Maru Server (ADR 0013, spec 0027): Gateway mechanisms in this spec are replaced as noted in each section.
+- Updated 2026-12-14 for macOS communication notifications (#1899): the bot avatar is large, the app icon small, with a fallback to Electron's `Notification`.
 
 ## Goal
 
@@ -74,6 +75,14 @@ Shown notices use `silent: !sound`. With preview off the body is "New message" (
 
 Clicking a notice focuses the window and pushes `open-session` for the conversation (the bot's main conversation for a routine card). The view lands on the NEW divider, which sits above the first unread reply.
 
+### macOS communication notifications (#1899)
+
+On macOS the notice is a communication notification: a small native addon (`apps/desktop/src/main/macos-communication-notifications.mm`, built by `scripts/build-macos-communication-notifications.mjs` for arm64 and x64) posts through `UNUserNotificationCenter` with an `INSendMessageIntent` whose sender `INPerson` carries the bot's avatar as an `INImage`, donates the intent, and applies `content.updating(from:)`. Notification Center draws the avatar large on the left and Maru's app icon small at its lower right, like a messaging app. The title is the bot name, the body is unchanged, and a click opens the same conversation as before.
+
+The avatar is the same `CharacterAvatarIcon` the sidebar and Dock draw, rendered by the renderer as a 96 pt PNG at 2x (192 × 192 px) and sent to the main process over `notice-avatar:drawn`. The main process caches one PNG per bot in `notification-avatars/` under the app's user data directory, keyed by bot and look, and passes its file URL to the addon. A new look replaces the cached file.
+
+The native path is used only when the addon loads, macOS is 11 or later, and the app carries the `com.apple.developer.usernotifications.communication` entitlement. The release app entitlements (`build/entitlements.mac.app.plist`) include it, and `Info.plist` lists `INSendMessageIntent` in `NSUserActivityTypes`. If the addon or entitlement is missing (a dev build, an older macOS), the notice falls back to Electron's `Notification` with no error. Linux and Windows always use Electron's `Notification` and are unchanged. An approval notice uses the same native path with the bot name as sender.
+
 ### Phone push (spec 0082)
 
 Maru Server pushes the same notices to a paired phone through APNs ([spec 0082](0082-push-notifications.md)). The rules follow this section, applied on the server:
@@ -111,6 +120,7 @@ No new outward action. Notification bodies use text the user already receives. S
 ## Test plan
 
 - Unit: each shown notice has a fresh `id` and its conversation as `groupId`; a conversation's older notice closes only after the new one is shown.
+- Unit: the communication payload carries the sender name, avatar file and thread; the native notifier is used only on macOS with the addon and entitlement; a missing addon, entitlement, macOS version, or cached avatar falls back to Electron's `Notification`; the renderer draws one 2x PNG per bot and redraws when the look changes; the avatar cache keeps one file per bot.
 - Unit: gating (off, muted bot, muted team, visible, other bot open, unfocused), plain first line, settings parser, unread count and `readThrough` from a `read` event and an index reload, Dock badge sum.
 - Unit: desktop activity is true inside the idle timeout and false at it; the activity heartbeat repeats while active, reports inactive on the transition and on stop, and starts again after a reconnect. Settings parser accepts 1, 5, 10, 15, 30 and rejects other values.
 - Unit: a quiet routine run neither notifies nor adds unread; a visible routine reply notifies with the bot's main chat as its target.
