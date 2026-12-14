@@ -1,6 +1,6 @@
 # Team routing benchmark
 
-Issue #1886. Measured 2026-12-14 at commit `9742182f`.
+Issue #1886. Measured 2026-12-14 at commit `4c6ba796`.
 
 ## Method
 
@@ -17,193 +17,213 @@ Issue #1886. Measured 2026-12-14 at commit `9742182f`.
 
 ### Labelled set (57 posts)
 
-| Metric | Broadcast (computed) | Maru (computed) |
-| --- | --- | --- |
-| Posts | 57 | 57 |
-| Turns/post | 3.7 | 1.3 |
-| Full-text tokens/post | 64.4 | 24.6 |
-| One-line read tokens/post | 0.0 | 1.7 |
-| Carried tokens/post | 64.4 | 26.3 |
-| Router tokens/post | 0 | n/a |
-| Router + carried tokens/post | 64.4 | n/a |
-| Context pollution | 58.0% | 0.0% |
+| Metric | Broadcast (computed) | Maru (computed) | Maru (Jev live) |
+| --- | --- | --- | --- |
+| Posts | 57 | 57 | 57 |
+| Turns/post | 3.7 | 1.3 | 1.1 |
+| Full-text tokens/post | 64.4 | 24.6 | 20.5 |
+| One-line read tokens/post | 0.0 | 1.7 | 0.4 |
+| Carried tokens/post | 64.4 | 26.3 | 20.9 |
+| Router tokens/post | 0 | n/a | 1660 |
+| Router + carried tokens/post | 64.4 | n/a | 1680.6 |
+| Context pollution | 58.0% | 0.0% | 7.4% |
+| Answer accuracy | n/a | n/a | 52/57 (91.2%) |
+| Work recall | n/a | n/a | 3/5 (60.0%) |
+| Routed by Jev | n/a | n/a | 55/57 |
+| Latency p50 / p95 | n/a | n/a | 161 / 202 ms |
 
 ### Synthetic threads (3 threads, 18 posts)
 
-| Metric | Broadcast (computed) | Maru (computed) |
-| --- | --- | --- |
-| Posts | 18 | 18 |
-| Turns/post | 3.7 | 1.2 |
-| Full-text tokens/post | 59.6 | 20.7 |
-| One-line read tokens/post | 0.0 | 1.9 |
-| Carried tokens/post | 59.6 | 22.7 |
-| Router tokens/post | 0 | n/a |
-| Router + carried tokens/post | 59.6 | n/a |
-| Context pollution | 59.9% | 0.0% |
+| Metric | Broadcast (computed) | Maru (computed) | Maru (Jev live) |
+| --- | --- | --- | --- |
+| Posts | 18 | 18 | 18 |
+| Turns/post | 3.7 | 1.2 | 1.2 |
+| Full-text tokens/post | 59.6 | 20.7 | 19.6 |
+| One-line read tokens/post | 0.0 | 1.9 | 0.0 |
+| Carried tokens/post | 59.6 | 22.7 | 19.6 |
+| Router tokens/post | 0 | n/a | 1771 |
+| Router + carried tokens/post | 59.6 | n/a | 1790.7 |
+| Context pollution | 59.9% | 0.0% | 17.3% |
+| Answer accuracy | n/a | n/a | 15/18 (83.3%) |
+| Work recall | n/a | n/a | n/a |
+| Routed by Jev | n/a | n/a | 16/18 |
+| Latency p50 / p95 | n/a | n/a | 160 / 170 ms |
 
 ### Per member (labelled set)
 
-| Member | Broadcast pollution | Maru pollution |
-| --- | --- | --- |
-| jarvis | 86.1% | 0.0% |
-| pm | 47.6% | 0.0% |
-| arch | 37.0% | 0.0% |
-| qa | 75.8% | 0.0% |
-| hana | 68.1% | 0.0% |
-| mkt | 47.7% | 0.0% |
-| cs | 65.8% | 0.0% |
-| stock | 56.6% | 0.0% |
-| lead | 74.6% | 0.0% |
-| ada | 20.8% | 0.0% |
-| scout | 45.4% | 0.0% |
+| Member | Broadcast pollution | Maru pollution | Live pollution |
+| --- | --- | --- | --- |
+| jarvis | 86.1% | 0.0% | 0.0% |
+| pm | 47.6% | 0.0% | 18.7% |
+| arch | 37.0% | 0.0% | 8.9% |
+| qa | 75.8% | 0.0% | 0.0% |
+| hana | 68.1% | 0.0% | 0.0% |
+| mkt | 47.7% | 0.0% | 0.0% |
+| cs | 65.8% | 0.0% | 20.3% |
+| stock | 56.6% | 0.0% | 0.0% |
+| lead | 74.6% | 0.0% | 0.0% |
+| ada | 20.8% | 0.0% | 0.0% |
+| scout | 45.4% | 0.0% | 20.5% |
 
 ### Per member (synthetic threads)
 
-| Member | Broadcast pollution | Maru pollution |
-| --- | --- | --- |
-| jarvis | 88.1% | 0.0% |
-| pm | 39.3% | 0.0% |
-| arch | 57.1% | 0.0% |
-| qa | 67.9% | 0.0% |
-| hana | 91.4% | 0.0% |
-| mkt | 30.5% | 0.0% |
-| cs | 81.3% | 0.0% |
-| stock | 44.5% | 0.0% |
-| lead | 89.3% | n/a |
-| ada | 13.3% | 0.0% |
-| scout | 49.3% | 0.0% |
+| Member | Broadcast pollution | Maru pollution | Live pollution |
+| --- | --- | --- | --- |
+| jarvis | 88.1% | 0.0% | 0.0% |
+| pm | 39.3% | 0.0% | 0.0% |
+| arch | 57.1% | 0.0% | 0.0% |
+| qa | 67.9% | 0.0% | 0.0% |
+| hana | 91.4% | 0.0% | 68.6% |
+| mkt | 30.5% | 0.0% | 0.0% |
+| cs | 81.3% | 0.0% | 31.4% |
+| stock | 44.5% | 0.0% | 19.0% |
+| lead | 89.3% | n/a | 65.2% |
+| ada | 13.3% | 0.0% | 0.0% |
+| scout | 49.3% | 0.0% | 0.0% |
 
 ### Per thread
 
 #### maru-release-week (6 posts)
 
-| Metric | Broadcast (computed) | Maru (computed) |
-| --- | --- | --- |
-| Posts | 6 | 6 |
-| Turns/post | 4.0 | 1.2 |
-| Full-text tokens/post | 56.0 | 16.8 |
-| One-line read tokens/post | 0.0 | 2.8 |
-| Carried tokens/post | 56.0 | 19.7 |
-| Router tokens/post | 0 | n/a |
-| Router + carried tokens/post | 56.0 | n/a |
-| Context pollution | 63.1% | 0.0% |
+| Metric | Broadcast (computed) | Maru (computed) | Maru (Jev live) |
+| --- | --- | --- | --- |
+| Posts | 6 | 6 | 6 |
+| Turns/post | 4.0 | 1.2 | 1.0 |
+| Full-text tokens/post | 56.0 | 16.8 | 14.0 |
+| One-line read tokens/post | 0.0 | 2.8 | 0.0 |
+| Carried tokens/post | 56.0 | 19.7 | 14.0 |
+| Router tokens/post | 0 | n/a | 1870 |
+| Router + carried tokens/post | 56.0 | n/a | 1884.3 |
+| Context pollution | 63.1% | 0.0% | 0.0% |
+| Answer accuracy | n/a | n/a | 5/6 (83.3%) |
+| Work recall | n/a | n/a | n/a |
+| Routed by Jev | n/a | n/a | 6/6 |
+| Latency p50 / p95 | n/a | n/a | 161 / 170 ms |
 
-| Post | Turns B | Turns M | Carried B | Carried M | Pollution B | Pollution M |
-| --- | --- | --- | --- | --- | --- | --- |
-| maru-release-week/status | 4 | 1 | 44 | 11 | 75.0% | 0.0% |
-| maru-release-week/qa-320 | 4 | 1 | 56 | 14 | 75.0% | 0.0% |
-| maru-release-week/websocket | 4 | 2 | 68 | 34 | 50.0% | 0.0% |
-| maru-release-week/move-stable | 4 | 1 | 52 | 30 | 50.0% | 0.0% |
-| maru-release-week/arch-comment | 4 | 1 | 76 | 19 | 75.0% | 0.0% |
-| maru-release-week/weekend | 4 | 1 | 40 | 10 | 50.0% | 0.0% |
+| Post | Turns B | Turns M | Carried B | Carried M | Pollution B | Pollution M | Turns live | Answer live |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| maru-release-week/status | 4 | 1 | 44 | 11 | 75.0% | 0.0% | 1 | ok |
+| maru-release-week/qa-320 | 4 | 1 | 56 | 14 | 75.0% | 0.0% | 1 | ok |
+| maru-release-week/websocket | 4 | 2 | 68 | 34 | 50.0% | 0.0% | 1 | miss |
+| maru-release-week/move-stable | 4 | 1 | 52 | 30 | 50.0% | 0.0% | 1 | ok |
+| maru-release-week/arch-comment | 4 | 1 | 76 | 19 | 75.0% | 0.0% | 1 | ok |
+| maru-release-week/weekend | 4 | 1 | 40 | 10 | 50.0% | 0.0% | 1 | ok |
 
 #### shop-restock-campaign (6 posts)
 
-| Metric | Broadcast (computed) | Maru (computed) |
-| --- | --- | --- |
-| Posts | 6 | 6 |
-| Turns/post | 4.0 | 1.3 |
-| Full-text tokens/post | 85.3 | 30.7 |
-| One-line read tokens/post | 0.0 | 0.0 |
-| Carried tokens/post | 85.3 | 30.7 |
-| Router tokens/post | 0 | n/a |
-| Router + carried tokens/post | 85.3 | n/a |
-| Context pollution | 61.9% | 0.0% |
+| Metric | Broadcast (computed) | Maru (computed) | Maru (Jev live) |
+| --- | --- | --- | --- |
+| Posts | 6 | 6 | 6 |
+| Turns/post | 4.0 | 1.3 | 1.7 |
+| Full-text tokens/post | 85.3 | 30.7 | 32.2 |
+| One-line read tokens/post | 0.0 | 0.0 | 0.0 |
+| Carried tokens/post | 85.3 | 30.7 | 32.2 |
+| Router tokens/post | 0 | n/a | 2020 |
+| Router + carried tokens/post | 85.3 | n/a | 2051.8 |
+| Context pollution | 61.9% | 0.0% | 23.8% |
+| Answer accuracy | n/a | n/a | 5/6 (83.3%) |
+| Work recall | n/a | n/a | n/a |
+| Routed by Jev | n/a | n/a | 5/6 |
+| Latency p50 / p95 | n/a | n/a | 160 / 166 ms |
 
-| Post | Turns B | Turns M | Carried B | Carried M | Pollution B | Pollution M |
-| --- | --- | --- | --- | --- | --- | --- |
-| shop-restock-campaign/draft | 4 | 1 | 88 | 22 | 75.0% | 0.0% |
-| shop-restock-campaign/stock | 4 | 1 | 60 | 15 | 75.0% | 0.0% |
-| shop-restock-campaign/slip | 4 | 2 | 96 | 48 | 50.0% | 0.0% |
-| shop-restock-campaign/promo | 4 | 2 | 128 | 64 | 50.0% | 0.0% |
-| shop-restock-campaign/cs-template | 4 | 1 | 96 | 24 | 75.0% | 0.0% |
-| shop-restock-campaign/weekend | 4 | 1 | 44 | 11 | 50.0% | 0.0% |
+| Post | Turns B | Turns M | Carried B | Carried M | Pollution B | Pollution M | Turns live | Answer live |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| shop-restock-campaign/draft | 4 | 1 | 88 | 22 | 75.0% | 0.0% | 1 | ok |
+| shop-restock-campaign/stock | 4 | 1 | 60 | 15 | 75.0% | 0.0% | 1 | ok |
+| shop-restock-campaign/slip | 4 | 2 | 96 | 48 | 50.0% | 0.0% | 1 | miss |
+| shop-restock-campaign/promo | 4 | 2 | 128 | 64 | 50.0% | 0.0% | 2 | ok |
+| shop-restock-campaign/cs-template | 4 | 1 | 96 | 24 | 75.0% | 0.0% | 1 | ok |
+| shop-restock-campaign/weekend | 4 | 1 | 44 | 11 | 50.0% | 0.0% | 4 | ok |
 
 #### lab-churn-report (6 posts)
 
-| Metric | Broadcast (computed) | Maru (computed) |
-| --- | --- | --- |
-| Posts | 6 | 6 |
-| Turns/post | 3.0 | 1.2 |
-| Full-text tokens/post | 37.5 | 14.7 |
-| One-line read tokens/post | 0.0 | 3.0 |
-| Carried tokens/post | 37.5 | 17.7 |
-| Router tokens/post | 0 | n/a |
-| Router + carried tokens/post | 37.5 | n/a |
-| Context pollution | 50.7% | 0.0% |
+| Metric | Broadcast (computed) | Maru (computed) | Maru (Jev live) |
+| --- | --- | --- | --- |
+| Posts | 6 | 6 | 6 |
+| Turns/post | 3.0 | 1.2 | 1.0 |
+| Full-text tokens/post | 37.5 | 14.7 | 12.5 |
+| One-line read tokens/post | 0.0 | 3.0 | 0.0 |
+| Carried tokens/post | 37.5 | 17.7 | 12.5 |
+| Router tokens/post | 0 | n/a | 1423 |
+| Router + carried tokens/post | 37.5 | n/a | 1435.8 |
+| Context pollution | 50.7% | 0.0% | 20.0% |
+| Answer accuracy | n/a | n/a | 5/6 (83.3%) |
+| Work recall | n/a | n/a | n/a |
+| Routed by Jev | n/a | n/a | 5/6 |
+| Latency p50 / p95 | n/a | n/a | 158 / 166 ms |
 
-| Post | Turns B | Turns M | Carried B | Carried M | Pollution B | Pollution M |
-| --- | --- | --- | --- | --- | --- | --- |
-| lab-churn-report/ada-churn | 3 | 1 | 39 | 13 | 66.7% | 0.0% |
-| lab-churn-report/scout-papers | 3 | 1 | 30 | 10 | 66.7% | 0.0% |
-| lab-churn-report/b2b | 3 | 2 | 39 | 26 | 33.3% | 0.0% |
-| lab-churn-report/definition | 3 | 1 | 45 | 33 | 33.3% | 0.0% |
-| lab-churn-report/csv | 3 | 1 | 48 | 16 | 66.7% | 0.0% |
-| lab-churn-report/evening | 3 | 1 | 24 | 8 | 33.3% | 0.0% |
+| Post | Turns B | Turns M | Carried B | Carried M | Pollution B | Pollution M | Turns live | Answer live |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| lab-churn-report/ada-churn | 3 | 1 | 39 | 13 | 66.7% | 0.0% | 1 | ok |
+| lab-churn-report/scout-papers | 3 | 1 | 30 | 10 | 66.7% | 0.0% | 1 | ok |
+| lab-churn-report/b2b | 3 | 2 | 39 | 26 | 33.3% | 0.0% | 1 | ok |
+| lab-churn-report/definition | 3 | 1 | 45 | 33 | 33.3% | 0.0% | 1 | miss |
+| lab-churn-report/csv | 3 | 1 | 48 | 16 | 66.7% | 0.0% | 1 | ok |
+| lab-churn-report/evening | 3 | 1 | 24 | 8 | 33.3% | 0.0% | 1 | ok |
 
 ### Per post (labelled set)
 
 B is broadcast, M is Maru. Carried tokens are the team-post tokens in member prompts.
 
-| Post | Turns B | Turns M | Carried B | Carried M | Pollution B | Pollution M |
-| --- | --- | --- | --- | --- | --- | --- |
-| maru-morning | 4 | 1 | 24 | 6 | 75.0% | 0.0% |
-| maru-follow-arch | 4 | 1 | 44 | 11 | 75.0% | 0.0% |
-| maru-follow-pm | 4 | 1 | 40 | 10 | 75.0% | 0.0% |
-| maru-reply-pm-names-arch | 4 | 1 | 84 | 21 | 75.0% | 0.0% |
-| maru-reply-pm-means-arch | 4 | 1 | 112 | 28 | 75.0% | 0.0% |
-| maru-xs-touches-pm-worker | 4 | 2 | 112 | 56 | 50.0% | 0.0% |
-| maru-two-mentions | 4 | 2 | 104 | 52 | 50.0% | 0.0% |
-| maru-follow-arch-ko | 4 | 1 | 60 | 15 | 75.0% | 0.0% |
-| maru-lunch-ko | 4 | 1 | 44 | 11 | 75.0% | 0.0% |
-| maru-release-moves-touches-qa | 4 | 1 | 44 | 26 | 50.0% | 0.0% |
-| maru-channel-name | 4 | 1 | 40 | 10 | 75.0% | 0.0% |
-| maru-follow-qa | 4 | 1 | 28 | 7 | 75.0% | 0.0% |
-| maru-switch-to-pm | 4 | 1 | 32 | 8 | 75.0% | 0.0% |
-| maru-mention-arch-after-leader | 4 | 1 | 56 | 14 | 75.0% | 0.0% |
-| maru-approve-pm-starts | 4 | 2 | 60 | 30 | 50.0% | 0.0% |
-| maru-drop-seats-touches-arch | 4 | 2 | 80 | 40 | 50.0% | 0.0% |
-| maru-friday | 4 | 1 | 28 | 7 | 75.0% | 0.0% |
-| maru-follow-qa-ko | 4 | 1 | 64 | 16 | 75.0% | 0.0% |
-| maru-reply-arch-means-pm | 4 | 1 | 68 | 17 | 75.0% | 0.0% |
-| maru-websocket-touches-arch | 4 | 1 | 112 | 60 | 50.0% | 0.0% |
-| maru-two-mentions-ko | 4 | 2 | 140 | 70 | 50.0% | 0.0% |
-| maru-lunch-in-thread | 4 | 1 | 64 | 16 | 50.0% | 0.0% |
-| maru-thanks-arch | 4 | 1 | 16 | 4 | 50.0% | 0.0% |
-| maru-mention-qa-touches-pm | 4 | 1 | 100 | 53 | 50.0% | 0.0% |
-| shop-morning | 4 | 1 | 32 | 8 | 75.0% | 0.0% |
-| shop-follow-mkt | 4 | 1 | 44 | 11 | 75.0% | 0.0% |
-| shop-follow-stock | 4 | 1 | 56 | 14 | 75.0% | 0.0% |
-| shop-restock-slips-touches-mkt | 4 | 2 | 96 | 48 | 50.0% | 0.0% |
-| shop-reply-cs-means-mkt | 4 | 1 | 100 | 25 | 75.0% | 0.0% |
-| shop-mention-cs | 4 | 1 | 48 | 12 | 75.0% | 0.0% |
-| shop-refund-14-days | 4 | 2 | 104 | 52 | 50.0% | 0.0% |
-| shop-follow-mkt-english | 4 | 1 | 40 | 10 | 75.0% | 0.0% |
-| shop-weather-in-thread | 4 | 1 | 40 | 10 | 50.0% | 0.0% |
-| shop-sale-confirmed-two-work | 4 | 3 | 172 | 129 | 25.0% | 0.0% |
-| shop-two-mentions | 4 | 2 | 148 | 74 | 50.0% | 0.0% |
-| shop-free-returns-touches-cs | 4 | 2 | 84 | 42 | 50.0% | 0.0% |
-| shop-follow-cs | 4 | 1 | 68 | 17 | 75.0% | 0.0% |
-| shop-reply-mkt-names-stock | 4 | 1 | 68 | 17 | 75.0% | 0.0% |
-| shop-weekend | 4 | 1 | 44 | 11 | 50.0% | 0.0% |
-| shop-week-plan | 4 | 1 | 52 | 13 | 75.0% | 0.0% |
-| shop-two-topics-no-mention | 4 | 1 | 104 | 26 | 75.0% | 0.0% |
-| shop-mention-stock-after-leader-ko | 4 | 1 | 92 | 23 | 75.0% | 0.0% |
-| lab-follow-ada | 3 | 1 | 30 | 10 | 66.7% | 0.0% |
-| lab-coffee | 3 | 1 | 24 | 8 | 66.7% | 0.0% |
-| lab-b2b-only-touches-scout | 3 | 2 | 57 | 38 | 33.3% | 0.0% |
-| lab-reply-scout-means-ada | 3 | 1 | 54 | 18 | 66.7% | 0.0% |
-| lab-mention-scout | 3 | 1 | 48 | 16 | 66.7% | 0.0% |
-| lab-bad-export-touches-ada | 3 | 2 | 54 | 36 | 33.3% | 0.0% |
-| lab-export-csv | 3 | 1 | 30 | 10 | 66.7% | 0.0% |
-| lab-follow-scout | 3 | 1 | 33 | 11 | 66.7% | 0.0% |
-| lab-off-for-the-day | 3 | 1 | 42 | 14 | 33.3% | 0.0% |
-| lab-mention-scout-own-work | 3 | 1 | 45 | 15 | 66.7% | 0.0% |
-| lab-two-mentions | 3 | 2 | 84 | 56 | 33.3% | 0.0% |
-| lab-follow-ada-ko | 3 | 1 | 48 | 16 | 66.7% | 0.0% |
-| lab-plan-approved-two-work | 3 | 3 | 63 | 63 | 0.0% | 0.0% |
-| lab-cohort-redefined-touches-scout | 3 | 1 | 63 | 45 | 33.3% | 0.0% |
-| lab-mention-ada-after-leader | 3 | 1 | 45 | 15 | 66.7% | 0.0% |
+| Post | Turns B | Turns M | Carried B | Carried M | Pollution B | Pollution M | Turns live | Answer live |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| maru-morning | 4 | 1 | 24 | 6 | 75.0% | 0.0% | 1 | ok |
+| maru-follow-arch | 4 | 1 | 44 | 11 | 75.0% | 0.0% | 1 | ok |
+| maru-follow-pm | 4 | 1 | 40 | 10 | 75.0% | 0.0% | 1 | ok |
+| maru-reply-pm-names-arch | 4 | 1 | 84 | 21 | 75.0% | 0.0% | 1 | ok |
+| maru-reply-pm-means-arch | 4 | 1 | 112 | 28 | 75.0% | 0.0% | 1 | miss |
+| maru-xs-touches-pm-worker | 4 | 2 | 112 | 56 | 50.0% | 0.0% | 1 | ok |
+| maru-two-mentions | 4 | 2 | 104 | 52 | 50.0% | 0.0% | 2 | ok |
+| maru-follow-arch-ko | 4 | 1 | 60 | 15 | 75.0% | 0.0% | 1 | ok |
+| maru-lunch-ko | 4 | 1 | 44 | 11 | 75.0% | 0.0% | 1 | ok |
+| maru-release-moves-touches-qa | 4 | 1 | 44 | 26 | 50.0% | 0.0% | 1 | ok |
+| maru-channel-name | 4 | 1 | 40 | 10 | 75.0% | 0.0% | 1 | ok |
+| maru-follow-qa | 4 | 1 | 28 | 7 | 75.0% | 0.0% | 1 | ok |
+| maru-switch-to-pm | 4 | 1 | 32 | 8 | 75.0% | 0.0% | 1 | ok |
+| maru-mention-arch-after-leader | 4 | 1 | 56 | 14 | 75.0% | 0.0% | 1 | ok |
+| maru-approve-pm-starts | 4 | 2 | 60 | 30 | 50.0% | 0.0% | 1 | ok |
+| maru-drop-seats-touches-arch | 4 | 2 | 80 | 40 | 50.0% | 0.0% | 1 | miss |
+| maru-friday | 4 | 1 | 28 | 7 | 75.0% | 0.0% | 1 | ok |
+| maru-follow-qa-ko | 4 | 1 | 64 | 16 | 75.0% | 0.0% | 1 | ok |
+| maru-reply-arch-means-pm | 4 | 1 | 68 | 17 | 75.0% | 0.0% | 1 | miss |
+| maru-websocket-touches-arch | 4 | 1 | 112 | 60 | 50.0% | 0.0% | 1 | ok |
+| maru-two-mentions-ko | 4 | 2 | 140 | 70 | 50.0% | 0.0% | 2 | ok |
+| maru-lunch-in-thread | 4 | 1 | 64 | 16 | 50.0% | 0.0% | 1 | ok |
+| maru-thanks-arch | 4 | 1 | 16 | 4 | 50.0% | 0.0% | 1 | ok |
+| maru-mention-qa-touches-pm | 4 | 1 | 100 | 53 | 50.0% | 0.0% | 1 | ok |
+| shop-morning | 4 | 1 | 32 | 8 | 75.0% | 0.0% | 1 | ok |
+| shop-follow-mkt | 4 | 1 | 44 | 11 | 75.0% | 0.0% | 1 | ok |
+| shop-follow-stock | 4 | 1 | 56 | 14 | 75.0% | 0.0% | 1 | ok |
+| shop-restock-slips-touches-mkt | 4 | 2 | 96 | 48 | 50.0% | 0.0% | 2 | ok |
+| shop-reply-cs-means-mkt | 4 | 1 | 100 | 25 | 75.0% | 0.0% | 1 | miss |
+| shop-mention-cs | 4 | 1 | 48 | 12 | 75.0% | 0.0% | 1 | ok |
+| shop-refund-14-days | 4 | 2 | 104 | 52 | 50.0% | 0.0% | 1 | ok |
+| shop-follow-mkt-english | 4 | 1 | 40 | 10 | 75.0% | 0.0% | 1 | ok |
+| shop-weather-in-thread | 4 | 1 | 40 | 10 | 50.0% | 0.0% | 1 | ok |
+| shop-sale-confirmed-two-work | 4 | 3 | 172 | 129 | 25.0% | 0.0% | 2 | ok |
+| shop-two-mentions | 4 | 2 | 148 | 74 | 50.0% | 0.0% | 2 | ok |
+| shop-free-returns-touches-cs | 4 | 2 | 84 | 42 | 50.0% | 0.0% | 1 | ok |
+| shop-follow-cs | 4 | 1 | 68 | 17 | 75.0% | 0.0% | 1 | ok |
+| shop-reply-mkt-names-stock | 4 | 1 | 68 | 17 | 75.0% | 0.0% | 1 | ok |
+| shop-weekend | 4 | 1 | 44 | 11 | 50.0% | 0.0% | 1 | ok |
+| shop-week-plan | 4 | 1 | 52 | 13 | 75.0% | 0.0% | 1 | ok |
+| shop-two-topics-no-mention | 4 | 1 | 104 | 26 | 75.0% | 0.0% | 1 | ok |
+| shop-mention-stock-after-leader-ko | 4 | 1 | 92 | 23 | 75.0% | 0.0% | 1 | ok |
+| lab-follow-ada | 3 | 1 | 30 | 10 | 66.7% | 0.0% | 1 | ok |
+| lab-coffee | 3 | 1 | 24 | 8 | 66.7% | 0.0% | 1 | ok |
+| lab-b2b-only-touches-scout | 3 | 2 | 57 | 38 | 33.3% | 0.0% | 1 | ok |
+| lab-reply-scout-means-ada | 3 | 1 | 54 | 18 | 66.7% | 0.0% | 1 | miss |
+| lab-mention-scout | 3 | 1 | 48 | 16 | 66.7% | 0.0% | 1 | ok |
+| lab-bad-export-touches-ada | 3 | 2 | 54 | 36 | 33.3% | 0.0% | 1 | ok |
+| lab-export-csv | 3 | 1 | 30 | 10 | 66.7% | 0.0% | 1 | ok |
+| lab-follow-scout | 3 | 1 | 33 | 11 | 66.7% | 0.0% | 1 | ok |
+| lab-off-for-the-day | 3 | 1 | 42 | 14 | 33.3% | 0.0% | 1 | ok |
+| lab-mention-scout-own-work | 3 | 1 | 45 | 15 | 66.7% | 0.0% | 1 | ok |
+| lab-two-mentions | 3 | 2 | 84 | 56 | 33.3% | 0.0% | 2 | ok |
+| lab-follow-ada-ko | 3 | 1 | 48 | 16 | 66.7% | 0.0% | 1 | ok |
+| lab-plan-approved-two-work | 3 | 3 | 63 | 63 | 0.0% | 0.0% | 1 | ok |
+| lab-cohort-redefined-touches-scout | 3 | 1 | 63 | 45 | 33.3% | 0.0% | 1 | ok |
+| lab-mention-ada-after-leader | 3 | 1 | 45 | 15 | 66.7% | 0.0% | 1 | ok |
 
 ## Limits
 

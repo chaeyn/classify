@@ -3,6 +3,7 @@ import { teamReadLine } from "../../loop/context.js";
 import { estimateTokens } from "../../loop/tokens.js";
 import { CASES, TEAMS, type RouteCase } from "./cases.test-util.js";
 import {
+  buildReport,
   countBroadcast,
   countPost,
   deliveryFor,
@@ -142,6 +143,26 @@ describe("team route benchmark counting", () => {
     expect(quality.byJev).toBe(4);
   });
 
+  it("grades the labelled set on its own posts, not the thread posts", () => {
+    const labelled = fakeCase({ id: "labelled", answer: ["arch"] });
+    const threadPost = fakeCase({ id: "thread", answer: ["arch"] });
+    const markdown = renderMarkdown(
+      buildReport({
+        date: "2026-12-14",
+        commit: "abc1234",
+        evalItems: [labelled],
+        threads: [{ id: "t", items: [threadPost] }],
+        liveResults: new Map([
+          [labelled.id, fakeResult(labelled, [{ bot: "arch", role: "answer" }])],
+          [threadPost.id, fakeResult(threadPost, [{ bot: "pm", role: "answer" }], "leader")],
+        ]),
+      }),
+    );
+    const labelledSection = markdown.slice(markdown.indexOf("### Labelled set"), markdown.indexOf("### Synthetic threads"));
+    expect(labelledSection).toContain("| Answer accuracy | n/a | n/a | 1/1 (100.0%) |");
+    expect(labelledSection).toContain("| Routed by Jev | n/a | n/a | 1/1 |");
+  });
+
   it("builds thread context from earlier posts only and keeps labels valid", () => {
     expect(THREADS.length).toBeGreaterThanOrEqual(3);
     for (const thread of THREADS) {
@@ -187,7 +208,6 @@ describe("team route benchmark counting", () => {
       live: {
         evalRows: [{ id: item.id, count: countPost(labelledRouting(item), MARU), result: fakeResult(item, [{ bot: "jarvis", role: "answer" }]) }],
         threadRows: [],
-        quality: qualityOf([fakeResult(item, [{ bot: "jarvis", role: "answer" }])]),
       },
     };
     const liveMarkdown = renderMarkdown(live);
