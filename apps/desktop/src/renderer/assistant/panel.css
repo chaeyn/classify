@@ -4425,6 +4425,12 @@ html:lang(ko) .composer-input {
   max-width: var(--dialog-width);
 }
 
+.get-started-language {
+  display: flex;
+  justify-content: flex-end;
+  width: min(100%, calc(1.5 * var(--dialog-width)));
+}
+
 .get-started-steps {
   display: flex;
   flex-direction: column;

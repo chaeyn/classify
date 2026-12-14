@@ -9,6 +9,7 @@ import {
 } from '../../shared/mac-server'
 import type { SetupPlaceApi } from '../../shared/setup'
 import { Icon } from './icons'
+import { LanguagePicker } from './LanguagePicker'
 import { macSetupRows } from './macSetup'
 import { PlaceDialog, StageMark, type PlaceChoice } from './PlaceDialog'
 import { STAGE_STATES } from './placeRun'
@@ -194,6 +195,9 @@ export function GetStarted({
 
   return (
     <div className="conversation-empty get-started">
+      <div className="get-started-language">
+        <LanguagePicker />
+      </div>
       <h2 className="page-title">{t('sidebar.getStarted.title')}</h2>
       <p className="page-subtitle">{t('sidebar.getStarted.subtitle')}</p>
       <ol className="get-started-steps">
