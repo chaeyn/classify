@@ -32,6 +32,7 @@ import {
 } from "./grants.js";
 import { clientIp, json, oauthError, readCookie, readLimited, redirect, setCookie } from "./http.js";
 import { loopbackCallback } from "./loopback.js";
+import { pageLanguage } from "../../../packages/sign-in/src/web-page.js";
 import { consentPage } from "./pages.js";
 import { allowRate } from "./rate.js";
 
@@ -170,7 +171,7 @@ export async function authorizeGet(request: Request, env: GatewayEnv): Promise<R
   const txnCookie = setCookie("maru_txn", await signValue(env.cookieKey, TXN, txnId), TXN_TTL_SECONDS, secure);
   const approved = await readApproved(request, env);
   if (approved.includes(client.clientId)) return sendToGoogle(env, request, txnId, product, [txnCookie]);
-  return new Response(consentPage({ clientName: client.name, product, txn: txnId }), {
+  return new Response(consentPage({ clientName: client.name, product, txn: txnId, language: pageLanguage(request.headers.get("accept-language")) }), {
     status: 200,
     headers: htmlHeaders(txnCookie),
   });
