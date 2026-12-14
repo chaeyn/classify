@@ -8,8 +8,10 @@ import {
   type MacServerStep,
 } from '../../shared/mac-server'
 import type { SetupPlaceApi } from '../../shared/setup'
+import type { SubscriptionsApi, SubscriptionsSnapshot } from '../../shared/subscriptions'
 import { Icon } from './icons'
 import { LanguagePicker } from './LanguagePicker'
+import { ConnectPanel } from './ModelsProviders'
 import { macSetupRows } from './macSetup'
 import { PlaceDialog, StageMark, type PlaceChoice } from './PlaceDialog'
 import { STAGE_STATES } from './placeRun'
@@ -19,6 +21,12 @@ type Action = {
   readonly label: string
   readonly primary?: boolean
   run(): void
+}
+
+type GetStartedAccountConnect = {
+  readonly api: SubscriptionsApi
+  readonly snapshot: SubscriptionsSnapshot
+  readonly onOpenConnection?: () => void
 }
 
 type Props = {
@@ -31,6 +39,7 @@ type Props = {
   onOpenAccount(): void
   onNewBot(): void
   onSkip(): void
+  accountConnect?: GetStartedAccountConnect | null
   offers?: ReactNode
   namePrompt?: ReactNode
 }
@@ -173,11 +182,13 @@ export function GetStarted({
   onOpenAccount,
   onNewBot,
   onSkip,
+  accountConnect = null,
   offers,
   namePrompt,
 }: Props) {
   const t = useT()
   const [choice, setChoice] = useState<PlaceChoice | null>(null)
+  const [connectOpen, setConnectOpen] = useState(false)
   const onMac = macServerActive(mac) && macApi !== null
   const waitingOnServer = !onMac && (status.kind === 'connecting' || status.kind === 'reconnecting')
   const pick = (picked: PlaceChoice) => {
@@ -189,7 +200,15 @@ export function GetStarted({
     server: waitingOnServer
       ? [{ label: t('sidebar.getStarted.openConnection'), run: onOpenConnection }]
       : [],
-    account: [{ label: t('sidebar.getStarted.connectAccount'), primary: true, run: onOpenAccount }],
+    account: [
+      accountConnect
+        ? {
+            label: t('sidebar.getStarted.connectAccount'),
+            primary: true,
+            run: () => setConnectOpen((open) => !open),
+          }
+        : { label: t('sidebar.getStarted.connectAccount'), primary: true, run: onOpenAccount },
+    ],
     bot: [{ label: t('sidebar.getStarted.step.bot'), primary: true, run: onNewBot }],
   }
 
@@ -238,6 +257,17 @@ export function GetStarted({
             ) : null}
             {step.id === 'server' && step.state === 'current' && !onMac && !waitingOnServer ? (
               <PlaceCards onPick={pick} />
+            ) : null}
+            {step.id === 'account' && step.state === 'current' && accountConnect && connectOpen ? (
+              <div className="get-started-connect">
+                <ConnectPanel
+                  snapshot={accountConnect.snapshot}
+                  api={accountConnect.api}
+                  onOpenConnection={accountConnect.onOpenConnection ?? onOpenConnection}
+                  onClose={() => setConnectOpen(false)}
+                  testOnSave
+                />
+              </div>
             ) : null}
           </li>
         ))}

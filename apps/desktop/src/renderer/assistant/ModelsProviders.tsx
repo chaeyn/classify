@@ -426,16 +426,18 @@ function RowMenu({
   )
 }
 
-function ConnectPanel({
+export function ConnectPanel({
   snapshot,
   api,
   onOpenConnection,
   onClose,
+  testOnSave = false,
 }: {
   snapshot: SubscriptionsSnapshot
   api: SubscriptionsApi
   onOpenConnection?(): void
   onClose(): void
+  testOnSave?: boolean
 }) {
   const t = useT()
   const panelRef = useRef<HTMLDivElement>(null)
@@ -444,6 +446,7 @@ function ConnectPanel({
   const [query, setQuery] = useState('')
   const [form, setForm] = useState<ConnectItem | 'custom' | null>(null)
   const [name, setName] = useState('')
+  const [savedId, setSavedId] = useState<string | null>(null)
   const [apiKey, setApiKey] = useState('')
   const [baseUrl, setBaseUrl] = useState('')
   const [saving, setSaving] = useState(false)
@@ -476,6 +479,7 @@ function ConnectPanel({
   function openForm(next: ConnectItem | 'custom') {
     setForm(next)
     setName('')
+    setSavedId(null)
     setApiKey('')
     setBaseUrl('')
     setError(null)
@@ -483,6 +487,7 @@ function ConnectPanel({
 
   function back() {
     setForm(null)
+    setSavedId(null)
     setApiKey('')
     setError(null)
   }
@@ -566,21 +571,34 @@ function ConnectPanel({
     }
     setSaving(true)
     setError(null)
+    const id = savedId ?? nextAccountId(provider, takenAccountIds(snapshot.entries))
     const added = await api.add({
       serverId: server.serverId,
       kind: 'api-key',
-      id: nextAccountId(provider, takenAccountIds(snapshot.entries)),
+      id,
       label: (custom && name.trim()) || derivedAccountLabel(provider),
       provider,
       apiKey: key,
       ...(needsBaseUrl ? { baseUrl: url } : {}),
     })
-    setSaving(false)
-    setApiKey('')
     if (!added.ok) {
+      setSaving(false)
+      setApiKey('')
       setError(added.error)
       return
     }
+    if (testOnSave) {
+      const tested = await api.test({ serverId: server.serverId, accountId: id })
+      if (!tested.ok) {
+        setSaving(false)
+        setSavedId(id)
+        setApiKey('')
+        setError(tested.error)
+        return
+      }
+    }
+    setSaving(false)
+    setApiKey('')
     onClose()
   }
 
