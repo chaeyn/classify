@@ -120,7 +120,7 @@ export function resolveConnectCards(db: DatabaseSync, added: AddedConnection, no
 
 export function proposeConnectCard(
   db: DatabaseSync,
-  caller: { readonly botId: string; readonly conversationId: string; readonly turnId: string },
+  caller: { readonly botId: string; readonly conversationId: string; readonly turnId: string | null },
   target: string,
   label: string | null,
   now: string,
@@ -163,7 +163,7 @@ export function flushRoutineConnectCards(
 
 function proposeInstalled(
   db: DatabaseSync,
-  caller: { readonly botId: string; readonly conversationId: string; readonly turnId: string },
+  caller: { readonly botId: string; readonly conversationId: string; readonly turnId: string | null },
   connector: Connector,
   label: string | null,
   now: string,
@@ -186,7 +186,7 @@ function proposeInstalled(
 
 function proposeCatalog(
   db: DatabaseSync,
-  caller: { readonly botId: string; readonly conversationId: string; readonly turnId: string },
+  caller: { readonly botId: string; readonly conversationId: string; readonly turnId: string | null },
   entry: CatalogEntry,
   label: string | null,
   now: string,
@@ -231,7 +231,7 @@ function proposeCatalog(
 }
 
 function draftFor(
-  caller: { readonly botId: string; readonly conversationId: string; readonly turnId: string },
+  caller: { readonly botId: string; readonly conversationId: string; readonly turnId: string | null },
   connector: Connector,
   label: string | null,
   connectionId: string | null,

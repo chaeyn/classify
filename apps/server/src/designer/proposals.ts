@@ -302,7 +302,7 @@ function dominantKind(counts: Readonly<Record<TaskKind, number>>): TaskKind | nu
   return best;
 }
 
-function sanitizeNever(value: string | undefined): string | null {
+export function sanitizeNever(value: string | undefined): string | null {
   const raw = value?.trim() ?? "";
   if (raw.length === 0 || containsSecret(raw)) return null;
   const clipped = raw.length <= 300 ? raw : raw.slice(0, 300);
@@ -323,7 +323,7 @@ function templateById(id: string): (typeof BOT_TEMPLATES)[number] {
   return found;
 }
 
-function uniqueName(name: string, bots: readonly Bot[]): string {
+export function uniqueName(name: string, bots: readonly Bot[]): string {
   const taken = new Set<string>();
   for (const bot of bots) {
     taken.add(bot.name.toLowerCase());

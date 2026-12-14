@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { startDaemon, type RunningDaemon } from "../daemon/serve.js";
 import { removeTempHomes, tempHome } from "../daemon/temp-home.test-util.js";
 import type { Services } from "../protocol/dispatch.js";
+import { callMethod } from "./client.js";
 import { runDesigner } from "./designer.js";
 import { parseArgs, run } from "./run.js";
 
@@ -44,6 +45,14 @@ describe("maru designer", () => {
         packs: [{ source: "claude-code", device: "dev-1" }],
         answers: { help: "fix bugs" },
       },
+    });
+    expect(parseArgs(["designer", "apply", "msg-1", "--all"])).toEqual({
+      command: "designer",
+      designer: { action: "apply", message: "msg-1", all: true },
+    });
+    expect(parseArgs(["designer", "skip", "msg-1", "--proposal", "p1"])).toEqual({
+      command: "designer",
+      designer: { action: "skip", message: "msg-1", proposal: "p1" },
     });
   });
 
@@ -128,6 +137,26 @@ describe("maru designer", () => {
     expect(card.exitCode).toBe(0);
     expect(card.stdout).toContain("Coder");
     expect(card.stdout).toContain("Writer");
+    const recommended = await callMethod(daemon.socketPath, "designer.recommend", {
+      origin: "chat",
+      key: "cli-apply-card",
+      answers: { help: "fix bugs" },
+    });
+    const messageId = recommended.message?.id;
+    if (messageId === undefined) throw new Error("no card message");
+    const applied = await run(["designer", "apply", messageId], { env, home });
+    expect(applied.exitCode).toBe(0);
+    expect(applied.stdout).toContain("created");
+    const skippedCard = await callMethod(daemon.socketPath, "designer.recommend", {
+      origin: "chat",
+      key: "cli-skip-card",
+      answers: { help: "write docs" },
+    });
+    const skipId = skippedCard.message?.id;
+    if (skipId === undefined) throw new Error("no skip card message");
+    const skipped = await run(["designer", "skip", skipId], { env, home });
+    expect(skipped.exitCode).toBe(0);
+    expect(skipped.stdout).toContain("skipped");
   });
 
   it("says a newer Maru Server is needed when the server has no designer methods", async () => {
@@ -159,7 +188,18 @@ describe("maru designer", () => {
       await expect(ensure).rejects.toThrow(FeatureMissingError);
       const recommend = runDesigner({ action: "recommend", origin: "chat", packs: [] }, socketPath, {});
       await expect(recommend).rejects.toThrow(FeatureMissingError);
-      expect(methods).toEqual(["designer.sources", "designer.forget", "designer.ensure", "designer.recommend"]);
+      const apply = runDesigner({ action: "apply", message: "msg-1" }, socketPath, {});
+      await expect(apply).rejects.toThrow(FeatureMissingError);
+      const skip = runDesigner({ action: "skip", message: "msg-1" }, socketPath, {});
+      await expect(skip).rejects.toThrow(FeatureMissingError);
+      expect(methods).toEqual([
+        "designer.sources",
+        "designer.forget",
+        "designer.ensure",
+        "designer.recommend",
+        "designer.apply",
+        "designer.dismiss",
+      ]);
     } finally {
       await new Promise((resolve) => {
         server.close(resolve);

@@ -8,6 +8,8 @@ export const DESIGNER_USAGE = `usage: maru designer ensure
        maru designer sources
        maru designer forget [--source <s>] [--device <d>]
        maru designer recommend [--origin onboarding|import|chat] [--pack <source>/<device>]… [--answers <json>]
+       maru designer apply <message> [--proposal <id> | --all]
+       maru designer skip <message> [--proposal <id>]
 `;
 
 export type DesignerArgs =
@@ -19,7 +21,14 @@ export type DesignerArgs =
       readonly origin: "onboarding" | "import" | "chat";
       readonly packs: readonly { readonly source: string; readonly device: string }[];
       readonly answers?: DesignAnswers;
-    };
+    }
+  | {
+      readonly action: "apply";
+      readonly message: string;
+      readonly proposal?: string;
+      readonly all?: boolean;
+    }
+  | { readonly action: "skip"; readonly message: string; readonly proposal?: string };
 
 export function parseDesignerArgs(argv: readonly string[]): DesignerArgs {
   const action = argv[0];
@@ -35,6 +44,8 @@ export function parseDesignerArgs(argv: readonly string[]): DesignerArgs {
   }
   if (action === "forget") return parseForget(rest);
   if (action === "recommend") return parseRecommend(rest);
+  if (action === "apply") return parseApply(rest);
+  if (action === "skip") return parseSkip(rest);
   if (action.startsWith("-")) throw new UsageError(`unknown option ${action}`);
   throw new UsageError(`unknown designer command ${action}`);
 }
@@ -55,7 +66,7 @@ export async function runDesigner(
   if (args.action === "recommend") {
     const params: Params<"designer.recommend"> = {
       origin: args.origin,
-      key: `cli-${String(Date.now())}-${Math.random().toString(36).slice(2)}`,
+      key: cliKey(),
       ...(args.packs.length === 0 ? {} : { packs: [...args.packs] }),
       ...(args.answers === undefined ? {} : { answers: args.answers }),
     };
@@ -67,6 +78,37 @@ export async function runDesigner(
     if (result.status === "empty" || result.message === undefined) return "no proposals\n";
     const body = result.message.kind === "assistant" ? result.message.text : "";
     return `${body}\n`;
+  }
+  if (args.action === "apply") {
+    const params: Params<"designer.apply"> = {
+      message: args.message,
+      key: cliKey(),
+      ...(args.proposal === undefined ? {} : { proposal: args.proposal }),
+      ...(args.all === true ? { all: true } : {}),
+    };
+    const result = await callMethod(socketPath, "designer.apply", params, DESIGNER_TIMEOUT_MS, env).catch(
+      (error: unknown) => {
+        throw missing(error, "designer.apply");
+      },
+    );
+    const lines = result.design.proposals.map(
+      (proposal) => `${proposal.name}: ${proposal.state}${proposal.error === undefined ? "" : ` (${proposal.error})`}`,
+    );
+    for (const error of result.errors) lines.push(`error ${error.proposal}: ${error.error}`);
+    return `${lines.join("\n")}\n`;
+  }
+  if (args.action === "skip") {
+    const params: Params<"designer.dismiss"> = {
+      message: args.message,
+      key: cliKey(),
+      ...(args.proposal === undefined ? {} : { proposal: args.proposal }),
+    };
+    const result = await callMethod(socketPath, "designer.dismiss", params, DESIGNER_TIMEOUT_MS, env).catch(
+      (error: unknown) => {
+        throw missing(error, "designer.dismiss");
+      },
+    );
+    return `${result.design.proposals.map((proposal) => `${proposal.name}: ${proposal.state}`).join("\n")}\n`;
   }
   if (args.action === "sources") {
     const result = await callMethod(socketPath, "designer.sources", {}, DESIGNER_TIMEOUT_MS, env).catch((error: unknown) => {
@@ -136,6 +178,57 @@ function parseRecommend(argv: readonly string[]): DesignerArgs {
     packs,
     ...(answers === undefined ? {} : { answers }),
   };
+}
+
+function parseApply(argv: readonly string[]): DesignerArgs {
+  const message = argv[0];
+  if (message === undefined || message.startsWith("-")) throw new UsageError("designer apply needs a message id");
+  let proposal: string | undefined;
+  let all = false;
+  for (let index = 1; index < argv.length; index += 1) {
+    const token = argv[index];
+    if (token === undefined) break;
+    if (token === "--all") {
+      all = true;
+      continue;
+    }
+    if (token === "--proposal" || token.startsWith("--proposal=")) {
+      const read = readOption(argv, index, "--proposal");
+      proposal = read.value;
+      index = read.index;
+      continue;
+    }
+    throw new UsageError(`unknown option ${token}`);
+  }
+  if (all && proposal !== undefined) throw new UsageError("use --proposal or --all, not both");
+  return {
+    action: "apply",
+    message,
+    ...(proposal === undefined ? {} : { proposal }),
+    ...(all ? { all: true } : {}),
+  };
+}
+
+function parseSkip(argv: readonly string[]): DesignerArgs {
+  const message = argv[0];
+  if (message === undefined || message.startsWith("-")) throw new UsageError("designer skip needs a message id");
+  let proposal: string | undefined;
+  for (let index = 1; index < argv.length; index += 1) {
+    const token = argv[index];
+    if (token === undefined) break;
+    if (token === "--proposal" || token.startsWith("--proposal=")) {
+      const read = readOption(argv, index, "--proposal");
+      proposal = read.value;
+      index = read.index;
+      continue;
+    }
+    throw new UsageError(`unknown option ${token}`);
+  }
+  return { action: "skip", message, ...(proposal === undefined ? {} : { proposal }) };
+}
+
+function cliKey(): string {
+  return `cli-${String(Date.now())}-${Math.random().toString(36).slice(2)}`;
 }
 
 function parseForget(argv: readonly string[]): DesignerArgs {

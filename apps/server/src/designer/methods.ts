@@ -1,5 +1,6 @@
 import type { Params, Result } from "@chaeyn/maru-protocol";
 import type { Caller, Services } from "../protocol/dispatch.js";
+import { applyDesigner, dismissDesigner } from "./apply.js";
 import { recommendDesigner } from "./recommend.js";
 import { forgetSignalPacks, listSignalPacks } from "./signals.js";
 import { ensureDesigner } from "./state.js";
@@ -14,6 +15,22 @@ export function designerRecommend(
   params: Params<"designer.recommend">,
 ): Result<"designer.recommend"> {
   return recommendDesigner(services, caller, params);
+}
+
+export function designerApply(
+  services: Services,
+  caller: Caller,
+  params: Params<"designer.apply">,
+): Promise<Result<"designer.apply">> {
+  return applyDesigner(services, caller, params);
+}
+
+export function designerDismiss(
+  services: Services,
+  caller: Caller,
+  params: Params<"designer.dismiss">,
+): Result<"designer.dismiss"> {
+  return dismissDesigner(services, caller, params);
 }
 
 export function designerSources(services: Services): Result<"designer.sources"> {
