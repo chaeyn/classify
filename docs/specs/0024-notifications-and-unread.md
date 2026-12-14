@@ -81,7 +81,13 @@ On macOS the notice is a communication notification: a small native addon (`apps
 
 The avatar is the same `CharacterAvatarIcon` the sidebar and Dock draw, rendered by the renderer as a 96 pt PNG at 2x (192 × 192 px) and sent to the main process over `notice-avatar:drawn`. The main process caches one PNG per bot in `notification-avatars/` under the app's user data directory, keyed by bot and look, and passes its file URL to the addon. A new look replaces the cached file.
 
-The native path is used only when the addon loads, macOS is 11 or later, and the app carries the `com.apple.developer.usernotifications.communication` entitlement. The release app entitlements (`build/entitlements.mac.app.plist`) include it, and `Info.plist` lists `INSendMessageIntent` in `NSUserActivityTypes`. If the addon or entitlement is missing (a dev build, an older macOS), the notice falls back to Electron's `Notification` with no error. Linux and Windows always use Electron's `Notification` and are unchanged. An approval notice uses the same native path with the bot name as sender.
+The native path is used only when the addon loads, macOS is 11 or later, and the app carries the `com.apple.developer.usernotifications.communication` entitlement. `Info.plist` lists `INSendMessageIntent` in `NSUserActivityTypes`. If the addon or entitlement is missing (a dev build, an older macOS, the release app today), the notice falls back to Electron's `Notification` with no error. Linux and Windows always use Electron's `Notification` and are unchanged. An approval notice uses the same native path with the bot name as sender.
+
+The release app does not carry the entitlement yet (#1912). It is a restricted entitlement: macOS refuses to start an app that claims it unless an embedded provisioning profile authorizes the signature, and notarization does not check this. Beta `20261214.0-beta.7` claimed it with a profile for another certificate and did not launch. Before the entitlement returns to the release signing config, all of these must hold, and a local signed build (`npm run mac:local`) must launch on a Mac:
+
+- The Developer ID provisioning profile lists the certificate the release build signs with (the `CSC_NAME` hash the build prints), and is embedded as `Contents/embedded.provisionprofile`.
+- The app signature carries `com.apple.application-identifier` (`<team id>.com.chaeyn.maru`) and `com.apple.developer.team-identifier` next to the communication entitlement, matching the profile.
+- Only the main app is signed with these entitlements; helpers keep `build/entitlements.mac.plist`.
 
 ### Phone push (spec 0082)
 
