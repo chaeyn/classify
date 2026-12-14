@@ -1897,6 +1897,57 @@ export const METHOD_SAMPLES: MethodSamples = {
       { status: "empty" },
     ],
   },
+  "designer.apply": {
+    params: [
+      { message: "msg-design", key: "k-apply" },
+      { message: "msg-design", key: "k-apply-all", all: true },
+      {
+        message: "msg-design",
+        key: "k-apply-overrides",
+        proposal: "proposal-1",
+        overrides: {
+          name: "Renamed",
+          notDo: ["Do not touch production."],
+          model: { account: "acct-key", model: "model-a" },
+        },
+      },
+    ],
+    result: [
+      {
+        design: {
+          origin: "import",
+          packs: [{ source: "claude-code", device: "dev-1" }],
+          proposals: [
+            { ...sampleDesign.proposals[0], state: "created", createdBotId: "bot-test" },
+          ],
+        },
+        errors: [],
+      },
+      {
+        design: {
+          origin: "import",
+          packs: [{ source: "claude-code", device: "dev-1" }],
+          proposals: [{ ...sampleDesign.proposals[0], state: "error", error: "unknown template nope" }],
+        },
+        errors: [{ proposal: "proposal-1", error: "unknown template nope" }],
+      },
+    ],
+  },
+  "designer.dismiss": {
+    params: [
+      { message: "msg-design", key: "k-skip" },
+      { message: "msg-design", key: "k-skip-one", proposal: "proposal-1" },
+    ],
+    result: [
+      {
+        design: {
+          origin: "import",
+          packs: [{ source: "claude-code", device: "dev-1" }],
+          proposals: [{ ...sampleDesign.proposals[0], state: "skipped" }],
+        },
+      },
+    ],
+  },
   "designer.sources": {
     params: [{}],
     result: [
