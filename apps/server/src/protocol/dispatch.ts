@@ -754,9 +754,9 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
     features: ["hello", MODEL_ONLY_CHAIN_FEATURE, ...Object.keys(HANDLERS)],
     events: [...EVENT_NAMES],
   }),
-  "connect.info": ({ connect }) => {
+  "connect.info": async ({ connect }) => {
     if (connect === undefined) throw new MethodError("unavailable", "connect is not available on this server");
-    return connectInfoOf(connect.identity, connect.relays);
+    return connectInfoOf(connect.identity, await connect.relays());
   },
   "server.update": ({ db, selfUpdate }, caller, params) => {
     refuseUnlessPerson(db, caller);

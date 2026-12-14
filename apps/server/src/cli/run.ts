@@ -18,6 +18,7 @@ import { parseUsageCommand, runTokenUsage, runUsage, USAGE_COMMAND_USAGE, type U
 import { BOT_USAGE, parseBotArgs, runBot, type BotArgs } from "./bot.js";
 import { parseImportArgs, type ImportArgs } from "./import.js";
 import { DESIGNER_USAGE, parseDesignerArgs, runDesigner, type DesignerArgs } from "./designer.js";
+import { RELAY_USAGE, parseRelayArgs, type RelayArgs } from "./relay.js";
 import { CONNECTOR_USAGE, parseConnectorArgs, runConnector, type ConnectorArgs } from "./connector.js";
 import { CONVERSATION_USAGE, parseConversationArgs, runConversation, type ConversationArgs } from "./conversation.js";
 import { parsePluginArgs, PLUGIN_USAGE, runPlugin, type PluginArgs } from "./plugin.js";
@@ -110,6 +111,7 @@ export const COMMANDS = {
   import: "local",
   doc: "local",
   designer: "client",
+  relay: "local",
 } as const;
 
 export const USAGE = `usage: maru <command>
@@ -135,7 +137,7 @@ ${USAGE_COMMAND_USAGE}${MEDIA_COMMAND_USAGE}  unlock                            
   import synthetic --label <label> [--kind notion|obsidian]
   import obsidian --label <label> --from <vault folder> [--dry-run]
   import notion --label <label> [--inventory <export.zip>] [--dry-run] [--forget]
-${DESIGNER_USAGE}${ACCOUNT_USAGE}${ADAPTER_USAGE}${WEBSEARCH_USAGE}${TYPESAFE_USAGE}${CONNECTOR_USAGE}${PLUGIN_USAGE}${MODEL_USAGE}${DEVICE_USAGE}${AGENT_USAGE}${RUN_USAGE}${TERMINAL_USAGE}${TEAM_USAGE}${QUICK_USAGE}${SEND_USAGE}${ASK_USAGE}${REACT_USAGE}${ROUTINE_USAGE}${HOOK_USAGE}${LATER_USAGE}${SOUL_USAGE}${HANDOFF_USAGE}${WORKER_USAGE}${SETTINGS_USAGE}${PREFS_USAGE}${BOT_USAGE}${DESKTOP_USAGE}${COMPUTER_USAGE}${PROFILE_USAGE}${VAULT_USAGE}${MCP_USAGE}${COLLECTION_USAGE}${SKILL_USAGE}${APPROVAL_USAGE}${SECRET_USAGE}${CONVERSATION_USAGE}${ARTIFACT_USAGE}${PRIMARY_USAGE}${DOC_USAGE}
+${DESIGNER_USAGE}${RELAY_USAGE}${ACCOUNT_USAGE}${ADAPTER_USAGE}${WEBSEARCH_USAGE}${TYPESAFE_USAGE}${CONNECTOR_USAGE}${PLUGIN_USAGE}${MODEL_USAGE}${DEVICE_USAGE}${AGENT_USAGE}${RUN_USAGE}${TERMINAL_USAGE}${TEAM_USAGE}${QUICK_USAGE}${SEND_USAGE}${ASK_USAGE}${REACT_USAGE}${ROUTINE_USAGE}${HOOK_USAGE}${LATER_USAGE}${SOUL_USAGE}${HANDOFF_USAGE}${WORKER_USAGE}${SETTINGS_USAGE}${PREFS_USAGE}${BOT_USAGE}${DESKTOP_USAGE}${COMPUTER_USAGE}${PROFILE_USAGE}${VAULT_USAGE}${MCP_USAGE}${COLLECTION_USAGE}${SKILL_USAGE}${APPROVAL_USAGE}${SECRET_USAGE}${CONVERSATION_USAGE}${ARTIFACT_USAGE}${PRIMARY_USAGE}${DOC_USAGE}
 The data directory is ~/.maru, or MARU_HOME when that is set.
 The OpenClaw state directory is OPENCLAW_STATE_DIR, or ~/.openclaw. --from overrides both.
 Claude Code reads CLAUDE_CONFIG_DIR or ~/.claude, and Codex reads CODEX_HOME or ~/.codex. --from overrides both. Grok Bot asks for --from unless exactly one app-data folder qualifies.
@@ -231,7 +233,8 @@ type Parsed =
   | MediaCommand
   | { readonly command: "restore"; readonly file: string }
   | { readonly command: "import"; readonly importArgs: ImportArgs }
-  | { readonly command: "designer"; readonly designer: DesignerArgs };
+  | { readonly command: "designer"; readonly designer: DesignerArgs }
+  | { readonly command: "relay"; readonly relay: RelayArgs };
 
 export function parseArgs(argv: readonly string[]): Parsed {
   const command = argv[0];
@@ -290,6 +293,7 @@ export function parseArgs(argv: readonly string[]): Parsed {
   if (command === "restore") return { command, file: parseBackupFile(argv.slice(1), "restore") };
   if (command === "import") return { command: "import", importArgs: parseImportArgs(argv.slice(1)) };
   if (command === "designer") return { command: "designer", designer: parseDesignerArgs(argv.slice(1)) };
+  if (command === "relay") return { command, relay: parseRelayArgs(argv.slice(1)) };
   if (command === "unlock") {
     if (argv.length > 1) {
       throw new UsageError("unlock reads a passphrase from the terminal, not from an argument");
@@ -467,6 +471,11 @@ export async function run(argv: readonly string[], options: RunOptions = {}): Pr
     if (parsed.command === "unlock") return await unlockCommand(dataDir, options);
     if (parsed.command === "service-install") return await serviceInstallCommand(dataDir, home, env, options);
     if (parsed.command === "join") return await joinCommand(parsed.join, dataDir, home, options);
+    if (parsed.command === "relay") {
+      const { runRelay } = await import("./relay.js");
+      const { runCommand } = await import("../secrets/command.js");
+      return await runRelay(parsed.relay, { dataDir, run: options.runCommand ?? runCommand });
+    }
     if (parsed.command === "backup") {
       const { backupData } = await import("../backup/backup.js");
       await backupData({ dataDir, file: parsed.file });
