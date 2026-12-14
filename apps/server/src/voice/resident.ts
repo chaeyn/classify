@@ -161,6 +161,7 @@ export function resident<Request extends object, Reply extends object>(options: 
     const timer = setTimeout(() => {
       kill(current, `the built-in engine took longer than ${String(Math.ceil(timeoutMs / 1000))} seconds`);
     }, timeoutMs);
+    let onAbort: () => void = () => undefined;
     try {
       return await new Promise<Reply>((resolve, reject) => {
         if (signal.aborted) {
@@ -173,13 +174,15 @@ export function resident<Request extends object, Reply extends object>(options: 
           },
           reject,
         });
-        signal.addEventListener("abort", () => {
+        onAbort = () => {
           current.waiting.delete(id);
           reject(new Error("cancelled"));
-        }, { once: true });
+        };
+        signal.addEventListener("abort", onAbort, { once: true });
         current.child.send({ ...request, id });
       });
     } finally {
+      signal.removeEventListener("abort", onAbort);
       clearInterval(watch);
       clearTimeout(timer);
       if (worker === current) scheduleIdle();

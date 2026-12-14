@@ -1,3 +1,4 @@
+import { getEventListeners } from "node:events";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -129,6 +130,13 @@ describe("built-in speech-to-text engine", () => {
     expect(at.engine.pid()).toBeNull();
     expect(await heard(at.engine, 14)).toBe("Heard 14 bytes.");
     expect(at.started()).toHaveLength(2);
+  });
+
+  it("leaves no abort listeners on a session signal after many utterances", async () => {
+    const at = world();
+    const abort = new AbortController();
+    for (let i = 0; i < 12; i++) await heard(at.engine, 12, null, abort.signal);
+    expect(getEventListeners(abort.signal, "abort")).toHaveLength(0);
   });
 
   it("gives up on a cancelled utterance without waiting for the process", async () => {
