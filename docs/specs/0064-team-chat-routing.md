@@ -1,8 +1,8 @@
 # 0064. Team chat routing: answer, work, or read, by context
 
 - Status: accepted
-- Issue: #1487, #1549, #1552 (the Settings section for the key), #1583 (explicit mentions), #1836 (a reply or mention runs only that member)
-- Related: specs [0018](0018-bot-first-conversations.md) (team chat), [0027](0027-maru-server.md) §2.3, [0055](0055-bot-soul-and-handoff.md) (SOUL scope), [0053](0053-secret-card.md) (secret card), [0048](0048-joint-update.md) (features), [ADR 0033](../adr/0033-typesafe-sdk-for-team-routing.md)
+- Issue: #1487, #1549, #1552 (the Settings section for the key), #1583 (explicit mentions), #1836 (a reply or mention runs only that member), #1831 (skip by default, one-line reads, cost per post)
+- Related: specs [0018](0018-bot-first-conversations.md) (team chat), [0027](0027-maru-server.md) §2.3, [0055](0055-bot-soul-and-handoff.md) (SOUL scope), [0053](0053-secret-card.md) (secret card), [0048](0048-joint-update.md) (features), [0083](0083-team-routing-skip-by-default.md) (skip by default and per-post usage), [ADR 0033](../adr/0033-typesafe-sdk-for-team-routing.md), [ADR 0049](../adr/0049-team-post-usage-accounting.md)
 
 ## Goal
 
@@ -18,8 +18,8 @@ Now a router picks a role for each member, per post:
 | --- | --- |
 | **answer** | Replies in the thread. Usually one bot. |
 | **work** | Starts or continues a task from the post. Reports only when done or blocked. |
-| **read** | Gets the post as context in its seat, with no turn. It sees the post in its next turn. Only when the post clearly cuts into its work in progress does it get a turn now, which ends with no reply unless it finds a conflict or a blocker. |
-| **skip** | Does not get the post. A member with no role is skipped. |
+| **read** | Gets the post as context in its seat, with no turn. Its next turn sees one line, `[team] <author>: <gist>`, not the full post. Only when the post clearly cuts into its work in progress does it get a turn now, which ends with no reply unless it finds a conflict or a blocker. |
+| **skip** | Does not get the post. A member with no role is skipped. This is the default (#1831). |
 
 ## Scope
 
@@ -50,7 +50,7 @@ The router reads, per post:
    - `answerer`: a `choice` over the members (keys `m0`…`m5`, each described by the bot's name) plus `none`. The question says that a follow-up goes to the member the person has been talking to, a post about one member's area goes to that member, and small talk, greetings, and general questions go to the leader;
    - for each member `i`: `read_i`, a `noul` "Does the latest post change, contradict, or block a task <bot> is working on right now?", and `work_i`, a `noul` "Does this post give <bot> a task to do?".
 
-   The answerer is the chosen member when its probability is at least **0.6**. Below that, or when the call fails or takes longer than **3 s**, Jev is unsure and the next backend runs. A post that names members is never unsure: only the named members answer, and Jev's `answerer` pick is not added (other members, including the leader, may still get `work` or `read`). `none` with probability at least 0.6 means no member answers. A member is a worker when `work_i` is at least **0.7**. Else it is a reader when `read_i` is at least **0.45**, and the reader gets a turn when `read_i` is at least **0.7**. Readers are ranked by `read_i`, highest first. The client retries nothing (`maxRetries: 0`).
+   The answerer is the chosen member when its probability is at least **0.6**. Below that, or when the call fails or takes longer than **3 s**, Jev is unsure and the next backend runs. A post that names members is never unsure: only the named members answer, and Jev's `answerer` pick is not added (other members, including the leader, may still get `work` or `read`). `none` with probability at least 0.6 means no member answers. A member is a worker when `work_i` is at least **0.7**. Else it is a reader only when `read_i` is at least **0.7**, and the reader gets a turn only when `read_i` is at least **0.85** (#1831: the default is skip). Readers are ranked by `read_i`, highest first. The client retries nothing (`maxRetries: 0`).
 
    The wording and the thresholds come from the labelled test set (`apps/server/src/conversations/team-route-eval`, `npm run eval:team-route`). The first wording, "Should <bot> read this post as context?", scored every member 0.5 to 0.9 on every post, small talk too.
 2. **The leader as router.** One request to the leader bot's first usable model (its model chain, as a turn would use it) with the same inputs and one tool, `team_route { answer, work, read, alert }`: `answer` is a member id or null, `work`, `read`, and `alert` are lists of member ids. `read` lists members whose own ongoing work the post changes, most affected first. `alert` lists the readers whose work in progress the post contradicts or blocks; they get a turn. The prompt gives the leader the same rules as Jev's questions: small talk has no reader and no worker, and most posts have no reader. Only a call of that tool counts; free text, an unknown id, or no answer within **8 s** is a failure. The request writes no row and starts no turn.
@@ -81,7 +81,7 @@ The turn's team tag carries the role: `team = { conversation, post, role }`. `ro
 ### What a role does in a turn
 
 - **answer** runs as today.
-- **read**, with no turn: the row is part of the seat's history, so the bot's next turn there reads it. In the turn's context a read row starts with a line that says the post was shared for context and another member answers it.
+- **read**, with no turn: the row is part of the seat's history, so the bot's next turn there reads it. In the turn's context a read row is one line, `[team] <author>: <gist>`: the person's name (or `person`) and the post with whitespace collapsed and cut at about 120 characters, with a leading quoted block dropped. The full text stays in the row, one `history` search away (#1831).
 - **read**, with a turn: the system text says the post is shared for context only, that the bot must not answer in place of the answerer, and that it ends with no text unless it finds a conflict or a blocker, starting that reply with `[conflict]` or `[blocker]`. A final answer that does not start with one of them writes no chat row; the text is kept in `turns.answer`.
 - **work**: the system text says to start or continue the task the post asks of this bot and to post one short report when the work is done or blocked, not a chat answer. A final answer that is only an acknowledgement ("OK", "Noted") writes no chat row, as for a Worker turn.
 
@@ -164,13 +164,14 @@ With a key, each team post, the clipped thread, and member scopes go to TypeSafe
 - Explicit mentions (both Jev and leader backends): when a post names members and the router still picks the leader (or another unmentioned member) as `answer`, only the named members answer and the leader gets no answer turn even while busy; the leader may still get `read` when the post touches its work.
 - Without Jev: the same three cases through a faked leader `team_route` result give the same roles.
 - Both routers failing gives today's rules.
-- A reader gets a row and no turn, and its next turn reads the row and marks the post read. A reader's turn, when one runs, ends silently unless flagged; a worker's acknowledgement writes no row.
+- A reader gets a row and no turn, and its next turn reads the row as one line and marks the post read. A reader's turn, when one runs, ends silently unless flagged; a worker's acknowledgement writes no row.
 - The rules cap readers at two and treat a decision with only readers as a failure, for both routers.
-- With a TypeSafe key in `TYPESAFE_API_KEY`, `npm run eval:team-route` runs the labelled set through Jev and prints answer accuracy, read and work precision and recall, readers and model turns per post, and latency.
+- A Jev `read_i` below 0.7 gives no read row, 0.7 to 0.84 gives a read row with no turn, and 0.85 or more gives a reader turn (#1831). The #1836 rule still gives other members no turn and at most a read row.
+- With a TypeSafe key in `TYPESAFE_API_KEY`, `npm run eval:team-route` runs the labelled set through Jev and prints answer accuracy, read and work precision and recall, readers, model turns, router tokens and read-context tokens per post, and latency.
 - `done` and `team.reroute` change the post; a team post shows no routing row under the bubble and "Let another bot answer" works from More actions (`npm run ui:audit`).
 - A key saved with `typesafe.set` routes the next team post with `backend: jev`, and after `typesafe.remove` the next post falls back. A refused key on `typesafe.set` saves nothing; on `typesafe.test` or a routing call it turns the state to `invalid`. The key appears in no response, event, row, or error message, and a bot cannot call the methods.
 - The app maps each method to the update notice on a server that lacks it, without sending it. Settings → Team routing renders not set, set, invalid, and the old-server notice in light and dark (`npm run ui:audit`).
 
 ## Open questions
 
-1. Whether the thresholds hold up outside the test set. It has few posts that touch another member's work, so the read thresholds rest on about ten positive examples. Corrections are recorded on the post so they can be tuned later.
+1. Whether the thresholds hold up outside the test set. It has few posts that touch another member's work, so the read thresholds rest on about ten positive examples. Corrections are recorded on the post so they can be tuned later. The 0.7/0.85 thresholds of #1831 were set without a live key in the implementation environment; re-run `npm run eval:team-route` with one and adjust them if the labelled set says so.
