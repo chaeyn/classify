@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import type { Tmux } from "@chaeyn/maru-runner";
 import { runEnvOf } from "../daemon/run-env.js";
 import { MethodError } from "../protocol/errors.js";
 import { systemPath } from "../test/system-path.test-util.js";
@@ -161,6 +162,38 @@ describe("running a command in a terminal the person types into", () => {
     expect(order.indexOf("set-option")).toBeLessThan(
       order.indexOf("respawn-pane"),
     );
+  });
+
+  it("uses the command's completion marker even when tmux reports the pane dead", async () => {
+    const fake = fakeTmux((pane) => {
+      pane.screen = "done\n";
+      pane.dead = true;
+      pane.status = 1;
+      return () => undefined;
+    });
+    const { host } = await testHost(fake);
+    const tmux: Tmux = async (args) => {
+      if (args[0] === "display-message") return { ok: true, stdout: "1 1 maru-exec-exec-1:0\n" };
+      return fake.tmux(args);
+    };
+    const result = await execInteractive({ ...host, tmux }, request(["fake-gh"]), { onTarget: () => undefined, pollMs: 5 });
+    expect(result).toEqual({ exitCode: 0, stdout: "done\n", stderr: "" });
+  });
+
+  it("keeps the pane alive until the command's marker is read", async () => {
+    const fake = fakeTmux(readsOneLine);
+    const { host } = await testHost(fake);
+    const running = execInteractive(host, request(["fake-gh", "secret", "set", "TEST_KEY"]), {
+      onTarget: () => undefined,
+      pollMs: 5,
+    });
+    await until(() => fake.calls.some((call) => call[0] === "respawn-pane"));
+    const respawn = fake.calls.find((call) => call[0] === "respawn-pane") ?? [];
+    expect(respawn.join(" ")).toContain("sleep 86400");
+    expect(respawn.join(" ")).toContain("maru-exec-exec-1");
+    expect(fake.calls).toContainEqual(["set-option", "-w", "-t", "maru-exec:@1", "allow-rename", "on"]);
+    fake.panes.get("maru-exec:@1")?.input("abc\r");
+    await running;
   });
 
   it("opens no window for a program that is not on the device", async () => {

@@ -42,5 +42,6 @@ export default defineConfig({
   test: {
     name: 'desktop',
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
+    globalSetup: ['./src/test/electron.global.ts'],
   },
 })
