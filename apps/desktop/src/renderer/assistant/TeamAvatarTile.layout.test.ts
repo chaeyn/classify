@@ -136,6 +136,7 @@ app.whenReady().then(async () => {
       '--disable-gpu',
       '--disable-dev-shm-usage',
       '--ozone-platform=headless',
+      `--user-data-dir=${join(dir, 'user-data')}`,
       scriptPath,
     ],
     {
@@ -145,7 +146,11 @@ app.whenReady().then(async () => {
     },
   )
   rmSync(dir, { recursive: true, force: true })
-  if (result.status !== 0) throw new Error(`team tile render failed\n${result.stderr}`)
+  if (result.status !== 0) {
+    throw new Error(
+      `team tile render failed (status ${String(result.status)}, signal ${String(result.signal)}, error ${String(result.error)})\n${result.stderr}`,
+    )
+  }
   const line = result.stdout.split('\n').find((entry) => entry.startsWith('TEAM_TILE_LAYOUT '))
   if (!line) throw new Error('team tile render returned no rows')
   const parsed: unknown = JSON.parse(line.slice('TEAM_TILE_LAYOUT '.length))
