@@ -15,7 +15,7 @@ import type { Services } from "../protocol/dispatch.js";
 import { MethodError } from "../protocol/errors.js";
 import { apnsIds, APNS_PROVIDER, saveApnsKey } from "../push/key.js";
 import { saveSearchKey } from "../websearch/store.js";
-import { TYPESAFE_SECRET } from "./typesafe.js";
+import { setTypesafe, TYPESAFE_SECRET } from "./typesafe.js";
 
 type HttpProvider = (typeof HTTP_PROVIDERS)[number];
 
@@ -155,12 +155,7 @@ export async function writeSecret(
   if (target.kind === "search") return saveSearchKey(services, target.provider, value);
   if (target.kind === "apns") return saveApnsKey(services, target, value);
   if (target.kind === "typesafe") {
-    if (services.secrets.locked()) throw lockedError(services.secrets);
-    try {
-      await services.secrets.put(TYPESAFE_SECRET, value);
-    } catch (error) {
-      rethrowSeal(error);
-    }
+    await setTypesafe(services, value);
     return;
   }
   if (target.kind === "account") {

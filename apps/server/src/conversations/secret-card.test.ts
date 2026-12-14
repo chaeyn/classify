@@ -3,6 +3,7 @@ import { mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
+import { AuthenticationError } from "@typesafe-ai/sdk";
 import type { Message, MethodName, ResponseFrame, Result } from "@chaeyn/maru-protocol";
 import { TURN_TOKEN_ENV, tokenForTurn } from "../approvals/token.js";
 import { parseAskArgs } from "../cli/ask.js";
@@ -17,6 +18,7 @@ import { setToolRunner, unavailableTool } from "../loop/engine.js";
 import { unavailableMcpClient } from "../connectors/connectors.js";
 import { newKey, pairOver, TestClient } from "../protocol/test-client.test-util.js";
 import type { FetchLike, ModelEvent, Provider, ProviderAccount, Stop } from "../providers/index.js";
+import { setJevFactory, TYPESAFE_SECRET } from "./typesafe.js";
 
 const CANARY = "sk-canary-5f1d-0c3a-77e2-secret";
 const PASSPHRASE = "passphrase-canary-41aa-e0d2";
@@ -27,6 +29,7 @@ const extra: DatabaseSync[] = [];
 
 afterEach(async () => {
   setToolRunner(unavailableTool);
+  setJevFactory(null);
   for (const client of clients.splice(0)) client.close();
   for (const db of extra.splice(0)) db.close();
   for (const daemon of running.splice(0)) await daemon.close();
@@ -505,3 +508,64 @@ function events(list: readonly ModelEvent[]): AsyncIterable<ModelEvent> {
     }),
   };
 }
+
+describe("TypeSafe secret target", () => {
+  const KEY = "test-typesafe-key-0042abcd";
+  const BAD = "test-typesafe-key-refused9";
+
+  it("tests the key with one call before it seals it, and stores nothing when TypeSafe refuses", async () => {
+    const seen: string[] = [];
+    setJevFactory((key) => ({
+      ask: () => {
+        seen.push(key);
+        if (key === BAD) {
+          return Promise.reject(
+            new AuthenticationError(401, {}, new Headers(), `401 invalid api key ${key}`),
+          );
+        }
+        return Promise.resolve({
+          answers: { check: { noul: 0.9 } },
+          model: "jev-test",
+          usage: { input: 1, output: 1 },
+        });
+      },
+    }));
+    const world = await boot([
+      "--secret",
+      "TypeSafe API key",
+      "--to",
+      "account:typesafe/typesafe",
+      "To route team posts",
+    ]);
+    const card = await askedCard(world);
+
+    const refused = await world.a.call("secret.answer", {
+      by: "save",
+      message: card.id,
+      key: randomUUID(),
+      value: BAD,
+    });
+    expect(refused.ok).toBe(false);
+    if (refused.ok) throw new Error("save should fail");
+    expect(refused.error.code).toBe("invalid_params");
+    expect(refused.error.message).toMatch(/^TypeSafe refused the key: .*Nothing was saved\.$/);
+    expect(refused.error.message).not.toContain(BAD);
+    expect(await world.daemon.secrets.get(TYPESAFE_SECRET)).toBeNull();
+
+    const saved = ok<"secret.answer">(
+      await world.a.call("secret.answer", {
+        by: "save",
+        message: card.id,
+        key: randomUUID(),
+        value: KEY,
+      }),
+    );
+    expect(saved.outcome).toEqual({ by: "saved", last4: "abcd" });
+    expect(await world.daemon.secrets.get(TYPESAFE_SECRET)).toBe(KEY);
+    expect(ok<"typesafe.get">(await world.a.call("typesafe.get", {}))).toMatchObject({
+      status: "set",
+      last4: "abcd",
+    });
+    expect(seen).toEqual([BAD, KEY]);
+  });
+});
