@@ -31,6 +31,7 @@ import {
 } from "./registry.js";
 import { writeImportSessions } from "./sessions.js";
 import { writePlannedSkills } from "./skills.js";
+import { writeImportSignal } from "../../designer/signals.js";
 import {
   copyRegularFile,
   dataPath,
@@ -43,6 +44,7 @@ import {
 
 const DEVICE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/;
 const STAGE_GAP_MS = 500;
+const SIGNAL_SOURCES: ReadonlySet<string> = new Set(["claude-code", "codex", "grok-bot"]);
 
 export interface RunAgentImportInput {
   readonly db: DatabaseSync;
@@ -265,6 +267,15 @@ async function perform(input: RunAgentImportInput): Promise<{ report: string; fo
       }
       writePlannedTeams(input.db, input.now, plan.teamWrites ?? []);
       await commitImport(input, folder, counts, plan, report);
+      if (SIGNAL_SOURCES.has(input.source.name)) {
+        writeImportSignal(input.db, {
+          source: input.source.name,
+          device: input.deviceId,
+          now: input.now,
+          plan,
+          botId: input.botId,
+        });
+      }
     }
     return { report, folder };
   } finally {
