@@ -11,31 +11,41 @@ import type { Caller, Services } from "../protocol/dispatch.js";
 import { buildDesignProposals, connectorCatalogIds } from "./proposals.js";
 import { readSignalPayloads } from "./signals.js";
 import { readDesignerBot } from "./state.js";
+import { applyModelWording } from "./wording.js";
 
 const KEY_LIMIT = 256;
 const keys = new WeakMap<DatabaseSync, Map<string, Result<"designer.recommend">>>();
 
-export function recommendDesigner(
+export async function recommendDesigner(
   services: Services,
   caller: Caller,
   params: Params<"designer.recommend">,
-): Result<"designer.recommend"> {
+): Promise<Result<"designer.recommend">> {
   const prior = recall(services.db, params.key);
   if (prior !== null) return prior;
   const designer = readDesignerBot(services.db);
   if (designer === null) throw new MethodError("not_found", "Designer is not set up");
   const packs = params.packs === undefined ? [] : readSignalPayloads(services.db, params.packs);
-  const proposals = buildDesignProposals({
+  const answers = normalizeAnswers(params.answers);
+  const catalog = connectorCatalogIds();
+  const local = buildDesignProposals({
     origin: params.origin,
     packs,
-    answers: normalizeAnswers(params.answers),
+    answers,
     context: {
       db: services.db,
       dataDir: services.dataDir,
       bots: listBots(services.db).bots,
       designerId: designer.id,
-      catalog: connectorCatalogIds(),
+      catalog,
     },
+  });
+  const proposals = await applyModelWording(services, {
+    packs,
+    answers,
+    proposals: local,
+    catalog,
+    designerId: designer.id,
   });
   const now = services.now().toISOString();
   let result: Result<"designer.recommend">;
@@ -71,7 +81,7 @@ export function recommendDesigner(
   return result;
 }
 
-function designText(design: DesignCard): string {
+export function designText(design: DesignCard): string {
   const lines = ["Designer"];
   for (const proposal of design.proposals) {
     lines.push("", `${proposal.name} — ${proposal.job}`);

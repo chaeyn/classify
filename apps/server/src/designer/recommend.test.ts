@@ -1,5 +1,6 @@
 import { mkdirSync } from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
+import type { DesignCard } from "@chaeyn/maru-protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { gateBot } from "../approvals/gate.js";
 import { createBot, listBots } from "../bots/bots.js";
@@ -9,13 +10,52 @@ import { migrate, openDatabase } from "../db/database.js";
 import { DATABASE_FILENAME } from "../daemon/paths.js";
 import { removeTempHomes, tempHome } from "../daemon/temp-home.test-util.js";
 import type { Caller, Services } from "../protocol/dispatch.js";
-import { recommendDesigner } from "./recommend.js";
+import type {
+  ModelEvent,
+  ModelRequest,
+  Provider,
+  ProviderAccount,
+} from "../providers/index.js";
+import { designText, recommendDesigner } from "./recommend.js";
 import { ensureDesigner, readDesignerBotId } from "./state.js";
 
 const NOW = "2026-01-02T03:04:05.000Z";
 
 afterEach(() => {
   removeTempHomes();
+});
+
+describe("designText", () => {
+  it("writes a plain text copy of the card", () => {
+    const design: DesignCard = {
+      origin: "chat",
+      packs: [],
+      proposals: [
+        {
+          id: "p1",
+          kind: "new",
+          state: "proposed",
+          name: "Maru coder",
+          template: "coder",
+          job: "Fix bugs",
+          notDo: ["Deploy"],
+          teamNames: [],
+          projectKeys: [],
+          reasons: ["12 sessions", "mostly bug fixes", "uses CLAUDE.md"],
+          skills: ["review"],
+          connectors: ["github"],
+          routine: null,
+        },
+      ],
+    };
+    const text = designText(design);
+    expect(text).toContain("Maru coder");
+    expect(text).toContain("Not for: Deploy");
+    expect(text).toContain("Skills: review");
+    expect(text).toContain("Connectors: github");
+    expect(text).toContain("No routine");
+    expect(text).toContain("- 12 sessions");
+  });
 });
 
 describe("designer.ensure", () => {
@@ -82,7 +122,7 @@ describe("designer.recommend", () => {
     try {
       const services = host(db, dataDir);
       await ensureDesigner(services);
-      const result = recommendDesigner(
+      const result = await recommendDesigner(
         services,
         { kind: "local" },
         {
@@ -144,7 +184,7 @@ describe("designer.recommend", () => {
           taskKinds: kinds({ ui: 2 }),
         }),
       ]);
-      const result = recommendDesigner(
+      const result = await recommendDesigner(
         services,
         { kind: "local" },
         {
@@ -199,7 +239,7 @@ describe("designer.recommend", () => {
           { section: "in-scope", text: coder?.soul.inScope.join("\n") ?? "" },
         ],
       });
-      const result = recommendDesigner(
+      const result = await recommendDesigner(
         services,
         { kind: "local" },
         {
@@ -228,7 +268,7 @@ describe("designer.recommend", () => {
       const services = host(db, dataDir);
       await ensureDesigner(services);
       const before = counts(db);
-      const result = recommendDesigner(
+      const result = await recommendDesigner(
         services,
         { kind: "local" },
         {
@@ -259,7 +299,7 @@ describe("designer.recommend", () => {
           taskKinds: kinds({ bugfix: 2 }),
         }),
       ]);
-      const result = recommendDesigner(
+      const result = await recommendDesigner(
         services,
         { kind: "local" },
         {
@@ -397,4 +437,267 @@ function counts(db: DatabaseSync): Record<string, number> {
     connect: count("messages WHERE kind = 'connect'"),
     soulChanges: count("soul_changes"),
   };
+}
+
+describe("designer.recommend model wording", () => {
+  it("sends only the listed view keys and no secret or path", async () => {
+    const { dataDir } = home();
+    const db = openDatabase(joinData(dataDir));
+    migrate(db);
+    try {
+      const requests: ModelRequest[] = [];
+      const provider = fakeProvider(requests, [
+        JSON.stringify({
+          answers: [{ name: "Bug fixer", template: "coder" }],
+          projects: [{ name: "Alpha Coder", template: "coder" }],
+        }),
+      ]);
+      const services = wordingHost(db, dataDir, provider);
+      await ensureDesigner(services);
+      setFastModel(db);
+      insertPack(db, "claude-code", "dev-1", [
+        {
+          ...project({
+            key: "claude-code:alpha",
+            name: "alpha",
+            sessions: 4,
+            taskKinds: kinds({ bugfix: 3 }),
+          }),
+          attach: {
+            sessions: ["/home/test/private/session.jsonl"],
+            memory: ["/home/test/private/memory.md"],
+            routines: [],
+          },
+        },
+      ]);
+      const result = await recommendDesigner(
+        services,
+        { kind: "local" },
+        {
+          origin: "onboarding",
+          key: "k-wording-view",
+          answers: {
+            help: "fix bugs",
+            never: "api_key = sk-live-fixture-0000",
+          },
+          packs: [{ source: "claude-code", device: "dev-1" }],
+        },
+      );
+      expect(result.status).toBe("card");
+      expect(requests).toHaveLength(1);
+      const body = requests[0]?.messages[0]?.text ?? "";
+      expect(
+        Object.keys(JSON.parse(body) as Record<string, unknown>).sort(),
+      ).toEqual(["answers", "bots", "connectors", "projects", "skills"]);
+      expect(body).not.toContain("sk-live-fixture-0000");
+      expect(body).not.toContain("/home/test/private");
+      expect(body).not.toContain("attach");
+      const design =
+        result.message?.kind === "assistant"
+          ? result.message.design
+          : undefined;
+      expect(design?.proposals[0]).toMatchObject({
+        name: "Bug fixer",
+        template: "coder",
+      });
+      expect(
+        db
+          .prepare("SELECT kind FROM model_usage WHERE kind = 'designer'")
+          .get(),
+      ).toMatchObject({ kind: "designer" });
+    } finally {
+      db.close();
+    }
+  });
+
+  it("falls back to the local card when the answer is invalid", async () => {
+    const { dataDir } = home();
+    const db = openDatabase(joinData(dataDir));
+    migrate(db);
+    try {
+      const services = wordingHost(
+        db,
+        dataDir,
+        fakeProvider(
+          [],
+          [
+            JSON.stringify({
+              answers: [{ name: "Bad", template: "not-a-template" }],
+              projects: [],
+            }),
+          ],
+        ),
+      );
+      await ensureDesigner(services);
+      const local = await recommendDesigner(
+        services,
+        { kind: "local" },
+        {
+          origin: "onboarding",
+          key: "k-local",
+          answers: { help: "fix bugs" },
+        },
+      );
+      setFastModel(db);
+      const result = await recommendDesigner(
+        services,
+        { kind: "local" },
+        {
+          origin: "onboarding",
+          key: "k-invalid",
+          answers: { help: "fix bugs" },
+        },
+      );
+      const localName =
+        local.message?.kind === "assistant"
+          ? local.message.design?.proposals[0]?.name
+          : undefined;
+      const fallback =
+        result.message?.kind === "assistant"
+          ? result.message.design
+          : undefined;
+      expect(fallback?.proposals[0]?.name).toBe(localName);
+      expect(fallback?.proposals[0]?.template).toBe("coder");
+    } finally {
+      db.close();
+    }
+  });
+
+  it("uses the local card without a Fast model", async () => {
+    const { dataDir } = home();
+    const db = openDatabase(joinData(dataDir));
+    migrate(db);
+    try {
+      let calls = 0;
+      const provider: Provider = {
+        ...fakeProvider([], ["unused"]),
+        stream: () => {
+          calls += 1;
+          throw new Error("no model should be called");
+        },
+      };
+      const services = wordingHost(db, dataDir, provider);
+      await ensureDesigner(services);
+      const result = await recommendDesigner(
+        services,
+        { kind: "local" },
+        {
+          origin: "onboarding",
+          key: "k-no-fast",
+          answers: { help: "fix bugs" },
+        },
+      );
+      expect(result.status).toBe("card");
+      expect(calls).toBe(0);
+      const design =
+        result.message?.kind === "assistant"
+          ? result.message.design
+          : undefined;
+      expect(design?.proposals[0]?.template).toBe("coder");
+    } finally {
+      db.close();
+    }
+  });
+});
+
+function setFastModel(db: DatabaseSync): void {
+  const empty = {
+    model: null,
+    effort: null,
+    chain: [],
+    source: "auto",
+    change: null,
+    followChat: false,
+  };
+  const fast = {
+    model: { account: "acct-1", model: "model-a" },
+    effort: null,
+    chain: [],
+    source: "manual",
+    change: null,
+    followChat: false,
+  };
+  db.prepare("INSERT INTO settings (key, value) VALUES ('tasks', ?)").run(
+    JSON.stringify({
+      default: empty,
+      fast,
+      standard: empty,
+      deep: empty,
+      visual: empty,
+    }),
+  );
+}
+
+function fakeProvider(requests: ModelRequest[], answers: string[]): Provider {
+  return {
+    wire: "messages",
+    models: () => Promise.resolve({ models: [], builtIn: false }),
+    stream: (request) => {
+      requests.push(request);
+      const body = answers.shift() ?? "{}";
+      const events: ModelEvent[] = [
+        { type: "text", text: body },
+        {
+          type: "usage",
+          input: 10,
+          output: 5,
+          cacheRead: null,
+          cacheWrite: null,
+        },
+        {
+          type: "done",
+          stop: "end",
+          rawStop: "end",
+          refusal: "",
+          output: [],
+          error: undefined,
+        },
+      ];
+      return {
+        [Symbol.asyncIterator]() {
+          let index = 0;
+          return {
+            next: (): Promise<IteratorResult<ModelEvent>> => {
+              const value = events[index];
+              index += 1;
+              return Promise.resolve(
+                value === undefined
+                  ? { done: true, value: undefined }
+                  : { done: false, value },
+              );
+            },
+          };
+        },
+      };
+    },
+    classify: () => ({
+      failure: "network",
+      action: "retry",
+      retryAfterSeconds: null,
+      message: "failed",
+    }),
+  };
+}
+
+function wordingHost(
+  db: DatabaseSync,
+  dataDir: string,
+  provider: Provider,
+): Services {
+  const account: ProviderAccount = {
+    id: "acct-1",
+    provider: "anthropic",
+    wire: "messages",
+    baseUrl: "https://example.test/v1",
+    apiKey: "test-key",
+  };
+  return {
+    db,
+    dataDir,
+    now: () => new Date(NOW),
+    hub: { flush() {} },
+    secrets: {},
+    fetch: () => Promise.reject(new Error("no fetch in this test")),
+    loadProvider: () => Promise.resolve({ provider, account }),
+  } as unknown as Services;
 }

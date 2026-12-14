@@ -30,6 +30,7 @@ const KIND_LABEL: Record<UsageKind, MessageKey> = {
   'catch-up': 'usage.tokens.kind.catchUp',
   'skill-loop': 'usage.tokens.kind.skillLoop',
   'vault-tidy': 'usage.tokens.kind.vaultTidy',
+  designer: 'usage.tokens.kind.designer',
 }
 
 const EMPTY: TokenTotals = {

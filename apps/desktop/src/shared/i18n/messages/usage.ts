@@ -46,6 +46,7 @@ export const usage = defineMessages(
     'usage.tokens.kind.catchUp': 'Catch-up',
     'usage.tokens.kind.skillLoop': 'Skill improvement',
     'usage.tokens.kind.vaultTidy': 'Notes tidying',
+    'usage.tokens.kind.designer': 'Designer wording',
   },
   {
     'usage.tokens.title': '토큰',
@@ -92,5 +93,6 @@ export const usage = defineMessages(
     'usage.tokens.kind.catchUp': '자리 비운 동안 요약',
     'usage.tokens.kind.skillLoop': '스킬 개선',
     'usage.tokens.kind.vaultTidy': '노트 정리',
+    'usage.tokens.kind.designer': 'Designer 문구',
   },
 )
