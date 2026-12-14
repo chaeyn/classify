@@ -13,13 +13,19 @@ const DESIGNER_NAME = "Designer";
 const DESIGNER_ALLOWLIST = ["maru designer recommend", "maru designer sources"];
 
 export function readDesignerBotId(db: DatabaseSync): string | null {
-  const row = db.prepare("SELECT value FROM settings WHERE key = ?").get(DESIGNER_SETTING);
+  const row = db
+    .prepare("SELECT value FROM settings WHERE key = ?")
+    .get(DESIGNER_SETTING);
   if (row === undefined) return null;
   try {
     const parsed = JSON.parse(text(row, "value")) as unknown;
     if (typeof parsed !== "string" || parsed.length === 0) return null;
-    const bot = db.prepare("SELECT built_in FROM bots WHERE id = ?").get(parsed);
-    return bot !== undefined && textOrNull(bot, "built_in") === "designer" ? parsed : null;
+    const bot = db
+      .prepare("SELECT built_in FROM bots WHERE id = ?")
+      .get(parsed);
+    return bot !== undefined && textOrNull(bot, "built_in") === "designer"
+      ? parsed
+      : null;
   } catch {
     return null;
   }
@@ -30,16 +36,21 @@ export function readDesignerBot(db: DatabaseSync): Bot | null {
   return id === null ? null : readBot(db, id);
 }
 
-export async function ensureDesigner(services: Services): Promise<{ bot: Bot; created: boolean }> {
+export async function ensureDesigner(
+  services: Services,
+): Promise<{ bot: Bot; created: boolean }> {
   const now = services.now().toISOString();
   const existingId = readDesignerBotId(services.db);
-  const existing = existingId === null ? null : readBot(services.db, existingId);
+  const existing =
+    existingId === null ? null : readBot(services.db, existingId);
   const created = existing === null;
   const id = existing?.id ?? nextDesignerId(services.db);
   if (existing === null) {
     createBot(services.db, { id, name: DESIGNER_NAME }, now);
     services.db
-      .prepare("UPDATE bots SET built_in = 'designer', permission_mode = 'guarded', allowlist = ? WHERE id = ?")
+      .prepare(
+        "UPDATE bots SET built_in = 'designer', permission_mode = 'guarded', allowlist = ? WHERE id = ?",
+      )
       .run(JSON.stringify(DESIGNER_ALLOWLIST), id);
     writeDesignerBotId(services.db, id);
     appendEvent(services.db, { type: "bot", ref: id, createdAt: now });
@@ -49,15 +60,28 @@ export async function ensureDesigner(services: Services): Promise<{ bot: Bot; cr
     botId: id,
     key: `designer-ensure:${id}`,
     sections: [
-      { section: "role", text: "Proposes bots from onboarding answers and imported agent history." },
-      { section: "in-scope", text: "Propose bots from answers and imported signals." },
+      {
+        section: "role",
+        text: "Proposes bots from onboarding answers and imported agent history.",
+      },
+      {
+        section: "in-scope",
+        text: "Propose bots from answers and imported signals.",
+      },
       {
         section: "out-of-scope",
         text: "Creating bots, connecting accounts, reading notes or transcripts.",
       },
       {
         section: "how-i-work",
-        text: "Ask at most four questions, one at a time, then run `maru designer recommend`.",
+        text: [
+          "Ask at most four questions, one at a time, then run `maru designer recommend`.",
+          "1. What do you want help with? Offer Coding, Research, Writing, Briefings, General help, or free text.",
+          "2. Which apps do you use? Offer the connector catalog, or None.",
+          "3. How should a bot reach you? In Maru, A notification, or Drafts only. Write the answer to How I work.",
+          "4. What must a bot never do? Optional.",
+          "When the request comes from Get started, pass --origin onboarding. When it names imported packs, pass --origin import. Otherwise pass --origin chat.",
+        ].join("\n"),
       },
     ],
   });

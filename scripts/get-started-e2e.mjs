@@ -303,7 +303,7 @@ function freePort() {
 
 function serverEnv(world) {
   return {
-    PATH: process.env.PATH ?? "",
+    PATH: `${world.bin}:${process.env.PATH ?? ""}`,
     HOME: world.serverHome,
     MARU_HOME: world.dataDir,
     CREDENTIALS_DIRECTORY: world.credentials,
@@ -457,6 +457,30 @@ function typeInto(label, value) {
   Object.getOwnPropertyDescriptor(proto, "value").set.call(field, value);
   field.dispatchEvent(new Event("input", { bubbles: true }));
   return true;
+}
+
+async function sendChat(cdp, text) {
+  const typed = await cdp.evaluate((value) => {
+    const field = document.querySelector(".composer-input");
+    if (!(field instanceof HTMLTextAreaElement)) return false;
+    Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value",
+    ).set.call(field, value);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    return true;
+  }, text);
+  if (!typed) throw new Error("composer is missing");
+  await until(
+    "Send is ready",
+    () =>
+      cdp.evaluate(() => {
+        const button = document.querySelector("button.send-button[type='submit']");
+        return button !== null && !button.disabled;
+      }),
+    Boolean,
+  );
+  await cdp.evaluate(clickButton, "Send");
 }
 
 function typeIntoPlaceholder(fields) {
@@ -1123,6 +1147,172 @@ async function firstRun(world, options, log, model, daemon) {
   }
 }
 
+async function designRun(world, options, log, model, daemon) {
+  process.env.XDG_DATA_HOME = installedServer(world, daemon);
+  const app = await launch({ fake: false, home: world.appHome });
+  const { cdp } = app;
+  try {
+    await until(
+      "Get started appears for the Designer run",
+      () => cdp.evaluate(steps),
+      (list) => list.length === 5,
+    );
+    await cdp.evaluate(clickSelector, ".place-card[data-choice='local']");
+    await until(
+      "Install and connect is clickable",
+      () => cdp.evaluate(clickButton, "Install and connect"),
+      Boolean,
+    );
+    await until(
+      "This computer connects",
+      () => cdp.evaluate(placeStages),
+      (rows) => rows.result !== null || rows.failed !== null,
+      60_000,
+    );
+    await cdp.evaluate(clickButton, "Done");
+    await until(
+      "the dialog closes",
+      () => cdp.evaluate(dialogOpen),
+      (open) => !open,
+    );
+    await until(
+      "the Designer run reaches the account step",
+      () => cdp.evaluate(steps),
+      (list) => list[1]?.state === "done" && list[2]?.state === "current",
+    );
+    await cdp.evaluate(clickButton, "Connect an account");
+    await until(
+      "the provider list opens",
+      () =>
+        cdp.evaluate(
+          () => document.querySelector(".get-started-connect .models-connect") !== null,
+        ),
+      Boolean,
+    );
+    await until(
+      "the custom provider form opens",
+      () => cdp.evaluate(clickButton, "Add custom provider"),
+      Boolean,
+    );
+    await until(
+      "the custom provider form is filled",
+      () =>
+        cdp.evaluate(typeIntoPlaceholder, [
+          ["My provider", "Test model"],
+          ["https://api.example.com/v1", model.baseUrl],
+          ["Paste your API key", "sk-test-0000000000000000"],
+        ]),
+      Boolean,
+    );
+    await cdp.evaluate(clickSelector, ".models-key-form button[type=submit]");
+    await until(
+      "the Designer run reaches the bot step",
+      () => cdp.evaluate(steps),
+      (list) => list[2]?.state === "done" && list[3]?.state === "current",
+    );
+    await shot(cdp, options, "design-1-bot-step");
+
+    const questions = [
+      "What do you want help with?",
+      "Which apps do you use?",
+      "How should a bot reach you?",
+      "What must a bot never do?",
+    ];
+    const answers = [
+      "Fix bugs and write docs",
+      "None",
+      "In Maru",
+      "Never send mail",
+    ];
+    model.say(questions[0]);
+    await cdp.evaluate(clickButton, "Design my bots");
+    await until(
+      "Designer asks the first question",
+      () => cdp.evaluate(pageText),
+      (text) => text.includes(questions[0]),
+      30_000,
+    );
+    for (let index = 1; index < questions.length; index += 1) {
+      model.say(questions[index]);
+      await sendChat(cdp, answers[index - 1]);
+      await until(
+        `Designer asks question ${String(index + 1)}`,
+        () => cdp.evaluate(pageText),
+        (text) => text.includes(questions[index]),
+        30_000,
+      );
+    }
+    const recommend = [
+      "maru designer recommend --origin onboarding --answers",
+      `'{"help":"fix bugs and write docs","apps":[],"reach":"maru","never":"send mail"}'`,
+    ].join(" ");
+    model.useTool("shell", { command: recommend });
+    await sendChat(cdp, answers[3]);
+    await until(
+      "the Designer card appears",
+      () => cdp.evaluate(() => document.querySelector(".design-card") !== null),
+      Boolean,
+      30_000,
+    );
+    await shot(cdp, options, "design-2-card");
+
+    const before = (await maru(world, ["bot", "ls"])).trim().split("\n").filter(Boolean);
+    check(
+      log,
+      "the card exists before any bot is created, and Designer is the only bot",
+      before.length === 1 && before[0].includes("maru-designer"),
+      before.join(" | "),
+    );
+    const stepBefore = await cdp.evaluate(steps);
+    check(
+      log,
+      "Designer does not tick the Get started bot step",
+      stepBefore.length === 0,
+      String(stepBefore.length),
+    );
+
+    await cdp.evaluate(clickButton, "Create");
+    const after = await until(
+      "the proposal creates a bot",
+      async () => (await maru(world, ["bot", "ls"])).trim().split("\n").filter(Boolean),
+      (list) => list.length === 2,
+      30_000,
+    );
+    check(
+      log,
+      "Create makes the proposed bot beside Designer",
+      after.some((line) => line.includes("maru-designer")) &&
+        after.some((line) => !line.includes("maru-designer")),
+      after.join(" | "),
+    );
+    await shot(cdp, options, "design-3-created");
+
+    const userData = app.userData;
+    await app.close();
+    rmSync(path.join(userData, "Local Storage"), { recursive: true, force: true });
+    const reopened = await launch({ fake: false, home: world.appHome });
+    try {
+      const ticked = await until(
+        "Get started shows the bot step ticked",
+        () => reopened.cdp.evaluate(steps),
+        (list) => list.length === 5 && list[3]?.state === "done",
+        30_000,
+      );
+      check(
+        log,
+        "the Get started bot step ticks after Design my bots creates a bot",
+        states(ticked).join() === "done,done,done,done,current",
+        states(ticked).join(),
+      );
+      await shot(reopened.cdp, options, "design-4-step-ticked");
+    } finally {
+      await reopened.close();
+    }
+  } finally {
+    await app.close();
+  }
+}
+
 async function secondRun(world, options, log) {
   const app = await launch({ fake: false, home: world.appHome });
   const { cdp } = app;
@@ -1225,9 +1415,15 @@ function newWorld(base, name) {
     dataDir: path.join(root, "data"),
     credentials: path.join(root, "cred"),
     appHome: path.join(root, "app-home"),
+    bin: path.join(root, "bin"),
   };
-  for (const dir of [world.serverHome, world.credentials, world.appHome])
+  for (const dir of [world.serverHome, world.credentials, world.appHome, world.bin])
     mkdirSync(dir, { recursive: true });
+  writeFileSync(
+    path.join(world.bin, "maru"),
+    `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(maruBin)} "$@"\n`,
+    { mode: 0o755 },
+  );
   writeFileSync(
     path.join(world.credentials, "maru-sealing-key"),
     Buffer.alloc(32, 7),
@@ -1244,20 +1440,25 @@ export async function run(options) {
   }
   const base = mkdtempSync(path.join(tmpdir(), "maru-gs-"));
   const world = newWorld(base, "main");
+  const designWorld = newWorld(base, "design");
   const skipWorld = newWorld(base, "skip");
   const log = [];
   const model = await startModel();
   let daemon = null;
+  let designDaemon = null;
   let skipDaemon = null;
   try {
     daemon = await startDaemon(world);
     await firstRun(world, options, log, model, daemon);
     await secondRun(world, options, log);
+    designDaemon = await startDaemon(designWorld);
+    await designRun(designWorld, options, log, model, designDaemon);
     skipDaemon = await startDaemon(skipWorld);
     await skipRun(skipWorld, options, log, skipDaemon);
     await skipSecondRun(skipWorld, options, log);
   } finally {
     await skipDaemon?.close();
+    await designDaemon?.close();
     await daemon?.close();
     await model.close();
     if (options.keep) console.log(`kept ${base}`);

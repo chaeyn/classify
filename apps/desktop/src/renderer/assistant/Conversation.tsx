@@ -74,6 +74,9 @@ import {
   type ComposeIntent,
   type SendOptions,
 } from './store'
+import { showToast } from './toasts'
+import { UpdateNeeded } from '../update/UpdateNeeded'
+import { useServerFeature } from '../update/useServerFeature'
 import { firstRunApi } from './firstRunApi'
 import { resolvePlaceApi } from './fakePlace'
 import { macServerApi, useMacServer } from './useMacServer'
@@ -773,6 +776,7 @@ export function Conversation({
   const onMac = macApi !== null && macServerActive(mac)
   const { snapshot: subscriptions } = useSubscriptions()
   const getStartedOpen = getStartedShown(getStartedPrefs)
+  const designFeature = useServerFeature('designer.recommend')
   const language = useLanguage()
   const languageLabel = t(LANGUAGE_LABELS[language])
   useEffect(() => {
@@ -799,6 +803,15 @@ export function Conversation({
     // eslint-disable-next-line react-hooks/exhaustive-deps, react/memo-dependencies
     [link.status, subscriptions.accounts, agents, firstBot, chatMessages, languageLabel, onMac],
   )
+  const openDesigner = async () => {
+    const result = await store.designBots()
+    if (!result.ok) {
+      showToast(result.error, undefined, { tone: 'error' })
+      return
+    }
+    store.dispatch({ type: 'select-agent', agentId: result.agentId })
+    void store.send(t('sidebar.getStarted.designBotsKickoff'), [], mainSessionKey(result.agentId))
+  }
   const stepsDone = getStartedComplete(steps)
   const chatStep = steps.find((step) => step.id === 'chat')
   const chatDone = chatStep?.state === 'done'
@@ -823,6 +836,12 @@ export function Conversation({
           onNewBot={() => {
             if (!requestNewBot()) onNewBot?.()
           }}
+          onDesignBots={designFeature.kind === 'missing' ? undefined : () => void openDesigner()}
+          designNotice={
+            designFeature.kind === 'missing' ? (
+              <UpdateNeeded missing={designFeature.missing} />
+            ) : null
+          }
           onSkip={() => void closeGetStarted('dismissed')}
           onOpenBot={
             firstBot

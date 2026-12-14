@@ -38,12 +38,14 @@ type Props = {
   onOpenConnection(): void
   onOpenAccount(): void
   onNewBot(): void
+  onDesignBots?(): void
   onSkip(): void
   onOpenBot?(): void
   chatBotName?: string | null
   accountConnect?: GetStartedAccountConnect | null
   offers?: ReactNode
   namePrompt?: ReactNode
+  designNotice?: ReactNode
 }
 
 const STATE_LABELS: Record<GetStartedStep['state'], MessageKey> = {
@@ -183,12 +185,14 @@ export function GetStarted({
   onOpenConnection,
   onOpenAccount,
   onNewBot,
+  onDesignBots,
   onSkip,
   onOpenBot,
   chatBotName = null,
   accountConnect = null,
   offers,
   namePrompt,
+  designNotice,
 }: Props) {
   const t = useT()
   const [choice, setChoice] = useState<PlaceChoice | null>(null)
@@ -214,7 +218,10 @@ export function GetStarted({
           }
         : { label: t('sidebar.getStarted.connectAccount'), primary: true, run: onOpenAccount },
     ],
-    bot: [{ label: t('sidebar.getStarted.step.bot'), primary: true, run: onNewBot }],
+    bot: [
+      { label: t('sidebar.getStarted.step.bot'), primary: true, run: onNewBot },
+      ...(onDesignBots ? [{ label: t('sidebar.getStarted.designBots'), run: onDesignBots }] : []),
+    ],
     chat:
       chatBotName && onOpenBot
         ? [
@@ -275,6 +282,7 @@ export function GetStarted({
             {step.id === 'server' && step.state === 'current' && !onMac && !waitingOnServer ? (
               <PlaceCards onPick={pick} />
             ) : null}
+            {step.id === 'bot' && step.state === 'current' ? designNotice : null}
             {step.id === 'account' && step.state === 'current' && accountConnect && connectOpen ? (
               <div className="get-started-connect">
                 <ConnectPanel

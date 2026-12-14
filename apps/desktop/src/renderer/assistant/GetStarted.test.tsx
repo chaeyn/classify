@@ -381,3 +381,33 @@ describe('GetStarted on a Mac that runs Maru Server', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 })
+
+describe('GetStarted Designer entry', () => {
+  afterEach(cleanup)
+
+  it('offers Design my bots beside Create your first bot and calls it', () => {
+    const onDesignBots = vi.fn()
+    render(
+      <UiProvider container={document.body}>
+        <GetStarted
+          steps={getStartedSteps({
+            server: { kind: 'connected' },
+            accounts: [{ label: 'Test', tone: 'ok' }],
+            bots: 0,
+          })}
+          status={{ kind: 'connected' }}
+          placeApi={null}
+          onOpenConnection={vi.fn()}
+          onOpenAccount={vi.fn()}
+          onNewBot={vi.fn()}
+          onDesignBots={onDesignBots}
+          onSkip={vi.fn()}
+        />
+      </UiProvider>,
+    )
+    const design = screen.getByRole('button', { name: 'Design my bots' })
+    expect(screen.getByRole('button', { name: 'Create your first bot' })).toBeTruthy()
+    fireEvent.click(design)
+    expect(onDesignBots).toHaveBeenCalledTimes(1)
+  })
+})
