@@ -131,7 +131,6 @@ import { createMaruServerService, type MaruServerService } from './server/servic
 import { diagnosticsReport } from './diagnostics'
 import { createDockBadge } from './dock-badge'
 import { createDockIcon } from './dock-icon'
-import { DOCK_FACE_CHANNELS, DOCK_FACE_PNG_MAX } from '../shared/dock-face'
 import { APP_NAME, migrateUserData, userDataDir, type Migration } from './identity'
 import { CONNECTION_FILE, DEVICE_FILE, migrateSettingsFileNames } from './connection/settings-files'
 import { createMainLog } from './log'
@@ -1154,42 +1153,15 @@ async function runApp(): Promise<void> {
     )
   }
   const dockIcon = createDockIcon({
-    apply: (shown) => {
-      const image =
-        shown.kind === 'chosen'
-          ? nativeImage.createFromPath(appIconPaths[shown.icon])
-          : nativeImage.createFromDataURL(shown.png)
+    apply: (icon) => {
+      const image = nativeImage.createFromPath(appIconPaths[icon])
       if (!image.isEmpty()) app.dock?.setIcon(image)
-    },
-    ask: (bot) => {
-      const window = mainWindow
-      if (window && !window.isDestroyed()) window.webContents.send(DOCK_FACE_CHANNELS.face, bot)
     },
   })
   ipcMain.handle(APP_ICON_CHANNEL, ({ sender, senderFrame }, icon: unknown) => {
     if (!app.dock || !fromMainFrame(sender, senderFrame) || !isAppIcon(icon)) return
     dockIcon.choose(icon)
   })
-  ipcMain.handle(DOCK_FACE_CHANNELS.current, ({ sender, senderFrame }) =>
-    app.dock && fromMainFrame(sender, senderFrame) ? dockIcon.face() : null,
-  )
-  ipcMain.handle(
-    DOCK_FACE_CHANNELS.drawn,
-    ({ sender, senderFrame }, bot: unknown, icon: unknown, png: unknown) => {
-      if (
-        !app.dock ||
-        !fromMainFrame(sender, senderFrame) ||
-        typeof bot !== 'string' ||
-        !isAppIcon(icon) ||
-        typeof png !== 'string' ||
-        png.length > DOCK_FACE_PNG_MAX ||
-        !png.startsWith('data:image/png;base64,')
-      )
-        return
-      dockIcon.drawn(bot, icon, png)
-    },
-  )
-  app.on('will-quit', () => dockIcon.restore())
   await createMainWindow()
   const dockBadge = createDockBadge((count) => app.setBadgeCount(count))
   const discordPresence = await startDiscordPresence({
@@ -1202,7 +1174,6 @@ async function runApp(): Promise<void> {
   startAssistant(() => mainWindow, {
     notificationSettings,
     dockBadge,
-    ...(app.dock ? { dockIcon } : {}),
     server: maruServer,
     headers: (url) => cloudflareAccessHeaders(url, loaded.access),
     warn: (message) => log.warn('maru-server', message),

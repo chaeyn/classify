@@ -55,7 +55,6 @@ import {
 import { LANGUAGE_CHANNEL } from '../shared/i18n/ipc'
 import { WINDOW_FULLSCREEN_CHANNELS } from '../shared/window-fullscreen'
 import { APP_ICON_CHANNEL } from '../shared/app-icon'
-import { DOCK_FACE_CHANNELS } from '../shared/dock-face'
 import { APP_RELAUNCH_CHANNEL, WINDOW_MATERIAL_CHANNEL } from '../shared/window-material'
 import { MARU_SERVER_CHANNELS, type ConnectionApi, type MaruServerView } from '../shared/connection'
 import {
@@ -791,11 +790,6 @@ const bridge: MaruBridge = {
     onChange: (listener) => listen(WINDOW_FULLSCREEN_CHANNELS.changed, listener),
   },
   setAppIcon: (icon) => ipcRenderer.invoke(APP_ICON_CHANNEL, icon),
-  dockFace: {
-    current: () => ipcRenderer.invoke(DOCK_FACE_CHANNELS.current),
-    onFace: (listener) => listen(DOCK_FACE_CHANNELS.face, listener),
-    drawn: (bot, icon, png) => ipcRenderer.invoke(DOCK_FACE_CHANNELS.drawn, bot, icon, png),
-  },
   setWindowMaterial: (material, theme) =>
     ipcRenderer.invoke(WINDOW_MATERIAL_CHANNEL, material, theme),
   relaunchApp: () => ipcRenderer.invoke(APP_RELAUNCH_CHANNEL),
