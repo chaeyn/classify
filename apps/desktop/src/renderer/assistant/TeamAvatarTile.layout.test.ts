@@ -129,23 +129,36 @@ app.whenReady().then(async () => {
 })
 `,
   )
-  const result = spawnSync(
-    electronBinary(),
-    [
-      '--no-sandbox',
-      '--disable-gpu',
-      '--disable-dev-shm-usage',
-      '--ozone-platform=headless',
-      scriptPath,
-    ],
-    {
-      env: { ...process.env, TEAM_TILE_HTML: htmlPath },
-      encoding: 'utf8',
-      timeout: 90_000,
-    },
-  )
+  const run = () =>
+    spawnSync(
+      electronBinary(),
+      [
+        '--no-sandbox',
+        '--disable-gpu',
+        '--disable-dev-shm-usage',
+        '--ozone-platform=headless',
+        `--user-data-dir=${join(dir, 'user-data')}`,
+        scriptPath,
+      ],
+      {
+        env: { ...process.env, TEAM_TILE_HTML: htmlPath },
+        encoding: 'utf8',
+        timeout: 90_000,
+      },
+    )
+  let result = run()
+  for (const delay of [2_000, 5_000, 10_000]) {
+    const code = result.error && 'code' in result.error ? result.error.code : undefined
+    if (code !== 'ETXTBSY' && code !== 'EBUSY' && code !== 'EAGAIN') break
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, delay)
+    result = run()
+  }
   rmSync(dir, { recursive: true, force: true })
-  if (result.status !== 0) throw new Error(`team tile render failed\n${result.stderr}`)
+  if (result.status !== 0) {
+    throw new Error(
+      `team tile render failed (status ${String(result.status)}, signal ${String(result.signal)}, error ${String(result.error)})\n${result.stderr}`,
+    )
+  }
   const line = result.stdout.split('\n').find((entry) => entry.startsWith('TEAM_TILE_LAYOUT '))
   if (!line) throw new Error('team tile render returned no rows')
   const parsed: unknown = JSON.parse(line.slice('TEAM_TILE_LAYOUT '.length))

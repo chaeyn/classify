@@ -9,6 +9,7 @@ import {
   type TimelineItem,
   type Work,
 } from './timeline'
+import { workLabel } from './work'
 
 const at = (day: number, hour: number, minute: number, second = 0) =>
   new Date(2026, 10, day, hour, minute, second).getTime()
@@ -1114,6 +1115,76 @@ describe('buildTimeline work items', () => {
       'bubble u3',
       'work',
     ])
+  })
+
+  it('finishes work segments that a later segment followed', () => {
+    const runs = [
+      run('turn-1', at(15, 10, 0, 1), { steps: [{ ...step('s1'), status: 'done' }] }),
+      run('turn-2', at(15, 10, 0, 3), { steps: [{ ...step('s2'), status: 'done' }] }),
+      run('turn-3', at(15, 10, 0, 7), { steps: [{ ...step('s3'), status: 'done' }] }),
+    ]
+    const entries = [
+      message('u1', 'user', at(15, 10, 0, 0)),
+      message('a1', 'assistant', at(15, 10, 0, 2)),
+      message('a2', 'assistant', at(15, 10, 0, 4)),
+      message('a3', 'assistant', at(15, 10, 0, 6)),
+    ]
+    const segments = works(build(entries, null, { runs }))
+    expect(segments.map((work) => work.state)).toEqual(['done', 'done', 'running'])
+    expect(segments.map((work) => workLabel(work, at(15, 10, 0, 10)))).toEqual([
+      'Worked for 2s',
+      'Worked for 4s',
+      'Working for 3s',
+    ])
+  })
+
+  it('finishes a running work segment that a later user row followed', () => {
+    const workTurn = {
+      id: 'old',
+      state: 'running',
+      startedAt: at(15, 10, 0, 1),
+      endedAt: null,
+    } as const
+    const items = build([
+      message('u1', 'user', at(15, 10, 0, 0)),
+      { ...toolMessage('t1', at(15, 10, 0, 2)), workTurn },
+      message('u2', 'user', at(15, 10, 0, 3)),
+    ])
+    expect(works(items).map((work) => work.state)).toEqual(['done'])
+  })
+
+  it('finishes a running work segment that a later assistant answer followed', () => {
+    const workTurn = {
+      id: 'old',
+      state: 'running',
+      startedAt: at(15, 10, 0, 1),
+      endedAt: null,
+    } as const
+    const items = build([
+      message('u1', 'user', at(15, 10, 0, 0)),
+      { ...toolMessage('t1', at(15, 10, 0, 2)), workTurn },
+      message('a1', 'assistant', at(15, 10, 0, 3)),
+    ])
+    expect(works(items).map((work) => work.state)).toEqual(['done'])
+  })
+
+  it('keeps a running work segment that only a progress note follows', () => {
+    const workTurn = {
+      id: 'live',
+      state: 'running',
+      startedAt: at(15, 10, 0, 1),
+      endedAt: null,
+    } as const
+    const items = build([
+      message('u1', 'user', at(15, 10, 0, 0)),
+      { ...toolMessage('t1', at(15, 10, 0, 2)), workTurn },
+      {
+        ...message('p1', 'assistant', at(15, 10, 0, 3)),
+        progressNote: true as const,
+        serverTurnId: 'live',
+      },
+    ])
+    expect(works(items).map((work) => work.state)).toEqual(['running'])
   })
 
   it('places a finished run in front of the reply it ended with', () => {
