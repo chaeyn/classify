@@ -1,0 +1,44 @@
+// @vitest-environment jsdom
+import { cleanup, render } from '@testing-library/react'
+import { afterEach, describe, expect, it } from 'vitest'
+import { TeamAvatarTile } from './AvatarStack'
+
+const people = [
+  { id: 'chief', name: 'Chief' },
+  { id: 'research', name: 'Research' },
+  { id: 'writing', name: 'Writing' },
+  { id: 'study', name: 'Study' },
+  { id: 'design', name: 'Design' },
+  { id: 'office', name: 'Office' },
+]
+
+const cells = (container: HTMLElement) =>
+  [...container.querySelectorAll<HTMLElement>('.team-avatar-cell')].map((cell) => cell.dataset.cell)
+
+const avatars = (container: HTMLElement) => [...container.querySelectorAll('.avatar')]
+
+afterEach(cleanup)
+
+describe('TeamAvatarTile', () => {
+  it.each([
+    [1, ['single'], 1, null],
+    [2, ['top-left', 'bottom-right'], 2, null],
+    [3, ['top-center', 'bottom-left', 'bottom-right'], 3, null],
+    [4, ['top-left', 'top-right', 'bottom-left', 'bottom-right'], 4, null],
+    [5, ['top-left', 'top-right', 'bottom-left', 'more'], 3, '+2'],
+    [6, ['top-left', 'top-right', 'bottom-left', 'more'], 3, '+3'],
+  ])('composes %i members into %j', (count, expectedCells, expectedAvatars, overflow) => {
+    const { container } = render(<TeamAvatarTile members={people.slice(0, count)} />)
+    const tile = container.querySelector<HTMLElement>('.team-avatar-tile')
+    expect(tile?.dataset.count).toBe(String(count))
+    expect(tile?.getAttribute('aria-hidden')).toBe('true')
+    expect(cells(container)).toEqual(expectedCells)
+    expect(avatars(container)).toHaveLength(expectedAvatars)
+    expect(container.querySelector('.team-avatar-more')?.textContent ?? null).toBe(overflow)
+  })
+
+  it('uses a single larger avatar for a one-member team', () => {
+    const { container } = render(<TeamAvatarTile members={people.slice(0, 1)} />)
+    expect(avatars(container)[0]?.getAttribute('data-size')).toBe('md')
+  })
+})
