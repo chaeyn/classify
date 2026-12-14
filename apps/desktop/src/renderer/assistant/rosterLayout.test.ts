@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { previewMaxChars, ROSTER_MEDIUM_MIN, rosterLayout, truncatePreview } from './rosterLayout'
+import { ROSTER_MEDIUM_MIN, rosterLayout } from './rosterLayout'
 
 describe('rosterLayout', () => {
   it('returns rail when collapsed regardless of width', () => {
@@ -13,16 +13,5 @@ describe('rosterLayout', () => {
     expect(rosterLayout(260, false)).toBe('wide')
     expect(rosterLayout(259, false)).toBe('medium')
     expect(rosterLayout(160, false)).toBe('medium')
-  })
-})
-
-describe('preview length', () => {
-  it('shortens previews in medium', () => {
-    expect(previewMaxChars('wide')).toBeGreaterThan(previewMaxChars('medium'))
-    expect(previewMaxChars('rail')).toBe(0)
-    const long = 'x'.repeat(80)
-    expect(truncatePreview(long, 'medium').endsWith('…')).toBe(true)
-    expect(truncatePreview(long, 'medium').length).toBeLessThanOrEqual(36)
-    expect(truncatePreview('short', 'wide')).toBe('short')
   })
 })

@@ -44,7 +44,7 @@ import { NewTeamDialog } from './NewTeamDialog'
 import { loadPinnedBots, pinBot, savePinnedBots, subscribePinnedBots, unpinBot } from './pinnedBots'
 import { PanelResizeHandle } from './PanelResizeHandle'
 import { useServerConnectors, useServerConnectorsApi } from './useServerConnectors'
-import { rosterLayout, truncatePreview, type RosterLayout } from './rosterLayout'
+import { rosterLayout, type RosterLayout } from './rosterLayout'
 import { selectAgentPending, selectAgents } from './store'
 import { resolveTheme, sidebarSurfaceColor, useAppearance } from './settings'
 import { Hint, IconButton } from './ui'
@@ -592,7 +592,7 @@ function UnpinnedRow({
   const action = botPresence(agent, working)
   const rail = layout === 'rail'
   const selectedColor = rail && selected ? avatarColor(appearance.colorSlot).body : undefined
-  const line = subtitle ?? truncatePreview(preview, layout)
+  const line = subtitle ?? preview
   const hover = rail
     ? railTooltip(appearance.displayName, agent, working, subtitle)
     : (action ?? (line || agent.title || appearance.displayName))
@@ -1224,19 +1224,24 @@ export function Sidebar({
 
         {rail
           ? [
-              pinned.length > 0 && unpinned.length > 0 && (
+              pinned.length > 0 && (unpinned.length > 0 || groups.length > 0) && (
                 <div key="after-pins" className="bot-rail-divider" role="separator" />
               ),
-              createdSection,
-              groups.length > 0 && (pinned.length > 0 || unpinned.length > 0) && (
-                <div key="before-groups" className="bot-rail-divider" role="separator" />
-              ),
-              groupsSection,
-              hidden.length > 0 &&
-                (pinned.length > 0 || unpinned.length > 0 || groups.length > 0) && (
-                  <div key="before-hidden" className="bot-rail-divider" role="separator" />
-                ),
-              hiddenSection,
+              ...(firstSection === 'groups'
+                ? [
+                    groupsSection,
+                    groups.length > 0 && unpinned.length > 0 && (
+                      <div key="between-sections" className="bot-rail-divider" role="separator" />
+                    ),
+                    createdSection,
+                  ]
+                : [
+                    createdSection,
+                    groups.length > 0 && unpinned.length > 0 && (
+                      <div key="between-sections" className="bot-rail-divider" role="separator" />
+                    ),
+                    groupsSection,
+                  ]),
             ]
           : firstSection === 'groups'
             ? [groupsSection, createdSection, hiddenSection]

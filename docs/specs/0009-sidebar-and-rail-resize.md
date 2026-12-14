@@ -42,7 +42,7 @@ Collapsed sidebar uses `--sidebar-rail-width`. Dragging or arrowing the sidebar 
 | Layout | Sidebar width | Pinned grid | List / rail |
 | --- | --- | --- | --- |
 | Wide | ≥ `260px` expanded | 3 columns; avatar (`--size-avatar-xl`) and name only | Rows: `--size-avatar-md` avatar, name, last-message preview; collapsible Hidden bots |
-| Medium | `160–259px` expanded | 2 columns, then 1 below `230px`; avatar and name only | Rows: `--size-avatar-md` avatar, name, shorter preview; Hidden bots |
+| Medium | `160–259px` expanded | 2 columns, then 1 below `230px`; avatar and name only | Rows: `--size-avatar-md` avatar, name, full-width last-message preview; Hidden bots |
 | Rail | collapsed | Single avatar column | Divider under pinned; tooltips for name + action; bottom: toggle, New bot, New team, account |
 
 ### Separator

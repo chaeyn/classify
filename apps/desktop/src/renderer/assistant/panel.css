@@ -1432,10 +1432,6 @@ html:lang(ko)
   white-space: nowrap;
 }
 
-.sidebar[data-roster-layout='medium'] .bot-row-preview {
-  max-width: 12ch;
-}
-
 .bot-rail-stack {
   display: flex;
   flex-direction: column;
