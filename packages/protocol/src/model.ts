@@ -63,8 +63,11 @@ export const PERMISSION_MODES = ["read-only", "guarded", "workspace", "full"] as
 export const permissionMode = oneOf(PERMISSION_MODES);
 export type PermissionMode = Infer<typeof permissionMode>;
 
-export const chainEntry = object({ account: id, model: modelId });
+export const chainEntry = object({ model: modelId }, { account: id });
 export type ChainEntry = Infer<typeof chainEntry>;
+
+export const concreteChainEntry = object({ account: id, model: modelId });
+export type ConcreteChainEntry = Infer<typeof concreteChainEntry>;
 
 export const MAX_CHAIN_ENTRIES = 9;
 export const chain = array(chainEntry, { max: MAX_CHAIN_ENTRIES });

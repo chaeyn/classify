@@ -2895,8 +2895,15 @@ export class FakeMaruServer {
         if (permission === 'full' && confirm !== 'full-access') {
           return fail('invalid_params', 'full access needs confirm: full-access')
         }
-        if (model && !this.#models.get(model.account)?.models.some((m) => m.id === model.model)) {
-          return fail('not_found', `no model ${model.model} on ${model.account}`)
+        if (model) {
+          if (model.account === undefined) {
+            const listed = [...this.#models.values()].some((list) =>
+              list.models.some((m) => m.id === model.model),
+            )
+            if (!listed) return fail('not_found', `no model ${model.model}`)
+          } else if (!this.#models.get(model.account)?.models.some((m) => m.id === model.model)) {
+            return fail('not_found', `no model ${model.model} on ${model.account}`)
+          }
         }
         const updated = this.updateConversation(conversation, {
           ...(model === undefined ? {} : { model }),

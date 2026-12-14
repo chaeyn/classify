@@ -84,7 +84,12 @@ function formatSettings(settings: Settings): string {
   const lines = TASK_TIERS.map((tier) => {
     const row = settings.tasks?.[tier];
     if (row === undefined) return `  ${tier}: -`;
-    const model = row.model === null ? "-" : `${row.model.account}/${row.model.model}`;
+    const model =
+      row.model === null
+        ? "-"
+        : row.model.account === undefined
+          ? row.model.model
+          : `${row.model.account}/${row.model.model}`;
     return `  ${tier}: ${model} ${row.source} effort ${row.effort ?? "-"}`;
   });
   return `${head}tasks:\n${lines.join("\n")}\n`;

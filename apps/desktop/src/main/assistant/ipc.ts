@@ -1,6 +1,7 @@
 import { isModelRef, parseSaveModelChainInput } from '../../shared/model-chains'
-import { FeatureMissingError } from '@chaeyn/maru-protocol'
+import { FeatureMissingError, MODEL_ONLY_CHAIN_FEATURE } from '@chaeyn/maru-protocol'
 import { app, ipcMain, Notification, powerMonitor, type BrowserWindow } from 'electron'
+import { serverHasFeature } from '../../shared/connection'
 import { broadcastToWindows } from '../broadcast'
 import type { DockBadge } from '../dock-badge'
 import type { DockIcon } from '../dock-icon'
@@ -143,6 +144,10 @@ export function startAssistant(
   const controls = createServerControls({
     call: (method, params) => server.call(method, params),
     roster: () => server.roster(),
+    modelOnly: () => {
+      const status = server.view().status
+      return serverHasFeature(status, MODEL_ONLY_CHAIN_FEATURE)
+    },
   })
   const workers = createServerWorkers({
     call: (method, params) => server.call(method, params),

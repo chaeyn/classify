@@ -209,7 +209,7 @@ describe('Settings → Account on Maru Server', () => {
       fireEvent.click(view.getByRole('button', { name: 'Save' }))
     })
 
-    expect(await view.findByText('work/claude-sonnet → home/gpt-5')).toBeTruthy()
+    expect(await view.findByText('Claude Sonnet · Work key → GPT-5 · Home key')).toBeTruthy()
     expect(server.bots()[0]?.chain).toEqual([
       { account: 'work', model: 'claude-sonnet' },
       { account: 'home', model: 'gpt-5' },

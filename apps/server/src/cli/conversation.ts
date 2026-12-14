@@ -171,7 +171,12 @@ export async function runConversation(args: ConversationArgs, socketPath: string
         undefined,
         env,
       );
-      const model = conversation.model === null ? "-" : `${conversation.model.account} ${conversation.model.model}`;
+      const model =
+        conversation.model === null
+          ? "-"
+          : conversation.model.account === undefined
+            ? conversation.model.model
+            : `${conversation.model.account} ${conversation.model.model}`;
       return `permission: ${conversation.permission ?? "-"}\neffort: ${conversation.effort ?? "-"}\nmodel: ${model}\n`;
     }
     case "mark-read": {

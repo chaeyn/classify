@@ -15,7 +15,7 @@ import {
   shell,
   systemPreferences,
 } from 'electron'
-import { displayVersion } from '@chaeyn/maru-protocol'
+import { displayVersion, MODEL_ONLY_CHAIN_FEATURE } from '@chaeyn/maru-protocol'
 import { execFile } from 'node:child_process'
 import { writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
@@ -27,7 +27,12 @@ import outlineIconPath from '../../build/app-icons/outline.png?asset'
 import darkOutlineIconPath from '../../build/app-icons/dark-outline.png?asset'
 import { APP_ICON_CHANNEL, isAppIcon, type AppIcon } from '../shared/app-icon'
 import { LOCAL_ACCOUNT_NAME_CHANNEL } from '../shared/bridge'
-import { isLoopbackUrl, maruServerReachLabel, type MaruServerView } from '../shared/connection'
+import {
+  isLoopbackUrl,
+  maruServerReachLabel,
+  serverHasFeature,
+  type MaruServerView,
+} from '../shared/connection'
 import { WINDOW_FULLSCREEN_CHANNELS } from '../shared/window-fullscreen'
 import type { WindowMaterial } from '../shared/window-material'
 import { describeLayoutNotice } from '../shared/workspace-layout'
@@ -637,6 +642,10 @@ async function runApp(): Promise<void> {
   const taskModels = createTaskModelsService({
     source: maruServerAccountSource(maruServer),
     log: (message) => log.warn('maru-server', message),
+    modelOnly: () => {
+      const status = maruServer.view().status
+      return serverHasFeature(status, MODEL_ONLY_CHAIN_FEATURE)
+    },
   })
   const stopTaskModelsIpc = registerTaskModelsIpc({
     ipc: ipcMain,

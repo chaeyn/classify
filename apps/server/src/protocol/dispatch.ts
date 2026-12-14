@@ -1,6 +1,6 @@
 import { searchMessages } from "../conversations/search.js";
 import type { DatabaseSync } from "node:sqlite";
-import { EVENT_NAMES, MIN_DESKTOP_VERSION, type MethodName, type Params, type RequestFrame, type ResponseFrame, type Result } from "@chaeyn/maru-protocol";
+import { EVENT_NAMES, MIN_DESKTOP_VERSION, MODEL_ONLY_CHAIN_FEATURE, type MethodName, type Params, type RequestFrame, type ResponseFrame, type Result } from "@chaeyn/maru-protocol";
 import { resumeQueuedUpdate, updateJoinedDevices } from "../devices/update.js";
 import { serverVersion } from "../release/version.js";
 import type { SelfUpdate } from "../release/update.js";
@@ -746,7 +746,7 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
   "app.version": () => ({
     version: serverVersion(),
     minDesktop: MIN_DESKTOP_VERSION,
-    features: ["hello", ...Object.keys(HANDLERS)],
+    features: ["hello", MODEL_ONLY_CHAIN_FEATURE, ...Object.keys(HANDLERS)],
     events: [...EVENT_NAMES],
   }),
   "server.update": ({ db, selfUpdate }, caller, params) => {

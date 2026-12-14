@@ -46,12 +46,21 @@ function fromChoice(choice: TaskModelChoice): CatalogModel {
   }
 }
 
-function selectedTasks(tasks: TaskModels): Set<string> {
+function selectedTasks(tasks: TaskModels, choices: readonly TaskModelChoice[]): Set<string> {
   const ids = new Set<string>()
-  for (const tier of [tasks.default, tasks.fast, tasks.standard, tasks.deep, tasks.visual]) {
-    if (tier.model) ids.add(taskMenuId(tier.model))
+  const add = (entry: { account?: string; model: string }) => {
+    const match =
+      choices.find(
+        (choice) =>
+          choice.model === entry.model &&
+          (entry.account === undefined || choice.account === entry.account),
+      ) ?? choices.find((choice) => choice.model === entry.model)
+    ids.add(match ? taskMenuId(match) : taskMenuId(entry))
   }
-  if (tasks.image) ids.add(taskMenuId(tasks.image))
+  for (const tier of [tasks.default, tasks.fast, tasks.standard, tasks.deep, tasks.visual]) {
+    if (tier.model) add(tier.model)
+  }
+  if (tasks.image) add(tasks.image)
   return ids
 }
 
@@ -63,7 +72,7 @@ function applySnapshot(
   if (snapshot.state !== 'ready' && snapshot.state !== 'offline') return
   if (!snapshot.view) return
   setModels(snapshot.view.choices.map(fromChoice))
-  setSelected(selectedTasks(snapshot.view.tasks))
+  setSelected(selectedTasks(snapshot.view.tasks, snapshot.view.choices))
 }
 
 export function ModelCatalog() {

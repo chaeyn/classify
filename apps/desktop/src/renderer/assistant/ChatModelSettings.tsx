@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { DEFAULT_EFFORT, MANIFEST_DEFAULT_CHAT } from '../../shared/chat-default'
-import type { ModelChain } from '../../shared/model-chains'
+import { modelOnlyRef, parseModelRef, type ModelChain } from '../../shared/model-chains'
 import type { ServerSettingsApi, ServerSettingsSnapshot } from '../../shared/server-settings'
 import {
   modelName,
@@ -19,12 +19,6 @@ import './chat-model.css'
 
 type Draft = { model: string | null; effort: string }
 
-function splitRef(ref: string): { account: string; model: string } | null {
-  const slash = ref.indexOf('/')
-  if (slash <= 0 || slash === ref.length - 1) return null
-  return { account: ref.slice(0, slash), model: ref.slice(slash + 1) }
-}
-
 function taskDefault(snapshot: TaskModelsSnapshot | null): {
   ref: string | null
   effort: string | null
@@ -34,9 +28,17 @@ function taskDefault(snapshot: TaskModelsSnapshot | null): {
   }
   const model = snapshot.view.tasks.default.model
   return {
-    ref: model ? `${model.account}/${model.model}` : null,
+    ref: model ? modelOnlyRef(model.model) : null,
     effort: snapshot.view.tasks.default.effort,
   }
+}
+
+function autoRefFor(ref: string | null, models: ControlsView['models']): string | null {
+  if (!ref) return null
+  const parsed = parseModelRef(ref)
+  if (!parsed) return ref
+  const automatic = modelOnlyRef(parsed.model)
+  return models.some((option) => option.ref === automatic) ? automatic : ref
 }
 
 function settingsEffort(snapshot: ServerSettingsSnapshot | null): string | null {
@@ -130,7 +132,7 @@ export function ChatModelSettings({
         const nextBots: Record<string, Draft> = {}
         listed.chains.forEach((chain, index) => {
           nextBots[chain.agentId] = {
-            model: chain.primary,
+            model: autoRefFor(chain.primary, first?.models ?? []),
             effort: views[index]?.defaults.thinkingLevel ?? DEFAULT_EFFORT,
           }
         })
@@ -167,7 +169,7 @@ export function ChatModelSettings({
     setError(null)
     try {
       if (tasks) {
-        const parsed = next.model ? splitRef(next.model) : null
+        const parsed = next.model ? parseModelRef(next.model) : null
         const result = await tasks.update({
           tier: 'default',
           ...(parsed ? { model: parsed } : {}),
@@ -189,17 +191,30 @@ export function ChatModelSettings({
     }
   }
 
-  const saveBot = async (agentId: string, next: Draft) => {
+  const saveBot = async (agentId: string, next: Draft, modelPicked: boolean) => {
     setBots((current) => ({ ...current, [agentId]: next }))
     const chain = chains?.find((item) => item.agentId === agentId)
     if (!chain || !next.model) return
+    const original = chain.primary ? parseModelRef(chain.primary) : null
+    const picked = parseModelRef(next.model)
+    const primary =
+      !modelPicked && original && picked && original.model === picked.model
+        ? chain.primary
+        : next.model
+    const fallbacks =
+      modelPicked && picked
+        ? chain.fallbacks.filter((ref) => {
+            const parsed = parseModelRef(ref)
+            return parsed === null || parsed.model !== picked.model
+          })
+        : chain.fallbacks
     setSaving(true)
     setError(null)
     try {
       const result = await store.saveModelChain({
         agentId,
-        primary: next.model,
-        fallbacks: chain.fallbacks.filter((ref) => ref !== next.model),
+        primary: primary ?? next.model,
+        fallbacks,
         effort: next.effort,
       })
       if (!result.ok) setError(result.error)
@@ -283,7 +298,7 @@ export function ChatModelSettings({
                       align="end"
                       side="bottom"
                       onSelect={(id) =>
-                        void saveBot(chain.agentId, { ...draft, model: id || draft.model })
+                        void saveBot(chain.agentId, { ...draft, model: id || draft.model }, true)
                       }
                     />
                     <ChoiceMenu
@@ -295,7 +310,11 @@ export function ChatModelSettings({
                       align="end"
                       side="bottom"
                       onSelect={(id) =>
-                        void saveBot(chain.agentId, { ...draft, effort: id || DEFAULT_EFFORT })
+                        void saveBot(
+                          chain.agentId,
+                          { ...draft, effort: id || DEFAULT_EFFORT },
+                          false,
+                        )
                       }
                     />
                   </div>

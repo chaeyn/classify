@@ -42,13 +42,16 @@ export function parseSettingsPatch(raw: unknown): SettingsPatch | null {
 
 export function parseControlsTarget(raw: unknown): ControlsTarget | null {
   if (!isRecord(raw)) return null
+  const flags = {
+    ...(raw.refresh === true ? { refresh: true } : {}),
+    ...(raw.advanced === true ? { advanced: true } : {}),
+  }
   if (raw.agentId === null && raw.sessionKey === null) {
-    return { agentId: null, sessionKey: null, ...(raw.refresh === true ? { refresh: true } : {}) }
+    return { agentId: null, sessionKey: null, ...flags }
   }
   const agentId = str(raw.agentId)
   if (!agentId) return null
-  const refresh = raw.refresh === true ? { refresh: true } : {}
-  if (raw.sessionKey === null) return { agentId, sessionKey: null, ...refresh }
+  if (raw.sessionKey === null) return { agentId, sessionKey: null, ...flags }
   const sessionKey = str(raw.sessionKey)
-  return sessionKey ? { agentId, sessionKey, ...refresh } : null
+  return sessionKey ? { agentId, sessionKey, ...flags } : null
 }

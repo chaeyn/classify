@@ -11,7 +11,7 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
 })
 
-async function setup() {
+async function setup(modelOnly?: () => boolean) {
   const server = await FakeMaruServer.start()
   cleanups.push(() => server.close())
   server.createBot('scout', 'Scout')
@@ -40,6 +40,7 @@ async function setup() {
     call: (method, params) => client.call(method, params),
     roster: () => client.roster(),
     newId: () => `key-${String(++ids)}`,
+    ...(modelOnly ? { modelOnly } : {}),
   })
   await vi.waitFor(() => expect(client.roster().bots).toHaveLength(1))
   const sent = (method: string) =>
@@ -96,13 +97,13 @@ describe('models for a new bot', () => {
     expect(await h.controls.newBotModels()).toEqual({
       options: [
         {
-          ref: 'work/claude-sonnet',
+          ref: '@auto/claude-sonnet',
           name: 'Claude Sonnet',
-          group: 'Anthropic API key · Work key',
+          group: 'Anthropic',
           unavailable: null,
         },
       ],
-      suggested: 'work/claude-sonnet',
+      suggested: '@auto/claude-sonnet',
     })
   })
 })
@@ -113,7 +114,7 @@ describe('Maru Server chat controls', () => {
     const view = await h.controls.controls({ agentId: null, sessionKey: null })
     expect(view.models).toMatchObject([
       {
-        ref: 'work/claude-sonnet',
+        ref: '@auto/claude-sonnet',
         thinkingLevels: [{ id: 'low' }, { id: 'high' }],
       },
     ])
@@ -131,7 +132,7 @@ describe('Maru Server chat controls', () => {
     const view = await h.controls.controls({ agentId: 'scout', sessionKey: KEY })
     expect(view.models).toEqual([
       {
-        ref: 'work/claude-sonnet',
+        ref: '@auto/claude-sonnet',
         name: 'Claude Sonnet',
         unavailable: null,
         thinkingLevels: [
@@ -139,14 +140,14 @@ describe('Maru Server chat controls', () => {
           { id: 'high', label: 'high' },
         ],
         thinkingDefault: null,
-        group: 'Anthropic API key · Work key',
+        group: 'Anthropic',
         provider: 'anthropic',
         account: 'Work key',
         short: 'Claude Sonnet',
       },
     ])
     expect(view.defaults).toEqual({
-      model: 'work/claude-sonnet',
+      model: '@auto/claude-sonnet',
       thinkingLevel: 'low',
       thinkingLevels: [
         { id: 'low', label: 'low' },
@@ -157,6 +158,44 @@ describe('Maru Server chat controls', () => {
     expect(view.settings).toEqual({ model: null, thinkingLevel: null, permissionMode: null })
     expect(view.modelsError).toBeNull()
     expect(view.modelsNotice).toBeNull()
+  })
+
+  it('lists one row for a model served by three Claude accounts', async () => {
+    const h = await setup()
+    for (const id of ['claude', 'claude-2', 'claude-3']) {
+      h.server.setAccount({
+        kind: 'subscription',
+        id,
+        label: 'Claude',
+        engine: 'claude',
+        status: 'signed-in',
+        skipUntil: null,
+        error: null,
+      })
+      h.server.setModelList({
+        state: 'fresh',
+        account: id,
+        models: [{ ...SONNET, id: 'claude-opus-5-5', label: 'Claude Opus 5.5' }],
+        builtIn: false,
+        fetchedAt: '2026-01-02T03:04:05.000Z',
+      })
+    }
+    const view = await h.controls.controls({ agentId: null, sessionKey: null })
+    const opus = view.models.filter((option) => option.short === 'Claude Opus 5.5')
+    expect(opus).toHaveLength(1)
+    expect(opus[0]).toMatchObject({
+      ref: '@auto/claude-opus-5-5',
+      name: 'Claude Opus 5.5',
+      group: 'Claude',
+      unavailable: null,
+    })
+  })
+
+  it('keeps account-specific picks for a server without model-only chains', async () => {
+    const h = await setup(() => false)
+    const view = await h.controls.controls({ agentId: null, sessionKey: null })
+    expect(view.models.map((option) => option.ref)).toEqual(['work/claude-sonnet'])
+    expect(view.models[0]?.group).toBe('Anthropic API key · Work key')
   })
 
   it('reverses only the ChatGPT model group and preserves custom account names', async () => {
@@ -196,13 +235,13 @@ describe('Maru Server chat controls', () => {
     })
     const view = await h.controls.controls({ agentId: 'scout', sessionKey: KEY })
     expect(view.models.map((option) => [option.group, option.short, option.unavailable])).toEqual([
-      ['ChatGPT plan · Personal', 'GPT-5 mini', null],
-      ['ChatGPT plan · Personal', 'GPT-5', null],
-      ['Claude subscription · Claude Pro', 'Claude Opus', 'Claude Pro: needs sign-in'],
-      ['Claude subscription · Claude Pro', 'Claude Haiku', 'Claude Pro: needs sign-in'],
-      ['Anthropic API key · Work key', 'Claude Sonnet', null],
+      ['ChatGPT', 'GPT-5 mini', null],
+      ['ChatGPT', 'GPT-5', null],
+      ['Claude', 'Claude Opus', 'Claude Pro: needs sign-in'],
+      ['Claude', 'Claude Haiku', 'Claude Pro: needs sign-in'],
+      ['Anthropic', 'Claude Sonnet', null],
     ])
-    expect(view.models.find((option) => option.ref === 'plan/gpt-5')?.account).toBe('Personal')
+    expect(view.models.find((option) => option.short === 'GPT-5')?.account).toBe('Personal')
   })
 
   it.each([
@@ -229,7 +268,7 @@ describe('Maru Server chat controls', () => {
         fetchedAt: null,
       })
       const view = await h.controls.controls({ agentId: 'scout', sessionKey: KEY })
-      const option = view.models.find((item) => item.ref === `engine:${engine}/${model}`)
+      const option = view.models.find((item) => item.short === short)
       expect([option?.group, option?.short, option?.unavailable]).toEqual([label, short, null])
     },
   )
@@ -258,7 +297,7 @@ describe('Maru Server chat controls', () => {
       })
     const retried = await h.controls.controls({ agentId: 'scout', sessionKey: KEY, refresh: true })
     expect(h.sent('model.refresh')).toEqual([{ key: 'key-1' }])
-    expect(retried.models.map((option) => option.ref)).toEqual(['work/claude-sonnet'])
+    expect(retried.models.map((option) => option.ref)).toEqual(['@auto/claude-sonnet'])
     expect(retried.modelsError).toBeNull()
   })
 
@@ -304,7 +343,7 @@ describe('Maru Server chat controls', () => {
       fetchedAt: '2026-01-02T03:04:05.000Z',
     })
     const view = await h.controls.controls({ agentId: 'scout', sessionKey: KEY })
-    expect(view.models.map((option) => option.ref)).toEqual(['work/claude-sonnet'])
+    expect(view.models.map((option) => option.ref)).toEqual(['@auto/claude-sonnet'])
     for (const option of view.models) {
       const result = await h.controls.patch(KEY, { model: option.ref })
       expect(result.ok).toBe(true)
@@ -319,7 +358,7 @@ describe('Maru Server chat controls', () => {
       permissionMode: 'workspace',
     })
     expect(result.ok && result.view.settings).toEqual({
-      model: 'work/claude-sonnet',
+      model: '@auto/claude-sonnet',
       thinkingLevel: 'high',
       permissionMode: 'workspace',
     })
@@ -368,6 +407,9 @@ describe('Maru Server chat controls', () => {
     expect(parseModelRef('openrouter/meta/llama')).toEqual({
       account: 'openrouter',
       model: 'meta/llama',
+    })
+    expect(parseModelRef('@auto/claude-opus-5-5')).toEqual({
+      model: 'claude-opus-5-5',
     })
     expect(parseModelRef('no-slash')).toBeNull()
   })

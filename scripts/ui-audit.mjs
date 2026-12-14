@@ -3374,7 +3374,7 @@ export async function enterState(action, arg, mac) {
       );
     } else if (arg === "fallback") {
       await wait(
-        () => (document.body.textContent || "").includes("Claude Opus 5.5 only."),
+        () => (document.body.textContent || "").includes("Claude Opus · Claude Pro only."),
         "fallback summary with model names",
       );
       const edit = document.querySelector("button[aria-label^='Edit fallbacks for']");
@@ -3411,9 +3411,9 @@ export async function enterState(action, arg, mac) {
       await wait(() => document.querySelector(".model-catalog"), "model catalog");
       if (arg === "catalog-open") {
         const older = [...document.querySelectorAll("button")].find(
-          (button) => (button.textContent || "").trim() === "Older models",
+          (button) => (button.textContent || "").trim() === "More models",
         );
-        if (!older) throw new Error("no Older models row");
+        if (!older) throw new Error("no More models row");
         older.click();
         await wait(
           () => (document.body.textContent || "").includes("Claude Opus 4.6"),
@@ -3551,9 +3551,9 @@ export async function enterState(action, arg, mac) {
     }
     if (arg === "older") {
       const older = [...document.querySelectorAll("[role='menuitem']")].find((item) =>
-        (item.textContent || "").includes("Older models"),
+        (item.textContent || "").includes("More models"),
       );
-      if (!older) throw new Error("no Older models row");
+      if (!older) throw new Error("no More models row");
       older.click();
       await wait(() => (document.body.textContent || "").includes("GPT-4o"), "older model");
     }

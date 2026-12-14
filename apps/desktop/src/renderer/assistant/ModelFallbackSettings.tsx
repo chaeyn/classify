@@ -1,5 +1,11 @@
 import { useEffect, useState } from 'react'
-import { MAX_FALLBACKS, type ModelChain, type ModelChainsView } from '../../shared/model-chains'
+import {
+  MAX_FALLBACKS,
+  modelOnlyRef,
+  parseModelRef,
+  type ModelChain,
+  type ModelChainsView,
+} from '../../shared/model-chains'
 import type { ControlsView } from '../../shared/session-settings'
 import { t } from '../../shared/i18n'
 import { useT } from '../i18n'
@@ -19,7 +25,13 @@ type ModelNames = ReadonlyMap<string, string>
 const NO_NAMES: ModelNames = new Map()
 
 function namesOf(options: readonly { ref: string; name: string }[]): ModelNames {
-  return new Map(options.map((option) => [option.ref, option.name]))
+  const names = new Map<string, string>()
+  for (const option of options) {
+    names.set(option.ref, option.name)
+    const model = parseModelRef(option.ref)?.model
+    if (model !== undefined) names.set(modelOnlyRef(model), option.name)
+  }
+  return names
 }
 
 function label(names: ModelNames, ref: string): string {
@@ -55,7 +67,7 @@ function ChainEditor({
 
   useEffect(() => {
     let live = true
-    const target = { agentId: chain.agentId, sessionKey: null }
+    const target = { agentId: chain.agentId, sessionKey: null, advanced: true }
     store.controls(attempt.refresh ? { ...target, refresh: true } : target).then(
       (view) => live && setLoaded({ status: 'ready', view, saving: false }),
       (failure: unknown) => live && setLoaded({ status: 'failed', error: errorText(failure) }),
@@ -73,7 +85,22 @@ function ChainEditor({
   })
   const usable = (view?.models ?? []).filter((option) => !option.unavailable)
   const inChain = new Set([primary, ...fallbacks])
-  const addable = usable.filter((option) => !inChain.has(option.ref))
+  const automaticModels = new Set(
+    [primary, ...fallbacks].flatMap((ref) => {
+      const parsed = ref ? parseModelRef(ref) : null
+      return parsed && parsed.account === undefined ? [parsed.model] : []
+    }),
+  )
+  const addable = usable.filter((option) => {
+    const model = parseModelRef(option.ref)?.model
+    return !inChain.has(option.ref) && (model === undefined || !automaticModels.has(model))
+  })
+  const parsedPrimary = primary ? parseModelRef(primary) : null
+  const shownPrimary =
+    parsedPrimary && parsedPrimary.account === undefined
+      ? (usable.find((option) => parseModelRef(option.ref)?.model === parsedPrimary.model)?.ref ??
+        primary)
+      : primary
   const move = (index: number, by: -1 | 1) => {
     const next = [...fallbacks]
     const [ref] = next.splice(index, 1)
@@ -109,13 +136,13 @@ function ChainEditor({
       >
         <ChoiceMenu
           name={t('models.fallback.primaryFor', { name: chain.name })}
-          text={primary ? label(names, primary) : t('models.fallback.pickModel')}
+          text={shownPrimary ? label(names, shownPrimary) : t('models.fallback.pickModel')}
           availability={
             view || status ? { ok: true } : { ok: false, reason: t('models.loadingModels') }
           }
           status={status}
           items={usable.map((option) => ({ id: option.ref, label: option.name }))}
-          value={primary ?? ''}
+          value={shownPrimary ?? ''}
           align="end"
           side="bottom"
           onSelect={(ref) => {
@@ -233,7 +260,10 @@ export function ModelFallbackSettings() {
       (next) => live && setView(next),
       (failure: unknown) => live && setView({ ok: false, error: errorText(failure) }),
     )
-    void store.newBotModels().then((models) => live && setNames(namesOf(models.options)))
+    void store
+      .controls({ agentId: null, sessionKey: null, advanced: true })
+      .then((view) => live && setNames(namesOf(view.models)))
+      .catch(() => undefined)
     return () => {
       live = false
     }

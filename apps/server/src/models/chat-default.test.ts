@@ -75,15 +75,11 @@ describe("manifest chat default", () => {
     expect(syncTaskModels(db, NOW)).toBe(true);
     const tasks = readTaskModels(db);
     expect(tasks.default.model).toEqual({
-      account: "acct",
       model: "claude-opus-5-5",
     });
     expect(tasks.default.effort).toBe("medium");
-    expect(tasks.default.chain).toEqual([
-      { account: "acct", model: "claude-sonnet-4-6" },
-    ]);
+    expect(tasks.default.chain).toEqual([{ model: "claude-sonnet-4-6" }]);
     expect(tasks.standard.model).toEqual({
-      account: "acct",
       model: "claude-sonnet-4-6",
     });
   });
@@ -160,7 +156,6 @@ describe("manifest chat default", () => {
       NOW,
     );
     expect(readTaskModels(db).default.model).toEqual({
-      account: "acct",
       model: "claude-opus-5-5",
     });
   });

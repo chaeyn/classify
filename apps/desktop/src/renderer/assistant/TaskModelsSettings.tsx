@@ -107,11 +107,12 @@ function availabilityOf(snapshot: TaskModelsSnapshot, saving: boolean): Availabi
 
 function choiceFor(
   choices: readonly TaskModelChoice[],
-  entry: { account: string; model: string } | null,
+  entry: { account?: string; model: string } | null,
 ): TaskModelChoice | null {
   if (!entry) return null
   return (
     choices.find((choice) => choice.account === entry.account && choice.model === entry.model) ??
+    choices.find((choice) => choice.model === entry.model) ??
     null
   )
 }
@@ -119,6 +120,15 @@ function choiceFor(
 function modelText(choices: readonly TaskModelChoice[], entry: ChainEntry | null): string {
   if (!entry) return t('models.task.noModel')
   return choiceFor(choices, entry)?.name ?? entry.model
+}
+
+function choiceMenuId(
+  choices: readonly TaskModelChoice[],
+  entry: ChainEntry | null,
+): string | null {
+  if (!entry) return null
+  const choice = choiceFor(choices, entry)
+  return choice ? taskMenuId(choice) : taskMenuId(entry)
 }
 
 function sameEntry(left: ChainEntry, right: ChainEntry): boolean {
@@ -171,6 +181,7 @@ export function TaskModelsSettings({ api }: { api?: TaskModelsApi | null } = {})
               tierName={row.tier}
               tier={view.tasks[row.tier]}
               choices={view.choices}
+              accountChoices={view.accountChoices}
               accounts={view.accounts}
               availability={availability}
               onUpdate={(patch) => void save(patch)}
@@ -202,6 +213,7 @@ function TaskModelBlock({
   tierName,
   tier,
   choices,
+  accountChoices,
   accounts,
   availability,
   onUpdate,
@@ -211,15 +223,19 @@ function TaskModelBlock({
   tierName: TaskPatch['tier']
   tier: TaskTier
   choices: readonly TaskModelChoice[]
+  accountChoices: readonly TaskModelChoice[]
   accounts: readonly string[]
   availability: Availability
   onUpdate(patch: TaskPatch): void
 }) {
   const t = useT()
   const selected = choiceFor(choices, tier.model)
-  const missing = tier.model !== null && !accounts.includes(tier.model.account)
+  const selectedId = choiceMenuId(choices, tier.model)
+  const missing =
+    tier.model !== null &&
+    (tier.model.account !== undefined ? !accounts.includes(tier.model.account) : selected === null)
   const older = useOlderGroups()
-  const items = foldedChoiceItems(choices, tier.model ? taskMenuId(tier.model) : null, older.open)
+  const items = foldedChoiceItems(choices, selectedId, older.open)
   return (
     <div className="task-model-block">
       <Row label={title} description={description}>
@@ -231,7 +247,7 @@ function TaskModelBlock({
             {...(missing ? { tone: 'warning' as const } : {})}
             availability={availability}
             items={items}
-            value={tier.model ? taskMenuId(tier.model) : ''}
+            value={selectedId ?? ''}
             align="end"
             side="bottom"
             onSelect={(id) => {
@@ -245,6 +261,7 @@ function TaskModelBlock({
             tierName={tierName}
             tier={tier}
             choices={choices}
+            accountChoices={accountChoices}
             availability={availability}
             onUpdate={onUpdate}
           />
@@ -265,6 +282,7 @@ function TaskOptionsMenu({
   tierName,
   tier,
   choices,
+  accountChoices,
   availability,
   onUpdate,
 }: {
@@ -272,6 +290,7 @@ function TaskOptionsMenu({
   tierName: TaskPatch['tier']
   tier: TaskTier
   choices: readonly TaskModelChoice[]
+  accountChoices: readonly TaskModelChoice[]
   availability: Availability
   onUpdate(patch: TaskPatch): void
 }) {
@@ -290,9 +309,19 @@ function TaskOptionsMenu({
     ...new Set([...(selected?.efforts ?? []), ...(tier.effort ? [tier.effort] : [])]),
   ]
   const used = new Set(
-    [tier.model, ...tier.chain].flatMap((entry) => (entry ? [taskMenuId(entry)] : [])),
+    [tier.model, ...tier.chain].flatMap((entry) => {
+      const id = choiceMenuId(choices, entry)
+      return id ? [id] : []
+    }),
   )
   const addable = choices.filter((choice) => !used.has(taskMenuId(choice)))
+  const pinAccounts: (TaskModelChoice & { account: string })[] =
+    tier.model === null
+      ? []
+      : accountChoices.filter(
+          (choice): choice is TaskModelChoice & { account: string } =>
+            choice.account !== undefined && choice.model === tier.model?.model,
+        )
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger className="icon-button" data-size="sm" aria-label={label}>
@@ -358,7 +387,12 @@ function TaskOptionsMenu({
                 onSelect={() =>
                   onUpdate({
                     tier: tierName,
-                    chain: [...tier.chain, { account: choice.account, model: choice.model }],
+                    chain: [
+                      ...tier.chain,
+                      choice.account === undefined
+                        ? { model: choice.model }
+                        : { account: choice.account, model: choice.model },
+                    ],
                   })
                 }
               >
@@ -376,6 +410,31 @@ function TaskOptionsMenu({
             >
               {t('models.task.followChat')}
             </DropdownMenu.CheckboxItem>
+          )}
+          {pinAccounts.length > 0 && (
+            <DropdownMenu.Sub>
+              <DropdownMenu.SubTrigger className="menu-item">
+                {t('models.task.pinAccount')}
+              </DropdownMenu.SubTrigger>
+              <DropdownMenu.Portal container={container}>
+                <DropdownMenu.SubContent className="menu menu-scroll">
+                  {pinAccounts.map((choice) => (
+                    <DropdownMenu.Item
+                      key={taskMenuId(choice)}
+                      className="menu-item"
+                      onSelect={() =>
+                        onUpdate({
+                          tier: tierName,
+                          model: { account: choice.account, model: choice.model },
+                        })
+                      }
+                    >
+                      {choice.accountLabel}
+                    </DropdownMenu.Item>
+                  ))}
+                </DropdownMenu.SubContent>
+              </DropdownMenu.Portal>
+            </DropdownMenu.Sub>
           )}
           <DropdownMenu.Separator className="menu-separator" />
           <DropdownMenu.Item
@@ -403,6 +462,7 @@ function ImageModelRow({
 }) {
   const t = useT()
   const selected = choiceFor(choices, image)
+  const selectedId = choiceMenuId(choices, image)
   const older = useOlderGroups()
   return (
     <div className="task-model-block">
@@ -412,8 +472,8 @@ function ImageModelRow({
           {...(selected ? { icon: selected.icon } : {})}
           text={modelText(choices, image)}
           availability={availability}
-          items={foldedChoiceItems(choices, image ? taskMenuId(image) : null, older.open)}
-          value={image ? taskMenuId(image) : ''}
+          items={foldedChoiceItems(choices, selectedId, older.open)}
+          value={selectedId ?? ''}
           align="end"
           side="bottom"
           onSelect={(id) => {

@@ -13,6 +13,9 @@ import { mainSessionKey } from '../../shared/assistant'
 import { displayModelName } from '../../shared/chat-default'
 import {
   NO_NEW_BOT_MODELS,
+  formatModelRef,
+  modelOnlyRef,
+  parseModelRef,
   type ModelChain,
   type NewBotModels,
   type SaveModelChainInput,
@@ -27,6 +30,7 @@ import type {
   SessionSettings,
   SettingsPatch,
 } from '../../shared/session-settings'
+import { shortProviderName } from '../../shared/provider-rows'
 import {
   accountKindLabel,
   accountKindOrder,
@@ -40,6 +44,7 @@ type ServerControlsDeps = {
   call<M extends MethodName>(method: M, params: Params<M>): Promise<Result<M>>
   roster(): ServerRoster
   newId?: () => string
+  modelOnly?: () => boolean
 }
 
 export type ServerControls = {
@@ -60,15 +65,13 @@ const STATUS_TEXT: Partial<Record<Account['status'], string>> = {
   'usage-limit-reached': 'usage limit reached',
 }
 
-function modelRef(entry: ChainEntry | null): string | null {
-  return entry ? `${entry.account}/${entry.model}` : null
+function modelRef(entry: ChainEntry | null, automatic = false): string | null {
+  if (!entry) return null
+  if (automatic) return modelOnlyRef(entry.model)
+  return formatModelRef(entry)
 }
 
-export function parseModelRef(ref: string): ChainEntry | null {
-  const slash = ref.indexOf('/')
-  if (slash <= 0 || slash === ref.length - 1) return null
-  return { account: ref.slice(0, slash), model: ref.slice(slash + 1) }
-}
+export { parseModelRef }
 
 function levels(efforts: readonly string[]): Choice[] {
   return efforts.map((id) => ({ id, label: id }))
@@ -104,19 +107,79 @@ function listNotes(lists: readonly ModelList[], accounts: ReadonlyMap<string, Ac
   return { modelsError: null, modelsNotice: notes.length > 0 ? notes.join(' ') : null }
 }
 
-function serverControlsView(input: {
-  bot: Bot
-  conversation: Conversation | null
-  lists: readonly ModelList[]
-  accounts: readonly Account[]
-}): ControlsView {
-  const accounts = new Map(input.accounts.map((account) => [account.id, account]))
-  const existing = input.lists.filter((list) => accounts.has(list.account))
-  const named = existing.filter((list) => list.models.length > 0).length > 1
-  const ordered = existing
-    .map((list, index) => ({ list, index, account: accounts.get(list.account) as Account }))
-    .sort((a, b) => accountKindOrder(a.account) - accountKindOrder(b.account) || a.index - b.index)
-  const models: ModelOption[] = ordered.flatMap(({ list, account }) => {
+type OrderedList = { list: ModelList; index: number; account: Account }
+
+type Aggregate = {
+  id: string
+  name: string
+  provider: string
+  group: string
+  accountLabel: string
+  efforts: Choice[]
+  unavailable: string | null
+  available: boolean
+  status?: 'current' | 'legacy'
+  isNew?: boolean
+}
+
+function dedupedModels(ordered: readonly OrderedList[]): ModelOption[] {
+  const groups: string[] = []
+  const byModel = new Map<string, Aggregate>()
+  for (const { list, account } of ordered) {
+    const provider = providerOfAccount(account)
+    const group = shortProviderName(provider)
+    if (!groups.includes(group)) groups.push(group)
+    const reason = unavailable(account)
+    const catalog = account.kind === 'chatgpt' ? list.models.toReversed() : list.models
+    for (const model of catalog) {
+      const readable = displayModelName(model.name ?? model.label ?? model.id)
+      const existing = byModel.get(model.id)
+      if (existing) {
+        const known = new Set(existing.efforts.map((effort) => effort.id))
+        for (const effort of model.efforts) {
+          if (known.has(effort)) continue
+          existing.efforts.push({ id: effort, label: effort })
+        }
+        if (reason === null) existing.available = true
+        if (model.isNew === true) existing.isNew = true
+        continue
+      }
+      byModel.set(model.id, {
+        id: model.id,
+        name: readable,
+        provider,
+        group,
+        accountLabel: account.label,
+        efforts: levels(model.efforts),
+        unavailable: reason,
+        available: reason === null,
+        ...(model.status === undefined ? {} : { status: model.status }),
+        ...(model.isNew === true ? { isNew: true } : {}),
+      })
+    }
+  }
+  return groups.flatMap((group) =>
+    [...byModel.values()]
+      .filter((model) => model.group === group)
+      .map((model) => ({
+        ref: modelOnlyRef(model.id),
+        name: model.name,
+        unavailable: model.available ? null : model.unavailable,
+        thinkingLevels: model.efforts,
+        thinkingDefault: null,
+        group: model.group,
+        provider: model.provider,
+        account: model.accountLabel,
+        short: model.name,
+        ...(model.status === undefined ? {} : { status: model.status }),
+        ...(model.isNew === true ? { isNew: true } : {}),
+      })),
+  )
+}
+
+function advancedModels(ordered: readonly OrderedList[]): ModelOption[] {
+  const named = ordered.filter(({ list }) => list.models.length > 0).length > 1
+  return ordered.flatMap(({ list, account }) => {
     const group =
       account.label !== providerLabelOf(account)
         ? `${accountKindLabel(account)} · ${account.label}`
@@ -140,9 +203,25 @@ function serverControlsView(input: {
       }
     })
   })
-  const primary = modelRef(input.bot.chain[0] ?? null)
+}
+
+function serverControlsView(input: {
+  bot: Bot
+  conversation: Conversation | null
+  lists: readonly ModelList[]
+  accounts: readonly Account[]
+  advanced?: boolean
+}): ControlsView {
+  const accounts = new Map(input.accounts.map((account) => [account.id, account]))
+  const existing = input.lists.filter((list) => accounts.has(list.account))
+  const ordered = existing
+    .map((list, index) => ({ list, index, account: accounts.get(list.account) as Account }))
+    .sort((a, b) => accountKindOrder(a.account) - accountKindOrder(b.account) || a.index - b.index)
+  const advanced = input.advanced === true
+  const models = advanced ? advancedModels(ordered) : dedupedModels(ordered)
+  const primary = modelRef(input.bot.chain[0] ?? null, !advanced)
   const settings: SessionSettings = {
-    model: modelRef(input.conversation?.model ?? null),
+    model: modelRef(input.conversation?.model ?? null, !advanced),
     thinkingLevel: input.conversation?.effort ?? null,
     permissionMode: input.conversation?.permission ?? null,
   }
@@ -176,8 +255,15 @@ export function newBotModels(models: readonly ModelOption[], bots: readonly Bot[
   const usable = models.filter((option) => option.unavailable === null)
   const inUse = [...bots]
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-    .map((bot) => modelRef(bot.chain[0] ?? null))
-    .find((ref) => ref !== null && usable.some((option) => option.ref === ref))
+    .map((bot) => {
+      const entry = bot.chain[0]
+      if (!entry) return null
+      const automatic = modelOnlyRef(entry.model)
+      if (usable.some((option) => option.ref === automatic)) return automatic
+      const pinned = formatModelRef(entry)
+      return pinned !== null && usable.some((option) => option.ref === pinned) ? pinned : null
+    })
+    .find((ref) => ref !== null)
   return {
     options: models.map(({ ref, name, group, unavailable }) => ({
       ref,
@@ -195,7 +281,7 @@ function serverChain(bot: Bot): ModelChain {
     agentId: bot.id,
     name: bot.name,
     primary: modelRef(primary ?? null),
-    fallbacks: fallbacks.map((entry) => `${entry.account}/${entry.model}`),
+    fallbacks: fallbacks.map((entry) => formatModelRef(entry)),
   }
 }
 
@@ -219,7 +305,12 @@ export function createServerControls(deps: ServerControlsDeps): ServerControls {
     return bot
   }
 
-  const view = async (bot: Bot, conversation: Conversation | null, refresh = false) => {
+  const view = async (
+    bot: Bot,
+    conversation: Conversation | null,
+    refresh = false,
+    advanced = false,
+  ) => {
     if (refresh) await deps.call('model.refresh', { key: newId() })
     const [lists, accounts] = await Promise.all([
       deps.call('model.list', {}),
@@ -230,20 +321,25 @@ export function createServerControls(deps: ServerControlsDeps): ServerControls {
       conversation,
       lists: lists.accounts,
       accounts: accounts.accounts,
+      advanced,
     })
   }
 
   return {
     controls(target) {
-      if (target.agentId === null) return view(BLANK_BOT, null, target.refresh === true)
+      const advanced = target.advanced === true || deps.modelOnly?.() === false
+      if (target.agentId === null) {
+        return view(BLANK_BOT, null, target.refresh === true, advanced)
+      }
       const bot = botOf(target.agentId)
       const conversation = conversationOf(target.sessionKey ?? mainSessionKey(bot.id))
-      return view(bot, conversation, target.refresh === true)
+      return view(bot, conversation, target.refresh === true, advanced)
     },
     chains: () => deps.roster().bots.map(serverChain),
     async newBotModels() {
       try {
-        const { models } = await view(BLANK_BOT, null)
+        const advanced = deps.modelOnly?.() === false
+        const { models } = await view(BLANK_BOT, null, false, advanced)
         return newBotModels(models, deps.roster().bots)
       } catch {
         return NO_NEW_BOT_MODELS

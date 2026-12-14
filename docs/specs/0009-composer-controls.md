@@ -7,6 +7,8 @@
 
 Updated 2026-11-22 for Maru Server (ADR 0013, spec 0027): Gateway mechanisms in this spec are replaced as noted in each section.
 
+Updated 2026-12-14 for issue #1887: the model picker shows each model once and the server builds the account chain. See spec [0086](0086-model-only-picks.md).
+
 ## Goal
 
 Let a user see and change, per chat, which model answers, how hard it thinks, and what it may do on the server host and in the bot folder. Let them pick what a bot that sets no mode of its own starts with.
@@ -95,7 +97,7 @@ When a model offers `max`, the composer displays it as **UltraMaru** in the effo
 
 ### Model names
 
-The composer model menu shows each model's manifest name. A provider mark appears beside each account heading and its models when the provider is known. The model id is a tooltip on that name. The default ChatGPT account uses the heading **ChatGPT**. Custom names still appear with their account kind. The composer and new-bot pickers list each ChatGPT account's models in reverse catalog order. Current models are listed first. Legacy models sit under a collapsed **Older models** row, and a selected legacy model stays visible while the row is collapsed. A model released within the last 7 days shows a New badge. Task-model menus and Settings → Models use the same names and the same fold (spec 0043, spec 0044).
+The composer model menu shows each model once, by its manifest name, grouped by provider/engine. The account is not picked here; the server builds the account chain at turn time (spec 0086). A provider mark appears beside each provider heading. The model id is a tooltip on that name. Current models are listed first, newest of each family first. Legacy models sit under a collapsed **More models** row, and a selected legacy model stays visible while the row is collapsed. A model released within the last 7 days shows a New badge. Task-model menus and Settings → Models use the same names and the same fold (spec 0043, spec 0044).
 
 ## Security and approvals
 

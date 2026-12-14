@@ -288,6 +288,53 @@ describe("fallback chain", () => {
     expect(entrySkipReason(db, { account: "claude-full", model: "m" }, new Date(Date.parse(resetsAt) + 1000))).toBeNull();
   });
 
+  it("runs a model-only pick on the next account when the first is at its limit", async () => {
+    const db = open();
+    const resetsAt = new Date(Date.parse(NOW) + 3_600_000).toISOString();
+    const insert = db.prepare(
+      `INSERT INTO accounts (id, provider, kind, label, base_url, status, skip_until, model_list_state, model_list_error, error)
+       VALUES (?, 'claude', 'agent', ?, NULL, 'signed-in', NULL, 'fresh', NULL, NULL)`,
+    );
+    insert.run("claude-full", "Claude Full");
+    insert.run("claude-room", "Claude Room");
+    const model = db.prepare("INSERT INTO models (account_id, model_id, name, fetched_at) VALUES (?, ?, ?, ?)");
+    model.run("claude-full", "claude-opus-5-5", "Claude Opus 5.5", NOW);
+    model.run("claude-room", "claude-opus-5-5", "Claude Opus 5.5", NOW);
+    recordAccountUsage(
+      db,
+      "claude-full",
+      [{ id: "five-hour", label: "5-hour limit", usedPercent: 100, resetsAt }],
+      NOW,
+    );
+    recordAccountUsage(
+      db,
+      "claude-room",
+      [{ id: "five-hour", label: "5-hour limit", usedPercent: 10, resetsAt }],
+      NOW,
+    );
+    createBot(db, { id: "bot-1", name: "Bot", chain: [{ model: "claude-opus-5-5" }] }, NOW);
+    const { conversationId } = conversationOf(db);
+    const calls: string[] = [];
+    const providerFor = (id: string): Provider => ({
+      wire: "messages",
+      models: () => Promise.resolve({ models: [], builtIn: false }),
+      stream: () => {
+        calls.push(id);
+        return answer(`from ${id}`);
+      },
+      classify: (error) => classified("network", "stop", error instanceof Error ? error.message : "failed", null),
+    });
+    const host = makeHost(db, providerFor("unused"), {
+      loadProvider: (_db, _secrets, accountId) =>
+        Promise.resolve({ provider: providerFor(accountId), account: accountFor("messages") }),
+    });
+    const sent = sendConversation(host, { conversation: conversationId, id: "msg-1", text: "hi" });
+    await settle(db, sent.turn);
+    expect(calls).toEqual(["claude-room"]);
+    expect(texts(db, conversationId)).toContain("from claude-room");
+    expect(readTurn(db, conversationId, sent.turn).state).toBe("done");
+  });
+
   it("answers on a signed-in Antigravity account when every Claude account is at its limit, and skips them until the reset", async () => {
     const db = open();
     const resetsAt = new Date(Date.parse(NOW) + 3600_000).toISOString();

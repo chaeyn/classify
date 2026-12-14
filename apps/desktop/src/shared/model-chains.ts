@@ -1,4 +1,26 @@
+import type { ChainEntry } from '@chaeyn/maru-protocol'
 import { t } from './i18n'
+
+const AUTO_MODEL_REF = '@auto/'
+
+export function modelOnlyRef(model: string): string {
+  return `${AUTO_MODEL_REF}${model}`
+}
+
+export function isModelOnlyRef(value: string): boolean {
+  return value.startsWith(AUTO_MODEL_REF) && value.length > AUTO_MODEL_REF.length
+}
+
+export function formatModelRef(entry: ChainEntry): string {
+  return entry.account === undefined ? modelOnlyRef(entry.model) : `${entry.account}/${entry.model}`
+}
+
+export function parseModelRef(ref: string): ChainEntry | null {
+  if (isModelOnlyRef(ref)) return { model: ref.slice(AUTO_MODEL_REF.length) }
+  const slash = ref.indexOf('/')
+  if (slash <= 0 || slash === ref.length - 1) return null
+  return { account: ref.slice(0, slash), model: ref.slice(slash + 1) }
+}
 
 export type ModelChain = {
   agentId: string
@@ -43,7 +65,7 @@ export const MAX_FALLBACKS = 8
 const MODEL_REF = /^[a-z0-9][a-z0-9._-]{0,63}\/\S{1,200}$/i
 
 export function isModelRef(value: unknown): value is string {
-  return typeof value === 'string' && MODEL_REF.test(value)
+  return typeof value === 'string' && (isModelOnlyRef(value) || MODEL_REF.test(value))
 }
 
 export function parseSaveModelChainInput(
