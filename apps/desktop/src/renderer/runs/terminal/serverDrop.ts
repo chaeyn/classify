@@ -25,6 +25,7 @@ export function serverDropTarget(
       ? { kind: 'ssh', host: reach.host }
       : { error: t('runs.drop.uploadFailed') }
   }
+  if (reach.kind === 'key') return { error: t('runs.drop.uploadFailed') }
   return loopbackUrl(reach.url) ? { kind: 'here' } : { error: t('runs.drop.uploadFailed') }
 }
 

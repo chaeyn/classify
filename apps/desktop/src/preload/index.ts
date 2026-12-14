@@ -253,6 +253,7 @@ const connection: ConnectionApi = {
   maruServer: {
     get: () => ipcRenderer.invoke(MARU_SERVER_CHANNELS.get),
     pair: (input) => ipcRenderer.invoke(MARU_SERVER_CHANNELS.pair, input),
+    pairLink: (link) => ipcRenderer.invoke(MARU_SERVER_CHANNELS.pairLink, link),
     remove: () => ipcRenderer.invoke(MARU_SERVER_CHANNELS.remove),
     move: (reach) => ipcRenderer.invoke(MARU_SERVER_CHANNELS.move, reach),
     onChange: (listener) => {

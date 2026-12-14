@@ -36,10 +36,23 @@ export type JoinRecordView = {
 
 function joinReach(raw: unknown): MaruServerReach | null {
   if (typeof raw !== 'object' || raw === null) return null
-  const { kind, url, host, port } = raw as Record<string, unknown>
+  const { kind, url, host, port, server, publicKey, relays } = raw as Record<string, unknown>
   if (kind === 'address' && typeof url === 'string') return { kind, url }
   if (kind === 'ssh' && typeof host === 'string' && typeof port === 'number') {
     return { kind, host, port }
+  }
+  if (
+    kind === 'key' &&
+    typeof server === 'string' &&
+    typeof publicKey === 'string' &&
+    Array.isArray(relays)
+  ) {
+    return {
+      kind,
+      server,
+      publicKey,
+      relays: relays.filter((relay): relay is string => typeof relay === 'string'),
+    }
   }
   return null
 }
@@ -57,14 +70,18 @@ export function readJoinRecord(
       return null
     }
     if (typeof parsed !== 'object' || parsed === null) return null
-    const { device, primary, reach, publicKey } = parsed as Record<string, unknown>
+    const { device, primary, reach, reaches, publicKey } = parsed as Record<string, unknown>
     if (typeof device !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(device)) {
       return null
     }
     return {
       device,
       primary: typeof primary === 'string' ? primary : '',
-      reach: joinReach(reach),
+      reach:
+        joinReach(reach) ??
+        (Array.isArray(reaches)
+          ? (reaches.map((entry) => joinReach(entry)).find((entry) => entry !== null) ?? null)
+          : null),
       keyMatches: typeof publicKey !== 'string' || (await deviceKeyOf(root)) === publicKey,
     }
   }

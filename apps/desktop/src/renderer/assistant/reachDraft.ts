@@ -1,7 +1,7 @@
 import { MARU_SERVER_PORT, type MaruServerReach } from '../../shared/connection'
 import { t } from '../i18n'
 
-type ReachKind = MaruServerReach['kind']
+type ReachKind = 'address' | 'ssh'
 
 export const REACH_KINDS: readonly { readonly id: ReachKind; readonly label: string }[] = [
   {
@@ -21,6 +21,8 @@ export const REACH_KINDS: readonly { readonly id: ReachKind; readonly label: str
 export type ReachDraft = { kind: ReachKind; url: string; host: string; port: string }
 
 export function draftOf(reach: MaruServerReach): ReachDraft {
+  if (reach.kind === 'key')
+    return { kind: 'address', url: '', host: '', port: String(MARU_SERVER_PORT) }
   return reach.kind === 'address'
     ? { kind: 'address', url: reach.url, host: '', port: String(MARU_SERVER_PORT) }
     : { kind: 'ssh', url: '', host: reach.host, port: String(reach.port) }

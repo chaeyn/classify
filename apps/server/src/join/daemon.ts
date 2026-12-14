@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import { homedir } from "node:os";
-import { PROTOCOL_VERSION, type EventFrame, type MovedTo, type Reach } from "@chaeyn/maru-protocol";
+import { connectInfo, parse, parsePairingLink, PROTOCOL_VERSION, type EventFrame, type MovedTo, type Reach } from "@chaeyn/maru-protocol";
 import { readMachineId, startSshForward, type SpawnPty, type SshForward } from "@chaeyn/maru-runner";
 import { migrate, openDatabase } from "../db/database.js";
 import { SCHEMA_VERSION } from "../db/schema.js";
@@ -33,7 +33,7 @@ import {
 } from "../daemon/paths.js";
 import type { DaemonStatus } from "../daemon/status.js";
 import { secretsFile, type SecretStore } from "../secrets/store.js";
-import { fileExists, readDeviceKey, readJoin, writeJoin, type JoinRecord } from "./files.js";
+import { fileExists, joinReaches, readDeviceKey, readDeviceNoiseKey, readJoin, withKeyReach, writeJoin, type JoinRecord } from "./files.js";
 import { pairJoined, saveJoined } from "./enrol.js";
 import { SettingsCache } from "./cache.js";
 import { handleJoinedHttp } from "./http.js";
@@ -71,6 +71,8 @@ import { usageRequestHandlers } from "../usage/device.js";
 import { createJoinWriter, type JoinWriter } from "./join-write.js";
 import { systemSelfUpdate, type SelfUpdate } from "../release/update.js";
 import { serverVersion } from "../release/version.js";
+import { dialKeyReach } from "../connect/dial.js";
+import { startLocalBridge, type LocalBridge } from "../connect/bridge.js";
 
 const SEQ_WRITE_MS = 1_000;
 
@@ -202,6 +204,7 @@ export async function startJoinedDaemon(options: JoinOptions): Promise<JoinedDae
         ...current,
         primary: reachText(next),
         reach: next,
+        reaches: [next],
         lastSeq: link.lastSeq(),
       }));
       logger.write("info", "join-followed", { name: params.name, primary: savedJoin().primary });
@@ -212,9 +215,25 @@ export async function startJoinedDaemon(options: JoinOptions): Promise<JoinedDae
     },
     ...options.deviceRequests,
   });
-  const reach = record.reach ?? parseJoinReach(record.primary);
+  const reaches = joinReaches(record);
+  const keyReach = reaches.find((entry): entry is Extract<Reach, { kind: "key" }> => entry.kind === "key");
+  const legacyReach = reaches.find((entry) => entry.kind !== "key");
+  const reach: Reach = legacyReach ?? (keyReach === undefined ? parseJoinReach(record.primary) : { kind: "address", url: "ws://127.0.0.1:0/" });
+  let bridge: LocalBridge | null = null;
+  if (keyReach !== undefined) {
+    try {
+      const noise = await readDeviceNoiseKey(paths.root);
+      const session = await dialKeyReach(keyReach, privateKey, noise);
+      bridge = await startLocalBridge(session);
+    } catch (error) {
+      logger.write("error", "join-key-reach", {
+        message: error instanceof Error ? error.message : "the key reach did not connect",
+      });
+      if (legacyReach === undefined) throw error;
+    }
+  }
   const link = new PrimaryLink({
-    socketUrl: reach.kind === "address" ? reach.url : "ws://127.0.0.1:0/",
+    socketUrl: bridge?.url ?? (reach.kind === "address" ? reach.url : "ws://127.0.0.1:0/"),
     device: record.device,
     privateKey,
     lastSeq: record.lastSeq,
@@ -229,6 +248,17 @@ export async function startJoinedDaemon(options: JoinOptions): Promise<JoinedDae
     },
     onConnected: (resumed) => {
       cache?.onConnected(resumed);
+      void link
+        .call("connect.info", {})
+        .then((frame) => {
+          if (!frame.ok) return;
+          const parsed = parse(connectInfo, frame.result);
+          if (!parsed.ok) return;
+          const info = parsed.value;
+          if (joinReaches(savedJoin()).some((reach) => reach.kind === "key" && reach.server === info.server)) return;
+          void writer.edit((current) => withKeyReach(current, info));
+        })
+        .catch(() => undefined);
       void link.call("features.report", { deviceRequests: requests.names(), version: serverVersion() }).catch(() => undefined);
       void (options.readMachineId ?? readMachineId)()
         .then((machineId) => (machineId === null ? undefined : link.call("machine.report", { machineId, version: serverVersion() })))
@@ -296,6 +326,7 @@ export async function startJoinedDaemon(options: JoinOptions): Promise<JoinedDae
   let forward: SshForward | null = null;
   const shutdown = async (): Promise<void> => {
     forward?.stop();
+    await closeQuietly(() => bridge?.close() ?? Promise.resolve());
     stopExpiry?.();
     watch?.stop();
     await closeQuietly(() => closeJoinedAcp());
@@ -333,8 +364,8 @@ export async function startJoinedDaemon(options: JoinOptions): Promise<JoinedDae
     throw error;
   }
   logger.write("info", "listening", { host, port, socket: paths.socketPath, pid: base.pid, primary: record.primary });
-  if (reach.kind === "address") link.start();
-  else forward = forwardLink(reach, link, logger);
+  if (bridge !== null || reach.kind === "address") link.start();
+  else if (reach.kind === "ssh") forward = forwardLink(reach, link, logger);
 
   let closed = false;
   const close = async (): Promise<void> => {
@@ -348,10 +379,26 @@ export async function startJoinedDaemon(options: JoinOptions): Promise<JoinedDae
 }
 
 async function joinRecord(paths: DataPaths, options: JoinOptions): Promise<JoinRecord> {
-  const asked = parseJoinReach(options.join);
-  const askedText = asked.kind === "ssh" ? reachText(asked) : parsePrimary(options.join).origin;
   const existing = await readJoin(paths.root);
+  if (
+    existing !== null &&
+    options.join === existing.primary &&
+    joinReaches(existing).some((reach) => reach.kind === "key")
+  ) {
+    await ensureLayout(paths);
+    return existing;
+  }
+  const link = parsePairingLink(options.join);
+  const asked = link === null ? parseJoinReach(options.join) : null;
+  const askedText = link !== null ? `key:${link.server}` : asked?.kind === "ssh" ? reachText(asked) : parsePrimary(options.join).origin;
   if (existing !== null) {
+    if (link !== null) {
+      if (joinReaches(existing).some((reach) => reach.kind === "key" && reach.server === link.server)) {
+        await ensureLayout(paths);
+        return existing;
+      }
+      throw new DaemonError("refused", `this data directory joined ${existing.primary}; join another primary from a new data directory`);
+    }
     if (options.code !== undefined) {
       throw new DaemonError("refused", `this data directory already joined ${existing.primary}; drop --code`);
     }
@@ -364,11 +411,17 @@ async function joinRecord(paths: DataPaths, options: JoinOptions): Promise<JoinR
   if ((await fileExists(secretsFile(paths.root))) || (await fileExists(paths.databasePath))) {
     throw new DaemonError("refused", "this data directory belongs to a main device; join from a new data directory");
   }
-  if (options.code === undefined) {
+  const code = options.code ?? link?.code;
+  if (code === undefined) {
     throw new DaemonError("refused", "this data directory has not joined a main device; add --code <code> from maru device pair <name> --joined");
   }
   await ensureLayout(paths);
-  const paired = await pairJoined({ join: options.join, code: options.code, fetch: options.fetch ?? globalThis.fetch });
+  const paired = await pairJoined({
+    join: options.join,
+    code,
+    fetch: options.fetch ?? globalThis.fetch,
+    ...(link === null ? {} : { link }),
+  });
   await saveJoined(paths.root, paired);
   return paired.record;
 }

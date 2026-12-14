@@ -637,9 +637,9 @@ async function firstRun(world, options, log, model, daemon) {
     check(
       log,
       "the paired-server file holds the local address",
-      stored.version === 2 &&
-        stored.server?.reach?.url === daemon.url,
-      JSON.stringify(stored.server?.reach),
+      stored.version === 3 &&
+        stored.server?.reaches?.[0]?.url === daemon.url,
+      JSON.stringify(stored.server?.reaches),
     );
     await shot(cdp, options, "2-paired");
     await cdp.evaluate(clickButton, "Done");

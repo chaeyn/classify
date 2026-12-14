@@ -1,11 +1,16 @@
 import {
   id,
   parse,
+  parseJson,
+  parsePairingLink,
   type EventFrame,
   type MethodName,
   type Params,
   type Result,
 } from '@chaeyn/maru-protocol'
+import { type ConnectSession, type NoiseKeypair } from '@chaeyn/maru-protocol/connect'
+import type { KeyObject } from 'node:crypto'
+import { dialKeyReach } from '../connect/dial'
 import {
   maruServerMovedText,
   maruServerReachError,
@@ -22,6 +27,7 @@ import type { SettingsFile } from '../connection/config'
 import {
   EMPTY_ROSTER,
   MaruServerCallError,
+  type MaruServerClient,
   type MaruServerClientOptions,
   type ServerRoster,
 } from './client'
@@ -32,11 +38,12 @@ import { pairWithServer, type PairInput } from './pair'
 export type PairedServer = { reach: MaruServerReach; device: string }
 
 export type StoredServer = PairedServer & {
+  reaches: readonly MaruServerReach[]
   previous: MaruServerReach | null
   handover: MainDeviceHandover | null
 }
 
-type StoredFile = { version: 2; server: StoredServer | null }
+type StoredFile = { version: 3; server: StoredServer | null }
 
 export function readPairedServer(file: SettingsFile): StoredServer | null {
   const text = file.read()
@@ -51,12 +58,27 @@ export function readPairedServer(file: SettingsFile): StoredServer | null {
     const device = server['device'] as string
     if (stored.version === 1) {
       const reach = parseMaruServerReach({ kind: 'address', url: server['url'] })
-      return reach ? { reach, device, previous: null, handover: null } : null
+      return reach ? { reach, reaches: [reach], device, previous: null, handover: null } : null
+    }
+    if (stored.version === 3 && Array.isArray(server['reaches'])) {
+      const reaches = server['reaches']
+        .map((entry) => parseMaruServerReach(entry))
+        .filter((entry): entry is MaruServerReach => entry !== null)
+      const first = reaches[0]
+      if (first === undefined) return null
+      return {
+        reach: first,
+        reaches,
+        device,
+        previous: parseMaruServerReach(server['previous']),
+        handover: parseHandover(server['handover']),
+      }
     }
     const reach = parseMaruServerReach(server['reach'])
     return reach
       ? {
           reach,
+          reaches: [reach],
           device,
           previous: parseMaruServerReach(server['previous']),
           handover: parseHandover(server['handover']),
@@ -68,7 +90,7 @@ export function readPairedServer(file: SettingsFile): StoredServer | null {
 }
 
 function writePairedServer(file: SettingsFile, server: StoredServer | null): void {
-  const stored: StoredFile = { version: 2, server }
+  const stored: StoredFile = { version: 3, server }
   file.write(`${JSON.stringify(stored, null, 2)}\n`)
 }
 
@@ -86,8 +108,11 @@ function verdictOf(link: ReachLink, reach: MaruServerReach): Verdict | null {
     case 'moved':
       return { ok: false, error: maruServerMovedText(status.moved) }
     case 'reconnecting':
-      if (reach.kind === 'address') {
-        return { ok: false, error: `Could not reach ${reach.url}: ${status.reason}` }
+      if (reach.kind === 'address' || reach.kind === 'key') {
+        return {
+          ok: false,
+          error: `Could not reach ${maruServerReachLabel(reach)}: ${status.reason}`,
+        }
       }
       return link.client()
         ? {
@@ -132,6 +157,9 @@ function pairingWay(
   forward: NonNullable<ReachLinkOptions['forward']>,
   ms: number,
 ): Promise<PairingWay> {
+  if (reach.kind === 'key') {
+    return Promise.resolve({ ok: false, error: 'Use a pairing link for this server.' })
+  }
   if (reach.kind === 'address') {
     return Promise.resolve({ ok: true, url: reach.url, stop: () => undefined })
   }
@@ -170,7 +198,12 @@ function pairingWay(
 
 type MaruServerServiceDeps = {
   file: SettingsFile
-  identity: { publicKey: string; sign(text: string): string }
+  identity: {
+    publicKey: string
+    sign(text: string): string
+    privateKey?: KeyObject
+    noise?: NoiseKeypair
+  }
   headers: (url: string) => Record<string, string> | undefined
   fetch: PairInput['fetch']
   deviceName: string
@@ -188,6 +221,7 @@ export type MaruServerService = {
   roster(): ServerRoster
   pair(input: MaruServerPairInput): Promise<MaruServerPairResult>
   pairAt(reach: MaruServerReach, code: string): Promise<MaruServerPairResult>
+  pairLink(link: string): Promise<MaruServerPairResult>
   stored(): StoredServer | null
   remove(): MaruServerView
   move(reach: MaruServerReach, handover?: MainDeviceHandover | null): Promise<MaruServerPairResult>
@@ -243,9 +277,34 @@ export function createMaruServerService(deps: MaruServerServiceDeps): MaruServer
       sign: deps.identity.sign,
       headers: deps.headers,
       log: deps.log,
+      ...(deps.identity.privateKey ? { privateKey: deps.identity.privateKey } : {}),
+      ...(deps.identity.noise ? { noise: deps.identity.noise } : {}),
       ...(Object.keys(client).length > 0 ? { client } : {}),
       ...(deps.forward ? { forward: deps.forward } : {}),
     })
+  }
+
+  const learnKeyReach = (client: MaruServerClient) => {
+    void client
+      .call('connect.info', {})
+      .then((info) => {
+        const current = paired
+        if (!current) return
+        const reaches = current.reaches.length > 0 ? current.reaches : [current.reach]
+        if (reaches.some((reach) => reach.kind === 'key' && reach.server === info.server)) return
+        const key: MaruServerReach = {
+          kind: 'key',
+          server: info.server,
+          publicKey: info.publicKey,
+          relays: info.relays,
+        }
+        const next: StoredServer = { ...current, reaches: [...reaches, key] }
+        if (save(next) === null) {
+          paired = next
+          emitView()
+        }
+      })
+      .catch(() => undefined)
   }
 
   const adopt = (next: ReachLink) => {
@@ -253,6 +312,10 @@ export function createMaruServerService(deps: MaruServerServiceDeps): MaruServer
     next.attach({
       status(status) {
         deps.log(`status ${status.kind}${'reason' in status ? `: ${status.reason}` : ''}`)
+        if (status.kind === 'connected') {
+          const client = next.client()
+          if (client) learnKeyReach(client)
+        }
         emitView()
       },
       roster: emitRoster,
@@ -296,13 +359,20 @@ export function createMaruServerService(deps: MaruServerServiceDeps): MaruServer
       fetch: deps.fetch,
     }).finally(way.stop)
     if (!outcome.ok) return outcome
-    const candidate = open({ reach, device: outcome.device })
+    return pairWithReach(reach, outcome.device)
+  }
+
+  const pairWithReach = async (
+    reach: MaruServerReach,
+    device: string,
+  ): Promise<MaruServerPairResult> => {
+    const candidate = open({ reach, device })
     const verdict = await checkLink(candidate, reach, deps.checkMs ?? REACH_CHECK_MS)
     if (!verdict.ok) {
       candidate.stop()
       return { ok: false, error: `Paired, but the first connection failed: ${verdict.error}` }
     }
-    const next: StoredServer = { reach, device: outcome.device, previous: null, handover: null }
+    const next: StoredServer = { reach, reaches: [reach], device, previous: null, handover: null }
     const failed = save(next)
     if (failed) {
       candidate.stop()
@@ -315,7 +385,85 @@ export function createMaruServerService(deps: MaruServerServiceDeps): MaruServer
     }
     paired = next
     adopt(candidate)
+    const client = candidate.client()
+    if (client) learnKeyReach(client)
     return { ok: true, view: view() }
+  }
+
+  const pairLink = async (raw: string): Promise<MaruServerPairResult> => {
+    const link = parsePairingLink(raw)
+    if (link === null)
+      return { ok: false, error: 'Paste a valid pairing link from maru device pair.' }
+    const privateKey = deps.identity.privateKey
+    const noise = deps.identity.noise
+    if (privateKey === undefined || noise === undefined) {
+      return { ok: false, error: 'This app has no key identity. Restart Maru and try again.' }
+    }
+    let session: ConnectSession
+    try {
+      session = await dialKeyReach(
+        { kind: 'key', server: link.server, publicKey: link.publicKey, relays: [link.relay] },
+        privateKey,
+        noise,
+      )
+    } catch (error) {
+      return {
+        ok: false,
+        error: `Could not reach the relay: ${error instanceof Error ? error.message : String(error)}`,
+      }
+    }
+    const answer = new Promise<{ device?: string; error?: string }>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        reject(new Error('the main device did not answer the pairing'))
+      }, 15_000)
+      // oxlint-disable-next-line unicorn/prefer-add-event-listener
+      session.onmessage = (channel, data) => {
+        if (channel !== 0) return
+        const json = parseJson(new TextDecoder().decode(data))
+        if (!json.ok) return
+        const body = json.value
+        if (typeof body !== 'object' || body === null || !('pair' in body)) return
+        const pair = body.pair
+        if (typeof pair !== 'object' || pair === null) return
+        clearTimeout(timer)
+        if ('device' in pair && typeof pair.device === 'string') resolve({ device: pair.device })
+        else if ('error' in pair && typeof pair.error === 'string') resolve({ error: pair.error })
+        else reject(new Error('the main device answered the pairing with an unexpected body'))
+      }
+      // oxlint-disable-next-line unicorn/prefer-add-event-listener
+      session.onclose = (code, reason) => {
+        clearTimeout(timer)
+        reject(new Error(`the pairing session closed (${String(code)} ${reason})`))
+      }
+    })
+    session.send(
+      0,
+      new TextEncoder().encode(
+        JSON.stringify({
+          pair: {
+            code: link.code,
+            publicKey: deps.identity.publicKey,
+            name: deps.deviceName,
+            kind: 'client',
+          },
+        }),
+      ),
+    )
+    let result: { device?: string; error?: string }
+    try {
+      result = await answer
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) }
+    } finally {
+      session.close()
+    }
+    if (result.device === undefined) {
+      return { ok: false, error: result.error ?? 'The main device refused the pairing code.' }
+    }
+    return pairWithReach(
+      { kind: 'key', server: link.server, publicKey: link.publicKey, relays: [link.relay] },
+      result.device,
+    )
   }
 
   if (paired) adopt(open(paired))
@@ -330,6 +478,7 @@ export function createMaruServerService(deps: MaruServerServiceDeps): MaruServer
     roster: () => link?.roster() ?? EMPTY_ROSTER,
     pair: (input) => pairAt({ kind: 'address', url: input.url.trim() }, input.code),
     pairAt,
+    pairLink,
     stored: () => paired,
     async move(input, handover) {
       const current = paired
@@ -350,6 +499,7 @@ export function createMaruServerService(deps: MaruServerServiceDeps): MaruServer
       }
       const next: StoredServer = {
         reach,
+        reaches: [reach],
         device: current.device,
         previous: current.reach,
         handover: handover === undefined ? current.handover : handover,

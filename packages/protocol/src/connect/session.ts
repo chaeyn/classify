@@ -274,7 +274,8 @@ export class ConnectSession {
   readonly role: "client" | "server";
   readonly peer: PeerIdentity;
   readonly ready: Promise<void>;
-  onmessage: ((channel: ChannelId, data: Uint8Array) => void) | null = null;
+  #messageHandler: ((channel: ChannelId, data: Uint8Array) => void) | null = null;
+  readonly #pendingMessages: { readonly channel: ChannelId; readonly data: Uint8Array }[] = [];
   onclose: ((code: number, reason: string) => void) | null = null;
   onpathlost: ((code: number, reason: string) => void) | null = null;
   onrekey: (() => void) | null = null;
@@ -339,6 +340,16 @@ export class ConnectSession {
     const sessionId = (options.randomBytes ?? ((length) => new Uint8Array(nodeRandomBytes(length))))(SESSION_ID_BYTES);
     if (sessionId.length !== SESSION_ID_BYTES) throw new Error("connect: a session id is 16 bytes");
     return new ConnectSession("server", result.keys, result.peer, { stream }, result.pending, resolveOptions(options), sessionId);
+  }
+
+  get onmessage(): ((channel: ChannelId, data: Uint8Array) => void) | null {
+    return this.#messageHandler;
+  }
+
+  set onmessage(handler: ((channel: ChannelId, data: Uint8Array) => void) | null) {
+    this.#messageHandler = handler;
+    if (handler === null) return;
+    for (const message of this.#pendingMessages.splice(0)) handler(message.channel, message.data);
   }
 
   get id(): string | null {
@@ -526,7 +537,11 @@ export class ConnectSession {
       this.#handleInternal(opened.plaintext[1] ?? -1, opened.plaintext.subarray(2));
       return;
     }
-    this.onmessage?.(opened.channel, opened.plaintext);
+    if (this.#messageHandler === null) {
+      this.#pendingMessages.push({ channel: opened.channel, data: opened.plaintext });
+    } else {
+      this.#messageHandler(opened.channel, opened.plaintext);
+    }
     this.#noteReceived(opened.channel);
   }
 
@@ -572,6 +587,7 @@ export class ConnectSession {
   }
 
   #noteReceived(channel: ChannelId): void {
+    if (this.#closed) return;
     if (RELIABLE_CHANNELS[channel] !== true) return;
     this.#framesSinceAck[channel] += 1;
     if (this.#framesSinceAck[channel] >= this.#options.ackFrameCount) {
@@ -590,6 +606,7 @@ export class ConnectSession {
   }
 
   #sendAck(channel: ChannelId): void {
+    if (this.#closed) return;
     this.#framesSinceAck[channel] = 0;
     const received = this.#receiveCounters[channel] ?? 0n;
     if (received === 0n) return;

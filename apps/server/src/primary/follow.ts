@@ -25,7 +25,7 @@ export async function followPrimary(input: {
   );
   const primary = reachText(input.reach);
   await input.service.stop();
-  await writeJoin(input.dataDir, { ...record, primary, reach: input.reach });
+  await writeJoin(input.dataDir, { ...record, primary, reach: input.reach, reaches: [input.reach] });
   await input.service.start();
   return primary;
 }

@@ -620,6 +620,7 @@ async function joinCommand(args: JoinArgs, dataDir: string, home: string, option
     code: args.code,
     now: options.now ?? new Date().toISOString(),
     fetch: options.fetch ?? globalThis.fetch,
+    ...(args.link === undefined ? {} : { link: args.link }),
   });
   const moved = entered.movedTo === null ? "" : `moved the previous data to ${entered.movedTo}\n`;
   return {

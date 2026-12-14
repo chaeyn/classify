@@ -1,4 +1,6 @@
-import type { KeyObject } from "node:crypto";
+import { sign, type KeyObject } from "node:crypto";
+import { helloSignedText, parseJson, PROTOCOL_VERSION, type PairingLink } from "@chaeyn/maru-protocol";
+import { generateNoiseKeypair } from "@chaeyn/maru-protocol/connect";
 import { existsSync } from "node:fs";
 import { mkdir, rename } from "node:fs/promises";
 import { hostname } from "node:os";
@@ -8,6 +10,7 @@ import { DaemonError, errorCode } from "../daemon/errors.js";
 import { ensureLayout, socketIsLive } from "../daemon/listen.js";
 import { DATABASE_FILENAME, DIRECTORY_MODE, dataPaths } from "../daemon/paths.js";
 import { dialReach, type DialReach } from "../primary/dial.js";
+import { dialKeyReach } from "../connect/dial.js";
 import { SECRETS_FILENAME } from "../secrets/names.js";
 import { DEVICE_KEY_FILENAME, JOIN_FILENAME, newDeviceKey, writeJoined, type JoinRecord } from "./files.js";
 import { pairWithPrimary } from "./pair.js";
@@ -31,6 +34,7 @@ interface EnterInput {
   readonly code: string;
   readonly now: string;
   readonly fetch: typeof fetch;
+  readonly link?: PairingLink;
 }
 
 interface Entered {
@@ -42,7 +46,12 @@ export async function enterJoined(input: EnterInput): Promise<Entered> {
   const paths = dataPaths(input.dataDir);
   if (await socketIsLive(paths.socketPath)) throw new DaemonError("running", SERVER_RUNNING);
   if (holdsConversation(paths.databasePath)) throw new DaemonError("refused", HOLDS_CONVERSATIONS);
-  const paired = await pairJoined({ join: input.join, code: input.code, fetch: input.fetch });
+  const paired = await pairJoined({
+    join: input.join,
+    code: input.code,
+    fetch: input.fetch,
+    ...(input.link === undefined ? {} : { link: input.link }),
+  });
   await ensureLayout(paths);
   const movedTo = await moveAside(paths.root, input.now);
   await saveJoined(paths.root, paired);
@@ -80,6 +89,7 @@ interface PairJoinedInput {
   readonly code: string;
   readonly fetch: typeof fetch;
   readonly dial?: DialReach;
+  readonly link?: PairingLink;
 }
 
 interface Paired {
@@ -88,6 +98,7 @@ interface Paired {
 }
 
 export async function pairJoined(input: PairJoinedInput): Promise<Paired> {
+  if (input.link !== undefined) return pairJoinedByLink(input.link);
   const reach = parseJoinReach(input.join);
   const primary = reach.kind === "ssh" ? reachText(reach) : parsePrimary(input.join).origin;
   const dialed = await (input.dial ?? dialReach)(reach);
@@ -104,6 +115,91 @@ export async function pairJoined(input: PairJoinedInput): Promise<Paired> {
   } finally {
     dialed.stop();
   }
+}
+
+async function pairJoinedByLink(link: PairingLink): Promise<Paired> {
+  const key = newDeviceKey();
+  const noise = generateNoiseKeypair();
+  const session = await dialKeyReach(
+    { kind: "key", server: link.server, publicKey: link.publicKey, relays: [link.relay] },
+    key.privateKey,
+    noise,
+  );
+  const answer = new Promise<{ device?: string; error?: string }>((resolve, reject) => {
+    let device: string | null = null;
+    const timer = setTimeout(() => { reject(new DaemonError("unreachable", "the main device did not answer the pairing")); }, 30_000);
+    session.onmessage = (channel, data) => {
+      if (channel !== 0) return;
+      const json = parseJson(new TextDecoder().decode(data));
+      if (!json.ok) return;
+      const body = json.value;
+      if (typeof body !== "object" || body === null) return;
+      if ("pair" in body) {
+        const pair = body.pair;
+        if (typeof pair !== "object" || pair === null) return;
+        if ("device" in pair && typeof pair.device === "string") device = pair.device;
+        else if ("error" in pair && typeof pair.error === "string") {
+          clearTimeout(timer);
+          resolve({ error: pair.error });
+        }
+        return;
+      }
+      if ("event" in body && body.event === "challenge" && device !== null) {
+        const data = "data" in body ? body.data : null;
+        const nonce =
+          typeof data === "object" && data !== null && "nonce" in data && typeof data.nonce === "string"
+            ? data.nonce
+            : null;
+        if (nonce === null) return;
+        const signature = sign(null, Buffer.from(helloSignedText(nonce), "utf8"), key.privateKey).toString(
+          "base64url",
+        );
+        session.send(
+          0,
+          new TextEncoder().encode(
+            JSON.stringify({
+              id: 1,
+              method: "hello",
+              params: { protocol: PROTOCOL_VERSION, device, signature, lastSeq: null },
+            }),
+          ),
+        );
+        return;
+      }
+      if ("id" in body && body.id === 1) {
+        clearTimeout(timer);
+        if ("ok" in body && body.ok === true && device !== null) resolve({ device });
+        else resolve({ error: "the main device refused the hello" });
+      }
+    };
+    session.onclose = (code, reason) => {
+      clearTimeout(timer);
+      reject(new DaemonError("unreachable", `the pairing session closed (${String(code)} ${reason})`));
+    };
+  });
+  session.send(
+    0,
+    new TextEncoder().encode(
+      JSON.stringify({
+        pair: { code: link.code, publicKey: key.publicKey, name: deviceName(), kind: "joined" },
+      }),
+    ),
+  );
+  const result = await answer;
+  session.close();
+  if (result.device === undefined) {
+    throw new DaemonError("refused", result.error ?? "the main device refused the pairing code");
+  }
+  return {
+    record: {
+      primary: `maru://${link.server}`,
+      device: result.device,
+      publicKey: key.publicKey,
+      lastSeq: null,
+      reaches: [{ kind: "key", server: link.server, publicKey: link.publicKey, relays: [link.relay] }],
+    },
+    privateKey: key.privateKey,
+  };
 }
 
 export async function saveJoined(root: string, paired: Paired): Promise<void> {

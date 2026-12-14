@@ -14,8 +14,10 @@ export interface Dialed {
 export type DialReach = (reach: Reach) => Promise<Dialed>;
 
 export async function dialReach(reach: Reach, ssh?: string): Promise<Dialed> {
-  if (reach.kind === "address")
-    return { url: reach.url, stop: () => undefined };
+  if (reach.kind === "address") return { url: reach.url, stop: () => undefined };
+  if (reach.kind === "key") {
+    throw new DaemonError("invalid-params", "a key reach connects through its relay");
+  }
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       forward.stop();

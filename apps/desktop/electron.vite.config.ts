@@ -93,6 +93,10 @@ export default defineConfig({
           replacement: resolve(__dirname, '../../packages/protocol/src/terminal-state/index.ts'),
         },
         {
+          find: /^@chaeyn\/maru-protocol\/connect$/,
+          replacement: resolve(__dirname, '../../packages/protocol/src/connect/index.ts'),
+        },
+        {
           find: /^@chaeyn\/maru-protocol$/,
           replacement: resolve(__dirname, '../../packages/protocol/src/index.ts'),
         },

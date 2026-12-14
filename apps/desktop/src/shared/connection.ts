@@ -1,4 +1,4 @@
-import { supports } from '@chaeyn/maru-protocol'
+import { parse as parseSchema, reach as reachSchema, supports } from '@chaeyn/maru-protocol'
 import { t } from './i18n'
 
 export interface ConnectionApi {
@@ -22,7 +22,9 @@ export function serverHasFeature(status: MaruServerStatus, feature: string): boo
 export type MaruServerMoved = { name: string; address: string | null; at: string }
 
 export type MaruServerReach =
-  { kind: 'address'; url: string } | { kind: 'ssh'; host: string; port: number }
+  | { kind: 'address'; url: string }
+  | { kind: 'ssh'; host: string; port: number }
+  | { kind: 'key'; server: string; publicKey: string; relays: readonly string[] }
 
 export function isoDay(at: string): string {
   return at.slice(0, 10)
@@ -46,6 +48,7 @@ export type MaruServerPairResult = { ok: true; view: MaruServerView } | { ok: fa
 export interface MaruServerApi {
   get(): Promise<MaruServerView>
   pair(input: MaruServerPairInput): Promise<MaruServerPairResult>
+  pairLink?(link: string): Promise<MaruServerPairResult>
   remove(): Promise<MaruServerView>
   move(reach: MaruServerReach): Promise<MaruServerPairResult>
   onChange(listener: (view: MaruServerView) => void): () => void
@@ -54,6 +57,7 @@ export interface MaruServerApi {
 export const MARU_SERVER_CHANNELS = {
   get: 'maru-server:get',
   pair: 'maru-server:pair',
+  pairLink: 'maru-server:pair-link',
   remove: 'maru-server:remove',
   move: 'maru-server:move',
   changed: 'maru-server:changed',
@@ -84,6 +88,9 @@ export function serverPortError(port: number): string | null {
 }
 
 export function maruServerReachError(reach: MaruServerReach): string | null {
+  if (reach.kind === 'key') {
+    return parseSchema(reachSchema, reach).ok ? null : t('system.connection.keyReachInvalid')
+  }
   return reach.kind === 'address'
     ? maruServerUrlError(reach.url)
     : (sshHostError(reach.host) ?? serverPortError(reach.port))
@@ -91,27 +98,48 @@ export function maruServerReachError(reach: MaruServerReach): string | null {
 
 export function parseMaruServerReach(raw: unknown): MaruServerReach | null {
   if (typeof raw !== 'object' || raw === null) return null
-  const { kind, url, host, port } = raw as Record<string, unknown>
+  const { kind, url, host, port, server, publicKey, relays } = raw as Record<string, unknown>
   const reach: MaruServerReach | null =
     kind === 'address' && typeof url === 'string'
       ? { kind, url: url.trim() }
       : kind === 'ssh' && typeof host === 'string' && typeof port === 'number'
         ? { kind, host: host.trim(), port }
-        : null
+        : kind === 'key' &&
+            typeof server === 'string' &&
+            typeof publicKey === 'string' &&
+            Array.isArray(relays)
+          ? {
+              kind,
+              server,
+              publicKey,
+              relays: relays.filter((relay): relay is string => typeof relay === 'string'),
+            }
+          : null
   return reach && maruServerReachError(reach) === null ? reach : null
 }
 
 export function maruServerReachLabel(reach: MaruServerReach): string {
+  if (reach.kind === 'key') return `maru://${reach.server}`
   return reach.kind === 'address'
     ? reach.url
     : `ssh to ${reach.host}${reach.port === MARU_SERVER_PORT ? '' : `, port ${String(reach.port)}`}`
 }
 
 export function maruServerReachUrl(reach: MaruServerReach): string {
+  if (reach.kind === 'key') return `maru://${reach.server}`
   return reach.kind === 'address' ? reach.url : `ssh://${reach.host}:${String(reach.port)}`
 }
 
 export function sameReach(a: MaruServerReach, b: MaruServerReach): boolean {
+  if (a.kind === 'key') {
+    return (
+      b.kind === 'key' &&
+      a.server === b.server &&
+      a.publicKey === b.publicKey &&
+      a.relays.length === b.relays.length &&
+      a.relays.every((relay, index) => relay === b.relays[index])
+    )
+  }
   return a.kind === 'address'
     ? b.kind === 'address' && a.url === b.url
     : b.kind === 'ssh' && a.host === b.host && a.port === b.port

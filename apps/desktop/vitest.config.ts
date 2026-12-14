@@ -18,6 +18,10 @@ export default defineConfig({
         replacement: resolve(protocolSrc, 'terminal-state/index.ts'),
       },
       {
+        find: '@chaeyn/maru-protocol/connect',
+        replacement: resolve(protocolSrc, 'connect/index.ts'),
+      },
+      {
         find: '@chaeyn/maru-protocol',
         replacement: resolve(protocolSrc, 'index.ts'),
       },

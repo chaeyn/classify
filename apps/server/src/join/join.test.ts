@@ -195,7 +195,7 @@ describe("maru serve --join", () => {
 
     expect(permissionBits((await stat(join(dataDir, "join.json"))).mode)).toBe(0o600);
     expect(permissionBits((await stat(join(dataDir, "device.key"))).mode)).toBe(0o600);
-    expect((await readdir(dataDir)).sort()).toEqual(["config.json", "device.key", "join.json", "logs", "maru.db", "maru.db-shm", "maru.db-wal", "runs", "server.sock", "ssh"].sort());
+    expect((await readdir(dataDir)).sort()).toEqual(["config.json", "device-noise.key", "device.key", "join.json", "logs", "maru.db", "maru.db-shm", "maru.db-wal", "runs", "server.sock", "ssh"].sort());
 
     await createBot(primary, "bot-a");
     await until(() => botEvents(events, "bot-a").length > 0, "bot-a");

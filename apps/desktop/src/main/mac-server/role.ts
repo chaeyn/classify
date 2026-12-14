@@ -33,6 +33,7 @@ export type RoleOutcome =
 
 export function joinReachText(reach: MaruServerReach): string {
   if (reach.kind === 'ssh') return `ssh:${reach.host}:${String(reach.port)}`
+  if (reach.kind === 'key') return `maru://${reach.server}`
   const url = new URL(reach.url)
   return `${url.protocol}//${url.host}`
 }

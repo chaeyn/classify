@@ -15,6 +15,7 @@ export const system = defineMessages(
     'system.connection.movedTo': 'Maru moved to {name} on {day}.',
     'system.connection.urlFull': 'Enter a full address, such as wss://maru.example.com.',
     'system.connection.urlScheme': 'The Maru Server address must start with ws:// or wss://.',
+    'system.connection.keyReachInvalid': 'Enter a valid pairing link.',
     'system.connection.sshHostEmpty': 'Enter an ssh host or an alias from your ssh config.',
     'system.connection.sshHostChars': 'An ssh host has letters, digits, and . _ - @ : only.',
     'system.connection.portRange': 'The port is a number from 1 to 65535.',
@@ -33,6 +34,10 @@ export const system = defineMessages(
     'system.connection.serverAddress': 'Server address',
     'system.connection.serverAddressDescription': 'Pair a server to see its bots.',
     'system.connection.serverAddressAria': 'Maru Server address',
+    'system.connection.pairingLink': 'Pairing link',
+    'system.connection.pairingLinkDescription':
+      'Paste the maru:// link from maru device pair on the server. No address is needed.',
+    'system.connection.pairLink': 'Pair with link',
     'system.connection.pairingCode': 'Pairing code',
     'system.connection.pairingCodeDescription':
       'Run maru device pair on the server for a one-use, 10-minute code.',
@@ -516,6 +521,7 @@ export const system = defineMessages(
     'system.connection.movedTo': 'Maru가 {day}에 {name} 기기로 옮겨 갔어요.',
     'system.connection.urlFull': 'wss://maru.example.com처럼 전체 주소를 입력하세요.',
     'system.connection.urlScheme': 'Maru Server 주소는 ws:// 또는 wss://로 시작해야 해요.',
+    'system.connection.keyReachInvalid': '올바른 페어링 링크를 입력하세요.',
     'system.connection.sshHostEmpty': 'ssh 호스트나 ssh config의 별칭을 입력하세요.',
     'system.connection.sshHostChars': 'ssh 호스트에는 영문자, 숫자, . _ - @ :만 쓸 수 있어요.',
     'system.connection.portRange': '포트는 1부터 65535 사이의 숫자예요.',
@@ -533,6 +539,10 @@ export const system = defineMessages(
     'system.connection.serverAddress': '서버 주소',
     'system.connection.serverAddressDescription': '서버를 페어링하면 봇 목록이 보여요.',
     'system.connection.serverAddressAria': 'Maru Server 주소',
+    'system.connection.pairingLink': '페어링 링크',
+    'system.connection.pairingLinkDescription':
+      '서버의 maru device pair에서 나온 maru:// 링크를 붙여 넣으세요. 주소는 필요 없어요.',
+    'system.connection.pairLink': '링크로 페어링',
     'system.connection.pairingCode': '페어링 코드',
     'system.connection.pairingCodeDescription':
       '서버에서 maru device pair로 10분짜리 일회용 코드를 받아요.',

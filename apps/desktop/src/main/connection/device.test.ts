@@ -48,6 +48,17 @@ describe('device registry', () => {
     ).toBe(true)
   })
 
+  it('keeps the X25519 Noise key across restarts', async () => {
+    const disk = memoryFile()
+    const first = await loadDeviceRegistry({ file: disk.file, secrets: secretBox() })
+    const second = await loadDeviceRegistry({ file: disk.file, secrets: secretBox() })
+
+    expect(Buffer.from(second.noise.publicKey).toString('base64url')).toBe(
+      Buffer.from(first.noise.publicKey).toString('base64url'),
+    )
+    expect(second.privateKey.asymmetricKeyType).toBe('ed25519')
+  })
+
   it('never writes the private key in plain text', async () => {
     const disk = memoryFile()
     const registry = await loadDeviceRegistry({ file: disk.file, secrets: secretBox() })

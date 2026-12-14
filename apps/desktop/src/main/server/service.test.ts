@@ -67,6 +67,7 @@ describe('readPairedServer', () => {
       read({ version: 1, server: { url: 'wss://maru.example.com', device: 'dev-test-0001' } }),
     ).toEqual({
       reach: { kind: 'address', url: 'wss://maru.example.com' },
+      reaches: [{ kind: 'address', url: 'wss://maru.example.com' }],
       device: 'dev-test-0001',
       previous: null,
       handover: null,
@@ -92,9 +93,32 @@ describe('readPairedServer', () => {
       }),
     ).toEqual({
       reach: { kind: 'ssh', host: 'test-box', port: 8787 },
+      reaches: [{ kind: 'ssh', host: 'test-box', port: 8787 }],
       device: 'dev-test-0001',
       previous: { kind: 'address', url: 'ws://127.0.0.1:8787' },
       handover,
+    })
+  })
+
+  it('reads a version 3 key reach list', () => {
+    const key = {
+      kind: 'key',
+      server: 'abcdefghijklmnopqrstuvwxyz',
+      publicKey: 'MCowBQYDK2VwAyEA',
+      relays: ['https://relay.example.com'],
+    }
+    const address = { kind: 'address', url: 'wss://maru.example.com' }
+    expect(
+      read({
+        version: 3,
+        server: { reaches: [key, address], device: 'dev-test-0001', previous: null },
+      }),
+    ).toEqual({
+      reach: key,
+      reaches: [key, address],
+      device: 'dev-test-0001',
+      previous: null,
+      handover: null,
     })
   })
 
@@ -129,9 +153,10 @@ describe('Maru Server reach', () => {
     const moved = await service.move(reach)
     expect(moved).toMatchObject({ ok: true, view: { reach, status: { kind: 'connected' } } })
     expect(h.saved()).toEqual({
-      version: 2,
+      version: 3,
       server: {
         reach,
+        reaches: [reach],
         device: h.device,
         previous: { kind: 'address', url: h.server.url },
         handover: null,
@@ -263,8 +288,23 @@ describe('pairing through a reach', () => {
     const paired = await service.pairAt(reach, h.server.issueCode())
     expect(paired).toMatchObject({ ok: true, view: { reach, status: { kind: 'connected' } } })
     expect(h.saved()).toEqual({
-      version: 2,
-      server: { reach, device: expect.any(String), previous: null, handover: null },
+      version: 3,
+      server: {
+        reach,
+        reaches: [reach],
+        device: expect.any(String),
+        previous: null,
+        handover: null,
+      },
+    })
+  })
+
+  it('refuses a pairing link it cannot parse', async () => {
+    const h = await setup()
+    const service = h.open()
+    expect(await service.pairLink('not a link')).toEqual({
+      ok: false,
+      error: 'Paste a valid pairing link from maru device pair.',
     })
   })
 

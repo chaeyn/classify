@@ -1,12 +1,15 @@
 import { createPrivateKey, generateKeyPairSync, type KeyObject } from "node:crypto";
 import { chmod, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { base64url, id, integer, nullable, object, parse, parseJson, reach, string, type Infer } from "@chaeyn/maru-protocol";
+import { array, base64url, id, integer, nullable, object, parse, parseJson, reach, string, type ConnectInfo, type Infer, type Reach } from "@chaeyn/maru-protocol";
+import { fromBase64url, generateNoiseKeypair, noiseKeypairFromPrivate, type NoiseKeypair } from "@chaeyn/maru-protocol/connect";
 import { DaemonError, errorCode } from "../daemon/errors.js";
+import { parseJoinReach } from "./primary.js";
 import { FILE_MODE } from "../daemon/paths.js";
 
 export const JOIN_FILENAME = "join.json";
 export const DEVICE_KEY_FILENAME = "device.key";
+export const DEVICE_NOISE_KEY_FILENAME = "device-noise.key";
 
 const joinRecord = object(
   {
@@ -15,10 +18,35 @@ const joinRecord = object(
     publicKey: base64url,
     lastSeq: nullable(integer({ min: 0 })),
   },
-  { reach },
+  { reach, reaches: array(reach, { max: 20 }) },
 );
 
 export type JoinRecord = Infer<typeof joinRecord>;
+
+export function joinReaches(record: JoinRecord): Reach[] {
+  if (record.reaches !== undefined) return [...record.reaches];
+  if (record.reach !== undefined) return [record.reach];
+  try {
+    return [parseJoinReach(record.primary)];
+  } catch {
+    return [];
+  }
+}
+
+export function withKeyReach(record: JoinRecord, info: ConnectInfo): JoinRecord {
+  const reaches = joinReaches(record);
+  if (reaches.some((reach) => reach.kind === "key" && reach.server === info.server)) return record;
+  const key: Reach = {
+    kind: "key",
+    server: info.server,
+    publicKey: info.publicKey,
+    relays: [...info.relays],
+  };
+  return {
+    ...record,
+    reaches: [...reaches.filter((reach) => reach.kind !== "key" || reach.server !== info.server), key],
+  };
+}
 
 export interface DeviceKey {
   readonly publicKey: string;
@@ -61,6 +89,7 @@ export async function writeJoined(root: string, record: JoinRecord, key: KeyObje
   const joinTemporary = await writeTemporary(joinFile(root), joinText(record));
   await rename(keyTemporary, deviceKeyFile(root));
   await rename(joinTemporary, joinFile(root));
+  await readDeviceNoiseKey(root);
 }
 
 function joinText(record: JoinRecord): string {
@@ -99,6 +128,28 @@ export async function readDeviceKey(root: string, publicKey: string): Promise<Ke
     throw new DaemonError("refused", `${DEVICE_KEY_FILENAME} does not match ${JOIN_FILENAME}`);
   }
   return key;
+}
+
+export async function readDeviceNoiseKey(root: string): Promise<NoiseKeypair> {
+  const path = join(root, DEVICE_NOISE_KEY_FILENAME);
+  let pem: string;
+  try {
+    pem = await readFile(path, "utf8");
+  } catch (error) {
+    if (errorCode(error) !== "ENOENT") throw error;
+    const created = generateNoiseKeypair();
+    await writeFile(path, created.privateKey.export({ format: "pem", type: "pkcs8" }), { mode: FILE_MODE });
+    await chmod(path, FILE_MODE);
+    return created;
+  }
+  const key = createPrivateKey(pem);
+  if (key.asymmetricKeyType !== "x25519") {
+    throw new DaemonError("refused", `${DEVICE_NOISE_KEY_FILENAME} is not an X25519 key`);
+  }
+  const jwk = key.export({ format: "jwk" });
+  if (typeof jwk.d !== "string") throw new DaemonError("refused", `${DEVICE_NOISE_KEY_FILENAME} has no private part`);
+  await chmod(path, FILE_MODE);
+  return noiseKeypairFromPrivate(fromBase64url(jwk.d));
 }
 
 export async function fileExists(path: string): Promise<boolean> {

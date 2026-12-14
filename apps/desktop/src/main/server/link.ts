@@ -1,4 +1,8 @@
 import type { EventFrame } from '@chaeyn/maru-protocol'
+import { type NoiseKeypair } from '@chaeyn/maru-protocol/connect'
+import type { KeyObject } from 'node:crypto'
+import { startLocalBridge, type LocalBridge } from '../connect/bridge'
+import { dialKeyReach } from '../connect/dial'
 import {
   startSshForward,
   type SshForward,
@@ -28,6 +32,8 @@ export type ReachLinkOptions = {
   log: (message: string) => void
   client?: Pick<MaruServerClientOptions, 'delay' | 'silenceMs' | 'appVersion' | 'minServer'>
   forward?: (options: SshForwardOptions) => SshForward
+  privateKey?: KeyObject
+  noise?: NoiseKeypair
 }
 
 export type ReachLink = {
@@ -90,8 +96,34 @@ export function openReachLink(options: ReachLinkOptions): ReachLink {
   }
 
   let forward: SshForward | null = null
+  let keyBridge: LocalBridge | null = null
   if (options.reach.kind === 'address') {
     dial(options.reach.url)
+  } else if (options.reach.kind === 'key') {
+    const reach = options.reach
+    const privateKey = options.privateKey
+    const noise = options.noise
+    if (privateKey === undefined || noise === undefined) {
+      queueMicrotask(() =>
+        sink?.status({
+          kind: 'refused',
+          code: 'unauthorized',
+          reason: 'This app has no key identity. Pair it again.',
+        }),
+      )
+    } else {
+      void dialKeyReach(reach, privateKey, noise)
+        .then(async (session) => {
+          const bridge = await startLocalBridge(session)
+          keyBridge = bridge
+          dial(bridge.url)
+        })
+        .catch((error: unknown) => {
+          const reason = error instanceof Error ? error.message : String(error)
+          options.log(`key reach failed: ${reason}`)
+          sink?.status({ kind: 'reconnecting', retryInMs: 1000, reason })
+        })
+    }
   } else {
     const { host, port } = options.reach
     options.log(`starting ssh forward to ${host}, port ${String(port)}`)
@@ -121,6 +153,9 @@ export function openReachLink(options: ReachLinkOptions): ReachLink {
       sink = null
       hangUp()
       forward?.stop()
+      const bridge = keyBridge
+      keyBridge = null
+      if (bridge !== null) void bridge.close()
     },
   }
 }
