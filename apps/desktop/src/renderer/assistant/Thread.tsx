@@ -164,7 +164,7 @@ function TeamActivityRow({ agentId, work, progress, writing }: Omit<TypingRow, '
   const accentStyle = useBotAccentStyle(agentId, agent?.name ?? agentId)
   const name = appearance.displayName || agentId
   const [expanded, setExpanded] = useState(false)
-  const { steps, hasWorkBody, dots, thinking, label } = rowActivity({ work, writing })
+  const { steps, hasWorkBody, dots, thinking, live, label } = rowActivity({ work, writing })
   const hasSubagents = Boolean(work && work.subagents.length > 0)
   const now = useNow(expanded && hasSubagents, 1000)
   const accessibleName = t('chat.thread.activity', { name, step: label })
@@ -185,7 +185,11 @@ function TeamActivityRow({ agentId, work, progress, writing }: Omit<TypingRow, '
           {dots ? (
             <TypingDots />
           ) : (
-            <span className="typing-row-label" data-thinking={thinking || undefined}>
+            <span
+              className="typing-row-label"
+              data-thinking={thinking || undefined}
+              data-running={live ? '' : undefined}
+            >
               {label}
             </span>
           )}
@@ -236,6 +240,7 @@ function TeamActivityGroup({ rows }: { rows: TypingGroup['rows'] }) {
     .map(({ name, activity }) => t('chat.thread.activity', { name, step: activity.label }))
     .join(', ')
   const thinking = bots.every(({ activity }) => activity.thinking)
+  const running = bots.some(({ activity }) => activity.live)
 
   return (
     <Collapsible.Root asChild open={expanded} onOpenChange={setExpanded}>
@@ -247,7 +252,11 @@ function TeamActivityGroup({ rows }: { rows: TypingGroup['rows'] }) {
         >
           <AvatarStack members={members} size="xs" max={4} />
           {bots.some(({ activity }) => activity.dots) && <TypingDots />}
-          <span className="typing-row-label" data-thinking={thinking || undefined}>
+          <span
+            className="typing-row-label"
+            data-thinking={thinking || undefined}
+            data-running={running ? '' : undefined}
+          >
             {groupLabel(bots)}
           </span>
         </Collapsible.Trigger>
