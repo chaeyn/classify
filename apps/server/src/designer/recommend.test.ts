@@ -37,13 +37,23 @@ describe("designer.ensure", () => {
       expect(readDesignerBotId(db)).toBe("maru-designer");
       const soul = readSoulSnapshot(dataDir, "maru-designer");
       expect(soul.role).toContain("Proposes bots");
-      expect(soul["in-scope"]).toBe("Propose bots from answers and imported signals.");
-      expect(soul["out-of-scope"]).toBe("Creating bots, connecting accounts, reading notes or transcripts.");
+      expect(soul["in-scope"]).toBe(
+        "Propose bots from answers and imported signals.",
+      );
+      expect(soul["out-of-scope"]).toBe(
+        "Creating bots, connecting accounts, reading notes or transcripts.",
+      );
       expect(soul["how-i-work"]).toContain("maru designer recommend");
+      expect(soul["how-i-work"]).toContain("What do you want help with?");
+      expect(soul["how-i-work"]).toContain("Which apps do you use?");
+      expect(soul["how-i-work"]).toContain("How should a bot reach you?");
+      expect(soul["how-i-work"]).toContain("What must a bot never do?");
       const second = await ensureDesigner(services);
       expect(second.created).toBe(false);
       expect(second.bot.id).toBe("maru-designer");
-      expect(listBots(db).bots.filter((bot) => bot.builtIn === "designer")).toHaveLength(1);
+      expect(
+        listBots(db).bots.filter((bot) => bot.builtIn === "designer"),
+      ).toHaveLength(1);
     } finally {
       db.close();
     }
@@ -72,16 +82,30 @@ describe("designer.recommend", () => {
     try {
       const services = host(db, dataDir);
       await ensureDesigner(services);
-      const result = recommendDesigner(services, { kind: "local" }, {
-        origin: "onboarding",
-        key: "k-answers",
-        answers: { help: "fix bugs and write docs" },
-      });
+      const result = recommendDesigner(
+        services,
+        { kind: "local" },
+        {
+          origin: "onboarding",
+          key: "k-answers",
+          answers: { help: "fix bugs and write docs" },
+        },
+      );
       expect(result.status).toBe("card");
-      const design = result.message?.kind === "assistant" ? result.message.design : undefined;
-      expect(design?.proposals.map((proposal) => proposal.template)).toEqual(["coder", "writer"]);
-      expect(design?.proposals.every((proposal) => proposal.reasons.length === 3)).toBe(true);
-      expect(design?.proposals.every((proposal) => proposal.kind === "new")).toBe(true);
+      const design =
+        result.message?.kind === "assistant"
+          ? result.message.design
+          : undefined;
+      expect(design?.proposals.map((proposal) => proposal.template)).toEqual([
+        "coder",
+        "writer",
+      ]);
+      expect(
+        design?.proposals.every((proposal) => proposal.reasons.length === 3),
+      ).toBe(true);
+      expect(
+        design?.proposals.every((proposal) => proposal.kind === "new"),
+      ).toBe(true);
     } finally {
       db.close();
     }
@@ -95,26 +119,57 @@ describe("designer.recommend", () => {
       const services = host(db, dataDir);
       await ensureDesigner(services);
       insertPack(db, "claude-code", "dev-1", [
-        project({ key: "claude-code:alpha", name: "alpha", sessions: 5, taskKinds: kinds({ bugfix: 4 }) }),
-        project({ key: "claude-code:beta", name: "beta", sessions: 9, taskKinds: kinds({ docs: 3 }) }),
-        project({ key: "claude-code:gamma", name: "gamma", sessions: 3, taskKinds: kinds({ research: 2 }) }),
-        project({ key: "claude-code:delta", name: "delta", sessions: 2, taskKinds: kinds({ ui: 2 }) }),
+        project({
+          key: "claude-code:alpha",
+          name: "alpha",
+          sessions: 5,
+          taskKinds: kinds({ bugfix: 4 }),
+        }),
+        project({
+          key: "claude-code:beta",
+          name: "beta",
+          sessions: 9,
+          taskKinds: kinds({ docs: 3 }),
+        }),
+        project({
+          key: "claude-code:gamma",
+          name: "gamma",
+          sessions: 3,
+          taskKinds: kinds({ research: 2 }),
+        }),
+        project({
+          key: "claude-code:delta",
+          name: "delta",
+          sessions: 2,
+          taskKinds: kinds({ ui: 2 }),
+        }),
       ]);
-      const result = recommendDesigner(services, { kind: "local" }, {
-        origin: "import",
-        key: "k-pack",
-        packs: [{ source: "claude-code", device: "dev-1" }],
-      });
-      const design = result.message?.kind === "assistant" ? result.message.design : undefined;
-      expect(design?.proposals.map((proposal) => proposal.projectKeys[0])).toEqual([
-        "claude-code:beta",
-        "claude-code:alpha",
-        "claude-code:gamma",
+      const result = recommendDesigner(
+        services,
+        { kind: "local" },
+        {
+          origin: "import",
+          key: "k-pack",
+          packs: [{ source: "claude-code", device: "dev-1" }],
+        },
+      );
+      const design =
+        result.message?.kind === "assistant"
+          ? result.message.design
+          : undefined;
+      expect(
+        design?.proposals.map((proposal) => proposal.projectKeys[0]),
+      ).toEqual(["claude-code:beta", "claude-code:alpha", "claude-code:gamma"]);
+      expect(design?.proposals.map((proposal) => proposal.template)).toEqual([
+        "writer",
+        "coder",
+        "researcher",
       ]);
-      expect(design?.proposals.map((proposal) => proposal.template)).toEqual(["writer", "coder", "researcher"]);
       for (const proposal of design?.proposals ?? []) {
         expect(proposal.reasons).toHaveLength(3);
-        expect(proposal.reasons[0]).toContain(proposal.name.split(" ")[0] ?? "");
+        expect(proposal.reasons[0]).toContain(
+          proposal.name.split(" ")[0] ?? "",
+        );
       }
       expect(design?.proposals[0]?.reasons[0]).toContain("9 sessions");
       expect(design?.proposals[0]?.reasons[1]).toContain("mostly docs");
@@ -140,14 +195,23 @@ describe("designer.recommend", () => {
       await writeDesignedSoul(services, {
         botId: "maru-designer",
         key: "test-designer-overlap",
-        sections: [{ section: "in-scope", text: coder?.soul.inScope.join("\n") ?? "" }],
+        sections: [
+          { section: "in-scope", text: coder?.soul.inScope.join("\n") ?? "" },
+        ],
       });
-      const result = recommendDesigner(services, { kind: "local" }, {
-        origin: "chat",
-        key: "k-overlap",
-        answers: { help: "fix bugs" },
-      });
-      const proposal = result.message?.kind === "assistant" ? result.message.design?.proposals[0] : undefined;
+      const result = recommendDesigner(
+        services,
+        { kind: "local" },
+        {
+          origin: "chat",
+          key: "k-overlap",
+          answers: { help: "fix bugs" },
+        },
+      );
+      const proposal =
+        result.message?.kind === "assistant"
+          ? result.message.design?.proposals[0]
+          : undefined;
       expect(proposal?.kind).toBe("existing");
       expect(proposal?.existingBotId).toBe("existing");
       expect(proposal?.name).toBe("Existing");
@@ -164,11 +228,15 @@ describe("designer.recommend", () => {
       const services = host(db, dataDir);
       await ensureDesigner(services);
       const before = counts(db);
-      const result = recommendDesigner(services, { kind: "local" }, {
-        origin: "onboarding",
-        key: "k-empty",
-        answers: { help: "fix bugs and write docs" },
-      });
+      const result = recommendDesigner(
+        services,
+        { kind: "local" },
+        {
+          origin: "onboarding",
+          key: "k-empty",
+          answers: { help: "fix bugs and write docs" },
+        },
+      );
       expect(result.status).toBe("card");
       expect(counts(db)).toEqual(before);
     } finally {
@@ -184,13 +252,22 @@ describe("designer.recommend", () => {
       const services = host(db, dataDir);
       await ensureDesigner(services);
       insertPack(db, "claude-code", "dev-1", [
-        project({ key: "claude-code:tiny", name: "tiny", sessions: 2, taskKinds: kinds({ bugfix: 2 }) }),
+        project({
+          key: "claude-code:tiny",
+          name: "tiny",
+          sessions: 2,
+          taskKinds: kinds({ bugfix: 2 }),
+        }),
       ]);
-      const result = recommendDesigner(services, { kind: "local" }, {
-        origin: "import",
-        key: "k-empty-pack",
-        packs: [{ source: "claude-code", device: "dev-1" }],
-      });
+      const result = recommendDesigner(
+        services,
+        { kind: "local" },
+        {
+          origin: "import",
+          key: "k-empty-pack",
+          packs: [{ source: "claude-code", device: "dev-1" }],
+        },
+      );
       expect(result).toEqual({ status: "empty" });
     } finally {
       db.close();
@@ -213,14 +290,28 @@ describe("designer gate", () => {
         turnId: "turn-1",
         orchestrator: false,
       };
-      await expect(gateBot(services, designer, "designer.recommend", { origin: "chat", key: "k" })).resolves.toBeUndefined();
-      await expect(gateBot(services, designer, "designer.sources", {})).resolves.toBeUndefined();
-      await expect(gateBot(services, designer, "designer.ensure", {})).rejects.toThrow("only Designer can call this");
+      await expect(
+        gateBot(services, designer, "designer.recommend", {
+          origin: "chat",
+          key: "k",
+        }),
+      ).resolves.toBeUndefined();
+      await expect(
+        gateBot(services, designer, "designer.sources", {}),
+      ).resolves.toBeUndefined();
+      await expect(
+        gateBot(services, designer, "designer.ensure", {}),
+      ).rejects.toThrow("only Designer can call this");
       const other: Caller = { ...designer, botId: "someone-else" };
-      await expect(gateBot(services, other, "designer.recommend", { origin: "chat", key: "k" })).rejects.toThrow(
-        "only Designer can call this",
-      );
-      await expect(gateBot(services, other, "designer.sources", {})).rejects.toThrow("only Designer can call this");
+      await expect(
+        gateBot(services, other, "designer.recommend", {
+          origin: "chat",
+          key: "k",
+        }),
+      ).rejects.toThrow("only Designer can call this");
+      await expect(
+        gateBot(services, other, "designer.sources", {}),
+      ).rejects.toThrow("only Designer can call this");
     } finally {
       db.close();
     }
@@ -246,7 +337,11 @@ function host(db: DatabaseSync, dataDir: string): Services {
   } as unknown as Services;
 }
 
-function kinds(input: Partial<Record<"bugfix" | "ui" | "docs" | "deploy" | "research", number>>): {
+function kinds(
+  input: Partial<
+    Record<"bugfix" | "ui" | "docs" | "deploy" | "research", number>
+  >,
+): {
   bugfix: number;
   ui: number;
   docs: number;
@@ -283,7 +378,9 @@ function insertPack(
   device: string,
   projects: readonly Record<string, unknown>[],
 ): void {
-  db.prepare("INSERT INTO import_signals (source, device, created_at, payload) VALUES (?, ?, ?, ?)").run(
+  db.prepare(
+    "INSERT INTO import_signals (source, device, created_at, payload) VALUES (?, ?, ?, ?)",
+  ).run(
     source,
     device,
     NOW,

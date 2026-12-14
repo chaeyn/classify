@@ -20,6 +20,7 @@ import {
   type CreateAgentInput,
   type CreateAgentResult,
   type DeleteAgentResult,
+  type DesignBotsResult,
   type DesignerApplyInput,
   type DesignerApplyResult,
   type DesignerDismissInput,
@@ -1665,6 +1666,7 @@ export type AssistantStore = {
   editRoutine(input: RoutineEditInput): Promise<RoutineActionResult>
   deleteRoutine(id: string): Promise<RoutineActionResult>
   createAgent(input: CreateAgentInput): Promise<CreateAgentResult>
+  designBots(): Promise<DesignBotsResult>
   designerSources(): Promise<DesignerSourcesResult>
   designerRecommend(input: DesignerRecommendInput): Promise<DesignerRecommendResult>
   designerApply(input: DesignerApplyInput): Promise<DesignerApplyResult>
@@ -2586,6 +2588,13 @@ export function createAssistantStore(
     async newBotModels() {
       if (!api.newBotModels) return NO_NEW_BOT_MODELS
       return api.newBotModels().catch(() => NO_NEW_BOT_MODELS)
+    },
+    async designBots() {
+      if (!api.designBots) return { ok: false as const, error: 'Designer is unavailable' }
+      return api.designBots().catch(() => ({
+        ok: false as const,
+        error: 'Designer is unavailable',
+      }))
     },
     async designerSources() {
       if (!api.designerSources) return { ok: false as const, error: 'Designer is unavailable' }
