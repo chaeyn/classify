@@ -3,6 +3,7 @@ import { type NoiseKeypair } from '@chaeyn/maru-protocol/connect'
 import type { KeyObject } from 'node:crypto'
 import { startLocalBridge, type LocalBridge } from '../connect/bridge'
 import { dialKeyReach } from '../connect/dial'
+import { startDirectPath, type DirectPath } from '../connect/webrtc'
 import {
   startSshForward,
   type SshForward,
@@ -97,6 +98,7 @@ export function openReachLink(options: ReachLinkOptions): ReachLink {
 
   let forward: SshForward | null = null
   let keyBridge: LocalBridge | null = null
+  let direct: DirectPath | null = null
   if (options.reach.kind === 'address') {
     dial(options.reach.url)
   } else if (options.reach.kind === 'key') {
@@ -116,6 +118,7 @@ export function openReachLink(options: ReachLinkOptions): ReachLink {
         .then(async (session) => {
           const bridge = await startLocalBridge(session)
           keyBridge = bridge
+          direct = startDirectPath(session, { label: `maru-desktop-${options.device}` })
           dial(bridge.url)
         })
         .catch((error: unknown) => {
@@ -153,6 +156,8 @@ export function openReachLink(options: ReachLinkOptions): ReachLink {
       sink = null
       hangUp()
       forward?.stop()
+      direct?.close()
+      direct = null
       const bridge = keyBridge
       keyBridge = null
       if (bridge !== null) void bridge.close()

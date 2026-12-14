@@ -73,6 +73,7 @@ import { systemSelfUpdate, type SelfUpdate } from "../release/update.js";
 import { serverVersion } from "../release/version.js";
 import { dialKeyReach } from "../connect/dial.js";
 import { startLocalBridge, type LocalBridge } from "../connect/bridge.js";
+import { startDirectPath, type DirectPath } from "../connect/webrtc.js";
 
 const SEQ_WRITE_MS = 1_000;
 
@@ -220,11 +221,13 @@ export async function startJoinedDaemon(options: JoinOptions): Promise<JoinedDae
   const legacyReach = reaches.find((entry) => entry.kind !== "key");
   const reach: Reach = legacyReach ?? (keyReach === undefined ? parseJoinReach(record.primary) : { kind: "address", url: "ws://127.0.0.1:0/" });
   let bridge: LocalBridge | null = null;
+  let direct: DirectPath | null = null;
   if (keyReach !== undefined) {
     try {
       const noise = await readDeviceNoiseKey(paths.root);
       const session = await dialKeyReach(keyReach, privateKey, noise);
       bridge = await startLocalBridge(session);
+      direct = startDirectPath(session, { label: `maru-joined-${record.device}` });
     } catch (error) {
       logger.write("error", "join-key-reach", {
         message: error instanceof Error ? error.message : "the key reach did not connect",
@@ -326,6 +329,7 @@ export async function startJoinedDaemon(options: JoinOptions): Promise<JoinedDae
   let forward: SshForward | null = null;
   const shutdown = async (): Promise<void> => {
     forward?.stop();
+    direct?.close();
     await closeQuietly(() => bridge?.close() ?? Promise.resolve());
     stopExpiry?.();
     watch?.stop();

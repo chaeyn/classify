@@ -1,6 +1,8 @@
 import { CHANNEL_IDS, type ChannelId, type ConnectSession } from "./session.js";
 import type { ConnectStream } from "./stream.js";
 
+const MAX_FILE_INFLIGHT_BYTES = 4 * 1024 * 1024;
+
 export function screenStreamKey(data: Uint8Array): string {
   let key = "";
   for (const byte of data.subarray(0, 4)) key += byte.toString(16).padStart(2, "0");
@@ -15,6 +17,8 @@ export class ConnectMux {
   readonly #queues: Uint8Array[][] = [[], [], [], [], []];
   readonly #screen = new Map<string, Uint8Array>();
   #scheduled = false;
+  #fileScheduled = false;
+  #waitingForSendable = false;
   #flushing = false;
   #closed = false;
 
@@ -27,6 +31,11 @@ export class ConnectMux {
       this.#closed = true;
       this.onclose?.(code, reason);
     };
+    session.addSendableListener(() => {
+      if (!this.#waitingForSendable) return;
+      this.#waitingForSendable = false;
+      this.#schedule();
+    });
   }
 
   get closed(): boolean {
@@ -103,11 +112,31 @@ export class ConnectMux {
       }
       const file = this.#queues[3]?.shift();
       if (file !== undefined) {
+        if (this.session.unackedBytes > MAX_FILE_INFLIGHT_BYTES) {
+          this.#queues[3]?.unshift(file);
+          this.#waitingForSendable = true;
+          return;
+        }
         this.session.send(3, file);
         progressed = true;
+        if ((this.#queues[3]?.length ?? 0) > 0) {
+          this.#scheduleFile();
+          return;
+        }
       }
       if (!progressed) return;
     }
+  }
+
+  #scheduleFile(): void {
+    if (this.#fileScheduled || this.#closed) return;
+    this.#fileScheduled = true;
+    const run = (): void => {
+      this.#fileScheduled = false;
+      this.flush();
+    };
+    if (typeof setImmediate === "function") setImmediate(run);
+    else setTimeout(run, 0);
   }
 }
 

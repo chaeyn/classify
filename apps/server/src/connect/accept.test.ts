@@ -20,6 +20,7 @@ import { removeTempHomes, tempHome } from "../daemon/temp-home.test-util.js";
 import type { Services } from "../protocol/dispatch.js";
 import { acceptConnect } from "./accept.js";
 import { loadOrCreateServerIdentity, type ServerIdentity } from "./keys.js";
+import { ConnectSessionRegistry } from "./sessions.js";
 
 const running: RunningDaemon[] = [];
 
@@ -115,7 +116,7 @@ describe("connect sessions", () => {
     const pending = services.pairing.issue("test-box", "joined", "test-key");
     const clientIdentity = makeClientIdentity();
     const streams = memoryStreamPair();
-    const accepted = acceptConnect(services, streams.b, identity, () => undefined);
+    const accepted = acceptConnect(services, streams.b, identity, () => undefined, new ConnectSessionRegistry());
     const client = await connectClient(streams.a, clientIdentity, identity);
     await accepted;
     const messages = inbox(client);
@@ -148,7 +149,7 @@ describe("connect sessions", () => {
     const pending = services.pairing.issue("test-box", "joined", "test-key");
     const device = pairDeviceForTest(services, clientIdentity, pending.code);
     const streams = memoryStreamPair();
-    const accepted = acceptConnect(services, streams.b, identity, () => undefined);
+    const accepted = acceptConnect(services, streams.b, identity, () => undefined, new ConnectSessionRegistry());
     const client = await connectClient(streams.a, clientIdentity, identity);
     const messages = inbox(client);
     await accepted;
@@ -169,7 +170,7 @@ describe("connect sessions", () => {
     const { services, identity } = await serve();
     const clientIdentity = makeClientIdentity();
     const streams = memoryStreamPair();
-    const accepted = acceptConnect(services, streams.b, identity, () => undefined);
+    const accepted = acceptConnect(services, streams.b, identity, () => undefined, new ConnectSessionRegistry());
     const client = await connectClient(streams.a, clientIdentity, identity);
     await accepted;
     const closed = new Promise<number>((resolve) => {

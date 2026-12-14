@@ -1,5 +1,6 @@
 'use strict'
 
+// oxlint-disable-next-line typescript/no-require-imports
 const { app } = require('electron')
 
 app.commandLine.appendSwitch('disable-gpu')
@@ -11,6 +12,7 @@ function fail(error) {
 
 app.whenReady().then(() => {
   try {
+    // oxlint-disable-next-line typescript/no-require-imports
     const native = require('node-datachannel')
     const pc = new native.PeerConnection('electron-main-probe', {
       iceServers: [],

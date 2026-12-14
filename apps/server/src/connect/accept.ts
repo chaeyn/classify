@@ -7,9 +7,11 @@ import {
   type PairRequest,
 } from "@chaeyn/maru-protocol";
 import {
+  attachWebRtc,
   base64url,
   ConnectSession,
   fromBase64url,
+  PATH_RANK,
   type ConnectStream,
 } from "@chaeyn/maru-protocol/connect";
 import { findDeviceByPublicKey } from "../devices/devices.js";
@@ -17,6 +19,8 @@ import type { Services } from "../protocol/dispatch.js";
 import { Session } from "../protocol/session.js";
 import type { ServerIdentity } from "./keys.js";
 import { pairFromConnect } from "./pair.js";
+import type { ConnectSessionRegistry } from "./sessions.js";
+import { createWebRtcPeer } from "./webrtc.js";
 
 type ConnectLog = (
   level: "info" | "error",
@@ -35,12 +39,12 @@ function controlStream(session: ConnectSession): ConnectStream {
       session.close(code, reason);
     },
   };
-  session.onmessage = (channel, data) => {
-    if (channel === 0) stream.onmessage?.(data);
-  };
-  session.onclose = (code, reason) => {
+  session.subscribe(0, (data) => {
+    stream.onmessage?.(data);
+  });
+  session.addCloseListener((code, reason) => {
     stream.onclose?.(code, reason);
-  };
+  });
   return stream;
 }
 
@@ -76,6 +80,7 @@ export async function acceptConnect(
   stream: ConnectStream,
   identity: ServerIdentity,
   log: ConnectLog,
+  sessions: ConnectSessionRegistry,
 ): Promise<void> {
   const session = await ConnectSession.accept(stream, {
     identity: {
@@ -84,10 +89,28 @@ export async function acceptConnect(
       noise: identity.noise,
     },
     serverId: identity.serverId,
+    pathRank: PATH_RANK.relay,
+    pathKind: "relay",
     verifyPeer: (peer) => {
       const device = findDeviceByPublicKey(services.db, base64url(peer.ed25519PublicKey));
       return device === null || !device.revoked;
     },
+  });
+  sessions.add(session);
+  const webrtc = attachWebRtc({
+    session,
+    role: "answerer",
+    createPeer: () => createWebRtcPeer(`maru-server-${session.id ?? "session"}`),
+    onStream: async (direct) => {
+      const accepted = await sessions.accept(direct, {
+        rank: PATH_RANK.direct,
+        kind: "direct",
+      });
+      if (accepted === null) direct.close(4403, "attach refused");
+    },
+  });
+  session.addCloseListener(() => {
+    webrtc.close();
   });
   const peerKey = base64url(session.peer.ed25519PublicKey);
   const known = findDeviceByPublicKey(services.db, peerKey);

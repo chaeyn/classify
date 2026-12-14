@@ -19,16 +19,21 @@ function makeIdentity(): ConnectIdentity {
   };
 }
 
-async function muxPair() {
+async function muxPair(options: { ackIntervalMs?: number } = {}) {
   const serverIdentity = makeIdentity();
   const clientIdentity = makeIdentity();
   const streams = memoryStreamPair();
   const [serverSession, clientSession] = await Promise.all([
-    ConnectSession.accept(streams.b, { identity: serverIdentity, serverId: SERVER_ID }),
+    ConnectSession.accept(streams.b, {
+      identity: serverIdentity,
+      serverId: SERVER_ID,
+      ...(options.ackIntervalMs === undefined ? {} : { ackIntervalMs: options.ackIntervalMs }),
+    }),
     ConnectSession.connect(streams.a, {
       identity: clientIdentity,
       serverId: SERVER_ID,
       expectedPeerKey: serverIdentity.ed25519PublicKey,
+      ...(options.ackIntervalMs === undefined ? {} : { ackIntervalMs: options.ackIntervalMs }),
     }),
   ]);
   return {
@@ -118,4 +123,34 @@ describe("ConnectMux", () => {
     clientSession.close();
     serverSession.close();
   });
+
+  it("keeps a streamed chat responsive during a 100 MB pull on channel 3", async () => {
+    const { client, server, clientSession, serverSession } = await muxPair({ ackIntervalMs: 5 });
+    const total = 100 * 1024 * 1024;
+    const piece = 64 * 1024;
+    let receivedBytes = 0;
+    let chatCount = 0;
+    const gaps: number[] = [];
+    server.onmessage = (channel, data) => {
+      if (channel === 3) receivedBytes += data.length;
+    };
+    let previous = Date.now();
+    const chat = setInterval(() => {
+      const now = Date.now();
+      gaps.push(now - previous);
+      previous = now;
+      client.send(0, new TextEncoder().encode(`chat-${String(chatCount)}`));
+      chatCount += 1;
+    }, 10);
+    for (let offset = 0; offset < total; offset += piece) {
+      client.send(3, new Uint8Array(piece));
+    }
+    await waitFor(() => receivedBytes === total, 55_000);
+    clearInterval(chat);
+    expect(receivedBytes).toBe(total);
+    expect(chatCount).toBeGreaterThan(5);
+    expect(Math.max(...gaps)).toBeLessThan(500);
+    clientSession.close();
+    serverSession.close();
+  }, 60_000);
 });
