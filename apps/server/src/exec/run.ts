@@ -1,5 +1,5 @@
 import type { ExecResult } from "@chaeyn/maru-protocol";
-import type { Tmux } from "@chaeyn/maru-runner";
+import { shellQuote, type Tmux } from "@chaeyn/maru-runner";
 import { MethodError } from "../protocol/errors.js";
 import type { ExecHost, ShellRun } from "./host.js";
 import { tailOf } from "./output.js";
@@ -55,14 +55,16 @@ export async function execInteractive(host: ExecHost, request: ExecRequest, opti
   const checked = await host.run(execScript(request.command, request.cwd, "check"), CHECK_TIMEOUT_MS, request.signal);
   if (checked.timedOut) throw new MethodError("unavailable", "the device did not answer in time");
   refuseSetup(checked, request);
+  const marker = `maru-exec-${request.exec}`;
   const target = await openWindow(host.tmux);
   try {
     await tmuxStep(host.tmux, ["set-option", "-w", "-t", target, "remain-on-exit", "on"]);
     await host.tmux(["set-option", "-w", "-t", target, "remain-on-exit-format", ""]);
+    await tmuxStep(host.tmux, ["set-option", "-w", "-t", target, "allow-rename", "on"]);
     options.onTarget(target);
-    const paneArgs = host.paneCommand(execScript(request.command, request.cwd, "run"));
+    const paneArgs = host.paneCommand(supervisedScript(request, marker));
     await tmuxStep(host.tmux, ["respawn-pane", "-k", "-t", target, ...paneArgs]);
-    const exitCode = await waitForExit(host.tmux, target, request, options);
+    const exitCode = await waitForExit(host.tmux, target, request, options, marker);
     const captured = await host.tmux(["capture-pane", "-p", "-J", "-t", target, "-S", `-${String(PANE_TAIL_LINES)}`]);
     const tail = captured.ok ? captured.stdout.replace(/\s+$/, "") + "\n" : "";
     return { exitCode, stdout: tailOf(tail), stderr: "" };
@@ -86,15 +88,27 @@ async function tmuxStep(tmux: Tmux, args: readonly string[]): Promise<void> {
   if (!result.ok) throw new MethodError("unavailable", `tmux ${args[0] ?? ""} failed: ${result.error ?? ""}`.trim().slice(0, 2000));
 }
 
-async function waitForExit(tmux: Tmux, target: string, request: ExecRequest, options: PaneOptions): Promise<number> {
+function supervisedScript(request: ExecRequest, marker: string): string {
+  const inner = execScript(request.command, request.cwd, "run");
+  return [
+    `/bin/sh -c ${shellQuote(inner)}`,
+    "code=$?",
+    `printf '\\033]2;%s:%s\\007' ${shellQuote(marker)} "$code"`,
+    "exec sleep 86400",
+  ].join("\n");
+}
+
+async function waitForExit(tmux: Tmux, target: string, request: ExecRequest, options: PaneOptions, marker: string): Promise<number> {
   const clock = options.clock ?? Date.now;
   const wait = options.wait ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const deadline = clock() + request.timeoutMs;
   for (;;) {
     if (request.signal?.aborted === true) throw new MethodError("unavailable", "the command was cancelled");
-    const state = await tmux(["display-message", "-p", "-t", target, "#{pane_dead} #{pane_dead_status}"]);
+    const state = await tmux(["display-message", "-p", "-t", target, "#{pane_dead} #{pane_dead_status} #{pane_title}"]);
     if (!state.ok) throw new MethodError("unavailable", "the terminal closed before the command ended");
-    const [dead, status] = state.stdout.trim().split(" ");
+    const [dead, status, ...title] = state.stdout.trim().split(" ");
+    const paneTitle = title.join(" ");
+    if (paneTitle.startsWith(`${marker}:`)) return exitCodeOf(paneTitle.slice(marker.length + 1));
     if (dead === "1") return exitCodeOf(status);
     if (clock() >= deadline) throw timedOut(request.timeoutMs, PANE_TIMEOUT_HINT);
     await wait(options.pollMs ?? POLL_MS);
@@ -102,6 +116,7 @@ async function waitForExit(tmux: Tmux, target: string, request: ExecRequest, opt
 }
 
 function exitCodeOf(status: string | undefined): number {
+  if (status === undefined || status === "") return 1;
   const code = Number(status);
   return Number.isInteger(code) && code >= 0 && code <= 255 ? code : 1;
 }
