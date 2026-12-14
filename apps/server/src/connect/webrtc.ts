@@ -12,7 +12,7 @@ import {
 } from "@chaeyn/maru-protocol/connect";
 import { loadNodeDataChannel, type NativeDataChannel, type NativePeerConnection } from "./datachannel.js";
 
-export const CONNECT_ICE_SERVERS = [
+const CONNECT_ICE_SERVERS = [
   "stun:stun.cloudflare.com:3478",
   "stun:stun.l.google.com:19302",
 ] as const;
@@ -159,7 +159,7 @@ function networkSignature(): string {
   return rows.sort().join("\n");
 }
 
-export function watchNetwork(onChange: () => void, intervalMs = 1_000): () => void {
+function watchNetwork(onChange: () => void, intervalMs = 1_000): () => void {
   let previous = networkSignature();
   const timer = setInterval(() => {
     const next = networkSignature();
@@ -173,7 +173,7 @@ export function watchNetwork(onChange: () => void, intervalMs = 1_000): () => vo
   };
 }
 
-export interface DirectPathOptions {
+interface DirectPathOptions {
   readonly label?: string;
   readonly iceServers?: readonly string[];
   readonly onPath?: (path: ConnectPathInfo | null) => void;

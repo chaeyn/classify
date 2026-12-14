@@ -32,7 +32,7 @@ export interface NativePeerConnection {
   state(): string
 }
 
-export interface NativeDataChannelModule {
+interface NativeDataChannelModule {
   PeerConnection: new (
     name: string,
     config: { iceServers?: readonly unknown[]; disableAutoNegotiation?: boolean },

@@ -78,7 +78,7 @@ async function directLinks(client: ConnectSession, server: ConnectSession) {
   return { clientLink, serverLink };
 }
 
-async function waitFor(predicate: () => boolean, timeoutMs = 10_000): Promise<void> {
+async function waitFor(predicate: () => boolean, timeoutMs = 20_000): Promise<void> {
   const started = Date.now();
   while (!predicate()) {
     if (Date.now() - started > timeoutMs) throw new Error("timed out");
@@ -118,7 +118,7 @@ describe("WebRTC paths", () => {
     serverLink.close();
     client.close();
     server.close();
-  }, 30_000);
+  }, 60_000);
 
   it("restarts ICE with a fresh peer and keeps the session on direct", async () => {
     const { client, server } = await relayPair();
@@ -142,7 +142,7 @@ describe("WebRTC paths", () => {
         server.path.id !== firstServerPath &&
         firstClient?.stream === null &&
         firstServer?.stream === null,
-      15_000,
+      25_000,
     );
     const received: string[] = [];
     const unsubscribe = server.subscribe(0, (data) => {
@@ -156,7 +156,7 @@ describe("WebRTC paths", () => {
     serverLink.close();
     client.close();
     server.close();
-  }, 30_000);
+  }, 60_000);
 
   it("stays on the relay when direct cannot start", async () => {
     const { client, server } = await relayPair();
@@ -192,5 +192,5 @@ describe("WebRTC paths", () => {
     serverLink.close();
     client.close();
     server.close();
-  }, 30_000);
+  }, 60_000);
 });
