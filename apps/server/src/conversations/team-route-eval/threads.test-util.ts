@@ -1,7 +1,7 @@
 import type { RouteLine } from "../team-route.js";
 import { TEAMS, type RouteCase } from "./cases.test-util.js";
 
-export interface ThreadPost {
+interface ThreadPost {
   readonly id: string;
   readonly post: string;
   readonly quoted?: string;
@@ -13,7 +13,7 @@ export interface ThreadPost {
   readonly replies: readonly RouteLine[];
 }
 
-export interface RouteThread {
+interface RouteThread {
   readonly id: string;
   readonly team: keyof typeof TEAMS;
   readonly posts: readonly ThreadPost[];

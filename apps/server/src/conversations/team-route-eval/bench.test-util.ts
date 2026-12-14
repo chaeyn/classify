@@ -3,9 +3,9 @@ import { estimateTokens } from "../../loop/tokens.js";
 import { TEAMS, type RouteCase } from "./cases.test-util.js";
 import { grade, type CaseResult } from "./run.test-util.js";
 
-export type Delivery = "full" | "gist" | "none";
+type Delivery = "full" | "gist" | "none";
 
-export interface Routing {
+interface Routing {
   readonly id: string;
   readonly team: keyof typeof TEAMS;
   readonly post: string;
@@ -16,7 +16,7 @@ export interface Routing {
   readonly relevant: readonly string[];
 }
 
-export interface MemberCount {
+interface MemberCount {
   readonly bot: string;
   readonly delivery: Delivery;
   readonly tokens: number;
@@ -24,7 +24,7 @@ export interface MemberCount {
   readonly turn: boolean;
 }
 
-export interface PostCount {
+interface PostCount {
   readonly id: string;
   readonly turns: number;
   readonly fullTokens: number;
@@ -35,7 +35,7 @@ export interface PostCount {
   readonly members: readonly MemberCount[];
 }
 
-export interface Totals {
+interface Totals {
   readonly posts: number;
   readonly turns: number;
   readonly fullTokens: number;
@@ -95,7 +95,7 @@ export interface BenchReport {
   } | null;
 }
 
-export interface MemberPollution {
+interface MemberPollution {
   readonly bot: string;
   readonly delivered: number;
   readonly irrelevant: number;
@@ -106,7 +106,7 @@ function unique(values: readonly string[]): string[] {
   return [...new Set(values)];
 }
 
-export function relevantOf(item: RouteCase): string[] {
+function relevantOf(item: RouteCase): string[] {
   return unique([...item.answer, ...(item.orAnswer ?? []), ...item.readers, ...item.workers]);
 }
 
