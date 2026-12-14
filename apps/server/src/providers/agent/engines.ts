@@ -6,7 +6,7 @@ import { ACP_SIGN_IN_HOST } from "../../engines/acp.js";
 import { CLAUDE_ENGINE, claudeSessionFields } from "../../engines/claude.js";
 import type { EngineBinary } from "../../engines/resolve.js";
 import { ENGINES } from "../../engines/worker.js";
-import type { ChatEngineName } from "../types.js";
+import type { CacheTtl, ChatEngineName } from "../types.js";
 import { claudeAdapterCommand } from "./adapter.js";
 
 export type AfterReply = {
@@ -25,7 +25,7 @@ export type ChatEngine = {
   readonly command: () => Promise<readonly string[]>;
   readonly env: Readonly<Record<string, string>>;
   readonly accountEnv: (accountId: string) => Readonly<Record<string, string>>;
-  readonly sessionFields: Readonly<Record<string, unknown>>;
+  readonly sessionFields: (cacheTtl: CacheTtl | undefined) => Readonly<Record<string, unknown>>;
   readonly signIn: "status" | "session";
   readonly signInHost: string | null;
   readonly maruTool: (title: string) => boolean;
@@ -52,7 +52,7 @@ function acpChatEngine(
     command: () => Promise.resolve(entry.command),
     env: entry.env ?? {},
     accountEnv: () => ({}),
-    sessionFields: {},
+    sessionFields: () => ({}),
     signIn: "session",
     signInHost: ACP_SIGN_IN_HOST,
     maruTool: (title) => maruTool.test(title),
@@ -75,7 +75,7 @@ export const CHAT_ENGINES: Readonly<Record<ChatEngineName, ChatEngine>> = {
     command: claudeAdapterCommand,
     env: CLAUDE_ENGINE.env,
     accountEnv: claudeAccountEnv,
-    sessionFields: claudeSessionFields(),
+    sessionFields: claudeSessionFields,
     signIn: "status",
     signInHost: null,
     maruTool: (title) => title.startsWith(CLAUDE_ENGINE.toolPrefix),

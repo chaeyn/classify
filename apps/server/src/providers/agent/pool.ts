@@ -125,6 +125,7 @@ type Entry = {
   idle: ReturnType<typeof setTimeout> | undefined;
   generation: number;
   stopped: boolean;
+  retired: boolean;
   stopping: Promise<void> | undefined;
   lives: Set<Live>;
   busy: number;
@@ -136,6 +137,7 @@ type Settings = {
   readonly mcp: string;
   readonly model: string;
   readonly effort: string;
+  readonly cacheTtl: string;
   readonly cwd: string;
 };
 
@@ -211,8 +213,8 @@ function enqueue<T>(
 }
 
 export async function closeAgentProcess(accountId: string): Promise<void> {
-  const entry = entries.get(accountId);
-  if (entry !== undefined) await stopEntry(entry, "account changed");
+  const owned = [...entries.values()].filter((entry) => entry.accountId === accountId);
+  await Promise.all(owned.map((entry) => stopEntry(entry, "account changed")));
 }
 
 export async function closeAgentProcesses(reason = "closed"): Promise<void> {
@@ -700,6 +702,7 @@ function settingName(name: keyof Settings): string {
   if (name === "tools") return "tool list";
   if (name === "mcp") return "mcp config";
   if (name === "cwd") return "folder";
+  if (name === "cacheTtl") return "cache lifetime";
   return name;
 }
 
@@ -710,6 +713,7 @@ function settingsOf(cwd: string, request: ModelRequest | null): Settings {
     mcp: digest(JSON.stringify([scriptPath("mcp-stdio"), CLAUDE_SESSION_OPTIONS, MODEL_TOOLS.map((tool) => tool.name)])),
     model: request?.model ?? "",
     effort: request?.effort ?? "",
+    cacheTtl: request?.cacheTtl ?? "",
     cwd,
   };
 }
@@ -737,20 +741,27 @@ async function getEntry(
 ): Promise<Entry> {
   return enqueue(`start\0${input.accountId}`, async () => {
     const key = commandKey(input);
-    const current = entries.get(input.accountId);
-    if (
-      current !== undefined &&
-      current.commandKey === key &&
-      alive(current) &&
-      !current.stopped
-    ) {
+    await retireOthers(input.accountId, key);
+    const current = entries.get(key);
+    if (current !== undefined && alive(current) && !current.stopped) {
       clearIdle(current);
       current.idleMs = input.idleMs;
+      current.retired = false;
       return current;
     }
-    if (current !== undefined) await stopEntry(current, "agent command changed");
+    if (current !== undefined) await stopEntry(current, "agent exited");
     return startEntry(input, starting);
   });
+}
+
+async function retireOthers(accountId: string, key: string): Promise<void> {
+  const stale: Promise<void>[] = [];
+  for (const [other, entry] of entries) {
+    if (other === key || entry.accountId !== accountId) continue;
+    if (entry.busy > 0) entry.retired = true;
+    else stale.push(stopEntry(entry, "agent command changed"));
+  }
+  await Promise.all(stale);
 }
 
 async function startEntry(
@@ -800,6 +811,7 @@ async function startEntry(
     idle: undefined,
     generation: 1,
     stopped: false,
+    retired: false,
     stopping: undefined,
     lives: new Set(),
     busy: 0,
@@ -850,7 +862,7 @@ async function startEntry(
       field(initialized, "agentCapabilities", "promptCapabilities", "image") === true;
     if (entry.stopped)
       throw new AgentError("the agent start was abandoned", null, null);
-    entries.set(accountId, entry);
+    entries.set(entry.commandKey, entry);
     return entry;
   } catch (error) {
     await stopEntry(entry, "start failed");
@@ -915,7 +927,7 @@ async function openLive(
           env: [{ name: "MARU_MCP_SOCKET", value: socket }],
         },
       ],
-      ...entry.engine.sessionFields,
+      ...entry.engine.sessionFields(input.request?.cacheTtl),
     });
     const sessionId = text(field(raw, "sessionId"));
     if (sessionId === undefined)
@@ -1338,7 +1350,9 @@ async function finish(entry: Entry): Promise<void> {
     await stopEntry(entry, "agent exited");
     return;
   }
-  if (entry.busy === 0) armIdle(entry);
+  if (entry.busy > 0) return;
+  if (entry.retired) await stopEntry(entry, "agent command changed");
+  else armIdle(entry);
 }
 
 function armIdle(entry: Entry): void {
@@ -1368,7 +1382,7 @@ async function stopEntry(entry: Entry, reason: string): Promise<void> {
   entry.stopped = true;
   entry.generation += 1;
   clearIdle(entry);
-  if (entries.get(entry.accountId) === entry) entries.delete(entry.accountId);
+  if (entries.get(entry.commandKey) === entry) entries.delete(entry.commandKey);
   const owned = [...entry.lives];
   for (const live of owned) {
     clearAbortTimers(live);
@@ -1441,7 +1455,7 @@ async function agentLaunch(
 }
 
 function commandKey(input: AgentCommand): string {
-  return `${input.engine.name}\0${input.authMethod ?? ""}\0${input.command.join("\0")}\0${JSON.stringify(input.env)}`;
+  return `${input.accountId}\0${input.engine.name}\0${input.authMethod ?? ""}\0${input.command.join("\0")}\0${JSON.stringify(input.env)}`;
 }
 
 function childEnv(extra: Readonly<Record<string, string>>): NodeJS.ProcessEnv {

@@ -156,7 +156,6 @@ async function* streamAgent(
   const command = await agentCommand(provider, account);
   const task = runAgentSession({
     ...command,
-    env: account.provider === "claude" && request.cacheTtl !== undefined ? { CLAUDE_CODE_PROMPT_CACHE_TTL: request.cacheTtl, ...command.env } : command.env,
     cwd,
     ...(provider.liveIdleMs === undefined ? {} : { liveIdleMs: provider.liveIdleMs }),
     maxLive: provider.maxLive,
