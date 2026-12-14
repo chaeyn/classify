@@ -1003,26 +1003,6 @@ pre {
   line-height: 1.5;
 }
 
-.spec-banner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding: var(--space-4) 0;
-  border-top: 1px solid var(--border-secondary-translucent);
-}
-
-.spec-banner p {
-  margin: 0;
-  font-size: 15px;
-  color: var(--text-secondary);
-}
-
-.spec-banner strong {
-  color: var(--text-primary);
-}
-
 .extend-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
