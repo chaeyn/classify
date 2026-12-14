@@ -68,15 +68,15 @@ describe('GetStarted', () => {
     )
     const name = screen.getByRole('textbox', { name: 'What should your bots call you?' })
     fireEvent.change(name, { target: { value: 'Test Person' } })
-    const firstStep = () => screen.getAllByRole('listitem')[0] ?? null
+    const serverStep = () => screen.getAllByRole('listitem')[1] ?? null
     expect(screen.getByRole('heading', { name: 'Get started' })).toBeTruthy()
-    expect(firstStep()?.getAttribute('aria-current')).toBe('step')
+    expect(serverStep()?.getAttribute('aria-current')).toBe('step')
 
     fireEvent.click(screen.getByRole('radio', { name: '한국어' }))
 
     expect(screen.getByRole('heading', { name: '시작하기' })).toBeTruthy()
-    expect(firstStep()?.textContent).toContain('Maru를 둘 곳 고르기')
-    expect(firstStep()?.getAttribute('aria-current')).toBe('step')
+    expect(serverStep()?.textContent).toContain('Maru를 둘 곳 고르기')
+    expect(serverStep()?.getAttribute('aria-current')).toBe('step')
     expect(screen.getByRole('textbox', { name: 'What should your bots call you?' })).toBe(name)
     expect((name as HTMLInputElement).value).toBe('Test Person')
     expect(languageStore.get()).toBe('ko')
@@ -88,13 +88,14 @@ describe('GetStarted', () => {
 
     expect(screen.getByRole('heading', { name: 'Get started' })).toBeTruthy()
     const items = screen.getAllByRole('listitem')
-    expect(items).toHaveLength(3)
-    expect(items[0]?.getAttribute('aria-current')).toBe('step')
-    expect(items[1]?.getAttribute('data-state')).toBe('waiting')
+    expect(items).toHaveLength(5)
+    expect(items[0]?.getAttribute('data-state')).toBe('done')
+    expect(items[1]?.getAttribute('aria-current')).toBe('step')
+    expect(items[2]?.getAttribute('data-state')).toBe('waiting')
     expect(screen.queryByRole('button', { name: 'Connect an account' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Create your first bot' })).toBeNull()
 
-    expect(items[0]?.textContent).toContain('Choose where Maru lives')
+    expect(items[1]?.textContent).toContain('Choose where Maru lives')
     const cards = within(screen.getByRole('group', { name: 'Where Maru lives' }))
     expect(cards.getAllByRole('button').map((card) => card.getAttribute('data-choice'))).toEqual([
       'local',
@@ -114,8 +115,8 @@ describe('GetStarted', () => {
   it('ticks the server step and asks for an account next', () => {
     const handlers = renderSteps({ kind: 'connected' })
     const items = screen.getAllByRole('listitem')
-    expect(items[0]?.getAttribute('data-state')).toBe('done')
-    expect(items[0]?.textContent).toContain('Done')
+    expect(items[1]?.getAttribute('data-state')).toBe('done')
+    expect(items[1]?.textContent).toContain('Done')
     fireEvent.click(screen.getByRole('button', { name: 'Connect an account' }))
     expect(handlers.onOpenAccount).toHaveBeenCalledTimes(1)
   })
@@ -184,6 +185,38 @@ describe('Choose where Maru lives', () => {
   })
 })
 
+describe('GetStarted chat step', () => {
+  afterEach(cleanup)
+
+  it('opens the first bot from the chat step', () => {
+    const onOpenBot = vi.fn()
+    render(
+      <UiProvider container={document.body}>
+        <GetStarted
+          steps={getStartedSteps({
+            server: { kind: 'connected' },
+            accounts: [{ label: 'Claude', tone: 'ok' }],
+            bots: [{ id: 'bot-1', name: 'Test Bot' }],
+          })}
+          status={{ kind: 'connected' }}
+          placeApi={null}
+          onOpenConnection={vi.fn()}
+          onOpenAccount={vi.fn()}
+          onNewBot={vi.fn()}
+          onSkip={vi.fn()}
+          onOpenBot={onOpenBot}
+          chatBotName="Test Bot"
+        />
+      </UiProvider>,
+    )
+    const chat = screen.getAllByRole('listitem')[4] as HTMLElement
+    expect(chat.getAttribute('data-state')).toBe('current')
+    expect(chat.textContent).toContain('Say hello to Test Bot')
+    fireEvent.click(within(chat).getByRole('button', { name: 'Open Test Bot' }))
+    expect(onOpenBot).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('GetStarted account step', () => {
   afterEach(cleanup)
 
@@ -218,7 +251,7 @@ describe('GetStarted account step', () => {
     }
     const { handlers } = await renderAccount(api)
     fireEvent.click(screen.getByRole('button', { name: 'Connect an account' }))
-    const step = screen.getAllByRole('listitem')[1] as HTMLElement
+    const step = screen.getAllByRole('listitem')[2] as HTMLElement
     expect(within(step).getByRole('dialog', { name: 'Connect a provider' })).toBeTruthy()
 
     fireEvent.click(within(step).getByRole('button', { name: 'Anthropic' }))
@@ -242,7 +275,7 @@ describe('GetStarted account step', () => {
     }
     await renderAccount(api)
     fireEvent.click(screen.getByRole('button', { name: 'Connect an account' }))
-    const step = screen.getAllByRole('listitem')[1] as HTMLElement
+    const step = screen.getAllByRole('listitem')[2] as HTMLElement
     fireEvent.click(within(step).getByRole('button', { name: 'Anthropic' }))
     fireEvent.change(within(step).getByLabelText('API key'), {
       target: { value: 'sk-test-0000' },
@@ -298,7 +331,7 @@ describe('GetStarted on a Mac that runs Maru Server', () => {
 
   it('shows the setup rows instead of the place cards while it installs', () => {
     renderMac({ kind: 'working', step: 'copy', version: '0.4.0' })
-    expect(screen.getAllByRole('listitem')[0]?.textContent).toContain('Setting up Maru on this Mac')
+    expect(screen.getAllByRole('listitem')[1]?.textContent).toContain('Setting up Maru on this Mac')
     expect(rows()).toEqual([
       'running: Install Maru Server, running',
       'waiting: Start Maru Server, waiting',
@@ -341,7 +374,7 @@ describe('GetStarted on a Mac that runs Maru Server', () => {
 
   it('shows the three cards with the switch off, and This computer turns it back on', () => {
     const macApi = renderMac({ kind: 'off' })
-    expect(screen.getAllByRole('listitem')[0]?.textContent).toContain('Choose where Maru lives')
+    expect(screen.getAllByRole('listitem')[1]?.textContent).toContain('Choose where Maru lives')
     const cards = within(screen.getByRole('group', { name: 'Where Maru lives' }))
     fireEvent.click(cards.getAllByRole('button')[0] as HTMLElement)
     expect(macApi.setRun).toHaveBeenCalledWith(true)

@@ -30,6 +30,7 @@ export const chat = defineMessages(
     'chat.empty.newChat': 'New chat',
     'chat.empty.newChatSubtitle': 'Start a new conversation. Drop files anywhere to attach them.',
     'chat.starter.title': 'Try one of these',
+    'chat.starter.tryFirst': 'Try this first',
     'chat.starter.needs': 'Needs: {needs}',
     'chat.starter.assistant.needs':
       'A folder it may use. Connect Gmail or Calendar for the mail and calendar tasks.',
@@ -439,6 +440,7 @@ export const chat = defineMessages(
     'chat.empty.newChatSubtitle':
       '새 대화를 시작하세요. 파일을 아무 곳에나 끌어다 놓으면 첨부돼요.',
     'chat.starter.title': '이 중 하나를 해보세요',
+    'chat.starter.tryFirst': '먼저 해 보세요',
     'chat.starter.needs': '필요한 것: {needs}',
     'chat.starter.assistant.needs':
       '쓰게 할 폴더 하나. 메일과 일정 작업은 Gmail이나 캘린더를 연결해야 해요.',

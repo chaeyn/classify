@@ -11,7 +11,7 @@ import {
 import { resolveBotAppearance } from '../../shared/bot-appearance'
 import { botDisplayName, readableBotName } from '../../shared/botDisplayName'
 import { ApprovalDock } from '../approvals'
-import { userBubbleName, type Agent, type Message } from '../../shared/assistant'
+import { mainSessionKey, userBubbleName, type Agent, type Message } from '../../shared/assistant'
 import { stripTeamPreamble, type TeamMemberName } from '../../shared/teamRouting'
 import type { MaruServerApi, MaruServerStatus } from '../../shared/connection'
 import { CatchUpCard } from './CatchUpCard'
@@ -81,13 +81,23 @@ import { macServerApi, useMacServer } from './useMacServer'
 import { closeGetStarted, useGetStartedPrefs } from './getStartedPrefs'
 import { requestNewBot, requestOpenSettings } from './settingsNav'
 import { useSubscriptions } from './useSubscriptions'
-import { getStartedComplete, getStartedShown, getStartedSteps } from '../../shared/get-started'
+import {
+  firstGetStartedBot,
+  getStartedComplete,
+  getStartedShown,
+  getStartedSteps,
+} from '../../shared/get-started'
 import { macServerActive } from '../../shared/mac-server'
 import { MovedBanner } from './MovedBanner'
 import { Thread } from './Thread'
 import { useJobs } from './useJobs'
 import { subagentCountLabel } from './work'
-import { t, useT } from '../i18n'
+import { t, useLanguage, useT } from '../i18n'
+
+const LANGUAGE_LABELS = {
+  en: 'settings.language.en',
+  ko: 'settings.language.ko',
+} as const
 
 function ServerBanner({
   status,
@@ -287,24 +297,39 @@ function ChatComposer({
   )
 }
 
-function StarterTasks({ disabled, onPick }: { disabled: boolean; onPick(text: string): void }) {
+function StarterTasks({
+  disabled,
+  onPick,
+  suggested = false,
+}: {
+  disabled: boolean
+  onPick(text: string): void
+  suggested?: boolean
+}) {
   const t = useT()
   return (
     <section className="starter-tasks" aria-label={t('chat.starter.title')}>
       <p className="starter-tasks-needs">{t('chat.starter.needs', { needs: t(STARTER_NEEDS) })}</p>
       <ul className="starter-tasks-list">
-        {STARTER_TASKS.map((key) => (
-          <li key={key}>
-            <button
-              type="button"
-              className="starter-task"
-              disabled={disabled}
-              onClick={() => onPick(t(key))}
-            >
-              {t(key)}
-            </button>
-          </li>
-        ))}
+        {STARTER_TASKS.map((key) => {
+          const tryFirst = suggested && key === STARTER_TASKS[0]
+          return (
+            <li key={key}>
+              <button
+                type="button"
+                className="starter-task"
+                data-suggested={tryFirst || undefined}
+                disabled={disabled}
+                onClick={() => onPick(t(key))}
+              >
+                {tryFirst ? (
+                  <span className="starter-task-try">{t('chat.starter.tryFirst')}</span>
+                ) : null}
+                {t(key)}
+              </button>
+            </li>
+          )
+        })}
       </ul>
     </section>
   )
@@ -721,8 +746,13 @@ export function Conversation({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [visible, running, stopping, compose, stopChat])
 
-  const botCount = selectAgents(state).length
+  const agents = selectAgents(state)
+  const botCount = agents.length
   const hasBots = botCount > 0
+  const firstBot = firstGetStartedBot(agents)
+  const firstBotKey = firstBot ? mainSessionKey(firstBot.id) : null
+  const firstBotTranscript = firstBotKey ? state.transcripts[firstBotKey] : undefined
+  const requestedTranscript = useRef<string | null>(null)
   const openAccount = onOpenAccount ?? (() => requestOpenSettings('account'))
   const getStartedPrefs = useGetStartedPrefs()
   const placeApi = useMemo(() => resolvePlaceApi(), [])
@@ -732,6 +762,16 @@ export function Conversation({
   const onMac = macApi !== null && macServerActive(mac)
   const { snapshot: subscriptions, loading: subscriptionsLoading } = useSubscriptions()
   const getStartedOpen = getStartedShown(getStartedPrefs)
+  const language = useLanguage()
+  const languageLabel = t(LANGUAGE_LABELS[language])
+  useEffect(() => {
+    if (!getStartedOpen || !firstBotKey) return
+    if (state.transcripts[firstBotKey] !== undefined) return
+    if (requestedTranscript.current === firstBotKey) return
+    requestedTranscript.current = firstBotKey
+    store.loadTranscript(firstBotKey)
+  }, [getStartedOpen, firstBotKey, state.transcripts, store])
+  const chatMessages = firstBotTranscript?.status === 'ready' ? firstBotTranscript.messages : null
   const steps = useMemo(
     () =>
       getStartedSteps({
@@ -740,16 +780,21 @@ export function Conversation({
           label: group.providerLabel,
           tone: group.tone,
         })),
-        bots: botCount,
+        bots: agents,
+        chat: firstBot && chatMessages ? { botId: firstBot.id, messages: chatMessages } : null,
+        language: languageLabel,
         mac: onMac,
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps, react/memo-dependencies
-    [link.status, subscriptions.accounts, botCount, onMac, t],
+    [link.status, subscriptions.accounts, agents, firstBot, chatMessages, languageLabel, onMac],
   )
   const stepsDone = getStartedComplete(steps)
   useEffect(() => {
     if (getStartedOpen && stepsDone && !subscriptionsLoading) void closeGetStarted('completed')
   }, [getStartedOpen, stepsDone, subscriptionsLoading])
+  const chatStep = steps.find((step) => step.id === 'chat')
+  const showSuggestedFirst =
+    getStartedOpen && firstBot !== null && agent?.id === firstBot.id && chatStep?.state !== 'done'
   const showStarterTasks =
     view?.kind === 'agent' &&
     (!view.session || transcript?.status === 'ready') &&
@@ -769,6 +814,12 @@ export function Conversation({
           if (!requestNewBot()) onNewBot?.()
         }}
         onSkip={() => void closeGetStarted('dismissed')}
+        onOpenBot={
+          firstBot
+            ? () => store.dispatch({ type: 'select-agent', agentId: firstBot.id })
+            : undefined
+        }
+        chatBotName={firstBot?.name ?? null}
         accountConnect={
           subscriptionsApi
             ? {
@@ -887,6 +938,7 @@ export function Conversation({
         {showStarterTasks && (
           <StarterTasks
             disabled={!connected}
+            suggested={showSuggestedFirst}
             onPick={(text) => {
               markDockSeen()
               void store.send(text, [], undefined, sendOptions(compose))

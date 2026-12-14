@@ -95,7 +95,7 @@ describe('setup ipc', () => {
     const t = setup()
     try {
       expect(await t.invoke(SETUP_CHANNELS.getStarted)).toEqual({
-        flowVersion: 1,
+        flowVersion: 2,
         closedAt: null,
         outcome: null,
       })

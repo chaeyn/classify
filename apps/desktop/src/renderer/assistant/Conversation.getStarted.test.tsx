@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { AssistantApi, AssistantIndex } from '../../shared/assistant'
+import type { AssistantApi, AssistantIndex, Message } from '../../shared/assistant'
 import {
   closedGetStarted,
   GET_STARTED_OPEN,
@@ -63,6 +63,26 @@ const KEY_ACCOUNT: ServerAccountEntry = {
   } as ServerAccountEntry['account'],
 }
 
+const USER_MESSAGE: Message = {
+  id: 'user-1',
+  role: 'user',
+  text: 'Hello',
+  timestamp: 1,
+  attachments: [],
+  error: false,
+  tool: null,
+}
+
+const ASSISTANT_MESSAGE: Message = {
+  id: 'assistant-1',
+  role: 'assistant',
+  text: 'Hi, Test Person.',
+  timestamp: 2,
+  attachments: [],
+  error: false,
+  tool: null,
+}
+
 function stubApi(index: AssistantIndex): AssistantApi {
   return {
     snapshot: vi.fn(async () => ({ index, runs: [], subagents: [] })),
@@ -117,8 +137,12 @@ function stubSubscriptions(entries: readonly ServerAccountEntry[]): Subscription
   } as unknown as SubscriptionsApi
 }
 
-function renderConversation(index: AssistantIndex, subscriptions: SubscriptionsApi) {
-  const store = createAssistantStore(stubApi(index))
+function renderConversation(
+  index: AssistantIndex,
+  subscriptions: SubscriptionsApi,
+  api: AssistantApi = stubApi(index),
+) {
+  const store = createAssistantStore(api)
   store.start()
   render(
     <AssistantContext.Provider
@@ -170,13 +194,43 @@ describe('Conversation with Get started', () => {
     expect(screen.queryByRole('heading', { name: 'Get started' })).toBeNull()
   })
 
-  it('closes itself as completed when server, account, and bot are all there', async () => {
+  it('stays open after the first bot exists and suggests the first message', async () => {
     const setup = stubSetup(GET_STARTED_OPEN)
     const store = renderConversation(READY, stubSubscriptions([KEY_ACCOUNT]))
 
     await waitFor(() => expect(store.getState().index.agents).toHaveLength(1))
+    const suggested = await waitFor(() => {
+      const chip = document.querySelector('.starter-task[data-suggested="true"]')
+      expect(chip).not.toBeNull()
+      return chip as HTMLElement
+    })
+    expect(suggested.textContent).toContain('Try this first')
+    expect(suggested.textContent).toContain('today.md')
+    expect(document.querySelectorAll('.starter-task[data-suggested="true"]')).toHaveLength(1)
+    expect(setup.closeGetStarted).not.toHaveBeenCalled()
+  })
+
+  it('closes as completed when a reply follows a person in the first bot chat', async () => {
+    const setup = stubSetup(GET_STARTED_OPEN)
+    const api: AssistantApi = {
+      ...stubApi(READY),
+      openSession: vi.fn(async () => [USER_MESSAGE, ASSISTANT_MESSAGE]),
+    }
+    renderConversation(READY, stubSubscriptions([KEY_ACCOUNT]), api)
+
     await waitFor(() => expect(setup.closeGetStarted).toHaveBeenCalledWith('completed'))
-    expect(screen.queryByRole('heading', { name: 'Get started' })).toBeNull()
+  })
+
+  it('keeps the flow open while the first message has no reply', async () => {
+    const setup = stubSetup(GET_STARTED_OPEN)
+    const api: AssistantApi = {
+      ...stubApi(READY),
+      openSession: vi.fn(async () => [USER_MESSAGE]),
+    }
+    renderConversation(READY, stubSubscriptions([KEY_ACCOUNT]), api)
+
+    expect(await screen.findByText('Hello')).toBeTruthy()
+    expect(setup.closeGetStarted).not.toHaveBeenCalled()
   })
 
   it('ticks the account step from the inline provider list without Settings', async () => {
@@ -184,7 +238,7 @@ describe('Conversation with Get started', () => {
     renderConversation(PAIRED_EMPTY, createFakeSubscriptions({ empty: true }))
 
     expect(await screen.findByRole('heading', { name: 'Get started' })).toBeTruthy()
-    const accountStep = () => screen.getAllByRole('listitem')[1] as HTMLElement
+    const accountStep = () => screen.getAllByRole('listitem')[2] as HTMLElement
     expect(accountStep().getAttribute('data-state')).toBe('current')
 
     fireEvent.click(screen.getByRole('button', { name: 'Connect an account' }))

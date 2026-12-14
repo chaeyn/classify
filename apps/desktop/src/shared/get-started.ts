@@ -1,7 +1,7 @@
 import { maruServerMovedText, type MaruServerStatus } from './connection'
 import { t } from './i18n'
 
-export const GET_STARTED_FLOW_VERSION = 1
+export const GET_STARTED_FLOW_VERSION = 2
 
 export const GET_STARTED_OUTCOMES = ['completed', 'dismissed'] as const
 
@@ -34,7 +34,9 @@ export function normalizeGetStarted(raw: unknown): GetStartedPrefs {
       ? value.closedAt
       : null
   if (closedAt === null && outcome === null) {
-    return value.flowVersion === GET_STARTED_FLOW_VERSION ? GET_STARTED_OPEN : GET_STARTED_UNSEEN
+    return value.flowVersion === GET_STARTED_FLOW_VERSION || value.flowVersion === 1
+      ? GET_STARTED_OPEN
+      : GET_STARTED_UNSEEN
   }
   return {
     flowVersion: GET_STARTED_FLOW_VERSION,
@@ -51,7 +53,7 @@ export function closedGetStarted(outcome: GetStartedOutcome, now: number): GetSt
   return { flowVersion: GET_STARTED_FLOW_VERSION, closedAt: now, outcome }
 }
 
-export const GET_STARTED_STEP_IDS = ['server', 'account', 'bot'] as const
+export const GET_STARTED_STEP_IDS = ['language', 'server', 'account', 'bot', 'chat'] as const
 
 export type GetStartedStepId = (typeof GET_STARTED_STEP_IDS)[number]
 
@@ -69,11 +71,36 @@ export interface GetStartedAccount {
   readonly tone: 'ok' | 'warn' | 'muted'
 }
 
+interface GetStartedBot {
+  readonly id: string
+  readonly name: string
+  readonly builtIn?: string | null
+}
+
+interface GetStartedChatMessage {
+  readonly role: string
+}
+
+interface GetStartedChat {
+  readonly botId: string
+  readonly messages: readonly GetStartedChatMessage[]
+}
+
 interface GetStartedInput {
   readonly server: MaruServerStatus
   readonly accounts: readonly GetStartedAccount[]
-  readonly bots: number
+  readonly bots: number | readonly GetStartedBot[]
+  readonly chat?: GetStartedChat | null
+  readonly language?: string
   readonly mac?: boolean
+}
+
+function isDesignerBot(bot: GetStartedBot): boolean {
+  return bot.builtIn === 'designer' || /^maru-designer(?:-\d+)?$/.test(bot.id)
+}
+
+export function firstGetStartedBot(bots: readonly GetStartedBot[]): GetStartedBot | null {
+  return bots.find((bot) => !isDesignerBot(bot)) ?? null
 }
 
 function serverDetail(status: MaruServerStatus): string {
@@ -101,24 +128,43 @@ function accountDetail(accounts: readonly GetStartedAccount[]): string {
   return t('sidebar.getStarted.accountNone')
 }
 
+function hasReplyAfterPerson(messages: readonly GetStartedChatMessage[]): boolean {
+  const firstPerson = messages.findIndex((message) => message.role === 'user')
+  if (firstPerson < 0) return false
+  return messages.slice(firstPerson + 1).some((message) => message.role === 'assistant')
+}
+
 export function getStartedSteps(input: GetStartedInput): GetStartedStep[] {
+  const botList = typeof input.bots === 'number' ? null : input.bots
+  const firstBot = botList === null ? null : firstGetStartedBot(botList)
+  const botDone = typeof input.bots === 'number' ? input.bots > 0 : firstBot !== null
+  const chat =
+    input.chat && (firstBot ? input.chat.botId === firstBot.id : botDone) ? input.chat : null
   const done: Record<GetStartedStepId, boolean> = {
+    language: true,
     server: input.server.kind === 'connected',
     account: input.accounts.some((account) => account.tone === 'ok'),
-    bot: input.bots > 0,
+    bot: botDone,
+    chat: chat !== null && hasReplyAfterPerson(chat.messages),
   }
   const titles: Record<GetStartedStepId, string> = {
+    language: t('sidebar.getStarted.step.language'),
     server: input.mac ? t('sidebar.getStarted.step.mac') : t('sidebar.getStarted.step.server'),
     account: t('sidebar.getStarted.step.account'),
     bot: t('sidebar.getStarted.step.bot'),
+    chat: firstBot
+      ? t('sidebar.getStarted.step.chat', { name: firstBot.name })
+      : t('sidebar.getStarted.step.chatPending'),
   }
   const details: Record<GetStartedStepId, string> = {
+    language: input.language ?? t('settings.language'),
     server:
       input.mac && input.server.kind === 'off'
         ? t('sidebar.getStarted.mac.detail')
         : serverDetail(input.server),
     account: accountDetail(input.accounts),
-    bot: input.bots > 0 ? t('sidebar.getStarted.botReady') : t('sidebar.getStarted.botNone'),
+    bot: botDone ? t('sidebar.getStarted.botReady') : t('sidebar.getStarted.botNone'),
+    chat: t('sidebar.getStarted.chatDetail'),
   }
   const current = GET_STARTED_STEP_IDS.find((id) => !done[id]) ?? null
   return GET_STARTED_STEP_IDS.map((id) => ({
