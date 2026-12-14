@@ -443,8 +443,9 @@
 }
 
 .worker-device-name {
-  flex-shrink: 0;
-  max-width: 45%;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 24ch;
   overflow: hidden;
   color: var(--text-primary);
   font-weight: var(--weight-medium);
@@ -462,6 +463,7 @@
 }
 
 .worker-device-reason {
+  flex: 0 4 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
