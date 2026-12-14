@@ -1,6 +1,6 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import * as RadioGroup from '@radix-ui/react-radio-group'
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type {
   WorkerAccountOption,
   WorkerView,
@@ -11,7 +11,6 @@ import { codexSignInDevice, deviceActionInput } from '../../shared/provider-rows
 import { workerTranscriptKey } from '../../shared/worker-transcript'
 import type { RunControl, SessionKey } from '../../shared/runs'
 import { requestRunControl } from '../runs/controlRequests'
-import { SessionTerminal } from '../runs/SessionTerminal'
 import { useRuns } from '../runs/useRuns'
 import { AgentAvatar } from './Avatar'
 import { botComputerStore } from './botComputerModel'
@@ -19,7 +18,6 @@ import { Composer } from './Composer'
 import { useAssistant, useAssistantState, useNow, usePortalContainer } from './context'
 import { formatDuration } from './format'
 import { Icon } from './icons'
-import { ServerWorkerTerminal } from './ServerWorkerTerminal'
 import { SignInStrip } from './SignInStrip'
 import { StartWorkerDialog } from './StartWorkerDialog'
 import { selectAgents, selectRecentSubagents, selectSessionTimeline } from './store'
@@ -48,6 +46,13 @@ import {
 } from './workerView'
 import { openWorkersTab } from '../workspace/workspaceStore'
 import './workers.css'
+
+const ServerWorkerTerminal = lazy(() =>
+  import('./ServerWorkerTerminal').then((mod) => ({ default: mod.ServerWorkerTerminal })),
+)
+const SessionTerminal = lazy(() =>
+  import('../runs/SessionTerminal').then((mod) => ({ default: mod.SessionTerminal })),
+)
 
 const WORKED: Record<WorkerView['status'], MessageKey> = {
   queued: 'work.pane.workingFor',
@@ -672,22 +677,26 @@ function WorkerDetailView({
       ) : null}
       <div className="worker-pane-scroll" data-view={view}>
         {view === 'terminal' && hasServerTerminal ? (
-          <ServerWorkerTerminal
-            agentId={agentId}
-            workerId={worker.id}
-            label={t('work.pane.terminalFor', { title: worker.title })}
-            screenLabel={t('work.pane.terminalForWorker', { title: worker.title })}
-            controlRequest={serverControl}
-            onControlChange={setServerControl}
-            onError={(error) => setNotice(error ? { tone: 'error', text: error } : null)}
-          />
+          <Suspense fallback={null}>
+            <ServerWorkerTerminal
+              agentId={agentId}
+              workerId={worker.id}
+              label={t('work.pane.terminalFor', { title: worker.title })}
+              screenLabel={t('work.pane.terminalForWorker', { title: worker.title })}
+              controlRequest={serverControl}
+              onControlChange={setServerControl}
+              onError={(error) => setNotice(error ? { tone: 'error', text: error } : null)}
+            />
+          </Suspense>
         ) : view === 'terminal' && runKey ? (
-          <SessionTerminal
-            sessionKey={runKey}
-            kind="run"
-            label={t('work.pane.terminalFor', { title: worker.title })}
-            screenLabel={t('work.pane.terminalForWorker', { title: worker.title })}
-          />
+          <Suspense fallback={null}>
+            <SessionTerminal
+              sessionKey={runKey}
+              kind="run"
+              label={t('work.pane.terminalFor', { title: worker.title })}
+              screenLabel={t('work.pane.terminalForWorker', { title: worker.title })}
+            />
+          </Suspense>
         ) : sessionKey ? (
           <SessionTranscript worker={worker} sessionKey={sessionKey} now={now} />
         ) : worker.transcript?.length ? (

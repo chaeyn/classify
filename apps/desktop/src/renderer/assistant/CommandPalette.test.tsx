@@ -107,7 +107,7 @@ describe('CommandPalette', () => {
   it('opens with Ctrl+K and filters bots and chats as you type', async () => {
     await renderPanel()
     press('k')
-    const input = screen.getByRole('combobox', { name: 'Search bots, chats, actions' })
+    const input = await screen.findByRole('combobox', { name: 'Search bots, chats, actions' })
 
     fireEvent.change(input, { target: { value: 'recycl' } })
     expect(optionNames()).toEqual([expect.stringContaining('Battery recycling')])
@@ -132,7 +132,7 @@ describe('CommandPalette', () => {
     }))
     await renderPanel(stubApi({ searchMessages }))
     press('k')
-    const input = screen.getByRole('combobox', { name: 'Search bots, chats, actions' })
+    const input = await screen.findByRole('combobox', { name: 'Search bots, chats, actions' })
     fireEvent.change(input, { target: { value: 'launch bot:writ from:2026-11-01' } })
 
     const option = await screen.findByRole('option', { name: /agreed the launch budget/u })
@@ -153,7 +153,7 @@ describe('CommandPalette', () => {
     const searchMessages = vi.fn(async () => ({ ok: true as const, hits: [] }))
     await renderPanel(stubApi({ searchMessages }))
     press('k')
-    const input = screen.getByRole('combobox', { name: 'Search bots, chats, actions' })
+    const input = await screen.findByRole('combobox', { name: 'Search bots, chats, actions' })
     fireEvent.change(input, { target: { value: 'a' } })
     fireEvent.change(input, { target: { value: '>split' } })
     await new Promise((resolve) => setTimeout(resolve, 300))
@@ -163,7 +163,7 @@ describe('CommandPalette', () => {
   it('opens the highlighted result on Enter and closes', async () => {
     await renderPanel()
     press('k')
-    const input = screen.getByRole('combobox', { name: 'Search bots, chats, actions' })
+    const input = await screen.findByRole('combobox', { name: 'Search bots, chats, actions' })
     fireEvent.change(input, { target: { value: 'writ' } })
     fireEvent.keyDown(input, { key: 'Enter' })
 
@@ -174,7 +174,7 @@ describe('CommandPalette', () => {
   it('moves the highlight with the arrow keys', async () => {
     await renderPanel()
     press('k')
-    const input = screen.getByRole('combobox', { name: 'Search bots, chats, actions' })
+    const input = await screen.findByRole('combobox', { name: 'Search bots, chats, actions' })
     fireEvent.keyDown(input, { key: 'ArrowDown' })
     fireEvent.keyDown(input, { key: 'Enter' })
 
@@ -211,7 +211,7 @@ describe('CommandPalette', () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
     await renderPanel()
     press('k')
-    const input = screen.getByRole('combobox', { name: 'Search bots, chats, actions' })
+    const input = await screen.findByRole('combobox', { name: 'Search bots, chats, actions' })
 
     fireEvent.change(input, { target: { value: 'new document' } })
     expect(
@@ -244,7 +244,7 @@ describe('CommandPalette', () => {
   it('lists workspace actions and runs Split right', async () => {
     await renderPanel()
     press('k')
-    const input = screen.getByRole('combobox', { name: 'Search bots, chats, actions' })
+    const input = await screen.findByRole('combobox', { name: 'Search bots, chats, actions' })
     fireEvent.change(input, { target: { value: 'split right' } })
     expect(optionNames().some((name) => name?.includes('Split right'))).toBe(true)
     fireEvent.keyDown(input, { key: 'Enter' })
@@ -255,7 +255,7 @@ describe('CommandPalette', () => {
   it('limits results to actions when the query starts with >', async () => {
     await renderPanel()
     press('k')
-    const input = screen.getByRole('combobox', { name: 'Search bots, chats, actions' })
+    const input = await screen.findByRole('combobox', { name: 'Search bots, chats, actions' })
     fireEvent.change(input, { target: { value: '>reset' } })
     const names = optionNames()
     expect(names.some((name) => name?.includes('Reset layout'))).toBe(true)
@@ -265,7 +265,7 @@ describe('CommandPalette', () => {
   it('opens a nested focus-pane list and focuses a pane', async () => {
     await renderPanel()
     press('k')
-    const input = screen.getByRole('combobox', { name: 'Search bots, chats, actions' })
+    const input = await screen.findByRole('combobox', { name: 'Search bots, chats, actions' })
     fireEvent.change(input, { target: { value: 'focus pane' } })
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(screen.getByRole('combobox', { name: 'Focus pane…' })).toBeTruthy()
@@ -278,7 +278,7 @@ describe('CommandPalette', () => {
   it('opens a typed URL in a browser pane from the palette', async () => {
     await renderPanel()
     press('k')
-    const input = screen.getByRole('combobox', { name: 'Search bots, chats, actions' })
+    const input = await screen.findByRole('combobox', { name: 'Search bots, chats, actions' })
     fireEvent.change(input, { target: { value: 'https://example.com' } })
     expect(optionNames().some((name) => name?.includes('Open https://example.com'))).toBe(true)
     const options = screen.getAllByRole('option')
@@ -294,7 +294,7 @@ describe('CommandPalette', () => {
   it('opens Workers for the current bot', async () => {
     await renderPanel()
     press('k')
-    const input = screen.getByRole('combobox', { name: 'Search bots, chats, actions' })
+    const input = await screen.findByRole('combobox', { name: 'Search bots, chats, actions' })
     fireEvent.change(input, { target: { value: 'workers' } })
     fireEvent.click(screen.getByRole('option', { name: 'Workers' }))
     expect(await screen.findByRole('heading', { name: 'Workers' })).toBeTruthy()

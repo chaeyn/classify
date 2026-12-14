@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Message, RunCard as RunCardData } from '../../shared/assistant'
 import type { ResolveResult } from '../../shared/approvals'
@@ -224,14 +224,14 @@ describe('run card', () => {
     expect(screen.getByText(/stays out of the chat/)).toBeTruthy()
   })
 
-  it('shows the terminal of a running device command with a Skip button and the chat hint', () => {
+  it('shows the terminal of a running device command with a Skip button and the chat hint', async () => {
     const live = { ...card(null), device: 'dev-1', exec: 'exec-1' }
     render(<RunCard message={message('run-3', 'assistant', '', 1)} card={live} />)
     const article = screen.getByRole('article', { name: REASON })
     expect(article.getAttribute('data-state')).toBe('running')
     expect(screen.getByText('Waiting for your answer in this terminal')).toBeTruthy()
     expect(screen.getByText('Replying in chat also cancels it.')).toBeTruthy()
-    expect(article.querySelector('[data-exec="exec-1"]')).toBeTruthy()
+    await waitFor(() => expect(article.querySelector('[data-exec="exec-1"]')).toBeTruthy())
     expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Skip'])
   })
 
