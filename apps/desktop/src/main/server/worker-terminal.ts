@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { StringDecoder } from 'node:string_decoder'
-import type { Params, Result } from '@chaeyn/maru-protocol'
+import type { MethodName, Params, Result } from '@chaeyn/maru-protocol'
 import { WebSocket, type RawData } from 'ws'
 import type {
   WorkerTerminalAttachInput,
@@ -8,6 +8,7 @@ import type {
   WorkerTerminalMode,
   WorkerTerminalStatus,
 } from '../../shared/jobs'
+import { TerminalStateClient } from './terminal-state'
 
 const SCROLL_MAX_LINES = 500
 
@@ -21,7 +22,8 @@ export type WorkerTerminalSink = {
 }
 
 type ServerWorkerTerminalsDeps = {
-  call(method: 'terminal.open', params: Params<'terminal.open'>): Promise<Result<'terminal.open'>>
+  call<M extends MethodName>(method: M, params: Params<M>): Promise<Result<M>>
+  hasFeature?(method: string): boolean
   serverUrl(): string | null
   headers?: (url: string) => Record<string, string> | undefined
   canOpen(target: {
@@ -48,6 +50,7 @@ type Session = {
   readonly socket: WebSocket
   readonly mode: WorkerTerminalMode
   readonly decoder: StringDecoder
+  readonly state: TerminalStateClient | null
 }
 
 function clampSize(value: number): number {
@@ -128,22 +131,47 @@ export function createServerWorkerTerminals(
       }
       const base = deps.serverUrl()
       if (!base) return { ok: false, error: 'Maru Server is not paired.' }
-      let opened: Result<'terminal.open'>
+      const useState = deps.hasFeature?.('terminal.openState') ?? false
+      const target = input.execId
+        ? ({ kind: 'exec', id: input.execId } as const)
+        : ({ kind: 'worker', id: input.workerId } as const)
+      let opened: Result<'terminal.open' | 'terminal.openState'>
       try {
-        opened = await deps.call('terminal.open', {
-          target: input.execId
-            ? { kind: 'exec', id: input.execId }
-            : { kind: 'worker', id: input.workerId },
-          mode: input.mode,
-        })
+        opened = useState
+          ? await deps.call('terminal.openState', { target, mode: input.mode })
+          : await deps.call('terminal.open', { target, mode: input.mode })
       } catch (error) {
         return { ok: false, error: errorText(error) }
       }
       const wsUrl = terminalWsUrl(base, opened.path)
       const decoder = new StringDecoder('utf8')
       let ready = false
+      let socket: WebSocket | null = null
       const early: string[] = []
+      const earlyFrames: Uint8Array[] = []
+      const state = useState
+        ? new TerminalStateClient(
+            {
+              send: (bytes) => {
+                if (socket?.readyState === SOCKET_OPEN) {
+                  socket.send(Buffer.from(bytes), { binary: true })
+                }
+              },
+              write: (vt) => {
+                if (ready) sink.data(vt)
+                else early.push(vt)
+              },
+            },
+            input.cols,
+            input.rows,
+          )
+        : null
       const connected = await openSocket(wsUrl, deps.headers?.(base), (bytes) => {
+        if (state) {
+          if (ready) state.receive(bytes)
+          else earlyFrames.push(bytes)
+          return
+        }
         const text = decoder.write(bytes)
         if (!text) return
         if (ready) sink.data(text)
@@ -151,9 +179,10 @@ export function createServerWorkerTerminals(
       })
       if (!connected.ok) return connected
       const sessionId = newId()
-      const { socket } = connected
-      sessions.set(sessionId, { socket, mode: input.mode, decoder })
+      socket = connected.socket
+      sessions.set(sessionId, { socket, mode: input.mode, decoder, state })
       ready = true
+      for (const frame of earlyFrames) state?.receive(frame)
       for (const chunk of early) sink.data(chunk)
       socket.on('error', (error) => {
         deps.log?.(`worker terminal ${sessionId} error: ${error.message}`)
@@ -172,6 +201,10 @@ export function createServerWorkerTerminals(
       if (!session || session.mode !== 'control' || session.socket.readyState !== SOCKET_OPEN)
         return
       if (!data) return
+      if (session.state) {
+        session.state.input(data)
+        return
+      }
       session.socket.send(Buffer.from(data, 'utf8'), { binary: true })
     },
     resize(sessionId, cols, rows) {

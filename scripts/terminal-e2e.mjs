@@ -14,16 +14,27 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { connect } from "./bench-desktop.mjs";
+import { createServer as createNetServer } from "node:net";
+import { pathToFileURL } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const appDir = path.join(root, "apps", "desktop");
+const maruBin = path.join(root, "apps", "server", "dist", "cli", "bin.js");
+const protocolState = path.join(
+  root,
+  "packages",
+  "protocol",
+  "dist",
+  "terminal-state",
+  "index.js",
+);
 const ENDED = "This terminal ended when Maru quit.";
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const SAME_ACTION_GUARD_MS = 50;
 
 /** @param {string[]} argv */
 export function parseArgs(argv) {
-  const options = { skipBuild: false, app: null, listDelay: 6 };
+  const options = { skipBuild: false, app: null, listDelay: 6, mode: "all" };
   for (let at = 0; at < argv.length; at += 1) {
     const arg = argv[at];
     if (arg === "--skip-build") options.skipBuild = true;
@@ -36,6 +47,11 @@ export function parseArgs(argv) {
       if (!Number.isFinite(value) || value < 0)
         throw new Error("--list-delay needs seconds");
       options.listDelay = value;
+    } else if (arg === "--mode") {
+      const value = argv[++at];
+      if (value !== "raw" && value !== "state" && value !== "all")
+        throw new Error("--mode needs raw, state, or all");
+      options.mode = value;
     } else throw new Error(`unknown option ${arg}`);
   }
   return options;
@@ -510,9 +526,300 @@ function needsXvfb() {
   );
 }
 
+function stateScreenText(screen) {
+  const lines = [];
+  for (let row = 0; row < screen.rows; row++) {
+    let line = "";
+    for (let x = 0; x < screen.cols; x++) {
+      line += screen.cells[row * screen.cols + x]?.char ?? " ";
+    }
+    lines.push(line.trimEnd());
+  }
+  return lines.join("\n");
+}
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const probe = createNetServer();
+    probe.once("error", reject);
+    probe.listen(0, "127.0.0.1", () => {
+      const { port } = probe.address();
+      probe.close(() => resolve(port));
+    });
+  });
+}
+
+function stateEnv(home, dataDir, credentials, bin, tmuxDir) {
+  return {
+    PATH: `${bin}:${process.env.PATH ?? "/usr/bin:/bin"}`,
+    HOME: home,
+    MARU_HOME: dataDir,
+    CREDENTIALS_DIRECTORY: credentials,
+    TMPDIR: process.env.TMPDIR ?? "/tmp",
+    LANG: "en_US.UTF-8",
+    TMUX_TMPDIR: tmuxDir,
+  };
+}
+
+function maru(env, args) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [maruBin, ...args], {
+      env,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (chunk) => (stdout += String(chunk)));
+    child.stderr.on("data", (chunk) => (stderr += String(chunk)));
+    const timer = setTimeout(() => {
+      child.kill("SIGKILL");
+      reject(new Error(`maru ${args.join(" ")} timed out:\n${stderr}${stdout}`));
+    }, 30_000);
+    child.once("error", reject);
+    child.once("exit", (code) => {
+      clearTimeout(timer);
+      if (code === 0) resolve(stdout);
+      else
+        reject(
+          new Error(
+            `maru ${args.join(" ")} exited ${String(code)}:\n${`${stderr}${stdout}`.trim()}`,
+          ),
+        );
+    });
+  });
+}
+
+async function waitForState(test, what, timeoutMs = 15_000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (test()) return;
+    await sleep(50);
+  }
+  throw new Error(`${what}: timed out`);
+}
+
+function openRawTerminal(port, pathname) {
+  const socket = new WebSocket(`ws://127.0.0.1:${String(port)}${pathname}`);
+  socket.binaryType = "arraybuffer";
+  let text = "";
+  socket.addEventListener("message", (event) => {
+    if (typeof event.data === "string") return;
+    text += Buffer.from(event.data).toString("utf8");
+  });
+  const opened = new Promise((resolve, reject) => {
+    socket.addEventListener("open", () => resolve(undefined), { once: true });
+    socket.addEventListener("error", () => reject(new Error("raw terminal socket failed")), {
+      once: true,
+    });
+  });
+  return {
+    opened,
+    text: () => text,
+    send: (data) => socket.send(Buffer.from(data, "utf8")),
+    close: () => socket.close(),
+  };
+}
+
+function openStateTerminal(port, pathname, protocol) {
+  const { applyFrame, createScreen, decodeFrame, encodeFrame } = protocol;
+  const socket = new WebSocket(`ws://127.0.0.1:${String(port)}${pathname}`);
+  socket.binaryType = "arraybuffer";
+  let screen = createScreen(80, 24);
+  let stateNo = 0;
+  const encoder = new TextEncoder();
+  socket.addEventListener("open", () => {
+    socket.send(JSON.stringify({ type: "resize", cols: 80, rows: 24 }));
+  });
+  socket.addEventListener("message", (event) => {
+    if (typeof event.data === "string") return;
+    let frame;
+    try {
+      frame = decodeFrame(new Uint8Array(event.data));
+    } catch {
+      return;
+    }
+    if (frame.kind !== "screen") return;
+    screen = applyFrame(screen, frame);
+    stateNo = frame.state;
+    socket.send(
+      Buffer.from(encodeFrame({ kind: "ack", stream: 0, state: frame.state })),
+    );
+  });
+  const opened = new Promise((resolve, reject) => {
+    socket.addEventListener("open", () => resolve(undefined), { once: true });
+    socket.addEventListener("error", () => reject(new Error("state terminal socket failed")), {
+      once: true,
+    });
+  });
+  return {
+    opened,
+    screen: () => screen,
+    state: () => stateNo,
+    input: (text, seq) =>
+      socket.send(
+        Buffer.from(
+          encodeFrame({
+            kind: "input",
+            stream: 0,
+            seq,
+            bytes: encoder.encode(text),
+          }),
+        ),
+      ),
+    close: () => socket.close(),
+  };
+}
+
+async function runState() {
+  if (!existsSync(maruBin)) {
+    throw new Error("apps/server is not built; run npm run build -w @chaeyn/maru-server");
+  }
+  if (!existsSync(protocolState)) {
+    throw new Error("packages/protocol is not built; run npm run build -w @chaeyn/maru-protocol");
+  }
+  const protocol = await import(pathToFileURL(protocolState).href);
+  const home = mkdtempSync(path.join(tmpdir(), "maru-state-e2e-"));
+  const dataDir = path.join(home, "data");
+  const credentials = path.join(home, "credentials");
+  const work = path.join(home, "work");
+  const bin = path.join(home, "bin");
+  const tmuxDir = path.join(home, "tmux");
+  for (const dir of [dataDir, credentials, work, bin, tmuxDir]) {
+    mkdirSync(dir, { recursive: true });
+  }
+  writeFileSync(path.join(bin, "claude"), "#!/bin/sh\nexec sh -i\n", { mode: 0o755 });
+  const env = stateEnv(home, dataDir, credentials, bin, tmuxDir);
+  const port = await freePort();
+  const child = spawn(process.execPath, [maruBin, "serve", "--port", String(port)], {
+    env,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let output = "";
+  child.stdout.on("data", (chunk) => (output += String(chunk)));
+  child.stderr.on("data", (chunk) => (output += String(chunk)));
+  const steps = [];
+  const step = async (name, fn) => {
+    try {
+      await fn();
+      steps.push({ name, ok: true });
+      console.log(`  ok    ${name}`);
+    } catch (error) {
+      steps.push({ name, ok: false });
+      console.log(
+        `  FAIL  ${name}\n        ${String(error.message ?? error)
+          .split("\n")
+          .join("\n        ")}`,
+      );
+    }
+  };
+  const stop = async () => {
+    if (child.exitCode === null) {
+      child.kill("SIGTERM");
+      await Promise.race([
+        new Promise((resolve) => child.once("exit", resolve)),
+        sleep(5000).then(() => child.kill("SIGKILL")),
+      ]);
+    }
+    spawnSync("tmux", ["kill-server"], { env, timeout: 5_000, stdio: "ignore" });
+    rmSync(home, { recursive: true, force: true, maxRetries: 3 });
+  };
+  let stateClient = null;
+  let rawClient = null;
+  try {
+    await waitForState(() => {
+      if (child.exitCode !== null) throw new Error(`maru serve exited:\n${output}`);
+      return output.includes('"event":"listening"');
+    }, "maru serve to listen", 20_000);
+    const started = await maru(env, [
+      "run",
+      "start",
+      "--folder",
+      work,
+      "--engine",
+      "claude-code",
+      "--prompt",
+      "state e2e",
+    ]);
+    const runId = /^started (\S+)$/m.exec(started.trim())?.[1];
+    if (!runId) throw new Error(`no run id in: ${started.trim()}`);
+    const listed = await maru(env, ["run", "ls"]);
+    const deviceId = listed
+      .split("\n")
+      .map((line) => line.trim().split(/\s{2,}/))
+      .find((parts) => parts[0] === runId)?.[3];
+    if (!deviceId) throw new Error(`no device for ${runId} in: ${listed.trim()}`);
+
+    await step("state mode: the server streams screen state and accepts input", async () => {
+      const opened = await maru(env, [
+        "terminal",
+        "open",
+        "--state",
+        "--control",
+        "--run",
+        runId,
+        "--device",
+        deviceId,
+      ]);
+      const pathname = opened.split("\n")[0] ?? "";
+      if (!pathname.startsWith("/terminal/")) throw new Error(`bad state path: ${opened}`);
+      stateClient = openStateTerminal(port, pathname, protocol);
+      await stateClient.opened;
+      await waitForState(
+        () => stateScreenText(stateClient.screen()).trim() !== "",
+        "the shell prompt in the state screen",
+      );
+      stateClient.input(`echo maru-state-$((6*7))\r`, 1);
+      try {
+        await waitForState(
+          () => stateScreenText(stateClient.screen()).includes("maru-state-42"),
+          "the typed command in the state screen",
+        );
+      } catch (error) {
+        throw new Error(
+          `${String(error.message ?? error)}; screen:\n${stateScreenText(stateClient.screen())}`,
+        );
+      }
+      if (stateClient.state() < 2) throw new Error("the state number never advanced");
+    });
+
+    await step("raw mode: an old client still receives the raw stream", async () => {
+      const opened = await maru(env, [
+        "terminal",
+        "open",
+        "--control",
+        "--run",
+        runId,
+        "--device",
+        deviceId,
+      ]);
+      const pathname = opened.split("\n")[0] ?? "";
+      if (!pathname.startsWith("/terminal/")) throw new Error(`bad raw path: ${opened}`);
+      rawClient = openRawTerminal(port, pathname);
+      await rawClient.opened;
+      await waitForState(() => rawClient.text().trim() !== "", "the raw shell prompt");
+      rawClient.send(`echo maru-raw-$((6*7))\r`);
+      try {
+        await waitForState(
+          () => rawClient.text().includes("maru-raw-42"),
+          "the typed command in the raw stream",
+        );
+      } catch (error) {
+        throw new Error(`${String(error.message ?? error)}; raw:\n${rawClient.text()}`);
+      }
+    });
+  } finally {
+    stateClient?.close();
+    rawClient?.close();
+    await stop();
+  }
+  return steps.every((entry) => entry.ok);
+}
+
 async function main() {
   const options = parseArgs(process.argv.slice(2));
-  if (needsXvfb()) {
+  const runRaw = options.mode === "raw" || options.mode === "all";
+  const runStateMode = options.mode === "state" || options.mode === "all";
+  if (runRaw && needsXvfb()) {
     const rerun = spawnSync(
       "xvfb-run",
       ["-a", process.execPath, ...process.argv.slice(1)],
@@ -520,7 +827,7 @@ async function main() {
     );
     process.exit(rerun.status ?? 1);
   }
-  if (!options.app && !options.skipBuild) {
+  if (runRaw && !options.app && !options.skipBuild) {
     console.log("==> building apps/desktop");
     const build = spawnSync(
       "npm",
@@ -532,10 +839,17 @@ async function main() {
     );
     if (build.status) process.exit(build.status);
   }
-  console.log(
-    `==> terminals in ${options.app ?? "apps/desktop/out"} (listing stalls ${options.listDelay} s)`,
-  );
-  const ok = await run(options);
+  let ok = true;
+  if (runRaw) {
+    console.log(
+      `==> terminals in ${options.app ?? "apps/desktop/out"} (listing stalls ${options.listDelay} s)`,
+    );
+    ok = await run(options);
+  }
+  if (runStateMode) {
+    console.log("=> state mode");
+    ok = (await runState()) && ok;
+  }
   console.log(ok ? "\nterminal e2e passed" : "\nterminal e2e FAILED");
   process.exit(ok ? 0 : 1);
 }

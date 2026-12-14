@@ -7,7 +7,7 @@ import { registerWorkersIpc } from '../assistant/workersIpc'
 import { connectMaruServer } from './client'
 import { FakeMaruServer, testWorker } from './fake-server'
 import { createServerWorkers, toWorkerView } from './workers'
-import { METHOD_NAMES, type Device } from '@chaeyn/maru-protocol'
+import { featureMissingText, METHOD_NAMES, type Device } from '@chaeyn/maru-protocol'
 
 const cleanups: (() => Promise<void> | void)[] = []
 afterEach(async () => {
@@ -31,6 +31,7 @@ async function setup(features: readonly string[] | null = null) {
   const workers = createServerWorkers({
     call: (method, params) => client.call(method, params),
     connected: () => connected,
+    hasFeature: (method) => features?.includes(method) ?? false,
     roster: () => client.roster(),
     self: () => device,
     serverUrl: () => server.url,
@@ -644,6 +645,87 @@ describe('Workers from Maru Server', () => {
         rows: 24,
       }),
     ).resolves.toEqual({ ok: false, error: 'This Worker has no live terminal.' })
+  })
+
+  it('syncs a Worker terminal through terminal.openState when the server lists it', async () => {
+    const h = await setup(METHOD_NAMES)
+    h.server.setWorker(
+      testWorker('term', 'chief', {
+        title: 'Live terminal job',
+        tmux: 'maru-runs:term',
+        capabilities: ['steer', 'stop', 'rerun', 'terminal'],
+      }),
+    )
+    const chief = h.watch('chief')
+    await vi.waitFor(() =>
+      expect(chief.last().find((row) => row.id === 'term')?.serverTerminal).toBe(true),
+    )
+
+    const attached = await h.api.terminalAttach?.({
+      agentId: 'chief',
+      workerId: 'term',
+      mode: 'control',
+      cols: 100,
+      rows: 30,
+    })
+    expect(attached?.ok).toBe(true)
+    if (!attached?.ok) throw new Error('expected state attach')
+    const chunks: string[] = []
+    const off = h.api.onTerminalData?.(attached.sessionId, (chunk) => chunks.push(chunk))
+    cleanups.push(() => off?.())
+    await vi.waitFor(() => expect(chunks.join('')).toContain('worker terminal ready'))
+    await vi.waitFor(() =>
+      expect(h.server.terminalResizes).toContainEqual({ workerId: 'term', cols: 100, rows: 30 }),
+    )
+    expect(h.server.terminalStateOpens).toEqual([{ workerId: 'term', mode: 'control' }])
+    expect(h.server.terminalOpens).toEqual([])
+
+    h.api.terminalInput?.(attached.sessionId, 'pwd\n')
+    await vi.waitFor(() =>
+      expect(h.server.terminalInputs).toContainEqual({
+        workerId: 'term',
+        mode: 'control',
+        data: 'pwd\n',
+      }),
+    )
+    await vi.waitFor(() => expect(chunks.join('')).toContain('echo:pwd'))
+    h.api.terminalDetach?.(attached.sessionId)
+  })
+
+  it('keeps the raw terminal on a server without terminal.openState', async () => {
+    const features = METHOD_NAMES.filter((method) => method !== 'terminal.openState')
+    const h = await setup(features)
+    h.server.setWorker(
+      testWorker('term', 'chief', {
+        title: 'Live terminal job',
+        tmux: 'maru-runs:term',
+        capabilities: ['steer', 'stop', 'rerun', 'terminal'],
+      }),
+    )
+    const chief = h.watch('chief')
+    await vi.waitFor(() =>
+      expect(chief.last().find((row) => row.id === 'term')?.serverTerminal).toBe(true),
+    )
+    expect(featureMissingText({ side: 'server', feature: 'terminal.openState' })).toBe(
+      'This needs a newer Maru Server. Update Maru Server.',
+    )
+
+    const attached = await h.api.terminalAttach?.({
+      agentId: 'chief',
+      workerId: 'term',
+      mode: 'control',
+      cols: 80,
+      rows: 24,
+    })
+    expect(attached?.ok).toBe(true)
+    if (!attached?.ok) throw new Error('expected raw attach')
+    const chunks: string[] = []
+    const off = h.api.onTerminalData?.(attached.sessionId, (chunk) => chunks.push(chunk))
+    cleanups.push(() => off?.())
+    await vi.waitFor(() => expect(chunks.join('')).toContain('worker terminal ready'))
+    expect(h.server.terminalOpens).toEqual([{ workerId: 'term', mode: 'control' }])
+    expect(h.server.terminalStateOpens).toEqual([])
+    h.api.terminalDetach?.(attached.sessionId)
   })
 
   it('opens the terminal of a device run card through terminal.open with an exec target', async () => {

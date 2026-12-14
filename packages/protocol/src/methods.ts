@@ -1091,6 +1091,17 @@ export const METHODS = {
     }),
     result: object({ ticket: text, path: text, expiresAt: text }),
   },
+  "terminal.openState": {
+    params: object({
+      target: tagged("kind", {
+        run: object({ device: id, id }),
+        worker: object({ id }),
+        exec: object({ id }),
+      }),
+      mode: oneOf(["watch", "control"]),
+    }),
+    result: object({ ticket: text, path: text, expiresAt: text }),
+  },
 
   "connector.list": {
     params: empty,

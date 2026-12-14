@@ -11,13 +11,15 @@ export type TerminalTarget =
 export interface TerminalArgs {
   readonly mode: "watch" | "control";
   readonly target: TerminalTarget;
+  readonly state: boolean;
 }
 
-export const TERMINAL_USAGE = `  terminal open (--run <id> --device <id> | --worker <id>) [--control]
+export const TERMINAL_USAGE = `  terminal open (--run <id> --device <id> | --worker <id>) [--control] [--state]
                                        print a terminal path and its expiry
 `;
 
-const USAGE_LINE = "usage: maru terminal open (--run <id> --device <id> | --worker <id>) [--control]";
+const USAGE_LINE =
+  "usage: maru terminal open (--run <id> --device <id> | --worker <id>) [--control] [--state]";
 
 export function parseTerminalArgs(argv: readonly string[]): TerminalArgs {
   const [action, ...rest] = argv;
@@ -26,10 +28,14 @@ export function parseTerminalArgs(argv: readonly string[]): TerminalArgs {
   const mode = flags.control ? "control" : "watch";
   if (flags.worker !== undefined) {
     if (flags.run !== undefined || flags.device !== undefined) throw new UsageError(USAGE_LINE);
-    return { mode, target: { kind: "worker", id: flags.worker } };
+    return { mode, target: { kind: "worker", id: flags.worker }, state: flags.state };
   }
   if (flags.run === undefined || flags.device === undefined) throw new UsageError(USAGE_LINE);
-  return { mode, target: { kind: "run", device: flags.device, id: flags.run } };
+  return {
+    mode,
+    target: { kind: "run", device: flags.device, id: flags.run },
+    state: flags.state,
+  };
 }
 
 export async function runTerminal(
@@ -39,7 +45,7 @@ export async function runTerminal(
 ): Promise<string> {
   const opened = await callMethod(
     socketPath,
-    "terminal.open",
+    args.state ? "terminal.openState" : "terminal.open",
     { target: args.target, mode: args.mode },
     CALL_TIMEOUT_MS,
     env,
@@ -49,13 +55,14 @@ export async function runTerminal(
 
 interface FlagBag {
   control: boolean;
+  state: boolean;
   device?: string;
   run?: string;
   worker?: string;
 }
 
 function readFlags(argv: readonly string[]): FlagBag {
-  const bag: FlagBag = { control: false };
+  const bag: FlagBag = { control: false, state: false };
   let index = 0;
   while (index < argv.length) {
     const token = argv[index];
@@ -63,6 +70,12 @@ function readFlags(argv: readonly string[]): FlagBag {
     if (token === "--control") {
       if (bag.control) throw new UsageError("--control was given twice");
       bag.control = true;
+      index += 1;
+      continue;
+    }
+    if (token === "--state") {
+      if (bag.state) throw new UsageError("--state was given twice");
+      bag.state = true;
       index += 1;
       continue;
     }

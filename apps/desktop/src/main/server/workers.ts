@@ -36,6 +36,7 @@ import { toServerMachine } from './devices'
 type ServerWorkersDeps = {
   call<M extends MethodName>(method: M, params: Params<M>): Promise<Result<M>>
   connected(): boolean
+  hasFeature?: (method: string) => boolean
   roster?: () => ServerRoster
   self?: () => string | null
   serverUrl?: () => string | null
@@ -433,6 +434,7 @@ export function createServerWorkers(deps: ServerWorkersDeps): ServerWorkers {
 
   const terminals: ServerWorkerTerminals = createServerWorkerTerminals({
     call: (method, params) => deps.call(method, params),
+    hasFeature: (method) => deps.hasFeature?.(method) ?? false,
     serverUrl: () => deps.serverUrl?.() ?? null,
     headers: deps.headers,
     newId,

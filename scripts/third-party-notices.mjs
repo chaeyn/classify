@@ -7,6 +7,12 @@ import { fileURLToPath } from "node:url";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const NOTICES_PATH = path.join(ROOT, "THIRD_PARTY_NOTICES.md");
 const LOCK_PATH = path.join(ROOT, "package-lock.json");
+const LICENSE_OVERRIDES = new Map([
+  [
+    "@xterm/headless@6.0.0",
+    path.join(ROOT, "licenses", "xterm-headless-6.0.0.txt"),
+  ],
+]);
 
 const BUNDLED_START = "<!-- BEGIN GENERATED BUNDLED DEPENDENCIES -->";
 const BUNDLED_END = "<!-- END GENERATED BUNDLED DEPENDENCIES -->";
@@ -312,10 +318,11 @@ function enrichPackages(deps) {
       throw new Error(`Missing package.json for ${id} at ${dir}`);
     }
     const packageJson = readJson(packageJsonPath);
-    const licenseFile = findLicenseFile(dir);
-    const licenseText = licenseFile
-      ? fs.readFileSync(licenseFile, "utf8").replace(/\r\n/g, "\n").trimEnd() + "\n"
-      : null;
+    const licenseFile = findLicenseFile(dir) ?? LICENSE_OVERRIDES.get(id) ?? null;
+    const licenseText =
+      licenseFile && fs.existsSync(licenseFile)
+        ? fs.readFileSync(licenseFile, "utf8").replace(/\r\n/g, "\n").trimEnd() + "\n"
+        : null;
     const license = chooseLicense(spdxOf(pkg, packageJson), licenseText ?? "");
     const text = licenseText ?? standardLicenseText(id, license, packageJson);
     const repository = normalizeRepoUrl(packageJson.repository) ||
