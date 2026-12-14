@@ -1024,7 +1024,7 @@ What Maru Server avoids:
 
 - A method surface or plugin system far beyond its use: Maru calls 46 of 549 Gateway methods.
 - A provider framework, hook system, and background summary passes inside the loop.
-- A cloud account, relay, and WebRTC to link one person's devices. A code, a public key, and the user's own tunnel are enough.
+- A cloud account, relay, and WebRTC to link one person's devices. A code, a public key, and the user's own tunnel are enough. Reversed by [ADR 0052](../adr/0052-connect-key-reach.md): an end-to-end encrypted relay and WebRTC now link devices with no tunnel.
 - Storing a reply more than once, or re-saving prompts and tool lists every turn.
 - Unsealed credentials in a database or a plain file.
 - Using another program's OAuth client, or calling a vendor's CLI backend as that program. Maru holds a subscription token only from a sign-in the vendor publishes for other apps.
