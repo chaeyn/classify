@@ -1,8 +1,8 @@
 # 0064. Team chat routing: answer, work, or read, by context
 
 - Status: accepted
-- Issue: #1487, #1549, #1552 (the Settings section for the key), #1583 (explicit mentions), #1836 (a reply or mention runs only that member), #1831 (skip by default, one-line reads, cost per post)
-- Related: specs [0018](0018-bot-first-conversations.md) (team chat), [0027](0027-maru-server.md) §2.3, [0055](0055-bot-soul-and-handoff.md) (SOUL scope), [0053](0053-secret-card.md) (secret card), [0048](0048-joint-update.md) (features), [0083](0083-team-routing-skip-by-default.md) (skip by default and per-post usage), [ADR 0033](../adr/0033-typesafe-sdk-for-team-routing.md), [ADR 0049](../adr/0049-team-post-usage-accounting.md)
+- Issue: #1487, #1549, #1552 (the Settings section for the key), #1583 (explicit mentions), #1836 (a reply or mention runs only that member), #1831 (skip by default, one-line reads, cost per post), #1832 (team plans)
+- Related: specs [0018](0018-bot-first-conversations.md) (team chat), [0027](0027-maru-server.md) §2.3, [0055](0055-bot-soul-and-handoff.md) (SOUL scope), [0053](0053-secret-card.md) (secret card), [0048](0048-joint-update.md) (features), [0083](0083-team-routing-skip-by-default.md) (skip by default and per-post usage), [0084](0084-team-plans.md) (ordered steps and one report), [ADR 0033](../adr/0033-typesafe-sdk-for-team-routing.md), [ADR 0049](../adr/0049-team-post-usage-accounting.md), [ADR 0050](../adr/0050-team-plan-execution.md)
 
 ## Goal
 
@@ -84,6 +84,19 @@ The turn's team tag carries the role: `team = { conversation, post, role }`. `ro
 - **read**, with no turn: the row is part of the seat's history, so the bot's next turn there reads it. In the turn's context a read row is one line, `[team] <author>: <gist>`: the person's name (or `person`) and the post with whitespace collapsed and cut at about 120 characters, with a leading quoted block dropped. The full text stays in the row, one `history` search away (#1831).
 - **read**, with a turn: the system text says the post is shared for context only, that the bot must not answer in place of the answerer, and that it ends with no text unless it finds a conflict or a blocker, starting that reply with `[conflict]` or `[blocker]`. A final answer that does not start with one of them writes no chat row; the text is kept in `turns.answer`.
 - **work**: the system text says to start or continue the task the post asks of this bot and to post one short report when the work is done or blocked, not a chat answer. A final answer that is only an acknowledgement ("OK", "Noted") writes no chat row, as for a Worker turn.
+
+### Plans (#1832)
+
+A post with at least one `work` member runs as a plan (spec [0084](0084-team-plans.md)). The routing decision is unchanged: the #1836 addressed rule still limits who may work, `answer` still beats `work`, and workers are still capped at 3. The plan is the execution of that decision:
+
+- workers become steps, and the answerer is the single `answer` member or the leader;
+- Jev's `after_i` choices order the steps, or the leader's `team_plan` tool does when Jev cannot express the order;
+- a step's input is the post plus the results of the steps it waits on, never another seat's transcript;
+- a step's final answer is stored in its seat with `planStep` and is not a reply in the team thread;
+- when every step ends, the answerer gets one turn with the post and all results and writes the only reply;
+- a blocked step pauses the plan and the leader asks once, and the person's next post resumes it.
+
+The post's `teamPlan` drives the plan card. `teamRoute` remains the routing record, and `done` gains each step's bot as it finishes.
 
 ### Sending
 

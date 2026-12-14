@@ -2029,6 +2029,16 @@ ALTER TABLE model_usage ADD COLUMN team_post_id TEXT;
 CREATE INDEX model_usage_team_post ON model_usage (team_post_id);
 `,
   },
+  {
+    version: 82,
+    name: "team_plan_steps",
+    sql: `
+ALTER TABLE turns ADD COLUMN plan_step TEXT;
+ALTER TABLE turns ADD COLUMN needs_input INTEGER NOT NULL DEFAULT 0 CHECK (needs_input IN (0, 1));
+CREATE INDEX turns_team_post ON turns (team_post_id);
+CREATE INDEX turns_plan_step ON turns (plan_step);
+`,
+  },
 ];
 
 const latestMigration = MIGRATIONS.at(-1);

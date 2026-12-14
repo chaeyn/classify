@@ -29,6 +29,7 @@ import { writeClipboardText } from '../clipboard'
 import { showToast } from './toasts'
 import { Hint, IconButton } from './ui'
 import { t, useT } from '../i18n'
+import { TeamPlanCard } from './TeamPlanCard'
 import { TeamRerouteMenuItem } from './TeamRerouteMenu'
 import { useTeamReroute } from './useTeamReroute'
 import { ReadAloudButton } from '../voice/ReadAloudButton'
@@ -595,6 +596,9 @@ export const Bubble = memo(function Bubble({
             ))}
           {files.length > 0 && <AttachmentList attachments={files} label={t('chat.attachments')} />}
         </div>
+      )}
+      {message.teamPlan && message.team && (
+        <TeamPlanCard plan={message.teamPlan} teamId={message.team.conversation} />
       )}
       <ReactionBar message={message} views={views} />
       <div

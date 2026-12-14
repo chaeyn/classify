@@ -48,6 +48,7 @@ const SYSTEM = [
 
 const PERSON_OR_REPLY = `m.replaced_by IS NULL
   AND (json_extract(m.data, '$.teamPost') IS NULL OR json_extract(m.data, '$.leaderRead') = 1)
+  AND json_extract(m.data, '$.planInput') IS NULL
   AND ((m.kind = 'user' AND m.author_bot_id IS NULL)
     OR (m.kind = 'assistant' AND coalesce(json_extract(m.data, '$.post'), 'reply') NOT IN ('progress', 'file')))`;
 

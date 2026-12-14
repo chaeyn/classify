@@ -23,7 +23,9 @@ import {
   secretCard,
   soulEvent,
   teamTag,
+  teamPlan,
   teamRoute,
+  type TeamPlan,
   type TeamRoute,
   type Message,
   type Schema,
@@ -338,6 +340,8 @@ function toMessage(row: Row): Message {
         attachments: attachmentsOf(data["attachments"]),
         ...(replyTo === null ? {} : { replyTo }),
         ...(parse(teamRoute, data["teamRoute"]).ok ? { teamRoute: data["teamRoute"] as TeamRoute } : {}),
+        ...(parse(teamPlan, data["teamPlan"]).ok ? { teamPlan: data["teamPlan"] as TeamPlan } : {}),
+        ...(data["planInput"] === true ? { planInput: true } : {}),
         ...withRunResult(data["runResult"]),
       };
       break;
@@ -356,6 +360,7 @@ function toMessage(row: Row): Message {
         ...withRun(kind === "assistant" ? runOf(data["run"]) : null),
         ...withSecret(kind === "assistant" ? secretOf(data["secret"]) : null),
         ...withRoutine(kind === "assistant" ? data : {}),
+        ...(typeof data["planStep"] === "string" ? { planStep: data["planStep"] } : {}),
       };
       break;
     case "step": {

@@ -64,6 +64,7 @@ const ELSEWHERE_SQL = `
     AND ((m.kind = 'user' AND m.author_bot_id IS NULL AND COALESCE(json_extract(m.data, '$.route.hidden'), 0) = 0)
       OR (m.kind = 'assistant' AND COALESCE(json_extract(m.data, '$.post'), 'reply') = 'reply'))
     AND json_extract(m.data, '$.teamPost') IS NULL
+    AND json_extract(m.data, '$.planInput') IS NULL
   ORDER BY bm25(messages_fts), m.created_at DESC
   LIMIT ?
 `;

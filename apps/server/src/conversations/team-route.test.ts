@@ -18,6 +18,12 @@ import { readTokenUsage } from "../usage/tokens.js";
 import { finish, setTeamRouters, type TeamRouteInput } from "./team-route.js";
 import { TYPESAFE_SECRET, type JevAnswer, type JevClient } from "./typesafe.js";
 
+interface PlanStepPick {
+  readonly bot: string;
+  readonly task: string;
+  readonly after: readonly number[];
+}
+
 interface Pick {
   readonly answer: string | null;
   readonly sure?: boolean;
@@ -26,6 +32,8 @@ interface Pick {
   readonly alert?: readonly string[];
   readonly readScore?: number;
   readonly alertScore?: number;
+  readonly after?: Readonly<Record<string, string | null>>;
+  readonly afterSure?: boolean;
 }
 
 interface Script {
@@ -36,6 +44,8 @@ interface Script {
   readScore?: number;
   alertScore?: number;
   usage?: { readonly input: number; readonly output: number };
+  plans?: Record<string, readonly PlanStepPick[] | "fail">;
+  failWorkers?: Set<string>;
 }
 
 const running: RunningDaemon[] = [];
@@ -454,7 +464,12 @@ describe("team routing", () => {
     const leadSeat = await seatId(world.a, teamId, "lead");
     const scoutSeat = await seatId(world.a, teamId, "scout");
     expect((await read(world.a, leadSeat)).messages.map((row) => row.kind)).toEqual(["user"]);
-    expect((await read(world.a, scoutSeat)).messages.map((row) => row.kind)).toEqual(["user"]);
+    const scoutRows = (await read(world.a, scoutSeat)).messages;
+    expect(scoutRows.map((row) => row.kind)).toEqual(["user", "assistant"]);
+    expect(scoutRows.find((row) => row.kind === "assistant")).toMatchObject({
+      planStep: expect.any(String) as string,
+      text: "OK",
+    });
     expect(world.systems.some((system) => system.includes("shared with you for context only"))).toBe(true);
     expect(world.systems.some((system) => system.includes("start or continue a task"))).toBe(true);
     expect(routeOf(await teamPost(world, teamId, "p1")).done).toEqual(expect.arrayContaining(["ada", "lead", "scout"]));
@@ -464,7 +479,7 @@ describe("team routing", () => {
     script.worker = "Drafted the release notes in notes.md.";
     await post(world, teamId, "p2", "ship it again");
     expect(assistantTexts(await read(world.a, leadSeat))).toEqual(["[blocker] the budget is frozen until Monday"]);
-    expect(assistantTexts(await read(world.a, scoutSeat))).toEqual(["Drafted the release notes in notes.md."]);
+    expect(assistantTexts(await read(world.a, scoutSeat))).toEqual(["OK", "Drafted the release notes in notes.md."]);
   });
 
   it("lets another member answer instead and records the correction", async () => {
@@ -492,6 +507,339 @@ describe("team routing", () => {
 
     const cli = await run(["team", "reroute", "p1", "lead"], { env: { MARU_HOME: world.dataDir }, home: world.home });
     expect(cli.stdout).toBe("lead  answer\nscout  read\nada  read\n");
+  });
+});
+
+describe("team plans", () => {
+  it("runs ordered steps from Jev, keeps workers quiet, and posts one report", async () => {
+    const script: Script = {
+      routes: {
+        "build the launch page": { answer: "lead", work: ["ada", "scout"], after: { ada: null, scout: "ada" } },
+      },
+      reader: "",
+      worker: "ok",
+    };
+    const world = await boot(script);
+    await storeKey(world);
+    setTeamRouters({ jev: () => fakeJev(script, []) });
+    const teamId = await launchTeam(world);
+    await post(world, teamId, "p1", "build the launch page");
+
+    const stored = await teamPost(world, teamId, "p1");
+    const plan = stored.kind === "user" ? stored.teamPlan : undefined;
+    expect(plan).toBeDefined();
+    if (plan === undefined) throw new Error("no plan");
+    expect(plan).toMatchObject({ answerer: "lead", state: "done", source: "jev" });
+    expect(plan.steps.map((step) => ({ bot: step.bot, after: step.after, state: step.state }))).toEqual([
+      { bot: "ada", after: [], state: "done" },
+      { bot: "scout", after: [plan.steps[0]?.id], state: "done" },
+    ]);
+
+    const stepTurns = world.db
+      .prepare(
+        `SELECT conversations.bot_id AS bot, turns.plan_step AS step FROM turns
+         JOIN conversations ON conversations.id = turns.conversation_id
+         WHERE turns.team_post_id = 'p1' AND turns.plan_step IS NOT NULL ORDER BY turns.rowid`,
+      )
+      .all();
+    expect(stepTurns).toEqual([
+      { bot: "ada", step: plan.steps[0]?.id },
+      { bot: "scout", step: plan.steps[1]?.id },
+    ]);
+
+    const scoutRequest = world.turnRequests.find(
+      (request) => request.note?.includes("start or continue a task") === true && (request.system ?? "").includes("# Scout"),
+    );
+    const scoutInput = userTexts(scoutRequest).join("\n");
+    expect(scoutInput).toContain("build the launch page");
+    expect(scoutInput).toContain("Ada: ok");
+    expect(scoutInput).not.toContain("Scout: ok");
+
+    const reportRequest = world.turnRequests.find((request) => userTexts(request).some((text) => text.includes("Results from the team")));
+    expect(reportRequest).toBeDefined();
+    const reportInput = userTexts(reportRequest).join("\n");
+    expect(reportInput).toContain("Ada: ok");
+    expect(reportInput).toContain("Scout: ok");
+
+    expect(assistantTexts(await read(world.a, teamId))).toEqual(["answer from Lead"]);
+    const scoutSeat = await seatId(world.a, teamId, "scout");
+    const scoutAnswer = (await read(world.a, scoutSeat)).messages.find((row) => row.kind === "assistant");
+    expect(scoutAnswer).toMatchObject({ planStep: plan.steps[1]?.id, text: "ok" });
+    expect(routeOf(stored).done).toEqual(expect.arrayContaining(["ada", "scout", "lead"]));
+  });
+
+  it("runs independent steps in parallel and still posts one report", async () => {
+    let release = (): void => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const script: Script = {
+      routes: {
+        "build the launch page": { answer: "lead", work: ["ada", "scout"], after: { ada: null, scout: null } },
+      },
+      reader: "",
+      worker: "ok",
+      held: new Map([["build the launch page", gate]]),
+    };
+    const world = await boot(script);
+    await storeKey(world);
+    setTeamRouters({ jev: () => fakeJev(script, []) });
+    const teamId = await launchTeam(world);
+    ok<"conversation.send">(
+      await world.a.call("conversation.send", { conversation: teamId, id: "p1", text: "build the launch page" }),
+    );
+    await until(() => {
+      const row = world.db.prepare("SELECT count(*) AS n FROM turns WHERE team_post_id = 'p1' AND plan_step IS NOT NULL").get();
+      return row !== undefined && int(row, "n") === 2;
+    }, "both steps did not start");
+    const running = world.db.prepare("SELECT count(*) AS n FROM turns WHERE team_post_id = 'p1' AND status = 'running'").get();
+    expect(running).toEqual({ n: 2 });
+    release();
+    await untilIdle(world.db);
+
+    const stored = await teamPost(world, teamId, "p1");
+    const plan = stored.kind === "user" ? stored.teamPlan : undefined;
+    expect(plan?.steps.map((step) => step.state)).toEqual(["done", "done"]);
+    expect(assistantTexts(await read(world.a, teamId))).toEqual(["answer from Lead"]);
+  });
+
+  it("uses the leader's team_plan when Jev is not available, with result-only hand-over", async () => {
+    const script: Script = {
+      routes: {
+        "build the launch page": { answer: "lead", work: ["ada", "scout"] },
+      },
+      reader: "",
+      worker: "ok",
+      plans: {
+        "build the launch page": [
+          { bot: "ada", task: "write the issue", after: [] },
+          { bot: "scout", task: "implement it", after: [0] },
+        ],
+      },
+    };
+    const world = await boot(script);
+    const teamId = await launchTeam(world);
+    await post(world, teamId, "p1", "build the launch page");
+
+    const stored = await teamPost(world, teamId, "p1");
+    const plan = stored.kind === "user" ? stored.teamPlan : undefined;
+    expect(plan).toMatchObject({ answerer: "lead", state: "done", source: "leader" });
+    expect(plan?.steps.map((step) => ({ bot: step.bot, task: step.task, after: step.after }))).toEqual([
+      { bot: "ada", task: "write the issue", after: [] },
+      { bot: "scout", task: "implement it", after: [plan?.steps[0]?.id] },
+    ]);
+
+    const scoutRequest = world.turnRequests.find(
+      (request) => request.note?.includes("start or continue a task") === true && (request.system ?? "").includes("# Scout"),
+    );
+    const scoutInput = userTexts(scoutRequest).join("\n");
+    expect(scoutInput).toContain("implement it");
+    expect(scoutInput).toContain("Ada: ok");
+    expect(scoutInput).not.toContain("write the issue");
+    expect(assistantTexts(await read(world.a, teamId))).toEqual(["answer from Lead"]);
+  });
+
+  it("falls back to the leader's plan when Jev's order is a cycle or unsure", async () => {
+    for (const afterSure of [true, false]) {
+      const script: Script = {
+        routes: {
+          "build the launch page": {
+            answer: "lead",
+            work: ["ada", "scout"],
+            after: afterSure ? { ada: "scout", scout: "ada" } : { ada: null, scout: "ada" },
+            afterSure,
+          },
+        },
+        reader: "",
+        worker: "ok",
+        plans: {
+          "build the launch page": [
+            { bot: "ada", task: "write the issue", after: [] },
+            { bot: "scout", task: "implement it", after: [0] },
+          ],
+        },
+      };
+      const world = await boot(script);
+      await storeKey(world);
+      setTeamRouters({ jev: () => fakeJev(script, []) });
+      const teamId = await launchTeam(world);
+      await post(world, teamId, "p1", "build the launch page");
+      const stored = await teamPost(world, teamId, "p1");
+      const plan = stored.kind === "user" ? stored.teamPlan : undefined;
+      expect(plan?.source).toBe("leader");
+      expect(plan?.steps.map((step) => step.bot)).toEqual(["ada", "scout"]);
+      expect(assistantTexts(await read(world.a, teamId))).toEqual(["answer from Lead"]);
+    }
+  });
+
+  it("lets the leader plan two steps for one bot", async () => {
+    const script: Script = {
+      routes: {
+        "write and polish": { answer: "lead", work: ["ada"] },
+      },
+      reader: "",
+      worker: "ok",
+      plans: {
+        "write and polish": [
+          { bot: "ada", task: "draft the post", after: [] },
+          { bot: "ada", task: "polish the draft", after: [0] },
+        ],
+      },
+    };
+    const world = await boot(script);
+    const teamId = await launchTeam(world);
+    await post(world, teamId, "p1", "write and polish");
+    const stored = await teamPost(world, teamId, "p1");
+    const plan = stored.kind === "user" ? stored.teamPlan : undefined;
+    expect(plan?.steps.map((step) => ({ bot: step.bot, task: step.task, state: step.state }))).toEqual([
+      { bot: "ada", task: "draft the post", state: "done" },
+      { bot: "ada", task: "polish the draft", state: "done" },
+    ]);
+    const adaSeat = await seatId(world.a, teamId, "ada");
+    const turns = world.db.prepare("SELECT plan_step FROM turns WHERE conversation_id = ? AND plan_step IS NOT NULL ORDER BY rowid").all(adaSeat);
+    expect(turns).toHaveLength(2);
+    expect(assistantTexts(await read(world.a, teamId))).toEqual(["answer from Lead"]);
+  });
+
+  it("stops a running plan when the person says stop", async () => {
+    let release = (): void => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const script: Script = {
+      routes: { "build the launch page": { answer: "lead", work: ["ada"] } },
+      reader: "",
+      worker: "ok",
+      plans: { "build the launch page": [{ bot: "ada", task: "work", after: [] }] },
+      held: new Map([["work\n\nbuild the launch page", gate]]),
+    };
+    const world = await boot(script);
+    const teamId = await launchTeam(world);
+    ok<"conversation.send">(
+      await world.a.call("conversation.send", { conversation: teamId, id: "p1", text: "build the launch page" }),
+    );
+    await until(() => {
+      const row = world.db.prepare("SELECT count(*) AS n FROM turns WHERE team_post_id = 'p1' AND plan_step IS NOT NULL").get();
+      return row !== undefined && int(row, "n") === 1;
+    }, "the step did not start");
+    ok<"conversation.send">(await world.a.call("conversation.send", { conversation: teamId, id: "p2", text: "stop" }));
+    release();
+    await untilIdle(world.db);
+    const stored = await teamPost(world, teamId, "p1");
+    const plan = stored.kind === "user" ? stored.teamPlan : undefined;
+    expect(plan?.state).toBe("stopped");
+    expect(plan?.steps.map((step) => step.state)).toEqual(["blocked"]);
+    expect((await teamPost(world, teamId, "p2")).kind).toBe("user");
+  });
+
+  it("moves a waiting step when the person names a replacement", async () => {
+    let release = (): void => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const script: Script = {
+      routes: { "build the launch page": { answer: "lead", work: ["ada", "scout"] } },
+      reader: "",
+      worker: "ok",
+      plans: {
+        "build the launch page": [
+          { bot: "ada", task: "first", after: [] },
+          { bot: "scout", task: "second", after: [0] },
+        ],
+      },
+      held: new Map([["first\n\nbuild the launch page", gate]]),
+    };
+    const world = await boot(script);
+    const teamId = await launchTeam(world);
+    ok<"conversation.send">(
+      await world.a.call("conversation.send", { conversation: teamId, id: "p1", text: "build the launch page" }),
+    );
+    await until(() => {
+      const row = world.db.prepare("SELECT count(*) AS n FROM turns WHERE team_post_id = 'p1' AND plan_step IS NOT NULL").get();
+      return row !== undefined && int(row, "n") === 1;
+    }, "the first step did not start");
+    ok<"conversation.send">(
+      await world.a.call("conversation.send", { conversation: teamId, id: "p2", text: "use Lead instead of Scout" }),
+    );
+    release();
+    await untilIdle(world.db);
+    const stored = await teamPost(world, teamId, "p1");
+    const plan = stored.kind === "user" ? stored.teamPlan : undefined;
+    expect(plan?.steps.map((step) => ({ bot: step.bot, state: step.state }))).toEqual([
+      { bot: "ada", state: "done" },
+      { bot: "lead", state: "done" },
+    ]);
+    expect(assistantTexts(await read(world.a, teamId))).toEqual(["answer from Lead"]);
+  });
+
+  it("moves a running step to another member and continues the plan", async () => {
+    let release = (): void => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const script: Script = {
+      routes: { "build the launch page": { answer: "lead", work: ["ada", "scout"] } },
+      reader: "",
+      worker: "ok",
+      plans: {
+        "build the launch page": [
+          { bot: "ada", task: "first", after: [] },
+          { bot: "scout", task: "second", after: [0] },
+        ],
+      },
+      held: new Map([["first\n\nbuild the launch page", gate]]),
+    };
+    const world = await boot(script);
+    const teamId = await launchTeam(world);
+    ok<"conversation.send">(
+      await world.a.call("conversation.send", { conversation: teamId, id: "p1", text: "build the launch page" }),
+    );
+    await until(() => {
+      const row = world.db.prepare("SELECT count(*) AS n FROM turns WHERE team_post_id = 'p1' AND plan_step IS NOT NULL").get();
+      return row !== undefined && int(row, "n") === 1;
+    }, "the first step did not start");
+    ok<"conversation.send">(
+      await world.a.call("conversation.send", { conversation: teamId, id: "p2", text: "use Lead instead of Ada" }),
+    );
+    release();
+    await untilIdle(world.db);
+    const stored = await teamPost(world, teamId, "p1");
+    const plan = stored.kind === "user" ? stored.teamPlan : undefined;
+    expect(plan?.steps.map((step) => ({ bot: step.bot, state: step.state }))).toEqual([
+      { bot: "lead", state: "done" },
+      { bot: "scout", state: "done" },
+    ]);
+    expect(assistantTexts(await read(world.a, teamId))).toEqual(["answer from Lead"]);
+  });
+
+  it("pauses when a step fails, asks once, and resumes on the person's answer", async () => {
+    const script: Script = {
+      routes: {
+        "ship it": { answer: "lead", work: ["ada"] },
+        "use the staging database": { answer: "lead" },
+      },
+      reader: "",
+      worker: "ok",
+      failWorkers: new Set(["Ada"]),
+    };
+    const world = await boot(script);
+    const teamId = await launchTeam(world);
+    await post(world, teamId, "p1", "ship it");
+
+    const paused = await teamPost(world, teamId, "p1");
+    const pausedPlan = paused.kind === "user" ? paused.teamPlan : undefined;
+    expect(pausedPlan).toMatchObject({ state: "paused", asked: true });
+    expect(pausedPlan?.steps.map((step) => step.state)).toEqual(["blocked"]);
+    expect(assistantTexts(await read(world.a, teamId))).toEqual(["answer from Lead"]);
+
+    script.failWorkers?.clear();
+    await post(world, teamId, "p2", "use the staging database");
+    const resumed = await teamPost(world, teamId, "p1");
+    const resumedPlan = resumed.kind === "user" ? resumed.teamPlan : undefined;
+    expect(resumedPlan).toMatchObject({ state: "done" });
+    expect(resumedPlan?.steps.map((step) => step.state)).toEqual(["done"]);
+    expect(resumedPlan?.steps[0]?.resume).toContain("use the staging database");
+    expect(assistantTexts(await read(world.a, teamId))).toEqual(["answer from Lead", "answer from Lead"]);
   });
 });
 
@@ -707,26 +1055,14 @@ describe("team route rules", () => {
     ok<"conversation.send">(await world.a.call("conversation.send", { conversation: teamId, id: "p4", text: "and the budget?" }));
     const adaSeat = await seatId(world.a, teamId, "ada");
     const scoutSeat = await seatId(world.a, teamId, "scout");
-    await until(() => turnsIn(world.db, teamId) === 4 && answered(world.db, adaSeat) && answered(world.db, scoutSeat), "the members did not answer");
+    await until(() => turnsIn(world.db, teamId) >= 2 && answered(world.db, adaSeat) && answered(world.db, scoutSeat), "the members did not answer");
 
     const thread = (await read(world.a, teamId)).messages.map((row) => row.id);
     expect(thread).toEqual(expect.arrayContaining(["p2", "p3"]));
     expect(thread).not.toContain("p4");
 
     const queue = ok<"conversation.queue.list">(await world.a.call("conversation.queue.list", { conversation: teamId })).items;
-    expect(queue.map((item) => [item.message, item.waitingFor])).toEqual([
-      ["p2", "lead"],
-      ["p3", "lead"],
-      ["p4", undefined],
-    ]);
-    const [p2, p3] = queue;
-    if (p2 === undefined || p3 === undefined) throw new Error("no queued posts");
-    const edit = await world.a.call("conversation.queue.edit", { conversation: teamId, turn: p2.turn, text: "changed", key: "edit-p2" });
-    expect(codeOf(edit)).toBe("conflict");
-    ok<"conversation.queue.remove">(await world.a.call("conversation.queue.remove", { conversation: teamId, turn: p3.turn, key: "cancel-p3" }));
-    const cancelled = await teamPost(world, teamId, "p3");
-    expect(cancelled).toMatchObject({ kind: "user", text: "draft the notes and update us" });
-    expect(cancelled.replaced).toBeFalsy();
+    expect(queue.map((item) => [item.message, item.waitingFor])).toEqual([["p4", undefined]]);
 
     const sentAt = (await teamPost(world, teamId, "p2")).createdAt;
     const sentAlone = text(world.db.prepare("SELECT created_at FROM messages WHERE id = 'p4'").get() ?? {}, "created_at");
@@ -738,7 +1074,7 @@ describe("team route rules", () => {
     if (adaAnswer === undefined) throw new Error("no answer from ada");
     expect(p2After.createdAt <= adaAnswer.createdAt).toBe(true);
     expect((await teamPost(world, teamId, "p4")).createdAt > sentAlone).toBe(true);
-    expect(assistantTexts(await read(world.a, teamId))).toHaveLength(3);
+    expect(assistantTexts(await read(world.a, teamId))).toHaveLength(4);
   });
 });
 
@@ -759,7 +1095,18 @@ function fakeJev(script: Script, seen: TeamRouteInput[] | object[]): JevClient {
   return {
     ask(state, questions) {
       (seen as object[]).push(state);
-      expect(Object.keys(questions).sort()).toEqual(["answerer", "read_0", "read_1", "read_2", "work_0", "work_1", "work_2"]);
+      expect(Object.keys(questions).sort()).toEqual([
+        "after_0",
+        "after_1",
+        "after_2",
+        "answerer",
+        "read_0",
+        "read_1",
+        "read_2",
+        "work_0",
+        "work_1",
+        "work_2",
+      ]);
       const members = state["members"] as { key: string; name: string }[];
       const pick = script.routes[state["post"] as string];
       if (pick === undefined || pick === "fail") return Promise.reject(new Error("no route"));
@@ -777,6 +1124,12 @@ function fakeJev(script: Script, seen: TeamRouteInput[] | object[]): JevClient {
               : 0.1;
         answers[`read_${String(index)}`] = { noul: readScore };
         answers[`work_${String(index)}`] = { noul: pick.work?.includes(bot) === true ? 0.85 : 0.1 };
+        const after = pick.after?.[bot] ?? null;
+        const afterKey = after === null ? "none" : key(after);
+        answers[`after_${String(index)}`] = {
+          choice: afterKey,
+          probabilities: { [afterKey]: pick.afterSure === false ? 0.4 : 0.9 },
+        };
       });
       return Promise.resolve({ answers, model: "jev-test", usage: { input: 12, output: 3 } });
     },
@@ -839,13 +1192,31 @@ function provider(script: Script, routerPrompts: string[], systems: string[], tu
           done("tool_use"),
         ]);
       }
+      if (request.tools?.some((tool) => tool.name === "team_plan") === true) {
+        const prompt = request.messages[0]?.role === "user" ? request.messages[0].text : "";
+        routerPrompts.push(prompt);
+        const latest = prompt.slice(prompt.lastIndexOf("Latest post:\n") + "Latest post:\n".length);
+        const steps = script.plans?.[latest];
+        if (steps === undefined || steps === "fail") return events(reply("no plan"));
+        return events([
+          {
+            type: "tool_call",
+            call: { id: "plan-1", name: "team_plan", arguments: JSON.stringify({ steps }) },
+          },
+          { type: "usage", input: 500, output: 20, cacheRead: null, cacheWrite: null },
+          done("tool_use"),
+        ]);
+      }
       turnRequests.push(request);
       systems.push(system);
       const gate = script.held?.get(userTexts(request).at(-1) ?? "");
       if (gate !== undefined) return held(gate, reply("answer from Lead"));
+      const named = Object.values(NAMES).find((name) => system.includes(`# ${name}`));
+      if (system.includes("start or continue a task") && named !== undefined && script.failWorkers?.has(named) === true) {
+        throw new Error(`${named} failed`);
+      }
       if (system.includes("shared with you for context only")) return turnEvents(script, script.reader);
       if (system.includes("start or continue a task")) return turnEvents(script, script.worker);
-      const named = Object.values(NAMES).find((name) => system.includes(`# ${name}`));
       return turnEvents(script, `answer from ${named ?? "someone"}`);
     },
     classify: () => ({ failure: "invalid_request", action: "stop", retryAfterSeconds: null, message: "failed" }),

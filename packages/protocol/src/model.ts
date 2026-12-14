@@ -561,6 +561,49 @@ export const teamRoute = object(
 );
 export type TeamRoute = Infer<typeof teamRoute>;
 
+export const TEAM_PLAN_STEP_STATES = ["waiting", "running", "done", "blocked"] as const;
+export type TeamPlanStepState = (typeof TEAM_PLAN_STEP_STATES)[number];
+export const TEAM_PLAN_STATES = ["running", "paused", "done", "stopped"] as const;
+export type TeamPlanState = (typeof TEAM_PLAN_STATES)[number];
+export const TEAM_PLAN_SOURCES = ["jev", "leader", "fallback"] as const;
+export type TeamPlanSource = (typeof TEAM_PLAN_SOURCES)[number];
+
+export const teamPlanStep = object(
+  {
+    id,
+    bot: id,
+    task: text,
+    after: array(id, { max: 6 }),
+    state: oneOf(TEAM_PLAN_STEP_STATES),
+  },
+  {
+    result: text,
+    error: text,
+    turn: id,
+    conversation: id,
+    message: id,
+    attachments: array(attachment, { max: MESSAGE_ATTACHMENTS_MAX }),
+    resume: text,
+  },
+);
+export type TeamPlanStep = Infer<typeof teamPlanStep>;
+
+export const teamPlan = object(
+  {
+    answerer: id,
+    state: oneOf(TEAM_PLAN_STATES),
+    source: oneOf(TEAM_PLAN_SOURCES),
+    steps: array(teamPlanStep, { min: 1, max: 6 }),
+  },
+  {
+    reportTurn: id,
+    reportMessage: id,
+    askTurn: id,
+    asked: boolean,
+  },
+);
+export type TeamPlan = Infer<typeof teamPlan>;
+
 export const handoffBrief = object({ bot: id, name: label, conversation: id }, { brief: text });
 export type HandoffBrief = Infer<typeof handoffBrief>;
 
@@ -627,7 +670,10 @@ export const soulEvent = object({ bot: id, change: id, section: soulSection, sta
 export type SoulEvent = Infer<typeof soulEvent>;
 
 export const message = tagged("kind", {
-  user: object({ ...messageCommon, text, attachments: array(attachment, { max: MESSAGE_ATTACHMENTS_MAX }) }, { replyTo: id, exchange, team: teamTag, teamRoute, runResult: id }),
+  user: object(
+    { ...messageCommon, text, attachments: array(attachment, { max: MESSAGE_ATTACHMENTS_MAX }) },
+    { replyTo: id, exchange, team: teamTag, teamRoute, teamPlan, planInput: boolean, runResult: id },
+  ),
   assistant: object(
     {
       ...messageCommon,
@@ -636,7 +682,7 @@ export const message = tagged("kind", {
       attachments: array(attachment, { max: MESSAGE_ATTACHMENTS_MAX }),
       model: nullable(chainEntry),
     },
-    { choice, exchange, team: teamTag, run: runCard, secret: secretCard, routine: id, routineName: label },
+    { choice, exchange, team: teamTag, planStep: id, run: runCard, secret: secretCard, routine: id, routineName: label },
   ),
   step: object(
     {

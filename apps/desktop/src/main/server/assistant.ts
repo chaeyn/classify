@@ -187,6 +187,8 @@ export function toMessage(
         attachments: row.attachments.map((file) => toAttachment(file, row.seq)),
         ...(row.replyTo ? { replyTo: quote(row.replyTo) } : {}),
         ...(row.teamRoute ? { teamRoute: row.teamRoute } : {}),
+        ...(row.teamPlan ? { teamPlan: row.teamPlan } : {}),
+        ...(row.planInput ? { planInput: true } : {}),
         ...(row.runResult ? { runResult: row.runResult, display: false } : {}),
       }
     case 'assistant':
@@ -196,6 +198,7 @@ export function toMessage(
         text: row.post === 'file' ? fileCaption(row.text, row.attachments) : row.text,
         attachments: row.attachments.map((file) => toAttachment(file, row.seq)),
         ...(row.post === 'progress' ? { progressNote: true } : {}),
+        ...(row.planStep ? { planStep: row.planStep } : {}),
         ...(row.turn !== null ? { serverTurnId: row.turn } : {}),
         ...(row.choice ? { choice: { ...row.choice, answer: row.choice.answer ?? null } } : {}),
         ...(row.run

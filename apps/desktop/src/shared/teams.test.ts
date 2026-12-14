@@ -100,6 +100,23 @@ describe('mergeTeamThread', () => {
     ])
   })
 
+  it('keeps a plan step reply out of the team thread', () => {
+    const tag = { conversation: 'desk', post: 'p1', turn: 'turn-1' }
+    const thread = mergeTeamThread({
+      team,
+      members: ROSTER,
+      teamMessages: [row('p1', 'user', 'build it', 1000), row('r1', 'assistant', 'Report', 5000)],
+      memberMessages: {
+        scout: [
+          { ...row('s1', 'user', 'build it', 1001), team: tag },
+          { ...row('s2', 'assistant', 'worker result', 2000), team: tag, planStep: 's0' },
+          { ...row('s3', 'assistant', 'answer', 3000), team: { ...tag, turn: 'turn-2' } },
+        ],
+      },
+    })
+    expect(thread.map((entry) => entry.message.id)).toEqual(['p1', 's3', 'r1'])
+  })
+
   it('reads tagged member rows by team and keeps old untagged rows by name', () => {
     const tag = (post: string, turn: string, conversation = 'desk') => ({
       conversation,

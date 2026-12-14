@@ -1314,6 +1314,82 @@ html:lang(ko)
   white-space: nowrap;
 }
 
+.team-plan {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  align-self: flex-start;
+  min-width: 0;
+  max-width: 100%;
+  margin-top: var(--space-1-5);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-tertiary-translucent);
+  border-radius: var(--radius-lg);
+  background: var(--bg-elevated);
+}
+
+.team-plan-title {
+  color: var(--text-tertiary);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-medium);
+}
+
+.team-plan-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-75);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.team-plan-step-button {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+  justify-content: space-between;
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-0-75) var(--space-1);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--text-xs);
+  text-align: start;
+  cursor: default;
+}
+
+.team-plan-step-button:hover {
+  background: var(--bg-elevated-hover);
+}
+
+.team-plan-step-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.team-plan-step-state {
+  flex: none;
+  color: var(--text-tertiary);
+  font-size: var(--text-2xs);
+}
+
+.team-plan-step.is-running .team-plan-step-state {
+  color: var(--text-secondary);
+}
+
+.team-plan-step.is-done .team-plan-step-state {
+  color: var(--text-success-primary);
+}
+
+.team-plan-step.is-blocked .team-plan-step-state {
+  color: var(--text-warn-primary);
+}
+
 .typing-row,
 .typing-group {
   display: flex;
