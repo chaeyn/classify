@@ -136,7 +136,7 @@ Owner decision 2026-12-02 (#1347, [ADR 0027](../adr/0027-google-gateway-invite-o
 
 ### Connect apps
 
-- The detail of Gmail, Google Calendar, or Google Drive has a **Gateway URL** field. The value is the gateway's origin (`https://gateway.example.com`); a path other than `/` or `/mcp/<product>`, a query, a user name, or a scheme other than https (http only on a loopback address) is refused with "Enter the gateway's https address, such as `https://gateway.example.com`."
+- The detail of Gmail, Google Calendar, or Google Drive has a **Gateway URL** field. The value is the gateway's origin (`https://gateway.example.com`). A bare host (`gateway.example.com`) gets `https://`, and a trailing `/`, `/mcp`, or `/mcp/<product>` is dropped. A different path, a query, a user name, or a scheme other than https (http only on a loopback address) is refused with "Enter the gateway's https address, such as `https://gateway.example.com`."
 - Empty: with the Google MCP switch on, Connect apps connects through the `-mcp` connector with Maru's or the person's own client, as above. With the switch off, Connect apps says "Enter the URL of a Google gateway you host or were invited to." It does not start a sign-in.
 - Filled: Connect apps signs in to the plugin's gateway connector at `<gateway>/mcp/<product>` (dynamic registration and OAuth as before). The field keeps its value while the person moves between the three Google apps.
 - Card Connect in the store opens the detail instead of signing in at once when a gateway URL is needed.

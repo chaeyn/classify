@@ -92,6 +92,9 @@ describe('sign-in return URL', () => {
       'https://gateway.example.com',
     )
     expect(inviteGateway('maru://connect/google?gateway=http://gateway.example.com')).toBeNull()
+    expect(inviteGateway('maru://connect/google?gateway=gateway.example.com/mcp')).toBe(
+      'https://gateway.example.com',
+    )
     expect(inviteGateway('maru://connect/slack?gateway=https://gateway.example.com')).toBeNull()
     expect(inviteGateway('maru://connect/google')).toBeNull()
     const { window, sent } = fakeWindow()

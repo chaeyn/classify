@@ -321,7 +321,7 @@ describe('Connect apps dialog', () => {
       'Enter the URL of a Google gateway you host or were invited to.',
     )
     fireEvent.change(view.getByLabelText('Gateway URL'), {
-      target: { value: 'gateway.example.com' },
+      target: { value: 'http://gateway.example.com' },
     })
     await click(view.getByRole('button', { name: 'Retry Gmail' }))
     expect((await view.findByRole('alert')).textContent).toBe(
@@ -391,7 +391,7 @@ describe('Connect apps dialog', () => {
     await view.findByRole('button', { name: 'Gmail' })
     await click(view.getByRole('button', { name: 'Gmail' }))
     fireEvent.change(await view.findByLabelText('Gateway URL'), {
-      target: { value: 'gateway.example.com' },
+      target: { value: 'http://gateway.example.com' },
     })
     await click(await view.findByRole('button', { name: 'Add Gmail account' }))
     await click(view.getByRole('button', { name: 'Sign in' }))

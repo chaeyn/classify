@@ -25,14 +25,14 @@ export const GOOGLE_GATEWAY_CONNECTORS: ReadonlyMap<string, GatewayProduct> = ne
   ["drive", "drive"],
 ]);
 
-const GATEWAY_URL = /^(https?):\/\/([A-Za-z0-9.-]+|\[::1\])(?::(\d{1,5}))?(?:\/|\/mcp\/(?:gmail|calendar|drive)\/?)?$/;
+const GATEWAY_URL = /^(?:(https?):\/\/)?([A-Za-z0-9.-]+|\[::1\])(?::(\d{1,5}))?(?:\/(?:mcp(?:\/(?:(?:gmail|calendar|drive)\/?)?)?)?)?$/;
 const PLACEHOLDER_URL = /^https:\/\/gateway\.invalid\/mcp\/(gmail|calendar|drive)\/?$/;
 const DEFAULT_PORT: Readonly<Record<string, string>> = { https: "443", http: "80" };
 
 export function parseGatewayUrl(text: string): string | null {
   const match = GATEWAY_URL.exec(text.trim());
   if (match === null) return null;
-  const scheme = match[1] ?? "";
+  const scheme = match[1] ?? "https";
   const host = (match[2] ?? "").toLowerCase();
   const port = match[3];
   const loopback = host === "localhost" || host === "127.0.0.1" || host === "[::1]";
