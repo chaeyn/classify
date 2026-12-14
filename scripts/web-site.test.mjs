@@ -26,11 +26,19 @@ test("the head links the current app icon", () => {
   assert.equal(existsSync(path.join(web, "favicon.svg")), false);
 });
 
+test("the header mark is the app icon and the page has no spec-first text", () => {
+  const html = page();
+  assert.match(html, /<img\s+class="brand-mark"\s+src="\.\/brand-mark\.png"/);
+  assert.doesNotMatch(html, /class="brand-mark"[^>]*viewBox/);
+  assert.doesNotMatch(html, /docs\/specs|spec-first|terminal-spec/);
+});
+
 test("the generated site icons are square PNGs at the linked sizes", () => {
   const icons = {
     "favicon-32.png": 32,
     "favicon-192.png": 192,
     "apple-touch-icon.png": 180,
+    "brand-mark.png": 96,
   };
   for (const [name, size] of Object.entries(icons)) {
     const image = decodePng(readFileSync(path.join(web, name)));

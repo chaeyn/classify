@@ -858,7 +858,7 @@ pre {
   color: var(--text-secondary);
 }
 
-.terminal-spec {
+.terminal-block {
   margin: 0;
   padding: var(--space-4);
   border-radius: var(--radius-lg);

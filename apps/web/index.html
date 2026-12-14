@@ -48,37 +48,13 @@
     <header class="site-header">
       <div class="container nav-inner">
         <a class="brand" href="#top" aria-label="Maru home">
-          <svg
+          <img
             class="brand-mark"
-            xmlns="http://www.w3.org/2000/svg"
-            viewBox="0 0 1024 1024"
-            aria-hidden="true"
-          >
-            <rect
-              x="96"
-              y="96"
-              width="832"
-              height="832"
-              rx="180"
-              ry="180"
-              fill="#161616"
-            />
-            <path
-              d="M280 420 L512 300 L744 420"
-              fill="none"
-              stroke="#f5f5f5"
-              stroke-width="48"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-            <path
-              d="M320 560 L704 560"
-              fill="none"
-              stroke="#f5f5f5"
-              stroke-width="38"
-              stroke-linecap="round"
-            />
-          </svg>
+            src="./brand-mark.png"
+            width="24"
+            height="24"
+            alt=""
+          />
           <span>Maru</span>
         </a>
 
@@ -674,7 +650,7 @@
                   >
                 </li>
               </ul>
-              <pre class="terminal-spec"><code>maru desktop start &lt;bot&gt;
+              <pre class="terminal-block"><code>maru desktop start &lt;bot&gt;
 maru desktop ls
 maru desktop stop &lt;bot&gt;</code></pre>
               <div class="proof-row">
@@ -944,9 +920,8 @@ maru desktop stop &lt;bot&gt;</code></pre>
               <span class="extend-level">Step 4: Server and desktop</span>
               <h3>Work on core</h3>
               <p>
-                Start with a spec in <code>docs/specs/</code>, build UI on Radix
-                Primitives and <code>DESIGN.md</code> tokens, and pass
-                <code>npm run check</code>.
+                Build UI on Radix Primitives and <code>DESIGN.md</code> tokens,
+                and pass <code>npm run check</code>.
               </p>
               <div class="extend-links">
                 <a
@@ -980,7 +955,7 @@ maru desktop stop &lt;bot&gt;</code></pre>
                 markdownlint, notices, case collisions, oxlint, typecheck,
                 affected tests, and builds.
               </p>
-              <pre class="terminal-spec"><code>npm ci
+              <pre class="terminal-block"><code>npm ci
 npm run check
 npm run dev -w @chaeyn/maru-desktop</code></pre>
               <div>
@@ -1008,7 +983,7 @@ npm run dev -w @chaeyn/maru-desktop</code></pre>
                 >
                   <span class="agent-file-name">AGENTS.md</span>
                   <span class="agent-file-note"
-                    >Privacy rule, spec-first workflow, check gate</span
+                    >Privacy rule, check gate</span
                   >
                 </a>
                 <a
