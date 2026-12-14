@@ -37,7 +37,8 @@
     "bench:ttft": "node bench/ttft.mjs",
     "bench:vault": "tsc -p tsconfig.build.json && node bench/vault.mjs",
     "proof:wire": "node proofs/wire/run.ts",
-    "proof:connectors": "node proofs/connectors/run.ts"
+    "proof:connectors": "node proofs/connectors/run.ts",
+    "postbuild": "node scripts/copy-relay.ts"
   },
   "dependencies": {
     "@chaeyn/maru-memory-import": "20261214.0.0",
@@ -57,6 +58,7 @@
   "devDependencies": {
     "@types/node": "26.6.11",
     "typescript": "6.0.3",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "wrangler": "4.173.1"
   }
 }
