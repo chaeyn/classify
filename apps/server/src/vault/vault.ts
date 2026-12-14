@@ -147,7 +147,7 @@ export class Vault {
   }
 
   search(query: string, limit: number, folder?: string, index: NoteIndex = this.index): SearchHit[] {
-    return this.fts.search(index, query, limit, folder, index === this.index);
+    return this.fts.search(index, query, limit, folder, index === this.index, null, null, this.rules.folders.notes);
   }
 
   async find(query: string, limit: number, folder?: string, index: NoteIndex = this.index, bot: string | null = null): Promise<SearchHit[]> {
@@ -160,7 +160,7 @@ export class Vault {
       this.vectors === null ? null : this.vectors.rank(text, (path) => index.get(path) !== undefined && (prefix === null || path.startsWith(prefix))),
       this.rewrite === null || text.length === 0 ? null : this.rewrite(text, bot),
     ]);
-    return this.fts.search(index, query, limit, folder, index === this.index, semantic, rewritten);
+    return this.fts.search(index, query, limit, folder, index === this.index, semantic, rewritten, this.rules.folders.notes);
   }
 
   seedLayout(author: string): Promise<string[]> {
