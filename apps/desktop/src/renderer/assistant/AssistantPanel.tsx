@@ -56,6 +56,7 @@ import { botConnection, useMaruServerView } from './connection'
 import { useLegacyTeamsMigration } from './legacyTeams'
 import { useLegacyQueueFlush } from './legacyQueue'
 import { createAssistantStore, selectAgents, selectCurrentAgent } from './store'
+import { showToast } from './toasts'
 import { TitleBar } from './TitleBar'
 import { ToastHost } from './ToastHost'
 import { ReleaseUpdate } from './ReleaseUpdate'
@@ -274,6 +275,16 @@ function Panel() {
   }, [store, platform])
 
   const openNewBot = () => setOverlay({ kind: 'new-bot' })
+  const openDesigner = async () => {
+    const design = window.maru?.assistant?.designBots
+    if (!design) return
+    const result = await design()
+    if (result.ok) {
+      store.dispatch({ type: 'select-agent', agentId: result.agentId })
+      return
+    }
+    showToast(result.error, undefined, { tone: 'error' })
+  }
   const openSettings = (section: SettingsSection, memoryAgentId?: string) =>
     setOverlay({ kind: 'settings', section, memoryAgentId })
 
@@ -371,6 +382,7 @@ function Panel() {
             onOpenBotInfo={openBotInfo}
             onOpenQuickChat={openQuickChat}
             onNewBot={openNewBot}
+            onDesignBots={() => void openDesigner()}
             width={sidebar.width}
             widthMin={sidebar.min}
             widthMax={sidebar.max}

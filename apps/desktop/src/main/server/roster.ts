@@ -50,6 +50,7 @@ export function serverAgents({ bots, conversations }: ServerRoster): Agent[] {
     activity: null,
     ...(bot.handoff ? { handoff: bot.handoff } : {}),
     ...(bot.handoffCountdown === false ? { handoffCountdown: false as const } : {}),
+    ...(bot.builtIn ? { builtIn: bot.builtIn } : {}),
   }))
 }
 
