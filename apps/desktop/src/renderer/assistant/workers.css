@@ -229,8 +229,8 @@
 
 .worker-pane-tab,
 .worker-pane-name {
-  flex: 1 1 80px;
-  min-width: 0;
+  flex: 1 0 auto;
+  min-width: 64px;
   margin: 0;
   overflow: hidden;
   font-size: var(--text-sm);

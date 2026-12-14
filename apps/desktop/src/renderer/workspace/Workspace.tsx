@@ -33,7 +33,7 @@ import { TabStrip } from './TabStrip'
 import { cancelTabDrag, useTabDrag } from './tabDrag'
 import { focusPaneContent } from './focusPaneContent'
 import { useWorkspaceKeyboard } from './useWorkspaceKeyboard'
-import { workspaceFits, type WorkspaceSize } from './workspaceFit'
+import { workspaceFits, sideAreaOf, type WorkspaceSize } from './workspaceFit'
 import {
   bindChatPane,
   dismissWorkspaceLoadNotice,
@@ -202,11 +202,21 @@ function SplitView({
       index < node.sizes.length - 1 ? [`${size}fr`, '0px'] : [`${size}fr`],
     )
     .join(' ')
+  const hasChat = node.children.some((child) =>
+    listPanes(child).some((pane) => pane.kind === 'chat'),
+  )
 
   const items: ReactNode[] = []
   node.children.forEach((child, index) => {
+    const childChat = isPane(child) && child.kind === 'chat'
+    const childHasChat = listPanes(child).some((pane) => pane.kind === 'chat')
     items.push(
-      <div key={child.id} className="workspace-split-child">
+      <div
+        key={child.id}
+        className="workspace-split-child"
+        data-chat={childChat || undefined}
+        data-side={!childHasChat || undefined}
+      >
         <SplitView
           node={child}
           hosts={hosts}
@@ -241,6 +251,7 @@ function SplitView({
     <div
       className="workspace-split"
       data-direction={node.direction}
+      data-has-chat={hasChat || undefined}
       style={{ '--split-template': template } as CSSProperties}
     >
       {items}
@@ -259,10 +270,12 @@ export function Workspace({
   onOpenConnection,
   onNewBot,
   onOpenAccount,
+  overlaySecondary = false,
 }: {
   onOpenConnection(): void
   onNewBot?(): void
   onOpenAccount?(): void
+  overlaySecondary?: boolean
 }) {
   const t = useT()
   const workspace = useWorkspaceState()
@@ -275,11 +288,18 @@ export function Workspace({
   const panes = useMemo(() => listPanes(workspace.tree), [workspace.tree])
   const chatPane = useMemo(() => panes.find((pane) => pane.kind === 'chat') ?? null, [panes])
   const sideCollapsed = workspace.sidePaneCollapsed && chatPane !== null
-  const layoutNode: LayoutNode = sideCollapsed ? chatPane : workspace.tree
-  const visiblePanes = useMemo(
-    () => (sideCollapsed ? [chatPane] : panes),
-    [sideCollapsed, chatPane, panes],
-  )
+  const sideArea = useMemo(() => sideAreaOf(workspace.tree), [workspace.tree])
+  const overlayMode = overlaySecondary && sideArea !== null && !sideCollapsed
+  const overlayOpen =
+    overlayMode &&
+    sideArea !== null &&
+    listPanes(sideArea.secondary).some((pane) => pane.id === workspace.focusedPaneId)
+  const layoutNode: LayoutNode =
+    sideCollapsed || overlayMode ? (chatPane ?? workspace.tree) : workspace.tree
+  const visiblePanes = useMemo(() => {
+    if ((sideCollapsed || (overlayMode && !overlayOpen)) && chatPane) return [chatPane]
+    return panes
+  }, [sideCollapsed, overlayMode, overlayOpen, chatPane, panes])
   const hiddenTabIds = useMemo(
     () =>
       new Set(
@@ -311,7 +331,7 @@ export function Workspace({
     return () => observer.disconnect()
   }, [layoutNode])
 
-  const tooSmall = !sideCollapsed && !workspace.maximizedPaneId && !fits
+  const tooSmall = !sideCollapsed && !overlayMode && !workspace.maximizedPaneId && !fits
 
   useEffect(() => cancelTabDrag, [])
 
@@ -385,6 +405,7 @@ export function Workspace({
       data-tab-dragging={tabDrag ? tabDrag.source.kind : undefined}
       data-maximized={activeMaximizedPaneId || undefined}
       data-too-small={tooSmall || undefined}
+      data-secondary-overlay={overlayOpen || undefined}
     >
       {workspace.loadNotice && (
         <div className="workspace-layout-notice" role="status">
@@ -405,6 +426,28 @@ export function Workspace({
         maximizedPaneId={activeMaximizedPaneId}
         onDragChange={setResizing}
       />
+      {overlayOpen && sideArea ? (
+        <div className="workspace-secondary-overlay">
+          <button
+            type="button"
+            className="workspace-secondary-scrim"
+            aria-label={t('workspace.secondary.scrim')}
+            onClick={() => {
+              focusPane(sideArea.chat.id)
+              focusAfter(sideArea.chat.id)
+            }}
+          />
+          <div className="workspace-secondary-sheet">
+            <SplitView
+              node={sideArea.secondary}
+              hosts={hosts}
+              focusedPaneId={workspace.focusedPaneId}
+              maximizedPaneId={activeMaximizedPaneId}
+              onDragChange={setResizing}
+            />
+          </div>
+        </div>
+      ) : null}
       {visiblePanes.map((pane) => {
         const maximized = activeMaximizedPaneId === pane.id
         return createPortal(

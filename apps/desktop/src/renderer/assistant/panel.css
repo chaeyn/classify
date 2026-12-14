@@ -5172,6 +5172,15 @@ html:lang(ko) .composer-input {
   min-height: 0;
 }
 
+.subagent-pane {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
 .child-header {
   display: flex;
   align-items: center;
@@ -7608,12 +7617,36 @@ button.library-row:hover {
 }
 .worker-pane {
   display: flex;
+  flex: 1;
   flex-direction: column;
-  border-left: var(--hairline) solid var(--border-secondary-translucent);
   background: var(--bg-pane);
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+  container-type: inline-size;
+}
+.conversation > .worker-pane {
+  border-left: var(--hairline) solid var(--border-secondary-translucent);
+}
+@container (max-width: 560px) {
+  .worker-pane-state {
+    display: none;
+  }
+}
+
+@container (max-width: 460px) {
+  .worker-pane-name {
+    flex-shrink: 1;
+  }
+
+  .worker-pane-bar {
+    gap: var(--space-1);
+    padding: 0 var(--space-1);
+  }
+
+  .worker-view-toggle > .segment {
+    padding: 0 var(--space-1-5);
+  }
 }
 @media (max-width: 820px) {
   .conversation[data-worker-pane='open'] {

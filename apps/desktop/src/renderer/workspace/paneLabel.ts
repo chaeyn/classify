@@ -9,6 +9,7 @@ import type { IconName } from '../assistant/icons'
 import { documentTabTitle } from '../artifacts/catalog'
 import type { PaneKind, PaneNode } from './splitTree'
 import { t, type MessageKey } from '../i18n'
+import { workerPaneTitle } from './workerPaneTitles'
 
 const KIND_LABEL: Record<PaneKind, MessageKey> = {
   chat: 'workspace.kind.chat',
@@ -17,6 +18,8 @@ const KIND_LABEL: Record<PaneKind, MessageKey> = {
   browser: 'workspace.kind.browser',
   new: 'workspace.kind.new',
   artifact: 'workspace.kind.artifact',
+  worker: 'workspace.kind.worker',
+  subagent: 'workspace.kind.subagent',
 }
 
 function paneKindLabel(kind: PaneKind): string {
@@ -44,6 +47,9 @@ function hostOf(url: string): string | null {
 }
 
 export function paneTabTitle(pane: PaneNode, listing: RunsListing | null = null): string {
+  if (pane.kind === 'worker' || pane.kind === 'subagent') {
+    return workerPaneTitle(pane.id) ?? paneKindLabel(pane.kind)
+  }
   if (pane.kind === 'browser') {
     if (isDesktopRef(pane.ref)) return desktopPaneTitle(pane.ref)
     if (pane.ref && isArtifactUrl(pane.ref)) return artifactPaneTitle(pane)
@@ -82,4 +88,6 @@ export const KIND_ICON: Record<PaneKind, IconName> = {
   browser: 'globe',
   new: 'plus',
   artifact: 'fileText',
+  worker: 'subagents',
+  subagent: 'subagents',
 }

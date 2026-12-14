@@ -2,13 +2,18 @@ import * as Collapsible from '@radix-ui/react-collapsible'
 import { useState } from 'react'
 import type { WorkerView } from '../../shared/jobs'
 import { AgentAvatar } from './Avatar'
-import { botComputerStore, focusedWorkerId, useBotComputerStore } from './botComputerModel'
 import { useAssistantState, useNow } from './context'
 import { formatAgo, formatDuration } from './format'
 import { Icon } from './icons'
 import { SubagentDot } from './Subagents'
 import { IconButton } from './ui'
 import { useT } from '../i18n'
+import {
+  focusedWorkerPane,
+  openWorkersTab,
+  openWorkerTab,
+  useWorkspaceState,
+} from '../workspace/workspaceStore'
 import {
   isLiveWorker,
   showsWorkerDeviceChip,
@@ -139,6 +144,7 @@ export function WorkerList({
   workers,
   label,
   time = 'ago',
+  sessionKey = null,
 }: {
   agentId: string
   teamId?: string
@@ -147,11 +153,11 @@ export function WorkerList({
   workers: readonly WorkerView[]
   label: string
   time?: RowTime
+  sessionKey?: string | null
 }) {
   const now = useNow(true, time === 'elapsed' ? 1000 : 30_000)
-  const { view } = useBotComputerStore()
-  const matches = teamId ? view?.teamId === teamId : !view?.teamId && view?.agentId === agentId
-  const selectedId = matches ? focusedWorkerId(view) : null
+  useWorkspaceState()
+  const active = focusedWorkerPane()
   return (
     <ul className="worker-list" aria-label={label}>
       {workers.map((worker) => {
@@ -162,16 +168,18 @@ export function WorkerList({
             worker={worker}
             now={now}
             time={time}
-            selected={worker.id === selectedId}
+            selected={
+              (active?.teamId ?? null) === (teamId ?? null) && active?.workerId === worker.id
+            }
             showOwner={showOwner}
             ownerName={memberNames?.[ownerId]}
             onSelect={() =>
-              botComputerStore.open(
-                ownerId,
-                'preview',
-                { kind: 'worker', workerId: worker.id },
+              openWorkerTab({
+                agentId,
+                workerId: worker.id,
                 teamId,
-              )
+                sessionKey,
+              })
             }
           />
         )
@@ -183,11 +191,13 @@ export function WorkerList({
 function FinishedSummary({
   agentId,
   teamId,
+  sessionKey,
   count,
   onSeen,
 }: {
   agentId: string
   teamId?: string
+  sessionKey?: string | null
   count: number
   onSeen(): void
 }) {
@@ -199,7 +209,7 @@ function FinishedSummary({
         className="worker-dock-summary"
         onClick={() => {
           onSeen()
-          botComputerStore.open(agentId, 'preview', { kind: 'workers' }, teamId)
+          openWorkersTab({ agentId, teamId, sessionKey })
         }}
       >
         <Icon name="subagents" size={14} />
@@ -217,6 +227,7 @@ export function WorkerDock({
   memberNames,
   dock,
   onSeen,
+  sessionKey = null,
 }: {
   agentId: string
   teamId?: string
@@ -224,6 +235,7 @@ export function WorkerDock({
   memberNames?: Readonly<Record<string, string>>
   dock: WorkerDockState
   onSeen(): void
+  sessionKey?: string | null
 }) {
   const t = useT()
   const [open, setOpen] = useState(true)
@@ -234,6 +246,7 @@ export function WorkerDock({
         <FinishedSummary
           agentId={agentId}
           teamId={teamId}
+          sessionKey={sessionKey}
           count={dock.finished.length}
           onSeen={onSeen}
         />
@@ -260,6 +273,7 @@ export function WorkerDock({
             workers={dock.running}
             label={t('work.workers')}
             time="elapsed"
+            sessionKey={sessionKey}
           />
         </Collapsible.Content>
         {dock.finished.length > 0 && (
@@ -267,6 +281,7 @@ export function WorkerDock({
             <FinishedSummary
               agentId={agentId}
               teamId={teamId}
+              sessionKey={sessionKey}
               count={dock.finished.length}
               onSeen={onSeen}
             />

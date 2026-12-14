@@ -1,6 +1,14 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react'
 import {
   LOCAL_LOCATION,
   parseSessionKey,
@@ -9,10 +17,16 @@ import {
   type SessionKey,
   type SessionRef,
 } from '../../shared/runs'
+import { teamChatKeys } from '../../shared/teams'
 import { useResolvedAppearance } from '../assistant/botAppearance'
 import { Conversation } from '../assistant/Conversation'
 import { useAssistant, useSteadyAssistantState } from '../assistant/context'
 import { selectCurrentAgent } from '../assistant/store'
+import { loadBotTeams, subscribeBotTeams } from '../assistant/teams'
+import { useJobs } from '../assistant/useJobs'
+import { chatWorkers, settleWorker } from '../assistant/workerView'
+import { WorkerPane, type TeamWorkersContext } from '../assistant/WorkerPane'
+import { SubagentPane } from '../assistant/SubagentsPanel'
 import { IconButton } from '../assistant/ui'
 import { locationLabel, runStateLabel } from '../runs/format'
 import { remoteCwd, remoteLabel, useRemoteShell } from '../runs/remoteShell'
@@ -33,6 +47,8 @@ import { DocumentPageMenu } from '../artifacts/page/DocumentPageMenu'
 import { DocumentSaveMark } from '../artifacts/page/DocumentSaveMark'
 import { LazyArtifactPaneContent } from '../artifacts/LazyArtifactPane'
 import { paneAccessibleName } from './paneLabel'
+import { parseSubagentPaneRef, parseWorkerPaneRef } from './workerPaneRef'
+import { setWorkerPaneTitle } from './workerPaneTitles'
 import { useClosePane, usePaneWindowMode } from './paneWindowContext'
 import type { PaneNode } from './splitTree'
 import { usePaneActivity } from './usePaneActivity'
@@ -753,6 +769,124 @@ function RestoredSessionPane({
   )
 }
 
+function WorkerPaneTabBody({
+  pane,
+  focused,
+  maximized,
+  concealed,
+}: {
+  pane: PaneNode
+  focused: boolean
+  maximized: boolean
+  concealed?: boolean
+}) {
+  const t = useT()
+  const state = useSteadyAssistantState()
+  const teams = useSyncExternalStore(subscribeBotTeams, loadBotTeams, loadBotTeams)
+  const parsed = parseWorkerPaneRef(pane.ref)
+  const team = parsed?.teamId ? teams.find((entry) => entry.id === parsed.teamId) : undefined
+  const sessionKey = parsed?.sessionKey ?? team?.sessionKey ?? null
+  const teamScope = useMemo(
+    () => (team ? { teamId: team.id, memberIds: team.memberIds } : null),
+    [team],
+  )
+  const snapshot = useJobs(parsed?.agentId ?? null, sessionKey, teamScope)
+  const { listing } = useRuns()
+  const workers = useMemo(
+    () =>
+      chatWorkers(
+        (snapshot?.workers ?? []).map((worker) => settleWorker(worker, listing)),
+      ).reverse(),
+    [snapshot, listing],
+  )
+  const teamContext = useMemo<TeamWorkersContext | null>(() => {
+    if (!team) return null
+    const names = Object.fromEntries(state.index.agents.map((agent) => [agent.id, agent.name]))
+    return {
+      id: team.id,
+      name: team.name,
+      memberIds: team.memberIds,
+      memberNames: names,
+      sessionKeys: new Set(teamChatKeys(team)),
+    }
+  }, [team, state.index.agents])
+  const worker = parsed?.workerId
+    ? workers.find((candidate) => candidate.id === parsed.workerId)
+    : undefined
+  const title = worker?.title ?? t('work.workers')
+  const closePane = useClosePane(pane.id)
+
+  useEffect(() => {
+    setWorkerPaneTitle(pane.id, title)
+  }, [pane.id, title])
+
+  if (!parsed)
+    return <NewPaneBody pane={pane} focused={focused} maximized={maximized} concealed={concealed} />
+
+  return (
+    <PaneShell
+      pane={pane}
+      focused={focused}
+      maximized={maximized}
+      concealed={concealed}
+      title={title}
+      accessibleName={paneAccessibleName('worker', title)}
+      header={false}
+      onClose={closePane}
+    >
+      <WorkerPane
+        agentId={parsed.agentId}
+        workers={workers}
+        workerId={parsed.workerId}
+        team={teamContext}
+        sessionKey={sessionKey}
+        onClose={closePane}
+      />
+    </PaneShell>
+  )
+}
+
+function SubagentPaneBody({
+  pane,
+  focused,
+  maximized,
+  concealed,
+}: {
+  pane: PaneNode
+  focused: boolean
+  maximized: boolean
+  concealed?: boolean
+}) {
+  const t = useT()
+  const state = useSteadyAssistantState()
+  const sessionKey = parseSubagentPaneRef(pane.ref)
+  const title = (sessionKey && state.subagents[sessionKey]?.label) || t('workspace.kind.subagent')
+  const closePane = useClosePane(pane.id)
+
+  useEffect(() => {
+    setWorkerPaneTitle(pane.id, title)
+  }, [pane.id, title])
+
+  if (!sessionKey) {
+    return <NewPaneBody pane={pane} focused={focused} maximized={maximized} concealed={concealed} />
+  }
+
+  return (
+    <PaneShell
+      pane={pane}
+      focused={focused}
+      maximized={maximized}
+      concealed={concealed}
+      title={title}
+      accessibleName={paneAccessibleName('subagent', title)}
+      header={false}
+      onClose={closePane}
+    >
+      <SubagentPane sessionKey={sessionKey} onBack={closePane} />
+    </PaneShell>
+  )
+}
+
 export function PaneBody({
   pane,
   focused,
@@ -783,6 +917,23 @@ export function PaneBody({
         onNewBot={onNewBot}
         onOpenAccount={onOpenAccount}
       />
+    )
+  }
+
+  if (pane.kind === 'worker') {
+    return (
+      <WorkerPaneTabBody
+        pane={pane}
+        focused={focused}
+        maximized={maximized}
+        concealed={concealed}
+      />
+    )
+  }
+
+  if (pane.kind === 'subagent') {
+    return (
+      <SubagentPaneBody pane={pane} focused={focused} maximized={maximized} concealed={concealed} />
     )
   }
 

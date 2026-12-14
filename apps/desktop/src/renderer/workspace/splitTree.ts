@@ -179,6 +179,7 @@ export function splitPane(
   direction: 'row' | 'column',
   incoming: LayoutNode,
   side: 'before' | 'after' = 'after',
+  sizes: readonly [number, number] = [0.5, 0.5],
 ): LayoutNode {
   const leafId = leafIdOf(root, paneId)
   if (!leafId) return root
@@ -193,7 +194,13 @@ export function splitPane(
     if (isLeaf(node)) {
       if (node.id !== leafId) return node
       const children = side === 'before' ? [incoming, node] : [node, incoming]
-      return { type: 'split', id: splitId, direction, children, sizes: [0.5, 0.5] }
+      return {
+        type: 'split',
+        id: splitId,
+        direction,
+        children,
+        sizes: normalizeSizes(side === 'before' ? [sizes[1], sizes[0]] : sizes),
+      }
     }
     const index = node.children.findIndex((child) => isLeaf(child) && child.id === leafId)
     if (index >= 0 && node.direction === direction) {
@@ -301,6 +308,53 @@ export function wrapInTabGroup(root: LayoutNode, paneId: string, groupId?: strin
   const pane = findPane(root, paneId)
   if (!pane || findTabGroup(root, paneId)) return root
   return replaceNode(root, paneId, createTabGroup([pane], pane.id, groupId)) ?? root
+}
+
+function containsNode(node: LayoutNode, id: string): boolean {
+  if (node.id === id) return true
+  if (isPane(node)) return false
+  if (isTabs(node)) return node.tabs.some((tab) => tab.id === id)
+  return node.children.some((child) => containsNode(child, id))
+}
+
+export function setTabShare(root: LayoutNode, paneId: string, share: number): LayoutNode {
+  if (!(share > 0 && share < 1)) return root
+  const leafId = findTabGroup(root, paneId)?.id ?? paneId
+  const apply = (node: LayoutNode): LayoutNode => {
+    if (!isSplit(node)) return node
+    const index = node.children.findIndex((child) => containsNode(child, leafId))
+    if (index >= 0) {
+      if (node.children.length !== 2) return node
+      const sizes = index === 0 ? [share, 1 - share] : [1 - share, share]
+      return { ...node, sizes }
+    }
+    let changed = false
+    const children = node.children.map((child) => {
+      const next = apply(child)
+      if (next !== child) changed = true
+      return next
+    })
+    return changed ? { ...node, children } : node
+  }
+  return apply(root)
+}
+
+export function tabShare(root: LayoutNode, paneId: string): number | null {
+  const leafId = findTabGroup(root, paneId)?.id ?? paneId
+  const find = (node: LayoutNode): number | null => {
+    if (!isSplit(node)) return null
+    const index = node.children.findIndex((child) => containsNode(child, leafId))
+    if (index >= 0) {
+      if (node.children.length !== 2) return null
+      return node.sizes[index] ?? null
+    }
+    for (const child of node.children) {
+      const share = find(child)
+      if (share !== null) return share
+    }
+    return null
+  }
+  return find(root)
 }
 
 export function updatePane(

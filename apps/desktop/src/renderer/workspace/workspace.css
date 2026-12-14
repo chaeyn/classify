@@ -80,6 +80,54 @@
   height: 100%;
 }
 
+.workspace-split[data-has-chat][data-direction='row'] > .workspace-split-child[data-chat] {
+  min-width: var(--chat-min-width);
+}
+
+.workspace-split[data-has-chat][data-direction='row'] > .workspace-split-child[data-side] {
+  min-width: var(--secondary-min-width);
+}
+
+.workspace-secondary-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-rail);
+  display: flex;
+  justify-content: flex-end;
+  min-height: 0;
+}
+
+.workspace-secondary-scrim {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  background: var(--bg-scrim);
+}
+
+.workspace-secondary-sheet {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: min(var(--secondary-overlay-width), calc(100% - var(--space-3)));
+  min-width: min(var(--secondary-min-width), calc(100% - var(--space-3)));
+  min-height: 0;
+  margin: var(--space-2) var(--space-2) var(--space-2) 0;
+  overflow: hidden;
+  border: var(--hairline) solid var(--border-secondary-translucent);
+  border-radius: var(--radius-2xl);
+  background: var(--bg-pane);
+  box-shadow: var(--shadow-lg);
+}
+
+.workspace-secondary-sheet > .workspace-tabs,
+.workspace-secondary-sheet > .workspace-pane {
+  min-width: 0;
+  min-height: 0;
+}
+
 .workspace-slot {
   position: relative;
   min-width: var(--pane-min-width);

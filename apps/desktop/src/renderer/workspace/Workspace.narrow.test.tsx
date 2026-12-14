@@ -61,10 +61,10 @@ vi.mock('./PaneSplitHandle', () => ({
 import { UiProvider } from '../assistant/ui'
 import { Workspace } from './Workspace'
 
-function renderWorkspace() {
+function renderWorkspace(overlaySecondary = false) {
   return render(
     <UiProvider container={null}>
-      <Workspace onOpenConnection={() => undefined} />
+      <Workspace onOpenConnection={() => undefined} overlaySecondary={overlaySecondary} />
     </UiProvider>,
   )
 }
@@ -181,5 +181,39 @@ describe('Workspace narrow fit', () => {
 
     expect(screen.getByTestId('pane-chat-1').getAttribute('data-concealed')).toBe('true')
     expect(screen.getByTestId('pane-term-1').getAttribute('data-concealed')).toBeNull()
+  })
+
+  it('overlays the side area over a chat that keeps its minimum, with a scrim', () => {
+    hydrateWorkspace(createDefaultWorkspaceLayout(twoPaneRow()), null, { collapseSidePanes: false })
+    renderWorkspace(true)
+    measure(700, 800)
+
+    act(() => {
+      focusPane('term-1')
+    })
+
+    const root = screen.getByRole('group', { name: 'Workspace' })
+    expect(root.querySelector('.workspace-secondary-overlay')).toBeTruthy()
+    expect(root.querySelector('.workspace-secondary-scrim')).toBeTruthy()
+    expect(screen.getByTestId('pane-chat-1').getAttribute('data-concealed')).toBeNull()
+    expect(screen.getByTestId('pane-term-1').getAttribute('data-concealed')).toBeNull()
+    expect(root.getAttribute('data-too-small')).toBeNull()
+  })
+
+  it('closes the overlay when the chat takes focus again', () => {
+    hydrateWorkspace(createDefaultWorkspaceLayout(twoPaneRow()), null, { collapseSidePanes: false })
+    renderWorkspace(true)
+    measure(700, 800)
+
+    act(() => {
+      focusPane('term-1')
+    })
+    act(() => {
+      focusPane('chat-1')
+    })
+
+    expect(document.querySelector('.workspace-secondary-overlay')).toBeNull()
+    expect(screen.getByTestId('pane-chat-1').getAttribute('data-concealed')).toBeNull()
+    expect(screen.queryByTestId('pane-term-1')).toBeNull()
   })
 })

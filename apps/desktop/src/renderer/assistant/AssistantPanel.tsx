@@ -28,6 +28,7 @@ import {
 } from './context'
 import { Workspace } from '../workspace/Workspace'
 import { findPane } from '../workspace/splitTree'
+import { SIDEBAR_RAIL_WIDTH, sideAreaPressure } from '../workspace/workspaceFit'
 import {
   flushWorkspaceLayout,
   startPaneWindows,
@@ -103,6 +104,7 @@ function Panel() {
   const [wideWindow, setWideWindow] = useState(
     () => window.matchMedia?.('(min-width: 900px)').matches ?? false,
   )
+  const [windowWidth, setWindowWidth] = useState(() => window.innerWidth)
   const [botRailPreference, setBotRailPreference] = useState(false)
   const [quickChatBotId, setQuickChatBotId] = useState<string | null>(null)
   const quickChatAgent =
@@ -120,8 +122,27 @@ function Panel() {
     return () => query.removeEventListener('change', onChange)
   }, [])
 
+  useEffect(() => {
+    if (!root || typeof ResizeObserver !== 'function') return
+    const observer = new ResizeObserver((entries) => {
+      const width = entries.at(-1)?.contentRect.width
+      if (width) setWindowWidth(width)
+    })
+    observer.observe(root)
+    return () => observer.disconnect()
+  }, [root])
+
+  const sidePressure = sideAreaPressure({
+    tree: workspace.tree,
+    windowWidth,
+    sidebarWidth: sidebar.width,
+    railWidth: SIDEBAR_RAIL_WIDTH,
+  })
+  const autoCollapseSidebar = sidePressure?.needsCollapse ?? false
+  const overlaySecondary = sidePressure?.overlay ?? false
+
   const toggleSidebar = () => setCollapsed((value) => !value)
-  const sidebarCollapsed = collapsed
+  const sidebarCollapsed = collapsed || autoCollapseSidebar
   const collapseSidebarToRail = () => {
     setResizing(false)
     setCollapsed(true)
@@ -365,6 +386,7 @@ function Panel() {
             onOpenConnection={() => openSettings('connection')}
             onNewBot={openNewBot}
             onOpenAccount={() => openSettings('account')}
+            overlaySecondary={overlaySecondary}
           />
           {railOpen && railAgent && (
             <BotInfoRail
