@@ -124,6 +124,8 @@ class Inbox {
   readonly #queue: Uint8Array[] = [];
   readonly #waiters: ((result: Uint8Array | null) => void)[] = [];
   #closed = false;
+  #closeCode: number | null = null;
+  #closeReason = "";
 
   readonly onmessage = (data: Uint8Array): void => {
     const waiter = this.#waiters.shift();
@@ -131,18 +133,30 @@ class Inbox {
     else this.#queue.push(data);
   };
 
-  readonly onclose = (): void => {
+  readonly onclose = (code: number, reason: string): void => {
     this.#closed = true;
+    this.#closeCode = code;
+    this.#closeReason = reason;
     for (const waiter of this.#waiters.splice(0)) waiter(null);
   };
+
+  #error(): Error {
+    const error = new Error("connect: the path closed during the handshake") as Error & {
+      code?: number;
+      reason?: string;
+    };
+    if (this.#closeCode !== null) error.code = this.#closeCode;
+    if (this.#closeReason !== "") error.reason = this.#closeReason;
+    return error;
+  }
 
   next(): Promise<Uint8Array> {
     const queued = this.#queue.shift();
     if (queued !== undefined) return Promise.resolve(queued);
-    if (this.#closed) return Promise.reject(new Error("connect: the path closed during the handshake"));
+    if (this.#closed) return Promise.reject(this.#error());
     return new Promise<Uint8Array>((resolve, reject) => {
       this.#waiters.push((result) => {
-        if (result === null) reject(new Error("connect: the path closed during the handshake"));
+        if (result === null) reject(this.#error());
         else resolve(result);
       });
     });

@@ -67,6 +67,7 @@ describe('connection IPC', () => {
     expect(await h.invoke(MARU_SERVER_CHANNELS.get)).toEqual({
       reach: null,
       status: { kind: 'off' },
+      path: null,
     })
     const stranger = await h.handlers.get(MARU_SERVER_CHANNELS.pair)?.(
       { sender: {} },

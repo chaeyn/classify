@@ -11,9 +11,20 @@ export type MaruServerStatus =
   | { kind: 'off' }
   | { kind: 'connecting' }
   | { kind: 'connected'; features?: readonly string[] }
-  | { kind: 'reconnecting'; retryInMs: number; reason: string }
+  | {
+      kind: 'reconnecting'
+      retryInMs: number
+      reason: string
+      relayLimit?: { resetAt: string }
+    }
   | { kind: 'refused'; code: MaruServerRefusal; reason: string }
   | { kind: 'moved'; moved: MaruServerMoved }
+
+export type MaruServerPath =
+  | { kind: 'direct'; rtt: number | null }
+  | { kind: 'relay'; rtt: number | null }
+  | { kind: 'address'; url: string; rtt: number | null }
+  | { kind: 'ssh'; host: string; port: number; rtt: number | null }
 
 export function serverHasFeature(status: MaruServerStatus, feature: string): boolean {
   return status.kind === 'connected' && supports(status.features ?? [], feature)
@@ -39,6 +50,7 @@ export const MARU_SERVER_PORT = 8787
 export type MaruServerView = {
   reach: MaruServerReach | null
   status: MaruServerStatus
+  path?: MaruServerPath | null
 }
 
 export type MaruServerPairInput = { url: string; code: string }

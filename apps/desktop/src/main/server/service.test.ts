@@ -322,7 +322,7 @@ describe('pairing through a reach', () => {
       error: expect.stringMatching(/^Paired, but the first connection failed: /),
     })
     expect(h.saved()).toBeNull()
-    expect(service.view()).toEqual({ reach: null, status: { kind: 'off' } })
+    expect(service.view()).toEqual({ reach: null, status: { kind: 'off' }, path: null })
   })
 
   it('saves nothing when ssh asks for a password', async () => {

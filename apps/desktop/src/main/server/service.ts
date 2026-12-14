@@ -249,6 +249,7 @@ export function createMaruServerService(deps: MaruServerServiceDeps): MaruServer
   const view = (): MaruServerView => ({
     reach: paired?.reach ?? null,
     status: link?.status() ?? { kind: 'off' },
+    path: link?.path() ?? null,
   })
   const emitView = () => {
     const next = view()
