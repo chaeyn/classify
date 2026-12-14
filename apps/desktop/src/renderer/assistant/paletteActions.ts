@@ -14,6 +14,7 @@ import {
   moveFocusedPane,
   openNewTab,
   openUrlInPane,
+  openWorkersTab,
   requestClosePane,
   requestDockAllPoppedOut,
   requestPopOut,
@@ -29,7 +30,6 @@ import { focusPaneContent } from '../workspace/focusPaneContent'
 import { hasClosedTab } from '../workspace/closedTabs'
 import { reopenClosedTab } from '../workspace/reopenClosedTab'
 import { paneTabTitle } from '../workspace/paneLabel'
-import { botComputerStore } from './botComputerModel'
 import { requestFeedback, requestHelp } from './settingsNav'
 import { selectCurrentAgent, type AssistantStore } from './store'
 import { t } from '../i18n'
@@ -360,7 +360,11 @@ function registerBuiltinPaletteActions(): void {
       const agent = selectCurrentAgent(state)
       if (!agent) return
       const teamId = state.view?.kind === 'group' ? state.view.groupId : undefined
-      botComputerStore.open(agent.id, 'preview', { kind: 'workers' }, teamId)
+      openWorkersTab({
+        agentId: agent.id,
+        teamId,
+        sessionKey: state.view?.session?.key ?? null,
+      })
     },
   })
   registerPaletteAction({

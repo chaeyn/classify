@@ -2,14 +2,15 @@ import { isArtifactUrl } from './artifacts'
 import { fileArtifactRef } from './artifact-ref'
 import { fixSavedDocument, fixSavedPatch } from './fixed-chat'
 
-export const WORKSPACE_LAYOUT_VERSION = 5 as const
+export const WORKSPACE_LAYOUT_VERSION = 6 as const
 
 export const WORKSPACE_LAYOUT_CHANNELS = {
   get: 'workspace-layout:get',
   set: 'workspace-layout:set',
 } as const
 
-export type PaneKind = 'chat' | 'terminal' | 'run' | 'browser' | 'new' | 'artifact'
+export type PaneKind =
+  'chat' | 'terminal' | 'run' | 'browser' | 'new' | 'artifact' | 'worker' | 'subagent'
 
 export type PaneRef = string | null
 
@@ -76,12 +77,12 @@ type WorkspaceLayoutDocumentV2 = Omit<WorkspaceLayoutDocumentV1, 'version' | 'tr
   readonly tree: LayoutNode
 }
 
-export type WorkspaceLayoutDocumentV5 = Omit<WorkspaceLayoutDocumentV1, 'version' | 'tree'> & {
-  readonly version: 5
+export type WorkspaceLayoutDocumentV6 = Omit<WorkspaceLayoutDocumentV1, 'version' | 'tree'> & {
+  readonly version: 6
   readonly tree: LayoutNode
 }
 
-export type WorkspaceLayoutDocument = WorkspaceLayoutDocumentV5
+export type WorkspaceLayoutDocument = WorkspaceLayoutDocumentV6
 
 export type WorkspaceLayoutLoadNotice =
   | { readonly kind: 'invalid'; readonly detail: string }
@@ -106,7 +107,16 @@ export type WorkspaceLayoutApi = {
   set(patch: WorkspaceLayoutPatch): Promise<WorkspaceLayoutDocument>
 }
 
-const PANE_KINDS = new Set<string>(['chat', 'terminal', 'run', 'browser', 'new', 'artifact'])
+const PANE_KINDS = new Set<string>([
+  'chat',
+  'terminal',
+  'run',
+  'browser',
+  'new',
+  'artifact',
+  'worker',
+  'subagent',
+])
 const SIZE_EPSILON = 1e-6
 
 function sum(sizes: readonly number[]): number {
@@ -350,7 +360,7 @@ export function parseWorkspaceLayoutDocument(
   if (doc.version === 2 || doc.version === 3 || doc.version === 4) {
     return parseCurrent(raw as Partial<WorkspaceLayoutDocumentV2>, true)
   }
-  if (doc.version === 5) {
+  if (doc.version === 5 || doc.version === 6) {
     return parseCurrent(raw as Partial<WorkspaceLayoutDocumentV2>, false)
   }
   return { error: `unmigrated version ${doc.version}` }

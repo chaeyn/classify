@@ -129,7 +129,9 @@
 | `--column-width` | `720px` |
 | `--pane-min-width` | `240px` |
 | `--pane-min-height` | `120px` |
-| `--chat-min-width` | `var(--pane-min-width)` |
+| `--chat-min-width` | `480px` |
+| `--secondary-min-width` | `360px` |
+| `--secondary-overlay-width` | `560px` |
 | `--tab-max-width` | `200px` |
 | `--palette-width` | `600px` |
 | `--modal-width` | `960px` |

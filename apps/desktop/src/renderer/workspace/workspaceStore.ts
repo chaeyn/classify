@@ -45,8 +45,10 @@ import {
   moveIntoTabGroup,
   nudgeSplit,
   resizeSplit,
+  setTabShare,
   splitPane,
   swapPanes,
+  tabShare,
   updatePane,
   wrapInTabGroup,
   type LayoutNode,
@@ -55,6 +57,8 @@ import {
   type PaneNode,
   type TabsNode,
 } from './splitTree'
+import { forgetWorkerPaneTitle, resetWorkerPaneTitles } from './workerPaneTitles'
+import { parseWorkerPaneRef, subagentPaneRef, workerPaneRef } from './workerPaneRef'
 
 type WorkspaceState = {
   readonly tree: LayoutNode
@@ -168,6 +172,15 @@ export function defaultTabGroup(
   return findTabGroup(tree, focusedPaneId) ?? listTabGroups(tree)[0] ?? null
 }
 
+const PICKER_SHARE = 0.28
+const CONTENT_SHARE = 0.42
+
+function widenFilledTab(tree: LayoutNode, paneId: string): LayoutNode {
+  const share = tabShare(tree, paneId)
+  if (share === null || Math.abs(share - PICKER_SHARE) > 0.001) return tree
+  return setTabShare(tree, paneId, CONTENT_SHARE)
+}
+
 function withTab(
   current: WorkspaceState,
   pane: PaneNode,
@@ -177,9 +190,10 @@ function withTab(
   const group =
     named && isTabs(named) ? named : defaultTabGroup(current.tree, current.focusedPaneId)
   if (group) {
+    const tree = addTab(current.tree, group.id, pane, target?.index)
     return {
       ...current,
-      tree: addTab(current.tree, group.id, pane, target?.index),
+      tree: pane.kind === 'new' ? tree : widenFilledTab(tree, pane.id),
       focusedPaneId: pane.id,
       maximizedPaneId: null,
       sidePaneCollapsed: false,
@@ -187,9 +201,12 @@ function withTab(
   }
   const anchor = findPane(current.tree, current.focusedPaneId)?.id ?? listPanes(current.tree)[0]?.id
   const created = createTabGroup([pane])
+  const share = pane.kind === 'new' ? PICKER_SHARE : CONTENT_SHARE
   return {
     ...current,
-    tree: anchor ? splitPane(current.tree, anchor, 'row', created, 'after') : created,
+    tree: anchor
+      ? splitPane(current.tree, anchor, 'row', created, 'after', [1 - share, share])
+      : created,
     focusedPaneId: pane.id,
     maximizedPaneId: null,
     sidePaneCollapsed: false,
@@ -237,6 +254,7 @@ export function resetWorkspaceState(): void {
   paneZooms = {}
   poppedOutEntries = []
   resetArtifactTabNames()
+  resetWorkerPaneTitles()
   resetClosedTabs()
   state = defaultState()
   emit()
@@ -436,14 +454,14 @@ export function openSessionInPane(key: SessionKey, opts?: { intoPaneId?: string 
 
   const picker = opts?.intoPaneId ? findPane(state.tree, opts.intoPaneId) : null
   if (picker && (picker.kind === 'new' || (picker.kind === kind && picker.ref === null))) {
-    const tree = updatePane(state.tree, picker.id, { kind, ref: key })
+    const tree = widenFilledTab(updatePane(state.tree, picker.id, { kind, ref: key }), picker.id)
     setState({ ...state, tree, focusedPaneId: picker.id, maximizedPaneId: null })
     return
   }
 
   const focused = findPane(state.tree, state.focusedPaneId)
   if (focused && (focused.kind === 'new' || (focused.kind === kind && focused.ref === null))) {
-    const tree = updatePane(state.tree, focused.id, { kind, ref: key })
+    const tree = widenFilledTab(updatePane(state.tree, focused.id, { kind, ref: key }), focused.id)
     setState({ ...state, tree, focusedPaneId: focused.id, maximizedPaneId: null })
     return
   }
@@ -538,7 +556,10 @@ export function openUrlInPane(raw: string, opts?: { fromPaneId?: string; name?: 
         !isArtifactUrl(url)))
   ) {
     rememberOpenedName(focused.id, opts?.name)
-    const tree = updatePane(state.tree, focused.id, { kind: 'browser', ref: url })
+    const tree = widenFilledTab(
+      updatePane(state.tree, focused.id, { kind: 'browser', ref: url }),
+      focused.id,
+    )
     setState({ ...state, tree, focusedPaneId: focused.id, maximizedPaneId: null })
     return
   }
@@ -578,14 +599,20 @@ export function resetLayout(): void {
 export function fillNewPaneAsBrowser(paneId: string): void {
   const pane = findPane(state.tree, paneId)
   if (!pane || pane.kind !== 'new') return
-  const tree = updatePane(state.tree, paneId, { kind: 'browser', ref: null })
+  const tree = widenFilledTab(
+    updatePane(state.tree, paneId, { kind: 'browser', ref: null }),
+    paneId,
+  )
   setState({ ...state, tree, focusedPaneId: paneId, maximizedPaneId: null })
 }
 
 export function fillNewPaneAsDocument(paneId: string, documentId: string): boolean {
   const pane = findPane(state.tree, paneId)
   if (!pane || pane.kind !== 'new') return false
-  const tree = updatePane(state.tree, paneId, { kind: 'artifact', ref: `doc:${documentId}` })
+  const tree = widenFilledTab(
+    updatePane(state.tree, paneId, { kind: 'artifact', ref: `doc:${documentId}` }),
+    paneId,
+  )
   setState({ ...state, tree, focusedPaneId: paneId, maximizedPaneId: null })
   return true
 }
@@ -593,7 +620,10 @@ export function fillNewPaneAsDocument(paneId: string, documentId: string): boole
 export function fillNewPaneAsNotes(paneId: string): void {
   const pane = findPane(state.tree, paneId)
   if (!pane || pane.kind !== 'new') return
-  const tree = updatePane(state.tree, paneId, { kind: 'artifact', ref: NOTES_REF })
+  const tree = widenFilledTab(
+    updatePane(state.tree, paneId, { kind: 'artifact', ref: NOTES_REF }),
+    paneId,
+  )
   setState({ ...state, tree, focusedPaneId: paneId, maximizedPaneId: null })
 }
 
@@ -682,6 +712,7 @@ export function closeWorkspacePane(paneId: string): void {
   if (pane) recordClosedPane(pane, findTabGroup(state.tree, pane.id))
   if (paneKeepsGuest(pane)) destroyGuest(paneId)
   forgetArtifactName(paneId)
+  forgetWorkerPaneTitle(paneId)
   if (paneId in paneZooms) {
     const restZooms: Record<string, number> = {}
     for (const [id, value] of Object.entries(paneZooms)) {
@@ -771,6 +802,51 @@ export function splitFocusedPane(direction: 'row' | 'column'): string | null {
 export function openPaneAsTab(pane: PaneNode): string {
   setState(withTab(state, pane))
   return pane.id
+}
+
+type WorkerTabInput = {
+  readonly agentId: string
+  readonly workerId?: string | null
+  readonly teamId?: string | null
+  readonly sessionKey?: string | null
+}
+
+export function openWorkerTab(input: WorkerTabInput): string {
+  const ref = workerPaneRef({
+    agentId: input.agentId,
+    sessionKey: input.sessionKey ?? null,
+    teamId: input.teamId ?? null,
+    workerId: input.workerId ?? null,
+  })
+  const existing = findPaneByRef(state.tree, ref, 'worker')
+  if (existing) {
+    focusPane(existing.id)
+    return existing.id
+  }
+  const pane = createPane('worker', ref)
+  setState(withTab(state, pane))
+  return pane.id
+}
+
+export function openWorkersTab(input: Omit<WorkerTabInput, 'workerId'>): string {
+  return openWorkerTab(input)
+}
+
+export function openSubagentTab(sessionKey: string): string {
+  const ref = subagentPaneRef(sessionKey)
+  const existing = findPaneByRef(state.tree, ref, 'subagent')
+  if (existing) {
+    focusPane(existing.id)
+    return existing.id
+  }
+  const pane = createPane('subagent', ref)
+  setState(withTab(state, pane))
+  return pane.id
+}
+
+export function focusedWorkerPane(): ReturnType<typeof parseWorkerPaneRef> {
+  const pane = findPane(state.tree, state.focusedPaneId)
+  return pane?.kind === 'worker' ? parseWorkerPaneRef(pane.ref) : null
 }
 
 export function whenWorkspaceHydrated(): Promise<void> {
