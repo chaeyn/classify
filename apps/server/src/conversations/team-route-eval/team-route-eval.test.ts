@@ -39,6 +39,27 @@ describe("team route test set", () => {
     }
   });
 
+  it("reports readers and router tokens per post", () => {
+    const item = CASES[0];
+    if (item === undefined) throw new Error("no cases");
+    const result: CaseResult = {
+      item,
+      backend: "jev",
+      roles: [
+        { bot: "jarvis", role: "answer" },
+        { bot: "pm", role: "read", turn: false },
+      ],
+      ms: 1,
+      calls: 1,
+      answers: null,
+      usage: { input: 100, output: 20 },
+    };
+    const line = totals([result]).line;
+    expect(line).toContain("readers/post 1.00");
+    expect(line).toContain("router tokens/post 120");
+    expect(line).toContain("read tokens/post");
+  });
+
   it.skipIf(KEY.length === 0)(
     "routes the set through Jev with few readers and one call per post",
     async () => {

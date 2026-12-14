@@ -190,6 +190,36 @@ describe('TokenUsageSection', () => {
     ])
   })
 
+  it('shows model turns and tokens per team post', async () => {
+    const usage: TokenUsage = {
+      ...USAGE,
+      posts: [
+        {
+          post: 'post-1',
+          conversation: 'team-1',
+          text: '@Ada ship it',
+          turns: 2,
+          calls: 3,
+          input: 12_000,
+          output: 400,
+          cacheRead: 10_000,
+          cacheWrite: 0,
+          cacheInput: 12_000,
+          costUsd: null,
+        },
+      ],
+    }
+    renderTokens(sourceOf({ kind: 'ok', usage }))
+    const posts = await screen.findByRole('table', { name: 'Team posts' })
+    expect(rowsOf(posts)).toEqual([['@Ada ship it', '2', '3', '12K', '400', '10K', '0', '83%']])
+  })
+
+  it('hides the team post table when the server sends none', async () => {
+    renderTokens(sourceOf())
+    await screen.findByRole('table', { name: 'Chat calls' })
+    expect(screen.queryByRole('table', { name: 'Team posts' })).toBeNull()
+  })
+
   it('reads again from the start of the period that is picked', async () => {
     const source = sourceOf()
     renderTokens(source)
