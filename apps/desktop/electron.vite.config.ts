@@ -89,6 +89,10 @@ export default defineConfig({
           replacement: resolve(__dirname, '../../packages/maru-jobs/src/index.ts'),
         },
         {
+          find: /^@chaeyn\/maru-protocol\/terminal-state$/,
+          replacement: resolve(__dirname, '../../packages/protocol/src/terminal-state/index.ts'),
+        },
+        {
           find: /^@chaeyn\/maru-protocol$/,
           replacement: resolve(__dirname, '../../packages/protocol/src/index.ts'),
         },
