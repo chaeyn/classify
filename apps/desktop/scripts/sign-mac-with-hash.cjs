@@ -19,6 +19,8 @@
 const { helperOptionsForFile } = require('./server-helper.cjs')
 // oxlint-disable-next-line typescript/no-require-imports
 const { cuaDriverOptionsForFile } = require('./cua-driver.cjs')
+// oxlint-disable-next-line typescript/no-require-imports
+const { checkProvisioningProfile } = require('./provisioning-profile.cjs')
 
 module.exports = async function signMacWithHash(configuration) {
   const { sign } = await import('app-builder-lib/out/codeSign/macCodeSign.js')
@@ -40,6 +42,7 @@ module.exports = async function signMacWithHash(configuration) {
   }
 
   const optionsForFile = cuaDriverOptionsForFile(helperOptionsForFile(configuration.optionsForFile))
+  checkProvisioningProfile({ ...configuration, optionsForFile }, identity)
   await sign({ ...configuration, identity, optionsForFile })
   console.log('sign-mac-with-hash: signed')
 }
