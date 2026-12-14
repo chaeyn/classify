@@ -4528,6 +4528,11 @@ html:lang(ko) .composer-input {
   width: min(100%, calc(1.5 * var(--dialog-width)));
 }
 
+.get-started-step .get-started-language {
+  width: auto;
+  margin-left: auto;
+}
+
 .get-started-steps {
   display: flex;
   flex-direction: column;
@@ -4842,6 +4847,13 @@ html:lang(ko) .composer-input {
   color: var(--text-secondary);
   font-size: var(--text-sm);
   text-align: left;
+}
+
+.starter-task-try {
+  display: block;
+  color: var(--accent-text);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
 }
 
 .starter-task:hover:not(:disabled) {

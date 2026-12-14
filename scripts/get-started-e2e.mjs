@@ -30,7 +30,7 @@ const rendererIndex = path.join(
 const REPLY = "Hello from the model the test runs.";
 const GREETING = "Hi, I am your new assistant. What do you need?";
 const GREETING_PROMPT = "The user just created you and has not written yet.";
-const QUESTION = "What can you do for me?";
+const SUGGESTED = "Write a file called today.md that lists what I should do today.";
 const ARTIFACT_PAGE = [
   "<!doctype html>",
   "<title>loading</title>",
@@ -584,13 +584,19 @@ async function firstRun(world, options, log, model, daemon) {
     const first = await until(
       "Get started appears",
       () => cdp.evaluate(steps),
-      (list) => list.length === 3,
+      (list) => list.length === 5,
     );
     check(
       log,
-      "a new install opens on the server step",
-      states(first).join() === "current,waiting,waiting",
+      "a new install opens on the server step after the language row",
+      states(first).join() === "done,current,waiting,waiting,waiting",
       states(first).join(),
+    );
+    check(
+      log,
+      "the first row is Language",
+      (first[0]?.text ?? "").includes("Language"),
+      first[0]?.text ?? "",
     );
     check(
       log,
@@ -646,12 +652,12 @@ async function firstRun(world, options, log, model, daemon) {
     const paired = await until(
       "the server step ticks off",
       () => cdp.evaluate(steps),
-      (list) => list[0]?.state === "done",
+      (list) => list[1]?.state === "done",
     );
     check(
       log,
       "pairing moves Get started to the account step",
-      states(paired).join() === "done,current,waiting",
+      states(paired).join() === "done,done,current,waiting,waiting",
       states(paired).join(),
     );
     await shot(cdp, options, "3-account-step");
@@ -687,12 +693,12 @@ async function firstRun(world, options, log, model, daemon) {
     const withAccount = await until(
       "the account step ticks off after the key is tested in place",
       () => cdp.evaluate(steps),
-      (list) => list[1]?.state === "done",
+      (list) => list[2]?.state === "done",
     );
     check(
       log,
       "an account added in the step ticks the account step",
-      states(withAccount).join() === "done,done,current",
+      states(withAccount).join() === "done,done,done,current,waiting",
       states(withAccount).join(),
     );
     await shot(cdp, options, "4-bot-step");
@@ -709,22 +715,28 @@ async function firstRun(world, options, log, model, daemon) {
     model.say(GREETING);
     await cdp.evaluate(clickButton, "Create");
     await until(
-      "the bot's chat opens",
-      () => cdp.evaluate(typeInto, "Message Assistant", QUESTION),
+      "the bot's chat opens with the suggested first message",
+      () =>
+        cdp.evaluate(
+          () => document.querySelector(".starter-task[data-suggested='true']") !== null,
+        ),
       Boolean,
     );
     check(log, "Create opens the new bot's chat", true);
 
     const greeted = await until(
       "the greeting arrives before anyone writes",
-      () => cdp.evaluate(pageText),
+      () =>
+        cdp.evaluate(
+          () => document.querySelector('.thread[role="log"]')?.innerText ?? "",
+        ),
       (text) => text.includes(GREETING),
       30_000,
     );
     check(
       log,
-      "the new bot says hello first, before the question is sent",
-      !greeted.includes(QUESTION),
+      "the new bot says hello first, before the suggested message is sent",
+      !greeted.includes(SUGGESTED),
     );
     const greetingRequest = model.requests[beforeCreate] ?? "";
     check(
@@ -742,6 +754,15 @@ async function firstRun(world, options, log, model, daemon) {
       "the greeted chat offers four starter tasks as chips",
       chips.length === 4,
       chips.join(" | "),
+    );
+    const suggested = await cdp.evaluate(
+      () => document.querySelector(".starter-task[data-suggested='true']")?.textContent ?? "",
+    );
+    check(
+      log,
+      "the today.md chip is marked Try this first",
+      suggested.includes("Try this first") && suggested.includes("today.md"),
+      suggested,
     );
     await shot(cdp, options, "5b-greeting");
 
@@ -762,18 +783,14 @@ async function firstRun(world, options, log, model, daemon) {
       JSON.stringify(instructions),
     );
 
-    await until(
-      "Send is clickable",
-      () => cdp.evaluate(clickButton, "Send"),
-      Boolean,
-    );
+    await cdp.evaluate(clickSelector, ".starter-task[data-suggested='true']");
     await until(
       "the reply arrives in the chat",
       () => cdp.evaluate(pageText),
       (text) => text.includes(REPLY),
       30_000,
     );
-    check(log, "a message gets the model's reply in the app", true);
+    check(log, "the suggested message gets the model's reply in the app", true);
     check(
       log,
       "the starter chips are gone once the person has written",
@@ -784,15 +801,27 @@ async function firstRun(world, options, log, model, daemon) {
     );
     check(
       log,
-      "the greeting stays the bot's first message, above the question",
-      chat.indexOf(GREETING) !== -1 && chat.indexOf(GREETING) < chat.indexOf(QUESTION),
+      "the greeting stays the bot's first message, above the suggested message",
+      chat.indexOf(GREETING) !== -1 && chat.indexOf(GREETING) < chat.indexOf(SUGGESTED),
     );
     const sent = model.requests.at(-1) ?? "";
     check(
       log,
-      "the model request carries the greeting and the question",
-      sent.includes(QUESTION) &&
-        sent.includes(GREETING),
+      "the model request carries the greeting and the suggested message",
+      sent.includes(SUGGESTED) && sent.includes(GREETING),
+    );
+    const firstReplyRecord = await until(
+      "the flow is stored as completed after the first reply",
+      () =>
+        JSON.parse(
+          readFileSync(path.join(app.userData, "setup-check.json"), "utf8"),
+        ).getStarted,
+      (stored) => stored?.outcome === "completed",
+    );
+    check(
+      log,
+      "the first reply closes the flow as completed",
+      typeof firstReplyRecord.closedAt === "number",
     );
     await shot(cdp, options, "6-first-reply");
 

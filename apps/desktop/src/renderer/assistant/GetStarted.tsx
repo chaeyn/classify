@@ -39,6 +39,8 @@ type Props = {
   onOpenAccount(): void
   onNewBot(): void
   onSkip(): void
+  onOpenBot?(): void
+  chatBotName?: string | null
   accountConnect?: GetStartedAccountConnect | null
   offers?: ReactNode
   namePrompt?: ReactNode
@@ -182,6 +184,8 @@ export function GetStarted({
   onOpenAccount,
   onNewBot,
   onSkip,
+  onOpenBot,
+  chatBotName = null,
   accountConnect = null,
   offers,
   namePrompt,
@@ -197,6 +201,7 @@ export function GetStarted({
     else onOpenConnection()
   }
   const actions: Record<GetStartedStepId, readonly Action[]> = {
+    language: [],
     server: waitingOnServer
       ? [{ label: t('sidebar.getStarted.openConnection'), run: onOpenConnection }]
       : [],
@@ -210,13 +215,20 @@ export function GetStarted({
         : { label: t('sidebar.getStarted.connectAccount'), primary: true, run: onOpenAccount },
     ],
     bot: [{ label: t('sidebar.getStarted.step.bot'), primary: true, run: onNewBot }],
+    chat:
+      chatBotName && onOpenBot
+        ? [
+            {
+              label: t('sidebar.getStarted.openBot', { name: chatBotName }),
+              primary: true,
+              run: onOpenBot,
+            },
+          ]
+        : [],
   }
 
   return (
     <div className="conversation-empty get-started">
-      <div className="get-started-language">
-        <LanguagePicker />
-      </div>
       <h2 className="page-title">{t('sidebar.getStarted.title')}</h2>
       <p className="page-subtitle">{t('sidebar.getStarted.subtitle')}</p>
       <ol className="get-started-steps">
@@ -237,6 +249,11 @@ export function GetStarted({
               </span>
               <span className="get-started-detail">{step.detail}</span>
             </div>
+            {step.id === 'language' ? (
+              <div className="get-started-language">
+                <LanguagePicker />
+              </div>
+            ) : null}
             {step.state === 'current' && actions[step.id].length > 0 ? (
               <div className="get-started-actions">
                 {actions[step.id].map((action) => (

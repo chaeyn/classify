@@ -1463,12 +1463,24 @@ export const STATES = [
     reveal: ".usage-detail",
   },
   { id: "first-run", scenario: "first-run", enter: null },
+  {
+    id: "first-run-language",
+    scenario: "first-run",
+    enter: null,
+    reveal: ".get-started-language",
+  },
   { id: "first-run-offline", scenario: "first-run-offline", enter: null },
   {
     id: "first-run-account-inline",
     scenario: "first-run",
     enter: ["first-run-account"],
     reveal: ".get-started-connect",
+  },
+  {
+    id: "first-run-chat",
+    scenario: "first-run-chat",
+    enter: ["first-run-chat"],
+    reveal: ".starter-task[data-suggested='true']",
   },
   { id: "place-ssh-check", scenario: "place-checking", enter: ["place", "ssh"] },
   { id: "place-failed", scenario: "place-failed", enter: ["place", "local"] },
@@ -1795,6 +1807,11 @@ export const SCENARIOS = {
     ]),
   ),
   "first-run-bot": {
+    messages: 0,
+    empty: true,
+    query: { fakeEmpty: "1", fakeConnection: "connected" },
+  },
+  "first-run-chat": {
     messages: 0,
     empty: true,
     query: { fakeEmpty: "1", fakeConnection: "connected" },
@@ -3227,6 +3244,41 @@ export async function enterState(action, arg, mac) {
     if (overflowX !== "hidden" && overflowX !== "clip") {
       throw new Error(`picker scrolls sideways (${overflowX})`);
     }
+    return true;
+  }
+  if (action === "first-run-chat") {
+    const create = await wait(
+      () =>
+        [...document.querySelectorAll("button")].find((button) =>
+          ["Create your first bot", "첫 봇 만들기"].includes(button.textContent.trim()),
+        ),
+      "Create your first bot",
+    );
+    create.click();
+    const name = await wait(
+      () => document.querySelector(".new-bot-dialog input.new-bot-name"),
+      "New bot name",
+    );
+    const setValue = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    ).set;
+    setValue.call(name, "Assistant");
+    name.dispatchEvent(new Event("input", { bubbles: true }));
+    const submit = await wait(
+      () =>
+        [...document.querySelectorAll(".new-bot-dialog button")].find(
+          (button) =>
+            ["Create", "만들기"].includes(button.textContent.trim()) && !button.disabled,
+        ),
+      "Create bot",
+    );
+    submit.click();
+    const suggested = await wait(
+      () => document.querySelector(".starter-task[data-suggested='true']"),
+      "suggested first message",
+    );
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     return true;
   }
   if (action === "first-run-account") {

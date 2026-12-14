@@ -189,6 +189,7 @@ test("every state has a unique id and a known scenario", () => {
         "place-checking",
         "place-failed",
         "first-run-bot",
+        "first-run-chat",
         "mac-setup-working",
         "mac-setup-waiting",
         "mac-setup-failed",
