@@ -166,6 +166,7 @@ export function toWorkerView(
     ...(teamId ? { teamId } : {}),
     ...(worker.device ? { deviceId: worker.device } : {}),
     ...(deviceName ? { deviceName } : {}),
+    ...(device?.kind === 'primary' ? { devicePrimary: true } : {}),
     ...(worker.placement ? { placement: worker.placement } : {}),
     ...(awaitsCodexSignIn(worker, device) ? { codexSignIn: true } : {}),
     ...(worker.transcript ? { transcriptConversation: worker.transcript } : {}),

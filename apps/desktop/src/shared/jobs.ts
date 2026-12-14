@@ -14,6 +14,7 @@ export type WorkerView = BaseWorkerView & {
   readonly teamId?: string
   readonly deviceId?: string
   readonly deviceName?: string
+  readonly devicePrimary?: boolean
   readonly placement?: string
   readonly serverTerminal?: boolean
   readonly transcriptConversation?: string

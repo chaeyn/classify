@@ -183,7 +183,7 @@ describe('JobsPanel', () => {
     expect(screen.queryByText('No Workers yet.')).toBeNull()
   })
 
-  it('shows the device chip and placement reason on a placed server Worker and offers New Worker when connected', async () => {
+  it('shows only the device name on a placed server Worker, with the reason in the tooltip', async () => {
     const placed: JobView = {
       ...build,
       id: 'placed',
@@ -209,10 +209,33 @@ describe('JobsPanel', () => {
       startOptions,
     })
     expect(screen.getByText('GPU box')).toBeTruthy()
-    expect(screen.getByText('pinned for this job')).toBeTruthy()
+    expect(screen.queryByText('pinned for this job')).toBeNull()
+    expect(screen.getByText('GPU box').closest('.worker-device-chip')?.getAttribute('title')).toBe(
+      'GPU box · pinned for this job',
+    )
     const trigger = screen.getByRole('button', { name: 'New Worker' })
     expect(trigger).toHaveProperty('disabled', false)
     fireEvent.click(trigger)
     expect(await screen.findByRole('dialog', { name: 'New Worker' })).toBeTruthy()
+  })
+
+  it('shows no device chip for a Worker on the main device', () => {
+    const onMain: JobView = {
+      ...build,
+      id: 'main',
+      title: 'Deploy release',
+      kind: 'local-agent',
+      where: { kind: 'unknown', label: 'Home server' },
+      deviceId: 'dev-primary',
+      deviceName: 'Home server',
+      placement: 'the main device',
+      devicePrimary: true,
+      seen: true,
+    }
+    renderPanel([onMain], [], { server: { kind: 'connected' } })
+    expect(screen.getByText('Deploy release')).toBeTruthy()
+    expect(screen.queryByText('Home server')).toBeNull()
+    expect(screen.queryByText('the main device')).toBeNull()
+    expect(document.querySelector('.worker-device-chip')).toBeNull()
   })
 })
