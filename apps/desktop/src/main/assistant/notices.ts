@@ -19,11 +19,13 @@ export type Notice = {
   sessionKey: string
 }
 
-const WORKER_ENDED_LINE = /^Worker \S+ (?:done|failed|cancelled|has made no progress)\b/
+const WORKER_ENDED_LINE = /^Worker \S+ (?:done|failed|cancelled|needs-input|has made no progress)\b/
 
 export function workerEndNotice(notice: { kind: string; text: string }): boolean {
   if (notice.kind === 'worker') return true
-  return notice.kind === 'failed' && WORKER_ENDED_LINE.test(notice.text)
+  return (
+    (notice.kind === 'failed' || notice.kind === 'input') && WORKER_ENDED_LINE.test(notice.text)
+  )
 }
 
 export type ShownNotice = { title: string; body: string; sessionKey: string; silent: boolean }

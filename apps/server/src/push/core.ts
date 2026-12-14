@@ -32,7 +32,6 @@ const BODY_MAX = 100;
 const GENERIC = {
   reply: "New message",
   failed: "Reply failed",
-  worker: "Worker update",
   input: "Needs your input",
   approval: "Needs your approval",
 } as const;
@@ -53,7 +52,7 @@ function alertOf(event: PushEvent): Alert | null {
     return { kind: "approval", title: event.title, preview: approval.summary, conversation: approval.conversation };
   }
   const { notice } = event;
-  if (notice.kind !== "reply" && notice.kind !== "failed" && notice.kind !== "worker" && notice.kind !== "input") return null;
+  if (notice.kind !== "reply" && notice.kind !== "failed" && notice.kind !== "input") return null;
   return { kind: notice.kind, title: notice.title, preview: notice.text, conversation: notice.conversation };
 }
 

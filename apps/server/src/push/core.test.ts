@@ -30,11 +30,14 @@ describe("pushFor", () => {
   it.each([
     ["reply", "New message"],
     ["failed", "Reply failed"],
-    ["worker", "Worker update"],
     ["input", "Needs your input"],
   ] as const)("sends a %s notice with the preview or the generic body", (kind, generic) => {
     const bodies = pushFor({ kind: "notice", notice: notice(kind, "The `build` passed") }, context).map((push) => push.payload.aps.alert.body);
     expect(bodies).toEqual(["The build passed", generic]);
+  });
+
+  it("sends nothing for a Worker status notice", () => {
+    expect(pushFor({ kind: "notice", notice: notice("worker", "Worker wrk-1 done. Build") }, context)).toEqual([]);
   });
 
   it("sends nothing for a backup notice or an approval that is no longer waiting", () => {

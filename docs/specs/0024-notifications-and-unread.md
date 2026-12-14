@@ -8,7 +8,7 @@
 
 ## Goal
 
-The owner hears about a finished bot reply, a finished or failed Worker, or a request for input without watching the window. The sidebar badge, the Dock badge, and the NEW divider tell the same story about what is unread.
+The owner hears about a finished bot reply, a request for input without watching the window. The sidebar badge, the Dock badge, and the NEW divider tell the same story about what is unread.
 
 ## Problem (audit, 2026-11-18)
 
@@ -60,7 +60,7 @@ The renderer reports the bottom state with `assistant.reading(conversation, atBo
 
 A `notice` event is the unit of notification (spec 0027 §2.3): the server sends one per finished turn, and it carries the bot, the conversation, the `seq` to open at, a title, and the first plain line of the text. A quiet routine run sends none, and a turn that ended with nothing to show sends none, so the client needs no settle window, grace period, or burst collapse.
 
-A Worker's finish, failure, or need for input is a `notice` under the owner bot's name, and a click opens the conversation that started the Worker. Team conversations keep the Worker wording off.
+A Worker's status line (done, failed, cancelled, stale, needs-input, a pr-watch update) never notifies and never counts as unread, on desktop or on the phone (#1814). It starts a bot turn, and the bot's own reply notifies as usual. The server sends no `notice` for a Worker, a Worker that flips between `running` and `needs-input` makes no notice, and the desktop also drops a Worker status line that an older server sends as `failed` or `input`. A person-facing request for input that is not a Worker status line keeps notifying as `input`.
 
 ### Gating
 
@@ -70,16 +70,16 @@ One pure function decides whether a notice is shown:
 2. The bot (the owner bot for a Worker) is muted, or the notice's conversation is in `mutedTeams` → none.
 3. Window focused and the notice's conversation is visible (the open conversation, or a Worker of the open conversation) → none.
 
-Shown notices use `silent: !sound`. With preview off the body is "New message" ("Worker finished", "Needs your input"). The body is the first non-empty line with Markdown stripped (headings, emphasis, code ticks, link syntax, list and quote markers), cut to the existing notice length. Electron's `Notification` goes through Notification Center, so macOS Focus applies with no extra code. Each notice gets its own `id` and the conversation's session key as `groupId` (the macOS thread). Reusing one `id` per conversation made macOS remove the old notice before it showed the new one, so the sound played before the banner. Once the new notice is shown, the conversation's older notices are closed, which keeps one per conversation in Notification Center.
+Shown notices use `silent: !sound`. With preview off the body is "New message" ("Needs your input"). The body is the first non-empty line with Markdown stripped (headings, emphasis, code ticks, link syntax, list and quote markers), cut to the existing notice length. Electron's `Notification` goes through Notification Center, so macOS Focus applies with no extra code. Each notice gets its own `id` and the conversation's session key as `groupId` (the macOS thread). Reusing one `id` per conversation made macOS remove the old notice before it showed the new one, so the sound played before the banner. Once the new notice is shown, the conversation's older notices are closed, which keeps one per conversation in Notification Center.
 
-Clicking a notice focuses the window and pushes `open-session` for the conversation (the starting conversation for a Worker, the bot's main conversation for a routine card). The view lands on the NEW divider, which sits above the first unread reply.
+Clicking a notice focuses the window and pushes `open-session` for the conversation (the bot's main conversation for a routine card). The view lands on the NEW divider, which sits above the first unread reply.
 
 ### Phone push (spec 0082)
 
 Maru Server pushes the same notices to a paired phone through APNs ([spec 0082](0082-push-notifications.md)). The rules follow this section, applied on the server:
 
 1. The phone registered a token (notifications on in the app) → it can get a push.
-2. A `notice` of kind `reply`, `failed`, `worker`, or `input`, and an approval that becomes `pending`, are pushed. A backup notice is not.
+2. A `notice` of kind `reply`, `failed`, or `input`, and an approval that becomes `pending`, are pushed. A backup notice is not.
 3. The phone reports the chat it shows with `push.viewing`. While one of its sockets shows the notice's conversation, it gets no push.
 
 With preview off the body is the generic text above ("Needs your approval" for an approval). The badge is the Dock badge's sum: unread counts plus pending approvals. Per-bot and per-team mute stay desktop settings.
@@ -97,7 +97,7 @@ With preview off the body is the generic text above ("Needs your approval" for a
 - **Counts.** Each server conversation (main and team) is a `Session` with `unreadCount` = the server's unread count and `readThrough` = its read-through `seq`.
 - **Read marking.** `main/server/unread.ts` marks a conversation read with `conversation.markRead`.
 - **NEW divider.** The divider sits above the first assistant row with a `seq` after the `readThrough` captured when the conversation opens (`firstUnreadAfterSeq`).
-- **Notifications.** Each `notice` event passes through the same `gateNotice` (enabled, muted bot, muted team, focused and open). With preview off the body is "New message", "Reply failed", "Worker update", "Needs your input", or "Needs your approval". A click opens the notice's conversation, which lands on the NEW divider. A team notice, from the leader or from a member's seat, opens the team chat with its roster and routing, not the leader's or the member's own chat.
+- **Notifications.** Each `notice` event passes through the same `gateNotice` (enabled, muted bot, muted team, focused and open). With preview off the body is "New message", "Reply failed", "Needs your input", or "Needs your approval". A click opens the notice's conversation, which lands on the NEW divider. A team notice, from the leader or from a member's seat, opens the team chat with its roster and routing, not the leader's or the member's own chat.
 - **Dock badge.** The `server-unread` source is the server's unread counts of the bots the roster shows, summed with pending approvals.
 - **Reactions, edit, and resend** call `message.react`, `conversation.edit`, and `conversation.retry` (1.8d). The `reaction` event from the server is applied to the same per-actor set as the call's result, so there is no optimistic copy that has to be reconciled.
 
