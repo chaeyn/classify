@@ -228,6 +228,82 @@ describe("resolveAccountModels", () => {
     });
   });
 
+  it("matches a gateway id without its creator prefix and keeps the gateway id for turns", () => {
+    const resolved = resolveAccountModels(
+      "anthropic",
+      [row("anthropic/claude-opus-5-5", "Gateway Opus")],
+      manifest,
+      NOW,
+      { gateway: true },
+    );
+    expect(resolved).toEqual([
+      {
+        id: "claude-opus-5-5",
+        sourceIds: ["anthropic/claude-opus-5-5"],
+        label: "Gateway Opus",
+        efforts: [],
+        contextWindow: null,
+        name: "Claude Opus 5.5",
+        status: "current",
+        isNew: true,
+      },
+    ]);
+    expect(
+      resolveAccountModels(
+        "anthropic",
+        [row("anthropic/claude-opus-4-6")],
+        manifest,
+        NOW,
+        { gateway: true },
+      )[0],
+    ).toMatchObject({
+      id: "claude-opus-4-6",
+      name: "Claude Opus 4.6",
+      status: "legacy",
+    });
+  });
+
+  it("uses the gateway's own name for a model the manifest does not know", () => {
+    const resolved = resolveAccountModels(
+      "anthropic",
+      [row("deepseek/deepseek-v4.1-flash-eco", "DeepSeek V4.1 Flash Eco")],
+      manifest,
+      NOW,
+    );
+    expect(resolved[0]).toMatchObject({
+      id: "deepseek/deepseek-v4.1-flash-eco",
+      sourceIds: ["deepseek/deepseek-v4.1-flash-eco"],
+      label: "DeepSeek V4.1 Flash Eco",
+      name: "DeepSeek V4.1 Flash Eco",
+    });
+  });
+
+  it("tidies a gateway id with a known creator brand and dotted versions", () => {
+    expect(displayName("deepseek/deepseek-v4.1-flash-eco")).toBe(
+      "DeepSeek V4.1 Flash Eco",
+    );
+    expect(displayName("z-ai/glm-5.2")).toBe("Z.ai GLM 5.2");
+    expect(displayName("moonshotai/kimi-k2.5")).toBe(
+      "Moonshot AI Kimi K2.5",
+    );
+    expect(displayName("amazon/ergo-1.0-ultrafast")).toBe(
+      "Amazon Ergo 1.0 Ultrafast",
+    );
+    const resolved = resolveAccountModels(
+      "anthropic",
+      [row("z-ai/glm-5.2")],
+      manifest,
+      NOW,
+    );
+    expect(resolved[0]).toMatchObject({
+      id: "z-ai/glm-5.2",
+      sourceIds: ["z-ai/glm-5.2"],
+      name: "Z.ai GLM 5.2",
+      status: "current",
+      isNew: false,
+    });
+  });
+
   it("treats a release that is exactly seven days old as not new", () => {
     const sample: ModelManifest = {
       version: 1,
