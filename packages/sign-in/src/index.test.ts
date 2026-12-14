@@ -7,8 +7,9 @@ import {
   CALLBACK_TEXT,
   OAuthError,
   REGISTRATION_SENTINEL,
-  callbackLanguage,
+  pageLanguage,
   callbackPage,
+  WEB_TOKENS,
   returnUrlOf,
   type CallbackResult,
   checkState,
@@ -185,10 +186,20 @@ describe("callback page", () => {
     expect(unsafe).not.toContain("javascript:");
     expect(unsafe).not.toContain("<script>");
     expect(returnUrlOf("https://example.com")).toBeUndefined();
-    expect(callbackLanguage(undefined)).toBe("en");
-    expect(callbackLanguage("fr-FR,ko;q=0.5,en;q=0.4")).toBe("ko");
-    expect(callbackLanguage("en-GB,ko;q=0.9")).toBe("en");
-    expect(callbackLanguage("ko;q=0,en;q=0.1")).toBe("en");
+    expect(pageLanguage(undefined)).toBe("en");
+    expect(pageLanguage("fr-FR,ko;q=0.5,en;q=0.4")).toBe("ko");
+    expect(pageLanguage("en-GB,ko;q=0.9")).toBe("en");
+    expect(pageLanguage("ko;q=0,en;q=0.1")).toBe("en");
+  });
+
+  it("styles the page only with the shared web token sheet and keeps details collapsed", () => {
+    const failed = callbackPage({ state: "failed", language: "en", detail: "HTTP <400>", returnUrl: "maru://sign-in?to=models" });
+    expect(failed).toContain(WEB_TOKENS);
+    expect(failed.replace(WEB_TOKENS, "")).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(/i);
+    expect(failed).toContain(`<details class="detail"><summary>${CALLBACK_TEXT.en.details}</summary>`);
+    expect(failed).toContain("HTTP &lt;400&gt;");
+    expect(failed).toContain('class="button primary" id="open"');
+    expect(failed).not.toMatch(/<link|@import|url\(/);
   });
 });
 

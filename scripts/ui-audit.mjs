@@ -8,11 +8,24 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { registerHooks } from "node:module";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { launch, pageReady } from "./bench-desktop.mjs";
 import { GOOGLE_MCP_ENABLED } from "../packages/protocol/src/google-mcp.ts";
-import { callbackPage } from "../packages/sign-in/src/callback-page.ts";
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (!context.parentURL || !specifier.startsWith(".") || !specifier.endsWith(".js")) {
+      return nextResolve(specifier, context);
+    }
+    const candidate = path.resolve(path.dirname(fileURLToPath(context.parentURL)), `${specifier.slice(0, -3)}.ts`);
+    if (!existsSync(candidate)) return nextResolve(specifier, context);
+    return nextResolve(pathToFileURL(candidate).href, context);
+  },
+});
+
+const { callbackPage } = await import("../packages/sign-in/src/callback-page.ts");
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 

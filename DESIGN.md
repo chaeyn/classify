@@ -17,6 +17,7 @@ enforces that and checks that this index lists every area file. A new area gets 
 - [`docs/design/components-bots-dialogs.md`](docs/design/components-bots-dialogs.md): Title bar, bot avatars, New and Edit bot, routine dialogs, toast, menu, dialog, tabs, buttons, fields, pills.
 - [`docs/design/components-settings-terminals.md`](docs/design/components-settings-terminals.md): Approvals, connection form, Get started, settings screens, terminals, workspaces, devices, import, connect apps.
 - [`docs/design/components-cards-panes.md`](docs/design/components-cards-panes.md): Cards, M2 panes and tabs, browser and artifact panes, status line, subscription, empty state, usage, model menu, update notice.
+- [`docs/design/web-pages.md`](docs/design/web-pages.md): Web pages outside the app: the generated web token sheet, the sign-in callback page, Google gateway pages, and the project site.
 
 ## Principles
 
@@ -43,11 +44,9 @@ Locally sent messages rise into the thread and settle at full contrast. Delivery
 - Interface icons are [Lucide](https://lucide.dev) icons ([ADR 0015](docs/adr/0015-lucide-interface-icons.md)). `apps/desktop/src/renderer/assistant/icons.tsx` gives each one the name the app uses (`sidebar`, `compose`, `filePdf`, …), and `Icon` is the only way a component draws one: 24 by 24 grid, 2 stroke, the current text colour, 16 px unless the caller asks for another size. A new icon is a new mapping there, never a new drawing. The solid stop square keeps its own drawing. Agent and app marks are the vendored SVGs in `apps/desktop/src/renderer/assistant/marks/vendor/`. A custom connector's mark is the `data:` image that Maru Server stored for it (spec [0028](docs/specs/0028-connectors.md)). The app never loads a mark from the network.
 - Every value in component CSS comes from a token. A new value becomes a token first.
 
-## Sign-in callback page
+## Web pages outside the app
 
-Every browser sign-in that Maru finishes on a loopback address (ChatGPT and the MCP connectors) ends on one page, built by `callbackPage` in `packages/sign-in/src/callback-page.ts`. It is served by the sign-in listener, not the app, so it carries its own copy of the tokens: `--neutral-2` / `--neutral-0` surfaces and `--neutral-5` / `--neutral-4` ink in light, `--neutral-3` / `--neutral-0` and `#f5f5f5` in dark, chosen by `prefers-color-scheme`, and the default accent `#38bdf8` for the Open Maru button. One centred card at most 420 px wide with a 16 px gutter: a round status mark (green check, red `!`, grey arrow), the title, the message, an optional details box, the Open Maru button, and "You can close this tab." The card grows past the window and the page scrolls instead of clipping.
-
-States: `ok`, `failed`, and `received` (the result did not reach the page within 60 seconds, or the sign-in came from the `maru` CLI, which has no app to open). The app passes the same text it shows on the Models or Connectors card, in the app's language; without it the page picks English or Korean from `Accept-Language`. The Open Maru button links to `maru://sign-in?to=models` or `maru://sign-in?to=connectors`, and the page follows it once by itself. The page sends a strict CSP that allows only its own inline style and the one hashed script.
+The sign-in callback page, the Google gateway pages, and the project site take their tokens from a sheet generated from `tokens.css`. See [`docs/design/web-pages.md`](docs/design/web-pages.md).
 
 ## Accessibility
 

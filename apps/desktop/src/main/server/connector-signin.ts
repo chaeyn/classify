@@ -2,7 +2,7 @@ import {
   clientMetadataUrl,
   reportedAccount,
   signInConnector,
-  type CallbackLanguage,
+  type PageLanguage,
   type CallbackResult,
 } from '@chaeyn/maru-sign-in'
 import type { ServerConnectorResult } from '../../shared/server-connectors'
@@ -15,7 +15,7 @@ type DesktopSignInDeps = {
   now?: () => Date
   timeoutMs?: number
   returnUrl?: string
-  language?: () => CallbackLanguage
+  language?: () => PageLanguage
 }
 
 export function connectorPage(result: ServerConnectorResult): CallbackResult {

@@ -34,6 +34,8 @@
     "../../packages/sign-in/src/google-client.ts",
     "../../packages/sign-in/src/host-id.ts",
     "../../packages/sign-in/src/mcp.ts",
+    "../../packages/sign-in/src/web-page.ts",
+    "../../packages/sign-in/src/web-tokens.ts",
     "../../packages/runner/src/**/*.ts",
     "../server/src/doc-text/*.ts"
   ],

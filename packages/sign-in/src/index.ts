@@ -10,13 +10,12 @@ import {
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import {
   CALLBACK_CSP,
-  callbackLanguage,
   callbackPage,
-  type CallbackLanguage,
   type CallbackResult,
   type CallbackState,
   type LoopbackPage,
 } from "./callback-page.js";
+import { pageLanguage, type PageLanguage } from "./web-page.js";
 
 export const REGISTRATION_SENTINEL = "registration-sentinel";
 
@@ -326,7 +325,7 @@ function acceptCallback(
   url.searchParams.forEach((value, key) => {
     if (!Object.hasOwn(params, key)) params[key] = value;
   });
-  const language = page.language ?? callbackLanguage(headerText(request.headers["accept-language"]));
+  const language = page.language ?? pageLanguage(headerText(request.headers["accept-language"]));
   finish(params);
   if (page.result === undefined) {
     const refused = params.error !== undefined && params.error.length > 0;
@@ -357,7 +356,7 @@ function settledResult(result: Promise<CallbackResult>, waitMs: number): Promise
   });
 }
 
-function pageFor(result: CallbackResult | undefined, language: CallbackLanguage, returnUrl: string | undefined): string {
+function pageFor(result: CallbackResult | undefined, language: PageLanguage, returnUrl: string | undefined): string {
   const state: CallbackState = result === undefined ? "received" : result.ok ? "ok" : "failed";
   return callbackPage({
     state,
@@ -438,6 +437,7 @@ export {
 export type { ConnectorCredential, RefreshResult, SignInClient, SignInResult } from "./mcp.js";
 
 export * from "./callback-page.js";
+export * from "./web-page.js";
 export * from "./chatgpt.js";
 export * from "./github.js";
 export * from "./google.js";

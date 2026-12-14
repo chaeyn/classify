@@ -111,6 +111,7 @@ The catalog lists Google's tool names as the servers publish them on the `-mcp` 
 - Connect apps connects a Google plugin through its `-mcp` connector when the Gateway URL field is empty, and through the gateway connector when it is filled. Settings can still add a gateway account until the cut-over.
 - Skills prefer the `-mcp` connection of an account when it is connected, otherwise the gateway connection.
 - The `stdio` bridge `catalog/google/server/google.mjs` stays for a custom client until the cut-over, like the gateway.
+- Until then the gateway's consent page asks in Korean when the browser prefers Korean, and in English otherwise. The consent, home, and privacy pages use the shared web page parts and the app tokens ([docs/design/web-pages.md](../design/web-pages.md#google-gateway-pages)).
 
 ### The cut-over on 2027-02-01
 
