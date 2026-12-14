@@ -30,7 +30,7 @@ function reply(): Message {
   }
 }
 
-function renderBubble(jumpTo = vi.fn(), speakerAgentId?: string) {
+function renderBubble(jumpTo = vi.fn(), speakerAgentId?: string, persistentActions = false) {
   const store = {
     getState: () => ({ index: { agents: [] } }),
     subscribe: () => () => undefined,
@@ -54,6 +54,7 @@ function renderBubble(jumpTo = vi.fn(), speakerAgentId?: string) {
               delivery={{ state: 'delivered' }}
               active
               speakerAgentId={speakerAgentId}
+              persistentActions={persistentActions}
               onActivate={() => undefined}
             />
           </LoadedContext.Provider>
@@ -110,5 +111,15 @@ describe('team member message action row placement', () => {
     renderBubble(vi.fn(), 'ada')
     expect(document.querySelector('article')?.getAttribute('data-actions-aside')).toBe('corner')
     wide()
+  })
+
+  it("keeps the last answer's pinned actions in the row under the bubble", () => {
+    for (const bubble of [200, 560]) {
+      const restore = stubWidths(600, bubble, 120)
+      renderBubble(vi.fn(), 'ada', true)
+      expect(document.querySelector('article')?.hasAttribute('data-actions-aside')).toBe(false)
+      cleanup()
+      restore()
+    }
   })
 })

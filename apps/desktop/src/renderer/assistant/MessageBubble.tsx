@@ -276,7 +276,9 @@ export const Bubble = memo(function Bubble({
       ? message.senderName?.trim() || speakerAppearance.displayName || speakerAgentId
       : (actions?.senderName(message) ??
         (role === 'user' ? userBubbleName(message) : t('chat.message.assistant')))
-  const actionsAside = Boolean(speakerAgentId && role === 'assistant' && !compactDirectActions)
+  const actionsAside = Boolean(
+    speakerAgentId && role === 'assistant' && !compactDirectActions && !persistentActions,
+  )
   const actionsInCorner = useActionsInCorner(messageElement, actionsAside)
   const views = actions?.reactions[message.id] ?? []
   const copyMarkdown = () => copy(message.text, 'markdown')
