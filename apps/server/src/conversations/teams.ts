@@ -187,7 +187,7 @@ function teamRoster(db: DatabaseSync, conversationId: string): TeamRosterMember[
       `SELECT bots.id AS id, bots.name AS name
        FROM team_members
        JOIN bots ON bots.id = team_members.bot_id
-       WHERE team_members.conversation_id = ? AND bots.archived_at IS NULL
+       WHERE team_members.conversation_id = ? AND bots.archived_at IS NULL AND bots.built_in IS NULL
        ORDER BY CASE team_members.role WHEN 'leader' THEN 0 ELSE 1 END, bots.id`,
     )
     .all(conversationId)
@@ -287,7 +287,8 @@ function requireTeamSet(memberIds: readonly string[], coordinator: string): void
 }
 
 function requireLiveBot(db: DatabaseSync, id: string): void {
-  if (readBot(db, id) === null) throw new MethodError("not_found", `no bot ${id}`);
+  const bot = readBot(db, id);
+  if (bot === null || bot.builtIn !== undefined) throw new MethodError("not_found", `no bot ${id}`);
 }
 
 function uniqueBots(ids: readonly string[]): string[] {

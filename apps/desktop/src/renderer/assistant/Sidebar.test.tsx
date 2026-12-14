@@ -110,6 +110,7 @@ async function renderSidebar(
     collapsed?: boolean
     onCollapseToRail?: () => void
     onNewBot?: () => void
+    onDesignBots?: () => void
     onOpenQuickChat?: (agentId: string) => void
     onWidthChange?: (width: number) => void
     index?: AssistantIndex
@@ -120,6 +121,7 @@ async function renderSidebar(
     collapsed = false,
     onCollapseToRail = () => {},
     onNewBot = () => {},
+    onDesignBots,
     onOpenQuickChat,
     onWidthChange = () => {},
   } = options
@@ -146,6 +148,7 @@ async function renderSidebar(
           onOpenSettings={() => {}}
           onOpenQuickChat={onOpenQuickChat}
           onNewBot={onNewBot}
+          onDesignBots={onDesignBots}
           width={width}
           widthMin={SIDEBAR_WIDTH.min}
           widthMax={SIDEBAR_WIDTH.max}
@@ -194,6 +197,36 @@ describe('Sidebar roster', () => {
     expect(within(roster).queryByRole('button', { name: 'New bot' })).toBeNull()
     fireEvent.click(within(roster).getByRole('button', { name: 'Add bot' }))
     expect(onNewBot).toHaveBeenCalledTimes(1)
+  })
+
+  it('opens Designer from the Bots section action', async () => {
+    const onDesignBots = vi.fn()
+    await renderSidebar({ onDesignBots })
+    const roster = screen.getByRole('navigation', { name: 'Bots' })
+    fireEvent.click(within(roster).getByRole('button', { name: 'Design bots' }))
+    expect(onDesignBots).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows UpdateNeeded instead of Design bots on a server without designer.recommend', async () => {
+    const previous = window.maru
+    const maruServer = {
+      get: vi.fn(async () => ({ reach: null, status: { kind: 'connected', features: [] } })),
+      onChange: vi.fn(() => () => undefined),
+    }
+    Object.defineProperty(window, 'maru', {
+      configurable: true,
+      value: { connection: { maruServer } },
+    })
+    try {
+      await renderSidebar({ onDesignBots: () => {} })
+      expect(
+        await screen.findByText('This needs a newer Maru Server. Update Maru Server.'),
+      ).toBeTruthy()
+      const roster = screen.getByRole('navigation', { name: 'Bots' })
+      expect(within(roster).queryByRole('button', { name: 'Design bots' })).toBeNull()
+    } finally {
+      Object.defineProperty(window, 'maru', { configurable: true, value: previous })
+    }
   })
 
   it('shows created bots by default and collapses them independently of pinned bots', async () => {

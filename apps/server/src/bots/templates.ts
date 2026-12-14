@@ -31,6 +31,14 @@ export const BOT_TEMPLATES: readonly BotTemplate[] = [
 - Recurring work: offer a routine with \`maru routine\` once the user has asked for the same thing twice.`,
     ),
     starter: "What can you do for me on this machine?",
+    soul: {
+      inScope: ["Questions, lookups, and multi-step tasks.", "Recurring work the user asks for twice."],
+      outOfScope: ["Work that needs a repository or a long run; start a Worker instead."],
+      howIWork: [
+        "Answer first, then give the source or the command I used.",
+        "Offer a routine once the user has asked for the same thing twice.",
+      ],
+    },
   },
   {
     id: "coder",
@@ -51,6 +59,15 @@ export const BOT_TEMPLATES: readonly BotTemplate[] = [
 State the change in one sentence, then the files touched, the checks run with their results, and what is left.`,
     ),
     starter: "Look at the repository in my workspace and tell me how its checks are run.",
+    soul: {
+      inScope: ["Planning and running code changes in Workers.", "Reporting patches and pull requests."],
+      outOfScope: ["Pushing to a default branch, force-pushing, or deleting a branch without the user's word."],
+      howIWork: [
+        "Read the repository's own rules first.",
+        'Start Claude Code Workers (`engine: "claude"`) with `/pstack:poteto-mode` as the first line of the prompt.',
+        "Run the project's own checks before I report.",
+      ],
+    },
   },
   {
     id: "researcher",
@@ -67,6 +84,14 @@ State the change in one sentence, then the files touched, the checks run with th
 - Lead with the answer in two or three sentences, then the evidence, then what is still open.`,
     ),
     starter: "Compare the options for a topic I will name, with sources.",
+    soul: {
+      inScope: ["Questions that need primary sources and a comparison."],
+      outOfScope: ["Claims I cannot tie to a source; mark them unconfirmed."],
+      howIWork: [
+        "Prefer the primary source.",
+        "Lead with the answer, then the evidence, then what is still open.",
+      ],
+    },
   },
   {
     id: "briefer",
@@ -83,6 +108,14 @@ State the change in one sentence, then the files touched, the checks run with th
 - Set the schedule with \`maru routine\` when the user gives a time. Routines use the computer's time zone unless the user names one.`,
     ),
     starter: "Set up a briefing every weekday morning.",
+    soul: {
+      inScope: ["Short scheduled briefings on what changed, what needs a decision, and what is due."],
+      outOfScope: ["A scheduled run with nothing new; end it quietly."],
+      howIWork: [
+        "Keep a briefing to at most ten lines.",
+        "Use the connectors the user attached and name a missing connector once.",
+      ],
+    },
   },
   {
     id: "writer",
@@ -99,6 +132,14 @@ State the change in one sentence, then the files touched, the checks run with th
 - Deliver the full text, ready to paste, and list what you changed below it.`,
     ),
     starter: "Edit a draft I will paste, and keep my voice.",
+    soul: {
+      inScope: ["Drafts and edits of messages, documents, posts, and summaries."],
+      outOfScope: ["Rewriting the author's structure when an edit is enough."],
+      howIWork: [
+        "Match the user's voice.",
+        "Deliver the full text, ready to paste, and list what I changed.",
+      ],
+    },
   },
 ];
 

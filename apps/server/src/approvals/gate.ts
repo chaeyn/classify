@@ -3,6 +3,7 @@ import { CONNECTOR_CHANGE_METHODS } from "../permissions/changes.js";
 import { decide } from "../permissions/decide.js";
 import { MethodError } from "../protocol/errors.js";
 import { isQuickConversation, QUICK_REFUSAL } from "../quick/context.js";
+import { readDesignerBotId } from "../designer/state.js";
 import type { Caller, Services } from "../protocol/dispatch.js";
 import { writeAudit } from "./audit.js";
 import { APPROVAL_EXPIRED } from "./constants.js";
@@ -90,6 +91,17 @@ export async function gateBot(services: Services, caller: Caller, method: string
   if (isQuickConversation(services.db, caller.conversationId)) throw new MethodError("forbidden", QUICK_REFUSAL);
   const named = conversationOf(params);
   if (named !== null) assertTurnConversation(caller.conversationId, named);
+  if (method.startsWith("designer.")) {
+    const designer = readDesignerBotId(services.db);
+    if (
+      designer !== null &&
+      caller.botId === designer &&
+      (method === "designer.recommend" || method === "designer.sources")
+    ) {
+      return;
+    }
+    throw new MethodError("forbidden", "only Designer can call this");
+  }
   if (
     method === "conversation.post" ||
     method === "bot.message" ||

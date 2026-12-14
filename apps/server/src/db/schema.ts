@@ -2073,6 +2073,31 @@ CREATE TABLE designer_runs (
 );
 `,
   },
+  {
+    version: 84,
+    name: "soul_changes_designer_source",
+    sql: `
+CREATE TABLE soul_changes_v84 (
+  id TEXT PRIMARY KEY,
+  bot_id TEXT NOT NULL,
+  section TEXT NOT NULL CHECK (section IN ('role', 'in-scope', 'out-of-scope', 'ongoing-work', 'how-i-work', 'outputs')),
+  before TEXT NOT NULL,
+  after TEXT NOT NULL,
+  source TEXT NOT NULL CHECK (source IN ('bot', 'compaction', 'designer', 'draft', 'import', 'revert', 'outside')),
+  turn_id TEXT,
+  status TEXT NOT NULL CHECK (status IN ('pending', 'applied', 'rejected', 'reverted')),
+  key TEXT,
+  created_at TEXT NOT NULL,
+  decided_at TEXT
+);
+INSERT INTO soul_changes_v84 (id, bot_id, section, before, after, source, turn_id, status, key, created_at, decided_at)
+SELECT id, bot_id, section, before, after, source, turn_id, status, key, created_at, decided_at FROM soul_changes;
+DROP TABLE soul_changes;
+ALTER TABLE soul_changes_v84 RENAME TO soul_changes;
+CREATE INDEX soul_changes_bot ON soul_changes (bot_id, created_at);
+CREATE UNIQUE INDEX soul_changes_key ON soul_changes (bot_id, key) WHERE key IS NOT NULL;
+`,
+  },
 ];
 
 const latestMigration = MIGRATIONS.at(-1);

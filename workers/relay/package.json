@@ -1,0 +1,24 @@
+{
+  "name": "@chaeyn/maru-relay",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Maru Connect relay: one Durable Object per server id that forwards end-to-end encrypted frames.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "typecheck": "bun check -p tsconfig.json",
+    "lint": "oxlint --config .oxlintrc.json .",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@chaeyn/maru-protocol": "0.1.0",
+    "@cloudflare/workers-types": "5.20261211.1",
+    "@types/node": "26.6.11",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2",
+    "wrangler": "4.173.1"
+  }
+}

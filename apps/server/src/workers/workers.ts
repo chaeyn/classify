@@ -423,7 +423,7 @@ function listTeamWorkers(db: DatabaseSync, teamId: string, finishedBefore: strin
          SELECT team_members.bot_id
          FROM team_members
          JOIN bots ON bots.id = team_members.bot_id
-         WHERE team_members.conversation_id = ? AND bots.archived_at IS NULL
+         WHERE team_members.conversation_id = ? AND bots.archived_at IS NULL AND bots.built_in IS NULL
        )
        ORDER BY updated_at DESC, id ASC`,
     )

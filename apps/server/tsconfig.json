@@ -16,5 +16,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "proofs", "vitest.config.ts"]
+  "include": ["src", "proofs", "scripts", "vitest.config.ts"]
 }
