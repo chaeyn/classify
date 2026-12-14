@@ -90,8 +90,9 @@ function renderPost(teamRoute?: TeamRoute, reroute = vi.fn()) {
 }
 
 async function openMoreMenu() {
-  const more = screen.getByRole('button', { name: 'More actions' })
-  fireEvent.pointerDown(more, { button: 0, pointerType: 'mouse' })
+  const article = document.querySelector('article')
+  if (!article) throw new Error('missing message')
+  fireEvent.contextMenu(article, { clientX: 40, clientY: 40 })
   return screen.findByRole('menu')
 }
 
@@ -124,7 +125,7 @@ describe('team post routing UI', () => {
     expect(screen.queryByRole('button', { name: 'Let another bot answer' })).toBeNull()
   })
 
-  it('lets another member answer from the message actions menu', async () => {
+  it('lets another member answer from the message context menu', async () => {
     const rerouted: TeamRoute = {
       ...ROUTE,
       roles: [
