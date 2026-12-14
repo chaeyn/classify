@@ -2013,6 +2013,13 @@ CREATE TABLE push_tokens (
 );
 `,
   },
+  {
+    version: 80,
+    name: "account_auth",
+    sql: `
+ALTER TABLE accounts ADD COLUMN auth TEXT;
+`,
+  },
 ];
 
 const latestMigration = MIGRATIONS.at(-1);

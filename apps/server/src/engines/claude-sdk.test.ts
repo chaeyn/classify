@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { APPROVAL_EXPIRED } from "../approvals/constants.js";
-import { API_KEY_ENV, NO_APPROVER, SdkUnavailable, loadSdk, setSdkLoader, WORKER_ENDED, startSdkWorker, sdkPermission, sdkRunEnv, type AskTool } from "./claude-sdk.js";
+import { API_KEY_ENV, AUTH_TOKEN_ENV, NO_APPROVER, SdkUnavailable, loadSdk, setSdkLoader, WORKER_ENDED, startSdkWorker, sdkPermission, sdkRunEnv, type AskTool } from "./claude-sdk.js";
 import { FakeSdk, SESSION, aborted, apiError, assistantText, executionError, init, success, tick, toolResult, toolUse } from "./claude-sdk-fake.test-util.js";
 
 const KEY = "sk-ant-api03-TESTKEY-0123456789abcdef";
@@ -11,7 +11,7 @@ function start(sdk: FakeSdk, extra: Partial<Parameters<typeof startSdkWorker>[0]
     folder: "/work",
     prompt: "fix the bug",
     mode: "full",
-    env: sdkRunEnv({ PATH: "/bin" }, KEY),
+    env: sdkRunEnv({ PATH: "/bin" }, { apiKey: KEY }),
     sessionId: SESSION_ID,
     sdk,
     ...extra,
@@ -175,8 +175,22 @@ describe("the API key", () => {
   });
 
   it("drops subscription tokens and other auth from the child env", () => {
-    const env = sdkRunEnv({ PATH: "/bin", CLAUDE_CODE_OAUTH_TOKEN: "x", ANTHROPIC_AUTH_TOKEN: "y", ANTHROPIC_BASE_URL: "http://z" }, KEY, { CLAUDE_CONFIG_DIR: "/c" });
+    const env = sdkRunEnv({ PATH: "/bin", CLAUDE_CODE_OAUTH_TOKEN: "x", ANTHROPIC_AUTH_TOKEN: "y", ANTHROPIC_BASE_URL: "http://z" }, { apiKey: KEY }, { CLAUDE_CONFIG_DIR: "/c" });
     expect(env).toEqual({ PATH: "/bin", CLAUDE_CONFIG_DIR: "/c", [API_KEY_ENV]: KEY });
+  });
+
+  it("goes to a gateway as a bearer token alone, with no inherited or lent API key beside it", () => {
+    const env = sdkRunEnv({ PATH: "/bin", ANTHROPIC_API_KEY: "x" }, { apiKey: KEY, bearer: true }, { ANTHROPIC_API_KEY: "y", ANTHROPIC_BASE_URL: "https://gateway.example.com" });
+    expect(env).toEqual({ PATH: "/bin", ANTHROPIC_BASE_URL: "https://gateway.example.com", [AUTH_TOKEN_ENV]: KEY });
+  });
+
+  it("is kept out of rows and errors when it is lent as a bearer token", async () => {
+    const sdk = new FakeSdk();
+    const worker = await start(sdk, { env: sdkRunEnv({ PATH: "/bin" }, { apiKey: KEY, bearer: true }) });
+    sdk.last.push(assistantText(`echo ${KEY}`), apiError(`bad key ${KEY}`));
+    const error = await worker.first.then(() => null, (caught: unknown) => caught);
+    expect((error as Error).message).not.toContain(KEY);
+    expect(JSON.stringify(worker.rows)).not.toContain(KEY);
   });
 });
 

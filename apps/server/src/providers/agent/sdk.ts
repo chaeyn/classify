@@ -24,7 +24,7 @@ const INTERRUPT_WAIT_MS = 2_000;
 
 type SdkChatRuntime = { readonly sdk?: SdkApi; readonly env?: NodeJS.ProcessEnv };
 
-export type SdkTurnAccount = AgentAccount & { readonly sdk: { readonly apiKey: string; readonly baseUrl?: string } };
+export type SdkTurnAccount = AgentAccount & { readonly sdk: { readonly apiKey: string; readonly baseUrl?: string; readonly bearer?: true } };
 
 export function isSdkAccount(account: AgentAccount): account is SdkTurnAccount {
   return account.sdk !== undefined;
@@ -34,7 +34,7 @@ function sdkTurnEnv(account: SdkTurnAccount, base: NodeJS.ProcessEnv, ttl: Cache
   const config = sdkConfigDir(account.id);
   const extra: Record<string, string> = { ...CLAUDE_ENGINE.env, CLAUDE_CODE_PROMPT_CACHE_TTL: ttl, ...(config === null ? {} : { CLAUDE_CONFIG_DIR: config }) };
   if (account.sdk.baseUrl !== undefined) extra["ANTHROPIC_BASE_URL"] = account.sdk.baseUrl.replace(/\/v1\/?$/, "");
-  const env = sdkRunEnv(base, account.sdk.apiKey, extra);
+  const env = sdkRunEnv(base, account.sdk, extra);
   if (account.sdk.baseUrl === undefined) delete env["ANTHROPIC_BASE_URL"];
   return env;
 }

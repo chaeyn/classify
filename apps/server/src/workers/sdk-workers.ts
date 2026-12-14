@@ -13,7 +13,7 @@ import { readBot } from "../bots/bots.js";
 import { text } from "../db/rows.js";
 import { CLAUDE_SDK_ENGINE, claudeMainRoute, claudeWorkerRoute, isSdkWorkerEngine } from "../engines/claude-route.js";
 import { CLAUDE_ENGINE } from "../engines/claude.js";
-import { sdkConfigDir, sdkRunEnv, startSdkWorker, SdkUnavailable, type AskTool, type SdkApi } from "../engines/claude-sdk.js";
+import { sdkConfigDir, sdkRunEnv, startSdkWorker, SdkUnavailable, type AskTool, type SdkApi, type SdkCredential } from "../engines/claude-sdk.js";
 import { workerEngineName } from "../engines/followers.js";
 import { lentNamesOf, readLent } from "../envsettings/env-settings.js";
 import { resolveWorkerModel } from "../models/tasks.js";
@@ -105,11 +105,11 @@ export async function launchSdkWorker(host: WorkerHost, worker: Worker, place: W
   if (device.kind !== "primary") return fallbackToCli(host, worker, place, cliFallbackReason(device.name, "runs only on the main device for now"), launchCli);
   const known = worker.account === undefined ? null : readAccount(host.db, worker.account);
   if (known === null || known.kind !== "api-key") return settleFailed(host, worker.id, base, "This Worker needs an Anthropic API key account.");
-  let key: string;
+  let credential: SdkCredential;
   try {
     const loaded = await providerAccountFor(host.db, host.secrets, known.id);
     if (!isHttpAccount(loaded.account)) return settleFailed(host, worker.id, base, "This account has no API key.");
-    key = loaded.account.apiKey;
+    credential = loaded.account;
   } catch (error) {
     return settleFailed(host, worker.id, base, error instanceof Error ? error.message : "The API key is not available.");
   }
@@ -120,7 +120,7 @@ export async function launchSdkWorker(host: WorkerHost, worker: Worker, place: W
   const earlier = cut ? lastSdkSession(host.db, worker) : null;
   const config = sdkConfigDir(known.id);
   const lent = await readLent(host.db, host.secrets, lentNamesOf(host.db, worker.id));
-  const env = sdkRunEnv(host.runEnv, key, {
+  const env = sdkRunEnv(host.runEnv, credential, {
     ...lent,
     ...CLAUDE_ENGINE.env,
     ...(config === null ? {} : { CLAUDE_CONFIG_DIR: config }),

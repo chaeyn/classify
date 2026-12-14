@@ -193,8 +193,9 @@ describe("migrate from an empty file", () => {
         { version: 77, name: "model_usage_vault_tidy" },
         { version: 78, name: "vault_vectors" },
         { version: 79, name: "push_tokens" },
+        { version: 80, name: "account_auth" },
       ]);
-      expect(SCHEMA_VERSION).toBe(79);
+      expect(SCHEMA_VERSION).toBe(80);
       expect(tableNames(db).has("summary_chunks")).toBe(true);
       expect(tableNames(db).has("vault_notes")).toBe(true);
       expect(tableNames(db).has("vault_runs")).toBe(true);
@@ -459,6 +460,7 @@ describe("migrate from an empty file", () => {
         { version: 77, name: "model_usage_vault_tidy" },
         { version: 78, name: "vault_vectors" },
         { version: 79, name: "push_tokens" },
+        { version: 80, name: "account_auth" },
       ]);
       expect(tableNames(db).has("entry_skips")).toBe(true);
       expect(columnNames(db, "turns")).toEqual(expect.arrayContaining(["partial_text", "prompt", "routine_id"]));
@@ -785,6 +787,7 @@ describe("migrate from an empty file", () => {
         { version: 77, name: "model_usage_vault_tidy" },
         { version: 78, name: "vault_vectors" },
         { version: 79, name: "push_tokens" },
+        { version: 80, name: "account_auth" },
       ]);
       db.prepare(
         `INSERT INTO entry_skips (account_id, model_id, skip_until, error)

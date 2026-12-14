@@ -50,7 +50,7 @@ function refused(sent: string): Response {
 
 function fakeGateway(): { readonly fetch: FetchLike; readonly calls: Call[] } {
   const calls: Call[] = [];
-  const fetch: FetchLike = async (input, init) => {
+  const answer = (input: Parameters<FetchLike>[0], init: Parameters<FetchLike>[1]): Response => {
     const headers = new Headers(init?.headers);
     const body = typeof init?.body === "string" ? init.body : "";
     const call: Call = { url: urlOf(input), method: init?.method ?? "GET", apiKey: headers.get("x-api-key"), bearer: headers.get("authorization"), body };
@@ -87,7 +87,7 @@ function fakeGateway(): { readonly fetch: FetchLike; readonly calls: Call[] } {
     }
     return json({ error: { type: "not_found_error", message: `no route ${url.pathname}` } }, 404);
   };
-  return { fetch, calls };
+  return { fetch: (input, init) => Promise.resolve(answer(input, init)), calls };
 }
 
 function filesUnder(dir: string): string[] {
@@ -148,7 +148,7 @@ describe("an Anthropic-format gateway account", () => {
     const tested = await run(["account", "test", "og"], world.cli);
     expect(tested.stdout).toBe("ok\n");
     expect(tested.exitCode).toBe(0);
-    expect(world.calls.some((call) => call.url === `${GATEWAY}/v1/models` && call.bearer === `Bearer ${KEY}`)).toBe(true);
+    expect(world.calls.some((call) => call.url.startsWith(`${GATEWAY}/v1/models`) && call.bearer === `Bearer ${KEY}`)).toBe(true);
 
     await callMethod(world.daemon.socketPath, "model.refresh", { key: "refresh-og-1", account: "og" });
     const ids = await modelIds(world.daemon, "og");

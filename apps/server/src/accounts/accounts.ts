@@ -27,6 +27,7 @@ import { clearAccountUsage, readAccountUsage } from "./usage.js";
 import {
   Cancelled,
   DEFAULT_BASE_URL,
+  ProviderError,
   apiKeyProvider,
   defaultBaseUrl,
   isHttpAccount,
@@ -36,6 +37,8 @@ import {
   type AgentAccount,
   type ChatEngineName,
   type FetchLike,
+  type HttpAccount,
+  type ModelCatalog,
   type Provider,
   type ProviderAccount,
 } from "../providers/index.js";
@@ -50,7 +53,7 @@ import {
 } from "@chaeyn/maru-sign-in";
 import { OAuthError, verifyIdToken, type IdTokenClaims } from "./oauth.js";
 
-const COLUMNS = "id, provider, kind, label, base_url, status, error, skip_until, client_id, subject, identity";
+const COLUMNS = "id, provider, kind, label, base_url, status, error, skip_until, client_id, subject, identity, auth";
 const REFRESH_WINDOW_MS = 60_000;
 const USAGE_LIMIT_MS = 10 * 60 * 1000;
 
@@ -100,12 +103,13 @@ export async function providerAccountFor(
     rethrowSeal(error);
   }
   if (apiKey === null) throw new MethodError("unavailable", "this account has no API key");
-  const baseUrl = row.baseUrl ?? defaultBaseUrl(providerName);
+  const baseUrl = wire === "messages" ? messagesBaseUrl(row.baseUrl) : (row.baseUrl ?? defaultBaseUrl(providerName));
   if (baseUrl === undefined) throw new MethodError("unavailable", "an openai-compatible account needs a base URL");
+  const bearer = row.bearer ? { bearer: true as const } : {};
   if (options?.turn === true && claudeMainRoute({ kind: row.kind, provider: providerName }) === "sdk") {
     return {
       provider: agentProvider,
-      account: { id, provider: "claude", wire: "agent", sdk: { apiKey, ...(row.baseUrl === null ? {} : { baseUrl: row.baseUrl }) } },
+      account: { id, provider: "claude", wire: "agent", sdk: { apiKey, ...(row.baseUrl === null ? {} : { baseUrl: row.baseUrl }), ...bearer } },
     };
   }
   return {
@@ -116,8 +120,40 @@ export async function providerAccountFor(
       wire,
       baseUrl,
       apiKey,
+      ...bearer,
     },
   };
+}
+
+export async function listAccountModels(
+  db: DatabaseSync,
+  loaded: { readonly provider: Provider; readonly account: ProviderAccount },
+  fetchImpl: FetchLike,
+): Promise<ModelCatalog> {
+  try {
+    return await loaded.provider.models(loaded.account, { fetch: fetchImpl });
+  } catch (error) {
+    const retry = bearerRetry(loaded.account, error);
+    if (retry === null) throw error;
+    let catalog: ModelCatalog;
+    try {
+      catalog = await loaded.provider.models(retry, { fetch: fetchImpl });
+    } catch {
+      throw error;
+    }
+    db.prepare("UPDATE accounts SET auth = 'bearer' WHERE id = ?").run(retry.id);
+    return catalog;
+  }
+}
+
+function bearerRetry(account: ProviderAccount, error: unknown): HttpAccount | null {
+  if (!(error instanceof ProviderError) || error.status !== 401) return null;
+  if (!isHttpAccount(account) || account.wire !== "messages" || account.bearer === true) return null;
+  return account.baseUrl === DEFAULT_BASE_URL.anthropic ? null : { ...account, bearer: true };
+}
+
+function messagesBaseUrl(stored: string | null): string {
+  return stored === null ? DEFAULT_BASE_URL.anthropic : `${stored.replace(/\/(v1\/?)?$/, "")}/v1`;
 }
 
 export async function addAccount(
@@ -230,7 +266,7 @@ export async function testAccount(
   }
   const loaded = await providerAccountFor(db, secrets, id, { fetch: fetchImpl, now: new Date(now) });
   try {
-    await loaded.provider.models(loaded.account, { fetch: fetchImpl });
+    await listAccountModels(db, loaded, fetchImpl);
   } catch (error) {
     if (error instanceof Cancelled) throw error;
     const failure = loaded.provider.classify(error);
@@ -479,6 +515,7 @@ type StoredAccount = {
   readonly clientId: string | null;
   readonly subject: string | null;
   readonly identity: string | null;
+  readonly bearer: boolean;
 };
 
 type SealedChatGpt = {
@@ -542,6 +579,7 @@ function readRow(db: DatabaseSync, id: string): StoredAccount | undefined {
     clientId: textOrNull(row, "client_id"),
     subject: textOrNull(row, "subject"),
     identity: cleanIdentity(textOrNull(row, "identity")),
+    bearer: textOrNull(row, "auth") === "bearer",
   };
 }
 

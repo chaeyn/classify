@@ -2,7 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { ModelInfo } from "@chaeyn/maru-protocol";
 import type { Hub } from "../protocol/hub.js";
 import { MethodError } from "../protocol/errors.js";
-import { providerAccountFor } from "../accounts/accounts.js";
+import { listAccountModels, providerAccountFor } from "../accounts/accounts.js";
 import { chatEngineName } from "../providers/agent/index.js";
 import {
   wireForProvider,
@@ -231,7 +231,7 @@ async function perform(deps: ModelDeps, id: string): Promise<void> {
   setRefreshInFlight(deps.db, id, true);
   if (marked && alive(deps)) deps.hub.flush();
   try {
-    const pending = loaded.provider.models(loaded.account, { fetch: deps.fetch });
+    const pending = listAccountModels(deps.db, loaded, deps.fetch);
     settle(pending);
     const catalog = await withTimeout(pending, timeoutOf(deps));
     if (!alive(deps)) return;
