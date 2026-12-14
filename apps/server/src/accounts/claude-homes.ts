@@ -53,6 +53,20 @@ export async function prepareClaudeHome(accountId: string, defaultConfigDir: str
   await clearSkillStaging(path);
 }
 
+export async function approveClaudeApiKey(accountId: string, apiKey: string): Promise<void> {
+  const path = claudeHomePath(accountId);
+  if (path === null || !existsSync(path)) return;
+  const suffix = apiKey.slice(-20);
+  await mergeInto(join(path, CLAUDE_STATE_FILENAME), (state) => {
+    const current = isObject(state["customApiKeyResponses"]) ? state["customApiKeyResponses"] : {};
+    const approved = Array.isArray(current["approved"])
+      ? current["approved"].filter((entry): entry is string => typeof entry === "string")
+      : [];
+    if (approved.includes(suffix)) return state;
+    return { ...state, customApiKeyResponses: { ...current, approved: [...approved, suffix] } };
+  });
+}
+
 async function clearSkillStaging(home: string): Promise<void> {
   const synced = join(home, "skills", "synced");
   for (const skill of await readdir(synced).catch(() => [])) {

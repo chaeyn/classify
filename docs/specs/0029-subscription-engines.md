@@ -39,11 +39,11 @@ Issue: #1434, [ADR 0030](../adr/0030-claude-agent-sdk-for-api-key-accounts.md). 
 | Account | Bot chat model (main) | Worker |
 |---|---|---|
 | Claude subscription (Pro/Max/Team login) | Agent SDK through `claude-agent-acp`, as before | Claude Code CLI in tmux, as before |
-| Anthropic API key | Claude Agent SDK, called by Maru Server | Claude Agent SDK, engine `claude-sdk` |
+| Anthropic API key | Claude Agent SDK, called by Maru Server | Claude Agent SDK, engine `claude-sdk`; an explicit `--engine claude-code` runs the Claude Code CLI in tmux on that account |
 
 The [Agent SDK overview](https://code.claude.com/docs/en/agent-sdk/overview.md) says: "Unless previously approved, Anthropic does not allow third party developers to offer claude.ai login or rate limits for their products, including agents built on the Claude Agent SDK. Use the API key authentication methods". Only the API-key path calls the SDK directly. The subscription main path stays on `claude-agent-acp`, and the subscription Worker stays on the unmodified Claude Code CLI, which the [legal page](https://code.claude.com/docs/en/legal-and-compliance.md) allows for an end user signing in with their own subscription. The subscription main path stays as it is until Anthropic's terms change.
 
-`engines/claude-route.ts` is the only place that maps an account to an engine. `providerAccountFor(..., { turn: true })` uses it for a bot's turn, and `routeClaudeWorker` uses it for `worker.start`.
+`engines/claude-route.ts` is the only place that maps an account to an engine. `providerAccountFor(..., { turn: true })` uses it for a bot's turn, and `routeClaudeWorker` uses it for `worker.start`. The route rule is unchanged by issue #1843: an API-key account still becomes `claude-sdk` unless the caller names `claude-code`. Only the terminal launch's account check changes: `claudeLaunchAccountFor` accepts a Claude subscription or an `anthropic` API-key account, while `claudeAccountFor`, which `worker.switch` uses, stays subscription-only ([ADR 0048](../adr/0048-claude-code-workers-on-gateway-accounts.md)).
 
 ### API-key bot turn
 
@@ -61,10 +61,23 @@ A turn whose chain entry is an Anthropic API-key account runs on the `agent` wir
 | Steer | A new user message in the same streaming session. |
 | Stop | `interrupt()`, then `close()`. |
 | Resume | The run id of the Worker's transcript rows is `sdk-<session id>`. A rerun of a Worker that failed or went stale resumes that session (`resume`) with "Continue the task where you left off."; a rerun after `done` or `cancelled` starts a new session. |
-| Devices | Primary only. On an ssh or joined device the Worker runs Claude Code in tmux and its `placement` says why. The key is not sent there, because the terminal launch puts environment values on the `tmux` command line. |
+| Devices | Primary only. On an ssh or joined device the Worker runs Claude Code in tmux and its `placement` says why. The key is not sent there: the fallback clears the account and Claude Code uses that device's own sign-in. |
 | Model | The `model` param goes to the SDK per run. |
 | Usage | Tokens and the change in cumulative `total_cost_usd` of each `result` are added to the account's spend on the server, and a `sdk-worker-usage` log line names the Worker, model, tokens, and cost. The key is never in either. |
 | Key | Only in the SDK child's environment. `CLAUDE_CONFIG_DIR` is a folder of Maru's per account. Everything stored is scrubbed of the exact key first. |
+
+### `claude-code` Worker on an API-key account
+
+Issue: #1843, [ADR 0048](../adr/0048-claude-code-workers-on-gateway-accounts.md). `maru worker start --engine claude-code --account <anthropic api-key account> --model <id>` launches the CLI in tmux, with the terminal capabilities and transcript following of a subscription Worker.
+
+| Part | Behavior |
+|---|---|
+| Start | `claudeLaunchAccountFor` accepts a Claude subscription or an `anthropic` API-key account for a launched `claude-code` Worker on the primary. `engine: "claude"` (or `claude-sdk`) with the same account still routes to `claude-sdk`. |
+| Credential | A bearer account gets `ANTHROPIC_AUTH_TOKEN`; any other `anthropic` account gets `ANTHROPIC_API_KEY`. The other credential variable, `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_BASE_URL`, and the Bedrock/Vertex switches are unset in the child, including values inherited from the server environment. An account with a base URL gets `ANTHROPIC_BASE_URL` without a trailing `/v1`; an account on the Anthropic API gets no base URL variable. |
+| Model | The resolved Worker model goes to `--model`. `ANTHROPIC_DEFAULT_SONNET_MODEL` and `ANTHROPIC_DEFAULT_OPUS_MODEL` are that model. `ANTHROPIC_DEFAULT_HAIKU_MODEL` and `ANTHROPIC_SMALL_FAST_MODEL` are the Fast task model when that tier names the same account, otherwise the same model, so a background request never uses an unprefixed `claude-haiku-*` ID at a gateway. With no Worker model, none of these variables is set. |
+| Config | `CLAUDE_CONFIG_DIR` is `$MARU_HOME/claude-accounts/<account id>/`, created like a subscription account folder. `prepareClaudeHome` seeds `theme`, `skipDangerousModePermissionPrompt`, `extraKnownMarketplaces`, and `enabledPlugins` from the default Claude config, so Claude Code installs the same marketplace plugins (pstack among them) on its first run, exactly as it does in a subscription account folder. `.claude.json` gets `hasCompletedOnboarding` and a `customApiKeyResponses.approved` entry holding only the key's last twenty characters, which is Claude Code's own pre-approval record; the full key is never written there. There is no `.credentials.json`. |
+| Key | The terminal launch writes environment values to a per-run `env.sh` (mode 0600 in the 0700 run folder), and `run.sh` sources and deletes it before it starts the CLI. No value is on the tmux command line, in `run.sh`, `meta.txt`, a log, the Worker row, or an error. This env file is how every terminal Worker now receives `--env` values too (spec 0027 §2.9). |
+| Devices | Primary only, like the account folders. |
 
 The SDK package is not a dependency of this repository. Its license is proprietary, so Maru Server loads the copy that comes with the pinned adapter install (ADR 0030).
 

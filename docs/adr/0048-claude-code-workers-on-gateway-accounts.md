@@ -1,0 +1,28 @@
+# 0048. Claude Code Workers can run on an Anthropic-format gateway account
+
+- Status: accepted
+- Date: 2026-12-14
+- Issue: #1843
+- Related: [ADR 0030](0030-claude-agent-sdk-for-api-key-accounts.md) (Claude Agent SDK for API-key accounts), [ADR 0047](0047-anthropic-gateway-bearer-auth.md) (bearer auth), [ADR 0020](0020-claude-account-folders.md) (Claude account folders), spec [0027](../specs/0027-maru-server.md) (Workers), spec [0019](../specs/0019-model-accounts.md) (model accounts), spec [0029](../specs/0029-subscription-engines.md) (Claude routing by account kind)
+
+## Context
+
+ADR 0030 made an Anthropic API-key account run through `claude-sdk` unless the caller names `engine: "claude-code"`, which always means the terminal Worker. The terminal account check still accepted only Claude subscriptions, so an API-key account could not use the CLI, its plugins (pstack), or a gateway model in Claude Code. The owner wants a Claude Code Worker on an OpenGateway model.
+
+A terminal launch also put every environment value on the `tmux` command line (`exec env NAME=value ...`), where another user's `ps` could read it. That is why the `claude-sdk` fallback on another device did not carry the key. A key must not reach a command line, tmux scrollback, a log, a Worker row, an error, or the database in plain text.
+
+## Decision
+
+1. **The explicit `claude-code` route accepts an Anthropic API-key account.** `claudeLaunchAccountFor` accepts a Claude subscription or an `anthropic` API-key account for a terminal Worker Maru launches on the primary. `claudeWorkerRoute` is unchanged: `engine: "claude"` (or `claude-sdk`) with an API-key account still becomes `claude-sdk`, and only `engine: "claude-code"` forces the CLI. `claudeAccountFor`, which `worker.switch` uses, stays subscription-only, so switching remains between Claude subscriptions.
+2. **Terminal environment goes through a per-run file, never the tmux command line.** `launchScript` writes the launch's `env` (and the names in `envUnset`) to `env.sh` in the run folder with mode 0600 (the folder is 0700). `run.sh` sources it with `set -a`, so the values become exported, and deletes it before `exec`-ing the CLI. The tmux command now contains only `exec env PATH=... sh run.sh ...`. This applies to every terminal Worker, including `--env` values (ADR 0022), so no env value is on the tmux command line, in `run.sh` or `meta.txt`, or left in the run folder after the CLI starts. A failed launch's cleanup removes `env.sh` too. `envUnset` names are unset before the assignments, so a child does not inherit a credential Maru means to replace. This supersedes the reason ADR 0030 point 6 gave for the fallback; the fallback itself stays as decision 6 says.
+3. **The CLI child gets one credential and the gateway base URL.** A bearer account gets `ANTHROPIC_AUTH_TOKEN`; any other `anthropic` account gets `ANTHROPIC_API_KEY`. The child unsets the other credential variable, `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_BASE_URL`, `CLAUDE_CODE_USE_BEDROCK`, and `CLAUDE_CODE_USE_VERTEX` first, including values inherited from the server environment. An account with a base URL gets `ANTHROPIC_BASE_URL` as the root (a trailing `/v1` is removed); an account on the Anthropic API gets no base URL variable, so the real API is unchanged.
+4. **Default-model requests stay on the gateway.** The resolved Worker model goes to `--model`, to `ANTHROPIC_DEFAULT_SONNET_MODEL`, and to `ANTHROPIC_DEFAULT_OPUS_MODEL`. `ANTHROPIC_DEFAULT_HAIKU_MODEL` and `ANTHROPIC_SMALL_FAST_MODEL` use the Fast task model when that tier names the same account, otherwise the same Worker model, so a background request never sends an unprefixed `claude-haiku-*` ID to a gateway. With no Worker model, none of these variables is set.
+5. **The Worker has its own Claude folder, with the same plugins as a subscription folder.** `CLAUDE_CONFIG_DIR` is `$MARU_HOME/claude-accounts/<account id>/` (ADR 0020). `prepareClaudeHome` seeds `theme`, `skipDangerousModePermissionPrompt`, `extraKnownMarketplaces`, and `enabledPlugins` from the default Claude config, so Claude Code installs and enables the same marketplace plugins on its first run, exactly as it does in a subscription account folder; pstack arrives that way, not by Maru copying plugin files. `.claude.json` gets `hasCompletedOnboarding` and a `customApiKeyResponses.approved` entry containing only the key's last twenty characters, which is Claude Code's own pre-approval record, so the CLI does not ask "use this API key?". The full key is never written there, and the folder has no `.credentials.json`, so it has no subscription token.
+6. **The account stays on the primary.** A Worker with an account is placed on the primary, as before. The `claude-sdk` fallback on an ssh or joined device still clears the account and uses that device's own sign-in.
+
+## Consequences
+
+- An API-key Worker can now be a Claude Code terminal with `steer`, `stop`, `rerun`, and `terminal`, and its transcript is followed in its own account folder. Without the explicit `claude-code` engine, an API-key account still uses `claude-sdk`.
+- The first run in a new account folder can show Claude Code's plugin install/enable prompt, the same as a new subscription folder. The existing first-run handling and `needs-input` behavior apply.
+- `env.sh` is a new transient file in every terminal run folder. It is gone before the CLI starts, so a run folder holds no environment values after start, as spec 0027 §2.9 now says.
+- No migration. The `workers.account` column already holds any account id, and `accounts.auth` from ADR 0047 holds the bearer flag.

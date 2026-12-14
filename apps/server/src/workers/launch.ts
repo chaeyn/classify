@@ -48,7 +48,13 @@ import { devicesWithRunningWorker, pullWorkerEvents } from "./joined-events.js";
 import { placeWorker, type PlaceDevice, type PlaceInput, type Placement } from "./place.js";
 import { applyRunFact, ENDED_CAPABILITIES } from "./apply.js";
 import { continueOnLimit } from "./switch.js";
-import { ACCOUNT_ON_PRIMARY, claudeAccountFor, claudeAccounts, roomiestClaudeAccount, workerAccountEnv } from "./worker-account.js";
+import {
+  ACCOUNT_ON_PRIMARY,
+  claudeAccounts,
+  claudeLaunchAccountFor,
+  roomiestClaudeAccount,
+  workerLaunchEnv,
+} from "./worker-account.js";
 import { quietFor, type Quiet } from "./stall.js";
 import { claudeWatch, readClaudeError, readClaudeScreen, type ClaudeScreen, type TurnSignal } from "./claude-turn.js";
 import { watchWorkerPrs } from "./pr-watch.js";
@@ -279,7 +285,7 @@ function assertTakesAccount(db: DatabaseSync, params: Params<"worker.start">, la
   if (!launching || isAcpWorker({ engine: params.engine ?? null })) {
     throw new MethodError("invalid_params", "an account goes only to a Claude Code Worker that Maru launches");
   }
-  claudeAccountFor(db, params.engine, params.account ?? "");
+  claudeLaunchAccountFor(db, params.engine, params.account ?? "");
   if (params.device !== undefined && readDevice(db, params.device)?.kind !== "primary") {
     throw new MethodError("invalid_params", ACCOUNT_ON_PRIMARY);
   }
@@ -437,7 +443,8 @@ export async function launchWorker(host: WorkerHost, id: string, place: WorkerPl
   const engine = runEngineOf(worker.engine);
   const device = requireWorkerDevice(host.db, place.device);
   if (worker.account !== undefined && device.kind === "primary") await prepareAccount(host, worker.account);
-  const env = { ...(await readLent(host.db, host.secrets, lentNamesOf(host.db, id))), ...workerAccountEnv(worker) };
+  const accountEnv = await workerLaunchEnv(host, worker);
+  const env = { ...(await readLent(host.db, host.secrets, lentNamesOf(host.db, id))), ...accountEnv.env };
   await agentsReady(host);
   const signIn = await codexSignInNeeded(host, device, worker.engine);
   if (signIn !== null) {
@@ -473,6 +480,7 @@ export async function launchWorker(host: WorkerHost, id: string, place: WorkerPl
     prompt: resume === undefined ? worker.prompt : RESUME_PROMPT,
     notify: false,
     ...(Object.keys(env).length === 0 ? {} : { env }),
+    ...(accountEnv.envUnset === undefined ? {} : { envUnset: accountEnv.envUnset }),
     ...(local.bin === undefined ? {} : { bin: local.bin }),
     ...(args.length === 0 ? {} : { args }),
   };

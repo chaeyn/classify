@@ -4,3 +4,8 @@ delete process.env.XDG_CONFIG_HOME;
 delete process.env.XDG_DATA_HOME;
 delete process.env.XDG_STATE_HOME;
 delete process.env.XDG_CACHE_HOME;
+delete process.env.CLAUDE_CONFIG_DIR;
+delete process.env.ANTHROPIC_API_KEY;
+delete process.env.ANTHROPIC_AUTH_TOKEN;
+delete process.env.ANTHROPIC_BASE_URL;
+delete process.env.CLAUDE_CODE_OAUTH_TOKEN;
