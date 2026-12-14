@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { BotEndedTurn, type AgentAccount, type ModelContent, type ModelEvent, type ModelTool, type Provider, type ProviderCallOptions } from "../types.js";
+import { BotEndedTurn, type AgentAccount, type CacheTtl, type ModelContent, type ModelEvent, type ModelTool, type Provider, type ProviderCallOptions } from "../types.js";
 import { closeAgentConversations, closeAgentProcesses, createAgentProvider, setAgentLog } from "./index.js";
 import { liveAgentProcesses } from "./pool.js";
 
@@ -182,6 +182,19 @@ describe("one Claude Code process per conversation", () => {
     await waitFor(() => !processAlive(firstAdapter));
   });
 
+  it("runs turns with different cache lifetimes on one account in one process, each session with its own lifetime", async () => {
+    const fixture = setup({});
+    await turn(fixture.provider, "conv-1", [user("hello")], { cacheTtl: "1h" });
+    const adapter = pidOf(fixture.fakeDir);
+    await turn(fixture.provider, "conv-2", [user("wake")], { cacheTtl: "5m" });
+    expect(pidOf(fixture.fakeDir)).toBe(adapter);
+    expect(opened(fixture.fakeDir).map((session) => session.ttl)).toEqual(["1h", "5m"]);
+    await turn(fixture.provider, "conv-1", [user("hello"), assistant("ok"), user("check in")], { cacheTtl: "5m" });
+    expect(pidOf(fixture.fakeDir)).toBe(adapter);
+    expect(opened(fixture.fakeDir).map((session) => session.ttl)).toEqual(["1h", "5m", "5m"]);
+    expect(logged.find((line) => line.event === "claude process stop")?.fields).toMatchObject({ conversation: "conv-1", reason: "cache lifetime changed" });
+  });
+
   it("keeps the process when the bot ends its own turn, so the next turn resumes", async () => {
     const fixture = setup({});
     await turn(fixture.provider, "conv-1", [user("hello")]);
@@ -248,7 +261,7 @@ function turn(
   provider: Provider,
   conversation: string,
   messages: readonly ModelContent[],
-  extra: { readonly signal?: AbortSignal; readonly runTool?: ProviderCallOptions["runTool"] } = {},
+  extra: { readonly signal?: AbortSignal; readonly runTool?: ProviderCallOptions["runTool"]; readonly cacheTtl?: CacheTtl } = {},
   tools: readonly ModelTool[] = TOOLS,
   system = SYSTEM,
   note?: string,
@@ -266,6 +279,7 @@ function turn(
         ...(tools.length === 0 ? {} : { tools }),
         ...(extra.signal === undefined ? {} : { signal: extra.signal }),
         ...(note === undefined ? {} : { note }),
+        ...(extra.cacheTtl === undefined ? {} : { cacheTtl: extra.cacheTtl }),
       },
       ACCOUNT,
       call,
@@ -299,11 +313,11 @@ function lines(fakeDir: string, name: string): string[] {
   return readFileSync(path, "utf8").split("\n").filter((line) => line.length > 0);
 }
 
-function opened(fakeDir: string): { readonly sessionId: string; readonly pid: number }[] {
+function opened(fakeDir: string): { readonly sessionId: string; readonly pid: number; readonly ttl: string }[] {
   return lines(fakeDir, "sessions.log")
     .map((line) => line.split(" "))
     .filter((parts) => parts[0] === "open")
-    .map((parts) => ({ sessionId: parts[1] ?? "", pid: Number(parts[2]) }));
+    .map((parts) => ({ sessionId: parts[1] ?? "", pid: Number(parts[2]), ttl: parts[3] ?? "" }));
 }
 
 function closed(fakeDir: string): string[] {

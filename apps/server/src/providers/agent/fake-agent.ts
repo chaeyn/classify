@@ -281,7 +281,8 @@ async function newSession(params: unknown): Promise<unknown> {
   const cli = spawn("sleep", ["100000"], { stdio: "ignore" });
   children.push(cli);
   sessions.set(sessionId, { mcp, child, cli, abort: new AbortController(), stepLimits: null, stubbornLimit: false });
-  record("sessions.log", `open ${sessionId} ${String(cli.pid ?? 0)}\n`);
+  const ttl = readText(params, "_meta", "claudeCode", "options", "env", "CLAUDE_CODE_PROMPT_CACHE_TTL") ?? "-";
+  record("sessions.log", `open ${sessionId} ${String(cli.pid ?? 0)} ${ttl}\n`);
   return {
     sessionId,
     configOptions: [
