@@ -3,37 +3,71 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { runEnvOf } from "../daemon/run-env.js";
 import { MethodError } from "../protocol/errors.js";
 import { systemPath } from "../test/system-path.test-util.js";
-import { fakeTmux, readsOneLine, type FakeTmux } from "./fake-tmux.test-util.js";
+import {
+  fakeTmux,
+  readsOneLine,
+  type FakeTmux,
+} from "./fake-tmux.test-util.js";
 import { localHost, type ExecHost } from "./host.js";
 import { execInteractive, execOnce, type ExecRequest } from "./run.js";
 
 const scratch: string[] = [];
 
 afterEach(() => {
-  for (const dir of scratch.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of scratch.splice(0))
+    rmSync(dir, { recursive: true, force: true });
 });
 
-async function testHost(fake?: FakeTmux): Promise<{ readonly host: ExecHost; readonly work: string }> {
+async function testHost(
+  fake?: FakeTmux,
+): Promise<{ readonly host: ExecHost; readonly work: string }> {
   const home = mkdtempSync(join(tmpdir(), "maru-exec-"));
   scratch.push(home);
   const bin = join(home, "bin");
   const work = join(home, "work");
   mkdirSync(bin);
   mkdirSync(work);
-  writeFileSync(join(bin, "fake-gh"), "#!/bin/sh\necho \"args: $*\"\necho 'warned' >&2\nexit 3\n", { mode: 0o755 });
+  writeFileSync(
+    join(bin, "fake-gh"),
+    "#!/bin/sh\necho \"args: $*\"\necho 'warned' >&2\nexit 3\n",
+    { mode: 0o755 },
+  );
   writeFileSync(join(bin, "fake-pwd"), "#!/bin/sh\npwd\n", { mode: 0o755 });
-  const env = { HOME: home, SHELL: "/bin/sh", PATH: [bin, systemPath()].join(delimiter) };
+  const tmuxDir = join(home, "tmux");
+  mkdirSync(tmuxDir);
+  const env = {
+    HOME: home,
+    SHELL: "/bin/sh",
+    PATH: [bin, systemPath()].join(delimiter),
+    TMUX_TMPDIR: tmuxDir,
+  };
   const host = await localHost(env);
-  return { host: fake === undefined ? host : { ...host, tmux: fake.tmux }, work };
+  return {
+    host: fake === undefined ? host : { ...host, tmux: fake.tmux },
+    work,
+  };
 }
 
-function request(command: readonly string[], options: Partial<ExecRequest> = {}): ExecRequest {
-  return { exec: "exec-1", command, cwd: null, timeoutMs: 10_000, ...options, stdinFrom: options.stdinFrom ?? null };
+function request(
+  command: readonly string[],
+  options: Partial<ExecRequest> = {},
+): ExecRequest {
+  return {
+    exec: "exec-1",
+    command,
+    cwd: null,
+    timeoutMs: 10_000,
+    ...options,
+    stdinFrom: options.stdinFrom ?? null,
+  };
 }
 
-async function refusal(promise: Promise<unknown>): Promise<{ readonly code: string; readonly message: string }> {
+async function refusal(
+  promise: Promise<unknown>,
+): Promise<{ readonly code: string; readonly message: string }> {
   const error: unknown = await promise.then(
     () => new Error("it succeeded"),
     (reason: unknown) => reason,
@@ -45,8 +79,17 @@ async function refusal(promise: Promise<unknown>): Promise<{ readonly code: stri
 describe("running a command with no terminal", () => {
   it("answers the exit code, stdout, and stderr of the program, with arguments passed as given", async () => {
     const { host } = await testHost();
-    expect(await execOnce(host, request(["echo", "ok"]))).toEqual({ exitCode: 0, stdout: "ok\n", stderr: "" });
-    expect(await execOnce(host, request(["fake-gh", "secret", "set", "a b; rm -rf x"]))).toEqual({
+    expect(await execOnce(host, request(["echo", "ok"]))).toEqual({
+      exitCode: 0,
+      stdout: "ok\n",
+      stderr: "",
+    });
+    expect(
+      await execOnce(
+        host,
+        request(["fake-gh", "secret", "set", "a b; rm -rf x"]),
+      ),
+    ).toEqual({
       exitCode: 3,
       stdout: "args: secret set a b; rm -rf x\n",
       stderr: "warned\n",
@@ -55,8 +98,14 @@ describe("running a command with no terminal", () => {
 
   it("runs in the folder it is given, and refuses a folder that does not exist", async () => {
     const { host, work } = await testHost();
-    expect((await execOnce(host, request(["fake-pwd"], { cwd: work }))).stdout).toBe(`${work}\n`);
-    expect(await refusal(execOnce(host, request(["fake-pwd"], { cwd: join(work, "missing") })))).toEqual({
+    expect(
+      (await execOnce(host, request(["fake-pwd"], { cwd: work }))).stdout,
+    ).toBe(`${work}\n`);
+    expect(
+      await refusal(
+        execOnce(host, request(["fake-pwd"], { cwd: join(work, "missing") })),
+      ),
+    ).toEqual({
       code: "invalid_params",
       message: `no such folder on the device: ${join(work, "missing")}`,
     });
@@ -64,7 +113,9 @@ describe("running a command with no terminal", () => {
 
   it("says when the program is not on the device", async () => {
     const { host } = await testHost();
-    expect(await refusal(execOnce(host, request(["no-such-program-for-maru"])))).toEqual({
+    expect(
+      await refusal(execOnce(host, request(["no-such-program-for-maru"]))),
+    ).toEqual({
       code: "not_found",
       message: "command not found on the device: no-such-program-for-maru",
     });
@@ -72,7 +123,11 @@ describe("running a command with no terminal", () => {
 
   it("stops a command that runs past its timeout and says so", async () => {
     const { host } = await testHost();
-    expect(await refusal(execOnce(host, request(["sleep", "5"], { timeoutMs: 1000 })))).toEqual({
+    expect(
+      await refusal(
+        execOnce(host, request(["sleep", "5"], { timeoutMs: 1000 })),
+      ),
+    ).toEqual({
       code: "unavailable",
       message: "the command timed out after 1 s and was stopped",
     });
@@ -84,10 +139,14 @@ describe("running a command in a terminal the person types into", () => {
     const fake = fakeTmux(readsOneLine);
     const { host } = await testHost(fake);
     const targets: string[] = [];
-    const running = execInteractive(host, request(["fake-gh", "secret", "set", "TEST_KEY"]), {
-      onTarget: (tmux) => targets.push(tmux),
-      pollMs: 5,
-    });
+    const running = execInteractive(
+      host,
+      request(["fake-gh", "secret", "set", "TEST_KEY"]),
+      {
+        onTarget: (tmux) => targets.push(tmux),
+        pollMs: 5,
+      },
+    );
     await until(() => fake.calls.some((call) => call[0] === "respawn-pane"));
     expect(targets).toEqual(["maru-exec:@1"]);
     fake.panes.get("maru-exec:@1")?.input("abc\r");
@@ -99,13 +158,21 @@ describe("running a command in a terminal the person types into", () => {
     const respawn = fake.calls.find((call) => call[0] === "respawn-pane") ?? [];
     expect(respawn.join(" ")).toContain("exec fake-gh secret set TEST_KEY");
     const order = fake.calls.map((call) => call[0]);
-    expect(order.indexOf("set-option")).toBeLessThan(order.indexOf("respawn-pane"));
+    expect(order.indexOf("set-option")).toBeLessThan(
+      order.indexOf("respawn-pane"),
+    );
   });
 
   it("opens no window for a program that is not on the device", async () => {
     const fake = fakeTmux(readsOneLine);
     const { host } = await testHost(fake);
-    expect(await refusal(execInteractive(host, request(["no-such-program-for-maru"]), { onTarget: () => undefined }))).toEqual({
+    expect(
+      await refusal(
+        execInteractive(host, request(["no-such-program-for-maru"]), {
+          onTarget: () => undefined,
+        }),
+      ),
+    ).toEqual({
       code: "not_found",
       message: "command not found on the device: no-such-program-for-maru",
     });
@@ -126,7 +193,11 @@ describe("running a command in a terminal the person types into", () => {
         },
       }),
     );
-    expect(outcome).toEqual({ code: "unavailable", message: "the command timed out after 2 s and was stopped. The person did not answer in the terminal. Ask them in chat instead of opening the terminal again." });
+    expect(outcome).toEqual({
+      code: "unavailable",
+      message:
+        "the command timed out after 2 s and was stopped. The person did not answer in the terminal. Ask them in chat instead of opening the terminal again.",
+    });
     expect(fake.panes.get("maru-exec:@1")?.killed).toBe(true);
   });
 });
@@ -140,31 +211,50 @@ function tmuxAvailable(): boolean {
   }
 }
 
-describe.skipIf(!tmuxAvailable())("a finished command in a real tmux terminal", () => {
-  it("leaves no dead-pane footer for the person watching the terminal", async () => {
-    const { host } = await testHost();
-    const sockets = mkdtempSync("/tmp/maru-exec-");
-    scratch.push(sockets);
-    const env = { ...process.env, TMUX_TMPDIR: sockets };
-    const real = await localHost({ ...env, SHELL: "/bin/sh" });
-    const footers: string[] = [];
-    try {
-      const result = await execInteractive({ ...host, tmux: real.tmux }, request(["sh", "-c", "echo done; exit 3"]), {
-        onTarget: (target) => {
-          footers.push(execFileSync("tmux", ["show-options", "-wAqv", "-t", target, "remain-on-exit-format"], { env, encoding: "utf8" }));
-        },
-        pollMs: 20,
-      });
-      expect(result.exitCode).toBe(3);
-      expect(result.stdout).toContain("done");
-      expect(footers).toEqual(["\n"]);
-    } finally {
+describe.skipIf(!tmuxAvailable())(
+  "a finished command in a real tmux terminal",
+  () => {
+    it("leaves no dead-pane footer for the person watching the terminal", async () => {
+      const { host } = await testHost();
+      const sockets = mkdtempSync("/tmp/maru-exec-");
+      scratch.push(sockets);
+      const env = runEnvOf({ ...process.env, TMUX_TMPDIR: sockets });
+      const real = await localHost({ ...env, SHELL: "/bin/sh" });
+      const footers: string[] = [];
       try {
-        execFileSync("tmux", ["kill-server"], { env, stdio: "ignore" });
-      } catch {} // oxlint-disable-line no-empty
-    }
-  });
-});
+        const result = await execInteractive(
+          { ...host, tmux: real.tmux },
+          request(["sh", "-c", "echo done; exit 3"]),
+          {
+            onTarget: (target) => {
+              footers.push(
+                execFileSync(
+                  "tmux",
+                  [
+                    "show-options",
+                    "-wAqv",
+                    "-t",
+                    target,
+                    "remain-on-exit-format",
+                  ],
+                  { env, encoding: "utf8" },
+                ),
+              );
+            },
+            pollMs: 20,
+          },
+        );
+        expect(result.exitCode).toBe(3);
+        expect(result.stdout).toContain("done");
+        expect(footers).toEqual(["\n"]);
+      } finally {
+        try {
+          execFileSync("tmux", ["kill-server"], { env, stdio: "ignore" });
+        } catch {} // oxlint-disable-line no-empty
+      }
+    });
+  },
+);
 
 async function until(check: () => boolean, timeoutMs = 5000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
