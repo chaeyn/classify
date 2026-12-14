@@ -8,6 +8,7 @@ import {
   deliveryFor,
   labelledRouting,
   liveRouting,
+  memberPollution,
   qualityOf,
   renderMarkdown,
   totalOf,
@@ -97,6 +98,14 @@ describe("team route benchmark counting", () => {
     expect(totalOf([count]).pollution).toBe(1);
   });
 
+  it("reports pollution per member", () => {
+    const item = fakeCase({ post: "x".repeat(400), answer: ["jarvis"] });
+    const perMember = memberPollution([countBroadcast(item, MARU)]);
+    expect(perMember.find((entry) => entry.bot === "jarvis")?.pollution).toBe(0);
+    expect(perMember.find((entry) => entry.bot === "pm")?.pollution).toBe(1);
+    expect(perMember.find((entry) => entry.bot === "pm")?.delivered).toBe(estimateTokens(item.post));
+  });
+
   it("sums per-post counts into thread totals", () => {
     const first = countPost(labelledRouting(fakeCase({ id: "a", post: "x".repeat(40), answer: ["pm"] })), MARU);
     const second = countPost(
@@ -138,7 +147,7 @@ describe("team route benchmark counting", () => {
     for (const thread of THREADS) {
       const cases = threadCases(thread);
       expect(cases.length).toBe(thread.posts.length);
-      const ids = TEAMS[thread.team].members.map((member) => member.id);
+      const ids: readonly string[] = TEAMS[thread.team].members.map((member) => member.id);
       for (const [index, item] of cases.entries()) {
         expect(item.recent.length).toBeLessThanOrEqual(12);
         expect(item.recent.some((line) => line.text === item.post)).toBe(false);
