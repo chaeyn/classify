@@ -281,6 +281,7 @@ describe('Maru Server notices', () => {
 
     await vi.waitFor(() => expect(one.shown).toHaveLength(1))
     expect(one.shown[0]).toEqual({
+      agentId: 'scout',
       title: 'Scout',
       body: 'Here is Monday',
       sessionKey: KEY,

@@ -55,6 +55,7 @@ import {
 import { LANGUAGE_CHANNEL } from '../shared/i18n/ipc'
 import { WINDOW_FULLSCREEN_CHANNELS } from '../shared/window-fullscreen'
 import { APP_ICON_CHANNEL } from '../shared/app-icon'
+import { NOTICE_AVATAR_CHANNELS } from '../shared/notice-avatar'
 import { APP_RELAUNCH_CHANNEL, WINDOW_MATERIAL_CHANNEL } from '../shared/window-material'
 import { MARU_SERVER_CHANNELS, type ConnectionApi, type MaruServerView } from '../shared/connection'
 import {
@@ -790,6 +791,14 @@ const bridge: MaruBridge = {
     onChange: (listener) => listen(WINDOW_FULLSCREEN_CHANNELS.changed, listener),
   },
   setAppIcon: (icon) => ipcRenderer.invoke(APP_ICON_CHANNEL, icon),
+  ...(process.platform === 'darwin'
+    ? {
+        noticeAvatars: {
+          drawn: (botId: string, key: string, png: string) =>
+            ipcRenderer.invoke(NOTICE_AVATAR_CHANNELS.drawn, botId, key, png),
+        },
+      }
+    : {}),
   setWindowMaterial: (material, theme) =>
     ipcRenderer.invoke(WINDOW_MATERIAL_CHANNEL, material, theme),
   relaunchApp: () => ipcRenderer.invoke(APP_RELAUNCH_CHANNEL),
