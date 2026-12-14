@@ -48,6 +48,10 @@
   min-height: 0;
 }
 
+.message[data-actions-aside='below'] {
+  margin-block-end: var(--size-control-sm);
+}
+
 .message[data-actions-aside='below'] > .message-actions {
   inset-block-end: auto;
   inset-block-start: 100%;
