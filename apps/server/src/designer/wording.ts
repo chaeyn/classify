@@ -38,7 +38,7 @@ interface WordingAnswer {
   readonly projects?: readonly WordingEntry[];
 }
 
-export interface WordingInput {
+interface WordingInput {
   readonly packs: readonly SignalPackPayload[];
   readonly answers: DesignAnswers | undefined;
   readonly proposals: readonly DesignProposal[];
