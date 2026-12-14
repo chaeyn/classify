@@ -105,11 +105,19 @@ async function connectApp(daemon: RunningDaemon): Promise<TestClient> {
   return client;
 }
 
+function speech(bytes: number): Buffer {
+  const audio = Buffer.alloc(bytes);
+  for (let i = 0; i + 1 < bytes; i += 2) {
+    audio.writeInt16LE(Math.round(Math.sin(i / 20) * 0.2 * 32767), i);
+  }
+  return audio;
+}
+
 async function transcribe(app: TestClient, bytes = 3_200): Promise<unknown> {
   const frame = await app.call("voice.stt.open", { language: null });
   if (!frame.ok) return frame;
   const { session } = frame.result as { session: string };
-  await app.call("voice.stt.push", { session, audio: Buffer.alloc(bytes).toString("base64") });
+  await app.call("voice.stt.push", { session, audio: speech(bytes).toString("base64") });
   return app.call("voice.stt.close", { session });
 }
 

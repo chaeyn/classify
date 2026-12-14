@@ -98,6 +98,98 @@ describe('voice input uploads', () => {
     expect(voice.getState().phase).toBe('idle')
   })
 
+  it('sends the chunk flushed while stopping before it closes', async () => {
+    const events: string[] = []
+    let onAudio: (chunk: Uint8Array) => void = () => undefined
+    const api: VoiceInputApi = {
+      status: async () => ({
+        ok: true,
+        value: {
+          stt: [
+            { engine: 'cohere-nano', backend: 'builtin', remote: false, ready: true, reason: null },
+          ],
+        },
+      }),
+      microphone: async () => true,
+      open: async () => ({ ok: true, value: { session: 'stt-1' } }),
+      push: async (_session, audio) => {
+        events.push(`push:${String(audio.byteLength)}`)
+        return { ok: true, value: null }
+      },
+      close: async () => {
+        events.push('close')
+        return { ok: true, value: { text: 'heard', engine: 'cohere-nano' } }
+      },
+      cancel: async () => ({ ok: true, value: null }),
+    }
+    const capture: VoiceCapture = {
+      start: async (listener) => {
+        onAudio = listener
+        return {
+          stop: async () => {
+            onAudio(bytes(100, 7))
+          },
+        }
+      },
+    }
+    const voice = createVoiceInput({ api, capture }, vi.fn())
+    voice.toggle()
+    await flush()
+    voice.toggle()
+    await flush()
+    await flush()
+    expect(events).toEqual(['push:100', 'close'])
+  })
+
+  it('shows live partials while recording and carries them into transcription', async () => {
+    const hooks: {
+      emitPartial: ((partial: { session: string; text: string; engine: string }) => void) | null
+      finishClose: ((value: { ok: true; value: { text: string; engine: string } }) => void) | null
+    } = { emitPartial: null, finishClose: null }
+    const api: VoiceInputApi = {
+      status: async () => ({
+        ok: true,
+        value: {
+          stt: [
+            { engine: 'cohere-nano', backend: 'builtin', remote: false, ready: true, reason: null },
+          ],
+        },
+      }),
+      microphone: async () => true,
+      open: async () => ({ ok: true, value: { session: 'stt-live' } }),
+      push: async () => ({ ok: true, value: null }),
+      close: () =>
+        new Promise((resolve) => {
+          hooks.finishClose = resolve
+        }),
+      cancel: async () => ({ ok: true, value: null }),
+      onPartial(listener) {
+        hooks.emitPartial = listener
+        return () => {
+          hooks.emitPartial = null
+        }
+      },
+    }
+    const capture: VoiceCapture = { start: async () => ({ stop: async () => undefined }) }
+    const voice = createVoiceInput({ api, capture }, vi.fn())
+    const transcripts: string[] = []
+    voice.onTranscript((text) => transcripts.push(text))
+
+    voice.toggle()
+    await flush()
+    hooks.emitPartial?.({ session: 'stt-live', text: '안녕', engine: 'cohere-nano' })
+    expect(voice.getState()).toMatchObject({ phase: 'recording', partial: '안녕' })
+
+    voice.toggle()
+    await flush()
+    expect(voice.getState()).toMatchObject({ phase: 'transcribing', partial: '안녕' })
+
+    hooks.finishClose?.({ ok: true, value: { text: '안녕하세요', engine: 'cohere-nano' } })
+    await flush()
+    expect(voice.getState().phase).toBe('idle')
+    expect(transcripts).toEqual(['안녕하세요'])
+  })
+
   it('tracks live partial transcripts for the active session while transcribing', async () => {
     const hooks: {
       emitPartial: ((partial: { session: string; text: string; engine: string }) => void) | null

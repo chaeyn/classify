@@ -128,6 +128,7 @@ import { releaseFeedUrl, startReleaseCheck } from "../release/check.js";
 import { systemSelfUpdate } from "../release/update.js";
 import { serverVersion } from "../release/version.js";
 import { createInstaller } from "../voice/install.js";
+import { prepareNano } from "../voice/nano.js";
 import { pinnedFor, type Pinned } from "../voice/pinned.js";
 import { voiceEngines } from "../voice/registry.js";
 import { createVoice } from "../voice/sessions.js";
@@ -389,6 +390,11 @@ async function openListeners(options: ServeOptions, paths: DataPaths, host: stri
     log: (level, event, fields) => {
       logger.write(level, event, fields);
     },
+    prepare: () =>
+      prepareNano({
+        dataDir: paths.root,
+        ...(options.voiceWorker === undefined ? {} : { worker: options.voiceWorker }),
+      }),
   });
   const engines = voiceEngines({
     dataDir: paths.root,

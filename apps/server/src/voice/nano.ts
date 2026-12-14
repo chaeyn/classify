@@ -1,9 +1,12 @@
+import { execFile } from "node:child_process";
 import { join } from "node:path";
 import { VOICE_SAMPLE_RATE } from "@chaeyn/maru-protocol";
 import { voiceDir } from "./install.js";
 import { NANO_DIR, RUNTIME_DIR } from "./pinned.js";
-import type { SttEngine } from "./registry.js";
+import type { SttEngine, SttWarm } from "./registry.js";
 import { resident, workerScript } from "./resident.js";
+
+const PREPARE_TIMEOUT_MS = 600_000;
 
 const NANO_MEMORY_CAP_BYTES = 2 * 1024 ** 3;
 const BASE_TIMEOUT_MS = 120_000;
@@ -22,7 +25,27 @@ export interface NanoOptions {
 
 export interface NanoEngine extends SttEngine {
   readonly pid: () => number | null;
+  warm(): SttWarm;
   stop(): void;
+}
+
+export async function prepareNano(options: { readonly dataDir: string; readonly worker?: string }): Promise<void> {
+  const root = voiceDir(options.dataDir);
+  const script = options.worker ?? workerScript("nano-worker");
+  await new Promise<void>((resolve, reject) => {
+    execFile(
+      process.execPath,
+      [script, join(root, NANO_DIR), join(root, RUNTIME_DIR), "prepare"],
+      { timeout: PREPARE_TIMEOUT_MS, windowsHide: true },
+      (error, _stdout, stderr) => {
+        if (error === null) resolve();
+        else {
+          const last = stderr.trim().split("\n").at(-1)?.slice(0, 200);
+          reject(new Error(last === undefined || last.length === 0 ? "the prepare step failed" : last));
+        }
+      },
+    );
+  });
 }
 
 export function cohereNano(options: NanoOptions): NanoEngine {
@@ -41,9 +64,11 @@ export function cohereNano(options: NanoOptions): NanoEngine {
     id: "cohere-nano",
     backend: "builtin",
     remote: false,
-    async check() {
-      return (await options.installed()) ? { ready: true } : { ready: false, reason: "not_installed" };
+    live: true,
+    check() {
+      return options.installed().then((installed) => (installed ? { ready: true } : { ready: false, reason: "not_installed" }));
     },
+    warm: () => worker.warm(),
     async *stream(audio, { language, signal }) {
       const chunks: Uint8Array[] = [];
       for await (const chunk of audio) chunks.push(chunk);

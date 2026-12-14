@@ -1,6 +1,6 @@
 # 0068. Voice: talk to a bot and hear its reply
 
-- Status: accepted (slices 1–8 implemented)
+- Status: accepted (slices 1–9 implemented)
 - Milestone: after M2
 - Issue: #1512, #1603, #1626
 - Related: [ADR 0034](../adr/0034-voice-engines-on-maru-server.md), [ADR 0036](../adr/0036-built-in-voice-engine-download.md), spec [0009](0009-composer-controls.md) (composer controls), spec [0048](0048-joint-update.md) (feature lists), [Set up voice](../voice.md)
@@ -140,7 +140,7 @@ Every method is a new feature under spec 0048. Only a paired device can call the
 
 `voice.tts.voice.set` saves the built-in voice in the server's settings (`voice.tts.voice`) and refuses a name it does not know with `invalid_params`. The next sentence uses it, including a sentence of a reply that is reading. An External server keeps its own voice.
 
-The `voice.stt.partial` event (`{ session, text, engine }`), delivered only to the connection that owns the session and only when that client reported `voice.stt.partial` in `features.report` (spec 0048). Partial events are never written to the SQLite event log. Text-to-speech uses a pull instead of events: the app plays one piece while it reads the next, which needs no new event kind and keeps memory bounded on both sides.
+The `voice.stt.partial` event (`{ session, text, engine }`), delivered only to the connection that owns the session and only when that client reported `voice.stt.partial` in `features.report` (spec 0048). Partial events are never written to the SQLite event log. The built-in engine emits partials while the person speaks, one per decoded segment, so the composer shows the text before release. Other engines emit their partials while the close request runs. Text-to-speech uses a pull instead of events: the app plays one piece while it reads the next, which needs no new event kind and keeps memory bounded on both sides.
 
 ### Built-in install (slice 7)
 
@@ -156,15 +156,17 @@ The `voice.stt.partial` event (`{ session, text, engine }`), delivered only to t
 - `voice/builtin.json` records the digest of each finished item. A later install skips those and fetches the rest. A changed pin fetches that item again.
 - Each built-in engine is ready when the items in its own folders and `runtime/` are recorded, so an upgrade that adds a text-to-speech model leaves speech-to-text working. `phase` is `installed` only when every item is.
 - An install deletes `voice/sherpa-onnx/` and `voice/supertonic/`, which the slice 7 install made.
+- After an install that adds or replaces speech-to-text files, the server runs the worker's `prepare` step once. The first dictation does not build the memory-mapped copy. A prepare failure is logged and leaves the install `installed`.
 - The install runs in the background of Maru Server. A failure leaves `phase: "failed"` with the reason. The phase is `installed` when every item's digest is recorded.
 
 ### Cohere Transcribe Nano engine (slice 7)
 
 The engine `cohere-nano` is in the `builtin` backend. Its `check()` gives `not_installed` until the install finished.
 
-- The engine forks one worker process, `voice/nano-worker.js`, on the first utterance. The worker loads onnxruntime-node from `voice/runtime` with the CPU provider, 4 intra-op threads, 1 inter-op thread, and the memory arena and memory pattern off.
+- The engine forks one worker process, `voice/nano-worker.js`, when `voice.stt.open` starts it before the first utterance so the model loads while the person speaks. The session holds a warm lease until it closes or is cancelled. The worker loads onnxruntime-node from `voice/runtime` with the CPU provider, 4 intra-op threads, 1 inter-op thread, and the memory arena and memory pattern off.
 - The worker loads the graphs from `cohere-nano/mapped/`, where each graph's weights, prepacked for this processor, sit in an external `<graph>.data` file that onnxruntime maps into memory. `mapped/stamp.json` names the platform, the processor model, the onnxruntime version, and the size and modification time of each source graph. When it is missing or differs, the worker first runs itself as a separate process with the argument `prepare`. That process deletes stale `.mapped-*` scratch folders, loads each pinned graph at the default optimization level with `session.save_external_prepacked_constant_initializers`, saves it with initializers of 1 KiB or more in `<graph>.data`, writes the stamp, and renames its scratch folder to `mapped/`. If the prepare step or loading `mapped/` fails, the worker loads the pinned graphs directly, as before. Measurements: [2026-12 speech-to-text memory](../perf/2026-12-voice-stt-memory.md).
 - Each utterance goes to the worker as 16 kHz PCM over IPC. The worker scales it so the peak is -3 dBFS, splits audio longer than 35 seconds at the quietest 100 ms between 20 and 35 seconds, and decodes each part greedily with the prompt `▁ <|startofcontext|> <|startoftranscript|> <|pnc|> <|verbatim|> <|xx|>`. `xx` is the session's language when the vocabulary has it, and `ko` otherwise.
+- The server decodes while the person speaks. It cuts the buffered PCM at the first quiet 200 ms window after 15 seconds, forces a cut at the quietest window between 20 and 35 seconds, and trims leading and trailing silence with a level relative to the clip's peak. Each segment goes to the worker in order and its text is emitted as a partial. At close only the final tail is left to decode.
 - Utterances go to the worker one at a time. Cancel drops the waiting reply.
 - Maru Server reads the worker's resident memory every 500 ms and ends it above 2 GB. It also ends a request after 120 seconds plus twice the length of the audio, and the worker after 5 minutes with no utterance. A crash, a kill, or an idle stop fails only the request in flight. The next utterance starts a new worker.
 - The worker never writes audio to disk.
@@ -207,11 +209,12 @@ The microphone button in the full composer starts voice input. Compact composers
 | idle | Microphone icon, label "Voice input" | Click or hold starts |
 | starting | Disabled | The app asks for the microphone and opens the session |
 | recording | Stop icon in the accent color, label "Stop recording", elapsed time beside it | Audio streams to the server as it is captured |
-| transcribing | Disabled, working indicator | The server transcribes |
+| transcribing | Cancel label, working indicator | The server decodes the last segment. Click or Esc cancels. Typing stays available |
 
 - A click starts recording and a second click stops it. Holding the button for 500 ms or longer makes it push-to-talk: the release stops the recording.
+- Partials appear beside the microphone while recording and while the last segment is decoded.
 - When recording stops, the transcript goes into the draft at the caret and the text box takes focus. The app does not send the message. Speech recognition gets words wrong, and a sent message cannot be taken back.
-- Esc while starting or recording cancels and discards the audio. Leaving the conversation does the same.
+- Esc while starting, recording, or transcribing cancels and discards the audio. Leaving the conversation does the same.
 - Recording stops by itself at 5 minutes and transcribes what it has.
 - The app keeps no audio. Each captured chunk goes to the server and is released.
 
@@ -287,6 +290,7 @@ A server without `voice.status` shows the update notice of spec 0048 in place of
 | 6 (engines replaced by 7) | Qwen3-TTS on the GPU server, partial-text events (`voice.stt.partial`) from streaming engines |
 | 7 (implemented) | Two choices ([ADR 0036](../adr/0036-built-in-voice-engine-download.md)): the downloaded built-in engine (`cohere-nano`, `supertonic`) and one External server with an optional key. Removes mlx-audio, whisper.cpp, vLLM, Qwen3-TTS, Soniox, and `voice.api.set`. Migration 66 |
 | 8 (implemented, #1626) | Canora Korean replaces Supertonic 3 and sherpa-onnx as `canora-korean`, with a TypeScript text-to-phoneme port, a resident worker, and the voice choice (`voice.tts.voice.set`, `ttsVoice`) |
+| 9 (implemented, #1921) | Warm the built-in engine on `voice.stt.open`, decode segments while recording, partials during recording, install-time prepare, and cancel while the last segment decodes |
 
 ## Security & approvals
 
@@ -302,7 +306,8 @@ A server without `voice.status` shows the update notice of spec 0048 in place of
 
 - Protocol: schemas accept and refuse the params above. The methods are in the feature list.
 - Registry, with fake engines: pick order, a remote engine that is not chosen is skipped, the next engine answers when the first fails, every engine failing gives one error.
-- Sessions: the 5-minute limit, one session per connection, the idle drop, the drop when the connection ends, cancel, and that a closed session keeps no audio.
+- Sessions: the 5-minute limit, one session per connection, the idle drop, the drop when the connection ends, cancel, and that a closed session keeps no audio. A live engine is warmed on open and held until close, its segments are decoded while recording and emitted as partials, and cancel aborts a segment decode.
+- PCM segmenter: the quiet cut after the minimum, the forced cut at the maximum, the final tail, silence-only audio, quiet speech, and odd-byte pushes. `scripts/voice-stt-latency.mjs` measures whole-clip and live release latency through the real built-in engine.
 - Speech-to-text worker, with a fake onnxruntime-node: the memory-mapped copy is made once and loaded on every start, is made again when a source graph changes, and the original graphs load when the copy cannot be made.
 - `cohere-nano` engine, with a stub worker: transcripts, error replies, the memory cap, the timeout, the idle stop, a crash and restart, cancel, and `not_installed`.
 - Install, with a fake HTTP server: progress, a checksum mismatch and a resumed install, archive members, a 404 and a short download, a changed pin, and `unsupported`.

@@ -22,6 +22,7 @@ export type VoiceInputState =
       readonly run: number
       readonly since: number
       readonly held: number | null
+      readonly partial?: string
     }
   | { readonly phase: 'transcribing'; readonly run: number; readonly partial?: string }
 
@@ -42,6 +43,14 @@ function idle(state: VoiceInputState): VoiceInputState {
   return { phase: 'idle', run: state.run }
 }
 
+function transcribing(state: Extract<VoiceInputState, { phase: 'recording' }>): VoiceInputState {
+  return {
+    phase: 'transcribing',
+    run: state.run,
+    ...(state.partial === undefined ? {} : { partial: state.partial }),
+  }
+}
+
 export function voiceInputReducer(state: VoiceInputState, event: VoiceInputEvent): VoiceInputState {
   switch (event.type) {
     case 'start':
@@ -56,18 +65,16 @@ export function voiceInputReducer(state: VoiceInputState, event: VoiceInputEvent
       if (state.phase !== 'starting' && state.phase !== 'recording') return state
       if (state.held === null) return state
       if (event.at - state.held < VOICE_HOLD_MS) return { ...state, held: null }
-      return state.phase === 'recording' ? { phase: 'transcribing', run: state.run } : idle(state)
+      return state.phase === 'recording' ? transcribing(state) : idle(state)
     }
     case 'stop':
-      return state.phase === 'recording' ? { phase: 'transcribing', run: state.run } : state
+      return state.phase === 'recording' ? transcribing(state) : state
     case 'limit':
-      return state.phase === 'recording' && state.run === event.run
-        ? { phase: 'transcribing', run: state.run }
-        : state
+      return state.phase === 'recording' && state.run === event.run ? transcribing(state) : state
     case 'partial':
-      return state.phase === 'transcribing' && state.run === event.run
-        ? { phase: 'transcribing', run: state.run, partial: event.text }
-        : state
+      if (state.run !== event.run) return state
+      if (state.phase === 'recording') return { ...state, partial: event.text }
+      return state.phase === 'transcribing' ? { ...state, partial: event.text } : state
     case 'cancel':
       return state.phase === 'idle' ? state : idle(state)
     case 'transcript':

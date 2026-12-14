@@ -1,4 +1,4 @@
-const PCM_CHUNK_SAMPLES = 4_096
+const PCM_CHUNK_SAMPLES = 8_192
 
 type PcmChunker = {
   push(samples: Float32Array): Uint8Array[]

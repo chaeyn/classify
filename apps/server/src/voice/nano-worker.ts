@@ -205,10 +205,19 @@ async function load(): Promise<{ readonly decode: (wav: Float32Array, language: 
 
 function serve(): void {
   const model = load();
-  model.catch((error: unknown) => {
-    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
-    process.exit(3);
-  });
+  model.then(
+    () => {
+      try {
+        process.send?.({ ready: true });
+      } catch {
+        process.exit(0);
+      }
+    },
+    (error: unknown) => {
+      process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+      process.exit(3);
+    },
+  );
 
   let queue = Promise.resolve();
   process.on("message", (message: Request) => {

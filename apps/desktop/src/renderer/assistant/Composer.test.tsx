@@ -838,6 +838,7 @@ const NANO: VoiceEngineState = {
 
 function fakeVoice({ transcript = 'big' } = {}) {
   let onAudio: (chunk: Uint8Array) => void = () => undefined
+  let partial: ((partial: { session: string; text: string; engine: string }) => void) | null = null
   const api = {
     status: vi.fn<VoiceApi['status']>(async () => ({ ok: true, value: { stt: [NANO] } })),
     microphone: vi.fn<VoiceApi['microphone']>(async () => true),
@@ -848,6 +849,12 @@ function fakeVoice({ transcript = 'big' } = {}) {
       value: { text: ` ${transcript} `, engine: 'cohere-nano' },
     })),
     cancel: vi.fn<VoiceApi['cancel']>(async () => ({ ok: true, value: null })),
+    onPartial(listener: (partial: { session: string; text: string; engine: string }) => void) {
+      partial = listener
+      return () => {
+        partial = null
+      }
+    },
   }
   const stop = vi.fn(async () => undefined)
   const capture = {
@@ -862,6 +869,7 @@ function fakeVoice({ transcript = 'big' } = {}) {
     capture,
     stop,
     speak: (...bytes: number[]) => onAudio(Uint8Array.from(bytes)),
+    emitPartial: (text: string) => partial?.({ session: 'stt-1', text, engine: 'cohere-nano' }),
   }
 }
 
@@ -900,6 +908,17 @@ describe('Composer voice input', () => {
     expect(document.activeElement).toBe(input)
     expect(onSend).not.toHaveBeenCalled()
     expect(voiceButton('Voice input')).toBeTruthy()
+  })
+
+  it('shows live partial text while recording', async () => {
+    const voice = fakeVoice()
+    renderComposer({ voice: voice.deps })
+    fireEvent.click(voiceButton('Voice input'))
+    await settle()
+    voice.emitPartial('안녕')
+    await settle()
+    expect(screen.getByText('안녕')).toBeTruthy()
+    expect(voiceButton('Stop recording')).toBeTruthy()
   })
 
   it('adds a space before and after the transcript only where words would touch', async () => {
@@ -963,6 +982,29 @@ describe('Composer voice input', () => {
     expect(onAbort).toHaveBeenCalledOnce()
   })
 
+  it('cancels on Esc while transcribing', async () => {
+    const voice = fakeVoice()
+    let answer: (text: string) => void = () => undefined
+    voice.api.close.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = (text) => resolve({ ok: true, value: { text, engine: 'cohere-nano' } })
+        }),
+    )
+    const { input } = renderComposer({ voice: voice.deps })
+    fireEvent.click(voiceButton('Voice input'))
+    await settle()
+    fireEvent.click(voiceButton('Stop recording'))
+    await settle()
+    fireEvent.keyDown(input, { key: 'Escape' })
+    await settle()
+    expect(voice.api.cancel).toHaveBeenCalledExactlyOnceWith('stt-1')
+    expect(voiceButton('Voice input')).toBeTruthy()
+    answer('done')
+    await settle()
+    expect(input.value).toBe('')
+  })
+
   it('cancels on Esc while starting and never opens the microphone', async () => {
     const voice = fakeVoice()
     let allow: (value: boolean) => void = () => undefined
@@ -991,7 +1033,7 @@ describe('Composer voice input', () => {
     expect(voice.stop).toHaveBeenCalledOnce()
   })
 
-  it('shows a working indicator and ignores clicks while transcribing', async () => {
+  it('shows a working indicator and cancels on click while transcribing', async () => {
     const voice = fakeVoice()
     let answer: (text: string) => void = () => undefined
     voice.api.close.mockImplementation(
@@ -1006,12 +1048,14 @@ describe('Composer voice input', () => {
     fireEvent.click(voiceButton('Stop recording'))
     await settle()
     expect(screen.getByRole('status', { name: 'Transcribing…' })).toBeTruthy()
-    fireEvent.click(voiceButton('Transcribing…'))
+    fireEvent.click(voiceButton('Cancel voice input'))
     await settle()
+    expect(voice.api.cancel).toHaveBeenCalledExactlyOnceWith('stt-1')
     expect(voice.api.open).toHaveBeenCalledOnce()
+    expect(voiceButton('Voice input')).toBeTruthy()
     answer('done')
     await settle()
-    expect(input.value).toBe('done')
+    expect(input.value).toBe('')
   })
 
   it.each([

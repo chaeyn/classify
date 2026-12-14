@@ -162,6 +162,13 @@ export function createVoiceInput(
       return
     }
     target.session = opened.value.session
+    const session = opened.value.session
+    target.stopPartial =
+      api.onPartial?.((partial) => {
+        if (partial.session === session && current(target.id)) {
+          dispatch({ type: 'partial', run: target.id, text: partial.text })
+        }
+      }) ?? null
     let recording: VoiceRecording
     try {
       recording = await capture.start((chunk) => onAudio(target, chunk))
@@ -187,12 +194,6 @@ export function createVoiceInput(
     while (target.sending) await target.sending
     const session = target.session
     if (!current(target.id) || !session) return
-    target.stopPartial =
-      api.onPartial?.((partial) => {
-        if (partial.session === session && current(target.id)) {
-          dispatch({ type: 'partial', run: target.id, text: partial.text })
-        }
-      }) ?? null
     const closed = await api.close(session)
     target.stopPartial?.()
     target.stopPartial = null

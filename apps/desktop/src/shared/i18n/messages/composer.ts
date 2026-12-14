@@ -104,6 +104,7 @@ export const composer = defineMessages(
     'composer.voice.starting': 'Starting voice input…',
     'composer.voice.stop': 'Stop recording',
     'composer.voice.transcribing': 'Transcribing…',
+    'composer.voice.cancel': 'Cancel voice input',
     'composer.voice.notInstalled':
       'Voice input needs {program} on Maru Server. The setup guide has the steps.',
     'composer.voice.noModel':
@@ -261,6 +262,7 @@ export const composer = defineMessages(
     'composer.voice.starting': '음성 입력을 시작하는 중…',
     'composer.voice.stop': '녹음 중지',
     'composer.voice.transcribing': '받아쓰는 중…',
+    'composer.voice.cancel': '음성 입력 취소',
     'composer.voice.notInstalled':
       '음성 입력에는 Maru Server에 {program}이(가) 필요해요. 설정 가이드에 방법이 있어요.',
     'composer.voice.noModel':

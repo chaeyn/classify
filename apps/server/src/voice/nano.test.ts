@@ -1,8 +1,9 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { getEventListeners } from "node:events";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { cohereNano, type NanoEngine, type NanoOptions } from "./nano.js";
+import { cohereNano, prepareNano, type NanoEngine, type NanoOptions } from "./nano.js";
 import { replay } from "./registry.js";
 import { writeNanoStub } from "./voice-stubs.test-util.js";
 
@@ -131,6 +132,13 @@ describe("built-in speech-to-text engine", () => {
     expect(at.started()).toHaveLength(2);
   });
 
+  it("leaves no abort listeners on a session signal after many utterances", async () => {
+    const at = world();
+    const abort = new AbortController();
+    for (let i = 0; i < 12; i++) await heard(at.engine, 12, null, abort.signal);
+    expect(getEventListeners(abort.signal, "abort")).toHaveLength(0);
+  });
+
   it("gives up on a cancelled utterance without waiting for the process", async () => {
     const at = world();
     const abort = new AbortController();
@@ -146,5 +154,61 @@ describe("built-in speech-to-text engine", () => {
     const pid = at.engine.pid() ?? 0;
     at.engine.stop();
     await expect.poll(() => alive(pid)).toBe(false);
+  });
+
+  it("warms on demand and keeps the worker until the lease is released", async () => {
+    const at = world({ idleMs: 50 });
+    const warm = at.engine.warm();
+    await warm.ready;
+    expect(at.started()).toHaveLength(1);
+    const pid = at.engine.pid() ?? 0;
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    expect(alive(pid)).toBe(true);
+    warm.release();
+    await expect.poll(() => alive(pid)).toBe(false);
+  });
+
+  it("starts a fresh worker when warmed after a stop", async () => {
+    const at = world();
+    const first = at.engine.warm();
+    await first.ready;
+    first.release();
+    expect(at.started()).toHaveLength(1);
+    at.engine.stop();
+    const second = at.engine.warm();
+    await second.ready;
+    expect(at.started()).toHaveLength(2);
+    second.release();
+  });
+
+  it("shares one warm worker between leases", async () => {
+    const at = world({ idleMs: 50 });
+    const first = at.engine.warm();
+    await first.ready;
+    const second = at.engine.warm();
+    await second.ready;
+    expect(at.started()).toHaveLength(1);
+    const pid = at.engine.pid() ?? 0;
+    first.release();
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    expect(alive(pid)).toBe(true);
+    second.release();
+    await expect.poll(() => alive(pid)).toBe(false);
+  });
+});
+
+describe("built-in speech-to-text prepare", () => {
+  it("runs the worker's prepare step with the model and runtime folders", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "maru-nano-prepare-test-"));
+    folders.push(folder);
+    const script = join(folder, "prepare.mjs");
+    writeFileSync(
+      script,
+      `import { writeFileSync } from "node:fs";\nwriteFileSync(new URL("./prepared", import.meta.url), process.argv.slice(2).join("|"));\n`,
+    );
+    await prepareNano({ dataDir: join(folder, "data"), worker: script });
+    expect(readFileSync(join(folder, "prepared"), "utf8")).toBe(
+      [join(folder, "data", "voice", "cohere-nano"), join(folder, "data", "voice", "runtime"), "prepare"].join("|"),
+    );
   });
 });
