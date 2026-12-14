@@ -11,15 +11,28 @@ import { chainFor, entrySkipReason } from "../loop/fallback.js";
 import { deliverTeamAnswer, launchHeld, sendConversation, type LoopHost, type TeamSendDecision } from "../loop/engine.js";
 import { MethodError } from "../protocol/errors.js";
 import type { AgentToolResult, ModelTool } from "../providers/index.js";
-import { meteredStream } from "../usage/model-usage.js";
+import { meteredStream, recordModelUsage } from "../usage/model-usage.js";
 import { rulesRoles, seatOf, teamPostFacts, type TeamAssignment, type TeamPostFacts } from "./teams.js";
-import { JEV_TIMEOUT_MS, jevClient, recordKeyCheck, refusedKey, setJevFactory, TYPESAFE_SECRET, type JevAnswer, type JevFactory, type JevState } from "./typesafe.js";
+import {
+  JEV_TIMEOUT_MS,
+  jevClient,
+  recordKeyCheck,
+  refusedKey,
+  setJevFactory,
+  TYPESAFE_SECRET,
+  type JevAnswer,
+  type JevFactory,
+  type JevResult,
+  type JevState,
+} from "./typesafe.js";
 
 const LEADER_TIMEOUT_MS = 8000;
 const ANSWER_THRESHOLD = 0.6;
 const WORK_THRESHOLD = 0.7;
-const READ_THRESHOLD = 0.45;
-const READ_TURN_THRESHOLD = 0.7;
+const READ_THRESHOLD = 0.7;
+const READ_TURN_THRESHOLD = 0.85;
+const TYPESAFE_ACCOUNT = "typesafe";
+const TYPESAFE_WIRE = "typesafe";
 const WORK_CAP = 3;
 const READ_CAP = 2;
 const RECENT_LIMIT = 12;
@@ -55,7 +68,13 @@ interface PickedRoles {
   readonly alert?: readonly string[];
 }
 
-type LeaderRouter = (host: LoopHost, teamId: string, input: TeamRouteInput, signal: AbortSignal) => Promise<PickedRoles | null>;
+type LeaderRouter = (
+  host: LoopHost,
+  teamId: string,
+  input: TeamRouteInput,
+  signal: AbortSignal,
+  postId?: string,
+) => Promise<PickedRoles | null>;
 
 let leaderRouter: LeaderRouter = askLeader;
 const queues = new WeakMap<DatabaseSync, Map<string, Promise<unknown>>>();
@@ -75,7 +94,13 @@ export async function sendPost(host: LoopHost, params: Params<"conversation.send
   const work = inOrder(host.db, params.conversation, async () => {
     if (stored(host.db, params.id)) return sendConversation(host, params);
     const facts = teamPostFacts(host.db, params.conversation, params.text, params.replyTo);
-    const decision = await decideTeamRoute(host, params.conversation, routeInput(host, params.conversation, facts, params.text), facts);
+    const decision = await decideTeamRoute(
+      host,
+      params.conversation,
+      routeInput(host, params.conversation, facts, params.text),
+      facts,
+      params.id,
+    );
     return sendConversation(host, params, decision);
   });
   posts.set(params.id, work);
@@ -86,11 +111,17 @@ export async function sendPost(host: LoopHost, params: Params<"conversation.send
   }
 }
 
-export async function decideTeamRoute(host: LoopHost, teamId: string, input: TeamRouteInput, facts: TeamPostFacts): Promise<TeamSendDecision> {
-  const jev = await askJev(host, input);
+export async function decideTeamRoute(
+  host: LoopHost,
+  teamId: string,
+  input: TeamRouteInput,
+  facts: TeamPostFacts,
+  postId?: string,
+): Promise<TeamSendDecision> {
+  const jev = await askJev(host, teamId, input, postId);
   const fromJev = jev === null ? null : finish(jev, input);
   if (fromJev !== null) return { backend: "jev", roles: fromJev };
-  const leader = await withTimeout(LEADER_TIMEOUT_MS, (signal) => leaderRouter(host, teamId, input, signal));
+  const leader = await withTimeout(LEADER_TIMEOUT_MS, (signal) => leaderRouter(host, teamId, input, signal, postId));
   const fromLeader = leader === null ? null : finish(leader, input);
   if (fromLeader !== null) return { backend: "leader", roles: fromLeader };
   return { backend: "rules", roles: rulesRoles(facts) };
@@ -125,20 +156,55 @@ export function finish(picked: PickedRoles, input: TeamRouteInput): TeamAssignme
   return [...answers, ...workList, ...readList];
 }
 
-async function askJev(host: LoopHost, input: TeamRouteInput): Promise<PickedRoles | null> {
+async function askJev(
+  host: LoopHost,
+  teamId: string,
+  input: TeamRouteInput,
+  postId: string | undefined,
+): Promise<PickedRoles | null> {
   const key = await host.secrets.get(TYPESAFE_SECRET).catch(() => null);
   if (key === null || key.length === 0) return null;
   return withTimeout(JEV_TIMEOUT_MS, async (signal) => {
-    let answers: Readonly<Record<string, JevAnswer>>;
+    let result: JevResult;
     try {
-      answers = await jevClient(key, host.fetch).ask(jevState(input), jevQuestions(input), signal);
+      result = await jevClient(key, host.fetch).ask(jevState(input), jevQuestions(input), signal);
     } catch (error) {
       if (refusedKey(error)) recordKeyCheck(host.db, key, "invalid", host.now());
       throw error;
     }
     recordKeyCheck(host.db, key, "ok", host.now());
-    return readJev(answers, input);
+    recordJevUsage(host, teamId, input, postId, result);
+    return readJev(result.answers, input);
   });
+}
+
+function recordJevUsage(
+  host: LoopHost,
+  teamId: string,
+  input: TeamRouteInput,
+  postId: string | undefined,
+  result: JevResult,
+): void {
+  if (result.usage.input === null && result.usage.output === null) return;
+  recordModelUsage(
+    host.db,
+    {
+      kind: "routing",
+      bot: input.leader,
+      conversation: teamId,
+      ...(postId === undefined ? {} : { teamPost: postId }),
+      account: TYPESAFE_ACCOUNT,
+      model: result.model.length === 0 ? "jev" : result.model,
+      wire: TYPESAFE_WIRE,
+      at: host.now().toISOString(),
+    },
+    {
+      input: result.usage.input ?? 0,
+      output: result.usage.output ?? 0,
+      cacheRead: null,
+      cacheWrite: null,
+    },
+  );
 }
 
 function jevState(input: TeamRouteInput): JevState {
@@ -246,7 +312,13 @@ function leaderPrompt(input: TeamRouteInput): string {
   ].join("\n");
 }
 
-async function askLeader(host: LoopHost, teamId: string, input: TeamRouteInput, signal: AbortSignal): Promise<PickedRoles | null> {
+async function askLeader(
+  host: LoopHost,
+  teamId: string,
+  input: TeamRouteInput,
+  signal: AbortSignal,
+  postId?: string,
+): Promise<PickedRoles | null> {
   const now = host.now();
   const entry = chainFor(host.db, teamId).find((item) => entrySkipReason(host.db, item, now) === null);
   if (entry === undefined) return null;
@@ -258,7 +330,14 @@ async function askLeader(host: LoopHost, teamId: string, input: TeamRouteInput, 
     return Promise.resolve({ text: "routed", isError: false });
   };
   for await (const event of meteredStream(
-    { db: host.db, now: host.now, kind: "routing", bot: input.leader, conversation: teamId },
+    {
+      db: host.db,
+      now: host.now,
+      kind: "routing",
+      bot: input.leader,
+      conversation: teamId,
+      ...(postId === undefined ? {} : { teamPost: postId }),
+    },
     loaded,
     {
       model: entry.model,

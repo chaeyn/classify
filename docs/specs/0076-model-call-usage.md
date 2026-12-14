@@ -3,7 +3,7 @@
 - Status: accepted (with the implementation PR)
 - Date: 2026-12-11
 - Issue: #1658
-- Related: spec [0064](0064-prompt-cache-hit.md) (per-turn usage records), spec [0034](0034-account-usage.md) (plan limits on the account card), spec [0027](0027-maru-server.md) (§2.14 the Usage tab), spec [0048](0048-joint-update.md) (feature lists), [ADR 0030](../adr/0030-claude-agent-sdk-for-api-key-accounts.md) (SDK spend), [ADR 0037](../adr/0037-meter-every-model-call.md)
+- Related: spec [0064](0064-prompt-cache-hit.md) (per-turn usage records), spec [0034](0034-account-usage.md) (plan limits on the account card), spec [0027](0027-maru-server.md) (§2.14 the Usage tab), spec [0048](0048-joint-update.md) (feature lists), spec [0083](0083-team-routing-skip-by-default.md) (cost per team post), [ADR 0030](../adr/0030-claude-agent-sdk-for-api-key-accounts.md) (SDK spend), [ADR 0037](../adr/0037-meter-every-model-call.md), [ADR 0049](../adr/0049-team-post-usage-accounting.md) (per-post attribution)
 
 ## Goal
 
@@ -40,7 +40,7 @@ Each row has one kind, from a closed list in the protocol (`USAGE_KINDS`):
 | `check-in` | A turn the bot starts itself: a check-in, a follow-up, a greeting, a skill notice (`wake` trigger) | no |
 | `worker` | A Worker on the Claude Agent SDK (API-key account) | no |
 | `compaction` | The summary call that folds old history (`loop/compact.ts`) | yes |
-| `routing` | The hand-off check of a one-bot chat (`conversations/route-check.ts`) and the team leader's routing call (`conversations/team-route.ts`) | yes |
+| `routing` | The hand-off check of a one-bot chat (`conversations/route-check.ts`), the team leader's routing call, and Jev's team routing call (`conversations/team-route.ts`). Jev rows carry `account_id = "typesafe"`, `wire = "typesafe"`, the model and the tokens its `systemOne` result reports (#1831) | yes |
 | `permission-review` | The review of a connector send or publish before it asks for approval | yes |
 | `soul` | The fast model's first SOUL draft and the SOUL and memory proposals from folded history (`bots/soul-fast.ts`) | yes |
 | `catch-up` | The catch-up summary after being away | yes |
@@ -64,7 +64,10 @@ Migration 69 replaces `turn_usage` with `model_usage`:
 | `account_id`, `model`, `wire` | As in `turn_usage` |
 | `input`, `cache_read`, `cache_write`, `output` | As in spec 0064: `input` counts every input token, cached ones included, and a cache count is `NULL` when the wire did not report it |
 | `cost_usd` | The cost the wire reported for this row, or `NULL` |
+| `team_post_id` | The team post the call was for (#1831, migration 81), or `NULL`. Turn rows copy it from `turns.team_post_id`; router calls carry it directly. Plain text, no foreign key, so a deleted post keeps its totals |
 | `created_at` | When the report arrived |
+
+`turns` also gains `team_post_id` (migration 81): the team post a turn belongs to. It is set for member deliveries, the leader's team-conversation turn, retries, resumes, and edits of a seat copy. The protocol `Turn` shape does not change.
 
 The migration copies every `turn_usage` row. Its kind comes from the turn's trigger (`routine` → `routine`, `wake` → `check-in`, every other trigger → `chat`), and its bot and conversation come from the turn. Then it drops `turn_usage`.
 
@@ -87,7 +90,8 @@ The Claude Agent SDK reports a cost with each result. Before this spec, the cost
 `usage.tokens` is a read method.
 
 - Params: `{ since }`, an ISO time. The server reads it as an instant, so a time with an offset works.
-- Result: `{ since, until, rows }`. `until` is the server's time. Each row sums the calls since `since` of one bot, model, and kind: `bot`, `botName`, `model` (null when the request named none), `kind`, `calls`, `input`, `output`, `cacheRead`, `cacheWrite`, `cacheInput`, `costUsd`. Rows are ordered by input plus output, largest first, at most 2,000.
+- Result: `{ since, until, rows, posts? }`. `until` is the server's time. Each row sums the calls since `since` of one bot, model, and kind: `bot`, `botName`, `model` (null when the request named none), `kind`, `calls`, `input`, `output`, `cacheRead`, `cacheWrite`, `cacheInput`, `costUsd`. Rows are ordered by input plus output, largest first, at most 2,000.
+- `posts` (#1831) is optional, so an older server parses as before. Each entry sums the calls of one team post: `post`, `conversation`, `text` (the post, clipped to 200 characters), `turns` (distinct member turns), `calls` (the router call and member turns), `input`, `output`, `cacheRead`, `cacheWrite`, `cacheInput`, `costUsd`. Posts are ordered by input plus output, largest first, at most 2,000. The CSV is unchanged.
 - `cacheRead`, `cacheWrite`, and `costUsd` are null when no call of the row reported them. `cacheInput` is the input of the calls that reported cache counts.
 - The cache hit is `cacheRead / cacheInput`. The input of a call that reported no cache counts is left out, so a wire without cache counts does not lower the hit. With no reported counts the hit is unknown.
 
@@ -107,7 +111,8 @@ Settings → Usage gets a **Tokens** section below the plan limits.
 - A summary line: input, output, cache read, cache write, the cache hit, and the cost when any row has one.
 - A table of chat calls (`chat`, `routine`, `check-in`, `worker`) by the chosen view, largest first. Each line shows calls, input, output, cache read, cache write, and the hit. An unknown count or hit shows "—".
 - A **Background calls** table below it, built the same way from the background kinds.
-- **Export CSV** saves the period's rows with `tokenUsageCsv`, named `maru-usage-<period start date>-<days>d.csv`.
+- A **Team posts** table below them (#1831), one row per team post: the post's text, model turns, calls, input, output, cache read, cache write, cache hit, and cost when any row has one. It is hidden when the server sends no `posts` or the period has none.
+- **Export CSV** saves the period's rows with `tokenUsageCsv`, named `maru-usage-<period start date>-<days>d.csv`. The per-post rows are not in the CSV.
 - A server without `usage.tokens` shows the `UpdateNeeded` notice in the section (`useServerFeature("usage.tokens")`). The plan limits above still show.
 - A read that fails shows the error in the section, and the period switch tries again.
 
@@ -118,6 +123,7 @@ Rows hold counts, ids, model names, and cost. They hold no message text. `usage.
 ## Test plan
 
 - Server: each kind gets its row from its call site with a fake provider (turn, compaction, route check, team routing, permission review, SOUL draft, catch-up, skill loop, SDK Worker). A deleted bot keeps its rows. The migration copies `turn_usage` rows with kinds from triggers. Only `loop/engine.ts` and `usage/model-usage.ts` call `provider.stream`.
+- Server: `turns.team_post_id` and `model_usage.team_post_id` are set for member turns and both routers (#1831); `usage.tokens` sums per post, counts distinct turns, and parses with and without `posts`. A deleted post keeps its totals under its id. The migration adds the columns and index.
 - Server: `usage.tokens` sums by bot, model, and kind within the period, keeps background kinds on their own rows, leaves calls without cache counts out of `cacheInput`, and matches the reported tokens and cost of a test day. SDK spend survives a restart of the daemon.
 - Protocol: samples of `usage.tokens`, the period start, the hit, and the CSV (quoting, formula cells, empty cells).
 - CLI: `maru usage tokens` parsing and its `since`.

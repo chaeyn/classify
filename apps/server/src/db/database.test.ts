@@ -194,8 +194,9 @@ describe("migrate from an empty file", () => {
         { version: 78, name: "vault_vectors" },
         { version: 79, name: "push_tokens" },
         { version: 80, name: "account_auth" },
+        { version: 81, name: "team_post_usage" },
       ]);
-      expect(SCHEMA_VERSION).toBe(80);
+      expect(SCHEMA_VERSION).toBe(81);
       expect(tableNames(db).has("summary_chunks")).toBe(true);
       expect(tableNames(db).has("vault_notes")).toBe(true);
       expect(tableNames(db).has("vault_runs")).toBe(true);
@@ -461,6 +462,7 @@ describe("migrate from an empty file", () => {
         { version: 78, name: "vault_vectors" },
         { version: 79, name: "push_tokens" },
         { version: 80, name: "account_auth" },
+        { version: 81, name: "team_post_usage" },
       ]);
       expect(tableNames(db).has("entry_skips")).toBe(true);
       expect(columnNames(db, "turns")).toEqual(expect.arrayContaining(["partial_text", "prompt", "routine_id"]));
@@ -549,7 +551,52 @@ describe("migrate from an empty file", () => {
         { id: 2, kind: "vault-tidy", input: 100, cache_read: 40, output: 5, cost_usd: 0.25 },
       ]);
       const indexes = db.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'model_usage' AND sql IS NOT NULL ORDER BY name").all();
-      expect(indexes.map((row) => row["name"])).toEqual(["model_usage_created", "model_usage_spend", "model_usage_turn"]);
+      expect(indexes.map((row) => row["name"])).toEqual([
+        "model_usage_created",
+        "model_usage_spend",
+        "model_usage_team_post",
+        "model_usage_turn",
+      ]);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("adds team_post_id to turns and model_usage (migration 81)", () => {
+    const db = openDatabase(tempDatabaseFile());
+    try {
+      migrate(
+        db,
+        MIGRATIONS.filter((migration) => migration.version <= 80),
+      );
+      db.prepare(
+        `INSERT INTO bots (id, name, appearance, fallback_chain, allowlist, created_at)
+         VALUES ('bot-1', 'Test Bot', '{}', '[]', '[]', '2026-03-01T00:00:00.000Z')`,
+      ).run();
+      db.prepare(
+        "INSERT INTO conversations (id, bot_id, kind, created_at) VALUES ('conv-1', 'bot-1', 'main', '2026-03-01T00:00:00.000Z')",
+      ).run();
+      db.prepare(
+        "INSERT INTO turns (id, conversation_id, trigger, status, started_at) VALUES ('turn-1', 'conv-1', 'user', 'done', '2026-03-01T00:00:00.000Z')",
+      ).run();
+      db.prepare(
+        `INSERT INTO model_usage (kind, turn_id, account_id, model, wire, input, output, created_at)
+         VALUES ('chat', 'turn-1', 'acct-1', 'model-a', 'messages', 10, 1, '2026-03-01T00:00:00.000Z')`,
+      ).run();
+      migrate(db);
+      expect(db.prepare("SELECT team_post_id FROM turns").all()).toEqual([{ team_post_id: null }]);
+      expect(db.prepare("SELECT team_post_id FROM model_usage").all()).toEqual([{ team_post_id: null }]);
+      db.prepare("UPDATE turns SET team_post_id = 'post-1' WHERE id = 'turn-1'").run();
+      expect(db.prepare("SELECT team_post_id FROM turns").all()).toEqual([{ team_post_id: "post-1" }]);
+      const indexes = db
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'model_usage' AND sql IS NOT NULL ORDER BY name")
+        .all();
+      expect(indexes.map((row) => row["name"])).toEqual([
+        "model_usage_created",
+        "model_usage_spend",
+        "model_usage_team_post",
+        "model_usage_turn",
+      ]);
     } finally {
       db.close();
     }
@@ -788,6 +835,7 @@ describe("migrate from an empty file", () => {
         { version: 78, name: "vault_vectors" },
         { version: 79, name: "push_tokens" },
         { version: 80, name: "account_auth" },
+        { version: 81, name: "team_post_usage" },
       ]);
       db.prepare(
         `INSERT INTO entry_skips (account_id, model_id, skip_until, error)
@@ -1326,7 +1374,7 @@ describe("migrate from an empty file", () => {
         db.prepare("INSERT INTO turns (id, conversation_id, trigger, status, started_at) VALUES ('t-early', 'conv-1', 'wake', 'done', ?)").run(at);
       }).toThrow(/CHECK/);
       migrate(db);
-      expect(columnNames(db, "turns")).toEqual([...columnsBefore, "answer", "progress", "interrupt_reason", "team"]);
+      expect(columnNames(db, "turns")).toEqual([...columnsBefore, "answer", "progress", "interrupt_reason", "team", "team_post_id"]);
       expect(db.prepare("SELECT trigger, queue_order, prompt FROM turns WHERE id = 'turn-1'").get()).toEqual({
         trigger: "connect",
         queue_order: 7,
@@ -1369,7 +1417,7 @@ describe("migrate from an empty file", () => {
         "INSERT INTO messages (id, conversation_id, seq, kind, text, turn_id, created_at) VALUES ('m1', 'conv-1', 1, 'assistant', 'hi', 'turn-1', ?)",
       ).run(at);
       migrate(db);
-      expect(columnNames(db, "turns")).toEqual([...columnsBefore, "interrupt_reason", "team"]);
+      expect(columnNames(db, "turns")).toEqual([...columnsBefore, "interrupt_reason", "team", "team_post_id"]);
       expect(db.prepare("SELECT trigger, queue_order, prompt, answer, interrupt_reason FROM turns WHERE id = 'turn-1'").get()).toEqual({
         trigger: "wake",
         queue_order: 3,

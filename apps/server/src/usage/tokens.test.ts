@@ -129,6 +129,87 @@ describe("token usage by bot, model, and kind", () => {
   });
 });
 
+it("sums the router and member turns of a team post, and parses with or without posts", () => {
+    const db = open();
+    db.prepare("INSERT INTO conversations (id, bot_id, kind, created_at) VALUES ('team-1', 'bot-a', 'team', ?)").run(NOW.toISOString());
+    db.prepare(
+      "INSERT INTO messages (id, conversation_id, seq, kind, text, data, created_at) VALUES ('post-1', 'team-1', 1, 'user', '@Ada ship it', '{}', ?)",
+    ).run(NOW.toISOString());
+    const turn = db.prepare(
+      "INSERT INTO turns (id, conversation_id, trigger, status, started_at, team_post_id) VALUES (?, 'team-1', 'user', 'done', ?, 'post-1')",
+    );
+    turn.run("turn-1", NOW.toISOString());
+    turn.run("turn-2", NOW.toISOString());
+    recordModelUsage(
+      db,
+      { kind: "chat", bot: "bot-a", conversation: "seat-1", turn: "turn-1", account: "acct-1", model: "model-a", wire: "messages", at: "2026-03-10T08:00:00.000Z" },
+      { input: 100, output: 10, cacheRead: 80, cacheWrite: 0 },
+    );
+    recordModelUsage(
+      db,
+      { kind: "chat", bot: "bot-b", conversation: "seat-2", turn: "turn-2", account: "acct-1", model: "model-a", wire: "messages", at: "2026-03-10T08:01:00.000Z" },
+      { input: 200, output: 20, cacheRead: null, cacheWrite: null },
+    );
+    recordModelUsage(
+      db,
+      { kind: "routing", bot: "bot-a", conversation: "team-1", teamPost: "post-1", account: "typesafe", model: "jev", wire: "typesafe", at: "2026-03-10T08:02:00.000Z" },
+      { input: 50, output: 5, cacheRead: null, cacheWrite: null },
+    );
+
+    const usage = readTokenUsage(db, TODAY, NOW);
+    expect(usage.posts).toEqual([
+      {
+        post: "post-1",
+        conversation: "team-1",
+        text: "@Ada ship it",
+        turns: 2,
+        calls: 3,
+        input: 350,
+        output: 35,
+        cacheRead: 80,
+        cacheWrite: 0,
+        cacheInput: 100,
+        costUsd: null,
+      },
+    ]);
+    expect(parse(METHODS["usage.tokens"].result, usage).ok).toBe(true);
+    const { posts, ...older } = usage;
+    expect(posts).toHaveLength(1);
+    expect(parse(METHODS["usage.tokens"].result, older).ok).toBe(true);
+  });
+
+  it("keeps a deleted team post's usage under its id", () => {
+    const db = open();
+    db.prepare("INSERT INTO conversations (id, bot_id, kind, created_at) VALUES ('team-1', 'bot-a', 'team', ?)").run(NOW.toISOString());
+    db.prepare(
+      "INSERT INTO messages (id, conversation_id, seq, kind, text, data, created_at) VALUES ('post-1', 'team-1', 1, 'user', '@Ada ship it', '{}', ?)",
+    ).run(NOW.toISOString());
+    db.prepare(
+      "INSERT INTO turns (id, conversation_id, trigger, status, started_at, team_post_id) VALUES ('turn-1', 'team-1', 'user', 'done', ?, 'post-1')",
+    ).run(NOW.toISOString());
+    recordModelUsage(
+      db,
+      { kind: "chat", bot: "bot-a", conversation: "team-1", turn: "turn-1", account: "acct-1", model: "model-a", wire: "messages", at: "2026-03-10T08:00:00.000Z" },
+      { input: 100, output: 10, cacheRead: null, cacheWrite: null },
+    );
+    db.prepare("DELETE FROM messages WHERE id = 'post-1'").run();
+    expect(readTokenUsage(db, TODAY, NOW).posts).toEqual([
+      {
+        post: "post-1",
+        conversation: null,
+        text: "",
+        turns: 1,
+        calls: 1,
+        input: 100,
+        output: 10,
+        cacheRead: null,
+        cacheWrite: null,
+        cacheInput: 0,
+        costUsd: null,
+      },
+    ]);
+  });
+
 function open(): DatabaseSync {
   const db = openDatabase(tempDatabaseFile());
   dbs.push(db);

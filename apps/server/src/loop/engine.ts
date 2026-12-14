@@ -407,6 +407,7 @@ function storePassiveRead(host: LoopHost, params: Params<"conversation.send">, d
       attachments: bindAttachments(host.db, conversationId, params.attachments ?? []),
       ...(delivery.replyTo === undefined ? {} : { replyTo: delivery.replyTo }),
       ...(delivery.team === null ? {} : { team: delivery.team }),
+      ...(delivery.team?.role === "read" ? { teamAuthor: personNameSetting(host.db) ?? "person" } : {}),
     },
     createdAt: now,
     unread: false,
@@ -427,7 +428,18 @@ function storeUserSend(
   const turnId = randomUUID();
   const answered = hasActiveWorkTurn(host.db, conversationId) && isWaitingOnTerminal(host.db, conversationId);
   const queued = !answered && hasActiveWorkTurn(host.db, conversationId);
-  insertTurn(host, turnId, conversationId, "user", queued, null, null, delivery.team === null ? null : JSON.stringify(delivery.team));
+  const teamPostId = delivery.team?.post ?? (delivery.post === undefined ? null : params.id);
+  insertTurn(
+    host,
+    turnId,
+    conversationId,
+    "user",
+    queued,
+    null,
+    null,
+    delivery.team === null ? null : JSON.stringify(delivery.team),
+    teamPostId,
+  );
   if (answered) {
     host.db.prepare("UPDATE turns SET status = 'done', ended_at = ? WHERE id = ?").run(nowIso(host), turnId);
   }
@@ -511,7 +523,9 @@ function storeTeamPost(
       attachments: bindAttachments(host.db, teamId, params.attachments ?? []),
       teamPost: true,
       teamRoute: teamRouteData(decision),
-      ...(leaderReadText === undefined ? {} : { leaderRead: true, ...(leaderReadText === params.text ? {} : { leaderReadText }) }),
+      ...(leaderReadText === undefined
+        ? {}
+        : { leaderRead: true, teamAuthor: personNameSetting(host.db) ?? "person", ...(leaderReadText === params.text ? {} : { leaderReadText }) }),
       ...(params.replyTo === undefined ? {} : { replyTo: params.replyTo }),
     },
     createdAt: nowIso(host),
@@ -620,7 +634,7 @@ export function retryConversation(host: LoopHost, params: Params<"conversation.r
     requireConversation(host.db, params.conversation);
     const row = host.db
       .prepare(
-        `SELECT id, trigger, status, prompt, routine_id, team FROM turns
+        `SELECT id, trigger, status, prompt, routine_id, team, team_post_id FROM turns
          WHERE conversation_id = ? ORDER BY rowid DESC LIMIT 1`,
       )
       .get(params.conversation);
@@ -642,6 +656,7 @@ export function retryConversation(host: LoopHost, params: Params<"conversation.r
       textOrNull(row, "routine_id"),
       text(row, "trigger") === "resume" ? null : textOrNull(row, "prompt"),
       textOrNull(row, "team"),
+      textOrNull(row, "team_post_id"),
     );
     appendEvent(host.db, { type: "turn", ref: turnId, createdAt: nowIso(host) });
     return { turnId, launch: !queued };
@@ -669,7 +684,8 @@ export function editConversation(host: LoopHost, params: Params<"conversation.ed
     if (waiting > 0) appendEvent(host.db, { type: "queue", ref: params.conversation, createdAt: now });
     const turnId = randomUUID();
     const queued = hasActiveWorkTurn(host.db, params.conversation);
-    insertTurn(host, turnId, params.conversation, "user", queued, null, null);
+    const edited = host.db.prepare("SELECT json_extract(data, '$.team.post') AS post FROM messages WHERE id = ?").get(params.message);
+    insertTurn(host, turnId, params.conversation, "user", queued, null, null, null, edited === undefined ? null : textOrNull(edited, "post"));
     appendEvent(host.db, { type: "turn", ref: turnId, createdAt: now });
     return { turnId, launch: !queued };
   });
@@ -730,7 +746,18 @@ export function resumeAfterRestart(host: LoopHost, enabled: boolean): readonly s
       const source = enabled ? restartCutOff(host, conversationId) : null;
       if (source === null) continue;
       const turnId = randomUUID();
-      insertTurn(host, turnId, conversationId, "resume", true, null, resumePrompt(host.db, source, now));
+      const sourceTurn = host.db.prepare("SELECT team_post_id FROM turns WHERE id = ?").get(source);
+      insertTurn(
+        host,
+        turnId,
+        conversationId,
+        "resume",
+        true,
+        null,
+        resumePrompt(host.db, source, now),
+        null,
+        sourceTurn === undefined ? null : textOrNull(sourceTurn, "team_post_id"),
+      );
       insertMessage(host.db, {
         id: randomUUID(),
         conversationId,
@@ -1743,14 +1770,15 @@ function insertTurn(
   routineId: string | null,
   prompt: string | null,
   team: string | null = null,
+  teamPostId: string | null = null,
 ): void {
   host.db
     .prepare(
       `INSERT INTO turns (
-        id, conversation_id, trigger, status, started_at, ended_at, attempts, error, queued, routine_id, prompt, team
-      ) VALUES (?, ?, ?, 'running', ?, NULL, '[]', NULL, ?, ?, ?, ?)`,
+        id, conversation_id, trigger, status, started_at, ended_at, attempts, error, queued, routine_id, prompt, team, team_post_id
+      ) VALUES (?, ?, ?, 'running', ?, NULL, '[]', NULL, ?, ?, ?, ?, ?)`,
     )
-    .run(turnId, conversationId, trigger, nowIso(host), queued ? 1 : 0, routineId, prompt, team);
+    .run(turnId, conversationId, trigger, nowIso(host), queued ? 1 : 0, routineId, prompt, team, teamPostId);
 }
 
 function hasActiveWorkTurn(db: DatabaseSync, conversationId: string): boolean {
