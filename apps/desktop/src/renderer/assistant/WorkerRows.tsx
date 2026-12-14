@@ -32,8 +32,11 @@ export function WorkerDot({ worker }: { worker: WorkerView }) {
 }
 
 export function WorkerDeviceChip({ worker }: { worker: WorkerView }) {
-  if (!worker.deviceName && !worker.placement) return null
-  const label = [worker.deviceName, worker.placement].filter(Boolean).join(' · ')
+  const t = useT()
+  const deviceName = worker.deviceName ?? (worker.deviceId ? t('work.device.unknown') : undefined)
+  if (!deviceName && !worker.placement) return null
+  const label = [deviceName, worker.placement].filter(Boolean).join(' · ')
+  const title = worker.deviceId && !worker.deviceName ? `${label} (${worker.deviceId})` : label
   const blocked =
     worker.status === 'waiting' &&
     Boolean(
@@ -41,10 +44,10 @@ export function WorkerDeviceChip({ worker }: { worker: WorkerView }) {
       (worker.placement.includes('but ') || worker.placement.includes('no device')),
     )
   return (
-    <span className="worker-device-chip" data-blocked={blocked || undefined} title={label}>
+    <span className="worker-device-chip" data-blocked={blocked || undefined} title={title}>
       <Icon name="computer" size={11} />
-      {worker.deviceName ? <span className="worker-device-name">{worker.deviceName}</span> : null}
-      {worker.deviceName && worker.placement ? (
+      {deviceName ? <span className="worker-device-name">{deviceName}</span> : null}
+      {deviceName && worker.placement ? (
         <span className="worker-device-sep" aria-hidden="true">
           ·
         </span>
