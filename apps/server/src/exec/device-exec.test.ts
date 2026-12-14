@@ -8,7 +8,7 @@ import { callMethod } from "../cli/client.js";
 import { DaemonError } from "../daemon/errors.js";
 import { startDaemon, type RunningDaemon } from "../daemon/serve.js";
 import { removeTempHomes, tempHome } from "../daemon/temp-home.test-util.js";
-import { runBindingOf } from "../conversations/run-command.js";
+import { NOT_PROGRAM, runBindingOf } from "../conversations/run-command.js";
 import { deviceAsks } from "../join/ask.js";
 import { startJoinedDaemon, type JoinedDaemon } from "../join/daemon.js";
 import type { Services } from "../protocol/dispatch.js";
@@ -339,6 +339,51 @@ describe("a run card with a device", () => {
       env,
     );
     expect(await refusal(post)).toEqual({ code: "invalid_params", message: "no device no-such-device" });
+  });
+});
+
+describe("a run card without a device", () => {
+  it("posts any program for the main device, and Run runs it there in a terminal", async () => {
+    const primary = await startPrimary();
+    const env = await botEnv(primary);
+    const { devices } = await callMethod(primary.daemon.socketPath, "device.list", {});
+    const main = devices.find((device) => device.kind === "primary");
+    if (main === undefined) throw new Error("no primary device");
+    const command = "echo ok-from-card";
+    await callMethod(
+      primary.daemon.socketPath,
+      "conversation.post",
+      { id: randomUUID(), text: "", key: randomUUID(), post: "run", run: { command, reason: "Say ok" } },
+      undefined,
+      env,
+    );
+    const row = primary.services.db.prepare("SELECT data FROM messages WHERE json_extract(data, '$.run.command') = ?").get(command);
+    const posted = runOfData(row?.["data"]) as { approval: string };
+    expect(posted).toMatchObject({ command, device: main.id, binding: runBindingOf(command, main.id) });
+
+    await callMethod(primary.daemon.socketPath, "approval.resolve", { id: posted.approval, decision: "allow-once", key: randomUUID() });
+    await until(() => {
+      const card = primary.services.db.prepare("SELECT data FROM messages WHERE json_extract(data, '$.run.approval') = ?").get(posted.approval);
+      return runOfData(card?.["data"]).outcome !== undefined;
+    }, 20_000);
+    const locked = primary.services.db.prepare("SELECT data FROM messages WHERE json_extract(data, '$.run.approval') = ?").get(posted.approval);
+    const outcome = runOfData(locked?.["data"]).outcome as { by: string; output?: string };
+    expect(outcome).toMatchObject({ by: "ran" });
+    expect(outcome.output).toContain("ok-from-card");
+    expect(auditTargets(primary).some((target) => target.startsWith(`${main.id} echo ok-from-card exit 0`))).toBe(true);
+  });
+
+  it("refuses shell operators on a card for the main device", async () => {
+    const primary = await startPrimary();
+    const env = await botEnv(primary);
+    const post = callMethod(
+      primary.daemon.socketPath,
+      "conversation.post",
+      { id: randomUUID(), text: "", key: randomUUID(), post: "run", run: { command: "crontab -l | grep backup", reason: "Find it" } },
+      undefined,
+      env,
+    );
+    expect(await refusal(post)).toEqual({ code: "invalid_params", message: NOT_PROGRAM });
   });
 });
 

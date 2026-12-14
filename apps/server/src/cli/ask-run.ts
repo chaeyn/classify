@@ -42,11 +42,9 @@ export function parseRunAsk(argv: readonly string[]): RunRequest {
   }
   if (command === undefined) throw new UsageError(NEEDS_RUN);
   try {
-    if (device !== undefined) {
-      const prepared = prepareRun(command, words.join(" "), device);
-      return { command: prepared.command, reason: prepared.reason, device };
-    }
-    return prepareRun(command, words.join(" "));
+    const prepared = prepareRun(command, words.join(" "));
+    const run = { command: prepared.command, reason: prepared.reason };
+    return device === undefined ? run : { ...run, device };
   } catch (error) {
     if (error instanceof RunCommandError) throw new UsageError(error.message);
     throw error;

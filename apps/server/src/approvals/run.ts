@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import type { Approval, Params, Result } from "@chaeyn/maru-protocol";
+import type { Approval, Device, Params, Result } from "@chaeyn/maru-protocol";
 import { appendEvent, withTransaction } from "../db/database.js";
 import { text, textOrNull } from "../db/rows.js";
 import { endTurnWithChoice, type LoopHost } from "../loop/engine.js";
@@ -9,6 +9,8 @@ import { insertMessage } from "../conversations/messages.js";
 import {
   RunCommandError,
   commandArgv,
+  deviceCommandArgv,
+  isMaruCommand,
   prepareRun,
   presentOutput,
   runBindingOf,
@@ -16,7 +18,9 @@ import {
 } from "../conversations/run-command.js";
 import { readRunCard } from "../conversations/run-card.js";
 import { MethodError } from "../protocol/errors.js";
+import { readPrimary } from "../devices/devices.js";
 import { requireExecDevice } from "../exec/device-exec.js";
+import { NO_NEW_PRIVILEGES, gainsPrivileges, serverHasNoNewPrivileges } from "../exec/privilege.js";
 import { runCardOnDevice, settleRunCard } from "../exec/run-card.js";
 import type { Caller } from "../protocol/dispatch.js";
 import { writeAudit } from "./audit.js";
@@ -36,9 +40,10 @@ export function postRun(
   conversationId: string,
 ): Result<"conversation.post"> {
   if (params.run === undefined) throw new MethodError("invalid_params", "maru ask --run needs a command and a one-line reason");
-  const device = params.run.device;
-  if (device !== undefined) requireCardDevice(host, device);
-  const prepared = prepareOrThrow(params.run.command, params.run.reason, device);
+  const checked = prepareOrThrow(params.run.command, params.run.reason);
+  const device = params.run.device ?? (isMaruCommand(checked.command) ? undefined : mainDevice(host));
+  if (device !== undefined) refuseUnrunnable(requireCardDevice(host, device), checked.command);
+  const prepared = device === undefined ? checked : { ...checked, binding: runBindingOf(checked.command, device) };
   const approvalId = randomUUID();
   withTransaction(host.db, () => {
     const existing = host.db.prepare("SELECT conversation_id FROM messages WHERE id = ?").get(params.id);
@@ -144,18 +149,29 @@ async function execute(
   }
 }
 
-function prepareOrThrow(command: string, reason: string, device?: string): ReturnType<typeof prepareRun> {
+function prepareOrThrow(command: string, reason: string): ReturnType<typeof prepareRun> {
   try {
-    return prepareRun(command, reason, device);
+    return prepareRun(command, reason);
   } catch (error) {
     if (error instanceof RunCommandError) throw new MethodError("invalid_params", error.message);
     throw error;
   }
 }
 
-function requireCardDevice(host: LoopHost, device: string): void {
+function mainDevice(host: LoopHost): string {
+  const id = readPrimary(host.db);
+  if (id === null) throw new MethodError("invalid_params", "this server has no main device to run the command on");
+  return id;
+}
+
+function refuseUnrunnable(device: Device, command: string): void {
+  if (device.kind !== "primary" || !gainsPrivileges(deviceCommandArgv(command))) return;
+  if (serverHasNoNewPrivileges()) throw new MethodError("invalid_params", NO_NEW_PRIVILEGES);
+}
+
+function requireCardDevice(host: LoopHost, device: string): Device {
   try {
-    requireExecDevice(host.db, device);
+    return requireExecDevice(host.db, device);
   } catch (error) {
     if (error instanceof MethodError) throw new MethodError("invalid_params", error.message);
     throw error;

@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Message, RunCard as RunCardData } from '../../shared/assistant'
 import type { ResolveResult } from '../../shared/approvals'
+import type { ServerDevicesSnapshot } from '../../shared/server-devices'
 import { RunCard } from './RunCard'
 import { buildTimeline } from './timeline'
 
@@ -173,6 +174,53 @@ describe('run card', () => {
     const device = { ...card(null), command: 'gh secret set TEST_KEY', device: 'dev-1' }
     render(<RunCard message={message('run-2', 'assistant', '', 1)} card={device} />)
     expect(screen.getByRole('button', { name: 'Run in terminal' })).toBeTruthy()
+    expect(screen.getByText(/stays out of the chat/)).toBeTruthy()
+  })
+
+  it('names the device that runs a device card', async () => {
+    const part = {
+      id: 'dev-main',
+      kind: 'primary' as const,
+      lastSeenAt: null,
+      state: 'online' as const,
+      version: null,
+      sshAlias: null,
+    }
+    const snapshot: ServerDevicesSnapshot = {
+      state: 'ready',
+      devices: [
+        {
+          id: 'dev-main',
+          kind: 'primary',
+          name: 'primary',
+          sshAlias: null,
+          pairedAt: null,
+          lastSeenAt: null,
+          online: true,
+          self: false,
+        },
+      ],
+      machines: [
+        {
+          id: 'machine-1',
+          name: 'test-box',
+          merged: false,
+          state: 'online',
+          version: null,
+          self: false,
+          app: null,
+          daemon: part,
+        },
+      ],
+      main: { reach: null, previous: null, handover: null, move: null },
+    }
+    Object.defineProperty(window, 'maru', {
+      configurable: true,
+      value: { serverDevices: { snapshot: async () => snapshot, onChange: () => () => undefined } },
+    })
+    const device = { ...card(null), command: 'crontab -l', device: 'dev-main' }
+    render(<RunCard message={message('run-3', 'assistant', '', 1)} card={device} />)
+    expect(await screen.findByText(/Runs on test-box/)).toBeTruthy()
     expect(screen.getByText(/stays out of the chat/)).toBeTruthy()
   })
 

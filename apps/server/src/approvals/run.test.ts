@@ -13,7 +13,7 @@ import { removeTempHomes, tempHome } from "../daemon/temp-home.test-util.js";
 import { openDatabase } from "../db/database.js";
 import { int, text } from "../db/rows.js";
 import { setToolRunner, unavailableTool } from "../loop/engine.js";
-import { NOT_MARU, runBindingOf, runText } from "../conversations/run-command.js";
+import { runBindingOf, runText } from "../conversations/run-command.js";
 import { newKey, pairOver, TestClient } from "../protocol/test-client.test-util.js";
 import type { ModelEvent, Provider, ProviderAccount, Stop } from "../providers/index.js";
 
@@ -97,33 +97,6 @@ describe("maru ask --run", () => {
     if (!moved.ok) expect(moved.error.code).toBe("invalid_params");
     expect(existsSync(profilePath(world))).toBe(false);
     expect(runMessage(await readMessages(world), card.id).run.outcome).toBeUndefined();
-  });
-
-  it("refuses a non-maru command when the bot posts it", async () => {
-    let message = "";
-    const world = await boot(async (env) => {
-      try {
-        await callMethod(
-          env.socketPath,
-          "conversation.post",
-          {
-            id: randomUUID(),
-            text: "",
-            key: randomUUID(),
-            post: "run",
-            run: { command: "echo hi", reason: "print it" },
-          },
-          undefined,
-          { MARU_HOME: env.dataDir, [TURN_TOKEN_ENV]: env.token },
-        );
-        message = "posted";
-      } catch (error) {
-        message = error instanceof Error ? error.message : "error";
-      }
-    });
-    await sendAndFinish(world);
-    expect(message).toBe(NOT_MARU);
-    expect((await readMessages(world)).some((item) => item.kind === "assistant" && item.run !== undefined)).toBe(false);
   });
 
   it("locks a failed maru command with its exit code and still posts the output", async () => {

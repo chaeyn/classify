@@ -37,6 +37,15 @@ describe("the commands text", () => {
     expect(skill).toContain(`\`${family}`);
   });
 
+  it("tells bots a run card takes any program on the main device, without shell operators", () => {
+    for (const text of [MARU_COMMANDS_TEXT, skill]) {
+      expect(text).not.toContain("Only a maru command is accepted");
+      expect(text).toContain("any program and its arguments");
+      expect(text).toContain("no shell operators");
+      expect(text).toContain("main device");
+    }
+  });
+
   it("tells bots to send related files as one message with --file given once per file", () => {
     for (const text of [MARU_COMMANDS_TEXT, skill]) {
       expect(text).toContain("[--file <path>]...");

@@ -2,9 +2,11 @@ import { useRef, useState } from 'react'
 import type { ApprovalDecision, ResolveResult } from '../../shared/approvals'
 import type { RunCard as RunCardData, Message } from '../../shared/assistant'
 import type { MaruBridge } from '../../shared/bridge'
+import { deviceNameIn } from '../../shared/server-devices'
 import { ServerWorkerTerminal } from './ServerWorkerTerminal'
 import './run-card.css'
 import { useT, type MessageKey } from '../i18n'
+import { serverDevicesApi, useServerDevices } from './useServerDevices'
 
 const FAILURE: Record<Extract<ResolveResult, { ok: false }>['reason'], MessageKey> = {
   'not-pending': 'chat.run.failure.notPending',
@@ -36,6 +38,8 @@ export function RunCard({
   const once = useRef(false)
   const skipOnce = useRef(false)
   const [skipping, setSkipping] = useState(false)
+  const devices = useServerDevices(card.device ? serverDevicesApi() : null)
+  const deviceName = card.device ? deviceNameIn(devices, card.device) : null
   const state = stateOf(card)
   const open = state === 'open'
   const running = state === 'running' && card.exec !== null
@@ -132,7 +136,13 @@ export function RunCard({
           />
         </div>
       ) : null}
-      {card.device && open ? <p className="run-card-note">{t('chat.run.deviceNote')}</p> : null}
+      {card.device && open ? (
+        <p className="run-card-note">
+          {deviceName
+            ? t('chat.run.deviceNoteOn', { device: deviceName })
+            : t('chat.run.deviceNote')}
+        </p>
+      ) : null}
       {open ? (
         <div className="run-card-actions">
           <button
