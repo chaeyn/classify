@@ -23,4 +23,4 @@ Without any key, the team's leader picks who answers. With your own TypeSafe key
 
 ## Change or delete a team
 
-Open the team's menu in the sidebar: **Edit team**, **Rename team**, or **Delete team**. The leader stays in the team. Deleting a team removes the team's room and member list. Each bot keeps its own conversation and memory.
+Open the team's menu in the sidebar: **Edit team** (name and members) or **Delete team**. The leader stays in the team. Deleting a team removes the team's room and member list. Each bot keeps its own conversation and memory.

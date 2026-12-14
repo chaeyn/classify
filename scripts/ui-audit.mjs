@@ -3812,7 +3812,7 @@ export async function enterState(action, arg, mac) {
       }
       return true;
     }
-    const rename = await wait(() => find("Rename team"), "Rename team menu item");
+    const rename = await wait(() => find("Edit team"), "Edit team menu item");
     rename.click();
     await wait(() => document.querySelector(".group-dialog input"), "team rename dialog");
     return true;
