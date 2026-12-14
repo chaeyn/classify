@@ -141,6 +141,21 @@ function previewTokenUsage(since: string, now: number): TokenUsage {
   return {
     since,
     until: new Date(now).toISOString(),
+    posts: [
+      {
+        post: 'post-1',
+        conversation: 'team-1',
+        text: '@Chief ship the usage table',
+        turns: scale(2),
+        calls: scale(3),
+        input: scale(12_000),
+        output: scale(400),
+        cacheRead: scale(10_000),
+        cacheWrite: scale(0),
+        cacheInput: scale(12_000),
+        costUsd: null,
+      },
+    ],
     rows: SEEDS.map(({ cached, ...seed }) => ({
       ...seed,
       calls: scale(seed.calls),

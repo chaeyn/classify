@@ -1,6 +1,11 @@
 import * as RadioGroup from '@radix-ui/react-radio-group'
 import { useEffect, useState } from 'react'
-import { tokenUsageCsv, USAGE_PERIOD_DAYS, type UsagePeriodDays } from '@chaeyn/maru-protocol'
+import {
+  tokenUsageCsv,
+  USAGE_PERIOD_DAYS,
+  type TeamPostUsageRow,
+  type UsagePeriodDays,
+} from '@chaeyn/maru-protocol'
 import { CSV, downloadText } from '../download'
 import { formatNumber, useT, type MessageKey } from '../i18n'
 import { UpdateNeeded } from '../update/UpdateNeeded'
@@ -167,6 +172,7 @@ function TokenTables({
   const split = splitTokens(usage)
   const totals = totalsOf(usage.rows)
   const cost = totals.costUsd !== null
+  const posts = usage.posts ?? []
   return (
     <>
       <Summary totals={totals} />
@@ -187,6 +193,7 @@ function TokenTables({
           background
         />
       )}
+      {posts.length > 0 && <TeamPostTable posts={posts} cost={cost} />}
     </>
   )
 }
@@ -279,6 +286,68 @@ function TokenTable({
               {cost && (
                 <td>
                   <Figure value={costLabel(line.costUsd)} />
+                </td>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function TeamPostTable({ posts, cost }: { posts: readonly TeamPostUsageRow[]; cost: boolean }) {
+  const t = useT()
+  const heads: readonly MessageKey[] = [
+    'usage.tokens.turns',
+    'usage.tokens.calls',
+    'usage.tokens.input',
+    'usage.tokens.output',
+    'usage.tokens.cacheRead',
+    'usage.tokens.cacheWrite',
+    'usage.tokens.hit',
+    ...(cost ? (['usage.tokens.cost'] as const) : []),
+  ]
+  return (
+    <div className="usage-tokens-card">
+      <table className="usage-tokens-table">
+        <caption>{t('usage.tokens.teamPosts')}</caption>
+        <thead>
+          <tr>
+            <th scope="col">{t('usage.tokens.post')}</th>
+            {heads.map((head) => (
+              <th key={head} scope="col">
+                {t(head)}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {posts.map((post) => (
+            <tr key={post.post}>
+              <th scope="row" title={post.text}>
+                {post.text.length > 0 ? post.text : post.post}
+              </th>
+              <td>{formatNumber(post.turns)}</td>
+              <td>{formatNumber(post.calls)}</td>
+              <td>
+                <Figure value={tokenCount(post.input)} />
+              </td>
+              <td>
+                <Figure value={tokenCount(post.output)} />
+              </td>
+              <td>
+                <Figure value={tokenCount(post.cacheRead)} />
+              </td>
+              <td>
+                <Figure value={tokenCount(post.cacheWrite)} />
+              </td>
+              <td>
+                <Figure value={hitLabel(post)} />
+              </td>
+              {cost && (
+                <td>
+                  <Figure value={costLabel(post.costUsd)} />
                 </td>
               )}
             </tr>
