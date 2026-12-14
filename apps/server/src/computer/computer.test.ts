@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { featureMissingText } from "@chaeyn/maru-protocol";
+import { featureMissingText, isPlainObject } from "@chaeyn/maru-protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { callConnection, readConnection, removeConnection, type McpClient } from "../connectors/connectors.js";
 import { migrate, openDatabase } from "../db/database.js";
@@ -17,6 +17,7 @@ import { decide } from "../permissions/decide.js";
 import { loadCatalog, shippedCatalogRoot } from "../plugins/catalog.js";
 import { readPlugin } from "../plugins/read.js";
 import { MethodError } from "../protocol/errors.js";
+import { checkArguments } from "../tools/argument-check.js";
 import type { SecretStore } from "../secrets/store.js";
 import { computerRequestHandlers, createMacComputer, GRANT_STEP, inUseText, installText } from "./device.js";
 import { computerStatus } from "./methods.js";
@@ -28,7 +29,7 @@ const NOW = "2026-12-03T03:04:05.000Z";
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.alloc(900_000, 7)]).toString("base64");
 const CUA = (name: string): string => readFileSync(new URL(`./fixtures/cua-driver-0.62.1/${name}`, import.meta.url), "utf8");
 const WINDOW_STATE = JSON.parse(CUA("get-window-state.json")) as { ui_tree_revision: number };
-const ACCEPTED = JSON.parse(CUA("arguments.json")) as Record<"common" | "click" | "type_text", string[]>;
+const ACCEPTED = JSON.parse(CUA("arguments.json")) as Record<"common" | "click" | "type_text" | "get_window_state", string[]>;
 const databases: DatabaseSync[] = [];
 const directories: string[] = [];
 
@@ -50,8 +51,8 @@ type FakeMac = {
 };
 
 function unknownArgument(tool: string, input: Record<string, unknown>): string | null {
-  if (tool !== "click" && tool !== "type_text") return null;
-  const accepted = new Set([...ACCEPTED.common, ...ACCEPTED[tool]]);
+  if (tool !== "click" && tool !== "type_text" && tool !== "get_window_state") return null;
+  const accepted = new Set([...ACCEPTED.common, ...ACCEPTED[tool], ...(tool === "get_window_state" ? ["include_screenshot"] : [])]);
   const unknown = Object.keys(input).find((key) => !accepted.has(key));
   return unknown ?? null;
 }
@@ -384,6 +385,85 @@ describe("Mac computer use: the cua-driver 0.62.1 contract", () => {
     const punctuation = (JSON.parse(CUA("arguments.json")) as { punctuation_keys: string[] }).punctuation_keys;
     for (const key of punctuation) expect(await sent([key])).toMatchObject({ key });
     expect(macCallEffect("mac_hotkey", { keys: ["Return"] })).toBe("send");
+  });
+});
+
+const ARGUMENT_NAMES: ReadonlySet<string> = new Set([
+  ...MAC_TOOLS.flatMap((entry) => schemaArguments(entry.name)),
+  ...ACCEPTED.common,
+  ...ACCEPTED.click,
+  ...ACCEPTED.type_text,
+  ...ACCEPTED.get_window_state,
+]);
+
+function schemaArguments(tool: string): string[] {
+  const schema = MAC_TOOLS.find((entry) => entry.name === tool)?.inputSchema;
+  const properties = isPlainObject(schema) ? schema["properties"] : undefined;
+  return isPlainObject(properties) ? Object.keys(properties) : [];
+}
+
+function strayArguments(tool: string, hint: string): string[] {
+  const named = MAC_TOOLS.filter((entry) => entry.name === tool || hint.includes(entry.name)).flatMap((entry) => schemaArguments(entry.name));
+  const words = new Set(hint.match(/\b[a-z][a-z0-9]*(?:_[a-z0-9]+)*\b/g) ?? []);
+  return [...words].filter((word) => ARGUMENT_NAMES.has(word) && !named.includes(word));
+}
+
+const VALID: Readonly<Record<string, Record<string, unknown>>> = {
+  mac_list_apps: {},
+  mac_open_app: { app: "Maru" },
+  mac_list_windows: { pid: 42 },
+  mac_get_window_state: { pid: 42, window_id: 7 },
+  mac_screenshot: { pid: 42, window_id: 7 },
+  mac_click: { x: 1, y: 2 },
+  mac_type_text: { text: "hello" },
+  mac_hotkey: { keys: ["cmd", "s"] },
+};
+
+describe("Mac computer use: hints in tool results", () => {
+  it("names an argument only next to a tool whose schema takes it", async () => {
+    const hints: { tool: string; hint: string }[] = [];
+    const busy = createMacComputer({ platform: "darwin", run: fakeCuaDriver([], { idleNs: () => 5_000_000_000 }), now: () => 1_000_000 });
+    const idle = createMacComputer({ platform: "darwin", run: fakeCuaDriver([]) });
+    for (const entry of MAC_TOOLS) {
+      const result = await busy.call(entry.name, VALID[entry.name] ?? {}, () => undefined);
+      hints.push({ tool: entry.name, hint: result.text.split("\n")[0] ?? "" });
+      const refused = await idle.call(entry.name, {});
+      if (!refused.ok) hints.push({ tool: entry.name, hint: refused.text });
+    }
+    const cut = createMacComputer({
+      platform: "darwin",
+      run: fakeCuaDriver([], { reply: (tool) => (tool === "get_window_state" ? { code: 0, stdout: CUA("get-window-state-truncated.json"), stderr: "" } : undefined) }),
+    });
+    const tree = await cut.call("mac_get_window_state", VALID["mac_get_window_state"]);
+    expect(tree.text).toContain("Pass a larger max_elements, or query/max_depth to reach the rest.");
+    hints.push({ tool: "mac_get_window_state", hint: tree.text });
+    expect(hints.flatMap(({ tool, hint }) => strayArguments(tool, hint).map((word) => `${tool}: ${word} in "${hint.slice(0, 160)}"`))).toEqual([]);
+  });
+
+  it("tells a read that reading is fine and which tools need the person's yes", async () => {
+    const busy = createMacComputer({ platform: "darwin", run: fakeCuaDriver([], { idleNs: () => 5_000_000_000 }), now: () => 1_000_000 });
+    const read = await busy.call("mac_list_apps", {});
+    expect(read.ok).toBe(true);
+    const note = read.text.split("\n")[0] ?? "";
+    expect(note).toContain("Reading is allowed");
+    for (const entry of MAC_TOOLS) expect(note.includes(entry.name)).toBe(entry.effect === "write");
+    expect(note).toContain("in_use_ok: true");
+  });
+
+  it("takes query, max_elements, and max_depth on a window read and passes them to cua-driver", async () => {
+    const ran: Ran[] = [];
+    const mac = createMacComputer({ platform: "darwin", run: fakeCuaDriver(ran) });
+    const args = { pid: 42, window_id: 7, query: "Save|Cancel", max_elements: 600, max_depth: 12 };
+    const schema = MAC_TOOLS.find((entry) => entry.name === "mac_get_window_state")?.inputSchema;
+    expect(checkArguments(schema, args).problem).toBeNull();
+    expect((await mac.call("mac_get_window_state", args)).ok).toBe(true);
+    const input = JSON.parse(ran.filter((entry) => entry.args[1] === "get_window_state").at(-1)?.stdin ?? "{}") as Record<string, unknown>;
+    expect(input).toEqual({ session: "maru", pid: 42, window_id: 7, include_screenshot: false, query: "Save|Cancel", max_elements: 600, max_depth: 12 });
+    const before = ran.length;
+    for (const bad of [{ query: "" }, { max_elements: 0 }, { max_depth: 1.5 }, { query: 3 }]) {
+      expect((await mac.call("mac_get_window_state", { pid: 42, window_id: 7, ...bad })).ok).toBe(false);
+    }
+    expect(ran.slice(before).some((entry) => entry.args[0] === "call")).toBe(false);
   });
 });
 
