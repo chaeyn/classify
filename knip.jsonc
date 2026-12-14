@@ -12,6 +12,10 @@
       "entry": ["src/cli/bin.ts", "src/voice/*-worker.ts", "src/providers/agent/mcp-stdio.ts", "src/**/*.test.ts", "proofs/**/*.ts", "bench/**/*.{ts,mjs}"],
       "project": ["src/**/*.ts"]
     },
+    "packages/protocol": {
+      "entry": ["src/index.ts", "src/terminal-state/index.ts"],
+      "project": ["src/**/*.ts"]
+    },
     "workers/google-mcp": { "entry": ["src/index.ts", "scripts/*.ts"] }
   }
 }
