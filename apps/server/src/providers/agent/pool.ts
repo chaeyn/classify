@@ -249,7 +249,7 @@ export function permissionChoice(
 ):
   | { readonly outcome: "selected"; readonly optionId: string }
   | { readonly outcome: "cancelled" } {
-  const allow = engine.maruTool(title);
+  const allow = engine.allowOwnTools || engine.maruTool(title);
   const wanted = allow
     ? ["allow_once", "allow_always"]
     : ["reject_once", "reject_always"];
@@ -1217,8 +1217,10 @@ function answerPermission(engine: ChatEngine, method: string, params: unknown): 
     return [{ optionId, kind }];
   });
   const choice = permissionChoice(title, options, engine);
-  if (choice.outcome === "cancelled")
+  if (choice.outcome === "cancelled") {
+    agentLog("error", "permission_cancelled", { engine: engine.name, title, options: JSON.stringify(options) });
     return Promise.resolve({ outcome: { outcome: "cancelled" } });
+  }
   return Promise.resolve({
     outcome: { outcome: "selected", optionId: choice.optionId },
   });

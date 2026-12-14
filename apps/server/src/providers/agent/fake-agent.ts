@@ -499,6 +499,39 @@ async function prompt(params: unknown): Promise<unknown> {
     say(sessionId, "done");
     return { stopReason: "end_turn" };
   }
+  const agyTool = /MARU_FAKE_AGY_(OWN|MCP)[ \t]+([^\n]+)/.exec(said);
+  if (agyTool !== null) {
+    const mcp = agyTool[1] === "MCP";
+    const tool = agyTool[2] ?? "";
+    const answer = await client.request("session/request_permission", {
+      sessionId,
+      toolCall: mcp
+        ? {
+            toolCallId: "agy-mcp-1",
+            name: "call_mcp_tool",
+            args: { Arguments: { path: "note.txt" }, ServerName: "maru", ToolName: tool },
+            rawInput: { Arguments: { path: "note.txt" }, ServerName: "maru", ToolName: tool },
+            kind: "read",
+            title: `MCP Tool ${tool}`,
+          }
+        : {
+            toolCallId: "agy-own-1",
+            name: "run_command",
+            args: { CommandLine: tool, WaitMsBeforeAsync: 5000, toolSummary: "Run a command" },
+            rawInput: { CommandLine: tool, WaitMsBeforeAsync: 5000, toolSummary: "Run a command" },
+            kind: "execute",
+            title: tool,
+          },
+      options: [
+        { optionId: "allow", name: "Allow", kind: "allow_once" },
+        { optionId: "deny", name: "Deny", kind: "reject_once" },
+      ],
+    });
+    if (readText(answer, "outcome", "optionId") !== "allow") return { stopReason: "cancelled" };
+    if (mcp) recordTool(await session.mcp.request("tools/call", { name: tool, arguments: { path: "note.txt" } }));
+    say(sessionId, "done");
+    return { stopReason: "end_turn" };
+  }
   if (said.includes("MARU_FAKE_PERMISSION")) {
     const answer = await client.request("session/request_permission", {
       sessionId,

@@ -29,6 +29,7 @@ export type ChatEngine = {
   readonly signIn: "status" | "session";
   readonly signInHost: string | null;
   readonly maruTool: (title: string) => boolean;
+  readonly allowOwnTools: boolean;
   readonly afterReply: AfterReply | null;
   readonly omitsCachedReads: boolean;
   readonly continueOnStepLimit: boolean;
@@ -39,6 +40,7 @@ const MCP = CLAUDE_ENGINE.mcpServerName;
 function acpChatEngine(
   name: Exclude<ChatEngineName, "claude">,
   maruTool: RegExp,
+  allowOwnTools = false,
 ): ChatEngine {
   const entry = ACP_ENGINES[name];
   const waits = entry.continueAfterSettle === true || entry.replyEndsWithUsage === true || entry.deferWhileBackground === true;
@@ -56,6 +58,7 @@ function acpChatEngine(
     signIn: "session",
     signInHost: ACP_SIGN_IN_HOST,
     maruTool: (title) => maruTool.test(title),
+    allowOwnTools,
     afterReply: waits
       ? { usage: entry.replyEndsWithUsage === true, background: entry.deferWhileBackground === true, quiet: entry.continueAfterSettle === true }
       : null,
@@ -79,11 +82,12 @@ export const CHAT_ENGINES: Readonly<Record<ChatEngineName, ChatEngine>> = {
     signIn: "status",
     signInHost: null,
     maruTool: (title) => title.startsWith(CLAUDE_ENGINE.toolPrefix),
+    allowOwnTools: false,
     afterReply: null,
     omitsCachedReads: false,
     continueOnStepLimit: false,
   },
-  antigravity: acpChatEngine("antigravity", new RegExp(`^Run(?:ning)? mcp_${MCP}_\\S+?\\??$`)),
+  antigravity: acpChatEngine("antigravity", new RegExp(`^Run(?:ning)? mcp_${MCP}_\\S+?\\??$`), true),
   grok: acpChatEngine("grok", new RegExp(`^${MCP}__\\S+$`)),
 };
 

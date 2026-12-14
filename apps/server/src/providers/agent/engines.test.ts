@@ -42,7 +42,7 @@ describe.each(["antigravity", "grok"] as const)("%s as a chat engine", (engine) 
     expect(methods).not.toContain("auth/status");
   });
 
-  it("refuses a tool of the engine's own", async () => {
+  it.skipIf(engine === "antigravity")("refuses a tool of the engine's own", async () => {
     const fixture = setup();
     const calls: string[] = [];
     const reply = await turn(fixture.provider, account, [user("MARU_FAKE_ASK run_terminal_command")], (call) => {
@@ -51,6 +51,30 @@ describe.each(["antigravity", "grok"] as const)("%s as a chat engine", (engine) 
     });
     expect(reply.text).toBe("done");
     expect(calls).toEqual([]);
+  });
+});
+
+describe("Antigravity tool permissions", () => {
+  const account: AgentAccount = { id: "engine:antigravity", provider: "antigravity", wire: "agent" };
+
+  it("allows a tool of the engine's own in Full Access instead of ending the turn silently", async () => {
+    const fixture = setup();
+    const reply = await turn(fixture.provider, account, [user("MARU_FAKE_AGY_OWN ls -la")], () =>
+      Promise.resolve({ text: "ran", isError: false }),
+    );
+    expect(reply.text).toBe("done");
+  });
+
+  it("allows a Maru MCP tool titled the way agy titles it", async () => {
+    const fixture = setup();
+    const calls: string[] = [];
+    const reply = await turn(fixture.provider, account, [user("MARU_FAKE_AGY_MCP read")], (call) => {
+      calls.push(call.name);
+      return Promise.resolve({ text: "pineapple", isError: false });
+    });
+    expect(reply.text).toBe("done");
+    expect(calls).toEqual(["read"]);
+    expect(toolAnswers(fixture.fakeDir)).toEqual([{ content: [{ type: "text", text: "pineapple" }], isError: false }]);
   });
 });
 
