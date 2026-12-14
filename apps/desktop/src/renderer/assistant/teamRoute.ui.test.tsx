@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { TeamRoute } from '@chaeyn/maru-protocol'
+import type { TeamPlan, TeamRoute } from '@chaeyn/maru-protocol'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Message } from '../../shared/assistant'
@@ -55,6 +55,48 @@ afterEach(() => {
   cleanup()
   delete (window as { maru?: unknown }).maru
 })
+
+function renderMessage(message: Message, reroute = vi.fn(), dispatch = vi.fn()) {
+  const state = {
+    index: {
+      agents: [
+        { id: 'lead', name: 'Lead' },
+        { id: 'ada', name: 'Ada' },
+        { id: 'scout', name: 'Scout' },
+      ],
+    },
+  }
+  const store = {
+    getState: () => state,
+    subscribe: () => () => undefined,
+    rerouteTeamPost: reroute,
+    dispatch,
+  } as unknown as AssistantStore
+  const services: ThreadServices = {
+    actions: null,
+    compactDirectActions: false,
+    mentionMembers: MEMBERS,
+    mentionTeams: [],
+    artifactVersions: EMPTY_ARTIFACT_VERSIONS,
+    jumpTo: () => undefined,
+    announce: () => undefined,
+  }
+  const view = render(
+    <AssistantContext.Provider value={{ store } as AssistantEnvironment}>
+      <UiProvider container={null}>
+        <ThreadContext.Provider value={services}>
+          <Bubble
+            message={message}
+            delivery={{ state: 'delivered' }}
+            active
+            onActivate={() => undefined}
+          />
+        </ThreadContext.Provider>
+      </UiProvider>
+    </AssistantContext.Provider>,
+  )
+  return { ...view, reroute, dispatch }
+}
 
 function renderPost(teamRoute?: TeamRoute, reroute = vi.fn()) {
   const state = { index: { agents: [] } }
@@ -215,5 +257,45 @@ describe('team post routing UI', () => {
     renderPost(undefined)
     const menu = await openMoreMenu()
     expect(within(menu).queryByRole('menuitem', { name: 'Let another bot answer' })).toBeNull()
+  })
+})
+
+describe('team plan card', () => {
+  const plan: TeamPlan = {
+    answerer: 'lead',
+    state: 'running',
+    source: 'jev',
+    steps: [
+      { id: 's0', bot: 'ada', task: 'write the issue', after: [], state: 'done' },
+      { id: 's1', bot: 'scout', task: 'implement it', after: ['s0'], state: 'running' },
+      { id: 's2', bot: 'lead', task: 'report', after: ['s1'], state: 'blocked' },
+    ],
+  }
+
+  function planPost(): Message {
+    return {
+      ...teamPost(ROUTE),
+      team: { conversation: 'team-1', post: 'post-1', turn: null },
+      teamPlan: plan,
+    }
+  }
+
+  it('shows each step and its state', () => {
+    renderMessage(planPost())
+    expect(screen.getByRole('region', { name: 'Plan' })).toBeTruthy()
+    expect(screen.getByText('Ada')).toBeTruthy()
+    expect(screen.getByText('Scout')).toBeTruthy()
+    expect(screen.getByText('Done')).toBeTruthy()
+    expect(screen.getByText('Running')).toBeTruthy()
+    expect(screen.getByText('Blocked')).toBeTruthy()
+  })
+
+  it('opens the bot work for a step', () => {
+    const { dispatch } = renderMessage(planPost())
+    fireEvent.click(screen.getByRole('button', { name: "Open Scout's work · Running" }))
+    expect(dispatch).toHaveBeenCalledWith({
+      type: 'select-session',
+      sessionKey: 'agent:scout:seat-team-1',
+    })
   })
 })

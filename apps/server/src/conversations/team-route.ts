@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { choice, noul, type Questions } from "@typesafe-ai/sdk";
 import type { Params, Result, TeamPostRole, TeamRoute } from "@chaeyn/maru-protocol";
+import type { TeamPlanSeed, TeamPlanStepSeed } from "../loop/engine.js";
 import { parse, teamRoute } from "@chaeyn/maru-protocol";
 import { providerAccountFor } from "../accounts/accounts.js";
 import { readTurnSources } from "../bots/files.js";
@@ -12,7 +13,17 @@ import { deliverTeamAnswer, launchHeld, sendConversation, type LoopHost, type Te
 import { MethodError } from "../protocol/errors.js";
 import type { AgentToolResult, ModelTool } from "../providers/index.js";
 import { meteredStream, recordModelUsage } from "../usage/model-usage.js";
-import { rulesRoles, seatOf, teamPostFacts, type TeamAssignment, type TeamPostFacts } from "./teams.js";
+import {
+  findActivePlan,
+  planCommand,
+  replacePlanBot,
+  resumePlan,
+  stopPlan,
+  storePlanPost,
+  type ActivePlan,
+  type PlanCommand,
+} from "./team-plan.js";
+import { rulesRoles, seatOf, teamPostFacts, type TeamAssignment, type TeamPostFacts, type TeamRosterMember } from "./teams.js";
 import {
   JEV_TIMEOUT_MS,
   jevClient,
@@ -28,6 +39,7 @@ import {
 
 const LEADER_TIMEOUT_MS = 8000;
 const ANSWER_THRESHOLD = 0.6;
+const ORDER_THRESHOLD = 0.6;
 const WORK_THRESHOLD = 0.7;
 const READ_THRESHOLD = 0.7;
 const READ_TURN_THRESHOLD = 0.85;
@@ -66,6 +78,8 @@ interface PickedRoles {
   readonly work: readonly string[];
   readonly read: readonly string[];
   readonly alert?: readonly string[];
+  readonly after?: Readonly<Record<string, string | null>>;
+  readonly afterSure?: Readonly<Record<string, boolean>>;
 }
 
 type LeaderRouter = (
@@ -93,6 +107,35 @@ export async function sendPost(host: LoopHost, params: Params<"conversation.send
   if (running !== undefined) return running;
   const work = inOrder(host.db, params.conversation, async () => {
     if (stored(host.db, params.id)) return sendConversation(host, params);
+    const active: ActivePlan | null = findActivePlan(host.db, params.conversation);
+    if (active !== null) {
+      const command: PlanCommand | null = planCommand(params.text);
+      if (command?.kind === "stop") {
+        storePlanPost(host, params, active.postId);
+        const stopped = stopPlan(host, params.conversation, active.postId);
+        host.hub.flush();
+        return { message: params.id, turn: stopped.turn };
+      }
+      if (command?.kind === "replace") {
+        const roster = teamPostFacts(host.db, params.conversation, "", undefined).roster;
+        const from = resolveMember(roster, command.from);
+        const to = resolveMember(roster, command.to);
+        if (from !== null && to !== null && from !== to) {
+          const replaced = replacePlanBot(host, params.conversation, active.postId, from, to);
+          if (replaced !== null) {
+            storePlanPost(host, params, active.postId);
+            host.hub.flush();
+            return { message: params.id, turn: replaced.turn };
+          }
+        }
+      }
+      if (active.plan.state === "paused") {
+        storePlanPost(host, params, active.postId);
+        const resumed = resumePlan(host, params.conversation, active.postId, params.text);
+        host.hub.flush();
+        return { message: params.id, turn: resumed.turn };
+      }
+    }
     const facts = teamPostFacts(host.db, params.conversation, params.text, params.replyTo);
     const decision = await decideTeamRoute(
       host,
@@ -120,11 +163,107 @@ export async function decideTeamRoute(
 ): Promise<TeamSendDecision> {
   const jev = await askJev(host, teamId, input, postId);
   const fromJev = jev === null ? null : finish(jev, input);
-  if (fromJev !== null) return { backend: "jev", roles: fromJev };
+  if (fromJev !== null) {
+    const plan = await planFor(host, teamId, input, jev, fromJev, "jev", postId);
+    return { backend: "jev", roles: fromJev, ...(plan === undefined ? {} : { plan }) };
+  }
   const leader = await withTimeout(LEADER_TIMEOUT_MS, (signal) => leaderRouter(host, teamId, input, signal, postId));
   const fromLeader = leader === null ? null : finish(leader, input);
-  if (fromLeader !== null) return { backend: "leader", roles: fromLeader };
-  return { backend: "rules", roles: rulesRoles(facts) };
+  if (fromLeader !== null) {
+    const plan = await planFor(host, teamId, input, leader, fromLeader, "leader", postId);
+    return { backend: "leader", roles: fromLeader, ...(plan === undefined ? {} : { plan }) };
+  }
+  const rules = rulesRoles(facts);
+  const plan = await planFor(host, teamId, input, null, rules, "rules", postId);
+  return { backend: "rules", roles: rules, ...(plan === undefined ? {} : { plan }) };
+}
+
+async function planFor(
+  host: LoopHost,
+  teamId: string,
+  input: TeamRouteInput,
+  picked: PickedRoles | null,
+  roles: readonly TeamAssignment[],
+  backend: "jev" | "leader" | "rules",
+  postId: string | undefined,
+): Promise<TeamPlanSeed | undefined> {
+  const live = new Set(input.members.map((member) => member.id));
+  const answers = roles.filter((item) => item.role === "answer").map((item) => item.bot);
+  const named = input.named.filter((bot) => live.has(bot));
+  const quoted = input.quotedAuthor !== null && live.has(input.quotedAuthor) ? [input.quotedAuthor] : [];
+  const addressed = named.length > 0 ? named : quoted;
+  const allowedWork = addressed.length > 0 ? new Set(addressed) : null;
+  const rawWorkers = unique(
+    (picked?.work ?? []).filter((bot) => live.has(bot) && (allowedWork === null || allowedWork.has(bot))),
+  );
+  const workers = rawWorkers.slice(0, WORK_CAP);
+  if (workers.length === 0) return undefined;
+  const stepBots = workers;
+  const tooMany = rawWorkers.length > WORK_CAP;
+  const planBots = tooMany ? rawWorkers.slice(0, 6) : stepBots;
+  const answerer = answers.length === 1 ? (answers[0] ?? input.leader) : input.leader;
+  if (backend === "jev" && picked !== null && !tooMany) {
+    const ordered = jevOrder(stepBots, picked);
+    if (ordered !== null) return { answerer, source: "jev", steps: ordered };
+  }
+  if (backend !== "rules") {
+    const planned = await withTimeout(LEADER_TIMEOUT_MS, (signal) =>
+      askLeaderPlan(host, teamId, input, planBots, signal, postId),
+    );
+    if (planned !== null) return { answerer, source: "leader", steps: planned };
+  }
+  return { answerer, source: "fallback", steps: parallelSteps(stepBots) };
+}
+
+function unique(values: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const value of values) {
+    if (seen.has(value)) continue;
+    seen.add(value);
+    result.push(value);
+  }
+  return result;
+}
+
+function parallelSteps(bots: readonly string[]): TeamPlanStepSeed[] {
+  return bots.map((bot, index) => ({ id: `s${String(index)}`, bot, task: "", after: [] }));
+}
+
+function jevOrder(bots: readonly string[], picked: PickedRoles): TeamPlanStepSeed[] | null {
+  const steps = parallelSteps(bots);
+  const index = new Map(bots.map((bot, at) => [bot, at] as const));
+  for (const [at, bot] of bots.entries()) {
+    if (picked.afterSure?.[bot] === false) return null;
+    const after = picked.after?.[bot] ?? null;
+    if (after === null) continue;
+    const dependency = index.get(after);
+    const current = steps[at];
+    const needed = dependency === undefined ? undefined : steps[dependency];
+    if (dependency === undefined || dependency === at || current === undefined || needed === undefined) return null;
+    steps[at] = { ...current, after: [needed.id] };
+  }
+  return acyclic(steps) ? steps : null;
+}
+
+function acyclic(steps: readonly TeamPlanStepSeed[]): boolean {
+  const byId = new Map(steps.map((step) => [step.id, step] as const));
+  const done = new Set<string>();
+  const open = new Set<string>();
+  const visit = (id: string): boolean => {
+    if (done.has(id)) return true;
+    if (open.has(id)) return false;
+    open.add(id);
+    const step = byId.get(id);
+    if (step === undefined) return false;
+    for (const dependency of step.after) {
+      if (!visit(dependency)) return false;
+    }
+    open.delete(id);
+    done.add(id);
+    return true;
+  };
+  return steps.every((step) => visit(step.id));
 }
 
 export function finish(picked: PickedRoles, input: TeamRouteInput): TeamAssignment[] | null {
@@ -235,6 +374,15 @@ function jevQuestions(input: TeamRouteInput): Questions {
       `Does the latest post change, contradict, or block a task ${member.name} is working on right now?`,
     );
     questions[`work_${String(index)}`] = noul(`Does this post give ${member.name} a task to do?`);
+    const afterOptions: Record<string, string> = {};
+    input.members.forEach((other, otherIndex) => {
+      if (other.id !== member.id) afterOptions[`m${String(otherIndex)}`] = other.name;
+    });
+    afterOptions[NONE] = "No, start right away";
+    questions[`after_${String(index)}`] = choice(
+      `Must ${member.name} wait for another member's result before starting?`,
+      afterOptions,
+    );
   });
   return questions;
 }
@@ -257,8 +405,57 @@ function readJev(answers: Readonly<Record<string, JevAnswer>>, input: TeamRouteI
     .sort((left, right) => right.score - left.score);
   const read = rankedReads.map((entry) => entry.id);
   const alert = rankedReads.filter((entry) => entry.score >= READ_TURN_THRESHOLD).map((entry) => entry.id);
-  return { answer, work, read, alert };
+  const after: Record<string, string | null> = {};
+  const afterSure: Record<string, boolean> = {};
+  input.members.forEach((member, index) => {
+    const answer = answers[`after_${String(index)}`];
+    const label = answer?.choice;
+    if (label === undefined) {
+      after[member.id] = null;
+      afterSure[member.id] = true;
+      return;
+    }
+    const probability = answer?.probabilities?.[label] ?? 0;
+    if (label === NONE) {
+      after[member.id] = null;
+      afterSure[member.id] = probability >= ORDER_THRESHOLD;
+      return;
+    }
+    const target = input.members[Number(label.slice(1))]?.id ?? null;
+    after[member.id] = target;
+    afterSure[member.id] = target !== null && probability >= ORDER_THRESHOLD;
+  });
+  return { answer, work, read, alert, after, afterSure };
 }
+
+const TEAM_PLAN_TOOL: ModelTool = {
+  name: "team_plan",
+  description: "Split the person's latest post into ordered steps for the team. Each step is one bot and one task.",
+  parameters: {
+    type: "object",
+    properties: {
+      steps: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            bot: { type: "string", description: "The id of the member who does this step." },
+            task: { type: "string", description: "What this step must do." },
+            after: {
+              type: "array",
+              items: { type: "integer" },
+              description: "Zero-based indices of earlier steps that must finish before this one starts.",
+            },
+          },
+          required: ["bot", "task", "after"],
+          additionalProperties: false,
+        },
+      },
+    },
+    required: ["steps"],
+    additionalProperties: false,
+  },
+};
 
 const TEAM_ROUTE_TOOL: ModelTool = {
   name: "team_route",
@@ -358,6 +555,124 @@ async function askLeader(
   return parsed;
 }
 
+const LEADER_PLAN_SYSTEM = [
+  "You lead a team of bots in a group chat with one person. Split the person's latest post into steps the team can run.",
+  "Each step is one bot and one task. A step's after lists the zero-based indices of earlier steps whose results it needs.",
+  "Steps with no unmet after run in parallel. Use at most 6 steps. The same bot may appear in more than one step.",
+  "Use only the member ids you are given. Call the team_plan tool once. Do not write anything else.",
+].join("\n");
+
+function leaderPlanPrompt(input: TeamRouteInput, bots: readonly string[]): string {
+  const members = input.members
+    .filter((member) => bots.includes(member.id))
+    .map((member) => `- ${member.name} (id ${member.id})`);
+  const thread = input.recent.map((line) => `${line.author}: ${line.text}`);
+  return [
+    "Members you may assign:",
+    ...members,
+    "",
+    "Recent thread, oldest first:",
+    ...(thread.length === 0 ? ["(empty)"] : thread),
+    "",
+    "Plan rules:",
+    "- Use one step per task. A step has one bot and one task.",
+    "- after lists zero-based indices of earlier steps that must finish first. Use [] when the step can start right away.",
+    "- Steps with no unmet after run in parallel. Use at most 6 steps. The same bot may appear in more than one step.",
+    "- Use only the member ids listed above.",
+    "",
+    "Latest post:",
+    input.post,
+  ].join("\n");
+}
+
+async function askLeaderPlan(
+  host: LoopHost,
+  teamId: string,
+  input: TeamRouteInput,
+  bots: readonly string[],
+  signal: AbortSignal,
+  postId: string | undefined,
+): Promise<TeamPlanStepSeed[] | null> {
+  const now = host.now();
+  const entry = chainFor(host.db, teamId).find((item) => entrySkipReason(host.db, item, now) === null);
+  if (entry === undefined) return null;
+  const load = host.loadProvider ?? ((db, secrets, account) => providerAccountFor(db, secrets, account, { fetch: host.fetch, now }));
+  const loaded = await load(host.db, host.secrets, entry.account);
+  let called: string | null = null;
+  const runTool = (call: { readonly name: string; readonly arguments: unknown }): Promise<AgentToolResult> => {
+    if (call.name === TEAM_PLAN_TOOL.name && called === null) called = JSON.stringify(call.arguments);
+    return Promise.resolve({ text: "planned", isError: false });
+  };
+  for await (const event of meteredStream(
+    {
+      db: host.db,
+      now: host.now,
+      kind: "routing",
+      bot: input.leader,
+      conversation: teamId,
+      ...(postId === undefined ? {} : { teamPost: postId }),
+    },
+    loaded,
+    {
+      model: entry.model,
+      system: LEADER_PLAN_SYSTEM,
+      messages: [{ role: "user", text: leaderPlanPrompt(input, bots) }],
+      tools: [TEAM_PLAN_TOOL],
+      maxTokens: 800,
+      signal,
+    },
+    { fetch: host.fetch, runTool },
+  )) {
+    if (signal.aborted) return null;
+    if (event.type === "tool_call" && event.call.name === TEAM_PLAN_TOOL.name && called === null) called = event.call.arguments;
+  }
+  if (called === null) return null;
+  return parsePlanSteps(called, new Set(bots));
+}
+
+function parsePlanSteps(raw: string, allowed: ReadonlySet<string>): TeamPlanStepSeed[] | null {
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  const steps = (value as Record<string, unknown>)["steps"];
+  if (!Array.isArray(steps) || steps.length === 0 || steps.length > 6) return null;
+  const ids = steps.map((_, index) => `s${String(index)}`);
+  const result: TeamPlanStepSeed[] = [];
+  for (const [index, rawStep] of steps.entries()) {
+    if (typeof rawStep !== "object" || rawStep === null || Array.isArray(rawStep)) return null;
+    const record = rawStep as Record<string, unknown>;
+    const bot = record["bot"];
+    const task = record["task"];
+    const after = record["after"];
+    if (typeof bot !== "string" || !allowed.has(bot) || typeof task !== "string" || !Array.isArray(after)) return null;
+    const dependencies: string[] = [];
+    for (const item of after) {
+      const at = stepIndex(item, steps.length);
+      if (at === null || at === index) return null;
+      const dependency = ids[at];
+      if (dependency !== undefined && !dependencies.includes(dependency)) dependencies.push(dependency);
+    }
+    const id = ids[index];
+    if (id === undefined) return null;
+    result.push({ id, bot, task, after: dependencies });
+  }
+  return acyclic(result) ? result : null;
+}
+
+function stepIndex(value: unknown, count: number): number | null {
+  const at =
+    typeof value === "number"
+      ? value
+      : typeof value === "string" && /^(?:s)?\d+$/i.test(value)
+        ? Number(value.replace(/^s/i, ""))
+        : NaN;
+  return Number.isInteger(at) && at >= 0 && at < count ? at : null;
+}
+
 function hasUnknownMember(picked: PickedRoles, input: TeamRouteInput): boolean {
   const live = new Set(input.members.map((member) => member.id));
   if (picked.answer !== null && !live.has(picked.answer)) return true;
@@ -450,6 +765,12 @@ export function rerouteTeamPost(host: LoopHost, params: Params<"team.reroute">):
   for (const turnId of result.launches) launchHeld(host, turnId);
   host.hub.flush();
   return result.route;
+}
+
+function resolveMember(roster: readonly TeamRosterMember[], name: string): string | null {
+  const lower = name.toLowerCase();
+  const found = roster.find((member) => member.id.toLowerCase() === lower || member.name.toLowerCase() === lower);
+  return found?.id ?? null;
 }
 
 function stored(db: DatabaseSync, messageId: string): boolean {

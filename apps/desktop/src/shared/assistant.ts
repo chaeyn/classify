@@ -7,6 +7,7 @@ import type {
   HandoffMode,
   HandoffRoute,
   SoulEvent,
+  TeamPlan,
   TeamRoute,
   WebSearchSuggestions,
 } from '@chaeyn/maru-protocol'
@@ -336,6 +337,9 @@ export type Message = {
   soul?: SoulEvent
   route?: HandoffRoute
   teamRoute?: TeamRoute
+  teamPlan?: TeamPlan
+  planStep?: string
+  planInput?: boolean
 }
 
 export type TeamRerouteResult = { ok: true; route: TeamRoute } | { ok: false; error: string }

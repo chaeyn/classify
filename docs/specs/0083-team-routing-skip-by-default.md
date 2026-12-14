@@ -2,8 +2,8 @@
 
 - Status: accepted
 - Date: 2026-12-14
-- Issue: #1831
-- Related: specs [0018](0018-bot-first-conversations.md) (team chat), [0064](0064-team-chat-routing.md) (roles and thresholds), [0076](0076-model-call-usage.md) (model usage), [0077](0077-person-name.md) (the person's name), [ADR 0049](../adr/0049-team-post-usage-accounting.md)
+- Issue: #1831, #1832 (team plans)
+- Related: specs [0018](0018-bot-first-conversations.md) (team chat), [0064](0064-team-chat-routing.md) (roles and thresholds), [0076](0076-model-call-usage.md) (model usage), [0077](0077-person-name.md) (the person's name), [0084](0084-team-plans.md) (ordered steps and one report), [ADR 0049](../adr/0049-team-post-usage-accounting.md), [ADR 0050](../adr/0050-team-plan-execution.md)
 
 ## Goal
 
@@ -24,7 +24,7 @@ Team routing exists to save tokens and keep each bot's context clean. A post tha
 
 ### Routing
 
-`finish()` is unchanged in shape: answer beats work, work beats read, workers are capped at 3, readers at 2 in router order, and a decision with no answer or work fails to the next backend. The #1836 rule stays: a post that names members runs only the named members, and a reply to a member's message runs only that member; other members get no turn and at most a read row.
+`finish()` is unchanged in shape: answer beats work, work beats read, workers are capped at 3, readers at 2 in router order, and a decision with no answer or work fails to the next backend. The #1836 rule stays: a post that names members runs only the named members, and a reply to a member's message runs only that member; other members get no turn and at most a read row. When the decision has work, spec [0084](0084-team-plans.md) runs those workers as plan steps and the answerer reports once; the routing decision itself is unchanged.
 
 Jev's `read_i` is now read only at 0.7 and above. A reader turn (Jev's `alert`) needs 0.85. `readJev` still ranks readers by score. The leader's `team_route` tool and prompt are unchanged, because its `read` list already contains only members whose ongoing work the post changes.
 

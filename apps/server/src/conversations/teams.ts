@@ -99,7 +99,7 @@ export function rulesRoles(facts: TeamPostFacts): TeamAssignment[] {
   return answerers.map((bot) => ({ bot, role: "answer" }));
 }
 
-export function teamPlan(
+export function planDeliveries(
   db: DatabaseSync,
   teamId: string,
   facts: TeamPostFacts,

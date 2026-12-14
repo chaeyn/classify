@@ -1,6 +1,17 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import type { Attempt, ChainEntry, Params, Result, TeamRoute, TeamRouteBackend, TeamTag } from "@chaeyn/maru-protocol";
+import type {
+  Attempt,
+  Attachment,
+  ChainEntry,
+  Params,
+  Result,
+  TeamPlan,
+  TeamPlanSource,
+  TeamRoute,
+  TeamRouteBackend,
+  TeamTag,
+} from "@chaeyn/maru-protocol";
 import { id, parse } from "@chaeyn/maru-protocol";
 import { providerAccountFor, renewRejectedChatGpt } from "../accounts/accounts.js";
 import { recordAccountUsage } from "../accounts/usage.js";
@@ -23,7 +34,8 @@ import {
 import { cancelWaiting, isWaitingOnTerminal } from "../exec/registry.js";
 import { applyOnce, clearTurnRead, listQueue, noteQueueMoved, noteTurnRead, requireQueued } from "../conversations/queue.js";
 import { attachReactionLines, userReactionLines } from "../conversations/reactions.js";
-import { rulesRoles, teamPlan, teamPostFacts, type TeamAssignment } from "../conversations/teams.js";
+import { planStepInput } from "../conversations/team-plan-input.js";
+import { planDeliveries, rulesRoles, seatOf, teamPostFacts, type TeamAssignment } from "../conversations/teams.js";
 import { flushRoutineConnectCards, writeConnectCard, type ConnectIntent } from "../connectors/card.js";
 import { appendEvent, newestSeq, withTransaction } from "../db/database.js";
 import { hookNameOf, hookTurnPrompt } from "../hooks/turn.js";
@@ -289,6 +301,23 @@ export function onTurnEnded(db: DatabaseSync, listener: TurnEndListener): () => 
   };
 }
 
+export interface FinishedTurn {
+  readonly id: string;
+  readonly conversationId: string;
+  readonly state: "done" | "error" | "stopped" | "interrupted";
+  readonly teamPostId: string | null;
+  readonly planStep: string | null;
+  readonly needsInput: boolean;
+}
+
+type TurnFinishedListener = (host: LoopHost, turn: FinishedTurn) => void;
+
+let turnFinishedListener: TurnFinishedListener | null = null;
+
+export function onTurnFinished(next: TurnFinishedListener): void {
+  turnFinishedListener = next;
+}
+
 const controllers = new WeakMap<DatabaseSync, Map<string, AbortController>>();
 const stopKeys = new WeakMap<DatabaseSync, Set<string>>();
 const retryKeys = new WeakMap<DatabaseSync, Map<string, string>>();
@@ -296,9 +325,23 @@ const editKeys = new WeakMap<DatabaseSync, Map<string, string>>();
 export const FOLDING_STATUS = "Tidying older messages";
 const KEY_LIMIT = 256;
 
+export interface TeamPlanStepSeed {
+  readonly id: string;
+  readonly bot: string;
+  readonly task: string;
+  readonly after: readonly string[];
+}
+
+export interface TeamPlanSeed {
+  readonly answerer: string;
+  readonly source: TeamPlanSource;
+  readonly steps: readonly TeamPlanStepSeed[];
+}
+
 export interface TeamSendDecision {
   readonly backend: TeamRouteBackend;
   readonly roles: readonly TeamAssignment[];
+  readonly plan?: TeamPlanSeed;
 }
 
 type ConversationSend = Params<"conversation.send"> & { readonly runResult?: string };
@@ -390,6 +433,8 @@ interface Delivery {
   readonly team: TeamTag | null;
   readonly post?: TeamSendDecision;
   readonly turn: boolean;
+  readonly planStep?: string;
+  readonly attachments?: readonly Attachment[];
 }
 
 function storePassiveRead(host: LoopHost, params: Params<"conversation.send">, delivery: Delivery): void {
@@ -439,6 +484,7 @@ function storeUserSend(
     null,
     delivery.team === null ? null : JSON.stringify(delivery.team),
     teamPostId,
+    delivery.planStep ?? null,
   );
   if (answered) {
     host.db.prepare("UPDATE turns SET status = 'done', ended_at = ? WHERE id = ?").run(nowIso(host), turnId);
@@ -451,7 +497,7 @@ function storeUserSend(
     turnId,
     text: sent.text,
     data: {
-      attachments: bindAttachments(host.db, conversationId, params.attachments ?? []),
+      attachments: bindAttachments(host.db, conversationId, delivery.attachments ?? params.attachments ?? []),
       ...(sent.replyTo === undefined ? {} : { replyTo: sent.replyTo }),
       ...(delivery.post === undefined ? {} : { teamRoute: teamRouteData(delivery.post) }),
       ...(params.runResult === undefined ? {} : { runResult: params.runResult }),
@@ -471,15 +517,41 @@ function teamDeliveries(host: LoopHost, params: Params<"conversation.send">, dec
   const teamId = params.conversation;
   const facts = teamPostFacts(host.db, teamId, params.text, params.replyTo);
   const chosen = decision ?? { backend: "rules" as const, roles: rulesRoles(facts) };
-  const plan = teamPlan(host.db, teamId, facts, chosen.roles, params.text, params.replyTo, nowIso(host));
+  const deliveryPlan = planDeliveries(host.db, teamId, facts, chosen.roles, params.text, params.replyTo, nowIso(host));
+  if (chosen.plan !== undefined) {
+    const plan = materializePlan(chosen.plan);
+    const stepBots = new Set(plan.steps.map((step) => step.bot));
+    const leaderRead = deliveryPlan.deliveries.find(
+      (item) => item.bot === facts.leader && item.role === "read" && !item.turn && !stepBots.has(item.bot),
+    );
+    storeTeamPost(host, params, teamId, facts.author !== null, chosen, leaderRead?.text, plan);
+    const deliveries: Delivery[] = [];
+    for (const step of plan.steps) {
+      if (step.after.length > 0) continue;
+      const own = deliveryPlan.deliveries.find((item) => item.bot === step.bot);
+      deliveries.push(stepDelivery(host, teamId, params, step, own?.text ?? params.text));
+    }
+    for (const delivery of deliveryPlan.deliveries) {
+      if (delivery.role !== "read" || stepBots.has(delivery.bot)) continue;
+      deliveries.push({
+        conversationId: delivery.conversationId,
+        text: delivery.text,
+        replyTo: delivery.replyTo,
+        messageId: randomUUID(),
+        team: { conversation: teamId, post: params.id, role: "read" },
+        turn: delivery.turn,
+      });
+    }
+    return deliveries;
+  }
   const deliveries: Delivery[] = [];
-  if (plan.leaderInTeam) {
+  if (deliveryPlan.leaderInTeam) {
     deliveries.push({ conversationId: teamId, text: params.text, replyTo: params.replyTo, messageId: params.id, team: null, post: chosen, turn: true });
   } else {
-    const leaderRead = plan.deliveries.find((item) => item.bot === facts.leader && item.role === "read" && !item.turn);
+    const leaderRead = deliveryPlan.deliveries.find((item) => item.bot === facts.leader && item.role === "read" && !item.turn);
     storeTeamPost(host, params, teamId, facts.author !== null, chosen, leaderRead?.text);
   }
-  for (const delivery of plan.deliveries) {
+  for (const delivery of deliveryPlan.deliveries) {
     const tag: TeamTag = { conversation: teamId, post: params.id, ...(delivery.role === "answer" ? {} : { role: delivery.role }) };
     deliveries.push({
       conversationId: delivery.conversationId,
@@ -493,10 +565,70 @@ function teamDeliveries(host: LoopHost, params: Params<"conversation.send">, dec
   return deliveries;
 }
 
+function materializePlan(seed: TeamPlanSeed): TeamPlan {
+  return {
+    answerer: seed.answerer,
+    source: seed.source,
+    state: "running",
+    steps: seed.steps.map((step) => ({
+      id: step.id,
+      bot: step.bot,
+      task: step.task,
+      after: [...step.after],
+      state: step.after.length === 0 ? "running" : "waiting",
+    })),
+  };
+}
+
+function stepDelivery(
+  host: LoopHost,
+  teamId: string,
+  params: Params<"conversation.send">,
+  step: TeamPlanSeed["steps"][number],
+  postText: string,
+): Delivery {
+  return {
+    conversationId: seatOf(host.db, teamId, step.bot, nowIso(host)),
+    text: planStepInput({ post: postText, task: step.task, results: [] }),
+    replyTo: undefined,
+    messageId: randomUUID(),
+    team: { conversation: teamId, post: params.id, role: "work" },
+    turn: true,
+    planStep: step.id,
+    attachments: params.attachments ?? [],
+  };
+}
+
 export function deliverTeamAnswer(host: LoopHost, input: { readonly conversationId: string; readonly team: TeamTag; readonly text: string }): string[] {
   const messageId = randomUUID();
   const params = { conversation: input.conversationId, id: messageId, text: input.text };
   return storeUserSend(host, params, { conversationId: input.conversationId, messageId, text: input.text, replyTo: undefined, team: input.team, turn: true }).launches;
+}
+
+export function deliverTeamStep(
+  host: LoopHost,
+  input: {
+    readonly teamId: string;
+    readonly postId: string;
+    readonly stepId: string;
+    readonly conversationId: string;
+    readonly text: string;
+    readonly attachments: readonly Attachment[];
+  },
+): { readonly messageId: string; readonly turnId: string; readonly launches: readonly string[] } {
+  const messageId = randomUUID();
+  const params = { conversation: input.conversationId, id: messageId, text: input.text, attachments: input.attachments };
+  const stored = storeUserSend(host, params, {
+    conversationId: input.conversationId,
+    messageId,
+    text: input.text,
+    replyTo: undefined,
+    team: { conversation: input.teamId, post: input.postId, role: "work" },
+    turn: true,
+    planStep: input.stepId,
+    attachments: input.attachments,
+  });
+  return { messageId, turnId: stored.turnId, launches: stored.launches };
 }
 
 function teamRouteData(decision: TeamSendDecision): TeamRoute {
@@ -510,6 +642,7 @@ function storeTeamPost(
   replyToMember: boolean,
   decision: TeamSendDecision,
   leaderReadText?: string,
+  plan?: TeamPlan,
 ): void {
   if (params.replyTo !== undefined && !replyToMember) requireReplyTarget(host.db, teamId, params.replyTo);
   insertMessage(host.db, {
@@ -523,6 +656,7 @@ function storeTeamPost(
       attachments: bindAttachments(host.db, teamId, params.attachments ?? []),
       teamPost: true,
       teamRoute: teamRouteData(decision),
+      ...(plan === undefined ? {} : { teamPlan: plan }),
       ...(leaderReadText === undefined
         ? {}
         : { leaderRead: true, teamAuthor: personNameSetting(host.db) ?? "person", ...(leaderReadText === params.text ? {} : { leaderReadText }) }),
@@ -569,6 +703,11 @@ export function startTurn(
     readonly routineId?: string;
     readonly prompt?: string;
     readonly interrupt?: boolean;
+    readonly team?: TeamTag;
+    readonly teamPostId?: string;
+    readonly planStep?: string;
+    readonly attachments?: readonly Attachment[];
+    readonly inputNote?: string;
   },
 ): { readonly turn: string } {
   if ((input.trigger === "connect" || input.trigger === "wake") && (input.prompt === undefined || input.prompt.length === 0)) {
@@ -598,7 +737,28 @@ export function startTurn(
       queued,
       input.routineId ?? null,
       input.prompt ?? null,
+      input.team === undefined ? null : JSON.stringify(input.team),
+      input.teamPostId ?? null,
+      input.planStep ?? null,
     );
+    if (input.attachments !== undefined && input.attachments.length > 0) {
+      const messageId = randomUUID();
+      insertMessage(host.db, {
+        id: messageId,
+        conversationId: input.conversationId,
+        kind: "user",
+        authorBotId: null,
+        turnId,
+        text: input.inputNote ?? "",
+        data: {
+          attachments: bindAttachments(host.db, input.conversationId, input.attachments),
+          planInput: true,
+        },
+        createdAt: nowIso(host),
+        unread: false,
+      });
+      appendEvent(host.db, { type: "message", ref: messageId, createdAt: nowIso(host) });
+    }
     appendEvent(host.db, { type: "turn", ref: turnId, createdAt: nowIso(host) });
     return { launchNow: !queued, interrupted };
   });
@@ -634,7 +794,7 @@ export function retryConversation(host: LoopHost, params: Params<"conversation.r
     requireConversation(host.db, params.conversation);
     const row = host.db
       .prepare(
-        `SELECT id, trigger, status, prompt, routine_id, team, team_post_id FROM turns
+        `SELECT id, trigger, status, prompt, routine_id, team, team_post_id, plan_step FROM turns
          WHERE conversation_id = ? ORDER BY rowid DESC LIMIT 1`,
       )
       .get(params.conversation);
@@ -657,6 +817,7 @@ export function retryConversation(host: LoopHost, params: Params<"conversation.r
       text(row, "trigger") === "resume" ? null : textOrNull(row, "prompt"),
       textOrNull(row, "team"),
       textOrNull(row, "team_post_id"),
+      textOrNull(row, "plan_step"),
     );
     appendEvent(host.db, { type: "turn", ref: turnId, createdAt: nowIso(host) });
     return { turnId, launch: !queued };
@@ -746,7 +907,7 @@ export function resumeAfterRestart(host: LoopHost, enabled: boolean): readonly s
       const source = enabled ? restartCutOff(host, conversationId) : null;
       if (source === null) continue;
       const turnId = randomUUID();
-      const sourceTurn = host.db.prepare("SELECT team_post_id FROM turns WHERE id = ?").get(source);
+      const sourceTurn = host.db.prepare("SELECT team_post_id, plan_step FROM turns WHERE id = ?").get(source);
       insertTurn(
         host,
         turnId,
@@ -757,6 +918,7 @@ export function resumeAfterRestart(host: LoopHost, enabled: boolean): readonly s
         resumePrompt(host.db, source, now),
         null,
         sourceTurn === undefined ? null : textOrNull(sourceTurn, "team_post_id"),
+        sourceTurn === undefined ? null : textOrNull(sourceTurn, "plan_step"),
       );
       insertMessage(host.db, {
         id: randomUUID(),
@@ -1423,6 +1585,7 @@ interface EndOptions {
   readonly reason?: InterruptReason;
   readonly hush?: boolean;
   readonly asked?: string;
+  readonly needsInput?: boolean;
   readonly message?: string;
   readonly entry?: ChainEntry | null;
   readonly label?: string | null;
@@ -1448,6 +1611,18 @@ function endTurn(host: LoopHost, turnId: string, options: EndOptions, claim = tr
   try {
     turnEndListeners.get(host.db)?.(turnId, ended.conversationId);
   } catch {} // oxlint-disable-line no-empty
+  const finished = host.db.prepare("SELECT team_post_id, plan_step, needs_input FROM turns WHERE id = ?").get(turnId);
+  if (finished === undefined) return;
+  try {
+    turnFinishedListener?.(host, {
+      id: turnId,
+      conversationId: ended.conversationId,
+      state: options.state,
+      teamPostId: textOrNull(finished, "team_post_id"),
+      planStep: textOrNull(finished, "plan_step"),
+      needsInput: int(finished, "needs_input") === 1,
+    });
+  } catch {} // oxlint-disable-line no-empty
 }
 
 function replyToSender(host: LoopHost, turnId: string): void {
@@ -1463,7 +1638,7 @@ function replyToSender(host: LoopHost, turnId: string): void {
 }
 
 export function endTurnWithChoice(host: LoopHost, turnId: string, messageId: string): void {
-  endTurn(host, turnId, { state: "done", asked: messageId });
+  endTurn(host, turnId, { state: "done", asked: messageId, needsInput: true });
   controllerFor(host.db, turnId)?.abort(new BotEndedTurn());
 }
 
@@ -1501,7 +1676,7 @@ function endTurnRow(
   db.prepare(
     `UPDATE turns
      SET status = ?, queued = 0, ended_at = ?, attempts = ?, error = ?, status_text = NULL,
-         partial_message_id = NULL, partial_text = NULL, interrupt_reason = ?
+         partial_message_id = NULL, partial_text = NULL, interrupt_reason = ?, needs_input = ?
      WHERE id = ? AND status = 'running'`,
   ).run(
     options.state,
@@ -1509,10 +1684,11 @@ function endTurnRow(
     JSON.stringify(attempts),
     error,
     options.state === "interrupted" ? (options.reason ?? null) : null,
+    options.needsInput === true ? 1 : 0,
     turnId,
   );
   writeEndRow(db, conversationId, turnId, trigger, routineId, options, kept, now);
-  if (options.state === "done") noteTeamDone(db, turnId, conversationId, now);
+  if (options.state === "done" && planStepOf(db, turnId) === null) noteTeamDone(db, turnId, conversationId, now);
   appendEvent(db, { type: "turn", ref: turnId, createdAt: now });
   if (int(row, "queued") === 0 && trigger !== "routine") clearTurnRead(db, conversationId);
   if (int(row, "queued") === 1) noteQueueMoved(db, conversationId, now);
@@ -1591,6 +1767,24 @@ function writeEndRow(
   }
   if (options.state === "done") {
     const answer = options.answer?.text ?? "";
+    const planStep = planStepOf(db, turnId);
+    if (planStep !== null) {
+      db.prepare("UPDATE turns SET answer = ? WHERE id = ?").run(answer, turnId);
+      const messageId = options.answer?.messageId ?? randomUUID();
+      insertMessage(db, {
+        id: messageId,
+        conversationId,
+        kind: "assistant",
+        authorBotId: botId,
+        turnId,
+        text: answer,
+        data: { post: "reply", attachments: [], model: options.entry ?? null, planStep },
+        createdAt: now,
+        unread: false,
+      });
+      appendEvent(db, { type: "message", ref: messageId, createdAt: now });
+      return;
+    }
     const held = heldBySend(db, turnId, trigger);
     if (held !== null || silentBotAnswer(db, turnId, trigger, answer)) {
       db.prepare("UPDATE turns SET answer = ? WHERE id = ?").run(answer, turnId);
@@ -1648,6 +1842,7 @@ function writeEndRow(
     return;
   }
   if (kept !== null) {
+    const planStep = planStepOf(db, turnId);
     insertMessage(db, {
       id: kept.messageId,
       conversationId,
@@ -1655,9 +1850,9 @@ function writeEndRow(
       authorBotId: botId,
       turnId,
       text: kept.text,
-      data: { post: "reply", attachments: [], model: options.entry ?? null },
+      data: { post: "reply", attachments: [], model: options.entry ?? null, ...(planStep === null ? {} : { planStep }) },
       createdAt: now,
-      unread: true,
+      unread: planStep === null,
     });
     appendEvent(db, { type: "message", ref: kept.messageId, createdAt: now });
   }
@@ -1683,7 +1878,7 @@ function writeEndRow(
     unread: false,
   });
   appendEvent(db, { type: "message", ref: messageId, createdAt: now });
-  if (options.state === "error") writeTurnNotice(db, conversationId, stored.id, now);
+  if (options.state === "error" && planStepOf(db, turnId) === null) writeTurnNotice(db, conversationId, stored.id, now);
   if (trigger === "routine") {
     flushRoutineConnectCards(db, { conversationId, turnId, botId, now });
     routineFinisher(db, now, { turnId, outcome: "error", card: null });
@@ -1771,14 +1966,15 @@ function insertTurn(
   prompt: string | null,
   team: string | null = null,
   teamPostId: string | null = null,
+  planStep: string | null = null,
 ): void {
   host.db
     .prepare(
       `INSERT INTO turns (
-        id, conversation_id, trigger, status, started_at, ended_at, attempts, error, queued, routine_id, prompt, team, team_post_id
-      ) VALUES (?, ?, ?, 'running', ?, NULL, '[]', NULL, ?, ?, ?, ?, ?)`,
+        id, conversation_id, trigger, status, started_at, ended_at, attempts, error, queued, routine_id, prompt, team, team_post_id, plan_step
+      ) VALUES (?, ?, ?, 'running', ?, NULL, '[]', NULL, ?, ?, ?, ?, ?, ?)`,
     )
-    .run(turnId, conversationId, trigger, nowIso(host), queued ? 1 : 0, routineId, prompt, team, teamPostId);
+    .run(turnId, conversationId, trigger, nowIso(host), queued ? 1 : 0, routineId, prompt, team, teamPostId, planStep);
 }
 
 function hasActiveWorkTurn(db: DatabaseSync, conversationId: string): boolean {
@@ -1952,6 +2148,11 @@ function lastSentRow(db: DatabaseSync, turnId: string): string | null {
 function teamRoleOf(db: DatabaseSync, turnId: string): string | null {
   const row = db.prepare("SELECT json_extract(team, '$.role') AS role FROM turns WHERE id = ?").get(turnId);
   return row === undefined ? null : textOrNull(row, "role");
+}
+
+function planStepOf(db: DatabaseSync, turnId: string): string | null {
+  const row = db.prepare("SELECT plan_step FROM turns WHERE id = ?").get(turnId);
+  return row === undefined ? null : textOrNull(row, "plan_step");
 }
 
 function teamRoleNote(role: string | null): string {

@@ -143,6 +143,7 @@ export function mergeTeamThread(input: {
   const rows: (TeamThreadEntry & { rank: number; seq: number })[] = []
   let seq = 0
   for (const message of input.teamMessages) {
+    if (message.planInput) continue
     rows.push({
       message,
       speakerAgentId: message.role === 'assistant' ? team.coordinatorId : null,
@@ -158,8 +159,10 @@ export function mergeTeamThread(input: {
     const sessionKey = seat ?? mainSessionKey(agentId)
     let postId: string | null = null
     for (const message of input.memberMessages[agentId] ?? []) {
+      if (message.planStep || message.planInput) continue
       if (message.team) {
         if (message.role === 'user') postId = null
+        if (message.planStep) continue
         if (message.team.conversation !== team.id || !visibleReply(message)) continue
         rows.push({
           message,
