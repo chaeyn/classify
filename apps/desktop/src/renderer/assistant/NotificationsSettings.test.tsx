@@ -112,6 +112,16 @@ describe('NotificationsSettings', () => {
     expect(switchNamed('Mute Research').hasAttribute('disabled')).toBe(true)
   })
 
+  it('saves how long the computer may be idle before the phone gets pushes', async () => {
+    const { save } = await renderSettings()
+    const select = screen.getByLabelText('Send to phone after the computer is idle for')
+    expect((select as HTMLSelectElement).value).toBe('10')
+
+    fireEvent.change(select, { target: { value: '5' } })
+    await act(async () => undefined)
+    expect(save).toHaveBeenLastCalledWith({ ...NOTIFICATION_DEFAULTS, phonePushIdleMinutes: 5 })
+  })
+
   it('mutes and unmutes one bot', async () => {
     const { save } = await renderSettings({ ...NOTIFICATION_DEFAULTS, mutedBots: ['chief'] })
     expect(switchNamed('Mute Chief').getAttribute('aria-checked')).toBe('true')

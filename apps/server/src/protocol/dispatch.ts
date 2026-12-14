@@ -623,6 +623,13 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
     if (caller.kind === "device" && caller.connection !== undefined) caller.connection.viewing = params.conversation;
     return {};
   },
+  "push.activity": ({ db, now }, caller, params) => {
+    pushDevice(db, caller);
+    if (caller.kind === "device" && caller.connection !== undefined) {
+      caller.connection.desktop = { active: params.active, at: now().getTime() };
+    }
+    return {};
+  },
   "connector.list": ({ db }) => listConnectors(db),
   "connector.add": ({ db, now }, _caller, params) => addConnector(db, params, now().toISOString()),
   "connector.update": ({ db, mcp, now }, _caller, params) => updateConnector(db, params, now().toISOString(), mcp),

@@ -1,5 +1,6 @@
 import { isModelRef, parseSaveModelChainInput } from '../../shared/model-chains'
-import { app, ipcMain, Notification, type BrowserWindow } from 'electron'
+import { FeatureMissingError } from '@chaeyn/maru-protocol'
+import { app, ipcMain, Notification, powerMonitor, type BrowserWindow } from 'electron'
 import { broadcastToWindows } from '../broadcast'
 import type { DockBadge } from '../dock-badge'
 import type { DockIcon } from '../dock-icon'
@@ -27,6 +28,7 @@ import {
   parseReactInput,
   parseSendInput,
 } from './inputs'
+import { startDesktopActivity } from './activity'
 import type { ShownNotice } from './notices'
 import { createNoticeShower } from './osNotices'
 import { registerMemoryIpc } from './memoryIpc'
@@ -106,6 +108,28 @@ export function startAssistant(
     owns: isBot,
     log: warn,
   })
+  let activityMissing = false
+  const activity = startDesktopActivity({
+    idleSeconds: () => powerMonitor.getSystemIdleTime(),
+    timeoutMinutes: () => notificationSettings.current().phonePushIdleMinutes,
+    connected: () => server.view().status.kind === 'connected',
+    send: (active) => {
+      if (activityMissing) return
+      server.call('push.activity', { active }).catch((error: unknown) => {
+        if (error instanceof FeatureMissingError) {
+          activityMissing = true
+          return
+        }
+        if (error instanceof Error && error.message === 'Maru Server is not connected') return
+        warn(
+          `desktop activity report failed: ${error instanceof Error ? error.message : String(error)}`,
+        )
+      })
+    },
+  })
+  const onResume = () => activity.poke()
+  powerMonitor.on('resume', onResume)
+  app.once('before-quit', () => activity.stop())
   const offRoster = server.onRoster(() => {
     rebroadcast()
     unread.rosterChanged()
@@ -143,6 +167,8 @@ export function startAssistant(
     status = view.status.kind
     if (previous === status) return
     if (status === 'connected') {
+      activityMissing = false
+      activity.poke()
       routines.resume()
       chat.resume()
       workers.resume()
@@ -151,6 +177,8 @@ export function startAssistant(
   })
   const offLanguage = onLanguageChange(() => rebroadcast())
   app.on('will-quit', () => {
+    activity.stop()
+    powerMonitor.off('resume', onResume)
     workers.dispose()
     offLanguage()
     offRoster()

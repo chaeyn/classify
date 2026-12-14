@@ -81,12 +81,15 @@ Maru Server pushes the same notices to a paired phone through APNs ([spec 0082](
 1. The phone registered a token (notifications on in the app) → it can get a push.
 2. A `notice` of kind `reply`, `failed`, or `input`, and an approval that becomes `pending`, are pushed. A backup notice is not.
 3. The phone reports the chat it shows with `push.viewing`. While one of its sockets shows the notice's conversation, it gets no push.
+4. The desktop app reports activity with `push.activity` (spec 0082). While any desktop app of the account is active, the server sends no push at all, so the phone stays quiet while the person works at the computer. The desktop reports active while `powerMonitor.getSystemIdleTime()` is inside the idle timeout and the app runs, sends a heartbeat every 30 seconds, and reports inactive when the timeout passes and on quit. The server treats a heartbeat as live for 2 minutes, so a lost heartbeat resumes push. Desktop notifications are unchanged.
+
+The idle timeout is "Send to phone after the computer is idle for" in Settings → Notifications: 1, 5, 10 (default), 15, or 30 minutes. It is a desktop setting, stored as `phonePushIdleMinutes` in `notifications.json`; the server never stores it.
 
 With preview off the body is the generic text above ("Needs your approval" for an approval). The badge is the Dock badge's sum: unread counts plus pending approvals. Per-bot and per-team mute stay desktop settings.
 
 ### Settings
 
-`notifications.json` under the app's user data directory: `{ enabled, sound, preview, mutedBots, mutedTeams }`, parsed at the boundary like the updater settings. Older files omit `mutedTeams` and read as none. IPC: `notifications:get`, `notifications:save`, `notifications:changed`. Settings → Notifications holds three switches and a list of bots with a mute switch each. The bot's ... menu toggles the same `mutedBots` entry. A team's menu toggles `mutedTeams` by that team's session key (`withTeamMuted`), which mutes the team without muting the bot's other chats.
+`notifications.json` under the app's user data directory: `{ enabled, sound, preview, mutedBots, mutedTeams, phonePushIdleMinutes }`, parsed at the boundary like the updater settings. Older files omit `mutedTeams` and read as none, and omit `phonePushIdleMinutes` and read as 10. IPC: `notifications:get`, `notifications:save`, `notifications:changed`. Settings → Notifications holds three switches, the "Send to phone after the computer is idle for" select (1, 5, 10, 15, 30 minutes), and a list of bots with a mute switch each. The bot's ... menu toggles the same `mutedBots` entry. A team's menu toggles `mutedTeams` by that team's session key (`withTeamMuted`), which mutes the team without muting the bot's other chats.
 
 ### Dock badge
 
@@ -109,6 +112,7 @@ No new outward action. Notification bodies use text the user already receives. S
 
 - Unit: each shown notice has a fresh `id` and its conversation as `groupId`; a conversation's older notice closes only after the new one is shown.
 - Unit: gating (off, muted bot, muted team, visible, other bot open, unfocused), plain first line, settings parser, unread count and `readThrough` from a `read` event and an index reload, Dock badge sum.
+- Unit: desktop activity is true inside the idle timeout and false at it; the activity heartbeat repeats while active, reports inactive on the transition and on stop, and starts again after a reconnect. Settings parser accepts 1, 5, 10, 15, 30 and rejects other values.
 - Unit: a quiet routine run neither notifies nor adds unread; a visible routine reply notifies with the bot's main chat as its target.
 - Renderer: an `open-session` for a team key opens the team view; sidebar badge sums replies and routine cards, and is not drawn when the bot is in `mutedBots`; the divider uses `readThrough`; Notifications settings and the bot menu toggle `mutedBots`; a team's menu toggles `mutedTeams`.
 - Maru Server bots: two protocol clients on `FakeMaruServer` show the same count, read-through `seq`, divider, and Dock badge; a read on one updates the other from the `read` event with no new `bot.list` or `conversation.read`; a scrolled-up or unfocused reader marks nothing; leaving a chat read at the bottom moves the read-through `seq` past progress notes shown after the last reply, so a reply that lands afterwards gets the divider (#1781); a notice shows once, follows preview, sound, and mute, and its chat opens at the divider.

@@ -30,6 +30,10 @@ export function workerEndNotice(notice: { kind: string; text: string }): boolean
 
 export type ShownNotice = { title: string; body: string; sessionKey: string; silent: boolean }
 
+export function desktopActive(idleSeconds: number, timeoutMinutes: number): boolean {
+  return idleSeconds < timeoutMinutes * 60
+}
+
 const QUIET_BODY: Record<NoticeKind, MessageKey> = {
   reply: 'workspace.osNotice.reply',
   'worker-done': 'workspace.osNotice.workerDone',

@@ -5,7 +5,7 @@ import type { PushTarget } from "./tokens.js";
 
 const phone: PushTarget = { device: "dev-phone", token: "a1".repeat(32), environment: "sandbox", topic: "com.example.app", preview: true };
 const quiet: PushTarget = { ...phone, device: "dev-quiet", preview: false };
-const context: PushContext = { targets: [phone, quiet], viewing: [], badge: 3 };
+const context: PushContext = { targets: [phone, quiet], viewing: [], desktopActive: false, badge: 3 };
 
 function notice(kind: EventData<"notice">["kind"], text: string): EventData<"notice"> {
   return { kind, bot: "bot-1", conversation: "conv-1", seq: 4, title: "Scout", text };
@@ -62,6 +62,13 @@ describe("pushFor", () => {
     const text = "🙂".repeat(150);
     const [push] = pushFor({ kind: "notice", notice: notice("reply", text) }, { ...context, targets: [phone] });
     expect(push?.payload.aps.alert.body).toBe(`${"🙂".repeat(99)}…`);
+  });
+
+  it("sends nothing to the phone while a desktop is active", () => {
+    expect(pushFor({ kind: "notice", notice: notice("reply", "Hi") }, { ...context, desktopActive: true })).toEqual([]);
+    expect(
+      pushFor({ kind: "approval", approval, title: "Scout" }, { ...context, desktopActive: true }),
+    ).toEqual([]);
   });
 
   it("skips only the device that shows the conversation", () => {

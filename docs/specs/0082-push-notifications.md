@@ -2,6 +2,7 @@
 
 - Status: accepted (with the first implementation)
 - Date: 2026-12-13
+- Updated: 2026-12-14 for #1876 (no phone push while a desktop is active)
 - Issue: #1788
 - Related: spec [0072](0072-mobile-app.md) (the mobile app), spec [0024](0024-notifications-and-unread.md) (notices, unread, gating), spec [0081](0081-approvals-away.md) (approvals away from the Mac), spec [0053](0053-secret-card.md) (secret card), spec [0027](0027-maru-server.md) (pairing, methods), spec [0048](0048-joint-update.md) (feature lists), [ADR 0046](../adr/0046-apns-sender-and-key.md)
 
@@ -17,6 +18,7 @@ The owner's iPhone shows a notification when a bot replies, a turn fails, or a b
 - The app is open on that chat: no notification. The app is open on another chat: the server sends it, and the app shows the banner.
 - A bot waits for an approval: one notification "Needs your approval", or the approval's summary when previews are on.
 - Settings → Notifications turns notifications off (the server forgets the token) and "Show message preview" off (the body becomes "New message", "Reply failed", "Needs your input", or "Needs your approval").
+- I work on my Mac, and my phone stays quiet. After the Mac has been idle for the timeout I chose (10 minutes by default), the next reply goes to the phone. Quitting Maru on the Mac resumes push at once.
 - I revoke the phone in Settings → Devices. The server forgets its token in the same step.
 
 ## Scope
@@ -27,7 +29,8 @@ The owner's iPhone shows a notification when a bot replies, a turn fails, or a b
 | Sandbox and production per device token | Android and FCM (the token row and the client interface leave the seam) |
 | Replies, failed turns, input requests, approvals (never a Worker status line, #1814) | Backup notices, per-bot mute on the phone, reply from a notification |
 | One thread per conversation, badge = unread + waiting approvals | Notification service extensions, rich media |
-| Settings: notifications on/off, preview on/off | A server-side setting or UI on the desktop |
+| Settings: notifications on/off, preview on/off | Phone notification settings on the desktop beyond the idle timeout |
+| No phone push while a desktop app is active (spec 0024) | Push while a desktop is active, for any reason |
 
 ## Design
 
@@ -52,11 +55,13 @@ Migration 79 adds `push_tokens (device_id PRIMARY KEY REFERENCES devices, token,
 | `push.register` | `{ token: hex, 64..200, environment: "sandbox" \| "production", topic: bundle id, preview: boolean }` | `{}` |
 | `push.unregister` | `{}` | `{}` |
 | `push.viewing` | `{ conversation: id \| null }` | `{}` |
+| `push.activity` | `{ active: boolean }` | `{}` |
 
 - Only a paired `client` device that is not revoked may call them. A bot turn, the local CLI, and a joined computer get `forbidden`, the rule of `approval.resolve` (spec 0081).
 - `push.register` stores or replaces the caller's one row. The app calls it on every connect, so it is idempotent. `push.unregister` deletes the row and is idempotent too.
 - `device.revoke` deletes the device's row in the same transaction.
 - `push.viewing` is kept in memory on the connection that sent it, so it is gone when that socket closes. It needs no database and is allowed while the main device moves, like `document.open`.
+- `push.activity` is the desktop app's report for phone push. It is kept in memory on the connection that sent it, so a closed socket forgets it at once. The desktop sends `{ active: true }` as a heartbeat while the person uses the computer, `{ active: false }` when the system has been idle for the timeout in Settings → Notifications, and `{ active: false }` again on quit. It is allowed while the main device moves, like `push.viewing`.
 - The methods have no `maru` command. They are in the server's feature list (spec 0048). The app calls `push.register` on every connect and stays quiet on `unknown_method` from an older server.
 
 ### When the server sends
@@ -66,6 +71,7 @@ An in-process hub subscriber reads `notice` and `approval` events, starting at t
 - A `notice` of kind `reply`, `failed`, or `input` (spec 0024) is sent. `backup` and `worker` are not.
 - An `approval` whose state is `pending` is sent once per approval id.
 - Each registered device is skipped while one of its sockets reports viewing the notice's conversation. A device that is offline, in the background, or on another chat gets the push.
+- Nothing is sent while any desktop app of the account is active. The server treats a desktop as active for 2 minutes after its last `{ active: true }` heartbeat. A desktop that reports `{ active: false }`, closes its socket, or stops answering heartbeats stops suppressing push, so the next notice goes to the phone. Desktop notifications are unchanged (spec 0024).
 
 The payload, built by one pure function:
 
@@ -128,6 +134,7 @@ Server tests run against a fake APNs server (`http2.createServer` on 127.0.0.1) 
 - `push.register` replaces the token, `push.unregister` stops pushes, a bot turn, the local CLI, and a joined computer are `forbidden`, and revoking the phone deletes its row.
 - A reply sends one push with the title, a body of at most 100 characters, the thread, the badge, and the topic, to the sandbox or the production origin by the token's environment. The JWT is reused for the next push.
 - Viewing the conversation suppresses the push; viewing another one, or a closed socket, does not.
+- An active desktop suppresses the push; `{ active: false }`, a closed socket, or a lost heartbeat sends it again. A bot turn, the local CLI, and a joined computer cannot report activity.
 - Preview off sends the generic body. An approval sends one push.
 - 410 deletes the row, and the next reply sends nothing to that device.
 - No key: nothing is sent or logged. A 403 stops sending until the key is saved again.

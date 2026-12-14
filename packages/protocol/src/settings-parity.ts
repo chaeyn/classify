@@ -212,6 +212,7 @@ export const HANDSHAKE_METHODS = [
   "push.register",
   "push.unregister",
   "push.viewing",
+  "push.activity",
 ] as const satisfies readonly MethodName[];
 
 export type MaruCommand = {
