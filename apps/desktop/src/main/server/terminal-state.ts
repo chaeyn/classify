@@ -25,17 +25,39 @@ interface TerminalStateSink {
   write(vt: string): void
 }
 
+interface Prediction {
+  readonly seq: number
+  readonly char: string
+  readonly x: number
+  readonly y: number
+}
+
+const ECHO_DELAY_MS = 50
+const SHOW_RTT_MS = 30
+const HIDE_RTT_MS = 20
+const UNDERLINE_RTT_MS = 80
+const CLEAR_UNDERLINE_RTT_MS = 50
+
 export class TerminalStateClient {
   private screen: ScreenState
   private stateNo = 0
   private seq = 0
   private echoed = 0
   private readonly encoder = new TextEncoder()
+  private predictions: Prediction[] = []
+  private predicted: { readonly x: number; readonly y: number } | null = null
+  private epochConfirmed = false
+  private srtt: number | null = null
+  private showPredictions = false
+  private underline = false
+  private lastEchoAck = 0
+  private readonly sentAt = new Map<number, number>()
 
   constructor(
     private readonly sink: TerminalStateSink,
     cols = 80,
     rows = 24,
+    private readonly now: () => number = Date.now,
   ) {
     this.screen = createScreen(cols, rows)
   }
@@ -75,10 +97,18 @@ export class TerminalStateClient {
     } catch {
       return
     }
+    const previousRows = this.predictionRows()
     this.screen = next
     this.stateNo = frame.state
     this.echoed = frame.echoAck
-    const vt = renderTerminalOps(previous, next, frame.ops)
+    this.updateRtt(frame.echoAck)
+    this.reconcile(next, frame.echoAck)
+    const rows = [...new Set([...previousRows, ...this.predictionRows()])]
+    let vt = renderTerminalOps(previous, next, frame.ops)
+    for (const row of rows) {
+      if (row >= 0 && row < next.rows) vt += rowVt(next, row)
+    }
+    vt += this.predictionVt()
     if (vt !== '') this.sink.write(vt)
     const ack: AckFrame = { kind: 'ack', stream: frame.stream, state: frame.state }
     this.sink.send(encodeFrame(ack))
@@ -87,17 +117,120 @@ export class TerminalStateClient {
   input(data: string): void {
     if (data === '') return
     this.seq += 1
+    const seq = this.seq
+    this.sentAt.set(seq, this.now())
     const frame: InputFrame = {
       kind: 'input',
       stream: STREAM,
-      seq: this.seq,
+      seq,
       bytes: this.encoder.encode(data),
     }
     this.sink.send(encodeFrame(frame))
+    let typed = false
+    for (const char of Array.from(data)) {
+      const code = char.codePointAt(0) ?? 0
+      if (code < 0x20 || code === 0x7f || (code >= 0x80 && code <= 0x9f)) {
+        this.startEpoch()
+        continue
+      }
+      const at = this.predicted ?? this.screen.cursor
+      this.predictions.push({ seq, char, x: at.x, y: at.y })
+      this.predicted = nextCell(at, this.screen.cols, this.screen.rows)
+      typed = true
+    }
+    if (typed) {
+      const vt = this.predictionVt()
+      if (vt !== '') this.sink.write(vt)
+    }
+  }
+
+  private predictionsVisible(): boolean {
+    return this.epochConfirmed && this.showPredictions
+  }
+
+  private predictionRows(): number[] {
+    return [...new Set(this.predictions.map((prediction) => prediction.y))]
+  }
+
+  private predictionVt(): string {
+    if (!this.predictionsVisible() || this.predictions.length === 0) return ''
+    let out = `${CSI}0m`
+    for (const prediction of this.predictions) {
+      out += cursorPosition(prediction)
+      if (this.underline) out += `${CSI}0;4m`
+      out += prediction.char
+      if (this.underline) out += `${CSI}0m`
+    }
+    if (this.predicted !== null) out += cursorPosition(this.predicted)
+    return out
+  }
+
+  private startEpoch(): void {
+    const rows = this.predictionRows()
+    this.predictions = []
+    this.predicted = null
+    this.epochConfirmed = false
+    if (rows.length === 0) return
+    let out = ''
+    for (const row of rows) {
+      if (row >= 0 && row < this.screen.rows) out += rowVt(this.screen, row)
+    }
+    if (out !== '') this.sink.write(out)
+  }
+
+  private updateRtt(echoAck: number): void {
+    if (echoAck <= this.lastEchoAck) return
+    let sent: number | undefined
+    for (const [seq, at] of this.sentAt) {
+      if (seq <= echoAck && (sent === undefined || at > sent)) sent = at
+    }
+    if (sent !== undefined) {
+      const sample = Math.max(0, this.now() - sent - ECHO_DELAY_MS)
+      this.srtt = this.srtt === null ? sample : this.srtt * 0.875 + sample * 0.125
+      if (this.srtt > SHOW_RTT_MS) this.showPredictions = true
+      else if (this.srtt < HIDE_RTT_MS) this.showPredictions = false
+      if (this.srtt > UNDERLINE_RTT_MS) this.underline = true
+      else if (this.srtt < CLEAR_UNDERLINE_RTT_MS) this.underline = false
+    }
+    for (const seq of [...this.sentAt.keys()]) {
+      if (seq <= echoAck) this.sentAt.delete(seq)
+    }
+    this.lastEchoAck = echoAck
+  }
+
+  private reconcile(next: ScreenState, echoAck: number): void {
+    if (this.predictions.length === 0) return
+    const remaining: Prediction[] = []
+    for (const prediction of this.predictions) {
+      if (prediction.seq > echoAck) {
+        remaining.push(prediction)
+        continue
+      }
+      const cell = next.cells[prediction.y * next.cols + prediction.x]
+      if (cell !== undefined && cell.char === prediction.char) {
+        this.epochConfirmed = true
+        continue
+      }
+      this.predictions = []
+      this.predicted = null
+      this.epochConfirmed = false
+      return
+    }
+    this.predictions = remaining
+    if (this.predictions.length === 0) this.predicted = null
   }
 }
 
-function cursorPosition(cursor: Cursor): string {
+function nextCell(
+  at: { readonly x: number; readonly y: number },
+  cols: number,
+  rows: number,
+): { x: number; y: number } {
+  if (at.x + 1 < cols) return { x: at.x + 1, y: at.y }
+  return { x: 0, y: Math.min(at.y + 1, rows - 1) }
+}
+
+function cursorPosition(cursor: { readonly x: number; readonly y: number }): string {
   return `${CSI}${String(cursor.y + 1)};${String(cursor.x + 1)}H`
 }
 
