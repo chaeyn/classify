@@ -26,8 +26,11 @@ const nodeRequire = createRequire(join(desktopRoot, 'package.json'))
 type Box = { left: number; top: number; right: number; bottom: number }
 type Probe = {
   row: Box
+  bubble: Box
   next: Box
   thread: Box
+  reveal: Box
+  unplaced: Box
 }
 
 function electronBinary(): string {
@@ -162,18 +165,26 @@ function fixtureHtml(thread: string): string {
 </div>
 <script>
   window.measureActions = () => {
-    const row = document.querySelector('.thread > .message[data-actions-aside="below"] > .message-actions')
+    const row = document.querySelector('.thread > .message[data-actions-aside="corner"] > .message-actions')
     const message = row && row.closest('.message')
+    const bubble = message && message.querySelector(':scope > .bubble')
     const next = message && message.nextElementSibling
     const thread = document.querySelector('.thread')
-    if (!row || !message || !next || !thread) {
+    if (!row || !message || !bubble || !next || !thread) {
       return { error: 'missing rows', aside: document.querySelector('.thread > .message')?.getAttribute('data-actions-aside') }
     }
     const box = (el) => {
       const r = el.getBoundingClientRect()
       return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }
     }
-    return { row: box(row), next: box(next), thread: box(thread) }
+    const before = { row: box(row), bubble: box(bubble), next: box(next), thread: box(thread) }
+    message.setAttribute('data-toolbar-keyboard', '')
+    const reveal = box(next)
+    message.removeAttribute('data-toolbar-keyboard')
+    message.setAttribute('data-actions-aside', '')
+    const unplaced = box(next)
+    message.setAttribute('data-actions-aside', 'corner')
+    return { ...before, reveal, unplaced }
   }
 </script>`
 }
@@ -244,15 +255,23 @@ afterEach(() => {
 
 describe('team message action row layout', () => {
   it.skipIf(electronLibraries !== null)(
-    'keeps a below row out of the next message that carries a reply quote',
+    "floats a wide bubble's actions over its top-right corner without reserving a row",
     () => {
       const probe = measureActions()
       expect(probe).not.toHaveProperty('error')
       if ('error' in probe) return
+      const detail = JSON.stringify(probe)
       expect(probe.row.bottom - probe.row.top).toBeGreaterThan(0)
-      expect(overlaps(probe.row, probe.next), JSON.stringify(probe)).toBe(false)
-      expect(probe.row.left >= probe.thread.left, JSON.stringify(probe)).toBe(true)
-      expect(probe.row.right <= probe.thread.right, JSON.stringify(probe)).toBe(true)
+      expect(probe.row.top < probe.bubble.top && probe.bubble.top < probe.row.bottom, detail).toBe(
+        true,
+      )
+      expect(probe.row.right <= probe.bubble.right, detail).toBe(true)
+      expect(probe.row.right > (probe.bubble.left + probe.bubble.right) / 2, detail).toBe(true)
+      expect(probe.next, detail).toEqual(probe.unplaced)
+      expect(overlaps(probe.row, probe.next), detail).toBe(false)
+      expect(probe.row.left >= probe.thread.left, detail).toBe(true)
+      expect(probe.row.right <= probe.thread.right, detail).toBe(true)
+      expect(probe.reveal, detail).toEqual(probe.next)
     },
     120_000,
   )

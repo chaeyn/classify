@@ -590,6 +590,12 @@ export const STATES = [
     enter: ["team", "button[aria-label='Design review, 3 bots']"],
   },
   { id: "team-tagged-thread", scenario: "team", enter: ["team-tagged"] },
+  {
+    id: "team-wide-answer-actions",
+    scenario: "team",
+    enter: ["team", "button[aria-label='Design review, 3 bots']"],
+    hover: ".message:is([data-actions-aside='below'], [data-actions-aside='corner']) > .bubble",
+  },
   { id: "team-queue-waiting", scenario: "team-queue", enter: ["team-queue"] },
   { id: "team-reroute-menu", scenario: "team", enter: ["team-reroute-menu"] },
   {

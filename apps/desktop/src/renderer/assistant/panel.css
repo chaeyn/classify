@@ -2520,7 +2520,8 @@ button.mention-chip:focus-visible {
 }
 
 @media (hover: hover) {
-  .message[data-role='assistant']:not([data-error]) > .message-actions:not([hidden]) {
+  .message[data-role='assistant']:not([data-error], [data-actions-aside='corner'])
+    > .message-actions:not([hidden]) {
     pointer-events: auto;
   }
 }

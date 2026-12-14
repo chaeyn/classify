@@ -178,8 +178,8 @@ function Toolbar({ items }: { items: ToolbarItem[] }) {
   )
 }
 
-function useActionsBelow(element: RefObject<HTMLElement | null>, enabled: boolean) {
-  const [below, setBelow] = useState(false)
+function useActionsInCorner(element: RefObject<HTMLElement | null>, enabled: boolean) {
+  const [corner, setCorner] = useState(false)
   useLayoutEffect(() => {
     const message = element.current
     const thread = message?.parentElement
@@ -189,7 +189,7 @@ function useActionsBelow(element: RefObject<HTMLElement | null>, enabled: boolea
       const style = getComputedStyle(thread)
       const padding = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0)
       const room = thread.clientWidth - padding - message.offsetWidth
-      setBelow(room < (row?.offsetWidth ?? 0))
+      setCorner(room < (row?.offsetWidth ?? 0))
     }
     measure()
     if (typeof ResizeObserver === 'undefined') return
@@ -198,7 +198,7 @@ function useActionsBelow(element: RefObject<HTMLElement | null>, enabled: boolea
     observer.observe(thread)
     return () => observer.disconnect()
   }, [element, enabled])
-  return enabled && below
+  return enabled && corner
 }
 
 type CopyFormat = 'markdown' | 'plain'
@@ -277,7 +277,7 @@ export const Bubble = memo(function Bubble({
       : (actions?.senderName(message) ??
         (role === 'user' ? userBubbleName(message) : t('chat.message.assistant')))
   const actionsAside = Boolean(speakerAgentId && role === 'assistant' && !compactDirectActions)
-  const actionsBelow = useActionsBelow(messageElement, actionsAside)
+  const actionsInCorner = useActionsInCorner(messageElement, actionsAside)
   const views = actions?.reactions[message.id] ?? []
   const copyMarkdown = () => copy(message.text, 'markdown')
   const copyPlain = () =>
@@ -455,7 +455,7 @@ export const Bubble = memo(function Bubble({
       data-continued={continued || undefined}
       data-file-only={isFileOnly(message) || undefined}
       data-message-id={message.id}
-      data-actions-aside={actionsAside ? (actionsBelow ? 'below' : '') : undefined}
+      data-actions-aside={actionsAside ? (actionsInCorner ? 'corner' : '') : undefined}
       data-delivery={delivery.state}
       data-error={message.error || undefined}
       data-progress-note={message.progressNote}

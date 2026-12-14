@@ -99,7 +99,7 @@ function stubWidths(thread: number, bubble: number, row: number) {
 }
 
 describe('team member message action row placement', () => {
-  it('sits beside a narrow bubble and below a bubble that fills the thread', () => {
+  it('sits beside a narrow bubble and in the corner of a bubble that fills the thread', () => {
     const restore = stubWidths(600, 200, 120)
     renderBubble(vi.fn(), 'ada')
     expect(document.querySelector('article')?.getAttribute('data-actions-aside')).toBe('')
@@ -108,7 +108,7 @@ describe('team member message action row placement', () => {
 
     const wide = stubWidths(600, 560, 120)
     renderBubble(vi.fn(), 'ada')
-    expect(document.querySelector('article')?.getAttribute('data-actions-aside')).toBe('below')
+    expect(document.querySelector('article')?.getAttribute('data-actions-aside')).toBe('corner')
     wide()
   })
 })
