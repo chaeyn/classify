@@ -25,7 +25,7 @@ This is the person's own computer. A click cannot be taken back.
 
 1. `mac_list_apps`. When the app is not running, `mac_open_app` with its name, then list again.
 2. `mac_list_windows` with the app's `pid`. Pick the window by its title.
-3. `mac_get_window_state` with `pid` and `window_id`. Find the element by its role and label. A row such as `- [s000000a1:14] AXButton (7)` is the button 7, and `s000000a1:14` is its `element_token`.
+3. `mac_get_window_state` with `pid` and `window_id`. In a large window, add `query` with the label you look for, such as `"Save"`. When the tree says it was truncated, read again with a larger `max_elements`, or narrow with `query` or `max_depth`. Find the element by its role and label. A row such as `- [s000000a1:14] AXButton (7)` is the button 7, and `s000000a1:14` is its `element_token`.
 4. `mac_click` or `mac_type_text` with the same `pid`, `window_id`, and that `element_token`.
 5. `mac_get_window_state` again before the next action. Tokens change after every read, and an action on a window that changed since the last read is refused, so never reuse a token from an older read.
 
@@ -39,7 +39,7 @@ Use `x` and `y` on `mac_click` only when the window state has no element for the
 
 ## When the person is using the Mac
 
-A tool answers "The person used this Mac N seconds ago" when someone typed or moved the pointer in the last 30 seconds. Stop and ask the person before you act. Call again with `in_use_ok: true` only after they say yes.
+A tool answers "The person used this Mac N seconds ago" when someone typed or moved the pointer in the last 30 seconds. Reading still works: `mac_list_apps`, `mac_list_windows`, `mac_get_window_state`, and `mac_screenshot` take no `in_use_ok`. Before `mac_open_app`, `mac_click`, `mac_type_text`, or `mac_hotkey`, ask the person, and pass `in_use_ok: true` to that tool only after they say yes.
 
 ## When a step fails
 

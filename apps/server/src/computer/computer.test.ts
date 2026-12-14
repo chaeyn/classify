@@ -19,7 +19,7 @@ import { readPlugin } from "../plugins/read.js";
 import { MethodError } from "../protocol/errors.js";
 import { checkArguments } from "../tools/argument-check.js";
 import type { SecretStore } from "../secrets/store.js";
-import { computerRequestHandlers, createMacComputer, GRANT_STEP, inUseText, installText } from "./device.js";
+import { computerRequestHandlers, createMacComputer, GRANT_STEP, inUseNote, inUseText, installText } from "./device.js";
 import { computerStatus } from "./methods.js";
 import { computerStatusOf, grantComputer, MAC_CONNECTOR, offlineText, withMacComputer } from "./route.js";
 import { seedMacConnection } from "./seed.js";
@@ -178,7 +178,7 @@ describe("Mac computer use: the device side", () => {
     const mac = createMacComputer({ platform: "darwin", run: fakeCuaDriver(ran, { idleNs: () => idleNs }), now: () => clock });
     const read = await mac.call("mac_list_apps", {});
     expect(read.ok).toBe(true);
-    expect(read.text.startsWith(inUseText(5))).toBe(true);
+    expect(read.text.startsWith(inUseNote(5))).toBe(true);
     expect(await mac.call("mac_click", { x: 1, y: 2 })).toEqual({ ok: false, text: inUseText(5), image: null });
     expect(ran.some((entry) => entry.args[1] === "click")).toBe(false);
     expect((await mac.call("mac_click", { x: 1, y: 2, in_use_ok: true })).ok).toBe(true);
