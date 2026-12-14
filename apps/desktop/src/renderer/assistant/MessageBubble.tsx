@@ -5,10 +5,12 @@ import {
   Suspense,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type KeyboardEvent,
   type ReactElement,
+  type RefObject,
   type ReactNode,
 } from 'react'
 import { isOwnerUserTurn, userBubbleName, type Message } from '../../shared/assistant'
@@ -175,6 +177,29 @@ function Toolbar({ items }: { items: ToolbarItem[] }) {
   )
 }
 
+function useActionsBelow(element: RefObject<HTMLElement | null>, enabled: boolean) {
+  const [below, setBelow] = useState(false)
+  useLayoutEffect(() => {
+    const message = element.current
+    const thread = message?.parentElement
+    if (!enabled || !message || !thread) return
+    const measure = () => {
+      const row = message.querySelector<HTMLElement>(':scope > .message-actions')
+      const style = getComputedStyle(thread)
+      const padding = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0)
+      const room = thread.clientWidth - padding - message.offsetWidth
+      setBelow(room < (row?.offsetWidth ?? 0))
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(message)
+    observer.observe(thread)
+    return () => observer.disconnect()
+  }, [element, enabled])
+  return enabled && below
+}
+
 type CopyFormat = 'markdown' | 'plain'
 
 function useCopy(announce: (text: string) => void) {
@@ -226,7 +251,7 @@ export const Bubble = memo(function Bubble({
   const messageElement = useRef<HTMLElement>(null)
   const { copied, copy } = useCopy(thread.announce)
   const [reactOpen, setReactOpen] = useState(false)
-  const [moreOpen, setMoreOpen] = useState(false)
+  const [menuAnchor, setMenuAnchor] = useState<{ x: number; y: number } | null>(null)
   const [keyboardFocus, setKeyboardFocus] = useState(false)
   const teamReroute = useTeamReroute(message.id, message.teamRoute)
   const delivered = delivery.state === 'delivered'
@@ -250,6 +275,8 @@ export const Bubble = memo(function Bubble({
       ? message.senderName?.trim() || speakerAppearance.displayName || speakerAgentId
       : (actions?.senderName(message) ??
         (role === 'user' ? userBubbleName(message) : t('chat.message.assistant')))
+  const actionsAside = Boolean(speakerAgentId && role === 'assistant' && !compactDirectActions)
+  const actionsBelow = useActionsBelow(messageElement, actionsAside)
   const views = actions?.reactions[message.id] ?? []
   const copyMarkdown = () => copy(message.text, 'markdown')
   const copyPlain = () =>
@@ -393,60 +420,6 @@ export const Bubble = memo(function Bubble({
       actions.regenerate(message),
     )
   }
-  if (!compactSent)
-    items.push({
-      key: 'more',
-      render: (props) => (
-        <DropdownMenu.Root open={moreOpen} onOpenChange={setMoreOpen}>
-          <Hint label={t('common.more')} side="top">
-            <DropdownMenu.Trigger asChild>
-              <button
-                type="button"
-                className="icon-button"
-                data-size="sm"
-                aria-label={t('chat.message.moreActions')}
-                data-toolbar-item=""
-                {...props}
-              >
-                <Icon name="more" size={14} />
-              </button>
-            </DropdownMenu.Trigger>
-          </Hint>
-          <DropdownMenu.Portal container={container}>
-            <DropdownMenu.Content className="menu" side="top" align="start" sideOffset={4}>
-              <DropdownMenu.Item className="menu-item" onSelect={copyMarkdown}>
-                <Icon name="copy" />
-                <span className="menu-item-title">{t('chat.message.copyMarkdown')}</span>
-                <span className="menu-item-detail">C</span>
-              </DropdownMenu.Item>
-              <DropdownMenu.Item className="menu-item" onSelect={copyPlain}>
-                <Icon name="file" />
-                <span className="menu-item-title">{t('chat.message.copyPlain')}</span>
-                <span className="menu-item-detail">Shift+C</span>
-              </DropdownMenu.Item>
-              {message.replyTo && (
-                <JumpToQuoteItem
-                  replyId={message.replyTo.id}
-                  onSelect={() => message.replyTo && thread.jumpTo(message.replyTo.id)}
-                >
-                  <Icon name="reply" />
-                  <span className="menu-item-title">{t('chat.message.jumpToQuote')}</span>
-                  <span className="menu-item-detail">J</span>
-                </JumpToQuoteItem>
-              )}
-              {teamReroute.route && (
-                <TeamRerouteMenuItem
-                  route={teamReroute.route}
-                  busy={teamReroute.busy}
-                  onSelect={(bot) => void teamReroute.reroute(bot)}
-                />
-              )}
-            </DropdownMenu.Content>
-          </DropdownMenu.Portal>
-        </DropdownMenu.Root>
-      ),
-    })
-
   const time = formatFullDate(message.timestamp)
   const timestamp = (
     <Hint label={time} side="top">
@@ -481,9 +454,7 @@ export const Bubble = memo(function Bubble({
       data-continued={continued || undefined}
       data-file-only={isFileOnly(message) || undefined}
       data-message-id={message.id}
-      data-actions-aside={
-        speakerAgentId && role === 'assistant' && !compactDirectActions ? '' : undefined
-      }
+      data-actions-aside={actionsAside ? (actionsBelow ? 'below' : '') : undefined}
       data-delivery={delivery.state}
       data-error={message.error || undefined}
       data-progress-note={message.progressNote}
@@ -509,7 +480,74 @@ export const Bubble = memo(function Bubble({
         if (event.target === event.currentTarget) onActivate(message.id)
       }}
       onKeyDown={onKeyDown}
+      onContextMenu={(event) => {
+        if (!delivered || statusLine) return
+        const target = event.target as HTMLElement
+        if (target.closest('a, button, input, textarea, .message-actions')) return
+        event.preventDefault()
+        const box = event.currentTarget.getBoundingClientRect()
+        const keyboard = event.clientX === 0 && event.clientY === 0
+        setMenuAnchor({
+          x: keyboard ? box.left : event.clientX,
+          y: keyboard ? box.top : event.clientY,
+        })
+      }}
     >
+      <DropdownMenu.Root
+        open={menuAnchor !== null}
+        onOpenChange={(open) => {
+          if (!open) setMenuAnchor(null)
+        }}
+      >
+        <DropdownMenu.Trigger asChild>
+          <span
+            aria-hidden="true"
+            className="message-menu-anchor"
+            style={menuAnchor ? { left: menuAnchor.x, top: menuAnchor.y } : undefined}
+          />
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Portal container={container}>
+          <DropdownMenu.Content
+            className="menu"
+            side="bottom"
+            align="start"
+            sideOffset={4}
+            aria-label={t('chat.message.actions')}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault()
+              messageElement.current?.focus()
+            }}
+          >
+            <DropdownMenu.Item className="menu-item" onSelect={copyMarkdown}>
+              <Icon name="copy" />
+              <span className="menu-item-title">{t('chat.message.copyMarkdown')}</span>
+              <span className="menu-item-detail">C</span>
+            </DropdownMenu.Item>
+            <DropdownMenu.Item className="menu-item" onSelect={copyPlain}>
+              <Icon name="file" />
+              <span className="menu-item-title">{t('chat.message.copyPlain')}</span>
+              <span className="menu-item-detail">Shift+C</span>
+            </DropdownMenu.Item>
+            {message.replyTo && (
+              <JumpToQuoteItem
+                replyId={message.replyTo.id}
+                onSelect={() => message.replyTo && thread.jumpTo(message.replyTo.id)}
+              >
+                <Icon name="reply" />
+                <span className="menu-item-title">{t('chat.message.jumpToQuote')}</span>
+                <span className="menu-item-detail">J</span>
+              </JumpToQuoteItem>
+            )}
+            {teamReroute.route && (
+              <TeamRerouteMenuItem
+                route={teamReroute.route}
+                busy={teamReroute.busy}
+                onSelect={(bot) => void teamReroute.reroute(bot)}
+              />
+            )}
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>
       {((speakerAgentId && role === 'assistant') || namedForeign) && (
         <div className={continued ? 'sr-only' : 'message-speaker'}>
           {!continued && speakerAgentId && role === 'assistant' && (

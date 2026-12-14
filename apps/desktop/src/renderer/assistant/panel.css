@@ -530,6 +530,7 @@ html:lang(ko)
 }
 
 .bot-tile-menu-anchor,
+.message-menu-anchor,
 .link-menu-anchor,
 .attachment-thumb-menu-anchor {
   position: fixed;
