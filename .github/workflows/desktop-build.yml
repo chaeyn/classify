@@ -23,6 +23,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-npm
+      - name: Build workspace packages
+        run: npm run build:deps
       - name: Measure startup on macOS
         run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/bench-desktop.mjs --startup-only --json startup-mac.json
       - name: Keep the number with the release
