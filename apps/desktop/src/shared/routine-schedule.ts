@@ -146,7 +146,7 @@ function formatClock(hour: number, minute: number): string {
   }).replace(/[\u202f\u00a0]/g, ' ')
 }
 
-function describeDays(days: number[]): string | null {
+function describeDays(days: readonly number[]): string | null {
   const key = [...days].sort((a, b) => a - b).join(',')
   if (key === '1,2,3,4,5') return t('work.schedule.weekdays')
   if (key === '0,6') return t('work.schedule.weekends')
@@ -180,7 +180,11 @@ function formatDowField(days: number[]): string {
   return parts.join(',')
 }
 
-export function humanSchedule(days: number[], times: ClockTime[], tz: string): string {
+export function humanSchedule(
+  days: readonly number[],
+  times: readonly ClockTime[],
+  tz: string,
+): string {
   const when = describeDays(days) ?? t('work.schedule.customDays')
   const clocks = times.map((time) => formatClock(time.hour, time.minute))
   if (clocks.length === 0) return t('work.schedule.daysOnly', { days: when, tz })

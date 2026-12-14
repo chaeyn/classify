@@ -22,7 +22,7 @@ import {
   type WindowMaterial,
 } from './settings'
 import type { SettingsSection } from './Sidebar'
-import { useAssistantState, usePortalContainer } from './context'
+import { useAssistant, useAssistantState, usePortalContainer } from './context'
 import { revealSelectedTab } from './settingsTabStrip'
 import { SettingsSegmented } from './SettingsSegmented'
 import { ServerDefaults } from './ServerDefaults'
@@ -350,6 +350,7 @@ export function SettingsModal({
   const connectorsApi = useServerConnectorsApi()
   const connectorsShown = useServerConnectors(connectorsApi).state !== 'off'
   const agents = useAssistantState().index.agents
+  const { store } = useAssistant()
   const [query, setQuery] = useState('')
   const [advancedOpen, setAdvancedOpen] = useState(readAdvancedOpen)
   const compact = useSyncExternalStore(subscribeToSettingsWidth, isCompactSettings)
@@ -565,6 +566,38 @@ export function SettingsModal({
                         bots={agents.map((agent) => ({ id: agent.id, name: agent.name }))}
                         devices={devices}
                         platform={window.maru?.platform ?? 'linux'}
+                        designer={{
+                          sources: () => store.designerSources(),
+                          open: async (packs) => {
+                            const ensure = window.maru?.assistant?.designBots
+                            if (!ensure) {
+                              return {
+                                ok: false as const,
+                                error: t('system.import.designUnavailable'),
+                              }
+                            }
+                            const ensured = await ensure()
+                            if (!ensured.ok) return ensured
+                            const result = await store.designerRecommend({
+                              origin: 'import',
+                              packs,
+                              key: crypto.randomUUID(),
+                            })
+                            if (!result.ok) return result
+                            if (result.status === 'empty') {
+                              return {
+                                ok: false as const,
+                                error: t('system.import.designNone'),
+                              }
+                            }
+                            onClose()
+                            store.dispatch({
+                              type: 'select-agent',
+                              agentId: ensured.agentId,
+                            })
+                            return { ok: true as const }
+                          },
+                        }}
                       />
                     )}
                     {candidate.id === 'connectors' && (

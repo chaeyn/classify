@@ -143,6 +143,64 @@ describe('Import settings', () => {
   })
 })
 
+describe('Import settings Designer entry', () => {
+  it('checks only the import that just finished and opens Designer with it', async () => {
+    const pack = (source: string, device: string, importedAt: string) => ({
+      source,
+      device,
+      importedAt,
+      projects: [
+        {
+          key: `${source}:maru`,
+          name: 'maru',
+          sessions: 4,
+          firstAt: '2026-01-01T00:00:00.000Z',
+          lastAt: '2026-01-02T00:00:00.000Z',
+          activeWeeks: 1,
+          taskKinds: { bugfix: 2, ui: 0, docs: 0, deploy: 0, research: 0 },
+          tools: [],
+          files: { agentFiles: [], memoryFiles: 0, skills: [] },
+          schedule: null,
+        },
+      ],
+    })
+    const sources = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        packs: [pack('claude-code', 'dev-1', '2026-01-01T00:00:00.000Z')],
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        packs: [
+          pack('claude-code', 'dev-1', '2026-01-02T00:00:00.000Z'),
+          pack('codex', 'dev-2', '2026-01-01T00:00:00.000Z'),
+        ],
+      })
+    const open = vi.fn(async () => ({ ok: true as const }))
+    render(
+      <ImportSettings
+        api={recordingApi([])}
+        bots={BOTS}
+        platform="linux"
+        devices={ready([device({ id: 'dev-primary', kind: 'primary', name: 'Home server' })])}
+        designer={{ sources, open }}
+      />,
+    )
+    fireEvent.change(screen.getByLabelText('Bot'), { target: { value: 'chief' } })
+    fireEvent.click(button('Import'))
+    expect(await screen.findByText('Design bots from this import')).toBeTruthy()
+    const fresh = screen.getByRole('checkbox', {
+      name: /claude-code\/dev-1/,
+    }) as HTMLInputElement
+    const other = screen.getByRole('checkbox', { name: /codex\/dev-2/ }) as HTMLInputElement
+    expect(fresh.checked).toBe(true)
+    expect(other.checked).toBe(false)
+    fireEvent.click(button('Continue'))
+    expect(open).toHaveBeenCalledWith([{ source: 'claude-code', device: 'dev-1' }])
+  })
+})
+
 function button(name: string): HTMLButtonElement {
   return screen.getByRole('button', { name }) as HTMLButtonElement
 }

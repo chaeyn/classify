@@ -20,6 +20,13 @@ import {
   type CreateAgentInput,
   type CreateAgentResult,
   type DeleteAgentResult,
+  type DesignerApplyInput,
+  type DesignerApplyResult,
+  type DesignerDismissInput,
+  type DesignerDismissResult,
+  type DesignerRecommendInput,
+  type DesignerRecommendResult,
+  type DesignerSourcesResult,
   type Message,
   type OpenRoutineResult,
   type QueueAction,
@@ -1658,6 +1665,10 @@ export type AssistantStore = {
   editRoutine(input: RoutineEditInput): Promise<RoutineActionResult>
   deleteRoutine(id: string): Promise<RoutineActionResult>
   createAgent(input: CreateAgentInput): Promise<CreateAgentResult>
+  designerSources(): Promise<DesignerSourcesResult>
+  designerRecommend(input: DesignerRecommendInput): Promise<DesignerRecommendResult>
+  designerApply(input: DesignerApplyInput): Promise<DesignerApplyResult>
+  designerDismiss(input: DesignerDismissInput): Promise<DesignerDismissResult>
   newBotModels(): Promise<NewBotModels>
   deleteAgent(agentId: string): Promise<DeleteAgentResult>
   createTeam(input: SaveTeamInput): Promise<TeamResult>
@@ -2575,6 +2586,32 @@ export function createAssistantStore(
     async newBotModels() {
       if (!api.newBotModels) return NO_NEW_BOT_MODELS
       return api.newBotModels().catch(() => NO_NEW_BOT_MODELS)
+    },
+    async designerSources() {
+      if (!api.designerSources) return { ok: false as const, error: 'Designer is unavailable' }
+      return api
+        .designerSources()
+        .catch(() => ({ ok: false as const, error: 'Designer is unavailable' }))
+    },
+    async designerRecommend(input) {
+      if (!api.designerRecommend) return { ok: false as const, error: 'Designer is unavailable' }
+      return api
+        .designerRecommend(input)
+        .catch(() => ({ ok: false as const, error: 'Designer is unavailable' }))
+    },
+    async designerApply(input) {
+      if (!api.designerApply) return { ok: false as const, error: 'Designer is unavailable' }
+      return api.designerApply(input).catch(() => ({
+        ok: false as const,
+        error: 'Designer is unavailable',
+      }))
+    },
+    async designerDismiss(input) {
+      if (!api.designerDismiss) return { ok: false as const, error: 'Designer is unavailable' }
+      return api.designerDismiss(input).catch(() => ({
+        ok: false as const,
+        error: 'Designer is unavailable',
+      }))
     },
     async deleteAgent(agentId) {
       const agent = state.index.agents.find((row) => row.id === agentId)

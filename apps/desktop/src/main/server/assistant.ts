@@ -202,6 +202,7 @@ export function toMessage(
         ...(row.planStep ? { planStep: row.planStep } : {}),
         ...(row.turn !== null ? { serverTurnId: row.turn } : {}),
         ...(row.choice ? { choice: { ...row.choice, answer: row.choice.answer ?? null } } : {}),
+        ...(row.design ? { design: row.design } : {}),
         ...(row.run
           ? {
               run: {

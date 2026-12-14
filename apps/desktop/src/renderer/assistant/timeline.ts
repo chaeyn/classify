@@ -2,6 +2,7 @@ import {
   isOwnerUserTurn,
   type ChoiceCard,
   type ConnectCard,
+  type DesignCard,
   type DraftCard,
   type RunCard,
   type SecretCard,
@@ -84,6 +85,7 @@ export type TimelineItem =
   | { kind: 'connect-card'; key: string; message: Message; card: ConnectCard }
   | { kind: 'draft-card'; key: string; message: Message; card: DraftCard }
   | { kind: 'choice-card'; key: string; message: Message; card: ChoiceCard; keys: boolean }
+  | { kind: 'design-card'; key: string; message: Message; card: DesignCard }
   | { kind: 'run-card'; key: string; message: Message; card: RunCard; pending: boolean }
   | { kind: 'secret-card'; key: string; message: Message; card: SecretCard }
   | {
@@ -924,6 +926,8 @@ export function buildTimeline(input: {
     } else if (message.choice) {
       const keys = message.id === lastOpenChoice
       items.push({ kind: 'choice-card', key: message.id, message, card: message.choice, keys })
+    } else if (message.design) {
+      items.push({ kind: 'design-card', key: message.id, message, card: message.design })
     } else if (message.run) {
       items.push({
         kind: 'run-card',

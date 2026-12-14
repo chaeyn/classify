@@ -2,10 +2,16 @@ import type {
   Attachment,
   ChoiceKey,
   ChoiceOption,
+  DesignAnswers,
+  DesignCard,
+  DesignOrigin,
+  DesignOverrides,
+  DesignProposal,
   RunOutcome,
   SecretOutcome,
   HandoffMode,
   HandoffRoute,
+  SignalProject,
   SoulEvent,
   TeamPlan,
   TeamRoute,
@@ -134,6 +140,59 @@ export type ChoiceCard = {
   options: readonly ChoiceOption[]
   answer: { by: 'option'; key: ChoiceKey } | { by: 'text' } | null
 }
+
+export type {
+  DesignAnswers,
+  DesignCard,
+  DesignOrigin,
+  DesignOverrides,
+  DesignProposal,
+  SignalProject,
+}
+
+export type DesignerPackRef = { source: string; device: string }
+
+export type DesignerPack = DesignerPackRef & {
+  importedAt: string
+  projects: readonly SignalProject[]
+}
+
+export type DesignerSourcesResult =
+  { ok: true; packs: readonly DesignerPack[] } | { ok: false; error: string }
+
+export type DesignerRecommendInput = {
+  origin: DesignOrigin
+  packs?: DesignerPackRef[]
+  answers?: DesignAnswers
+  key: string
+}
+
+export type DesignerRecommendResult =
+  | { ok: true; status: 'empty' }
+  | { ok: true; status: 'card'; message: Message }
+  | { ok: false; error: string }
+
+export type DesignerApplyInput = {
+  message: string
+  proposal?: string
+  all?: boolean
+  overrides?: DesignOverrides
+  key: string
+}
+
+export type DesignerApplyError = { proposal: string; error: string }
+
+export type DesignerApplyResult =
+  | { ok: true; design: DesignCard; errors: readonly DesignerApplyError[] }
+  | { ok: false; error: string }
+
+export type DesignerDismissInput = {
+  message: string
+  proposal?: string
+  key: string
+}
+
+export type DesignerDismissResult = { ok: true; design: DesignCard } | { ok: false; error: string }
 
 export type { RunOutcome, SecretOutcome }
 
@@ -325,6 +384,7 @@ export type Message = {
   connect?: ConnectCard
   draft?: DraftCard
   choice?: ChoiceCard
+  design?: DesignCard
   run?: RunCard
   runResult?: string
   secret?: SecretCard
@@ -519,6 +579,10 @@ export interface AssistantApi extends Partial<MediaUploadApi> {
   deleteRoutine?(id: string): Promise<RoutineActionResult>
   createAgent?(input: CreateAgentInput): Promise<CreateAgentResult>
   designBots?(): Promise<DesignBotsResult>
+  designerSources?(): Promise<DesignerSourcesResult>
+  designerRecommend?(input: DesignerRecommendInput): Promise<DesignerRecommendResult>
+  designerApply?(input: DesignerApplyInput): Promise<DesignerApplyResult>
+  designerDismiss?(input: DesignerDismissInput): Promise<DesignerDismissResult>
   newBotModels?(): Promise<NewBotModels>
   deleteAgent(agentId: string): Promise<DeleteAgentResult>
   createTeam?(input: SaveTeamInput): Promise<TeamResult>
@@ -554,6 +618,10 @@ export const ASSISTANT_CHANNELS = {
   deleteRoutine: 'assistant:delete-routine',
   createAgent: 'assistant:create-agent',
   designBots: 'assistant:design-bots',
+  designerSources: 'assistant:designer-sources',
+  designerRecommend: 'assistant:designer-recommend',
+  designerApply: 'assistant:designer-apply',
+  designerDismiss: 'assistant:designer-dismiss',
   newBotModels: 'assistant:new-bot-models',
   deleteAgent: 'assistant:delete-agent',
   createTeam: 'assistant:create-team',

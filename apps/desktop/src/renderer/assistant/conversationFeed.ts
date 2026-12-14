@@ -22,6 +22,7 @@ function itemTimestamp(item: ConversationItem): number | null {
     case 'connect-card':
     case 'draft-card':
     case 'choice-card':
+    case 'design-card':
     case 'run-card':
     case 'secret-card':
     case 'system-event':
