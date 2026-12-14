@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent, type RefObject } from 'react'
 import type { FeatureMissing, TypesafeState } from '@chaeyn/maru-protocol'
 import type { TypesafeApi, TypesafeResult } from '../../shared/typesafe'
 import { useT } from '../i18n'
@@ -177,32 +177,76 @@ function TypesafePanel({ api }: { api: TypesafeApi }) {
             )}
           </div>
         )}
-        <form className="websearch-form typesafe-form" onSubmit={(event) => void save(event)}>
-          <label className="websearch-field-label" htmlFor={`${id}-key`}>
-            {hasKey ? t('typesafe.replaceLabel') : t('typesafe.keyLabel')}
-          </label>
-          <SecretInput
-            id={`${id}-key`}
-            label={hasKey ? t('typesafe.replaceLabel') : t('typesafe.keyLabel')}
-            invalid={refusal !== null}
-            describedBy={`${id}-error`}
-            inputRef={field}
-            onFilled={setFilled}
-          />
-          <FieldError id={`${id}-error`} text={refusal} />
-          <div className="inline-controls websearch-form-actions">
-            <button
-              type="submit"
-              className="text-button"
-              data-variant="primary"
-              disabled={busy !== null || !filled}
-            >
-              {busy === 'saving' ? t('typesafe.checking') : t('common.save')}
-            </button>
-          </div>
-        </form>
+        <TypesafeKeyForm
+          id={id}
+          hasKey={hasKey}
+          saving={busy !== null}
+          checking={busy === 'saving'}
+          filled={filled}
+          refusal={refusal}
+          inputRef={field}
+          onFilled={setFilled}
+          onSubmit={(event) => void save(event)}
+        />
       </div>
       {notice && <ErrorLine text={notice} />}
     </section>
+  )
+}
+
+export function TypesafeKeyForm({
+  id,
+  hasKey,
+  saving,
+  checking,
+  filled,
+  refusal,
+  inputRef,
+  onFilled,
+  onSubmit,
+  onCancel,
+}: {
+  id: string
+  hasKey: boolean
+  saving: boolean
+  checking: boolean
+  filled: boolean
+  refusal: string | null
+  inputRef: RefObject<HTMLInputElement | null>
+  onFilled(filled: boolean): void
+  onSubmit(event: FormEvent): void
+  onCancel?(): void
+}) {
+  const t = useT()
+  return (
+    <form className="websearch-form typesafe-form" onSubmit={onSubmit}>
+      <label className="websearch-field-label" htmlFor={`${id}-key`}>
+        {hasKey ? t('typesafe.replaceLabel') : t('typesafe.keyLabel')}
+      </label>
+      <SecretInput
+        id={`${id}-key`}
+        label={hasKey ? t('typesafe.replaceLabel') : t('typesafe.keyLabel')}
+        invalid={refusal !== null}
+        describedBy={`${id}-error`}
+        inputRef={inputRef}
+        onFilled={onFilled}
+      />
+      <FieldError id={`${id}-error`} text={refusal} />
+      <div className="inline-controls websearch-form-actions">
+        {onCancel ? (
+          <button type="button" className="text-button" disabled={saving} onClick={onCancel}>
+            {t('common.cancel')}
+          </button>
+        ) : null}
+        <button
+          type="submit"
+          className="text-button"
+          data-variant="primary"
+          disabled={saving || !filled}
+        >
+          {checking ? t('typesafe.checking') : t('common.save')}
+        </button>
+      </div>
+    </form>
   )
 }

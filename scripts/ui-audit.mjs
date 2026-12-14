@@ -1482,6 +1482,12 @@ export const STATES = [
     enter: ["first-run-chat"],
     reveal: ".starter-task[data-suggested='true']",
   },
+  {
+    id: "first-run-extras",
+    scenario: "first-run-extras",
+    enter: ["first-run-chat", "reply"],
+    reveal: ".first-run-extras",
+  },
   { id: "place-ssh-check", scenario: "place-checking", enter: ["place", "ssh"] },
   { id: "place-failed", scenario: "place-failed", enter: ["place", "local"] },
   { id: "first-run-mac-working", scenario: "mac-setup-working", enter: null },
@@ -1815,6 +1821,17 @@ export const SCENARIOS = {
     messages: 0,
     empty: true,
     query: { fakeEmpty: "1", fakeConnection: "connected" },
+  },
+  "first-run-extras": {
+    messages: 0,
+    empty: true,
+    query: {
+      fakeEmpty: "1",
+      fakeConnection: "connected",
+      fakeConnectors: "empty",
+      fakeWebSearch: "empty",
+      fakeTypesafe: "none",
+    },
   },
 };
 
@@ -3278,6 +3295,14 @@ export async function enterState(action, arg, mac) {
       () => document.querySelector(".starter-task[data-suggested='true']"),
       "suggested first message",
     );
+    if (arg === "reply") {
+      suggested.click();
+      await wait(
+        () => document.querySelector(".first-run-extras"),
+        "apps and keys block",
+        20_000,
+      );
+    }
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     return true;
   }

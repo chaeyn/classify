@@ -436,11 +436,13 @@ function demoSeed(): ServerConnector[] {
     })
 }
 
-export function createFakeConnectors(options: { demo?: boolean } = {}): ServerConnectorsApi {
+export function createFakeConnectors(
+  options: { demo?: boolean; empty?: boolean } = {},
+): ServerConnectorsApi {
   const shown = (id: string) => googleMcpEnabled() || !GOOGLE_MCP_CONNECTORS.has(id)
-  let connectors = (options.demo === true ? demoSeed() : seed()).filter((connector) =>
-    shown(connector.id),
-  )
+  let connectors = (options.demo === true ? demoSeed() : seed())
+    .filter((connector) => shown(connector.id))
+    .map((connector) => (options.empty === true ? { ...connector, connections: [] } : connector))
   let catalog = CATALOG.map((plugin) => ({
     ...plugin,
     connectors: plugin.connectors.filter((connector) => shown(connector.id)),

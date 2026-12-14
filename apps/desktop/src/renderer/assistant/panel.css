@@ -9064,3 +9064,82 @@ p.subscription-add-note {
   gap: var(--space-2);
   align-items: flex-start;
 }
+
+.first-run-extras {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: min(100%, var(--column-width));
+  margin: 0 auto;
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  text-align: left;
+}
+
+.first-run-extras-title {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.first-run-extras-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.first-run-extras-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  box-shadow: inset 0 0 0 var(--hairline) var(--border-secondary-translucent);
+}
+
+.first-run-extras-text {
+  display: flex;
+  flex: 1 1 240px;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.first-run-extras-label {
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.first-run-extras-why {
+  color: var(--text-tertiary);
+  font-size: var(--text-sm);
+}
+
+.first-run-extras-works {
+  color: var(--accent-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.first-run-extras-form {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+.first-run-extras-providers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.first-run-extras-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}

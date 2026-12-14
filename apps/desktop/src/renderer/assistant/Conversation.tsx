@@ -73,6 +73,7 @@ import {
   type SendOptions,
 } from './store'
 import { GetStarted } from './GetStarted'
+import { FirstRunExtras } from './FirstRunExtras'
 import { FirstRunOffers } from './FirstRunOffers'
 import { firstRunApi } from './firstRunApi'
 import { PersonNamePrompt } from './PersonName'
@@ -80,6 +81,7 @@ import { resolvePlaceApi } from './fakePlace'
 import { macServerApi, useMacServer } from './useMacServer'
 import { closeGetStarted, useGetStartedPrefs } from './getStartedPrefs'
 import { requestNewBot, requestOpenSettings } from './settingsNav'
+import { requestOpenConnectApps } from './connectAppsNav'
 import { useSubscriptions } from './useSubscriptions'
 import {
   firstGetStartedBot,
@@ -760,7 +762,7 @@ export function Conversation({
   const firstRun = useMemo(() => firstRunApi(), [])
   const mac = useMacServer(macApi).status
   const onMac = macApi !== null && macServerActive(mac)
-  const { snapshot: subscriptions, loading: subscriptionsLoading } = useSubscriptions()
+  const { snapshot: subscriptions } = useSubscriptions()
   const getStartedOpen = getStartedShown(getStartedPrefs)
   const language = useLanguage()
   const languageLabel = t(LANGUAGE_LABELS[language])
@@ -789,10 +791,8 @@ export function Conversation({
     [link.status, subscriptions.accounts, agents, firstBot, chatMessages, languageLabel, onMac],
   )
   const stepsDone = getStartedComplete(steps)
-  useEffect(() => {
-    if (getStartedOpen && stepsDone && !subscriptionsLoading) void closeGetStarted('completed')
-  }, [getStartedOpen, stepsDone, subscriptionsLoading])
   const chatStep = steps.find((step) => step.id === 'chat')
+  const chatDone = chatStep?.state === 'done'
   const showSuggestedFirst =
     getStartedOpen && firstBot !== null && agent?.id === firstBot.id && chatStep?.state !== 'done'
   const showStarterTasks =
@@ -935,6 +935,16 @@ export function Conversation({
         <ArtifactOriginContext.Provider value={`chat:${conversationId}`}>
           {body}
         </ArtifactOriginContext.Provider>
+        {getStartedOpen && firstBot !== null && chatDone === true ? (
+          <FirstRunExtras
+            visible={agent?.id === firstBot.id}
+            onDone={() => void closeGetStarted('completed')}
+            onEmpty={() => void closeGetStarted('completed')}
+            onOpenApps={() => {
+              requestOpenConnectApps()
+            }}
+          />
+        ) : null}
         {showStarterTasks && (
           <StarterTasks
             disabled={!connected}
