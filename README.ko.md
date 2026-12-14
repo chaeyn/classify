@@ -27,7 +27,7 @@ Dev 봇에게 테스트가 왜 가끔 실패하는지 물어요. 봇이 파일�
 | ![Workers](images/screenshots/workers-dark.png)               | ![Approval card](images/screenshots/approval-dark.png)    |
 | **Models**: 구독, API 키, 사용량 링                           | **Connect apps**와 그 뒤의 계정                           |
 | ![Models](images/screenshots/models-dark.png)                 | ![Connect apps](images/screenshots/connect-apps-dark.png) |
-| **노트 보관함**과 백링크                                      | **Team**: 리더가 멤버 둘에게 일을 넘겨요                  |
+| **노트 보관함**과 백링크                                      | **Team**: 리더가 멤버들에게 일을 나눠요                   |
 | ![Notes vault](images/screenshots/notes-dark.png)             | ![Team chat](images/screenshots/team-dark.png)            |
 
 라이트 테마: [Workers](images/screenshots/workers-light.png), [Models](images/screenshots/models-light.png), [Notes](images/screenshots/notes-light.png).
