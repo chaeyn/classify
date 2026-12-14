@@ -1,0 +1,6 @@
+{
+  "name": "maru-electron-main-native-probe",
+  "version": "1.0.0",
+  "private": true,
+  "main": "main.cjs"
+}

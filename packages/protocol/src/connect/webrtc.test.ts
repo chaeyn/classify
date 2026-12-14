@@ -1,0 +1,297 @@
+import { createPublicKey, generateKeyPairSync } from "node:crypto";
+import { describe, expect, it } from "vitest";
+import type { ConnectIdentity } from "./identity.js";
+import { generateNoiseKeypair } from "./noise.js";
+import { ConnectSession, PATH_RANK } from "./session.js";
+import { memoryStreamPair, type ConnectStream } from "./stream.js";
+import {
+  attachWebRtc,
+  WebRtcTransport,
+  type ConnectSignal,
+  type WebRtcChannel,
+  type WebRtcChannelInit,
+  type WebRtcPeer,
+} from "./webrtc.js";
+
+const SERVER_ID = "aaaaaaaaaaaaaaaaaaaaaaaaaa";
+
+function makeIdentity(): ConnectIdentity {
+  const { privateKey } = generateKeyPairSync("ed25519");
+  const jwk = createPublicKey(privateKey).export({ format: "jwk" });
+  if (typeof jwk.x !== "string") throw new Error("the Ed25519 key has no public part");
+  return {
+    ed25519PublicKey: new Uint8Array(Buffer.from(jwk.x, "base64url")),
+    ed25519PrivateKey: privateKey,
+    noise: generateNoiseKeypair(),
+  };
+}
+
+async function sessionPair(): Promise<{ client: ConnectSession; server: ConnectSession }> {
+  const serverIdentity = makeIdentity();
+  const clientIdentity = makeIdentity();
+  const streams = memoryStreamPair();
+  const [server, client] = await Promise.all([
+    ConnectSession.accept(streams.b, {
+      identity: serverIdentity,
+      serverId: SERVER_ID,
+      pathRank: PATH_RANK.relay,
+      pathKind: "relay",
+    }),
+    ConnectSession.connect(streams.a, {
+      identity: clientIdentity,
+      serverId: SERVER_ID,
+      expectedPeerKey: serverIdentity.ed25519PublicKey,
+      pathRank: PATH_RANK.relay,
+      pathKind: "relay",
+    }),
+  ]);
+  return { client, server };
+}
+
+class FakeChannel implements WebRtcChannel {
+  readonly sent: Uint8Array[] = [];
+  readonly #openListeners = new Set<() => void>();
+  readonly #closedListeners = new Set<() => void>();
+  readonly #messageListeners = new Set<(data: Uint8Array) => void>();
+  #open = false;
+
+  constructor(
+    readonly id: number,
+    readonly label: string,
+    readonly init: WebRtcChannelInit,
+    private readonly peer: FakePeer,
+  ) {}
+
+  send(data: Uint8Array): void {
+    if (!this.#open) throw new Error("channel is not open");
+    this.sent.push(new Uint8Array(data));
+    this.peer.deliver(this.id, data);
+  }
+
+  close(): void {
+    this.#open = false;
+    for (const listener of this.#closedListeners) listener();
+  }
+
+  isOpen(): boolean {
+    return this.#open;
+  }
+
+  bufferedAmount(): number {
+    return 0;
+  }
+
+  onOpen(listener: () => void): void {
+    this.#openListeners.add(listener);
+  }
+
+  onClosed(listener: () => void): void {
+    this.#closedListeners.add(listener);
+  }
+
+  onError(): void {}
+
+  onMessage(listener: (data: Uint8Array) => void): void {
+    this.#messageListeners.add(listener);
+  }
+
+  open(): void {
+    this.#open = true;
+    for (const listener of this.#openListeners) listener();
+  }
+
+  deliver(data: Uint8Array): void {
+    for (const listener of this.#messageListeners) listener(new Uint8Array(data));
+  }
+}
+
+class FakePeer implements WebRtcPeer {
+  readonly channels = new Map<number, FakeChannel>();
+  readonly remoteCandidates: { candidate: string; mid: string }[] = [];
+  other: FakePeer | null = null;
+  closed = false;
+  remoteOffer: string | null = null;
+  remoteAnswer: string | null = null;
+  #candidate: ((candidate: string, mid: string) => void) | null = null;
+  #state: ((state: string) => void) | null = null;
+
+  createDataChannel(id: number, label: string, init: WebRtcChannelInit): WebRtcChannel {
+    const channel = new FakeChannel(id, label, init, this);
+    this.channels.set(id, channel);
+    return channel;
+  }
+
+  createOffer(): Promise<string> {
+    return Promise.resolve("offer-sdp");
+  }
+
+  acceptOffer(sdp: string): Promise<string> {
+    this.remoteOffer = sdp;
+    return Promise.resolve("answer-sdp");
+  }
+
+  acceptAnswer(sdp: string): void {
+    this.remoteAnswer = sdp;
+  }
+
+  addRemoteCandidate(candidate: string, mid: string): void {
+    this.remoteCandidates.push({ candidate, mid });
+  }
+
+  onLocalCandidate(listener: (candidate: string, mid: string) => void): void {
+    this.#candidate = listener;
+  }
+
+  onStateChange(listener: (state: string) => void): void {
+    this.#state = listener;
+  }
+
+  close(): void {
+    this.closed = true;
+    this.#state?.("closed");
+  }
+
+  openAll(): void {
+    for (const channel of this.channels.values()) channel.open();
+  }
+
+  deliver(id: number, data: Uint8Array): void {
+    this.other?.channels.get(id)?.deliver(data);
+  }
+
+  emitCandidate(candidate: string, mid: string): void {
+    this.#candidate?.(candidate, mid);
+  }
+}
+
+async function waitFor(predicate: () => boolean, timeoutMs = 2000): Promise<void> {
+  const started = Date.now();
+  while (!predicate()) {
+    if (Date.now() - started > timeoutMs) throw new Error("timed out");
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+}
+
+describe("WebRtcTransport", () => {
+  it("signals an offer and answer and routes encrypted frames by channel", async () => {
+    const aPeer = new FakePeer();
+    const bPeer = new FakePeer();
+    aPeer.other = bPeer;
+    bPeer.other = aPeer;
+    const aSignals: ConnectSignal[] = [];
+    const bSignals: ConnectSignal[] = [];
+    const link: { a?: WebRtcTransport; b?: WebRtcTransport } = {};
+    const a = new WebRtcTransport({
+      peer: aPeer,
+      sendSignal: (signal) => {
+        aSignals.push(signal);
+        if (link.b !== undefined) void link.b.receive(signal);
+      },
+    });
+    const b = new WebRtcTransport({
+      peer: bPeer,
+      sendSignal: (signal) => {
+        bSignals.push(signal);
+        if (link.a !== undefined) void link.a.receive(signal);
+      },
+    });
+    link.a = a;
+    link.b = b;
+    const aStreams: ConnectStream[] = [];
+    const bStreams: ConnectStream[] = [];
+    a.onstream = (stream) => aStreams.push(stream);
+    b.onstream = (stream) => bStreams.push(stream);
+    await a.start();
+    await waitFor(() => bSignals.length === 1 && aSignals.length === 1);
+    expect(aSignals[0]).toMatchObject({ type: "offer", sdp: "offer-sdp", restart: false });
+    expect(bSignals[0]).toMatchObject({ type: "answer", sdp: "answer-sdp" });
+    aPeer.openAll();
+    bPeer.openAll();
+    await waitFor(() => aStreams.length === 1 && bStreams.length === 1);
+    const aStream = aStreams[0];
+    const bStream = bStreams[0];
+    if (aStream === undefined || bStream === undefined) throw new Error("no stream");
+    const received: Uint8Array[] = [];
+    bStream.onmessage = (data) => received.push(data);
+    aStream.sendFrame?.(new Uint8Array([2, 9]));
+    await waitFor(() => received.length === 1);
+    expect([...(received[0] ?? [])]).toEqual([2, 9]);
+    expect(aPeer.channels.get(2)?.sent).toHaveLength(1);
+    aStream.send(new Uint8Array([7]));
+    await waitFor(() => received.length === 2);
+    expect(aPeer.channels.get(0)?.sent).toHaveLength(1);
+    a.close();
+    b.close();
+  });
+
+  it("queues candidates until the remote description is set", async () => {
+    const peer = new FakePeer();
+    const transport = new WebRtcTransport({ peer, sendSignal: () => undefined });
+    await transport.receive({ v: 1, type: "candidate", candidate: "c1", mid: "0" });
+    expect(peer.remoteCandidates).toEqual([]);
+    await transport.receive({ v: 1, type: "offer", sdp: "sdp", restart: false });
+    expect(peer.remoteCandidates).toEqual([{ candidate: "c1", mid: "0" }]);
+    transport.close();
+  });
+});
+
+describe("attachWebRtc", () => {
+  it("starts direct on both peers and restarts with a fresh peer", async () => {
+    const { client, server } = await sessionPair();
+    const clientPeers: FakePeer[] = [];
+    const serverPeers: FakePeer[] = [];
+    const clientStreams: ConnectStream[] = [];
+    const serverStreams: ConnectStream[] = [];
+    const clientLink = attachWebRtc({
+      session: client,
+      role: "offerer",
+      createPeer: () => {
+        const peer = new FakePeer();
+        clientPeers.push(peer);
+        return peer;
+      },
+      onStream: (stream) => {
+        clientStreams.push(stream);
+      },
+    });
+    const serverLink = attachWebRtc({
+      session: server,
+      role: "answerer",
+      createPeer: () => {
+        const peer = new FakePeer();
+        serverPeers.push(peer);
+        return peer;
+      },
+      onStream: (stream) => {
+        serverStreams.push(stream);
+      },
+    });
+    await clientLink.start();
+    await waitFor(() => clientPeers.length === 1 && serverPeers.length === 1);
+    const firstClient = clientPeers[0];
+    const firstServer = serverPeers[0];
+    if (firstClient === undefined || firstServer === undefined) throw new Error("no peers");
+    firstClient.other = firstServer;
+    firstServer.other = firstClient;
+    firstClient.openAll();
+    firstServer.openAll();
+    await waitFor(() => clientStreams.length === 1 && serverStreams.length === 1);
+
+    await clientLink.restart();
+    await waitFor(() => clientPeers.length === 2 && serverPeers.length === 2);
+    const secondClient = clientPeers[1];
+    const secondServer = serverPeers[1];
+    if (secondClient === undefined || secondServer === undefined) throw new Error("no peers");
+    secondClient.other = secondServer;
+    secondServer.other = secondClient;
+    secondClient.openAll();
+    secondServer.openAll();
+    await waitFor(() => clientStreams.length === 2 && serverStreams.length === 2);
+    await waitFor(() => firstClient.closed && firstServer.closed);
+    expect(clientLink.transport()).not.toBeNull();
+    clientLink.close();
+    serverLink.close();
+    client.close();
+    server.close();
+  });
+});

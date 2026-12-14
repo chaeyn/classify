@@ -35,6 +35,21 @@ const INTERNAL_PING = 0x06;
 const INTERNAL_PONG = 0x07;
 const INTERNAL_CLOSE = 0x08;
 
+export const PATH_RANK = { direct: 1, relay: 2, legacy: 3 } as const;
+export type ConnectPathKind = keyof typeof PATH_RANK;
+
+export interface ConnectPathInfo {
+  readonly id: number;
+  readonly rank: number;
+  readonly kind: string;
+  readonly rtt: number | null;
+}
+
+export interface ConnectPathOptions {
+  readonly rank?: number;
+  readonly kind?: string;
+}
+
 export class ReplayWindow {
   readonly #seen = new Set<bigint>();
   readonly #size: bigint;
@@ -74,6 +89,8 @@ export interface ConnectSessionOptions {
   readonly ackFrameCount?: number;
   readonly rekeyAfterMs?: number;
   readonly rekeyAfterFrames?: number;
+  readonly pathRank?: number;
+  readonly pathKind?: string;
   readonly now?: () => number;
   readonly randomBytes?: (length: number) => Uint8Array;
 }
@@ -84,12 +101,18 @@ interface ResolvedOptions {
   readonly ackFrameCount: number;
   readonly rekeyAfterMs: number;
   readonly rekeyAfterFrames: number;
+  readonly pathRank: number;
+  readonly pathKind: string;
   readonly now: () => number;
   readonly randomBytes: (length: number) => Uint8Array;
 }
 
 interface Path {
+  readonly id: number;
   readonly stream: ConnectStream;
+  readonly rank: number;
+  readonly kind: string;
+  rtt: number | null;
 }
 
 interface Unacked {
@@ -137,6 +160,8 @@ function resolveOptions(options: ConnectSessionOptions): ResolvedOptions {
     ackFrameCount: options.ackFrameCount ?? ACK_FRAMES,
     rekeyAfterMs: options.rekeyAfterMs ?? REKEY_AFTER_MS,
     rekeyAfterFrames: options.rekeyAfterFrames ?? REKEY_AFTER_FRAMES,
+    pathRank: options.pathRank ?? PATH_RANK.relay,
+    pathKind: options.pathKind ?? "relay",
     now: options.now ?? Date.now,
     randomBytes: options.randomBytes ?? ((length) => new Uint8Array(nodeRandomBytes(length))),
   };
@@ -284,7 +309,9 @@ export class ConnectSession {
   readonly #keys: SessionKeys;
   readonly #options: ResolvedOptions;
   readonly #startedAt: number;
-  #path: Path | null = null;
+  readonly #paths = new Map<number, Path>();
+  #activePathId: number | null = null;
+  #nextPathId = 1;
   #id: Uint8Array | null;
   #sendCounters: bigint[] = [0n, 0n, 0n, 0n, 0n];
   #receiveCounters: bigint[] = [0n, 0n, 0n, 0n, 0n];
@@ -299,13 +326,19 @@ export class ConnectSession {
   #rekeyNotified = false;
   #readyResolve: (() => void) | null = null;
   #readyReject: ((error: Error) => void) | null = null;
-  #attachWaiter: { resolve: () => void; reject: (error: Error) => void } | null = null;
+  #attachWaiter: { readonly pathId: number; readonly resolve: () => void; readonly reject: (error: Error) => void } | null = null;
+  readonly #channelListeners = new Map<ChannelId, Set<(data: Uint8Array) => void>>();
+  readonly #closeListeners = new Set<(code: number, reason: string) => void>();
+  readonly #pathListeners = new Set<(path: ConnectPathInfo | null) => void>();
+  readonly #pongListeners = new Set<(token: Uint8Array) => void>();
+  readonly #sendableListeners = new Set<() => void>();
+  readonly #pongWaiters = new Map<string, () => void>();
 
   private constructor(
     role: "client" | "server",
     keys: SessionKeys,
     peer: PeerIdentity,
-    path: Path,
+    stream: ConnectStream,
     pending: readonly Uint8Array[],
     options: ResolvedOptions,
     sessionId: Uint8Array | null,
@@ -320,7 +353,7 @@ export class ConnectSession {
       this.#readyResolve = resolve;
       this.#readyReject = reject;
     });
-    this.#setPath(path.stream);
+    this.#addPath(stream, options.pathRank, options.pathKind, true);
     if (sessionId !== null) {
       this.#sendInternal(INTERNAL_SESSION, sessionId);
       this.#resolveReady();
@@ -330,7 +363,7 @@ export class ConnectSession {
 
   static async connect(stream: ConnectStream, options: ConnectSessionOptions): Promise<ConnectSession> {
     const result = await performHandshake(stream, "client", options);
-    const session = new ConnectSession("client", result.keys, result.peer, { stream }, result.pending, resolveOptions(options), null);
+    const session = new ConnectSession("client", result.keys, result.peer, stream, result.pending, resolveOptions(options), null);
     await session.ready;
     return session;
   }
@@ -339,7 +372,7 @@ export class ConnectSession {
     const result = await performHandshake(stream, "server", options);
     const sessionId = (options.randomBytes ?? ((length) => new Uint8Array(nodeRandomBytes(length))))(SESSION_ID_BYTES);
     if (sessionId.length !== SESSION_ID_BYTES) throw new Error("connect: a session id is 16 bytes");
-    return new ConnectSession("server", result.keys, result.peer, { stream }, result.pending, resolveOptions(options), sessionId);
+    return new ConnectSession("server", result.keys, result.peer, stream, result.pending, resolveOptions(options), sessionId);
   }
 
   get onmessage(): ((channel: ChannelId, data: Uint8Array) => void) | null {
@@ -365,11 +398,95 @@ export class ConnectSession {
   }
 
   get hasPath(): boolean {
-    return this.#path !== null;
+    return this.#activePathId !== null;
+  }
+
+  get path(): ConnectPathInfo | null {
+    const path = this.#activePath();
+    return path === null ? null : { id: path.id, rank: path.rank, kind: path.kind, rtt: path.rtt };
+  }
+
+  get paths(): readonly ConnectPathInfo[] {
+    return [...this.#paths.values()].map((path) => ({
+      id: path.id,
+      rank: path.rank,
+      kind: path.kind,
+      rtt: path.rtt,
+    }));
   }
 
   get unackedBytes(): number {
     return this.#unackedBytes;
+  }
+
+  subscribe(channel: ChannelId, listener: (data: Uint8Array) => void): () => void {
+    let listeners = this.#channelListeners.get(channel);
+    if (listeners === undefined) {
+      listeners = new Set();
+      this.#channelListeners.set(channel, listeners);
+    }
+    const first = listeners.size === 0;
+    listeners.add(listener);
+    if (first) {
+      const pending = this.#pendingMessages.filter((message) => message.channel === channel);
+      for (let index = this.#pendingMessages.length - 1; index >= 0; index -= 1) {
+        if (this.#pendingMessages[index]?.channel === channel) this.#pendingMessages.splice(index, 1);
+      }
+      for (const message of pending) listener(message.data);
+    }
+    return () => {
+      listeners.delete(listener);
+    };
+  }
+
+  addCloseListener(listener: (code: number, reason: string) => void): () => void {
+    this.#closeListeners.add(listener);
+    return () => {
+      this.#closeListeners.delete(listener);
+    };
+  }
+
+  addPathListener(listener: (path: ConnectPathInfo | null) => void): () => void {
+    this.#pathListeners.add(listener);
+    return () => {
+      this.#pathListeners.delete(listener);
+    };
+  }
+
+  addPongListener(listener: (token: Uint8Array) => void): () => void {
+    this.#pongListeners.add(listener);
+    return () => {
+      this.#pongListeners.delete(listener);
+    };
+  }
+
+  addSendableListener(listener: () => void): () => void {
+    this.#sendableListeners.add(listener);
+    return () => {
+      this.#sendableListeners.delete(listener);
+    };
+  }
+
+  waitForPong(token: Uint8Array, timeoutMs: number): Promise<boolean> {
+    const key = base64url(token);
+    return new Promise<boolean>((resolve) => {
+      const timer = setTimeout(() => {
+        this.#pongWaiters.delete(key);
+        resolve(false);
+      }, timeoutMs);
+      timer.unref();
+      this.#pongWaiters.set(key, () => {
+        clearTimeout(timer);
+        this.#pongWaiters.delete(key);
+        resolve(true);
+      });
+    });
+  }
+
+  dropPath(id: number, code = 1000, reason = "dropped"): void {
+    const path = this.#paths.get(id);
+    if (path === undefined) return;
+    this.#removePath(path, code, reason, true);
   }
 
   unackedFrames(channel: ChannelId): number {
@@ -381,9 +498,29 @@ export class ConnectSession {
   }
 
   send(channel: ChannelId, data: Uint8Array): void {
+    const path = this.#activePath();
+    if (path === null) throw new Error("connect: the session has no path");
+    this.#sendOn(path, channel, data);
+  }
+
+  sendOnPath(id: number, channel: ChannelId, data: Uint8Array): void {
+    const path = this.#paths.get(id);
+    if (path === undefined) throw new Error("connect: the path is gone");
+    this.#sendOn(path, channel, data);
+  }
+
+  pathIdFor(kind: string): number | null {
+    let found: Path | null = null;
+    for (const path of this.#paths.values()) {
+      if (path.kind !== kind) continue;
+      if (found === null || path.id > found.id) found = path;
+    }
+    return found?.id ?? null;
+  }
+
+  #sendOn(path: Path, channel: ChannelId, data: Uint8Array): void {
     if (this.#closed) throw new Error("connect: the session is closed");
     if (!isChannelId(channel)) throw new Error("connect: unknown channel");
-    if (this.#path === null) throw new Error("connect: the session has no path");
     this.#checkRekey();
     const counter = this.#sendCounters[channel] ?? 0n;
     const key = this.#keys.send[channel];
@@ -396,7 +533,7 @@ export class ConnectSession {
     }
     this.#sendCounters[channel] = counter + 1n;
     this.#totalFrames += 1;
-    this.#write(frame);
+    this.#write(frame, path);
     if (reliable) {
       this.#unacked[channel]?.push({ counter, frame });
       this.#unackedBytes += frame.length;
@@ -407,23 +544,37 @@ export class ConnectSession {
     this.#sendInternal(INTERNAL_PING, token);
   }
 
-  async attach(stream: ConnectStream): Promise<void> {
+  async attach(stream: ConnectStream, options: ConnectPathOptions = {}): Promise<number> {
     if (this.#closed) throw new Error("connect: the session is closed");
     if (this.#id === null) throw new Error("connect: the session has no id yet");
     if (this.#attachWaiter !== null) throw new Error("connect: an attach is already running");
     const nonce = this.#options.randomBytes(16);
     const frame = sealFrame(this.#keys.attach, 0, 0n, internal(INTERNAL_ATTACH, nonce));
     const wire = concatBytes(this.#id, frame);
+    const path = this.#addPath(stream, options.rank ?? PATH_RANK.relay, options.kind ?? "relay", false);
+    const started = this.#options.now();
     const attached = new Promise<void>((resolve, reject) => {
-      this.#attachWaiter = { resolve, reject };
+      this.#attachWaiter = { pathId: path.id, resolve, reject };
     });
-    this.#setPath(stream);
-    stream.send(wire);
-    await attached;
+    try {
+      stream.send(wire);
+      await attached;
+    } catch (error) {
+      this.#removePath(path, 1006, "attach failed", false);
+      throw error;
+    }
+    path.rtt = this.#options.now() - started;
+    this.#activatePath(path.id);
     this.#resend();
+    return path.id;
   }
 
-  acceptAttach(stream: ConnectStream, frame: Uint8Array, pending: readonly Uint8Array[] = []): boolean {
+  acceptAttach(
+    stream: ConnectStream,
+    frame: Uint8Array,
+    pending: readonly Uint8Array[] = [],
+    options: ConnectPathOptions = {},
+  ): boolean {
     if (this.#closed || this.#id === null) return false;
     let opened: OpenedFrame;
     try {
@@ -432,7 +583,8 @@ export class ConnectSession {
       return false;
     }
     if (opened.channel !== 0 || opened.counter !== 0n || !isInternal(opened.plaintext, INTERNAL_ATTACH)) return false;
-    this.#setPath(stream);
+    const path = this.#addPath(stream, options.rank ?? PATH_RANK.relay, options.kind ?? "relay", false);
+    this.#activatePath(path.id);
     this.#sendInternal(INTERNAL_ATTACHED);
     this.#resend();
     for (const data of pending) this.#onFrame(data);
@@ -469,13 +621,15 @@ export class ConnectSession {
     this.#attachWaiter?.reject(new Error("connect: the session closed while attaching"));
     this.#attachWaiter = null;
     this.#readyReject?.(new Error("connect: the session closed before it was ready"));
-    const path = this.#path;
-    this.#path = null;
-    if (path !== null) {
+    const paths = [...this.#paths.values()];
+    this.#paths.clear();
+    this.#activePathId = null;
+    for (const path of paths) {
       path.stream.onmessage = null;
       path.stream.onclose = null;
       path.stream.close(code, reason);
     }
+    this.#emitPathChange();
     this.#emitClose(code, reason);
   }
 
@@ -489,27 +643,78 @@ export class ConnectSession {
     this.#write(frame);
   }
 
-  #setPath(stream: ConnectStream): void {
-    const previous = this.#path;
-    const path: Path = { stream };
-    this.#path = path;
+  #addPath(stream: ConnectStream, rank: number, kind: string, activate: boolean): Path {
+    const path: Path = { id: this.#nextPathId, stream, rank, kind, rtt: null };
+    this.#nextPathId += 1;
+    this.#paths.set(path.id, path);
     stream.onmessage = (data) => {
-      if (this.#path === path) this.#onFrame(data);
+      if (this.#paths.get(path.id) === path) this.#onFrame(data);
     };
     stream.onclose = (code, reason) => {
-      if (this.#path === path) this.#handleClose(code, reason);
+      if (this.#paths.get(path.id) === path) this.#handlePathClose(path, code, reason);
     };
-    if (previous !== null) {
-      previous.stream.onmessage = null;
-      previous.stream.onclose = null;
-      previous.stream.close(1000, "moved");
-    }
+    if (activate || this.#activePathId === null) this.#activatePath(path.id);
+    return path;
   }
 
-  #write(frame: Uint8Array): void {
-    const path = this.#path;
+  #activatePath(id: number): void {
+    if (!this.#paths.has(id)) return;
+    if (this.#activePathId === id) return;
+    this.#activePathId = id;
+    this.#emitPathChange();
+  }
+
+  #activePath(): Path | null {
+    if (this.#activePathId === null) return null;
+    return this.#paths.get(this.#activePathId) ?? null;
+  }
+
+  #bestPath(): Path | null {
+    let best: Path | null = null;
+    for (const path of this.#paths.values()) {
+      if (best === null || path.rank < best.rank || (path.rank === best.rank && path.id > best.id)) best = path;
+    }
+    return best;
+  }
+
+  #removePath(path: Path, code: number, reason: string, notify: boolean): void {
+    if (this.#paths.get(path.id) !== path) return;
+    this.#paths.delete(path.id);
+    path.stream.onmessage = null;
+    path.stream.onclose = null;
+    path.stream.close(code, reason);
+    if (this.#attachWaiter?.pathId === path.id) {
+      this.#attachWaiter.reject(new Error("connect: the path closed while attaching"));
+      this.#attachWaiter = null;
+    }
+    if (this.#activePathId === path.id) {
+      this.#activePathId = null;
+      const next = this.#bestPath();
+      if (next !== null) this.#activatePath(next.id);
+      else {
+        this.#clearAckTimer();
+        this.#readyReject?.(new Error("connect: the path closed before the session was ready"));
+        this.#readyReject = null;
+        if (notify) this.onpathlost?.(code, reason);
+      }
+    }
+    this.#emitPathChange();
+  }
+
+  #handlePathClose(path: Path, code: number, reason: string): void {
+    this.#removePath(path, code, reason, true);
+  }
+
+  #write(frame: Uint8Array, path: Path | null = this.#activePath()): void {
     if (path === null) throw new Error("connect: the session has no path");
-    path.stream.send(frame);
+    const send = path.stream.sendFrame?.bind(path.stream) ?? path.stream.send.bind(path.stream);
+    send(frame);
+  }
+
+  #emitPathChange(): void {
+    if (this.#closed) return;
+    const info = this.path;
+    for (const listener of this.#pathListeners) listener(info);
   }
 
   #onFrame(frame: Uint8Array): void {
@@ -537,12 +742,21 @@ export class ConnectSession {
       this.#handleInternal(opened.plaintext[1] ?? -1, opened.plaintext.subarray(2));
       return;
     }
-    if (this.#messageHandler === null) {
-      this.#pendingMessages.push({ channel: opened.channel, data: opened.plaintext });
-    } else {
-      this.#messageHandler(opened.channel, opened.plaintext);
-    }
+    this.#emitMessage(opened.channel, opened.plaintext);
     this.#noteReceived(opened.channel);
+  }
+
+  #emitMessage(channel: ChannelId, data: Uint8Array): void {
+    const listeners = this.#channelListeners.get(channel);
+    const hasListeners = listeners !== undefined && listeners.size > 0;
+    if (this.#messageHandler === null && !hasListeners) {
+      this.#pendingMessages.push({ channel, data });
+    } else {
+      this.#messageHandler?.(channel, data);
+    }
+    if (listeners !== undefined) {
+      for (const listener of listeners) listener(data);
+    }
   }
 
   #handleInternal(type: number, payload: Uint8Array): void {
@@ -578,9 +792,13 @@ export class ConnectSession {
       case INTERNAL_PING:
         this.#sendInternal(INTERNAL_PONG, payload);
         return;
-      case INTERNAL_PONG:
+      case INTERNAL_PONG: {
         this.onpong?.(payload);
+        for (const listener of this.#pongListeners) listener(payload);
+        const waiter = this.#pongWaiters.get(base64url(payload));
+        waiter?.();
         return;
+      }
       default:
         return;
     }
@@ -616,11 +834,15 @@ export class ConnectSession {
   #applyAck(channel: ChannelId, counter: bigint): void {
     const queue = this.#unacked[channel];
     if (queue === undefined) return;
+    const before = this.#unackedBytes;
     while (queue.length > 0) {
       const first = queue[0];
       if (first === undefined || first.counter > counter) break;
       queue.shift();
       this.#unackedBytes -= first.frame.length;
+    }
+    if (this.#unackedBytes < before) {
+      for (const listener of this.#sendableListeners) listener();
     }
   }
 
@@ -658,32 +880,18 @@ export class ConnectSession {
     }
   }
 
-  #handleClose(code: number, reason: string): void {
-    if (this.#closed) return;
-    this.#clearAckTimer();
-    this.#attachWaiter?.reject(new Error("connect: the path closed while attaching"));
-    this.#attachWaiter = null;
-    this.#readyReject?.(new Error("connect: the path closed before the session was ready"));
-    this.#readyReject = null;
-    const path = this.#path;
-    this.#path = null;
-    if (path !== null) {
-      path.stream.onmessage = null;
-      path.stream.onclose = null;
-    }
-    this.onpathlost?.(code, reason);
-  }
-
   #emitClose(code: number, reason: string): void {
     if (this.#closeEmitted) return;
     this.#closeEmitted = true;
     this.onclose?.(code, reason);
+    for (const listener of this.#closeListeners) listener(code, reason);
   }
 }
 
 export async function acceptSessionPath(
   stream: ConnectStream,
   sessions: ReadonlyMap<string, ConnectSession>,
+  options: ConnectPathOptions = {},
 ): Promise<ConnectSession | null> {
   const inbox = new Inbox();
   stream.onmessage = inbox.onmessage;
@@ -705,7 +913,7 @@ export async function acceptSessionPath(
     return null;
   }
   const pending = inbox.detach();
-  if (!session.acceptAttach(stream, first.subarray(SESSION_ID_BYTES), pending)) {
+  if (!session.acceptAttach(stream, first.subarray(SESSION_ID_BYTES), pending, options)) {
     stream.close(4403, "attach refused");
     return null;
   }

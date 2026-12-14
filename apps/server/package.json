@@ -50,6 +50,7 @@
     "@modelcontextprotocol/server": "2.5.0",
     "@typesafe-ai/sdk": "0.7.0",
     "@xterm/headless": "6.0.0",
+    "node-datachannel": "0.33.7",
     "node-pty": "1.1.0",
     "ws": "8.23.2",
     "yaml": "2.9.1",

@@ -3,6 +3,7 @@ import type { Reach } from '@chaeyn/maru-protocol'
 import {
   ConnectSession,
   fromBase64url,
+  PATH_RANK,
   type ConnectStream,
   type NoiseKeypair,
 } from '@chaeyn/maru-protocol/connect'
@@ -83,16 +84,33 @@ export async function dialKeyReach(
   privateKey: KeyObject,
   noise: NoiseKeypair,
 ): Promise<ConnectSession> {
-  const relay = reach.relays[0]
-  if (relay === undefined) throw new Error('the key reach has no relay')
-  const { stream } = await openRelayStream(relay, reach.server)
-  return ConnectSession.connect(stream, {
-    identity: {
-      ed25519PublicKey: rawEd25519PublicKey(privateKey),
-      ed25519PrivateKey: privateKey,
-      noise,
-    },
-    serverId: reach.server,
-    expectedPeerKey: fromBase64url(reach.publicKey),
+  if (reach.relays.length === 0) throw new Error('the key reach has no relay')
+  const identity = {
+    ed25519PublicKey: rawEd25519PublicKey(privateKey),
+    ed25519PrivateKey: privateKey,
+    noise,
+  }
+  const attempts = reach.relays.map(async (relay) => {
+    const { stream } = await openRelayStream(relay, reach.server)
+    return ConnectSession.connect(stream, {
+      identity,
+      serverId: reach.server,
+      expectedPeerKey: fromBase64url(reach.publicKey),
+      pathRank: PATH_RANK.relay,
+      pathKind: 'relay',
+    })
   })
+  let winner: ConnectSession
+  try {
+    winner = await Promise.any(attempts)
+  } catch (error) {
+    if (error instanceof AggregateError && error.errors.length > 0) throw error.errors[0]
+    throw error
+  }
+  void Promise.allSettled(attempts).then((results) => {
+    for (const result of results) {
+      if (result.status === 'fulfilled' && result.value !== winner) result.value.close()
+    }
+  })
+  return winner
 }

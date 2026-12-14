@@ -1,0 +1,138 @@
+import { createPublicKey, generateKeyPairSync } from "node:crypto";
+import { describe, expect, it } from "vitest";
+import type { ConnectIdentity } from "./identity.js";
+import { generateNoiseKeypair } from "./noise.js";
+import { acceptSessionPath, ConnectSession, PATH_RANK } from "./session.js";
+import { memoryStreamPair } from "./stream.js";
+
+const SERVER_ID = "aaaaaaaaaaaaaaaaaaaaaaaaaa";
+
+function makeIdentity(): ConnectIdentity {
+  const { privateKey } = generateKeyPairSync("ed25519");
+  const jwk = createPublicKey(privateKey).export({ format: "jwk" });
+  if (typeof jwk.x !== "string") throw new Error("the Ed25519 key has no public part");
+  return {
+    ed25519PublicKey: new Uint8Array(Buffer.from(jwk.x, "base64url")),
+    ed25519PrivateKey: privateKey,
+    noise: generateNoiseKeypair(),
+  };
+}
+
+async function sessionPair(): Promise<{
+  client: ConnectSession;
+  server: ConnectSession;
+  relay: ReturnType<typeof memoryStreamPair>;
+}> {
+  const serverIdentity = makeIdentity();
+  const clientIdentity = makeIdentity();
+  const relay = memoryStreamPair();
+  const [server, client] = await Promise.all([
+    ConnectSession.accept(relay.b, {
+      identity: serverIdentity,
+      serverId: SERVER_ID,
+      pathRank: PATH_RANK.relay,
+      pathKind: "relay",
+    }),
+    ConnectSession.connect(relay.a, {
+      identity: clientIdentity,
+      serverId: SERVER_ID,
+      expectedPeerKey: serverIdentity.ed25519PublicKey,
+      pathRank: PATH_RANK.relay,
+      pathKind: "relay",
+    }),
+  ]);
+  return { client, server, relay };
+}
+
+async function attachDirect(client: ConnectSession, server: ConnectSession) {
+  const direct = memoryStreamPair();
+  const accepted = acceptSessionPath(
+    direct.b,
+    new Map([[server.id ?? "", server]]),
+    { rank: PATH_RANK.direct, kind: "direct" },
+  );
+  const id = await client.attach(direct.a, { rank: PATH_RANK.direct, kind: "direct" });
+  await accepted;
+  return { id, direct };
+}
+
+async function waitFor(predicate: () => boolean, timeoutMs = 2000): Promise<void> {
+  const started = Date.now();
+  while (!predicate()) {
+    if (Date.now() - started > timeoutMs) throw new Error("timed out");
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+}
+
+describe("ConnectSession paths", () => {
+  it("keeps the relay path as a standby and sends on the active direct path", async () => {
+    const { client, server } = await sessionPair();
+    const changes: string[] = [];
+    client.addPathListener((path) => {
+      changes.push(path?.kind ?? "none");
+    });
+    const { id } = await attachDirect(client, server);
+    expect(client.path?.kind).toBe("direct");
+    expect(client.paths).toHaveLength(2);
+    expect(changes).toContain("direct");
+
+    const received: string[] = [];
+    server.subscribe(0, (data) => {
+      received.push(new TextDecoder().decode(data));
+    });
+    client.send(0, new TextEncoder().encode("direct"));
+    await waitFor(() => received.length === 1);
+
+    const relayId = client.pathIdFor("relay");
+    expect(relayId).not.toBeNull();
+    client.sendOnPath(relayId ?? -1, 0, new TextEncoder().encode("relay"));
+    await waitFor(() => received.length === 2);
+    expect(received).toEqual(["direct", "relay"]);
+
+    let lost = false;
+    client.onpathlost = () => {
+      lost = true;
+    };
+    client.dropPath(id);
+    await waitFor(() => client.path?.kind === "relay");
+    expect(lost).toBe(false);
+    expect(client.paths).toHaveLength(1);
+    client.send(0, new TextEncoder().encode("after"));
+    await waitFor(() => received.length === 3);
+    expect(received[2]).toBe("after");
+    client.close();
+    server.close();
+  });
+
+  it("delivers a channel message that arrived before its subscriber", async () => {
+    const { client, server } = await sessionPair();
+    server.send(4, new TextEncoder().encode("early"));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const received: string[] = [];
+    const unsubscribe = client.subscribe(4, (data) => {
+      received.push(new TextDecoder().decode(data));
+    });
+    expect(received).toEqual(["early"]);
+    unsubscribe();
+    client.close();
+    server.close();
+  });
+
+  it("reports a lost path only when no standby remains", async () => {
+    const { client, server } = await sessionPair();
+    const { id } = await attachDirect(client, server);
+    let lost = 0;
+    client.onpathlost = () => {
+      lost += 1;
+    };
+    client.dropPath(id);
+    await waitFor(() => client.path?.kind === "relay");
+    expect(lost).toBe(0);
+    const relayId = client.pathIdFor("relay");
+    client.dropPath(relayId ?? -1);
+    await waitFor(() => !client.hasPath);
+    expect(lost).toBe(1);
+    client.close();
+    server.close();
+  });
+});

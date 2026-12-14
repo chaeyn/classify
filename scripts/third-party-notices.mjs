@@ -32,6 +32,7 @@ const ALLOWED_LICENSES = new Set([
   "Unlicense",
   "Python-2.0",
   "EPL-2.0",
+  "MPL 2.0",
 ]);
 
 const DISALLOWED_PATTERN =
