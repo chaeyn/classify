@@ -11,6 +11,8 @@ import { DaemonError, errorCode } from "../daemon/errors.js";
 import {
   DATABASE_FILENAME,
   LOG_DIRNAME,
+  SERVER_KEY_FILENAME,
+  SERVER_NOISE_KEY_FILENAME,
   SOCKET_FILENAME,
   dataPaths,
   permissionBits,
@@ -22,6 +24,8 @@ import { extractArchive, writeArchive, type ArchiveMember } from "./archive.js";
 const EXCLUDED = [
   SECRETS_FILENAME,
   SOCKET_FILENAME,
+  SERVER_KEY_FILENAME,
+  SERVER_NOISE_KEY_FILENAME,
   LOG_DIRNAME,
   `${DATABASE_FILENAME}-wal`,
   `${DATABASE_FILENAME}-shm`,

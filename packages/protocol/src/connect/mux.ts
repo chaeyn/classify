@@ -1,0 +1,116 @@
+import { CHANNEL_IDS, type ChannelId, type ConnectSession } from "./session.js";
+import type { ConnectStream } from "./stream.js";
+
+export function screenStreamKey(data: Uint8Array): string {
+  let key = "";
+  for (const byte of data.subarray(0, 4)) key += byte.toString(16).padStart(2, "0");
+  return key;
+}
+
+export class ConnectMux {
+  readonly session: ConnectSession;
+  onmessage: ((channel: ChannelId, data: Uint8Array) => void) | null = null;
+  onclose: ((code: number, reason: string) => void) | null = null;
+
+  readonly #queues: Uint8Array[][] = [[], [], [], [], []];
+  readonly #screen = new Map<string, Uint8Array>();
+  #scheduled = false;
+  #flushing = false;
+  #closed = false;
+
+  constructor(session: ConnectSession) {
+    this.session = session;
+    session.onmessage = (channel, data) => {
+      this.onmessage?.(channel, data);
+    };
+    session.onclose = (code, reason) => {
+      this.#closed = true;
+      this.onclose?.(code, reason);
+    };
+  }
+
+  get closed(): boolean {
+    return this.#closed;
+  }
+
+  get pendingFrames(): number {
+    let count = this.#screen.size;
+    for (const queue of this.#queues) count += queue.length;
+    return count;
+  }
+
+  send(channel: ChannelId, data: Uint8Array): void {
+    if (this.#closed) throw new Error("connect: the mux is closed");
+    if (channel === 2) this.#screen.set(screenStreamKey(data), data);
+    else this.#queues[channel]?.push(data);
+    this.#schedule();
+  }
+
+  flush(): void {
+    this.#scheduled = false;
+    if (this.#flushing || this.#closed) return;
+    this.#flushing = true;
+    try {
+      this.#drain();
+    } finally {
+      this.#flushing = false;
+    }
+  }
+
+  async attach(stream: ConnectStream): Promise<void> {
+    await this.session.attach(stream);
+    this.flush();
+  }
+
+  close(code = 1000, reason = ""): void {
+    if (this.#closed) return;
+    this.#closed = true;
+    for (const queue of this.#queues) queue.length = 0;
+    this.#screen.clear();
+    this.session.close(code, reason);
+  }
+
+  #schedule(): void {
+    if (this.#scheduled) return;
+    this.#scheduled = true;
+    queueMicrotask(() => {
+      this.flush();
+    });
+  }
+
+  #drain(): void {
+    for (;;) {
+      if (!this.session.hasPath) return;
+      let progressed = false;
+      for (const channel of [0, 4] as const) {
+        for (;;) {
+          const data = this.#queues[channel]?.shift();
+          if (data === undefined) break;
+          this.session.send(channel, data);
+          progressed = true;
+        }
+      }
+      for (;;) {
+        const data = this.#queues[1]?.shift();
+        if (data === undefined) break;
+        this.session.send(1, data);
+        progressed = true;
+      }
+      for (const [key, data] of this.#screen) {
+        this.#screen.delete(key);
+        this.session.send(2, data);
+        progressed = true;
+      }
+      const file = this.#queues[3]?.shift();
+      if (file !== undefined) {
+        this.session.send(3, file);
+        progressed = true;
+      }
+      if (!progressed) return;
+    }
+  }
+}
+
+export function isChannelId(value: number): value is ChannelId {
+  return (CHANNEL_IDS as readonly number[]).includes(value);
+}

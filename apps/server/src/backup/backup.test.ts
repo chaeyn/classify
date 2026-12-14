@@ -72,6 +72,8 @@ describe("maru backup and restore", () => {
 
     const listing = execFileSync("tar", ["-tf", file], { encoding: "utf8" });
     expect(listing).not.toContain("secrets.enc");
+    expect(listing).not.toContain("server.key");
+    expect(listing).not.toContain("server-noise.key");
     expect(listing).not.toContain("server.sock");
     expect(listing).not.toContain("logs/");
     expect(listing).not.toContain("maru.db-wal");
@@ -95,6 +97,8 @@ describe("maru backup and restore", () => {
     expect(existsSync(join(restored, "plugins", "blank"))).toBe(true);
     expect(lstatSync(join(restored, "plugins", "blank")).isDirectory()).toBe(true);
     expect(existsSync(join(restored, SECRETS_FILENAME))).toBe(false);
+    expect(existsSync(join(restored, "server.key"))).toBe(false);
+    expect(existsSync(join(restored, "server-noise.key"))).toBe(false);
     expect(permissionBits(lstatSync(join(restored, "bots", "bot-1", "memory", "facts.md")).mode)).toBe(seeded.factMode);
     const before = filesUnder(restored);
     const second = await run(["restore", file], { env: { MARU_HOME: restored }, home: seeded.home, platform: "linux" });

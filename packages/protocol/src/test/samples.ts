@@ -685,6 +685,17 @@ export const METHOD_SAMPLES: MethodSamples = {
       { version: "0.1.0", minDesktop: "0.1.0", features: ["hello", "app.version"], events: ["message"] },
     ],
   },
+  "connect.info": {
+    params: [{}],
+    result: [
+      { server: "aaaaaaaaaaaaaaaaaaaaaaaaaa", publicKey: "MCowBQYDK2VwAyEA", relays: [] },
+      {
+        server: "abcdefghijklmnopqrstuvwxyz",
+        publicKey: "MCowBQYDK2VwAyEA",
+        relays: ["https://relay.example.com"],
+      },
+    ],
+  },
   "server.update": {
     params: [{ version: "0.2.0" }],
     result: [{ from: "0.1.0", to: "0.2.0" }],

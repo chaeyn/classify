@@ -114,6 +114,7 @@ import { runImportMethod } from "../import/agents/run.js";
 import type { UploadStore } from "../import/agents/upload.js";
 import type { FreeBytes } from "../media/store.js";
 import type { MediaUploads } from "../media/uploads.js";
+import { connectInfoOf, type ConnectService } from "../connect/keys.js";
 import { startMove } from "../primary/move.js";
 import { checkWithTarget } from "../primary/target-check.js";
 import type { BundleOffer, CarryTargets } from "../primary/carry.js";
@@ -146,6 +147,7 @@ export interface Services {
   readonly mcp: McpClient;
   readonly now: () => Date;
   readonly dataDir: string;
+  readonly connect?: ConnectService;
   readonly runEnv: NodeJS.ProcessEnv;
   readonly tickets: TicketStore;
   readonly move: MoveLock;
@@ -749,6 +751,10 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
     features: ["hello", MODEL_ONLY_CHAIN_FEATURE, ...Object.keys(HANDLERS)],
     events: [...EVENT_NAMES],
   }),
+  "connect.info": ({ connect }) => {
+    if (connect === undefined) throw new MethodError("unavailable", "connect is not available on this server");
+    return connectInfoOf(connect.identity, connect.relays);
+  },
   "server.update": ({ db, selfUpdate }, caller, params) => {
     refuseUnlessPerson(db, caller);
     if (selfUpdate === undefined) throw new MethodError("unavailable", "this server cannot update itself");

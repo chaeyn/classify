@@ -1750,6 +1750,25 @@ export const reach = tagged("kind", {
 });
 export type Reach = Infer<typeof reach>;
 
+export const serverId = string({
+  min: 26,
+  max: 26,
+  pattern: /^[a-z2-7]{26}$/,
+  message: "must be a server id",
+});
+export const relayUrl = string({
+  min: 1,
+  max: 2048,
+  pattern: /^https:\/\/\S+$/,
+  message: "must be an https URL",
+});
+export const connectInfo = object({
+  server: serverId,
+  publicKey: base64url,
+  relays: array(relayUrl, { max: 20 }),
+});
+export type ConnectInfo = Infer<typeof connectInfo>;
+
 export const MOVE_PHASES = ["locked", "carried", "handed-over", "cancelled", "reverted"] as const;
 export type MovePhase = (typeof MOVE_PHASES)[number];
 
