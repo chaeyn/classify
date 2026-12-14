@@ -30,7 +30,7 @@ import { AgentAvatar, CountBadge } from './Avatar'
 import { TeamAvatarTile } from './AvatarStack'
 import { shortcutLabel, useAssistant, useSteadyAssistantState, usePortalContainer } from './context'
 import { DeleteBotDialog } from './DeleteBotDialog'
-import { BotComputerMark } from './BotComputer'
+import { BotStatusDot } from './BotComputer'
 import { ConnectAppsDialog } from './ConnectApps'
 import { bindConnectAppsNav, type ConnectAppsTarget } from './connectAppsNav'
 import { attentionCount } from './connect-apps'
@@ -517,7 +517,7 @@ function PinnedRow({
               size={rail ? 'md' : 'lg'}
               variant="character"
             />
-            <BotComputerMark agent={agent} />
+            <BotStatusDot agent={agent} />
             <CountBadge count={badgeCount} />
           </span>
           {!rail && <span className="pinned-bot-name">{appearance.displayName}</span>}
@@ -605,7 +605,7 @@ function UnpinnedRow({
         >
           <span className={rail ? 'bot-rail-avatar' : 'bot-row-avatar'}>
             <AgentAvatar id={agent.id} name={agent.name} size="md" variant="character" />
-            <BotComputerMark agent={agent} />
+            <BotStatusDot agent={agent} />
             <CountBadge count={badgeCount} />
           </span>
           {!rail && (

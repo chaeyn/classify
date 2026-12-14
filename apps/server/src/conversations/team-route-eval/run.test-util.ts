@@ -75,7 +75,7 @@ export async function runCase(item: RouteCase, key: string, scope?: (text: strin
 const sameSet = (left: readonly string[], right: readonly string[]): boolean =>
   left.length === right.length && left.every((bot) => right.includes(bot));
 
-function grade(result: CaseResult): {
+export function grade(result: CaseResult): {
   readonly answerOk: boolean;
   readonly readers: readonly string[];
   readonly readHits: number;

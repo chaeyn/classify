@@ -3,6 +3,7 @@ import type { WorkerView } from '@chaeyn/maru-jobs'
 import type { Agent, Message, Run, RunStep } from '../../shared/assistant'
 import { t, type MessageKey } from '../i18n'
 import { liveJobCards } from './jobEvents'
+import type { Transcript } from './store'
 
 export type ToolComputerKind = 'browser' | 'desktop' | 'terminal'
 
@@ -135,6 +136,70 @@ export function isComputerActive(
       run.state === 'running' &&
       run.steps.some((step) => classifyComputerTool(step.tool) !== null),
   )
+}
+
+export type BotStatus = 'idle' | 'working' | 'waiting'
+
+type OpenAsks = { readonly until: number; readonly blockedBots: ReadonlySet<string> }
+
+const OPEN_PLAN: ReadonlySet<string> = new Set(['running', 'paused'])
+const askCache = new WeakMap<readonly Message[], OpenAsks>()
+
+function askOpenUntil(message: Message): number {
+  if (message.choice?.answer === null) return Infinity
+  if (message.run?.outcome === null) return Infinity
+  if (message.secret?.outcome === null) return message.secret.expiresAt
+  if (message.draft?.state === 'pending') return message.draft.expiresAt
+  return 0
+}
+
+function openAsks(messages: readonly Message[]): OpenAsks {
+  const cached = askCache.get(messages)
+  if (cached) return cached
+  let until = 0
+  const blockedBots = new Set<string>()
+  for (const message of messages) {
+    until = Math.max(until, askOpenUntil(message))
+    const plan = message.teamPlan
+    if (!plan || !OPEN_PLAN.has(plan.state)) continue
+    for (const step of plan.steps) if (step.state === 'blocked') blockedBots.add(step.bot)
+  }
+  const asks = { until, blockedBots }
+  askCache.set(messages, asks)
+  return asks
+}
+
+function sessionAgentId(sessionKey: string): string | null {
+  return /^agent:([^:]+):/.exec(sessionKey)?.[1] ?? null
+}
+
+function isWaitingForInput(
+  agent: Agent,
+  transcripts: Readonly<Record<string, Transcript>>,
+  workers: readonly WorkerView[],
+  now: number,
+): boolean {
+  if (agent.status === 'waiting') return true
+  if (workers.some((worker) => worker.status === 'waiting')) return true
+  return Object.entries(transcripts).some(([sessionKey, transcript]) => {
+    if (transcript.status !== 'ready') return false
+    const asks = openAsks(transcript.messages)
+    if (asks.blockedBots.has(agent.id)) return true
+    return sessionAgentId(sessionKey) === agent.id && asks.until > now
+  })
+}
+
+export function botStatus(
+  agent: Agent,
+  state: {
+    readonly runs: Readonly<Record<string, Run>>
+    readonly transcripts: Readonly<Record<string, Transcript>>
+  },
+  workers: readonly WorkerView[],
+  now: number,
+): BotStatus {
+  if (isWaitingForInput(agent, state.transcripts, workers, now)) return 'waiting'
+  return isComputerActive(agent, Object.values(state.runs), workers) ? 'working' : 'idle'
 }
 
 export function resolveBotComputer(input: {

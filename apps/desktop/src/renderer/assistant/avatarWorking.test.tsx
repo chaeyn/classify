@@ -270,35 +270,49 @@ describe('sidebar avatar activity', () => {
     expect(writing().getAttribute('aria-label')).not.toMatch(/Working/)
   })
 
-  it('shows the computer mark only while a session is live, opposite the unread badge', async () => {
+  it('shows the online dot only while a session is live, opposite the unread badge', async () => {
     const roster = await renderRoster(withUnread)
     const writing = () => screen.getByRole('button', { name: /Writing/ })
 
     act(() => botComputerStore.reportWorkers('writing', [worker]))
     expect(writing().querySelector('.count-badge')?.getAttribute('aria-label')).toBe('1 unread')
-    expect(writing().querySelector('.bot-computer-mark')).toBeTruthy()
+    expect(writing().querySelector('.bot-status-dot')).toBeTruthy()
     expect(writing().querySelector('.avatar-working-ring')).toBeNull()
 
+    expect(writing().querySelector('.bot-status-dot')?.getAttribute('aria-label')).toBe(
+      'Computer in use',
+    )
+
+    act(() =>
+      botComputerStore.reportWorkers('writing', [
+        worker,
+        { ...worker, id: 'w2', status: 'waiting' },
+      ]),
+    )
+    const waiting = writing().querySelector('.bot-status-dot')
+    expect(waiting?.getAttribute('data-status')).toBe('waiting')
+    expect(waiting?.getAttribute('aria-label')).toBe('Waiting for you')
+
     act(() => botComputerStore.reportWorkers('writing', [{ ...worker, stale: true }]))
-    expect(writing().querySelector('.bot-computer-mark')).toBeNull()
+    expect(writing().querySelector('.bot-status-dot')).toBeNull()
     expect(writing().querySelector('.count-badge')).toBeTruthy()
 
     act(() => botComputerStore.reportWorkers('writing', []))
     roster.pushRun(turn('writing', 'done', [browserStep('done')]))
-    expect(writing().querySelector('.bot-computer-mark')).toBeNull()
+    expect(writing().querySelector('.bot-status-dot')).toBeNull()
 
     roster.pushRun(turn('writing', 'running', [browserStep('running')]))
-    expect(writing().querySelector('.bot-computer-mark')).toBeTruthy()
+    expect(writing().querySelector('.bot-status-dot')).toBeTruthy()
     expect(writing().querySelector('.avatar-working-ring')).toBeNull()
     expect(writing().querySelector('.count-badge')).toBeTruthy()
 
     roster.pushRun(turn('writing', 'done', [browserStep('done')]))
-    expect(writing().querySelector('.bot-computer-mark')).toBeNull()
+    expect(writing().querySelector('.bot-status-dot')).toBeNull()
     expect(writing().querySelector('.avatar-working-ring')).toBeNull()
     expect(writing().querySelector('.count-badge')).toBeTruthy()
   })
 
-  it('places the unread badge at the top right and the computer mark at the bottom left', () => {
+  it('places the unread badge at the top right and the status dot at the bottom left', () => {
     const panel = readFileSync(resolve(here, 'panel.css'), 'utf8')
     const computer = readFileSync(resolve(here, 'bot-computer.css'), 'utf8')
     expect(panel).not.toContain('.status-dot')
@@ -309,7 +323,13 @@ describe('sidebar avatar activity', () => {
     expect(badge).toContain('z-index: 1')
     expect(badge).not.toMatch(/\bleft\s*:/)
     expect(badge).not.toMatch(/\bbottom\s*:/)
-    const mark = rule(computer, '.bot-computer-mark')
+    const mark = rule(computer, '.bot-status-dot')
+    expect(mark).toContain('width: var(--size-dot)')
+    expect(mark).toContain('background: var(--text-success-primary)')
+    expect(mark).toContain('box-shadow: 0 0 0 2px var(--bg-sidebar)')
+    expect(rule(computer, ".bot-status-dot[data-status='waiting']")).toContain(
+      'background: var(--text-warn-primary)',
+    )
     expect(mark).toContain('left:')
     expect(mark).toContain('bottom:')
     expect(mark).toContain('z-index: 1')

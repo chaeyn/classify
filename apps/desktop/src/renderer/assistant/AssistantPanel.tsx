@@ -38,7 +38,6 @@ import {
 import { SIDEBAR_WIDTH } from './panelWidths'
 import { NewBotDialog } from './NewBotDialog'
 import { useBotAppearanceSync, useBotAccent } from './botAppearance'
-import { startDockFace } from './dockFace'
 import { notificationSettingsStore } from './notificationPrefs'
 import { resolveTheme, useAppearance } from './settings'
 import { Sidebar, type SettingsSection } from './Sidebar'
@@ -161,10 +160,6 @@ function Panel() {
   useLegacyTeamsMigration(store, botConnection(state.index, serverView).connected)
   useEffect(() => notificationSettingsStore.start(), [])
   useBotAppearanceSync()
-  useEffect(() => {
-    const bridge = window.maru?.platform === 'darwin' ? window.maru.dockFace : undefined
-    return bridge ? startDockFace({ bridge }) : undefined
-  }, [])
   useEffect(() => {
     if (!workspaceLayout) return
     let cancelled = false

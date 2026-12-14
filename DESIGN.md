@@ -30,7 +30,7 @@ enforces that and checks that this index lists every area file. A new area gets 
 - **Process is muted, content is clear.** Traces, timestamps, and meta lines use muted text. Replies and the user's words use full contrast.
 - **Labels are sentence case; no `text-transform: uppercase`.** Keep caps only for keyboard key names, shortcut glyphs, acronyms (CI, PR, SSH, API, URL), and code.
 - **Everything running is visible and steerable.** Chat runs, subagents, background runs, and **Workers** (local agents, cloud agents, CI/PR waits) show inline in the conversation and open a Worker pane with kind-aware controls ([PRODUCT.md](docs/PRODUCT.md) §4.9, [spec 0021](docs/specs/0021-orchestrated-jobs.md)). A Worker transcript that is still being written shows the same growing assistant bubble as a bot reply, then replaces it with the stored row.
-- **One header per speaker run.** In a team chat, consecutive bubbles from the same bot within 5 minutes show the avatar and name once, on the first bubble. Later bubbles in the run sit closer together and keep the name for screen readers only. Any other row, a different speaker, or a longer gap starts a new run. A bot message that is only files (`maru send --file` with no text, or a caption that only repeats the file name) shows the file chips with no caption; its hover actions sit beside the chips, and consecutive file-only messages from one bot within 5 minutes sit as close as a speaker run, in any chat. The reply a turn writes after its file posts or progress reports shows as a normal message below them, and its streamed bubble is replaced by that stored message.
+- **One header per speaker run.** In a team chat, consecutive bubbles from the same bot within 5 minutes show the avatar and name once, on the first bubble. Later bubbles in the run sit closer together and keep the name for screen readers only. Any other row, a different speaker, or a longer gap starts a new run. A bot message that is only files (`maru send --file` with no text, or a caption that only repeats the file name) shows the file chips with no caption and no bubble around them; its hover actions sit beside the chips, and consecutive file-only messages from one bot within 5 minutes sit as close as a speaker run, in any chat. The reply a turn writes after its file posts or progress reports shows as a normal message below them, and its streamed bubble is replaced by that stored message.
 
 ## Building components
 
@@ -81,13 +81,9 @@ the three PNGs. A test fails when a committed PNG drifts from the generator.
 General settings on macOS shows each asset as a radio
 preview. The selected tile uses the active surface and a border. The
 selection changes the running app's Dock icon and is saved on this Mac.
-While any chat has unread replies, the Dock icon also shows the newest
-sender's character in the bottom-right corner: a white disc (centre 788,
-788, radius 212 on the 1024 px canvas, 12 px outline in black at 14%)
-holding the same character drawing the sidebar uses at 82% of the disc's
-width. In a team chat the disc shows the bot that sent the newest reply.
-The red count badge stays as it was. The chosen icon comes back when
-everything is read and on quit.
+The Dock icon shows only the chosen artwork. It never draws a bot face or
+an unread sender. Unread replies and pending approvals stay in the red
+count badge.
 See [spec 0070](docs/specs/0070-desktop-app-icon.md).
 
 ## References
