@@ -16,6 +16,23 @@ const HEAVY = [
   '@codemirror/view',
 ]
 
+const ON_DEMAND = [
+  'assistant/GetStarted.tsx',
+  'assistant/FirstRunExtras.tsx',
+  'assistant/FirstRunOffers.tsx',
+  'assistant/PersonName.tsx',
+  'assistant/PlaceDialog.tsx',
+  'assistant/NewBotDialog.tsx',
+  'assistant/EditBotDialog.tsx',
+  'assistant/BotFormDialog.tsx',
+  'assistant/BotInfo.tsx',
+  'assistant/CommandPalette.tsx',
+  'assistant/QuickChatPane.tsx',
+  'runs/SessionTerminal.tsx',
+  'assistant/ServerWorkerTerminal.tsx',
+  'runs/terminal/useGhosttyTerminal.ts',
+]
+
 const STATIC_IMPORT =
   /^(?:import|export)\s+(?!type\b)[^'"]*?from\s+["']([^"']+)["']|^import\s+["']([^"']+)["']/gm
 
@@ -64,5 +81,10 @@ describe('renderer start', () => {
     expect(
       HEAVY.filter((name) => external.has(name)).map((name) => [name, external.get(name)]),
     ).toEqual([])
+  })
+
+  it('loads Get started, bot dialogs, and terminal panes on demand', () => {
+    const { files } = staticImports()
+    expect(ON_DEMAND.filter((name) => files.has(resolve(here, name)))).toEqual([])
   })
 })

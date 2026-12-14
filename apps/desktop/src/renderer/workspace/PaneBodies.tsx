@@ -1,6 +1,8 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -33,7 +35,8 @@ import { remoteCwd, remoteLabel, useRemoteShell } from '../runs/remoteShell'
 import { LocationBadge } from '../runs/TerminalsSection'
 import { TerminalPlaceDialog } from '../runs/LaunchDialogs'
 import { openNewTerminal } from '../runs/newTerminal'
-import { ConfirmAction, SessionTerminal, type SessionPaneApi } from '../runs/SessionTerminal'
+import { ConfirmAction } from '../runs/ConfirmAction'
+import type { SessionPaneApi } from '../runs/SessionTerminal'
 import { refreshRuns, sessionOpened, useRuns } from '../runs/useRuns'
 import { DesktopLivePane } from '../desktop/DesktopLivePane'
 import { isDesktopRef } from '../../shared/linux-desktop'
@@ -66,6 +69,10 @@ import {
 } from './workspaceStore'
 import { InheritedCssZoomContext, TerminalZoomContext } from '../runs/terminal/zoomContext'
 import { useT } from '../i18n'
+
+const SessionTerminal = lazy(() =>
+  import('../runs/SessionTerminal').then((mod) => ({ default: mod.SessionTerminal })),
+)
 
 export { PaneWindowProvider } from './paneWindowContext'
 
@@ -511,23 +518,27 @@ function SessionPaneBody({
         onClose={onClose}
       >
         {isTerm ? (
-          <SessionTerminal
-            sessionKey={sessionKey}
-            kind="term"
-            activity={activity}
-            label={t('runs.terminalLabel', { name })}
-            screenLabel={t('runs.terminalScreen', { name })}
-            onPaneApi={onPaneApi}
-          />
+          <Suspense fallback={null}>
+            <SessionTerminal
+              sessionKey={sessionKey}
+              kind="term"
+              activity={activity}
+              label={t('runs.terminalLabel', { name })}
+              screenLabel={t('runs.terminalScreen', { name })}
+              onPaneApi={onPaneApi}
+            />
+          </Suspense>
         ) : (
-          <SessionTerminal
-            sessionKey={sessionKey}
-            kind="run"
-            activity={activity}
-            label={t('runs.runLabel', { name })}
-            screenLabel={t('runs.runScreen', { name })}
-            onPaneApi={onPaneApi}
-          />
+          <Suspense fallback={null}>
+            <SessionTerminal
+              sessionKey={sessionKey}
+              kind="run"
+              activity={activity}
+              label={t('runs.runLabel', { name })}
+              screenLabel={t('runs.runScreen', { name })}
+              onPaneApi={onPaneApi}
+            />
+          </Suspense>
         )}
         {restartFailure && (
           <p className="runs-terminal-failure" role="alert">

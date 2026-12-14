@@ -1,4 +1,6 @@
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -72,11 +74,7 @@ import {
   type ComposeIntent,
   type SendOptions,
 } from './store'
-import { GetStarted } from './GetStarted'
-import { FirstRunExtras } from './FirstRunExtras'
-import { FirstRunOffers } from './FirstRunOffers'
 import { firstRunApi } from './firstRunApi'
-import { PersonNamePrompt } from './PersonName'
 import { resolvePlaceApi } from './fakePlace'
 import { macServerApi, useMacServer } from './useMacServer'
 import { closeGetStarted, useGetStartedPrefs } from './getStartedPrefs'
@@ -95,6 +93,17 @@ import { Thread } from './Thread'
 import { useJobs } from './useJobs'
 import { subagentCountLabel } from './work'
 import { t, useLanguage, useT } from '../i18n'
+
+const GetStarted = lazy(() => import('./GetStarted').then((mod) => ({ default: mod.GetStarted })))
+const FirstRunExtras = lazy(() =>
+  import('./FirstRunExtras').then((mod) => ({ default: mod.FirstRunExtras })),
+)
+const FirstRunOffers = lazy(() =>
+  import('./FirstRunOffers').then((mod) => ({ default: mod.FirstRunOffers })),
+)
+const PersonNamePrompt = lazy(() =>
+  import('./PersonName').then((mod) => ({ default: mod.PersonNamePrompt })),
+)
 
 const LANGUAGE_LABELS = {
   en: 'settings.language.en',
@@ -802,44 +811,52 @@ export function Conversation({
   let body
   if (!view && getStartedOpen && !stepsDone) {
     body = (
-      <GetStarted
-        steps={steps}
-        status={link.status}
-        placeApi={placeApi}
-        mac={mac}
-        macApi={macApi}
-        onOpenConnection={onOpenConnection}
-        onOpenAccount={openAccount}
-        onNewBot={() => {
-          if (!requestNewBot()) onNewBot?.()
-        }}
-        onSkip={() => void closeGetStarted('dismissed')}
-        onOpenBot={
-          firstBot
-            ? () => store.dispatch({ type: 'select-agent', agentId: firstBot.id })
-            : undefined
-        }
-        chatBotName={firstBot?.name ?? null}
-        accountConnect={
-          subscriptionsApi
-            ? {
-                api: subscriptionsApi,
-                snapshot: subscriptions,
-                onOpenConnection,
-              }
-            : null
-        }
-        offers={
-          <FirstRunOffers
-            api={firstRun}
-            subscriptions={subscriptionsApi ?? null}
-            serverId={subscriptions.servers[0]?.serverId ?? null}
-            accountReady={subscriptions.accounts.some((group) => group.tone === 'ok')}
-            onOpenImport={() => requestOpenSettings('import')}
-          />
-        }
-        namePrompt={<PersonNamePrompt />}
-      />
+      <Suspense fallback={null}>
+        <GetStarted
+          steps={steps}
+          status={link.status}
+          placeApi={placeApi}
+          mac={mac}
+          macApi={macApi}
+          onOpenConnection={onOpenConnection}
+          onOpenAccount={openAccount}
+          onNewBot={() => {
+            if (!requestNewBot()) onNewBot?.()
+          }}
+          onSkip={() => void closeGetStarted('dismissed')}
+          onOpenBot={
+            firstBot
+              ? () => store.dispatch({ type: 'select-agent', agentId: firstBot.id })
+              : undefined
+          }
+          chatBotName={firstBot?.name ?? null}
+          accountConnect={
+            subscriptionsApi
+              ? {
+                  api: subscriptionsApi,
+                  snapshot: subscriptions,
+                  onOpenConnection,
+                }
+              : null
+          }
+          offers={
+            <Suspense fallback={null}>
+              <FirstRunOffers
+                api={firstRun}
+                subscriptions={subscriptionsApi ?? null}
+                serverId={subscriptions.servers[0]?.serverId ?? null}
+                accountReady={subscriptions.accounts.some((group) => group.tone === 'ok')}
+                onOpenImport={() => requestOpenSettings('import')}
+              />
+            </Suspense>
+          }
+          namePrompt={
+            <Suspense fallback={null}>
+              <PersonNamePrompt />
+            </Suspense>
+          }
+        />
+      </Suspense>
     )
   } else if (!view) {
     body = (
@@ -936,14 +953,16 @@ export function Conversation({
           {body}
         </ArtifactOriginContext.Provider>
         {getStartedOpen && firstBot !== null && chatDone === true ? (
-          <FirstRunExtras
-            visible={agent?.id === firstBot.id}
-            onDone={() => void closeGetStarted('completed')}
-            onEmpty={() => void closeGetStarted('completed')}
-            onOpenApps={() => {
-              requestOpenConnectApps()
-            }}
-          />
+          <Suspense fallback={null}>
+            <FirstRunExtras
+              visible={agent?.id === firstBot.id}
+              onDone={() => void closeGetStarted('completed')}
+              onEmpty={() => void closeGetStarted('completed')}
+              onOpenApps={() => {
+                requestOpenConnectApps()
+              }}
+            />
+          </Suspense>
         ) : null}
         {showStarterTasks && (
           <StarterTasks

@@ -10,14 +10,9 @@ import type { ServerConnectorsApi } from '../../shared/server-connectors'
 import type { ServerSettingsApi } from '../../shared/server-settings'
 import type { SubscriptionsApi } from '../../shared/subscriptions'
 import type { WorkspaceLayoutApi } from '../../shared/workspace-layout'
-import { BotInfo, BotInfoRail } from './BotInfo'
-import { CommandPalette } from './CommandPalette'
-import { FeedbackDialog } from './FeedbackDialog'
 import { feedbackApi, prepareFeedback } from './feedbackClient'
 import { reopenGetStarted } from './getStartedPrefs'
-import { ShortcutsDialog, WhatsNewDialog } from './HelpDialogs'
 import { decideWhatsNew, readSeenVersion, useReleaseNotes, writeSeenVersion } from './whatsNew'
-import { QuickChatPane } from './QuickChatPane'
 import { matchGlobalAppShortcut } from '../appShortcuts'
 import { createAndOpenDocument, searchDocuments } from '../artifacts/commands'
 import {
@@ -36,7 +31,6 @@ import {
   useWorkspaceState,
 } from '../workspace/workspaceStore'
 import { SIDEBAR_WIDTH } from './panelWidths'
-import { NewBotDialog } from './NewBotDialog'
 import { useBotAppearanceSync, useBotAccent } from './botAppearance'
 import { useNoticeAvatars } from './noticeAvatar'
 import { notificationSettingsStore } from './notificationPrefs'
@@ -72,6 +66,26 @@ import '../runs/runs.css'
 
 const SettingsModal = lazy(() =>
   import('./SettingsModal').then((mod) => ({ default: mod.SettingsModal })),
+)
+const BotInfo = lazy(() => import('./BotInfo').then((mod) => ({ default: mod.BotInfo })))
+const BotInfoRail = lazy(() => import('./BotInfo').then((mod) => ({ default: mod.BotInfoRail })))
+const CommandPalette = lazy(() =>
+  import('./CommandPalette').then((mod) => ({ default: mod.CommandPalette })),
+)
+const FeedbackDialog = lazy(() =>
+  import('./FeedbackDialog').then((mod) => ({ default: mod.FeedbackDialog })),
+)
+const ShortcutsDialog = lazy(() =>
+  import('./HelpDialogs').then((mod) => ({ default: mod.ShortcutsDialog })),
+)
+const WhatsNewDialog = lazy(() =>
+  import('./HelpDialogs').then((mod) => ({ default: mod.WhatsNewDialog })),
+)
+const QuickChatPane = lazy(() =>
+  import('./QuickChatPane').then((mod) => ({ default: mod.QuickChatPane })),
+)
+const NewBotDialog = lazy(() =>
+  import('./NewBotDialog').then((mod) => ({ default: mod.NewBotDialog })),
 )
 
 type Overlay =
@@ -398,40 +412,60 @@ function Panel() {
             overlaySecondary={overlaySecondary}
           />
           {railOpen && railAgent && (
-            <BotInfoRail
-              key={railAgent.id}
-              agent={railAgent}
-              onClose={() => setBotRailPreference(false)}
-              onOpenMemory={() => openSettings('memory', railAgent.id)}
-            />
+            <Suspense fallback={null}>
+              <BotInfoRail
+                key={railAgent.id}
+                agent={railAgent}
+                onClose={() => setBotRailPreference(false)}
+                onOpenMemory={() => openSettings('memory', railAgent.id)}
+              />
+            </Suspense>
           )}
           {quickChatAgent && (
-            <QuickChatPane
-              key={quickChatAgent.id}
-              agent={quickChatAgent}
-              narrow={!wideWindow}
-              onClose={() => setQuickChatBotId(null)}
-              onContinued={(botId) => store.dispatch({ type: 'select-agent', agentId: botId })}
-            />
+            <Suspense fallback={null}>
+              <QuickChatPane
+                key={quickChatAgent.id}
+                agent={quickChatAgent}
+                narrow={!wideWindow}
+                onClose={() => setQuickChatBotId(null)}
+                onContinued={(botId) => store.dispatch({ type: 'select-agent', agentId: botId })}
+              />
+            </Suspense>
           )}
         </div>
         {overlay.kind === 'palette' && (
-          <CommandPalette onClose={close} onOpenSettings={openSettings} />
+          <Suspense fallback={null}>
+            <CommandPalette onClose={close} onOpenSettings={openSettings} />
+          </Suspense>
         )}
-        {overlay.kind === 'new-bot' && <NewBotDialog onClose={close} />}
+        {overlay.kind === 'new-bot' && (
+          <Suspense fallback={null}>
+            <NewBotDialog onClose={close} />
+          </Suspense>
+        )}
         {botInfoAgent && (
-          <BotInfo agent={botInfoAgent} onClose={close} onOpenSettings={openSettings} />
+          <Suspense fallback={null}>
+            <BotInfo agent={botInfoAgent} onClose={close} onOpenSettings={openSettings} />
+          </Suspense>
         )}
-        {overlay.kind === 'shortcuts' && <ShortcutsDialog platform={platform} onClose={close} />}
+        {overlay.kind === 'shortcuts' && (
+          <Suspense fallback={null}>
+            <ShortcutsDialog platform={platform} onClose={close} />
+          </Suspense>
+        )}
         {overlay.kind === 'whats-new' && (
-          <WhatsNewDialog
-            version={releaseNotes?.version ?? ''}
-            notes={releaseNotes?.text ?? ''}
-            onClose={close}
-          />
+          <Suspense fallback={null}>
+            <WhatsNewDialog
+              version={releaseNotes?.version ?? ''}
+              notes={releaseNotes?.text ?? ''}
+              onClose={close}
+            />
+          </Suspense>
         )}
         {overlay.kind === 'feedback' && (
-          <FeedbackDialog draft={overlay.draft} api={overlay.api} onClose={close} />
+          <Suspense fallback={null}>
+            <FeedbackDialog draft={overlay.draft} api={overlay.api} onClose={close} />
+          </Suspense>
         )}
         {overlay.kind === 'settings' && (
           <Suspense fallback={null}>

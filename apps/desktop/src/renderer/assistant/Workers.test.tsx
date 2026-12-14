@@ -1116,7 +1116,9 @@ describe('Workers of a Maru Server bot', () => {
     const terminalTab = within(opened).getByRole('radio', { name: 'Terminal' })
     expect(terminalTab).toHaveProperty('disabled', false)
     fireEvent.click(terminalTab)
-    const terminal = within(opened).getByRole('region', { name: 'Terminal for Build container' })
+    const terminal = await within(opened).findByRole('region', {
+      name: 'Terminal for Build container',
+    })
     expect(terminal.dataset.serverWorker).toBe('live-term')
     expect(terminal.dataset.control).toBe('watching')
 
@@ -1332,7 +1334,9 @@ describe('A terminal Worker in the Workers pane', () => {
     const log = within(opened).getByRole('log', { name: 'Fix login test conversation' })
     expect(within(log).getByText(/all 12 tests pass/)).toBeTruthy()
     fireEvent.click(await terminalTab(opened))
-    const terminal = within(opened).getByRole('region', { name: 'Terminal for Fix login test' })
+    const terminal = await within(opened).findByRole('region', {
+      name: 'Terminal for Fix login test',
+    })
     expect(terminal.dataset.session).toBe(key)
     expect(within(opened).getByText('Running · Claude Code')).toBeTruthy()
     expect(within(opened).getByRole('textbox', { name: 'Send follow-up to worker' })).toBeTruthy()

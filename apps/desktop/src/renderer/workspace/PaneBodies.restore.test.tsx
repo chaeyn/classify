@@ -190,7 +190,7 @@ describe('PaneBody restore states', () => {
       </InPanel>,
     )
 
-    expect(screen.getByTestId('session-terminal')).toBeTruthy()
+    expect(await screen.findByTestId('session-terminal')).toBeTruthy()
     expect(screen.queryByText('This terminal ended when Maru quit.')).toBeNull()
   })
 
@@ -205,7 +205,7 @@ describe('PaneBody restore states', () => {
 
     renderPane(pane)
 
-    expect(screen.getByTestId('session-terminal')).toBeTruthy()
+    expect(await screen.findByTestId('session-terminal')).toBeTruthy()
     expect(screen.queryByText('This terminal ended when Maru quit.')).toBeNull()
   })
 

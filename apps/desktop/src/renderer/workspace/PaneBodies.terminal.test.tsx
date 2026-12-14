@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AssistantApi } from '../../shared/assistant'
 import type { RemoteShell } from '../../shared/remote-shell'
@@ -118,13 +118,13 @@ afterEach(() => {
 })
 
 describe('terminal pane chrome (#246)', () => {
-  it('has exactly one header row with the live status in it', () => {
+  it('has exactly one header row with the live status in it', async () => {
     const { container } = renderTerminalPane()
     const pane = screen.getByRole('region', { name: /terminal/i })
     expect(pane.querySelectorAll('header')).toHaveLength(1)
     const header = container.querySelector('header')
     if (!header) throw new Error('expected header')
-    expect(within(header).getByRole('status').textContent).toBe('Live')
+    await waitFor(() => expect(within(header).getByRole('status').textContent).toBe('Live'))
   })
 
   it('keeps Screen reader mode out of the header and in the overflow menu', async () => {

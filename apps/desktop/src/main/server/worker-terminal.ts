@@ -8,7 +8,7 @@ import type {
   WorkerTerminalMode,
   WorkerTerminalStatus,
 } from '../../shared/jobs'
-import { TerminalStateClient } from './terminal-state'
+import type { TerminalStateClient } from './terminal-state'
 
 const SCROLL_MAX_LINES = 500
 
@@ -150,20 +150,23 @@ export function createServerWorkerTerminals(
       const early: string[] = []
       const earlyFrames: Uint8Array[] = []
       const state = useState
-        ? new TerminalStateClient(
-            {
-              send: (bytes) => {
-                if (socket?.readyState === SOCKET_OPEN) {
-                  socket.send(Buffer.from(bytes), { binary: true })
-                }
-              },
-              write: (vt) => {
-                if (ready) sink.data(vt)
-                else early.push(vt)
-              },
-            },
-            input.cols,
-            input.rows,
+        ? await import('./terminal-state').then(
+            ({ TerminalStateClient }) =>
+              new TerminalStateClient(
+                {
+                  send: (bytes) => {
+                    if (socket?.readyState === SOCKET_OPEN) {
+                      socket.send(Buffer.from(bytes), { binary: true })
+                    }
+                  },
+                  write: (vt) => {
+                    if (ready) sink.data(vt)
+                    else early.push(vt)
+                  },
+                },
+                input.cols,
+                input.rows,
+              ),
           )
         : null
       const connected = await openSocket(wsUrl, deps.headers?.(base), (bytes) => {

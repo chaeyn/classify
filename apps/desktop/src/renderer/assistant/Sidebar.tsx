@@ -1,6 +1,8 @@
 import * as Collapsible from '@radix-ui/react-collapsible'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import {
+  lazy,
+  Suspense,
   useEffect,
   useMemo,
   useRef,
@@ -34,7 +36,9 @@ import { BotStatusDot } from './BotComputer'
 import { ConnectAppsDialog } from './ConnectApps'
 import { bindConnectAppsNav, type ConnectAppsTarget } from './connectAppsNav'
 import { attentionCount } from './connect-apps'
-import { EditBotDialog } from './EditBotDialog'
+const EditBotDialog = lazy(() =>
+  import('./EditBotDialog').then((mod) => ({ default: mod.EditBotDialog })),
+)
 import { loadBotTeams, loadPendingBotTeams, subscribeBotTeams } from './teams'
 import { hideBot, loadHiddenBots, subscribeHiddenBots, unhideBot } from './hiddenBots'
 import { Icon } from './icons'
@@ -1292,7 +1296,9 @@ export function Sidebar({
         }}
       />
       {editing && (
-        <EditBotDialog key={editing.id} agent={editing} onClose={() => setEditing(null)} />
+        <Suspense fallback={null}>
+          <EditBotDialog key={editing.id} agent={editing} onClose={() => setEditing(null)} />
+        </Suspense>
       )}
       {deleting && (
         <DeleteBotDialog key={deleting.id} agent={deleting} onClose={() => setDeleting(null)} />

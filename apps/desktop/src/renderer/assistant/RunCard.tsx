@@ -1,10 +1,13 @@
-import { useRef, useState } from 'react'
+import { lazy, Suspense, useRef, useState } from 'react'
 import type { ApprovalDecision, ResolveResult } from '../../shared/approvals'
 import type { RunCard as RunCardData, Message } from '../../shared/assistant'
 import type { MaruBridge } from '../../shared/bridge'
 import { deviceNameIn } from '../../shared/server-devices'
-import { ServerWorkerTerminal } from './ServerWorkerTerminal'
 import './run-card.css'
+
+const ServerWorkerTerminal = lazy(() =>
+  import('./ServerWorkerTerminal').then((mod) => ({ default: mod.ServerWorkerTerminal })),
+)
 import { useT, type MessageKey } from '../i18n'
 import { serverDevicesApi, useServerDevices } from './useServerDevices'
 
@@ -124,16 +127,18 @@ export function RunCard({
       {running ? <p className="run-card-note">{t('chat.run.waitingHint')}</p> : null}
       {running && card.exec ? (
         <div className="run-card-terminal">
-          <ServerWorkerTerminal
-            agentId={message.senderId ?? ''}
-            workerId={card.exec}
-            execId={card.exec}
-            label={t('chat.run.terminalFor', { name: card.reason })}
-            screenLabel={t('chat.run.terminalFor', { name: card.command })}
-            controlRequest="control"
-            onControlChange={() => undefined}
-            onError={setError}
-          />
+          <Suspense fallback={null}>
+            <ServerWorkerTerminal
+              agentId={message.senderId ?? ''}
+              workerId={card.exec}
+              execId={card.exec}
+              label={t('chat.run.terminalFor', { name: card.reason })}
+              screenLabel={t('chat.run.terminalFor', { name: card.command })}
+              controlRequest="control"
+              onControlChange={() => undefined}
+              onError={setError}
+            />
+          </Suspense>
         </div>
       ) : null}
       {card.device && open ? (
