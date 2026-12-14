@@ -103,6 +103,8 @@ const WORKER_ENGINES = [
   { id: 'grok', label: 'Grok Build' },
 ] as const
 
+const DEVICE_RETRY_MS = 5_000
+
 const ENDED = new Set<Worker['status']>(['done', 'failed', 'cancelled', 'stale'])
 
 function hasLiveTerminal(worker: Worker): boolean {
@@ -140,9 +142,9 @@ export function toWorkerView(
   const line = live ? (worker.activity ?? worker.progress) : (worker.progress ?? worker.activity)
   const cloud = worker.kind === 'cloud-agent' || worker.kind === 'ci' || worker.kind === 'pr'
   const device = worker.device ? devices?.get(worker.device) : undefined
-  const deviceName = device?.name ?? worker.device ?? undefined
+  const deviceName = device?.name
   const whereKind = cloud ? 'cloud' : device?.kind === 'ssh' ? 'node' : 'unknown'
-  const whereLabel = deviceName ?? 'Maru Server'
+  const whereLabel = deviceName ?? (worker.device ? 'Device' : 'Maru Server')
   const terminal = hasLiveTerminal(worker)
   const teamId = teamsByConversation?.get(worker.conversation)
   return {
@@ -258,6 +260,7 @@ export function createServerWorkers(deps: ServerWorkersDeps): ServerWorkers {
   const teamLoading = new Map<string, number>()
   let devicesLoaded = false
   let devicesLoading = false
+  let devicesRetry: ReturnType<typeof setTimeout> | null = null
   let tickets = 0
   const watchers = new Set<WatchEntry>()
 
@@ -323,16 +326,24 @@ export function createServerWorkers(deps: ServerWorkersDeps): ServerWorkers {
       for (const device of result.devices) devices.set(device.id, device)
       devicesLoaded = true
       emitAll()
-    } catch {
-      return
+    } catch (error) {
+      deps.log?.(`device.list failed: ${errorText(error)}`)
+      devicesRetry ??= setTimeout(() => {
+        devicesRetry = null
+        if (watchers.size > 0) loadDevices()
+      }, DEVICE_RETRY_MS)
     } finally {
       devicesLoading = false
     }
   }
 
+  const loadDevices = () => {
+    if (!devicesLoaded && !devicesLoading) void refreshDevices()
+  }
+
   const load = (bot: string) => {
     if (!deps.connected()) return
-    if (!devicesLoaded && !devicesLoading) void refreshDevices()
+    loadDevices()
     tickets += 1
     const ticket = tickets
     loading.set(bot, ticket)
@@ -354,7 +365,7 @@ export function createServerWorkers(deps: ServerWorkersDeps): ServerWorkers {
 
   const loadTeam = (teamId: string, memberIds: readonly string[]) => {
     if (!deps.connected()) return
-    if (!devicesLoaded && !devicesLoading) void refreshDevices()
+    loadDevices()
     tickets += 1
     const ticket = tickets
     teamLoading.set(teamId, ticket)
@@ -486,7 +497,6 @@ export function createServerWorkers(deps: ServerWorkersDeps): ServerWorkers {
       if (frame.event === 'worker') upsert(frame.data)
       else if (frame.event === 'device') {
         devices.set(frame.data.id, frame.data)
-        devicesLoaded = true
         emitAll()
       } else if (frame.event === 'reset') resume()
       else if (frame.event === 'bot' && frame.data.change === 'delete') {
@@ -606,6 +616,10 @@ export function createServerWorkers(deps: ServerWorkersDeps): ServerWorkers {
     terminalResize: (sessionId, cols, rows) => terminals.resize(sessionId, cols, rows),
     terminalScroll: (sessionId, lines) => terminals.scroll(sessionId, lines),
     terminalDetach: (sessionId) => terminals.detach(sessionId),
-    dispose: () => terminals.detachAll(),
+    dispose: () => {
+      if (devicesRetry) clearTimeout(devicesRetry)
+      devicesRetry = null
+      terminals.detachAll()
+    },
   }
 }
