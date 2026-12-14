@@ -1,5 +1,5 @@
 {
   "name": "mac",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Operate the apps on a Mac through cua-driver on that Mac"
 }

@@ -3,7 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type {
   Attempt,
   Attachment,
-  ChainEntry,
+  ConcreteChainEntry,
   Params,
   Result,
   TeamPlan,
@@ -194,7 +194,7 @@ interface ActiveTurn {
   readonly trigger: TurnTrigger;
   readonly routineId: string | null;
   readonly prompt: string | null;
-  readonly entry: ChainEntry | null;
+  readonly entry: ConcreteChainEntry | null;
   readonly accountLabel: string | null;
 }
 
@@ -1081,7 +1081,7 @@ async function runTurn(host: LoopHost, turnId: string, signal: AbortSignal): Pro
 async function pursue(
   host: LoopHost,
   active: ActiveTurn,
-  entry: ChainEntry,
+  entry: ConcreteChainEntry,
   turnSignal: AbortSignal,
   steps: TurnSteps,
   lines: readonly string[],
@@ -1104,7 +1104,7 @@ type PursueResult =
 async function pursueOnce(
   host: LoopHost,
   active: ActiveTurn,
-  entry: ChainEntry,
+  entry: ConcreteChainEntry,
   turnSignal: AbortSignal,
   steps: TurnSteps,
   lines: readonly string[],
@@ -1587,7 +1587,7 @@ interface EndOptions {
   readonly asked?: string;
   readonly needsInput?: boolean;
   readonly message?: string;
-  readonly entry?: ChainEntry | null;
+  readonly entry?: ConcreteChainEntry | null;
   readonly label?: string | null;
   readonly switchText?: string;
   readonly answer?: {

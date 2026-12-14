@@ -100,18 +100,21 @@ function replaceTier(current: TaskModels, patch: TaskPatch): TaskModels {
   return { ...current, visual: nextTier }
 }
 
-function fakeSource(initial: TaskModels): FakeSource {
+function fakeSource(
+  initial: TaskModels,
+  overrides: { lists?: ModelList[]; accounts?: Account[] } = {},
+): FakeSource {
   let url: string | null = 'paired'
   let connected = true
   let current = settingsOf(initial)
   const calls: FakeSource['calls'] = []
   const events = new Set<(frame: EventFrame) => void>()
   const status = new Set<() => void>()
-  const lists = [
+  const lists = overrides.lists ?? [
     listed('acct-claude', 'claude-sonnet-4-6', 'Sonnet'),
     listed('acct-openai', 'gpt-4o', 'GPT-4o'),
   ]
-  const accounts = [claude, openai]
+  const accounts = overrides.accounts ?? [claude, openai]
   const call = async (method: string, params: unknown) => {
     calls.push({ method, params })
     if (method === 'settings.get') return current
@@ -194,6 +197,49 @@ describe('task models service', () => {
     ])
   })
 
+  it('shows one choice per model when three Claude accounts serve it', async () => {
+    const accounts: Account[] = ['claude', 'claude-2', 'claude-3'].map((id) => ({
+      kind: 'subscription',
+      id,
+      label: 'Claude',
+      engine: 'claude',
+      status: 'signed-in',
+      skipUntil: null,
+      error: null,
+    }))
+    const lists = accounts.map((account) =>
+      listed(account.id, 'claude-opus-5-5', 'Claude Opus 5.5'),
+    )
+    const source = fakeSource(tasks(), { lists, accounts })
+    const service = createTaskModelsService({ source })
+    cleanups.push(() => service.stop())
+    await vi.waitFor(() => expect(service.snapshot().state).toBe('ready'))
+    const snapshot = service.snapshot()
+    expect(snapshot.state).toBe('ready')
+    if (snapshot.state !== 'ready') return
+    expect(snapshot.view.choices).toHaveLength(1)
+    expect(snapshot.view.choices[0]?.account).toBeUndefined()
+    expect(snapshot.view.choices[0]).toMatchObject({
+      model: 'claude-opus-5-5',
+      name: 'Claude Opus 5.5',
+      accountLabel: 'Claude',
+    })
+  })
+
+  it('keeps account picks for a server without model-only chains', async () => {
+    const source = fakeSource(tasks())
+    const service = createTaskModelsService({ source, modelOnly: () => false })
+    cleanups.push(() => service.stop())
+    await vi.waitFor(() => expect(service.snapshot().state).toBe('ready'))
+    const snapshot = service.snapshot()
+    expect(snapshot.state).toBe('ready')
+    if (snapshot.state !== 'ready') return
+    expect(snapshot.view.choices.map((choice) => choice.account)).toEqual([
+      'acct-claude',
+      'acct-openai',
+    ])
+  })
+
   it('sends a tier change with settings.update', async () => {
     const { service, source } = open()
     await vi.waitFor(() => expect(service.snapshot().state).toBe('ready'))
@@ -226,7 +272,7 @@ describe('task models service', () => {
     const ready = service.snapshot()
     expect(ready.state).toBe('ready')
     if (ready.state !== 'ready') return
-    expect(ready.view.choices.map((choice) => choice.account)).toEqual(['acct-claude'])
+    expect(ready.view.choices.map((choice) => choice.account)).toEqual([undefined])
 
     const base = tasks()
     const next = {

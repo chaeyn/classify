@@ -577,6 +577,7 @@ describe('Thread team activity row', () => {
     const thinkingButton = screen.getByRole('button', { name: 'Research: Thinking…' })
     expect(thinkingButton.querySelector('.typing-row-dots')).toBeNull()
     expect(thinkingButton.querySelector('.typing-row-label[data-thinking]')).toBeTruthy()
+    expect(thinkingButton.querySelector('.typing-row-label[data-running]')).toBeNull()
 
     act(() => {
       rerenderItems([
@@ -725,6 +726,7 @@ describe('Thread team activity row', () => {
     const button = screen.getByRole('button', { name: 'Writing: Searching "launch dates"' })
     expect(button.querySelector('.typing-row-dots')).toBeNull()
     expect(button.querySelector('.typing-row-label')?.textContent).toBe('Searching "launch dates"')
+    expect(button.querySelector('.typing-row-label[data-running]')).toBeTruthy()
   })
 
   it('shows Thinking once and exposes a distinct progress message when it arrives', () => {

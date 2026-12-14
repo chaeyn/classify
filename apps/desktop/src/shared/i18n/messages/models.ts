@@ -19,7 +19,7 @@ export const models = defineMessages(
     'models.loadingModels': 'Loading models…',
     'models.couldNotLoadModels': 'Couldn’t load models.',
     'models.couldNotSave': 'Couldn’t save: {error}',
-    'models.olderModels': 'Older models',
+    'models.olderModels': 'More models',
     'models.newBadge': 'New',
     'models.availableModels': 'Available models',
 
@@ -85,6 +85,7 @@ export const models = defineMessages(
     'models.task.addModel': 'Add {name}',
     'models.task.followChat': 'Use the last model chosen in a chat',
     'models.task.reset': 'Reset to automatic',
+    'models.task.pinAccount': 'Pin to account',
     'models.task.image': 'Image generation model',
     'models.task.imageDescription': 'The model that draws images.',
 
@@ -344,8 +345,8 @@ export const models = defineMessages(
     'models.fallback.noBots': 'No bots yet.',
     'models.fallback.editFor': 'Edit fallbacks for {name}',
     'models.fallback.lede':
-      'When a bot’s model fails or is unavailable, the next model in its chain answers. Maru saves a chain on Maru Server only when you press Save.',
-    'models.fallback.title': 'Model fallbacks',
+      'The model menus above pick a model and Maru builds the account chain. Use this advanced editor to pin an account or order the fallbacks by hand. Maru saves only when you press Save.',
+    'models.fallback.title': 'Advanced: model fallbacks',
   },
   {
     'models.lede': '모든 봇이 같은 모델 계정을 사용해요.',
@@ -353,7 +354,7 @@ export const models = defineMessages(
     'models.loadingModels': '모델을 불러오는 중…',
     'models.couldNotLoadModels': '모델을 불러오지 못했어요.',
     'models.couldNotSave': '저장하지 못했어요: {error}',
-    'models.olderModels': '이전 모델',
+    'models.olderModels': '더 많은 모델',
     'models.newBadge': '새 모델',
     'models.availableModels': '사용 가능한 모델',
 
@@ -413,6 +414,7 @@ export const models = defineMessages(
     'models.task.addModel': '{name} 추가',
     'models.task.followChat': '채팅에서 마지막으로 고른 모델 사용',
     'models.task.reset': '자동으로 재설정',
+    'models.task.pinAccount': '계정에 고정',
     'models.task.image': '이미지 생성 모델',
     'models.task.imageDescription': '이미지를 그리는 모델이에요.',
 
@@ -669,7 +671,7 @@ export const models = defineMessages(
     'models.fallback.noBots': '아직 봇이 없어요.',
     'models.fallback.editFor': '{name}의 대체 모델 편집',
     'models.fallback.lede':
-      '봇의 모델이 실패하거나 쓸 수 없으면 체인의 다음 모델이 답장해요. 저장을 눌러야만 Maru가 체인을 Maru Server에 저장해요.',
-    'models.fallback.title': '모델 대체 순서',
+      '위의 모델 메뉴에서 모델을 고르면 Maru가 계정 체인을 만들어요. 이 고급 편집기에서 계정을 고정하거나 대체 순서를 직접 정할 수 있어요. 저장을 눌러야만 저장해요.',
+    'models.fallback.title': '고급: 모델 대체 순서',
   },
 )

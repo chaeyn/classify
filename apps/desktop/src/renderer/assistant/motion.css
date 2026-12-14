@@ -305,6 +305,7 @@
   .step[data-status='running'] > .step-row > .step-title,
   .work-live-step[data-status='running'] > .step-title,
   .typing-row-label[data-thinking],
+  .typing-row-label[data-running],
   .conversation-main
     .work-live-status:not([data-dismissed])
     .work-live-step[data-pending]
@@ -325,7 +326,8 @@
 @media (prefers-reduced-motion: reduce), (forced-colors: active) {
   .work-step-group-toggle[data-running] > .work-step-group-label,
   .step[data-status='running'] > .step-row > .step-title,
-  .work-live-step[data-status='running'] > .step-title {
+  .work-live-step[data-status='running'] > .step-title,
+  .typing-row-label[data-running] {
     color: var(--text-primary);
     font-weight: var(--weight-medium);
   }

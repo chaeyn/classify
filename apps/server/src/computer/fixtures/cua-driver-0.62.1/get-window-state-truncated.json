@@ -1,0 +1,18 @@
+{
+  "pid": 42,
+  "window_id": 7,
+  "snapshot_id": "s000000a1",
+  "ui_tree_revision": 1764800000000000,
+  "app_name": "Calculator",
+  "window_title": "Calculator",
+  "element_count": 6,
+  "total_element_count": 6,
+  "returned_element_count": 5,
+  "elements_complete": false,
+  "truncated": true,
+  "tree_format": "markdown",
+  "tree_markdown": "Tree truncated at max_elements=250 (40 more node(s) not shown). Pass a larger max_elements, or query/max_depth to reach the rest.\n- [0] AXWindow \"Calculator\"\n  - [1] AXGroup\n    - AXStaticText = \"0\"\n    - [12] AXButton (1) [actions=[press]]\n    - [13] AXButton (7) [actions=[press]]\n    - [14] AXButton (Multiply) [actions=[press]]\n    - [15] AXButton (Equals) [actions=[press]]",
+  "truncation_reason": "node_budget",
+  "nodes_pending": 40,
+  "truncation_hint": "Tree truncated at max_elements=250 (40 more node(s) not shown). Pass a larger max_elements, or query/max_depth to reach the rest."
+}

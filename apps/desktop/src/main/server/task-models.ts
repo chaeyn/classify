@@ -8,6 +8,8 @@ import type {
   TaskPatch,
 } from '@chaeyn/maru-protocol'
 import { displayModelName } from '../../shared/chat-default'
+import { shortProviderName } from '../../shared/provider-rows'
+import { accountKindOrder, providerOfAccount } from '../../shared/subscriptions'
 import {
   emptyTaskModels,
   taskProviderIcon,
@@ -30,6 +32,7 @@ type TaskModelsServiceDeps = {
   source: ServerSettingsSource
   newId?: () => string
   log?: (message: string) => void
+  modelOnly?: () => boolean
 }
 
 type Cache = {
@@ -43,9 +46,12 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-function choicesOf(cache: Cache): TaskModelChoice[] {
+const USABLE = new Set<Account['status']>(['ok', 'signed-in', 'unknown', 'usage-limit-reached'])
+
+function accountChoicesOf(cache: Cache): TaskModelChoice[] {
   const choices: TaskModelChoice[] = []
   for (const account of cache.accounts.values()) {
+    if (!USABLE.has(account.status)) continue
     const list = cache.lists.get(account.id)
     if (!list) continue
     for (const model of list.models) {
@@ -71,10 +77,59 @@ function choicesOf(cache: Cache): TaskModelChoice[] {
   return choices
 }
 
-function viewOf(cache: Cache): TaskModelsView {
+function choicesOf(cache: Cache): TaskModelChoice[] {
+  const accounts = [...cache.accounts.values()].sort(
+    (left, right) =>
+      accountKindOrder(left) - accountKindOrder(right) ||
+      left.label.localeCompare(right.label) ||
+      left.id.localeCompare(right.id),
+  )
+  const byModel = new Map<string, TaskModelChoice>()
+  for (const account of accounts) {
+    if (!USABLE.has(account.status)) continue
+    const list = cache.lists.get(account.id)
+    if (!list) continue
+    const group = shortProviderName(providerOfAccount(account))
+    for (const model of list.models) {
+      const existing = byModel.get(model.id)
+      if (existing) {
+        const known = new Set(existing.efforts)
+        for (const effort of model.efforts) {
+          if (known.has(effort)) continue
+          existing.efforts.push(effort)
+        }
+        if (model.images) existing.images = true
+        if (model.isNew === true) existing.isNew = true
+        continue
+      }
+      byModel.set(model.id, {
+        model: model.id,
+        name: displayModelName(model.name ?? model.label ?? model.id),
+        efforts: [...model.efforts],
+        images: model.images,
+        icon: taskProviderIcon(account),
+        accountLabel: group,
+        ...(model.status === undefined ? {} : { status: model.status }),
+        ...(model.isNew === true ? { isNew: true } : {}),
+      })
+    }
+  }
+  const choices = [...byModel.values()]
+  choices.sort(
+    (left, right) =>
+      left.accountLabel.localeCompare(right.accountLabel) ||
+      left.name.localeCompare(right.name) ||
+      left.model.localeCompare(right.model),
+  )
+  return choices
+}
+
+function viewOf(cache: Cache, modelOnly: boolean): TaskModelsView {
+  const accountChoices = accountChoicesOf(cache)
   return {
     tasks: cache.tasks,
-    choices: choicesOf(cache),
+    choices: modelOnly ? choicesOf(cache) : accountChoices,
+    accountChoices,
     accounts: [...cache.accounts.keys()].sort(),
   }
 }
@@ -93,11 +148,12 @@ export function createTaskModelsService(deps: TaskModelsServiceDeps): TaskModels
   let loading = false
   let generation = 0
 
+  const modelOnly = () => deps.modelOnly?.() !== false
   const snapshot = (): TaskModelsSnapshot => {
     if (source.url() === null) return { state: 'off' }
-    const view = cache.loaded ? viewOf(cache) : null
+    const view = cache.loaded ? viewOf(cache, modelOnly()) : null
     if (!source.isConnected()) return { state: 'offline', view }
-    if (cache.loaded) return { state: 'ready', view: viewOf(cache) }
+    if (view) return { state: 'ready', view }
     if (error !== null && !loading) return { state: 'failed', error }
     return { state: 'loading' }
   }

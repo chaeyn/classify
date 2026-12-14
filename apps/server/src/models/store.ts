@@ -1,5 +1,12 @@
 import type { DatabaseSync } from "node:sqlite";
-import { modelList, parse, timestamp, type ChainEntry, type ModelInfo, type ModelList } from "@chaeyn/maru-protocol";
+import {
+  modelList,
+  parse,
+  timestamp,
+  type ConcreteChainEntry,
+  type ModelInfo,
+  type ModelList,
+} from "@chaeyn/maru-protocol";
 import { appendEvent, withTransaction } from "../db/database.js";
 import { int, json, text, textOrNull, type Row } from "../db/rows.js";
 import type { ModelListState } from "../db/schema.js";
@@ -49,6 +56,7 @@ export type ListHeader = {
   readonly provider: string;
   readonly kind: string;
   readonly accountStatus: string;
+  readonly skipUntil: string | null;
   readonly state: ModelListState;
   readonly error: string | null;
   readonly builtIn: boolean;
@@ -105,13 +113,18 @@ export function commitModelList(db: DatabaseSync, id: string, write: ModelWrite,
 }
 
 export function readHeader(db: DatabaseSync, id: string): ListHeader | undefined {
-  const row = db.prepare("SELECT id, provider, kind, status, model_list_state, model_list_error, model_list_builtin, base_url FROM accounts WHERE id = ?").get(id);
+  const row = db
+    .prepare(
+      "SELECT id, provider, kind, status, skip_until, model_list_state, model_list_error, model_list_builtin, base_url FROM accounts WHERE id = ?",
+    )
+    .get(id);
   if (row === undefined) return undefined;
   return {
     id: text(row, "id"),
     provider: text(row, "provider"),
     kind: text(row, "kind"),
     accountStatus: text(row, "status"),
+    skipUntil: textOrNull(row, "skip_until"),
     state: modelState(text(row, "model_list_state"), id),
     error: textOrNull(row, "model_list_error"),
     builtIn: int(row, "model_list_builtin") === 1,
@@ -220,7 +233,7 @@ export function readModelChoices(db: DatabaseSync, account: string): ModelChoice
       );
 }
 
-function isAnthropicGateway(header: ListHeader): boolean {
+export function isAnthropicGateway(header: Pick<ListHeader, "provider" | "baseUrl">): boolean {
   if (header.provider !== "anthropic" || header.baseUrl === null) return false;
   const root = header.baseUrl.replace(/\/(v1\/?)?$/, "");
   return `${root}/v1` !== DEFAULT_BASE_URL.anthropic;
@@ -230,7 +243,7 @@ export function findModelChoice(choices: readonly ModelChoice[], id: string): Mo
   return choices.find((choice) => choice.model.id === id || choice.sourceIds.includes(id));
 }
 
-export function modelForExecution(db: DatabaseSync, entry: ChainEntry): string {
+export function modelForExecution(db: DatabaseSync, entry: ConcreteChainEntry): string {
   const choice = findModelChoice(readModelChoices(db, entry.account) ?? [], entry.model);
   if (choice === undefined || choice.sourceIds.includes(entry.model)) return entry.model;
   return choice.sourceIds[0] ?? entry.model;
@@ -347,7 +360,7 @@ function modelState(value: string, id: string): ModelListState {
   throw new Error(`stored account ${id} has an unknown model list state`);
 }
 
-function accountIds(db: DatabaseSync): string[] {
+export function accountIds(db: DatabaseSync): string[] {
   return db
     .prepare("SELECT id FROM accounts ORDER BY label, id")
     .all()

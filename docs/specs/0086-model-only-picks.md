@@ -1,0 +1,106 @@
+# 0086. Model-only picks build the account chain
+
+- Status: accepted (with the implementation PR)
+- Milestone: P (public alpha) / server and desktop
+- Issue: #1887
+- Related: spec [0019](0019-model-accounts.md), spec [0043](0043-task-models.md), spec [0044](0044-models-page.md), spec [0026](0026-model-fallback-and-failed-turns.md), spec [0009](0009-composer-controls.md), [ADR 0051](../adr/0051-model-only-account-chains.md)
+
+## Goal
+
+A person picks a model once. Maru Server builds the account chain for that model at turn time, so several accounts of one provider are a fallback chain instead of duplicate picker rows.
+
+## Problem
+
+With three Claude subscriptions the bot model and task model pickers listed `Claude Opus 5.5 · Claude` once per account, plus a `Default · Claude` row and every legacy model. The rows looked identical, and the person had to build a fallback chain of account and model pairs by hand.
+
+## User stories
+
+- I pick `Claude Opus 5.5` once, no matter how many Claude accounts serve it.
+- At turn time Maru uses the account with the most usage left and skips an account at its limit until it resets.
+- A gateway account that serves the same manifest model joins the chain after the subscriptions.
+- An existing bot with an explicit `account/model` chain keeps that chain. The advanced editor can still pin an account.
+- Older models sit under **More models**. The newest model of each family shows first.
+- Three accounts named `Claude` are distinguishable in Settings → Models.
+
+## Scope
+
+| In | Out |
+| --- | --- |
+| Model-only `chainEntry` (`account` optional) | Removing account ids from stored explicit chains |
+| Server-side account chain expansion at turn time | Changing provider calls or credentials |
+| Deduplicated model pickers grouped by provider/engine | A new model catalog format |
+| Advanced account pinning in Model fallbacks and task model options | Per-person account permissions |
+| Feature advertisement for older servers | A new protocol method |
+
+## Design
+
+### Data
+
+`chainEntry` is `{ model, account? }`. A missing `account` is a model-only pick. `concreteChainEntry` is `{ account, model }` and is what the turn loop executes.
+
+- An explicit entry with an account is a pin. The turn loop keeps it exactly as stored.
+- A model-only entry expands to every account that serves that model.
+- Old stored chains already have an account and keep working unchanged.
+- The desktop encodes a model-only picker ref as `@auto/<model>`. It never sends that prefix to the server: `parseModelRef` turns it into `{ model }`.
+
+### Chain expansion
+
+`resolveTurn` expands each model-only entry, in order, before the turn loop walks the chain. Explicit entries are copied as they are.
+
+For one model, `autoAccountsFor` finds accounts whose stored model list resolves to that model id (including source ids such as a gateway's `anthropic/claude-opus-5-5`). It keeps accounts whose status is `ok`, `signed-in`, `unknown`, or `usage-limit-reached`, then orders them by:
+
+1. **Account group.** Subscriptions and agent accounts first, then Anthropic-format gateway accounts (an `anthropic` API key whose base URL is not the Anthropic API), then other API-key accounts. Gateway accounts therefore join after subscriptions without a setting.
+2. **Remaining usage.** `claudeUsageLeft` (100 minus the highest used percent of the account's non-model windows) descending. An account with no usage read ranks after one with a reading. An account at a limit ranks last in its group.
+3. **Account id**, for a stable order.
+
+An account at its limit stays in the chain. The existing `entrySkipReason` check skips it until `skip_until` (or the usage window reset) and records a skipped attempt, exactly as it does for an explicit chain. If every account is at its limit, the turn reports the skips instead of silently choosing a different model.
+
+`modelForExecution` maps the manifest model id to the id that account reported, so a gateway turn sends the gateway's full id.
+
+### Task models
+
+Automatic task tiers store model-only primaries and fallbacks. A tier's primary model expands across all accounts that serve it, and its fallback models expand the same way. A hand-set or old explicit tier stays explicit. `requireChoice` accepts a model-only pick when any account's list contains it, and rejects one that no account serves.
+
+`backgroundTarget`, `resolveWorkerModel`, and the skill/vault helpers resolve a model-only tier to the roomiest account before they need an account id.
+
+### Pickers
+
+`controls.controls` (composer, chat model settings, New bot) returns one option per model id:
+
+- Grouped by provider/engine (`Claude`, `ChatGPT`, `Anthropic`, …), not by account label.
+- `name` is the manifest name without an account suffix.
+- `unavailable` is null when at least one account can serve the model. The reason shown is from the first account only when every account is unavailable.
+- Efforts are the union across accounts.
+- The `Default` row keeps its `Recommended model` detail.
+
+A stored explicit entry still shows its model in these pickers. Choosing that model again makes the pick model-only; changing only the effort keeps the explicit entry. The pin itself is managed in the advanced editor.
+
+`advanced: true` on the controls target returns the old account-specific options. The Model fallbacks editor uses it to pin accounts. The task model options menu has **Pin to account** for the selected model.
+
+Legacy models stay under **More models**. Known families sort alphabetically, and versions within a family sort newest first, so `claude-opus-4-6` precedes `claude-opus-4-5`.
+
+### Older servers
+
+`app.version.features` includes `model-only-chain`. When a server does not list it, the desktop uses account-specific picker options (`advanced` behavior) and sends explicit `{ account, model }` entries, which the older server accepts.
+
+### Settings → Models
+
+Account rows keep their derived name. When several accounts share a provider, the kind line adds the renamed label, email, or plan, and falls back to the account id. Three accounts labelled `Claude` with no identity therefore read `Subscription · claude`, `Subscription · claude-2`, and `Subscription · claude-3`.
+
+## Security and approvals
+
+Selections store account ids and model ids only. No secret, token, or usage credential enters a picker or a chain. Account expansion reads the same stored model lists and usage snapshots as the existing usage-limit skip. No new approval is needed.
+
+## Test plan
+
+- `controls.test.ts`: three Claude accounts serving one model produce one picker row; a server without `model-only-chain` keeps account-specific rows.
+- `task-models.test.ts` (desktop): three Claude accounts produce one task choice; a server without the feature keeps account choices.
+- `tasks.test.ts`: a model-only pick expands to accounts with room first, then an account with no usage read, then the account at its limit; an explicit pinned chain is unchanged.
+- `fallback.test.ts`: a turn on a model-only pick skips the account at its limit and answers on the next account.
+- `manifest.test.ts`: legacy models group by family with the newest version first.
+- Existing protocol tests cover the optional `account` field and old explicit entries.
+
+## Open questions
+
+- Whether a setting should let a person put gateway accounts before subscriptions. The current decision is fixed: subscriptions, gateway, other API keys.
+- Whether the advanced task menu should pin fallback accounts as well as the primary. Today the bot fallback editor pins full chains; task fallbacks stay automatic.

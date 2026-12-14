@@ -347,7 +347,6 @@ describe('a Maru Server bot’s failed turn', () => {
     })
     await vi.waitFor(() =>
       expect(server.conversation(CONVERSATION).model).toEqual({
-        account: 'work',
         model: 'claude-sonnet',
       }),
     )

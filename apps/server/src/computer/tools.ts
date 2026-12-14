@@ -17,6 +17,9 @@ const WINDOW = { ...INTEGER, description: "The window_id from mac_list_windows."
 const ELEMENT_TOKEN = { type: "string", minLength: 1, maxLength: 80, description: "The element_token from the latest mac_get_window_state of this window, such as s000000a1:14." } as const;
 const COORD = { type: "number", description: "Screen point, only when the window state has no element for the target." } as const;
 const IN_USE_OK = { type: "boolean", description: "True only after the person said you may act while they use this Mac." } as const;
+const QUERY = { type: "string", minLength: 1, maxLength: 200, description: "Only rows containing this text, case ignored, with their parents. a|b matches either." } as const;
+const MAX_ELEMENTS = { type: "integer", minimum: 1, maximum: 20_000, description: "Most elements to read. Default 250." } as const;
+const MAX_DEPTH = { type: "integer", minimum: 1, maximum: 200, description: "Deepest level to read. Default 25." } as const;
 
 function tool(name: string, effect: ToolEffect, description: string, properties: Readonly<Record<string, unknown>>, required: readonly string[] = []): MacTool {
   return {
@@ -35,8 +38,8 @@ export const MAC_TOOLS: readonly MacTool[] = [
   tool(
     "mac_get_window_state",
     "read",
-    "Read one window as an accessibility tree. Each element row starts with its element_token in brackets, such as [s000000a1:14], for mac_click and mac_type_text. Read again after every action, because tokens change.",
-    { pid: PID, window_id: WINDOW },
+    "Read one window as an accessibility tree. Each element row starts with its element_token in brackets, such as [s000000a1:14], for mac_click and mac_type_text. Read again after every action, because tokens change. Narrow a large window with query, or raise max_elements when the tree is cut.",
+    { pid: PID, window_id: WINDOW, query: QUERY, max_elements: MAX_ELEMENTS, max_depth: MAX_DEPTH },
     ["pid", "window_id"],
   ),
   tool("mac_screenshot", "read", "Take a PNG of one window only, never the whole screen.", { pid: PID, window_id: WINDOW }, ["pid", "window_id"]),
@@ -120,12 +123,17 @@ export function planMacCall(name: string, raw: unknown): MacPlan {
       const pid = whole(args["pid"]);
       return pid === null ? refuse("mac_list_windows needs a pid from mac_list_apps.") : cua("list_windows", { pid }, "json");
     }
-    case "mac_get_window_state":
+    case "mac_get_window_state": {
+      const window = windowOf(args);
+      if (window === null) return refuse(`${name} needs a pid and a window_id from mac_list_windows.`);
+      const narrow = narrowOf(args);
+      if (narrow === null) return refuse("query is 1 to 200 characters, max_elements a whole number from 1 to 20000, and max_depth one from 1 to 200.");
+      return cua("get_window_state", { ...window, include_screenshot: false, ...narrow }, "tree");
+    }
     case "mac_screenshot": {
       const window = windowOf(args);
       if (window === null) return refuse(`${name} needs a pid and a window_id from mac_list_windows.`);
-      const image = name === "mac_screenshot";
-      return cua("get_window_state", { ...window, include_screenshot: image }, image ? "image" : "tree");
+      return cua("get_window_state", { ...window, include_screenshot: true }, "image");
     }
     case "mac_click":
       return click(args);
@@ -195,6 +203,23 @@ function windowOf(args: Record<string, unknown>): { pid: number; window_id: numb
   const pid = whole(args["pid"]);
   const windowId = whole(args["window_id"]);
   return pid === null || windowId === null ? null : { pid, window_id: windowId };
+}
+
+function narrowOf(args: Record<string, unknown>): Record<string, unknown> | null {
+  const narrow: Record<string, unknown> = {};
+  const query = args["query"];
+  if (query !== undefined) {
+    if (typeof query !== "string" || query.length === 0 || query.length > 200) return null;
+    narrow["query"] = query;
+  }
+  for (const [key, most] of [["max_elements", 20_000], ["max_depth", 200]] as const) {
+    const value = args[key];
+    if (value === undefined) continue;
+    const count = whole(value);
+    if (count === null || count < 1 || count > most) return null;
+    narrow[key] = count;
+  }
+  return narrow;
 }
 
 function elementOf(args: Record<string, unknown>): { element_token: string } | "bad" | null {

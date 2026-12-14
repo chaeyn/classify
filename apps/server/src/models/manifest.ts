@@ -488,6 +488,13 @@ function compareResolved(
     const order = (orderOf.get(left.id) ?? 0) - (orderOf.get(right.id) ?? 0);
     if (order !== 0) return order;
   }
+  if (leftRank === 2) {
+    const leftLine = versionOf(left.id);
+    const rightLine = versionOf(right.id);
+    if (leftLine.line !== rightLine.line) return leftLine.line.localeCompare(rightLine.line);
+    if (higher(leftLine.version, rightLine.version)) return -1;
+    if (higher(rightLine.version, leftLine.version)) return 1;
+  }
   const name = left.name.localeCompare(right.name);
   if (name !== 0) return name;
   return left.id.localeCompare(right.id);
