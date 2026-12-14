@@ -5,7 +5,7 @@ import { redactStoredText } from "../tools/redact.js";
 export const RUN_OUTPUT_MAX = 4000;
 
 export const NOT_MARU = "only a maru command can be posted on a run card";
-const NOT_PROGRAM = "a run command is one program and its arguments, with no shell operators";
+export const NOT_PROGRAM = "a run command is one program and its arguments, with no shell operators";
 export const NEEDS_RUN = "maru ask --run needs a command and a one-line reason";
 export const ONE_LINE = "a reason is one line";
 export const UNMATCHED_QUOTE = "a run command has an unmatched quote";
@@ -29,16 +29,6 @@ interface PreparedRun {
 
 function checkedCommand(command: string): string {
   const trimmed = command.trim();
-  if (trimmed.length === 0) throw new RunCommandError(NOT_MARU);
-  if (trimmed.length > RUN_COMMAND_MAX) throw new RunCommandError(COMMAND_TOO_LONG);
-  if (SHELL.test(trimmed)) throw new RunCommandError(NOT_MARU);
-  const argv = tokenize(trimmed);
-  if (argv.length < 2 || argv[0] !== "maru") throw new RunCommandError(NOT_MARU);
-  return trimmed;
-}
-
-function checkedDeviceCommand(command: string): string {
-  const trimmed = command.trim();
   if (trimmed.length === 0) throw new RunCommandError(NOT_PROGRAM);
   if (trimmed.length > RUN_COMMAND_MAX) throw new RunCommandError(COMMAND_TOO_LONG);
   if (SHELL.test(trimmed)) throw new RunCommandError(NOT_PROGRAM);
@@ -46,11 +36,17 @@ function checkedDeviceCommand(command: string): string {
   return trimmed;
 }
 
+export function isMaruCommand(command: string): boolean {
+  const argv = tokenize(checkedCommand(command));
+  return argv.length >= 2 && argv[0] === "maru";
+}
+
 export function deviceCommandArgv(command: string): string[] {
-  return tokenize(checkedDeviceCommand(command));
+  return tokenize(checkedCommand(command));
 }
 
 export function commandArgv(command: string): string[] {
+  if (!isMaruCommand(command)) throw new RunCommandError(NOT_MARU);
   return tokenize(checkedCommand(command));
 }
 
@@ -67,9 +63,9 @@ export function runBindingOf(command: string, device?: string): string {
   return approvalBinding({ address: "maru", tool: "run", arguments: args });
 }
 
-export function prepareRun(command: string, reason: string, device?: string): PreparedRun {
-  const checked = device === undefined ? checkedCommand(command) : checkedDeviceCommand(command);
-  return { command: checked, reason: checkedReason(reason), binding: runBindingOf(checked, device) };
+export function prepareRun(command: string, reason: string): PreparedRun {
+  const checked = checkedCommand(command);
+  return { command: checked, reason: checkedReason(reason), binding: runBindingOf(checked) };
 }
 
 export function runText(reason: string, command: string): string {

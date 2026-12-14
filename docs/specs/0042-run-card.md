@@ -2,12 +2,14 @@
 
 - Status: accepted (with first implementation)
 - Milestone: after M2
-- Issue: #779, #1614 (the result on the card and its delivery)
+- Issue: #779, #1614 (the result on the card and its delivery), #1810 (any program on the main device)
 - Related: spec [0027](0027-maru-server.md) (§2.3 turns, `conversation.post`), spec [0039](0039-choice-card.md) (the choice card and the turn that ends on the card), spec [0028](0028-connectors.md) (draft cards and approval rows)
 
 ## Goal
 
 A bot sometimes needs a `maru` command run on the primary as the person: writing the shared profile, adding a hook, or anything else the bot itself must not do. Today the bot prints the command and the person copies it into a terminal.
+
+The same holds for any other program on the main device, such as `tailscale serve 8080` or `crontab -l` (#1810).
 
 A bot posts a **run card** instead: the exact command, a one-line reason, and the buttons Run and Dismiss. Run executes that command once. The output comes back into the conversation as the person's next message, so the bot continues.
 
@@ -22,7 +24,7 @@ A bot posts a **run card** instead: the exact command, a one-line reason, and th
 
 | In | Out |
 | --- | --- |
-| `maru ask --run`, the `run` field on an assistant message, an approval of kind `run` | An arbitrary shell command, a shell pipeline, or a second press of Run |
+| `maru ask --run`, the `run` field on an assistant message, an approval of kind `run`, any program and its arguments | Shell syntax (a pipeline, a redirect, `;`, `&`, `$`), or a second press of Run |
 | Run and Dismiss on desktop and web, the exit code after Run | Editing the command on the card |
 | The plain-text copy in `text` | A run card posted from outside a bot turn |
 
@@ -34,7 +36,7 @@ An assistant message may carry `run`:
 
 ```ts
 run: {
-  command: string             // 1 to 4000 characters, the exact maru command
+  command: string             // 1 to 4000 characters, the exact command
   reason: string              // 1 to 200 characters, one line
   binding: string             // sha256 hex of the command, 64 characters
   approval: string            // the approval row
@@ -58,9 +60,15 @@ The approval row uses kind `run`. Its `detail` is the exact command, its `bindin
 
 ### Posting
 
-`maru ask --run "<command>" "<why>"` runs inside a turn. It calls `conversation.post` with `post: "run"` and `run: { command, reason }`. The CLI and the method both refuse a command whose first token is not `maru`, a command that contains a shell metacharacter (a pipe, an ampersand, a semicolon, an angle bracket, a backtick, a dollar sign, a backslash, or a newline), an unmatched quote, a command over 4000 characters, a blank reason, a reason over 200 characters, or a reason that spans more than one line. `--run` cannot be combined with `--option`.
+`maru ask --run "<command>" "<why>"` runs inside a turn. It calls `conversation.post` with `post: "run"` and `run: { command, reason }`. The CLI and the method both refuse a command that contains a shell metacharacter (a pipe, an ampersand, a semicolon, an angle bracket, a backtick, a dollar sign, a backslash, or a newline), an unmatched quote, a command over 4000 characters, a blank reason, a reason over 200 characters, or a reason that spans more than one line. `--run` cannot be combined with `--option`.
 
-The server stores the card and the approval, marks the message unread, raises a reply notice, writes an audit row `tool.ask` for the bot, and ends the turn as `done`. The card is the turn's reply, so no reply row follows. The bot's skill text and the per-turn command list tell it to use `maru ask --run` when a maru command has to be run by the person, and to write nothing after it.
+A command whose first token is `maru`, followed by at least one more, is a **maru card**: it has no `device` and runs as described under Run and Dismiss. Any other program without `--device` becomes a card for the **main device** (#1810): the server sets `device` to the primary's device id, so it is a device card in every way (A command on a device, below), and the app names that device on the card. A server with no main device refuses it with `invalid_params`.
+
+Shell operators stay refused on every card. The command is split into argv and started without a shell, so the person reads exactly the program and arguments that run; allowing operators would need a shell, and a line such as `a; b` or `a $(b)` runs more than the card seems to show at a glance. A bot that needs two steps posts two cards.
+
+On the main device, a program that gains privileges (`sudo`, `su`, `doas`, `pkexec`, matched by the first token's file name) cannot work when the server runs with the no-new-privileges flag, as the systemd unit sets `NoNewPrivileges=yes`. The server reads `NoNewPrivs` from `/proc/self/status`, and when it is set refuses such a card at post with `invalid_params` "sudo, su, doas, and pkexec cannot work from a run card on this device: …", so the bot tells the person to run it in their own terminal instead of posting a card that fails. Changing the unit is out of scope.
+
+The server stores the card and the approval, marks the message unread, raises a reply notice, writes an audit row `tool.ask` for the bot, and ends the turn as `done`. The card is the turn's reply, so no reply row follows. The bot's skill text and the per-turn command list tell it to use `maru ask --run` when a command has to be run by the person, that any program without shell operators works, that sudo cannot work from a card under the service, and to write nothing after it.
 
 The binding is `approvalBinding` of `{ address: "maru", tool: "run", arguments: { command } }`, the same canonical hash an approval already uses.
 
@@ -86,18 +94,21 @@ The new fields are optional, so older peers keep working (spec [0048](0048-joint
 
 The card is drawn in place of the bubble (DESIGN.md, Run card). Desktop and web share that renderer. The reason is the title. The command is a monospace block that scrolls when it is long. Run and Dismiss use the same buttons as a draft card's Send and Discard. A double click resolves once. The buttons stay disabled, labelled Running… or Dismissing…, until the message arrives with an outcome. A finished card reads Done for exit 0 and `Exit N` otherwise, and shows `output` in a monospace block under the command. While the message named by `result` has not arrived, a note says it goes to the bot when its current reply ends. The result message itself is not drawn as a bubble; the app maps `runResult` to a hidden message. A refusal is shown on the card and the buttons work again. A run approval is tracked so Run can resolve it, and it does not join the ask dock.
 
-A device card's Run reads Run in terminal, with a line under the command saying that what the person types stays out of the chat. While `exec` is set the card shows Waiting for your answer in this terminal, a line saying that replying in chat also cancels it, a terminal in control mode, and a Skip button that cancels the exec and tells the bot it was skipped.
+A device card's Run reads Run in terminal, with a line under the command that names the device (Runs on <name>, in a terminal there) and says that what the person types stays out of the chat. Until the device list arrives the line reads as before, without the name. While `exec` is set the card shows Waiting for your answer in this terminal, a line saying that replying in chat also cancels it, a terminal in control mode, and a Skip button that cancels the exec and tells the bot it was skipped.
 
 `npm run ui:audit` states: `run-card-open`, `run-card-ran`, `run-card-failed`, `run-card-pending`, `run-card-dismissed`, `run-card-device`, `run-card-running`.
 
 ## Security & approvals
 
-Only a `maru` command can be posted. The press runs the command whose hash was stored, once, as the person on the primary, not as the bot and not through a shell. Output is redacted before it is posted. Audit rows record who posted the card (`tool.ask`, actor `bot:<id>`) and who ran or dismissed it (`tool.allow-once`, `tool.deny`, or `tool.expire`).
+A card holds one program and its arguments, never shell syntax. A maru card runs in the server as the person; any other card runs as an interactive `device.exec` on the device it names, the main device when the bot gave none. The press runs the command whose hash was stored, once, not as the bot and not through a shell. The binding of a device card covers `{ command, device }`, so neither can change after posting. Only a person can press Run: `approval.resolve` refuses a bot, a connector, and any caller that is not the local CLI or a paired app device (#1670).
+
+Issue #1810 does not widen what a bot can reach. Before it, a bot could already post any program for the main device with `--device <main device>`; the default only drops that flag. Running any program still needs the person's press on the exact command, so no ADR records a trust change. Output is redacted before it is posted. Audit rows record who posted the card (`tool.ask`, actor `bot:<id>`) and who ran or dismissed it (`tool.allow-once`, `tool.deny`, or `tool.expire`).
 
 ## Test plan
 
-- `apps/server/src/conversations/run-command.test.ts`: argv of a quoted `maru` command, the binding, refusals for a non-maru command, shell syntax, an unmatched quote, a long command, and a reason that is blank or more than one line. Output is redacted and trimmed. The CLI refuses a non-maru command and `--run` combined with `--option`.
-- `apps/server/src/approvals/run.test.ts`: Run applies `maru profile write` once and the next turn sees the output; a changed command cannot be run; a non-maru command is refused at post; a failed `maru` command locks with its exit code and still posts the output; Dismiss and expiry lock the card as dismissed and do not start a turn. Audit rows name the bot and the device.
+- `apps/server/src/conversations/run-command.test.ts`: argv of a quoted `maru` command, the binding, refusals for shell syntax, an unmatched quote, a long command, and a reason that is blank or more than one line. Output is redacted and trimmed. The CLI refuses shell syntax and `--run` combined with `--option`.
+- `apps/server/src/approvals/run.test.ts`: Run applies `maru profile write` once and the next turn sees the output; a changed command cannot be run; a failed `maru` command locks with its exit code and still posts the output; Dismiss and expiry lock the card as dismissed and do not start a turn. Audit rows name the bot and the device.
+- `apps/server/src/exec/device-exec.test.ts` (#1810): a non-maru card without `--device` binds the main device, and Run runs it there in a real tmux window and locks with its output; shell operators are refused. `apps/server/src/conversations/run-command.test.ts` and `apps/server/src/cli/device-exec.test.ts`: any program is accepted, a maru command is told apart, and shell operators are refused. `apps/server/src/exec/privilege.test.ts`: sudo and its kin are named and the no-new-privileges flag is read. `apps/server/src/loop/context.test.ts`: the commands text and the maru skill say any program works. `RunCard.test.tsx`: a device card names its device.
 - `apps/desktop/src/renderer/assistant/RunCard.test.tsx`: the command, one resolve for a double click, Dismiss, a refusal that can be tried again, and the ran, failed, and dismissed states.
 - `apps/desktop/src/main/server/approvals.test.ts`: a run approval resolves and stays out of the ask dock.
 - `apps/server/src/exec/device-exec.test.ts`: a device card binds its device, Run opens the terminal on a joined device, and the typed line stays out of the posted output and every stored row; a card for an unknown device is refused.

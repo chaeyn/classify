@@ -97,6 +97,8 @@ export const chat = defineMessages(
     'chat.run.terminalFor': 'Terminal for {name}',
     'chat.run.deviceNote':
       'Opens in a terminal on your device. What you type there stays out of the chat.',
+    'chat.run.deviceNoteOn':
+      'Runs on {device}, in a terminal there. What you type there stays out of the chat.',
     'chat.run.dismissing': 'Dismissing…',
     'chat.run.dismiss': 'Dismiss',
     'chat.run.running': 'Running…',
@@ -494,6 +496,8 @@ export const chat = defineMessages(
     'chat.run.skipping': '건너뛰는 중…',
     'chat.run.terminalFor': '{name} 터미널',
     'chat.run.deviceNote': '이 기기의 터미널에서 열려요. 거기서 입력한 내용은 채팅에 남지 않아요.',
+    'chat.run.deviceNoteOn':
+      '{device}의 터미널에서 실행돼요. 거기서 입력한 내용은 채팅에 남지 않아요.',
     'chat.run.dismissing': '닫는 중…',
     'chat.run.dismiss': '닫기',
     'chat.run.running': '실행 중…',

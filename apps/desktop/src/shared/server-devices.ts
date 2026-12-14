@@ -232,6 +232,13 @@ export type ServerDevicesApi = {
   onChange(listener: (snapshot: ServerDevicesSnapshot) => void): () => void
 }
 
+export function deviceNameIn(snapshot: ServerDevicesSnapshot, id: string): string | null {
+  if (snapshot.state !== 'ready' && snapshot.state !== 'offline') return null
+  const machine = snapshot.machines?.find((item) => item.daemon?.id === id || item.app?.id === id)
+  if (machine) return machine.name
+  return snapshot.devices?.find((device) => device.id === id)?.name ?? null
+}
+
 export const DEVICE_NAME_MAX = 200
 
 export const DEVICE_KIND_LABEL: Record<ServerDeviceKind, MessageKey> = {

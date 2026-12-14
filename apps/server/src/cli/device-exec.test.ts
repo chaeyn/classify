@@ -33,13 +33,13 @@ describe("maru device exec", () => {
 });
 
 describe("maru ask --run --device", () => {
-  it("accepts any program for a device, and still only maru commands without one", () => {
+  it("accepts any program with or without a device, and no shell operators", () => {
     expect(parseRunAsk(["--run", "gh secret set TEST_KEY", "--device", "test-box", "Store", "the", "key"])).toEqual({
       command: "gh secret set TEST_KEY",
       reason: "Store the key",
       device: "test-box",
     });
-    expect(() => parseRunAsk(["--run", "gh secret set TEST_KEY", "Store"])).toThrow("only a maru command");
+    expect(parseRunAsk(["--run", "gh secret set TEST_KEY", "Store"])).toEqual({ command: "gh secret set TEST_KEY", reason: "Store" });
     expect(() => parseRunAsk(["--run", "gh secret set X | tee y", "--device", "test-box", "Store"])).toThrow("no shell operators");
   });
 });

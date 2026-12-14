@@ -4,10 +4,12 @@ import {
   COMMAND_TOO_LONG,
   NEEDS_RUN,
   NOT_MARU,
+  NOT_PROGRAM,
   ONE_LINE,
   RUN_OUTPUT_MAX,
   UNMATCHED_QUOTE,
   commandArgv,
+  isMaruCommand,
   presentOutput,
   prepareRun,
   runBindingOf,
@@ -28,9 +30,21 @@ describe("run command", () => {
     expect(runText(prepared.reason, prepared.command)).toBe(`Save a preference\n\n${COMMAND}`);
   });
 
-  it("refuses a command that is not maru, a shell metacharacter, or an unmatched quote", () => {
+  it("accepts any program on a card, and tells a maru command apart", () => {
+    const prepared = prepareRun("crontab -l", "Show the scheduled jobs");
+    expect(prepared.command).toBe("crontab -l");
+    expect(prepared.binding).toBe(runBindingOf("crontab -l"));
+    expect(isMaruCommand(COMMAND)).toBe(true);
+    expect(isMaruCommand("crontab -l")).toBe(false);
+    expect(isMaruCommand("maru")).toBe(false);
+    expect(isMaruCommand("maruish status")).toBe(false);
+  });
+
+  it("refuses shell operators, an unmatched quote, and a non-maru command run in process", () => {
     expect(() => commandArgv("echo hi")).toThrow(NOT_MARU);
-    expect(() => commandArgv("maru profile write --text hi; rm")).toThrow(NOT_MARU);
+    expect(() => prepareRun("maru profile write --text hi; rm", "tidy")).toThrow(NOT_PROGRAM);
+    expect(() => prepareRun("crontab -l | grep backup", "find it")).toThrow(NOT_PROGRAM);
+    expect(() => prepareRun("echo $HOME", "show it")).toThrow(NOT_PROGRAM);
     expect(() => commandArgv('maru profile write --text "Likes tea')).toThrow(UNMATCHED_QUOTE);
     expect(() => commandArgv(`maru ${"x".repeat(5000)}`)).toThrow(COMMAND_TOO_LONG);
     expect(() => prepareRun(COMMAND, "two\nlines")).toThrow(ONE_LINE);
@@ -47,14 +61,13 @@ describe("run command", () => {
 });
 
 describe("maru ask --run", () => {
-  it("refuses a non-maru command before posting", async () => {
-    const refused = await run(["ask", "--run", "echo hi", "print it"], { env: {} });
-    expect(refused.exitCode).toBe(2);
-    expect(refused.stderr).toContain(NOT_MARU);
+  it("takes any program, and refuses shell operators before posting", async () => {
+    const any = await run(["ask", "--run", "crontab -l", "Show the scheduled jobs"], { env: {} });
+    expect(any.stderr).toBe("maru: maru ask runs inside a bot turn\n");
 
     const shell = await run(["ask", "--run", "maru profile write --text hi; rm", "tidy"], { env: {} });
     expect(shell.exitCode).toBe(2);
-    expect(shell.stderr).toContain(NOT_MARU);
+    expect(shell.stderr).toContain(NOT_PROGRAM);
 
     const quote = await run(["ask", "--run", 'maru profile write --text "Likes tea', "save"], { env: {} });
     expect(quote.stderr).toContain(UNMATCHED_QUOTE);
