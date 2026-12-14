@@ -1037,6 +1037,8 @@ html:lang(ko)
 
 .team-row:hover,
 .team-row[aria-pressed='true'] {
+  --team-avatar-ring: var(--bg-sidebar-hover);
+
   background: var(--bg-hover);
 }
 
@@ -1096,20 +1098,24 @@ html:lang(ko)
 }
 
 .team-avatar-tile {
-  --team-avatar-tile-size: calc(var(--size-avatar-xs) * 2 + var(--space-1));
-  --team-avatar-cell-size: calc((var(--team-avatar-tile-size) - var(--space-1)) / 2);
+  --team-avatar-size: var(--size-avatar-sm);
+  --team-avatar-step: calc(var(--size-avatar-tile) - var(--team-avatar-size));
 
   position: relative;
   display: block;
   flex-shrink: 0;
-  width: var(--team-avatar-tile-size);
-  height: var(--team-avatar-tile-size);
+  width: var(--size-avatar-tile);
+  height: var(--size-avatar-tile);
 }
 
 .team-avatar-cell {
   position: absolute;
-  width: var(--team-avatar-cell-size);
-  height: var(--team-avatar-cell-size);
+  width: var(--team-avatar-size);
+  height: var(--team-avatar-size);
+  filter: drop-shadow(var(--size-avatar-ring) 0 0 var(--team-avatar-ring, var(--bg-sidebar)))
+    drop-shadow(calc(var(--size-avatar-ring) * -1) 0 0 var(--team-avatar-ring, var(--bg-sidebar)))
+    drop-shadow(0 var(--size-avatar-ring) 0 var(--team-avatar-ring, var(--bg-sidebar)))
+    drop-shadow(0 calc(var(--size-avatar-ring) * -1) 0 var(--team-avatar-ring, var(--bg-sidebar)));
 }
 
 .team-avatar-cell > .avatar {
@@ -1122,43 +1128,50 @@ html:lang(ko)
   width: var(--size-avatar-md);
   height: var(--size-avatar-md);
   margin: auto;
+  filter: none;
 }
 
 .team-avatar-cell[data-cell='middle-left'] {
+  z-index: 2;
   inset-block: 0;
   inset-inline-start: 0;
   margin-block: auto;
 }
 
 .team-avatar-cell[data-cell='middle-right'] {
+  z-index: 1;
   inset-block: 0;
   inset-inline-end: 0;
   margin-block: auto;
 }
 
 .team-avatar-cell[data-cell='top-left'] {
+  z-index: 4;
   inset-block-start: 0;
   inset-inline-start: 0;
 }
 
 .team-avatar-cell[data-cell='top-center'] {
+  z-index: 4;
   inset-block-start: 0;
-  inset-inline: 0;
-  margin-inline: auto;
+  inset-inline-start: calc(var(--team-avatar-step) / 2);
 }
 
 .team-avatar-cell[data-cell='top-right'] {
+  z-index: 3;
   inset-block-start: 0;
   inset-inline-end: 0;
 }
 
 .team-avatar-cell[data-cell='bottom-left'] {
+  z-index: 2;
   inset-block-end: 0;
   inset-inline-start: 0;
 }
 
 .team-avatar-cell[data-cell='bottom-right'],
 .team-avatar-cell[data-cell='more'] {
+  z-index: 1;
   inset-block-end: 0;
   inset-inline-end: 0;
 }
@@ -1488,6 +1501,8 @@ html:lang(ko)
 }
 
 .team-row-rail[aria-pressed='true'] {
+  --team-avatar-ring: color-mix(in srgb, var(--accent) 20%, var(--bg-sidebar));
+
   background: color-mix(in srgb, var(--accent) 20%, transparent);
 }
 

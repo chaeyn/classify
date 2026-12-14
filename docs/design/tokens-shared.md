@@ -102,6 +102,8 @@
 | `--size-avatar-xl` | `64px` |
 | `--size-avatar-hero` | `112px` |
 | `--size-avatar-rail` | `40px` |
+| `--size-avatar-tile` | `40px` |
+| `--size-avatar-ring` | `2px` |
 | `--size-dot` | `7px` |
 | `--size-badge` | `18px` |
 | `--size-spinner` | `12px` |

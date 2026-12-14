@@ -49,4 +49,21 @@ describe('TeamAvatarTile', () => {
     const { container } = render(<TeamAvatarTile members={people.slice(0, 1)} />)
     expect(avatars(container)[0]?.getAttribute('data-size')).toBe('md')
   })
+
+  it('sizes every clustered avatar for overlap and keeps the leader first', () => {
+    const { container } = render(<TeamAvatarTile members={people.slice(0, 3)} />)
+    expect(avatars(container).map((avatar) => avatar.getAttribute('data-size'))).toEqual([
+      'sm',
+      'sm',
+      'sm',
+    ])
+    expect(cells(container)[0]).toBe('top-center')
+  })
+
+  it('puts the overflow count beside three overlapping avatars', () => {
+    const { container } = render(<TeamAvatarTile members={people} />)
+    expect(cells(container)).toEqual(['top-left', 'top-right', 'bottom-left', 'more'])
+    expect(avatars(container)).toHaveLength(3)
+    expect(container.querySelector('.team-avatar-more')?.textContent).toBe('+3')
+  })
 })
