@@ -153,8 +153,10 @@ export async function connect(url) {
   });
   let nextId = 0;
   const pending = new Map();
+  const handlers = new Map();
   socket.addEventListener("message", (event) => {
     const message = JSON.parse(String(event.data));
+    if (message.method) handlers.get(message.method)?.(message.params);
     const waiter = pending.get(message.id);
     if (!waiter) return;
     pending.delete(message.id);
@@ -186,7 +188,8 @@ export async function connect(url) {
       list.map((metric) => [metric.name, metric.value]),
     );
   };
-  return { send, evaluate, metrics, close: () => socket.close() };
+  const on = (method, handler) => handlers.set(method, handler);
+  return { send, evaluate, metrics, on, close: () => socket.close() };
 }
 
 /** @param {{ messages?: number, query?: Record<string, string>, fake?: boolean, home?: string | null }} options */
