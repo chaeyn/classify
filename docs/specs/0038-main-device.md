@@ -33,7 +33,7 @@ This spec decides three things:
 | The ssh port forward, kept by the process that dials | Moving between accounts |
 | `primary.check`, `primary.move`, `primary.status`, and the `maru primary` commands | A client-only computer or a Windows host as the target |
 | Sealed secrets carried to the target, with a named fallback | Adding this computer as a joined device during first run (follow-up) |
-| The `moved` answer for other apps and joined devices | A server identity key, and a switch to a new address with no question |
+| The `moved` answer for other apps and joined devices | A server identity key, and a switch to a new address with no question (spec [0088](0088-connect.md) adds the key) |
 | Go back and the 7-day copy on the old main device | Carrying an agent CLI's own sign-in (spec 0029) |
 | | A move while a turn or a Worker runs. The person waits or stops it |
 | | ssh with a password. A key or an agent is required |
