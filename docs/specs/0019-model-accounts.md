@@ -13,6 +13,8 @@ Updated 2026-12-14 for issue #1841: gateway models take the bundled manifest's d
 
 Updated 2026-11-24: the Settings screen for these accounts is the Models page in spec [0044](0044-models-page.md). This spec still defines `account.add`, sign-in, and removal. The desktop derives a display name from the provider, so a person does not type a label.
 
+Updated 2026-12-14 for issue #1887: a picker can store a model without an account. The server builds the account chain at turn time, and the advanced editor still pins an account. See spec [0086](0086-model-only-picks.md).
+
 ## Goal
 
 Let a user register several model accounts on Maru Server from Maru Settings — a ChatGPT subscription signed in through the browser, a Claude subscription signed in with Claude Code's own login, and API keys (including OpenAI-compatible base URLs) — then see status, test connectivity, remove or rotate credentials, and use those accounts from the existing per-chat model picker.
@@ -77,8 +79,12 @@ An `anthropic` API-key account with a `baseUrl` other than the Anthropic API tal
 4. ChatGPT sign-in runs on the computer with the browser, then `account.add` carries the credential to the primary (spec 0027 §2.2). The client keeps no copy.
 5. Claude sign-in runs Claude Code's login flow on the main device (`account.signIn` / `account.signIn.code`) and records the account's signed-in status and email identity (`accounts.identity`, optional `identity` on the protocol account) from `claude auth status`.
 6. Completing sign-in (or Sign in again) refreshes that account's model list right away. Any model list that failed with `signed out` or `needs sign-in` is due again as soon as the account becomes signed in, without waiting for the 24-hour refresh window or a manual Retry.
-7. The composer model picker reads `model.list`. Healthy accounts make models available; a missing key surfaces as the list's `reason` or `error` (spec 0009).
+7. The composer model picker reads `model.list`. Healthy accounts make models available; a missing key surfaces as the list's `reason` or `error` (spec 0009). The picker shows each model once, grouped by provider/engine; the account is not chosen there (spec 0086).
 8. A fresh or changed model list also fills task models (spec 0043). A tier the person set by hand is left in place while its chosen model remains available. A manifest model shown in `model.list` is backed by one or more IDs reported by that account.
+
+### Model-only picks
+
+A pick stores `{ model }` when the person does not pin an account. At turn time the server expands it to every signed-in account that serves the model, ordered by remaining usage, and skips an account at its limit until reset. Gateway accounts serving the same manifest model join after subscriptions. An explicit `{ account, model }` entry stays pinned and is never expanded. The desktop sends model-only picks only when the server advertises the `model-only-chain` feature.
 
 ### UI
 

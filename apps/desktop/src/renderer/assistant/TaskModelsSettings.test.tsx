@@ -26,6 +26,7 @@ function view(tasks: TaskModels): TaskModelsView {
   return {
     tasks,
     accounts: ['acct-claude'],
+    accountChoices: [],
     choices: [
       {
         account: 'acct-claude',

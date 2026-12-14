@@ -13,6 +13,7 @@ import {
   type ArtifactFile,
   type Attempt,
   type Attachment,
+  type ChainEntry,
   type Choice,
   type ConnectionState,
   type RunCard,
@@ -536,7 +537,7 @@ function filesOf(record: Readonly<Record<string, unknown>>): readonly ArtifactFi
   return check(array(artifactFile, { min: 1, max: ARTIFACT_FILE_LIMIT }), record["files"], "attachment files");
 }
 
-function modelOf(value: unknown): { readonly account: string; readonly model: string } | null {
+function modelOf(value: unknown): ChainEntry | null {
   if (value === null || value === undefined) return null;
   return check(chainEntry, value, "model");
 }

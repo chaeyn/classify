@@ -6,6 +6,7 @@ import {
   parse,
   taskTier,
   type ChainEntry,
+  type ConcreteChainEntry,
   type TaskModels,
   type TaskPatch,
   type TaskTier,
@@ -14,13 +15,22 @@ import {
 import { object, nullable } from "@chaeyn/maru-protocol";
 import { appendEvent } from "../db/database.js";
 import { text, textOrNull, type Row } from "../db/rows.js";
+import { readAccountUsage } from "../accounts/usage.js";
 import { modelAcceptsImages } from "../media/attach.js";
 import { MethodError } from "../protocol/errors.js";
+import { claudeLimitFromUsage, claudeUsageLeft } from "../providers/agent/usage.js";
 import { MODEL_TOOLS } from "../tools/catalog.js";
 import { decorateModel } from "./catalog.js";
 import { manifestChatDefault, manifestEfforts } from "./chat-default.js";
 import { closestEffort, familyRank, pickRoles, strengthOf } from "./rank.js";
-import { findModelChoice, modelForExecution, readModelChoices } from "./store.js";
+import {
+  accountIds,
+  findModelChoice,
+  isAnthropicGateway,
+  modelForExecution,
+  readHeader,
+  readModelChoices,
+} from "./store.js";
 
 const USABLE_STATUS = new Set(["ok", "signed-in", "unknown", "usage-limit-reached"]);
 const CHANGE_LIMIT = 500;
@@ -65,7 +75,7 @@ type AccountPicks = {
 };
 
 export type ResolvedTurn = {
-  readonly chain: ChainEntry[];
+  readonly chain: ConcreteChainEntry[];
   readonly effort: string | null;
 };
 
@@ -122,7 +132,7 @@ export function rememberChatModel(db: DatabaseSync, entry: ChainEntry, now: stri
     ...stored,
     default: {
       ...stored.default,
-      model: { account: entry.account, model: entry.model },
+      model: copyEntry(entry),
       effort: choiceEffort(db, entry),
       change: null,
     },
@@ -133,7 +143,7 @@ export function rememberChatModel(db: DatabaseSync, entry: ChainEntry, now: stri
   return true;
 }
 
-export function resolveTurn(db: DatabaseSync, conversationId: string): ResolvedTurn {
+export function resolveTurn(db: DatabaseSync, conversationId: string, now: Date = new Date()): ResolvedTurn {
   const row = db.prepare("SELECT bot_id, model_override, effort FROM conversations WHERE id = ?").get(conversationId);
   if (row === undefined) return { chain: [], effort: null };
   const tasks = readStored(db) ?? emptyStored();
@@ -143,11 +153,12 @@ export function resolveTurn(db: DatabaseSync, conversationId: string): ResolvedT
   const conversationEffort = textOrNull(row, "effort");
   const override = overrideOf(row);
   const base = baseChain(db, tasks, conversationId, bot, override !== null);
-  let chain = dedupe(override === null ? base.chain : [override, ...base.chain]);
+  const requested = dedupe(override === null ? base.chain : [override, ...base.chain]);
+  let chain = expandChain(db, requested, now);
   let effort = conversationEffort ?? botEffort ?? base.effort ?? settingsEffort(db);
   if (latestHasImage(db, conversationId)) {
     const head = chain[0];
-    const visual = chainOf(tasks.visual);
+    const visual = expandChain(db, chainOf(tasks.visual), now);
     const visualHead = visual[0];
     if (
       head !== undefined &&
@@ -160,30 +171,38 @@ export function resolveTurn(db: DatabaseSync, conversationId: string): ResolvedT
     }
   }
   const head = chain[0];
-  const fallback = chainOf(tasks.default);
-  const fallbackHead = fallback[0];
-  if (
-    head !== undefined &&
-    !accountExists(db, head.account) &&
-    JSON.stringify(chain) !== JSON.stringify(fallback) &&
-    fallbackHead !== undefined &&
-    accountExists(db, fallbackHead.account)
-  ) {
-    chain = fallback;
-    if (conversationEffort === null && botEffort === null) effort = tasks.default.effort ?? settingsEffort(db);
+  const defaultChain = chainOf(tasks.default);
+  const missingHead = head !== undefined && !accountExists(db, head.account);
+  if (missingHead || (chain.length === 0 && requested.length > 0)) {
+    const fallback = expandChain(db, defaultChain, now);
+    const fallbackHead = fallback[0];
+    const different =
+      JSON.stringify(requested) !== JSON.stringify(defaultChain) ||
+      (head !== undefined && fallbackHead !== undefined && head.account !== fallbackHead.account);
+    if (fallbackHead !== undefined && accountExists(db, fallbackHead.account) && different) {
+      chain = fallback;
+      if (conversationEffort === null && botEffort === null) {
+        effort = tasks.default.effort ?? settingsEffort(db);
+      }
+    }
   }
   return {
-    chain: dedupe(chain.map((entry) => ({ ...entry, model: modelForExecution(db, entry) }))),
+    chain: dedupeConcrete(
+      chain.map((entry) => ({ account: entry.account, model: modelForExecution(db, entry) })),
+    ),
     effort,
   };
 }
 
 export function backgroundTarget(
   db: DatabaseSync,
+  now: Date = new Date(),
 ): { readonly account: string; readonly model: string; readonly effort: string | null } | null {
   const fast = (readStored(db) ?? emptyStored()).fast;
   if (fast.model === null) return null;
-  return { account: fast.model.account, model: modelForExecution(db, fast.model), effort: fast.effort };
+  const entry = resolveChainEntry(db, fast.model, now);
+  if (entry === null) return null;
+  return { account: entry.account, model: modelForExecution(db, entry), effort: fast.effort };
 }
 
 export function effortFor(db: DatabaseSync, conversationId: string): string | null {
@@ -198,7 +217,10 @@ export function resolveWorkerModel(db: DatabaseSync, model: string | null | unde
   const tier = model as TaskTierName;
   const picked = (readStored(db) ?? emptyStored())[tier].model;
   if (picked === null) throw new MethodError("invalid_params", `the ${tier} task model is not set`);
-  return modelForExecution(db, picked);
+  if (picked.account !== undefined) return modelForExecution(db, { account: picked.account, model: picked.model });
+  if (account !== undefined) return modelForExecution(db, { account, model: picked.model });
+  const entry = resolveChainEntry(db, picked, new Date());
+  return entry === null ? picked.model : modelForExecution(db, entry);
 }
 
 export function resolveWorkerRun(
@@ -211,6 +233,105 @@ export function resolveWorkerRun(
   const bot = botId === null || botId === undefined ? undefined : db.prepare("SELECT effort FROM bots WHERE id = ?").get(botId);
   const botEffort = bot === undefined ? null : textOrNull(bot, "effort");
   return { model: resolved, effort: tier ?? botEffort ?? settingsEffort(db) };
+}
+
+type AutoAccount = {
+  readonly id: string;
+  readonly group: number;
+  readonly remaining: number;
+  readonly atLimit: boolean;
+};
+
+function accountGroup(header: { readonly kind: string; readonly provider: string; readonly baseUrl: string | null }): number {
+  if (header.kind !== "api-key") return 0;
+  return isAnthropicGateway(header) ? 1 : 2;
+}
+
+function autoAccountsFor(db: DatabaseSync, model: string, now: Date): AutoAccount[] {
+  const candidates: AutoAccount[] = [];
+  for (const id of accountIds(db)) {
+    const header = readHeader(db, id);
+    if (header === undefined || !USABLE_STATUS.has(header.accountStatus)) continue;
+    if (findModelChoice(readModelChoices(db, id) ?? [], model) === undefined) continue;
+    const usage = readAccountUsage(db, id, now);
+    const skipUntil = header.skipUntil;
+    const skipped = skipUntil !== null && Date.parse(skipUntil) > now.getTime();
+    const modelSkip = db
+      .prepare("SELECT skip_until FROM entry_skips WHERE account_id = ? AND model_id = ?")
+      .get(id, model);
+    const skippedModel =
+      modelSkip !== undefined && Date.parse(text(modelSkip, "skip_until")) > now.getTime();
+    const atLimit = skipped || skippedModel || claudeLimitFromUsage(usage, now) !== null;
+    const left = claudeUsageLeft(usage);
+    candidates.push({
+      id,
+      group: accountGroup(header),
+      remaining: atLimit ? -2 : (left ?? -1),
+      atLimit,
+    });
+  }
+  candidates.sort(
+    (left, right) =>
+      left.group - right.group || right.remaining - left.remaining || left.id.localeCompare(right.id),
+  );
+  return candidates;
+}
+
+function autoAccountIds(db: DatabaseSync, model: string, now: Date): string[] {
+  return autoAccountsFor(db, model, now).map((candidate) => candidate.id);
+}
+
+function expandChain(
+  db: DatabaseSync,
+  entries: readonly ChainEntry[],
+  now: Date,
+): ConcreteChainEntry[] {
+  const expanded: ConcreteChainEntry[] = [];
+  for (const entry of entries) {
+    if (entry.account !== undefined) {
+      expanded.push({ account: entry.account, model: entry.model });
+      continue;
+    }
+    for (const account of autoAccountIds(db, entry.model, now)) {
+      expanded.push({ account, model: entry.model });
+    }
+  }
+  return dedupeConcrete(expanded);
+}
+
+export function resolveChainEntry(
+  db: DatabaseSync,
+  entry: ChainEntry,
+  now: Date = new Date(),
+): ConcreteChainEntry | null {
+  if (entry.account !== undefined) return { account: entry.account, model: entry.model };
+  const candidates = autoAccountsFor(db, entry.model, now);
+  const picked = candidates.find((candidate) => !candidate.atLimit) ?? candidates[0];
+  return picked === undefined ? null : { account: picked.id, model: entry.model };
+}
+
+function uniqueBy<T>(
+  entries: readonly T[],
+  keyOf: (entry: T) => string,
+  copy: (entry: T) => T,
+): T[] {
+  const seen = new Set<string>();
+  const result: T[] = [];
+  for (const entry of entries) {
+    const key = keyOf(entry);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(copy(entry));
+  }
+  return result;
+}
+
+function dedupeConcrete(entries: readonly ConcreteChainEntry[]): ConcreteChainEntry[] {
+  return uniqueBy(
+    entries,
+    (entry) => `${entry.account}\n${entry.model}`,
+    (entry) => ({ account: entry.account, model: entry.model }),
+  );
 }
 
 function baseChain(
@@ -354,7 +475,7 @@ function editedTier(db: DatabaseSync, current: TaskTier, patch: TaskPatch): Task
       effort = patch.effort === undefined ? null : patch.effort;
     } else {
       const picked = requireChoice(db, patch.model);
-      model = { account: patch.model.account, model: patch.model.model };
+      model = copyEntry(patch.model);
       effort = patch.effort === undefined ? picked : patch.effort;
     }
     manual = true;
@@ -364,7 +485,7 @@ function editedTier(db: DatabaseSync, current: TaskTier, patch: TaskPatch): Task
   }
   if (patch.chain !== undefined) {
     for (const entry of patch.chain) requireChoice(db, entry);
-    chainEntries = patch.chain.map((entry) => ({ account: entry.account, model: entry.model }));
+    chainEntries = patch.chain.map(copyEntry);
     manual = true;
   }
   if (model !== null) chainEntries = chainEntries.filter((entry) => !sameEntry(entry, model));
@@ -380,6 +501,21 @@ function editedTier(db: DatabaseSync, current: TaskTier, patch: TaskPatch): Task
 }
 
 function requireChoice(db: DatabaseSync, entry: ChainEntry): string | null {
+  if (entry.account === undefined) {
+    let sawAccount = false;
+    let sawList = false;
+    for (const id of accountIds(db)) {
+      const choices = readModelChoices(db, id);
+      if (choices === null) continue;
+      sawAccount = true;
+      if (choices.length > 0) sawList = true;
+      const match = findModelChoice(choices, entry.model);
+      if (match !== undefined) return closestEffort(match.model.efforts);
+    }
+    if (!sawAccount) throw new MethodError("not_found", "no model accounts");
+    if (!sawList) return unlistedEffort(entry.model);
+    throw new MethodError("invalid_params", `${entry.model} is not in any model list`);
+  }
   const choices = readModelChoices(db, entry.account);
   if (choices === null) throw new MethodError("not_found", `no account ${entry.account}`);
   if (choices.length === 0) return unlistedEffort(entry.model);
@@ -391,6 +527,13 @@ function requireChoice(db: DatabaseSync, entry: ChainEntry): string | null {
 }
 
 function choiceEffort(db: DatabaseSync, entry: ChainEntry): string | null {
+  if (entry.account === undefined) {
+    for (const id of accountIds(db)) {
+      const choice = findModelChoice(readModelChoices(db, id) ?? [], entry.model);
+      if (choice !== undefined) return closestEffort(choice.model.efforts);
+    }
+    return unlistedEffort(entry.model);
+  }
   const choice = findModelChoice(readModelChoices(db, entry.account) ?? [], entry.model);
   return choice === undefined ? unlistedEffort(entry.model) : closestEffort(choice.model.efforts);
 }
@@ -423,22 +566,40 @@ function nextTier(
     };
   }
   if (primary !== null && primaryOk) {
-    const chainEntries = ordered
-      .filter((model) => model.account !== primary.account)
-      .map((model) => ({ account: model.account, model: model.id }));
-    return { ...copyTier(stored), chain: dedupe(chainEntries).slice(0, 8) };
+    if (primary.account !== undefined) {
+      const chainEntries = ordered
+        .filter((model) => model.account !== primary.account)
+        .map((model) => ({ account: model.account, model: model.id }));
+      return { ...copyTier(stored), chain: dedupe(chainEntries).slice(0, 8) };
+    }
+    const chainEntries = uniqueModels(ordered)
+      .filter((model) => model.id !== primary.model)
+      .map((model) => ({ model: model.id }));
+    return { ...copyTier(stored), chain: chainEntries.slice(0, 8) };
   }
   return fill(stored, ordered);
 }
 
+function uniqueModels(ordered: readonly Listed[]): Listed[] {
+  const seen = new Set<string>();
+  const unique: Listed[] = [];
+  for (const model of ordered) {
+    if (seen.has(model.id)) continue;
+    seen.add(model.id);
+    unique.push(model);
+  }
+  return unique;
+}
+
 function fill(previous: TaskTier, ordered: readonly Listed[]): TaskTier {
-  const primary = ordered[0] ?? null;
-  const model = primary === null ? null : { account: primary.account, model: primary.id };
+  const models = uniqueModels(ordered);
+  const primary = models[0] ?? null;
+  const model = primary === null ? null : { model: primary.id };
   const changed = previous.model !== null && !sameEntry(previous.model, model);
   return {
     model,
     effort: primary?.effort ?? null,
-    chain: ordered.slice(1).map((item) => ({ account: item.account, model: item.id })).slice(0, 8),
+    chain: models.slice(1).map((item) => ({ model: item.id })).slice(0, 8),
     source: "auto",
     change: changed ? switchChange(previous.model.model, model?.model ?? null) : null,
     followChat: previous.followChat,
@@ -446,7 +607,14 @@ function fill(previous: TaskTier, ordered: readonly Listed[]): TaskTier {
 }
 
 function usable(entry: ChainEntry, listed: readonly Listed[]): boolean {
-  return listed.some((model) => model.account === entry.account && (model.id === entry.model || model.sourceIds.includes(entry.model)));
+  if (entry.account === undefined) {
+    return listed.some((model) => model.id === entry.model || model.sourceIds.includes(entry.model));
+  }
+  return listed.some(
+    (model) =>
+      model.account === entry.account &&
+      (model.id === entry.model || model.sourceIds.includes(entry.model)),
+  );
 }
 
 function orderFor(picks: readonly AccountPicks[], listed: readonly Listed[], role: Role): Listed[] {
@@ -608,7 +776,9 @@ function copyTier(tier: TaskTier): TaskTier {
 }
 
 function copyEntry(entry: ChainEntry): ChainEntry {
-  return { account: entry.account, model: entry.model };
+  return entry.account === undefined
+    ? { model: entry.model }
+    : { account: entry.account, model: entry.model };
 }
 
 function sameEntry(left: ChainEntry | null, right: ChainEntry | null): boolean {
@@ -617,15 +787,11 @@ function sameEntry(left: ChainEntry | null, right: ChainEntry | null): boolean {
 }
 
 function dedupe(entries: readonly ChainEntry[]): ChainEntry[] {
-  const seen = new Set<string>();
-  const chainEntries: ChainEntry[] = [];
-  for (const entry of entries) {
-    const key = `${entry.account}\n${entry.model}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    chainEntries.push(copyEntry(entry));
-  }
-  return chainEntries;
+  return uniqueBy(
+    entries,
+    (entry) => `${entry.account ?? ""}\n${entry.model}`,
+    copyEntry,
+  );
 }
 
 function switchChange(from: string, to: string | null): string {

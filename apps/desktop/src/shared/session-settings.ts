@@ -87,6 +87,7 @@ export type ControlsTarget = {
   agentId: string | null
   sessionKey: string | null
   refresh?: boolean
+  advanced?: boolean
 }
 
 export type SettingsPatch = Partial<SessionSettings>

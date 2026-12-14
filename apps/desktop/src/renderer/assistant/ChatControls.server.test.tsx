@@ -199,9 +199,9 @@ describe('composer controls for a Maru Server bot', () => {
       'Default',
       'ChatGPT',
       'GPT-5',
-      'Claude subscription · Claude Pro',
+      'Claude',
       'Claude Opus',
-      'Anthropic API key · Work key',
+      'Anthropic',
       'Claude Sonnet',
       'Effort',
       'Default',
@@ -213,14 +213,12 @@ describe('composer controls for a Maru Server bot', () => {
     ])
     expect(within(menu).getByText('Recommended model')).toBeTruthy()
     const opus = within(menu).getByRole('menuitemradio', {
-      name: 'Claude Opus, Claude subscription · Claude Pro',
+      name: 'Claude Opus, Claude',
     })
     const gpt = within(menu).getByRole('menuitemradio', { name: 'GPT-5, ChatGPT' })
     expect(within(menu).getByText('ChatGPT').querySelector('.provider-mark')).toBeTruthy()
     expect(gpt.querySelector('.provider-mark[aria-hidden="true"]')).toBeTruthy()
-    expect(
-      within(menu).getByText('Claude subscription · Claude Pro').querySelector('.provider-mark'),
-    ).toBeTruthy()
+    expect(within(menu).getByText('Claude').querySelector('.provider-mark')).toBeTruthy()
     expect(gpt.querySelector('.provider-mark path')?.getAttribute('d')).toContain('M22.2819 9.8211')
     expect(opus.querySelector('.provider-mark path')?.getAttribute('d')).toContain(
       'm4.7144 15.9555',
@@ -232,7 +230,7 @@ describe('composer controls for a Maru Server bot', () => {
     })
     await vi.waitFor(() =>
       expect(settingsSent(server).at(-1)).toMatchObject({
-        model: { account: 'plan', model: 'gpt-5' },
+        model: { model: 'gpt-5' },
       }),
     )
   })
@@ -261,7 +259,7 @@ describe('composer controls for a Maru Server bot', () => {
       {
         conversation: 'scout-main',
         key: expect.any(String) as string,
-        model: { account: 'work', model: 'claude-sonnet' },
+        model: { model: 'claude-sonnet' },
       },
     ])
 

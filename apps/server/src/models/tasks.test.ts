@@ -6,6 +6,7 @@ import { migrate, openDatabase } from "../db/database.js";
 import { int } from "../db/rows.js";
 import { removeTempDirs, tempDatabaseFile } from "../db/temp-database.test-util.js";
 import { updateSettings } from "../settings/settings.js";
+import { recordAccountUsage } from "../accounts/usage.js";
 import { listModelAccounts } from "./store.js";
 import {
   backgroundTarget,
@@ -37,6 +38,14 @@ function insertAccount(db: DatabaseSync, id: string, provider: string): void {
       id, provider, kind, label, base_url, status, skip_until, model_list_state, model_list_error, error
     ) VALUES (?, ?, 'api-key', ?, NULL, 'unknown', NULL, 'fresh', NULL, NULL)`,
   ).run(id, provider, id);
+}
+
+function insertClaudeAccount(db: DatabaseSync, id: string): void {
+  db.prepare(
+    `INSERT INTO accounts (
+      id, provider, kind, label, base_url, status, skip_until, model_list_state, model_list_error, error
+    ) VALUES (?, 'claude', 'agent', ?, NULL, 'signed-in', NULL, 'fresh', NULL, NULL)`,
+  ).run(id, id);
 }
 
 function insertModel(db: DatabaseSync, account: string, model: string): void {
@@ -75,11 +84,11 @@ describe("task model auto-fill", () => {
     expect(syncTaskModels(db, NOW)).toBe(true);
     const tasks = readTaskModels(db);
     expect(tasks.imageTool).toBe(false);
-    expect(tasks.deep.model).toEqual({ account: "acct-claude", model: "claude-opus-4-6" });
-    expect(tasks.visual.model).toEqual({ account: "acct-claude", model: "claude-opus-4-6" });
-    expect(tasks.standard.model).toEqual({ account: "acct-claude", model: "claude-sonnet-4-6" });
-    expect(tasks.default.model).toEqual({ account: "acct-claude", model: "claude-sonnet-4-6" });
-    expect(tasks.fast.model).toEqual({ account: "acct-claude", model: "claude-haiku-4-5" });
+    expect(tasks.deep.model).toEqual({ model: "claude-opus-4-6" });
+    expect(tasks.visual.model).toEqual({ model: "claude-opus-4-6" });
+    expect(tasks.standard.model).toEqual({ model: "claude-sonnet-4-6" });
+    expect(tasks.default.model).toEqual({ model: "claude-sonnet-4-6" });
+    expect(tasks.fast.model).toEqual({ model: "claude-haiku-4-5" });
     for (const tier of ["default", "fast", "standard", "deep", "visual"] as const) {
       expect(tasks[tier].effort).toBe("medium");
       expect(tasks[tier].chain).toEqual([]);
@@ -98,9 +107,9 @@ describe("task model auto-fill", () => {
     syncTaskModels(db, NOW);
     const tasks = readTaskModels(db);
     expect(modelOf(db, "fast")).toBe("claude-haiku-4-5");
-    expect(tasks.fast.chain).toEqual([{ account: "acct-openai", model: "gpt-4o-mini" }]);
-    expect(tasks.deep.chain).toEqual([{ account: "acct-openai", model: "gpt-5" }]);
-    expect(tasks.standard.chain).toEqual([{ account: "acct-openai", model: "gpt-5" }]);
+    expect(tasks.fast.chain).toEqual([{ model: "gpt-4o-mini" }]);
+    expect(tasks.deep.chain).toEqual([{ model: "gpt-5" }]);
+    expect(tasks.standard.chain).toEqual([{ model: "gpt-5" }]);
     expect(tasks.default.change).toBeNull();
   });
 
@@ -110,7 +119,7 @@ describe("task model auto-fill", () => {
     openai(db);
     syncTaskModels(db, NOW);
     expect(modelOf(db, "fast")).toBe("gpt-4o-mini");
-    expect(readTaskModels(db).fast.chain).toEqual([{ account: "acct-claude", model: "claude-haiku-4-5" }]);
+    expect(readTaskModels(db).fast.chain).toEqual([{ model: "claude-haiku-4-5" }]);
     expect(modelOf(db, "deep")).toBe("claude-opus-4-6");
   });
 
@@ -164,7 +173,7 @@ describe("task model auto-fill", () => {
     removeAccount(db, "acct-claude");
     syncTaskModels(db, NOW);
     const deep = readTaskModels(db).deep;
-    expect(deep.model).toEqual({ account: "acct-openai", model: "gpt-5" });
+    expect(deep.model).toEqual({ model: "gpt-5" });
     expect(deep.source).toBe("auto");
     expect(deep.change).toBe("Switched from claude-opus-4-6 to gpt-5 because the previous model is unavailable.");
   });
@@ -338,6 +347,49 @@ describe("task model resolution", () => {
     expect(tasks.default.source).toBe("auto");
     const events = db.prepare("SELECT count(*) AS n FROM events WHERE type = 'settings'").get();
     expect(int(events ?? {}, "n")).toBeGreaterThan(0);
+  });
+
+  it("builds a chain for a model-only pick from the accounts with room", () => {
+    const db = open();
+    const resetsAt = new Date(Date.parse(NOW) + 3_600_000).toISOString();
+    for (const id of ["claude-full", "claude-room", "claude-empty"]) {
+      insertClaudeAccount(db, id);
+      insertModel(db, id, "claude-opus-5-5");
+    }
+    recordAccountUsage(
+      db,
+      "claude-full",
+      [{ id: "five-hour", label: "5-hour limit", usedPercent: 100, resetsAt }],
+      NOW,
+    );
+    recordAccountUsage(
+      db,
+      "claude-room",
+      [{ id: "five-hour", label: "5-hour limit", usedPercent: 20, resetsAt }],
+      NOW,
+    );
+    updateSettings(
+      db,
+      { key: "pick", task: { tier: "default", model: { model: "claude-opus-5-5" } } },
+      NOW,
+    );
+    const conversationId = bot(db);
+    expect(resolveTurn(db, conversationId, new Date(NOW)).chain).toEqual([
+      { account: "claude-room", model: "claude-opus-5-5" },
+      { account: "claude-empty", model: "claude-opus-5-5" },
+      { account: "claude-full", model: "claude-opus-5-5" },
+    ]);
+  });
+
+  it("keeps an explicitly pinned account chain unchanged", () => {
+    const db = open();
+    insertClaudeAccount(db, "claude-1");
+    insertClaudeAccount(db, "claude-2");
+    for (const id of ["claude-1", "claude-2"]) insertModel(db, id, "claude-opus-5-5");
+    const conversationId = bot(db, [{ account: "claude-2", model: "claude-opus-5-5" }]);
+    expect(resolveTurn(db, conversationId, new Date(NOW)).chain).toEqual([
+      { account: "claude-2", model: "claude-opus-5-5" },
+    ]);
   });
 
   it("leaves an empty chain when nothing is configured", () => {

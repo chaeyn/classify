@@ -3,7 +3,9 @@
 - Status: accepted (with the implementation PR)
 - Milestone: P (public alpha) / server and desktop
 - Issue: #841
-- Related: spec 0009 (composer controls), spec 0019 (model accounts), spec 0032 (new bot), spec 0038 (image input)
+- Related: spec 0009 (composer controls), spec 0019 (model accounts), spec 0032 (new bot), spec 0038 (image input), spec 0086 (model-only picks)
+
+Updated 2026-12-14 for issue #1887: an automatic tier stores a model-only primary and model-only fallbacks. The server expands them across accounts at turn time. A hand-set or old explicit account entry stays pinned.
 
 ## Goal
 
@@ -38,9 +40,9 @@ Give every bot, chat, and background job one shared place to choose a model. Fiv
 
 | Field | Meaning |
 | --- | --- |
-| `model` | Primary `{ account, model }`, or null |
+| `model` | Primary `{ model }` for a model-only pick, `{ account, model }` for a pinned account, or null |
 | `effort` | Effort sent with that model. Null when the model has no effort |
-| `chain` | Fallback entries, not including the primary. At most 8 |
+| `chain` | Fallback entries, not including the primary. At most 8. Automatic tiers store model-only entries; explicit entries stay pinned |
 | `source` | `auto` or `manual` |
 | `change` | Short line when the server had to replace an unusable model. Null otherwise |
 | `followChat` | Default only. When true, the last model chosen in a chat becomes this primary |
@@ -90,6 +92,8 @@ For a running turn the chain is chosen in this order. A conversation model overr
 
 A bot or routine field `tier` is omitted when null. Setting a tier clears a concrete chain unless a chain is sent as well. A non-empty chain wins and clears the tier.
 
+A model-only entry in any of these chains expands at turn time to every account that serves the model, ordered by remaining usage, with the existing usage-limit skip. An entry with an account stays pinned. See spec [0086](0086-model-only-picks.md).
+
 Effort for the turn is the conversation effort, then the bot effort, then the effort of the tier that supplied the chain, then the account default. A concrete chain does not take a tier's effort. Compaction uses Fast's model and effort when Fast has a model, and otherwise the turn's model. An image attachment on a head model with `images: false` replaces the chain with Visual when Visual can see images, and uses Visual's effort unless the conversation set one. When the head account no longer exists, the chain falls back to Default when Default's account exists.
 
 A worker `model` that is a tier name resolves to that tier's model id at launch. Any other string is a concrete model id. An empty tier fails the launch with a clear error.
@@ -98,7 +102,7 @@ Check-in scheduling treats Fast as a configured model, so a check-in still runs 
 
 ### Desktop
 
-Settings, Account, under the model accounts: a Task models group. Each row has a title, one line of description, a model menu (provider icon and the manifest model name, connected accounts only), and a more button for effort, fallbacks, and Reset to automatic. The menu folds legacy models under Older models and keeps a selected legacy model visible. Default's more button also switches "use the last model chosen in a chat". A tier shows `change` under the row. A stored account that is no longer connected shows a warning that turns use the default model. The image generation row renders only when `imageTool` is true.
+Settings, Account, under the model accounts: a Task models group. Each row has a title, one line of description, a model menu (provider icon and the manifest model name, connected accounts only), and a more button for effort, fallbacks, and Reset to automatic. The menu folds legacy models under More models and keeps a selected legacy model visible. Default's more button also switches "use the last model chosen in a chat". A tier shows `change` under the row. A stored account that is no longer connected shows a warning that turns use the default model. The image generation row renders only when `imageTool` is true.
 
 ### CLI
 

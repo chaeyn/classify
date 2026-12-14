@@ -14,7 +14,8 @@ import type {
 import { providerAccountFor } from "../accounts/accounts.js";
 import { writeAudit } from "../approvals/audit.js";
 import { readBot } from "../bots/bots.js";
-import { backgroundTarget } from "../models/tasks.js";
+import { backgroundTarget, resolveChainEntry } from "../models/tasks.js";
+import { modelForExecution } from "../models/store.js";
 import { withTransaction } from "../db/database.js";
 import { int, json, jsonOrNull, text, textOrNull, type Row } from "../db/rows.js";
 import { parseReview } from "../permissions/review.js";
@@ -459,7 +460,12 @@ function loopBot(
     const fast = backgroundTarget(db);
     if (fast !== null) return { id: bot.id, account: fast.account, model: fast.model };
     const entry = bot.chain[0];
-    if (entry !== undefined) return { id: bot.id, account: entry.account, model: entry.model };
+    if (entry !== undefined) {
+      const resolved = resolveChainEntry(db, entry);
+      if (resolved !== null) {
+        return { id: bot.id, account: resolved.account, model: modelForExecution(db, resolved) };
+      }
+    }
     if (requested !== undefined) return null;
   }
   return null;

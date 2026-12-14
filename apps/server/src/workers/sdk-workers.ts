@@ -16,7 +16,7 @@ import { CLAUDE_ENGINE } from "../engines/claude.js";
 import { sdkConfigDir, sdkRunEnv, startSdkWorker, SdkUnavailable, type AskTool, type SdkApi, type SdkCredential } from "../engines/claude-sdk.js";
 import { workerEngineName } from "../engines/followers.js";
 import { lentNamesOf, readLent } from "../envsettings/env-settings.js";
-import { resolveWorkerModel } from "../models/tasks.js";
+import { resolveChainEntry, resolveWorkerModel } from "../models/tasks.js";
 import { requireWorkerDevice } from "./joined.js";
 import { MethodError } from "../protocol/errors.js";
 import { isHttpAccount } from "../providers/index.js";
@@ -63,7 +63,9 @@ function providerOf(account: Account): string {
 
 function botAccountId(db: DatabaseSync, botId: string | null): string | null {
   if (botId === null || botId === "") return null;
-  return readBot(db, botId)?.chain[0]?.account ?? null;
+  const entry = readBot(db, botId)?.chain[0];
+  if (entry === undefined) return null;
+  return resolveChainEntry(db, entry)?.account ?? null;
 }
 
 export function sdkApiKeyAccount(db: DatabaseSync, id: string): ApiKeyAccount {

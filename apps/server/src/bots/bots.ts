@@ -85,7 +85,9 @@ export function createBot(db: DatabaseSync, params: Params<"bot.create">, now: s
     }
     if (params.device !== undefined && params.device !== null) assertDevice(db, params.device);
     const placed = placeBot(params.chain, params.tier);
-    for (const entry of placed.chain) assertAccount(db, entry.account);
+    for (const entry of placed.chain) {
+      if (entry.account !== undefined) assertAccount(db, entry.account);
+    }
 
     db.prepare(
       `INSERT INTO bots (
@@ -202,7 +204,9 @@ export function updateBot(db: DatabaseSync, params: Params<"bot.update">, now: s
       if (hasDuplicate(placed.chain)) {
         throw new MethodError("invalid_params", "the chain lists the same account and model twice");
       }
-      for (const entry of placed.chain) assertAccount(db, entry.account);
+      for (const entry of placed.chain) {
+        if (entry.account !== undefined) assertAccount(db, entry.account);
+      }
     }
     const nextDevice = params.device === undefined ? current.device : params.device;
     if (nextDevice !== null) assertDevice(db, nextDevice);
@@ -269,7 +273,7 @@ export function updateConversationSettings(
     const current = readConversation(db, params.conversation);
     if (current === null) throw new MethodError("not_found", `no conversation ${params.conversation}`);
     const model = params.model === undefined ? current.model : params.model;
-    if (model !== null) assertAccount(db, model.account);
+    if (model !== null && model.account !== undefined) assertAccount(db, model.account);
     const effort = params.effort === undefined ? current.effort : params.effort;
     const same = sameJson(current.model, model) && current.effort === effort;
     if (!same) {
@@ -420,7 +424,7 @@ function previewOf(value: string | null): string | null {
 function hasDuplicate(entries: readonly ChainEntry[]): boolean {
   const seen = new Set<string>();
   for (const entry of entries) {
-    const key = `${entry.account}\n${entry.model}`;
+    const key = `${entry.account ?? ""}\n${entry.model}`;
     if (seen.has(key)) return true;
     seen.add(key);
   }

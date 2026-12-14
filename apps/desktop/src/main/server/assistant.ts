@@ -7,6 +7,7 @@ import type {
   Attachment,
   Attempt,
   Bot,
+  ChainEntry,
   EventFrame,
   Approval,
   Message as ServerMessage,
@@ -74,7 +75,7 @@ export type CreateServerBotInput = {
   emoji?: string | null
   title?: string | null
   instructions?: string | null
-  chain?: { account: string; model: string } | null
+  chain?: ChainEntry | null
   greet?: boolean
   greetingLanguage?: Params<'bot.create'>['greetingLanguage']
 }

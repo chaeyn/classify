@@ -1700,12 +1700,43 @@ const MODELS: ModelOption[] = [
 
 const SERVER_MODELS: ModelOption[] = (
   [
+    ['@auto/gpt-5-mini', 'GPT-5 mini', 'ChatGPT', 'chatgpt', null, 'current', false],
+    ['@auto/gpt-5', 'GPT-5', 'ChatGPT', 'chatgpt', null, 'current', true],
+    ['@auto/gpt-4o', 'GPT-4o', 'ChatGPT', 'chatgpt', null, 'legacy', false],
+    ['@auto/claude-opus', 'Claude Opus', 'Claude', 'claude', null, 'current', false],
+    ['@auto/claude-sonnet', 'Claude Sonnet', 'Claude', 'claude', null, 'current', false],
+    [
+      '@auto/gemini-4-neon-high',
+      'Gemini 4 Neon (High)',
+      'Antigravity',
+      'antigravity',
+      null,
+      'current',
+      false,
+    ],
+    ['@auto/grok-4.7', 'Grok 4.7', 'Grok Build', 'grok', null, 'current', false],
+  ] as const
+).map(([ref, short, group, provider, unavailable, status, isNew]) => ({
+  ref,
+  name: short,
+  short,
+  group,
+  provider,
+  unavailable,
+  thinkingLevels: LEVELS,
+  thinkingDefault: 'medium',
+  status,
+  ...(isNew ? { isNew: true } : {}),
+}))
+
+const SERVER_ADVANCED_MODELS: ModelOption[] = (
+  [
     ['plan/gpt-5-mini', 'GPT-5 mini', 'ChatGPT', 'chatgpt', null, 'current', false],
     ['plan/gpt-5', 'GPT-5', 'ChatGPT', 'chatgpt', null, 'current', true],
     ['plan/gpt-4o', 'GPT-4o', 'ChatGPT', 'chatgpt', null, 'legacy', false],
     [
       'claude-pro/claude-opus',
-      'Claude Opus',
+      'Claude Opus · Claude Pro',
       'Claude subscription · Claude Pro',
       'claude',
       null,
@@ -1714,7 +1745,7 @@ const SERVER_MODELS: ModelOption[] = (
     ],
     [
       'claude-max/claude-sonnet',
-      'Claude Sonnet',
+      'Claude Sonnet · Claude Max',
       'Claude subscription · Claude Max',
       'claude',
       'Claude Max: signed out',
@@ -1733,7 +1764,7 @@ const SERVER_MODELS: ModelOption[] = (
     ['engine:grok/grok-4.7', 'Grok 4.7', 'Grok Build', 'grok', null, 'current', false],
     [
       'backup/claude-sonnet',
-      'Claude Sonnet',
+      'Claude Sonnet · Anthropic backup',
       'Anthropic API key · Anthropic backup',
       'anthropic',
       null,
@@ -1741,10 +1772,10 @@ const SERVER_MODELS: ModelOption[] = (
       false,
     ],
   ] as const
-).map(([ref, short, group, provider, unavailable, status, isNew]) => ({
+).map(([ref, name, group, provider, unavailable, status, isNew]) => ({
   ref,
-  name: short,
-  short,
+  name,
+  short: name,
   group,
   provider,
   unavailable,
@@ -2104,7 +2135,7 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
           models: SERVER_MODELS,
           settings: overrides.get(sessionKey) ?? NO_OVERRIDES,
           defaults: {
-            model: 'plan/gpt-5',
+            model: '@auto/gpt-5',
             thinkingLevel: 'medium',
             thinkingLevels: LEVELS,
             permissionMode: 'guarded',
@@ -2951,13 +2982,14 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
       return { ok: true }
     },
     async newBotModels() {
+      const models = serverBot ? SERVER_MODELS : demoControlsView(null).models
       return {
-        options: demoControlsView(null).models.map(({ ref, name, unavailable }) => ({
+        options: models.map(({ ref, name, unavailable }) => ({
           ref,
           name,
           unavailable,
         })),
-        suggested: MODELS[0]?.ref ?? null,
+        suggested: models[0]?.ref ?? null,
       }
     },
     async modelChains() {
@@ -2966,7 +2998,9 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
         chains: botList.map((agent) => ({
           agentId: agent.id,
           name: agent.name,
-          primary: chains.get(agent.id)?.primary ?? MODELS[0]?.ref ?? null,
+          primary:
+            chains.get(agent.id)?.primary ??
+            (serverBot ? 'claude-pro/claude-opus' : (MODELS[0]?.ref ?? null)),
           fallbacks: chains.get(agent.id)?.fallbacks ?? [],
         })),
         readOnlyReason: null,
@@ -2976,7 +3010,10 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
       chains.set(input.agentId, { primary: input.primary, fallbacks: input.fallbacks })
       return { ok: true as const }
     },
-    async controls({ sessionKey }) {
+    async controls({ sessionKey, advanced }) {
+      if (serverBot && advanced === true) {
+        return { ...controlsView(sessionKey), models: SERVER_ADVANCED_MODELS }
+      }
       return controlsView(sessionKey)
     },
     async patchSession(sessionKey, patch) {

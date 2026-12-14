@@ -9,6 +9,7 @@ import {
   type TaskTierName,
 } from '@chaeyn/maru-protocol'
 import { t, type MessageKey } from './i18n'
+import { isModelOnlyRef, modelOnlyRef, parseModelRef } from './model-chains'
 
 export const TASK_MODEL_CHANNELS = {
   snapshot: 'task-models:snapshot',
@@ -48,7 +49,7 @@ export const TASK_ROWS: readonly {
 export type TaskProviderIcon = 'providerClaude' | 'providerChatgpt' | 'providerApiKey'
 
 export type TaskModelChoice = {
-  account: string
+  account?: string
   model: string
   name: string
   efforts: string[]
@@ -62,6 +63,7 @@ export type TaskModelChoice = {
 export type TaskModelsView = {
   tasks: TaskModels
   choices: TaskModelChoice[]
+  accountChoices: TaskModelChoice[]
   accounts: string[]
 }
 
@@ -100,11 +102,12 @@ export function emptyTaskModels(): TaskModels {
   }
 }
 
-export function taskMenuId(entry: { account: string; model: string }): string {
-  return `${entry.account}\t${entry.model}`
+export function taskMenuId(entry: { account?: string; model: string }): string {
+  return entry.account ? `${entry.account}\t${entry.model}` : modelOnlyRef(entry.model)
 }
 
-export function parseTaskMenuId(id: string): { account: string; model: string } | null {
+export function parseTaskMenuId(id: string): { account?: string; model: string } | null {
+  if (isModelOnlyRef(id)) return parseModelRef(id)
   const at = id.indexOf('\t')
   if (at <= 0 || at === id.length - 1) return null
   return { account: id.slice(0, at), model: id.slice(at + 1) }

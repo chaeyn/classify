@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { Attempt, ChainEntry } from "@chaeyn/maru-protocol";
+import type { Attempt, ConcreteChainEntry } from "@chaeyn/maru-protocol";
 import { clearExpiredUsageLimit, failureFlag, flagSkippedAccount } from "../accounts/accounts.js";
 import { readAccountUsage } from "../accounts/usage.js";
 import { strengthOf } from "../models/rank.js";
@@ -34,7 +34,7 @@ export type CallResult =
   | { readonly kind: "ended" };
 
 type WalkResult =
-  | { readonly kind: "answered"; readonly entry: ChainEntry }
+  | { readonly kind: "answered"; readonly entry: ConcreteChainEntry }
   | { readonly kind: "error" }
   | { readonly kind: "empty" }
   | { readonly kind: "ended" };
@@ -42,14 +42,14 @@ type WalkResult =
 interface WalkHooks {
   readonly signal: AbortSignal;
   readonly wait: (ms: number, signal: AbortSignal) => Promise<void>;
-  readonly call: (entry: ChainEntry) => Promise<CallResult>;
+  readonly call: (entry: ConcreteChainEntry) => Promise<CallResult>;
   readonly onStatus: (status: string) => void;
   readonly onAttempt: (attempt: Attempt) => void;
   readonly onDiscard: () => void;
-  readonly compact: (entry: ChainEntry) => Promise<boolean>;
-  readonly noteSkip: (entry: ChainEntry, failure: FailureClass) => void;
-  readonly skipped: (entry: ChainEntry) => string | null;
-  readonly label: (entry: ChainEntry) => string;
+  readonly compact: (entry: ConcreteChainEntry) => Promise<boolean>;
+  readonly noteSkip: (entry: ConcreteChainEntry, failure: FailureClass) => void;
+  readonly skipped: (entry: ConcreteChainEntry) => string | null;
+  readonly label: (entry: ConcreteChainEntry) => string;
 }
 
 type StreamRead =
@@ -127,11 +127,11 @@ function skipUntilIso(now: Date, retryAfterSeconds: number | null): string {
   return new Date(now.getTime() + waitMs).toISOString();
 }
 
-export function chainFor(db: DatabaseSync, conversationId: string): ChainEntry[] {
+export function chainFor(db: DatabaseSync, conversationId: string): ConcreteChainEntry[] {
   return resolveTurn(db, conversationId).chain;
 }
 
-export function withTakeover(db: DatabaseSync, chain: readonly ChainEntry[]): ChainEntry[] {
+export function withTakeover(db: DatabaseSync, chain: readonly ConcreteChainEntry[]): ConcreteChainEntry[] {
   if (chain.length === 0) return [];
   const inChain = new Set(chain.map((entry) => entry.account));
   const accounts = db
@@ -152,7 +152,7 @@ function strongest(models: readonly string[]): string | null {
   return [...models].sort((left, right) => strengthOf(right) - strengthOf(left) || left.localeCompare(right))[0] ?? null;
 }
 
-export function entrySkipReason(db: DatabaseSync, entry: ChainEntry, now: Date): string | null {
+export function entrySkipReason(db: DatabaseSync, entry: ConcreteChainEntry, now: Date): string | null {
   const row = db.prepare("SELECT kind, status, skip_until, error FROM accounts WHERE id = ?").get(entry.account);
   if (row === undefined) return "no account";
   const status = text(row, "status");
@@ -189,7 +189,7 @@ export function entrySkipReason(db: DatabaseSync, entry: ChainEntry, now: Date):
   return null;
 }
 
-export function persistSkip(db: DatabaseSync, entry: ChainEntry, failure: FailureClass, now: Date): void {
+export function persistSkip(db: DatabaseSync, entry: ConcreteChainEntry, failure: FailureClass, now: Date): void {
   const iso = now.toISOString();
   const decision = failureFlag(accountKind(db, entry.account), failure);
   if (decision.kind === "none") return;
@@ -221,7 +221,7 @@ function accountKind(db: DatabaseSync, id: string): string {
   return text(row, "kind");
 }
 
-function writeEntrySkip(db: DatabaseSync, entry: ChainEntry, until: string, message: string): void {
+function writeEntrySkip(db: DatabaseSync, entry: ConcreteChainEntry, until: string, message: string): void {
   const error = clipStored(message);
   withTransaction(db, () => {
     db.prepare(
@@ -232,7 +232,7 @@ function writeEntrySkip(db: DatabaseSync, entry: ChainEntry, until: string, mess
   });
 }
 
-export async function walkChain(entries: readonly ChainEntry[], hooks: WalkHooks): Promise<WalkResult> {
+export async function walkChain(entries: readonly ConcreteChainEntry[], hooks: WalkHooks): Promise<WalkResult> {
   if (entries.length === 0) return { kind: "empty" };
   for (let index = 0; index < entries.length; index += 1) {
     const entry = entries[index];
@@ -362,7 +362,7 @@ export async function nextStreamEvent(
   }
 }
 
-async function runEntry(entry: ChainEntry, hooks: WalkHooks): Promise<WalkResult | "next" | "stop"> {
+async function runEntry(entry: ConcreteChainEntry, hooks: WalkHooks): Promise<WalkResult | "next" | "stop"> {
   let compacted = false;
   let tries = 0;
   for (;;) {
@@ -396,7 +396,7 @@ async function runEntry(entry: ChainEntry, hooks: WalkHooks): Promise<WalkResult
   }
 }
 
-function attemptFor(entry: ChainEntry, label: string, outcome: Attempt["outcome"], error: string): Attempt {
+function attemptFor(entry: ConcreteChainEntry, label: string, outcome: Attempt["outcome"], error: string): Attempt {
   const message = clipText(error);
   return {
     account: entry.account,

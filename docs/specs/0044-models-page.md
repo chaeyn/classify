@@ -3,7 +3,9 @@
 - Status: accepted (with the implementation PR)
 - Milestone: P (public alpha) / desktop
 - Issue: #840
-- Related: spec [0019](0019-model-accounts.md), spec [0034](0034-account-usage.md), spec [0043](0043-task-models.md)
+- Related: spec [0019](0019-model-accounts.md), spec [0034](0034-account-usage.md), spec [0043](0043-task-models.md), spec [0086](0086-model-only-picks.md)
+
+Updated 2026-12-14 for issue #1887: Available models and the task/chat model menus show each model once, grouped by provider/engine. The server builds the account chain. The advanced fallback editor and the task menu's Pin to account keep explicit account selection.
 
 ## Goal
 
@@ -46,11 +48,11 @@ The last control is `+ Connect`.
 
 ### Available models
 
-Under the providers card, Available models lists the models from `model.list` by manifest name. The model id is a tooltip. Current models are shown. Legacy models stay behind **Older models** until that row is opened. A legacy model selected for a task tier stays visible while the row is collapsed. A model with `isNew` shows a New badge. In the fake desktop audit the list comes from the demo controls, because the page is not talking to a server.
+Under the providers card, Available models lists each model from `model.list` once, by manifest name and grouped by provider/engine, even when several accounts serve it. The model id is a tooltip. Current models are shown, newest of each family first. Legacy models stay behind **More models** until that row is opened. A legacy model selected for a task tier stays visible while the row is collapsed. A model with `isNew` shows a New badge. In the fake desktop audit the list comes from the demo controls, because the page is not talking to a server.
 
 ### Chat model
 
-Under Available models, Chat model sets the model and effort ahead of time. The account row is the default for a new chat: its model is saved on the Default task tier, and its effort is saved with `settings.update`. Each bot row sets that bot's primary model and effort (`bot.update`) and keeps the bot's fallbacks. Effort choices come from the model manifest. The composer does not repeat these pickers; it only overrides one conversation. With no bots, the account row reads the connected account catalog directly. Opening the model menu after a catalog load failure shows one toast, with details when available.
+Under Available models, Chat model sets the model and effort ahead of time. The account row is the default for a new chat: its model-only pick is saved on the Default task tier, and its effort is saved with `settings.update`. Each bot row sets that bot's primary model and effort (`bot.update`) and keeps the bot's fallbacks. Effort choices come from the model manifest. The composer does not repeat these pickers; it only overrides one conversation. With no bots, the account row reads the connected account catalog directly. Opening the model menu after a catalog load failure shows one toast, with details when available. The server builds the account chain at turn time; the advanced Model fallbacks editor is where a person pins an account.
 
 ## Connect
 

@@ -33,3 +33,5 @@ export class FeatureMissingError extends Error {
     this.missing = missing;
   }
 }
+
+export const MODEL_ONLY_CHAIN_FEATURE = "model-only-chain";

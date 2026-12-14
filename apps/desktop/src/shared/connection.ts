@@ -1,3 +1,4 @@
+import { supports } from '@chaeyn/maru-protocol'
 import { t } from './i18n'
 
 export interface ConnectionApi {
@@ -13,6 +14,10 @@ export type MaruServerStatus =
   | { kind: 'reconnecting'; retryInMs: number; reason: string }
   | { kind: 'refused'; code: MaruServerRefusal; reason: string }
   | { kind: 'moved'; moved: MaruServerMoved }
+
+export function serverHasFeature(status: MaruServerStatus, feature: string): boolean {
+  return status.kind === 'connected' && supports(status.features ?? [], feature)
+}
 
 export type MaruServerMoved = { name: string; address: string | null; at: string }
 

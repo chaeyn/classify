@@ -135,6 +135,26 @@ describe("resolveAccountModels", () => {
     ]);
   });
 
+  it("groups legacy models by family with the newest first", () => {
+    const resolved = resolveAccountModels(
+      "claude",
+      [
+        row("claude-opus-4-5"),
+        row("claude-sonnet-4-5"),
+        row("claude-opus-4-6"),
+        row("claude-haiku-4-5"),
+      ],
+      manifest,
+      NOW,
+    );
+    expect(resolved.map((model) => model.id)).toEqual([
+      "claude-haiku-4-5",
+      "claude-opus-4-6",
+      "claude-opus-4-5",
+      "claude-sonnet-4-5",
+    ]);
+  });
+
   it("keeps dotted ids the catalog does not know, in the order they were given", () => {
     const resolved = resolveAccountModels(
       "openai",
