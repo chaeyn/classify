@@ -300,7 +300,7 @@ function WebSearchPanel({ api, onOpenModels }: { api: WebSearchApi; onOpenModels
                   {open && name === 'google' && <GoogleForm accounts={accounts} {...form} />}
                   {open && name === 'searxng' && <SearxngForm {...form} />}
                   {open && name !== 'google' && name !== 'searxng' && (
-                    <KeyForm provider={name} {...form} />
+                    <WebSearchKeyForm provider={name} {...form} />
                   )}
                 </div>
               )
@@ -393,7 +393,7 @@ export function SecretInput({
   )
 }
 
-function KeyForm({
+export function WebSearchKeyForm({
   provider,
   saving,
   refusal,

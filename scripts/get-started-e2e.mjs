@@ -810,8 +810,100 @@ async function firstRun(world, options, log, model, daemon) {
       "the model request carries the greeting and the suggested message",
       sent.includes(SUGGESTED) && sent.includes(GREETING),
     );
+    const extras = await until(
+      "the apps and keys block shows under the first reply",
+      () =>
+        cdp.evaluate(
+          () => document.querySelector(".first-run-extras")?.textContent ?? "",
+        ),
+      (text) => text.includes("Optional: apps and keys"),
+      30_000,
+    );
+    check(
+      log,
+      "the first reply offers apps and keys",
+      extras.includes("Connect apps") &&
+        extras.includes("Web search key") &&
+        extras.includes("TypeSafe key"),
+      extras,
+    );
+    const openRecord = JSON.parse(
+      readFileSync(path.join(app.userData, "setup-check.json"), "utf8"),
+    ).getStarted;
+    check(
+      log,
+      "the flow stays open while the apps and keys block is open",
+      openRecord?.closedAt === null,
+      JSON.stringify(openRecord),
+    );
+    await shot(cdp, options, "6-first-reply");
+
+    await cdp.evaluate(
+      clickSelector,
+      '.first-run-extras [data-row="apps"] button',
+    );
+    const connectApps = await until(
+      "Connect apps opens from the apps row",
+      () =>
+        cdp.evaluate(
+          () => document.querySelector(".connect-apps")?.textContent ?? "",
+        ),
+      (text) => text.includes("Recommended for you"),
+      30_000,
+    );
+    check(
+      log,
+      "the apps row opens Connect apps on Recommended for you",
+      connectApps.includes("Recommended for you"),
+    );
+    await cdp.evaluate(
+      clickSelector,
+      '.connect-apps button[aria-label="Close"]',
+    );
+    await until(
+      "Connect apps closes",
+      () => cdp.evaluate(() => document.querySelector(".connect-apps") === null),
+      Boolean,
+    );
+
+    await cdp.evaluate(
+      clickSelector,
+      '.first-run-extras [data-row="typesafe"] button',
+    );
+    await until(
+      "the TypeSafe key form opens in the row",
+      () =>
+        cdp.evaluate(
+          () =>
+            document.querySelector(
+              '.first-run-extras [data-row="typesafe"] form',
+            ) !== null,
+        ),
+      Boolean,
+    );
+    await cdp.evaluate(clickButton, "Cancel");
+    await until(
+      "Cancel closes the TypeSafe form",
+      () =>
+        cdp.evaluate(
+          () =>
+            document.querySelector(
+              '.first-run-extras [data-row="typesafe"] form',
+            ) === null,
+        ),
+      Boolean,
+    );
+    check(log, "Cancel closes the TypeSafe form", true);
+
+    await cdp.evaluate(clickButton, "Not now");
+    await until(
+      "the apps and keys block closes",
+      () =>
+        cdp.evaluate(() => document.querySelector(".first-run-extras") === null),
+      Boolean,
+    );
     const firstReplyRecord = await until(
-      "the flow is stored as completed after the first reply",
+      "the flow is stored as completed after the block closes",
       () =>
         JSON.parse(
           readFileSync(path.join(app.userData, "setup-check.json"), "utf8"),
@@ -820,10 +912,17 @@ async function firstRun(world, options, log, model, daemon) {
     );
     check(
       log,
-      "the first reply closes the flow as completed",
+      "Not now closes the flow as completed",
       typeof firstReplyRecord.closedAt === "number",
     );
-    await shot(cdp, options, "6-first-reply");
+    check(
+      log,
+      "the person stays in the chat after the block closes",
+      (await cdp.evaluate(
+        () => document.querySelector(".thread")?.textContent ?? "",
+      )).includes(REPLY),
+    );
+    await shot(cdp, options, "6-first-reply-done");
 
     await maru(world, ["bot", "file", "write", botId, "page.html", "--text", ARTIFACT_PAGE]);
     model.useTool("shell", { command: "maru send --file page.html 'Here is the page.'" });
@@ -1047,6 +1146,95 @@ async function secondRun(world, options, log) {
   }
 }
 
+async function skipRun(world, options, log, daemon) {
+  process.env.XDG_DATA_HOME = installedServer(world, daemon);
+  const app = await launch({ fake: false, home: world.appHome });
+  const { cdp } = app;
+  try {
+    await until(
+      "Get started appears for the skip run",
+      () => cdp.evaluate(steps),
+      (list) => list.length === 5,
+    );
+    await cdp.evaluate(clickSelector, ".place-card[data-choice='local']");
+    await until(
+      "Install and connect is clickable",
+      () => cdp.evaluate(clickButton, "Install and connect"),
+      Boolean,
+    );
+    await until(
+      "This computer connects",
+      () => cdp.evaluate(placeStages),
+      (rows) => rows.result !== null || rows.failed !== null,
+      60_000,
+    );
+    await cdp.evaluate(clickButton, "Done");
+    await until(
+      "the dialog closes",
+      () => cdp.evaluate(dialogOpen),
+      (open) => !open,
+    );
+    await until(
+      "the skip run reaches the account step",
+      () => cdp.evaluate(steps),
+      (list) => list[1]?.state === "done" && list[2]?.state === "current",
+    );
+    await cdp.evaluate(clickButton, "Skip setup");
+    const record = await until(
+      "Skip setup stores the flow as dismissed",
+      () =>
+        JSON.parse(
+          readFileSync(path.join(app.userData, "setup-check.json"), "utf8"),
+        ).getStarted,
+      (stored) => stored?.outcome === "dismissed",
+    );
+    check(
+      log,
+      "Skip setup at the account step closes the flow as dismissed",
+      typeof record.closedAt === "number",
+    );
+    await shot(cdp, options, "skip-account");
+  } finally {
+    await app.close();
+  }
+}
+
+async function skipSecondRun(world, options, log) {
+  const app = await launch({ fake: false, home: world.appHome });
+  const { cdp } = app;
+  try {
+    await sleep(1500);
+    const list = await cdp.evaluate(steps);
+    check(
+      log,
+      "Get started stays away after a dismissed restart",
+      list.length === 0,
+      String(list.length),
+    );
+    await shot(cdp, options, "skip-after-restart");
+  } finally {
+    await app.close();
+  }
+}
+
+function newWorld(base, name) {
+  const root = path.join(base, name);
+  const world = {
+    base: root,
+    serverHome: path.join(root, "server-home"),
+    dataDir: path.join(root, "data"),
+    credentials: path.join(root, "cred"),
+    appHome: path.join(root, "app-home"),
+  };
+  for (const dir of [world.serverHome, world.credentials, world.appHome])
+    mkdirSync(dir, { recursive: true });
+  writeFileSync(
+    path.join(world.credentials, "maru-sealing-key"),
+    Buffer.alloc(32, 7),
+  );
+  return world;
+}
+
 export async function run(options) {
   for (const [file, hint] of [
     [maruBin, "npm run build -w @chaeyn/maru-server"],
@@ -1055,27 +1243,21 @@ export async function run(options) {
     if (!existsSync(file)) throw new Error(`${file} is missing; run ${hint}`);
   }
   const base = mkdtempSync(path.join(tmpdir(), "maru-gs-"));
-  const world = {
-    base,
-    serverHome: path.join(base, "server-home"),
-    dataDir: path.join(base, "data"),
-    credentials: path.join(base, "cred"),
-    appHome: path.join(base, "app-home"),
-  };
-  for (const dir of [world.serverHome, world.credentials, world.appHome])
-    mkdirSync(dir, { recursive: true });
-  writeFileSync(
-    path.join(world.credentials, "maru-sealing-key"),
-    Buffer.alloc(32, 7),
-  );
+  const world = newWorld(base, "main");
+  const skipWorld = newWorld(base, "skip");
   const log = [];
   const model = await startModel();
   let daemon = null;
+  let skipDaemon = null;
   try {
     daemon = await startDaemon(world);
     await firstRun(world, options, log, model, daemon);
     await secondRun(world, options, log);
+    skipDaemon = await startDaemon(skipWorld);
+    await skipRun(skipWorld, options, log, skipDaemon);
+    await skipSecondRun(skipWorld, options, log);
   } finally {
+    await skipDaemon?.close();
     await daemon?.close();
     await model.close();
     if (options.keep) console.log(`kept ${base}`);

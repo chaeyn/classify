@@ -190,7 +190,12 @@ export async function resolveEnvironment(): Promise<ResolvedEnvironment> {
     }),
     serverSettings: query.get('fakeServerSettings') === '1' ? createFakeServerSettings() : null,
     serverConnectors:
-      query.get('fakeServer') === '1' || demo ? createFakeConnectors({ demo }) : null,
+      query.get('fakeServer') === '1' || query.get('fakeConnectors') !== null || demo
+        ? createFakeConnectors({
+            demo,
+            empty: query.get('fakeConnectors') === 'empty',
+          })
+        : null,
     botAppearance,
     workspaceLayout: createFakeWorkspaceLayoutApi(fakeLayout),
   }

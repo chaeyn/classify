@@ -8,6 +8,9 @@ import {
   type GetStartedOutcome,
   type GetStartedPrefs,
 } from '../../shared/get-started'
+import type { ServerConnectorsApi } from '../../shared/server-connectors'
+import type { TypesafeApi } from '../../shared/typesafe'
+import type { WebSearchApi } from '../../shared/websearch'
 import {
   buildSubscriptionsSnapshot,
   type ServerAccountEntry,
@@ -137,6 +140,22 @@ function stubSubscriptions(entries: readonly ServerAccountEntry[]): Subscription
   } as unknown as SubscriptionsApi
 }
 
+function stubExtras() {
+  const websearch = {
+    get: vi.fn(async () => ({ ok: true, value: { providers: [] } })),
+  } as unknown as WebSearchApi
+  const typesafe = {
+    get: vi.fn(async () => ({ ok: true, value: { status: 'none' } })),
+  } as unknown as TypesafeApi
+  const serverConnectors = {
+    snapshot: vi.fn(async () => ({ state: 'ready', connectors: [] })),
+    onChange: vi.fn(() => () => undefined),
+  } as unknown as ServerConnectorsApi
+  const maru = (window as unknown as { maru?: Record<string, unknown> }).maru ?? {}
+  Object.assign(maru, { websearch, typesafe, serverConnectors })
+  ;(window as unknown as { maru?: unknown }).maru = maru
+}
+
 function renderConversation(
   index: AssistantIndex,
   subscriptions: SubscriptionsApi,
@@ -210,7 +229,7 @@ describe('Conversation with Get started', () => {
     expect(setup.closeGetStarted).not.toHaveBeenCalled()
   })
 
-  it('closes as completed when a reply follows a person in the first bot chat', async () => {
+  it('closes as completed at the first reply when there is nothing optional to offer', async () => {
     const setup = stubSetup(GET_STARTED_OPEN)
     const api: AssistantApi = {
       ...stubApi(READY),
@@ -218,6 +237,22 @@ describe('Conversation with Get started', () => {
     }
     renderConversation(READY, stubSubscriptions([KEY_ACCOUNT]), api)
 
+    await waitFor(() => expect(setup.closeGetStarted).toHaveBeenCalledWith('completed'))
+  })
+
+  it('offers apps and keys after the first reply and closes on Not now', async () => {
+    const setup = stubSetup(GET_STARTED_OPEN)
+    stubExtras()
+    const api: AssistantApi = {
+      ...stubApi(READY),
+      openSession: vi.fn(async () => [USER_MESSAGE, ASSISTANT_MESSAGE]),
+    }
+    renderConversation(READY, stubSubscriptions([KEY_ACCOUNT]), api)
+
+    expect(await screen.findByText('Optional: apps and keys')).toBeTruthy()
+    expect(setup.closeGetStarted).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Not now' }))
     await waitFor(() => expect(setup.closeGetStarted).toHaveBeenCalledWith('completed'))
   })
 

@@ -6,6 +6,7 @@ import { chat } from './messages/chat'
 import { common } from './messages/common'
 import { composer } from './messages/composer'
 import { feedback } from './messages/feedback'
+import { firstRun } from './messages/firstRun'
 import { help } from './messages/help'
 import { connectors } from './messages/connectors'
 import { memory } from './messages/memory'
@@ -47,6 +48,7 @@ export const CATALOGS = {
   typesafe,
   voice,
   feedback,
+  firstRun,
   help,
   usage,
 } as const
