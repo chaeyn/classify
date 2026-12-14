@@ -99,4 +99,22 @@ describe('voice input state machine', () => {
     expect(voiceInputReducer(recording, { type: 'start', held: null })).toBe(recording)
     expect(voiceInputReducer(VOICE_IDLE, { type: 'stop' })).toBe(VOICE_IDLE)
   })
+
+  it('shows a live partial while recording and keeps it into transcription', () => {
+    const recording = run(
+      { type: 'start', held: null },
+      { type: 'started', run: 1, at: 0 },
+      { type: 'partial', run: 1, text: '안녕' },
+    )
+    expect(recording).toEqual({ phase: 'recording', run: 1, since: 0, held: null, partial: '안녕' })
+    const transcribing = voiceInputReducer(recording, { type: 'stop' })
+    expect(transcribing).toEqual({ phase: 'transcribing', run: 1, partial: '안녕' })
+    expect(
+      voiceInputReducer(transcribing, { type: 'partial', run: 1, text: '안녕하세요' }),
+    ).toEqual({
+      phase: 'transcribing',
+      run: 1,
+      partial: '안녕하세요',
+    })
+  })
 })

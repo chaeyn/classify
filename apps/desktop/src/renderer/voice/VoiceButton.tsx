@@ -81,9 +81,9 @@ export function VoiceButton({
   useEffect(() => () => voice.cancel(), [voice])
   useEffect(() => voice.onTranscript(onTranscript), [voice, onTranscript])
 
-  const listening = state.phase === 'starting' || state.phase === 'recording'
+  const active = state.phase !== 'idle'
   useEffect(() => {
-    if (!listening) return
+    if (!active) return
     const onKeyDown = (event: KeyboardEvent) => {
       if (!isPlainEscape(event) || isImeComposing(event) || hasBlockingOverlay(document)) return
       event.preventDefault()
@@ -92,7 +92,7 @@ export function VoiceButton({
     }
     window.addEventListener('keydown', onKeyDown, true)
     return () => window.removeEventListener('keydown', onKeyDown, true)
-  }, [listening, voice])
+  }, [active, voice])
 
   const recording = state.phase === 'recording'
   useEffect(() => {
@@ -101,7 +101,8 @@ export function VoiceButton({
     return () => window.clearInterval(timer)
   }, [recording])
 
-  const busy = state.phase === 'starting' || state.phase === 'transcribing'
+  const busy = state.phase === 'starting'
+  const transcribing = state.phase === 'transcribing'
   return (
     <span className="composer-voice" data-phase={state.phase}>
       {state.phase === 'recording' && (
@@ -109,27 +110,25 @@ export function VoiceButton({
           {elapsedLabel(Math.max(0, clock - state.since))}
         </span>
       )}
-      {state.phase === 'transcribing' && (
-        <>
-          {state.partial && (
-            <span className="composer-voice-partial" aria-live="polite">
-              {state.partial}
-            </span>
-          )}
-          <span className="spinner" role="status" aria-label={t('composer.voice.transcribing')} />
-        </>
+      {(state.phase === 'recording' || transcribing) && state.partial && (
+        <span className="composer-voice-partial" aria-live="polite">
+          {state.partial}
+        </span>
+      )}
+      {transcribing && (
+        <span className="spinner" role="status" aria-label={t('composer.voice.transcribing')} />
       )}
       <IconButton
         className="icon-button composer-voice-button"
         data-phase={state.phase}
-        label={t(LABEL[state.phase])}
+        label={transcribing ? t('composer.voice.cancel') : t(LABEL[state.phase])}
         icon={recording ? 'stop' : 'mic'}
         iconSize={recording ? 18 : 14}
         size="sm"
         aria-disabled={busy || undefined}
         onMouseDown={(event) => event.preventDefault()}
         onPointerDown={(event) => {
-          if (event.button !== 0) return
+          if (event.button !== 0 || transcribing) return
           voice.press()
           const done = new AbortController()
           const release = () => {
@@ -140,7 +139,8 @@ export function VoiceButton({
           window.addEventListener('pointercancel', release, { signal: done.signal })
         }}
         onClick={(event) => {
-          if (event.detail === 0) voice.toggle()
+          if (transcribing) voice.cancel()
+          else if (event.detail === 0) voice.toggle()
         }}
       />
     </span>

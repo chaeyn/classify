@@ -14,6 +14,12 @@ describe('PCM chunker', () => {
     expect(chunk && samples(chunk)).toEqual([0, 32_767, -32_768, 16_384, 32_767, -32_768])
   })
 
+  it('captures 512 ms chunks by default', () => {
+    const chunker = createPcmChunker()
+    const chunks = chunker.push(new Float32Array(8_192))
+    expect(chunks.map((chunk) => chunk.byteLength)).toEqual([16_384])
+  })
+
   it('hands out full chunks as they fill and the rest on flush', () => {
     const chunker = createPcmChunker(4)
     expect(chunker.push(Float32Array.of(0.1, 0.1, 0.1))).toEqual([])
