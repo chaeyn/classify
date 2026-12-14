@@ -3,7 +3,6 @@ import { FeatureMissingError } from '@chaeyn/maru-protocol'
 import { app, ipcMain, Notification, powerMonitor, type BrowserWindow } from 'electron'
 import { broadcastToWindows } from '../broadcast'
 import type { DockBadge } from '../dock-badge'
-import type { DockIcon } from '../dock-icon'
 import type { NotificationSettingsStore } from '../notifications/settings'
 import {
   ASSISTANT_CHANNELS,
@@ -40,7 +39,6 @@ export function startAssistant(
   {
     notificationSettings,
     dockBadge,
-    dockIcon,
     server,
     headers,
     warn,
@@ -48,7 +46,6 @@ export function startAssistant(
   }: {
     notificationSettings: NotificationSettingsStore
     dockBadge: DockBadge
-    dockIcon?: Pick<DockIcon, 'roster' | 'noticed'>
     server: Pick<
       MaruServerService,
       'roster' | 'onRoster' | 'onEvent' | 'call' | 'view' | 'onView' | 'target' | 'hello'
@@ -80,7 +77,6 @@ export function startAssistant(
       server.hello()?.dataId,
     )
     dockBadge.set('server-unread', built.unread)
-    dockIcon?.roster(server.roster())
     return built.index
   }
   const rebroadcast = () => broadcast({ type: 'index', index: index() })
@@ -158,7 +154,6 @@ export function startAssistant(
     chat.apply(frame)
     workers.apply(frame)
     unread.apply(frame)
-    if (frame.event === 'notice') dockIcon?.noticed(frame.data.conversation, frame.data.bot)
   })
   let status = server.view().status.kind
   if (status === 'connected') routines.resume()

@@ -81,13 +81,9 @@ the three PNGs. A test fails when a committed PNG drifts from the generator.
 General settings on macOS shows each asset as a radio
 preview. The selected tile uses the active surface and a border. The
 selection changes the running app's Dock icon and is saved on this Mac.
-While any chat has unread replies, the Dock icon also shows the newest
-sender's character in the bottom-right corner: a white disc (centre 788,
-788, radius 212 on the 1024 px canvas, 12 px outline in black at 14%)
-holding the same character drawing the sidebar uses at 82% of the disc's
-width. In a team chat the disc shows the bot that sent the newest reply.
-The red count badge stays as it was. The chosen icon comes back when
-everything is read and on quit.
+The Dock icon shows only the chosen artwork. It never draws a bot face or
+an unread sender. Unread replies and pending approvals stay in the red
+count badge.
 See [spec 0070](docs/specs/0070-desktop-app-icon.md).
 
 ## References
