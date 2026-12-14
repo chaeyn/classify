@@ -17,9 +17,9 @@ import {
   resolveEngine,
   withBinDir,
 } from "../../engines/resolve.js";
-import type { UsageWindow } from "@chaeyn/maru-protocol";
+import type { PermissionMode, UsageWindow } from "@chaeyn/maru-protocol";
 import { MODEL_TOOLS } from "../../tools/catalog.js";
-import { CACHE_TTL_MS, endedByBot, type AgentToolCall, type AgentToolResult, type ContentBlock, type ModelContent, type ModelRequest, type Usage } from "../types.js";
+import { CACHE_TTL_MS, endedByBot, type AgentToolCall, type AgentToolResult, type ContentBlock, type ModelContent, type ModelRequest, type OwnToolApproval, type OwnToolRequest, type Usage } from "../types.js";
 import { AUTH_REQUIRED, isAgentAuthError } from "./classify.js";
 import { deltaFrom, digest, messagePrint } from "./delta.js";
 import { CHAT_ENGINES, type AfterReply, type ChatEngine } from "./engines.js";
@@ -105,6 +105,8 @@ export type AgentSession = AgentCommand & {
   readonly request: ModelRequest;
   readonly conversation?: AgentConversation;
   readonly runTool?: (call: AgentToolCall) => Promise<AgentToolResult>;
+  readonly permissionMode?: PermissionMode;
+  readonly approveOwnTool?: OwnToolApproval;
   readonly onActivity: () => void;
   readonly onText?: (text: string) => void;
   readonly onTextTaken?: () => void;
@@ -167,6 +169,9 @@ type Live = {
   toolsRunning: number;
   settle: (() => void) | undefined;
   runTool: ToolHandler | undefined;
+  permissionMode: PermissionMode;
+  approveOwnTool: OwnToolApproval | undefined;
+  refusal: string | null;
   onActivity: () => void;
   onText: (text: string) => void;
   onTextTaken: () => void;
@@ -242,20 +247,30 @@ export function liveAgentProcesses(): number {
   return lives.size;
 }
 
-export function permissionChoice(
-  title: string,
-  options: readonly { readonly optionId: string; readonly kind: string }[],
-  engine: ChatEngine = CHAT_ENGINES.claude,
-):
+type PermissionChoice =
   | { readonly outcome: "selected"; readonly optionId: string }
-  | { readonly outcome: "cancelled" } {
-  const allow = engine.allowOwnTools || engine.maruTool(title);
+  | { readonly outcome: "cancelled" };
+
+function pickPermission(
+  options: readonly { readonly optionId: string; readonly kind: string }[],
+  allow: boolean,
+): PermissionChoice {
   const wanted = allow
     ? ["allow_once", "allow_always"]
     : ["reject_once", "reject_always"];
   const match = options.find((option) => wanted.includes(option.kind));
   if (match === undefined) return { outcome: "cancelled" };
   return { outcome: "selected", optionId: match.optionId };
+}
+
+export function permissionChoice(
+  title: string,
+  options: readonly { readonly optionId: string; readonly kind: string }[],
+  engine: ChatEngine = CHAT_ENGINES.claude,
+  mode: PermissionMode = "full",
+): PermissionChoice {
+  const allow = engine.maruTool(title) || (engine.allowOwnTools && mode === "full");
+  return pickPermission(options, allow);
 }
 
 export function listAgentModels(
@@ -423,6 +438,9 @@ async function runTurn(input: AgentSession): Promise<AgentTurn> {
         const replied = usageOf(entry.engine, field(result, "usage") ?? field(result, "_meta", "usage"));
         if (replied !== null) current.usage = replied;
         const stopReason = text(field(result, "stopReason")) ?? "end_turn";
+        if ((stopReason === "cancelled" || stopReason === "canceled") && current.refusal !== null) {
+          throw new AgentError(current.refusal, -32602, null);
+        }
         if (isStepLimitStop(stopReason) && !isAborted(input.signal)) {
           totalUsage = mergeUsage(totalUsage, current.usage);
           if (entry.engine.continueOnStepLimit && continues < STEP_LIMIT_CONTINUES && canContinue(entry, current)) {
@@ -540,6 +558,9 @@ function beginTurn(live: Live, input: AgentSession): void {
   live.busy = true;
   live.lastUsed = nextUse();
   live.runTool = input.runTool;
+  live.permissionMode = input.permissionMode ?? "full";
+  live.approveOwnTool = input.approveOwnTool;
+  live.refusal = null;
   live.onActivity = input.onActivity;
   live.onText = input.onText ?? (() => undefined);
   live.onTextTaken = input.onTextTaken ?? (() => undefined);
@@ -557,6 +578,8 @@ function endTurn(live: Live): void {
   clearAbortTimers(live);
   stopWriting(live);
   live.runTool = undefined;
+  live.approveOwnTool = undefined;
+  live.refusal = null;
   live.onActivity = () => undefined;
   live.onText = () => undefined;
   live.onTextTaken = () => undefined;
@@ -963,6 +986,9 @@ async function openLive(
     toolsRunning: 0,
     settle: undefined,
     runTool: undefined,
+    permissionMode: "full",
+    approveOwnTool: undefined,
+    refusal: null,
     onActivity: () => undefined,
     onText: () => undefined,
     onTextTaken: () => undefined,
@@ -1205,6 +1231,37 @@ function reportRateLimit(live: Live, info: unknown): void {
   if (windows.length > 0) live.onUsage(windows);
 }
 
+function modeName(mode: PermissionMode): string {
+  if (mode === "read-only") return "Read-only";
+  if (mode === "guarded") return "Guarded";
+  if (mode === "workspace") return "Workspace";
+  return "Full access";
+}
+
+function ownToolRefusal(mode: PermissionMode, title: string, approval: boolean): string {
+  const tool = title.length === 0 ? "its own tool" : `its own tool "${title}"`;
+  if (approval) return `Antigravity asked to use ${tool}, but the request was not approved.`;
+  if (mode === "guarded") {
+    return `Antigravity asked to use ${tool}, but this bot is in Guarded mode. Switch the bot to Full access to allow it.`;
+  }
+  return `Antigravity asked to use ${tool}, but this bot is in ${modeName(mode)} mode. Only Full access lets Antigravity use its own tools.`;
+}
+
+function permissionAnswer(
+  engine: ChatEngine,
+  title: string,
+  options: readonly { readonly optionId: string; readonly kind: string }[],
+  choice: PermissionChoice,
+):
+  | { readonly outcome: { readonly outcome: "selected"; readonly optionId: string } }
+  | { readonly outcome: { readonly outcome: "cancelled" } } {
+  if (choice.outcome === "cancelled") {
+    agentLog("error", "permission_cancelled", { engine: engine.name, title, options: JSON.stringify(options) });
+    return { outcome: { outcome: "cancelled" } };
+  }
+  return { outcome: { outcome: "selected", optionId: choice.optionId } };
+}
+
 function answerPermission(engine: ChatEngine, method: string, params: unknown): Promise<unknown> {
   if (method !== "session/request_permission") {
     return Promise.reject(new RpcError(-32601, `no handler for ${method}`));
@@ -1216,14 +1273,39 @@ function answerPermission(engine: ChatEngine, method: string, params: unknown): 
     if (optionId === undefined || kind === undefined) return [];
     return [{ optionId, kind }];
   });
-  const choice = permissionChoice(title, options, engine);
-  if (choice.outcome === "cancelled") {
-    agentLog("error", "permission_cancelled", { engine: engine.name, title, options: JSON.stringify(options) });
-    return Promise.resolve({ outcome: { outcome: "cancelled" } });
+  const sessionId = text(field(params, "sessionId"));
+  const live = sessionId === undefined ? undefined : bySession.get(sessionId);
+  const mode = live?.permissionMode ?? "full";
+  const own = engine.allowOwnTools && !engine.maruTool(title);
+  if (own && mode !== "full") {
+    const approve = live?.approveOwnTool;
+    if (mode === "guarded" && live !== undefined && approve !== undefined) {
+      const request: OwnToolRequest = {
+        toolCallId: text(field(params, "toolCall", "toolCallId")) ?? "",
+        title,
+        kind: text(field(params, "toolCall", "kind")) ?? "",
+        arguments: field(params, "toolCall", "rawInput") ?? field(params, "toolCall", "args"),
+      };
+      return approve(request).then(
+        (allowed) => {
+          if (!allowed) {
+            live.refusal = ownToolRefusal(mode, title, true);
+            return permissionAnswer(engine, title, options, pickPermission(options, false));
+          }
+          const choice = pickPermission(options, true);
+          if (choice.outcome === "cancelled") live.refusal = ownToolRefusal(mode, title, true);
+          return permissionAnswer(engine, title, options, choice);
+        },
+        () => {
+          live.refusal = ownToolRefusal(mode, title, true);
+          return permissionAnswer(engine, title, options, pickPermission(options, false));
+        },
+      );
+    }
+    if (live !== undefined) live.refusal = ownToolRefusal(mode, title, false);
+    return Promise.resolve(permissionAnswer(engine, title, options, pickPermission(options, false)));
   }
-  return Promise.resolve({
-    outcome: { outcome: "selected", optionId: choice.optionId },
-  });
+  return Promise.resolve(permissionAnswer(engine, title, options, permissionChoice(title, options, engine, mode)));
 }
 
 function mcpRequest(

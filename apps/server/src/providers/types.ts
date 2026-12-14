@@ -1,4 +1,4 @@
-import type { AGENT_ENGINES, ModelInfo, UsageWindow } from "@chaeyn/maru-protocol";
+import type { AGENT_ENGINES, ModelInfo, PermissionMode, UsageWindow } from "@chaeyn/maru-protocol";
 import type { ModelEvent, Stop, ToolCall, Usage, Wire } from "./reduce.js";
 
 export type { ModelEvent, Stop, ToolCall, Usage, Wire };
@@ -97,11 +97,22 @@ export type AgentToolResult = {
   readonly content?: readonly ContentBlock[];
 };
 
+export type OwnToolRequest = {
+  readonly toolCallId: string;
+  readonly title: string;
+  readonly kind: string;
+  readonly arguments: unknown;
+};
+
+export type OwnToolApproval = (request: OwnToolRequest) => Promise<boolean>;
+
 export type ProviderCallOptions = {
   readonly fetch?: FetchLike;
   readonly runTool?: (call: AgentToolCall) => Promise<AgentToolResult>;
   readonly cwd?: string;
   readonly conversation?: { readonly id: string; readonly bot: string };
+  readonly permissionMode?: PermissionMode;
+  readonly approveOwnTool?: OwnToolApproval;
   readonly onUsage?: (windows: readonly UsageWindow[]) => void;
 };
 

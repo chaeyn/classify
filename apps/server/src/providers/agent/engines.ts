@@ -87,7 +87,7 @@ export const CHAT_ENGINES: Readonly<Record<ChatEngineName, ChatEngine>> = {
     omitsCachedReads: false,
     continueOnStepLimit: false,
   },
-  antigravity: acpChatEngine("antigravity", new RegExp(`^Run(?:ning)? mcp_${MCP}_\\S+?\\??$`), true),
+  antigravity: acpChatEngine("antigravity", new RegExp(`^(?:Run(?:ning)? mcp_${MCP}_\\S+?|MCP Tool \\S+?)\\??$`), true),
   grok: acpChatEngine("grok", new RegExp(`^${MCP}__\\S+$`)),
 };
 

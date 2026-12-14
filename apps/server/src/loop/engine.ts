@@ -15,9 +15,10 @@ import type {
 import { id, parse } from "@chaeyn/maru-protocol";
 import { providerAccountFor, renewRejectedChatGpt } from "../accounts/accounts.js";
 import { recordAccountUsage } from "../accounts/usage.js";
-import { denyAllPending } from "../approvals/store.js";
+import { denyAllPending, requestApproval } from "../approvals/store.js";
 import { beginTurnToken, endTurnToken } from "../approvals/token.js";
 import { approveToolCall } from "../approvals/tool.js";
+import { readBot } from "../bots/bots.js";
 import { exchangeOnTurn } from "../bots/exchange.js";
 import { personNameSetting } from "../settings/person.js";
 import { answerOpenChoices } from "../conversations/choice.js";
@@ -61,6 +62,7 @@ import {
   type ModelEvent,
   type ModelRequest,
   type ModelTool,
+  type OwnToolRequest,
   type Provider,
   type ProviderAccount,
   type ToolCall,
@@ -1247,11 +1249,18 @@ async function collect(
   let answered = false;
   try {
     const agent = account.wire === "agent" && host.dataDir !== undefined ? agentCall(host, active, attempt.signal) : undefined;
+    const permissionMode = readBot(host.db, active.botId)?.permission ?? "full";
     iterator = provider.stream(request, account, {
       fetch: host.fetch,
       ...(agent === undefined
         ? {}
-        : { cwd: agent.cwd, runTool: agent.runTool, conversation: { id: active.conversationId, bot: active.botId } }),
+        : {
+            cwd: agent.cwd,
+            runTool: agent.runTool,
+            conversation: { id: active.conversationId, bot: active.botId },
+            permissionMode,
+            approveOwnTool: agent.approveOwnTool,
+          }),
       onUsage: (windows) => {
         if (recordAccountUsage(host.db, account.id, windows, host.now().toISOString())) host.hub.flush();
       },
@@ -1337,10 +1346,27 @@ function agentCall(
   const budget: ToolBudget = { n: 0 };
   const work = trackStreamWork();
   const drafts = draftHandoff(signal);
+  const approveOwnTool = async (request: OwnToolRequest): Promise<boolean> => {
+    const answer = await requestApproval({
+      db: host.db,
+      hub: host.hub,
+      now: host.now().toISOString(),
+      botId: active.botId,
+      conversationId: active.conversationId,
+      turnId: active.id,
+      tool: "Antigravity",
+      summary: request.title.length > 0 ? request.title : "own tool",
+      detail: ownToolDetail(request),
+      actor: `bot:${active.botId}`,
+      signal,
+    });
+    return answer === "allow";
+  };
   return {
     cwd,
     work,
     textTaken: drafts.give,
+    approveOwnTool,
     runTool: (call) =>
       work.run(async () =>
         runAgentTool({
@@ -1360,10 +1386,17 @@ function agentCall(
   };
 }
 
+function ownToolDetail(request: OwnToolRequest): string {
+  const encoded = typeof request.arguments === "string" ? request.arguments : JSON.stringify(request.arguments ?? {});
+  const head = `Antigravity wants to use its own ${request.kind.length > 0 ? request.kind : "tool"}: ${request.title}`;
+  return encoded.length === 0 ? head : `${head}\n${encoded}`;
+}
+
 type AgentCall = {
   readonly cwd: string;
   readonly work: StreamWork;
   readonly textTaken: (draft: string | null) => void;
+  readonly approveOwnTool: (request: OwnToolRequest) => Promise<boolean>;
   readonly runTool: (call: AgentToolCall) => Promise<AgentToolResult>;
 };
 
