@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, readdirSync, type Stats } from "node:fs";
 import { join } from "node:path";
 import {
+  CONNECTION_TOOLS_MAX,
   GOOGLE_MCP_CONNECTORS,
   connectorAuth,
   googleMcpEnabled,
@@ -287,7 +288,7 @@ function parseTools(value: unknown): ToolRule[] {
     if (!parsed.ok) invalid("maru.json tools are invalid");
     rules.push(parsed.value);
   }
-  if (rules.length > 200) invalid("maru.json tools are invalid");
+  if (rules.length > CONNECTION_TOOLS_MAX) invalid("maru.json tools are invalid");
   return rules;
 }
 

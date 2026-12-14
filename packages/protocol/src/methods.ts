@@ -126,6 +126,7 @@ import {
   slug,
   text,
   timestamp,
+  CONNECTION_TOOLS_MAX,
   toolRule,
   turn,
   url,
@@ -1091,7 +1092,7 @@ export const METHODS = {
       {
         keyFields: array(keyField, { max: 16 }),
         guidelines: string({ max: 8000 }),
-        toolRules: array(toolRule, { max: 200 }),
+        toolRules: array(toolRule, { max: CONNECTION_TOOLS_MAX }),
         trustReadOnly: boolean,
       },
     ),
@@ -1103,7 +1104,7 @@ export const METHODS = {
       {
         enabled: boolean,
         guidelines: string({ max: 8000 }),
-        toolRules: array(toolRule, { max: 200 }),
+        toolRules: array(toolRule, { max: CONNECTION_TOOLS_MAX }),
         trustReadOnly: boolean,
       },
     ),
