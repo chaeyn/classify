@@ -1,11 +1,23 @@
 import { t } from './i18n'
 
+export const PHONE_PUSH_IDLE_MINUTES = [1, 5, 10, 15, 30] as const
+
+export type PhonePushIdleMinutes = (typeof PHONE_PUSH_IDLE_MINUTES)[number]
+
+export function parsePhonePushIdleMinutes(value: unknown): PhonePushIdleMinutes | null {
+  return typeof value === 'number' &&
+    PHONE_PUSH_IDLE_MINUTES.includes(value as PhonePushIdleMinutes)
+    ? (value as PhonePushIdleMinutes)
+    : null
+}
+
 export type NotificationSettings = {
   readonly enabled: boolean
   readonly sound: boolean
   readonly preview: boolean
   readonly mutedBots: readonly string[]
   readonly mutedTeams: readonly string[]
+  readonly phonePushIdleMinutes: PhonePushIdleMinutes
 }
 
 export const NOTIFICATION_DEFAULTS: NotificationSettings = {
@@ -14,6 +26,7 @@ export const NOTIFICATION_DEFAULTS: NotificationSettings = {
   preview: true,
   mutedBots: [],
   mutedTeams: [],
+  phonePushIdleMinutes: 10,
 }
 
 export const NOTIFICATIONS_CHANNELS = {
@@ -46,12 +59,18 @@ export function parseNotificationSettings(raw: unknown): NotificationSettings | 
     t('notifications.error.mutedTeams'),
   )
   if (typeof mutedTeams === 'string') return mutedTeams
+  const phonePushIdleMinutes =
+    value.phonePushIdleMinutes === undefined
+      ? NOTIFICATION_DEFAULTS.phonePushIdleMinutes
+      : parsePhonePushIdleMinutes(value.phonePushIdleMinutes)
+  if (phonePushIdleMinutes === null) return t('notifications.error.phonePushIdle')
   return {
     enabled: (value.enabled as boolean | undefined) ?? NOTIFICATION_DEFAULTS.enabled,
     sound: (value.sound as boolean | undefined) ?? NOTIFICATION_DEFAULTS.sound,
     preview: (value.preview as boolean | undefined) ?? NOTIFICATION_DEFAULTS.preview,
     mutedBots,
     mutedTeams,
+    phonePushIdleMinutes,
   }
 }
 

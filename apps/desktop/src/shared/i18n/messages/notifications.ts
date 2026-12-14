@@ -13,6 +13,12 @@ export const notifications = defineMessages(
     'notifications.soundHint': 'Plays the system sound subject to Focus and Do Not Disturb.',
     'notifications.preview': 'Show message preview',
     'notifications.previewHint': 'Show the first line or only “New message” when off.',
+    'notifications.phonePushIdle': 'Send to phone after the computer is idle for',
+    'notifications.phonePushIdleHint':
+      'Replies and approvals stay on this Mac while you use it. After this much idle time, they go to your phone.',
+    'notifications.phonePushIdleOption': '{minutes} min',
+    'notifications.error.phonePushIdle':
+      'Phone push idle timeout must be 1, 5, 10, 15, or 30 minutes.',
     'notifications.muteBots': 'Mute bots',
     'notifications.noBots': 'No bots yet. Connect to Maru Server first.',
     'notifications.error.missing': 'Notification settings are missing.',
@@ -31,6 +37,12 @@ export const notifications = defineMessages(
     'notifications.soundHint': '시스템 알림음을 쓰고 집중 모드와 방해 금지를 따라요.',
     'notifications.preview': '메시지 미리보기 표시',
     'notifications.previewHint': '답장 첫 줄을 보여 주고, 끄면 “새 메시지”만 표시해요.',
+    'notifications.phonePushIdle': '컴퓨터를 사용하지 않은 뒤 휴대폰으로 보낼 때까지',
+    'notifications.phonePushIdleHint':
+      '사용 중에는 답장과 승인 요청을 이 Mac에서만 알려 줘요. 이 시간 동안 입력이 없으면 휴대폰으로 보내요.',
+    'notifications.phonePushIdleOption': '{minutes}분',
+    'notifications.error.phonePushIdle':
+      '휴대폰 알림 대기 시간은 1, 5, 10, 15, 30분 중 하나여야 해요.',
     'notifications.muteBots': '봇 알림 끄기',
     'notifications.noBots': '아직 봇이 없어요. 먼저 Maru Server에 연결하세요.',
     'notifications.error.missing': '알림 설정이 없어요.',

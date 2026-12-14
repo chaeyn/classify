@@ -46,6 +46,7 @@ export const READ_METHODS = [
   "document.open",
   "document.close",
   "push.viewing",
+  "push.activity",
   "collection.query",
   "backup.status",
   "usage.list",

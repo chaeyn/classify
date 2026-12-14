@@ -1280,6 +1280,7 @@ export const METHOD_SAMPLES: MethodSamples = {
   },
   "push.unregister": { params: [{}], result: [{}] },
   "push.viewing": { params: [{ conversation: "conv-main" }, { conversation: null }], result: [{}] },
+  "push.activity": { params: [{ active: true }, { active: false }], result: [{}] },
   "account.list": { params: [{}], result: [{ accounts: sampleAccounts }] },
   "account.add": {
     params: [

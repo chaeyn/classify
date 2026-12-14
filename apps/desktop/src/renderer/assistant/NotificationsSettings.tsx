@@ -1,5 +1,6 @@
 import * as Switch from '@radix-ui/react-switch'
 import type { Agent } from '../../shared/assistant'
+import { parsePhonePushIdleMinutes, PHONE_PUSH_IDLE_MINUTES } from '../../shared/notifications'
 import { useT } from '../i18n'
 import { useResolvedAppearance } from './botAppearance'
 import { useAssistantState } from './context'
@@ -94,6 +95,26 @@ export function NotificationsSettings() {
             disabled={off}
             onChange={(preview) => save({ preview })}
           />
+        </Row>
+        <Row
+          label={t('notifications.phonePushIdle')}
+          description={t('notifications.phonePushIdleHint')}
+        >
+          <select
+            aria-label={t('notifications.phonePushIdle')}
+            className="text-input import-field"
+            value={String(settings.phonePushIdleMinutes)}
+            onChange={(event) => {
+              const minutes = parsePhonePushIdleMinutes(Number(event.target.value))
+              if (minutes !== null) save({ phonePushIdleMinutes: minutes })
+            }}
+          >
+            {PHONE_PUSH_IDLE_MINUTES.map((minutes) => (
+              <option key={minutes} value={minutes}>
+                {t('notifications.phonePushIdleOption', { minutes })}
+              </option>
+            ))}
+          </select>
         </Row>
       </Group>
       <Group title={t('notifications.muteBots')}>

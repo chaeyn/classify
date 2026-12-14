@@ -9,6 +9,7 @@ export interface Subscriber {
   sentSeq: number;
   events?: ReadonlySet<string>;
   viewing?: string | null;
+  desktop?: { readonly active: boolean; readonly at: number };
   send(frame: EventFrame): void;
   close(code: number, reason: string): void;
 }
@@ -57,6 +58,14 @@ export class Hub {
       if (typeof subscriber.viewing === "string") found.push({ device: subscriber.device, conversation: subscriber.viewing });
     }
     return found;
+  }
+
+  desktopActive(now: number, ttlMs: number): boolean {
+    for (const subscriber of this.#subscribers) {
+      const desktop = subscriber.desktop;
+      if (desktop !== undefined && desktop.active && now - desktop.at <= ttlMs) return true;
+    }
+    return false;
   }
 
   flush(): void {

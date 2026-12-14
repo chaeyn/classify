@@ -6,9 +6,12 @@ export type PushEvent =
   | { readonly kind: "notice"; readonly notice: EventData<"notice"> }
   | { readonly kind: "approval"; readonly approval: Approval; readonly title: string };
 
+export const DESKTOP_ACTIVITY_TTL_MS = 2 * 60 * 1000;
+
 export interface PushContext {
   readonly targets: readonly PushTarget[];
   readonly viewing: readonly { readonly device: string; readonly conversation: string }[];
+  readonly desktopActive: boolean;
   readonly badge: number;
 }
 
@@ -64,6 +67,7 @@ function bodyOf(alert: Alert, preview: boolean): string {
 }
 
 export function pushFor(event: PushEvent, context: PushContext): PushMessage[] {
+  if (context.desktopActive) return [];
   const alert = alertOf(event);
   if (alert === null) return [];
   const { conversation } = alert;

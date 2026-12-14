@@ -94,7 +94,7 @@ describe("push registration", () => {
   it("lists the push methods, so an app tells an older server by its feature list", async () => {
     const world = await boot({ key: false });
     const version = ok<"app.version">(await world.phone.call("app.version", { version: "0.1.0", minServer: "0.1.0" }));
-    const methods = ["push.register", "push.unregister", "push.viewing"] as const;
+    const methods = ["push.register", "push.unregister", "push.viewing", "push.activity"] as const;
     for (const method of methods) expect(supports(version.features ?? null, method)).toBe(true);
     const older = (version.features ?? []).filter((feature) => !feature.startsWith("push."));
     for (const method of methods) {
@@ -172,6 +172,55 @@ describe("push for a reply", () => {
     await world.phone.closed;
     await reply(world, "After you left");
     expect(world.sandbox.requests).toHaveLength(2);
+  });
+});
+
+describe("push while a desktop is active", () => {
+  it("sends nothing while a desktop is active and sends again when it reports inactive", async () => {
+    const world = await boot({ key: true });
+    ok<"push.register">(await world.phone.call("push.register", register(TOKEN_A)));
+    ok<"push.activity">(await world.observer.call("push.activity", { active: true }));
+    await reply(world, "While you work");
+    expect(world.sandbox.requests).toEqual([]);
+
+    ok<"push.activity">(await world.observer.call("push.activity", { active: false }));
+    await reply(world, "After you stopped");
+    expect(world.sandbox.requests).toHaveLength(1);
+  });
+
+  it("sends when no desktop has reported activity", async () => {
+    const world = await boot({ key: true });
+    ok<"push.register">(await world.phone.call("push.register", register(TOKEN_A)));
+    await reply(world, "No desktop");
+    expect(world.sandbox.requests).toHaveLength(1);
+  });
+
+  it("sends when the active desktop heartbeat is lost", async () => {
+    let now = new Date("2026-12-14T10:00:00Z");
+    const world = await boot({ key: true, now: () => now });
+    ok<"push.register">(await world.phone.call("push.register", register(TOKEN_A)));
+    ok<"push.activity">(await world.observer.call("push.activity", { active: true }));
+    now = new Date(now.getTime() + 2 * 60 * 1000 + 1);
+    await reply(world, "After the heartbeat was lost");
+    expect(world.sandbox.requests).toHaveLength(1);
+  });
+
+  it("refuses activity from a bot, the local CLI, and a joined computer", async () => {
+    const world = await boot({ key: true });
+    const turnId = randomUUID();
+    turns.push(turnId);
+    const botEnv = { MARU_HOME: world.dataDir, [TURN_TOKEN_ENV]: beginTurnToken({ turnId, botId: "bot-1", conversationId: world.conversation }) };
+    await expect(callMethod(world.daemon.socketPath, "push.activity", { active: true }, undefined, botEnv)).rejects.toMatchObject({
+      code: "forbidden",
+    });
+    await expect(callMethod(world.daemon.socketPath, "push.activity", { active: true })).rejects.toMatchObject({ code: "forbidden" });
+    const joinedKey = newKey();
+    world.db
+      .prepare("INSERT INTO devices (id, name, kind, public_key, paired_at) VALUES ('dev-joined', 'test-box', 'joined', ?, ?)")
+      .run(joinedKey.publicKey, new Date().toISOString());
+    const joined = await connect(world.daemon.port);
+    expect((await joined.hello("dev-joined", joinedKey, null)).ok).toBe(true);
+    expect(await joined.call("push.activity", { active: true })).toMatchObject({ ok: false, error: { code: "forbidden" } });
   });
 });
 
@@ -335,7 +384,7 @@ interface World {
   readonly outputs: string[];
 }
 
-async function boot(options: { readonly key: boolean }): Promise<World> {
+async function boot(options: { readonly key: boolean; readonly now?: () => Date }): Promise<World> {
   const { home, dataDir } = tempHome();
   const key = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
   const production = await startFakeApns(() => key.publicKey);
@@ -350,6 +399,7 @@ async function boot(options: { readonly key: boolean }): Promise<World> {
     home,
     port: 0,
     env: {},
+    ...(options.now === undefined ? {} : { now: options.now }),
     runEnv: { HOME: home, PATH: process.env["PATH"] ?? "" },
     platform: "linux",
     mcp: unavailableMcpClient,

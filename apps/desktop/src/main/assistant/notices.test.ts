@@ -1,9 +1,23 @@
 import { describe, expect, it } from 'vitest'
 import { NOTIFICATION_DEFAULTS } from '../../shared/notifications'
-import { gateNotice, type Notice } from './notices'
+import { desktopActive, gateNotice, type Notice } from './notices'
 
 const DESK = 'agent:chief:desk'
 const GROUP = 'agent:chief:group-desk'
+
+describe('desktopActive', () => {
+  it('is active while the computer was used within the timeout', () => {
+    expect(desktopActive(0, 10)).toBe(true)
+    expect(desktopActive(599, 10)).toBe(true)
+    expect(desktopActive(59, 1)).toBe(true)
+  })
+
+  it('is inactive once the computer is idle past the timeout', () => {
+    expect(desktopActive(600, 10)).toBe(false)
+    expect(desktopActive(60, 1)).toBe(false)
+    expect(desktopActive(1800, 30)).toBe(false)
+  })
+})
 
 describe('gateNotice', () => {
   const notice: Notice = {

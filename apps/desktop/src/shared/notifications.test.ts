@@ -22,7 +22,22 @@ describe('parseNotificationSettings', () => {
       preview: false,
       mutedBots: ['chief', 'research'],
       mutedTeams: ['agent:chief:group-desk'],
+      phonePushIdleMinutes: 10,
     })
+  })
+
+  it('accepts each offered phone push idle timeout', () => {
+    expect(NOTIFICATION_DEFAULTS.phonePushIdleMinutes).toBe(10)
+    for (const phonePushIdleMinutes of [1, 5, 10, 15, 30]) {
+      expect(parseNotificationSettings({ phonePushIdleMinutes })).toMatchObject({
+        phonePushIdleMinutes,
+      })
+    }
+  })
+
+  it('rejects a phone push idle timeout that is not one of the offered values', () => {
+    expect(typeof parseNotificationSettings({ phonePushIdleMinutes: 7 })).toBe('string')
+    expect(typeof parseNotificationSettings({ phonePushIdleMinutes: '10' })).toBe('string')
   })
 
   it('fills fields an older file does not have with the defaults', () => {

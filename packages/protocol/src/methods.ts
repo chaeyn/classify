@@ -694,6 +694,10 @@ export const METHODS = {
     params: object({ conversation: nullable(id) }),
     result: empty,
   },
+  "push.activity": {
+    params: object({ active: boolean }),
+    result: empty,
+  },
 
   "account.list": {
     params: empty,

@@ -9,7 +9,7 @@ import type { Hub, Subscriber } from "../protocol/hub.js";
 import { MethodError } from "../protocol/errors.js";
 import type { SecretStore } from "../secrets/store.js";
 import type { ApnsClient, ApnsReply } from "./apns.js";
-import { pushFor, type PushEvent, type PushMessage } from "./core.js";
+import { DESKTOP_ACTIVITY_TTL_MS, pushFor, type PushEvent, type PushMessage } from "./core.js";
 import { readApnsKey, signJwt, type ApnsKey } from "./key.js";
 import { dropPushToken, listPushTargets } from "./tokens.js";
 
@@ -74,7 +74,12 @@ export function createPushSender(deps: PushDeps): PushSender {
       if (event === null) return;
       const targets = listPushTargets(db);
       if (targets.length === 0) return;
-      messages = pushFor(event, { targets, viewing: hub.viewing(), badge: badge() });
+      messages = pushFor(event, {
+        targets,
+        viewing: hub.viewing(),
+        desktopActive: hub.desktopActive(now().getTime(), DESKTOP_ACTIVITY_TTL_MS),
+        badge: badge(),
+      });
     } catch {
       log("error", "push failed", { message: "the push was not prepared" });
       return;
