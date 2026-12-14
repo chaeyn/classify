@@ -17,24 +17,24 @@ const KEYWORDS: Readonly<Record<TaskKind, readonly string[]>> = {
 
 const ASCII_KEYWORD = /^[a-z0-9]+$/;
 
-export interface SignalAttach {
+interface SignalAttach {
   readonly sessions: readonly string[];
   readonly memory: readonly string[];
   readonly routines: readonly string[];
 }
 
-export interface StoredSignalProject extends SignalProject {
+interface StoredSignalProject extends SignalProject {
   readonly attach: SignalAttach;
 }
 
-export interface SignalPackPayload {
+interface SignalPackPayload {
   readonly source: string;
   readonly device: string;
   readonly skills: readonly string[];
   readonly projects: readonly StoredSignalProject[];
 }
 
-export interface SignalPackRow {
+interface SignalPackRow {
   readonly source: string;
   readonly device: string;
   readonly importedAt: string;
@@ -54,7 +54,7 @@ interface ProjectSeed {
   readonly skills?: readonly string[];
 }
 
-export function deriveImportSignal(
+function deriveImportSignal(
   db: DatabaseSync,
   plan: AgentPlan,
   source: string,
@@ -120,13 +120,6 @@ export function readSignalPayloads(
     found.push(parsePayload(text(row, "payload")));
   }
   return found;
-}
-
-export function allSignalPayloads(db: DatabaseSync): SignalPackPayload[] {
-  return db
-    .prepare("SELECT payload FROM import_signals ORDER BY source, device")
-    .all()
-    .map((row) => parsePayload(text(row, "payload")));
 }
 
 export function forgetSignalPacks(
