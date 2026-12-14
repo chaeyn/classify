@@ -29,7 +29,7 @@ import { removeTempHomes, tempHome } from "../daemon/temp-home.test-util.js";
 import { openDatabase } from "../db/database.js";
 import { newKey, pairOver, TestClient, type TestKey } from "../protocol/test-client.test-util.js";
 import type { FetchLike } from "../providers/index.js";
-import { FakeSdk, success, tick } from "../engines/claude-sdk-fake.test-util.js";
+import { FakeSdk, success, type FakeQuery } from "../engines/claude-sdk-fake.test-util.js";
 import { setSdkLoader } from "../engines/claude-sdk.js";
 import { sendBotFile } from "./index.js";
 
@@ -45,13 +45,35 @@ function sdkPosts(posts: { url: string; body: string }[]): void {
   const sdk = new FakeSdk();
   sdk.onQuery = (query) => {
     void (async () => {
-      await tick();
-      const sent = query.inputs[0];
-      if (sent !== undefined) posts.push({ url: "sdk/messages", body: JSON.stringify({ messages: [{ role: "user", content: JSON.parse(sent) as unknown }] }) });
-      query.push(success("Hello"));
+      try {
+        const sent = await firstInput(query);
+        posts.push({ url: "sdk/messages", body: JSON.stringify({ messages: [{ role: "user", content: contentOf(sent) }] }) });
+      } catch (error) {
+        posts.push({ url: "sdk/error", body: error instanceof Error ? error.message : String(error) });
+      } finally {
+        query.push(success("Hello"));
+      }
     })();
   };
   setSdkLoader(() => Promise.resolve(sdk));
+}
+
+async function firstInput(query: FakeQuery): Promise<string> {
+  const deadline = Date.now() + 8_000;
+  for (;;) {
+    const sent = query.inputs[0];
+    if (sent !== undefined) return sent;
+    if (Date.now() > deadline) throw new Error("timed out waiting for the SDK prompt");
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+}
+
+function contentOf(sent: string): unknown {
+  try {
+    return JSON.parse(sent) as unknown;
+  } catch {
+    return sent;
+  }
 }
 
 afterEach(async () => {
