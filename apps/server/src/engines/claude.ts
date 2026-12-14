@@ -30,8 +30,11 @@ type ClaudeSignIn = {
   readonly kind: string;
 };
 
-export function claudeSessionFields(): { readonly _meta: { readonly claudeCode: { readonly options: typeof CLAUDE_SESSION_OPTIONS } } } {
-  return { _meta: { claudeCode: { options: CLAUDE_SESSION_OPTIONS } } };
+export function claudeSessionFields(cacheTtl?: string): {
+  readonly _meta: { readonly claudeCode: { readonly options: typeof CLAUDE_SESSION_OPTIONS & { readonly env?: Readonly<Record<string, string>> } } };
+} {
+  const env = cacheTtl === undefined ? {} : { env: { CLAUDE_CODE_PROMPT_CACHE_TTL: cacheTtl } };
+  return { _meta: { claudeCode: { options: { ...CLAUDE_SESSION_OPTIONS, ...env } } } };
 }
 
 export function readClaudeSignIn(result: unknown): ClaudeSignIn {

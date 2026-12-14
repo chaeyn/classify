@@ -137,6 +137,7 @@ type Settings = {
   readonly mcp: string;
   readonly model: string;
   readonly effort: string;
+  readonly cacheTtl: string;
   readonly cwd: string;
 };
 
@@ -701,6 +702,7 @@ function settingName(name: keyof Settings): string {
   if (name === "tools") return "tool list";
   if (name === "mcp") return "mcp config";
   if (name === "cwd") return "folder";
+  if (name === "cacheTtl") return "cache lifetime";
   return name;
 }
 
@@ -711,6 +713,7 @@ function settingsOf(cwd: string, request: ModelRequest | null): Settings {
     mcp: digest(JSON.stringify([scriptPath("mcp-stdio"), CLAUDE_SESSION_OPTIONS, MODEL_TOOLS.map((tool) => tool.name)])),
     model: request?.model ?? "",
     effort: request?.effort ?? "",
+    cacheTtl: request?.cacheTtl ?? "",
     cwd,
   };
 }
@@ -924,7 +927,7 @@ async function openLive(
           env: [{ name: "MARU_MCP_SOCKET", value: socket }],
         },
       ],
-      ...entry.engine.sessionFields,
+      ...entry.engine.sessionFields(input.request?.cacheTtl),
     });
     const sessionId = text(field(raw, "sessionId"));
     if (sessionId === undefined)
