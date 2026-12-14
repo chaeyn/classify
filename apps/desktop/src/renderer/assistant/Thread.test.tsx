@@ -115,6 +115,7 @@ type ThreadTestOptions = {
   compactWorkTrace?: boolean
   actions?: MessageActions
   onOpenMention?: (target: MentionTarget) => void
+  onFollowingChange?: (following: boolean) => void
   visible?: boolean
 }
 
@@ -140,6 +141,7 @@ function renderThread(
           compactWorkTrace={extra.compactWorkTrace}
           actions={extra.actions ?? null}
           onOpenMention={extra.onOpenMention}
+          onFollowingChange={extra.onFollowingChange}
           visible={extra.visible}
         />
       </UiProvider>
@@ -1279,6 +1281,170 @@ describe('Thread scroll-to-bottom distance', () => {
     const button = screen.getByRole('button', { name: 'Scroll to bottom, new messages' })
     expect(button.querySelector('.scroll-to-bottom-dot')).toBeTruthy()
     expect(button.querySelector('.scroll-to-bottom-count')).toBeNull()
+  })
+
+  it('keeps the last row visible when the composer grows while following', () => {
+    let notify: ResizeObserverCallback | null = null
+    class FakeResizeObserver {
+      constructor(callback: ResizeObserverCallback) {
+        notify = callback
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {
+        notify = null
+      }
+    }
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver)
+
+    const { box } = renderThread([bubble('u1', 'user', 'Hello'), streaming('Hi')])
+    box._clientHeight = 400
+    box._scrollHeight = 2000
+    box._scrollTop = 1600
+    fireEvent.scroll(box)
+    const last = document.querySelector('.thread')?.lastElementChild
+    if (!(last instanceof HTMLElement)) throw new Error('missing last row')
+    box.getBoundingClientRect = () => new DOMRect(0, 0, 400, box.clientHeight)
+    last.getBoundingClientRect = () => new DOMRect(0, 1940 - box.scrollTop, 100, 24)
+
+    box._clientHeight = 300
+    act(() => {
+      notify?.([{ target: box } as unknown as ResizeObserverEntry], {} as ResizeObserver)
+    })
+
+    const top = last.getBoundingClientRect().top - box.getBoundingClientRect().top
+    expect(top).toBeGreaterThanOrEqual(0)
+    expect(top + last.getBoundingClientRect().height).toBeLessThanOrEqual(box.clientHeight)
+  })
+
+  it('keeps a running work row header visible when the composer grows', () => {
+    let notify: ResizeObserverCallback | null = null
+    class FakeResizeObserver {
+      constructor(callback: ResizeObserverCallback) {
+        notify = callback
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {
+        notify = null
+      }
+    }
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver)
+
+    const step: RunStep = {
+      id: 'step-1',
+      tool: 'search',
+      title: 'Search shared notes',
+      status: 'running',
+      startedAt: NOW,
+      endedAt: null,
+      input: null,
+      output: null,
+    }
+    const work: ThreadItem = {
+      kind: 'work',
+      key: 'work-1',
+      work: { state: 'running', startedAt: NOW, endedAt: null, steps: [step], subagents: [] },
+    }
+    const { box } = renderThread([bubble('u1', 'user', 'Hello'), work])
+    box._clientHeight = 400
+    box._scrollHeight = 1000
+    box._scrollTop = 600
+    fireEvent.scroll(box)
+    const last = document.querySelector('.thread')?.lastElementChild
+    if (!(last instanceof HTMLElement)) throw new Error('missing work row')
+    box.getBoundingClientRect = () => new DOMRect(0, 0, 400, box.clientHeight)
+    last.getBoundingClientRect = () => new DOMRect(0, 664 - box.scrollTop, 100, 300)
+
+    box._clientHeight = 300
+    act(() => {
+      notify?.([{ target: box } as unknown as ResizeObserverEntry], {} as ResizeObserver)
+    })
+
+    expect(box.scrollTop).toBe(664)
+    expect(last.getBoundingClientRect().top - box.getBoundingClientRect().top).toBe(0)
+  })
+
+  it('stays following after a composer resize', () => {
+    let notify: ResizeObserverCallback | null = null
+    class FakeResizeObserver {
+      constructor(callback: ResizeObserverCallback) {
+        notify = callback
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {
+        notify = null
+      }
+    }
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver)
+
+    const reports: boolean[] = []
+    const step: RunStep = {
+      id: 'step-1',
+      tool: 'search',
+      title: 'Search shared notes',
+      status: 'running',
+      startedAt: NOW,
+      endedAt: null,
+      input: null,
+      output: null,
+    }
+    const work: ThreadItem = {
+      kind: 'work',
+      key: 'work-1',
+      work: { state: 'running', startedAt: NOW, endedAt: null, steps: [step], subagents: [] },
+    }
+    const { box } = renderThread([bubble('u1', 'user', 'Hello'), work], {
+      onFollowingChange: (following) => reports.push(following),
+    })
+    box._clientHeight = 400
+    box._scrollHeight = 1000
+    box._scrollTop = 600
+    fireEvent.scroll(box)
+    const last = document.querySelector('.thread')?.lastElementChild
+    if (!(last instanceof HTMLElement)) throw new Error('missing work row')
+    box.getBoundingClientRect = () => new DOMRect(0, 0, 400, box.clientHeight)
+    last.getBoundingClientRect = () => new DOMRect(0, 664 - box.scrollTop, 100, 300)
+
+    box._clientHeight = 300
+    act(() => {
+      notify?.([{ target: box } as unknown as ResizeObserverEntry], {} as ResizeObserver)
+    })
+    act(() => {
+      fireEvent.scroll(box)
+    })
+
+    expect(reports.at(-1)).toBe(true)
+  })
+
+  it('keeps a scrolled-up position when the composer grows', () => {
+    let notify: ResizeObserverCallback | null = null
+    class FakeResizeObserver {
+      constructor(callback: ResizeObserverCallback) {
+        notify = callback
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {
+        notify = null
+      }
+    }
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver)
+
+    const { box } = renderThread([bubble('u1', 'user', 'Hello'), streaming('Hi')])
+    box._clientHeight = 400
+    box._scrollHeight = 2000
+    box._scrollTop = 1000
+    fireEvent.scroll(box)
+    const held = box.scrollTop
+
+    box._clientHeight = 300
+    act(() => {
+      notify?.([{ target: box } as unknown as ResizeObserverEntry], {} as ResizeObserver)
+    })
+
+    expect(box.scrollTop).toBe(held)
   })
 
   it('shows Scroll to bottom when a resize pushes the gap past the jump distance', () => {
