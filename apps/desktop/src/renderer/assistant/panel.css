@@ -2385,8 +2385,13 @@ html:lang(ko) .system-line-model-name {
   column-gap: var(--space-1);
 }
 
-.message[data-file-only] > :not(.bubble, .message-actions) {
+.message[data-file-only] > :not(.attachment-list, .message-actions) {
   flex-basis: 100%;
+}
+
+.message[data-file-only] > .attachment-list {
+  margin-top: 0;
+  min-width: 0;
 }
 
 .message[data-file-only] > .reactions {
