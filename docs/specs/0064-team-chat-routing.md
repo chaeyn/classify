@@ -1,7 +1,7 @@
 # 0064. Team chat routing: answer, work, or read, by context
 
 - Status: accepted
-- Issue: #1487, #1549, #1552 (the Settings section for the key), #1583 (explicit mentions)
+- Issue: #1487, #1549, #1552 (the Settings section for the key), #1583 (explicit mentions), #1836 (a reply or mention runs only that member)
 - Related: specs [0018](0018-bot-first-conversations.md) (team chat), [0027](0027-maru-server.md) §2.3, [0055](0055-bot-soul-and-handoff.md) (SOUL scope), [0053](0053-secret-card.md) (secret card), [0048](0048-joint-update.md) (features), [ADR 0033](../adr/0033-typesafe-sdk-for-team-routing.md)
 
 ## Goal
@@ -58,7 +58,7 @@ The router reads, per post:
 
 After a router answers, the server applies fixed rules in this order:
 
-- when the post names members, only the named members get **answer** (the router's `answer` pick is ignored, so an unmentioned member — including the leader — does not also answer, though it may still get **work** or **read**);
+- when the post names members, only the named members get **answer**; else, when it replies to a member's message (the answer to its choice card included), only that member gets **answer**. The router's `answer` pick is ignored, and no other member gets **work** or a reader's turn: the others may only **read**, with no turn and nothing queued (#1836);
 - a member has one role: answer beats work, work beats read;
 - at most **3** workers, in roster order (leader first), and at most **2** readers, in the router's order;
 - a decision in which no member answers or works counts as a failure, and the next backend runs.

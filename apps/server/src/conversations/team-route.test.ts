@@ -517,7 +517,7 @@ describe("team route rules", () => {
     ]);
   });
 
-  it("lets only the named members and the quoted author answer, and gives others no turn", () => {
+  it("lets only the named members, else the quoted author, answer, and gives others no turn", () => {
     expect(
       finish(
         { answer: "lead", work: ["scout"], read: ["mia", "lead", "noa"], alert: ["lead"] },
@@ -538,11 +538,8 @@ describe("team route rules", () => {
       { bot: "lead", role: "read", turn: false },
     ]);
     expect(
-      finish({ answer: null, work: [], read: [] }, { ...input, quotedAuthor: "ada", named: ["noa"] }),
-    ).toEqual([
-      { bot: "ada", role: "answer" },
-      { bot: "noa", role: "answer" },
-    ]);
+      finish({ answer: "ada", work: ["ada"], read: [] }, { ...input, quotedAuthor: "ada", named: ["noa"] }),
+    ).toEqual([{ bot: "noa", role: "answer" }]);
     expect(
       finish(
         { answer: "lead", work: [], read: [] },
