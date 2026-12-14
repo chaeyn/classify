@@ -150,12 +150,19 @@ function readModelPage(wire: Wire, body: unknown): { models: ModelInfo[]; next: 
     if (wire === "messages" && Array.isArray(item.endpoints) && !item.endpoints.includes("messages")) continue;
     const id = item.id;
     if (id.length < 1 || id.length > 200) continue;
-    const display = item.display_name;
-    const label = typeof display === "string" && display.length >= 1 && display.length <= 200 ? display : null;
+    const label = modelLabel(item.display_name, item.name);
     models.push({ id, label, efforts: [], contextWindow: null, images: true });
   }
   const next = body.has_more === true && typeof body.last_id === "string" && body.last_id.length > 0 ? body.last_id : null;
   return { models, next };
+}
+
+function modelLabel(...values: unknown[]): string | null {
+  for (const value of values) {
+    if (typeof value === "string" && value.length >= 1 && value.length <= 200)
+      return value;
+  }
+  return null;
 }
 
 async function httpError(wire: Wire, response: Response, secret: string): Promise<ProviderError> {

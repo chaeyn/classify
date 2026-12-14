@@ -463,6 +463,35 @@ describe("model lists", () => {
     expect(openaiUrls).toEqual(["https://api.openai.com/v1/models"]);
   });
 
+  it("uses name when a gateway model list has no display_name", async () => {
+    const fetchImpl = asFetch(() =>
+      sseResponse(
+        JSON.stringify({
+          data: [
+            {
+              id: "deepseek/deepseek-v4.1-flash-eco",
+              name: "DeepSeek V4.1 Flash Eco",
+            },
+          ],
+        }),
+        200,
+        { "content-type": "application/json" },
+      ),
+    );
+    const models = (
+      await messagesProvider.models(accountFor("messages"), { fetch: fetchImpl })
+    ).models;
+    expect(models).toEqual([
+      {
+        id: "deepseek/deepseek-v4.1-flash-eco",
+        label: "DeepSeek V4.1 Flash Eco",
+        efforts: [],
+        contextWindow: null,
+        images: true,
+      },
+    ]);
+  });
+
   it("keeps the reasoning levels each plan model lists", async () => {
     const plan = { ...accountFor("responses"), plan: true as const };
     const listed = await responsesProvider.models(plan, {

@@ -9,6 +9,8 @@ Updated 2026-11-22 for Maru Server (ADR 0013, spec 0027): Gateway mechanisms in 
 
 Updated 2026-12-14 for issue #1834: an `anthropic` account with its own base URL can reach an Anthropic-format gateway that takes bearer auth and prefixed model IDs. See "Anthropic-format gateways" below and [ADR 0047](../adr/0047-anthropic-gateway-bearer-auth.md).
 
+Updated 2026-12-14 for issue #1841: gateway models take the bundled manifest's display name and tier when the ID without the creator prefix matches. Other gateway models take the gateway list's `name` or `display_name`, or a tidy name built from the creator brand and the ID's dotted versions. Turns keep the gateway's full ID.
+
 Updated 2026-11-24: the Settings screen for these accounts is the Models page in spec [0044](0044-models-page.md). This spec still defines `account.add`, sign-in, and removal. The desktop derives a display name from the provider, so a person does not type a label.
 
 ## Goal
@@ -63,6 +65,7 @@ An `anthropic` API-key account with a `baseUrl` other than the Anthropic API tal
 - The key goes as `x-api-key` first. When the model list (`account.test` or a refresh) gets 401, the server tries once with `Authorization: Bearer`. If that works, it stores `bearer` in `accounts.auth` and uses bearer auth for that account from then on. The default Anthropic base URL never gets the retry.
 - A bearer account's bot turns and Workers get `ANTHROPIC_AUTH_TOKEN` and no `ANTHROPIC_API_KEY`. Other `anthropic` accounts get `ANTHROPIC_API_KEY` and no `ANTHROPIC_AUTH_TOKEN`.
 - The model list keeps a gateway entry only when its `endpoints` include `messages`, and drops entries with `status: "retired"`. IDs stay as the gateway reports them, such as `anthropic/claude-opus-5-5`, and turns send those IDs.
+- A gateway model whose ID without the creator prefix matches the bundled manifest takes the manifest's display name and tier, such as `anthropic/claude-opus-5-5` shown as "Claude Opus 5.5" under the gateway account. The turn still sends the gateway's full ID. Other gateway models take the gateway list's `name` or `display_name` when present, otherwise a tidy name with the creator as a known brand ("DeepSeek", "Moonshot AI", "Z.ai", "Amazon") and the version dots kept ("V4.1 Flash Eco", "GLM 5.2").
 - An account that failed before this change needs no new key. Press **Test** on the Models page or run `maru account test <id>`, then retry its model list.
 
 ### Data flow

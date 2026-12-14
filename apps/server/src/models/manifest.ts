@@ -45,6 +45,10 @@ type ResolvedModel = {
 
 type ManifestSource = "remote" | "cache" | "bundle";
 
+type ResolveOptions = {
+  readonly gateway?: boolean;
+};
+
 export type ManifestFetch = (
   input: string,
   init?: { signal?: AbortSignal },
@@ -117,13 +121,17 @@ export function resolveAccountModels(
   models: readonly AccountModel[],
   manifest: ModelManifest,
   now: Date,
+  options: ResolveOptions = {},
 ): ResolvedModel[] {
   const index = indexManifest(manifest);
   const catalog = CATALOG_OF[provider];
+  const gateway = options.gateway === true;
   const groups = new Map<string, Group>();
   const orderOf = new Map<string, number>();
   for (const model of models) {
-    const entry = lookup(index, catalog, model.id);
+    const gatewayModel =
+      gateway || (provider === "anthropic" && creatorOf(model.id) !== null);
+    const entry = lookupEntry(index, catalog, model.id, gatewayModel);
     const id = entry?.model.slug ?? model.id;
     let group = groups.get(id);
     if (group === undefined) {
@@ -131,8 +139,9 @@ export function resolveAccountModels(
       orderOf.set(id, orderOf.size);
       groups.set(id, group);
     }
+    group.gateway = group.gateway || gatewayModel;
     group.sourceIds.push(model.id);
-    mergeModel(group, model, normalizeKey(model.id) === id);
+    mergeModel(group, model, canonicalId(model.id, id, gatewayModel));
   }
   const lines = knownLines(manifest, catalog, [...groups.keys()]);
   const resolved: ResolvedModel[] = [];
@@ -145,7 +154,10 @@ export function resolveAccountModels(
       label: group.label,
       efforts: group.efforts,
       contextWindow: group.contextWindow,
-      name: group.entry?.model.name ?? displayName(group.id),
+      name:
+        group.entry?.model.name ??
+        (group.gateway ? group.label : null) ??
+        displayName(group.id),
       status,
       isNew: isNewRelease(status, releasedAt, now),
     });
@@ -221,7 +233,50 @@ function normalizeKey(id: string): string {
   return key;
 }
 
+const CREATOR_BRANDS: Readonly<Record<string, string>> = {
+  anthropic: "Anthropic",
+  openai: "OpenAI",
+  google: "Google",
+  "x-ai": "xAI",
+  xai: "xAI",
+  deepseek: "DeepSeek",
+  moonshot: "Moonshot AI",
+  moonshotai: "Moonshot AI",
+  "z-ai": "Z.ai",
+  zai: "Z.ai",
+  zhipu: "Z.ai",
+  amazon: "Amazon",
+  meta: "Meta",
+  "meta-llama": "Meta",
+  qwen: "Qwen",
+  alibaba: "Alibaba",
+  minimax: "MiniMax",
+  mistral: "Mistral",
+  mistralai: "Mistral AI",
+  sionic: "Sionic AI",
+  "sionic-ai": "Sionic AI",
+  nvidia: "NVIDIA",
+  microsoft: "Microsoft",
+  cohere: "Cohere",
+};
+
+const TOKEN_BRANDS: Readonly<Record<string, string>> = {
+  claude: "Claude",
+  gpt: "GPT",
+  glm: "GLM",
+  gemini: "Gemini",
+  grok: "Grok",
+  kimi: "Kimi",
+  llama: "Llama",
+  minimax: "MiniMax",
+  mistral: "Mistral",
+  nova: "Nova",
+  qwen: "Qwen",
+};
+
 export function displayName(id: string): string {
+  const creator = creatorOf(id);
+  if (creator !== null) return gatewayName(creator, id.slice(creator.length + 1));
   const parts = normalizeKey(id)
     .split("-")
     .filter((part) => part.length > 0);
@@ -241,6 +296,55 @@ export function displayName(id: string): string {
   return tokens.map(presentToken).join(" ");
 }
 
+function creatorOf(id: string): string | null {
+  const slash = id.indexOf("/");
+  if (slash <= 0 || slash === id.length - 1) return null;
+  return id.slice(0, slash);
+}
+
+function stripCreator(id: string): string | null {
+  const creator = creatorOf(id);
+  return creator === null ? null : id.slice(creator.length + 1);
+}
+
+function gatewayName(creator: string, rest: string): string {
+  const parts = rest.split("-").filter((part) => part.length > 0);
+  const first = parts[0];
+  if (first !== undefined && sameToken(first, creator)) parts.shift();
+  const name = parts.map(presentGatewayToken).join(" ");
+  const brand = creatorBrand(creator);
+  return name.length === 0 ? brand : `${brand} ${name}`;
+}
+
+function creatorBrand(creator: string): string {
+  const known = CREATOR_BRANDS[creator.toLowerCase()];
+  if (known !== undefined) return known;
+  return creator
+    .split("-")
+    .filter((part) => part.length > 0)
+    .map((part) => presentGatewayToken(part))
+    .join(" ");
+}
+
+function sameToken(left: string, right: string): boolean {
+  const key = (value: string): string =>
+    value.toLowerCase().replace(/[^a-z0-9]/g, "");
+  return key(left) === key(right);
+}
+
+function presentGatewayToken(token: string): string {
+  const lower = token.toLowerCase();
+  const known = TOKEN_BRANDS[lower];
+  if (known !== undefined) return known;
+  if (/^\d/.test(token)) return token;
+  if (/^v\d/.test(lower)) return `V${token.slice(1)}`;
+  if (/^[a-z]\d/.test(lower)) {
+    return `${token.charAt(0).toUpperCase()}${token.slice(1)}`;
+  }
+  if (token !== lower) return token;
+  return `${lower.charAt(0).toUpperCase()}${lower.slice(1)}`;
+}
+
 type Group = {
   id: string;
   sourceIds: string[];
@@ -249,6 +353,7 @@ type Group = {
   efforts: string[];
   contextWindow: number | null;
   entry: IndexedModel | null;
+  gateway: boolean;
 };
 
 type LineVersion = {
@@ -265,6 +370,7 @@ function emptyGroup(id: string, entry: IndexedModel | null): Group {
     efforts: [],
     contextWindow: null,
     entry,
+    gateway: false,
   };
 }
 
@@ -424,6 +530,25 @@ function lookup(
   if (entry === undefined) return null;
   if (catalog !== undefined && entry.provider !== catalog) return null;
   return entry;
+}
+
+function lookupEntry(
+  index: Map<string, IndexedModel>,
+  catalog: string | undefined,
+  id: string,
+  gateway: boolean,
+): IndexedModel | null {
+  const direct = lookup(index, catalog, id);
+  if (direct !== null || !gateway) return direct;
+  const stripped = stripCreator(id);
+  return stripped === null ? null : lookup(index, undefined, stripped);
+}
+
+function canonicalId(id: string, resolved: string, gateway: boolean): boolean {
+  if (normalizeKey(id) === resolved) return true;
+  if (!gateway) return false;
+  const stripped = stripCreator(id);
+  return stripped !== null && normalizeKey(stripped) === resolved;
 }
 
 function uniqueLookups(manifest: ModelManifest): boolean {

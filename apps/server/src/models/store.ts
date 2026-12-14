@@ -4,7 +4,7 @@ import { appendEvent, withTransaction } from "../db/database.js";
 import { int, json, text, textOrNull, type Row } from "../db/rows.js";
 import type { ModelListState } from "../db/schema.js";
 import { MethodError } from "../protocol/errors.js";
-import { wireForProvider } from "../providers/index.js";
+import { DEFAULT_BASE_URL, wireForProvider } from "../providers/index.js";
 import { decorateModel, shippedModels } from "./catalog.js";
 import { manifestEfforts } from "./chat-default.js";
 import { currentManifest, resolveAccountModels } from "./manifest.js";
@@ -52,6 +52,7 @@ export type ListHeader = {
   readonly state: ModelListState;
   readonly error: string | null;
   readonly builtIn: boolean;
+  readonly baseUrl: string | null;
 };
 
 type ModelWrite = {
@@ -104,7 +105,7 @@ export function commitModelList(db: DatabaseSync, id: string, write: ModelWrite,
 }
 
 export function readHeader(db: DatabaseSync, id: string): ListHeader | undefined {
-  const row = db.prepare("SELECT id, provider, kind, status, model_list_state, model_list_error, model_list_builtin FROM accounts WHERE id = ?").get(id);
+  const row = db.prepare("SELECT id, provider, kind, status, model_list_state, model_list_error, model_list_builtin, base_url FROM accounts WHERE id = ?").get(id);
   if (row === undefined) return undefined;
   return {
     id: text(row, "id"),
@@ -114,6 +115,7 @@ export function readHeader(db: DatabaseSync, id: string): ListHeader | undefined
     state: modelState(text(row, "model_list_state"), id),
     error: textOrNull(row, "model_list_error"),
     builtIn: int(row, "model_list_builtin") === 1,
+    baseUrl: textOrNull(row, "base_url"),
   };
 }
 
@@ -157,7 +159,12 @@ function present(db: DatabaseSync, header: ListHeader, models: readonly StoredMo
   const fetchedAt = latestOf(models);
   const builtIn =
     header.builtIn || (wireForProvider(header.provider) === undefined && shippedModels(header.provider) !== null && models.length > 0);
-  const info = modelChoices(header.provider, models, now).map(({ model }) => model);
+  const info = modelChoices(
+    header.provider,
+    models,
+    now,
+    isAnthropicGateway(header),
+  ).map(({ model }) => model);
   const base = { account: header.id, models: info, builtIn, fetchedAt };
   let value: ModelList;
   if (header.state === "refreshing") {
@@ -181,8 +188,13 @@ type ModelChoice = {
   readonly sourceIds: readonly string[];
 };
 
-function modelChoices(provider: string, models: readonly StoredModel[], now: Date): ModelChoice[] {
-  return resolveAccountModels(provider, models, currentManifest(), now).map((resolved) => ({
+function modelChoices(
+  provider: string,
+  models: readonly StoredModel[],
+  now: Date,
+  gateway: boolean,
+): ModelChoice[] {
+  return resolveAccountModels(provider, models, currentManifest(), now, { gateway }).map((resolved) => ({
     model: {
       ...decorateModel({
         ...resolved,
@@ -198,7 +210,20 @@ function modelChoices(provider: string, models: readonly StoredModel[], now: Dat
 
 export function readModelChoices(db: DatabaseSync, account: string): ModelChoice[] | null {
   const header = readHeader(db, account);
-  return header === undefined ? null : modelChoices(header.provider, readModels(db, account), new Date());
+  return header === undefined
+    ? null
+    : modelChoices(
+        header.provider,
+        readModels(db, account),
+        new Date(),
+        isAnthropicGateway(header),
+      );
+}
+
+function isAnthropicGateway(header: ListHeader): boolean {
+  if (header.provider !== "anthropic" || header.baseUrl === null) return false;
+  const root = header.baseUrl.replace(/\/(v1\/?)?$/, "");
+  return `${root}/v1` !== DEFAULT_BASE_URL.anthropic;
 }
 
 export function findModelChoice(choices: readonly ModelChoice[], id: string): ModelChoice | undefined {

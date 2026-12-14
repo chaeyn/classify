@@ -65,7 +65,7 @@ function fakeGateway(): { readonly fetch: FetchLike; readonly calls: Call[] } {
       return json({
         object: "list",
         data: [
-          { id: PREFIXED, object: "model", owned_by: "anthropic", status: "active", endpoints: ["chat_completions", "messages", "responses"] },
+          { id: PREFIXED, object: "model", owned_by: "anthropic", status: "active", endpoints: ["chat_completions", "messages", "responses"], name: "Gateway Opus" },
           { id: "anthropic/claude-retired-1", object: "model", owned_by: "anthropic", status: "retired", endpoints: ["messages"] },
           { id: "openai/gpt-synthetic", object: "model", owned_by: "openai", status: "active", endpoints: ["chat_completions", "responses"] },
         ],
@@ -152,9 +152,20 @@ describe("an Anthropic-format gateway account", () => {
 
     await callMethod(world.daemon.socketPath, "model.refresh", { key: "refresh-og-1", account: "og" });
     const ids = await modelIds(world.daemon, "og");
-    expect(ids).toContain(PREFIXED);
+    expect(ids).toContain("claude-opus-5-5");
+    expect(ids).not.toContain(PREFIXED);
     expect(ids).not.toContain("openai/gpt-synthetic");
     expect(ids).not.toContain("anthropic/claude-retired-1");
+    const listed = await callMethod(world.daemon.socketPath, "model.list", { account: "og" });
+    const gatewayModel = listed.accounts
+      .find((item) => item.account === "og")
+      ?.models.find((model) => model.id === "claude-opus-5-5");
+    expect(gatewayModel).toMatchObject({
+      id: "claude-opus-5-5",
+      label: "Gateway Opus",
+      name: "Claude Opus 5.5",
+      status: "current",
+    });
 
     const before = world.calls.length;
     const again = await run(["account", "test", "og"], world.cli);
@@ -169,7 +180,7 @@ describe("an Anthropic-format gateway account", () => {
     };
     setSdkLoader(() => Promise.resolve(sdk));
     setWorkerSdk(sdk);
-    await callMethod(world.daemon.socketPath, "bot.create", { id: "bot-og", name: "Ada", conversation: "conv-og", chain: [{ account: "og", model: PREFIXED }] });
+    await callMethod(world.daemon.socketPath, "bot.create", { id: "bot-og", name: "Ada", conversation: "conv-og", chain: [{ account: "og", model: "claude-opus-5-5" }] });
     await callMethod(world.daemon.socketPath, "conversation.send", { conversation: "conv-og", id: "msg-og-1", text: "hello" });
     await until(
       () => callMethod(world.daemon.socketPath, "conversation.read", { conversation: "conv-og" }),
