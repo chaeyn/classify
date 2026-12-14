@@ -294,6 +294,17 @@ export function startAssistant(
       ...(value.greet === true ? { greetingLanguage: currentLanguage() } : {}),
     })
   })
+  ipcMain.handle(ASSISTANT_CHANNELS.designBots, async () => {
+    try {
+      const result = await server.call('designer.ensure', {})
+      return { ok: true as const, agentId: result.bot.id }
+    } catch (error) {
+      return {
+        ok: false as const,
+        error: error instanceof Error ? error.message : 'Designer is unavailable',
+      }
+    }
+  })
   ipcMain.handle(ASSISTANT_CHANNELS.newBotModels, () => controls.newBotModels())
   ipcMain.handle(ASSISTANT_CHANNELS.deleteAgent, (_event, agentId: unknown) =>
     typeof agentId === 'string' && agentId !== ''

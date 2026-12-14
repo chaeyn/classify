@@ -16,6 +16,8 @@ import {
   type ChainEntry,
   type Choice,
   type ConnectionState,
+  designCard,
+  type DesignCard,
   type RunCard,
   type SecretCard,
   type SoulEvent,
@@ -358,6 +360,7 @@ function toMessage(row: Row): Message {
         attachments: attachmentsOf(data["attachments"]),
         model: modelOf(data["model"]),
         ...withChoice(kind === "assistant" ? choiceOf(data["choice"]) : null),
+        ...withDesign(kind === "assistant" ? designOf(data["design"]) : null),
         ...withRun(kind === "assistant" ? runOf(data["run"]) : null),
         ...withSecret(kind === "assistant" ? secretOf(data["secret"]) : null),
         ...withRoutine(kind === "assistant" ? data : {}),
@@ -540,6 +543,16 @@ function filesOf(record: Readonly<Record<string, unknown>>): readonly ArtifactFi
 function modelOf(value: unknown): ChainEntry | null {
   if (value === null || value === undefined) return null;
   return check(chainEntry, value, "model");
+}
+
+function designOf(value: unknown): DesignCard | null {
+  if (value === undefined || value === null) return null;
+  const parsed = parse(designCard, value);
+  return parsed.ok ? parsed.value : null;
+}
+
+function withDesign(design: DesignCard | null): { readonly design?: DesignCard } {
+  return design === null ? {} : { design };
 }
 
 function withChoice(card: Choice | null): { readonly choice?: Choice } {

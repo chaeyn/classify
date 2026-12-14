@@ -103,6 +103,10 @@ function soulBytes(value: string): number {
   return Buffer.byteLength(value, "utf8");
 }
 
+export function readSoulSnapshot(dataDir: string, botId: string): SoulSections {
+  return parseSoul(readSoulText(dataDir, botId, PROMPT_READ_CAP)).sections;
+}
+
 export function soulPromptText(dataDir: string, botId: string): string {
   const stored = readSoulText(dataDir, botId, PROMPT_READ_CAP);
   const parsed = parseSoul(stored);
@@ -243,6 +247,53 @@ export async function proposeSoul(host: SoulHost, proposal: SoulProposal): Promi
       host.db.prepare("UPDATE soul_changes SET status = 'rejected', decided_at = ? WHERE id = ?").run(host.now().toISOString(), change.id);
       return null;
     }
+  });
+}
+
+interface DesignedSoulInput {
+  readonly botId: string;
+  readonly key: string;
+  readonly sections: readonly { readonly section: SoulSection; readonly text: string }[];
+}
+
+export async function writeDesignedSoul(
+  host: SoulHost,
+  input: DesignedSoulInput,
+): Promise<{ readonly changes: readonly SoulChange[]; readonly pending: boolean }> {
+  return serial(input.botId, async () => {
+    const changes: SoulChange[] = [];
+    let pending = false;
+    for (const entry of input.sections) {
+      const key = `${input.key}:${entry.section}`;
+      const existing = changeForKey(host.db, input.botId, key);
+      if (existing !== null) {
+        changes.push(existing);
+        pending ||= existing.status === "pending";
+        continue;
+      }
+      const current = parseSoul(syncOutside(host, input.botId));
+      const after = entry.text.trim();
+      if (after.length === 0 || after === current.sections[entry.section]) continue;
+      assertFits(current, entry.section, after);
+      const change = storeChange(host, {
+        botId: input.botId,
+        section: entry.section,
+        before: current.sections[entry.section],
+        after,
+        source: "designer",
+        turnId: null,
+        key,
+        status: "pending",
+      });
+      if (soulApplyMode(host.db) === "approve") {
+        notePendingChange(host, change);
+        changes.push(change);
+        pending = true;
+        continue;
+      }
+      changes.push(await applyChange(host, change));
+    }
+    return { changes, pending };
   });
 }
 

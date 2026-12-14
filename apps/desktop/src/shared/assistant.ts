@@ -43,6 +43,7 @@ export type Agent = {
   activity: string | null
   handoff?: HandoffMode
   handoffCountdown?: false
+  builtIn?: 'designer'
 }
 
 export function mainSessionKey(agentId: string): string {
@@ -490,6 +491,8 @@ export type CreateAgentInput = {
 
 export type CreateAgentResult = { ok: true; agentId: string } | { ok: false; error: string }
 
+export type DesignBotsResult = { ok: true; agentId: string } | { ok: false; error: string }
+
 export type DeleteAgentResult = { ok: true } | { ok: false; error: string }
 
 export interface AssistantApi extends Partial<MediaUploadApi> {
@@ -515,6 +518,7 @@ export interface AssistantApi extends Partial<MediaUploadApi> {
   editRoutine?(input: RoutineEditInput): Promise<RoutineActionResult>
   deleteRoutine?(id: string): Promise<RoutineActionResult>
   createAgent?(input: CreateAgentInput): Promise<CreateAgentResult>
+  designBots?(): Promise<DesignBotsResult>
   newBotModels?(): Promise<NewBotModels>
   deleteAgent(agentId: string): Promise<DeleteAgentResult>
   createTeam?(input: SaveTeamInput): Promise<TeamResult>
@@ -549,6 +553,7 @@ export const ASSISTANT_CHANNELS = {
   editRoutine: 'assistant:edit-routine',
   deleteRoutine: 'assistant:delete-routine',
   createAgent: 'assistant:create-agent',
+  designBots: 'assistant:design-bots',
   newBotModels: 'assistant:new-bot-models',
   deleteAgent: 'assistant:delete-agent',
   createTeam: 'assistant:create-team',

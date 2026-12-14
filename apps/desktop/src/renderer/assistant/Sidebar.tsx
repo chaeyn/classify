@@ -47,6 +47,8 @@ import { PanelResizeHandle } from './PanelResizeHandle'
 import { useServerConnectors, useServerConnectorsApi } from './useServerConnectors'
 import { rosterLayout, type RosterLayout } from './rosterLayout'
 import { selectAgentPending, selectAgents } from './store'
+import { UpdateNeeded } from '../update/UpdateNeeded'
+import { useServerFeature } from '../update/useServerFeature'
 import { resolveTheme, sidebarSurfaceColor, useAppearance } from './settings'
 import { Hint, IconButton } from './ui'
 import { t as translate, useT, type T } from '../i18n'
@@ -84,6 +86,7 @@ type Props = {
   onOpenBotInfo?(agentId: string): void
   onOpenQuickChat?(agentId: string): void
   onNewBot?(): void
+  onDesignBots?(): void
   width: number
   widthMin: number
   widthMax: number
@@ -715,6 +718,7 @@ export function Sidebar({
   onOpenBotInfo,
   onOpenQuickChat,
   onNewBot,
+  onDesignBots,
   width,
   widthMin,
   widthMax,
@@ -725,6 +729,7 @@ export function Sidebar({
 }: Props) {
   const t = useT()
   const { store } = useAssistant()
+  const designFeature = useServerFeature('designer.recommend')
   const state = useSteadyAssistantState()
   const agents = useMemo(() => selectAgents(state), [state])
   const agentIds = useMemo(() => agents.map((agent) => agent.id), [agents])
@@ -1044,6 +1049,21 @@ export function Sidebar({
               onClick={onNewBot}
             />
           )}
+          {onDesignBots && designFeature.kind !== 'missing' && (
+            <IconButton
+              className="icon-button sidebar-section-action"
+              label={t('sidebar.designBots')}
+              icon="plus"
+              size="sm"
+              hintSide="right"
+              onClick={onDesignBots}
+            />
+          )}
+        </div>
+      )}
+      {!rail && onDesignBots && designFeature.kind === 'missing' && (
+        <div className="sidebar-section-header">
+          <UpdateNeeded missing={designFeature.missing} />
         </div>
       )}
       {unpinned.length > 0 && <Collapsible.Content asChild>{unpinnedList}</Collapsible.Content>}

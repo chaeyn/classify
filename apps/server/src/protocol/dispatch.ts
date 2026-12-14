@@ -111,7 +111,7 @@ import type { SpawnPty } from "../terminal/attach.js";
 import { newestSeq, withTransaction } from "../db/database.js";
 import { grokBotExportSkillText } from "../import/agents/grok-bot-bundle.js";
 import { runImportMethod } from "../import/agents/run.js";
-import { designerForget, designerSources } from "../designer/methods.js";
+import { designerEnsure, designerForget, designerRecommend, designerSources } from "../designer/methods.js";
 import type { UploadStore } from "../import/agents/upload.js";
 import type { FreeBytes } from "../media/store.js";
 import type { MediaUploads } from "../media/uploads.js";
@@ -706,6 +706,8 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
   },
   "import.run": (services, caller, params) => runImportMethod(services, actorOf(caller), params),
   "import.exportSkill": () => ({ text: grokBotExportSkillText() }),
+  "designer.ensure": (services) => designerEnsure(services),
+  "designer.recommend": (services, caller, params) => designerRecommend(services, caller, params),
   "designer.sources": (services) => designerSources(services),
   "designer.forget": (services, _caller, params) => designerForget(services, params),
   "message.search": ({ db }, caller, params) => {

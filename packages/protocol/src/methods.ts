@@ -117,6 +117,7 @@ import {
   taskPatch,
   taskTierName,
   signInEngine,
+  designOrigin,
   signalProject,
   skillEvidence,
   skillInfo,
@@ -1222,6 +1223,20 @@ export const METHODS = {
   "import.exportSkill": {
     params: empty,
     result: object({ text }),
+  },
+  "designer.ensure": {
+    params: empty,
+    result: object({ bot, created: boolean }),
+  },
+  "designer.recommend": {
+    params: object(
+      { origin: designOrigin, key },
+      {
+        packs: array(object({ source: string({ min: 1, max: 50 }), device: id }), { max: 100 }),
+        answers: jsonValue,
+      },
+    ),
+    result: object({ status: oneOf(["card", "empty"] as const) }, { message }),
   },
   "designer.sources": {
     params: empty,

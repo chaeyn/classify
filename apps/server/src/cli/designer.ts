@@ -1,26 +1,40 @@
-import { FeatureMissingError, type Params } from "@chaeyn/maru-protocol";
+import { FeatureMissingError, type DesignAnswers, type Params } from "@chaeyn/maru-protocol";
 import { DaemonError, UsageError } from "../daemon/errors.js";
 import { callMethod } from "./client.js";
 
 const DESIGNER_TIMEOUT_MS = 60_000;
 
-export const DESIGNER_USAGE = `usage: maru designer sources
+export const DESIGNER_USAGE = `usage: maru designer ensure
+       maru designer sources
        maru designer forget [--source <s>] [--device <d>]
+       maru designer recommend [--origin onboarding|import|chat] [--pack <source>/<device>]… [--answers <json>]
 `;
 
 export type DesignerArgs =
+  | { readonly action: "ensure" }
   | { readonly action: "sources" }
-  | { readonly action: "forget"; readonly source?: string; readonly device?: string };
+  | { readonly action: "forget"; readonly source?: string; readonly device?: string }
+  | {
+      readonly action: "recommend";
+      readonly origin: "onboarding" | "import" | "chat";
+      readonly packs: readonly { readonly source: string; readonly device: string }[];
+      readonly answers?: DesignAnswers;
+    };
 
 export function parseDesignerArgs(argv: readonly string[]): DesignerArgs {
   const action = argv[0];
   if (action === undefined) throw new UsageError(DESIGNER_USAGE);
   const rest = argv.slice(1);
+  if (action === "ensure") {
+    if (rest.length > 0) throw new UsageError("designer ensure takes no arguments");
+    return { action };
+  }
   if (action === "sources") {
     if (rest.length > 0) throw new UsageError("designer sources takes no arguments");
     return { action };
   }
   if (action === "forget") return parseForget(rest);
+  if (action === "recommend") return parseRecommend(rest);
   if (action.startsWith("-")) throw new UsageError(`unknown option ${action}`);
   throw new UsageError(`unknown designer command ${action}`);
 }
@@ -30,6 +44,30 @@ export async function runDesigner(
   socketPath: string,
   env: NodeJS.ProcessEnv,
 ): Promise<string> {
+  if (args.action === "ensure") {
+    const result = await callMethod(socketPath, "designer.ensure", {}, DESIGNER_TIMEOUT_MS, env).catch(
+      (error: unknown) => {
+        throw missing(error, "designer.ensure");
+      },
+    );
+    return `${result.created ? "created" : "opened"} ${result.bot.name} (${result.bot.id})\n`;
+  }
+  if (args.action === "recommend") {
+    const params: Params<"designer.recommend"> = {
+      origin: args.origin,
+      key: `cli-${String(Date.now())}-${Math.random().toString(36).slice(2)}`,
+      ...(args.packs.length === 0 ? {} : { packs: [...args.packs] }),
+      ...(args.answers === undefined ? {} : { answers: args.answers }),
+    };
+    const result = await callMethod(socketPath, "designer.recommend", params, DESIGNER_TIMEOUT_MS, env).catch(
+      (error: unknown) => {
+        throw missing(error, "designer.recommend");
+      },
+    );
+    if (result.status === "empty" || result.message === undefined) return "no proposals\n";
+    const body = result.message.kind === "assistant" ? result.message.text : "";
+    return `${body}\n`;
+  }
   if (args.action === "sources") {
     const result = await callMethod(socketPath, "designer.sources", {}, DESIGNER_TIMEOUT_MS, env).catch((error: unknown) => {
       throw missing(error, "designer.sources");
@@ -54,11 +92,50 @@ export async function runDesigner(
   return `removed ${String(result.removed)} pack(s)\n`;
 }
 
-function missing(error: unknown, feature: "designer.sources" | "designer.forget"): unknown {
-  if (error instanceof DaemonError && error.code === "unknown_method") {
-    return new FeatureMissingError({ side: "server", feature });
+function parseRecommend(argv: readonly string[]): DesignerArgs {
+  let origin: "onboarding" | "import" | "chat" = "chat";
+  const packs: { source: string; device: string }[] = [];
+  let answers: DesignAnswers | undefined;
+  for (let index = 0; index < argv.length; index += 1) {
+    const token = argv[index];
+    if (token === undefined) break;
+    if (token === "--origin" || token.startsWith("--origin=")) {
+      const read = readOption(argv, index, "--origin");
+      if (read.value !== "onboarding" && read.value !== "import" && read.value !== "chat") {
+        throw new UsageError("--origin must be onboarding, import, or chat");
+      }
+      origin = read.value;
+      index = read.index;
+      continue;
+    }
+    if (token === "--pack" || token.startsWith("--pack=")) {
+      const read = readOption(argv, index, "--pack");
+      const slash = read.value.indexOf("/");
+      if (slash <= 0 || slash === read.value.length - 1) throw new UsageError("--pack must be <source>/<device>");
+      packs.push({ source: read.value.slice(0, slash), device: read.value.slice(slash + 1) });
+      index = read.index;
+      continue;
+    }
+    if (token === "--answers" || token.startsWith("--answers=")) {
+      const read = readOption(argv, index, "--answers");
+      try {
+        const parsed = JSON.parse(read.value) as unknown;
+        if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new Error("not an object");
+        answers = parsed;
+      } catch {
+        throw new UsageError("--answers must be a JSON object");
+      }
+      index = read.index;
+      continue;
+    }
+    throw new UsageError(`unknown option ${token}`);
   }
-  return error;
+  return {
+    action: "recommend",
+    origin,
+    packs,
+    ...(answers === undefined ? {} : { answers }),
+  };
 }
 
 function parseForget(argv: readonly string[]): DesignerArgs {
@@ -94,4 +171,11 @@ function readOption(
   const value = argv[index + 1];
   if (value === undefined || value.startsWith("-")) throw new UsageError(`${name} needs a value`);
   return { value, index: index + 1 };
+}
+
+function missing(error: unknown, feature: string): unknown {
+  if (error instanceof DaemonError && error.code === "unknown_method") {
+    return new FeatureMissingError({ side: "server", feature });
+  }
+  return error;
 }
