@@ -2,7 +2,7 @@ import {
   CHATGPT_ISSUER,
   readOrCreateHostId,
   signInWithChatGpt,
-  type CallbackLanguage,
+  type PageLanguage,
 } from '@chaeyn/maru-sign-in'
 import type { ChatGptSignIn } from './accounts'
 
@@ -16,7 +16,7 @@ type DesktopChatGptSignInDeps = {
   now?: () => Date
   timeoutMs?: number
   returnUrl?: string
-  language?: () => CallbackLanguage
+  language?: () => PageLanguage
 }
 
 export function desktopChatGptSignIn(deps: DesktopChatGptSignInDeps): ChatGptSignIn {
