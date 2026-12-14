@@ -251,25 +251,6 @@ export function readWorker(db: DatabaseSync, id: string): Worker | null {
   return row === undefined ? null : toWorker(row);
 }
 
-export function workerNotice(
-  db: DatabaseSync,
-  workerId: string,
-): { kind: "input"; bot: string; conversation: string; seq: number; title: string; text: string } | null {
-  const worker = readWorker(db, workerId);
-  if (worker === null) return null;
-  if (worker.status !== "needs-input") return null;
-  const bot = readBot(db, worker.bot);
-  if (bot === null) return null;
-  return {
-    kind: "input",
-    bot: bot.id,
-    conversation: worker.conversation,
-    seq: messageSeq(db, worker.conversation),
-    title: bot.name,
-    text: endedLine(worker),
-  };
-}
-
 function insertWorker(db: DatabaseSync, caller: Caller, params: Params<"worker.start">, now: string): Begun {
   const existing = readWorker(db, params.id);
   if (existing !== null) {
@@ -308,7 +289,6 @@ function insertWorker(db: DatabaseSync, caller: Caller, params: Params<"worker.s
   const worker = readRequired(db, params.id);
   writeStartedStep(db, worker, owner.turnId, now);
   appendEvent(db, { type: "worker", ref: worker.id, createdAt: now });
-  if (worker.status === "needs-input") appendEvent(db, { type: "worker-notice", ref: worker.id, createdAt: now });
   return { worker, start: ENDED.has(worker.status) ? { conversationId: worker.conversation, prompt: endedLine(worker) } : null };
 }
 
@@ -367,7 +347,6 @@ function patchWorker(db: DatabaseSync, current: Worker, patch: WorkerPatch, now:
   const worker = readRequired(db, current.id);
   let start: Begun["start"] = null;
   if (status !== current.status && !quiet) {
-    if (status === "needs-input") appendEvent(db, { type: "worker-notice", ref: worker.id, createdAt: now });
     const stalled = status === "stale" && patch.stalled === true;
     if ((stalled || ENDED.has(status)) && !ENDED.has(current.status) && firstWake(db, worker)) {
       start = { conversationId: worker.conversation, prompt: endedLine(worker) };
@@ -538,12 +517,6 @@ function endedLine(worker: Worker): string {
   if (worker.status === "stale") return `Worker ${worker.id} has made no progress for a while and may be stuck. ${worker.title}`;
   const error = worker.status === "failed" && worker.progress !== null ? ` ${worker.progress}` : "";
   return `Worker ${worker.id} ${worker.status}. ${worker.title}${error}`;
-}
-
-function messageSeq(db: DatabaseSync, conversationId: string): number {
-  const row = db.prepare("SELECT coalesce(max(seq), 0) AS seq FROM messages WHERE conversation_id = ?").get(conversationId);
-  if (row === undefined) return 0;
-  return int(row, "seq");
 }
 
 function linksJson(links: WorkerLinks | null): string | null {

@@ -77,11 +77,11 @@ describe("a Worker end reaches only the owner bot", () => {
     expect(noticeEvents(world)).toBe(0);
   }, 60_000);
 
-  it("still notices a Worker that needs input", async () => {
+  it("sends no notice for a Worker that needs input", async () => {
     const world = await bootTmuxWorld(["claude"], IDLE_WATCH_MS);
     await running(world, "wrk-ask", FIRST_RUN);
     settleWorker(world.services, "wrk-ask", { status: "needs-input", progress: "Trust this folder?" });
-    expect(noticeEvents(world)).toBe(1);
+    expect(noticeEvents(world)).toBe(0);
     expect(wakes(world)).toEqual([]);
   }, 60_000);
 });

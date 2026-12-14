@@ -308,11 +308,8 @@ describe('Maru Server notices', () => {
     server.notice('failed', CONVERSATION, 'Worker wrk-4 failed. Deploy API Error')
     server.notice('input', CONVERSATION, 'Worker wrk-5 needs-input. Trust')
     server.notice('failed', CONVERSATION, 'All models failed')
-    await vi.waitFor(() => expect(one.shown).toHaveLength(2))
-    expect(one.shown.map((notice) => notice.body)).toEqual([
-      'Worker wrk-5 needs-input. Trust',
-      'All models failed',
-    ])
+    await vi.waitFor(() => expect(one.shown).toHaveLength(1))
+    expect(one.shown.map((notice) => notice.body)).toEqual(['All models failed'])
   })
 
   it('follows the notification settings and per-bot mute', async () => {

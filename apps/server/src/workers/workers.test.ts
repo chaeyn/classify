@@ -363,7 +363,7 @@ describe("workers", () => {
     expect(turnIds(world.db, world.conversationA, "worker")).toEqual([]);
   });
 
-  it("notices input only, and wakes the owner bot once on a failure or a cancellation", async () => {
+  it("sends no notice, and wakes the owner bot once on a failure or a cancellation", async () => {
     const world = await boot("open");
     ok<"worker.start">(
       await world.a.call("worker.start", { id: "wrk-ask", bot: "bot-1", title: "Ask", kind: "pr", prompt: "check" }),
@@ -372,7 +372,7 @@ describe("workers", () => {
       await world.a.call("worker.update", { id: "wrk-ask", key: "k-ask", status: "needs-input" }),
     );
     expect(asked.seen).toBe(true);
-    await world.a.waitFor((event) => event.event === "notice" && event.data.kind === "input" && event.data.text === "Worker wrk-ask needs-input. Ask");
+    await world.a.waitFor((event) => event.event === "worker" && event.data.id === "wrk-ask" && event.data.status === "needs-input");
     expect(turnIds(world.db, world.conversationA, "worker")).toEqual([]);
     const cancelled = ok<"worker.update">(
       await world.a.call("worker.update", { id: "wrk-ask", key: "k-cancel", status: "cancelled" }),
@@ -403,9 +403,7 @@ describe("workers", () => {
     const failedTurn = turnIds(world.db, world.conversationA, "worker").find((id) => id !== turn);
     if (failedTurn === undefined) throw new Error("no failed turn");
     await untilDone(world.db, failedTurn);
-    expect(world.a.events.filter((event) => event.event === "notice").map((event) => event.data)).toEqual([
-      expect.objectContaining({ kind: "input", text: "Worker wrk-ask needs-input. Ask" }),
-    ]);
+    expect(world.a.events.filter((event) => event.event === "notice")).toEqual([]);
   });
 
   it("lists every member's Workers for a team and marks seat finishes seen on send", async () => {

@@ -7,7 +7,7 @@
 
 ## Goal
 
-The owner's iPhone shows a notification when a bot replies, a turn fails, a Worker needs input, or a bot waits for an approval, while the Maru app is closed or shows another chat. Maru Server sends it through Apple Push Notification service (APNs). The APNs key never leaves the sealed secret store.
+The owner's iPhone shows a notification when a bot replies, a turn fails, or a bot waits for an approval, while the Maru app is closed or shows another chat. Maru Server sends it through Apple Push Notification service (APNs). The APNs key never leaves the sealed secret store.
 
 ## User stories
 
@@ -16,7 +16,7 @@ The owner's iPhone shows a notification when a bot replies, a turn fails, a Work
 - A bot finishes a reply while the app is in the background. The lock screen shows the bot's name and the first line of the reply, cut at 100 characters. The app icon's badge shows my unread replies plus waiting approvals. Tapping the notification opens that chat.
 - The app is open on that chat: no notification. The app is open on another chat: the server sends it, and the app shows the banner.
 - A bot waits for an approval: one notification "Needs your approval", or the approval's summary when previews are on.
-- Settings → Notifications turns notifications off (the server forgets the token) and "Show message preview" off (the body becomes "New message", "Reply failed", "Worker update", "Needs your input", or "Needs your approval").
+- Settings → Notifications turns notifications off (the server forgets the token) and "Show message preview" off (the body becomes "New message", "Reply failed", "Needs your input", or "Needs your approval").
 - I revoke the phone in Settings → Devices. The server forgets its token in the same step.
 
 ## Scope
@@ -25,7 +25,7 @@ The owner's iPhone shows a notification when a bot replies, a turn fails, a Work
 | --- | --- |
 | APNs over HTTP/2 with token auth (a `.p8` key) | Certificate auth |
 | Sandbox and production per device token | Android and FCM (the token row and the client interface leave the seam) |
-| Replies, failed turns, Workers, input requests, approvals | Backup notices, per-bot mute on the phone, reply from a notification |
+| Replies, failed turns, input requests, approvals (never a Worker status line, #1814) | Backup notices, per-bot mute on the phone, reply from a notification |
 | One thread per conversation, badge = unread + waiting approvals | Notification service extensions, rich media |
 | Settings: notifications on/off, preview on/off | A server-side setting or UI on the desktop |
 
@@ -63,9 +63,9 @@ Migration 79 adds `push_tokens (device_id PRIMARY KEY REFERENCES devices, token,
 
 An in-process hub subscriber reads `notice` and `approval` events, starting at the newest `seq`, so nothing old is sent after a restart.
 
-- A `notice` of kind `reply`, `failed`, `worker`, or `input` (spec 0024) is sent. `backup` is not.
+- A `notice` of kind `reply`, `failed`, or `input` (spec 0024) is sent. `backup` and `worker` are not.
 - An `approval` whose state is `pending` is sent once per approval id.
-- Each registered device is skipped while one of its sockets reports viewing the notice's conversation (for a Worker notice, the conversation in the notice). A device that is offline, in the background, or on another chat gets the push.
+- Each registered device is skipped while one of its sockets reports viewing the notice's conversation. A device that is offline, in the background, or on another chat gets the push.
 
 The payload, built by one pure function:
 

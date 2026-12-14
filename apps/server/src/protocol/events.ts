@@ -13,7 +13,7 @@ import { readApproval } from "../approvals/store.js";
 import { readRoutine } from "../routines/routines.js";
 import { readRoutineRun } from "../routines/scheduler.js";
 import { readHook } from "../hooks/hooks.js";
-import { readWorker, workerNotice } from "../workers/workers.js";
+import { readWorker } from "../workers/workers.js";
 import { readDevice } from "../devices/devices.js";
 import { listPins } from "../devices/pins.js";
 import { listAgents } from "../agents/agents.js";
@@ -177,10 +177,8 @@ export function renderEvent(db: DatabaseSync, event: StoredEvent, runs: RunsCont
       const run = readEventRun(db, ref, runs);
       return run === null ? null : { event: "run", seq: event.seq, data: run };
     }
-    case "worker-notice": {
-      const data = workerNotice(db, ref);
-      return data === null ? null : { event: "notice", seq: event.seq, data };
-    }
+    case "worker-notice":
+      return null;
     case "notice": {
       const message = readProtocolMessage(db, ref);
       if (message === null) return null;

@@ -31,7 +31,6 @@ import {
   type WorkerHost,
 } from "./launch.js";
 import { placeWorker, type PlaceInput } from "./place.js";
-import { workerNotice } from "./workers.js";
 import { AGENT_SCRIPT, bootTmuxWorld, closeTmuxWorlds, killWindow, tmuxWindows, until, type TmuxWorld } from "./tmux-world.test-util.js";
 
 vi.mock("node:os", async (importOriginal) => {
@@ -526,7 +525,6 @@ describe("controls and the watcher", () => {
       capabilities: ["rerun"],
       seen: false,
     });
-    expect(workerNotice(world.services.db, "wrk-api")).toBeNull();
     expect(workerWakes(world)).toEqual(["Worker wrk-api failed. Hello API Error: Can't reach the API server (EAI_AGAIN)"]);
     expect(await checkWorker(world.services, "wrk-api")).toEqual(failed);
   }, 60_000);
@@ -535,7 +533,6 @@ describe("controls and the watcher", () => {
     const world = await bootTmuxWorld();
     await record(world, "wrk-quiet", "claude");
     await callMethod(world.daemon.socketPath, "worker.update", { id: "wrk-quiet", key: "stale-1", status: "stale" });
-    expect(workerNotice(world.services.db, "wrk-quiet")).toBeNull();
     const notices = world.services.db.prepare("SELECT COUNT(*) AS n FROM events WHERE type = 'worker-notice'").get()?.["n"];
     expect(notices).toBe(0);
   }, 60_000);
