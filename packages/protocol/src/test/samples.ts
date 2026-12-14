@@ -1802,6 +1802,38 @@ export const METHOD_SAMPLES: MethodSamples = {
     params: [{}],
     result: [{ text: "Export the bots.\n" }],
   },
+  "designer.sources": {
+    params: [{}],
+    result: [
+      {
+        packs: [
+          {
+            source: "claude-code",
+            device: "dev-1",
+            importedAt: at,
+            projects: [
+              {
+                key: "claude-code:demo",
+                name: "demo",
+                sessions: 12,
+                firstAt: at,
+                lastAt: at,
+                activeWeeks: 3,
+                taskKinds: { bugfix: 8, ui: 2, docs: 1, deploy: 1, research: 0 },
+                tools: [{ name: "Read", sessions: 10 }],
+                files: { agentFiles: ["CLAUDE.md"], memoryFiles: 2, skills: ["review"] },
+                schedule: null,
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  "designer.forget": {
+    params: [{}, { source: "claude-code" }, { source: "claude-code", device: "dev-1" }],
+    result: [{ removed: 1 }],
+  },
   "document.list": {
     params: [{}],
     result: [

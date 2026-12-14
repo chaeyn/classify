@@ -2039,6 +2039,40 @@ CREATE INDEX turns_team_post ON turns (team_post_id);
 CREATE INDEX turns_plan_step ON turns (plan_step);
 `,
   },
+  {
+    version: 83,
+    name: "bot_designer_storage",
+    sql: `
+ALTER TABLE bots ADD COLUMN built_in TEXT CHECK (built_in IS NULL OR built_in IN ('designer'));
+
+CREATE TABLE import_signals (
+  source TEXT NOT NULL,
+  device TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  payload TEXT NOT NULL CHECK (json_valid(payload)),
+  PRIMARY KEY (source, device)
+);
+
+CREATE TABLE designer_attachments (
+  project_key TEXT PRIMARY KEY,
+  bot_id TEXT NOT NULL REFERENCES bots (id),
+  source TEXT NOT NULL,
+  device TEXT NOT NULL,
+  original_bot_id TEXT,
+  attached_at TEXT NOT NULL
+);
+CREATE INDEX designer_attachments_bot ON designer_attachments (bot_id);
+
+CREATE TABLE designer_runs (
+  id TEXT PRIMARY KEY,
+  started_at TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('card', 'quiet', 'error')),
+  finding_kind TEXT,
+  finding_key TEXT,
+  card_message_id TEXT
+);
+`,
+  },
 ];
 
 const latestMigration = MIGRATIONS.at(-1);
