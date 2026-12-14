@@ -22,7 +22,7 @@ One team post can give work to several members, some of it in order, and the per
 | g | One report | When every step is `done`, the answerer gets one `wake` turn with the post and all step results. It writes the only reply and the only notification. |
 | h | Blocked | A step that errors, stops, or ends on a choice/approval card sets the plan `paused`, marks the step `blocked`, and the leader asks one question in the team conversation. The person's next post resumes the plan; the answer is added to the blocked step's input. |
 | i | Editing | While a plan is active, `stop` stops its running steps. `use <bot> instead of <bot>` moves waiting or blocked steps to another member and resumes the plan. |
-| j | Card | The post carries `teamPlan`: answerer, source (`jev`, `leader`, `fallback`), state, and steps with `waiting`, `running`, `done`, or `blocked`. The app draws one compact card under the post. |
+| j | Card | The post carries `teamPlan`: answerer, source (`jev`, `leader`, `fallback`), state, and steps with `waiting`, `running`, `done`, or `blocked`. The app draws one compact card under the post when the plan has two or more steps, or its only step is `blocked`. |
 
 ## Design
 
@@ -95,7 +95,7 @@ While a plan is active, `stop` sets the plan `stopped` and aborts its running st
 
 ### What the person sees
 
-The post's `teamPlan` renders one card: a "Plan" label and one row per step with the bot's name and state. Activating a row opens that member's seat. Worker activity rows still show running turns, and the card shows `done` or `blocked` after. No routing row or read receipts change (spec 0064).
+The post's `teamPlan` renders one card when the plan has two or more steps, or its only step is `blocked` (a one-step plan is already shown by the Worker activity row): a "Plan" label and one row per step with the bot's name and state. Activating a row opens that member's seat. Worker activity rows still show running turns, and the card shows `done` or `blocked` after. No routing row or read receipts change (spec 0064).
 
 ## Security and privacy
 
