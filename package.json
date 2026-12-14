@@ -40,7 +40,7 @@
     "bench:vault": "npm run bench:vault -w @chaeyn/maru-server",
     "bench:doc-text": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/bench-doc-text.mjs",
     "ui:audit": "node scripts/ui-audit.mjs",
-    "ui:screenshots": "node scripts/ui-audit.mjs --readme",
+    "ui:screenshots": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/site-screenshots.mjs",
     "readme:gif": "node scripts/demo-gif.mjs",
     "e2e:terminal": "node scripts/terminal-e2e.mjs",
     "e2e:get-started": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/get-started-e2e.mjs",
