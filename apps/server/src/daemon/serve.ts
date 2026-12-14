@@ -108,6 +108,7 @@ import {
 import { createLogger, type Logger } from "./log.js";
 import { loadOrCreateServerIdentity, type ServerIdentity } from "../connect/keys.js";
 import { startRelayLinks, type RelayHub } from "../connect/relay.js";
+import { acceptConnect } from "../connect/accept.js";
 import { readRelays } from "../connect/relays.js";
 import { runEnvOf } from "./run-env.js";
 import { createUploadStore, removeUploadRoot } from "../import/agents/upload.js";
@@ -511,8 +512,17 @@ async function openListeners(
       logger.write(level, event, fields);
     },
   });
-  relayHub.onconnection = (_stream, clientId) => {
+  relayHub.onconnection = (stream, clientId) => {
     logger.write("info", "relay-client", { clientId });
+    void acceptConnect(services, stream, identity, (level, event, fields) => {
+      logger.write(level, event, fields);
+    }).catch((error: unknown) => {
+      logger.write("error", "connect-session", {
+        clientId,
+        message: error instanceof Error ? error.message : "the secure session failed",
+      });
+      stream.close(1011, "secure session failed");
+    });
   };
   const tcp = createServer(handleHttp(() => snapshot(state), services, "tcp"));
   const unix = createServer(handleHttp(() => snapshot(state), services, "unix", async (passphrase) => {

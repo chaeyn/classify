@@ -19,3 +19,4 @@ export * from "./text-diff.js";
 export * from "./stable-json.js";
 export * from "./allowlist.js";
 export * from "./server-id.js";
+export * from "./pairing-link.js";

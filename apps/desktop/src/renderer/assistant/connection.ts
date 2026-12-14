@@ -44,6 +44,7 @@ export function maruServerSummary(status: MaruServerStatus): Summary {
 
 export function reachLabel(reach: MaruServerReach): string {
   if (reach.kind === 'address') return reach.url
+  if (reach.kind === 'key') return `maru://${reach.server}`
   return reach.port === MARU_SERVER_PORT
     ? t('system.connection.sshTo', { host: reach.host })
     : t('system.connection.sshToPort', { host: reach.host, port: String(reach.port) })

@@ -55,6 +55,14 @@ export function registerConnectionIpc({
     },
   )
   ipc.handle(
+    MARU_SERVER_CHANNELS.pairLink,
+    async (event, raw: unknown): Promise<MaruServerPairResult> => {
+      if (!fromWindow(event.sender)) return { ok: false, error: 'Unknown sender.' }
+      if (typeof raw !== 'string') return { ok: false, error: 'Paste a pairing link.' }
+      return maruServer.pairLink(raw)
+    },
+  )
+  ipc.handle(
     MARU_SERVER_CHANNELS.move,
     async (event, raw: unknown): Promise<MaruServerPairResult> => {
       if (!fromWindow(event.sender)) return { ok: false, error: 'Unknown sender.' }
@@ -72,6 +80,7 @@ export function registerConnectionIpc({
     for (const channel of [
       MARU_SERVER_CHANNELS.get,
       MARU_SERVER_CHANNELS.pair,
+      MARU_SERVER_CHANNELS.pairLink,
       MARU_SERVER_CHANNELS.remove,
       MARU_SERVER_CHANNELS.move,
     ]) {

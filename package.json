@@ -44,7 +44,7 @@
     "ui:screenshots": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/site-screenshots.mjs",
     "readme:gif": "node scripts/demo-gif.mjs",
     "e2e:terminal": "node scripts/terminal-e2e.mjs",
-    "e2e:get-started": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/get-started-e2e.mjs",
+    "e2e:get-started": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/get-started-e2e.mjs && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/link-pair-e2e.mjs",
     "dist:mac:dev": "npm run dist:mac:dev -w @chaeyn/maru-desktop",
     "mac:local": "bash scripts/mac-local-build.sh"
   },

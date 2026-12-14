@@ -1811,14 +1811,6 @@ export const skillLoop = object({
 });
 export type SkillLoop = Infer<typeof skillLoop>;
 
-export const reach = tagged("kind", {
-  address: object({
-    url: string({ min: 1, max: 2048, pattern: /^wss?:\/\/\S+$/, message: "must be a ws or wss URL" }),
-  }),
-  ssh: object({ host: sshHost, port: integer({ min: 1, max: 65_535 }) }),
-});
-export type Reach = Infer<typeof reach>;
-
 export const serverId = string({
   min: 26,
   max: 26,
@@ -1828,9 +1820,18 @@ export const serverId = string({
 export const relayUrl = string({
   min: 1,
   max: 2048,
-  pattern: /^https:\/\/\S+$/,
-  message: "must be an https URL",
+  pattern: /^(https:\/\/\S+|http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/\S*)?)$/,
+  message: "must be an https URL or a loopback http URL",
 });
+
+export const reach = tagged("kind", {
+  address: object({
+    url: string({ min: 1, max: 2048, pattern: /^wss?:\/\/\S+$/, message: "must be a ws or wss URL" }),
+  }),
+  ssh: object({ host: sshHost, port: integer({ min: 1, max: 65_535 }) }),
+  key: object({ server: serverId, publicKey: base64url, relays: array(relayUrl, { max: 20 }) }),
+});
+export type Reach = Infer<typeof reach>;
 export const connectInfo = object({
   server: serverId,
   publicKey: base64url,

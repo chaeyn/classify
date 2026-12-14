@@ -1456,6 +1456,11 @@ export type PairRequest = Infer<typeof pairRequest>;
 export const pairResponse = object({ device: id });
 export type PairResponse = Infer<typeof pairResponse>;
 
+export const pairFrame = object({ pair: pairRequest });
+export type PairFrame = Infer<typeof pairFrame>;
+export const pairFrameResult = object({ pair: pairResponse });
+export type PairFrameResult = Infer<typeof pairFrameResult>;
+
 export function helloSignedText(nonce: string): string {
   return `maru-hello-v1:${nonce}`;
 }

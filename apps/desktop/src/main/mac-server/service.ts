@@ -114,6 +114,12 @@ export function joinStateOf(
       ? 'this-primary'
       : 'other-primary'
   }
+  if (reach.kind === 'key') {
+    return record.primary === `maru://${reach.server}` ||
+      (joined?.kind === 'key' && joined.server === reach.server)
+      ? 'this-primary'
+      : 'other-primary'
+  }
   const wanted = hostOf(reach.url)
   const have = hostOf(joined?.kind === 'address' ? joined.url : record.primary)
   return wanted !== null && wanted === have ? 'this-primary' : 'other-primary'

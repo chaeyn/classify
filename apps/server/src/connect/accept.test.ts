@@ -1,0 +1,200 @@
+import { createPublicKey, generateKeyPairSync, sign } from "node:crypto";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  connectInfo,
+  helloSignedText,
+  parse,
+  PROTOCOL_VERSION,
+  type PairRequest,
+} from "@chaeyn/maru-protocol";
+import {
+  ConnectSession,
+  fromBase64url,
+  generateNoiseKeypair,
+  memoryStreamPair,
+  type ConnectIdentity,
+} from "@chaeyn/maru-protocol/connect";
+import { startDaemon, type RunningDaemon } from "../daemon/serve.js";
+import { findDeviceByPublicKey, pairDevice } from "../devices/devices.js";
+import { removeTempHomes, tempHome } from "../daemon/temp-home.test-util.js";
+import type { Services } from "../protocol/dispatch.js";
+import { acceptConnect } from "./accept.js";
+import { loadOrCreateServerIdentity, type ServerIdentity } from "./keys.js";
+
+const running: RunningDaemon[] = [];
+
+afterEach(async () => {
+  for (const daemon of running.splice(0)) await daemon.close();
+  removeTempHomes();
+});
+
+function makeClientIdentity(): ConnectIdentity {
+  const { privateKey } = generateKeyPairSync("ed25519");
+  const jwk = createPublicKey(privateKey).export({ format: "jwk" });
+  if (typeof jwk.x !== "string") throw new Error("no public key");
+  return {
+    ed25519PublicKey: fromBase64url(jwk.x),
+    ed25519PrivateKey: privateKey,
+    noise: generateNoiseKeypair(),
+  };
+}
+
+function publicKeyOf(identity: ConnectIdentity): string {
+  return Buffer.from(identity.ed25519PublicKey).toString("base64url");
+}
+
+async function serve(): Promise<{ daemon: RunningDaemon; services: Services; identity: ServerIdentity }> {
+  const { home, dataDir } = tempHome();
+  let services: Services | undefined;
+  const daemon = await startDaemon({
+    dataDir,
+    home,
+    port: 0,
+    platform: "linux",
+    env: {},
+    stderr: () => undefined,
+    ready: (live) => {
+      services = live;
+    },
+  });
+  running.push(daemon);
+  if (services === undefined) throw new Error("services were not ready");
+  return { daemon, services, identity: await loadOrCreateServerIdentity(dataDir) };
+}
+
+async function connectClient(
+  stream: ReturnType<typeof memoryStreamPair>["a"],
+  identity: ConnectIdentity,
+  server: ServerIdentity,
+): Promise<ConnectSession> {
+  return ConnectSession.connect(stream, {
+    identity,
+    serverId: server.serverId,
+    expectedPeerKey: fromBase64url(server.publicKey),
+  });
+}
+
+function pairRequest(identity: ConnectIdentity, code: string): PairRequest {
+  return { code, publicKey: publicKeyOf(identity), name: "test-box", kind: "joined" };
+}
+
+function sendJson(session: ConnectSession, value: unknown): void {
+  session.send(0, new TextEncoder().encode(JSON.stringify(value)));
+}
+
+async function waitFor(predicate: () => boolean, timeoutMs = 3000): Promise<void> {
+  const started = Date.now();
+  while (!predicate()) {
+    if (Date.now() - started > timeoutMs) throw new Error("timed out");
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+}
+
+function inbox(session: ConnectSession): string[] {
+  const messages: string[] = [];
+  session.onmessage = (channel, data) => {
+    if (channel === 0) messages.push(new TextDecoder().decode(data));
+  };
+  return messages;
+}
+
+function hello(session: ConnectSession, device: string, identity: ConnectIdentity, nonce: string): void {
+  const signature = sign(null, Buffer.from(helloSignedText(nonce), "utf8"), identity.ed25519PrivateKey).toString(
+    "base64url",
+  );
+  sendJson(session, {
+    id: 1,
+    method: "hello",
+    params: { protocol: PROTOCOL_VERSION, device, signature, lastSeq: null },
+  });
+}
+
+describe("connect sessions", () => {
+  it("pairs an unknown device key with a pair frame, then runs hello on channel 0", async () => {
+    const { services, identity } = await serve();
+    const pending = services.pairing.issue("test-box", "joined", "test-key");
+    const clientIdentity = makeClientIdentity();
+    const streams = memoryStreamPair();
+    const accepted = acceptConnect(services, streams.b, identity, () => undefined);
+    const client = await connectClient(streams.a, clientIdentity, identity);
+    await accepted;
+    const messages = inbox(client);
+    sendJson(client, { pair: pairRequest(clientIdentity, pending.code) });
+    await waitFor(() => messages.some((message) => message.includes('"pair"')));
+    const paired = JSON.parse(messages.find((message) => message.includes('"pair"')) ?? "{}") as {
+      pair: { device: string };
+    };
+    expect(paired.pair.device).toMatch(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/);
+    expect(findDeviceByPublicKey(services.db, publicKeyOf(clientIdentity))?.revoked).toBe(false);
+
+    await waitFor(() => messages.some((message) => message.includes("challenge")));
+    const challenge = JSON.parse(messages.find((message) => message.includes("challenge")) ?? "{}") as {
+      data: { nonce: string };
+    };
+    hello(client, paired.pair.device, clientIdentity, challenge.data.nonce);
+    await waitFor(() => messages.some((message) => message.includes('"id":1')));
+    const answer = JSON.parse(messages.find((message) => message.includes('"id":1')) ?? "{}") as {
+      ok: boolean;
+      result: { device: string };
+    };
+    expect(answer.ok).toBe(true);
+    expect(answer.result.device).toBe(paired.pair.device);
+    client.close();
+  });
+
+  it("lets a known device start hello without a pair frame", async () => {
+    const { services, identity } = await serve();
+    const clientIdentity = makeClientIdentity();
+    const pending = services.pairing.issue("test-box", "joined", "test-key");
+    const device = pairDeviceForTest(services, clientIdentity, pending.code);
+    const streams = memoryStreamPair();
+    const accepted = acceptConnect(services, streams.b, identity, () => undefined);
+    const client = await connectClient(streams.a, clientIdentity, identity);
+    const messages = inbox(client);
+    await accepted;
+    await waitFor(() => messages.some((message) => message.includes("challenge")));
+    const challenge = JSON.parse(messages.find((message) => message.includes("challenge")) ?? "{}") as {
+      data: { nonce: string };
+    };
+    hello(client, device, clientIdentity, challenge.data.nonce);
+    await waitFor(() => messages.some((message) => message.includes('"id":1')));
+    const answer = JSON.parse(messages.find((message) => message.includes('"id":1')) ?? "{}") as {
+      ok: boolean;
+    };
+    expect(answer.ok).toBe(true);
+    client.close();
+  });
+
+  it("refuses an unknown key that sends hello first", async () => {
+    const { services, identity } = await serve();
+    const clientIdentity = makeClientIdentity();
+    const streams = memoryStreamPair();
+    const accepted = acceptConnect(services, streams.b, identity, () => undefined);
+    const client = await connectClient(streams.a, clientIdentity, identity);
+    await accepted;
+    const closed = new Promise<number>((resolve) => {
+      client.onclose = (code) => {
+        resolve(code);
+      };
+    });
+    sendJson(client, { id: 1, method: "hello", params: {} });
+    expect(await closed).toBe(4403);
+  });
+
+  it("reports the server key through connect.info", async () => {
+    const { services, identity } = await serve();
+    const info = parse(connectInfo, {
+      server: identity.serverId,
+      publicKey: identity.publicKey,
+      relays: [],
+    });
+    expect(info.ok).toBe(true);
+    expect(services.connect?.identity.serverId).toBe(identity.serverId);
+  });
+});
+
+function pairDeviceForTest(services: Services, identity: ConnectIdentity, code: string): string {
+  const pending = services.pairing.find(code);
+  if (pending === null) throw new Error("no pending pairing");
+  return pairDevice(services.db, pending, publicKeyOf(identity), services.now().toISOString());
+}

@@ -74,7 +74,7 @@ describe('roster from Maru Server only', () => {
       view: { reach: { kind: 'address', url: server.url } },
     })
     expect(JSON.parse(file() ?? '{}')).toMatchObject({
-      version: 2,
+      version: 3,
       server: { reach: { kind: 'address', url: server.url }, previous: null },
     })
     await until(() => service.view().status.kind === 'connected')
@@ -172,7 +172,7 @@ describe('roster from Maru Server only', () => {
       error: expect.stringContaining('unknown, used, or expired'),
     })
     expect(service.view().reach).toBeNull()
-    expect(JSON.parse(file() ?? '{}')).toEqual({ version: 2, server: null })
+    expect(JSON.parse(file() ?? '{}')).toEqual({ version: 3, server: null })
   })
 
   it('reconnects to a saved server on start', async () => {

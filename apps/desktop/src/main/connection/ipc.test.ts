@@ -55,6 +55,7 @@ describe('connection IPC', () => {
       [
         MARU_SERVER_CHANNELS.get,
         MARU_SERVER_CHANNELS.pair,
+        MARU_SERVER_CHANNELS.pairLink,
         MARU_SERVER_CHANNELS.remove,
         MARU_SERVER_CHANNELS.move,
       ].sort(),

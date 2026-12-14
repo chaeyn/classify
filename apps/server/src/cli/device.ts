@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Device, Machine, Pin } from "@chaeyn/maru-protocol";
+import { formatPairingLink, type Device, type Machine, type Pin } from "@chaeyn/maru-protocol";
 import { UsageError } from "../daemon/errors.js";
 import { describeCapacity, readLocalCapacity } from "../devices/capacity-reading.js";
 import { callMethod } from "./client.js";
@@ -26,7 +26,7 @@ export type DeviceArgs =
 const PIN_SET_USAGE = "usage: maru device pin set (--bot <id> | --workspace <folder>) <device>";
 const PIN_CLEAR_USAGE = "usage: maru device pin clear (--bot <id> | --workspace <folder>)";
 
-export const DEVICE_USAGE = `  device pair <name> [--joined]        print a one-time pairing code (ten minutes)
+export const DEVICE_USAGE = `  device pair <name> [--joined]        print a one-time pairing code and link (ten minutes)
   device add <name> <host>             add an ssh device and probe it
   device ls                            list paired devices
   device rename <id> <name>            rename a device
@@ -145,7 +145,18 @@ export async function runDevice(args: DeviceArgs, socketPath: string, env?: Node
         env,
       );
       if (issued.kind === "ssh") throw new UsageError("device pair does not add an ssh host");
-      return `code: ${issued.code}\nexpires: ${issued.expiresAt}\n`;
+      const info = await callMethod(socketPath, "connect.info", {}, undefined, env).catch(() => null);
+      const relay = info?.relays[0] ?? "https://relay.maru.chaeyn.com";
+      const link =
+        info === null
+          ? null
+          : formatPairingLink({
+              server: info.server,
+              publicKey: info.publicKey,
+              relay,
+              code: issued.code,
+            });
+      return `code: ${issued.code}\nexpires: ${issued.expiresAt}\n${link === null ? "" : `link: ${link}\n`}`;
     }
     case "add": {
       const added = await callMethod(

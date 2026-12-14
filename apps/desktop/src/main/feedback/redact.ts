@@ -55,6 +55,15 @@ export function redactFeedback(
 
 function reachHost(reach: MaruServerReach): string {
   if (reach.kind === 'ssh') return reach.host.split('@').pop() ?? ''
+  if (reach.kind === 'key') {
+    const relay = reach.relays[0]
+    if (relay === undefined) return reach.server
+    try {
+      return new URL(relay).hostname
+    } catch {
+      return reach.server
+    }
+  }
   try {
     return new URL(reach.url).hostname
   } catch {

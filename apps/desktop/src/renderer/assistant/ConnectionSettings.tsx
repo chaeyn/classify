@@ -165,6 +165,7 @@ function MaruServer({ api }: { api: MaruServerApi }) {
   const view = useMaruServerView(api)
   const [url, setUrl] = useState('')
   const [code, setCode] = useState('')
+  const [link, setLink] = useState('')
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<Summary | null>(null)
   const [moving, setMoving] = useState<boolean | null>(null)
@@ -178,6 +179,26 @@ function MaruServer({ api }: { api: MaruServerApi }) {
       const paired = await api.pair({ url, code })
       if (paired.ok) {
         setCode('')
+        setResult(null)
+      } else {
+        setResult({ tone: 'error', text: paired.error })
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const pairWithLink = async () => {
+    if (!api.pairLink) {
+      setResult({ tone: 'error', text: t('system.connection.needsDesktop') })
+      return
+    }
+    setBusy(true)
+    setResult({ tone: 'pending', text: t('system.connection.pairing') })
+    try {
+      const paired = await api.pairLink(link)
+      if (paired.ok) {
+        setLink('')
         setResult(null)
       } else {
         setResult({ tone: 'error', text: paired.error })
@@ -225,6 +246,30 @@ function MaruServer({ api }: { api: MaruServerApi }) {
               onClick={() => void pair()}
             >
               {busy ? t('system.connection.pairing') : t('system.connection.pair')}
+            </button>
+          </div>
+        </Row>
+        <Row
+          label={t('system.connection.pairingLink')}
+          description={t('system.connection.pairingLinkDescription')}
+        >
+          <div className="inline-controls">
+            <input
+              className="text-input"
+              aria-label={t('system.connection.pairingLink')}
+              spellCheck={false}
+              autoComplete="off"
+              placeholder="maru://pair?..."
+              value={link}
+              onChange={(event) => setLink(event.target.value)}
+            />
+            <button
+              type="button"
+              className="text-button"
+              disabled={busy || link.trim() === ''}
+              onClick={() => void pairWithLink()}
+            >
+              {busy ? t('system.connection.pairing') : t('system.connection.pairLink')}
             </button>
           </div>
         </Row>

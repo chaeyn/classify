@@ -1,13 +1,15 @@
+import { parsePairingLink, type PairingLink } from "@chaeyn/maru-protocol";
 import { UsageError } from "../daemon/errors.js";
 
-export const JOIN_USAGE = `  join <primary> --code <c>           join a main device and exit; <primary> is a URL or ssh:<host>[:<port>]
+export const JOIN_USAGE = `  join <link|primary> [--code <c>]     join a main device by pairing link or URL and exit
 `;
 
-const USAGE = "usage: maru join <primary> --code <code>";
+const USAGE = "usage: maru join <link|primary> [--code <code>]";
 
 export interface JoinArgs {
   readonly primary: string;
   readonly code: string;
+  readonly link?: PairingLink;
 }
 
 export function parseJoinArgs(argv: readonly string[]): JoinArgs {
@@ -31,6 +33,9 @@ export function parseJoinArgs(argv: readonly string[]): JoinArgs {
     if (primary !== undefined) throw new UsageError(`unexpected argument ${token}`);
     primary = token;
   }
-  if (primary === undefined || code === undefined) throw new UsageError(USAGE);
+  if (primary === undefined) throw new UsageError(USAGE);
+  const link = parsePairingLink(primary);
+  if (link !== null) return { primary, code: link.code, link };
+  if (code === undefined) throw new UsageError(USAGE);
   return { primary, code };
 }

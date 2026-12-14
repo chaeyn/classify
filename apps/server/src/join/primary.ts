@@ -47,5 +47,7 @@ export function parseJoinReach(text: string): Reach {
 }
 
 export function reachText(reach: Reach): string {
-  return reach.kind === "ssh" ? `ssh:${reach.host}:${String(reach.port)}` : parsePrimary(reach.url).origin;
+  if (reach.kind === "ssh") return `ssh:${reach.host}:${String(reach.port)}`;
+  if (reach.kind === "key") return `maru://${reach.server}`;
+  return parsePrimary(reach.url).origin;
 }

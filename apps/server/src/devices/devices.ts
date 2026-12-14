@@ -31,6 +31,11 @@ export function listDevices(db: DatabaseSync): Device[] {
     .map((row) => toDevice(row));
 }
 
+export function findDeviceByPublicKey(db: DatabaseSync, publicKey: string): Device | null {
+  const row = db.prepare(`SELECT ${DEVICE_COLUMNS} FROM devices WHERE public_key = ?`).get(publicKey);
+  return row === undefined ? null : toDevice(row);
+}
+
 export function readFreeMemory(db: DatabaseSync): Map<string, number> {
   const rows = db
     .prepare(

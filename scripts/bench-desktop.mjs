@@ -227,7 +227,12 @@ export async function launch({
     ELECTRON_ENABLE_LOGGING: "1",
   });
   const args = [appDir, "--remote-debugging-port=0", "--use-mock-keychain"];
-  if (process.platform === "linux") args.push("--no-sandbox");
+  if (process.platform === "linux") {
+    args.push("--no-sandbox");
+    if (!process.env.DISPLAY && !process.env.WAYLAND_DISPLAY) {
+      args.push("--ozone-platform=headless", "--disable-gpu");
+    }
+  }
   const startedAt = Date.now();
   const child = spawn(electron, args, {
     env,
