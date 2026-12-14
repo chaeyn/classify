@@ -24,6 +24,7 @@ const NANO_STUB = `
 import { appendFileSync } from "node:fs";
 const [model, runtime] = process.argv.slice(2);
 appendFileSync(new URL("./started", import.meta.url), JSON.stringify({ pid: process.pid, model, runtime }) + "\\n");
+process.send?.({ ready: true });
 process.on("message", (request) => {
   const bytes = request.audio.byteLength;
   if (bytes === 6) return process.send({ id: request.id, error: "bad audio" });

@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import type { VoiceBuiltinState } from "@chaeyn/maru-protocol";
 import type { AccountLog } from "../accounts/accounts.js";
 import type { FetchLike } from "../providers/types.js";
-import type { Pinned } from "./pinned.js";
+import { NANO_DIR, RUNTIME_DIR, type Pinned } from "./pinned.js";
 import { run } from "./program.js";
 
 const UNPACK_TIMEOUT_MS = 600_000;
@@ -16,6 +16,7 @@ interface InstallerOptions {
   readonly fetch?: FetchLike;
   readonly env?: NodeJS.ProcessEnv;
   readonly log?: AccountLog;
+  readonly prepare?: () => Promise<void>;
 }
 
 export interface Installer {
@@ -115,6 +116,20 @@ export function createInstaller(options: InstallerOptions): Installer {
         done.add(file.digest.hex);
         await markDone(done);
         options.log?.("info", "voice-install", { file: file.name, bytes: String(file.bytes) });
+      }
+      const speech = todo.some(
+        (file) => file.to.startsWith(`${NANO_DIR}/`) || file.to.startsWith(`${RUNTIME_DIR}/`),
+      );
+      if (speech && options.prepare !== undefined && (await installed([NANO_DIR, RUNTIME_DIR]))) {
+        try {
+          await options.prepare();
+        } catch (error) {
+          options.log?.("error", "voice-install", {
+            step: "prepare",
+            outcome: "failed",
+            message: (error instanceof Error ? error.message : String(error)).slice(0, 200),
+          });
+        }
       }
     } finally {
       await rm(scratch, { recursive: true, force: true });

@@ -1,4 +1,4 @@
-import { VOICE_PUSH_MAX_BYTES, VOICE_SESSION_MAX_BYTES } from "@chaeyn/maru-protocol";
+import { VOICE_PUSH_MAX_BYTES, VOICE_SESSION_MAX_BYTES, type SttPartial } from "@chaeyn/maru-protocol";
 import { describe, expect, it } from "vitest";
 import type { EngineCheck, SttEngine } from "./registry.js";
 import { createVoice, VOICE_IDLE_MS, type After } from "./sessions.js";
@@ -66,6 +66,87 @@ function setup(stt: Engine = engine()) {
 }
 
 const chunk = (bytes: number): Uint8Array => new Uint8Array(bytes);
+
+const RATE = 16_000;
+
+function tone(seconds: number): Uint8Array {
+  const samples = Math.round(seconds * RATE);
+  const bytes = new Uint8Array(samples * 2);
+  const view = new DataView(bytes.buffer);
+  for (let i = 0; i < samples; i++) view.setInt16(i * 2, Math.round(Math.sin(i / 10) * 0.2 * 32767), true);
+  return bytes;
+}
+
+function silence(seconds: number): Uint8Array {
+  return new Uint8Array(Math.round(seconds * RATE) * 2);
+}
+
+function joined(...parts: readonly Uint8Array[]): Uint8Array {
+  const bytes = new Uint8Array(parts.reduce((sum, part) => sum + part.byteLength, 0));
+  let at = 0;
+  for (const part of parts) {
+    bytes.set(part, at);
+    at += part.byteLength;
+  }
+  return bytes;
+}
+
+interface LiveEngine extends SttEngine {
+  readonly heardBytes: number[];
+  readonly signals: AbortSignal[];
+  warmCalls(): number;
+  releases(): number;
+}
+
+function liveEngine(hold = false): LiveEngine {
+  const heardBytes: number[] = [];
+  const signals: AbortSignal[] = [];
+  let warmCalls = 0;
+  let releases = 0;
+  return {
+    id: "cohere-nano",
+    backend: "builtin",
+    remote: false,
+    live: true,
+    heardBytes,
+    signals,
+    warmCalls: () => warmCalls,
+    releases: () => releases,
+    check: () => Promise.resolve({ ready: true }),
+    warm: () => {
+      warmCalls += 1;
+      return {
+        ready: Promise.resolve(),
+        release: () => {
+          releases += 1;
+        },
+      };
+    },
+    async *stream(audio, { signal }) {
+      let bytes = 0;
+      for await (const item of audio) bytes += item.byteLength;
+      heardBytes.push(bytes);
+      signals.push(signal);
+      if (hold) {
+        await new Promise((resolve) => {
+          signal.addEventListener("abort", resolve, { once: true });
+        });
+      }
+      if (signal.aborted) throw new Error("aborted");
+      yield { text: `heard ${String(bytes)}`, final: true };
+    },
+  };
+}
+
+function setupLive(stt: SttEngine, partials: SttPartial[] = []) {
+  const time = clock();
+  const voice = createVoice({
+    stt: [stt],
+    after: time.after,
+    onPartial: (_connection, partial) => partials.push(partial),
+  });
+  return { stt, time, voice, partials };
+}
 
 describe("voice sessions", () => {
   it("transcribes the audio pushed to a session", async () => {
@@ -200,5 +281,65 @@ describe("voice sessions", () => {
       tts: [],
       gpuServer: null,
     });
+  });
+
+  it("warms a live engine on open and holds it until the session closes", async () => {
+    const stt = liveEngine();
+    const { voice } = setupLive(stt);
+    const app = {};
+    const { session } = await voice.open(app, null);
+    expect(stt.warmCalls()).toBe(1);
+    expect(stt.releases()).toBe(0);
+    voice.push(app, session, tone(1));
+    await expect(voice.close(app, session)).resolves.toEqual({ text: "heard 32000", engine: "cohere-nano" });
+    expect(stt.releases()).toBe(1);
+  });
+
+  it("decodes segments while recording and emits their text as partials", async () => {
+    const stt = liveEngine();
+    const { voice, partials } = setupLive(stt);
+    const app = {};
+    const { session } = await voice.open(app, "ko");
+    voice.push(app, session, joined(tone(15.2), silence(0.2), tone(1)));
+    await expect.poll(() => stt.heardBytes.length).toBe(1);
+    const first = stt.heardBytes[0] ?? 0;
+    expect(first).toBeGreaterThan(489_000);
+    expect(first).toBeLessThanOrEqual(490_000);
+    expect(partials).toEqual([{ session, text: `heard ${String(first)}`, engine: "cohere-nano" }]);
+    const closed = await voice.close(app, session);
+    expect(stt.heardBytes).toHaveLength(2);
+    expect(stt.heardBytes[1]).toBeGreaterThan(35_000);
+    expect(closed).toEqual({
+      text: `heard ${String(first)} heard ${String(stt.heardBytes[1])}`,
+      engine: "cohere-nano",
+    });
+  });
+
+  it("aborts a segment decode when the session is cancelled", async () => {
+    const stt = liveEngine(true);
+    const { voice } = setupLive(stt);
+    const app = {};
+    const { session } = await voice.open(app, null);
+    voice.push(app, session, joined(tone(15.2), silence(0.2), tone(1)));
+    await expect.poll(() => stt.signals.length).toBe(1);
+    voice.cancel(app, session);
+    expect(stt.signals[0]?.aborted).toBe(true);
+    expect(stt.releases()).toBe(1);
+    await expect(voice.close(app, session)).rejects.toMatchObject({ code: "not_found" });
+  });
+
+  it("does not warm an engine that has no live path", async () => {
+    let warmCalls = 0;
+    const stt: Engine = {
+      ...engine(),
+      warm: () => {
+        warmCalls += 1;
+        return { ready: Promise.resolve(), release: () => undefined };
+      },
+    };
+    const { voice } = setup(stt);
+    const app = {};
+    await voice.open(app, null);
+    expect(warmCalls).toBe(0);
   });
 });

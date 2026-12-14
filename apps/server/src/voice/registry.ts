@@ -20,6 +20,11 @@ export interface SttOptions {
   readonly signal: AbortSignal;
 }
 
+export interface SttWarm {
+  readonly ready: Promise<void>;
+  release(): void;
+}
+
 export interface SttChunk {
   readonly text: string;
   readonly final: boolean;
@@ -42,7 +47,9 @@ interface Engine {
 }
 
 export interface SttEngine extends Engine {
+  readonly live?: boolean;
   stream(audio: AsyncIterable<Uint8Array>, options: SttOptions): AsyncIterable<SttChunk>;
+  warm?(): SttWarm;
 }
 
 export interface TtsEngine extends Engine {

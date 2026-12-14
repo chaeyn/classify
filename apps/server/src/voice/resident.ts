@@ -16,13 +16,20 @@ interface ResidentOptions {
   readonly rss?: (pid: number) => Promise<number | null>;
 }
 
+interface Warm {
+  readonly ready: Promise<void>;
+  release(): void;
+}
+
 interface Resident<Request extends object, Reply extends object> {
   ask(request: Request, timeoutMs: number, signal: AbortSignal): Promise<Reply>;
+  warm(): Warm;
   pid(): number | null;
   stop(): void;
 }
 
 type Answer = { readonly id: number; readonly error: string } | ({ readonly id: number } & Record<string, unknown>);
+type Message = Answer | { readonly ready: true };
 
 interface Waiting {
   resolve(reply: object): void;
@@ -32,6 +39,9 @@ interface Waiting {
 interface Worker {
   readonly child: ChildProcess;
   readonly waiting: Map<number, Waiting>;
+  readonly ready: Promise<void>;
+  readonly markReady: () => void;
+  readonly failReady: (error: Error) => void;
   stderr: string;
   death: string | null;
 }
@@ -66,6 +76,7 @@ export function resident<Request extends object, Reply extends object>(options: 
   let worker: Worker | null = null;
   let next = 0;
   let idle: NodeJS.Timeout | null = null;
+  let leases = 0;
   let queue: Promise<unknown> = Promise.resolve();
 
   const kill = (current: Worker, reason: string): void => {
@@ -79,22 +90,34 @@ export function resident<Request extends object, Reply extends object>(options: 
       serialization: "advanced",
       stdio: ["ignore", "ignore", "pipe", "ipc"],
     });
-    const current: Worker = { child, waiting: new Map(), stderr: "", death: null };
+    let markReady: () => void = () => undefined;
+    let failReady: (error: Error) => void = () => undefined;
+    const ready = new Promise<void>((resolve, reject) => {
+      markReady = resolve;
+      failReady = reject;
+    });
+    void ready.catch(() => undefined);
+    const current: Worker = { child, waiting: new Map(), ready, markReady, failReady, stderr: "", death: null };
     child.stderr?.setEncoding("utf8");
     child.stderr?.on("data", (text: string) => {
       current.stderr = (current.stderr + text).slice(-STDERR_KEEP);
     });
-    child.on("message", (answer: Answer) => {
-      const waiting = current.waiting.get(answer.id);
+    child.on("message", (message: Message) => {
+      if ("ready" in message) {
+        current.markReady();
+        return;
+      }
+      const waiting = current.waiting.get(message.id);
       if (waiting === undefined) return;
-      current.waiting.delete(answer.id);
-      if (typeof answer.error === "string") waiting.reject(new Error(`the built-in engine failed: ${answer.error.slice(0, 200)}`));
-      else waiting.resolve(answer);
+      current.waiting.delete(message.id);
+      if (typeof message.error === "string") waiting.reject(new Error(`the built-in engine failed: ${message.error.slice(0, 200)}`));
+      else waiting.resolve(message);
     });
     const ended = (): void => {
       if (worker === current) worker = null;
       const last = current.stderr.trim().split("\n").at(-1)?.slice(0, 200);
       const message = current.death ?? (last === undefined || last.length === 0 ? "the built-in engine stopped" : `the built-in engine stopped: ${last}`);
+      current.failReady(new Error(message));
       for (const waiting of current.waiting.values()) waiting.reject(new Error(message));
       current.waiting.clear();
     };
@@ -108,10 +131,25 @@ export function resident<Request extends object, Reply extends object>(options: 
     idle = null;
   };
 
+  const scheduleIdle = (): void => {
+    stopIdle();
+    if (worker === null || leases > 0 || worker.waiting.size > 0) return;
+    const current = worker;
+    idle = setTimeout(() => {
+      if (worker === current && leases === 0 && current.waiting.size === 0) kill(current, "unloaded after idle");
+    }, idleMs);
+    idle.unref();
+  };
+
+  const ensure = (): Worker => {
+    if (worker !== null && worker.death !== null) worker = null;
+    worker ??= spawn();
+    return worker;
+  };
+
   const once = async (request: Request, timeoutMs: number, signal: AbortSignal): Promise<Reply> => {
     stopIdle();
-    worker ??= spawn();
-    const current = worker;
+    const current = ensure();
     const id = (next += 1);
     const watch = setInterval(() => {
       const pid = current.child.pid;
@@ -144,12 +182,7 @@ export function resident<Request extends object, Reply extends object>(options: 
     } finally {
       clearInterval(watch);
       clearTimeout(timer);
-      if (worker === current && current.waiting.size === 0) {
-        idle = setTimeout(() => {
-          if (worker === current) kill(current, "unloaded after idle");
-        }, idleMs);
-        idle.unref();
-      }
+      if (worker === current) scheduleIdle();
     }
   };
 
@@ -158,6 +191,21 @@ export function resident<Request extends object, Reply extends object>(options: 
       const run = queue.then(() => once(request, timeoutMs, signal));
       queue = run.catch(() => undefined);
       return run;
+    },
+    warm() {
+      stopIdle();
+      const current = ensure();
+      leases += 1;
+      let released = false;
+      return {
+        ready: current.ready,
+        release: () => {
+          if (released) return;
+          released = true;
+          leases = Math.max(0, leases - 1);
+          if (worker === current) scheduleIdle();
+        },
+      };
     },
     pid: () => worker?.child.pid ?? null,
     stop() {

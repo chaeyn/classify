@@ -20,6 +20,7 @@ import {
   type Transcript,
   type TtsEngine,
 } from "./registry.js";
+import { PcmSegmenter } from "./segment.js";
 import { speakableSentences } from "./speakable.js";
 
 export const VOICE_IDLE_MS = 30_000;
@@ -61,16 +62,29 @@ interface Speaking {
   stopIdle: () => void;
 }
 
-type Live =
-  | {
-      readonly state: "open";
-      readonly id: string;
-      readonly language: string | null;
-      readonly chunks: Uint8Array[];
-      bytes: number;
-      stopIdle: () => void;
-    }
-  | { readonly state: "transcribing"; readonly id: string; readonly abort: AbortController };
+interface LiveDecode {
+  readonly engine: SttEngine;
+  readonly segmenter: PcmSegmenter;
+  readonly release: () => void;
+  queue: Promise<void>;
+  readonly texts: string[];
+  failure: Error | undefined;
+}
+
+interface LiveSession {
+  readonly id: string;
+  readonly language: string | null;
+  readonly chunks: Uint8Array[];
+  readonly abort: AbortController;
+  bytes: number;
+  state: "open" | "transcribing";
+  stopIdle: () => void;
+  live: LiveDecode | null;
+}
+
+type Live = LiveSession;
+
+const cancelled = (session: Live): boolean => session.abort.signal.aborted;
 
 const realAfter: After = (ms, run) => {
   const timer = setTimeout(run, ms);
@@ -126,8 +140,9 @@ export function createVoice(options: VoiceOptions): Voice {
     const session = live.get(connection);
     if (session === undefined) return;
     live.delete(connection);
-    if (session.state === "open") session.stopIdle();
-    else session.abort.abort();
+    session.stopIdle();
+    session.abort.abort();
+    session.live?.release();
   };
 
   const idle = (connection: object, id: string): (() => void) =>
@@ -141,10 +156,30 @@ export function createVoice(options: VoiceOptions): Voice {
     return session;
   };
 
-  const openSession = (connection: object, id: string): Extract<Live, { state: "open" }> => {
+  const openSession = (connection: object, id: string): Live => {
     const session = owned(connection, id);
     if (session.state !== "open") throw new MethodError("conflict", "the voice session is transcribing");
     return session;
+  };
+
+  const enqueue = (connection: object, session: Live, decode: LiveDecode, segment: Uint8Array): void => {
+    decode.queue = decode.queue.then(async () => {
+      if (decode.failure !== undefined || cancelled(session)) return;
+      try {
+        const result = await transcribe(
+          [decode.engine],
+          [segment],
+          { language: session.language, signal: session.abort.signal },
+          options.log,
+        );
+        const text = result.text.trim();
+        if (text.length === 0 || cancelled(session)) return;
+        decode.texts.push(text);
+        options.onPartial?.(connection, { session: session.id, text: decode.texts.join(" "), engine: decode.engine.id });
+      } catch (error) {
+        decode.failure ??= error instanceof Error ? error : new Error(String(error));
+      }
+    });
   };
 
   return {
@@ -165,10 +200,37 @@ export function createVoice(options: VoiceOptions): Voice {
 
     async open(connection, language) {
       const surveyed = await survey(options.stt, chosen());
-      if (readyEngines(surveyed).length === 0) throw noEngineError(surveyed);
+      const engines = readyEngines(surveyed);
+      const first = engines[0];
+      if (first === undefined) throw noEngineError(surveyed);
       end(connection);
       const id = `stt-${randomUUID()}`;
-      live.set(connection, { state: "open", id, language, chunks: [], bytes: 0, stopIdle: idle(connection, id) });
+      const session: Live = {
+        id,
+        language,
+        chunks: [],
+        abort: new AbortController(),
+        bytes: 0,
+        state: "open",
+        stopIdle: () => undefined,
+        live: null,
+      };
+      if (first.live === true && first.warm !== undefined) {
+        const warm = first.warm();
+        session.live = {
+          engine: first,
+          segmenter: new PcmSegmenter(),
+          release: () => {
+            warm.release();
+          },
+          queue: Promise.resolve(),
+          texts: [],
+          failure: undefined,
+        };
+        void warm.ready.catch(() => undefined);
+      }
+      live.set(connection, session);
+      session.stopIdle = idle(connection, id);
       return { session: id };
     },
 
@@ -179,6 +241,10 @@ export function createVoice(options: VoiceOptions): Voice {
       }
       session.chunks.push(audio);
       session.bytes += audio.byteLength;
+      const decode = session.live;
+      if (decode !== null) {
+        for (const segment of decode.segmenter.push(audio)) enqueue(connection, session, decode, segment);
+      }
       session.stopIdle();
       session.stopIdle = idle(connection, id);
     },
@@ -186,30 +252,54 @@ export function createVoice(options: VoiceOptions): Voice {
     async close(connection, id) {
       const session = openSession(connection, id);
       session.stopIdle();
-      const transcribing: Live = { state: "transcribing", id, abort: new AbortController() };
-      live.set(connection, transcribing);
+      session.state = "transcribing";
+      const decode = session.live;
       try {
         const surveyed = await survey(options.stt, chosen());
         const engines = readyEngines(surveyed);
         const first = engines[0];
         if (first === undefined) throw noEngineError(surveyed);
-        if (transcribing.abort.signal.aborted) throw new MethodError("conflict", "the voice session was cancelled");
+        if (cancelled(session)) throw new MethodError("conflict", "the voice session was cancelled");
         if (session.bytes === 0) return { text: "", engine: first.id };
+        if (decode !== null) {
+          for (const segment of decode.segmenter.finish()) enqueue(connection, session, decode, segment);
+          await decode.queue;
+          if (cancelled(session)) throw new MethodError("conflict", "the voice session was cancelled");
+          if (decode.failure !== undefined) {
+            const remaining = engines.filter((engine) => engine.id !== decode.engine.id);
+            if (remaining.length === 0) throw decode.failure;
+            return await transcribe(
+              remaining,
+              session.chunks,
+              { language: session.language, signal: session.abort.signal },
+              options.log,
+              options.onPartial === undefined
+                ? undefined
+                : (partial) => {
+                    if (!session.abort.signal.aborted) {
+                      options.onPartial?.(connection, { session: id, text: partial.text, engine: partial.engine });
+                    }
+                  },
+            );
+          }
+          return { text: decode.texts.join(" ").trim(), engine: decode.engine.id };
+        }
         return await transcribe(
           engines,
           session.chunks,
-          { language: session.language, signal: transcribing.abort.signal },
+          { language: session.language, signal: session.abort.signal },
           options.log,
           options.onPartial === undefined
             ? undefined
             : (partial) => {
-                if (!transcribing.abort.signal.aborted) {
+                if (!session.abort.signal.aborted) {
                   options.onPartial?.(connection, { session: id, text: partial.text, engine: partial.engine });
                 }
               },
         );
       } finally {
-        if (live.get(connection) === transcribing) live.delete(connection);
+        decode?.release();
+        if (live.get(connection) === session) live.delete(connection);
       }
     },
 

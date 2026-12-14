@@ -173,4 +173,41 @@ describe("built-in voice install", () => {
     await installer.start();
     await expect(installer.installed()).resolves.toBe(false);
   });
+
+  it("prepares the speech model after a speech install", async () => {
+    const nano = Buffer.from("nano");
+    const runtime = Buffer.from("runtime");
+    const server = await serveFiles(new Map([["/nano", nano], ["/runtime", runtime]]));
+    const calls: string[] = [];
+    const installer = createInstaller({
+      dataDir: folder(),
+      files: [
+        pinned(server.url, "nano", nano),
+        pinned(server.url, "runtime", runtime, { to: "runtime/node_modules/tool" }),
+      ],
+      prepare: () => {
+        calls.push("prepare");
+        return Promise.resolve();
+      },
+    });
+    await installed(installer);
+    await expect(installer.state()).resolves.toEqual({ phase: "installed" });
+    expect(calls).toEqual(["prepare"]);
+  });
+
+  it("keeps the install when the prepare step fails", async () => {
+    const nano = Buffer.from("nano");
+    const runtime = Buffer.from("runtime");
+    const server = await serveFiles(new Map([["/nano", nano], ["/runtime", runtime]]));
+    const installer = createInstaller({
+      dataDir: folder(),
+      files: [
+        pinned(server.url, "nano", nano),
+        pinned(server.url, "runtime", runtime, { to: "runtime/node_modules/tool" }),
+      ],
+      prepare: () => Promise.reject(new Error("no prepare")),
+    });
+    await installed(installer);
+    await expect(installer.state()).resolves.toEqual({ phase: "installed" });
+  });
 });
