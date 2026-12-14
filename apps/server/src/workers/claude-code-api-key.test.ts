@@ -15,6 +15,18 @@ const MODEL = "amazon/ergo-1.0-ultrafast";
 const CAPTURE_ENV = [
   "#!/bin/sh",
   'case " $* " in *" --version "*) printf \'2.1.0 (Claude Code)\\n\'; exit 0 ;; esac',
+  'case " $* " in',
+  '  *" plugin install "*)',
+  '    mkdir -p "$CLAUDE_CONFIG_DIR/plugins"',
+  '    echo \'{"version":2,"plugins":{"\'"$3"\'":[{}]}}\' > "$CLAUDE_CONFIG_DIR/plugins/installed_plugins.json"',
+  '    echo "$*" >> "$HOME/claude-plugin-calls.log"',
+  "    exit 0 ;;",
+  '  *" --setting-sources user -p /usage "*)',
+  '    mkdir -p "$CLAUDE_CONFIG_DIR/plugins"',
+  '    echo \'{}\' > "$CLAUDE_CONFIG_DIR/plugins/known_marketplaces.json"',
+  '    echo "$*" >> "$HOME/claude-plugin-calls.log"',
+  "    exit 0 ;;",
+  "esac",
   'case " $* " in *" -- "*) ;; *) exit 0 ;; esac',
   "{",
   'printf \'ANTHROPIC_BASE_URL=%s\\n\' "${ANTHROPIC_BASE_URL-<unset>}"',
@@ -180,6 +192,11 @@ describe("a Claude Code Worker on an Anthropic API-key account", () => {
       theme: "dark",
       enabledPlugins: { "pstack@test-plugins": true },
     });
+    const installed = join(config, "plugins", "installed_plugins.json");
+    expect(JSON.parse(readFileSync(installed, "utf8"))).toMatchObject({
+      plugins: { "pstack@test-plugins": [{}] },
+    });
+    expect(readFileSync(join(world.home, "claude-plugin-calls.log"), "utf8")).toContain("plugin install pstack@test-plugins");
 
     rmSync(join(world.home, "claude-gateway-env.txt"));
     expectNoKey(world, started);

@@ -12,6 +12,7 @@ import {
   prepareClaudeHome,
 } from "../accounts/claude-homes.js";
 import { readAccountUsage } from "../accounts/usage.js";
+import { installEnabledClaudePlugins } from "../accounts/claude-plugins.js";
 import { workerEngineName } from "../engines/followers.js";
 import { backgroundTarget, resolveWorkerModel } from "../models/tasks.js";
 import { MethodError } from "../protocol/errors.js";
@@ -117,6 +118,7 @@ async function prepareApiKeyClaudeHome(
     const home = host.runEnv["HOME"];
     const fallback = home === undefined || home === "" ? homedir() : home;
     await prepareClaudeHome(accountId, own === undefined || own === "" ? join(fallback, ".claude") : own);
+    await installEnabledClaudePlugins(accountId, host.runEnv, host.log);
     await approveClaudeApiKey(accountId, apiKey);
   } catch (error) {
     host.log?.("error", "claude-home-prepare", {
