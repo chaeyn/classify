@@ -301,6 +301,65 @@ describe("followClaude", () => {
       { kind: "step", id: "tool-8", tool: "Bash", summary: JSON.stringify({ command: "true" }), state: "running" },
     ]);
   });
+
+  it("ends the turn on a text-only answer even when the gateway reports tool_use", () => {
+    const state = followAll(
+      `${lines([
+        {
+          type: "assistant",
+          message: {
+            content: [{ type: "text", text: "Done." }],
+            stop_reason: "tool_use",
+          },
+        },
+      ])}\n`,
+    );
+    expect(state.rows).toEqual([{ kind: "assistant", text: "Done." }]);
+    expect(state.turnEnded).toBe(true);
+  });
+
+  it("ends the turn on a text-only answer when the gateway reports no stop reason", () => {
+    const state = followAll(
+      `${lines([
+        {
+          type: "assistant",
+          message: { content: [{ type: "text", text: "Done." }], stop_reason: null },
+        },
+      ])}\n`,
+    );
+    expect(state.turnEnded).toBe(true);
+  });
+
+  it("ends the turn on a string answer even when the gateway reports tool_use", () => {
+    const state = followAll(
+      `${lines([
+        {
+          type: "assistant",
+          message: { content: "Done.", stop_reason: "tool_use" },
+        },
+      ])}\n`,
+    );
+    expect(state.rows).toEqual([{ kind: "assistant", text: "Done." }]);
+    expect(state.turnEnded).toBe(true);
+  });
+
+  it("keeps the turn open when a text answer also calls a tool", () => {
+    const state = followAll(
+      `${lines([
+        {
+          type: "assistant",
+          message: {
+            content: [
+              { type: "text", text: "Reading it now." },
+              { type: "tool_use", id: "tool-10", name: "Read", input: { file_path: "/tmp/a" } },
+            ],
+            stop_reason: "tool_use",
+          },
+        },
+      ])}\n`,
+    );
+    expect(state.turnEnded).toBe(false);
+  });
 });
 
 describe("claudeLimitAfter", () => {
