@@ -204,6 +204,50 @@ describe("team routing", () => {
       expect(turnsIn(world.db, leadSeat)).toBe(0);
       expect(assistantTexts(await read(world.a, teamId))).toHaveLength(1);
     });
+
+    it(`runs only the member a post answers, replies to, or names (${backend})`, async () => {
+      const others = { answer: "scout", work: ["scout"], read: ["lead"], alert: ["lead"] };
+      const script: Script = {
+        routes: {
+          "@ada where should it go?": { answer: "ada" },
+          "Maru account": others,
+          "why there?": others,
+          "@ada and the date?": { ...others, answer: "lead" },
+        },
+        reader: "[blocker] reader ran",
+        worker: "worker ran",
+      };
+      const world = await boot(script);
+      if (backend === "jev") {
+        await storeKey(world);
+        setTeamRouters({ jev: () => fakeJev(script, []) });
+      }
+      const teamId = await launchTeam(world);
+      await post(world, teamId, "p1", "@ada where should it go?");
+      const adaSeat = await seatId(world.a, teamId, "ada");
+      const card = (await read(world.a, adaSeat)).messages.find((row) => row.kind === "assistant");
+      if (card === undefined) throw new Error("no answer from ada");
+      const choiceCard = { question: "Where should it go?", options: [{ key: "A", label: "Maru account" }, { key: "B", label: "Personal" }] };
+      world.db.prepare("UPDATE messages SET data = json_set(data, '$.choice', json(?)) WHERE id = ?").run(JSON.stringify(choiceCard), card.id);
+
+      const onlyAda = [
+        { bot: "ada", role: "answer" },
+        { bot: "lead", role: "read" },
+      ];
+      await post(world, teamId, "p2", "Maru account", card.id);
+      expect(routeOf(await teamPost(world, teamId, "p2")).roles).toEqual(onlyAda);
+      const adaReply = (await read(world.a, adaSeat)).messages.filter((row) => row.kind === "assistant").at(-1);
+      if (adaReply === undefined || adaReply.id === card.id) throw new Error("ada did not answer the card");
+      await post(world, teamId, "p3", "why there?", adaReply.id);
+      expect(routeOf(await teamPost(world, teamId, "p3")).roles).toEqual(onlyAda);
+      await post(world, teamId, "p4", "@ada and the date?");
+      expect(routeOf(await teamPost(world, teamId, "p4")).roles).toEqual(onlyAda);
+      expect(turnsIn(world.db, adaSeat)).toBe(4);
+      expect(seatTurns(world.db, teamId, "scout")).toBe(0);
+      expect(seatTurns(world.db, teamId, "lead")).toBe(0);
+      expect(turnsIn(world.db, teamId)).toBe(0);
+      expect(world.db.prepare("SELECT count(*) AS n FROM turns WHERE queued = 1").get()).toEqual({ n: 0 });
+    });
   }
 
   it("falls back to today's rules when Jev and the leader both fail", async () => {
@@ -473,7 +517,7 @@ describe("team route rules", () => {
     ]);
   });
 
-  it("lets only explicitly named members answer while allowing others to read or work", () => {
+  it("lets only the named members and the quoted author answer, and gives others no turn", () => {
     expect(
       finish(
         { answer: "lead", work: ["scout"], read: ["mia", "lead", "noa"], alert: ["lead"] },
@@ -481,9 +525,23 @@ describe("team route rules", () => {
       ),
     ).toEqual([
       { bot: "noa", role: "answer" },
-      { bot: "scout", role: "work" },
       { bot: "mia", role: "read", turn: false },
-      { bot: "lead", role: "read", turn: true },
+      { bot: "lead", role: "read", turn: false },
+    ]);
+    expect(
+      finish(
+        { answer: "scout", work: ["scout", "ada"], read: ["lead"], alert: ["lead"] },
+        { ...input, quotedAuthor: "ada" },
+      ),
+    ).toEqual([
+      { bot: "ada", role: "answer" },
+      { bot: "lead", role: "read", turn: false },
+    ]);
+    expect(
+      finish({ answer: null, work: [], read: [] }, { ...input, quotedAuthor: "ada", named: ["noa"] }),
+    ).toEqual([
+      { bot: "ada", role: "answer" },
+      { bot: "noa", role: "answer" },
     ]);
     expect(
       finish(
@@ -714,6 +772,16 @@ function assistantTexts(page: Result<"conversation.read">): string[] {
 function userTexts(request: ModelRequest | undefined): string[] {
   if (request === undefined) return [];
   return request.messages.flatMap((message) => (message.role === "user" ? [message.text] : []));
+}
+
+function seatTurns(db: DatabaseSync, teamId: string, botId: string): number {
+  const row = db
+    .prepare(
+      `SELECT count(*) AS n FROM turns JOIN conversations ON conversations.id = turns.conversation_id
+       WHERE conversations.kind = 'seat' AND conversations.team_id = ? AND conversations.bot_id = ?`,
+    )
+    .get(teamId, botId);
+  return row === undefined ? 0 : int(row, "n");
 }
 
 function turnsIn(db: DatabaseSync, conversationId: string): number {
