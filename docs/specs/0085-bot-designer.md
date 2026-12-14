@@ -42,7 +42,7 @@ These answer the questions in #1890 and the owner's comment there.
 | Signal packs written at import time, from the in-memory import plan | Reading stored transcripts, tool arguments or results, or file contents |
 | Proposals from fixed rules and the spec 0032 templates | A model choosing what to create; a model in phases 1 to 6 |
 | One card in Designer's `main`; Create, Add to, Edit first, Skip, Create all | A new screen, or a second recommendation path |
-| Copying a project's imported Workers and memory files into the created bot | Moving or deleting anything from the import target bot |
+| Moving a project's imported Workers and memory files from the import target bot to the created bot | Copying them, or deleting anything the import target bot made itself |
 | Connect cards; routines off, or on after **Create all** | Signing in, `connection.add`, or turning a routine on without **Create all** |
 | The opt-in weekly check on counts | Reading corrections (spec 0036 owns them); splitting or archiving bots |
 | | A backfill for imports made before phase 1. Running the import again writes the pack, because reruns are deduped (spec 0041 §2.2). |
@@ -161,7 +161,7 @@ For a `new` proposal:
 
 For an `existing` proposal, skip 1 and 2. Step 3 appends only lines the SOUL lacks and never replaces a section.
 
-**History attach.** Copy the project's imported Workers from the import target bot into the new bot as finished Workers (spec 0041 §2.1: `seen = 1`, `capabilities = ["transcript"]`, no turn, no unread), and copy its `memory/imported/<source>/<project>/` files. New `import_sources` ids are `designer-attach:<bot>:<original id>`, so a second apply writes nothing. The import target keeps its copies. A Grok Bot project copies that bot's imported memory files and its routines, disabled, but not its instructions or SOUL.
+**History attach.** Move the project's imported Workers from the import target bot to the new bot, in one transaction: each Worker row gets the new owner and the new bot's conversation and stays finished (spec 0041 §2.1: `seen = 1`, `capabilities = ["transcript"]`, no turn, no unread). Then move its `memory/imported/<source>/<project>/` folder into the new bot's folder. Each session is listed once, under the new bot. `designer_attachments` records the original owner of each moved Worker, so a second apply finds nothing left to move and writes nothing. Only Workers and files that came from import (an `import_sources` row) move; anything the import target bot made itself stays. A Grok Bot project moves that bot's imported memory files and its imported routines, disabled, but not its instructions or SOUL.
 
 `all: true` applies each open proposal in order. A failure marks that proposal `error` and the others still apply. The same `key` returns the first result.
 
@@ -234,7 +234,7 @@ maru designer weekly [on|off|run]
 
 - Everything stays on the server. Phases 1 to 6 send nothing to any model or outside service. Phase 7 sends only the §2.4 view to the person's own Fast model account.
 - Signal packs hold slugs, counts, tool names, and file names. Proposal text comes from templates and redacted answers.
-- No vault note, `facts.md`, `profile.md`, or transcript is read to propose anything. Apply copies imported files that already passed the spec 0041 secret check.
+- No vault note, `facts.md`, `profile.md`, or transcript is read to propose anything. Apply moves imported files that already passed the spec 0041 secret check.
 - Connectors are proposed, never connected. Routines start off, except after **Create all**, which turns them on. Created bots start guarded. Risky actions inside them keep the PRODUCT.md §4 approval path.
 - Audit: `designer.recommend` logs actor, origin, pack count, and proposal count. `designer.apply` logs actor, card, created or extended bot ids, and attachment counts. No paths, no text.
 - `designer.forget` deletes packs. It does not delete Workers, files, or cards already posted.
@@ -249,12 +249,8 @@ Each phase is one issue and one PR. Done when lists the checks that must pass.
 | 1 | Signal packs | An ADR covers `import_signals`, `designer_attachments`, `designer_runs`, and `built_in`. A test runs `import.run` on the Claude Code, Codex, and Grok Bot fixtures twice and gets the same pack. A dry run and an empty plan write no row. A fixture secret, an absolute path, a step summary, and a message string are absent from the payload. `maru designer sources` and `forget` work. |
 | 2 | Designer bot and local proposals | `designer.ensure`, `designer.recommend`, the `design` field, template `soul` fields, §2.2 and §2.3 rules. Tests: "fix bugs and write docs" gives a `coder` and a `writer` proposal; a pack gives at most three proposals with three true reasons; an overlap of 0.5 gives **Add to**; Designer is never a candidate. **No pick, no bot:** after `recommend`, the counts of bots, routines, connect cards, and SOUL changes are unchanged. Get started ignores Designer. A bot other than Designer cannot call `recommend`. An old-peer test shows `UpdateNeeded`. |
 | 3 | Apply a new bot | `designer.apply` and `designer.dismiss` for `new` without history. Test: one apply gives one bot with four SOUL sections, guarded permission, one connect card per connector, and a disabled routine; `all` creates each routine enabled; the same `key` twice creates one bot; `all` with one failing proposal still creates the others; any bot caller is refused. |
-| 4 | History attach and Add to | Worker and file copies, `designer_attachments`, `existing` proposals. Test: copied Workers have no unread and no turn; the import target is unchanged; a second apply copies nothing; an attached project proposes **Add to**; an existing SOUL gains only missing lines. |
+| 4 | History attach and Add to | Worker and file moves, `designer_attachments`, `existing` proposals. Test: moved Workers have no unread and no turn and are listed once, under the new bot; the import target keeps only what it made itself; a failure mid-move leaves both bots as before; a second apply moves nothing; an attached project proposes **Add to**; an existing SOUL gains only missing lines. |
 | 5 | Desktop card and Import entry | `.design-card`, Edit first, the pack picker, DESIGN.md (`docs/design/components-cards-panes.md`, `components-settings-terminals.md`), ui-audit states. `DesignCard.test.tsx` covers each button, double click, and the text copy. `npm run ui:audit` reviewed. |
 | 6 | Get started entry | **Design my bots** and the four questions. `npm run build` and `npm run e2e:get-started` pick it, assert no bot exists after the card is posted, press **Create**, and see the step tick. |
 | 7 | Model wording | §2.4 with a fake provider. Test: the request holds only the listed keys and no fixture secret; an invalid answer falls back to the local card; no Fast model gives the local card. |
 | 8 | Weekly check | Setting, scheduler job, `designer_runs`, the three findings. Test: off by default posts nothing; a week with no finding posts nothing; two findings post one card; a second run in the same week posts nothing; a dismissed finding is not proposed again within four weeks. |
-
-## Open questions
-
-1. Should history attach move the imported Workers to the new bot instead of copying them? Copying keeps the import target whole but lists each session twice in the runs listing.
