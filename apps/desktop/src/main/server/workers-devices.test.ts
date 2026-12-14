@@ -89,4 +89,23 @@ describe('Worker device names', () => {
     expect(view.deviceName).toBeUndefined()
     expect(view.where.label).not.toContain('dev-primary')
   })
+
+  it('marks a Worker on the main device and not one on a joined device', () => {
+    const onMain = toWorkerView(
+      onPrimary,
+      new Map<string, Device>([
+        [primary.id, primary],
+        [studio.id, studio],
+      ]),
+    )
+    expect(onMain.devicePrimary).toBe(true)
+    const onStudio = toWorkerView(
+      { ...onPrimary, device: studio.id },
+      new Map<string, Device>([
+        [primary.id, primary],
+        [studio.id, studio],
+      ]),
+    )
+    expect(onStudio.devicePrimary).toBeUndefined()
+  })
 })

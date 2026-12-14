@@ -46,6 +46,10 @@ export function isLiveWorker(worker: WorkerView): boolean {
   return !worker.stale && !TERMINAL_WORKER_STATUSES.has(worker.status)
 }
 
+export function showsWorkerDeviceChip(worker: WorkerView): boolean {
+  return !worker.devicePrimary && Boolean(worker.deviceName || worker.deviceId)
+}
+
 export function workerStatusLabel(worker: WorkerView): string {
   return t(STATUS_LABELS[worker.stale ? 'stale' : worker.status])
 }

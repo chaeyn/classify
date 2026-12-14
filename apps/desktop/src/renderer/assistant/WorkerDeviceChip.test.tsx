@@ -12,31 +12,48 @@ const worker = (change: Partial<WorkerView>) =>
   ({ id: 'job', status: 'running', ...change }) as WorkerView
 
 describe('Worker device chip', () => {
-  it('shows the device name', () => {
+  it('shows no chip for a Worker on the main device', () => {
     const { container } = render(
       <WorkerDeviceChip
         worker={worker({
           deviceId: 'dev-primary',
           deviceName: 'test-box',
+          placement: 'the main device',
+          devicePrimary: true,
+        })}
+      />,
+    )
+    expect(container.querySelector('.worker-device-chip')).toBeNull()
+  })
+
+  it('shows only the device name on a joined device and keeps the reason in the tooltip', () => {
+    const { container } = render(
+      <WorkerDeviceChip
+        worker={worker({
+          deviceId: 'dev-studio',
+          deviceName: 'Studio',
           placement: 'pinned for this job',
         })}
       />,
     )
     const chip = container.querySelector('.worker-device-chip')
-    expect(chip?.querySelector('.worker-device-name')?.textContent).toBe('test-box')
-    expect(chip?.getAttribute('title')).toBe('test-box · pinned for this job')
+    expect(chip?.querySelector('.worker-device-name')?.textContent).toBe('Studio')
+    expect(chip?.textContent).toBe('Studio')
+    expect(chip?.textContent).not.toContain('pinned for this job')
+    expect(chip?.getAttribute('title')).toBe('Studio · pinned for this job')
   })
 
   it('shows a neutral label, not the id, when the name is unknown', () => {
     const { container } = render(
       <WorkerDeviceChip
-        worker={worker({ deviceId: 'dev-primary', placement: 'pinned for this job' })}
+        worker={worker({ deviceId: 'dev-studio', placement: 'pinned for this job' })}
       />,
     )
     const chip = container.querySelector('.worker-device-chip')
-    expect(chip?.textContent).not.toContain('dev-primary')
+    expect(chip?.textContent).not.toContain('dev-studio')
+    expect(chip?.textContent).not.toContain('pinned for this job')
     expect(chip?.querySelector('.worker-device-name')?.textContent).toBe('Device')
-    expect(chip?.getAttribute('title')).toBe('Device · pinned for this job (dev-primary)')
+    expect(chip?.getAttribute('title')).toBe('Device · pinned for this job (dev-studio)')
   })
 })
 
@@ -49,7 +66,7 @@ describe('Worker device chip layout', () => {
   }
 
   it('sizes the chip from its content, without percentage widths inside it', () => {
-    for (const selector of ['.worker-device-name', '.worker-device-sep', '.worker-device-reason']) {
+    for (const selector of ['.worker-device-name', '.worker-pane-placement-reason']) {
       expect(block(selector)).not.toMatch(/width:\s*[\d.]+%/)
     }
   })

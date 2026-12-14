@@ -11,6 +11,7 @@ import { IconButton } from './ui'
 import { useT } from '../i18n'
 import {
   isLiveWorker,
+  showsWorkerDeviceChip,
   workerEngineLabel,
   workerActivityLine,
   workerActivityTitle,
@@ -33,8 +34,8 @@ export function WorkerDot({ worker }: { worker: WorkerView }) {
 
 export function WorkerDeviceChip({ worker }: { worker: WorkerView }) {
   const t = useT()
-  const deviceName = worker.deviceName ?? (worker.deviceId ? t('work.device.unknown') : undefined)
-  if (!deviceName && !worker.placement) return null
+  if (!showsWorkerDeviceChip(worker)) return null
+  const deviceName = worker.deviceName ?? t('work.device.unknown')
   const label = [deviceName, worker.placement].filter(Boolean).join(' · ')
   const title = worker.deviceId && !worker.deviceName ? `${label} (${worker.deviceId})` : label
   const blocked =
@@ -46,13 +47,7 @@ export function WorkerDeviceChip({ worker }: { worker: WorkerView }) {
   return (
     <span className="worker-device-chip" data-blocked={blocked || undefined} title={title}>
       <Icon name="computer" size={11} />
-      {deviceName ? <span className="worker-device-name">{deviceName}</span> : null}
-      {deviceName && worker.placement ? (
-        <span className="worker-device-sep" aria-hidden="true">
-          ·
-        </span>
-      ) : null}
-      {worker.placement ? <span className="worker-device-reason">{worker.placement}</span> : null}
+      <span className="worker-device-name">{deviceName}</span>
     </span>
   )
 }

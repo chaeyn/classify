@@ -37,6 +37,7 @@ import { withWorkerDraft } from './workerStream'
 import { setWorkerViewMode, useWorkerViewMode, type WorkerViewMode } from './workerViewMode'
 import {
   isLiveWorker,
+  showsWorkerDeviceChip,
   workerElapsedMs,
   workerEngineLabel,
   workerSessionKey,
@@ -639,9 +640,12 @@ function WorkerDetailView({
         />
         <CloseButton />
       </header>
-      {worker.deviceName || worker.placement ? (
+      {worker.placement || showsWorkerDeviceChip(worker) ? (
         <div className="worker-pane-placement">
           <WorkerDeviceChip worker={worker} />
+          {worker.placement ? (
+            <span className="worker-pane-placement-reason">{worker.placement}</span>
+          ) : null}
         </div>
       ) : null}
       <div className="worker-pane-scroll" data-view={view}>
