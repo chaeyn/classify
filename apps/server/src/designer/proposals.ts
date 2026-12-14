@@ -95,7 +95,7 @@ function existingSkillNames(dataDir: string): ReadonlySet<string> {
   }
 }
 
-function scopeTokens(text: string): Set<string> {
+export function scopeTokens(text: string): Set<string> {
   return new Set(
     text
       .toLowerCase()
@@ -104,7 +104,7 @@ function scopeTokens(text: string): Set<string> {
   );
 }
 
-function scopeOverlap(left: ReadonlySet<string>, right: ReadonlySet<string>): number {
+export function scopeOverlap(left: ReadonlySet<string>, right: ReadonlySet<string>): number {
   if (left.size === 0 || right.size === 0) return 0;
   let shared = 0;
   for (const token of left) if (right.has(token)) shared += 1;

@@ -171,6 +171,7 @@ test("every state has a unique id and a known scenario", () => {
         "server-settings",
         "design",
         "import-design",
+        "designer-settings",
         "terminal-wait",
         "refused",
         "imported",

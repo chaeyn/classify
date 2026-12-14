@@ -28,6 +28,7 @@ import {
   type DesignerRecommendInput,
   type DesignerRecommendResult,
   type DesignerSourcesResult,
+  type DesignerWeeklyResult,
   type Message,
   type OpenRoutineResult,
   type QueueAction,
@@ -1671,6 +1672,8 @@ export type AssistantStore = {
   designerRecommend(input: DesignerRecommendInput): Promise<DesignerRecommendResult>
   designerApply(input: DesignerApplyInput): Promise<DesignerApplyResult>
   designerDismiss(input: DesignerDismissInput): Promise<DesignerDismissResult>
+  designerWeeklyGet(): Promise<DesignerWeeklyResult>
+  designerWeeklySet(enabled: boolean): Promise<DesignerWeeklyResult>
   newBotModels(): Promise<NewBotModels>
   deleteAgent(agentId: string): Promise<DeleteAgentResult>
   createTeam(input: SaveTeamInput): Promise<TeamResult>
@@ -2621,6 +2624,18 @@ export function createAssistantStore(
         ok: false as const,
         error: 'Designer is unavailable',
       }))
+    },
+    async designerWeeklyGet() {
+      if (!api.designerWeeklyGet) return { ok: false as const, error: 'Designer is unavailable' }
+      return api
+        .designerWeeklyGet()
+        .catch(() => ({ ok: false as const, error: 'Designer is unavailable' }))
+    },
+    async designerWeeklySet(enabled) {
+      if (!api.designerWeeklySet) return { ok: false as const, error: 'Designer is unavailable' }
+      return api
+        .designerWeeklySet(enabled)
+        .catch(() => ({ ok: false as const, error: 'Designer is unavailable' }))
     },
     async deleteAgent(agentId) {
       const agent = state.index.agents.find((row) => row.id === agentId)

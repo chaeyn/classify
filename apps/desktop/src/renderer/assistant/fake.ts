@@ -2627,6 +2627,11 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
   const heldUploads = new Map<string, (result: ServerMediaUpload) => void>()
   let fakeMedia = 0
   let fakePackReads = 0
+  let fakeWeekly: { enabled: boolean; lastRunAt: string | null; nextRunAt: string | null } = {
+    enabled: true,
+    lastRunAt: '2026-12-08T05:00:00.000Z',
+    nextRunAt: '2026-12-15T05:00:00.000Z',
+  }
 
   const queues: Record<string, QueuedMessage[]> = seedQueue
     ? {
@@ -3073,6 +3078,17 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
       }))
       if (design === null) return { ok: false as const, error: 'No design card' }
       return { ok: true as const, design, errors: [] }
+    },
+    async designerWeeklyGet() {
+      return { ok: true as const, state: fakeWeekly }
+    },
+    async designerWeeklySet(enabled) {
+      fakeWeekly = {
+        enabled,
+        lastRunAt: fakeWeekly.lastRunAt,
+        nextRunAt: enabled ? new Date(Date.now() + 7 * 24 * 3_600_000).toISOString() : null,
+      }
+      return { ok: true as const, state: fakeWeekly }
     },
     async designerDismiss(input) {
       const design = updateDesign(transcripts, input.message, (current) => ({

@@ -118,6 +118,8 @@ import {
   designerForget,
   designerRecommend,
   designerSources,
+  designerWeeklyGet,
+  designerWeeklySet,
 } from "../designer/methods.js";
 import type { UploadStore } from "../import/agents/upload.js";
 import type { FreeBytes } from "../media/store.js";
@@ -719,6 +721,8 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
   "designer.dismiss": (services, caller, params) => designerDismiss(services, caller, params),
   "designer.sources": (services) => designerSources(services),
   "designer.forget": (services, _caller, params) => designerForget(services, params),
+  "designer.weekly.get": (services) => designerWeeklyGet(services),
+  "designer.weekly.set": (services, caller, params) => designerWeeklySet(services, caller, params),
   "message.search": ({ db }, caller, params) => {
     if (caller.kind === "bot") throw new MethodError("forbidden", "only the person searches past conversations");
     return searchMessages(db, params);

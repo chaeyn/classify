@@ -16,6 +16,7 @@ import {
   type DesignerRecommendInput,
   type DesignerRecommendResult,
   type DesignerSourcesResult,
+  type DesignerWeeklyResult,
   type Run,
 } from '../../shared/assistant'
 import { parseSaveTeamInput } from '../../shared/teams'
@@ -362,6 +363,34 @@ export function startAssistant(
       try {
         const result = await server.call('designer.dismiss', input)
         return { ok: true, design: result.design }
+      } catch (error) {
+        return {
+          ok: false,
+          error: error instanceof Error ? error.message : 'Designer is unavailable',
+        }
+      }
+    },
+  )
+  ipcMain.handle(ASSISTANT_CHANNELS.designerWeeklyGet, async (): Promise<DesignerWeeklyResult> => {
+    try {
+      const result = await server.call('designer.weekly.get', {})
+      return { ok: true, state: result }
+    } catch (error) {
+      return {
+        ok: false,
+        error: error instanceof Error ? error.message : 'Designer is unavailable',
+      }
+    }
+  })
+  ipcMain.handle(
+    ASSISTANT_CHANNELS.designerWeeklySet,
+    async (_event, enabled: boolean): Promise<DesignerWeeklyResult> => {
+      try {
+        const result = await server.call('designer.weekly.set', {
+          enabled,
+          key: crypto.randomUUID(),
+        })
+        return { ok: true, state: result }
       } catch (error) {
         return {
           ok: false,

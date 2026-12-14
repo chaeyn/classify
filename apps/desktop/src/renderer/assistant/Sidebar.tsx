@@ -69,6 +69,7 @@ export type SettingsSection =
   | 'notifications'
   | 'connection'
   | 'account'
+  | 'designer'
   | 'memory'
   | 'notes'
   | 'websearch'

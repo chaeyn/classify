@@ -12,6 +12,8 @@ interface AttachInput {
   readonly projectKeys: readonly string[];
   readonly toBotId: string;
   readonly now: string;
+  readonly reassign?: boolean;
+  readonly fromBotId?: string;
 }
 
 interface AttachResult {
@@ -34,9 +36,18 @@ export function attachHistory(services: Services, input: AttachInput): AttachRes
   if (input.projectKeys.length === 0 || input.packs.length === 0) return result;
   const payloads = readSignalPayloads(services.db, input.packs);
   for (const key of input.projectKeys) {
-    if (attached(services.db, key)) continue;
+    const already = attached(services.db, key);
+    if (already && input.reassign !== true) continue;
     const found = findProject(payloads, key);
-    if (found === null) continue;
+    if (found === null) {
+      if (already && input.reassign === true && input.fromBotId !== undefined) {
+        const moved = services.db
+          .prepare("UPDATE designer_attachments SET bot_id = ? WHERE project_key = ? AND bot_id = ?")
+          .run(input.toBotId, key, input.fromBotId);
+        result.attached += Number(moved.changes);
+      }
+      continue;
+    }
     const moved = attachProject(services, found.payload, found.project, input);
     result.attached += 1;
     result.workers += moved.workers;
@@ -44,6 +55,39 @@ export function attachHistory(services: Services, input: AttachInput): AttachRes
     result.routines += moved.routines;
   }
   return result;
+}
+
+export function moveAttachedProjects(
+  services: Services,
+  input: {
+    readonly fromBotId: string;
+    readonly toBotId: string;
+    readonly projectKeys: readonly string[];
+    readonly now: string;
+  },
+): number {
+  const rows = services.db
+    .prepare("SELECT project_key, source, device FROM designer_attachments WHERE bot_id = ?")
+    .all(input.fromBotId);
+  const refs = new Map<string, { source: string; device: string }>();
+  for (const row of rows) {
+    const source = text(row, "source");
+    const device = text(row, "device");
+    refs.set(`${source}\u0000${device}`, { source, device });
+  }
+  const keys =
+    input.projectKeys.length > 0
+      ? input.projectKeys
+      : rows.map((row) => text(row, "project_key"));
+  const result = attachHistory(services, {
+    packs: [...refs.values()],
+    projectKeys: keys,
+    toBotId: input.toBotId,
+    now: input.now,
+    reassign: true,
+    fromBotId: input.fromBotId,
+  });
+  return result.attached;
 }
 
 function attachProject(
@@ -57,15 +101,16 @@ function attachProject(
   try {
     withTransaction(services.db, () => {
       const original = originalBotId(services.db, project);
-      const moves = fileMoves(services.db, services.dataDir, project, original, input.toBotId);
+      const from = input.fromBotId ?? original;
+      const moves = fileMoves(services.db, services.dataDir, project, from, input.toBotId);
       for (const move of moves) {
         if (move.from === move.to) continue;
         if (!existsSync(move.from)) {
           throw new MethodError("not_found", `imported file is missing: ${move.relative}`);
         }
       }
-      moved.workers = moveWorkers(services.db, project, original, input.toBotId);
-      moved.routines = moveRoutines(services.db, project, original, input.toBotId);
+      moved.workers = moveWorkers(services.db, project, from, input.toBotId);
+      moved.routines = moveRoutines(services.db, project, from, input.toBotId);
       for (const move of moves) {
         if (move.from === move.to) continue;
         mkdirSync(dirname(move.to), { recursive: true });
@@ -78,13 +123,23 @@ function attachProject(
           .prepare("UPDATE import_sources SET row_id = ? WHERE kind = 'file' AND row_id = ?")
           .run(move.newRowId, move.rowId);
       }
-      services.db
-        .prepare(
-          `INSERT INTO designer_attachments (project_key, bot_id, source, device, original_bot_id, attached_at)
-           VALUES (?, ?, ?, ?, ?, ?)
-           ON CONFLICT (project_key) DO NOTHING`,
-        )
-        .run(project.key, input.toBotId, payload.source, payload.device, original, input.now);
+      if (input.reassign === true) {
+        services.db
+          .prepare(
+            `UPDATE designer_attachments
+             SET bot_id = ?, original_bot_id = COALESCE(original_bot_id, ?)
+             WHERE project_key = ?`,
+          )
+          .run(input.toBotId, original, project.key);
+      } else {
+        services.db
+          .prepare(
+            `INSERT INTO designer_attachments (project_key, bot_id, source, device, original_bot_id, attached_at)
+             VALUES (?, ?, ?, ?, ?, ?)
+             ON CONFLICT (project_key) DO NOTHING`,
+          )
+          .run(project.key, input.toBotId, payload.source, payload.device, original, input.now);
+      }
       moved.files = moves.length;
     });
   } catch (error) {

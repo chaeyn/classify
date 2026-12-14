@@ -267,6 +267,11 @@ const botSettings = {
   tier: nullable(taskTierName),
 };
 
+const designerWeekly = object(
+  { enabled: boolean, lastRunAt: nullable(timestamp), nextRunAt: nullable(timestamp) },
+  { ran: oneOf(["card", "quiet", "error"] as const) },
+);
+
 export const METHODS = {
   hello: {
     params: object({ protocol: integer({ min: 1 }), device: id, signature: base64url, lastSeq: nullable(seq) }),
@@ -1266,6 +1271,14 @@ export const METHODS = {
   "designer.forget": {
     params: object({}, { source: string({ min: 1, max: 50 }), device: id }),
     result: object({ removed: count }),
+  },
+  "designer.weekly.get": {
+    params: empty,
+    result: designerWeekly,
+  },
+  "designer.weekly.set": {
+    params: object({ enabled: boolean, key }, { run: boolean }),
+    result: designerWeekly,
   },
   "document.list": {
     params: empty,

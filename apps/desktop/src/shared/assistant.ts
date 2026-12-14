@@ -187,6 +187,16 @@ export type DesignerDismissInput = {
 
 export type DesignerDismissResult = { ok: true; design: DesignCard } | { ok: false; error: string }
 
+export type DesignerWeeklyState = {
+  enabled: boolean
+  lastRunAt: string | null
+  nextRunAt: string | null
+  ran?: 'card' | 'quiet' | 'error'
+}
+
+export type DesignerWeeklyResult =
+  { ok: true; state: DesignerWeeklyState } | { ok: false; error: string }
+
 export type { RunOutcome, SecretOutcome }
 
 export type RunCard = {
@@ -576,6 +586,8 @@ export interface AssistantApi extends Partial<MediaUploadApi> {
   designerRecommend?(input: DesignerRecommendInput): Promise<DesignerRecommendResult>
   designerApply?(input: DesignerApplyInput): Promise<DesignerApplyResult>
   designerDismiss?(input: DesignerDismissInput): Promise<DesignerDismissResult>
+  designerWeeklyGet?(): Promise<DesignerWeeklyResult>
+  designerWeeklySet?(enabled: boolean): Promise<DesignerWeeklyResult>
   newBotModels?(): Promise<NewBotModels>
   deleteAgent(agentId: string): Promise<DeleteAgentResult>
   createTeam?(input: SaveTeamInput): Promise<TeamResult>
@@ -615,6 +627,8 @@ export const ASSISTANT_CHANNELS = {
   designerRecommend: 'assistant:designer-recommend',
   designerApply: 'assistant:designer-apply',
   designerDismiss: 'assistant:designer-dismiss',
+  designerWeeklyGet: 'assistant:designer-weekly-get',
+  designerWeeklySet: 'assistant:designer-weekly-set',
   newBotModels: 'assistant:new-bot-models',
   deleteAgent: 'assistant:delete-agent',
   createTeam: 'assistant:create-team',

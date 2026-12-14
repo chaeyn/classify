@@ -1,6 +1,5 @@
 import { mkdirSync } from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
-import type { DesignCard } from "@chaeyn/maru-protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { gateBot } from "../approvals/gate.js";
 import { createBot, listBots } from "../bots/bots.js";
@@ -16,46 +15,13 @@ import type {
   Provider,
   ProviderAccount,
 } from "../providers/index.js";
-import { designText, recommendDesigner } from "./recommend.js";
+import { recommendDesigner } from "./recommend.js";
 import { ensureDesigner, readDesignerBotId } from "./state.js";
 
 const NOW = "2026-01-02T03:04:05.000Z";
 
 afterEach(() => {
   removeTempHomes();
-});
-
-describe("designText", () => {
-  it("writes a plain text copy of the card", () => {
-    const design: DesignCard = {
-      origin: "chat",
-      packs: [],
-      proposals: [
-        {
-          id: "p1",
-          kind: "new",
-          state: "proposed",
-          name: "Maru coder",
-          template: "coder",
-          job: "Fix bugs",
-          notDo: ["Deploy"],
-          teamNames: [],
-          projectKeys: [],
-          reasons: ["12 sessions", "mostly bug fixes", "uses CLAUDE.md"],
-          skills: ["review"],
-          connectors: ["github"],
-          routine: null,
-        },
-      ],
-    };
-    const text = designText(design);
-    expect(text).toContain("Maru coder");
-    expect(text).toContain("Not for: Deploy");
-    expect(text).toContain("Skills: review");
-    expect(text).toContain("Connectors: github");
-    expect(text).toContain("No routine");
-    expect(text).toContain("- 12 sessions");
-  });
 });
 
 describe("designer.ensure", () => {

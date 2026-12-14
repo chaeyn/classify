@@ -4,6 +4,7 @@ import { applyDesigner, dismissDesigner } from "./apply.js";
 import { recommendDesigner } from "./recommend.js";
 import { forgetSignalPacks, listSignalPacks } from "./signals.js";
 import { ensureDesigner } from "./state.js";
+import { readWeeklyState, setWeekly } from "./weekly.js";
 
 export function designerEnsure(services: Services): Promise<Result<"designer.ensure">> {
   return ensureDesigner(services);
@@ -45,4 +46,15 @@ export function designerForget(
   if (params.source !== undefined) filter.source = params.source;
   if (params.device !== undefined) filter.device = params.device;
   return { removed: forgetSignalPacks(services.db, filter) };
+}
+export function designerWeeklyGet(services: Services): Result<"designer.weekly.get"> {
+  return readWeeklyState(services);
+}
+
+export function designerWeeklySet(
+  services: Services,
+  caller: Caller,
+  params: Params<"designer.weekly.set">,
+): Result<"designer.weekly.set"> {
+  return setWeekly(services, caller, params);
 }
