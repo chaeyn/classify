@@ -3158,4 +3158,37 @@ describe('Thread: files a bot sends', () => {
     }
     expect(container.querySelector('.work')).toBeNull()
   })
+
+  it('draws a file-only message without a bubble wrapper', () => {
+    const { container } = renderThread([
+      {
+        kind: 'bubble',
+        key: 'solo-1',
+        message: file('solo-1', NOW + 1_000),
+        delivery: { state: 'delivered' },
+      },
+    ])
+
+    const row = container.querySelector<HTMLElement>('.message[data-file-only]')
+    expect(row).not.toBeNull()
+    expect(row?.querySelector('.bubble')).toBeNull()
+    expect(row?.querySelectorAll('.attachment-name')).toHaveLength(1)
+  })
+
+  it('keeps the bubble around text and file chips', () => {
+    const attached = { ...file('both-1', NOW + 1_000), text: 'The worksheet is attached.' }
+    const { container } = renderThread([
+      {
+        kind: 'bubble',
+        key: 'both-1',
+        message: attached,
+        delivery: { state: 'delivered' },
+      },
+    ])
+
+    const row = container.querySelector<HTMLElement>('.message[data-message-id="both-1"]')
+    expect(row?.querySelector('.bubble')).not.toBeNull()
+    expect(row?.querySelector('.bubble .markdown, .bubble .plain-text')).not.toBeNull()
+    expect(row?.querySelector('.bubble .attachment-name')).not.toBeNull()
+  })
 })
