@@ -1,0 +1,258 @@
+// @vitest-environment jsdom
+import { spawnSync, type SpawnSyncReturns } from 'node:child_process'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { cleanup, render } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Message } from '../../shared/assistant'
+import { AssistantContext, type AssistantEnvironment } from './context'
+import { Bubble } from './MessageBubble'
+import type { AssistantStore } from './store'
+import {
+  EMPTY_ARTIFACT_VERSIONS,
+  LoadedContext,
+  ThreadContext,
+  type ThreadServices,
+} from './thread-context'
+import { UiProvider } from './ui'
+
+const here = dirname(fileURLToPath(import.meta.url))
+const desktopRoot = join(here, '../../..')
+const nodeRequire = createRequire(join(desktopRoot, 'package.json'))
+
+type Box = { left: number; top: number; right: number; bottom: number }
+type Probe = {
+  row: Box
+  next: Box
+  thread: Box
+}
+
+function electronBinary(): string {
+  const resolved: unknown = nodeRequire('electron')
+  if (typeof resolved !== 'string' || resolved.length === 0) {
+    throw new Error('electron did not resolve to a binary path')
+  }
+  return resolved
+}
+
+function missingElectronLibraries(binary: string): string | null {
+  if (process.platform !== 'linux') return null
+  const result = spawnSync('ldd', [binary], { encoding: 'utf8' })
+  const missing = `${result.stdout ?? ''}\n${result.stderr ?? ''}`
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.includes('not found'))
+  return missing.length === 0 ? null : missing.join('; ')
+}
+
+const electronLibraries = missingElectronLibraries(electronBinary())
+
+const MEMBER_TEXT =
+  'The launch numbers are in and the weekly report is ready for the owner to review before ' +
+  'the team sends the summary to the wider group later this afternoon.'
+
+function memberMessage(): Message {
+  return {
+    id: 'member-1',
+    role: 'assistant',
+    text: MEMBER_TEXT,
+    timestamp: Date.parse('2026-12-14T02:00:00.000Z'),
+    attachments: [],
+    error: false,
+    tool: null,
+  }
+}
+
+function ownerMessage(): Message {
+  return {
+    id: 'owner-2',
+    role: 'user',
+    text: 'Thanks. I will read the summary and reply with the numbers for the next post.',
+    timestamp: Date.parse('2026-12-14T02:01:00.000Z'),
+    attachments: [],
+    error: false,
+    tool: null,
+    replyTo: { id: 'quoted-1', text: 'How should we publish the project site?', sender: 'Maru PM' },
+  }
+}
+
+function stubbedThreadHtml(): string {
+  const store = {
+    getState: () => ({ index: { agents: [] } }),
+    subscribe: () => () => undefined,
+  } as unknown as AssistantStore
+  const services: ThreadServices = {
+    actions: null,
+    compactDirectActions: false,
+    mentionMembers: [],
+    mentionTeams: [],
+    artifactVersions: EMPTY_ARTIFACT_VERSIONS,
+    jumpTo: () => undefined,
+    announce: () => undefined,
+  }
+  const offset = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return this.classList.contains('message-actions') ? 120 : 560
+  })
+  const client = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(600)
+  let html = ''
+  try {
+    const view = render(
+      <AssistantContext.Provider value={{ store } as AssistantEnvironment}>
+        <UiProvider container={null}>
+          <ThreadContext.Provider value={services}>
+            <LoadedContext.Provider value={() => true}>
+              <Bubble
+                message={memberMessage()}
+                delivery={{ state: 'delivered' }}
+                active
+                speakerAgentId="research"
+                onActivate={() => undefined}
+              />
+              <Bubble
+                message={ownerMessage()}
+                delivery={{ state: 'delivered' }}
+                active={false}
+                onActivate={() => undefined}
+              />
+            </LoadedContext.Provider>
+          </ThreadContext.Provider>
+        </UiProvider>
+      </AssistantContext.Provider>,
+    )
+    html = view.container.innerHTML
+  } finally {
+    offset.mockRestore()
+    client.mockRestore()
+  }
+  return html
+}
+
+function fixtureHtml(thread: string): string {
+  const href = (path: string) => pathToFileURL(path).href
+  return `<!doctype html>
+<meta charset="utf-8">
+<link rel="stylesheet" href="${href(join(here, 'fonts.css'))}">
+<link rel="stylesheet" href="${href(join(here, 'tokens.css'))}">
+<link rel="stylesheet" href="${href(join(here, '../src/styles.css'))}">
+<link rel="stylesheet" href="${href(join(here, 'panel.css'))}">
+<link rel="stylesheet" href="${href(join(here, 'direct-message-actions.css'))}">
+<style>
+  html, body { width: 100%; height: 100%; margin: 0; }
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .conversation { height: 100%; }
+  .thread-scroll { overflow: hidden; }
+  .assistant { width: 768px; height: 800px; }
+  .thread { width: 768px; box-sizing: border-box; }
+</style>
+<div class="assistant">
+  <main class="conversation" data-kind="group">
+    <div class="conversation-main">
+      <div class="thread-frame">
+        <div class="thread-scroll">
+          <div class="thread" role="log" aria-label="Team">${thread}</div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+<script>
+  window.measureActions = () => {
+    const row = document.querySelector('.thread > .message[data-actions-aside="below"] > .message-actions')
+    const message = row && row.closest('.message')
+    const next = message && message.nextElementSibling
+    const thread = document.querySelector('.thread')
+    if (!row || !message || !next || !thread) {
+      return { error: 'missing rows', aside: document.querySelector('.thread > .message')?.getAttribute('data-actions-aside') }
+    }
+    const box = (el) => {
+      const r = el.getBoundingClientRect()
+      return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }
+    }
+    return { row: box(row), next: box(next), thread: box(thread) }
+  }
+</script>`
+}
+
+function spawnDetail(result: SpawnSyncReturns<string>): string {
+  return [
+    `status: ${result.status === null ? 'null' : String(result.status)}`,
+    `signal: ${result.signal ?? 'none'}`,
+    `error: ${result.error ? result.error.message : 'none'}`,
+    `stderr: ${result.stderr || '(empty)'}`,
+    `stdout: ${result.stdout || '(empty)'}`,
+  ].join('\n')
+}
+
+function measureActions(): Probe | { error: string } {
+  const dir = mkdtempSync(join(tmpdir(), 'maru-message-actions-layout-'))
+  const htmlPath = join(dir, 'fixture.html')
+  const scriptPath = join(dir, 'measure.cjs')
+  writeFileSync(htmlPath, fixtureHtml(stubbedThreadHtml()))
+  writeFileSync(
+    scriptPath,
+    `const { app, BrowserWindow } = require('electron')
+app.disableHardwareAcceleration()
+app.on('window-all-closed', () => undefined)
+app.whenReady().then(async () => {
+  try {
+    const win = new BrowserWindow({ show: false, width: 1280, height: 800, webPreferences: { offscreen: true } })
+    await win.loadFile(process.env.ACTIONS_HTML)
+    const probe = await win.webContents.executeJavaScript('measureActions()')
+    process.stdout.write('ACTIONS_LAYOUT ' + JSON.stringify(probe) + '\\n')
+    win.destroy()
+    app.exit(0)
+  } catch (error) {
+    process.stderr.write(String(error) + '\\n')
+    app.exit(1)
+  }
+})
+`,
+  )
+  const result = spawnSync(
+    electronBinary(),
+    [
+      '--no-sandbox',
+      '--disable-gpu',
+      '--disable-dev-shm-usage',
+      '--ozone-platform=headless',
+      scriptPath,
+    ],
+    { env: { ...process.env, ACTIONS_HTML: htmlPath }, encoding: 'utf8', timeout: 90_000 },
+  )
+  rmSync(dir, { recursive: true, force: true })
+  if (result.status !== 0)
+    throw new Error(`message actions layout render failed\n${spawnDetail(result)}`)
+  const line = result.stdout.split('\n').find((entry) => entry.startsWith('ACTIONS_LAYOUT '))
+  if (!line)
+    throw new Error(`message actions layout render returned no probe\n${spawnDetail(result)}`)
+  return JSON.parse(line.slice('ACTIONS_LAYOUT '.length)) as Probe | { error: string }
+}
+
+function overlaps(a: Box, b: Box): boolean {
+  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+}
+
+afterEach(() => {
+  cleanup()
+})
+
+describe('team message action row layout', () => {
+  it.skipIf(electronLibraries !== null)(
+    'keeps a below row out of the next message that carries a reply quote',
+    () => {
+      const probe = measureActions()
+      expect(probe).not.toHaveProperty('error')
+      if ('error' in probe) return
+      expect(probe.row.bottom - probe.row.top).toBeGreaterThan(0)
+      expect(overlaps(probe.row, probe.next), JSON.stringify(probe)).toBe(false)
+      expect(probe.row.left >= probe.thread.left, JSON.stringify(probe)).toBe(true)
+      expect(probe.row.right <= probe.thread.right, JSON.stringify(probe)).toBe(true)
+    },
+    120_000,
+  )
+})
