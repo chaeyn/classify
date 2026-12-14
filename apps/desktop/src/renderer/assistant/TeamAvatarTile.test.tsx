@@ -22,7 +22,7 @@ afterEach(cleanup)
 describe('TeamAvatarTile', () => {
   it.each([
     [1, ['single'], 1, null],
-    [2, ['top-left', 'bottom-right'], 2, null],
+    [2, ['middle-left', 'middle-right'], 2, null],
     [3, ['top-center', 'bottom-left', 'bottom-right'], 3, null],
     [4, ['top-left', 'top-right', 'bottom-left', 'bottom-right'], 4, null],
     [5, ['top-left', 'top-right', 'bottom-left', 'more'], 3, '+2'],
@@ -35,6 +35,14 @@ describe('TeamAvatarTile', () => {
     expect(cells(container)).toEqual(expectedCells)
     expect(avatars(container)).toHaveLength(expectedAvatars)
     expect(container.querySelector('.team-avatar-more')?.textContent ?? null).toBe(overflow)
+  })
+
+  it('puts a two-member team on one row', () => {
+    const { container } = render(<TeamAvatarTile members={people.slice(0, 2)} />)
+    const tileCells = [...container.querySelectorAll<HTMLElement>('.team-avatar-cell')]
+    expect(tileCells).toHaveLength(2)
+    expect(tileCells.map((cell) => cell.dataset.cell)).toEqual(['middle-left', 'middle-right'])
+    expect(avatars(container)).toHaveLength(2)
   })
 
   it('uses a single larger avatar for a one-member team', () => {
