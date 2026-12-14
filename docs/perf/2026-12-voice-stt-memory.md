@@ -14,11 +14,33 @@ The worker now loads a copy of the graphs whose weights sit in external files th
 | RTF | 0.018 | 0.018 |
 | CER, 22 clips | 2.74% | 2.74% |
 
-Peak RSS is still above the 1.2 GB goal. About 860 MiB of the new peak is clean file pages of the mapped weights. The kernel can drop those pages under memory pressure and read them again, so they do not push the machine into swap or the OOM killer. Anonymous memory, which the kernel cannot drop, fell by about 960 MiB.
+Peak RSS was still above the 1.2 GB goal after that pass. About 860 MiB of the new peak was clean file pages of the mapped weights. The kernel can drop those pages under memory pressure and read them again, so they do not push the machine into swap or the OOM killer. Anonymous memory, which the kernel cannot drop, fell by about 960 MiB. A follow-up pass below brought peak RSS to 1098 MiB.
 
 The rest of the peak is the encoder working on a 35-second chunk. It adds about 400 MiB of anonymous memory for the length of that chunk and grows with chunk length. Shorter chunks lower the peak, but they changed transcripts, so the chunk length stays at 35 seconds. See [chunk length](#chunk-length-changes-accuracy).
 
 The first start on a machine runs a separate prepare process. On this machine it took 1.7 s, peaked at 1.09 GiB, and wrote 1.2 GB to `voice/cohere-nano/mapped`. Later starts skip it.
+
+## Follow-up: decoder eviction and glibc's mmap threshold
+
+A second pass on the same machine and test set brought peak RSS below the 1.2 GB goal. Three runs of each worker, `main` against this change, on the same 104 clips:
+
+| Real engine, median of 3 runs | `main` | This change |
+| --- | --- | --- |
+| Peak RSS (range) | 1287 MiB (1270 to 1290) | 1098 MiB (1088 to 1102) |
+| Peak anonymous memory | 417 MiB | 358 MiB |
+| Cold start, first utterance of 1 s | 814 ms | 875 ms |
+| RTF | 0.0209 | 0.0192 |
+| CER, 104 clips | 2.95% | 2.95% |
+| CER, 4 long clips | 3.73% | 3.73% |
+
+All 312 transcripts (3 runs of 104 clips) are byte-identical to `main`.
+
+What changed:
+
+- **Decoder eviction.** The decoder's 152 MB of weights are mapped, but once paged in they stay resident. The worker now releases the decoder before the encoder works on a chunk longer than 20 s and opens it again after the encoder, so its pages are not resident during the encoder's peak. Chunks of 20 s or less keep the decoder: their encoder peak is small, and keeping it avoids an 80 ms reopen on the next utterance.
+- **glibc mmap threshold.** The worker starts with `MALLOC_MMAP_THRESHOLD_` fixed at 1 MiB. glibc otherwise raises the threshold as large blocks are freed, so onnxruntime's activation buffers stay in the heap. With a fixed threshold, allocations over 1 MiB use `mmap` and go back to the OS on free. This is Linux-only; macOS ignores it.
+
+The 20 s cutoff comes from measuring a decoder-resident chunk of real speech at 5 s intervals: at 20 s it peaked at 984 MiB without the mmap threshold, below the goal. Longer chunks evict the decoder.
 
 ## Method
 

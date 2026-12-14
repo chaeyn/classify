@@ -27,6 +27,7 @@ interface Request {
 
 const RATE = 16_000;
 const MAX_CHUNK = 35 * RATE;
+const KEEP_DECODER = 20 * RATE;
 const EOT = 3;
 const PEAK = 10 ** (-3 / 20);
 const OPTIONS = { intraOpNumThreads: 4, interOpNumThreads: 1, executionProviders: ["cpu"], enableCpuMemArena: false, enableMemPattern: false };
@@ -81,8 +82,15 @@ function mappedFolder(): string {
   return mapped;
 }
 
-async function open(folder: string): Promise<OrtSession[]> {
-  return Promise.all(GRAPHS.map((graph) => ort.InferenceSession.create(join(folder, `${graph}.onnx`), OPTIONS)));
+let folder = "";
+
+async function open(dir: string): Promise<OrtSession[]> {
+  folder = dir;
+  return Promise.all(GRAPHS.map((graph) => ort.InferenceSession.create(join(dir, `${graph}.onnx`), OPTIONS)));
+}
+
+async function openGraph(graph: string): Promise<OrtSession> {
+  return ort.InferenceSession.create(join(folder, `${graph}.onnx`), OPTIONS);
 }
 
 async function sessions(): Promise<OrtSession[]> {
@@ -134,8 +142,9 @@ function split(wav: Float32Array): Float32Array[] {
 }
 
 async function load(): Promise<{ readonly decode: (wav: Float32Array, language: string | null) => Promise<string> }> {
-  const [pre, enc, dec] = await sessions();
-  if (pre === undefined || enc === undefined || dec === undefined) throw new Error("the model did not load");
+  const [pre, enc, initialDec] = await sessions();
+  if (pre === undefined || enc === undefined || initialDec === undefined) throw new Error("the model did not load");
+  let dec: OrtSession | null = initialDec;
   const pieces = readFileSync(join(modelDir, "vocab.txt"), "utf8")
     .split("\n")
     .filter((line) => line.length > 0)
@@ -160,6 +169,12 @@ async function load(): Promise<{ readonly decode: (wav: Float32Array, language: 
   };
 
   const one = async (wav: Float32Array, prompt: readonly number[]): Promise<string> => {
+    const keep = wav.length <= KEEP_DECODER;
+    if (!keep && dec !== null) {
+      const stale = dec;
+      dec = null;
+      await stale.release().catch(() => undefined);
+    }
     const features = (await pre.run({ waveform: new ort.Tensor("float32", wav, [1, wav.length]) }))[pre.outputNames[0] ?? ""];
     if (features === undefined) throw new Error("the preprocessor gave no features");
     const encoded = await enc.run({ features });
@@ -168,26 +183,38 @@ async function load(): Promise<{ readonly decode: (wav: Float32Array, language: 
     let pastK = new ort.Tensor("float32", new Float32Array(0), [4, 1, 4, 0, 128]);
     let pastV = pastK;
     let input = new ort.Tensor("int64", BigInt64Array.from(prompt.map(BigInt)), [1, prompt.length]);
-    const [logitsName = "", keyName = "", valueName = ""] = dec.outputNames;
-    const tokens: number[] = [];
-    const budget = Math.floor((wav.length / RATE) * 12) + 32;
-    for (let step = 0; step < budget; step++) {
-      const out = await dec.run({ input_ids: input, past_k: pastK, past_v: pastV, cross_k: crossK, cross_v: crossV });
-      const logits = out[logitsName];
-      const nextK = out[keyName];
-      const nextV = out[valueName];
-      if (logits === undefined || nextK === undefined || nextV === undefined) throw new Error("the decoder gave no output");
-      const vocab = logits.dims.at(-1) ?? 0;
-      const base = logits.data.length - vocab;
-      let best = 0;
-      for (let i = 1; i < vocab; i++) if ((logits.data[base + i] ?? 0) > (logits.data[base + best] ?? 0)) best = i;
-      pastK = nextK;
-      pastV = nextV;
-      if (best === EOT) break;
-      tokens.push(best);
-      input = new ort.Tensor("int64", BigInt64Array.of(BigInt(best)), [1, 1]);
+    const decoder = dec ?? (await openGraph("decoder.int8"));
+    dec = decoder;
+    let completed = false;
+    try {
+      const [logitsName = "", keyName = "", valueName = ""] = decoder.outputNames;
+      const tokens: number[] = [];
+      const budget = Math.floor((wav.length / RATE) * 12) + 32;
+      for (let step = 0; step < budget; step++) {
+        const out = await decoder.run({ input_ids: input, past_k: pastK, past_v: pastV, cross_k: crossK, cross_v: crossV });
+        const logits = out[logitsName];
+        const nextK = out[keyName];
+        const nextV = out[valueName];
+        if (logits === undefined || nextK === undefined || nextV === undefined) throw new Error("the decoder gave no output");
+        const vocab = logits.dims.at(-1) ?? 0;
+        const base = logits.data.length - vocab;
+        let best = 0;
+        for (let i = 1; i < vocab; i++) if ((logits.data[base + i] ?? 0) > (logits.data[base + best] ?? 0)) best = i;
+        pastK = nextK;
+        pastV = nextV;
+        if (best === EOT) break;
+        tokens.push(best);
+        input = new ort.Tensor("int64", BigInt64Array.of(BigInt(best)), [1, 1]);
+      }
+      const text = detokenize(tokens);
+      completed = true;
+      return text;
+    } finally {
+      if (!keep || !completed) {
+        dec = null;
+        await decoder.release().catch(() => undefined);
+      }
     }
-    return detokenize(tokens);
   };
 
   return {

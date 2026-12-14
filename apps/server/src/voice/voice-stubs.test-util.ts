@@ -23,7 +23,7 @@ export function writeCanoraStub(folder: string): string {
 const NANO_STUB = `
 import { appendFileSync } from "node:fs";
 const [model, runtime] = process.argv.slice(2);
-appendFileSync(new URL("./started", import.meta.url), JSON.stringify({ pid: process.pid, model, runtime }) + "\\n");
+appendFileSync(new URL("./started", import.meta.url), JSON.stringify({ pid: process.pid, model, runtime, mmap: process.env.MALLOC_MMAP_THRESHOLD_ ?? null }) + "\\n");
 process.send?.({ ready: true });
 process.on("message", (request) => {
   const bytes = request.audio.byteLength;
