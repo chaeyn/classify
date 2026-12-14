@@ -9,6 +9,8 @@ export const workspace = defineMessages(
     'workspace.kind.browser': 'Browser',
     'workspace.kind.new': 'New pane',
     'workspace.kind.artifact': 'Artifact',
+    'workspace.kind.worker': 'Worker',
+    'workspace.kind.subagent': 'Subagent',
     'workspace.newTab': 'New tab',
     'workspace.newWindow': 'New window',
     'workspace.artifacts': 'Artifacts',
@@ -36,6 +38,7 @@ export const workspace = defineMessages(
     'workspace.split.horizontal': 'Resize panes horizontally',
     'workspace.split.vertical': 'Resize panes vertically',
     'workspace.split.between': 'Between panes {first} and {second}',
+    'workspace.secondary.scrim': 'Back to chat',
     'workspace.notice.invalid': 'Workspace layout was reset ({detail}).',
     'workspace.notice.newer':
       'Workspace layout was reset (saved by a newer Maru, version {version}).',
@@ -74,6 +77,8 @@ export const workspace = defineMessages(
     'workspace.kind.browser': '브라우저',
     'workspace.kind.new': '새 패널',
     'workspace.kind.artifact': '아티팩트',
+    'workspace.kind.worker': 'Worker',
+    'workspace.kind.subagent': '하위 에이전트',
     'workspace.newTab': '새 탭',
     'workspace.newWindow': '새 창',
     'workspace.artifacts': '아티팩트',
@@ -101,6 +106,7 @@ export const workspace = defineMessages(
     'workspace.split.horizontal': '패널 너비 조절',
     'workspace.split.vertical': '패널 높이 조절',
     'workspace.split.between': '{first}번과 {second}번 패널 사이',
+    'workspace.secondary.scrim': '채팅으로 돌아가기',
     'workspace.notice.invalid': '작업 공간 배치를 초기화했어요 ({detail}).',
     'workspace.notice.newer':
       '작업 공간 배치를 초기화했어요 (더 새로운 Maru 버전 {version}에서 저장됨).',

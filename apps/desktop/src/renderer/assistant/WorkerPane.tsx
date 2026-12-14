@@ -46,6 +46,7 @@ import {
   type TeamWorkerScope,
   type WorkerSections,
 } from './workerView'
+import { openWorkersTab } from '../workspace/workspaceStore'
 import './workers.css'
 
 const WORKED: Record<WorkerView['status'], MessageKey> = {
@@ -64,7 +65,7 @@ function workedLine(worker: WorkerView, now: number): string {
   return translate(key, { duration: formatDuration(workerElapsedMs(worker, now)) })
 }
 
-function CloseButton() {
+function CloseButton({ onClose }: { onClose?: () => void }) {
   const t = useT()
   return (
     <IconButton
@@ -72,7 +73,7 @@ function CloseButton() {
       icon="close"
       iconSize={16}
       size="sm"
-      onClick={() => botComputerStore.close()}
+      onClick={onClose ?? (() => botComputerStore.close())}
     />
   )
 }
@@ -438,12 +439,16 @@ function AttachedWorkerDetail({
   listAgentId,
   teamId,
   ownerName,
+  onClose,
+  onBack,
 }: {
   worker: WorkerView
   agentId: string
   listAgentId: string
   teamId?: string
   ownerName?: string | null
+  onClose?: () => void
+  onBack?: () => void
 }) {
   const { listing } = useRuns()
   return (
@@ -453,6 +458,8 @@ function AttachedWorkerDetail({
       listAgentId={listAgentId}
       teamId={teamId}
       ownerName={ownerName}
+      onClose={onClose}
+      onBack={onBack}
       runKey={workerRunKey(listing, worker.id)}
     />
   )
@@ -464,12 +471,16 @@ function WorkerDetail({
   listAgentId,
   teamId,
   ownerName,
+  onClose,
+  onBack,
 }: {
   worker: WorkerView
   agentId: string
   listAgentId: string
   teamId?: string
   ownerName?: string | null
+  onClose?: () => void
+  onBack?: () => void
 }) {
   return worker.attach && !worker.serverTerminal ? (
     <AttachedWorkerDetail
@@ -478,6 +489,8 @@ function WorkerDetail({
       listAgentId={listAgentId}
       teamId={teamId}
       ownerName={ownerName}
+      onClose={onClose}
+      onBack={onBack}
     />
   ) : (
     <WorkerDetailView
@@ -486,6 +499,8 @@ function WorkerDetail({
       listAgentId={listAgentId}
       teamId={teamId}
       ownerName={ownerName}
+      onClose={onClose}
+      onBack={onBack}
       runKey={null}
     />
   )
@@ -564,6 +579,8 @@ function WorkerDetailView({
   listAgentId,
   teamId,
   ownerName,
+  onClose,
+  onBack,
   runKey,
 }: {
   worker: WorkerView
@@ -571,6 +588,8 @@ function WorkerDetailView({
   listAgentId: string
   teamId?: string
   ownerName?: string | null
+  onClose?: () => void
+  onBack?: () => void
   runKey: SessionKey | null
 }) {
   const t = useT()
@@ -613,7 +632,10 @@ function WorkerDetailView({
           icon="chevronLeft"
           iconSize={16}
           size="sm"
-          onClick={() => botComputerStore.open(listAgentId, 'preview', { kind: 'workers' }, teamId)}
+          onClick={
+            onBack ??
+            (() => botComputerStore.open(listAgentId, 'preview', { kind: 'workers' }, teamId))
+          }
         />
         {ownerName ? (
           <AgentAvatar id={agentId} name={ownerName} size="xs" />
@@ -638,7 +660,7 @@ function WorkerDetailView({
           onServerControl={setServerControl}
           onNotice={setNotice}
         />
-        <CloseButton />
+        <CloseButton onClose={onClose} />
       </header>
       {worker.placement || showsWorkerDeviceChip(worker) ? (
         <div className="worker-pane-placement">
@@ -768,10 +790,12 @@ function WorkerSectionList({
   agentId,
   team,
   sections,
+  sessionKey,
 }: {
   agentId: string
   team?: TeamWorkersContext | null
   sections: WorkerSections
+  sessionKey: string | null
 }) {
   const t = useT()
   const shown = (['running', 'finished'] as const).filter((key) => sections[key].length > 0)
@@ -792,6 +816,7 @@ function WorkerSectionList({
         memberNames={team?.memberNames}
         workers={sections[key]}
         label={t(SECTION_LABELS[key])}
+        sessionKey={sessionKey}
       />
     </section>
   ))
@@ -851,11 +876,17 @@ export function WorkerPane({
   workers,
   workerId,
   team,
+  sessionKey = null,
+  onClose,
+  onBack,
 }: {
   agentId: string
   workers: readonly WorkerView[]
   workerId: string | null
   team?: TeamWorkersContext | null
+  sessionKey?: string | null
+  onClose?: () => void
+  onBack?: () => void
 }) {
   const t = useT()
   const { workers: api } = useAssistant()
@@ -920,6 +951,16 @@ export function WorkerPane({
           listAgentId={agentId}
           teamId={team?.id}
           ownerName={team ? (team.memberNames[ownerId] ?? ownerId) : null}
+          onClose={onClose}
+          onBack={
+            onBack ??
+            (() =>
+              openWorkersTab({
+                agentId,
+                teamId: team?.id,
+                sessionKey,
+              }))
+          }
         />
       ) : (
         <>
@@ -934,7 +975,7 @@ export function WorkerPane({
                 onClick={() => setStarting(true)}
               />
             ) : null}
-            <CloseButton />
+            <CloseButton onClose={onClose} />
           </header>
           <div className="worker-pane-scroll">
             {team ? (
@@ -946,7 +987,12 @@ export function WorkerPane({
                 onSelect={setMemberFilter}
               />
             ) : null}
-            <WorkerSectionList agentId={agentId} team={team} sections={visibleSections} />
+            <WorkerSectionList
+              agentId={agentId}
+              team={team}
+              sections={visibleSections}
+              sessionKey={sessionKey}
+            />
             <RecentSubagents agentId={agentId} memberIds={team?.memberIds} />
           </div>
           {api?.start ? (
@@ -954,6 +1000,7 @@ export function WorkerPane({
               agentId={startAgentId}
               agentName={startAgentName}
               teamId={team?.id}
+              sessionKey={sessionKey}
               members={startMembers}
               open={starting}
               onOpenChange={setStarting}

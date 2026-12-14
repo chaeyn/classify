@@ -49,6 +49,7 @@ import { listPanes, type PaneNode } from '../workspace/splitTree'
 import { paneAccessibleName, paneTabTitle } from '../workspace/paneLabel'
 import { useArtifactTabNames } from '../workspace/useArtifactTabNames'
 import { artifactTabNamesVersion } from '../workspace/artifactTabNames'
+import { useWorkerPaneTitles } from '../workspace/workerPaneTitles'
 import { paneShortcutLabels } from '../workspace/workspaceKeys'
 import { t, useT } from '../i18n'
 import { messageSearchInput, parseMessageQuery, snippetParts } from './messageSearch'
@@ -554,6 +555,7 @@ export function CommandPalette({ onClose, onOpenSettings }: Props) {
   const { store, platform } = useAssistant()
   const documentsRevision = useDocumentsRevision()
   useArtifactTabNames()
+  useWorkerPaneTitles()
   const artifactNames = artifactTabNamesVersion()
   const container = usePortalContainer()
   const state = useAssistantState()

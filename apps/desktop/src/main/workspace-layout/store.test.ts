@@ -135,7 +135,7 @@ describe('workspace layout store', () => {
     const store = createWorkspaceLayoutStore(file, (message) => logs.push(message))
     const loaded = await store.load()
     expect(loaded.notice).toEqual({ kind: 'newer', version: 9 })
-    expect(loaded.document.version).toBe(5)
+    expect(loaded.document.version).toBe(6)
     const bak = JSON.parse(await readFile(join(dir, 'workspace-layout.v9.bak.json'), 'utf8'))
     expect(bak).toEqual(newer)
   })
@@ -182,7 +182,7 @@ describe('workspace layout store', () => {
     const store = createWorkspaceLayoutStore(file, (message) => logs.push(message))
     const loaded = await store.load()
     expect(loaded.notice).toBeNull()
-    expect(loaded.document).toEqual({ ...v1, version: 5 })
+    expect(loaded.document).toEqual({ ...v1, version: 6 })
 
     const tabsTree = {
       type: 'split' as const,
@@ -215,7 +215,7 @@ describe('workspace layout store', () => {
       paneZooms: {},
     })
     const onDisk = JSON.parse(await readFile(file, 'utf8'))
-    expect(onDisk.version).toBe(5)
+    expect(onDisk.version).toBe(6)
     expect(onDisk.tree).toEqual(tabsTree)
     expect(onDisk.poppedOut).toEqual(v1.poppedOut)
 

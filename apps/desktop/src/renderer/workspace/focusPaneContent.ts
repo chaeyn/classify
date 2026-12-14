@@ -75,6 +75,19 @@ export function focusPaneContent(paneId: string, kind: PaneKind): void {
     return
   }
 
+  if (kind === 'worker' || kind === 'subagent') {
+    const composer = slot.querySelector<HTMLElement>('.composer-input')
+    if (composer) {
+      composer.focus()
+      return
+    }
+    const back = slot.querySelector<HTMLElement>('.child-header button, .worker-pane-bar button')
+    if (back) {
+      back.focus()
+      return
+    }
+  }
+
   const region = slot.querySelector<HTMLElement>('.workspace-pane')
   region?.focus()
 }

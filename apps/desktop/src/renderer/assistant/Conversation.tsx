@@ -44,15 +44,9 @@ import {
   resolveBotComputer,
   useBotComputerStore,
 } from './botComputerModel'
-import { WorkerPane, type TeamWorkersContext } from './WorkerPane'
 import { WorkerDock } from './WorkerRows'
-import {
-  chatWorkers,
-  placeWorkerStarts,
-  settleWorker,
-  workerDock,
-  workerEndKey,
-} from './workerView'
+import { openSubagentTab, openWorkersTab } from '../workspace/workspaceStore'
+import { placeWorkerStarts, settleWorker, workerDock, workerEndKey } from './workerView'
 import { useRuns } from '../runs/useRuns'
 import { MessageQueue } from './MessageQueue'
 import { TerminalWaitNotice } from './TerminalWaitNotice'
@@ -91,7 +85,6 @@ import { getStartedComplete, getStartedShown, getStartedSteps } from '../../shar
 import { macServerActive } from '../../shared/mac-server'
 import { MovedBanner } from './MovedBanner'
 import { Thread } from './Thread'
-import { SubagentsPanel } from './SubagentsPanel'
 import { useJobs } from './useJobs'
 import { subagentCountLabel } from './work'
 import { t, useT } from '../i18n'
@@ -369,17 +362,19 @@ function SubagentChip({
   count,
   agentId,
   teamId,
+  sessionKey,
 }: {
   count: number
   agentId: string
   teamId?: string
+  sessionKey?: string | null
 }) {
   useT()
   return (
     <button
       type="button"
       className="subagent-chip"
-      onClick={() => botComputerStore.open(agentId, 'preview', { kind: 'workers' }, teamId)}
+      onClick={() => openWorkersTab({ agentId, teamId, sessionKey })}
     >
       <Icon name="subagents" size={14} />
       {subagentCountLabel(count)}
@@ -517,25 +512,9 @@ export function Conversation({
     () => Object.fromEntries(groupMembers.map((member) => [member.id, member.displayName])),
     [groupMembers],
   )
-  const teamWorkersContext = useMemo<TeamWorkersContext | null>(
-    () =>
-      teamId && activeGroup
-        ? {
-            id: teamId,
-            name: activeGroup.name,
-            memberIds: activeGroup.memberIds,
-            memberNames: teamMemberDisplayNames,
-            sessionKeys: new Set(chatKeys),
-          }
-        : null,
-    [teamId, activeGroup, teamMemberDisplayNames, chatKeys],
-  )
   const teamWorkerScope = useMemo(
-    () =>
-      teamWorkersContext
-        ? { teamId: teamWorkersContext.id, sessionKeys: teamWorkersContext.sessionKeys }
-        : null,
-    [teamWorkersContext],
+    () => (teamId ? { teamId, sessionKeys: new Set(chatKeys) } : null),
+    [teamId, chatKeys],
   )
   const items = useMemo(() => {
     const timeline = selectTimeline(state, now)
@@ -601,9 +580,13 @@ export function Conversation({
     [computerAgent, computerView, state.runs, messages, workers, t],
   )
   const computerNow = useNow(computer?.live ?? false, 1000)
-  const paneWorkers = useMemo(() => chatWorkers(workers).reverse(), [workers])
   const slot = botComputerSlot(computerView?.focus ?? null, computer)
-  const showChild = selectOpenSubagent(state) !== null
+  const showComputer = Boolean(agent && slot?.kind === 'computer' && computer)
+  const openSubagent = selectOpenSubagent(state)
+  const openSubagentKey = openSubagent?.sessionKey ?? null
+  useEffect(() => {
+    if (openSubagentKey) openSubagentTab(openSubagentKey)
+  }, [openSubagentKey])
   const { editable, regenerable } = useMemo(() => {
     const own = messageTargets(messages ?? [], running || !connected)
     if (!isGroup || !connected) return own
@@ -874,7 +857,7 @@ export function Conversation({
       className="conversation"
       data-kind={view?.kind}
       data-dragging={dragging || undefined}
-      data-worker-pane={slot || showChild ? 'open' : undefined}
+      data-worker-pane={showComputer ? 'open' : undefined}
       {...dropHandlers}
     >
       <div
@@ -915,6 +898,7 @@ export function Conversation({
                 key={teamId ? `team:${teamId}` : agent.id}
                 agentId={agent.id}
                 teamId={teamId ?? undefined}
+                sessionKey={openKey}
                 showOwner={isGroup}
                 memberNames={isGroup ? teamMemberDisplayNames : undefined}
                 dock={dock}
@@ -926,6 +910,7 @@ export function Conversation({
                 count={runningSubagents}
                 agentId={agent.id}
                 teamId={teamId ?? undefined}
+                sessionKey={openKey}
               />
             )}
             {openKey && running && waitingOnTerminal(messages) && <TerminalWaitNotice />}
@@ -971,20 +956,7 @@ export function Conversation({
           </div>
         )}
       </div>
-      {showChild ? (
-        <div className="worker-pane">
-          <SubagentsPanel />
-        </div>
-      ) : null}
-      {agent && !showChild && slot?.kind === 'workers' ? (
-        <WorkerPane
-          agentId={agent.id}
-          workers={paneWorkers}
-          workerId={slot.workerId}
-          team={teamWorkersContext}
-        />
-      ) : null}
-      {agent && !showChild && slot?.kind === 'computer' && computer ? (
+      {agent && showComputer && slot?.kind === 'computer' && computer ? (
         <BotComputerPreview
           computer={computer}
           agentId={

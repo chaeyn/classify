@@ -20,6 +20,9 @@ import type { LocatedRun, LocationId, RunControl, SessionKey } from '../../share
 import { onRunControlRequest } from '../runs/controlRequests'
 import { refreshRuns } from '../runs/useRuns'
 import { setWorkerViewMode } from './workerViewMode'
+import { getWorkspaceState, resetWorkspaceState } from '../workspace/workspaceStore'
+import { listPanes } from '../workspace/splitTree'
+import { parseWorkerPaneRef } from '../workspace/workerPaneRef'
 import type { SubscriptionsApi } from '../../shared/subscriptions'
 import { createFakeSubscriptions } from './fakeSubscriptions'
 import { resetBotTeamsCache, seedBotTeams } from './teams'
@@ -78,6 +81,7 @@ vi.mock('./ServerWorkerTerminal', () => ({
 afterEach(() => {
   cleanup()
   botComputerStore.reset()
+  resetWorkspaceState()
   resetBotTeamsCache()
   setWorkerViewMode('conversation')
   terminalControl.mockClear()
@@ -370,6 +374,12 @@ async function renderApp(
 }
 
 const pane = () => screen.getByRole('complementary', { name: 'Workers' })
+
+function activeWorkerPane() {
+  const state = getWorkspaceState()
+  const paneNode = listPanes(state.tree).find((entry) => entry.id === state.focusedPaneId)
+  return paneNode?.kind === 'worker' ? parseWorkerPaneRef(paneNode.ref) : null
+}
 
 const outsideRoster = (text: string) =>
   screen.queryAllByText(text).filter((element) => !element.closest('.sidebar'))
@@ -1411,33 +1421,24 @@ describe('A terminal Worker in the Workers pane', () => {
 })
 
 describe('Workers belong to their bot', () => {
-  it("closes the open Worker pane on a bot switch and shows only the new bot's Workers", async () => {
-    const { workers } = await renderApp()
+  it("keeps the open Worker tab on a bot switch and shows only the new bot's Workers", async () => {
+    await renderApp()
     expect(screen.getByRole('button', { name: 'Computer in use · Show preview' })).toBeTruthy()
     await openWorker(/Fix login test/)
-    expect(screen.getByRole('button', { name: 'Hide computer' })).toBeTruthy()
 
     switchTo(/Writer/)
     const writerLog = await screen.findByRole('log', { name: 'Conversation' })
     await within(writerLog).findByText('Outline the essay.')
 
-    expect(screen.queryByRole('complementary', { name: 'Workers' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Worker actions' })).toBeNull()
-    expect(screen.queryByRole('button', { name: /computer/i })).toBeNull()
+    expect(screen.getByRole('complementary', { name: 'Workers' })).toBeTruthy()
+    expect(within(pane()).getByRole('heading', { name: 'Fix login test' })).toBeTruthy()
     expect(within(dock()).getByRole('button', { name: '1 Worker finished' })).toBeTruthy()
-    expect(outsideRoster('Fix login test')).toEqual([])
-
-    const chiefWatches = workers.watches.filter((watch) => watch.input.agentId === 'chief')
-    expect(chiefWatches.length).toBeGreaterThan(0)
-    expect(chiefWatches.every((watch) => !watch.open)).toBe(true)
-    act(() => chiefWatches[0]?.callback(workers.snapshot(chiefWatches[0].input)))
-    expect(outsideRoster('Fix login test')).toEqual([])
 
     switchTo(/Chief/)
     await within(await screen.findByRole('log', { name: 'Conversation' })).findByText(
       'On it with two Workers.',
     )
-    expect(screen.queryByRole('complementary', { name: 'Workers' })).toBeNull()
+    expect(screen.getByRole('complementary', { name: 'Workers' })).toBeTruthy()
   })
 })
 
@@ -1579,11 +1580,10 @@ describe('Workers in a team chat', () => {
     if (!firstDockButton) throw new Error('expected first worker row')
     fireEvent.click(firstDockButton)
     const detailPane = screen.getByRole('complementary', { name: 'Launch team Workers' })
-    expect(botComputerStore.get().view).toEqual({
-      agentId: 'writer',
+    expect(activeWorkerPane()).toMatchObject({
+      agentId: 'chief',
       teamId,
-      level: 'preview',
-      focus: { kind: 'worker', workerId: 'w-writer-run' },
+      workerId: 'w-writer-run',
     })
 
     const followUp = within(detailPane).getByPlaceholderText('Send follow-up to worker')
@@ -1602,19 +1602,15 @@ describe('Workers in a team chat', () => {
     })
 
     fireEvent.click(within(detailPane).getByRole('button', { name: 'Back to Workers' }))
-    expect(botComputerStore.get().view).toEqual({
-      agentId: 'chief',
-      teamId,
-      level: 'preview',
-      focus: { kind: 'workers' },
-    })
+    expect(activeWorkerPane()).toMatchObject({ agentId: 'chief', teamId, workerId: null })
 
-    const filterGroup = within(detailPane).getByRole('group', {
+    const listPane = screen.getByRole('complementary', { name: 'Launch team Workers' })
+    const filterGroup = within(listPane).getByRole('group', {
       name: 'Filter Workers by member',
     })
     expect(within(filterGroup).getByRole('button', { name: /All/ })).toBeTruthy()
     fireEvent.click(within(filterGroup).getByRole('button', { name: /Scout/ }))
-    const filteredRows = within(detailPane)
+    const filteredRows = within(listPane)
       .getAllByRole('button')
       .filter((btn) => btn.classList.contains('worker-row'))
     expect(filteredRows).toHaveLength(1)
@@ -1622,7 +1618,7 @@ describe('Workers in a team chat', () => {
 
     switchTo(/Chief/)
     await screen.findByText('Chief 1:1 chat.')
-    expect(screen.queryByRole('complementary', { name: 'Launch team Workers' })).toBeNull()
+    expect(screen.getByRole('complementary', { name: 'Launch team Workers' })).toBeTruthy()
     const chiefDock = dock()
     expect(within(chiefDock).getByText('1 running')).toBeTruthy()
     const chiefRows = within(chiefDock)

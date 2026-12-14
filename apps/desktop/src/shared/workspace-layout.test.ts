@@ -328,7 +328,7 @@ describe('tab groups in the layout document', () => {
       paneZooms: {},
     })
     expect(parsed).toMatchObject({
-      version: 5,
+      version: 6,
       tree: {
         type: 'split',
         direction: 'row',

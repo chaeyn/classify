@@ -35,6 +35,11 @@ function focusAfterAction(paneId: string | null): void {
 let lastActionKey = ''
 let lastActionAt = 0
 
+function resetPaneActionDedupe(): void {
+  lastActionKey = ''
+  lastActionAt = 0
+}
+
 function runPaneAction(action: PaneKeyAction): void {
   const key = JSON.stringify(action)
   const now = Date.now()
@@ -114,6 +119,7 @@ export function useWorkspaceKeyboard(): string {
   const { platform } = useAssistant()
 
   useEffect(() => {
+    resetPaneActionDedupe()
     restoreWindowZoom()
     const onKeyDown = (event: KeyboardEvent) => {
       const zoom = matchZoomKey(event, platform)

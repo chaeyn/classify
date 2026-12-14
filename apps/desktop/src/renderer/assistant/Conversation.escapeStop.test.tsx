@@ -16,7 +16,6 @@ import type { WorkspaceLayoutApi, WorkspaceLayoutDocument } from '../../shared/w
 import { setCurrentLanguage } from '../../shared/i18n'
 import { Conversation } from './Conversation'
 import { QuickChatPane } from './QuickChatPane'
-import { botComputerStore } from './botComputerModel'
 import { AssistantContext } from './context'
 import { createFakeQuickApi, setQuickApi } from './quickClient'
 import { createAssistantStore, selectStopping } from './store'
@@ -414,7 +413,7 @@ describe('Conversation Esc stops running turn', () => {
     await waitFor(() => expect(h.store.getState().view?.session?.key).toBe(MAIN_KEY))
 
     const layout: WorkspaceLayoutDocument = {
-      version: 5,
+      version: 6,
       tree: {
         type: 'pane',
         id: 'chat-main',
@@ -485,48 +484,9 @@ describe('Conversation Esc stops running turn', () => {
     h.stop()
   })
 
-  it('ignores Esc when focus is inside the Worker pane beside the conversation', async () => {
+  it('ignores Esc when focus is inside another pane beside the conversation', async () => {
     const h = createHarness()
     await waitFor(() => expect(h.store.getState().view?.session?.key).toBe(MAIN_KEY))
-    botComputerStore.open('chief', 'preview', { kind: 'workers' })
-    const snapshot = {
-      agentId: 'chief',
-      sessionKey: MAIN_KEY,
-      workers: [
-        {
-          id: 'w1',
-          kind: 'local-agent' as const,
-          engine: 'claude-code' as const,
-          source: 'server' as const,
-          title: 'Build worker',
-          status: 'running' as const,
-          startedAt: 1_000,
-          updatedAt: 1_000,
-          endedAt: null,
-          summary: null,
-          capabilities: ['steer', 'stop'] as const,
-          where: { kind: 'local' as const, label: 'test-box' },
-          links: {},
-          stale: false,
-          stopRequested: false,
-        },
-      ],
-      gaps: [],
-      fetchedAt: 1_000,
-    }
-    const workers = {
-      list: vi.fn(async () => snapshot),
-      watch: vi.fn((_input, cb: (next: typeof snapshot) => void) => {
-        cb(snapshot)
-        return () => undefined
-      }),
-      steer: vi.fn(async () => ({ ok: true as const })),
-      stop: vi.fn(async () => ({ ok: true as const })),
-      takeControl: vi.fn(async () => ({ ok: true as const })),
-      release: vi.fn(async () => ({ ok: true as const })),
-      rerun: vi.fn(async () => ({ ok: true as const })),
-      dismiss: vi.fn(async () => ({ ok: true as const })),
-    }
 
     render(
       <AssistantContext.Provider
@@ -537,27 +497,25 @@ describe('Conversation Esc stops running turn', () => {
           hasApprovals: false,
           connection: null,
           memory: null,
-          workers: workers as never,
+          workers: null,
           workspaceLayout: null,
         }}
       >
         <UiProvider container={document.body}>
-          <Conversation onOpenConnection={() => undefined} />
+          <>
+            <Conversation onOpenConnection={() => undefined} />
+            <aside className="worker-pane" data-kind="worker">
+              <button type="button">Worker action</button>
+            </aside>
+          </>
         </UiProvider>
       </AssistantContext.Provider>,
     )
 
-    const workerPane = await waitFor(() => {
-      const node = document.querySelector<HTMLElement>('.worker-pane')
-      if (!node) throw new Error('expected worker pane')
-      return node
-    })
-    const workerButton = workerPane.querySelector<HTMLElement>('button')
-    if (!workerButton) throw new Error('expected worker button')
+    const workerButton = await screen.findByRole('button', { name: 'Worker action' })
     workerButton.focus()
     fireEvent.keyDown(workerButton, { key: 'Escape' })
     expect(h.abort).not.toHaveBeenCalled()
-    botComputerStore.close()
     h.stop()
   })
 

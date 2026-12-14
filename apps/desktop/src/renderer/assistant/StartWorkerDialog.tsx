@@ -5,7 +5,7 @@ import type { WorkerEngineOption, WorkerStartOptions } from '../../shared/jobs'
 import { DEVICE_KIND_LABEL, choiceLabel } from '../../shared/server-devices'
 import { AgentAvatar } from './Avatar'
 import { useAssistant, usePortalContainer } from './context'
-import { botComputerStore } from './botComputerModel'
+import { openWorkerTab } from '../workspace/workspaceStore'
 import { Icon } from './icons'
 import { IconButton } from './ui'
 import { useT, type MessageKey } from '../i18n'
@@ -30,6 +30,7 @@ function StartWorkerForm({
   agentId,
   agentName,
   teamId,
+  sessionKey,
   members,
   busy,
   onBusyChange,
@@ -38,6 +39,7 @@ function StartWorkerForm({
   agentId: string
   agentName: string
   teamId?: string
+  sessionKey?: string | null
   members?: readonly StartWorkerMember[]
   busy: boolean
   onBusyChange(busy: boolean): void
@@ -141,12 +143,12 @@ function StartWorkerForm({
       return
     }
     onClose()
-    botComputerStore.open(
-      ownerId,
-      'preview',
-      { kind: 'worker', workerId: result.worker.id },
+    openWorkerTab({
+      agentId: ownerId,
+      workerId: result.worker.id,
       teamId,
-    )
+      sessionKey,
+    })
   }
 
   return (
@@ -387,6 +389,7 @@ export function StartWorkerDialog({
   agentId,
   agentName,
   teamId,
+  sessionKey,
   members,
   open,
   onOpenChange,
@@ -394,6 +397,7 @@ export function StartWorkerDialog({
   agentId: string
   agentName: string
   teamId?: string
+  sessionKey?: string | null
   members?: readonly StartWorkerMember[]
   open: boolean
   onOpenChange(open: boolean): void
@@ -411,6 +415,7 @@ export function StartWorkerDialog({
                 agentId={agentId}
                 agentName={agentName}
                 teamId={teamId}
+                sessionKey={sessionKey}
                 members={members}
                 busy={busy}
                 onBusyChange={setBusy}
