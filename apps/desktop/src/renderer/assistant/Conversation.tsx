@@ -769,6 +769,15 @@ export function Conversation({
           if (!requestNewBot()) onNewBot?.()
         }}
         onSkip={() => void closeGetStarted('dismissed')}
+        accountConnect={
+          subscriptionsApi
+            ? {
+                api: subscriptionsApi,
+                snapshot: subscriptions,
+                onOpenConnection,
+              }
+            : null
+        }
         offers={
           <FirstRunOffers
             api={firstRun}

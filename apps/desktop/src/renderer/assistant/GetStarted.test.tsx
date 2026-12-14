@@ -5,8 +5,10 @@ import type { MaruServerStatus } from '../../shared/connection'
 import { getStartedSteps, type GetStartedAccount } from '../../shared/get-started'
 import type { MacServerApi, MacServerStatus } from '../../shared/mac-server'
 import type { SetupPlaceApi } from '../../shared/setup'
+import type { SubscriptionsApi } from '../../shared/subscriptions'
 import { languageStore, useT } from '../i18n'
 import { createFakePlace, type FakePlaceMode } from './fakePlace'
+import { createFakeSubscriptions } from './fakeSubscriptions'
 import { GetStarted } from './GetStarted'
 import { UiProvider } from './ui'
 
@@ -179,6 +181,76 @@ describe('Choose where Maru lives', () => {
     fireEvent.click(t.dialog.getByRole('button', { name: 'Choose another place' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(screen.getByRole('group', { name: 'Where Maru lives' })).toBeTruthy()
+  })
+})
+
+describe('GetStarted account step', () => {
+  afterEach(cleanup)
+
+  async function renderAccount(overrides: Partial<SubscriptionsApi> = {}) {
+    const base = createFakeSubscriptions({ empty: true })
+    const api: SubscriptionsApi = { ...base, ...overrides }
+    const snapshot = await base.snapshot()
+    const handlers = {
+      onOpenConnection: vi.fn(),
+      onOpenAccount: vi.fn(),
+      onNewBot: vi.fn(),
+      onSkip: vi.fn(),
+    }
+    render(
+      <UiProvider container={document.body}>
+        <GetStarted
+          steps={getStartedSteps({ server: { kind: 'connected' }, accounts: [], bots: 0 })}
+          status={{ kind: 'connected' }}
+          placeApi={null}
+          accountConnect={{ api, snapshot }}
+          {...handlers}
+        />
+      </UiProvider>,
+    )
+    return { api, handlers }
+  }
+
+  it('opens the provider list inside the account step and never opens Settings', async () => {
+    const api: Partial<SubscriptionsApi> = {
+      add: vi.fn(async () => ({ ok: true as const })),
+      test: vi.fn(async () => ({ ok: false as const, error: 'That key was refused.' })),
+    }
+    const { handlers } = await renderAccount(api)
+    fireEvent.click(screen.getByRole('button', { name: 'Connect an account' }))
+    const step = screen.getAllByRole('listitem')[1] as HTMLElement
+    expect(within(step).getByRole('dialog', { name: 'Connect a provider' })).toBeTruthy()
+
+    fireEvent.click(within(step).getByRole('button', { name: 'Anthropic' }))
+    fireEvent.change(within(step).getByLabelText('API key'), {
+      target: { value: 'sk-test-0000' },
+    })
+    fireEvent.click(within(step).getByRole('button', { name: 'Save' }))
+
+    expect(await within(step).findByText('That key was refused.')).toBeTruthy()
+    expect(api.test).toHaveBeenCalledWith({
+      serverId: 'local',
+      accountId: expect.any(String),
+    })
+    expect(handlers.onOpenAccount).not.toHaveBeenCalled()
+  })
+
+  it('closes the inline list after a key is saved and tested', async () => {
+    const api: Partial<SubscriptionsApi> = {
+      add: vi.fn(async () => ({ ok: true as const })),
+      test: vi.fn(async () => ({ ok: true as const })),
+    }
+    await renderAccount(api)
+    fireEvent.click(screen.getByRole('button', { name: 'Connect an account' }))
+    const step = screen.getAllByRole('listitem')[1] as HTMLElement
+    fireEvent.click(within(step).getByRole('button', { name: 'Anthropic' }))
+    fireEvent.change(within(step).getByLabelText('API key'), {
+      target: { value: 'sk-test-0000' },
+    })
+    fireEvent.click(within(step).getByRole('button', { name: 'Save' }))
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Connect a provider' })).toBeNull(),
+    )
   })
 })
 
