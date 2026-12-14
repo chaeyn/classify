@@ -77,7 +77,15 @@ function StackItem({
 }
 
 type TileCell =
-  'single' | 'top-left' | 'top-center' | 'top-right' | 'bottom-left' | 'bottom-right' | 'more'
+  | 'single'
+  | 'middle-left'
+  | 'middle-right'
+  | 'top-left'
+  | 'top-center'
+  | 'top-right'
+  | 'bottom-left'
+  | 'bottom-right'
+  | 'more'
 
 const GRID_CELLS: readonly TileCell[] = ['top-left', 'top-right', 'bottom-left', 'bottom-right']
 
@@ -85,7 +93,7 @@ const OVERFLOW_CELLS: readonly TileCell[] = ['top-left', 'top-right', 'bottom-le
 
 const TILE_LAYOUTS: Record<number, readonly TileCell[]> = {
   1: ['single'],
-  2: ['top-left', 'bottom-right'],
+  2: ['middle-left', 'middle-right'],
   3: ['top-center', 'bottom-left', 'bottom-right'],
   4: GRID_CELLS,
 }

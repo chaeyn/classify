@@ -1124,6 +1124,18 @@ html:lang(ko)
   margin: auto;
 }
 
+.team-avatar-cell[data-cell='middle-left'] {
+  inset-block: 0;
+  inset-inline-start: 0;
+  margin-block: auto;
+}
+
+.team-avatar-cell[data-cell='middle-right'] {
+  inset-block: 0;
+  inset-inline-end: 0;
+  margin-block: auto;
+}
+
 .team-avatar-cell[data-cell='top-left'] {
   inset-block-start: 0;
   inset-inline-start: 0;
