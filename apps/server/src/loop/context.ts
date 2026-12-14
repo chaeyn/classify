@@ -86,7 +86,28 @@ export const WORKER_TURN_NOTE = [
   "When there is nothing worth telling, run maru send --quiet: no message is shown and the turn ends.",
 ].join(" ");
 
-export const TEAM_PASSIVE_READ_LINE = "[Team post shared for context; another member answers it.]";
+const TEAM_READ_GIST_LIMIT = 120;
+
+function teamReadGist(body: string): string {
+  const lines = body.split("\n");
+  let start = 0;
+  while (start < lines.length) {
+    const line = lines[start] ?? "";
+    if (line.trim().length > 0 && !line.startsWith(">")) break;
+    start += 1;
+  }
+  const flat = lines
+    .slice(start)
+    .join(" ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (flat.length === 0) return "(no text)";
+  return flat.length <= TEAM_READ_GIST_LIMIT ? flat : `${flat.slice(0, TEAM_READ_GIST_LIMIT)}…`;
+}
+
+export function teamReadLine(author: string, body: string): string {
+  return `[team] ${author}: ${teamReadGist(body)}`;
+}
 
 export const TEAM_READ_NOTE = [
   "The last team post is shared with you for context only. Another member answers it, so do not answer in its place.",
@@ -309,13 +330,16 @@ function pushRow(out: ModelContent[], row: StoredMessage, byId: ReadonlyMap<stri
   const message = row.message;
   switch (message.kind) {
     case "user": {
+      const passiveRead = message.team?.role === "read" && message.turn !== runningTurn;
       const quoted = message.replyTo === undefined ? undefined : byId.get(message.replyTo);
-      const body = quoted === undefined ? message.text : withQuote(quoted, message.text);
-      const prefixed =
-        message.team?.role === "read" && message.turn !== runningTurn ? `${TEAM_PASSIVE_READ_LINE}\n${body}` : body;
+      const body = passiveRead
+        ? teamReadLine(row.teamAuthor ?? "person", message.text)
+        : quoted === undefined
+          ? message.text
+          : withQuote(quoted, message.text);
       const reactions = row.reactions ?? "";
       const recall = row.recall ?? "";
-      const noted = reactions.length === 0 ? prefixed : `${prefixed}\n\n${REACTIONS_HEADER}\n${reactions}`;
+      const noted = reactions.length === 0 ? body : `${body}\n\n${REACTIONS_HEADER}\n${reactions}`;
       out.push({ role: "user", text: recall.length === 0 ? noted : `${noted}\n\n${recall}` });
       return;
     }

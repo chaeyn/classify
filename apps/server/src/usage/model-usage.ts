@@ -9,6 +9,7 @@ export type ModelCall = {
   readonly bot: string | null;
   readonly conversation: string | null;
   readonly turn?: string;
+  readonly teamPost?: string;
 };
 
 type ModelUsage = Usage & { readonly costUsd?: number };
@@ -37,8 +38,11 @@ export function turnCacheTtl(trigger: TurnTrigger): CacheTtl {
 
 export function recordModelUsage(db: DatabaseSync, report: UsageReport, usage: ModelUsage): void {
   db.prepare(
-    `INSERT INTO model_usage (kind, turn_id, bot_id, conversation_id, account_id, model, wire, input, cache_read, cache_write, output, cost_usd, created_at)
-     VALUES (?, (SELECT id FROM turns WHERE id = ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO model_usage (kind, turn_id, bot_id, conversation_id, account_id, model, wire, input, cache_read, cache_write, output, cost_usd, team_post_id, created_at)
+     VALUES (
+       ?, (SELECT id FROM turns WHERE id = ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+       COALESCE(?, (SELECT team_post_id FROM turns WHERE id = ?)), ?
+     )`,
   ).run(
     report.kind,
     report.turn ?? null,
@@ -52,6 +56,8 @@ export function recordModelUsage(db: DatabaseSync, report: UsageReport, usage: M
     usage.cacheWrite === null ? null : whole(usage.cacheWrite),
     whole(usage.output),
     usage.costUsd === undefined || !Number.isFinite(usage.costUsd) || usage.costUsd < 0 ? null : usage.costUsd,
+    report.teamPost ?? null,
+    report.turn ?? null,
     report.at,
   );
 }

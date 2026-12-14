@@ -82,6 +82,7 @@ export interface StoredMessage {
   readonly step: StepData | null;
   readonly recall?: string;
   readonly reactions?: string;
+  readonly teamAuthor?: string;
 }
 
 export interface NewMessage {
@@ -296,12 +297,14 @@ function toStored(row: Row): StoredMessage {
       : protocol;
   const recall = data["recall"];
   const reactions = data["reactions"];
+  const teamAuthor = data["teamAuthor"];
   return {
     message: storedMessage,
     output,
     step: null,
     ...(typeof recall === "string" && recall.length > 0 ? { recall } : {}),
     ...(typeof reactions === "string" && reactions.length > 0 ? { reactions } : {}),
+    ...(typeof teamAuthor === "string" && teamAuthor.length > 0 ? { teamAuthor } : {}),
   };
 }
 

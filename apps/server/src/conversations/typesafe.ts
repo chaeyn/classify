@@ -18,10 +18,21 @@ export interface JevAnswer {
   readonly noul?: number;
 }
 
+export interface JevUsage {
+  readonly input: number | null;
+  readonly output: number | null;
+}
+
+export interface JevResult {
+  readonly answers: Readonly<Record<string, JevAnswer>>;
+  readonly model: string;
+  readonly usage: JevUsage;
+}
+
 export type JevState = { readonly [key: string]: JsonValue };
 
 export interface JevClient {
-  ask(state: JevState, questions: Questions, signal: AbortSignal): Promise<Readonly<Record<string, JevAnswer>>>;
+  ask(state: JevState, questions: Questions, signal: AbortSignal): Promise<JevResult>;
 }
 
 export type JevFactory = (key: string, fetch: FetchLike) => JevClient;
@@ -31,7 +42,11 @@ const typesafeClient: JevFactory = (key, fetch) => {
   return {
     async ask(state, questions, signal) {
       const result = await client.systemOne({ state, questions }, { signal });
-      return result.answers as Readonly<Record<string, JevAnswer>>;
+      return {
+        answers: result.answers as Readonly<Record<string, JevAnswer>>,
+        model: result.model,
+        usage: { input: result.usage.input_tokens, output: result.usage.output_tokens },
+      };
     },
   };
 };

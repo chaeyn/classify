@@ -1864,6 +1864,21 @@ export const tokenUsageRow = object({
 });
 export type TokenUsageRow = Infer<typeof tokenUsageRow>;
 
+export const teamPostUsageRow = object({
+  post: id,
+  conversation: nullable(id),
+  text: string({ max: 200 }),
+  turns: count,
+  calls: integer({ min: 1 }),
+  input: count,
+  output: count,
+  cacheRead: nullable(count),
+  cacheWrite: nullable(count),
+  cacheInput: count,
+  costUsd: nullable(number({ min: 0 })),
+});
+export type TeamPostUsageRow = Infer<typeof teamPostUsageRow>;
+
 export const SKIPPED_CALL_KINDS = ["check-in", "routine"] as const;
 
 export const skippedCallRow = object({
@@ -1880,6 +1895,9 @@ export const tokenUsage = object(
     until: timestamp,
     rows: array(tokenUsageRow, { max: MAX_TOKEN_USAGE_ROWS }),
   },
-  { skipped: array(skippedCallRow, { max: MAX_TOKEN_USAGE_ROWS }) },
+  {
+    skipped: array(skippedCallRow, { max: MAX_TOKEN_USAGE_ROWS }),
+    posts: array(teamPostUsageRow, { max: MAX_TOKEN_USAGE_ROWS }),
+  },
 );
 export type TokenUsage = Infer<typeof tokenUsage>;

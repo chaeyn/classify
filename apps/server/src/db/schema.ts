@@ -2020,6 +2020,15 @@ CREATE TABLE push_tokens (
 ALTER TABLE accounts ADD COLUMN auth TEXT;
 `,
   },
+  {
+    version: 81,
+    name: "team_post_usage",
+    sql: `
+ALTER TABLE turns ADD COLUMN team_post_id TEXT;
+ALTER TABLE model_usage ADD COLUMN team_post_id TEXT;
+CREATE INDEX model_usage_team_post ON model_usage (team_post_id);
+`,
+  },
 ];
 
 const latestMigration = MIGRATIONS.at(-1);

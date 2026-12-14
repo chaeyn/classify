@@ -1374,7 +1374,7 @@ describe("migrate from an empty file", () => {
         db.prepare("INSERT INTO turns (id, conversation_id, trigger, status, started_at) VALUES ('t-early', 'conv-1', 'wake', 'done', ?)").run(at);
       }).toThrow(/CHECK/);
       migrate(db);
-      expect(columnNames(db, "turns")).toEqual([...columnsBefore, "answer", "progress", "interrupt_reason", "team"]);
+      expect(columnNames(db, "turns")).toEqual([...columnsBefore, "answer", "progress", "interrupt_reason", "team", "team_post_id"]);
       expect(db.prepare("SELECT trigger, queue_order, prompt FROM turns WHERE id = 'turn-1'").get()).toEqual({
         trigger: "connect",
         queue_order: 7,
@@ -1417,7 +1417,7 @@ describe("migrate from an empty file", () => {
         "INSERT INTO messages (id, conversation_id, seq, kind, text, turn_id, created_at) VALUES ('m1', 'conv-1', 1, 'assistant', 'hi', 'turn-1', ?)",
       ).run(at);
       migrate(db);
-      expect(columnNames(db, "turns")).toEqual([...columnsBefore, "interrupt_reason", "team"]);
+      expect(columnNames(db, "turns")).toEqual([...columnsBefore, "interrupt_reason", "team", "team_post_id"]);
       expect(db.prepare("SELECT trigger, queue_order, prompt, answer, interrupt_reason FROM turns WHERE id = 'turn-1'").get()).toEqual({
         trigger: "wake",
         queue_order: 3,
