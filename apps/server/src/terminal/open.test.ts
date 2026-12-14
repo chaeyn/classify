@@ -90,6 +90,47 @@ describe("terminal open", () => {
     expect(forbidden.code).toBe("forbidden");
   });
 
+  it("opens a state ticket with terminal.openState and the cli --state flag", async () => {
+    const world = await boot();
+    const device = await primaryId(world.daemon.socketPath);
+    const started = await callMethod(
+      world.daemon.socketPath,
+      "run.start",
+      { device, folder: world.work, prompt: PROMPT, engine: "claude-code", key: "k-state" },
+      CALL_TIMEOUT_MS,
+    );
+
+    const opened = await callMethod(
+      world.daemon.socketPath,
+      "terminal.openState",
+      { target: { kind: "run", device, id: started.run.id }, mode: "control" },
+      CALL_TIMEOUT_MS,
+    );
+    expect(opened.path).toBe(`/terminal/${opened.ticket}`);
+
+    const version = await callMethod(
+      world.daemon.socketPath,
+      "app.version",
+      { version: "2026.12.14", minServer: "2026.12.14" },
+      CALL_TIMEOUT_MS,
+    );
+    expect(version.features).toContain("terminal.openState");
+
+    const cli = await world.cli([
+      "terminal",
+      "open",
+      "--state",
+      "--run",
+      started.run.id,
+      "--device",
+      device,
+    ]);
+    expect(cli.exitCode).toBe(0);
+    const [path, expiresAt] = cli.stdout.trimEnd().split("\n");
+    expect(path).toMatch(/^\/terminal\/\S+$/);
+    expect(Number.isNaN(Date.parse(expiresAt ?? ""))).toBe(false);
+  });
+
   it("prints the path and the expiry through the cli", async () => {
     const world = await boot();
     const device = await primaryId(world.daemon.socketPath);

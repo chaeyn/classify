@@ -13,13 +13,30 @@ export async function openTerminal(
   caller: Caller,
   params: Params<"terminal.open">,
 ): Promise<Result<"terminal.open">> {
+  return openWith(services, caller, params, false);
+}
+
+export async function openTerminalState(
+  services: Services,
+  caller: Caller,
+  params: Params<"terminal.openState">,
+): Promise<Result<"terminal.openState">> {
+  return openWith(services, caller, params, true);
+}
+
+async function openWith(
+  services: Services,
+  caller: Caller,
+  params: Params<"terminal.open">,
+  state: boolean,
+): Promise<Result<"terminal.open">> {
   const grant =
     params.target.kind === "run"
       ? await runGrant(services, caller, params.target.device, params.target.id, params.mode)
       : params.target.kind === "exec"
         ? execGrant(services.db, caller.kind === "bot", params.target.id, params.mode, actorOf(caller))
         : workerGrant(services, caller, params.target.id, params.mode);
-  const { ticket, expiresAt } = services.tickets.issue(grant);
+  const { ticket, expiresAt } = services.tickets.issue(state ? { ...grant, state: true } : grant);
   return { ticket, path: "/terminal/" + ticket, expiresAt };
 }
 

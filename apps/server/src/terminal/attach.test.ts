@@ -5,6 +5,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it, describe } from "vitest";
 import type { SpawnPty } from "@chaeyn/maru-runner";
+import {
+  applyFrame,
+  createScreen,
+  decodeFrame,
+  encodeFrame,
+  type ScreenState,
+} from "@chaeyn/maru-protocol/terminal-state";
 import { WebSocket, type RawData } from "ws";
 import { openDatabase } from "../db/database.js";
 import { runEnvOf } from "../daemon/run-env.js";
@@ -75,6 +82,24 @@ function bufferText(data: RawData): string {
   if (Array.isArray(data)) return Buffer.concat(data).toString("utf8");
   if (data instanceof ArrayBuffer) return Buffer.from(data).toString("utf8");
   return "";
+}
+
+function rawBytes(data: RawData): Buffer {
+  if (Buffer.isBuffer(data)) return data;
+  if (Array.isArray(data)) return Buffer.concat(data);
+  return Buffer.from(data);
+}
+
+function screenText(screen: ScreenState): string {
+  const lines: string[] = [];
+  for (let row = 0; row < screen.rows; row++) {
+    let line = "";
+    for (let x = 0; x < screen.cols; x++) {
+      line += screen.cells[row * screen.cols + x]?.char ?? " ";
+    }
+    lines.push(line.trimEnd());
+  }
+  return lines.join("\n");
 }
 
 interface Attached {
@@ -397,6 +422,54 @@ describe.skipIf(!available("script", ["--version"]) || !available("tmux", ["-V"]
     const closed = await client.closed();
     expect(closed.code).toBe(1000);
     expect(closed.reason.startsWith("exit:")).toBe(true);
+  });
+
+  it("sends state frames to a state ticket and keeps the raw stream for a raw ticket", async () => {
+    const stateTicket = harnessOf().tickets.issue({
+      ...grantOf(startPane(), "control"),
+      state: true,
+    }).ticket;
+    const client = await attach(terminalUrl(stateTicket));
+    let screen = createScreen(80, 24);
+    const states: number[] = [];
+    client.socket.on("message", (data, isBinary) => {
+      if (!isBinary) return;
+      const frame = decodeFrame(rawBytes(data));
+      if (frame.kind !== "screen") return;
+      screen = applyFrame(screen, frame);
+      states.push(frame.state);
+      client.socket.send(
+        Buffer.from(encodeFrame({ kind: "ack", stream: 0, state: frame.state })),
+        { binary: true },
+      );
+    });
+    await expect
+      .poll(() => screenText(screen), { timeout: REPLY_TIMEOUT_MS, interval: 20 })
+      .toContain("ready");
+    client.socket.send(
+      Buffer.from(
+        encodeFrame({
+          kind: "input",
+          stream: 0,
+          seq: 1,
+          bytes: Buffer.from("hello\r"),
+        }),
+      ),
+      { binary: true },
+    );
+    await expect
+      .poll(() => screenText(screen), { timeout: REPLY_TIMEOUT_MS, interval: 20 })
+      .toContain("got:hello");
+    expect(states.length).toBeGreaterThan(1);
+    client.socket.close();
+
+    const raw = await attach(
+      terminalUrl(harnessOf().tickets.issue(grantOf(startPane(), "control")).ticket),
+    );
+    await raw.waitForText("ready", REPLY_TIMEOUT_MS);
+    raw.socket.send(Buffer.from("hello\r"), { binary: true });
+    await raw.waitForText("got:hello", REPLY_TIMEOUT_MS);
+    raw.socket.close();
   });
 
   it("still answers a protocol client with the challenge", async () => {

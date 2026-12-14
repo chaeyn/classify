@@ -73,7 +73,7 @@ import { refreshSshAgents } from "../agents/ssh.js";
 import { listRuns, startRun, stopRun } from "../runs/runs.js";
 import type { TicketStore } from "../terminal/tickets.js";
 import { cancelExec } from "../exec/registry.js";
-import { openTerminal } from "../terminal/open.js";
+import { openTerminal, openTerminalState } from "../terminal/open.js";
 import { deviceExec } from "../exec/device-exec.js";
 import {
   editConversation,
@@ -395,6 +395,7 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
   "run.start": (services, caller, params) => startRun(services, actorOf(caller), params),
   "run.stop": (services, caller, params) => stopRun(services, actorOf(caller), params),
   "terminal.open": (services, caller, params) => openTerminal(services, caller, params),
+  "terminal.openState": (services, caller, params) => openTerminalState(services, caller, params),
   "account.list": ({ db }) => atSeq(db, () => listAccounts(db)),
   "account.add": async (services, _caller, params) => {
     const account = await addAccount(services.db, services.secrets, params, services.now().toISOString(), services.fetch, services.runEnv);

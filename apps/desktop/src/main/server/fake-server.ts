@@ -8,6 +8,15 @@ import {
 } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import {
+  applyOps,
+  createScreen,
+  DEFAULT_CELL,
+  decodeFrame,
+  diffScreens,
+  encodeFrame,
+  type ScreenState,
+} from '@chaeyn/maru-protocol/terminal-state'
+import {
   contentDispositionInline,
   decodeMediaName,
   engineName,
@@ -431,11 +440,15 @@ export class FakeMaruServer {
   readonly #routineKeys = new Map<string, unknown>()
   readonly steers: { id: string; text: string }[] = []
   readonly terminalOpens: { workerId: string; mode: 'watch' | 'control' }[] = []
+  readonly terminalStateOpens: { workerId: string; mode: 'watch' | 'control' }[] = []
   readonly terminalInputs: { workerId: string; mode: 'watch' | 'control'; data: string }[] = []
   readonly terminalResizes: { workerId: string; cols: number; rows: number }[] = []
   readonly terminalScrolls: { workerId: string; lines: number }[] = []
   terminalBanner = 'worker terminal ready\r\n'
-  readonly #terminalTickets = new Map<string, { workerId: string; mode: 'watch' | 'control' }>()
+  readonly #terminalTickets = new Map<
+    string,
+    { workerId: string; mode: 'watch' | 'control'; state: boolean }
+  >()
   readonly #terminalSockets = new Set<WebSocket>()
   readonly #media = new Map<string, { attachment: Attachment; bytes: Buffer }>()
   readonly #connectors = new Map<string, Connector>()
@@ -3109,9 +3122,11 @@ export class FakeMaruServer {
         })
         return { ok: true, result: created }
       }
-      case 'terminal.open': {
+      case 'terminal.open':
+      case 'terminal.openState': {
+        const state = request.method === 'terminal.openState'
         const { target, mode } = request.params
-        if (target.kind === 'exec') return this.#openExecTerminal(target.id, mode)
+        if (target.kind === 'exec') return this.#openExecTerminal(target.id, mode, state)
         if (target.kind !== 'worker') return fail('not_found', 'run terminals are not in the fake')
         const worker = this.#workers.get(target.id)
         if (!worker) return fail('not_found', `no worker ${target.id}`)
@@ -3119,8 +3134,10 @@ export class FakeMaruServer {
           return fail('forbidden', 'this worker has no terminal')
         }
         const ticket = randomBytes(12).toString('hex')
-        this.#terminalTickets.set(ticket, { workerId: worker.id, mode })
-        this.terminalOpens.push({ workerId: worker.id, mode })
+        this.#terminalTickets.set(ticket, { workerId: worker.id, mode, state })
+        const record = { workerId: worker.id, mode }
+        if (state) this.terminalStateOpens.push(record)
+        else this.terminalOpens.push(record)
         return {
           ok: true,
           result: {
@@ -3516,10 +3533,12 @@ export class FakeMaruServer {
     await new Promise<void>((resolve) => this.#http.close(() => resolve()))
   }
 
-  #openExecTerminal(id: string, mode: 'watch' | 'control') {
+  #openExecTerminal(id: string, mode: 'watch' | 'control', state = false) {
     const ticket = randomBytes(12).toString('hex')
-    this.#terminalTickets.set(ticket, { workerId: `exec:${id}`, mode })
-    this.terminalOpens.push({ workerId: `exec:${id}`, mode })
+    this.#terminalTickets.set(ticket, { workerId: `exec:${id}`, mode, state })
+    const record = { workerId: `exec:${id}`, mode }
+    if (state) this.terminalStateOpens.push(record)
+    else this.terminalOpens.push(record)
     return {
       ok: true as const,
       result: {
@@ -3555,6 +3574,102 @@ export class FakeMaruServer {
     live.socket.send(JSON.stringify(frame))
   }
 
+  #stateTerminal(socket: WebSocket, grant: { workerId: string; mode: 'watch' | 'control' }): void {
+    let text = this.terminalBanner
+    let cols = 80
+    let rows = 24
+    let screen = fakeScreen(text, cols, rows)
+    let stateNo = 1
+    const send = (base: number, echoAck: number) => {
+      socket.send(
+        Buffer.from(
+          encodeFrame({
+            kind: 'screen',
+            stream: 0,
+            state: stateNo,
+            base,
+            echoAck,
+            ops: diffScreens(null, screen),
+          }),
+        ),
+        { binary: true },
+      )
+    }
+    send(0, 0)
+    socket.on('message', (data, isBinary) => {
+      const bytes = Buffer.isBuffer(data)
+        ? data
+        : Array.isArray(data)
+          ? Buffer.concat(data)
+          : Buffer.from(data)
+      if (isBinary) {
+        if (grant.mode !== 'control') return
+        let frame
+        try {
+          frame = decodeFrame(bytes)
+        } catch {
+          return
+        }
+        if (frame.kind !== 'input') return
+        const input = Buffer.from(frame.bytes).toString('utf8')
+        this.terminalInputs.push({ workerId: grant.workerId, mode: grant.mode, data: input })
+        text += `echo:${input}\r\n`
+        const previous = screen
+        screen = fakeScreen(text, cols, rows)
+        stateNo += 1
+        socket.send(
+          Buffer.from(
+            encodeFrame({
+              kind: 'screen',
+              stream: 0,
+              state: stateNo,
+              base: stateNo - 1,
+              echoAck: frame.seq,
+              ops: diffScreens(previous, screen),
+            }),
+          ),
+          { binary: true },
+        )
+        return
+      }
+      const parsed = parseJson(bytes.toString('utf8'))
+      if (!parsed.ok || typeof parsed.value !== 'object' || parsed.value === null) return
+      const msg = parsed.value as {
+        type?: unknown
+        cols?: unknown
+        rows?: unknown
+        lines?: unknown
+      }
+      if (msg.type === 'scroll' && typeof msg.lines === 'number') {
+        this.terminalScrolls.push({ workerId: grant.workerId, lines: msg.lines })
+      }
+      if (msg.type === 'resize' && typeof msg.cols === 'number' && typeof msg.rows === 'number') {
+        this.terminalResizes.push({ workerId: grant.workerId, cols: msg.cols, rows: msg.rows })
+        cols = msg.cols
+        rows = msg.rows
+        const previous = screen
+        screen = applyOps(screen, [{ kind: 'size', cols, rows }])
+        stateNo += 1
+        socket.send(
+          Buffer.from(
+            encodeFrame({
+              kind: 'screen',
+              stream: 0,
+              state: stateNo,
+              base: stateNo - 1,
+              echoAck: 0,
+              ops: diffScreens(previous, screen),
+            }),
+          ),
+          { binary: true },
+        )
+      }
+    })
+    socket.on('close', () => {
+      this.#terminalSockets.delete(socket)
+    })
+  }
+
   #connected(
     socket: WebSocket,
     request: { url?: string; headers: Record<string, string | undefined> },
@@ -3569,6 +3684,10 @@ export class FakeMaruServer {
         return
       }
       this.#terminalSockets.add(socket)
+      if (grant.state) {
+        this.#stateTerminal(socket, grant)
+        return
+      }
       if (this.terminalBanner) {
         socket.send(Buffer.from(this.terminalBanner, 'utf8'), { binary: true })
       }
@@ -3720,4 +3839,17 @@ export class FakeMaruServer {
       this.#caller = null
     }
   }
+}
+
+function fakeScreen(text: string, cols: number, rows: number): ScreenState {
+  const base = createScreen(cols, rows)
+  const cells = base.cells.slice()
+  const lines = text.split('\n')
+  for (let y = 0; y < rows && y < lines.length; y++) {
+    const line = (lines[y] ?? '').replace(/\r$/, '')
+    for (let x = 0; x < cols && x < line.length; x++) {
+      cells[y * cols + x] = { ...DEFAULT_CELL, char: line[x] ?? ' ' }
+    }
+  }
+  return { ...base, cells }
 }

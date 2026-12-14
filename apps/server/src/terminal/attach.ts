@@ -19,6 +19,7 @@ import {
 } from "@chaeyn/maru-runner";
 import { WebSocketServer, type RawData, type WebSocket } from "ws";
 import { openRemotePty, type SessionPty } from "./remote.js";
+import { createTerminalStateSession, type TerminalStateSession } from "./state.js";
 import type { TerminalGrant, TicketStore } from "./tickets.js";
 
 export type { SpawnPty };
@@ -113,6 +114,23 @@ export function attachTerminals(
     let pty: SessionPty | null = null;
     let exited = false;
     let ended = false;
+    let state: TerminalStateSession | null = null;
+    if (grant.state === true) {
+      state = createTerminalStateSession({
+        socket,
+        cols: size.cols,
+        rows: size.rows,
+        mode: grant.mode,
+        writePty: (text) => {
+          if (pty !== null && !exited) pty.write(text);
+        },
+        resizePty: (cols, rows) => {
+          if (pty !== null && !exited) pty.resize(cols, rows);
+        },
+        onTyped: (text) => grant.typed?.(text),
+      });
+      state.start();
+    }
     const openSession = (): Promise<SessionPty | null> => {
       if (grant.joined)
         return Promise.resolve(openRemotePty(services.db, grant, size));
@@ -130,6 +148,7 @@ export function attachTerminals(
     const end = (): void => {
       if (ended) return;
       ended = true;
+      state?.close();
       void opened.then(async (started) => {
         if (started !== null && !exited) started.kill();
         if (source !== null) await killViewer(source, viewer);
@@ -137,6 +156,10 @@ export function attachTerminals(
     };
     socket.on("message", (data, isBinary) => {
       if (isBinary) {
+        if (state !== null) {
+          state.message(bytesOf(data));
+          return;
+        }
         if (grant.mode === "control" && pty !== null && !exited) {
           const typed = decoder.write(bytesOf(data));
           grant.typed?.(typed);
@@ -156,6 +179,10 @@ export function attachTerminals(
       const next = readSize(text);
       if (next === null) return;
       size = next;
+      if (state !== null) {
+        state.resize(next.cols, next.rows);
+        return;
+      }
       if (pty !== null && !exited) pty.resize(next.cols, next.rows);
     });
     socket.on("close", end);
@@ -168,10 +195,16 @@ export function attachTerminals(
       }
       if (ended) return;
       pty = started;
-      started.onData((chunk) => {
-        if (socket.readyState === SOCKET_OPEN)
-          socket.send(Buffer.from(chunk, "utf8"), { binary: true });
-      });
+      if (state !== null) {
+        started.onData((chunk) => {
+          state.push(chunk);
+        });
+      } else {
+        started.onData((chunk) => {
+          if (socket.readyState === SOCKET_OPEN)
+            socket.send(Buffer.from(chunk, "utf8"), { binary: true });
+        });
+      }
       started.onExit((event) => {
         exited = true;
         end();

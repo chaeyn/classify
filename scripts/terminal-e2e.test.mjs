@@ -7,7 +7,11 @@ test("parseArgs reads the options", () => {
     skipBuild: false,
     app: null,
     listDelay: 6,
+    mode: "all",
   });
+  assert.equal(parseArgs(["--mode", "state"]).mode, "state");
+  assert.equal(parseArgs(["--mode", "raw"]).mode, "raw");
+  assert.throws(() => parseArgs(["--mode", "nope"]), /needs raw, state, or all/);
   const options = parseArgs([
     "--skip-build",
     "--list-delay",

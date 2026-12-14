@@ -856,7 +856,45 @@ OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
 </pre>
 
-### 9. Python-2.0
+### 9. MIT
+
+| Package | Version | License | Repository |
+| --- | --- | --- | --- |
+| `@xterm/headless` | 6.0.0 | MIT | [https://github.com/xtermjs/xterm.js](https://github.com/xtermjs/xterm.js) |
+| `crelt` | 1.0.7 | MIT | [https://code.haverbeke.berlin/marijn/crelt](https://code.haverbeke.berlin/marijn/crelt) |
+| `style-mod` | 4.1.5 | MIT | [https://code.haverbeke.berlin/marijn/style-mod](https://code.haverbeke.berlin/marijn/style-mod) |
+| `w3c-keyname` | 2.2.8 | MIT | [https://github.com/marijnh/w3c-keyname](https://github.com/marijnh/w3c-keyname) |
+
+Copyright notices:
+
+- Copyright (c) 2012-2013, Christopher Jeffrey (<https://github.com/chjj/>)
+- Copyright (c) 2014-2016, SourceLair Private Company (<https://www.sourcelair.com>)
+- Copyright (C) 2016 by Marijn Haverbeke <marijn@haverbeke.berlin> and others
+- Copyright (c) 2017-2019, The xterm.js authors (<https://github.com/xtermjs/xterm.js>)
+- Copyright (C) 2018 by Marijn Haverbeke <marijn@haverbeke.berlin> and others
+- Copyright (C) 2020 by Marijn Haverbeke <marijn@haverbeke.berlin>
+
+<pre>
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+</pre>
+
+### 10. Python-2.0
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -1118,7 +1156,7 @@ ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT
 OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 </pre>
 
-### 10. MIT
+### 11. MIT
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -1238,40 +1276,6 @@ IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
 CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
 TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-</pre>
-
-### 11. MIT
-
-| Package | Version | License | Repository |
-| --- | --- | --- | --- |
-| `crelt` | 1.0.7 | MIT | [https://code.haverbeke.berlin/marijn/crelt](https://code.haverbeke.berlin/marijn/crelt) |
-| `style-mod` | 4.1.5 | MIT | [https://code.haverbeke.berlin/marijn/style-mod](https://code.haverbeke.berlin/marijn/style-mod) |
-| `w3c-keyname` | 2.2.8 | MIT | [https://github.com/marijnh/w3c-keyname](https://github.com/marijnh/w3c-keyname) |
-
-Copyright notices:
-
-- Copyright (C) 2016 by Marijn Haverbeke <marijn@haverbeke.berlin> and others
-- Copyright (C) 2018 by Marijn Haverbeke <marijn@haverbeke.berlin> and others
-- Copyright (C) 2020 by Marijn Haverbeke <marijn@haverbeke.berlin>
-
-<pre>
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
 </pre>
 
 ### 12. MIT

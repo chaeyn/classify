@@ -10,6 +10,7 @@ export interface TerminalGrant {
   readonly actor: string;
   readonly joined: boolean;
   readonly typed?: (text: string) => void;
+  readonly state?: boolean;
 }
 
 export interface TicketStore {
