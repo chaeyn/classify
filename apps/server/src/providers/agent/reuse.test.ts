@@ -158,6 +158,30 @@ describe("one Claude Code process per conversation", () => {
     expect(promptsOf(fixture.fakeDir).at(-1)?.texts).toEqual(["more"]);
   });
 
+  it("keeps a running turn when another conversation on the account starts with a different command", async () => {
+    const fixture = setup({});
+    const other = createAgentProvider({
+      command: [process.execPath, FAKE],
+      env: { MARU_FAKE_DIR: fixture.fakeDir, MARU_FAKE_VARIANT: "other" },
+      idleMs: 60_000,
+      liveIdleMs: 60_000,
+      maxLive: 6,
+    });
+    const stop = new AbortController();
+    const waiting = turn(fixture.provider, "conv-1", [user("MARU_FAKE_WAIT")], { signal: stop.signal });
+    await waitFor(() => existsSync(join(fixture.fakeDir, "ready")));
+    const firstAdapter = pidOf(fixture.fakeDir);
+    const reply = await turn(other, "conv-2", [user("hello")]);
+    expect(reply.text).toBe("ok");
+    expect(pidOf(fixture.fakeDir)).not.toBe(firstAdapter);
+    expect(processAlive(firstAdapter)).toBe(true);
+    expect(existsSync(join(fixture.fakeDir, "cancel"))).toBe(false);
+    expect(logged.filter((line) => line.fields["reason"] === "agent command changed")).toEqual([]);
+    stop.abort();
+    await waiting;
+    await waitFor(() => !processAlive(firstAdapter));
+  });
+
   it("keeps the process when the bot ends its own turn, so the next turn resumes", async () => {
     const fixture = setup({});
     await turn(fixture.provider, "conv-1", [user("hello")]);
