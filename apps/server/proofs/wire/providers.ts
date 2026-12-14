@@ -157,7 +157,7 @@ export function requestBody(wire: Wire, model: string, followUp?: FollowUp): Rec
 }
 
 export function requestHeaders(wire: Wire, key: string): Record<string, string> {
-  return streamHeaders(wire, key);
+  return streamHeaders(wire, { apiKey: key });
 }
 
 export const PATH: Record<Wire, string> = WIRE_PATH;

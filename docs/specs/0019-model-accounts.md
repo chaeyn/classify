@@ -7,6 +7,8 @@
 
 Updated 2026-11-22 for Maru Server (ADR 0013, spec 0027): Gateway mechanisms in this spec are replaced as noted in each section.
 
+Updated 2026-12-14 for issue #1834: an `anthropic` account with its own base URL can reach an Anthropic-format gateway that takes bearer auth and prefixed model IDs. See "Anthropic-format gateways" below and [ADR 0047](../adr/0047-anthropic-gateway-bearer-auth.md).
+
 Updated 2026-11-24: the Settings screen for these accounts is the Models page in spec [0044](0044-models-page.md). This spec still defines `account.add`, sign-in, and removal. The desktop derives a display name from the provider, so a person does not type a label.
 
 ## Goal
@@ -52,6 +54,16 @@ Maru only works with the accounts the server holds. Users want several subscript
 | Refresh a model list | `model.refresh { key, account? }` |
 
 An API key is sealed in `secrets.enc` (AES-256-GCM) under the account id, and the server decrypts it in memory for one request (spec 0027 §2.2). A ChatGPT credential is sealed the same way and the server refreshes the plan token itself; there is no refresh method to call. A Claude subscription uses Claude Code's own credential store on the primary, so the server never holds that token. The first Claude subscription uses Claude Code's shared login on the primary; each further Claude subscription signs in to its own Claude Code folder, `$MARU_HOME/claude-accounts/<id>/`, which the server passes as `CLAUDE_CONFIG_DIR`; removing the account signs that folder out and keeps its history ([ADR 0020](../adr/0020-claude-account-folders.md)). `maru account ls / add / rm / test / signin` calls the same methods.
+
+### Anthropic-format gateways
+
+An `anthropic` API-key account with a `baseUrl` other than the Anthropic API talks to an Anthropic-format gateway, such as OpenGateway.
+
+- The base URL works with or without a trailing `/v1`. HTTP calls go to `<root>/v1/models` and `<root>/v1/messages`. The Claude Agent SDK gets `<root>` as `ANTHROPIC_BASE_URL`.
+- The key goes as `x-api-key` first. When the model list (`account.test` or a refresh) gets 401, the server tries once with `Authorization: Bearer`. If that works, it stores `bearer` in `accounts.auth` and uses bearer auth for that account from then on. The default Anthropic base URL never gets the retry.
+- A bearer account's bot turns and Workers get `ANTHROPIC_AUTH_TOKEN` and no `ANTHROPIC_API_KEY`. Other `anthropic` accounts get `ANTHROPIC_API_KEY` and no `ANTHROPIC_AUTH_TOKEN`.
+- The model list keeps a gateway entry only when its `endpoints` include `messages`, and drops entries with `status: "retired"`. IDs stay as the gateway reports them, such as `anthropic/claude-opus-5-5`, and turns send those IDs.
+- An account that failed before this change needs no new key. Press **Test** on the Models page or run `maru account test <id>`, then retry its model list.
 
 ### Data flow
 

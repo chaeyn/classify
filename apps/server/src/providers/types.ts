@@ -14,6 +14,7 @@ export type HttpAccount = {
   readonly baseUrl: string;
   readonly apiKey: string;
   readonly plan?: true;
+  readonly bearer?: true;
 };
 
 export type ChatEngineName = Exclude<(typeof AGENT_ENGINES)[number], "codex">;
@@ -24,7 +25,7 @@ export type AgentAccount = {
   readonly wire: "agent";
   readonly authMethod?: string;
   readonly env?: Readonly<Record<string, string>>;
-  readonly sdk?: { readonly apiKey: string; readonly baseUrl?: string };
+  readonly sdk?: { readonly apiKey: string; readonly baseUrl?: string; readonly bearer?: true };
 };
 
 export type ProviderAccount = HttpAccount | AgentAccount;

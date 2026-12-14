@@ -27,7 +27,7 @@ export type {
   FailureClass,
   FetchLike,
   HttpAccount,
-  
+  ModelCatalog,
   ModelContent,
   ModelEvent,
   ModelRequest,

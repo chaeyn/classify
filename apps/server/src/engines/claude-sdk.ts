@@ -12,6 +12,7 @@ import { engineGuardActive } from "./resolve.js";
 import type { TranscriptRow } from "./transcript.js";
 
 export const API_KEY_ENV = "ANTHROPIC_API_KEY";
+export const AUTH_TOKEN_ENV = "ANTHROPIC_AUTH_TOKEN";
 const SDK_PACKAGE = "@anthropic-ai/claude-agent-sdk";
 const SDK_UNAVAILABLE = "The Claude Agent SDK is not installed on this device";
 export const NO_APPROVER = "This Worker has no bot conversation to ask for approval, so this call is not allowed.";
@@ -19,7 +20,10 @@ export const WORKER_ENDED = "the worker's Claude session has ended";
 
 const DETAIL_MAX = 2000;
 const STOP_WAIT_MS = 5_000;
-const STRIPPED_ENV = ["ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX"] as const;
+const CREDENTIAL_ENV: readonly string[] = [API_KEY_ENV, AUTH_TOKEN_ENV];
+const STRIPPED_ENV: readonly string[] = [...CREDENTIAL_ENV, "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX"];
+
+export type SdkCredential = { readonly apiKey: string; readonly bearer?: true };
 
 type SdkPermissionResult =
   | { readonly behavior: "allow"; readonly updatedInput?: Record<string, unknown> }
@@ -132,14 +136,18 @@ export async function loadSdk(): Promise<SdkApi> {
 
 export function sdkRunEnv(
   base: NodeJS.ProcessEnv,
-  apiKey: string,
+  credential: SdkCredential,
   extra: Readonly<Record<string, string>> = {},
 ): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [name, value] of Object.entries(base)) {
-    if (value !== undefined && !(STRIPPED_ENV as readonly string[]).includes(name)) env[name] = value;
+    if (value !== undefined && !STRIPPED_ENV.includes(name)) env[name] = value;
   }
-  return { ...env, ...extra, [API_KEY_ENV]: apiKey };
+  for (const [name, value] of Object.entries(extra)) {
+    if (!CREDENTIAL_ENV.includes(name)) env[name] = value;
+  }
+  env[credential.bearer === true ? AUTH_TOKEN_ENV : API_KEY_ENV] = credential.apiKey;
+  return env;
 }
 
 export function sdkPermission(mode: PermissionMode): Pick<SdkOptions, "permissionMode" | "allowDangerouslySkipPermissions"> {
@@ -226,8 +234,7 @@ type Waiter = { readonly resolve: (turn: AcpTurn) => void; readonly reject: (err
 
 export async function startSdkWorker(options: SdkWorkerOptions): Promise<SdkWorker> {
   const sdk = options.sdk ?? (await loadSdk());
-  const key = options.env[API_KEY_ENV];
-  const secrets = key === undefined ? [] : [key];
+  const secrets = CREDENTIAL_ENV.flatMap((name) => options.env[name] ?? []);
   const input = new InputQueue();
   const rows = new SdkRows(secrets);
   const waiters: Waiter[] = [];

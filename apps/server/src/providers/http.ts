@@ -22,17 +22,19 @@ const ANTHROPIC_VERSION = "2026-10-21";
 
 const MODEL_CAP = 2000;
 
-function credentialHeaders(wire: Wire, apiKey: string): Record<string, string> {
-  return wire === "messages"
-    ? { "x-api-key": apiKey, "anthropic-version": ANTHROPIC_VERSION }
-    : { authorization: `Bearer ${apiKey}` };
+type Credential = Pick<HttpAccount, "apiKey" | "bearer">;
+
+function credentialHeaders(wire: Wire, credential: Credential): Record<string, string> {
+  if (wire !== "messages") return { authorization: `Bearer ${credential.apiKey}` };
+  const key = credential.bearer === true ? { authorization: `Bearer ${credential.apiKey}` } : { "x-api-key": credential.apiKey };
+  return { ...key, "anthropic-version": ANTHROPIC_VERSION };
 }
 
-export function streamHeaders(wire: Wire, apiKey: string): Record<string, string> {
+export function streamHeaders(wire: Wire, credential: Credential): Record<string, string> {
   return {
     "content-type": "application/json",
     accept: "text/event-stream",
-    ...credentialHeaders(wire, apiKey),
+    ...credentialHeaders(wire, credential),
   };
 }
 
@@ -62,7 +64,7 @@ export async function* streamBuilt(
   try {
     response = await fetchImpl(joinUrl(account.baseUrl, built.path), {
       method: "POST",
-      headers: streamHeaders(wire, account.apiKey),
+      headers: streamHeaders(wire, account),
       body: JSON.stringify(built.body),
       ...(request.signal === undefined ? {} : { signal: request.signal }),
     });
@@ -102,7 +104,7 @@ export async function listModels(account: HttpAccount, fetchImpl: FetchLike = fe
     try {
       response = await fetchImpl(url.toString(), {
         method: "GET",
-        headers: { accept: "application/json", ...credentialHeaders(account.wire, account.apiKey) },
+        headers: { accept: "application/json", ...credentialHeaders(account.wire, account) },
       });
     } catch (error) {
       if (error instanceof Cancelled) throw error;
@@ -144,6 +146,8 @@ function readModelPage(wire: Wire, body: unknown): { models: ModelInfo[]; next: 
   const models: ModelInfo[] = [];
   for (const item of body.data) {
     if (!isPlainObject(item) || typeof item.id !== "string") continue;
+    if (wire === "messages" && item.status === "retired") continue;
+    if (wire === "messages" && Array.isArray(item.endpoints) && !item.endpoints.includes("messages")) continue;
     const id = item.id;
     if (id.length < 1 || id.length > 200) continue;
     const display = item.display_name;
