@@ -28,7 +28,6 @@ describe("Google gateway URLs", () => {
     expect(parseGatewayUrl("http://127.0.0.1:8787")).toBe("http://127.0.0.1:8787");
     for (const bad of [
       "",
-      "gateway.example.com",
       "http://gateway.example.com",
       "https://gateway.example.com/other",
       "https://gateway.example.com/?next=1",
@@ -37,6 +36,43 @@ describe("Google gateway URLs", () => {
       "https://gateway.invalid",
       "https://gateway.example.com:99999/x",
       "https://gateway..example.com",
+    ]) {
+      expect(parseGatewayUrl(bad)).toBeNull();
+    }
+  });
+
+  it("reads a bare host and the /mcp address of any product", () => {
+    const origin = "https://google.maru.example.com";
+    for (const typed of [
+      "google.maru.example.com",
+      " Google.Maru.Example.com/ ",
+      `${origin}/mcp`,
+      `${origin}/mcp/`,
+      `${origin}/mcp/calendar`,
+      `${origin}/mcp/drive/`,
+      "google.maru.example.com/mcp",
+      "google.maru.example.com:8443/mcp/gmail",
+    ]) {
+      expect(parseGatewayUrl(typed)).toBe(typed.includes(":8443") ? `${origin}:8443` : origin);
+    }
+    expect(parseGatewayUrl("localhost:8787")).toBe("https://localhost:8787");
+    expect(parseGatewayUrl("http://localhost:8787/mcp")).toBe("http://localhost:8787");
+  });
+
+  it("still refuses what is not a gateway address", () => {
+    for (const bad of [
+      "http://google.maru.example.com",
+      "http://google.maru.example.com/mcp",
+      "https://google.maru.example.com/mcp/photos",
+      "https://google.maru.example.com/mcp/gmail/extra",
+      "google.maru.example.com/other",
+      "google.maru.example.com?next=1",
+      "google.maru.example.com#top",
+      "user:pass@google.maru.example.com",
+      "https://user@google.maru.example.com/mcp",
+      "google.maru.example.com/mcp?x=1",
+      "gateway.invalid",
+      "two words.example.com",
     ]) {
       expect(parseGatewayUrl(bad)).toBeNull();
     }

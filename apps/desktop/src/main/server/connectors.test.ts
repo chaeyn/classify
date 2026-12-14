@@ -562,7 +562,7 @@ describe('desktop connector sign-in', () => {
       await client.connectors.connect({
         connector: 'gmail',
         label: 'home',
-        gateway: 'gateway.example.com',
+        gateway: 'http://gateway.example.com',
       }),
     ).toEqual({
       ok: false,
