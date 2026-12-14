@@ -14,6 +14,7 @@ interface ResidentOptions {
   readonly idleMs?: number;
   readonly pollMs?: number;
   readonly rss?: (pid: number) => Promise<number | null>;
+  readonly env?: NodeJS.ProcessEnv;
 }
 
 interface Warm {
@@ -89,6 +90,7 @@ export function resident<Request extends object, Reply extends object>(options: 
       execArgv: [],
       serialization: "advanced",
       stdio: ["ignore", "ignore", "pipe", "ipc"],
+      ...(options.env === undefined ? {} : { env: options.env }),
     });
     let markReady: () => void = () => undefined;
     let failReady: (error: Error) => void = () => undefined;

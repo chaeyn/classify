@@ -60,13 +60,17 @@ function install(): { dataDir: string; model: string; ort: string } {
   return { dataDir, model, ort };
 }
 
-async function utter(dataDir: string): Promise<void> {
+async function speak(engine: NanoEngine, bytes: number): Promise<void> {
+  let text = "";
+  for await (const chunk of engine.stream(replay([new Uint8Array(bytes)]), { language: "ko", signal: new AbortController().signal })) text += chunk.text;
+  expect(text).toBe("");
+}
+
+async function utter(dataDir: string, bytes = 3200): Promise<void> {
   const engine = cohereNano({ dataDir, installed: () => Promise.resolve(true) });
   engines.push(engine);
-  let text = "";
-  for await (const chunk of engine.stream(replay([new Uint8Array(3200)]), { language: "ko", signal: new AbortController().signal })) text += chunk.text;
+  await speak(engine, bytes);
   engine.stop();
-  expect(text).toBe("");
 }
 
 function calls(ort: string): string[] {
@@ -88,6 +92,26 @@ describe("built-in speech-to-text worker", () => {
 
     await utter(dataDir);
     expect(calls(ort)).toEqual(GRAPHS.map((graph) => `open ${join(model, "mapped", `${graph}.onnx`)}`));
+  });
+
+  it("opens the decoder again for each long chunk of one recording", async () => {
+    const { dataDir, model, ort } = install();
+    await utter(dataDir, 70 * 16_000 * 2);
+    const lines = calls(ort);
+    const opened = (graph: string) => lines.filter((line) => line === `open ${join(model, "mapped", `${graph}.onnx`)}`);
+    expect(opened("decoder.int8")).toHaveLength(4);
+    expect(opened("encoder.int8")).toHaveLength(1);
+  });
+
+  it("keeps one decoder across short recordings", async () => {
+    const { dataDir, model, ort } = install();
+    const engine = cohereNano({ dataDir, installed: () => Promise.resolve(true) });
+    engines.push(engine);
+    await speak(engine, 16_000);
+    await speak(engine, 16_000);
+    engine.stop();
+    const lines = calls(ort);
+    expect(lines.filter((line) => line === `open ${join(model, "mapped", "decoder.int8.onnx")}`)).toHaveLength(1);
   });
 
   it("prepares again when a source graph changes", async () => {

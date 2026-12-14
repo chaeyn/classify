@@ -11,6 +11,7 @@ const PREPARE_TIMEOUT_MS = 600_000;
 const NANO_MEMORY_CAP_BYTES = 2 * 1024 ** 3;
 const BASE_TIMEOUT_MS = 120_000;
 const BYTES_PER_SECOND = VOICE_SAMPLE_RATE * 2;
+const MALLOC_MMAP_THRESHOLD = String(1024 * 1024);
 
 export interface NanoOptions {
   readonly dataDir: string;
@@ -55,6 +56,7 @@ export function cohereNano(options: NanoOptions): NanoEngine {
     script: options.worker ?? workerScript("nano-worker"),
     args: [join(root, NANO_DIR), join(root, RUNTIME_DIR)],
     memoryCapBytes: options.memoryCapBytes ?? NANO_MEMORY_CAP_BYTES,
+    env: { ...process.env, MALLOC_MMAP_THRESHOLD_: MALLOC_MMAP_THRESHOLD },
     ...(options.idleMs === undefined ? {} : { idleMs: options.idleMs }),
     ...(options.pollMs === undefined ? {} : { pollMs: options.pollMs }),
     ...(options.rss === undefined ? {} : { rss: options.rss }),

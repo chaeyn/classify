@@ -18,7 +18,7 @@ afterEach(() => {
 interface World {
   readonly engine: NanoEngine;
   readonly folder: string;
-  started(): { pid: number; model: string; runtime: string }[];
+  started(): { pid: number; model: string; runtime: string; mmap: string | null }[];
 }
 
 function world(options: Partial<NanoOptions> = {}): World {
@@ -34,7 +34,7 @@ function world(options: Partial<NanoOptions> = {}): World {
         return readFileSync(join(folder, "started"), "utf8")
           .trim()
           .split("\n")
-          .map((line) => JSON.parse(line) as { pid: number; model: string; runtime: string });
+          .map((line) => JSON.parse(line) as { pid: number; model: string; runtime: string; mmap: string | null });
       } catch {
         return [];
       }
@@ -69,7 +69,7 @@ describe("built-in speech-to-text engine", () => {
     expect(await heard(at.engine, 4_000, "en")).toBe("Heard 4000 bytes in en.");
     const started = at.started();
     expect(started).toHaveLength(1);
-    expect(started[0]).toMatchObject({ model: join(at.folder, "data", "voice", "cohere-nano"), runtime: join(at.folder, "data", "voice", "runtime") });
+    expect(started[0]).toMatchObject({ model: join(at.folder, "data", "voice", "cohere-nano"), runtime: join(at.folder, "data", "voice", "runtime"), mmap: "1048576" });
     expect(at.engine.pid()).toBe(started[0]?.pid);
   });
 
