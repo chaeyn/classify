@@ -362,6 +362,7 @@ export class FakeMaruServer {
   peer: { version: string; minDesktop: string } | 'missing' | null = null
   features: readonly string[] | null = null
   readonly withoutMethods = new Set<string>()
+  readonly answers = new Map<string, (params: unknown) => object>()
   webSearch: WebSearchProvider[] = []
   voiceEngines: VoiceEngineState[] = [
     { engine: 'cohere-nano', backend: 'builtin', remote: false, ready: true, reason: null },
@@ -2024,6 +2025,8 @@ export class FakeMaruServer {
     if (this.withoutMethods.has(request.method)) {
       return fail('unknown_method', `unknown method ${request.method}`)
     }
+    const answer = this.answers.get(request.method)
+    if (answer) return { ok: true, result: answer(request.params) }
     const documentsAnswer = this.#documents.answer(request, {
       now: () => this.#at(),
       eventSeq: () => this.#seq,
