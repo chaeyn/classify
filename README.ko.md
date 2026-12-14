@@ -23,9 +23,9 @@ Dev 봇에게 테스트가 왜 가끔 실패하는지 물어요. 봇이 파일�
 
 |                                                               |                                                           |
 | ------------------------------------------------------------- | --------------------------------------------------------- |
-| **Workers**: Mac, 홈 서버, GPU 박스에 일이 배치된 이유와 함께 | **승인 카드**: Gmail 전송이 내 답을 기다려요              |
+| **Workers**: Mac, 메인 기기, GPU 박스에서 도는 일과 그 상세   | **승인 카드**: Gmail 전송이 내 답을 기다려요              |
 | ![Workers](images/screenshots/workers-dark.png)               | ![Approval card](images/screenshots/approval-dark.png)    |
-| **Models**: 구독, API 키, 사용량 링                           | **Connect apps**와 그 뒤의 계정                           |
+| **Models**: 구독, API 키, 사용량 링                           | **Connect apps**: 연결된 앱 넷과 더 연결할 앱             |
 | ![Models](images/screenshots/models-dark.png)                 | ![Connect apps](images/screenshots/connect-apps-dark.png) |
 | **노트 보관함**과 백링크                                      | **Team**: 리더가 멤버들에게 일을 나눠요                   |
 | ![Notes vault](images/screenshots/notes-dark.png)             | ![Team chat](images/screenshots/team-dark.png)            |

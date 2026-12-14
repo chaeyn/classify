@@ -19,7 +19,7 @@ npm run ui:audit -- --langs ko        # Korean only (English is the default name
 npm run ui:audit -- --list            # what states and sizes exist
 ```
 
-`npm run ui:screenshots` retakes the README and site screenshots (`fake=demo`, 1440x900 @2x) into `images/screenshots/`; copy them to `apps/web/assets/` where the site uses them.
+`npm run ui:screenshots` (`scripts/site-screenshots.mjs`) retakes the README and site screenshots at 1440x900 @2x. It runs the built app without fake mode against a fake Maru Server filled with the invented dataset in `scripts/site-screenshots-seed.mjs`, then writes `images/screenshots/` and the images the site uses in `apps/web/assets/`.
 
 To review only what a change touched, keep the previous run as a baseline:
 

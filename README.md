@@ -23,9 +23,9 @@ All screenshots use an invented English demo dataset (`npm run ui:screenshots` r
 
 |                                                                                           |                                                           |
 | ----------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| **Workers** on a Mac, a home server, and a GPU box, with the reason each was placed there | **Approval card**: a Gmail send waits for you             |
+| **Workers** on a Mac, the main device, and a GPU box, with one open beside the chat       | **Approval card**: a Gmail send waits for you             |
 | ![Workers](images/screenshots/workers-dark.png)                                           | ![Approval card](images/screenshots/approval-dark.png)    |
-| **Models**: subscriptions, an API key, usage rings                                        | **Connect apps** and the accounts behind them             |
+| **Models**: subscriptions, an API key, usage rings                                        | **Connect apps**: four connected, more to add             |
 | ![Models](images/screenshots/models-dark.png)                                             | ![Connect apps](images/screenshots/connect-apps-dark.png) |
 | **Notes vault** with backlinks                                                            | **Team**: the lead hands work to its members              |
 | ![Notes vault](images/screenshots/notes-dark.png)                                         | ![Team chat](images/screenshots/team-dark.png)            |
