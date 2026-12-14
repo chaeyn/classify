@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { WorkerView } from '@chaeyn/maru-jobs'
-import type { Agent, Message, Run, RunStep } from '../../shared/assistant'
+import type { TeamPlan } from '@chaeyn/maru-protocol'
+import type { Agent, DraftCard, Message, Run, RunStep } from '../../shared/assistant'
+import type { Transcript } from './store'
 import {
   botComputerStore,
+  botStatus,
   classifyComputerTool,
   isComputerActive,
   resolveBotComputer,
@@ -96,6 +99,121 @@ describe('isComputerActive', () => {
     expect(
       isComputerActive({ ...agent, status: 'working', activity: 'Browsing docs' }, [], []),
     ).toBe(true)
+  })
+})
+
+function said(extra: Partial<Message>): Message {
+  return { ...screenshot, id: `m-${Object.keys(extra).join('-')}`, attachments: [], ...extra }
+}
+
+function chats(...entries: [string, Message[]][]): Record<string, Transcript> {
+  return Object.fromEntries(entries.map(([key, messages]) => [key, { status: 'ready', messages }]))
+}
+
+function statusOf(
+  input: {
+    runs?: Run[]
+    transcripts?: Record<string, Transcript>
+    workers?: WorkerView[]
+    who?: Agent
+  },
+  now = 5_000,
+): string {
+  const runs = Object.fromEntries((input.runs ?? []).map((item) => [item.runId, item]))
+  return botStatus(
+    input.who ?? agent,
+    { runs, transcripts: input.transcripts ?? {} },
+    input.workers ?? [],
+    now,
+  )
+}
+
+const MAIN = 'agent:test-bot:main'
+
+const plan = (state: TeamPlan['steps'][number]['state'], bot = agent.id): TeamPlan => ({
+  answerer: 'lead-bot',
+  state: 'running',
+  source: 'leader',
+  steps: [{ id: 's1', bot, task: 'Check the numbers', after: [], state }],
+})
+
+describe('botStatus', () => {
+  it('is idle with no work and no open question', () => {
+    expect(statusOf({ runs: [run([step('read')])] })).toBe('idle')
+    expect(statusOf({ transcripts: chats([MAIN, [screenshot]]) })).toBe('idle')
+  })
+
+  it('is working on the computer rule', () => {
+    expect(statusOf({ runs: [run([step('browser')])] })).toBe('working')
+    expect(statusOf({ workers: [worker] })).toBe('working')
+  })
+
+  it('waits on an unanswered ask card or a pending approval', () => {
+    const choice = said({ choice: { question: 'Which?', options: [], answer: null } })
+    expect(statusOf({ transcripts: chats([MAIN, [choice]]) })).toBe('waiting')
+    const answered = said({ choice: { question: 'Which?', options: [], answer: { by: 'text' } } })
+    expect(statusOf({ transcripts: chats([MAIN, [answered]]) })).toBe('idle')
+    const runCard = said({
+      run: {
+        command: 'ls',
+        reason: 'look',
+        binding: 'b',
+        approval: 'a',
+        outcome: null,
+        device: null,
+        exec: null,
+      },
+    })
+    expect(statusOf({ transcripts: chats([MAIN, [runCard]]) })).toBe('waiting')
+    const secret = said({
+      secret: { label: 'Key', reason: 'r', target: 't', expiresAt: 9_000, outcome: null },
+    })
+    expect(statusOf({ transcripts: chats([MAIN, [secret]]) })).toBe('waiting')
+    expect(statusOf({ transcripts: chats([MAIN, [secret]]) }, 9_000)).toBe('idle')
+    const pending: DraftCard = {
+      approval: 'a',
+      state: 'pending',
+      address: 'test@example.com',
+      tool: null,
+      review: null,
+      expiresAt: 9_000,
+      preview: { form: 'table', rows: [] },
+    }
+    expect(statusOf({ transcripts: chats([MAIN, [said({ draft: pending })]]) })).toBe('waiting')
+    const sent = said({ draft: { ...pending, state: 'allowed' } })
+    expect(statusOf({ transcripts: chats([MAIN, [sent]]) })).toBe('idle')
+  })
+
+  it("counts ask cards only in the bot's own chats", () => {
+    const choice = said({ choice: { question: 'Which?', options: [], answer: null } })
+    expect(statusOf({ transcripts: chats(['agent:other-bot:main', [choice]]) })).toBe('idle')
+    expect(statusOf({ transcripts: { [MAIN]: { status: 'loading' } } })).toBe('idle')
+  })
+
+  it('waits on a waiting Worker and on its blocked step in an open team plan', () => {
+    expect(statusOf({ workers: [{ ...worker, status: 'waiting' }] })).toBe('waiting')
+    const team = 'agent:lead-bot:team-t1'
+    expect(statusOf({ transcripts: chats([team, [said({ teamPlan: plan('blocked') })]]) })).toBe(
+      'waiting',
+    )
+    expect(statusOf({ transcripts: chats([team, [said({ teamPlan: plan('running') })]]) })).toBe(
+      'idle',
+    )
+    expect(
+      statusOf({ transcripts: chats([team, [said({ teamPlan: plan('blocked', 'other-bot') })]]) }),
+    ).toBe('idle')
+    const stopped = { ...plan('blocked'), state: 'stopped' as const }
+    expect(statusOf({ transcripts: chats([team, [said({ teamPlan: stopped })]]) })).toBe('idle')
+  })
+
+  it('shows waiting over working', () => {
+    const choice = said({ choice: { question: 'Which?', options: [], answer: null } })
+    expect(statusOf({ runs: [run([step('browser')])], transcripts: chats([MAIN, [choice]]) })).toBe(
+      'waiting',
+    )
+    expect(statusOf({ workers: [worker, { ...worker, id: 'w2', status: 'waiting' }] })).toBe(
+      'waiting',
+    )
   })
 })
 

@@ -8,20 +8,21 @@
   color: var(--text-success-primary);
 }
 
-.bot-computer-mark {
+.bot-status-dot {
   position: absolute;
   z-index: 1;
-  left: calc(var(--space-1) * -1);
-  bottom: calc(var(--space-1) * -1);
-  display: inline-grid;
-  place-items: center;
-  width: 14px;
-  height: 14px;
+  left: 0;
+  bottom: 0;
+  width: var(--size-dot);
+  height: var(--size-dot);
   border-radius: var(--radius-full);
-  background: var(--bg-elevated);
-  color: var(--text-success-primary);
+  background: var(--text-success-primary);
   box-shadow: 0 0 0 2px var(--bg-sidebar);
   pointer-events: none;
+}
+
+.bot-status-dot[data-status='waiting'] {
+  background: var(--text-warn-primary);
 }
 
 .bot-computer-url {

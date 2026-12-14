@@ -6,12 +6,14 @@ import { WatchingPill } from '../workspace/WatchingPill'
 import { getWorkspaceState, openUrlInPane, setMaximizedPane } from '../workspace/workspaceStore'
 import {
   botComputerStore,
+  botStatus,
   isComputerActive,
   useBotComputerStore,
   type BotComputer,
+  type BotStatus,
   type ToolComputerKind,
 } from './botComputerModel'
-import { useAssistant, useAssistantSelector } from './context'
+import { useAssistant, useAssistantSelector, useNow } from './context'
 import { formatDuration } from './format'
 import { Icon } from './icons'
 import { IconButton } from './ui'
@@ -98,17 +100,26 @@ export function BotComputerStatus({ agent }: { agent: Agent }) {
   )
 }
 
-export function BotComputerMark({ agent }: { agent: Agent }) {
+const STATUS_LABEL: Record<Exclude<BotStatus, 'idle'>, MessageKey> = {
+  working: 'work.computer.inUse',
+  waiting: 'work.computer.waiting',
+}
+
+export function BotStatusDot({ agent }: { agent: Agent }) {
   const t = useT()
   const { workers } = useBotComputerStore()
-  const active = useAssistantSelector((state) =>
-    isComputerActive(agent, Object.values(state.runs), workers[agent.id] ?? []),
+  const now = useNow(true, 15_000)
+  const status = useAssistantSelector((state) =>
+    botStatus(agent, state, workers[agent.id] ?? [], now),
   )
-  if (!active) return null
+  if (status === 'idle') return null
   return (
-    <span className="bot-computer-mark" role="img" aria-label={t('work.computer.inUse')}>
-      <Icon name="computer" size={10} />
-    </span>
+    <span
+      className="bot-status-dot"
+      data-status={status}
+      role="img"
+      aria-label={t(STATUS_LABEL[status])}
+    />
   )
 }
 
