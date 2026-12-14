@@ -296,7 +296,7 @@ function GroupRow({
         <DropdownMenu.Portal container={container}>
           <DropdownMenu.Content className="menu" side="bottom" align="start" sideOffset={4}>
             <DropdownMenu.Item className="menu-item" onSelect={onEdit}>
-              {t('sidebar.renameTeam')}
+              {t('sidebar.editTeam')}
             </DropdownMenu.Item>
             <DropdownMenu.Item
               className="menu-item"

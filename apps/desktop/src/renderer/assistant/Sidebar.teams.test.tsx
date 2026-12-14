@@ -207,10 +207,10 @@ describe('Sidebar groups', () => {
       within(menu)
         .getAllByRole('menuitem')
         .map((item) => item.textContent),
-    ).toEqual(['Rename team', 'Mute notifications', 'Delete team'])
+    ).toEqual(['Edit team', 'Mute notifications', 'Delete team'])
     expect(within(menu).queryByRole('menuitem', { name: 'Open' })).toBeNull()
     expect(within(menu).getByRole('separator').nextElementSibling?.textContent).toBe('Delete team')
-    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Rename team' }))
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Edit team' }))
     const edit = screen.getByRole('dialog', { name: 'Edit team' })
     fireEvent.change(within(edit).getByDisplayValue('Desk'), { target: { value: 'Front desk' } })
     fireEvent.click(within(edit).getByRole('button', { name: 'Save' }))
@@ -276,7 +276,7 @@ describe('Sidebar groups', () => {
 
       fireEvent.click(within(createDialog).getByRole('button', { name: 'Cancel' }))
       fireEvent.contextMenu(await screen.findByRole('button', { name: 'Desk, 2 bots' }))
-      fireEvent.click(await screen.findByRole('menuitem', { name: 'Rename team' }))
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Edit team' }))
       const editDialog = screen.getByRole('dialog', { name: 'Edit team' })
       const editInput = within(editDialog).getByDisplayValue('Desk')
       const editInputStyle = getComputedStyle(editInput)
