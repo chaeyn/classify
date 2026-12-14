@@ -1988,7 +1988,7 @@ export const usageList = object({ agents: array(usageAgent, { max: MAX_USAGE_ROW
 export type UsageList = Infer<typeof usageList>;
 
 export const TURN_USAGE_KINDS = ["chat", "routine", "check-in"] as const;
-export const BACKGROUND_USAGE_KINDS = ["compaction", "routing", "permission-review", "soul", "catch-up", "skill-loop", "vault-tidy"] as const;
+export const BACKGROUND_USAGE_KINDS = ["compaction", "routing", "permission-review", "soul", "catch-up", "skill-loop", "vault-tidy", "designer"] as const;
 export const USAGE_KINDS = [...TURN_USAGE_KINDS, "worker", ...BACKGROUND_USAGE_KINDS] as const;
 export type UsageKind = (typeof USAGE_KINDS)[number];
 export type BackgroundUsageKind = (typeof BACKGROUND_USAGE_KINDS)[number];

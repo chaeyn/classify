@@ -13,7 +13,7 @@ export function designerRecommend(
   services: Services,
   caller: Caller,
   params: Params<"designer.recommend">,
-): Result<"designer.recommend"> {
+): Promise<Result<"designer.recommend">> {
   return recommendDesigner(services, caller, params);
 }
 

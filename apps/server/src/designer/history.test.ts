@@ -216,7 +216,7 @@ describe("designer history attach", () => {
       const applied = await applyDesigner(services, { kind: "local" }, { message: messageId, key: "k-1" });
       const newBotId = applied.design.proposals[0]?.createdBotId;
       if (newBotId === undefined) throw new Error("no new bot");
-      const recommended = recommendDesigner(services, { kind: "local" }, {
+      const recommended = await recommendDesigner(services, { kind: "local" }, {
         origin: "import",
         key: "k-recommend",
         packs: [{ source: "claude-code", device: "dev-1" }],
