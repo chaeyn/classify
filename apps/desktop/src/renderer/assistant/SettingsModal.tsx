@@ -46,14 +46,10 @@ import { UpdateSettings } from './UpdateSettings'
 import { PersonNameSettings } from './PersonName'
 import { Group, IconButton, Row } from './ui'
 import { UsageSettings } from '../usage/UsageSettings'
-import {
-  languageStore,
-  useLanguagePreference,
-  useT,
-  type LanguagePreference,
-  type MessageKey,
-  type T,
-} from '../i18n'
+import { useT, type MessageKey, type T } from '../i18n'
+import { LanguagePicker } from './LanguagePicker'
+
+export { LanguagePicker } from './LanguagePicker'
 
 const THEMES: { id: ThemePreference; label: MessageKey }[] = [
   { id: 'system', label: 'settings.theme.system' },
@@ -71,12 +67,6 @@ const APP_ICON_IMAGES: Record<AppIcon, string> = {
   outline: outlineIcon,
   'dark-outline': darkOutlineIcon,
 }
-
-const LANGUAGES: { id: LanguagePreference; label: MessageKey }[] = [
-  { id: 'system', label: 'settings.language.system' },
-  { id: 'en', label: 'settings.language.en' },
-  { id: 'ko', label: 'settings.language.ko' },
-]
 
 type NavigationItem = {
   id: SettingsSection
@@ -238,29 +228,6 @@ function isTheme(value: string): value is ThemePreference {
 
 function isMaterial(value: string): value is WindowMaterial {
   return MATERIALS.some((material) => material.id === value)
-}
-
-function isLanguageChoice(value: string): value is LanguagePreference {
-  return LANGUAGES.some((language) => language.id === value)
-}
-
-export function LanguagePicker() {
-  const t = useT()
-  const preference = useLanguagePreference()
-  return (
-    <SettingsSegmented
-      label={t('settings.language')}
-      value={preference}
-      choices={LANGUAGES.map(({ id, label }) => ({
-        id,
-        label: t(label),
-        lang: id === 'system' ? undefined : id,
-      }))}
-      onValueChange={(value) => {
-        if (isLanguageChoice(value)) languageStore.set(value)
-      }}
-    />
-  )
 }
 
 function General() {

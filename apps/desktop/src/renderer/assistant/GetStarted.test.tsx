@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MaruServerStatus } from '../../shared/connection'
 import { getStartedSteps, type GetStartedAccount } from '../../shared/get-started'
 import type { MacServerApi, MacServerStatus } from '../../shared/mac-server'
 import type { SetupPlaceApi } from '../../shared/setup'
+import { languageStore, useT } from '../i18n'
 import { createFakePlace, type FakePlaceMode } from './fakePlace'
 import { GetStarted } from './GetStarted'
 import { UiProvider } from './ui'
@@ -34,8 +35,51 @@ function renderSteps(
   return handlers
 }
 
+beforeEach(() => {
+  languageStore.set('system')
+  window.localStorage.clear()
+})
+
 describe('GetStarted', () => {
   afterEach(cleanup)
+
+  it('switches the first step to Korean and keeps the current step and typed input', () => {
+    function Harness() {
+      useT()
+      return (
+        <GetStarted
+          steps={getStartedSteps({ server: { kind: 'off' }, accounts: [], bots: 0 })}
+          status={{ kind: 'off' }}
+          placeApi={null}
+          onOpenConnection={vi.fn()}
+          onOpenAccount={vi.fn()}
+          onNewBot={vi.fn()}
+          onSkip={vi.fn()}
+          namePrompt={<input aria-label="What should your bots call you?" />}
+        />
+      )
+    }
+    render(
+      <UiProvider container={document.body}>
+        <Harness />
+      </UiProvider>,
+    )
+    const name = screen.getByRole('textbox', { name: 'What should your bots call you?' })
+    fireEvent.change(name, { target: { value: 'Test Person' } })
+    const firstStep = () => screen.getAllByRole('listitem')[0] ?? null
+    expect(screen.getByRole('heading', { name: 'Get started' })).toBeTruthy()
+    expect(firstStep()?.getAttribute('aria-current')).toBe('step')
+
+    fireEvent.click(screen.getByRole('radio', { name: '한국어' }))
+
+    expect(screen.getByRole('heading', { name: '시작하기' })).toBeTruthy()
+    expect(firstStep()?.textContent).toContain('Maru를 둘 곳 고르기')
+    expect(firstStep()?.getAttribute('aria-current')).toBe('step')
+    expect(screen.getByRole('textbox', { name: 'What should your bots call you?' })).toBe(name)
+    expect((name as HTMLInputElement).value).toBe('Test Person')
+    expect(languageStore.get()).toBe('ko')
+    expect(screen.getByRole('radio', { name: '한국어' }).getAttribute('aria-checked')).toBe('true')
+  })
 
   it('offers three places on the server step only', () => {
     const handlers = renderSteps({ kind: 'off' })
