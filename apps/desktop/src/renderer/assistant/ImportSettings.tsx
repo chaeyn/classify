@@ -24,7 +24,7 @@ const SOURCES: { id: ImportSourceId; label: string }[] = [
 
 type BotOption = { id: string; name: string }
 
-export type ImportDesigner = {
+type ImportDesigner = {
   sources(): Promise<DesignerSourcesResult>
   open(packs: DesignerPackRef[]): Promise<{ ok: true } | { ok: false; error: string }>
 }

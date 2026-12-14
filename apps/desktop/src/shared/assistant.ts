@@ -141,14 +141,7 @@ export type ChoiceCard = {
   answer: { by: 'option'; key: ChoiceKey } | { by: 'text' } | null
 }
 
-export type {
-  DesignAnswers,
-  DesignCard,
-  DesignOrigin,
-  DesignOverrides,
-  DesignProposal,
-  SignalProject,
-}
+export type { DesignAnswers, DesignCard, DesignOrigin, DesignOverrides, DesignProposal }
 
 export type DesignerPackRef = { source: string; device: string }
 
