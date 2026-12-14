@@ -59,6 +59,7 @@ async function boot(env: Record<string, string> = {}) {
     port: 0,
     env,
     platform: "linux",
+    runEnv: { ...process.env, HOME: home },
     stderr: (line) => logs.push(line),
     ready: (services) => {
       services.hub.add(recorder(frames));

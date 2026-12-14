@@ -115,6 +115,12 @@ const RUN_SH = `dir=$1
 cd "$2" || exit 1
 cli=$3
 shift 3
+if [ -f "$dir/env.sh" ]; then
+  set -a
+  . "$dir/env.sh"
+  set +a
+  rm -f "$dir/env.sh"
+fi
 "$cli" "$@" -- "$(cat "$dir/prompt.txt")"
 code=$?
 printf '%s\\n' "$code" > "$dir/exit_code"
@@ -132,6 +138,7 @@ export interface LaunchPlan {
   
   readonly notify: boolean
   readonly env?: Readonly<Record<string, string>>
+  readonly envUnset?: readonly string[]
   readonly bin?: string
   readonly args?: readonly string[]
 }
@@ -140,11 +147,17 @@ export function isEnvName(name: string): boolean {
   return ENV_NAME.test(name)
 }
 
-function launchEnv(env: Readonly<Record<string, string>> = {}): string {
-  return Object.entries(env)
-    .filter(([name]) => isEnvName(name))
-    .map(([name, value]) => ` ${name}=$(q ${shellQuote(value)})`)
-    .join('')
+function envFileScript(plan: Pick<LaunchPlan, 'env' | 'envUnset'>): string {
+  const lines = [
+    ...(plan.envUnset ?? []).filter(isEnvName).map((name) => `unset ${name}`),
+    ...Object.entries(plan.env ?? {})
+      .filter(([name]) => isEnvName(name))
+      .map(([name, value]) => `${name}=${shellQuote(value)}`),
+  ]
+  if (lines.length === 0) return ''
+  return `umask 077
+printf '%s\\n' ${lines.map((line) => shellQuote(line)).join(' ')} > "$dir/env.sh"
+`
 }
 
 function launchArgs(args: readonly string[] = []): string {
@@ -209,7 +222,7 @@ until mkdir -m 700 "$key" 2>/dev/null; do
   key="$base-$n"
 done
 dir="$root/$key"
-cat > "$dir/prompt.txt" <<'${delimiter}'
+${envFileScript(plan)}cat > "$dir/prompt.txt" <<'${delimiter}'
 ${plan.prompt}
 ${delimiter}
 printf '\\n\\n---\\nMaru run folder: %s\\nWhen you finish, write a summary of at most 15 lines (what changed, how you verified it, open problems) to %s/result.md, then create %s/.done.\\n' "$dir" "$dir" "$dir" >> "$dir/prompt.txt"
@@ -220,7 +233,7 @@ cat > "$dir/run.sh" <<'MARU_RUN_SH'
 ${RUN_SH}MARU_RUN_SH
 date -u +%Y-%m-%dT%H:%M:%SZ > "$dir/started_at"
 chan="maru-start-$key"
-cmd="tmux wait-for $chan; exec env PATH=$(q "$PATH")${launchEnv(plan.env)} sh $(q "$dir/run.sh") $(q "$dir") $(q "$folder") $(q "$cli")${launchArgs(plan.args)}"
+cmd="tmux wait-for $chan; exec env PATH=$(q "$PATH") sh $(q "$dir/run.sh") $(q "$dir") $(q "$folder") $(q "$cli")${launchArgs(plan.args)}"
 if tmux has-session -t =${session} 2>/dev/null; then
   tmux new-window -d -t =${session}: -n "$key" -c "$folder" "$cmd"
 else
@@ -230,6 +243,7 @@ echo "W $key"
 ready=0
 cleanup() {
   if [ "$ready" -eq 0 ]; then
+    rm -f "$dir/env.sh"
     tmux wait-for -S "$chan" 2>/dev/null || true
     tmux kill-window -t "=${plan.place.session}:=$key" 2>/dev/null || true
   fi
@@ -306,6 +320,7 @@ export async function launch(
     ownerSession: input.ownerSession ?? null,
     notify: input.notify !== false,
     ...(input.env === undefined ? {} : { env: input.env }),
+    ...(input.envUnset === undefined ? {} : { envUnset: input.envUnset }),
     ...(input.bin === undefined ? {} : { bin: input.bin }),
     ...(input.args === undefined ? {} : { args: input.args }),
   }

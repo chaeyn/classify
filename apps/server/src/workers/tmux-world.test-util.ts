@@ -31,6 +31,7 @@ export interface TmuxWorld {
   readonly work: string;
   readonly runEnv: NodeJS.ProcessEnv;
   readonly primary: string;
+  readonly logs: string[];
   daemon: RunningDaemon;
   services: Services;
 }
@@ -56,7 +57,8 @@ export async function bootTmuxWorld(engines: readonly string[] = ["claude"], wat
     PATH: `${bin}${delimiter}${systemPath()}`,
     TMUX_TMPDIR: tmuxDir,
   });
-  const world: TmuxWorld = { home, dataDir, work, runEnv, primary: "", ...(await serve(home, dataDir, runEnv, watchMs, now)) };
+  const logs: string[] = [];
+  const world: TmuxWorld = { home, dataDir, work, runEnv, primary: "", logs, ...(await serve(home, dataDir, runEnv, watchMs, now, logs)) };
   worlds.push(world);
   const { devices } = await callMethod(world.daemon.socketPath, "device.list", {});
   const primary = devices.find((device) => device.kind === "primary");
@@ -68,7 +70,7 @@ export async function bootTmuxWorld(engines: readonly string[] = ["claude"], wat
 
 export async function restartDaemon(world: TmuxWorld): Promise<void> {
   await world.daemon.close();
-  Object.assign(world, await serve(world.home, world.dataDir, world.runEnv));
+  Object.assign(world, await serve(world.home, world.dataDir, world.runEnv, 100, undefined, world.logs));
 }
 
 export async function closeTmuxWorlds(): Promise<void> {
@@ -115,6 +117,7 @@ async function serve(
   runEnv: NodeJS.ProcessEnv,
   watchMs = 100,
   now?: () => Date,
+  logs: string[] = [],
 ): Promise<{ daemon: RunningDaemon; services: Services }> {
   const held: { services?: Services } = {};
   const daemon = await startDaemon({
@@ -123,7 +126,7 @@ async function serve(
     port: 0,
     platform: "linux",
     env: {},
-    stderr: () => undefined,
+    stderr: (line) => logs.push(line),
     runEnv,
     probeCapacity: roomyProbe,
     workerWatchMs: watchMs,

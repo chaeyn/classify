@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, wri
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { claudeHomePath, createClaudeHome, prepareClaudeHome, setClaudeHomesRoot } from "./claude-homes.js";
+import { approveClaudeApiKey, claudeHomePath, createClaudeHome, prepareClaudeHome, setClaudeHomesRoot } from "./claude-homes.js";
 
 let dir = "";
 let defaults = "";
@@ -48,6 +48,18 @@ describe("prepareClaudeHome", () => {
       enabledPlugins: { "kit@test-plugins": true },
     });
     expect(statSync(join(home, "settings.json")).mode & 0o777).toBe(0o600);
+  });
+
+  it("pre-approves only the last twenty characters of an API key", async () => {
+    writeJson(join(home, ".claude.json"), { hasCompletedOnboarding: true, customApiKeyResponses: { approved: ["earlier"], rejected: [] } });
+    await approveClaudeApiKey("acct-1", "sk-ant-api03-synthetic-0123456789abcdef");
+    expect(readJson(".claude.json")).toEqual({
+      hasCompletedOnboarding: true,
+      customApiKeyResponses: { approved: ["earlier", "tic-0123456789abcdef"], rejected: [] },
+    });
+    expect(readFileSync(join(home, ".claude.json"), "utf8")).not.toContain("sk-ant-api03-synthetic-0123456789abcdef");
+    await approveClaudeApiKey("acct-1", "sk-ant-api03-synthetic-0123456789abcdef");
+    expect(readJson(".claude.json")).toMatchObject({ customApiKeyResponses: { approved: ["earlier", "tic-0123456789abcdef"] } });
   });
 
   it("uses the auto theme when there are no default settings", async () => {

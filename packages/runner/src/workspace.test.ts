@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -115,20 +115,39 @@ describe('launch script', () => {
     })
   })
 
-  it('passes env to the agent on the window command and writes it to no file', async () => {
+  it('passes env through a run file and keeps it off the window command', async () => {
     const plan = { place, key, engine: 'claude-code', folder: '~/code/app', prompt: 'Say hello', ownerSession: null, notify: true } as const
     const value = `it's "a" $HOME \`value\``
     const fixed = () => 'abc'
     expect(launchScript({ ...plan, env: {} }, fixed)).toBe(launchScript(plan, fixed))
-    const result = await exec('sh -s', launchScript({ ...plan, env: { MARU_TEST_VALUE: value, 'bad name': 'dropped' } }))
+    const result = await exec(
+      'sh -s',
+      launchScript({ ...plan, env: { MARU_TEST_VALUE: value, 'bad name': 'dropped' }, envUnset: ['MARU_UNSET_ME'] }),
+    )
     expect(result.ok && parseLaunch(result.stdout, 'This Mac', 'claude-code')).toMatchObject({ ok: true })
 
     const command = (await tmuxCalls()).find((call) => call[0] === 'new-session')?.at(-1) ?? ''
-    const seen = await exec(`set -- ${command.slice(command.indexOf('exec env ') + 'exec env '.length)}; printf '%s' "$2"`)
-    expect(seen.ok && seen.stdout).toBe(`MARU_TEST_VALUE=${value}`)
+    expect(command).not.toContain(value)
     expect(command).not.toContain('dropped')
     const dir = join(home, 'runs', key)
-    for (const name of await readdir(dir)) expect(await readFile(join(dir, name), 'utf8')).not.toContain('MARU_TEST_VALUE')
+    const envFile = join(dir, 'env.sh')
+    const written = await readFile(envFile, 'utf8')
+    expect(written).toContain('unset MARU_UNSET_ME')
+    expect(written).toContain('MARU_TEST_VALUE=')
+    expect(written).not.toContain('dropped')
+    expect((await stat(envFile)).mode & 0o777).toBe(0o600)
+
+    await fakeBin(
+      'claude',
+      'printf "%s" "$MARU_TEST_VALUE" > "$HOME/claude-env-value"; printf "%s" "${MARU_UNSET_ME-<unset>}" > "$HOME/claude-unset-value"; exit 0',
+    )
+    const ran = await exec(
+      `MARU_UNSET_ME=present sh '${dir}/run.sh' '${dir}' '${join(home, 'code', 'app')}' '${join(bin, 'claude')}'`,
+    )
+    expect(ran.ok).toBe(true)
+    expect(await readFile(join(home, 'claude-env-value'), 'utf8')).toBe(value)
+    expect(await readFile(join(home, 'claude-unset-value'), 'utf8')).toBe('<unset>')
+    expect(existsSync(envFile)).toBe(false)
   })
 
   it('runs a given absolute CLI path with its folder on PATH, and reports a missing one', async () => {
