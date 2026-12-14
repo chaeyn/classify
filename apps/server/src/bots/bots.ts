@@ -10,6 +10,8 @@ import {
   type Bot,
   TASK_TIERS,
   HANDOFF_MODES,
+  nullable,
+  permissionMode,
   type HandoffMode,
   type ChainEntry,
   type Conversation,
@@ -30,7 +32,7 @@ const settingsKeys = new WeakMap<DatabaseSync, Map<string, string>>();
 const deleteKeys = new WeakMap<DatabaseSync, Map<string, string>>();
 
 const BOT_COLUMNS =
-  "id, name, appearance, orchestrator, fallback_chain, effort, permission_mode, allowlist, device_pin, created_at, check_in_minutes, model_tier, handoff, handoff_countdown, approval_minutes";
+  "id, name, appearance, orchestrator, fallback_chain, effort, permission_mode, allowlist, device_pin, created_at, check_in_minutes, model_tier, handoff, handoff_countdown, approval_minutes, built_in";
 
 const NEWEST_SHOWN = `FROM messages WHERE conversation_id = conversations.id AND kind != 'step' AND replaced_by IS NULL
   ORDER BY seq DESC LIMIT 1`;
@@ -318,16 +320,23 @@ function toBot(row: Row): Bot {
     orchestrator: int(row, "orchestrator") === 1,
     chain: stored(chain, json(row, "fallback_chain"), "fallback_chain"),
     effort: textOrNull(row, "effort"),
-    permission: "full",
+    permission: stored(nullable(permissionMode), textOrNull(row, "permission_mode"), "permission_mode"),
     allowlist: stored(allowlist, json(row, "allowlist"), "allowlist"),
     device: textOrNull(row, "device_pin"),
     createdAt: text(row, "created_at"),
+    ...builtInField(textOrNull(row, "built_in")),
     checkIn: intOrNull(row, "check_in_minutes"),
     ...tierField(textOrNull(row, "model_tier")),
     ...handoffField(textOrNull(row, "handoff")),
     ...countdownField(intOrNull(row, "handoff_countdown") !== 0),
     ...approvalField(intOrNull(row, "approval_minutes")),
   };
+}
+
+function builtInField(value: string | null): { builtIn: "designer" } | Record<string, never> {
+  if (value === null) return {};
+  if (value !== "designer") throw new Error("stored built_in does not match the protocol");
+  return { builtIn: value };
 }
 
 function approvalField(minutes: number | null): { approvalMinutes: number } | Record<string, never> {
@@ -347,7 +356,7 @@ function handoffField(value: string | null): { handoff: HandoffMode } | Record<s
 const TEAM_MEMBER_SQL = `SELECT team_members.conversation_id AS conversation_id, team_members.bot_id AS bot_id, team_members.role AS role
   FROM team_members
   JOIN bots ON bots.id = team_members.bot_id
-  WHERE bots.archived_at IS NULL`;
+  WHERE bots.archived_at IS NULL AND bots.built_in IS NULL`;
 
 function teamMembers(db: DatabaseSync, conversationId?: string): Map<string, TeamMember[]> {
   const byRole = "CASE team_members.role WHEN 'leader' THEN 0 ELSE 1 END, team_members.bot_id";
@@ -370,7 +379,7 @@ function teamMembers(db: DatabaseSync, conversationId?: string): Map<string, Tea
 const TEAM_SEAT_SQL = `SELECT conversations.team_id AS team_id, conversations.bot_id AS bot_id, conversations.id AS id
   FROM conversations
   JOIN bots ON bots.id = conversations.bot_id
-  WHERE conversations.kind = 'seat' AND bots.archived_at IS NULL`;
+  WHERE conversations.kind = 'seat' AND bots.archived_at IS NULL AND bots.built_in IS NULL`;
 
 function teamSeats(db: DatabaseSync, conversationId?: string): Map<string, TeamSeat[]> {
   const rows =

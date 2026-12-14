@@ -18,11 +18,32 @@ afterEach(async () => {
 });
 
 describe("maru designer", () => {
-  it("parses sources and forget", () => {
+  it("parses ensure, sources, forget, and recommend", () => {
+    expect(parseArgs(["designer", "ensure"])).toEqual({ command: "designer", designer: { action: "ensure" } });
     expect(parseArgs(["designer", "sources"])).toEqual({ command: "designer", designer: { action: "sources" } });
     expect(parseArgs(["designer", "forget", "--source", "codex", "--device", "dev-1"])).toEqual({
       command: "designer",
       designer: { action: "forget", source: "codex", device: "dev-1" },
+    });
+    expect(
+      parseArgs([
+        "designer",
+        "recommend",
+        "--origin",
+        "import",
+        "--pack",
+        "claude-code/dev-1",
+        "--answers",
+        '{"help":"fix bugs"}',
+      ]),
+    ).toEqual({
+      command: "designer",
+      designer: {
+        action: "recommend",
+        origin: "import",
+        packs: [{ source: "claude-code", device: "dev-1" }],
+        answers: { help: "fix bugs" },
+      },
     });
   });
 
@@ -84,6 +105,31 @@ describe("maru designer", () => {
     expect(empty.stdout).toContain("no signal packs");
   });
 
+  it("ensures Designer and posts a proposal card through the daemon", async () => {
+    const { home, dataDir } = tempHome();
+    const daemon = await startDaemon({
+      dataDir,
+      home,
+      port: 0,
+      platform: "linux",
+      stderr: () => undefined,
+    });
+    running.push(daemon);
+    const env = { MARU_HOME: dataDir };
+    const created = await run(["designer", "ensure"], { env, home });
+    expect(created.exitCode).toBe(0);
+    expect(created.stdout).toContain("created Designer (maru-designer)");
+    const opened = await run(["designer", "ensure"], { env, home });
+    expect(opened.stdout).toContain("opened Designer (maru-designer)");
+    const card = await run(
+      ["designer", "recommend", "--origin", "onboarding", "--answers", '{"help":"fix bugs and write docs"}'],
+      { env, home },
+    );
+    expect(card.exitCode).toBe(0);
+    expect(card.stdout).toContain("Coder");
+    expect(card.stdout).toContain("Writer");
+  });
+
   it("says a newer Maru Server is needed when the server has no designer methods", async () => {
     const dir = mkdtempSync(join(tmpdir(), "maru-designer-old-"));
     const socketPath = join(dir, "daemon.sock");
@@ -109,7 +155,11 @@ describe("maru designer", () => {
       await expect(sources).rejects.toThrow("This needs a newer Maru Server. Update Maru Server.");
       const forget = runDesigner({ action: "forget", source: "codex" }, socketPath, {});
       await expect(forget).rejects.toThrow(FeatureMissingError);
-      expect(methods).toEqual(["designer.sources", "designer.forget"]);
+      const ensure = runDesigner({ action: "ensure" }, socketPath, {});
+      await expect(ensure).rejects.toThrow(FeatureMissingError);
+      const recommend = runDesigner({ action: "recommend", origin: "chat", packs: [] }, socketPath, {});
+      await expect(recommend).rejects.toThrow(FeatureMissingError);
+      expect(methods).toEqual(["designer.sources", "designer.forget", "designer.ensure", "designer.recommend"]);
     } finally {
       await new Promise((resolve) => {
         server.close(resolve);

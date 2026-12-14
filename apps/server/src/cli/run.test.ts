@@ -24,9 +24,10 @@ describe("maru commands", () => {
     expect(COMMANDS.import).toBe("local");
     expect(COMMANDS.doc).toBe("local");
     expect(COMMANDS.join).toBe("local");
+    expect(COMMANDS.relay).toBe("local");
     for (const [name, kind] of Object.entries(COMMANDS)) {
       if (name === "serve") expect(kind).toBe("daemon");
-      else if (name === "service" || name === "backup" || name === "restore" || name === "import" || name === "doc" || name === "join") {
+      else if (name === "service" || name === "backup" || name === "restore" || name === "import" || name === "doc" || name === "join" || name === "relay") {
         expect(kind).toBe("local");
       }
       else expect(kind).toBe("client");

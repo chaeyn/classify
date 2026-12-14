@@ -23,7 +23,7 @@ export interface ServerIdentity {
 
 export interface ConnectService {
   readonly identity: ServerIdentity;
-  readonly relays: readonly string[];
+  readonly relays: () => Promise<readonly string[]>;
 }
 
 function serverKeyFile(root: string): string {

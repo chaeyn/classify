@@ -1,0 +1,12 @@
+{
+  "name": "maru-relay",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-14",
+  "workers_dev": false,
+  "routes": [{ "pattern": "relay.maru.chaeyn.com", "custom_domain": true }],
+  "durable_objects": {
+    "bindings": [{ "name": "RENDEZVOUS", "class_name": "Rendezvous" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Rendezvous"] }],
+  "vars": { "RELAY_DAILY_MS": "3600000" }
+}

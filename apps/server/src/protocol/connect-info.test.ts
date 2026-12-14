@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { featureMissingText, supports } from "@chaeyn/maru-protocol";
 import { callMethod } from "../cli/client.js";
 import { loadOrCreateServerIdentity } from "../connect/keys.js";
+import { writeRelays } from "../connect/relays.js";
 import { startDaemon, type RunningDaemon } from "../daemon/serve.js";
 import { removeTempHomes, tempHome } from "../daemon/temp-home.test-util.js";
 import { newKey, pairOver, TestClient } from "./test-client.test-util.js";
@@ -40,6 +41,17 @@ describe("connect.info", () => {
     expect(featureMissingText({ side: "server", feature: "connect.info" })).toBe(
       "This needs a newer Maru Server. Update Maru Server.",
     );
+  });
+
+  it("reads the relay list from the data directory on every call", async () => {
+    const { home, dataDir } = tempHome();
+    const daemon = await startDaemon({ dataDir, home, port: 0, platform: "linux", env: {}, stderr: () => undefined });
+    running.push(daemon);
+    expect(await callMethod(daemon.socketPath, "connect.info", {})).toMatchObject({ relays: [] });
+    await writeRelays(dataDir, ["https://relay.example.com"]);
+    expect(await callMethod(daemon.socketPath, "connect.info", {})).toMatchObject({
+      relays: ["https://relay.example.com"],
+    });
   });
 
   it("is readable by a paired device over its session", async () => {

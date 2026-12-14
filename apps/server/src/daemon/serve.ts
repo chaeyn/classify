@@ -107,6 +107,8 @@ import {
 } from "./listen.js";
 import { createLogger, type Logger } from "./log.js";
 import { loadOrCreateServerIdentity, type ServerIdentity } from "../connect/keys.js";
+import { startRelayLinks, type RelayHub } from "../connect/relay.js";
+import { readRelays } from "../connect/relays.js";
 import { runEnvOf } from "./run-env.js";
 import { createUploadStore, removeUploadRoot } from "../import/agents/upload.js";
 import { clearMediaTemp, type FreeBytes } from "../media/store.js";
@@ -201,6 +203,7 @@ interface Started {
   readonly state: DaemonStatus;
   readonly stopModels: () => void;
   readonly stopWorkers: () => Promise<void>;
+  readonly relayHub: RelayHub;
 }
 
 export async function startDaemon(options: ServeOptions): Promise<RunningDaemon> {
@@ -229,6 +232,7 @@ export async function startDaemon(options: ServeOptions): Promise<RunningDaemon>
     if (closed) return;
     closed = true;
     started.stopModels();
+    started.relayHub.close();
     await closeQuietly(() => started.stopWorkers());
     stopAdapters(started.db);
     closeSignIns();
@@ -433,7 +437,7 @@ async function openListeners(
     mcp,
     now,
     dataDir: paths.root,
-    connect: { identity, relays: [] },
+    connect: { identity, relays: () => readRelays(paths.root) },
     runEnv,
     tickets: createTicketStore(now),
     move,
@@ -500,6 +504,16 @@ async function openListeners(
     }),
   };
   holder.services = services;
+  const relayHub = startRelayLinks({
+    identity,
+    readRelays: () => readRelays(paths.root),
+    onLog: (level, event, fields) => {
+      logger.write(level, event, fields);
+    },
+  });
+  relayHub.onconnection = (_stream, clientId) => {
+    logger.write("info", "relay-client", { clientId });
+  };
   const tcp = createServer(handleHttp(() => snapshot(state), services, "tcp"));
   const unix = createServer(handleHttp(() => snapshot(state), services, "unix", async (passphrase) => {
     try {
@@ -658,6 +672,7 @@ async function openListeners(
       unix,
       sockets,
       mcp,
+      relayHub,
       state: snapshot(state),
       stopModels: () => {
         engines.nano.stop();
@@ -691,6 +706,7 @@ async function openListeners(
       },
     };
   } catch (error) {
+    relayHub.close();
     const attached = sockets;
     if (attached !== undefined) await closeQuietly(() => attached.close());
     await closeQuietly(() => closeServer(tcp));

@@ -236,6 +236,7 @@ function routable(host: LoopHost, post: DirectPost): Held | null {
   const conversation = db.prepare("SELECT bot_id, kind FROM conversations WHERE id = ?").get(post.conversationId);
   if (conversation === undefined || text(conversation, "kind") !== "main") return null;
   const botId = text(conversation, "bot_id");
+  if (readBot(db, botId)?.builtIn !== undefined) return null;
   if (effectiveHandoff(db, botId) === "off") return null;
   if (backgroundTarget(db) === null) return null;
   const roster = liveBots(db).filter((bot) => bot.id !== botId);
@@ -522,7 +523,7 @@ function insertRow(
 
 function liveBots(db: DatabaseSync): { id: string; name: string }[] {
   return db
-    .prepare("SELECT id, name FROM bots WHERE archived_at IS NULL ORDER BY id")
+    .prepare("SELECT id, name FROM bots WHERE archived_at IS NULL AND built_in IS NULL ORDER BY id")
     .all()
     .map((row) => ({ id: text(row, "id"), name: text(row, "name") }));
 }

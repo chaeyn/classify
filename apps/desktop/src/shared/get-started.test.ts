@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   closedGetStarted,
   firstGetStarted,
+  firstGetStartedBot,
   GET_STARTED_OPEN,
   GET_STARTED_UNSEEN,
   getStartedComplete,
@@ -176,5 +177,15 @@ describe('get started steps', () => {
     expect(steps[3]?.state).toBe('current')
     expect(steps[4]?.state).toBe('waiting')
     expect(getStartedComplete(steps)).toBe(false)
+  })
+})
+
+describe('firstGetStartedBot', () => {
+  it('ignores the built-in Designer', () => {
+    const designer = { id: 'maru-designer', name: 'Designer', builtIn: 'designer' as const }
+    const bot = { id: 'bot-1', name: 'Test Bot' }
+    expect(firstGetStartedBot([designer, bot])).toEqual(bot)
+    expect(firstGetStartedBot([designer])).toBeNull()
+    expect(firstGetStartedBot([{ id: 'maru-designer-2', name: 'Designer' }])).toBeNull()
   })
 })
