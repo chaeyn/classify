@@ -40,13 +40,14 @@ function frame(
   })
 }
 
-function setup(cols = 20, rows = 4) {
+function setup(cols = 20, rows = 4, now: () => number = Date.now) {
   const sent: Uint8Array[] = []
   const written: string[] = []
   const client = new TerminalStateClient(
     { send: (bytes) => sent.push(bytes), write: (vt) => written.push(vt) },
     cols,
     rows,
+    now,
   )
   return { client, sent, written }
 }
@@ -168,6 +169,186 @@ describe('TerminalStateClient', () => {
     expect(first?.isFgPalette()).toBe(true)
     expect(first?.getFgColor()).toBe(1)
     term.dispose()
+  })
+
+  it('predicts typed characters after the server confirms the epoch', () => {
+    let clock = 0
+    const { client, written } = setup(20, 4, () => clock)
+    const first = createScreen(20, 4)
+    client.receive(frame(null, first, 1, 0))
+    written.length = 0
+
+    client.input('a')
+    expect(written.join('')).toBe('')
+
+    const echoed = applyOps(first, [
+      { kind: 'rows', row: 0, runs: [{ x: 0, cells: textCells('a') }] },
+      { kind: 'cursor', cursor: { x: 1, y: 0, visible: true, blinking: true, shape: 'block' } },
+    ])
+    clock = 120
+    client.receive(frame(first, echoed, 2, 1, 1))
+    expect(client.state).toBe(2)
+    written.length = 0
+
+    clock = 130
+    client.input('b')
+    expect(written.join('')).toContain('b')
+  })
+
+  it('shows and underlines a prediction within one frame at 150 ms RTT', () => {
+    let clock = 0
+    const { client, written } = setup(20, 4, () => clock)
+    const first = createScreen(20, 4)
+    client.receive(frame(null, first, 1, 0))
+    client.input('a')
+    const echoed = applyOps(first, [
+      { kind: 'rows', row: 0, runs: [{ x: 0, cells: textCells('a') }] },
+      { kind: 'cursor', cursor: { x: 1, y: 0, visible: true, blinking: true, shape: 'block' } },
+    ])
+    clock = 200
+    client.receive(frame(first, echoed, 2, 1, 1))
+    written.length = 0
+
+    clock = 210
+    client.input('b')
+    expect(written.join('')).toContain('\x1b[0;4m')
+  })
+
+  it('hides predictions when the smoothed RTT is under 20 ms', () => {
+    let clock = 0
+    const { client, written } = setup(20, 4, () => clock)
+    const first = createScreen(20, 4)
+    client.receive(frame(null, first, 1, 0))
+    client.input('a')
+    const echoed = applyOps(first, [
+      { kind: 'rows', row: 0, runs: [{ x: 0, cells: textCells('a') }] },
+      { kind: 'cursor', cursor: { x: 1, y: 0, visible: true, blinking: true, shape: 'block' } },
+    ])
+    clock = 60
+    client.receive(frame(first, echoed, 2, 1, 1))
+    written.length = 0
+
+    clock = 70
+    client.input('b')
+    expect(written.join('')).toBe('')
+  })
+
+  it('stops underlining below 50 ms and stops predictions below 20 ms', () => {
+    let clock = 0
+    const { client, written } = setup(20, 4, () => clock)
+    let screen = createScreen(20, 4)
+    let state = 1
+    client.receive(frame(null, screen, state, 0))
+    client.input('a')
+    let previous = screen
+    screen = applyOps(screen, [
+      { kind: 'rows', row: 0, runs: [{ x: 0, cells: textCells('a') }] },
+      { kind: 'cursor', cursor: { x: 1, y: 0, visible: true, blinking: true, shape: 'block' } },
+    ])
+    clock = 200
+    state += 1
+    client.receive(frame(previous, screen, state, state - 1, 1))
+
+    let lastUnderlined = 0
+    let lastShown = 0
+    for (let at = 1; at <= 18; at++) {
+      const char = String.fromCharCode(97 + (at % 26))
+      written.length = 0
+      client.input(char)
+      const vt = written.join('')
+      if (vt.includes('\x1b[0;4m')) lastUnderlined = at
+      if (vt.includes(char)) lastShown = at
+      const x = at < 19 ? at : 19
+      previous = screen
+      screen = applyOps(screen, [
+        { kind: 'rows', row: 0, runs: [{ x, cells: textCells(char) }] },
+        {
+          kind: 'cursor',
+          cursor: { x: Math.min(x + 1, 19), y: 0, visible: true, blinking: true, shape: 'block' },
+        },
+      ])
+      clock += 10
+      state += 1
+      client.receive(frame(previous, screen, state, state - 1, at + 1))
+    }
+    expect(lastUnderlined).toBeGreaterThan(0)
+    expect(lastShown).toBeGreaterThan(lastUnderlined)
+    expect(lastShown).toBeLessThan(18)
+    written.length = 0
+    client.input('z')
+    expect(written.join('')).toBe('')
+  })
+
+  it('drops a wrong prediction, redraws the server cell, and restarts the epoch', () => {
+    let clock = 0
+    const { client, written } = setup(20, 4, () => clock)
+    const first = createScreen(20, 4)
+    client.receive(frame(null, first, 1, 0))
+    client.input('a')
+    const echoed = applyOps(first, [
+      { kind: 'rows', row: 0, runs: [{ x: 0, cells: textCells('a') }] },
+      { kind: 'cursor', cursor: { x: 1, y: 0, visible: true, blinking: true, shape: 'block' } },
+    ])
+    clock = 120
+    client.receive(frame(first, echoed, 2, 1, 1))
+    clock = 130
+    client.input('x')
+    expect(written.join('')).toContain('x')
+    written.length = 0
+
+    const corrected = applyOps(echoed, [
+      { kind: 'rows', row: 0, runs: [{ x: 1, cells: textCells('y') }] },
+      { kind: 'cursor', cursor: { x: 2, y: 0, visible: true, blinking: true, shape: 'block' } },
+    ])
+    client.receive(frame(echoed, corrected, 3, 2, 2))
+    expect(written.join('')).toContain('y')
+    expect(written.join('')).not.toContain('x')
+    written.length = 0
+
+    clock = 140
+    client.input('z')
+    expect(written.join('')).toBe('')
+  })
+
+  it('never shows a password prompt that the server does not echo', () => {
+    let clock = 0
+    const { client, written } = setup(20, 4, () => clock)
+    const first = createScreen(20, 4)
+    client.receive(frame(null, first, 1, 0))
+    written.length = 0
+
+    client.input('s')
+    expect(written.join('')).toBe('')
+    clock = 120
+    client.receive(frame(first, first, 2, 1, 1))
+    expect(written.join('')).not.toContain('s')
+    written.length = 0
+
+    clock = 130
+    client.input('e')
+    expect(written.join('')).toBe('')
+  })
+
+  it('starts a new epoch after Enter', () => {
+    let clock = 0
+    const { client, written } = setup(20, 4, () => clock)
+    const first = createScreen(20, 4)
+    client.receive(frame(null, first, 1, 0))
+    client.input('a')
+    const echoed = applyOps(first, [
+      { kind: 'rows', row: 0, runs: [{ x: 0, cells: textCells('a') }] },
+      { kind: 'cursor', cursor: { x: 1, y: 0, visible: true, blinking: true, shape: 'block' } },
+    ])
+    clock = 120
+    client.receive(frame(first, echoed, 2, 1, 1))
+    client.input('b')
+    expect(written.join('')).toContain('b')
+    written.length = 0
+
+    client.input('\r')
+    written.length = 0
+    client.input('c')
+    expect(written.join('')).toBe('')
   })
 
   it('renders a changed row without touching the rest of the screen', () => {
