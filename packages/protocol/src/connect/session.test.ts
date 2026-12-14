@@ -1,5 +1,5 @@
 import { createPublicKey, generateKeyPairSync } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { concatBytes } from "./bytes.js";
 import {
   connectHandshakePayload,
@@ -241,6 +241,26 @@ describe("connect session", () => {
     );
     client.close();
     server.close();
+  });
+
+  it("does not ack a reliable frame after the message handler closes the session", async () => {
+    const { client, server } = await connectPair({ server: { ackIntervalMs: 5 } });
+    const sends = vi.spyOn(server, "send");
+    const closed = new Promise<number>((resolve) => {
+      server.onclose = (code) => {
+        resolve(code);
+      };
+    });
+    server.onmessage = () => {
+      server.close(4403, "pair first");
+    };
+    client.send(0, new TextEncoder().encode("hello"));
+    expect(await closed).toBe(4403);
+    const afterClose = sends.mock.calls.length;
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(server.closed).toBe(true);
+    expect(sends.mock.calls.length).toBe(afterClose);
+    client.close();
   });
 
   it("resets the session past 8 MiB of unacknowledged reliable frames", async () => {

@@ -587,6 +587,7 @@ export class ConnectSession {
   }
 
   #noteReceived(channel: ChannelId): void {
+    if (this.#closed) return;
     if (RELIABLE_CHANNELS[channel] !== true) return;
     this.#framesSinceAck[channel] += 1;
     if (this.#framesSinceAck[channel] >= this.#options.ackFrameCount) {
@@ -605,6 +606,7 @@ export class ConnectSession {
   }
 
   #sendAck(channel: ChannelId): void {
+    if (this.#closed) return;
     this.#framesSinceAck[channel] = 0;
     const received = this.#receiveCounters[channel] ?? 0n;
     if (received === 0n) return;
