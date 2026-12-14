@@ -51,7 +51,7 @@ import { applyQueueAction } from './messageQueueModel'
 import { workStepsFixture } from './workStepsFixture'
 import { FAKE_SUGGESTIONS_HTML } from '../websearch/fakeSuggestions'
 import { usageLimitFixture } from './usageLimitFixture'
-import { demoAgents, demoFixture, demoTeams } from './fakeDemo'
+import { DEMO_STEP_MS, DEMO_TURN, demoAgents, demoFixture, demoSteps, demoTeams } from './fakeDemo'
 import { FAKE_HANDOFF_ROUTES, type FakeHandoffKind } from './handoffClient'
 
 const FAKE_UPLOAD_HOLD_PREFIX = 'uploading-'
@@ -2636,22 +2636,35 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
       error: null,
       steps: [],
     }
+    const answer = demoMode ? DEMO_TURN.reply : reply
+    const stepCount = demoMode ? DEMO_TURN.stepCount : 0
+    const steps = demoSteps(startedAt, stepCount, false)
+    const writeAt = 1600 + stepCount * DEMO_STEP_MS
     later(sessionKey, 300, () => setRun(base))
-    later(sessionKey, 1200, () => setRun({ ...base, progress: 'Checking notes' }))
-    const words = reply.split(' ')
+    if (stepCount === 0)
+      later(sessionKey, 1200, () => setRun({ ...base, progress: 'Checking notes' }))
+    for (let count = 1; count <= stepCount; count += 1) {
+      const shown = demoSteps(startedAt, count, true)
+      later(sessionKey, 300 + count * DEMO_STEP_MS, () =>
+        setRun({ ...base, progress: shown.at(-1)?.title ?? null, steps: shown }),
+      )
+    }
+    const words = answer.split(' ')
     words.forEach((_, index) => {
-      later(sessionKey, 1600 + index * 45, () =>
+      later(sessionKey, writeAt + index * 45, () =>
         setRun({
           ...base,
           progress: 'Writing reply',
           draft: words.slice(0, index + 1).join(' '),
+          steps,
         }),
       )
     })
-    later(sessionKey, 1800 + words.length * 45, () => {
-      append(sessionKey, msg('assistant', reply, Date.now()))
-      setRun({ ...base, state: 'done', endedAt: Date.now(), progress: null, draft: reply })
-      if (!child) touch(sessionKey, title, 'Got it. This is fake mode.')
+    later(sessionKey, writeAt + 200 + words.length * 45, () => {
+      append(sessionKey, msg('assistant', answer, Date.now()))
+      setRun({ ...base, state: 'done', endedAt: Date.now(), progress: null, draft: answer, steps })
+      if (!child)
+        touch(sessionKey, title, demoMode ? DEMO_TURN.preview : 'Got it. This is fake mode.')
       startNext(sessionKey)
     })
     return { ok: true, runId }

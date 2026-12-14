@@ -1,4 +1,4 @@
-import type { Agent, DraftCard, Message } from '../../shared/assistant'
+import type { Agent, DraftCard, Message, RunStep } from '../../shared/assistant'
 import { buildTeamSessionKey } from '../../shared/teamModel'
 import type { WorkerView } from '../../shared/jobs'
 
@@ -286,4 +286,52 @@ export function demoFixture(now: number) {
     ['agent:ops:main', 'Ops', 'The nightly backup finished at 03:12.', ago(178)],
   ]
   return { transcripts, sessions }
+}
+
+export const DEMO_STEP_MS = 900
+
+const demoTurnSteps: [string, string, Record<string, string>, string][] = [
+  [
+    'read',
+    'tests/checkout.spec.ts',
+    { path: 'tests/checkout.spec.ts' },
+    'beforeEach calls seedCart()',
+  ],
+  [
+    'shell',
+    'npm test -- checkout.spec.ts --repeat-each 20',
+    { command: 'npm test -- checkout.spec.ts --repeat-each 20' },
+    '18 passed, 2 failed: cart total is 0',
+  ],
+  ['search', 'seedCart', { query: 'seedCart(' }, 'tests/fixtures/cart.ts:12'],
+  [
+    'read',
+    'tests/fixtures/cart.ts',
+    { path: 'tests/fixtures/cart.ts' },
+    'seedCart() is not awaited',
+  ],
+]
+
+export const DEMO_TURN = {
+  reply:
+    'It is a race in the cart fixture. `seedCart()` in `tests/fixtures/cart.ts` is not awaited, so about one run in ten opens checkout before the cart is saved and the total reads 0.\n\nAwaiting it passed 20 of 20 runs. I can open a pull request with the one-line fix.',
+  preview: 'It is a race in the cart fixture.',
+  stepCount: demoTurnSteps.length,
+}
+
+export function demoSteps(startedAt: number, count: number, running: boolean): RunStep[] {
+  return demoTurnSteps.slice(0, count).map(([tool, title, input, output], index) => {
+    const live = running && index === count - 1
+    const at = startedAt + (index + 1) * DEMO_STEP_MS
+    return {
+      id: `demo-step-${index}`,
+      tool,
+      title,
+      status: live ? 'running' : 'done',
+      startedAt: at,
+      endedAt: live ? null : at + DEMO_STEP_MS,
+      input: JSON.stringify(input),
+      output: live ? null : output,
+    }
+  })
 }

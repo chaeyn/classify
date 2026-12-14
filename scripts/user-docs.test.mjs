@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { test } from 'node:test'
 
@@ -66,4 +66,10 @@ test('README.ko.md keeps the section headings of README.md and links both ways',
   assert.ok(en.includes('(README.ko.md)'))
   assert.ok(ko.includes('(README.md)'))
   assert.equal((en.match(/```mermaid/g) ?? []).length, (ko.match(/```mermaid/g) ?? []).length)
+})
+
+test('both READMEs show the demo GIF, and it stays small', () => {
+  for (const path of ['README.md', 'README.ko.md'])
+    assert.ok(read(path).includes('](docs/assets/demo.gif)'), `${path} does not show the demo GIF`)
+  assert.ok(statSync(join(root, 'docs/assets/demo.gif')).size < 3 * 1024 * 1024)
 })

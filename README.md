@@ -13,7 +13,9 @@ Website: [maru.chaeyn.com](https://maru.chaeyn.com)
 
 ## Demo
 
-> **Demo GIF: not recorded yet.** It needs a screen recording of the desktop app running on the fake demo dataset, and the host that prepared this page had no Mac screen. The GIF will show the live work view (Working-for trace, subagents, live terminal) as [docs/PRODUCT.md](docs/PRODUCT.md) requires. Tracked in [#1676](https://github.com/chaeyn/maru/issues/1676).
+![Maru demo: the Dev bot works through a flaky test with a live work trace while three Workers run, then an approval card holds an email until you decide](docs/assets/demo.gif)
+
+You ask the Dev bot why a test is flaky. It reads files and runs the tests while three Workers keep running on other machines, then answers, and the trace lists every step. The Chief of Staff's drafted email waits on an approval card. The clip runs the desktop app on its invented English demo dataset; `npm run readme:gif` records it again.
 
 ## Screenshots
 
