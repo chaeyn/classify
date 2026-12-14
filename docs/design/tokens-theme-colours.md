@@ -87,6 +87,7 @@
 | `--bg-sidebar-translucent` | `color-mix(in srgb, var(--bg-sidebar) 65%, transparent)` | `rgb(224 224 224 / 0.4)` |
 | `--bg-chrome` | `#121212` | `#fcfcfc` |
 | `--bg-sidebar` | `#0e0e0e` | `#fafafb` |
+| `--bg-sidebar-hover` | `color-mix(in srgb, var(--ink-light) 6%, var(--bg-sidebar))` | `color-mix(in srgb, var(--ink-dark) 6%, var(--bg-sidebar))` |
 | `--bg-elevated` | `#1f1f1f` | `#ffffff` |
 | `--bg-elevated-hover` | `#2c2c2c` | `#f1f1f1` |
 | `--bg-luminous` | `#f5f5f5` | `#ffffff` |

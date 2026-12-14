@@ -120,7 +120,7 @@ export function TeamAvatarTile({ members }: { members: readonly StackMember[] })
             <AgentAvatar
               id={member.id}
               name={member.name}
-              size={count === 1 ? 'md' : 'xs'}
+              size={count === 1 ? 'md' : 'sm'}
               variant="character"
             />
           </span>
