@@ -1154,6 +1154,7 @@ export const definitionHash = string({
 export const CONNECTION_TOOL_TITLE_MAX = 200;
 export const CONNECTION_TOOL_DESCRIPTION_MAX = 8000;
 export const CONNECTION_TOOL_SCHEMA_BYTES = 131_072;
+export const CONNECTION_TOOLS_MAX = 500;
 
 export const connectionTool = object(
   {
@@ -1217,7 +1218,7 @@ export const connection = object(
     scopes: grantedScopes,
     settings: settingValues,
     notes: boundedText(8000),
-    tools: array(connectionTool, { max: 200 }),
+    tools: array(connectionTool, { max: CONNECTION_TOOLS_MAX }),
     toolsFetchedAt: nullable(timestamp),
     lastError: nullable(boundedText(2000)),
     createdAt: timestamp,
@@ -1235,7 +1236,7 @@ export const connector = object(
     auth: connectorAuth,
     keyFields: array(keyField, { max: 16 }),
     guidelines: boundedText(8000),
-    toolRules: array(toolRule, { max: 200 }),
+    toolRules: array(toolRule, { max: CONNECTION_TOOLS_MAX }),
     trustReadOnly: boolean,
     defaultConnection: nullable(id),
     enabled: boolean,

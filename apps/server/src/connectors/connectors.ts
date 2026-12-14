@@ -3,6 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import {
   CONNECTION_TOOL_DESCRIPTION_MAX,
   CONNECTION_TOOL_TITLE_MAX,
+  CONNECTION_TOOLS_MAX,
   connection as connectionSchema,
   connectionTool as connectionToolSchema,
   connector as connectorSchema,
@@ -1327,7 +1328,12 @@ type AcceptedTools =
   | { readonly ok: false; readonly error: string };
 
 function acceptTools(tools: readonly McpToolList[], secrets: readonly string[], connector: Connector): AcceptedTools {
-  if (tools.length > 200) return { ok: false, error: "the server returned too many tools" };
+  if (tools.length > CONNECTION_TOOLS_MAX) {
+    return {
+      ok: false,
+      error: `the server returned ${String(tools.length)} tools; Maru accepts up to ${String(CONNECTION_TOOLS_MAX)}`,
+    };
+  }
   const stored: Connection["tools"][number][] = [];
   const skipped: string[] = [];
   for (const tool of tools) {
