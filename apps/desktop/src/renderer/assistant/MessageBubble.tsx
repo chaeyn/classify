@@ -432,7 +432,6 @@ export const Bubble = memo(function Bubble({
   const images = message.attachments.filter(isPreviewable)
   const files = message.attachments.filter((attachment) => !isPreviewable(attachment))
   const hasText = message.text.trim().length > 0
-  const showBubble = hasText || files.length > 0
 
   return (
     // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
@@ -573,27 +572,29 @@ export const Bubble = memo(function Bubble({
           placement="above-bubble"
         />
       )}
-      {showBubble && (
+      {!hasText && files.length > 0 && (
+        <AttachmentList attachments={files} label={t('chat.attachments')} />
+      )}
+      {hasText && (
         <div className="bubble">
-          {hasText &&
-            (role === 'user' ? (
-              <p className="plain-text">
-                {marks ? (
-                  <MentionText text={message.text} members={mentionMembers} teams={mentionTeams} />
-                ) : (
-                  message.text
-                )}
-              </p>
-            ) : (
-              <Suspense fallback={<p className="plain-text">{message.text}</p>}>
-                <Markdown
-                  text={message.text}
-                  breaks
-                  mentionMembers={marks ? mentionMembers : undefined}
-                  mentionTeams={marks ? mentionTeams : undefined}
-                />
-              </Suspense>
-            ))}
+          {role === 'user' ? (
+            <p className="plain-text">
+              {marks ? (
+                <MentionText text={message.text} members={mentionMembers} teams={mentionTeams} />
+              ) : (
+                message.text
+              )}
+            </p>
+          ) : (
+            <Suspense fallback={<p className="plain-text">{message.text}</p>}>
+              <Markdown
+                text={message.text}
+                breaks
+                mentionMembers={marks ? mentionMembers : undefined}
+                mentionTeams={marks ? mentionTeams : undefined}
+              />
+            </Suspense>
+          )}
           {files.length > 0 && <AttachmentList attachments={files} label={t('chat.attachments')} />}
         </div>
       )}
