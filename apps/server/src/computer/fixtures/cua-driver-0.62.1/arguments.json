@@ -2,5 +2,6 @@
   "common": ["session", "post_action_wait", "target"],
   "click": ["pid", "window_id", "element_token", "capture_id", "x", "y", "action", "button", "count", "modifier", "from_zoom", "debug_image_out", "delivery_mode", "scope", "ui_tree_revision"],
   "type_text": ["pid", "text", "window_id", "element_token", "x", "y", "delay_ms", "scope", "delivery_mode", "ui_tree_revision"],
+  "get_window_state": ["pid", "window_id", "query", "capture_mode", "include_accessibility_tree", "include_screenshot", "screenshot_out_file", "screenshot_format", "screenshot_quality", "max_elements", "max_depth", "timeout_ms", "max_dimension", "max_image_dimension"],
   "punctuation_keys": ["=", "-", "]", "[", "'", ";", "\\", ",", "/", ".", "`"]
 }

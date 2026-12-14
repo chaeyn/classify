@@ -4,7 +4,7 @@ import { CUA_DRIVER_INSTALL, CUA_DRIVER_PIN, pinnedRelease } from "../desktop/ma
 import { parseGuide, parsePermissions, parsePermissionTarget } from "../desktop/mac-permissions.js";
 import { spawnRunner, type CommandResult, type CommandRunner } from "../desktop/runner.js";
 import type { DeviceRequestHandlers } from "../join/requests.js";
-import { macTool, planMacCall } from "./tools.js";
+import { MAC_TOOLS, macTool, planMacCall } from "./tools.js";
 import { parseWindowRows, sameElementToken, type WindowRow } from "./window-rows.js";
 
 export type ComputerStatus = DeviceResult<"computer.status">;
@@ -38,8 +38,14 @@ export function installText(): string {
   return `cua-driver ${CUA_DRIVER_PIN} is not installed on this Mac. Install it with ${CUA_DRIVER_INSTALL}.`;
 }
 
+const WRITE_TOOLS = MAC_TOOLS.filter((entry) => entry.effect === "write").map((entry) => entry.name);
+
 export function inUseText(seconds: number): string {
-  return `The person used this Mac ${String(seconds)} seconds ago. Ask them before you act, then call again with in_use_ok true.`;
+  return `The person used this Mac ${String(seconds)} seconds ago. Ask them before you act, then call this tool again with in_use_ok: true.`;
+}
+
+export function inUseNote(seconds: number): string {
+  return `The person used this Mac ${String(seconds)} seconds ago. Reading is allowed. Before ${WRITE_TOOLS.join(", ")}, ask them, then pass in_use_ok: true.`;
 }
 
 function grantStepText(target?: string | null): string {
@@ -165,7 +171,7 @@ export function createMacComputer(options: MacComputerOptions = {}): MacComputer
       if (reason !== null) return { ok: false, text: reason, image: null };
       const active = personActive(current.idleSeconds);
       if (tool.effect !== "read" && active !== null && !inUseAllowed(args)) return { ok: false, text: inUseText(active), image: null };
-      const notice = active === null ? "" : `${inUseText(active)}\n`;
+      const notice = active === null ? "" : `${inUseNote(active)}\n`;
       if (plan.kind === "open") {
         const opened = await capture("open", ["-a", plan.app]);
         lastAction = now();

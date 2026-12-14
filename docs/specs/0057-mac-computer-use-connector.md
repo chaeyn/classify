@@ -77,7 +77,9 @@ After `agent.report` from a joined device, or the primary's own detection, inclu
 
 ### In use
 
-Before each call the Mac reads `HIDIdleTime` from `ioreg -c IOHIDSystem`. When the last input was less than 30 seconds ago and more than 2 seconds after the bot's own last action, the person is using the Mac. Read tools then start their text with "The person used this Mac N seconds ago. Ask them before you act, then call again with in_use_ok true." Write tools stop with that sentence and do nothing until the bot passes `in_use_ok: true`.
+Before each call the Mac reads `HIDIdleTime` from `ioreg -c IOHIDSystem`. When the last input was less than 30 seconds ago and more than 2 seconds after the bot's own last action, the person is using the Mac. Read tools still run and start their text with "The person used this Mac N seconds ago. Reading is allowed. Before mac_open_app, mac_click, mac_type_text, mac_hotkey, ask them, then pass in_use_ok: true." Read tools have no `in_use_ok`. Write tools stop with "The person used this Mac N seconds ago. Ask them before you act, then call this tool again with in_use_ok: true." and do nothing until the bot passes `in_use_ok: true`.
+
+Every argument a tool's result names is in that tool's schema, or in the schema of the tool the sentence names. cua-driver 0.62.1 ends a cut tree with "Pass a larger max_elements, or query/max_depth to reach the rest.", so `mac_get_window_state` takes `query` (1 to 200 characters), `max_elements` (1 to 20000), and `max_depth` (1 to 200) and passes them to `get_window_state` unchanged. A test reads every in-use sentence, every refusal, and a cut tree, and fails on an argument the tool would reject.
 
 ### App
 
@@ -98,6 +100,7 @@ The plugin ships the `mac` skill: list apps, open the app, list windows, read th
 ## Test plan
 
 - Fake cua-driver: open, list, read, click by index, Hangul text kept out of argv, window screenshot in parts, missing or other release, denied permission, in-use stop and `in_use_ok`, a non-Mac runs nothing, malformed arguments run nothing.
+- Hints: every argument named in an in-use sentence, a refusal, or a cut tree is accepted by the tool that returned it or by a tool the sentence names. `query`, `max_elements`, and `max_depth` reach `get_window_state`.
 - Effects: Return and sending text ask, a click is allowed.
 - Seeding: once per device, not again after removal, connection connected.
 - Routing: a joined Mac through device requests, an offline Mac, a Mac on an older Maru, the primary Mac.
