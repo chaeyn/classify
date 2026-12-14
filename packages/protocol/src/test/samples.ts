@@ -167,6 +167,28 @@ const sampleConnect: Message = {
   state: "needs_auth",
 };
 
+const sampleDesign = {
+  origin: "import",
+  packs: [{ source: "claude-code", device: "dev-1" }],
+  proposals: [
+    {
+      id: "proposal-1",
+      kind: "new",
+      state: "proposed",
+      name: "demo Coder",
+      template: "coder",
+      job: "Fix bugs in demo.",
+      notDo: ["Do not touch production."],
+      teamNames: [],
+      projectKeys: ["claude-code:demo"],
+      reasons: ["demo · 12 sessions", "demo · mostly bug fixes", "demo · Read in 10 sessions"],
+      skills: ["review"],
+      connectors: ["github"],
+      routine: null,
+    },
+  ],
+} as const;
+
 export const sampleMessages: readonly Message[] = [
   {
     ...messageBase,
@@ -175,6 +197,17 @@ export const sampleMessages: readonly Message[] = [
     seq: 1,
     text: "Hello",
     attachments: [{ media: "media-1", name: "note.txt", type: "text/plain", size: 5 }],
+  },
+  {
+    ...messageBase,
+    kind: "assistant",
+    id: "msg-design",
+    seq: 10,
+    text: "demo Coder — Fix bugs in demo.",
+    post: "reply",
+    attachments: [],
+    model: null,
+    design: sampleDesign,
   },
   { ...messageBase, kind: "user", id: "msg-quote", seq: 5, text: "About that", attachments: [], replyTo: "msg-user" },
   { ...messageBase, kind: "assistant", id: "msg-reply", seq: 2, text: "Hi", post: "reply", attachments: [], model: null },
@@ -743,6 +776,11 @@ export const METHOD_SAMPLES: MethodSamples = {
             description: "Answers questions and keeps track of what you ask for.",
             instructions: "# {{name}}\n\nBe brief.",
             starter: "What can you do for me?",
+            soul: {
+              inScope: ["Questions and tasks."],
+              outOfScope: ["Production changes."],
+              howIWork: ["Answer first."],
+            },
           },
         ],
       },
@@ -1826,6 +1864,38 @@ export const METHOD_SAMPLES: MethodSamples = {
   "import.exportSkill": {
     params: [{}],
     result: [{ text: "Export the bots.\n" }],
+  },
+  "designer.ensure": {
+    params: [{}],
+    result: [{ bot: { ...sampleBot, builtIn: "designer" }, created: true }],
+  },
+  "designer.recommend": {
+    params: [
+      { origin: "onboarding", key: "k-design-1", answers: { help: "fix bugs and write docs" } },
+      {
+        origin: "import",
+        key: "k-design-2",
+        packs: [{ source: "claude-code", device: "dev-1" }],
+        answers: { apps: ["github"], reach: "maru", never: "Do not touch production." },
+      },
+    ],
+    result: [
+      {
+        status: "card",
+        message: {
+          ...messageBase,
+          kind: "assistant",
+          id: "msg-design",
+          seq: 10,
+          text: "demo Coder — Fix bugs in demo.",
+          post: "reply",
+          attachments: [],
+          model: null,
+          design: sampleDesign,
+        },
+      },
+      { status: "empty" },
+    ],
   },
   "designer.sources": {
     params: [{}],

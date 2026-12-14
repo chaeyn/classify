@@ -155,7 +155,7 @@ export const bot = object({
   allowlist,
   device: nullable(id),
   createdAt: timestamp,
-}, { checkIn: nullable(checkInMinutes), tier: nullable(taskTierName), handoff: handoffMode, handoffCountdown: boolean, approvalMinutes });
+}, { builtIn: oneOf(["designer"] as const), checkIn: nullable(checkInMinutes), tier: nullable(taskTierName), handoff: handoffMode, handoffCountdown: boolean, approvalMinutes });
 export type Bot = Infer<typeof bot>;
 
 export const CONVERSATION_KINDS = ["main", "briefing", "team", "worker", "quick", "seat"] as const;
@@ -638,7 +638,7 @@ export const SOUL_HEADINGS: Readonly<Record<SoulSection, string>> = {
   outputs: "Where my outputs live",
 };
 export const SOUL_CAP = 4096;
-export const SOUL_SOURCES = ["bot", "compaction", "draft", "import", "revert", "outside"] as const;
+export const SOUL_SOURCES = ["bot", "compaction", "designer", "draft", "import", "revert", "outside"] as const;
 export const SOUL_STATUSES = ["pending", "applied", "rejected", "reverted"] as const;
 export const SOUL_APPLY_MODES = ["auto", "approve"] as const;
 export type SoulApply = (typeof SOUL_APPLY_MODES)[number];
@@ -672,6 +672,109 @@ export type Soul = Infer<typeof soul>;
 export const soulEvent = object({ bot: id, change: id, section: soulSection, status: oneOf(SOUL_STATUSES) });
 export type SoulEvent = Infer<typeof soulEvent>;
 
+const clockTime = object({
+  hour: integer({ min: 0, max: 23 }),
+  minute: integer({ min: 0, max: 59 }),
+});
+
+function uniqueValues<T>(
+  items: Schema<readonly T[]>,
+  key: (value: T) => number,
+  message: string,
+): Schema<readonly T[]> {
+  return {
+    check: (value, path, issues, fields) => {
+      if (!items.check(value, path, issues, fields)) return false;
+      const seen = new Set<number>();
+      for (const entry of value as readonly T[]) {
+        const stamp = key(entry);
+        if (seen.has(stamp)) {
+          issues.push({ path, message });
+          return false;
+        }
+        seen.add(stamp);
+      }
+      return true;
+    },
+  };
+}
+
+const weekdays = uniqueValues(
+  array(integer({ min: 0, max: 6 }), { min: 1, max: 7 }),
+  (day) => day,
+  "must list each day once",
+);
+
+const clockTimes = uniqueValues(
+  array(clockTime, { min: 1, max: 24 }),
+  (time) => time.hour * 60 + time.minute,
+  "must list each time once",
+);
+
+const timeZoneName = string({ min: 1, max: 64 });
+
+const timeZone: Schema<string> = {
+  check: (value, path, issues) => {
+    if (!timeZoneName.check(value, path, issues)) return false;
+    try {
+      Intl.DateTimeFormat("en-US", { timeZone: value as string });
+      return true;
+    } catch {
+      issues.push({ path, message: "must be an IANA time zone" });
+      return false;
+    }
+  },
+};
+
+export const schedule = tagged("kind", {
+  weekly: object({ days: weekdays, times: clockTimes, tz: timeZone }),
+  every: object({ minutes: integer({ min: 1, max: 10080 }) }),
+  once: object({ at: timestamp }),
+});
+export type Schedule = Infer<typeof schedule>;
+
+export const DESIGN_ORIGINS = ["onboarding", "import", "chat", "weekly"] as const;
+export const designOrigin = oneOf(DESIGN_ORIGINS);
+export type DesignOrigin = (typeof DESIGN_ORIGINS)[number];
+export const designRoutine = object({ name: label, schedule });
+export type DesignRoutine = Infer<typeof designRoutine>;
+export const designProposal = object(
+  {
+    id,
+    kind: oneOf(["new", "existing", "finding"] as const),
+    state: oneOf(["proposed", "created", "added", "applied", "skipped", "error"] as const),
+    name: label,
+    template: slug,
+    job: string({ min: 1, max: 1000 }),
+    notDo: array(string({ min: 1, max: 300 }), { max: 3 }),
+    teamNames: array(label, { max: 20 }),
+    projectKeys: array(string({ min: 1, max: 200 }), { max: 10 }),
+    reasons: array(string({ min: 1, max: 500 }), { min: 3, max: 3 }),
+    skills: array(slug, { max: 100 }),
+    connectors: array(slug, { max: 50 }),
+    routine: nullable(designRoutine),
+  },
+  {
+    existingBotId: id,
+    createdBotId: id,
+    error: string({ min: 1, max: 500 }),
+    howIWork: array(string({ min: 1, max: 300 }), { max: 10 }),
+  },
+);
+export type DesignProposal = Infer<typeof designProposal>;
+export const designCard = object({
+  origin: designOrigin,
+  packs: array(object({ source: string({ min: 1, max: 50 }), device: id }), { max: 100 }),
+  proposals: array(designProposal, { max: 3 }),
+});
+export type DesignCard = Infer<typeof designCard>;
+export interface DesignAnswers {
+  readonly help?: string;
+  readonly apps?: readonly string[];
+  readonly reach?: "maru" | "notification" | "drafts";
+  readonly never?: string;
+}
+
 export const message = tagged("kind", {
   user: object(
     { ...messageCommon, text, attachments: array(attachment, { max: MESSAGE_ATTACHMENTS_MAX }) },
@@ -685,7 +788,7 @@ export const message = tagged("kind", {
       attachments: array(attachment, { max: MESSAGE_ATTACHMENTS_MAX }),
       model: nullable(chainEntry),
     },
-    { choice, exchange, team: teamTag, planStep: id, run: runCard, secret: secretCard, routine: id, routineName: label },
+    { choice, design: designCard, exchange, team: teamTag, planStep: id, run: runCard, secret: secretCard, routine: id, routineName: label },
   ),
   step: object(
     {
@@ -1028,6 +1131,12 @@ export type Run = Infer<typeof run>;
 export const botFile = object({ path: filePath, size: count, modifiedAt: timestamp });
 export type BotFile = Infer<typeof botFile>;
 
+export const templateSoul = object({
+  inScope: array(string({ min: 1, max: 500 }), { max: 20 }),
+  outOfScope: array(string({ min: 1, max: 500 }), { max: 20 }),
+  howIWork: array(string({ min: 1, max: 500 }), { max: 20 }),
+});
+export type TemplateSoul = Infer<typeof templateSoul>;
 export const botTemplate = object({
   id: slug,
   name: label,
@@ -1035,6 +1144,7 @@ export const botTemplate = object({
   description: label,
   instructions: text,
   starter: label,
+  soul: templateSoul,
 });
 export type BotTemplate = Infer<typeof botTemplate>;
 
@@ -1380,67 +1490,6 @@ export const catalogPlugin = object(
   { parts: catalogParts },
 );
 export type CatalogPlugin = Infer<typeof catalogPlugin>;
-
-const clockTime = object({
-  hour: integer({ min: 0, max: 23 }),
-  minute: integer({ min: 0, max: 59 }),
-});
-
-function uniqueValues<T>(
-  items: Schema<readonly T[]>,
-  key: (value: T) => number,
-  message: string,
-): Schema<readonly T[]> {
-  return {
-    check: (value, path, issues, fields) => {
-      if (!items.check(value, path, issues, fields)) return false;
-      const seen = new Set<number>();
-      for (const entry of value as readonly T[]) {
-        const stamp = key(entry);
-        if (seen.has(stamp)) {
-          issues.push({ path, message });
-          return false;
-        }
-        seen.add(stamp);
-      }
-      return true;
-    },
-  };
-}
-
-const weekdays = uniqueValues(
-  array(integer({ min: 0, max: 6 }), { min: 1, max: 7 }),
-  (day) => day,
-  "must list each day once",
-);
-
-const clockTimes = uniqueValues(
-  array(clockTime, { min: 1, max: 24 }),
-  (time) => time.hour * 60 + time.minute,
-  "must list each time once",
-);
-
-const timeZoneName = string({ min: 1, max: 64 });
-
-const timeZone: Schema<string> = {
-  check: (value, path, issues) => {
-    if (!timeZoneName.check(value, path, issues)) return false;
-    try {
-      Intl.DateTimeFormat("en-US", { timeZone: value as string });
-      return true;
-    } catch {
-      issues.push({ path, message: "must be an IANA time zone" });
-      return false;
-    }
-  },
-};
-
-export const schedule = tagged("kind", {
-  weekly: object({ days: weekdays, times: clockTimes, tz: timeZone }),
-  every: object({ minutes: integer({ min: 1, max: 10080 }) }),
-  once: object({ at: timestamp }),
-});
-export type Schedule = Infer<typeof schedule>;
 
 export const signalFiles = object({
   agentFiles: array(string({ min: 1, max: 200 }), { max: 20 }),
