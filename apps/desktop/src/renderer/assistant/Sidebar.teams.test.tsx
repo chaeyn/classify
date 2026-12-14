@@ -291,7 +291,7 @@ describe('Sidebar groups', () => {
     }
   })
 
-  it('draws one representative avatar with a +N badge for rail teams and keeps stacked avatars when expanded', async () => {
+  it('draws the composed team tile in the rail and expanded sidebar', async () => {
     seedBotTeams([
       {
         id: 'launch-crew',
@@ -319,14 +319,20 @@ describe('Sidebar groups', () => {
       { collapsed: true },
     )
     const launch = screen.getByRole('button', { name: 'Launch crew, 4 bots' })
-    expect(launch.querySelectorAll('.avatar')).toHaveLength(1)
-    expect(launch.querySelector('.team-stack')).toBeNull()
-    expect(launch.querySelector('.team-rail-badge')?.textContent).toBe('+3')
+    expect(launch.querySelectorAll('.avatar')).toHaveLength(4)
+    expect(
+      [...launch.querySelectorAll<HTMLElement>('.team-avatar-cell')].map(
+        (cell) => cell.dataset.cell,
+      ),
+    ).toEqual(['top-left', 'top-right', 'bottom-left', 'bottom-right'])
+    expect(launch.querySelector('.team-avatar-more')).toBeNull()
     expect(launch.getAttribute('draggable')).toBeNull()
 
     const solo = screen.getByRole('button', { name: 'Solo, 1 bot' })
     expect(solo.querySelectorAll('.avatar')).toHaveLength(1)
-    expect(solo.querySelector('.team-rail-badge')).toBeNull()
+    expect(
+      [...solo.querySelectorAll<HTMLElement>('.team-avatar-cell')].map((cell) => cell.dataset.cell),
+    ).toEqual(['single'])
 
     cleanup()
     await renderSidebar(
@@ -335,9 +341,9 @@ describe('Sidebar groups', () => {
       { collapsed: false },
     )
     const expandedLaunch = screen.getByRole('button', { name: 'Launch crew, 4 bots' })
-    expect(expandedLaunch.querySelector('.team-stack')).not.toBeNull()
+    expect(expandedLaunch.querySelector('.team-avatar-tile')).not.toBeNull()
     expect(expandedLaunch.querySelectorAll('.avatar')).toHaveLength(4)
-    expect(expandedLaunch.querySelector('.team-rail-badge')).toBeNull()
+    expect(expandedLaunch.querySelector('.team-avatar-more')).toBeNull()
     expect(expandedLaunch.getAttribute('draggable')).toBeNull()
 
     const expandedSolo = screen.getByRole('button', { name: 'Solo, 1 bot' })

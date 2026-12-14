@@ -27,6 +27,7 @@ import {
 } from './botOrder'
 import { botPresence, useBotWorking } from './avatarActivity'
 import { AgentAvatar, CountBadge } from './Avatar'
+import { TeamAvatarTile } from './AvatarStack'
 import { shortcutLabel, useAssistant, useSteadyAssistantState, usePortalContainer } from './context'
 import { DeleteBotDialog } from './DeleteBotDialog'
 import { BotComputerMark } from './BotComputer'
@@ -197,45 +198,17 @@ function parseDragPayload(dataTransfer: DataTransfer | null): DragPayload | null
 function GroupAvatars({
   memberIds,
   agents,
-  layout,
 }: {
   memberIds: readonly string[]
   agents: readonly Agent[]
-  layout: RosterLayout
 }) {
-  if (layout === 'rail') {
-    const firstId = memberIds[0]
-    const firstAgent = firstId ? agents.find((candidate) => candidate.id === firstId) : undefined
-    const extra = Math.max(0, memberIds.length - 1)
-    return (
-      <span className="team-rail-avatar" aria-hidden="true">
-        {firstId && (
-          <AgentAvatar
-            id={firstId}
-            name={firstAgent?.name ?? firstId}
-            size="md"
-            variant="character"
-          />
-        )}
-        {extra > 0 && <span className="team-rail-badge">+{String(extra)}</span>}
-      </span>
-    )
-  }
-  const shown = memberIds.slice(0, 4)
   return (
-    <span className="team-stack" aria-hidden="true">
-      <span className="team-avatar-grid">
-        {shown.map((id) => {
-          const agent = agents.find((candidate) => candidate.id === id)
-          return (
-            <AgentAvatar key={id} id={id} name={agent?.name ?? id} size="sm" variant="character" />
-          )
-        })}
-      </span>
-      {memberIds.length > shown.length && (
-        <span className="team-stack-more">+{String(memberIds.length - shown.length)}</span>
-      )}
-    </span>
+    <TeamAvatarTile
+      members={memberIds.map((id) => ({
+        id,
+        name: agents.find((candidate) => candidate.id === id)?.name ?? id,
+      }))}
+    />
   )
 }
 
@@ -295,7 +268,7 @@ function GroupRow({
             aria-label={`${group.name}, ${botCount}`}
             onClick={onSelect}
           >
-            <GroupAvatars memberIds={group.memberIds} agents={agents} layout={layout} />
+            <GroupAvatars memberIds={group.memberIds} agents={agents} />
             {!compact && (
               <span className="team-row-meta">
                 <span className="team-row-name">{group.name}</span>

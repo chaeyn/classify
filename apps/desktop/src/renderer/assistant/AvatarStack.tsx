@@ -76,6 +76,52 @@ function StackItem({
   )
 }
 
+type TileCell =
+  'single' | 'top-left' | 'top-center' | 'top-right' | 'bottom-left' | 'bottom-right' | 'more'
+
+const GRID_CELLS: readonly TileCell[] = ['top-left', 'top-right', 'bottom-left', 'bottom-right']
+
+const OVERFLOW_CELLS: readonly TileCell[] = ['top-left', 'top-right', 'bottom-left', 'more']
+
+const TILE_LAYOUTS: Record<number, readonly TileCell[]> = {
+  1: ['single'],
+  2: ['top-left', 'bottom-right'],
+  3: ['top-center', 'bottom-left', 'bottom-right'],
+  4: GRID_CELLS,
+}
+
+export function TeamAvatarTile({ members }: { members: readonly StackMember[] }) {
+  const count = members.length
+  const layout = count >= 5 ? OVERFLOW_CELLS : (TILE_LAYOUTS[count] ?? [])
+  const shown = count >= 5 ? members.slice(0, 3) : members
+  const overflow = count - shown.length
+  return (
+    <span className="team-avatar-tile" data-count={String(count)} aria-hidden="true">
+      {layout.map((cell, index) => {
+        if (cell === 'more') {
+          return (
+            <span key={cell} className="team-avatar-cell" data-cell={cell}>
+              <span className="team-avatar-more">+{String(overflow)}</span>
+            </span>
+          )
+        }
+        const member = shown[index]
+        if (!member) return null
+        return (
+          <span key={cell} className="team-avatar-cell" data-cell={cell}>
+            <AgentAvatar
+              id={member.id}
+              name={member.name}
+              size={count === 1 ? 'md' : 'xs'}
+              variant="character"
+            />
+          </span>
+        )
+      })}
+    </span>
+  )
+}
+
 export function AvatarStack({
   members,
   size,
