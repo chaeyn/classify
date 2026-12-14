@@ -4,8 +4,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 
-const { prepareNodePty } = createRequire(import.meta.url)('../../scripts/after-pack.cjs') as {
+const { prepareNodePty, prepareNodeDatachannel } = createRequire(import.meta.url)(
+  '../../scripts/after-pack.cjs',
+) as {
   prepareNodePty: (dir: string, platform: string, arch: string) => { native: string }
+  prepareNodeDatachannel: (
+    modulesDir: string,
+    platform: string,
+    arch: string,
+  ) => { root: string; native: string; target: string }
 }
 
 let root: string | null = null
@@ -26,6 +33,39 @@ const executable = (file: string) => (statSync(file).mode & 0o111) === 0o111
 afterEach(() => {
   if (root) rmSync(root, { recursive: true, force: true })
   root = null
+})
+
+function datachannelDir(files: readonly string[]): string {
+  root = mkdtempSync(join(tmpdir(), 'maru-after-pack-ndc-'))
+  const modules = join(root, 'app.asar.unpacked', 'node_modules')
+  for (const file of files) {
+    mkdirSync(join(modules, file, '..'), { recursive: true })
+    writeFileSync(join(modules, file), '')
+  }
+  return modules
+}
+
+describe('after-pack node-datachannel check', () => {
+  it('finds the platform package that node-datachannel loads', () => {
+    const modules = datachannelDir([
+      'node-datachannel/package.json',
+      '@node-datachannel/darwin-arm64/node_datachannel.node',
+    ])
+    const found = prepareNodeDatachannel(modules, 'darwin', 'arm64')
+    expect(found.target).toBe('darwin-arm64')
+    expect(found.root).toBe(join(modules, 'node-datachannel'))
+    expect(found.native).toBe(
+      join(modules, '@node-datachannel', 'darwin-arm64', 'node_datachannel.node'),
+    )
+  })
+
+  it('fails when the package was left inside app.asar or the binary is missing', () => {
+    expect(() => prepareNodeDatachannel('/nonexistent/modules', 'darwin', 'arm64')).toThrow(
+      /unpacked|missing/,
+    )
+    const modules = datachannelDir(['node-datachannel/package.json'])
+    expect(() => prepareNodeDatachannel(modules, 'darwin', 'arm64')).toThrow(/must be installed/)
+  })
 })
 
 describe('after-pack node-pty check', () => {

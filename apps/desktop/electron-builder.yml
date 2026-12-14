@@ -16,6 +16,8 @@ files:
 asarUnpack:
   - out/macos-window-glass.node
   - out/macos-communication-notifications.node
+  - node_modules/node-datachannel/**
+  - node_modules/@node-datachannel/**
 
 afterPack: scripts/after-pack.cjs
 
