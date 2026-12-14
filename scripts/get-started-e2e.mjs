@@ -303,7 +303,7 @@ function freePort() {
 
 function serverEnv(world) {
   return {
-    PATH: process.env.PATH ?? "",
+    PATH: `${world.bin}:${process.env.PATH ?? ""}`,
     HOME: world.serverHome,
     MARU_HOME: world.dataDir,
     CREDENTIALS_DIRECTORY: world.credentials,
@@ -1287,26 +1287,27 @@ async function designRun(world, options, log, model, daemon) {
     );
     await shot(cdp, options, "design-3-created");
 
-    await cdp.evaluate(() => {
-      localStorage.removeItem("maru.last-chat");
-      for (const key of Object.keys(localStorage)) {
-        if (key.startsWith("maru.composerDrafts.")) localStorage.removeItem(key);
-      }
-    });
-    await cdp.send("Page.reload", { ignoreCache: false });
-    const ticked = await until(
-      "Get started shows the bot step ticked",
-      () => cdp.evaluate(steps),
-      (list) => list.length === 5 && list[3]?.state === "done",
-      30_000,
-    );
-    check(
-      log,
-      "the Get started bot step ticks after Design my bots creates a bot",
-      states(ticked).join() === "done,done,done,done,current",
-      states(ticked).join(),
-    );
-    await shot(cdp, options, "design-4-step-ticked");
+    const userData = app.userData;
+    await app.close();
+    rmSync(path.join(userData, "Local Storage"), { recursive: true, force: true });
+    const reopened = await launch({ fake: false, home: world.appHome });
+    try {
+      const ticked = await until(
+        "Get started shows the bot step ticked",
+        () => reopened.cdp.evaluate(steps),
+        (list) => list.length === 5 && list[3]?.state === "done",
+        30_000,
+      );
+      check(
+        log,
+        "the Get started bot step ticks after Design my bots creates a bot",
+        states(ticked).join() === "done,done,done,done,current",
+        states(ticked).join(),
+      );
+      await shot(reopened.cdp, options, "design-4-step-ticked");
+    } finally {
+      await reopened.close();
+    }
   } finally {
     await app.close();
   }
@@ -1414,9 +1415,15 @@ function newWorld(base, name) {
     dataDir: path.join(root, "data"),
     credentials: path.join(root, "cred"),
     appHome: path.join(root, "app-home"),
+    bin: path.join(root, "bin"),
   };
-  for (const dir of [world.serverHome, world.credentials, world.appHome])
+  for (const dir of [world.serverHome, world.credentials, world.appHome, world.bin])
     mkdirSync(dir, { recursive: true });
+  writeFileSync(
+    path.join(world.bin, "maru"),
+    `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(maruBin)} "$@"\n`,
+    { mode: 0o755 },
+  );
   writeFileSync(
     path.join(world.credentials, "maru-sealing-key"),
     Buffer.alloc(32, 7),
