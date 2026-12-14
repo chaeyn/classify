@@ -220,6 +220,7 @@ app.whenReady().then(async () => {
       '--disable-gpu',
       '--disable-dev-shm-usage',
       '--ozone-platform=headless',
+      `--user-data-dir=${join(dir, 'user-data')}`,
       scriptPath,
     ],
     { env: { ...process.env, ACTIONS_HTML: htmlPath }, encoding: 'utf8', timeout: 90_000 },
