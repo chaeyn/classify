@@ -122,6 +122,7 @@ Arguments and result fields stay as in spec 0052 §3, so connected agents keep w
 
 - The match is FTS5 over `vault_fts` with the `terms()` of the query joined by `OR`, ranked by `bm25(vault_fts, 10.0, 8.0, 5.0, 1.0)` (title, aliases, tags, body).
 - A result must hold at least half of the query's distinct terms, so a long query does not return notes that share one common word. A query of one or two terms needs all of them. A query uses at most its first 16 distinct terms.
+- A term is rare when it appears in at most max(2, 1% of the notes) notes. A page in the `Notes/` folder (`folders.notes` in `.maru/vault.json`, §3) that matches a rare term passes the gate even when it holds fewer than half of the query's terms, and its BM25 score is multiplied by 1.25 before the usage boost. Every other page keeps the gate and score above, so common words in a long question do not let long `raw/` pages bury the Notes page.
 - `#tag` words filter as today: a note must have the tag or a child tag. `folder` filters by path prefix.
 - The score is then multiplied by `1 + 0.1 × ln(1 + uses)`, so a note bots read often moves up a little but never past a much better match. A tie goes to the newer note.
 - Private folders of other bots (§3) are filtered in the same query, before the limit.

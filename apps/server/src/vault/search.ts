@@ -26,6 +26,9 @@ const MAX_TERMS = 16;
 const FUSION_K = 60;
 export const FUSION_DEPTH = 50;
 const SNIPPET_RADIUS = 80;
+const NOTES_LAYER_WEIGHT = 1.25;
+const RARE_TERM_MIN = 2;
+const RARE_TERM_FRACTION = 0.01;
 
 export class VaultSearch {
   private readonly db: DatabaseSync;
@@ -117,7 +120,16 @@ RETURNING rowid`);
     });
   }
 
-  search(index: NoteIndex, query: string, limit: number, folder: string | undefined, complete: boolean, semantic: readonly string[] | null = null, rewritten: string | null = null): SearchHit[] {
+  search(
+    index: NoteIndex,
+    query: string,
+    limit: number,
+    folder: string | undefined,
+    complete: boolean,
+    semantic: readonly string[] | null = null,
+    rewritten: string | null = null,
+    notesFolder = "Notes",
+  ): SearchHit[] {
     const words = query.toLowerCase().split(/\s+/u).filter((word) => word.length > 0);
     const tags = words.filter((word) => word.startsWith("#") && word.length > 1).map((word) => word.slice(1));
     const wanted = queryTerms(words.filter((word) => !word.startsWith("#") || word.length === 1).join(" "));
@@ -135,12 +147,16 @@ RETURNING rowid`);
         return note !== undefined && (prefix === null || path.startsWith(prefix)) && tagged(note) ? note : undefined;
       };
       const depth = tags.length === 0 && complete ? FUSION_DEPTH : null;
-      const lists = [this.match(wanted, prefix, depth, false), ...(other === null ? [] : [this.match(other, prefix, depth, false)]), ...(semantic === null ? [] : [semantic])];
+      const lists = [
+        this.match(wanted, prefix, depth, false, notesFolder),
+        ...(other === null ? [] : [this.match(other, prefix, depth, false, notesFolder)]),
+        ...(semantic === null ? [] : [semantic]),
+      ];
       notes = this.fuse(lists.map((paths) => paths.filter((path) => keep(path) !== undefined).slice(0, FUSION_DEPTH)))
         .map(keep)
         .filter((note): note is Note => note !== undefined);
     } else if (wanted.length > 0) {
-      notes = this.match(wanted, prefix, tags.length === 0 && complete ? limit : null)
+      notes = this.match(wanted, prefix, tags.length === 0 && complete ? limit : null, true, notesFolder)
         .map((path) => index.get(path))
         .filter((note): note is Note => note !== undefined && tagged(note));
     } else if (tags.length > 0) {
@@ -170,21 +186,42 @@ RETURNING rowid`);
       .map((entry) => entry.path);
   }
 
-  private match(wanted: readonly string[], prefix: string | null, limit: number | null, boosted = true): string[] {
+  private match(wanted: readonly string[], prefix: string | null, limit: number | null, boosted = true, notesFolder = "Notes"): string[] {
     const quoted = wanted.map((term) => `"${term}"`);
     const need = wanted.length <= 2 ? wanted.length : Math.ceil(wanted.length / 2);
-    const each = quoted.map(() => "SELECT rowid FROM vault_fts WHERE vault_fts MATCH ?").join(" UNION ALL ");
+    const rare = this.rareTerms(wanted);
+    const notes = `${notesFolder}/`;
+    const each = quoted.map(() => "SELECT rowid, ? AS rare FROM vault_fts WHERE vault_fts MATCH ?").join(" UNION ALL ");
+    const rareGate = rare.size === 0 ? "" : "OR (substr(n.path, 1, ?) = ? AND h.rare >= 1)";
+    const layer =
+      rare.size === 0 ? "1" : `CASE WHEN substr(n.path, 1, ?) = ? AND h.rare >= 1 THEN ${String(NOTES_LAYER_WEIGHT)} ELSE 1 END`;
     const sql = `
-SELECT n.path AS path FROM vault_fts JOIN vault_notes n ON n.rowid = vault_fts.rowid
+WITH h AS (SELECT rowid, count(*) AS matched, sum(rare) AS rare FROM (${each}) GROUP BY rowid)
+SELECT n.path AS path FROM vault_fts JOIN vault_notes n ON n.rowid = vault_fts.rowid JOIN h ON h.rowid = vault_fts.rowid
 WHERE vault_fts MATCH ?
-  AND +vault_fts.rowid IN (SELECT rowid FROM (${each}) GROUP BY rowid HAVING count(*) >= ?)
+  AND (h.matched >= ? ${rareGate})
   ${prefix === null ? "" : "AND substr(n.path, 1, ?) = ?"}
-ORDER BY bm25(vault_fts, 10.0, 8.0, 5.0, 1.0)${boosted ? " * (1 + 0.1 * ln(1 + n.uses))" : ""}, n.updated DESC, n.path
+ORDER BY bm25(vault_fts, 10.0, 8.0, 5.0, 1.0) * ${layer}${boosted ? " * (1 + 0.1 * ln(1 + n.uses))" : ""}, n.updated DESC, n.path
 ${limit === null ? "" : "LIMIT ?"}`;
-    const params: (string | number)[] = [quoted.join(" OR "), ...quoted, need];
+    const params: (string | number)[] = wanted.flatMap((term, index) => [rare.has(term) ? 1 : 0, quoted[index] ?? ""]);
+    params.push(quoted.join(" OR "), need);
+    if (rare.size > 0) params.push(notes.length, notes);
     if (prefix !== null) params.push(prefix.length, prefix);
+    if (rare.size > 0) params.push(notes.length, notes);
     if (limit !== null) params.push(limit);
     return (this.db.prepare(sql).all(...params) as { path: string }[]).map((row) => row.path);
+  }
+
+  private rareTerms(wanted: readonly string[]): Set<string> {
+    const total = (this.db.prepare("SELECT count(*) AS n FROM vault_notes").get() as { n: number }).n;
+    const line = Math.max(RARE_TERM_MIN, Math.ceil(total * RARE_TERM_FRACTION));
+    const count = this.db.prepare("SELECT count(*) AS n FROM vault_fts WHERE vault_fts MATCH ?");
+    const rare = new Set<string>();
+    for (const term of wanted) {
+      const have = (count.get(`"${term}"`) as { n: number }).n;
+      if (have > 0 && have <= line) rare.add(term);
+    }
+    return rare;
   }
 
   private column(path: string, column: "tidied_version" | "job_version" | "last_used"): string | null {
