@@ -23,6 +23,9 @@ import { AgentAvatar } from './Avatar'
 import { AvatarStack } from './AvatarStack'
 import { BriefingCard } from './BriefingCard'
 import { ChoiceCard } from './ChoiceCard'
+const DesignCard = lazy(() =>
+  import('./DesignCard').then((module) => ({ default: module.DesignCard })),
+)
 import { ConnectCard } from './ConnectCard'
 import { DraftCard } from './DraftCard'
 import { RunCard } from './RunCard'
@@ -439,6 +442,12 @@ const Item = memo(function Item({
       return <DraftCard message={item.message} card={item.card} />
     case 'choice-card':
       return <ChoiceCard message={item.message} card={item.card} keys={item.keys} />
+    case 'design-card':
+      return (
+        <Suspense fallback={null}>
+          <DesignCard message={item.message} card={item.card} />
+        </Suspense>
+      )
     case 'run-card':
       return <RunCard message={item.message} card={item.card} pending={item.pending} />
     case 'secret-card':

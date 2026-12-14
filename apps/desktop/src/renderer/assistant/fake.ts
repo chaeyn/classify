@@ -6,6 +6,8 @@ import type {
   AttachmentInfo,
   ChoiceCard,
   ConnectCard,
+  DesignCard,
+  DesignProposal,
   DraftCard,
   RunCard,
   SecretCard,
@@ -1466,6 +1468,76 @@ const CHOICE_OPTIONS: ChoiceCard['options'] = [
   { key: 'C', label: 'Wait for CI on both' },
 ]
 
+function designProposal(
+  id: string,
+  name: string,
+  template: string,
+  job: string,
+  extra: Partial<DesignProposal> = {},
+): DesignProposal {
+  return {
+    id,
+    kind: 'new',
+    state: 'proposed',
+    name,
+    template,
+    job,
+    notDo: ['Sending mail without asking'],
+    teamNames: [],
+    projectKeys: [],
+    reasons: [`${name} · 12 sessions`, `${name} · mostly bug fixes`, `${name} · CLAUDE.md`],
+    skills: ['maru'],
+    connectors: ['github'],
+    routine: null,
+    ...extra,
+  }
+}
+
+function designCardMessage(): Message {
+  const design: DesignCard = {
+    origin: 'onboarding',
+    packs: [],
+    proposals: [
+      designProposal('answer-coder', 'Coder', 'coder', 'Fix bugs and ship code.', {
+        routine: {
+          name: 'Weekly triage',
+          schedule: {
+            kind: 'weekly',
+            days: [1],
+            times: [{ hour: 9, minute: 0 }],
+            tz: 'UTC',
+          },
+        },
+      }),
+      designProposal('answer-writer', 'Writer', 'writer', 'Write docs and release notes.', {
+        connectors: [],
+      }),
+    ],
+  }
+  return msg(
+    'assistant',
+    'Designer\n\nCoder — Fix bugs and ship code.\nNot for: Sending mail without asking',
+    at(0, 18, 2),
+    { design },
+  )
+}
+
+function updateDesign(
+  transcripts: Record<string, Message[]>,
+  id: string,
+  update: (design: DesignCard) => DesignCard,
+): DesignCard | null {
+  for (const messages of Object.values(transcripts)) {
+    const index = messages.findIndex((message) => message.id === id)
+    const current = index < 0 ? undefined : messages[index]?.design
+    if (index < 0 || current === undefined) continue
+    const next = update(current)
+    messages[index] = { ...messages[index], design: next } as Message
+    return next
+  }
+  return null
+}
+
 function choiceCard(
   name: string,
   timestamp: number,
@@ -1868,6 +1940,7 @@ type FakeAssistantOptions = {
   catchUp?: boolean
   handoff?: FakeHandoffKind
   choiceAfterMessage?: boolean
+  designCard?: boolean
   uuidBots?: boolean
   queued?: boolean
   terminalWait?: boolean
@@ -2117,6 +2190,12 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
         { progressNote: true },
       ),
       choiceCard('after-message', at(0, 18, 3), null, 'Which pull request should merge first?'),
+    ]
+  }
+  if (!empty && options.designCard === true) {
+    transcripts[LONG_THREAD_KEY] = [
+      msg('user', 'Design my bots', at(0, 18, 1)),
+      designCardMessage(),
     ]
   }
   if (!empty && options.newerKind === true) {
@@ -2547,6 +2626,7 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
 
   const heldUploads = new Map<string, (result: ServerMediaUpload) => void>()
   let fakeMedia = 0
+  let fakePackReads = 0
 
   const queues: Record<string, QueuedMessage[]> = seedQueue
     ? {
@@ -2946,6 +3026,66 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
       })
       emit({ type: 'index', index: index() })
       return { ok: true, agentId }
+    },
+    async designBots() {
+      return { ok: true as const, agentId: botList[0]?.id ?? 'chief' }
+    },
+    async designerSources() {
+      fakePackReads += 1
+      return {
+        ok: true as const,
+        packs: [
+          {
+            source: 'claude-code',
+            device: 'dev-1',
+            importedAt: new Date(1_700_000_000_000 + fakePackReads * 1000).toISOString(),
+            projects: [
+              {
+                key: 'claude-code:maru',
+                name: 'maru',
+                sessions: 12,
+                firstAt: '2026-01-01T00:00:00.000Z',
+                lastAt: '2026-01-02T00:00:00.000Z',
+                activeWeeks: 2,
+                taskKinds: { bugfix: 5, ui: 2, docs: 1, deploy: 0, research: 0 },
+                tools: [{ name: 'Read', sessions: 12 }],
+                files: { agentFiles: ['CLAUDE.md'], memoryFiles: 1, skills: [] },
+                schedule: null,
+              },
+            ],
+          },
+        ],
+      }
+    },
+    async designerRecommend() {
+      return { ok: true as const, status: 'empty' as const }
+    },
+    async designerApply(input) {
+      const applyOne = (proposal: DesignProposal): DesignProposal =>
+        proposal.state === 'proposed'
+          ? { ...proposal, state: 'created' as const, createdBotId: 'designed-bot' }
+          : proposal
+      const design = updateDesign(transcripts, input.message, (current) => ({
+        ...current,
+        proposals: current.proposals.map((proposal) =>
+          input.all === true || proposal.id === input.proposal ? applyOne(proposal) : proposal,
+        ),
+      }))
+      if (design === null) return { ok: false as const, error: 'No design card' }
+      return { ok: true as const, design, errors: [] }
+    },
+    async designerDismiss(input) {
+      const design = updateDesign(transcripts, input.message, (current) => ({
+        ...current,
+        proposals: current.proposals.map((proposal) =>
+          proposal.state === 'proposed' &&
+          (input.proposal === undefined || proposal.id === input.proposal)
+            ? { ...proposal, state: 'skipped' as const }
+            : proposal,
+        ),
+      }))
+      if (design === null) return { ok: false as const, error: 'No design card' }
+      return { ok: true as const, design }
     },
     async rerouteTeamPost(post, bot) {
       for (const [sessionKey, messages] of Object.entries(transcripts)) {

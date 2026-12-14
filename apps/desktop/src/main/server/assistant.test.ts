@@ -711,6 +711,45 @@ describe('Maru Server chat: send, queue, interrupt, stop', () => {
     expect(toMessage(row)?.team).toBeUndefined()
   })
 
+  it('keeps a design card on an assistant row', () => {
+    const design = {
+      origin: 'onboarding' as const,
+      packs: [],
+      proposals: [
+        {
+          id: 'p1',
+          kind: 'new' as const,
+          state: 'proposed' as const,
+          name: 'Coder',
+          template: 'coder',
+          job: 'Fix bugs.',
+          notDo: [],
+          teamNames: [],
+          projectKeys: [],
+          reasons: ['a', 'b', 'c'],
+          skills: [],
+          connectors: [],
+          routine: null,
+        },
+      ],
+    }
+    const row = {
+      id: 'm-2',
+      conversation: CONVERSATION,
+      seq: 4,
+      turn: null,
+      createdAt: '2026-12-06T10:00:00Z',
+      replaced: false,
+      kind: 'assistant' as const,
+      text: 'Designer',
+      post: 'reply' as const,
+      attachments: [],
+      model: null,
+    }
+    expect(toMessage({ ...row, design })?.design).toEqual(design)
+    expect(toMessage(row)?.design).toBeUndefined()
+  })
+
   it('drops a file post caption that only repeats the file name', () => {
     const name = '국어-2-문제.pdf'
     const filePost = (text: string) =>

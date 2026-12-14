@@ -7,6 +7,7 @@ const panelCss = read('./panel.css')
 
 const CARD_CLASSES = [
   '.choice-card',
+  '.design-card',
   '.draft-card',
   '.secret-card',
   '.connect-card',

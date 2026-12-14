@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { type DesignerPackRef, type DesignerSourcesResult } from '../../shared/assistant'
 import { snapshotChoices, type ServerDevicesSnapshot } from '../../shared/server-devices'
 import {
   IMPORT_COMPUTER,
@@ -9,6 +10,8 @@ import {
   type ImportSourceId,
 } from '../../shared/import'
 import { Markdown } from './Markdown'
+import { UpdateNeeded } from '../update/UpdateNeeded'
+import { useServerFeature } from '../update/useServerFeature'
 import { Group, Row } from './ui'
 import './import-settings.css'
 import { useT } from '../i18n'
@@ -21,18 +24,30 @@ const SOURCES: { id: ImportSourceId; label: string }[] = [
 
 type BotOption = { id: string; name: string }
 
+type ImportDesigner = {
+  sources(): Promise<DesignerSourcesResult>
+  open(packs: DesignerPackRef[]): Promise<{ ok: true } | { ok: false; error: string }>
+}
+
+type DesignerPack = Extract<DesignerSourcesResult, { ok: true }>['packs'][number]
+
+const packKey = (pack: DesignerPackRef) => `${pack.source}\u0000${pack.device}`
+
 export function ImportSettings({
   api,
   bots,
   devices,
   platform,
+  designer = null,
 }: {
   api: ImportApi
   bots: readonly BotOption[]
   devices: ServerDevicesSnapshot
   platform: string
+  designer?: ImportDesigner | null
 }) {
   const t = useT()
+  const designFeature = useServerFeature('designer.recommend')
   const [source, setSource] = useState<ImportSourceId>('claude-code')
   const [bot, setBot] = useState('')
   const [placeId, setPlaceId] = useState('')
@@ -46,6 +61,11 @@ export function ImportSettings({
   const [conflict, setConflict] = useState(false)
   const [running, setRunning] = useState(false)
   const [skillNote, setSkillNote] = useState<string | null>(null)
+  const [packs, setPacks] = useState<readonly DesignerPack[] | null>(null)
+  const [picked, setPicked] = useState<readonly string[]>([])
+  const [designError, setDesignError] = useState<string | null>(null)
+  const [opening, setOpening] = useState(false)
+  const beforePacks = useRef<Promise<readonly DesignerPack[]> | null>(null)
 
   if (devices.state === 'loading')
     return <p className="settings-lede">{t('system.import.loadingDevices')}</p>
@@ -78,6 +98,14 @@ export function ImportSettings({
     setConflict(false)
     setError(null)
     setProgress(null)
+    setPacks(null)
+    setDesignError(null)
+    if (designer !== null && !dryRun && designFeature.kind !== 'missing') {
+      beforePacks.current = designer
+        .sources()
+        .then((result) => (result.ok ? result.packs : []))
+        .catch(() => [])
+    }
     void api
       .run(
         {
@@ -102,7 +130,42 @@ export function ImportSettings({
         }
         setReport(result.report)
         setDone(result.done)
+        if (designer !== null && result.done && designFeature.kind !== 'missing') {
+          void showPacks(result.done)
+        }
       })
+  }
+
+  const showPacks = async (done: boolean): Promise<void> => {
+    if (designer === null || !done) return
+    const result = await designer.sources()
+    if (!result.ok) {
+      setDesignError(result.error)
+      return
+    }
+    const before = new Map(
+      ((await beforePacks.current) ?? []).map((pack) => [packKey(pack), pack.importedAt] as const),
+    )
+    const fresh = result.packs.filter(
+      (pack) =>
+        pack.source === source &&
+        (!before.has(packKey(pack)) || (before.get(packKey(pack)) ?? '') < pack.importedAt),
+    )
+    setPacks(result.packs)
+    setPicked(fresh.map((pack) => packKey(pack)))
+  }
+
+  const openDesigner = (): void => {
+    if (designer === null || picked.length === 0) return
+    const chosen = (packs ?? [])
+      .filter((pack) => picked.includes(packKey(pack)))
+      .map((pack) => ({ source: pack.source, device: pack.device }))
+    setOpening(true)
+    setDesignError(null)
+    void designer.open(chosen).then((result) => {
+      setOpening(false)
+      if (!result.ok) setDesignError(result.error)
+    })
   }
 
   const pick = (which: 'data' | 'export' | 'bundle'): void => {
@@ -300,6 +363,59 @@ export function ImportSettings({
         <section aria-label={t('system.import.report')} className="import-report">
           <Markdown text={report} />
         </section>
+      )}
+      {designer !== null && done && designFeature.kind === 'missing' && (
+        <Group title={t('system.import.designTitle')}>
+          <UpdateNeeded missing={designFeature.missing} />
+        </Group>
+      )}
+      {packs !== null && packs.length > 0 && designFeature.kind !== 'missing' && (
+        <Group title={t('system.import.designTitle')}>
+          <p className="settings-card-note">{t('system.import.designDescription')}</p>
+          <ul className="import-design-packs">
+            {packs.map((pack) => (
+              <li key={packKey(pack)}>
+                <label className="import-design-check">
+                  <input
+                    type="checkbox"
+                    checked={picked.includes(packKey(pack))}
+                    onChange={(event) =>
+                      setPicked((current) =>
+                        event.target.checked
+                          ? [...current, packKey(pack)]
+                          : current.filter((key) => key !== packKey(pack)),
+                      )
+                    }
+                  />
+                  <span>
+                    {t('system.import.designPack', {
+                      source: pack.source,
+                      device: pack.device,
+                    })}
+                    {' · '}
+                    {t('system.import.designProjects', { count: pack.projects.length })}
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ul>
+          <div className="import-actions">
+            <button
+              type="button"
+              className="text-button"
+              data-variant="primary"
+              disabled={picked.length === 0 || opening}
+              onClick={openDesigner}
+            >
+              {t('system.import.designContinue')}
+            </button>
+          </div>
+          {designError !== null && (
+            <p className="import-alert" role="alert">
+              {designError}
+            </p>
+          )}
+        </Group>
       )}
     </div>
   )

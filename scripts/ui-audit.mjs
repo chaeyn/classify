@@ -171,6 +171,23 @@ export const STATES = [
   { id: "reply-strip", scenario: "default", enter: ["reply-strip"] },
   { id: "chat-bot2", scenario: "default", enter: ["bot", 2] },
   { id: "chat-server-refused", scenario: "refused", enter: null },
+  {
+    id: "design-card",
+    scenario: "design",
+    enter: null,
+    reveal: ".design-card",
+  },
+  {
+    id: "design-edit",
+    scenario: "design",
+    enter: ["click", ".design-proposal-actions button:nth-child(2)"],
+  },
+  {
+    id: "import-design",
+    scenario: "import-design",
+    enter: ["import-design"],
+    reveal: ".import-design-packs",
+  },
   { id: "chat-bot3", scenario: "default", enter: ["bot", 3] },
   { id: "palette", scenario: "default", enter: ["palette"] },
   { id: "palette-artifacts", scenario: "default", enter: ["palette-artifacts"] },
@@ -1671,6 +1688,11 @@ export const SCENARIOS = {
   "team-queue": { messages: 0, query: { fakeTeam: "1", fakeQueue: "1" } },
   demo: { messages: 0, query: { fake: "demo" } },
   server: { messages: 0, query: { fakeServer: "1" } },
+  design: { messages: 0, query: { fakeDesign: "1" } },
+  "import-design": {
+    messages: 0,
+    query: { fakeServer: "1", fakeDevices: "ready" },
+  },
   "server-settings": { messages: 0, query: { fakeServer: "1", fakeServerSettings: "1" } },
   "terminal-wait": { messages: 0, query: { fakeServer: "1", fakeTerminalWait: "1" } },
   "work-steps": { messages: 0, query: { fakeWork: "1" } },
@@ -5895,6 +5917,42 @@ export async function enterState(action, arg, mac) {
     return wait(
       () => toggle.getAttribute("aria-expanded") === "false",
       "advanced collapsed",
+    );
+  }
+  if (action === "import-design") {
+    chord(",", "Comma");
+    await wait(() => document.querySelector(".modal-nav"), "settings navigation");
+    const findTab = () =>
+      [...document.querySelectorAll(".modal [role='tab']")].find(
+        (tab) => tab.textContent.trim() === "Import",
+      );
+    if (!findTab()) document.querySelector(".modal-advanced-toggle")?.click();
+    const tab = await wait(findTab, "settings tab Import");
+    tab.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
+    tab.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    tab.click();
+    const select = await wait(
+      () => document.querySelector("select[aria-label='Bot']"),
+      "import bot select",
+    );
+    const option = [...select.options].find((entry) => entry.value !== "");
+    if (!option) throw new Error("no import bot option");
+    const setter = Object.getOwnPropertyDescriptor(
+      HTMLSelectElement.prototype,
+      "value",
+    )?.set;
+    setter?.call(select, option.value);
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    const importButton = await wait(
+      () =>
+        [...document.querySelectorAll(".import-actions button")].find(
+          (button) => button.textContent.trim() === "Import" && !button.disabled,
+        ),
+      "Import button",
+    );
+    importButton.click();
+    return wait(() => document.querySelector(".import-design-packs"), "design packs").then(
+      () => true,
     );
   }
   if (action === "settings") {

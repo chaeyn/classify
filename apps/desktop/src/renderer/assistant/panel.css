@@ -1886,6 +1886,7 @@ html:lang(ko)
 .thread
   > :is(
     .choice-card,
+    .design-card,
     .draft-card,
     .secret-card,
     .connect-card,
@@ -1900,6 +1901,7 @@ html:lang(ko)
 .thread
   > :is(
     .choice-card,
+    .design-card,
     .draft-card,
     .secret-card,
     .connect-card,
@@ -1910,6 +1912,7 @@ html:lang(ko)
   )
   + :is(
     .choice-card,
+    .design-card,
     .draft-card,
     .secret-card,
     .connect-card,
@@ -1924,6 +1927,7 @@ html:lang(ko)
 .thread
   > :is(
     .choice-card,
+    .design-card,
     .draft-card,
     .secret-card,
     .connect-card,

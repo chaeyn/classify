@@ -9,10 +9,17 @@ import {
   ASSISTANT_CHANNELS,
   type AssistantIndex,
   type AssistantPush,
+  type DesignerApplyInput,
+  type DesignerApplyResult,
+  type DesignerDismissInput,
+  type DesignerDismissResult,
+  type DesignerRecommendInput,
+  type DesignerRecommendResult,
+  type DesignerSourcesResult,
   type Run,
 } from '../../shared/assistant'
 import { parseSaveTeamInput } from '../../shared/teams'
-import { createServerAssistant } from '../server/assistant'
+import { createServerAssistant, toMessage } from '../server/assistant'
 import { createServerControls, parseModelRef } from '../server/controls'
 import { createServerMemory } from '../server/memory'
 import { createServerRoutines } from '../server/routines'
@@ -305,6 +312,64 @@ export function startAssistant(
       }
     }
   })
+  ipcMain.handle(ASSISTANT_CHANNELS.designerSources, async (): Promise<DesignerSourcesResult> => {
+    try {
+      const result = await server.call('designer.sources', {})
+      return { ok: true, packs: result.packs }
+    } catch (error) {
+      return {
+        ok: false,
+        error: error instanceof Error ? error.message : 'Designer is unavailable',
+      }
+    }
+  })
+  ipcMain.handle(
+    ASSISTANT_CHANNELS.designerRecommend,
+    async (_event, input: DesignerRecommendInput): Promise<DesignerRecommendResult> => {
+      try {
+        const result = await server.call('designer.recommend', input)
+        if (result.status === 'empty' || result.message === undefined) {
+          return { ok: true, status: 'empty' }
+        }
+        const message = toMessage(result.message)
+        if (message === null) return { ok: false, error: 'Designer card is unavailable' }
+        return { ok: true, status: 'card', message }
+      } catch (error) {
+        return {
+          ok: false,
+          error: error instanceof Error ? error.message : 'Designer is unavailable',
+        }
+      }
+    },
+  )
+  ipcMain.handle(
+    ASSISTANT_CHANNELS.designerApply,
+    async (_event, input: DesignerApplyInput): Promise<DesignerApplyResult> => {
+      try {
+        const result = await server.call('designer.apply', input)
+        return { ok: true, design: result.design, errors: result.errors }
+      } catch (error) {
+        return {
+          ok: false,
+          error: error instanceof Error ? error.message : 'Designer is unavailable',
+        }
+      }
+    },
+  )
+  ipcMain.handle(
+    ASSISTANT_CHANNELS.designerDismiss,
+    async (_event, input: DesignerDismissInput): Promise<DesignerDismissResult> => {
+      try {
+        const result = await server.call('designer.dismiss', input)
+        return { ok: true, design: result.design }
+      } catch (error) {
+        return {
+          ok: false,
+          error: error instanceof Error ? error.message : 'Designer is unavailable',
+        }
+      }
+    },
+  )
   ipcMain.handle(ASSISTANT_CHANNELS.newBotModels, () => controls.newBotModels())
   ipcMain.handle(ASSISTANT_CHANNELS.deleteAgent, (_event, agentId: unknown) =>
     typeof agentId === 'string' && agentId !== ''
