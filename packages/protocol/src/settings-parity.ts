@@ -188,6 +188,7 @@ export const SETTINGS_METHODS = [
 export const HANDSHAKE_METHODS = [
   "hello",
   "app.version",
+  "connect.info",
   "features.report",
   "machine.report",
   "server.update",

@@ -15,6 +15,10 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./connect": {
+      "types": "./dist/connect/index.d.ts",
+      "import": "./dist/connect/index.js"
+    },
     "./terminal-state": {
       "types": "./dist/terminal-state/index.d.ts",
       "import": "./dist/terminal-state/index.js"

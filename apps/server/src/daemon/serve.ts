@@ -106,6 +106,7 @@ import {
   writeStderr,
 } from "./listen.js";
 import { createLogger, type Logger } from "./log.js";
+import { loadOrCreateServerIdentity, type ServerIdentity } from "../connect/keys.js";
 import { runEnvOf } from "./run-env.js";
 import { createUploadStore, removeUploadRoot } from "../import/agents/upload.js";
 import { clearMediaTemp, type FreeBytes } from "../media/store.js";
@@ -215,13 +216,14 @@ export async function startDaemon(options: ServeOptions): Promise<RunningDaemon>
   const paths = dataPaths(options.dataDir);
   assertSocketPathLength(paths.socketPath);
   await ensureLayout(paths);
+  const identity = await loadOrCreateServerIdentity(paths.root);
   await clearMediaTemp(paths.root);
   await readOrCreateHostId(join(paths.root, HOST_ID_FILENAME));
   ensureShippedSkills(paths.root);
   setClaudeHomesRoot(paths.root);
   setAdapterRoot(paths.root);
 
-  const started = await openListeners(options, paths, host);
+  const started = await openListeners(options, paths, host, identity);
   let closed = false;
   const close = async (): Promise<void> => {
     if (closed) return;
@@ -252,7 +254,12 @@ export async function startDaemon(options: ServeOptions): Promise<RunningDaemon>
   return { ...started.state, secrets: started.secrets, close, dropClients: () => { started.sockets.dropClients(); } };
 }
 
-async function openListeners(options: ServeOptions, paths: DataPaths, host: string): Promise<Started> {
+async function openListeners(
+  options: ServeOptions,
+  paths: DataPaths,
+  host: string,
+  identity: ServerIdentity,
+): Promise<Started> {
   const sink = options.stderr ?? writeStderr;
   const { listenPort } = await loadConfig(paths.configPath, options.port);
   const logger = await createLogger(paths.logFile, sink);
@@ -426,6 +433,7 @@ async function openListeners(options: ServeOptions, paths: DataPaths, host: stri
     mcp,
     now,
     dataDir: paths.root,
+    connect: { identity, relays: [] },
     runEnv,
     tickets: createTicketStore(now),
     move,

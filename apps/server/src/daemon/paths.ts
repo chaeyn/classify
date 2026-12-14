@@ -9,6 +9,8 @@ export const DEFAULT_HOST = "127.0.0.1";
 export const CONFIG_FILENAME = "config.json";
 export const DATABASE_FILENAME = "maru.db";
 export const SOCKET_FILENAME = "server.sock";
+export const SERVER_KEY_FILENAME = "server.key";
+export const SERVER_NOISE_KEY_FILENAME = "server-noise.key";
 export const LOG_DIRNAME = "logs";
 const LOG_FILENAME = "daemon.log";
 

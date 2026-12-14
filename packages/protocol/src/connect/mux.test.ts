@@ -1,0 +1,121 @@
+import { createPublicKey, generateKeyPairSync } from "node:crypto";
+import { describe, expect, it } from "vitest";
+import { type ConnectIdentity } from "./identity.js";
+import { ConnectMux } from "./mux.js";
+import { generateNoiseKeypair } from "./noise.js";
+import { acceptSessionPath, ConnectSession, type ChannelId } from "./session.js";
+import { memoryStreamPair } from "./stream.js";
+
+const SERVER_ID = "aaaaaaaaaaaaaaaaaaaaaaaaaa";
+
+function makeIdentity(): ConnectIdentity {
+  const { privateKey } = generateKeyPairSync("ed25519");
+  const jwk = createPublicKey(privateKey).export({ format: "jwk" });
+  if (typeof jwk.x !== "string") throw new Error("the Ed25519 key has no public part");
+  return {
+    ed25519PublicKey: new Uint8Array(Buffer.from(jwk.x, "base64url")),
+    ed25519PrivateKey: privateKey,
+    noise: generateNoiseKeypair(),
+  };
+}
+
+async function muxPair() {
+  const serverIdentity = makeIdentity();
+  const clientIdentity = makeIdentity();
+  const streams = memoryStreamPair();
+  const [serverSession, clientSession] = await Promise.all([
+    ConnectSession.accept(streams.b, { identity: serverIdentity, serverId: SERVER_ID }),
+    ConnectSession.connect(streams.a, {
+      identity: clientIdentity,
+      serverId: SERVER_ID,
+      expectedPeerKey: serverIdentity.ed25519PublicKey,
+    }),
+  ]);
+  return {
+    client: new ConnectMux(clientSession),
+    server: new ConnectMux(serverSession),
+    clientSession,
+    serverSession,
+    streams,
+  };
+}
+
+async function waitFor(predicate: () => boolean, timeoutMs = 2000): Promise<void> {
+  const started = Date.now();
+  while (!predicate()) {
+    if (Date.now() - started > timeoutMs) throw new Error("timed out");
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+}
+
+function frame(stream: number, fill: number): Uint8Array {
+  const data = new Uint8Array(16).fill(fill);
+  new DataView(data.buffer).setUint32(0, stream, false);
+  data[0] = 0x7b;
+  return data;
+}
+
+describe("ConnectMux", () => {
+  it("writes control and signal before terminal, screen, and files", async () => {
+    const { client, server, clientSession, serverSession } = await muxPair();
+    const order: ChannelId[] = [];
+    server.onmessage = (channel) => {
+      order.push(channel);
+    };
+    client.send(3, frame(1, 1));
+    client.send(2, frame(1, 2));
+    client.send(1, frame(1, 3));
+    client.send(0, frame(1, 4));
+    client.send(4, frame(1, 5));
+    await waitFor(() => order.length === 5);
+    expect(order).toEqual([0, 4, 1, 2, 3]);
+    clientSession.close();
+    serverSession.close();
+  });
+
+  it("keeps only the newest screen frame of a stream", async () => {
+    const { client, server, clientSession, serverSession } = await muxPair();
+    const received: Uint8Array[] = [];
+    server.onmessage = (channel, data) => {
+      if (channel === 2) received.push(data);
+    };
+    client.send(2, frame(7, 1));
+    client.send(2, frame(7, 2));
+    client.send(2, frame(8, 3));
+    await waitFor(() => received.length === 2);
+    expect(received.map((data) => data[4])).toEqual([2, 3]);
+    clientSession.close();
+    serverSession.close();
+  });
+
+  it("holds frames while the path is down and sends them after an attach", async () => {
+    const { client, server, clientSession, serverSession, streams } = await muxPair();
+    const received: number[] = [];
+    server.onmessage = (channel, data) => {
+      if (channel === 0) received.push(data[4] ?? -1);
+    };
+    streams.a.onclose?.(1006, "lost");
+    streams.b.onclose?.(1006, "lost");
+    await waitFor(() => !clientSession.hasPath && !serverSession.hasPath);
+    client.send(0, frame(1, 9));
+    await waitFor(() => client.pendingFrames === 1);
+    const moved = memoryStreamPair();
+    const accepted = acceptSessionPath(moved.b, new Map([[serverSession.id ?? "", serverSession]]));
+    await client.attach(moved.a);
+    expect(await accepted).toBe(serverSession);
+    await waitFor(() => received.length === 1);
+    expect(received).toEqual([9]);
+    clientSession.close();
+    serverSession.close();
+  });
+
+  it("refuses to send after close", async () => {
+    const { client, clientSession, serverSession } = await muxPair();
+    client.close();
+    expect(() => {
+      client.send(0, frame(1, 1));
+    }).toThrow("mux is closed");
+    clientSession.close();
+    serverSession.close();
+  });
+});

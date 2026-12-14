@@ -137,6 +137,7 @@ import {
   moveSignIn,
   moveSsh,
   reach,
+  connectInfo,
   DOCUMENT_KINDS,
   documentRecord,
   yjsUpdate,
@@ -271,6 +272,10 @@ export const METHODS = {
   "app.version": {
     params: object({ version: releaseVersion, minServer: releaseVersion }),
     result: object({ version: releaseVersion, minDesktop: releaseVersion }, { features: featureList, events: featureList }),
+  },
+  "connect.info": {
+    params: empty,
+    result: connectInfo,
   },
   "server.update": {
     params: object({ version: releaseVersion }),
