@@ -658,12 +658,17 @@ async function firstRun(world, options, log, model, daemon) {
 
     await cdp.evaluate(clickButton, "Connect an account");
     await until(
-      "Settings opens on the model accounts",
-      () => cdp.evaluate(clickButton, "+ Connect"),
+      "the provider list opens inside the account step",
+      () => cdp.evaluate(() => document.querySelector(".get-started-connect .models-connect") !== null),
       Boolean,
     );
+    check(
+      log,
+      "the account step opens Connect in place, without Settings",
+      (await cdp.evaluate(() => document.querySelector(".modal") === null)),
+    );
     await until(
-      "the provider list opens",
+      "the custom provider form opens",
       () => cdp.evaluate(clickButton, "Add custom provider"),
       Boolean,
     );
@@ -679,26 +684,14 @@ async function firstRun(world, options, log, model, daemon) {
       Boolean,
     );
     await cdp.evaluate(clickSelector, ".models-key-form button[type=submit]");
-    await until(
-      "the account is saved in the app",
-      () => cdp.evaluate(pageText),
-      (text) => text.includes("Test model"),
-    );
-    await shot(cdp, options, "3c-account-saved");
-    await cdp.evaluate(clickSelector, ".modal-close");
-    await until(
-      "Settings closes",
-      () => cdp.evaluate(dialogOpen),
-      (open) => !open,
-    );
     const withAccount = await until(
-      "the account step ticks off after signing in through the app",
+      "the account step ticks off after the key is tested in place",
       () => cdp.evaluate(steps),
       (list) => list[1]?.state === "done",
     );
     check(
       log,
-      "an account added in the app ticks the account step",
+      "an account added in the step ticks the account step",
       states(withAccount).join() === "done,done,current",
       states(withAccount).join(),
     );

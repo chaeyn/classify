@@ -181,6 +181,8 @@ export const SETTINGS_METHODS = [
   "primary.abandon",
   "import.run",
   "import.exportSkill",
+  "designer.sources",
+  "designer.forget",
 ] as const satisfies readonly MethodName[];
 
 export const HANDSHAKE_METHODS = [
@@ -395,6 +397,8 @@ export const MARU_COMMANDS = [
   { command: "maru import codex", method: "import.run" },
   { command: "maru import grok-bot", method: "import.run" },
   { command: "maru import grok-bot --save-skill", method: "import.exportSkill" },
+  { command: "maru designer sources", method: "designer.sources" },
+  { command: "maru designer forget", method: "designer.forget" },
   { command: "maru artifact ls", method: "document.list" },
   { command: "maru artifact cat", method: "document.list" },
   { command: "maru artifact new", method: "document.create" },

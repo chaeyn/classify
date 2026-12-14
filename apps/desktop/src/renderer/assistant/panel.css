@@ -4600,6 +4600,10 @@ html:lang(ko) .composer-input {
   gap: var(--space-2);
 }
 
+.get-started-connect {
+  width: 100%;
+}
+
 .place-cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));

@@ -13,7 +13,7 @@
       "project": ["src/**/*.ts"]
     },
     "packages/protocol": {
-      "entry": ["src/index.ts", "src/connect/index.ts", "src/**/*.test.ts"],
+      "entry": ["src/index.ts", "src/connect/index.ts", "src/terminal-state/index.ts", "src/**/*.test.ts"],
       "project": ["src/**/*.ts"]
     },
     "workers/google-mcp": { "entry": ["src/index.ts", "scripts/*.ts"] }

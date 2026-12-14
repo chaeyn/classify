@@ -15,10 +15,19 @@ import {
 } from '../../shared/subscriptions'
 import { Conversation } from './Conversation'
 import { AssistantContext } from './context'
+import { createFakeSubscriptions } from './fakeSubscriptions'
 import { createAssistantStore } from './store'
 import { UiProvider } from './ui'
 
 const EMPTY: AssistantIndex = { server: { kind: 'off' }, agents: [], sessions: [], routines: [] }
+
+const PAIRED_EMPTY: AssistantIndex = {
+  server: { kind: 'connected' },
+  serverPaired: true,
+  agents: [],
+  sessions: [],
+  routines: [],
+}
 
 const READY: AssistantIndex = {
   server: { kind: 'connected' },
@@ -168,5 +177,25 @@ describe('Conversation with Get started', () => {
     await waitFor(() => expect(store.getState().index.agents).toHaveLength(1))
     await waitFor(() => expect(setup.closeGetStarted).toHaveBeenCalledWith('completed'))
     expect(screen.queryByRole('heading', { name: 'Get started' })).toBeNull()
+  })
+
+  it('ticks the account step from the inline provider list without Settings', async () => {
+    stubSetup(GET_STARTED_OPEN)
+    renderConversation(PAIRED_EMPTY, createFakeSubscriptions({ empty: true }))
+
+    expect(await screen.findByRole('heading', { name: 'Get started' })).toBeTruthy()
+    const accountStep = () => screen.getAllByRole('listitem')[1] as HTMLElement
+    expect(accountStep().getAttribute('data-state')).toBe('current')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Connect an account' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Anthropic' }))
+    fireEvent.change(screen.getByLabelText('API key'), {
+      target: { value: 'sk-test-0000' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(accountStep().getAttribute('data-state')).toBe('done'))
+    expect(screen.queryByRole('dialog', { name: 'Connect a provider' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Create your first bot' })).toBeTruthy()
   })
 })

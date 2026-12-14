@@ -1442,6 +1442,26 @@ export const schedule = tagged("kind", {
 });
 export type Schedule = Infer<typeof schedule>;
 
+export const signalFiles = object({
+  agentFiles: array(string({ min: 1, max: 200 }), { max: 20 }),
+  memoryFiles: count,
+  skills: array(slug, { max: 100 }),
+});
+export type SignalFiles = Infer<typeof signalFiles>;
+export const signalProject = object({
+  key: string({ min: 1, max: 200 }),
+  name: slug,
+  sessions: count,
+  firstAt: nullable(timestamp),
+  lastAt: nullable(timestamp),
+  activeWeeks: count,
+  taskKinds: object({ bugfix: count, ui: count, docs: count, deploy: count, research: count }),
+  tools: array(object({ name: string({ min: 1, max: 200 }), sessions: count }), { max: 12 }),
+  files: signalFiles,
+  schedule: nullable(schedule),
+});
+export type SignalProject = Infer<typeof signalProject>;
+
 export const PRECHECK_MAX = 1000;
 export const PRECHECK_SKIP_EXIT = 3;
 export const precheckCommand = string({ min: 1, max: PRECHECK_MAX });

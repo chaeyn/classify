@@ -1464,6 +1464,12 @@ export const STATES = [
   },
   { id: "first-run", scenario: "first-run", enter: null },
   { id: "first-run-offline", scenario: "first-run-offline", enter: null },
+  {
+    id: "first-run-account-inline",
+    scenario: "first-run",
+    enter: ["first-run-account"],
+    reveal: ".get-started-connect",
+  },
   { id: "place-ssh-check", scenario: "place-checking", enter: ["place", "ssh"] },
   { id: "place-failed", scenario: "place-failed", enter: ["place", "local"] },
   { id: "first-run-mac-working", scenario: "mac-setup-working", enter: null },
@@ -3221,6 +3227,22 @@ export async function enterState(action, arg, mac) {
     if (overflowX !== "hidden" && overflowX !== "clip") {
       throw new Error(`picker scrolls sideways (${overflowX})`);
     }
+    return true;
+  }
+  if (action === "first-run-account") {
+    const connect = await wait(
+      () =>
+        [...document.querySelectorAll("button")].find((button) =>
+          ["Connect an account", "계정 연결"].includes(button.textContent.trim()),
+        ),
+      "Connect an account",
+    );
+    connect.click();
+    await wait(
+      () => document.querySelector(".get-started-connect .models-connect"),
+      "inline provider list",
+    );
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     return true;
   }
   if (action === "models-page") {

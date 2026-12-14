@@ -117,6 +117,7 @@ import {
   taskPatch,
   taskTierName,
   signInEngine,
+  signalProject,
   skillEvidence,
   skillInfo,
   skillLoop,
@@ -1210,6 +1211,19 @@ export const METHODS = {
   "import.exportSkill": {
     params: empty,
     result: object({ text }),
+  },
+  "designer.sources": {
+    params: empty,
+    result: object({
+      packs: array(
+        object({ source: string({ min: 1, max: 50 }), device: id, importedAt: timestamp, projects: array(signalProject) }),
+        { max: 100 },
+      ),
+    }),
+  },
+  "designer.forget": {
+    params: object({}, { source: string({ min: 1, max: 50 }), device: id }),
+    result: object({ removed: count }),
   },
   "document.list": {
     params: empty,

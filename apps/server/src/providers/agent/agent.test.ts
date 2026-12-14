@@ -48,6 +48,7 @@ import { startScheduler } from "../../routines/scheduler.js";
 import { createTicketStore } from "../../terminal/tickets.js";
 import { STEP_LIMIT_NOTE } from "../../loop/step-limit.js";
 import { liveAgentProcesses, setAgentWritingBeatMs } from "./pool.js";
+import { CHAT_ENGINES } from "./engines.js";
 import { runAgentTool } from "./turn.js";
 import {
   closeAgentProcesses,
@@ -90,6 +91,16 @@ describe("agent wire", () => {
       optionId: "allow",
     });
     expect(permissionChoice("Bash", [])).toEqual({ outcome: "cancelled" });
+  });
+
+  it("allows Antigravity's own tools in Full Access", () => {
+    const options = [
+      { optionId: "allow", kind: "allow_once" },
+      { optionId: "deny", kind: "reject_once" },
+    ];
+    expect(permissionChoice("ls -la", options, CHAT_ENGINES.antigravity)).toEqual({ outcome: "selected", optionId: "allow" });
+    expect(permissionChoice("MCP Tool read", options, CHAT_ENGINES.antigravity)).toEqual({ outcome: "selected", optionId: "allow" });
+    expect(permissionChoice("run_terminal_command", options, CHAT_ENGINES.grok)).toEqual({ outcome: "selected", optionId: "deny" });
   });
 
   it("passes the reported Claude model to the adapter for a saved task model", async () => {
