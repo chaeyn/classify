@@ -2,7 +2,12 @@ import * as Dialog from '@radix-ui/react-dialog'
 import * as Switch from '@radix-ui/react-switch'
 import { displayVersion } from '@chaeyn/maru-protocol'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
-import { isoDay, type MaruServerApi, type MaruServerReach } from '../../shared/connection'
+import {
+  isoDay,
+  type MaruServerApi,
+  type MaruServerPath,
+  type MaruServerReach,
+} from '../../shared/connection'
 import { isSshHost } from '../../shared/runs'
 import {
   canBecomeMain,
@@ -26,7 +31,7 @@ import {
   type ServerDeviceResult,
   type ServerMachine,
 } from '../../shared/server-devices'
-import { reachLabel, useMaruServerView } from './connection'
+import { pathLabel, reachLabel, useMaruServerView, useRelayLimitNotice } from './connection'
 import { ChangeReach } from './ConnectionSettings'
 import { useNow, usePortalContainer } from './context'
 import { Icon } from './icons'
@@ -352,6 +357,7 @@ function DeviceRow({
   api,
   disabled,
   reach,
+  path,
   handover,
   onRename,
   onRevoke,
@@ -363,6 +369,7 @@ function DeviceRow({
   api: ServerDevicesApi | null
   disabled: boolean
   reach: MaruServerReach | null
+  path: MaruServerPath | null
   handover: MainDeviceHandover | null
   onRename(name: string): Promise<boolean>
   onRevoke(): void
@@ -438,6 +445,11 @@ function DeviceRow({
         </span>
         <span className="settings-row-description">{describe(device, t)}</span>
         {device.kind === 'primary' && reach && <ReachLine reach={reach} onChange={onChangeReach} />}
+        {device.kind === 'primary' && path && (
+          <span className="settings-row-description devices-reach devices-path">
+            {pathLabel(path)}
+          </span>
+        )}
         {api && device.online && (device.kind === 'primary' || device.kind === 'joined') && (
           <ComputerUse api={api} deviceId={device.id} deviceName={device.name} />
         )}
@@ -515,6 +527,7 @@ function MachineRow({
   disabled,
   canStopDaemon,
   reach,
+  path,
   handover,
   onRename,
   onRevoke,
@@ -531,6 +544,7 @@ function MachineRow({
   disabled: boolean
   canStopDaemon: boolean
   reach: MaruServerReach | null
+  path: MaruServerPath | null
   handover: MainDeviceHandover | null
   onRename(name: string): Promise<boolean>
   onRevoke(): void
@@ -673,6 +687,11 @@ function MachineRow({
           <span className="settings-row-description">{describeMachine(machine, t)}</span>
         )}
         {isPrimary && reach && <ReachLine reach={reach} onChange={onChangeReach} />}
+        {isPrimary && path && (
+          <span className="settings-row-description devices-reach devices-path">
+            {pathLabel(path)}
+          </span>
+        )}
         {mac && <MacServerSection view={mac.view} api={mac.api} isMain={isPrimary} />}
         {showComputer && <ComputerUse api={api} deviceId={daemon.id} deviceName={machine.name} />}
         {handover && (
@@ -991,6 +1010,8 @@ export function DevicesSettings({
   const mac =
     macApi && macView.status.kind !== 'unsupported' ? { view: macView, api: macApi } : null
   const connectionView = useMaruServerView(connection)
+  useRelayLimitNotice(connectionView)
+  const path = connectionView?.path ?? null
   const machineListFeature = useServerFeature('machine.list')
   const stopDaemonFeature = useServerFeature('machine.daemon.stop')
   const [revoking, setRevoking] = useState<RevokeTarget | null>(null)
@@ -1072,6 +1093,7 @@ export function DevicesSettings({
           disabled={offline}
           canStopDaemon={stopDaemonFeature.kind === 'ready'}
           reach={main?.reach ?? null}
+          path={path}
           handover={matchedHandover}
           onRename={(name) =>
             renameId ? rename(renameId, machine.name, name) : Promise.resolve(false)
@@ -1100,6 +1122,7 @@ export function DevicesSettings({
         api={offline ? null : api}
         disabled={offline}
         reach={main?.reach ?? null}
+        path={path}
         handover={handover?.device === device.id ? handover : null}
         onRename={(name) => rename(device.id, device.name, name)}
         onRevoke={() => setRevoking({ kind: 'device', device })}

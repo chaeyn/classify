@@ -46,7 +46,7 @@ import {
   requestHelp,
 } from './settingsNav'
 import type { LastChatStore } from './lastChat'
-import { botConnection, useMaruServerView } from './connection'
+import { botConnection, useMaruServerView, useRelayLimitNotice } from './connection'
 import { useLegacyTeamsMigration } from './legacyTeams'
 import { useLegacyQueueFlush } from './legacyQueue'
 import { createAssistantStore, selectAgents, selectCurrentAgent } from './store'
@@ -102,6 +102,7 @@ function Panel() {
   const { store, platform, connection, workspaceLayout } = useAssistant()
   const state = useSteadyAssistantState()
   const serverView = useMaruServerView(connection?.maruServer)
+  useRelayLimitNotice(serverView)
   const [collapsed, setCollapsed] = useState(false)
   const [resizing, setResizing] = useState(false)
   const [overlay, setOverlay] = useState<Overlay>({ kind: 'none' })

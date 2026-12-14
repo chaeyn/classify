@@ -1,6 +1,10 @@
 import type { EventFrame } from '@chaeyn/maru-protocol'
-import { type NoiseKeypair } from '@chaeyn/maru-protocol/connect'
-import type { KeyObject } from 'node:crypto'
+import {
+  type ConnectPathInfo,
+  type ConnectSession,
+  type NoiseKeypair,
+} from '@chaeyn/maru-protocol/connect'
+import { randomBytes, type KeyObject } from 'node:crypto'
 import { startLocalBridge, type LocalBridge } from '../connect/bridge'
 import { dialKeyReach } from '../connect/dial'
 import { startDirectPath, type DirectPath } from '../connect/webrtc'
@@ -10,7 +14,7 @@ import {
   type SshForwardOptions,
   type SshForwardStatus,
 } from '@chaeyn/maru-runner'
-import type { MaruServerReach, MaruServerStatus } from '../../shared/connection'
+import type { MaruServerPath, MaruServerReach, MaruServerStatus } from '../../shared/connection'
 import {
   connectMaruServer,
   EMPTY_ROSTER,
@@ -39,6 +43,7 @@ export type ReachLinkOptions = {
 
 export type ReachLink = {
   status(): MaruServerStatus
+  path(): MaruServerPath | null
   url(): string | null
   roster(): ServerRoster
   client(): MaruServerClient | null
@@ -53,6 +58,26 @@ function forwardStatus(status: SshForwardStatus): MaruServerStatus {
     : { kind: 'connecting' }
 }
 
+function parseRelayLimit(reason: string): { resetAt: string } | null {
+  const match = /resets at (.+)$/.exec(reason)
+  const parsed = match?.[1] === undefined ? null : Date.parse(match[1])
+  return parsed === null || Number.isNaN(parsed)
+    ? null
+    : { resetAt: new Date(parsed).toISOString() }
+}
+
+function errorCode(error: unknown): number | null {
+  if (typeof error !== 'object' || error === null || !('code' in error)) return null
+  const code = (error as { code?: unknown }).code
+  return typeof code === 'number' ? code : null
+}
+
+function errorReason(error: unknown): string {
+  if (typeof error !== 'object' || error === null || !('reason' in error)) return ''
+  const reason = (error as { reason?: unknown }).reason
+  return typeof reason === 'string' ? reason : ''
+}
+
 export function openReachLink(options: ReachLinkOptions): ReachLink {
   let sink: LinkSink | null = null
   let client: MaruServerClient | null = null
@@ -60,9 +85,76 @@ export function openReachLink(options: ReachLinkOptions): ReachLink {
   let roster = EMPTY_ROSTER
   let forwarded: SshForwardStatus | null = null
   let dialing: object | null = null
+  let keySession: ConnectSession | null = null
+  let keyPath: ConnectPathInfo | null = null
+  let keyRtt: number | null = null
+  let keyFailure: string | null = null
+  let relayLimit: { resetAt: string } | null = null
+  let keyRttTimer: ReturnType<typeof setInterval> | null = null
 
-  const status = (): MaruServerStatus =>
-    client?.status() ?? (forwarded ? forwardStatus(forwarded) : { kind: 'off' })
+  const currentRelayLimit = () => {
+    if (relayLimit === null) return null
+    const reset = Date.parse(relayLimit.resetAt)
+    if (!Number.isNaN(reset) && reset <= Date.now()) {
+      relayLimit = null
+      return null
+    }
+    return relayLimit
+  }
+
+  const status = (): MaruServerStatus => {
+    if (options.reach.kind === 'key') {
+      const limit = currentRelayLimit()
+      if (keyFailure !== null) {
+        return {
+          kind: 'reconnecting',
+          retryInMs: 1000,
+          reason: keyFailure,
+          ...(limit ? { relayLimit: limit } : {}),
+        }
+      }
+      if (keySession !== null && !keySession.hasPath) {
+        return {
+          kind: 'reconnecting',
+          retryInMs: 1000,
+          reason: limit
+            ? 'The relay reached its daily free limit.'
+            : 'The secure path is reconnecting.',
+          ...(limit ? { relayLimit: limit } : {}),
+        }
+      }
+    }
+    return client?.status() ?? (forwarded ? forwardStatus(forwarded) : { kind: 'off' })
+  }
+
+  const path = (): MaruServerPath | null => {
+    if (options.reach.kind === 'key') {
+      if (keySession === null || !keySession.hasPath || keyPath === null) return null
+      return { kind: keyPath.kind === 'direct' ? 'direct' : 'relay', rtt: keyRtt }
+    }
+    if (client?.status().kind !== 'connected') return null
+    const rtt = client.rtt()
+    if (options.reach.kind === 'address') {
+      return { kind: 'address', url: options.reach.url, rtt }
+    }
+    return { kind: 'ssh', host: options.reach.host, port: options.reach.port, rtt }
+  }
+
+  const measureKeyRtt = async (session: ConnectSession) => {
+    if (!session.hasPath) return
+    const token = new Uint8Array(randomBytes(8))
+    const started = Date.now()
+    const pong = session.waitForPong(token, 2_000)
+    try {
+      session.ping(token)
+    } catch {
+      return
+    }
+    if (await pong) {
+      keyRtt = Date.now() - started
+      sink?.status(status())
+    }
+  }
 
   const dial = (url: string) => {
     const token = {}
@@ -85,6 +177,9 @@ export function openReachLink(options: ReachLinkOptions): ReachLink {
       },
       onEvent: (frame) => {
         if (dialing === token) sink?.event(frame)
+      },
+      onRtt: () => {
+        if (dialing === token) sink?.status(status())
       },
     })
   }
@@ -116,15 +211,49 @@ export function openReachLink(options: ReachLinkOptions): ReachLink {
     } else {
       void dialKeyReach(reach, privateKey, noise)
         .then(async (session) => {
+          keySession = session
+          keyFailure = null
+          relayLimit = null
+          keyPath = session.path
+          keyRtt = keyPath?.rtt ?? null
           const bridge = await startLocalBridge(session)
           keyBridge = bridge
-          direct = startDirectPath(session, { label: `maru-desktop-${options.device}` })
+          direct = startDirectPath(session, {
+            label: `maru-desktop-${options.device}`,
+            onPath: (path) => {
+              keyPath = path
+              if (path !== null) keyRtt = path.rtt
+              sink?.status(status())
+            },
+          })
+          session.addPathListener((path) => {
+            keyPath = path
+            keyRtt = path?.rtt ?? null
+            if (path?.kind === 'relay') relayLimit = null
+            if (path !== null) void measureKeyRtt(session)
+            sink?.status(status())
+          })
+          session.onpathlost = (code, reason) => {
+            if (code === 4429) relayLimit = parseRelayLimit(reason)
+            sink?.status(status())
+          }
+          session.addCloseListener((code, reason) => {
+            if (code === 4429) relayLimit = parseRelayLimit(reason)
+            sink?.status(status())
+          })
           dial(bridge.url)
+          void measureKeyRtt(session)
+          keyRttTimer = setInterval(() => {
+            void measureKeyRtt(session)
+          }, 5_000)
+          keyRttTimer.unref?.()
         })
         .catch((error: unknown) => {
           const reason = error instanceof Error ? error.message : String(error)
+          if (errorCode(error) === 4429) relayLimit = parseRelayLimit(errorReason(error))
+          keyFailure = reason
           options.log(`key reach failed: ${reason}`)
-          sink?.status({ kind: 'reconnecting', retryInMs: 1000, reason })
+          sink?.status(status())
         })
     }
   } else {
@@ -145,6 +274,7 @@ export function openReachLink(options: ReachLinkOptions): ReachLink {
 
   return {
     status,
+    path,
     url: () => clientUrl,
     roster: () => roster,
     client: () => client,
@@ -158,6 +288,8 @@ export function openReachLink(options: ReachLinkOptions): ReachLink {
       forward?.stop()
       direct?.close()
       direct = null
+      if (keyRttTimer !== null) clearInterval(keyRttTimer)
+      keyRttTimer = null
       const bridge = keyBridge
       keyBridge = null
       if (bridge !== null) void bridge.close()

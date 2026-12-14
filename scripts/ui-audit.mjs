@@ -1037,6 +1037,27 @@ export const STATES = [
     enter: ["settings", "Devices"],
   },
   {
+    id: "settings-devices-direct",
+    scenario: "devices-direct",
+    enter: ["settings", "Devices"],
+  },
+  {
+    id: "settings-devices-relay",
+    scenario: "devices-relay",
+    enter: ["settings", "Devices"],
+  },
+  {
+    id: "settings-devices-tailscale",
+    scenario: "devices-tailscale",
+    enter: ["settings", "Devices"],
+  },
+  {
+    id: "chat-relay-limit",
+    scenario: "devices-relay-limit",
+    enter: null,
+    reveal: ".toast-host .toast",
+  },
+  {
     id: "settings-import",
     scenario: "devices",
     enter: ["settings", "Import"],
@@ -1708,6 +1729,22 @@ export const SCENARIOS = {
   moved: { messages: 0, query: { fakeConnection: "moved" } },
   "moved-ssh": { messages: 0, query: { fakeConnection: "moved-ssh" } },
   devices: { messages: 0, query: { fakeServer: "1", fakeDevices: "ready" } },
+  "devices-direct": {
+    messages: 0,
+    query: { fakeServer: "1", fakeDevices: "ready", fakeConnection: "direct" },
+  },
+  "devices-relay": {
+    messages: 0,
+    query: { fakeServer: "1", fakeDevices: "ready", fakeConnection: "relay" },
+  },
+  "devices-tailscale": {
+    messages: 0,
+    query: { fakeServer: "1", fakeDevices: "ready", fakeConnection: "tailscale" },
+  },
+  "devices-relay-limit": {
+    messages: 0,
+    query: { fakeConnection: "relay-limit" },
+  },
   "import-conflict": {
     messages: 0,
     query: { fakeServer: "1", fakeDevices: "ready", fakeImport: "conflict" },

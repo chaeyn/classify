@@ -4,11 +4,13 @@ import {
   MARU_SERVER_PORT,
   maruServerMovedText,
   type MaruServerApi,
+  type MaruServerPath,
   type MaruServerReach,
   type MaruServerStatus,
   type MaruServerView,
 } from '../../shared/connection'
 import { t } from '../i18n'
+import { showToast } from './toasts'
 
 export type Tone = 'ok' | 'pending' | 'error'
 
@@ -48,6 +50,64 @@ export function reachLabel(reach: MaruServerReach): string {
   return reach.port === MARU_SERVER_PORT
     ? t('system.connection.sshTo', { host: reach.host })
     : t('system.connection.sshToPort', { host: reach.host, port: String(reach.port) })
+}
+
+function isTailscaleUrl(url: string): boolean {
+  try {
+    const host = new URL(url).hostname
+    if (host.endsWith('.ts.net')) return true
+    const match = /^100\.(\d+)\./.exec(host)
+    if (match === null) return false
+    const second = Number(match[1])
+    return second >= 64 && second <= 127
+  } catch {
+    return false
+  }
+}
+
+const PATH_LABELS = {
+  direct: ['system.devices.path.direct', 'system.devices.path.directRtt'],
+  relay: ['system.devices.path.relay', 'system.devices.path.relayRtt'],
+  address: ['system.devices.path.address', 'system.devices.path.addressRtt'],
+  tailscale: ['system.devices.path.tailscale', 'system.devices.path.tailscaleRtt'],
+  ssh: ['system.devices.path.ssh', 'system.devices.path.sshRtt'],
+} as const
+
+export function pathLabel(path: MaruServerPath): string {
+  const kind =
+    path.kind === 'address' ? (isTailscaleUrl(path.url) ? 'tailscale' : 'address') : path.kind
+  const [base, withRtt] = PATH_LABELS[kind]
+  return path.rtt === null ? t(base) : t(withRtt, { ms: Math.max(0, Math.round(path.rtt)) })
+}
+
+let announcedRelayLimit: string | null = null
+
+export function resetRelayLimitNotice(): void {
+  announcedRelayLimit = null
+}
+
+export function useRelayLimitNotice(view: MaruServerView | null): void {
+  const status = view?.status
+  const resetAt = status?.kind === 'reconnecting' ? status.relayLimit?.resetAt : undefined
+  useEffect(() => {
+    if (resetAt === undefined || announcedRelayLimit === resetAt) return
+    announcedRelayLimit = resetAt
+    const time = new Date(resetAt).toLocaleTimeString([], {
+      hour: 'numeric',
+      minute: '2-digit',
+    })
+    showToast(
+      t('system.devices.relayLimit', { time }),
+      {
+        label: t('system.devices.useOwnRelay'),
+        run: () => {
+          void window.maru?.clipboard?.writeText('maru relay deploy')
+          showToast(t('system.devices.relayDeployCopied'))
+        },
+      },
+      { placement: 'titlebar' },
+    )
+  }, [resetAt])
 }
 
 export type BotConnection = { connected: boolean; status: MaruServerStatus }

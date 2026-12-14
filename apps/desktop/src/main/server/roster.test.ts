@@ -55,7 +55,7 @@ const until = (check: () => boolean) => vi.waitFor(() => expect(check()).toBe(tr
 describe('roster from Maru Server only', () => {
   it('is off by default and lists no bots', async () => {
     const { service } = await pairedService()
-    expect(service.view()).toEqual({ reach: null, status: { kind: 'off' } })
+    expect(service.view()).toEqual({ reach: null, status: { kind: 'off' }, path: null })
     expect(serverIndex(service.roster())).toEqual({
       index: { agents: [], sessions: [], routines: [] },
       unread: 0,
@@ -156,7 +156,7 @@ describe('roster from Maru Server only', () => {
     server.deleteBot('helper')
     await until(() => service.roster().bots.length === 0)
 
-    expect(service.remove()).toEqual({ reach: null, status: { kind: 'off' } })
+    expect(service.remove()).toEqual({ reach: null, status: { kind: 'off' }, path: null })
     expect(rosters.at(-1)).toEqual([])
     expect(serverIndex(service.roster()).index.agents).toEqual([])
   })

@@ -52,6 +52,7 @@ export type MaruServerClientOptions = {
   onStatus: (status: MaruServerStatus) => void
   onRoster: (roster: ServerRoster) => void
   onEvent?: (frame: EventFrame) => void
+  onRtt?: (rtt: number | null) => void
   log?: (message: string) => void
   delay?: (attempt: number) => number
   silenceMs?: number
@@ -69,6 +70,7 @@ export type MaruServerClient = {
     answered?: (result: Result<M>) => void,
   ): Promise<Result<M>>
   hello(): Result<'hello'> | null
+  rtt(): number | null
   wake(): void
   stop(): void
 }
@@ -121,6 +123,35 @@ export function connectMaruServer(options: MaruServerClientOptions): MaruServerC
   let serverFeatures: Features = null
   let held: EventFrame[] = []
   let silence: ReturnType<typeof setTimeout> | undefined
+  let rtt: number | null = null
+  let pingSent: number | null = null
+  let rttTimer: ReturnType<typeof setInterval> | undefined
+
+  const stopRtt = () => {
+    if (rttTimer !== undefined) clearInterval(rttTimer)
+    rttTimer = undefined
+    pingSent = null
+    if (rtt !== null) {
+      rtt = null
+      options.onRtt?.(null)
+    }
+  }
+
+  const startRtt = (socket: WebSocket) => {
+    stopRtt()
+    const beat = () => {
+      if (phase.kind !== 'live' || currentSocket() !== socket) return
+      pingSent = Date.now()
+      try {
+        socket.ping()
+      } catch {
+        pingSent = null
+      }
+    }
+    beat()
+    rttTimer = setInterval(beat, 5_000)
+    rttTimer.unref?.()
+  }
 
   const status = (): MaruServerStatus => {
     switch (phase.kind) {
@@ -146,6 +177,7 @@ export function connectMaruServer(options: MaruServerClientOptions): MaruServerC
     const before = status()
     phase = next
     const after = status()
+    if (after.kind !== 'connected') stopRtt()
     if (JSON.stringify(before) !== JSON.stringify(after)) options.onStatus(after)
   }
 
@@ -298,6 +330,7 @@ export function connectMaruServer(options: MaruServerClientOptions): MaruServerC
     held = []
     let sawReset = false
     enter({ kind: 'live', socket })
+    startRtt(socket)
     for (const frame of queued) {
       if (frame.event === 'reset') sawReset = true
       apply(socket, frame)
@@ -422,6 +455,12 @@ export function connectMaruServer(options: MaruServerClientOptions): MaruServerC
     socket.on('ping', () => {
       if (currentSocket() === socket) listen()
     })
+    socket.on('pong', () => {
+      if (currentSocket() !== socket || pingSent === null) return
+      rtt = Date.now() - pingSent
+      pingSent = null
+      options.onRtt?.(rtt)
+    })
     socket.on('error', (error) => {
       lastError = error.message
     })
@@ -492,6 +531,7 @@ export function connectMaruServer(options: MaruServerClientOptions): MaruServerC
       return frame.result as Result<typeof method>
     },
     hello: () => greeted,
+    rtt: () => rtt,
     wake() {
       if (phase.kind === 'refused' || phase.kind === 'moved' || phase.kind === 'stopped') return
       const old = currentSocket()

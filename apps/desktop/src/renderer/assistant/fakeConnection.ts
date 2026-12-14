@@ -5,14 +5,69 @@ import type {
   MaruServerView,
 } from '../../shared/connection'
 
-type FakeConnectionState = 'off' | 'connected' | 'refused' | 'moved' | 'moved-ssh'
+type FakeConnectionState =
+  | 'off'
+  | 'connected'
+  | 'refused'
+  | 'moved'
+  | 'moved-ssh'
+  | 'direct'
+  | 'relay'
+  | 'tailscale'
+  | 'relay-limit'
 
 const MOVED_AT = '2026-01-02T03:04:05.000Z'
 
-const REACH: MaruServerReach = { kind: 'address', url: 'wss://maru.example.com' }
+const REACH = { kind: 'address', url: 'wss://maru.example.com' } as const
+const KEY_REACH: MaruServerReach = {
+  kind: 'key',
+  server: 'home',
+  publicKey: 'test-key',
+  relays: ['https://relay.example.com'],
+}
 
 function initialView(state: FakeConnectionState): MaruServerView {
-  if (state === 'connected') return { reach: REACH, status: { kind: 'connected' } }
+  if (state === 'direct') {
+    return {
+      reach: KEY_REACH,
+      status: { kind: 'connected' },
+      path: { kind: 'direct', rtt: 12 },
+    }
+  }
+  if (state === 'relay') {
+    return {
+      reach: KEY_REACH,
+      status: { kind: 'connected' },
+      path: { kind: 'relay', rtt: 48 },
+    }
+  }
+  if (state === 'tailscale') {
+    const reach: MaruServerReach = { kind: 'address', url: 'wss://100.101.102.103:8787' }
+    return {
+      reach,
+      status: { kind: 'connected' },
+      path: { kind: 'address', url: reach.url, rtt: 20 },
+    }
+  }
+  if (state === 'relay-limit') {
+    return {
+      reach: KEY_REACH,
+      status: {
+        kind: 'reconnecting',
+        retryInMs: 1000,
+        reason: 'The relay reached its daily free limit.',
+        relayLimit: { resetAt: '2026-01-02T03:04:05.000Z' },
+      },
+      path: null,
+    }
+  }
+  if (state === 'connected') {
+    return {
+      reach: REACH,
+      status: { kind: 'connected' },
+      path: { kind: 'address', url: REACH.url, rtt: 20 },
+    }
+  }
   if (state === 'refused') {
     return {
       reach: REACH,
@@ -68,7 +123,11 @@ export function createFakeConnection(state: FakeConnectionState): ConnectionApi 
 
 export function fakeServerStatus(query: URLSearchParams): MaruServerStatus {
   const wanted = query.get('fakeConnection')
-  return wanted === 'off' || wanted === 'refused' || wanted === 'moved' || wanted === 'moved-ssh'
+  return wanted === 'off' ||
+    wanted === 'refused' ||
+    wanted === 'moved' ||
+    wanted === 'moved-ssh' ||
+    wanted === 'relay-limit'
     ? initialView(wanted).status
     : { kind: 'connected' }
 }
@@ -80,7 +139,11 @@ export function fakeConnectionState(query: URLSearchParams): FakeConnectionState
     wanted === 'connected' ||
     wanted === 'refused' ||
     wanted === 'moved' ||
-    wanted === 'moved-ssh'
+    wanted === 'moved-ssh' ||
+    wanted === 'direct' ||
+    wanted === 'relay' ||
+    wanted === 'tailscale' ||
+    wanted === 'relay-limit'
   ) {
     return wanted
   }

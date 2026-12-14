@@ -69,4 +69,13 @@ describe('openReachLink over ssh', () => {
     h.link.stop()
     expect(h.stop).toHaveBeenCalledTimes(1)
   })
+
+  it('reports the ssh path and the RTT it measures once connected', async () => {
+    const h = await sshLink()
+    expect(h.link.path()).toBeNull()
+    h.emit({ kind: 'up', port: h.port })
+    await vi.waitFor(() => expect(h.link.status()).toEqual({ kind: 'connected' }))
+    expect(h.link.path()).toMatchObject({ kind: 'ssh', host: 'test-box', port: 8787 })
+    await vi.waitFor(() => expect(h.link.path()?.rtt).toEqual(expect.any(Number)))
+  })
 })
