@@ -196,8 +196,9 @@ describe("migrate from an empty file", () => {
         { version: 80, name: "account_auth" },
         { version: 81, name: "team_post_usage" },
         { version: 82, name: "team_plan_steps" },
+        { version: 83, name: "bot_designer_storage" },
       ]);
-      expect(SCHEMA_VERSION).toBe(82);
+      expect(SCHEMA_VERSION).toBe(83);
       expect(tableNames(db).has("summary_chunks")).toBe(true);
       expect(tableNames(db).has("vault_notes")).toBe(true);
       expect(tableNames(db).has("vault_runs")).toBe(true);
@@ -465,6 +466,7 @@ describe("migrate from an empty file", () => {
         { version: 80, name: "account_auth" },
         { version: 81, name: "team_post_usage" },
         { version: 82, name: "team_plan_steps" },
+        { version: 83, name: "bot_designer_storage" },
       ]);
       expect(tableNames(db).has("entry_skips")).toBe(true);
       expect(columnNames(db, "turns")).toEqual(expect.arrayContaining(["partial_text", "prompt", "routine_id"]));
@@ -872,6 +874,7 @@ describe("migrate from an empty file", () => {
         { version: 80, name: "account_auth" },
         { version: 81, name: "team_post_usage" },
         { version: 82, name: "team_plan_steps" },
+        { version: 83, name: "bot_designer_storage" },
       ]);
       db.prepare(
         `INSERT INTO entry_skips (account_id, model_id, skip_until, error)
