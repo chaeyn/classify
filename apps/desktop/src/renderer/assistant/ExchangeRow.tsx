@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useResolvedAppearance } from './botAppearance'
 import { AgentAvatar } from './Avatar'
 import { Icon } from './icons'
@@ -16,53 +16,20 @@ function usePartyName(party: ExchangeParty | undefined): string {
   return name.length > 0 ? name : party.name
 }
 
-const openExchanges = new Map<string, boolean>()
-
 type Row =
   | { kind: 'work'; key: string; entry: ExchangeWork }
-  | { kind: 'line'; key: string; sender: string; text: string; timestamp: number | null }
+  | { kind: 'line'; key: string; sender: string; text: string; timestamp: number }
 
 function rowsOf(item: ExchangeItem): Row[] {
-  const work = (entry: ExchangeWork): Row => ({ kind: 'work', key: entry.key, entry })
-  const rows = item.lines.flatMap((line): Row[] => [
-    ...line.work.map(work),
+  return item.lines.flatMap((line): Row[] => [
+    ...line.work.map((entry): Row => ({ kind: 'work', key: entry.key, entry })),
     { kind: 'line', key: line.id, sender: line.sender, text: line.text, timestamp: line.timestamp },
   ])
-  if (!item.live) return rows
-  const draft = item.live.run?.draft.trim() ?? ''
-  return [
-    ...rows,
-    ...item.live.work.map(work),
-    ...(draft.length > 0
-      ? [
-          {
-            kind: 'line' as const,
-            key: 'live',
-            sender: item.live.sender,
-            text: draft,
-            timestamp: null,
-          },
-        ]
-      : []),
-  ]
 }
 
 export function ExchangeRow({ item }: { item: ExchangeItem }) {
   useT()
-  const live = item.live !== null
-  const [open, setOpenState] = useState(() => openExchanges.get(item.key) ?? live)
-  const setOpen = (next: boolean) => {
-    openExchanges.set(item.key, next)
-    setOpenState(next)
-  }
-  const [wasLive, setWasLive] = useState(live)
-  if (live !== wasLive) {
-    setWasLive(live)
-    if (live) setOpenState(true)
-  }
-  useEffect(() => {
-    if (live) openExchanges.set(item.key, true)
-  }, [live, item.key])
+  const [open, setOpen] = useState(false)
   const [left, right] = item.parties
   const leftName = usePartyName(left)
   const rightName = usePartyName(right)
@@ -72,11 +39,7 @@ export function ExchangeRow({ item }: { item: ExchangeItem }) {
   ].filter((entry): entry is { party: ExchangeParty; name: string } => entry !== null)
   const label = shown.map((entry) => entry.name).join(' ↔ ')
   return (
-    <div
-      className="exchange-row"
-      data-state={open ? 'open' : 'closed'}
-      data-live={live ? 'true' : undefined}
-    >
+    <div className="exchange-row" data-state={open ? 'open' : 'closed'}>
       <button
         type="button"
         className="exchange-row-toggle"
@@ -105,20 +68,14 @@ export function ExchangeRow({ item }: { item: ExchangeItem }) {
                 <WorkTrace work={row.entry.work} workKey={row.entry.key} />
               </li>
             ) : (
-              <li
-                key={row.key}
-                className="exchange-row-line"
-                data-live={row.timestamp === null || undefined}
-              >
+              <li key={row.key} className="exchange-row-line">
                 <span className="exchange-row-sender">{row.sender}</span>
-                {row.timestamp !== null && (
-                  <time
-                    className="exchange-row-time"
-                    dateTime={new Date(row.timestamp).toISOString()}
-                  >
-                    {formatTime(row.timestamp)}
-                  </time>
-                )}
+                <time
+                  className="exchange-row-time"
+                  dateTime={new Date(row.timestamp).toISOString()}
+                >
+                  {formatTime(row.timestamp)}
+                </time>
                 <p className="exchange-row-text">{row.text}</p>
               </li>
             ),

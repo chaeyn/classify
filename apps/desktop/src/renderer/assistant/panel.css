@@ -2087,6 +2087,54 @@ html:lang(ko) .system-line-model-name {
   max-height: 12rem;
 }
 
+.system-event-delivered {
+  width: min(100%, 36rem);
+  align-items: stretch;
+  padding: var(--space-2) var(--space-3);
+  border: var(--hairline) solid var(--border-secondary-translucent);
+  border-radius: var(--radius-md);
+  background: var(--bg-chrome);
+}
+
+.system-event-delivered .system-event-toggle {
+  align-self: flex-start;
+  padding-left: 0;
+}
+
+.system-event-body {
+  margin: var(--space-1) 0 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  line-height: var(--leading);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.system-event-body[data-clamped] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  overflow: hidden;
+}
+
+.system-event-more {
+  align-self: flex-start;
+  margin-top: var(--space-1);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-quaternary);
+  font: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.system-event-more:hover,
+.system-event-more:focus-visible {
+  color: var(--text-secondary);
+}
+
 .system-event-work {
   margin-top: var(--space-2);
   width: 100%;

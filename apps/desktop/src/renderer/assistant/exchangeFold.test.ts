@@ -74,12 +74,12 @@ describe('foldExchanges', () => {
       { kind: 'day-stamp', key: 'stamp-merge-e1', label: 'Today 3:02 PM' },
       fromResearch('e1', 'Can you check the draft length?', 2_000),
       bubble(message('a1', 'assistant', 'The draft is four pages.', 3_000, { exchange })),
-      { kind: 'new-divider', key: 'new-person' },
-      bubble(person),
       { kind: 'day-stamp', key: 'stamp-merge-e2', label: 'Today 3:04 PM' },
       fromResearch('e2', 'Please cut the second section.', 4_000),
       bubble(message('a2', 'assistant', 'Cut. It is three pages now.', 4_500, { exchange })),
       bubble(message('empty', 'assistant', '  ', 4_800, { exchange })),
+      { kind: 'new-divider', key: 'new-person' },
+      bubble(person),
     ]
 
     const folded = foldExchanges(items, names)
@@ -122,7 +122,7 @@ describe('foldExchanges', () => {
     expect(personAt).toBeGreaterThan(rowAt)
   })
 
-  it('leaves one message as a Message from row and folds the exchange once a reply arrives', () => {
+  it('leaves one message and a short exchange as plain items', () => {
     const solo = { id: 'ex-solo', bots: ['research', 'writing'] }
     const items: ConversationItem[] = [
       { kind: 'day-stamp', key: 'stamp-solo', label: 'Today 3:01 PM' },
@@ -136,31 +136,51 @@ describe('foldExchanges', () => {
       { kind: 'day-stamp', key: 'stamp-pair', label: 'Today 3:02 PM' },
       fromResearch('e1', 'Can you check the draft length?', 2_000),
       bubble(message('a1', 'assistant', 'The draft is four pages.', 3_000, { exchange })),
+      bubble(message('person', 'assistant', 'Done.', 4_000)),
     ]
 
     const folded = foldExchanges(items, names)
-    const event = folded.find((item) => item.kind === 'system-event')
-    expect(event).toMatchObject({
-      kind: 'system-event',
-      message: { id: 'solo', text: 'The figures need a caption.' },
-      event: {
-        kind: 'inter-session',
-        label: 'Message from Research',
-        rawText: 'The figures need a caption.',
-      },
-    })
-    expect(folded.filter((item) => item.kind === 'exchange')).toHaveLength(1)
-    const row = folded.find((item) => item.kind === 'exchange')
-    if (row?.kind !== 'exchange') throw new Error('no exchange row')
-    expect(row.lines.map((line) => `${line.sender}: ${line.text}`)).toEqual([
-      'Research: Can you check the draft length?',
-      'Writing: The draft is four pages.',
+    expect(folded.some((item) => item.kind === 'exchange')).toBe(false)
+    expect(
+      folded.flatMap((item) => (item.kind === 'system-event' ? [item.message.id] : [])),
+    ).toEqual(['solo', 'e1'])
+    expect(folded.flatMap((item) => (item.kind === 'bubble' ? [item.message.id] : []))).toEqual([
+      'a1',
+      'person',
     ])
     expect(folded.flatMap((item) => (item.kind === 'day-stamp' ? [item.key] : []))).toEqual([
       'stamp-solo',
       'stamp-pair',
     ])
-    expect(folded.flatMap((item) => (item.kind === 'bubble' ? [item.message.id] : []))).toEqual([])
+  })
+
+  it('never folds the newest exchange, finished or not, until the person writes again', () => {
+    const items: ConversationItem[] = [
+      fromResearch('e1', 'Can you check the draft length?', 2_000),
+      bubble(message('a1', 'assistant', 'The draft is four pages.', 3_000, { exchange })),
+      fromResearch('e2', 'Please cut the second section.', 4_000),
+      bubble(message('a2', 'assistant', 'Cut.', 4_500, { exchange })),
+    ]
+    expect(foldExchanges(items, names).map((item) => item.kind)).toEqual([
+      'system-event',
+      'bubble',
+      'system-event',
+      'bubble',
+    ])
+    const after = [...items, bubble(message('person', 'user', 'Thanks.', 5_000))]
+    expect(foldExchanges(after, names).map((item) => item.kind)).toEqual(['exchange', 'bubble'])
+  })
+
+  it('does not fold bot lines that the person interrupted', () => {
+    const items: ConversationItem[] = [
+      fromResearch('e1', 'Can you check the draft length?', 2_000),
+      bubble(message('a1', 'assistant', 'The draft is four pages.', 3_000, { exchange })),
+      bubble(message('person', 'user', 'Keep going.', 3_500)),
+      fromResearch('e2', 'Please cut the second section.', 4_000),
+      bubble(message('a2', 'assistant', 'Cut.', 4_500, { exchange })),
+      bubble(message('later', 'user', 'Thanks.', 5_000)),
+    ]
+    expect(foldExchanges(items, names).some((item) => item.kind === 'exchange')).toBe(false)
   })
 
   it('does not count an exchange reply as the first unread message', () => {
@@ -175,7 +195,7 @@ describe('foldExchanges', () => {
 })
 
 describe('selectTimeline exchange fold', () => {
-  it('draws one row in the 1:1 chat', () => {
+  it('folds an old three-line exchange into one row in the 1:1 chat', () => {
     const agent = (id: string, name: string, isDefault = false): Agent => ({
       id,
       name,
@@ -215,6 +235,15 @@ describe('selectTimeline exchange fold', () => {
         },
       }),
       message('a1', 'assistant', 'The draft is four pages.', 3_000, { exchange }),
+      message('e2', 'user', 'Please cut the second section.', 3_500, {
+        exchange,
+        provenance: {
+          kind: 'inter_session',
+          sourceTool: 'bot.message',
+          sourceSessionKey: 'agent:research:main',
+        },
+      }),
+      message('a2', 'assistant', 'Cut. It is three pages now.', 3_800, { exchange }),
       message('note', 'assistant', 'I shortened the draft with Research.', 4_000),
     ]
     const events: StoreEvent[] = [
@@ -394,19 +423,25 @@ describe('a bot-to-bot turn from running to done', () => {
     streamingRun,
   ]
 
-  it('streams the reply inside the exchange row and keeps it there when the turn ends', () => {
+  const shape = (items: readonly ConversationItem[]) =>
+    items
+      .filter((item) => item.kind !== 'day-stamp')
+      .map((item) => (item.kind === 'system-event' ? `event:${item.key}` : item.kind))
+
+  it('keeps the same shape from running to done and never hides the work', () => {
     const running = streaming.reduce(applyPush, initialState)
     const during = selectTimeline(running, 3_000)
-    expect(outside(during)).toEqual([])
-    const liveRow = during.find((item) => item.kind === 'exchange')
-    if (liveRow?.kind !== 'exchange') throw new Error('no live exchange row')
-    expect(liveRow.key).toBe('exchange-ex-live')
-    expect(liveRow.lines.map((line) => line.text)).toEqual(['Can you check the draft length?'])
-    expect(liveRow.live).toMatchObject({
-      sender: 'Writing',
-      run: { draft: 'The draft is' },
-      work: [{ work: { steps: [{ id: 'step-read' }] } }],
+    expect(during.some((item) => item.kind === 'exchange')).toBe(false)
+    expect(shape(during)).toEqual(['bubble', 'event:e1', 'work', 'streaming-run'])
+    const event = during.find((item) => item.kind === 'system-event')
+    expect(event).toMatchObject({
+      message: { text: 'Can you check the draft length?' },
+      event: { kind: 'inter-session', rawText: 'Can you check the draft length?' },
     })
+    expect(event && 'work' in event).toBe(false)
+    const work = during.find((item) => item.kind === 'work')
+    expect(work).toMatchObject({ work: { state: 'running', steps: [{ id: 'step-read' }] } })
+    expect(during.at(-1)).toMatchObject({ kind: 'streaming-run', run: { draft: 'The draft is' } })
 
     const done = [
       {
@@ -417,66 +452,62 @@ describe('a bot-to-bot turn from running to done', () => {
       { type: 'run', run: run('done', 'The draft is four pages.') },
     ] satisfies StoreEvent[]
     const after = selectTimeline(done.reduce(applyPush, running), 3_000)
-    expect(outside(after)).toEqual([])
-    const row = after.find((item) => item.kind === 'exchange')
-    if (row?.kind !== 'exchange') throw new Error('no exchange row')
-    expect(row.key).toBe(liveRow.key)
-    expect(row.live).toBeNull()
-    expect(row.lines.map((line) => [line.text, line.work.length])).toEqual([
-      ['Can you check the draft length?', 0],
-      ['The draft is four pages.', 1],
-    ])
-    expect(row.lines[1]?.work[0]?.work).toMatchObject({
-      state: 'done',
-      steps: [{ id: 'step-read' }],
+    expect(after.some((item) => item.kind === 'exchange')).toBe(false)
+    expect(shape(after)).toEqual(['bubble', 'event:e1', 'work', 'bubble'])
+    const worked = after.find((item) => item.kind === 'work')
+    expect(worked?.key).toBe(work?.key)
+    expect(worked).toMatchObject({ work: { state: 'done', steps: [{ id: 'step-read' }] } })
+    expect(after.at(-1)).toMatchObject({
+      kind: 'bubble',
+      message: { id: 'a1', text: 'The draft is four pages.' },
     })
-    expect(after.flatMap((item) => (item.kind === 'bubble' ? [item.message.id] : []))).toEqual([
-      'ask',
-    ])
   })
 
-  it('folds an older exchange into one row with the turn work inside', () => {
+  it('shows a bot message with no run yet as a delivered message and nothing else', () => {
+    const events: StoreEvent[] = [
+      ...opened,
+      transcript([fromBot('e1', 'Can you check the draft length?', 2_000)]),
+    ]
+    const items = selectTimeline(events.reduce(applyPush, initialState), 3_000)
+    expect(shape(items)).toEqual(['event:e1'])
+  })
+
+  it('does not fold a running turn even after many finished bot lines', () => {
+    const older = { id: 'ex-long', bots: ['research', 'writing'] }
+    const events: StoreEvent[] = [
+      ...opened,
+      transcript([
+        fromBot('o1', 'Is the outline ready?', 1_000, older),
+        message('o2', 'assistant', 'Yes, five sections.', 1_200, { exchange: older }),
+        fromBot('o3', 'Please check the draft length.', 2_000, older),
+      ]),
+      streamingRun,
+    ]
+    const items = selectTimeline(events.reduce(applyPush, initialState), 3_000)
+    expect(items.some((item) => item.kind === 'exchange')).toBe(false)
+    expect(items.at(-1)).toMatchObject({ kind: 'streaming-run' })
+    expect(items.some((item) => item.kind === 'work')).toBe(true)
+  })
+
+  it('folds an older finished exchange into one row with the turn work inside', () => {
     const older = { id: 'ex-older', bots: ['research', 'writing'] }
     const events: StoreEvent[] = [
-      { type: 'index', index },
-      { type: 'select-agent', agentId: 'writing' },
-      {
-        type: 'transcript',
-        sessionKey: key,
-        transcript: {
-          status: 'ready',
-          messages: [
-            fromBot('o1', 'Is the outline ready?', 1_000, older),
-            message('tool-1', 'tool', '', 1_100, {
-              tool: { tool: 'read', title: 'Read outline.md', input: '{}', output: 'ok' },
-            }),
-            message('o2', 'assistant', 'Yes, five sections.', 1_200, { exchange: older }),
-          ],
-        },
-      },
+      ...opened,
+      transcript([
+        fromBot('o1', 'Is the outline ready?', 1_000, older),
+        message('tool-1', 'tool', '', 1_100, {
+          tool: { tool: 'read', title: 'Read outline.md', input: '{}', output: 'ok' },
+        }),
+        message('o2', 'assistant', 'Yes, five sections.', 1_200, { exchange: older }),
+        fromBot('o3', 'Thanks, please add a summary.', 1_300, older),
+        message('person', 'user', 'How is it going?', 2_000),
+      ]),
     ]
     const items = selectTimeline(events.reduce(applyPush, initialState), 3_000)
     expect(outside(items)).toEqual([])
     const row = items.find((item) => item.kind === 'exchange')
     if (row?.kind !== 'exchange') throw new Error('no exchange row')
-    expect(row.live).toBeNull()
-    expect(row.lines.map((line) => line.work.length)).toEqual([0, 1])
-  })
-
-  it('leaves a running turn that does not answer an exchange as it is', () => {
-    const events: StoreEvent[] = [
-      ...opened,
-      transcript([
-        fromBot('e1', 'Can you check the draft length?', 1_000),
-        message('a0', 'assistant', 'Four pages.', 1_500, { exchange: live }),
-        message('ask', 'user', 'How is the launch note going?', 2_000),
-      ]),
-      streamingRun,
-    ]
-    const items = selectTimeline(events.reduce(applyPush, initialState), 3_000)
-    const row = items.find((item) => item.kind === 'exchange')
-    expect(row).toMatchObject({ live: null })
-    expect(items.at(-1)).toMatchObject({ kind: 'streaming-run' })
+    expect(row.lines.map((line) => line.work.length)).toEqual([0, 1, 0])
   })
 })
 
@@ -494,16 +525,18 @@ describe('UUID bot names', () => {
       },
     })
     const reply = message('a1', 'assistant', 'Noted.', 3_000, { exchange: rowExchange })
+    const again = message('e2', 'user', 'Thanks.', 3_500, {
+      exchange: rowExchange,
+      provenance: inbound.provenance,
+    })
+    const event = (row: Message): ConversationItem => ({
+      kind: 'system-event',
+      key: row.id,
+      message: row,
+      event: { kind: 'inter-session', label: `Message from ${uuid}`, rawText: row.text },
+    })
     return foldExchanges(
-      [
-        {
-          kind: 'system-event',
-          key: 'e1',
-          message: inbound,
-          event: { kind: 'inter-session', label: `Message from ${uuid}`, rawText: inbound.text },
-        },
-        bubble(reply),
-      ],
+      [event(inbound), bubble(reply), event(again), bubble(message('p', 'user', 'ok', 4_000))],
       { selfName: 'Writing', byId },
     )
   }
@@ -520,7 +553,7 @@ describe('UUID bot names', () => {
       ],
     })
     if (row?.kind !== 'exchange') throw new Error('no exchange row')
-    expect(row.lines.map((line) => line.sender)).toEqual(['Field Notes', 'Writing'])
+    expect(row.lines.map((line) => line.sender)).toEqual(['Field Notes', 'Writing', 'Field Notes'])
     expect(row.label.includes(uuid)).toBe(false)
   })
 

@@ -33,7 +33,6 @@ const item: ExchangeItem = {
       work: [],
     },
   ],
-  live: null,
 }
 
 const step: RunStep = {
@@ -47,47 +46,20 @@ const step: RunStep = {
   output: 'four pages',
 }
 
-const work = (state: 'running' | 'done'): ExchangeWork => ({
+const work: ExchangeWork = {
   key: 'work-run-1',
   work: {
-    state,
+    state: 'done',
     startedAt: step.startedAt,
-    endedAt: state === 'done' ? (step.endedAt ?? null) : null,
+    endedAt: step.endedAt ?? null,
     steps: [step],
     subagents: [],
   },
-})
-
-const asked = item.lines[0]
-if (!asked) throw new Error('no first line')
-
-const running: ExchangeItem = {
-  ...item,
-  key: 'exchange-ex-live',
-  lines: [asked],
-  live: {
-    sender: 'Writing',
-    work: [work('running')],
-    run: {
-      runId: 'run-1',
-      sessionKey: 'agent:writing:main',
-      agentId: 'writing',
-      state: 'running',
-      startedAt: step.startedAt,
-      endedAt: null,
-      progress: null,
-      draft: 'The draft is four',
-      error: null,
-      steps: [step],
-    },
-  },
 }
 
-const ended: ExchangeItem = {
+const withWork: ExchangeItem = {
   ...item,
-  key: 'exchange-ex-live',
-  lines: [asked, { ...(item.lines[1] ?? asked), work: [work('done')] }],
-  live: null,
+  lines: item.lines.map((line) => (line.id === 'a1' ? { ...line, work: [work] } : line)),
 }
 
 describe('ExchangeRow', () => {
@@ -117,45 +89,15 @@ describe('ExchangeRow', () => {
     ])
   })
 
-  it('opens a running exchange and keeps it open with its work once the reply lands', () => {
-    const { rerender } = render(<ExchangeRow item={running} />)
-    const row = () => document.querySelector('.exchange-row')
-    expect(row()?.getAttribute('data-state')).toBe('open')
-    expect(row()?.getAttribute('data-live')).toBe('true')
-    expect(document.querySelectorAll('.exchange-row-work .work')).toHaveLength(1)
-    expect(screen.getByText('The draft is four')).toBeTruthy()
-
-    rerender(<ExchangeRow item={ended} />)
-
-    expect(row()?.getAttribute('data-state')).toBe('open')
-    expect(row()?.hasAttribute('data-live')).toBe(false)
-    expect(screen.queryByText('The draft is four')).toBeNull()
+  it('keeps the work of each turn inside the row, right before its line', () => {
+    render(<ExchangeRow item={withWork} />)
+    expect(document.querySelector('.exchange-row')?.getAttribute('data-state')).toBe('closed')
+    expect(document.querySelector('.work')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: item.label }))
     const order = [...document.querySelectorAll('.exchange-row-list > li')].map(
       (node) => node.className,
     )
     expect(order).toEqual(['exchange-row-line', 'exchange-row-work', 'exchange-row-line'])
-    expect(screen.getByText('The draft is four pages.')).toBeTruthy()
-  })
-
-  it('remembers a watched exchange as open when its row mounts again', () => {
-    render(<ExchangeRow item={running} />)
-    cleanup()
-    render(<ExchangeRow item={ended} />)
-    expect(document.querySelector('.exchange-row')?.getAttribute('data-state')).toBe('open')
-  })
-
-  it('keeps an exchange it never saw running closed, with its work inside', () => {
-    render(<ExchangeRow item={{ ...ended, key: 'exchange-ex-old' }} />)
-    expect(document.querySelector('.exchange-row')?.getAttribute('data-state')).toBe('closed')
-    expect(document.querySelector('.work')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: item.label }))
     expect(document.querySelectorAll('.exchange-row-work .work')).toHaveLength(1)
-  })
-
-  it('opens a closed exchange when a new turn in it starts running', () => {
-    const { rerender } = render(<ExchangeRow item={{ ...ended, key: 'exchange-ex-again' }} />)
-    expect(document.querySelector('.exchange-row')?.getAttribute('data-state')).toBe('closed')
-    rerender(<ExchangeRow item={{ ...running, key: 'exchange-ex-again' }} />)
-    expect(document.querySelector('.exchange-row')?.getAttribute('data-state')).toBe('open')
   })
 })
