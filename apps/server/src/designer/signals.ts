@@ -4,8 +4,8 @@ import type { AgentPlan, AgentRecord } from "../import/agents/registry.js";
 import { slugify } from "../import/agents/skills.js";
 import { text } from "../db/rows.js";
 
-const TASK_KINDS = ["bugfix", "ui", "docs", "deploy", "research"] as const;
-type TaskKind = (typeof TASK_KINDS)[number];
+export const TASK_KINDS = ["bugfix", "ui", "docs", "deploy", "research"] as const;
+export type TaskKind = (typeof TASK_KINDS)[number];
 
 const KEYWORDS: Readonly<Record<TaskKind, readonly string[]>> = {
   bugfix: ["fix", "bug", "broken", "failing", "error", "crash", "regression", "debug", "버그", "오류", "수정"],
@@ -23,11 +23,11 @@ interface SignalAttach {
   readonly routines: readonly string[];
 }
 
-interface StoredSignalProject extends SignalProject {
+export interface StoredSignalProject extends SignalProject {
   readonly attach: SignalAttach;
 }
 
-interface SignalPackPayload {
+export interface SignalPackPayload {
   readonly source: string;
   readonly device: string;
   readonly skills: readonly string[];
@@ -320,6 +320,11 @@ function matches(text: string, keyword: string): boolean {
     return new RegExp(`\\b${keyword}`, "u").test(text);
   }
   return text.includes(keyword);
+}
+
+export function matchedTaskKinds(body: string): TaskKind[] {
+  const counts = taskKindsOf(body);
+  return TASK_KINDS.filter((kind) => counts[kind] > 0);
 }
 
 function firstLine(value: string): string {

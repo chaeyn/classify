@@ -397,7 +397,7 @@ function rememberMentioned(db: DatabaseSync, messageId: string, mentioned: reado
 
 function liveBotsExcept(db: DatabaseSync, botId: string): { id: string; name: string }[] {
   return db
-    .prepare("SELECT id, name FROM bots WHERE archived_at IS NULL AND id != ? ORDER BY id")
+    .prepare("SELECT id, name FROM bots WHERE archived_at IS NULL AND built_in IS NULL AND id != ? ORDER BY id")
     .all(botId)
     .map((row) => ({ id: text(row, "id"), name: text(row, "name") }));
 }
