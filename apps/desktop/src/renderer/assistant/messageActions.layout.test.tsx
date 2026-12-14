@@ -31,6 +31,7 @@ type Probe = {
   thread: Box
   reveal: Box
   unplaced: Box
+  pinned: { row: Box; bubble: Box; message: Box }
 }
 
 function electronBinary(): string {
@@ -57,9 +58,9 @@ const MEMBER_TEXT =
   'The launch numbers are in and the weekly report is ready for the owner to review before ' +
   'the team sends the summary to the wider group later this afternoon.'
 
-function memberMessage(): Message {
+function memberMessage(id = 'member-1'): Message {
   return {
-    id: 'member-1',
+    id,
     role: 'assistant',
     text: MEMBER_TEXT,
     timestamp: Date.parse('2026-12-14T02:00:00.000Z'),
@@ -122,6 +123,14 @@ function stubbedThreadHtml(): string {
                 active={false}
                 onActivate={() => undefined}
               />
+              <Bubble
+                message={memberMessage('member-3')}
+                delivery={{ state: 'delivered' }}
+                active={false}
+                persistentActions
+                speakerAgentId="research"
+                onActivate={() => undefined}
+              />
             </LoadedContext.Provider>
           </ThreadContext.Provider>
         </UiProvider>
@@ -177,7 +186,12 @@ function fixtureHtml(thread: string): string {
       const r = el.getBoundingClientRect()
       return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }
     }
-    const before = { row: box(row), bubble: box(bubble), next: box(next), thread: box(thread) }
+    const pinnedRow = document.querySelector('.thread > .message > .message-actions[data-persistent]')
+    const pinnedMessage = pinnedRow && pinnedRow.closest('.message')
+    const pinnedBubble = pinnedMessage && pinnedMessage.querySelector(':scope > .bubble')
+    if (!pinnedRow || !pinnedBubble) return { error: 'missing pinned row' }
+    const pinned = { row: box(pinnedRow), bubble: box(pinnedBubble), message: box(pinnedMessage) }
+    const before = { row: box(row), bubble: box(bubble), next: box(next), thread: box(thread), pinned }
     message.setAttribute('data-toolbar-keyboard', '')
     const reveal = box(next)
     message.removeAttribute('data-toolbar-keyboard')
@@ -272,6 +286,24 @@ describe('team message action row layout', () => {
       expect(probe.row.left >= probe.thread.left, detail).toBe(true)
       expect(probe.row.right <= probe.thread.right, detail).toBe(true)
       expect(probe.reveal, detail).toEqual(probe.next)
+    },
+    120_000,
+  )
+
+  it.skipIf(electronLibraries !== null)(
+    "keeps the last answer's pinned actions in a row under the bubble at its bottom-left",
+    () => {
+      const probe = measureActions()
+      expect(probe).not.toHaveProperty('error')
+      if ('error' in probe) return
+      const { row, bubble, message } = probe.pinned
+      const detail = JSON.stringify(probe.pinned)
+      expect(row.bottom - row.top).toBeGreaterThan(0)
+      expect(row.top >= bubble.bottom, detail).toBe(true)
+      expect(overlaps(row, bubble), detail).toBe(false)
+      expect(Math.abs(row.left - bubble.left) <= 1, detail).toBe(true)
+      expect(row.right < bubble.right, detail).toBe(true)
+      expect(row.bottom <= message.bottom, detail).toBe(true)
     },
     120_000,
   )
