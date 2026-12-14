@@ -463,7 +463,7 @@ describe('Sidebar roster', () => {
     expect(within(pinned).getByText('Chief').className).toContain('pinned-bot-name')
   })
 
-  it('medium layout keeps a shorter preview and still omits the pinned status line', async () => {
+  it('medium layout shows last-message previews and still omits the pinned status line', async () => {
     pinBot('chief')
     await renderSidebar({ width: 240 })
     const sidebar = screen.getByRole('complementary', { name: 'Bot roster' })
@@ -472,6 +472,32 @@ describe('Sidebar roster', () => {
     expect(screen.getByText('Found three sources on the topic.')).toBeTruthy()
     const pinned = screen.getByRole('group', { name: 'Pinned bots' })
     expect(within(pinned).getByText('Chief')).toBeTruthy()
+  })
+
+  it('medium layout does not slice the preview to a fixed character count', async () => {
+    const longPreview = `OpenGateway ${Array(4).fill('모델 목록이 안 보입니다.').join(' ')}`
+    const longIndex: AssistantIndex = {
+      ...index,
+      sessions: index.sessions.map((row) =>
+        row.agentId === 'research' ? { ...row, preview: longPreview } : row,
+      ),
+    }
+    await renderSidebar({ width: 240, index: longIndex })
+    expect(screen.getByText(longPreview)).toBeTruthy()
+  })
+
+  it('medium layout does not cap the preview at a fixed character width', async () => {
+    const style = document.createElement('style')
+    style.textContent = readFileSync(join(__dirname, 'panel.css'), 'utf8')
+    document.head.append(style)
+    try {
+      await renderSidebar({ width: 240 })
+      const preview = screen.getByText('Found three sources on the topic.')
+      expect(preview.className).toContain('bot-row-preview')
+      expect(getComputedStyle(preview).maxWidth).toBe('none')
+    } finally {
+      style.remove()
+    }
   })
 
   it('hides the unread badge for a muted bot in the pin and in the list', async () => {
@@ -757,6 +783,51 @@ describe('Sidebar roster', () => {
     expect(screen.queryByRole('button', { name: /^Desk,/ })).toBeNull()
   })
 
+  it('rail follows the expanded section and bot order', async () => {
+    seedBotTeams([
+      {
+        id: 'desk',
+        name: 'Desk',
+        coordinatorId: 'chief',
+        memberIds: ['chief', 'research'],
+        sessionKey: 'agent:chief:group-desk',
+        createdAt: 1,
+        updatedAt: 1,
+      },
+    ])
+    window.localStorage.setItem(BOT_ORDER_KEY, JSON.stringify(['writing', 'chief', 'research']))
+    const { setCollapsed } = await renderSidebar({ width: 272 })
+    const railLists = () =>
+      Array.from(
+        screen.getByRole('navigation', { name: 'Bots' }).querySelectorAll('ul.bot-rail-stack'),
+        (list) => list.getAttribute('aria-label'),
+      )
+    const railBotNames = () =>
+      Array.from(
+        screen.getByRole('list', { name: 'Bots' }).querySelectorAll('.bot-rail-item'),
+        (button) => button.getAttribute('aria-label'),
+      )
+
+    setCollapsed(true)
+    expect(railLists()).toEqual(['Bots', 'Teams'])
+    expect(railBotNames()[0]).toMatch(/^Writing/)
+
+    setCollapsed(false)
+    const createdToggle = screen.getByRole('button', { name: 'Bots' })
+    const groupsHeader = screen
+      .getByRole('button', { name: 'Teams' })
+      .closest('.sidebar-section-header')
+    const createdCategory = createdToggle.closest('.sidebar-category')
+    if (!groupsHeader || !createdCategory) throw new Error('Sidebar categories are missing')
+    fireEvent.dragStart(groupsHeader)
+    fireEvent.dragOver(createdCategory)
+    fireEvent.drop(createdCategory)
+
+    setCollapsed(true)
+    expect(railLists()).toEqual(['Teams', 'Bots'])
+    expect(railBotNames()[0]).toMatch(/^Writing/)
+  })
+
   it('resize handle below the medium min snaps to the rail', async () => {
     const onCollapseToRail = vi.fn()
     const onWidthChange = vi.fn()
@@ -953,8 +1024,9 @@ describe('Sidebar roster', () => {
       screen.getByRole('navigation', { name: 'Bots' }).querySelectorAll('ul.bot-rail-stack'),
       (list) => list.getAttribute('aria-label'),
     )
-    expect(railLists).toEqual(['Bots', 'Teams', 'Hidden bots'])
-    expect(screen.getByRole('button', { name: /Writing/ })).toBeTruthy()
+    expect(railLists).toEqual(['Teams', 'Bots'])
+    expect(screen.queryByRole('button', { name: /Writing/ })).toBeNull()
+    expect(screen.queryByRole('list', { name: 'Hidden bots' })).toBeNull()
 
     setCollapsed(false)
     expect(
