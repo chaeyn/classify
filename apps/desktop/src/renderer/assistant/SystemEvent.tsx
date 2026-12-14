@@ -1,5 +1,5 @@
 import * as Collapsible from '@radix-ui/react-collapsible'
-import { useState, useSyncExternalStore } from 'react'
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { readableBotName } from '../../shared/botDisplayName'
 import { useAssistantSelector } from './context'
 import type { AssistantState } from './store'
@@ -81,6 +81,19 @@ export function SystemEvent({
       <Icon name={systemEventIcon(event.kind)} size={14} />
     )
 
+  if (event.kind === 'inter-session' && rawText) {
+    return (
+      <DeliveredMessage
+        lead={lead}
+        label={label}
+        waiting={waiting}
+        text={rawText}
+        actions={actions}
+        onAction={handleAction}
+      />
+    )
+  }
+
   if (!rawText && !work && actions.length === 0) {
     return (
       <div className="system-event">
@@ -130,5 +143,71 @@ export function SystemEvent({
         )}
       </Collapsible.Content>
     </Collapsible.Root>
+  )
+}
+
+const CLAMP_CHARS = 200
+const CLAMP_LINES = 4
+
+function DeliveredMessage({
+  lead,
+  label,
+  waiting,
+  text,
+  actions,
+  onAction,
+}: {
+  lead: ReactNode
+  label: string
+  waiting: ReactNode
+  text: string
+  actions: readonly SystemEventAction[]
+  onAction: (action: SystemEventAction) => void
+}) {
+  const t = useT()
+  const [expanded, setExpanded] = useState(false)
+  const body = useRef<HTMLParagraphElement>(null)
+  const [overflows, setOverflows] = useState(false)
+  useLayoutEffect(() => {
+    const node = body.current
+    if (node && !expanded) setOverflows(node.scrollHeight > node.clientHeight + 1)
+  }, [text, expanded])
+  const long = overflows || text.length > CLAMP_CHARS || text.split('\n').length > CLAMP_LINES
+  return (
+    <div className="system-event system-event-delivered">
+      <div className="system-event-toggle" data-static="">
+        {lead}
+        <span className="system-event-label">{label}</span>
+        {waiting}
+      </div>
+      <p ref={body} className="system-event-body" data-clamped={long && !expanded ? '' : undefined}>
+        {text}
+      </p>
+      {long && (
+        <button
+          type="button"
+          className="system-event-more"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded ? t('chat.event.showLess') : t('chat.event.showMore')}
+        </button>
+      )}
+      {actions.length > 0 && (
+        <div className="system-event-actions inline-controls">
+          {actions.map((action) => (
+            <button
+              key={action.id}
+              type="button"
+              className="text-button"
+              data-variant={action.id === 'dismiss' ? undefined : 'primary'}
+              onClick={() => onAction(action)}
+            >
+              {action.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   )
 }

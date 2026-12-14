@@ -591,9 +591,9 @@ test("every state has a unique id and a known scenario", () => {
   for (const [id, scenario, arg, reveal] of [
     ["exchange-closed", "default", "closed", ".exchange-row"],
     ["exchange-open", "default", "open", ".exchange-row"],
-    ["exchange-single", "default", "single", ".system-event"],
-    ["exchange-running", "exchange-live", "running", ".exchange-row[data-live]"],
-    ["exchange-ended", "exchange-ending", "ended", ".exchange-row[data-state='open']"],
+    ["exchange-single", "default", "single", ".system-event-delivered"],
+    ["exchange-running", "exchange-live", "running", ".system-event-delivered"],
+    ["exchange-ended", "exchange-ending", "ended", ".system-event-delivered"],
   ]) {
     const state = STATES.find((entry) => entry.id === id);
     assert.equal(state?.scenario, scenario, id);

@@ -1,4 +1,4 @@
-import type { Message, Run } from '../../shared/assistant'
+import type { Message } from '../../shared/assistant'
 import { botDisplayName, isHumanSlug } from '../../shared/botDisplayName'
 import type { ConversationItem } from './conversationFeed'
 import type { Work } from './timeline'
@@ -17,12 +17,6 @@ export type ExchangeLine = {
   work: readonly ExchangeWork[]
 }
 
-export type ExchangeLive = {
-  sender: string
-  work: readonly ExchangeWork[]
-  run: Run | null
-}
-
 export type ExchangeParty = {
   id: string
   name: string
@@ -35,7 +29,6 @@ export type ExchangeItem = {
   label: string
   parties: readonly ExchangeParty[]
   lines: readonly ExchangeLine[]
-  live: ExchangeLive | null
 }
 
 export type ExchangeNames = {
@@ -61,16 +54,21 @@ function shownName(id: string, byId: Readonly<Record<string, string>>): string {
   return botDisplayName(byId[id], isHumanSlug(id) ? id : undefined)
 }
 
+const MIN_FOLDED_LINES = 3
+
 export function foldExchanges(
   items: readonly ConversationItem[],
   names: ExchangeNames,
 ): ConversationItem[] {
-  const groups = new Map<string, { bots: readonly string[]; members: Message[] }>()
+  const groups = new Map<
+    string,
+    { bots: readonly string[]; members: Message[]; split: boolean; epoch: number }
+  >()
   const workBefore = new Map<string, ExchangeWork[]>()
-  const absorbedBy = new Map<string, string>()
-  const live = new Map<string, ExchangeLive>()
-  let held: Held = { work: [], keys: [], run: null }
-  let tailOf: string | null = null
+  const keysBefore = new Map<string, string[]>()
+  let held: Held = { work: [], keys: [] }
+  let epoch = 0
+  let newest: string | null = null
 
   for (const item of items) {
     if (item.kind === 'day-stamp' || item.kind === 'new-divider') continue
@@ -80,29 +78,33 @@ export function foldExchanges(
       continue
     }
     if (item.kind === 'streaming-run') {
-      held.run = item.run
       held.keys.push(item.key)
       continue
     }
     const message = carried(item)
     const id = message?.exchange?.id
     if (!message || !id) {
-      held = { work: [], keys: [], run: null }
-      tailOf = null
+      held = { work: [], keys: [] }
+      epoch += 1
       continue
     }
     const group = groups.get(id)
-    if (group) group.members.push(message)
-    else groups.set(id, { bots: message.exchange?.bots ?? [], members: [message] })
+    if (group) {
+      group.members.push(message)
+      if (group.epoch !== epoch) group.split = true
+    } else {
+      groups.set(id, {
+        bots: message.exchange?.bots ?? [],
+        members: [message],
+        split: false,
+        epoch,
+      })
+    }
     workBefore.set(message.id, held.work)
-    for (const key of held.keys) absorbedBy.set(key, id)
+    keysBefore.set(message.id, held.keys)
     const after = item.kind === 'system-event' ? item.work : undefined
-    held = { work: after ? [{ key: `${item.key}:work`, work: after }] : [], keys: [], run: null }
-    tailOf = id
-  }
-  if (tailOf && (held.run || held.work.some((entry) => entry.work.state === 'running'))) {
-    live.set(tailOf, { sender: names.selfName, work: held.work, run: held.run })
-    for (const key of held.keys) absorbedBy.set(key, tailOf)
+    held = { work: after ? [{ key: `${item.key}:work`, work: after }] : [], keys: [] }
+    newest = id
   }
 
   const lineOf = (id: string) => {
@@ -111,10 +113,20 @@ export function foldExchanges(
   }
   const fold = new Set<string>()
   const dropIds = new Set<string>()
-  for (const id of groups.keys()) {
+  const absorbed = new Set<string>()
+  for (const [id, group] of groups) {
     const count = lineOf(id).length
-    if (count >= 2 || (count === 1 && live.has(id))) fold.add(id)
-    else if (count === 0 && !live.has(id)) dropIds.add(id)
+    if (count === 0) dropIds.add(id)
+    else if (
+      count >= MIN_FOLDED_LINES &&
+      !group.split &&
+      !(id === newest && group.epoch === epoch)
+    ) {
+      fold.add(id)
+      for (const member of group.members) {
+        for (const key of keysBefore.get(member.id) ?? []) absorbed.add(key)
+      }
+    }
   }
 
   const emitted = new Set<string>()
@@ -134,8 +146,7 @@ export function foldExchanges(
       pending.push(item)
       continue
     }
-    const owner = absorbedBy.get(item.key)
-    if ((item.kind === 'work' || item.kind === 'streaming-run') && owner && fold.has(owner)) {
+    if ((item.kind === 'work' || item.kind === 'streaming-run') && absorbed.has(item.key)) {
       continue
     }
     const message = carried(item)
@@ -154,7 +165,6 @@ export function foldExchanges(
           label: disclosure(parties),
           parties,
           lines,
-          live: live.get(id) ?? null,
         })
       } else {
         drop()
@@ -173,7 +183,7 @@ export function foldExchanges(
   return out
 }
 
-type Held = { work: ExchangeWork[]; keys: string[]; run: Run | null }
+type Held = { work: ExchangeWork[]; keys: string[] }
 
 function carried(item: ConversationItem): Message | null {
   if (

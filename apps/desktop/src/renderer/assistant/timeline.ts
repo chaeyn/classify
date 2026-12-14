@@ -779,6 +779,7 @@ export function buildTimeline(input: {
       for (const unit of turnUnits) if (unit.work.state === 'done') unansweredKeys.add(unit.key)
     }
     if (systemEvent && !visibleReply) {
+      if (turnUnits.length > 0 && systemEvent.kind === 'inter-session') continue
       if (turnUnits.length > 0) {
         const merged = mergeTurnWork(turnUnits.map((unit) => unit.work))
         collapsedWork.set(opener.message.id, merged)

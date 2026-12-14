@@ -1064,7 +1064,7 @@ function writingTranscript(): Message[] {
       bots: ['research', 'writing'],
     }),
     fromResearch(
-      'Add alt text to each figure too.',
+      'Add alt text to each figure too. Describe what the chart shows, not how it looks. Keep each description under two sentences, and mention the unit on every axis. If a figure is only decorative, mark it as decorative instead of describing it. Send me the list when you are done, and tell me if any figure needs a new caption as well.',
       at(0, 15, 8),
       { id: 'ex-writing-wait', bots: ['research', 'writing'] },
       { queuePosition: 1 },

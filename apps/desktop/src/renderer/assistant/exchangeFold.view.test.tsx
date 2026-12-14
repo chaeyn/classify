@@ -111,23 +111,16 @@ function renderRows(items: readonly ConversationItem[]) {
 }
 
 describe('exchange presentation', () => {
-  it('shows one bot message as a Message from row with its text', () => {
+  it('shows one bot message as a delivered message with its text visible', () => {
     renderRows(timeline([fromResearch('solo', 'The figures need a caption.', 2_000)]))
 
     expect(document.querySelector('.exchange-row')).toBeNull()
     expect(screen.getByText('Message from Research')).toBeTruthy()
-    expect(screen.queryByText('The figures need a caption.')).toBeNull()
-
-    fireEvent.click(screen.getByRole('button', { name: /Message from Research/ }))
-
     expect(screen.getByText('The figures need a caption.')).toBeTruthy()
-    expect(document.querySelector('.system-event-raw')?.textContent).toBe(
-      'The figures need a caption.',
-    )
-    expect(document.querySelector('.exchange-row')).toBeNull()
+    expect(screen.queryByRole('button')).toBeNull()
   })
 
-  it('folds both messages into one closed row after a reply', () => {
+  it('keeps a two-line exchange as separate messages', () => {
     renderRows(
       timeline([
         fromResearch('e1', 'The figures need a caption.', 2_000),
@@ -135,19 +128,32 @@ describe('exchange presentation', () => {
       ]),
     )
 
+    expect(document.querySelector('.exchange-row')).toBeNull()
+    expect(screen.getByText('Message from Research')).toBeTruthy()
+    expect(screen.getByText('The figures need a caption.')).toBeTruthy()
+  })
+
+  it('folds an old three-line exchange into one closed row', () => {
+    renderRows(
+      timeline([
+        fromResearch('e1', 'The figures need a caption.', 2_000),
+        message('a1', 'assistant', 'I put one under the chart.', 3_000, { exchange: bots }),
+        fromResearch('e2', 'Thanks, one more check.', 3_500),
+        message('p1', 'user', 'How is it going?', 4_000),
+      ]),
+    )
+
     expect(screen.queryByText('Message from Research')).toBeNull()
     expect(document.querySelectorAll('.exchange-row')).toHaveLength(1)
     const toggle = screen.getByRole('button', { name: 'Research ↔ Writing' })
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
-    expect(document.querySelector('.exchange-row')?.getAttribute('data-state')).toBe('closed')
     expect(screen.queryByText('The figures need a caption.')).toBeNull()
-    expect(screen.queryByText('I put one under the chart.')).toBeNull()
 
     fireEvent.click(toggle)
 
     expect(toggle.getAttribute('aria-expanded')).toBe('true')
     expect(screen.getByText('The figures need a caption.')).toBeTruthy()
     expect(screen.getByText('I put one under the chart.')).toBeTruthy()
-    expect(document.querySelectorAll('.exchange-row')).toHaveLength(1)
+    expect(screen.getByText('Thanks, one more check.')).toBeTruthy()
   })
 })

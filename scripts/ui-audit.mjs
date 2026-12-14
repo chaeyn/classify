@@ -1456,13 +1456,13 @@ export const STATES = [
   { id: "first-run-bot", scenario: "first-run-bot", enter: null },
   { id: "exchange-closed", scenario: "default", enter: ["exchange", "closed"], reveal: ".exchange-row" },
   { id: "exchange-open", scenario: "default", enter: ["exchange", "open"], reveal: ".exchange-row" },
-  { id: "exchange-running", scenario: "exchange-live", enter: ["exchange", "running"], reveal: ".exchange-row[data-live]" },
-  { id: "exchange-ended", scenario: "exchange-ending", enter: ["exchange", "ended"], reveal: ".exchange-row[data-state='open']" },
+  { id: "exchange-running", scenario: "exchange-live", enter: ["exchange", "running"], reveal: ".system-event-delivered" },
+  { id: "exchange-ended", scenario: "exchange-ending", enter: ["exchange", "ended"], reveal: ".system-event-delivered" },
   {
     id: "exchange-single",
     scenario: "default",
     enter: ["exchange", "single"],
-    reveal: ".system-event",
+    reveal: ".system-event-delivered",
   },
   {
     id: "bot-message-queued",
@@ -5820,50 +5820,61 @@ export async function enterState(action, arg, mac) {
     if (arg === "single") {
       const row = await wait(
         () =>
-          [...document.querySelectorAll(".system-event")].find((el) =>
+          [...document.querySelectorAll(".system-event-delivered")].find((el) =>
             (el.querySelector(".system-event-label")?.textContent || "")
               .trim()
               .startsWith("Message from "),
           ) || null,
-        "the Message from row",
+        "the delivered Message from item",
       );
       if (row.closest(".exchange-row")) {
         throw new Error("a single bot message must stay outside the exchange row");
       }
-      const toggle = row.querySelector("button");
-      if (!toggle) throw new Error("no Message from disclosure");
-      toggle.click();
-      await wait(
-        () =>
-          (row.querySelector(".system-event-raw")?.textContent || "").includes(
-            "The figures need a caption.",
-          ),
-        "the single message text",
-      );
+      if (!(row.querySelector(".system-event-body")?.textContent || "").includes("The figures need a caption.")) {
+        throw new Error("the single message text must be visible without opening anything");
+      }
+      if (row.querySelector("button")) throw new Error("a short bot message needs no disclosure");
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
       return true;
     }
-    const loneWork = () =>
-      [...document.querySelectorAll(".work")].some((work) => !work.closest(".exchange-row, .system-event"));
     if (arg === "running" || arg === "ended") {
-      await wait(
+      const delivered = await wait(
         () =>
-          document.querySelector(".exchange-row[data-live='true'][data-state='open'] .exchange-row-work .work") &&
-          (document.querySelector(".exchange-row-line[data-live]")?.textContent || "").includes(
-            "The intro is two sentences now",
-          ),
-        "the running exchange with its work and draft",
+          [...document.querySelectorAll(".system-event-delivered")].find((el) =>
+            (el.textContent || "").includes("Can you also tighten the intro?"),
+          ) || null,
+        "the delivered bot message",
       );
-      if (loneWork()) throw new Error("a running exchange left a work trace outside its row");
-      if (arg === "ended") {
-        await wait(
+      if (delivered.closest(".exchange-row")) throw new Error("the incoming message sits inside a fold");
+      const work = await wait(
+        () => [...document.querySelectorAll(".work")].find((el) => !el.closest(".exchange-row")) || null,
+        "the turn work outside any fold",
+      );
+      const follows = (a, b) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+      if (!follows(delivered, work)) throw new Error("the work must sit under the incoming message");
+      if (arg === "running") {
+        if (work.getAttribute("data-run") !== "running") throw new Error("the turn must show as working");
+        const draft = await wait(
           () =>
-            [...document.querySelectorAll(".exchange-row[data-state='open']:not([data-live]) .exchange-row-text")].some(
-              (line) => line.textContent.includes("leads with the launch date"),
-            ),
-          "the ended exchange still open with its reply",
+            [...document.querySelectorAll("[data-message-id], .message, .streaming-run")].find(
+              (el) =>
+                !el.closest(".exchange-row") &&
+                (el.textContent || "").includes("The intro is two sentences now"),
+            ) || null,
+          "the streaming reply outside any fold",
         );
-        if (loneWork()) throw new Error("an ended exchange left a lone work trace");
+        if (!follows(work, draft)) throw new Error("the streaming reply must follow the work");
+      } else {
+        const reply = await wait(
+          () =>
+            [...document.querySelectorAll(".message[data-role='assistant']")].find(
+              (el) =>
+                !el.closest(".exchange-row") && (el.textContent || "").includes("leads with the launch date"),
+            ) || null,
+          "the finished reply outside any fold",
+        );
+        if (!follows(work, reply)) throw new Error("the reply must follow the work");
+        if (work.getAttribute("data-run") === "running") throw new Error("the work must be finished");
       }
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
       return true;
@@ -5877,7 +5888,9 @@ export async function enterState(action, arg, mac) {
         () => document.querySelector(".exchange-row[data-state='open'] .exchange-row-work .work"),
         "the open exchange row with its work",
       );
-      if (loneWork()) throw new Error("a folded exchange left a lone work trace");
+      if ([...document.querySelectorAll(".work")].some((el) => !el.closest(".exchange-row"))) {
+        throw new Error("a folded exchange left a lone work trace");
+      }
     }
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     return true;

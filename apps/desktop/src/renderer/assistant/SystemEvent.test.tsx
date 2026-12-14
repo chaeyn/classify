@@ -60,9 +60,7 @@ describe('SystemEvent', () => {
     if (!waiting) throw new Error('expected a system event')
     const { rerender } = renderEvent(waiting)
     expect(screen.getByText('Waiting · #2 in line')).toBeTruthy()
-    expect(
-      screen.getByRole('button', { name: /^Message from \S+, Waiting · #2 in line/ }),
-    ).toBeTruthy()
+    expect(screen.getByText('Check the deploy.')).toBeTruthy()
     const started = readSystemEvent(bot)
     if (!started) throw new Error('expected a system event')
     rerender(
@@ -70,8 +68,32 @@ describe('SystemEvent', () => {
         <SystemEvent event={started} />
       </AssistantContext.Provider>,
     )
-    expect(screen.getByRole('button', { name: /^Message from \S+\. Show details/ })).toBeTruthy()
+    expect(screen.getByText('Check the deploy.')).toBeTruthy()
     expect(screen.queryByText(/Waiting/)).toBeNull()
+  })
+
+  it('shows a bot message text right away and clamps a long one behind Show more', () => {
+    const short = renderEvent({
+      kind: 'inter-session',
+      label: 'Message from Lead',
+      rawText: 'Check the deploy.',
+    })
+    expect(screen.getByText('Check the deploy.')).toBeTruthy()
+    expect(document.querySelector('.system-event-body')?.hasAttribute('data-clamped')).toBe(false)
+    expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull()
+    short.unmount()
+
+    renderEvent({
+      kind: 'inter-session',
+      label: 'Message from Lead',
+      rawText: 'Please review the deploy plan. '.repeat(20),
+    })
+    const body = () => document.querySelector('.system-event-body')
+    expect(body()?.hasAttribute('data-clamped')).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }))
+    expect(body()?.hasAttribute('data-clamped')).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: 'Show less' }))
+    expect(body()?.hasAttribute('data-clamped')).toBe(true)
   })
 
   it('shows a compact label and expands to the raw text', () => {
