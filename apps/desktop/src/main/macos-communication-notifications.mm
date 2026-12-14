@@ -20,7 +20,9 @@ void callClick(napi_env env, napi_value callback, void *, void *data) {
   if (env == nullptr || callback == nullptr) return;
   napi_value id;
   if (napi_create_string_utf8(env, call->id.c_str(), call->id.size(), &id) != napi_ok) return;
-  napi_call_function(env, callback, 1, &id, nullptr);
+  napi_value recv;
+  if (napi_get_undefined(env, &recv) != napi_ok) return;
+  napi_call_function(env, recv, callback, 1, &id, nullptr);
 }
 
 NSString *stringFrom(napi_env env, napi_value value) {
@@ -226,7 +228,7 @@ napi_value post(napi_env env, napi_callback_info info) {
       interaction.direction = INInteractionDirectionIncoming;
       [interaction donateInteractionWithCompletion:^(NSError *) {}];
       NSError *error = nil;
-      updated = [content updatingFromIntent:intent error:&error];
+      updated = [content contentByUpdatingWithProvider:intent error:&error];
       if (error != nil) updated = nil;
     } @catch (NSException *) {
       updated = nil;
