@@ -46,7 +46,7 @@ interface Totals {
   readonly pollution: number | null;
 }
 
-export interface LiveQuality {
+interface LiveQuality {
   readonly posts: number;
   readonly answerOk: number;
   readonly workNeeded: number;
@@ -91,7 +91,6 @@ export interface BenchReport {
   readonly live: {
     readonly evalRows: readonly LiveRow[];
     readonly threadRows: readonly ThreadBenchLive[];
-    readonly quality: LiveQuality;
   } | null;
 }
 
@@ -275,7 +274,6 @@ export function buildReport(args: {
     return { id: item.id, count: countPost(liveRouting(result), membersOf(item), usage), result };
   };
   const threadItems = args.threads.flatMap((thread) => thread.items);
-  const liveResults = args.liveResults;
   return {
     date: args.date,
     commit: args.commit,
@@ -287,16 +285,11 @@ export function buildReport(args: {
       threads: args.threads.length,
     },
     live:
-      liveResults === undefined
+      args.liveResults === undefined
         ? null
         : {
             evalRows: args.evalItems.map(liveRow),
             threadRows: args.threads.map((thread) => ({ id: thread.id, rows: thread.items.map(liveRow) })),
-            quality: qualityOf([...args.evalItems, ...threadItems].map((item) => {
-              const result = liveResults.get(item.id);
-              if (result === undefined) throw new Error(`missing live result for ${item.id}`);
-              return result;
-            })),
           },
   };
 }
@@ -519,6 +512,7 @@ export function renderMarkdown(report: BenchReport): string {
   const threadMaru = totalOf(report.threadRows.flatMap((thread) => thread.rows.map((row) => row.maru)));
   const threadLive =
     report.live === null ? null : totalOf(report.live.threadRows.flatMap((thread) => thread.rows.map((row) => row.count)));
+  const evalQuality = report.live === null ? null : qualityOf(report.live.evalRows.map((row) => row.result));
   const threadQuality =
     report.live === null
       ? null
@@ -536,7 +530,7 @@ export function renderMarkdown(report: BenchReport): string {
     "",
     `### Labelled set (${String(report.set.evalPosts)} posts)`,
     "",
-    summaryTable(summaryRows(evalBroadcast, evalMaru, evalLive, report.live?.quality ?? null), withLive),
+    summaryTable(summaryRows(evalBroadcast, evalMaru, evalLive, evalQuality), withLive),
     "",
     `### Synthetic threads (${String(report.set.threads)} threads, ${String(report.set.threadPosts)} posts)`,
     "",
@@ -604,6 +598,7 @@ export function renderConsole(report: BenchReport): string {
   const threadMaru = totalOf(report.threadRows.flatMap((thread) => thread.rows.map((row) => row.maru)));
   const threadLive =
     report.live === null ? null : totalOf(report.live.threadRows.flatMap((thread) => thread.rows.map((row) => row.count)));
+  const evalQuality = report.live === null ? null : qualityOf(report.live.evalRows.map((row) => row.result));
   const threadQuality =
     report.live === null
       ? null
@@ -614,7 +609,7 @@ export function renderConsole(report: BenchReport): string {
     `live Jev columns: ${withLive ? "yes" : "no (set TYPESAFE_API_KEY)"}`,
     "",
     "== labelled set ==",
-    summaryTable(summaryRows(evalBroadcast, evalMaru, evalLive, report.live?.quality ?? null), withLive),
+    summaryTable(summaryRows(evalBroadcast, evalMaru, evalLive, evalQuality), withLive),
     "",
     "== synthetic threads ==",
     summaryTable(summaryRows(threadBroadcast, threadMaru, threadLive, threadQuality), withLive),
