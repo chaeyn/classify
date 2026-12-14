@@ -32,9 +32,10 @@ export type {
   ModelEvent,
   ModelRequest,
   ModelTool,
+  OwnToolRequest,
   Provider,
   ProviderAccount,
-  
+
   Stop,
   ToolCall,
   

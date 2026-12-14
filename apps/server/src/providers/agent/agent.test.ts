@@ -40,6 +40,7 @@ import type { ModelEvent, Provider } from "../types.js";
 import type { SecretStore } from "../../secrets/store.js";
 import { installToolRunner } from "../../tools/run.js";
 import { postConversation } from "../../approvals/post.js";
+import { resolveApproval } from "../../approvals/store.js";
 import { unavailableMcpClient } from "../../connectors/connectors.js";
 import { PairingCodes } from "../../devices/pairing.js";
 import { idleMoveLock } from "../../primary/lock.test-util.js";
@@ -101,6 +102,67 @@ describe("agent wire", () => {
     expect(permissionChoice("ls -la", options, CHAT_ENGINES.antigravity)).toEqual({ outcome: "selected", optionId: "allow" });
     expect(permissionChoice("MCP Tool read", options, CHAT_ENGINES.antigravity)).toEqual({ outcome: "selected", optionId: "allow" });
     expect(permissionChoice("run_terminal_command", options, CHAT_ENGINES.grok)).toEqual({ outcome: "selected", optionId: "deny" });
+    expect(permissionChoice("ls -la", options, CHAT_ENGINES.antigravity, "guarded")).toEqual({ outcome: "selected", optionId: "deny" });
+    expect(permissionChoice("ls -la", options, CHAT_ENGINES.antigravity, "read-only")).toEqual({ outcome: "selected", optionId: "deny" });
+    expect(permissionChoice("ls -la", options, CHAT_ENGINES.antigravity, "workspace")).toEqual({ outcome: "selected", optionId: "deny" });
+    expect(permissionChoice("MCP Tool read", options, CHAT_ENGINES.antigravity, "guarded")).toEqual({ outcome: "selected", optionId: "allow" });
+  });
+
+  it("allows an Antigravity own tool for a full bot", async () => {
+    const fixture = await harness({ permission: "full", agentProvider: "antigravity" });
+    const sent = sendConversation(fixture.host, {
+      conversation: fixture.conversationId,
+      id: "msg-agy-full",
+      text: "MARU_FAKE_AGY_OWN ls -la",
+    });
+    expect(await settle(fixture.db, sent.turn)).toBe("done");
+    expect(assistantText(fixture.db, fixture.conversationId)).toBe("done");
+  });
+
+  it("refuses an Antigravity own tool outside Full Access with a visible reason", async () => {
+    const fixture = await harness({ permission: "workspace", agentProvider: "antigravity" });
+    const sent = sendConversation(fixture.host, {
+      conversation: fixture.conversationId,
+      id: "msg-agy-workspace",
+      text: "MARU_FAKE_AGY_OWN ls -la",
+    });
+    expect(await settle(fixture.db, sent.turn)).toBe("error");
+    const row = fixture.db.prepare("SELECT error FROM turns WHERE id = ?").get(sent.turn);
+    if (row === undefined) throw new Error("no turn");
+    expect(text(row, "error")).toContain("Workspace mode");
+    expect(text(row, "error")).toContain("Only Full access");
+  });
+
+  it("routes a guarded Antigravity own tool through Maru's approval", async () => {
+    const fixture = await harness({ permission: "guarded", agentProvider: "antigravity", now: () => new Date() });
+    const sent = sendConversation(fixture.host, {
+      conversation: fixture.conversationId,
+      id: "msg-agy-approval",
+      text: "MARU_FAKE_AGY_OWN ls -la",
+    });
+    await waitFor(() => pendingApproval(fixture.db) !== undefined);
+    const id = pendingApproval(fixture.db);
+    if (id === undefined) throw new Error("no pending approval");
+    resolveApproval(fixture.db, fixture.host.hub, id, "allow-once", "person", "person", new Date().toISOString());
+    expect(await settle(fixture.db, sent.turn)).toBe("done");
+    expect(assistantText(fixture.db, fixture.conversationId)).toBe("done");
+  });
+
+  it("refuses a guarded Antigravity own tool when the approval is denied", async () => {
+    const fixture = await harness({ permission: "guarded", agentProvider: "antigravity", now: () => new Date() });
+    const sent = sendConversation(fixture.host, {
+      conversation: fixture.conversationId,
+      id: "msg-agy-denied",
+      text: "MARU_FAKE_AGY_OWN ls -la",
+    });
+    await waitFor(() => pendingApproval(fixture.db) !== undefined);
+    const id = pendingApproval(fixture.db);
+    if (id === undefined) throw new Error("no pending approval");
+    resolveApproval(fixture.db, fixture.host.hub, id, "deny", "person", "person", new Date().toISOString());
+    expect(await settle(fixture.db, sent.turn)).toBe("error");
+    const row = fixture.db.prepare("SELECT error FROM turns WHERE id = ?").get(sent.turn);
+    if (row === undefined) throw new Error("no turn");
+    expect(text(row, "error")).toContain("was not approved");
   });
 
   it("passes the reported Claude model to the adapter for a saved task model", async () => {
@@ -891,7 +953,9 @@ describe("agent wire", () => {
 });
 
 async function harness(options: {
-  readonly permission?: "read-only" | "full";
+  readonly permission?: "read-only" | "guarded" | "workspace" | "full";
+  readonly agentProvider?: "claude" | "antigravity";
+  readonly now?: () => Date;
   readonly chain?: readonly {
     readonly account: string;
     readonly model: string;
@@ -929,14 +993,19 @@ async function harness(options: {
     },
     NOW,
   );
+  if (options.permission !== undefined) {
+    db.prepare("UPDATE bots SET permission_mode = ? WHERE id = 'bot-1'").run(options.permission);
+  }
   installToolRunner({ db, dataDir });
   const provider = createAgentProvider({
     command: [process.execPath, FAKE],
-    env: { MARU_FAKE_DIR: fakeDir, MARU_FAKE_IMAGES: "1", ...options.env },
+    env: { MARU_FAKE_DIR: fakeDir, MARU_FAKE_IMAGES: "1", MARU_FAKE_USAGE_UPDATE: "1", ...options.env },
     idleMs: options.idleMs ?? 60_000,
   });
   const backup = scriptedProvider();
+  const agentProvider = options.agentProvider ?? "claude";
   const host = baseHost(db, dataDir, {
+    ...(options.now === undefined ? {} : { now: options.now }),
     ...(options.streamIdleMs === undefined
       ? {}
       : { streamIdleMs: options.streamIdleMs }),
@@ -945,7 +1014,7 @@ async function harness(options: {
       if (accountId === "acct-claude") {
         return Promise.resolve({
           provider,
-          account: { id: accountId, provider: "claude", wire: "agent" },
+          account: { id: accountId, provider: agentProvider, wire: "agent" },
         });
       }
       return Promise.resolve({
@@ -1088,6 +1157,11 @@ function conversationOf(db: DatabaseSync): string {
   const conversation = listBots(db).conversations[0];
   if (conversation === undefined) throw new Error("no conversation");
   return conversation.id;
+}
+
+function pendingApproval(db: DatabaseSync): string | undefined {
+  const row = db.prepare("SELECT id FROM approvals WHERE status = 'pending'").get();
+  return row === undefined ? undefined : text(row, "id");
 }
 
 function attemptsOf(db: DatabaseSync, turnId: string): unknown[] {

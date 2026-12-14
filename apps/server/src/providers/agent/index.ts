@@ -163,6 +163,8 @@ async function* streamAgent(
     ...(callOptions?.conversation === undefined ? {} : { conversation: callOptions.conversation }),
     ...(signal === undefined ? {} : { signal }),
     ...(callOptions?.runTool === undefined ? {} : { runTool: callOptions.runTool }),
+    ...(callOptions?.permissionMode === undefined ? {} : { permissionMode: callOptions.permissionMode }),
+    ...(callOptions?.approveOwnTool === undefined ? {} : { approveOwnTool: callOptions.approveOwnTool }),
     ...(callOptions?.onUsage === undefined ? {} : { onUsage: callOptions.onUsage }),
     onActivity: () => {
       queue.push({ type: "activity" });

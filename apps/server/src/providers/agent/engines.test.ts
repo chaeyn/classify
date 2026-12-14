@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import type { AgentAccount, AgentToolResult, ChatEngineName, ModelContent, Provider, ProviderCallOptions, Usage } from "../types.js";
+import type { PermissionMode } from "@chaeyn/maru-protocol";
+import type { AgentAccount, AgentToolResult, ChatEngineName, ModelContent, OwnToolApproval, Provider, ProviderCallOptions, Usage } from "../types.js";
 import { STEP_LIMIT_NOTE } from "../../loop/step-limit.js";
 import { closeAgentProcesses, createAgentProvider } from "./index.js";
 import { STEP_LIMIT_CONTINUES } from "./pool.js";
@@ -63,6 +64,69 @@ describe("Antigravity tool permissions", () => {
       Promise.resolve({ text: "ran", isError: false }),
     );
     expect(reply.text).toBe("done");
+  });
+
+  it("refuses its own tools with a visible reason in Guarded mode", async () => {
+    const fixture = setup();
+    await expect(
+      turn(
+        fixture.provider,
+        account,
+        [user("MARU_FAKE_AGY_OWN ls -la")],
+        () => Promise.resolve({ text: "ran", isError: false }),
+        { model: "" },
+        { permissionMode: "guarded" },
+      ),
+    ).rejects.toThrow('Antigravity asked to use its own tool "ls -la", but this bot is in Guarded mode.');
+  });
+
+  it("asks Maru's approval in Guarded mode and allows the tool when approved", async () => {
+    const fixture = setup();
+    const asked: string[] = [];
+    const reply = await turn(
+      fixture.provider,
+      account,
+      [user("MARU_FAKE_AGY_OWN ls -la")],
+      () => Promise.resolve({ text: "ran", isError: false }),
+      { model: "" },
+      {
+        permissionMode: "guarded",
+        approveOwnTool: (request) => {
+          asked.push(request.title);
+          return Promise.resolve(true);
+        },
+      },
+    );
+    expect(reply.text).toBe("done");
+    expect(asked).toEqual(["ls -la"]);
+  });
+
+  it("refuses with a visible reason when the Guarded approval is denied", async () => {
+    const fixture = setup();
+    await expect(
+      turn(
+        fixture.provider,
+        account,
+        [user("MARU_FAKE_AGY_OWN ls -la")],
+        () => Promise.resolve({ text: "ran", isError: false }),
+        { model: "" },
+        { permissionMode: "guarded", approveOwnTool: () => Promise.resolve(false) },
+      ),
+    ).rejects.toThrow("was not approved");
+  });
+
+  it.each(["read-only", "workspace"] as const)("refuses its own tools in %s mode", async (permissionMode) => {
+    const fixture = setup();
+    await expect(
+      turn(
+        fixture.provider,
+        account,
+        [user("MARU_FAKE_AGY_OWN ls -la")],
+        () => Promise.resolve({ text: "ran", isError: false }),
+        { model: "" },
+        { permissionMode },
+      ),
+    ).rejects.toThrow("Only Full access lets Antigravity use its own tools.");
   });
 
   it("allows a Maru MCP tool titled the way agy titles it", async () => {
@@ -213,12 +277,15 @@ async function turn(
   messages: readonly ModelContent[],
   runTool: NonNullable<ProviderCallOptions["runTool"]>,
   pick: { readonly model: string; readonly effort?: string } = { model: "" },
+  options: { readonly permissionMode?: PermissionMode; readonly approveOwnTool?: OwnToolApproval } = {},
 ): Promise<{ readonly text: string; readonly usage: Usage | null }> {
   let text = "";
   let usage: Usage | null = null;
   const stream = provider.stream({ ...pick, system: "You are a test bot.", messages }, account, {
     conversation: { id: "conv-1", bot: "bot-1" },
     runTool,
+    ...(options.permissionMode === undefined ? {} : { permissionMode: options.permissionMode }),
+    ...(options.approveOwnTool === undefined ? {} : { approveOwnTool: options.approveOwnTool }),
   });
   for await (const event of stream) {
     if (event.type === "text") text += event.text;
