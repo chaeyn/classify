@@ -102,34 +102,40 @@ function applyAssistant(state: TranscriptState, line: Readonly<Record<string, un
   const message = line["message"];
   const content = isRecord(message) ? message["content"] : undefined;
   const stopReason = isRecord(message) ? message["stop_reason"] : undefined;
-  const turnEnded = stopReason === "end_turn" || stopReason === "stop_sequence";
+  const stopped = stopReason === "end_turn" || stopReason === "stop_sequence";
   if (typeof content === "string") {
     const rows = content === "" ? state.rows : [...state.rows, { kind: "assistant", text: content } as const];
-    return { rows, turnEnded, rest: state.rest };
+    return { rows, turnEnded: stopped || content !== "", rest: state.rest };
   }
-  if (!Array.isArray(content)) return { rows: state.rows, turnEnded, rest: state.rest };
+  if (!Array.isArray(content)) return { rows: state.rows, turnEnded: stopped, rest: state.rest };
   let rows = state.rows;
+  let hasText = false;
+  let hasToolUse = false;
   for (const block of content as readonly unknown[]) {
     if (!isRecord(block)) continue;
     const type = block["type"];
     if (type === "text" && typeof block["text"] === "string" && block["text"] !== "") {
+      hasText = true;
       rows = [...rows, { kind: "assistant", text: block["text"] } as const];
       continue;
     }
-    if (type === "tool_use" && typeof block["id"] === "string" && typeof block["name"] === "string") {
-      rows = [
-        ...rows,
-        {
-          kind: "step",
-          id: block["id"],
-          tool: block["name"],
-          summary: clip(JSON.stringify(block["input"] ?? null), SUMMARY_MAX),
-          state: "running",
-        } as const,
-      ];
+    if (type === "tool_use") {
+      hasToolUse = true;
+      if (typeof block["id"] === "string" && typeof block["name"] === "string") {
+        rows = [
+          ...rows,
+          {
+            kind: "step",
+            id: block["id"],
+            tool: block["name"],
+            summary: clip(JSON.stringify(block["input"] ?? null), SUMMARY_MAX),
+            state: "running",
+          } as const,
+        ];
+      }
     }
   }
-  return { rows, turnEnded, rest: state.rest };
+  return { rows, turnEnded: stopped || (hasText && !hasToolUse), rest: state.rest };
 }
 
 function applyLine(state: TranscriptState, line: string): TranscriptState {

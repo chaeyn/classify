@@ -582,6 +582,41 @@ function settle(unit: Unit): Unit {
   }
 }
 
+function followedEnd(
+  unit: Unit,
+  units: readonly Unit[],
+  index: number,
+  entries: readonly TimelineEntry[],
+): number | null {
+  const { work } = unit
+  const later = units.slice(index + 1)
+  let end: number | null = null
+  if (later.length > 0) {
+    const next = later.find((candidate) => candidate.work.startedAt >= work.startedAt)
+    end = next?.work.startedAt ?? work.startedAt
+  }
+  let lastCovered = unit.at - 1
+  entries.forEach((entry, at) => {
+    if (unit.claims.has(entry.message.id)) lastCovered = Math.max(lastCovered, at)
+  })
+  for (let at = lastCovered + 1; at < entries.length; at += 1) {
+    const entry = entries[at]
+    if (!entry) continue
+    const { message } = entry
+    if (message.role === 'user') {
+      if (end === null && message.timestamp >= work.startedAt) end = message.timestamp
+      continue
+    }
+    if (!isAnswer(entry)) continue
+    if (unit.turnId !== undefined && message.serverTurnId === unit.turnId) {
+      end ??= Math.max(work.startedAt, message.timestamp)
+      continue
+    }
+    if (end === null && message.timestamp >= work.startedAt) end = message.timestamp
+  }
+  return end
+}
+
 function isEmpty({ work, showElapsed }: Unit): boolean {
   return (
     !showElapsed &&
@@ -743,6 +778,13 @@ export function buildTimeline(input: {
     .map(settle)
     .filter((unit) => (!isEmpty(unit) || stoppedWork.has(unit.key)) && !leftNothing(unit, spoke))
     .sort((a, b) => a.at - b.at || a.work.startedAt - b.work.startedAt)
+
+  for (const [index, unit] of units.entries()) {
+    if (unit.work.state !== 'running') continue
+    const end = followedEnd(unit, units, index, entries)
+    if (end === null) continue
+    units[index] = { ...unit, work: { ...unit.work, state: 'done', endedAt: end } }
+  }
 
   const newestOpener = entries.findLast((entry) => entry.message.role === 'user')
   const lastTurnStart =
