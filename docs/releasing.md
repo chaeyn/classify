@@ -328,6 +328,16 @@ never matches a second identity with the same common name, as it can on a
 developer Mac. `scripts/ci-mac-signing-cleanup.sh` deletes the key and the
 temporary keychain and restores the keychain search list.
 
+The main app is signed with `build/entitlements.mac.app.plist` and embeds
+`build/maru-developer-id.provisionprofile`, which authorizes its restricted
+entitlements (spec [0024](specs/0024-notifications-and-unread.md#macos-communication-notifications-1899)).
+Before signing, the sign hook runs `apps/desktop/scripts/provisioning-profile.cjs`.
+It fails the package step when the profile does not list the signing certificate
+hash, has expired, or does not grant every entitlement outside
+`com.apple.security.*` that the app claims, when such an entitlement is claimed
+with no profile, or when a helper would inherit one. A new Developer ID certificate
+needs a new profile from the Apple Developer site committed in the same PR.
+
 ## install.sh and llms.txt
 
 `https://maru.chaeyn.com/install.sh` and `https://maru.chaeyn.com/llms.txt` are

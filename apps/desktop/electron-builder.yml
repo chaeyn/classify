@@ -60,8 +60,9 @@ mac:
         - arm64
   hardenedRuntime: true
   gatekeeperAssess: false
-  entitlements: build/entitlements.mac.plist
+  entitlements: build/entitlements.mac.app.plist
   entitlementsInherit: build/entitlements.mac.plist
+  provisioningProfile: build/maru-developer-id.provisionprofile
   sign: scripts/sign-mac-with-hash.cjs
   notarize: true
   extendInfo:

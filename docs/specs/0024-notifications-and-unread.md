@@ -81,13 +81,15 @@ On macOS the notice is a communication notification: a small native addon (`apps
 
 The avatar is the same `CharacterAvatarIcon` the sidebar and Dock draw, rendered by the renderer as a 96 pt PNG at 2x (192 × 192 px) and sent to the main process over `notice-avatar:drawn`. The main process caches one PNG per bot in `notification-avatars/` under the app's user data directory, keyed by bot and look, and passes its file URL to the addon. A new look replaces the cached file.
 
-The native path is used only when the addon loads, macOS is 11 or later, and the app carries the `com.apple.developer.usernotifications.communication` entitlement. `Info.plist` lists `INSendMessageIntent` in `NSUserActivityTypes`. If the addon or entitlement is missing (a dev build, an older macOS, the release app today), the notice falls back to Electron's `Notification` with no error. Linux and Windows always use Electron's `Notification` and are unchanged. An approval notice uses the same native path with the bot name as sender.
+The native path is used only when the addon loads, macOS is 11 or later, and the app carries the `com.apple.developer.usernotifications.communication` entitlement. `Info.plist` lists `INSendMessageIntent` in `NSUserActivityTypes`. If the addon or entitlement is missing (a dev build, an unsigned build, an older macOS), the notice falls back to Electron's `Notification` with no error. Linux and Windows always use Electron's `Notification` and are unchanged. An approval notice uses the same native path with the bot name as sender.
 
-The release app does not carry the entitlement yet (#1912). It is a restricted entitlement: macOS refuses to start an app that claims it unless an embedded provisioning profile authorizes the signature, and notarization does not check this. Beta `20261214.0-beta.7` claimed it with a profile for another certificate and did not launch. Before the entitlement returns to the release signing config, all of these must hold, and a local signed build (`npm run mac:local`) must launch on a Mac:
+The entitlement is on in every Developer ID signed build (release, Beta, and a signed `npm run mac:local`), and off in dev and unsigned builds. It is a restricted entitlement: macOS refuses to start an app that claims it unless an embedded provisioning profile authorizes the signature, and notarization does not check this. Beta `20261214.0-beta.7` claimed it with a profile for another certificate and did not launch (#1912). So the signed app holds all of these:
 
-- The Developer ID provisioning profile lists the certificate the release build signs with (the `CSC_NAME` hash the build prints), and is embedded as `Contents/embedded.provisionprofile`.
-- The app signature carries `com.apple.application-identifier` (`<team id>.com.chaeyn.maru`) and `com.apple.developer.team-identifier` next to the communication entitlement, matching the profile.
-- Only the main app is signed with these entitlements; helpers keep `build/entitlements.mac.plist`.
+- The main app is signed with `build/entitlements.mac.app.plist`: the entitlements of `build/entitlements.mac.plist` plus `com.apple.application-identifier` (`SPT4X66Z4V.com.chaeyn.maru`), `com.apple.developer.team-identifier`, and the communication entitlement.
+- `build/maru-developer-id.provisionprofile` is embedded as `Contents/embedded.provisionprofile`. It lists the Developer ID certificate the build signs with and grants those entitlements.
+- Helpers keep `build/entitlements.mac.plist` and claim no restricted entitlement.
+
+The sign hook checks these before it signs (`apps/desktop/scripts/provisioning-profile.cjs`). The package step fails when the profile does not list the signing certificate (the `CSC_NAME` hash from `CSC_LINK`), has expired, or does not grant an entitlement outside `com.apple.security.*` that the app claims, when the app claims one with no profile, or when a helper would inherit one. A new certificate therefore needs a new profile before the next signed build.
 
 ### Phone push (spec 0082)
 
@@ -132,6 +134,8 @@ No new outward action. Notification bodies use text the user already receives. S
 - Unit: a quiet routine run neither notifies nor adds unread; a visible routine reply notifies with the bot's main chat as its target.
 - Renderer: an `open-session` for a team key opens the team view; sidebar badge sums replies and routine cards, and is not drawn when the bot is in `mutedBots`; the divider uses `readThrough`; Notifications settings and the bot menu toggle `mutedBots`; a team's menu toggles `mutedTeams`.
 - Maru Server bots: two protocol clients on `FakeMaruServer` show the same count, read-through `seq`, divider, and Dock badge; a read on one updates the other from the `read` event with no new `bot.list` or `conversation.read`; a scrolled-up or unfocused reader marks nothing; leaving a chat read at the bottom moves the read-through `seq` past progress notes shown after the last reply, so a reply that lands afterwards gets the divider (#1781); a notice shows once, follows preview, sound, and mute, and its chat opens at the divider.
+- Unit (`provisioning-profile.test.ts`, synthetic profiles on Linux): the check passes for a matching certificate and grants, including a wildcard grant, and fails for another certificate, a name instead of a hash, a missing grant, an expired profile, restricted entitlements with no profile, and a helper with a restricted entitlement. The committed profile and entitlements pass.
+- Real macOS app: the signed Beta launches, and a bot notice shows the bot's avatar.
 - Real macOS app: notification appearance, sound, click-to-open, Dock badge, Focus mode. Agents cannot run these on Linux CI.
 
 ## Open questions
