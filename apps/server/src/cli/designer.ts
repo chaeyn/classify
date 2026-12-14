@@ -1,5 +1,5 @@
-import type { Params } from "@chaeyn/maru-protocol";
-import { UsageError } from "../daemon/errors.js";
+import { FeatureMissingError, type Params } from "@chaeyn/maru-protocol";
+import { DaemonError, UsageError } from "../daemon/errors.js";
 import { callMethod } from "./client.js";
 
 const DESIGNER_TIMEOUT_MS = 60_000;
@@ -31,7 +31,9 @@ export async function runDesigner(
   env: NodeJS.ProcessEnv,
 ): Promise<string> {
   if (args.action === "sources") {
-    const result = await callMethod(socketPath, "designer.sources", {}, DESIGNER_TIMEOUT_MS, env);
+    const result = await callMethod(socketPath, "designer.sources", {}, DESIGNER_TIMEOUT_MS, env).catch((error: unknown) => {
+      throw missing(error, "designer.sources");
+    });
     if (result.packs.length === 0) return "no signal packs\n";
     const lines: string[] = [];
     for (const pack of result.packs) {
@@ -46,8 +48,17 @@ export async function runDesigner(
     ...(args.source === undefined ? {} : { source: args.source }),
     ...(args.device === undefined ? {} : { device: args.device }),
   };
-  const result = await callMethod(socketPath, "designer.forget", params, DESIGNER_TIMEOUT_MS, env);
+  const result = await callMethod(socketPath, "designer.forget", params, DESIGNER_TIMEOUT_MS, env).catch((error: unknown) => {
+    throw missing(error, "designer.forget");
+  });
   return `removed ${String(result.removed)} pack(s)\n`;
+}
+
+function missing(error: unknown, feature: "designer.sources" | "designer.forget"): unknown {
+  if (error instanceof DaemonError && error.code === "unknown_method") {
+    return new FeatureMissingError({ side: "server", feature });
+  }
+  return error;
 }
 
 function parseForget(argv: readonly string[]): DesignerArgs {

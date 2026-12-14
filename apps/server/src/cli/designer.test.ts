@@ -1,7 +1,13 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { FeatureMissingError } from "@chaeyn/maru-protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { startDaemon, type RunningDaemon } from "../daemon/serve.js";
 import { removeTempHomes, tempHome } from "../daemon/temp-home.test-util.js";
 import type { Services } from "../protocol/dispatch.js";
+import { runDesigner } from "./designer.js";
 import { parseArgs, run } from "./run.js";
 
 const running: RunningDaemon[] = [];
@@ -76,5 +82,39 @@ describe("maru designer", () => {
     expect(forget.stdout).toContain("removed 1");
     const empty = await run(["designer", "sources"], { env: { MARU_HOME: dataDir }, home });
     expect(empty.stdout).toContain("no signal packs");
+  });
+
+  it("says a newer Maru Server is needed when the server has no designer methods", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "maru-designer-old-"));
+    const socketPath = join(dir, "daemon.sock");
+    const methods: string[] = [];
+    const server = createServer((req, res) => {
+      let body = "";
+      req.on("data", (chunk: Buffer) => {
+        body += chunk.toString("utf8");
+      });
+      req.on("end", () => {
+        const { id, method } = JSON.parse(body) as { id: number; method: string };
+        methods.push(method);
+        res.setHeader("content-type", "application/json");
+        res.end(JSON.stringify({ id, ok: false, error: { code: "unknown_method", message: `unknown method ${method}` } }));
+      });
+    });
+    await new Promise<void>((resolve) => {
+      server.listen(socketPath, resolve);
+    });
+    try {
+      const sources = runDesigner({ action: "sources" }, socketPath, {});
+      await expect(sources).rejects.toThrow(FeatureMissingError);
+      await expect(sources).rejects.toThrow("This needs a newer Maru Server. Update Maru Server.");
+      const forget = runDesigner({ action: "forget", source: "codex" }, socketPath, {});
+      await expect(forget).rejects.toThrow(FeatureMissingError);
+      expect(methods).toEqual(["designer.sources", "designer.forget"]);
+    } finally {
+      await new Promise((resolve) => {
+        server.close(resolve);
+      });
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
