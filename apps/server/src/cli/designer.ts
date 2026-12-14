@@ -10,6 +10,7 @@ export const DESIGNER_USAGE = `usage: maru designer ensure
        maru designer recommend [--origin onboarding|import|chat] [--pack <source>/<device>]… [--answers <json>]
        maru designer apply <message> [--proposal <id> | --all]
        maru designer skip <message> [--proposal <id>]
+       maru designer weekly [on|off|run]
 `;
 
 export type DesignerArgs =
@@ -28,7 +29,8 @@ export type DesignerArgs =
       readonly proposal?: string;
       readonly all?: boolean;
     }
-  | { readonly action: "skip"; readonly message: string; readonly proposal?: string };
+  | { readonly action: "skip"; readonly message: string; readonly proposal?: string }
+  | { readonly action: "weekly"; readonly mode: "get" | "on" | "off" | "run" };
 
 export function parseDesignerArgs(argv: readonly string[]): DesignerArgs {
   const action = argv[0];
@@ -46,6 +48,14 @@ export function parseDesignerArgs(argv: readonly string[]): DesignerArgs {
   if (action === "recommend") return parseRecommend(rest);
   if (action === "apply") return parseApply(rest);
   if (action === "skip") return parseSkip(rest);
+  if (action === "weekly") {
+    if (rest.length > 1) throw new UsageError("designer weekly takes on, off, or run");
+    const mode = rest[0] ?? "get";
+    if (mode !== "get" && mode !== "on" && mode !== "off" && mode !== "run") {
+      throw new UsageError("designer weekly takes on, off, or run");
+    }
+    return { action, mode };
+  }
   if (action.startsWith("-")) throw new UsageError(`unknown option ${action}`);
   throw new UsageError(`unknown designer command ${action}`);
 }
@@ -123,6 +133,28 @@ export async function runDesigner(
       }
     }
     return `${lines.join("\n")}\n`;
+  }
+  if (args.action === "weekly") {
+    const current = await callMethod(socketPath, "designer.weekly.get", {}, DESIGNER_TIMEOUT_MS, env).catch(
+      (error: unknown) => {
+        throw missing(error, "designer.weekly.get");
+      },
+    );
+    if (args.mode === "get") return weeklyText(current);
+    const result = await callMethod(
+      socketPath,
+      "designer.weekly.set",
+      {
+        enabled: args.mode === "on" ? true : args.mode === "off" ? false : current.enabled,
+        ...(args.mode === "run" ? { run: true } : {}),
+        key: cliKey(),
+      },
+      DESIGNER_TIMEOUT_MS,
+      env,
+    ).catch((error: unknown) => {
+      throw missing(error, "designer.weekly.set");
+    });
+    return `${weeklyText(result)}${result.ran === undefined ? "" : `run: ${result.ran}\n`}`;
   }
   const params: Params<"designer.forget"> = {
     ...(args.source === undefined ? {} : { source: args.source }),
@@ -271,4 +303,14 @@ function missing(error: unknown, feature: string): unknown {
     return new FeatureMissingError({ side: "server", feature });
   }
   return error;
+}
+function weeklyText(state: {
+  readonly enabled: boolean;
+  readonly lastRunAt: string | null;
+  readonly nextRunAt: string | null;
+}): string {
+  const parts = [`weekly ${state.enabled ? "on" : "off"}`];
+  if (state.lastRunAt !== null) parts.push(`last ${state.lastRunAt}`);
+  if (state.nextRunAt !== null) parts.push(`next ${state.nextRunAt}`);
+  return `${parts.join(" ")}\n`;
 }

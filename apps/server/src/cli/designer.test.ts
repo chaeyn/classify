@@ -54,6 +54,18 @@ describe("maru designer", () => {
       command: "designer",
       designer: { action: "skip", message: "msg-1", proposal: "p1" },
     });
+    expect(parseArgs(["designer", "weekly"])).toEqual({
+      command: "designer",
+      designer: { action: "weekly", mode: "get" },
+    });
+    expect(parseArgs(["designer", "weekly", "on"])).toEqual({
+      command: "designer",
+      designer: { action: "weekly", mode: "on" },
+    });
+    expect(parseArgs(["designer", "weekly", "run"])).toEqual({
+      command: "designer",
+      designer: { action: "weekly", mode: "run" },
+    });
   });
 
   it("lists packs and forgets them through the daemon", async () => {
@@ -172,6 +184,16 @@ describe("maru designer", () => {
         const { id, method } = JSON.parse(body) as { id: number; method: string };
         methods.push(method);
         res.setHeader("content-type", "application/json");
+        if (method === "designer.weekly.get") {
+          res.end(
+            JSON.stringify({
+              id,
+              ok: true,
+              result: { enabled: false, lastRunAt: null, nextRunAt: null },
+            }),
+          );
+          return;
+        }
         res.end(JSON.stringify({ id, ok: false, error: { code: "unknown_method", message: `unknown method ${method}` } }));
       });
     });
@@ -192,6 +214,8 @@ describe("maru designer", () => {
       await expect(apply).rejects.toThrow(FeatureMissingError);
       const skip = runDesigner({ action: "skip", message: "msg-1" }, socketPath, {});
       await expect(skip).rejects.toThrow(FeatureMissingError);
+      const weekly = runDesigner({ action: "weekly", mode: "on" }, socketPath, {});
+      await expect(weekly).rejects.toThrow(FeatureMissingError);
       expect(methods).toEqual([
         "designer.sources",
         "designer.forget",
@@ -199,6 +223,8 @@ describe("maru designer", () => {
         "designer.recommend",
         "designer.apply",
         "designer.dismiss",
+        "designer.weekly.get",
+        "designer.weekly.set",
       ]);
     } finally {
       await new Promise((resolve) => {
@@ -206,5 +232,26 @@ describe("maru designer", () => {
       });
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it("turns the weekly check on and runs it through the daemon", async () => {
+    const { home, dataDir } = tempHome();
+    const daemon = await startDaemon({
+      dataDir,
+      home,
+      port: 0,
+      platform: "linux",
+      stderr: () => undefined,
+    });
+    running.push(daemon);
+    const off = await run(["designer", "weekly"], { env: { MARU_HOME: dataDir }, home });
+    expect(off.exitCode).toBe(0);
+    expect(off.stdout).toContain("weekly off");
+    const on = await run(["designer", "weekly", "on"], { env: { MARU_HOME: dataDir }, home });
+    expect(on.stdout).toContain("weekly on");
+    const ran = await run(["designer", "weekly", "run"], { env: { MARU_HOME: dataDir }, home });
+    expect(ran.exitCode).toBe(0);
+    expect(ran.stdout).toContain("weekly on");
+    expect(ran.stdout).toContain("run: quiet");
   });
 });

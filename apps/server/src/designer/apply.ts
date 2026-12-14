@@ -18,9 +18,9 @@ import { slugify } from "../import/agents/skills.js";
 import { resolveTurn } from "../models/tasks.js";
 import { MethodError } from "../protocol/errors.js";
 import type { Caller, Services } from "../protocol/dispatch.js";
-import { createRoutine } from "../routines/routines.js";
+import { createRoutine, updateRoutine } from "../routines/routines.js";
 import { linkAllBotMemory } from "../vault/service.js";
-import { attachHistory } from "./history.js";
+import { attachHistory, moveAttachedProjects } from "./history.js";
 import { connectorCatalogIds, sanitizeNever, uniqueName } from "./proposals.js";
 
 const KEY_LIMIT = 256;
@@ -109,6 +109,7 @@ async function applyOne(
   if (template === undefined) throw new MethodError("invalid_params", `unknown template ${proposal.template}`);
   const overrides = params.all === true ? undefined : params.overrides;
   const now = services.now().toISOString();
+  if (proposal.kind === "finding") return applyFinding(services, proposal, now);
   const job = overrides?.job ?? proposal.job;
   const notDo =
     overrides?.notDo === undefined
@@ -149,7 +150,6 @@ async function applyOne(
       ...(pending ? { error: PENDING_NOTE } : {}),
     };
   }
-  if (proposal.kind !== "new") throw new MethodError("invalid_params", "this proposal is not a new bot");
   const name = uniqueName(overrides?.name ?? proposal.name, listBots(services.db).bots);
   const id = uniqueBotId(services.db, name);
   const model = overrides?.model ?? null;
@@ -213,6 +213,61 @@ function soulSections(
     { section: "out-of-scope", text: [...template.soul.outOfScope, ...notDo].join("\n") },
     { section: "how-i-work", text: filtered.join("\n") },
   ];
+}
+
+async function applyFinding(
+  services: Services,
+  proposal: DesignProposal,
+  now: string,
+): Promise<DesignProposal> {
+  if (proposal.id.startsWith("finding-scope-")) {
+    const botId = proposal.existingBotId;
+    if (botId === undefined) throw new MethodError("invalid_params", "a scope finding has no bot");
+    const bot = readBot(services.db, botId);
+    if (bot === null) throw new MethodError("not_found", `no bot ${botId}`);
+    const lines = proposal.notDo
+      .map((line) => sanitizeNever(line))
+      .filter((line): line is string => line !== null);
+    const pending =
+      lines.length === 0
+        ? false
+        : await appendDesignedSoul(services, botId, `designer-finding:${proposal.id}`, [
+            { section: "out-of-scope", text: lines.join("\n") },
+          ]);
+    return {
+      ...proposal,
+      state: "applied",
+      name: bot.name,
+      ...(pending ? { error: PENDING_NOTE } : {}),
+    };
+  }
+  if (proposal.id.startsWith("finding-routine-")) {
+    const routineId = proposal.id.slice("finding-routine-".length);
+    updateRoutine(
+      services.db,
+      { kind: "local" },
+      { id: routineId, enabled: false, key: `designer-finding:${proposal.id}` },
+      new Date(now),
+    );
+    return { ...proposal, state: "applied" };
+  }
+  if (proposal.id.startsWith("finding-merge-")) {
+    const fromBotId = proposal.id.slice("finding-merge-".length);
+    const toBotId = proposal.existingBotId;
+    if (toBotId === undefined) throw new MethodError("invalid_params", "a merge finding has no bot");
+    const moved = moveAttachedProjects(services, {
+      fromBotId,
+      toBotId,
+      projectKeys: proposal.projectKeys,
+      now,
+    });
+    return {
+      ...proposal,
+      state: "applied",
+      ...(moved === 0 ? { error: "No project moved" } : {}),
+    };
+  }
+  throw new MethodError("invalid_params", "unknown finding");
 }
 
 async function appendDesignedSoul(

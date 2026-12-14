@@ -37,6 +37,7 @@ import { NotificationsSettings } from './NotificationsSettings'
 import { AccountSettings } from './AccountSettings'
 import { DevicesSettings } from './DevicesSettings'
 import { ImportSettings } from './ImportSettings'
+import { DesignerSettings } from './DesignerSettings'
 import { importApi } from './fakeImport'
 import { useServerDevices } from './useServerDevices'
 import { requestOpenConnectApps } from './connectAppsNav'
@@ -140,6 +141,7 @@ const NAVIGATION: { label: MessageKey; items: NavigationItem[] }[] = [
     label: 'settings.group.bots',
     items: [
       { id: 'account', label: 'settings.section.models', icon: 'bolt' },
+      { id: 'designer', label: 'settings.section.designer', icon: 'subagents' },
       { id: 'usage', label: 'settings.section.usage', icon: 'usage' },
       { id: 'memory', label: 'settings.section.memory', icon: 'file' },
       {
@@ -546,6 +548,7 @@ export function SettingsModal({
                     {candidate.id === 'account' && (
                       <AccountSettings onOpenConnection={() => selectSection('connection')} />
                     )}
+                    {candidate.id === 'designer' && <DesignerSettings />}
                     {candidate.id === 'memory' && <MemorySettings initialAgentId={memoryAgentId} />}
                     {candidate.id === 'notes' && <NotesSettings />}
                     {candidate.id === 'websearch' && (

@@ -188,6 +188,8 @@ export const SETTINGS_METHODS = [
   "designer.dismiss",
   "designer.sources",
   "designer.forget",
+  "designer.weekly.get",
+  "designer.weekly.set",
 ] as const satisfies readonly MethodName[];
 
 export const HANDSHAKE_METHODS = [
@@ -409,6 +411,8 @@ export const MARU_COMMANDS = [
   { command: "maru designer skip", method: "designer.dismiss" },
   { command: "maru designer sources", method: "designer.sources" },
   { command: "maru designer forget", method: "designer.forget" },
+  { command: "maru designer weekly", method: "designer.weekly.get" },
+  { command: "maru designer weekly on", method: "designer.weekly.set" },
   { command: "maru artifact ls", method: "document.list" },
   { command: "maru artifact cat", method: "document.list" },
   { command: "maru artifact new", method: "document.create" },

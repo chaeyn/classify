@@ -61,6 +61,7 @@ import { noteSecretsUnlocked, startModelMaintenance } from "../models/refresh.js
 import { noteSchedule, startScheduler } from "../routines/scheduler.js";
 import { startQuickSweep } from "../quick/store.js";
 import { skillLoopJob } from "../skills/loop.js";
+import { designerWeeklyJob } from "../designer/weekly.js";
 import { routeExpiryJob } from "../conversations/route.js";
 import { readSettings } from "../settings/settings.js";
 import { skillLoopHost } from "../skills/host.js";
@@ -632,7 +633,12 @@ async function openListeners(
           },
         });
     const skills = skillLoopHost(services);
-    const stopScheduler = startScheduler(services, undefined, [skillLoopJob(skills), routeExpiryJob(services)], () => move.refusal() !== null);
+    const stopScheduler = startScheduler(
+      services,
+      undefined,
+      [skillLoopJob(skills), routeExpiryJob(services), designerWeeklyJob(services)],
+      () => move.refusal() !== null,
+    );
     const reflector = createSkillReflector(skills);
     const stopHooks = startHooks(services);
     const stopDaily = startDailyJob(services);

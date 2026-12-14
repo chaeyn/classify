@@ -301,6 +301,7 @@ describe('SettingsModal', () => {
         .map((tab) => tab.textContent)
     expect(names('Bots')).toEqual([
       'Models',
+      'Designer',
       'Usage',
       'Memory',
       'Notes',

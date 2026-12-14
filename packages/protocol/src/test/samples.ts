@@ -1980,6 +1980,23 @@ export const METHOD_SAMPLES: MethodSamples = {
     params: [{}, { source: "claude-code" }, { source: "claude-code", device: "dev-1" }],
     result: [{ removed: 1 }],
   },
+  "designer.weekly.get": {
+    params: [{}],
+    result: [
+      { enabled: false, lastRunAt: null, nextRunAt: null },
+      { enabled: true, lastRunAt: at, nextRunAt: at, ran: "quiet" },
+    ],
+  },
+  "designer.weekly.set": {
+    params: [
+      { enabled: true, key: "k-weekly" },
+      { enabled: false, key: "k-weekly", run: true },
+    ],
+    result: [
+      { enabled: true, lastRunAt: null, nextRunAt: at },
+      { enabled: false, lastRunAt: at, nextRunAt: null, ran: "card" },
+    ],
+  },
   "document.list": {
     params: [{}],
     result: [
