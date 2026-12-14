@@ -1506,7 +1506,13 @@ function groupTimelineFor(
         memberMessages,
         includeOrphanReplies,
       })
-  const delivered: TimelineEntry[] = merged.map((entry) => ({
+  const loadedFrom =
+    state.historyPaging[sessionKey]?.older === 'more' ? groupMessages[0]?.timestamp : undefined
+  const shown =
+    loadedFrom === undefined
+      ? merged
+      : merged.filter((entry) => entry.source === 'group' || entry.message.timestamp >= loadedFrom)
+  const delivered: TimelineEntry[] = shown.map((entry) => ({
     message: entry.message,
     delivery: { state: 'delivered' },
     speakerAgentId: entry.speakerAgentId,

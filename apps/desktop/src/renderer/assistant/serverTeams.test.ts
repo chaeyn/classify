@@ -8,7 +8,7 @@ import type {
   Message,
   SendInput,
 } from '../../shared/assistant'
-import { SERVER_TEAM, teamSessionKey, type ServerTeam } from '../../shared/teams'
+import { SERVER_TEAM, seatSessionKey, teamSessionKey, type ServerTeam } from '../../shared/teams'
 import { followServerTeams, getBotTeam, loadBotTeams, resetBotTeamsCache } from './teams'
 import { seedGroup } from './teamFixture.test-util'
 import { createAssistantStore, selectTimeline, type AssistantState } from './store'
@@ -181,6 +181,79 @@ describe('server team chat', () => {
       agentId: 'scout',
       session: { key: 'agent:scout:main' },
     })
+  })
+
+  it('opens a seated team with older history at the loaded team rows, not at an older member reply', async () => {
+    const day = 24 * 60 * 60 * 1000
+    const now = 10 * day
+    const seated: ServerTeam = { ...team, seatKeys: { scout: seatSessionKey('scout', 'desk') } }
+    const seatedIndex: AssistantIndex = {
+      ...index,
+      serverTeams: [seated],
+      sessions: [
+        {
+          key: TEAM_KEY,
+          agentId: 'lead',
+          title: 'Research desk',
+          preview: '',
+          updatedAt: now,
+          unread: true,
+          unreadCount: 3,
+          readThrough: null,
+          readSeq: 10,
+          running: false,
+          briefing: false,
+        },
+      ],
+    }
+    const seq = (message: Message, at: number): Message => ({ ...message, seq: at })
+    const histories: Record<string, { messages: Message[]; hasMore: boolean }> = {
+      [TEAM_KEY]: {
+        messages: [
+          seq(row('t-post', 'user', 'Status?', now - 60_000), 300),
+          seq(row('t-reply', 'assistant', 'All good.', now - 50_000), 301),
+          seq(row('t-later', 'assistant', 'Shipped.', now), 302),
+        ],
+        hasMore: true,
+      },
+      [seatSessionKey('scout', 'desk')]: {
+        messages: [
+          seq(row('s-old', 'assistant', 'Old design note.', now - 7 * day), 40),
+          seq(row('s-new', 'assistant', 'Found them.', now - 40_000), 41),
+        ],
+        hasMore: false,
+      },
+    }
+    const empty = { messages: [], hasMore: false }
+    const store = createAssistantStore({
+      ...teamApi({}).api,
+      snapshot: async () => ({ index: seatedIndex, runs: [], subagents: [] }),
+      openSession: async (key: string | null) => (key ? (histories[key] ?? empty) : empty),
+      readSession: async (key: string) => histories[key] ?? empty,
+      loadOlder: async () => ({
+        messages: [seq(row('t-old', 'assistant', 'Last week.', now - 8 * day), 20)],
+        hasMore: false,
+      }),
+    })
+    store.start()
+    await vi.waitFor(() => expect(getBotTeam('desk')).toEqual(seated))
+    store.dispatch({
+      type: 'select-group',
+      groupId: 'desk',
+      coordinatorId: 'lead',
+      sessionKey: TEAM_KEY,
+    })
+
+    const order = () =>
+      selectTimeline(store.getState(), now).flatMap((item) =>
+        item.kind === 'bubble' ? [item.message.id] : item.kind === 'new-divider' ? ['NEW'] : [],
+      )
+    await vi.waitFor(() => expect(order()).toContain('s-new'))
+    expect(order()).toEqual(['t-post', 'NEW', 't-reply', 's-new', 't-later'])
+
+    store.loadOlder(TEAM_KEY)
+    await vi.waitFor(() => expect(store.getState().historyPaging[TEAM_KEY]?.older).toBe('start'))
+    expect(order()).toEqual(['t-old', 's-old', 't-post', 'NEW', 't-reply', 's-new', 't-later'])
   })
 
   it('shows a handed-over team once, as the server team with the session key', () => {
