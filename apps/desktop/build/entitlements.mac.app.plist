@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+  <dict>
+    <!-- Required: Electron/Chromium V8 needs JIT under Hardened Runtime. -->
+    <key>com.apple.security.cs.allow-jit</key>
+    <true/>
+    <key>com.apple.security.device.audio-input</key>
+    <true/>
+    <key>com.apple.application-identifier</key>
+    <string>SPT4X66Z4V.com.chaeyn.maru</string>
+    <key>com.apple.developer.team-identifier</key>
+    <string>SPT4X66Z4V</string>
+    <key>com.apple.developer.usernotifications.communication</key>
+    <true/>
+    <!-- Omitted: com.apple.security.cs.allow-unsigned-executable-memory — not needed by modern Electron/V8 (45.x); weakens Hardened Runtime. -->
+    <!-- Omitted: com.apple.security.cs.disable-library-validation — Maru ships no unsigned/third-team native modules. -->
+  </dict>
+</plist>
