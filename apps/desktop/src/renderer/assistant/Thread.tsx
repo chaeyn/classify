@@ -684,6 +684,44 @@ function scrollToBottom(
   requestAnimationFrame(advance)
 }
 
+function keepLatestRowVisible(element: HTMLElement, programmatic: ProgrammaticScroll) {
+  const last = element.querySelector('.thread')?.lastElementChild
+  if (!(last instanceof HTMLElement)) {
+    if (!isAtBottom(element)) scrollToBottom(element, programmatic)
+    return
+  }
+  const scrollerBox = element.getBoundingClientRect()
+  const rect = last.getBoundingClientRect()
+  const measured = rect.height > 0
+  const height = measured ? rect.height : last.offsetHeight
+  if (height <= 0) {
+    if (!isAtBottom(element)) scrollToBottom(element, programmatic)
+    return
+  }
+  const top = measured ? rect.top - scrollerBox.top + element.scrollTop : last.offsetTop
+  const bottom = top + height
+  const current = element.scrollTop
+  const minForBottom = bottom - element.clientHeight
+  let target = Math.max(current, minForBottom)
+  if (top >= current) target = Math.min(target, top)
+  target = Math.min(target, maxScrollTop(element))
+
+  const generation = ++programmatic.generation
+  programmatic.ignore = true
+  let timer = window.setTimeout(release, 120)
+  const onScroll = () => {
+    window.clearTimeout(timer)
+    timer = window.setTimeout(release, 60)
+  }
+  function release() {
+    window.clearTimeout(timer)
+    element.removeEventListener('scroll', onScroll)
+    if (programmatic.generation === generation) programmatic.ignore = false
+  }
+  element.addEventListener('scroll', onScroll)
+  if (target > current) element.scrollTop = target
+}
+
 function scrollAfterCommit(
   programmatic: ProgrammaticScroll,
   commit: () => HTMLElement | null,
@@ -1085,7 +1123,7 @@ export function Thread({
 
     let resizeObserver: ResizeObserver | null = null
     if (typeof ResizeObserver === 'function') {
-      resizeObserver = new ResizeObserver(() => {
+      resizeObserver = new ResizeObserver((entries) => {
         const showing = visibleRef.current && isScrollerVisible(element)
         if (!showing) {
           wasVisibleRef.current = false
@@ -1095,13 +1133,18 @@ export function Thread({
           syncVisibility()
           return
         }
-        if (!programmaticScroll.current.ignore) {
-          if (stickRef.current.following) {
-            if (!isAtBottom(element)) scrollToBottom(element, programmaticScroll.current)
-          } else {
-            holdReadingPosition(element, false)
-            noteJumpDistance(element)
+        const scrollerResized = entries.some((entry) => entry.target === element)
+        if (stickRef.current.following) {
+          if (scrollerResized) {
+            if (!programmaticScroll.current.animatingToBottom) {
+              keepLatestRowVisible(element, programmaticScroll.current)
+            }
+          } else if (!programmaticScroll.current.ignore && !isAtBottom(element)) {
+            scrollToBottom(element, programmaticScroll.current)
           }
+        } else if (!programmaticScroll.current.ignore) {
+          holdReadingPosition(element, false)
+          noteJumpDistance(element)
         }
         updateThreadEdgeFades(element)
       })
