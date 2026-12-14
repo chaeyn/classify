@@ -11,8 +11,13 @@ const STATE_KEY = {
   blocked: 'chat.teamPlan.blocked',
 } as const
 
+export function showsTeamPlanCard(plan: TeamPlan): boolean {
+  return plan.steps.length > 1 || plan.steps.some((step) => step.state === 'blocked')
+}
+
 export function TeamPlanCard({ plan, teamId }: { plan: TeamPlan; teamId: string }) {
   const t = useT()
+  if (!showsTeamPlanCard(plan)) return null
   return (
     <section className="team-plan" aria-label={t('chat.teamPlan.title')}>
       <div className="team-plan-title">{t('chat.teamPlan.title')}</div>
