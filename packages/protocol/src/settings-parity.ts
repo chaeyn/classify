@@ -184,6 +184,8 @@ export const SETTINGS_METHODS = [
   "import.exportSkill",
   "designer.ensure",
   "designer.recommend",
+  "designer.apply",
+  "designer.dismiss",
   "designer.sources",
   "designer.forget",
 ] as const satisfies readonly MethodName[];
@@ -403,6 +405,8 @@ export const MARU_COMMANDS = [
   { command: "maru import grok-bot --save-skill", method: "import.exportSkill" },
   { command: "maru designer ensure", method: "designer.ensure" },
   { command: "maru designer recommend", method: "designer.recommend" },
+  { command: "maru designer apply", method: "designer.apply" },
+  { command: "maru designer skip", method: "designer.dismiss" },
   { command: "maru designer sources", method: "designer.sources" },
   { command: "maru designer forget", method: "designer.forget" },
   { command: "maru artifact ls", method: "document.list" },

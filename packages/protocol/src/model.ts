@@ -768,6 +768,18 @@ export const designCard = object({
   proposals: array(designProposal, { max: 3 }),
 });
 export type DesignCard = Infer<typeof designCard>;
+export const designOverrides = object(
+  {},
+  {
+    name: label,
+    job: string({ min: 1, max: 1000 }),
+    notDo: array(string({ min: 1, max: 300 }), { max: 3 }),
+    connectors: array(slug, { max: 50 }),
+    routine: nullable(designRoutine),
+    model: nullable(chainEntry),
+  },
+);
+export type DesignOverrides = Infer<typeof designOverrides>;
 export interface DesignAnswers {
   readonly help?: string;
   readonly apps?: readonly string[];

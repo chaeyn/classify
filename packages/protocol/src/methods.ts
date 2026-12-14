@@ -117,7 +117,9 @@ import {
   taskPatch,
   taskTierName,
   signInEngine,
+  designCard,
   designOrigin,
+  designOverrides,
   signalProject,
   skillEvidence,
   skillInfo,
@@ -1237,6 +1239,20 @@ export const METHODS = {
       },
     ),
     result: object({ status: oneOf(["card", "empty"] as const) }, { message }),
+  },
+  "designer.apply": {
+    params: object(
+      { message: id, key },
+      { proposal: id, all: boolean, overrides: designOverrides },
+    ),
+    result: object({
+      design: designCard,
+      errors: array(object({ proposal: id, error: string({ min: 1, max: 500 }) }), { max: 3 }),
+    }),
+  },
+  "designer.dismiss": {
+    params: object({ message: id, key }, { proposal: id }),
+    result: object({ design: designCard }),
   },
   "designer.sources": {
     params: empty,

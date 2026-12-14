@@ -1,0 +1,316 @@
+import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import type { DatabaseSync } from "node:sqlite";
+import type {
+  DesignCard,
+  DesignProposal,
+  Params,
+  Result,
+} from "@chaeyn/maru-protocol";
+import { claudeHomePath } from "../accounts/claude-homes.js";
+import { writeAudit } from "../approvals/audit.js";
+import { createBot, listBots } from "../bots/bots.js";
+import { provisionBotFolder } from "../bots/files.js";
+import { writeDesignedSoul } from "../bots/soul.js";
+import { BOT_TEMPLATES, namedInstructions } from "../bots/templates.js";
+import { proposeConnectCard } from "../connectors/card.js";
+import { listConnectors } from "../connectors/connectors.js";
+import { readProtocolMessage } from "../conversations/messages.js";
+import { appendEvent } from "../db/database.js";
+import { text } from "../db/rows.js";
+import { slugify } from "../import/agents/skills.js";
+import { resolveTurn } from "../models/tasks.js";
+import { MethodError } from "../protocol/errors.js";
+import type { Caller, Services } from "../protocol/dispatch.js";
+import { createRoutine } from "../routines/routines.js";
+import { linkAllBotMemory } from "../vault/service.js";
+import { connectorCatalogIds, sanitizeNever, uniqueName } from "./proposals.js";
+
+const KEY_LIMIT = 256;
+const applyKeys = new WeakMap<DatabaseSync, Map<string, Result<"designer.apply">>>();
+const dismissKeys = new WeakMap<DatabaseSync, Map<string, Result<"designer.dismiss">>>();
+
+export async function applyDesigner(
+  services: Services,
+  caller: Caller,
+  params: Params<"designer.apply">,
+): Promise<Result<"designer.apply">> {
+  const prior = recall(applyKeys, services.db, params.key);
+  if (prior !== null) return prior;
+  const card = readDesignCard(services.db, params.message);
+  const selected = selectProposals(card.design, params);
+  const errors: { proposal: string; error: string }[] = [];
+  const proposals: DesignProposal[] = [];
+  for (const proposal of card.design.proposals) {
+    if (!selected.some((entry) => entry.id === proposal.id)) {
+      proposals.push(proposal);
+      continue;
+    }
+    try {
+      proposals.push(await applyOne(services, card.message, proposal, params));
+    } catch (error) {
+      const message = errorMessage(error);
+      proposals.push({ ...proposal, state: "error", error: message });
+      errors.push({ proposal: proposal.id, error: message });
+    }
+  }
+  const design: DesignCard = { ...card.design, proposals };
+  storeDesign(services.db, card.message, card.data, design, services.now().toISOString());
+  const result = { design, errors };
+  remember(applyKeys, services.db, params.key, result);
+  writeAudit(
+    services.db,
+    services.now().toISOString(),
+    actor(caller),
+    "designer.apply",
+    `card=${params.message} applied=${String(selected.length)} errors=${String(errors.length)}`,
+  );
+  return result;
+}
+
+export function dismissDesigner(
+  services: Services,
+  caller: Caller,
+  params: Params<"designer.dismiss">,
+): Result<"designer.dismiss"> {
+  const prior = recall(dismissKeys, services.db, params.key);
+  if (prior !== null) return prior;
+  const card = readDesignCard(services.db, params.message);
+  if (params.proposal !== undefined && !card.design.proposals.some((entry) => entry.id === params.proposal)) {
+    throw new MethodError("not_found", `no proposal ${params.proposal}`);
+  }
+  const proposals = card.design.proposals.map((proposal) => {
+    if (proposal.state !== "proposed") return proposal;
+    if (params.proposal !== undefined && proposal.id !== params.proposal) return proposal;
+    return { ...proposal, state: "skipped" as const };
+  });
+  const design: DesignCard = { ...card.design, proposals };
+  storeDesign(services.db, card.message, card.data, design, services.now().toISOString());
+  const result = { design };
+  remember(dismissKeys, services.db, params.key, result);
+  writeAudit(
+    services.db,
+    services.now().toISOString(),
+    actor(caller),
+    "designer.dismiss",
+    `card=${params.message} proposal=${params.proposal ?? "all"}`,
+  );
+  return result;
+}
+
+async function applyOne(
+  services: Services,
+  messageId: string,
+  proposal: DesignProposal,
+  params: Params<"designer.apply">,
+): Promise<DesignProposal> {
+  if (proposal.kind !== "new") {
+    throw new MethodError("invalid_params", "this proposal adds to an existing bot");
+  }
+  const template = BOT_TEMPLATES.find((entry) => entry.id === proposal.template);
+  if (template === undefined) throw new MethodError("invalid_params", `unknown template ${proposal.template}`);
+  const overrides = params.all === true ? undefined : params.overrides;
+  const now = services.now().toISOString();
+  const name = uniqueName(overrides?.name ?? proposal.name, listBots(services.db).bots);
+  const id = uniqueBotId(services.db, name);
+  const model = overrides?.model ?? null;
+  const job = overrides?.job ?? proposal.job;
+  const notDo =
+    overrides?.notDo === undefined
+      ? proposal.notDo
+      : overrides.notDo.map((entry) => sanitizeNever(entry)).filter((entry): entry is string => entry !== null);
+  const allowed = new Set([
+    ...connectorCatalogIds(),
+    ...listConnectors(services.db).connectors.map((connector) => connector.id),
+  ]);
+  const connectors = (overrides?.connectors ?? proposal.connectors).filter((connector) => allowed.has(connector));
+  const routine = overrides?.routine !== undefined ? overrides.routine : proposal.routine;
+  createBot(
+    services.db,
+    {
+      id,
+      name,
+      appearance: { role: template.role },
+      chain: model === null ? [] : [model],
+    },
+    now,
+  );
+  services.db
+    .prepare("UPDATE bots SET permission_mode = 'guarded', allowlist = '[]' WHERE id = ?")
+    .run(id);
+  await provisionBotFolder(services.dataDir, id, name, namedInstructions(template.instructions, name));
+  await linkMemory(services, id);
+  const conversationId = mainConversation(services.db, id);
+  const account = model?.account ?? resolveTurn(services.db, conversationId).chain[0]?.account ?? null;
+  const { pending } = await writeDesignedSoul(services, {
+    botId: id,
+    key: `designer-apply:${messageId}:${proposal.id}`,
+    sections: soulSections(template, notDo, account, proposal.howIWork ?? []),
+  });
+  for (const connector of connectors) {
+    proposeConnectCard(
+      services.db,
+      { botId: id, conversationId, turnId: null },
+      connector,
+      null,
+      now,
+    );
+  }
+  if (routine !== null) {
+    createRoutine(
+      services.db,
+      { kind: "local" },
+      {
+        id: randomUUID(),
+        bot: id,
+        name: routine.name,
+        prompt: job,
+        schedule: routine.schedule,
+        enabled: params.all === true,
+      },
+      new Date(now),
+    );
+  }
+  return {
+    ...proposal,
+    state: "created",
+    name,
+    job,
+    notDo,
+    connectors,
+    routine,
+    createdBotId: id,
+    ...(pending ? { error: "SOUL changes wait for approval" } : {}),
+  };
+}
+
+function soulSections(
+  template: (typeof BOT_TEMPLATES)[number],
+  notDo: readonly string[],
+  account: string | null,
+  extraHow: readonly string[],
+): { section: "role" | "in-scope" | "out-of-scope" | "how-i-work"; text: string }[] {
+  const how = [...template.soul.howIWork, ...extraHow];
+  const filtered =
+    template.id === "coder" && !claudeHasPstack(account)
+      ? how.filter((line) => !line.includes("/pstack:poteto-mode"))
+      : how;
+  return [
+    { section: "role", text: template.role },
+    { section: "in-scope", text: template.soul.inScope.join("\n") },
+    { section: "out-of-scope", text: [...template.soul.outOfScope, ...notDo].join("\n") },
+    { section: "how-i-work", text: filtered.join("\n") },
+  ];
+}
+
+function claudeHasPstack(account: string | null): boolean {
+  if (account === null) return false;
+  const home = claudeHomePath(account);
+  if (home === null) return false;
+  try {
+    const settings = JSON.parse(readFileSync(join(home, "settings.json"), "utf8")) as {
+      enabledPlugins?: Record<string, unknown>;
+    };
+    return Object.entries(settings.enabledPlugins ?? {}).some(
+      ([id, enabled]) => enabled === true && id.startsWith("pstack@"),
+    );
+  } catch {
+    return false;
+  }
+}
+
+async function linkMemory(services: Services, botId: string): Promise<void> {
+  if (services.vault === undefined) return;
+  try {
+    await linkAllBotMemory(services, await services.vault.current(), botId);
+  } catch {
+    return;
+  }
+}
+
+function readDesignCard(
+  db: DatabaseSync,
+  id: string,
+): { message: string; data: Record<string, unknown>; design: DesignCard } {
+  const message = readProtocolMessage(db, id);
+  if (message === null || message.kind !== "assistant" || message.design === undefined) {
+    throw new MethodError("not_found", `no design card ${id}`);
+  }
+  const row = db.prepare("SELECT data FROM messages WHERE id = ?").get(id);
+  const data = row === undefined ? {} : (JSON.parse(text(row, "data")) as Record<string, unknown>);
+  return { message: id, data, design: message.design };
+}
+
+function selectProposals(
+  design: DesignCard,
+  params: Params<"designer.apply">,
+): DesignProposal[] {
+  if (params.all === true) return design.proposals.filter((proposal) => proposal.state === "proposed");
+  if (params.proposal !== undefined) {
+    const found = design.proposals.find((proposal) => proposal.id === params.proposal);
+    if (found === undefined) throw new MethodError("not_found", `no proposal ${params.proposal}`);
+    return found.state === "proposed" ? [found] : [];
+  }
+  const first = design.proposals.find((proposal) => proposal.state === "proposed");
+  return first === undefined ? [] : [first];
+}
+
+function storeDesign(
+  db: DatabaseSync,
+  id: string,
+  data: Record<string, unknown>,
+  design: DesignCard,
+  now: string,
+): void {
+  db.prepare("UPDATE messages SET data = ? WHERE id = ?").run(JSON.stringify({ ...data, design }), id);
+  appendEvent(db, { type: "message", ref: id, createdAt: now });
+}
+
+function mainConversation(db: DatabaseSync, botId: string): string {
+  const row = db
+    .prepare("SELECT id FROM conversations WHERE bot_id = ? AND kind = 'main' ORDER BY created_at, id LIMIT 1")
+    .get(botId);
+  if (row === undefined) throw new MethodError("not_found", `no main conversation for ${botId}`);
+  return text(row, "id");
+}
+
+function uniqueBotId(db: DatabaseSync, name: string): string {
+  const base = slugify(name) || "bot";
+  if (!botRowExists(db, base)) return base;
+  for (let suffix = 2; ; suffix += 1) {
+    const candidate = `${base}-${String(suffix)}`;
+    if (!botRowExists(db, candidate)) return candidate;
+  }
+}
+
+function botRowExists(db: DatabaseSync, id: string): boolean {
+  return db.prepare("SELECT 1 FROM bots WHERE id = ?").get(id) !== undefined;
+}
+
+function actor(caller: Caller): string {
+  if (caller.kind === "bot") return `bot:${caller.botId}`;
+  if (caller.kind === "device") return `device:${caller.id}`;
+  return "local";
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function recall<T>(map: WeakMap<DatabaseSync, Map<string, T>>, db: DatabaseSync, key: string): T | null {
+  return map.get(db)?.get(key) ?? null;
+}
+
+function remember<T>(map: WeakMap<DatabaseSync, Map<string, T>>, db: DatabaseSync, key: string, value: T): void {
+  let keys = map.get(db);
+  if (keys === undefined) {
+    keys = new Map<string, T>();
+    map.set(db, keys);
+  }
+  if (keys.size >= KEY_LIMIT && !keys.has(key)) {
+    const oldest = keys.keys().next().value;
+    if (oldest !== undefined) keys.delete(oldest);
+  }
+  keys.set(key, value);
+}
