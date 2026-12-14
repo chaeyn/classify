@@ -2,17 +2,12 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import type {
-  DesignCard,
-  DesignProposal,
-  Params,
-  Result,
-} from "@chaeyn/maru-protocol";
+import type { DesignCard, DesignProposal, Params, Result } from "@chaeyn/maru-protocol";
 import { claudeHomePath } from "../accounts/claude-homes.js";
 import { writeAudit } from "../approvals/audit.js";
-import { createBot, listBots } from "../bots/bots.js";
+import { createBot, listBots, readBot } from "../bots/bots.js";
 import { provisionBotFolder } from "../bots/files.js";
-import { writeDesignedSoul } from "../bots/soul.js";
+import { readSoulSnapshot, writeDesignedSoul } from "../bots/soul.js";
 import { BOT_TEMPLATES, namedInstructions } from "../bots/templates.js";
 import { proposeConnectCard } from "../connectors/card.js";
 import { listConnectors } from "../connectors/connectors.js";
@@ -25,11 +20,16 @@ import { MethodError } from "../protocol/errors.js";
 import type { Caller, Services } from "../protocol/dispatch.js";
 import { createRoutine } from "../routines/routines.js";
 import { linkAllBotMemory } from "../vault/service.js";
+import { attachHistory } from "./history.js";
 import { connectorCatalogIds, sanitizeNever, uniqueName } from "./proposals.js";
 
 const KEY_LIMIT = 256;
+const PENDING_NOTE = "SOUL changes wait for approval";
 const applyKeys = new WeakMap<DatabaseSync, Map<string, Result<"designer.apply">>>();
 const dismissKeys = new WeakMap<DatabaseSync, Map<string, Result<"designer.dismiss">>>();
+
+type Card = { readonly message: string; readonly data: Record<string, unknown>; readonly design: DesignCard };
+type SoulSection = "role" | "in-scope" | "out-of-scope" | "how-i-work";
 
 export async function applyDesigner(
   services: Services,
@@ -48,7 +48,7 @@ export async function applyDesigner(
       continue;
     }
     try {
-      proposals.push(await applyOne(services, card.message, proposal, params));
+      proposals.push(await applyOne(services, card, proposal, params));
     } catch (error) {
       const message = errorMessage(error);
       proposals.push({ ...proposal, state: "error", error: message });
@@ -101,31 +101,58 @@ export function dismissDesigner(
 
 async function applyOne(
   services: Services,
-  messageId: string,
+  card: Card,
   proposal: DesignProposal,
   params: Params<"designer.apply">,
 ): Promise<DesignProposal> {
-  if (proposal.kind !== "new") {
-    throw new MethodError("invalid_params", "this proposal adds to an existing bot");
-  }
   const template = BOT_TEMPLATES.find((entry) => entry.id === proposal.template);
   if (template === undefined) throw new MethodError("invalid_params", `unknown template ${proposal.template}`);
   const overrides = params.all === true ? undefined : params.overrides;
   const now = services.now().toISOString();
-  const name = uniqueName(overrides?.name ?? proposal.name, listBots(services.db).bots);
-  const id = uniqueBotId(services.db, name);
-  const model = overrides?.model ?? null;
   const job = overrides?.job ?? proposal.job;
   const notDo =
     overrides?.notDo === undefined
       ? proposal.notDo
       : overrides.notDo.map((entry) => sanitizeNever(entry)).filter((entry): entry is string => entry !== null);
-  const allowed = new Set([
-    ...connectorCatalogIds(),
-    ...listConnectors(services.db).connectors.map((connector) => connector.id),
-  ]);
-  const connectors = (overrides?.connectors ?? proposal.connectors).filter((connector) => allowed.has(connector));
   const routine = overrides?.routine !== undefined ? overrides.routine : proposal.routine;
+  const connectors = allowedConnectors(services.db, overrides?.connectors ?? proposal.connectors);
+  const enabled = params.all === true;
+  if (proposal.kind === "existing") {
+    const botId = proposal.existingBotId;
+    if (botId === undefined) throw new MethodError("invalid_params", "an Add to proposal has no bot");
+    const bot = readBot(services.db, botId);
+    if (bot === null) throw new MethodError("not_found", `no bot ${botId}`);
+    const conversationId = mainConversation(services.db, botId);
+    const account = resolveTurn(services.db, conversationId).chain[0]?.account ?? null;
+    const pending = await appendDesignedSoul(
+      services,
+      botId,
+      `designer-apply:${card.message}:${proposal.id}`,
+      soulSections(template, notDo, account, proposal.howIWork ?? []),
+    );
+    attachHistory(services, {
+      packs: card.design.packs,
+      projectKeys: proposal.projectKeys,
+      toBotId: botId,
+      now,
+    });
+    postConnectCards(services.db, botId, conversationId, connectors, now);
+    createProposalRoutine(services.db, botId, routine, job, enabled, now);
+    return {
+      ...proposal,
+      state: "added",
+      name: bot.name,
+      job,
+      notDo,
+      connectors,
+      routine,
+      ...(pending ? { error: PENDING_NOTE } : {}),
+    };
+  }
+  if (proposal.kind !== "new") throw new MethodError("invalid_params", "this proposal is not a new bot");
+  const name = uniqueName(overrides?.name ?? proposal.name, listBots(services.db).bots);
+  const id = uniqueBotId(services.db, name);
+  const model = overrides?.model ?? null;
   createBot(
     services.db,
     {
@@ -145,33 +172,17 @@ async function applyOne(
   const account = model?.account ?? resolveTurn(services.db, conversationId).chain[0]?.account ?? null;
   const { pending } = await writeDesignedSoul(services, {
     botId: id,
-    key: `designer-apply:${messageId}:${proposal.id}`,
+    key: `designer-apply:${card.message}:${proposal.id}`,
     sections: soulSections(template, notDo, account, proposal.howIWork ?? []),
   });
-  for (const connector of connectors) {
-    proposeConnectCard(
-      services.db,
-      { botId: id, conversationId, turnId: null },
-      connector,
-      null,
-      now,
-    );
-  }
-  if (routine !== null) {
-    createRoutine(
-      services.db,
-      { kind: "local" },
-      {
-        id: randomUUID(),
-        bot: id,
-        name: routine.name,
-        prompt: job,
-        schedule: routine.schedule,
-        enabled: params.all === true,
-      },
-      new Date(now),
-    );
-  }
+  attachHistory(services, {
+    packs: card.design.packs,
+    projectKeys: proposal.projectKeys,
+    toBotId: id,
+    now,
+  });
+  postConnectCards(services.db, id, conversationId, connectors, now);
+  createProposalRoutine(services.db, id, routine, job, enabled, now);
   return {
     ...proposal,
     state: "created",
@@ -181,7 +192,7 @@ async function applyOne(
     connectors,
     routine,
     createdBotId: id,
-    ...(pending ? { error: "SOUL changes wait for approval" } : {}),
+    ...(pending ? { error: PENDING_NOTE } : {}),
   };
 }
 
@@ -190,7 +201,7 @@ function soulSections(
   notDo: readonly string[],
   account: string | null,
   extraHow: readonly string[],
-): { section: "role" | "in-scope" | "out-of-scope" | "how-i-work"; text: string }[] {
+): { section: SoulSection; text: string }[] {
   const how = [...template.soul.howIWork, ...extraHow];
   const filtered =
     template.id === "coder" && !claudeHasPstack(account)
@@ -202,6 +213,75 @@ function soulSections(
     { section: "out-of-scope", text: [...template.soul.outOfScope, ...notDo].join("\n") },
     { section: "how-i-work", text: filtered.join("\n") },
   ];
+}
+
+async function appendDesignedSoul(
+  services: Services,
+  botId: string,
+  key: string,
+  additions: readonly { section: SoulSection; text: string }[],
+): Promise<boolean> {
+  const current = readSoulSnapshot(services.dataDir, botId);
+  const sections: { section: SoulSection; text: string }[] = [];
+  for (const addition of additions) {
+    const existing = current[addition.section]
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0);
+    const missing = addition.text
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0 && !existing.includes(line));
+    if (missing.length === 0) continue;
+    sections.push({ section: addition.section, text: [...existing, ...missing].join("\n") });
+  }
+  if (sections.length === 0) return false;
+  const { pending } = await writeDesignedSoul(services, { botId, key, sections });
+  return pending;
+}
+
+function allowedConnectors(db: DatabaseSync, requested: readonly string[]): string[] {
+  const allowed = new Set([
+    ...connectorCatalogIds(),
+    ...listConnectors(db).connectors.map((connector) => connector.id),
+  ]);
+  return requested.filter((connector) => allowed.has(connector));
+}
+
+function postConnectCards(
+  db: DatabaseSync,
+  botId: string,
+  conversationId: string,
+  connectors: readonly string[],
+  now: string,
+): void {
+  for (const connector of connectors) {
+    proposeConnectCard(db, { botId, conversationId, turnId: null }, connector, null, now);
+  }
+}
+
+function createProposalRoutine(
+  db: DatabaseSync,
+  botId: string,
+  routine: DesignProposal["routine"],
+  job: string,
+  enabled: boolean,
+  now: string,
+): void {
+  if (routine === null) return;
+  createRoutine(
+    db,
+    { kind: "local" },
+    {
+      id: randomUUID(),
+      bot: botId,
+      name: routine.name,
+      prompt: job,
+      schedule: routine.schedule,
+      enabled,
+    },
+    new Date(now),
+  );
 }
 
 function claudeHasPstack(account: string | null): boolean {
@@ -229,10 +309,7 @@ async function linkMemory(services: Services, botId: string): Promise<void> {
   }
 }
 
-function readDesignCard(
-  db: DatabaseSync,
-  id: string,
-): { message: string; data: Record<string, unknown>; design: DesignCard } {
+function readDesignCard(db: DatabaseSync, id: string): Card {
   const message = readProtocolMessage(db, id);
   if (message === null || message.kind !== "assistant" || message.design === undefined) {
     throw new MethodError("not_found", `no design card ${id}`);
@@ -242,10 +319,7 @@ function readDesignCard(
   return { message: id, data, design: message.design };
 }
 
-function selectProposals(
-  design: DesignCard,
-  params: Params<"designer.apply">,
-): DesignProposal[] {
+function selectProposals(design: DesignCard, params: Params<"designer.apply">): DesignProposal[] {
   if (params.all === true) return design.proposals.filter((proposal) => proposal.state === "proposed");
   if (params.proposal !== undefined) {
     const found = design.proposals.find((proposal) => proposal.id === params.proposal);

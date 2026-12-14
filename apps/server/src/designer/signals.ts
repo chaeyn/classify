@@ -400,6 +400,7 @@ function memoryForSlug(
     }
     if (source === "codex") {
       names.push(relative);
+      paths.push(relative);
     }
   }
   return { names: names.sort(), paths: paths.sort() };
