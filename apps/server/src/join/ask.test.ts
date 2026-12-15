@@ -277,6 +277,27 @@ describe("asking a joined device", () => {
     expect(pings).toBe(1);
   });
 
+  it("refuses worker.resume on an old device that does not list it", async () => {
+    const primary = await startPrimary();
+    const joined = await startJoined(primary);
+    primary.asks.advertise(joined.device, ["worker.start"]);
+    expect(
+      await refusal(
+        primary.asks.ask(joined.device, "worker.resume", {
+          worker: "wrk-1",
+          previous: "maru-w-wrk-1:20260102-0304-say-hello",
+          engine: "claude-code",
+          folder: "/work/test-box",
+          prompt: "say hello",
+          env: {},
+        }),
+      ),
+    ).toEqual({
+      code: "unavailable",
+      message: "This needs a newer Maru on test-box. Update Maru there.",
+    });
+  });
+
   it("turns unknown_method from a device that lists nothing into the same sentence", async () => {
     const primary = await startPrimary();
     const joined = await startJoined(primary, {
