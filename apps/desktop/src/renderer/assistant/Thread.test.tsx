@@ -2802,6 +2802,38 @@ describe('Thread older history', () => {
       expect(onLoadOlder).toHaveBeenCalledTimes(1)
     })
 
+    it('loads older pages when checkVisibility reports the scroller visible', () => {
+      const originalCheck = Object.getOwnPropertyDescriptor(Element.prototype, 'checkVisibility')
+      const originalWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth')
+      let visible = false
+      Object.defineProperty(Element.prototype, 'checkVisibility', {
+        configurable: true,
+        value: vi.fn(() => visible),
+      })
+      Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+        configurable: true,
+        get: () => 400,
+      })
+      try {
+        const onLoadOlder = vi.fn()
+        const latest = [bubble('only', 'assistant', 'Routine report.')]
+        const { rerenderItems } = renderThread(latest, { older: 'more', onLoadOlder })
+        expect(onLoadOlder).not.toHaveBeenCalled()
+
+        visible = true
+        act(() => rerenderItems(latest, { older: 'more', onLoadOlder, visible: false }))
+        act(() => rerenderItems(latest, { older: 'more', onLoadOlder, visible: true }))
+        expect(onLoadOlder).toHaveBeenCalledTimes(1)
+      } finally {
+        if (originalCheck)
+          Object.defineProperty(Element.prototype, 'checkVisibility', originalCheck)
+        else Reflect.deleteProperty(Element.prototype, 'checkVisibility')
+        if (originalWidth)
+          Object.defineProperty(HTMLElement.prototype, 'clientWidth', originalWidth)
+        else Reflect.deleteProperty(HTMLElement.prototype, 'clientWidth')
+      }
+    })
+
     it('loads older pages once the scroller is placed by a shown pane', () => {
       const onLoadOlder = vi.fn()
       const latest = [bubble('only', 'assistant', 'Routine report.')]
