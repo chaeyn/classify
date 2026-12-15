@@ -40,7 +40,13 @@ const EditBotDialog = lazy(() =>
   import('./EditBotDialog').then((mod) => ({ default: mod.EditBotDialog })),
 )
 import { loadBotTeams, loadPendingBotTeams, subscribeBotTeams } from './teams'
-import { hideBot, loadHiddenBots, subscribeHiddenBots, unhideBot } from './hiddenBots'
+import {
+  hideBot,
+  loadHiddenBots,
+  saveHiddenBots,
+  subscribeHiddenBots,
+  unhideBot,
+} from './hiddenBots'
 import { Icon } from './icons'
 import { SidebarUpdateButton } from './SidebarUpdateButton'
 import { ManageTeamDialog } from './ManageTeamDialog'
@@ -150,7 +156,7 @@ const BOT_DRAG_MIME = 'application/x-maru-bot'
 const SIDEBAR_SECTION_DRAG_MIME = 'application/x-maru-sidebar-section'
 const SIDEBAR_FIRST_SECTION_KEY = 'maru.sidebar-first-section'
 
-type BotSection = 'pinned' | 'unpinned'
+type BotSection = 'pinned' | 'unpinned' | 'hidden'
 type SidebarSection = 'created' | 'groups'
 
 type DragPayload = {
@@ -183,6 +189,10 @@ function botDropPosition(
   return event.clientY >= top + height / 2 ? 'after' : 'before'
 }
 
+function crossSectionAllowed(from: BotSection, to: BotSection): boolean {
+  return from !== to && (from === 'hidden' || to === 'hidden')
+}
+
 function parseDragPayload(dataTransfer: DataTransfer | null): DragPayload | null {
   if (!dataTransfer) return null
   const raw = dataTransfer.getData(BOT_DRAG_MIME)
@@ -192,7 +202,7 @@ function parseDragPayload(dataTransfer: DataTransfer | null): DragPayload | null
     if (!parsed || typeof parsed !== 'object') return null
     const row = parsed as Record<string, unknown>
     if (
-      (row.section !== 'pinned' && row.section !== 'unpinned') ||
+      (row.section !== 'pinned' && row.section !== 'unpinned' && row.section !== 'hidden') ||
       typeof row.agentId !== 'string'
     ) {
       return null
@@ -614,7 +624,7 @@ function UnpinnedRow({
           <span className={rail ? 'bot-rail-avatar' : 'bot-row-avatar'}>
             <AgentAvatar id={agent.id} name={agent.name} size="md" variant="character" />
             <BotStatusDot agent={agent} />
-            <CountBadge count={badgeCount} />
+            <CountBadge count={badgeCount} quiet={hidden} />
           </span>
           {!rail && (
             <span className="bot-row-text">
@@ -780,10 +790,14 @@ export function Sidebar({
       ),
     [agents, pinnedSet, hiddenSet, botOrder],
   )
-  const hidden = useMemo(
-    () => agents.filter((agent) => hiddenSet.has(agent.id) && !pinnedSet.has(agent.id)),
-    [agents, hiddenSet, pinnedSet],
-  )
+  const hidden = useMemo(() => {
+    const byId = new Map(agents.map((agent) => [agent.id, agent]))
+    return hiddenIds.flatMap((id) => {
+      if (pinnedSet.has(id)) return []
+      const agent = byId.get(id)
+      return agent ? [agent] : []
+    })
+  }, [agents, hiddenIds, pinnedSet])
   const [editing, setEditing] = useState<Agent | null>(null)
   const [deleting, setDeleting] = useState<Agent | null>(null)
   const [creatingGroup, setCreatingGroup] = useState(false)
@@ -843,6 +857,8 @@ export function Sidebar({
   const dragRef = useRef<DragPayload | null>(null)
   const [dragging, setDragging] = useState<DragPayload | null>(null)
   const [dropTarget, setDropTarget] = useState<BotDropTarget | null>(null)
+  const [hiddenHeaderTarget, setHiddenHeaderTarget] = useState<BotDropPosition | null>(null)
+  const hiddenOpenTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const sectionDragRef = useRef<SidebarSection | null>(null)
   const [sectionDropTarget, setSectionDropTarget] = useState<SidebarSection | null>(null)
 
@@ -895,10 +911,36 @@ export function Sidebar({
     },
   })
 
+  const clearHiddenOpenTimer = () => {
+    if (hiddenOpenTimer.current === null) return
+    clearTimeout(hiddenOpenTimer.current)
+    hiddenOpenTimer.current = null
+  }
+
   const clearDrag = () => {
     dragRef.current = null
     setDragging(null)
     setDropTarget(null)
+    setHiddenHeaderTarget(null)
+    clearHiddenOpenTimer()
+  }
+
+  const sectionVisibleIds = (section: BotSection): string[] => {
+    if (section === 'pinned') return pinned.map((agent) => agent.id)
+    if (section === 'hidden') return hidden.map((agent) => agent.id)
+    return unpinned.map((agent) => agent.id)
+  }
+
+  const sectionStoredIds = (section: BotSection): string[] => {
+    if (section === 'pinned') return pinnedIds
+    if (section === 'hidden') return hiddenIds
+    return botOrder
+  }
+
+  const saveSectionIds = (section: BotSection, ids: string[]) => {
+    if (section === 'pinned') savePinnedBots(ids)
+    else if (section === 'hidden') saveHiddenBots(ids)
+    else saveBotOrder(ids)
   }
 
   const reorderSection = (
@@ -907,32 +949,46 @@ export function Sidebar({
     toId: string,
     position: BotDropPosition,
   ) => {
-    if (section === 'pinned') {
-      const visible = pinned.map((agent) => agent.id)
-      const next = reorderIds(visible, fromId, toId, position)
-      if (next.every((id, index) => id === visible[index])) return
-      savePinnedBots(mergeReorderedIds(next, pinnedIds))
-      return
-    }
-    const visible = unpinned.map((agent) => agent.id)
+    const visible = sectionVisibleIds(section)
     const next = reorderIds(visible, fromId, toId, position)
     if (next.every((id, index) => id === visible[index])) return
-    saveBotOrder(mergeReorderedIds(next, botOrder))
+    saveSectionIds(section, mergeReorderedIds(next, sectionStoredIds(section)))
   }
 
   const moveSectionBy = (section: BotSection, agentId: string, delta: -1 | 1): boolean => {
-    if (section === 'pinned') {
-      const visible = pinned.map((agent) => agent.id)
-      const next = moveIdBy(visible, agentId, delta)
-      if (next.every((id, index) => id === visible[index])) return false
-      savePinnedBots(mergeReorderedIds(next, pinnedIds))
-      return true
-    }
-    const visible = unpinned.map((agent) => agent.id)
+    const visible = sectionVisibleIds(section)
     const next = moveIdBy(visible, agentId, delta)
     if (next.every((id, index) => id === visible[index])) return false
-    saveBotOrder(mergeReorderedIds(next, botOrder))
+    saveSectionIds(section, mergeReorderedIds(next, sectionStoredIds(section)))
     return true
+  }
+
+  const moveAcross = (
+    active: DragPayload,
+    targetSection: BotSection,
+    targetId: string | null,
+    position: BotDropPosition,
+  ) => {
+    if (!crossSectionAllowed(active.section, targetSection)) return
+    const id = active.agentId
+    if (active.section !== 'unpinned') {
+      const sourceVisible = sectionVisibleIds(active.section).filter(
+        (candidate) => candidate !== id,
+      )
+      const sourceStored = sectionStoredIds(active.section).filter((candidate) => candidate !== id)
+      saveSectionIds(active.section, mergeReorderedIds(sourceVisible, sourceStored))
+    }
+    const targetVisible = sectionVisibleIds(targetSection).filter((candidate) => candidate !== id)
+    const targetStored = sectionStoredIds(targetSection).filter((candidate) => candidate !== id)
+    let nextVisible: string[]
+    if (targetId === null) {
+      nextVisible = [...targetVisible, id]
+    } else {
+      const index = targetVisible.indexOf(targetId)
+      const at = index < 0 ? targetVisible.length : index + (position === 'after' ? 1 : 0)
+      nextVisible = [...targetVisible.slice(0, at), id, ...targetVisible.slice(at)]
+    }
+    saveSectionIds(targetSection, mergeReorderedIds(nextVisible, targetStored))
   }
 
   const reorderPropsFor = (section: BotSection, agentId: string): BotReorderProps => ({
@@ -946,6 +1002,7 @@ export function Sidebar({
       dragRef.current = payload
       setDragging(payload)
       setDropTarget(null)
+      setHiddenHeaderTarget(null)
       if (event.dataTransfer) {
         event.dataTransfer.effectAllowed = 'move'
         event.dataTransfer.setData(BOT_DRAG_MIME, JSON.stringify(payload))
@@ -954,14 +1011,16 @@ export function Sidebar({
     },
     onDragOver: (event) => {
       const active = dragRef.current ?? parseDragPayload(event.dataTransfer)
-      if (!active || active.section !== section) return
+      if (!active || (active.section !== section && !crossSectionAllowed(active.section, section)))
+        return
       event.preventDefault()
       if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
-      if (active.agentId === agentId) {
+      if (active.section === section && active.agentId === agentId) {
         setDropTarget(null)
         return
       }
       const position = botDropPosition(event, section, layout)
+      setHiddenHeaderTarget(null)
       setDropTarget((current) =>
         current?.section === section && current.agentId === agentId && current.position === position
           ? current
@@ -977,10 +1036,18 @@ export function Sidebar({
     },
     onDrop: (event) => {
       const active = dragRef.current ?? parseDragPayload(event.dataTransfer)
+      const position = botDropPosition(event, section, layout)
       clearDrag()
-      if (!active || active.section !== section || active.agentId === agentId) return
+      if (!active) return
+      if (active.section === section) {
+        if (active.agentId === agentId) return
+        event.preventDefault()
+        reorderSection(section, active.agentId, agentId, position)
+        return
+      }
+      if (!crossSectionAllowed(active.section, section)) return
       event.preventDefault()
-      reorderSection(section, active.agentId, agentId, botDropPosition(event, section, layout))
+      moveAcross(active, section, agentId, position)
     },
     onDragEnd: clearDrag,
     onKeyDown: (event) => {
@@ -999,6 +1066,37 @@ export function Sidebar({
       }
     },
   })
+
+  const hiddenHeaderDropProps = {
+    onDragOver: (event: DragEvent<HTMLDivElement>) => {
+      const active = dragRef.current ?? parseDragPayload(event.dataTransfer)
+      if (!active || !crossSectionAllowed(active.section, 'hidden')) return
+      if (hidden.length > 0 && hiddenOpen) return
+      event.preventDefault()
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
+      setDropTarget(null)
+      setHiddenHeaderTarget('after')
+      if (!hiddenOpen && hidden.length > 0 && hiddenOpenTimer.current === null) {
+        hiddenOpenTimer.current = setTimeout(() => {
+          hiddenOpenTimer.current = null
+          setHiddenOpen(true)
+        }, 600)
+      }
+    },
+    onDragLeave: (event: DragEvent<HTMLDivElement>) => {
+      if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))
+        return
+      setHiddenHeaderTarget((current) => (current === 'after' ? null : current))
+      clearHiddenOpenTimer()
+    },
+    onDrop: (event: DragEvent<HTMLDivElement>) => {
+      const active = dragRef.current ?? parseDragPayload(event.dataTransfer)
+      clearDrag()
+      if (!active || !crossSectionAllowed(active.section, 'hidden')) return
+      event.preventDefault()
+      moveAcross(active, 'hidden', null, 'after')
+    },
+  }
 
   const selectAgent = (agentId: string) => store.dispatch({ type: 'select-agent', agentId })
   const appearance = useAppearance()
@@ -1074,7 +1172,7 @@ export function Sidebar({
       {unpinned.length > 0 && <Collapsible.Content asChild>{unpinnedList}</Collapsible.Content>}
     </Collapsible.Root>
   )
-  const hiddenSection = hidden.length > 0 && (
+  const hiddenSection = (hidden.length > 0 || dragging !== null) && (
     <Collapsible.Root
       key="hidden"
       className={rail ? undefined : 'hidden-bots sidebar-category'}
@@ -1082,13 +1180,16 @@ export function Sidebar({
       aria-label={rail ? undefined : t('sidebar.hiddenBotsLabel')}
       open={rail || hiddenOpen}
       onOpenChange={setHiddenOpen}
+      data-drop-target={hiddenHeaderTarget ?? undefined}
     >
       {!rail && (
-        <div className="sidebar-section-header">
-          <Collapsible.Trigger className="sidebar-section-toggle">
-            {t('sidebar.hiddenBots', { count: hidden.length })}
-            <Icon name="chevronRight" size={12} />
-          </Collapsible.Trigger>
+        <div className="sidebar-section-header" {...hiddenHeaderDropProps}>
+          <Hint label={t('sidebar.hiddenBotsHint')} side="right">
+            <Collapsible.Trigger className="sidebar-section-toggle">
+              {t('sidebar.hiddenBots', { count: hidden.length })}
+              <Icon name="chevronRight" size={12} />
+            </Collapsible.Trigger>
+          </Hint>
         </div>
       )}
       <Collapsible.Content asChild>
@@ -1106,6 +1207,7 @@ export function Sidebar({
                 hidden
                 serverConnected={serverConnected}
                 subtitle={jobSubtitles.get(agent.id) ?? null}
+                reorder={reorderPropsFor('hidden', agent.id)}
                 onSelect={() => selectAgent(agent.id)}
                 onQuickChat={onOpenQuickChat ? () => onOpenQuickChat(agent.id) : undefined}
                 onEdit={() => setEditing(agent)}

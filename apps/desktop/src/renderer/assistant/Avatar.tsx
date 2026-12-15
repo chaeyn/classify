@@ -53,11 +53,15 @@ export function AvatarPreview({
   return <Avatar appearance={{ avatarId, colorSlot, displayName: '' }} size={size} />
 }
 
-export function CountBadge({ count }: { count: number }) {
+export function CountBadge({ count, quiet }: { count: number; quiet?: boolean }) {
   const t = useT()
   if (count <= 0) return null
   return (
-    <span className="count-badge" aria-label={t('sidebar.unreadCount', { count })}>
+    <span
+      className="count-badge"
+      data-quiet={quiet || undefined}
+      aria-label={t('sidebar.unreadCount', { count })}
+    >
       {count > 99 ? '99+' : count}
     </span>
   )

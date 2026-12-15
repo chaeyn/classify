@@ -643,6 +643,26 @@ export const STATES = [
     enter: ["hidden-bots", "open"],
     reveal: ".hidden-bots .bot-list .bot-row",
   },
+  {
+    id: "sidebar-hidden-bots-reorder",
+    scenario: "team",
+    enter: ["hidden-bots", "reorder"],
+    reveal: ".hidden-bots .bot-list",
+  },
+  {
+    id: "sidebar-hidden-bots-drag-target",
+    scenario: "team",
+    enter: ["hidden-bots", "drag-target"],
+    reveal: ".hidden-bots",
+  },
+  {
+    id: "sidebar-hidden-bots-tooltip",
+    scenario: "team",
+    enter: ["hidden-bots", "closed"],
+    reveal: ".hidden-bots .sidebar-section-toggle",
+    hover: ".hidden-bots .sidebar-section-toggle",
+    tooltip: true,
+  },
   { id: "sidebar-no-update", scenario: "default", enter: null },
   { id: "sidebar-update-ready", scenario: "update-ready", enter: null },
   { id: "sidebar-update-downloading", scenario: "update-downloading", enter: null },
@@ -4011,33 +4031,37 @@ export async function enterState(action, arg, mac) {
     return true;
   }
   if (action === "hidden-bots") {
-    const bot = await wait(
-      () =>
-        [...document.querySelectorAll(".sidebar button")].find((button) =>
-          (button.getAttribute("aria-label") || "").startsWith("Study"),
-        ),
-      "Study sidebar bot",
-    );
-    bot.dispatchEvent(
-      new MouseEvent("contextmenu", {
-        bubbles: true,
-        cancelable: true,
-        clientX: 24,
-        clientY: 24,
-      }),
-    );
-    const hideItem = await wait(
-      () =>
-        [...document.querySelectorAll("[role='menuitem']")].find(
-          (el) => el.textContent.trim() === "Hide bot",
-        ),
-      "Hide bot menu item",
-    );
-    hideItem.click();
-    await wait(
-      () => document.querySelector("[role='menuitem']") == null,
-      "menu closed after Hide bot",
-    );
+    const hide = async (name) => {
+      const bot = await wait(
+        () =>
+          [...document.querySelectorAll(".sidebar button")].find((button) =>
+            (button.getAttribute("aria-label") || "").startsWith(name),
+          ),
+        `${name} sidebar bot`,
+      );
+      bot.dispatchEvent(
+        new MouseEvent("contextmenu", {
+          bubbles: true,
+          cancelable: true,
+          clientX: 24,
+          clientY: 24,
+        }),
+      );
+      const hideItem = await wait(
+        () =>
+          [...document.querySelectorAll("[role='menuitem']")].find(
+            (el) => el.textContent.trim() === "Hide bot",
+          ),
+        "Hide bot menu item",
+      );
+      hideItem.click();
+      await wait(
+        () => document.querySelector("[role='menuitem']") == null,
+        "menu closed after Hide bot",
+      );
+    };
+    await hide("Study");
+    if (arg === "reorder") await hide("Writing");
     const toggle = await wait(
       () => document.querySelector(".hidden-bots .sidebar-section-toggle"),
       "Hidden bots section toggle",
@@ -4046,12 +4070,61 @@ export async function enterState(action, arg, mac) {
     if (categories.at(-1) !== toggle.closest(".sidebar-category")) {
       throw new Error("Hidden bots is not the last sidebar section");
     }
-    if (arg === "open") {
+    if (arg === "open" || arg === "reorder" || arg === "drag-target") {
       toggle.click();
       await wait(
         () => document.querySelector(".hidden-bots .bot-list .bot-row"),
         "hidden bot row visible",
       );
+    }
+    if (arg === "reorder" || arg === "drag-target") {
+      const dragTo = (source, target, edge) => {
+        const dataTransfer = new DataTransfer();
+        source.dispatchEvent(
+          new DragEvent("dragstart", {
+            bubbles: true,
+            cancelable: true,
+            dataTransfer,
+          }),
+        );
+        const rect = target.getBoundingClientRect();
+        const clientY = edge === "top" ? rect.top + 2 : rect.bottom - 2;
+        target.dispatchEvent(
+          new DragEvent("dragover", {
+            bubbles: true,
+            cancelable: true,
+            clientX: rect.left + 12,
+            clientY,
+            dataTransfer,
+          }),
+        );
+      };
+      if (arg === "reorder") {
+        const rows = [...document.querySelectorAll(".hidden-bots .bot-row")];
+        if (rows.length < 2) throw new Error("need two hidden bots to reorder");
+        dragTo(rows[0], rows[1], "bottom");
+        await wait(
+          () => document.querySelector(".hidden-bots .bot-row[data-drop-target]"),
+          "hidden reorder drop target",
+        );
+      } else {
+        const source = await wait(
+          () =>
+            [...document.querySelectorAll(".created-bots .bot-list .bot-row")].find((button) =>
+              (button.getAttribute("aria-label") || "").startsWith("Writing"),
+            ),
+          "Writing bot row",
+        );
+        const target = await wait(
+          () => document.querySelector(".hidden-bots .bot-row"),
+          "hidden Study row",
+        );
+        dragTo(source, target, "top");
+        await wait(
+          () => document.querySelector(".hidden-bots .bot-list .bot-row[data-drop-target]"),
+          "hidden drag target",
+        );
+      }
     }
     toggle.closest(".sidebar-category")?.scrollIntoView({ block: "nearest" });
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
