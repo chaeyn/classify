@@ -7,7 +7,7 @@ import { providerAccountFor } from "../accounts/accounts.js";
 import { readTurnSources } from "../bots/files.js";
 import { soulScope } from "../bots/soul.js";
 import { appendEvent, withTransaction } from "../db/database.js";
-import { text, textOrNull } from "../db/rows.js";
+import { text } from "../db/rows.js";
 import { chainFor, entrySkipReason } from "../loop/fallback.js";
 import { deliverTeamAnswer, launchHeld, sendConversation, type LoopHost, type TeamSendDecision } from "../loop/engine.js";
 import { MethodError } from "../protocol/errors.js";
@@ -23,7 +23,18 @@ import {
   type ActivePlan,
   type PlanCommand,
 } from "./team-plan.js";
-import { rulesRoles, seatOf, teamPostFacts, type TeamAssignment, type TeamPostFacts, type TeamRosterMember } from "./teams.js";
+import {
+  recentTeamLines,
+  rulesRoles,
+  seatOf,
+  teamPostFacts,
+  teamThreadBlock,
+  TEAM_THREAD_LIMIT,
+  TEAM_THREAD_LINE_LIMIT,
+  type TeamAssignment,
+  type TeamPostFacts,
+  type TeamRosterMember,
+} from "./teams.js";
 import {
   JEV_TIMEOUT_MS,
   jevClient,
@@ -41,14 +52,15 @@ const LEADER_TIMEOUT_MS = 8000;
 const ANSWER_THRESHOLD = 0.6;
 const ORDER_THRESHOLD = 0.6;
 const WORK_THRESHOLD = 0.7;
+const SCOPE_THRESHOLD = 0.7;
 const READ_THRESHOLD = 0.7;
 const READ_TURN_THRESHOLD = 0.85;
 const TYPESAFE_ACCOUNT = "typesafe";
 const TYPESAFE_WIRE = "typesafe";
 const WORK_CAP = 3;
 const READ_CAP = 2;
-const RECENT_LIMIT = 12;
-const LINE_LIMIT = 300;
+const RECENT_LIMIT = TEAM_THREAD_LIMIT;
+const LINE_LIMIT = TEAM_THREAD_LINE_LIMIT;
 const POST_LIMIT = 2000;
 const SCOPE_LIMIT = 600;
 const NONE = "none";
@@ -78,6 +90,7 @@ interface PickedRoles {
   readonly work: readonly string[];
   readonly read: readonly string[];
   readonly alert?: readonly string[];
+  readonly inScope?: readonly string[];
   readonly after?: Readonly<Record<string, string | null>>;
   readonly afterSure?: Readonly<Record<string, boolean>>;
 }
@@ -131,7 +144,7 @@ export async function sendPost(host: LoopHost, params: Params<"conversation.send
       }
       if (active.plan.state === "paused") {
         storePlanPost(host, params, active.postId);
-        const resumed = resumePlan(host, params.conversation, active.postId, params.text);
+        const resumed = resumePlan(host, params.conversation, active.postId, params.text, params.id);
         host.hub.flush();
         return { message: params.id, turn: resumed.turn };
       }
@@ -193,9 +206,18 @@ async function planFor(
   const quoted = input.quotedAuthor !== null && live.has(input.quotedAuthor) ? [input.quotedAuthor] : [];
   const addressed = named.length > 0 ? named : quoted;
   const allowedWork = addressed.length > 0 ? new Set(addressed) : null;
-  const rawWorkers = unique(
-    (picked?.work ?? []).filter((bot) => live.has(bot) && (allowedWork === null || allowedWork.has(bot))),
-  );
+  const roleWorkers = roles.filter((item) => item.role === "work").map((item) => item.bot);
+  const rawWorkers =
+    roleWorkers.length === 0
+      ? []
+      : unique(
+          (picked?.work ?? []).filter(
+            (bot) =>
+              live.has(bot) &&
+              (allowedWork === null || allowedWork.has(bot)) &&
+              !answers.includes(bot),
+          ),
+        );
   const workers = rawWorkers.slice(0, WORK_CAP);
   if (workers.length === 0) return undefined;
   const stepBots = workers;
@@ -279,7 +301,12 @@ export function finish(picked: PickedRoles, input: TeamRouteInput): TeamAssignme
     roles.set(picked.answer, "answer");
   }
   const directed = addressed.length > 0;
-  const workers = directed ? [] : ids.filter((bot) => picked.work.includes(bot) && !roles.has(bot)).slice(0, WORK_CAP);
+  const answerer = picked.answer !== null && live.has(picked.answer) && roles.get(picked.answer) === "answer" ? picked.answer : null;
+  const answerInScope = answerer !== null && (picked.inScope ?? []).includes(answerer);
+  const workers =
+    directed || answerInScope
+      ? []
+      : ids.filter((bot) => picked.work.includes(bot) && !roles.has(bot)).slice(0, WORK_CAP);
   for (const bot of workers) roles.set(bot, "work");
   const alertSet = new Set(directed ? [] : (picked.alert ?? []).filter((bot) => live.has(bot)));
   const readOrder: string[] = [];
@@ -365,7 +392,7 @@ function jevQuestions(input: TeamRouteInput): Questions {
   options[NONE] = "No member should answer";
   const questions: Questions = {
     answerer: choice(
-      `Which member should answer this post in the thread? A follow-up goes to the member the person has been talking to. A post about one member's area goes to that member. Small talk, greetings and general questions go to the leader, ${leader}.`,
+      `Which member should answer this post in the thread? A follow-up goes to the member the person has been talking to. A post about one member's area goes to that member. Small talk, greetings and general questions go to the leader, ${leader}. The member who answers also does the work when the task is inside its SOUL In scope; only split work to another member when the task is outside the answerer's scope.`,
       options,
     ),
   };
@@ -373,7 +400,12 @@ function jevQuestions(input: TeamRouteInput): Questions {
     questions[`read_${String(index)}`] = noul(
       `Does the latest post change, contradict, or block a task ${member.name} is working on right now?`,
     );
-    questions[`work_${String(index)}`] = noul(`Does this post give ${member.name} a task to do?`);
+    questions[`own_${String(index)}`] = noul(
+      `Does the latest post ask only for work that is inside ${member.name}'s own SOUL In scope?`,
+    );
+    questions[`work_${String(index)}`] = noul(
+      `Does this post give ${member.name} a task to do that another member should do, outside the answering member's own scope?`,
+    );
     const afterOptions: Record<string, string> = {};
     input.members.forEach((other, otherIndex) => {
       if (other.id !== member.id) afterOptions[`m${String(otherIndex)}`] = other.name;
@@ -398,6 +430,9 @@ function readJev(answers: Readonly<Record<string, JevAnswer>>, input: TeamRouteI
   const score = (name: string): number => answers[name]?.noul ?? 0;
   const work = input.members
     .filter((_, index) => score(`work_${String(index)}`) >= WORK_THRESHOLD)
+    .map((member) => member.id);
+  const inScope = input.members
+    .filter((_, index) => score(`own_${String(index)}`) >= SCOPE_THRESHOLD)
     .map((member) => member.id);
   const rankedReads = input.members
     .map((member, index) => ({ id: member.id, score: score(`read_${String(index)}`) }))
@@ -425,7 +460,7 @@ function readJev(answers: Readonly<Record<string, JevAnswer>>, input: TeamRouteI
     after[member.id] = target;
     afterSure[member.id] = target !== null && probability >= ORDER_THRESHOLD;
   });
-  return { answer, work, read, alert, after, afterSure };
+  return { answer, work, read, alert, inScope, after, afterSure };
 }
 
 const TEAM_PLAN_TOOL: ModelTool = {
@@ -464,7 +499,11 @@ const TEAM_ROUTE_TOOL: ModelTool = {
     type: "object",
     properties: {
       answer: { type: ["string", "null"], description: "The id of the one member who replies in the thread, or null for none." },
-      work: { type: "array", items: { type: "string" }, description: "Ids of members given a task to do by the post." },
+      answererInScope: {
+        type: "boolean",
+        description: "True when the answerer's own SOUL In scope covers the requested work, so the answerer does it and work is empty.",
+      },
+      work: { type: "array", items: { type: "string" }, description: "Ids of members given a task to do by the post, only when the task is outside the answerer's scope." },
       read: {
         type: "array",
         items: { type: "string" },
@@ -485,7 +524,7 @@ const LEADER_SYSTEM = [
   "You lead a team of bots in a group chat with one person. Decide who handles the person's latest post.",
   "A follow-up goes to the member the person has been talking to, even when the post names nobody. A post about one member's area goes to that member. Small talk, greetings, and general questions go to the leader.",
   "When the post names members, only the named members answer. Else, when it replies to a member's message, only that member answers. In both cases no other member works or gets an alert; others may only read if the post affects their ongoing work.",
-  "Usually one member answers. Add a member to work only when the post gives that member a task to do.",
+  "Usually one member answers. If the answerer's own SOUL In scope covers the requested task, the answerer also does the work: set answererInScope true and leave work empty. Add a member to work only when the task is outside the answerer's scope (or the post names that member) and that member has the scope for it.",
   "Most posts have no reader. Small talk has no reader and no worker. Add a member to read only when the post changes, contradicts, or blocks a task that member is working on right now, most affected first, at most two.",
   "Add a reader to alert only when the post clearly contradicts or blocks its work in progress so it must check now.",
   "Call the team_route tool once with member ids. Do not write anything else.",
@@ -503,6 +542,11 @@ function leaderPrompt(input: TeamRouteInput): string {
     "",
     `Named in the post: ${input.named.length === 0 ? "nobody" : input.named.map((bot) => nameOf(input, bot)).join(", ")}`,
     `Replying to a message by: ${input.quotedAuthor === null ? "nobody" : nameOf(input, input.quotedAuthor)}`,
+    "",
+    "Rules:",
+    "- If the answerer's own SOUL In scope covers the requested task, the answerer also does the work: set answererInScope true and leave work empty.",
+    "- Add a member to work only when the task is outside the answerer's scope (or the post names that member) and that member has the scope for it.",
+    "- Small talk has no reader and no worker.",
     "",
     "Latest post:",
     input.post,
@@ -695,7 +739,10 @@ function parsePicked(raw: string): PickedRoles | null {
   const read = ids(record["read"] ?? []);
   const alert = ids(record["alert"] ?? []);
   if ((answer !== null && typeof answer !== "string") || work === null || read === null || alert === null) return null;
-  return { answer: answer ?? null, work, read, alert };
+  const scope = record["answererInScope"];
+  if (scope !== undefined && typeof scope !== "boolean") return null;
+  const inScope = answer !== null && scope === true ? [answer] : [];
+  return { answer: answer ?? null, work, read, alert, inScope };
 }
 
 function routeInput(host: LoopHost, teamId: string, facts: TeamPostFacts, post: string): TeamRouteInput {
@@ -705,7 +752,10 @@ function routeInput(host: LoopHost, teamId: string, facts: TeamPostFacts, post: 
     members: facts.roster.map((member) => ({ id: member.id, name: member.name, scope: scopeOf(host, member.id, member.name) })),
     named: facts.named,
     quotedAuthor: facts.author?.botId ?? null,
-    recent: recentLines(host.db, teamId),
+    recent: recentTeamLines(host.db, teamId, { limit: RECENT_LIMIT, lineLimit: LINE_LIMIT }).map((line) => ({
+      author: line.author,
+      text: line.text,
+    })),
   };
 }
 
@@ -713,26 +763,6 @@ function scopeOf(host: LoopHost, botId: string, name: string): string {
   if (host.dataDir === undefined) return name;
   const instructions = readTurnSources(host.dataDir, botId).instructions;
   return clip(soulScope(host.dataDir, botId, name, instructions), SCOPE_LIMIT);
-}
-
-function recentLines(db: DatabaseSync, teamId: string): RouteLine[] {
-  return db
-    .prepare(
-      `SELECT messages.text AS text, messages.kind AS kind, bots.name AS author FROM messages
-       JOIN conversations ON conversations.id = messages.conversation_id
-       LEFT JOIN bots ON bots.id = messages.author_bot_id
-       WHERE messages.replaced_by IS NULL
-         AND ((messages.conversation_id = ? AND messages.kind IN ('user', 'assistant'))
-           OR (conversations.kind = 'seat' AND conversations.team_id = ? AND messages.kind = 'assistant'))
-       ORDER BY messages.created_at DESC, messages.seq DESC
-       LIMIT ?`,
-    )
-    .all(teamId, teamId, RECENT_LIMIT)
-    .reverse()
-    .map((row) => ({
-      author: text(row, "kind") === "user" ? "person" : (textOrNull(row, "author") ?? "a bot"),
-      text: clip(textOrNull(row, "text") ?? "", LINE_LIMIT),
-    }));
 }
 
 export function rerouteTeamPost(host: LoopHost, params: Params<"team.reroute">): TeamRoute {
@@ -760,7 +790,16 @@ export function rerouteTeamPost(host: LoopHost, params: Params<"team.reroute">):
     host.db.prepare("UPDATE messages SET data = ? WHERE id = ?").run(JSON.stringify({ ...data, teamRoute: next }), params.post);
     appendEvent(host.db, { type: "message", ref: params.post, createdAt: now });
     const seat = seatOf(host.db, teamId, params.bot, now);
-    return { route: next, launches: deliverTeamAnswer(host, { conversationId: seat, team: { conversation: teamId, post: params.post }, text: text(row, "text") }) };
+    const thread = teamThreadBlock(recentTeamLines(host.db, teamId, { excludePost: params.post }), params.bot);
+    const body = text(row, "text");
+    return {
+      route: next,
+      launches: deliverTeamAnswer(host, {
+        conversationId: seat,
+        team: { conversation: teamId, post: params.post },
+        text: thread.length === 0 ? body : `${thread}\n\n${body}`,
+      }),
+    };
   });
   for (const turnId of result.launches) launchHeld(host, turnId);
   host.hub.flush();

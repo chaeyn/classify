@@ -30,6 +30,7 @@ interface Pick {
   readonly work?: readonly string[];
   readonly read?: readonly string[];
   readonly alert?: readonly string[];
+  readonly inScope?: readonly string[];
   readonly readScore?: number;
   readonly alertScore?: number;
   readonly after?: Readonly<Record<string, string | null>>;
@@ -274,6 +275,156 @@ describe("team routing", () => {
     });
   }
 
+  for (const backend of ["jev", "leader"] as const) {
+    it(`does not split work that is inside the answerer's scope (${backend})`, async () => {
+      const script: Script = {
+        routes: {
+          "draft the issue": { answer: "ada", work: ["scout"], inScope: ["ada"] },
+        },
+        reader: "",
+        worker: "ok",
+      };
+      const world = await boot(script);
+      if (backend === "jev") {
+        await storeKey(world);
+        setTeamRouters({ jev: () => fakeJev(script, []) });
+      }
+      const teamId = await launchTeam(world);
+      await post(world, teamId, "p1", "draft the issue");
+      expect(routeOf(await teamPost(world, teamId, "p1"))).toEqual({
+        backend,
+        roles: [{ bot: "ada", role: "answer" }],
+        done: ["ada"],
+      });
+      const steps = world.db.prepare("SELECT count(*) AS n FROM turns WHERE plan_step IS NOT NULL").get();
+      expect(steps).toEqual({ n: 0 });
+      expect(seatTurns(world.db, teamId, "scout")).toBe(0);
+      if (backend === "leader") expect(world.routerPrompts.at(-1)).toContain("answerer's own SOUL In scope");
+    });
+
+    it(`delivers the answerer at once with attribution and the recent team thread (${backend})`, async () => {
+      const script: Script = {
+        routes: {
+          "build the launch page": { answer: "lead", work: ["ada"], inScope: [] },
+        },
+        reader: "",
+        worker: "Drafted the notes.",
+      };
+      const world = await boot(script);
+      if (backend === "jev") {
+        await storeKey(world);
+        setTeamRouters({ jev: () => fakeJev(script, []) });
+      }
+      const teamId = await launchTeam(world);
+      await post(world, teamId, "p1", "build the launch page");
+      const leadSeat = await seatId(world.a, teamId, "lead");
+      const rows = (await read(world.a, leadSeat)).messages;
+      const assignment = rows.find((row) => row.kind === "user");
+      expect(assignment).toMatchObject({
+        team: { conversation: teamId, post: "p1" },
+      });
+      const assignmentText = assignment?.kind === "user" ? assignment.text : "";
+      expect(assignmentText).toContain("Ada is doing");
+      expect(assignmentText).toContain("You report");
+      expect(assignmentText).toContain("Ada created #2001");
+      expect(assignmentText).toContain("build the launch page");
+      const reportRequest = world.turnRequests.find((request) =>
+        userTexts(request).some((body) => body.includes("Results from the team")),
+      );
+      const reportInput = userTexts(reportRequest).join("\n");
+      expect(reportInput).toContain("Ada: Drafted the notes.");
+      expect(reportInput).toContain("Name each member who did the work");
+      expect(reportInput).toContain("Ada created #2001");
+      expect(assistantTexts(await read(world.a, teamId))).toEqual(["answer from Lead"]);
+    });
+  }
+
+  it("keeps a blocked worker's question out of the team when the leader is not the answerer", async () => {
+    const script: Script = {
+      routes: {
+        "build the launch page": { answer: "scout", work: ["lead"], inScope: [] },
+      },
+      reader: "",
+      worker: "ok",
+      failWorkers: new Set(["Lead"]),
+    };
+    const world = await boot(script);
+    const teamId = await launchTeam(world);
+    await post(world, teamId, "p1", "build the launch page");
+    const stored = await teamPost(world, teamId, "p1");
+    const plan = stored.kind === "user" ? stored.teamPlan : undefined;
+    expect(plan).toMatchObject({ answerer: "scout", state: "paused", asked: true });
+    expect(turnsIn(world.db, teamId)).toBe(0);
+    expect(assistantTexts(await read(world.a, teamId))).toEqual([]);
+    const scoutSeat = await seatId(world.a, teamId, "scout");
+    expect(assistantTexts(await read(world.a, scoutSeat))).toEqual(["answer from Scout"]);
+    const blocked = world.turnRequests.find((request) =>
+      userTexts(request).some((body) => body.includes("A step in the team plan is blocked")),
+    );
+    expect(blocked?.system ?? "").toContain("# Scout");
+  });
+
+  it("includes other members' recent team posts in a seat delivery", async () => {
+    const script: Script = {
+      routes: {
+        "@ada hello": { answer: "ada" },
+        "@scout help": { answer: "scout" },
+      },
+      reader: "",
+      worker: "ok",
+    };
+    const world = await boot(script);
+    const teamId = await launchTeam(world);
+    await post(world, teamId, "p1", "@ada hello");
+    const before = world.turnRequests.length;
+    await post(world, teamId, "p2", "@scout help");
+    const scoutRequest = world.turnRequests
+      .slice(before)
+      .find((request) => (request.system ?? "").includes("# Scout"));
+    const input = userTexts(scoutRequest).join("\n");
+    expect(input).toContain("Recent team messages");
+    expect(input).toContain("Ada: answer from Ada");
+  });
+
+  it("delivers a repeated post once and never interrupts a running turn for it", async () => {
+    let release = (): void => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const script: Script = {
+      routes: { "build the launch page": { answer: "lead", work: ["ada"], inScope: [] } },
+      reader: "",
+      worker: "ok",
+      plans: { "build the launch page": [{ bot: "ada", task: "work", after: [] }] },
+      held: new Map([["work\n\nbuild the launch page", gate]]),
+    };
+    const world = await boot(script);
+    const teamId = await launchTeam(world);
+    const first = ok<"conversation.send">(
+      await world.a.call("conversation.send", { conversation: teamId, id: "p1", text: "build the launch page" }),
+    );
+    await until(() => {
+      const row = world.db.prepare("SELECT count(*) AS n FROM turns WHERE team_post_id = 'p1' AND status = 'running'").get();
+      return row !== undefined && int(row, "n") === 1;
+    }, "the step did not start");
+    const adaSeat = await seatId(world.a, teamId, "ada");
+    const again = ok<"conversation.send">(
+      await world.a.call("conversation.send", { conversation: teamId, id: "p1", text: "build the launch page" }),
+    );
+    expect(again.turn).toBe(first.turn);
+    expect(turnsIn(world.db, adaSeat)).toBe(1);
+    const userRows = world.db
+      .prepare("SELECT count(*) AS n FROM messages WHERE conversation_id = ? AND kind = 'user'")
+      .get(adaSeat);
+    expect(userRows).toEqual({ n: 1 });
+    release();
+    await untilIdle(world.db);
+    const finalRows = world.db
+      .prepare("SELECT count(*) AS n FROM messages WHERE conversation_id = ? AND kind = 'user'")
+      .get(adaSeat);
+    expect(finalRows).toEqual({ n: 1 });
+  });
+
   it("skips a member unless Jev's read score clears the raised threshold", async () => {
     const script: Script = {
       routes: {
@@ -497,7 +648,9 @@ describe("team routing", () => {
     await untilIdle(world.db);
     const scoutSeat = await seatId(world.a, teamId, "scout");
     const scoutRows = (await read(world.a, scoutSeat)).messages;
-    expect(scoutRows.find((row) => row.kind === "user")).toMatchObject({ text: "and the budget?", team: { conversation: teamId, post: "p1" } });
+    const scoutUser = scoutRows.find((row) => row.kind === "user");
+    expect(scoutUser).toMatchObject({ team: { conversation: teamId, post: "p1" } });
+    expect(scoutUser?.kind === "user" ? scoutUser.text : "").toContain("and the budget?");
     expect(assistantTexts(await read(world.a, scoutSeat))).toEqual(["answer from Scout"]);
     expect(routeOf(await teamPost(world, teamId, "p1")).done).toContain("scout");
 
@@ -840,6 +993,20 @@ describe("team plans", () => {
     expect(resumedPlan?.steps.map((step) => step.state)).toEqual(["done"]);
     expect(resumedPlan?.steps[0]?.resume).toContain("use the staging database");
     expect(assistantTexts(await read(world.a, teamId))).toEqual(["answer from Lead", "answer from Lead"]);
+    const adaSeat = await seatId(world.a, teamId, "ada");
+    const adaRows = (await read(world.a, adaSeat)).messages.filter((row) => row.kind === "user");
+    expect(adaRows).toHaveLength(2);
+    const resumedInput = adaRows[1]?.kind === "user" ? adaRows[1].text : "";
+    expect(resumedInput).toContain("The person's answer");
+    expect(resumedInput).toContain("use the staging database");
+    expect(resumedInput).not.toContain("ship it");
+    const turnsBefore = turnsIn(world.db, adaSeat);
+    ok<"conversation.send">(
+      await world.a.call("conversation.send", { conversation: teamId, id: "p2", text: "use the staging database" }),
+    );
+    await untilIdle(world.db);
+    expect(turnsIn(world.db, adaSeat)).toBe(turnsBefore);
+    expect((await read(world.a, adaSeat)).messages.filter((row) => row.kind === "user")).toHaveLength(2);
   });
 });
 
@@ -1023,6 +1190,18 @@ describe("team route rules", () => {
     ]);
   });
 
+  it("folds work into the answerer when the task is inside its scope", () => {
+    expect(
+      finish({ answer: "ada", work: ["scout"], read: [], inScope: ["ada"] }, input),
+    ).toEqual([{ bot: "ada", role: "answer" }]);
+    expect(
+      finish({ answer: "ada", work: ["scout"], read: [], inScope: ["scout"] }, input),
+    ).toEqual([
+      { bot: "ada", role: "answer" },
+      { bot: "scout", role: "work" },
+    ]);
+  });
+
   it("treats a decision with nobody, only readers, or only unknown ids as a failure", () => {
     expect(finish({ answer: null, work: [], read: [] }, input)).toBeNull();
     expect(finish({ answer: null, work: [], read: ["lead", "ada"] }, input)).toBeNull();
@@ -1100,6 +1279,9 @@ function fakeJev(script: Script, seen: TeamRouteInput[] | object[]): JevClient {
         "after_1",
         "after_2",
         "answerer",
+        "own_0",
+        "own_1",
+        "own_2",
         "read_0",
         "read_1",
         "read_2",
@@ -1123,6 +1305,7 @@ function fakeJev(script: Script, seen: TeamRouteInput[] | object[]): JevClient {
               ? (pick.readScore ?? script.readScore ?? 0.8)
               : 0.1;
         answers[`read_${String(index)}`] = { noul: readScore };
+        answers[`own_${String(index)}`] = { noul: pick.inScope?.includes(bot) === true ? 0.9 : 0.1 };
         answers[`work_${String(index)}`] = { noul: pick.work?.includes(bot) === true ? 0.85 : 0.1 };
         const after = pick.after?.[bot] ?? null;
         const afterKey = after === null ? "none" : key(after);
@@ -1182,6 +1365,7 @@ function provider(script: Script, routerPrompts: string[], systems: string[], tu
         if (pick === undefined || pick === "fail") return events(reply("no route"));
         const args = JSON.stringify({
           answer: pick.answer,
+          answererInScope: pick.answer !== null && pick.inScope?.includes(pick.answer) === true,
           work: pick.work ?? [],
           read: pick.read ?? [],
           alert: pick.alert ?? [],

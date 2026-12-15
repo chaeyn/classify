@@ -176,7 +176,14 @@ export function toMessage(
     tool: null,
     ...(row.exchange ? { exchange: { id: row.exchange.id, bots: [...row.exchange.bots] } } : {}),
     ...(row.team
-      ? { team: { conversation: row.team.conversation, post: row.team.post, turn: row.turn } }
+      ? {
+          team: {
+            conversation: row.team.conversation,
+            post: row.team.post,
+            turn: row.turn,
+            ...(row.team.role === undefined ? {} : { role: row.team.role }),
+          },
+        }
       : {}),
   }
   switch (row.kind) {

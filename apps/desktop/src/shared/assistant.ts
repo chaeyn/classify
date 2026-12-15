@@ -410,7 +410,12 @@ export type Message = {
 
 export type TeamRerouteResult = { ok: true; route: TeamRoute } | { ok: false; error: string }
 
-export type TeamPostRef = { conversation: string; post: string; turn: string | null }
+export type TeamPostRef = {
+  conversation: string
+  post: string
+  turn: string | null
+  role?: 'answer' | 'work' | 'read'
+}
 
 export type BotExchange = {
   id: string
