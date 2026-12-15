@@ -3,40 +3,71 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { shippedSkillsRoot } from "../skills/skills.js";
 import type { StoredMessage } from "../conversations/messages.js";
+import { MODEL_TOOLS } from "../tools/catalog.js";
 import { composeSystem, connectionSection, instructionsSection, MARU_COMMANDS_TEXT, skillsSection, toContents, withSummary } from "./context.js";
 import { estimateTokens } from "./tokens.js";
 
-const COMMAND_FAMILIES = [
-  "maru send",
-  "maru ask --option",
-  "maru ask --run",
-  "maru ask --secret",
-  "maru device exec",
-  "maru react",
-  "maru doc text",
-  "maru bot message",
-  "maru bot ls",
-  "maru soul set",
-  "maru worker",
-  "maru routine",
-  "maru later",
-  "maru hook",
-  "maru device",
-  "maru agent",
-  "maru account",
-  "maru model",
-  "maru connector call",
-  "maru settings",
-  "maru import",
-  "maru backup",
+const INDEX_COMMANDS = [
+  "ask",
+  "device exec",
+  "react",
+  "connector call",
+  "doc text",
+  "bot message",
+  "soul",
+  "worker",
+  "routine",
+  "later",
+  "hook",
+  "settings",
+  "import",
 ] as const;
 
 describe("the commands text", () => {
   const skill = readFileSync(join(shippedSkillsRoot() ?? "missing", "maru", "SKILL.md"), "utf8");
 
-  it.each(COMMAND_FAMILIES)("names %s, and skill:maru describes it", (family) => {
-    expect(MARU_COMMANDS_TEXT).toContain(family);
-    expect(skill).toContain(`\`${family}`);
+  it("stays within 600 tokens", () => {
+    expect(estimateTokens(`# Maru\n${MARU_COMMANDS_TEXT}`)).toBeLessThanOrEqual(600);
+  });
+
+  it("names each command in the index and leaves its section to skill:maru", () => {
+    const index = MARU_COMMANDS_TEXT.split("\n").find((line) => line.includes("Before the first use of any other maru command"));
+    expect(index).toBeDefined();
+    for (const command of INDEX_COMMANDS) {
+      expect(index, command).toContain(command);
+      expect(skill.split("\n"), command).toContain(`## maru ${command}`);
+    }
+  });
+
+  it("has the skill index line ranges match the file", () => {
+    const lines = skill.split("\n");
+    const entries = lines
+      .map((line) => /^- `## (.+)`: lines (\d+)-(\d+)$/u.exec(line))
+      .filter((match): match is RegExpExecArray => match !== null)
+      .map((match) => ({ title: match[1] ?? "", start: Number(match[2]), end: Number(match[3]) }));
+    const headings = lines.flatMap((line, index) => (line.startsWith("## ") ? [{ title: line.slice(3), line: index + 1 }] : []));
+    expect(entries.length).toBe(headings.length);
+    for (const heading of headings) {
+      const entry = entries.find((item) => item.title === heading.title);
+      expect(entry, heading.title).toBeDefined();
+      if (entry === undefined) continue;
+      expect(entry.start).toBe(heading.line);
+      const next = headings.find((item) => item.line > heading.line);
+      expect(entry.end).toBe(next === undefined ? lines.length : next.line - 1);
+      expect(lines[entry.end - 1]?.startsWith("## ")).toBe(false);
+    }
+  });
+
+  it("keeps each trigger line for a command that moved into skill:maru", () => {
+    for (const line of [
+      "Never ask for a key or token in chat; to store a key or API key account, use maru ask --secret",
+      "When the person must run a command, use maru ask --run",
+      "When the person corrects how you work, sets where outputs go, or you take on a duty, update your SOUL with maru soul set",
+      "To check back, follow up, or remind later, use maru later",
+      "Sending something clickable: one self-contained .html file via maru send --file",
+    ]) {
+      expect(MARU_COMMANDS_TEXT).toContain(line);
+    }
   });
 
   it("tells bots a run card takes any program on the main device, without shell operators", () => {
@@ -53,6 +84,15 @@ describe("the commands text", () => {
       expect(text).toContain("[--file <path>]...");
       expect(text).toContain("up to 20 files");
     }
+  });
+
+  it("puts the $file argument rule in the connector_call tool description", () => {
+    const connectorCall = MODEL_TOOLS.find((tool) => tool.name === "connector_call");
+    const description = JSON.stringify(connectorCall?.parameters ?? {});
+    expect(description).toContain("$file");
+    expect(description).toContain("20 MB");
+    expect(description).toContain("do not report that the tool is missing");
+    expect(MARU_COMMANDS_TEXT).not.toContain("$file");
   });
 });
 
@@ -74,9 +114,9 @@ describe("composeSystem", () => {
     expect(system).toContain("# Skills\nmaru\nRead skill: to list what each one is for.");
     expect(system).not.toContain("Commands a bot can run.");
     expect(system).toContain("skill:<name>");
-    expect(system).toContain("skill:maru has the full syntax of every command below.");
-    expect(system).toContain("In replies and progress notes, avoid using a middle dot (·)");
-    expect(system).toContain("stored as a document the person edits");
+    expect(system).toContain("Before the first use of any other maru command, read skill:maru");
+    expect(system).toContain("In replies and progress notes, avoid a middle dot (·)");
+    expect(system).toContain("Sending something clickable: one self-contained .html file");
     expect(system).not.toContain("# Brief");
     expect(system).not.toContain("BODY-SENTINEL");
   });
@@ -90,10 +130,10 @@ describe("composeSystem", () => {
       decisions: "",
       skills: [],
     });
-    expect(system).toContain("even for a single search, file read, or command");
+    expect(system).toContain("When a request needs a tool");
     expect(system).toContain("standalone maru send --progress");
-    expect(system).toContain("wait for it to finish before making any other tool call");
-    expect(system).toContain("response you can give without tools");
+    expect(system).toContain("wait for it to finish before any other tool call");
+    expect(system).toContain("Answer directly without tools");
   });
 
   it("reports a cut in the request and lists skills after the note", () => {
@@ -159,7 +199,7 @@ describe("composeSystem", () => {
       skills: [],
     });
     const paragraph =
-      "For a task about a service, use its connector first. If no connection covers it, search the catalog with connector_search and catalog set, and when a plugin fits propose it with maru connector propose. Do not install or sign in yourself. To give a connector tool a local file, pass {\"$file\": \"<path in your folder, or a media id>\"} as the argument, and Maru sends its content as base64, up to 20 MB. If a connector cannot take the file, say why (size or no endpoint) and do not report that the tool is missing. Do not reach for a host CLI such as aws or wrangler while a connector covers the service. Then the web. Search it with web_search, never by fetching a search engine's page, and fetch a page it found through the shell. When web_search says no provider is set up, offer the key card it names. The browser is last. Say that it cannot be done here. Report a connector that is installed but failing, and include its state. Do not go around it through the web or the browser, and do not ask the user to sign in to that service in a browser instead.";
+      "For a service, use its connector first (connector_search, then maru connector propose), then web_search, then the browser. Report a failing connector with its state; do not route around it.";
     expect(system).toContain("# Routing");
     expect(system).toContain(paragraph);
     expect(system.indexOf("# Maru")).toBeLessThan(system.indexOf("# Routing"));
