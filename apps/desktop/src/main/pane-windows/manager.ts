@@ -1,3 +1,4 @@
+import { isExternalWebUrl } from '../external-link'
 import { BrowserWindow, screen, shell, type WebContents } from 'electron'
 import { join } from 'node:path'
 import {
@@ -165,7 +166,7 @@ export function createPaneWindowManager(deps: {
     })
 
     window.webContents.setWindowOpenHandler(({ url }) => {
-      if (url.startsWith('https:') || url.startsWith('http:')) void shell.openExternal(url)
+      if (isExternalWebUrl(url)) void shell.openExternal(url)
       return { action: 'deny' }
     })
     window.webContents.on('will-navigate', (event) => event.preventDefault())
