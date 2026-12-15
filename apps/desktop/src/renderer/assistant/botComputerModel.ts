@@ -28,7 +28,7 @@ type BotComputerFocus =
   | { readonly kind: 'workers' }
   | { readonly kind: 'worker'; readonly workerId: string }
 
-type BotComputerView = {
+export type BotComputerView = {
   readonly agentId: string
   readonly teamId?: string
   readonly level: BotComputerLevel
