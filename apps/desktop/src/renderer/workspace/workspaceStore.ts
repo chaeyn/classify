@@ -44,6 +44,7 @@ import {
   listTabGroups,
   moveIntoTabGroup,
   nudgeSplit,
+  reserveLayoutPaneIds,
   resizeSplit,
   setTabShare,
   splitPane,
@@ -318,6 +319,10 @@ export function hydrateWorkspace(
       ? focusAfterRemoval(fixed.tree, tree, saved, saved)
       : ensureFocus(tree, saved)
   const activeTree = activateTab(tree, restoredFocus)
+  reserveLayoutPaneIds(activeTree, [
+    ...fixed.poppedOut.flatMap((entry) => [entry.id, entry.pane.id]),
+    ...Object.keys(paneZooms),
+  ])
   const chat = chatPaneOf(activeTree)
   const collapse = (options?.collapseSidePanes ?? true) && hasSidePanes(activeTree) && chat !== null
   const focusedPaneId = collapse ? chat.id : restoredFocus

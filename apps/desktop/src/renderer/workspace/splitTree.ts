@@ -33,6 +33,30 @@ export function resetPaneIds(start = 0): void {
   nextId = start
 }
 
+export function reservePaneIds(ids: Iterable<string>): void {
+  for (const id of ids) {
+    const match = /(\d+)$/.exec(id)
+    if (match) nextId = Math.max(nextId, Number(match[1]))
+  }
+}
+
+export function reserveLayoutPaneIds(
+  root: LayoutNode,
+  extraIds: Iterable<string> = [],
+): void {
+  const ids: string[] = [...extraIds]
+  const walk = (node: LayoutNode): void => {
+    ids.push(node.id)
+    if (isTabs(node)) {
+      for (const tab of node.tabs) ids.push(tab.id)
+      return
+    }
+    if (isSplit(node)) for (const child of node.children) walk(child)
+  }
+  walk(root)
+  reservePaneIds(ids)
+}
+
 function newPaneId(prefix = 'pane'): string {
   nextId += 1
   return `${prefix}-${nextId}`

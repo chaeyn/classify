@@ -16,6 +16,7 @@ import {
   isSplit,
   listPanes,
   listTabGroups,
+  resetPaneIds,
   splitPane,
   type LayoutNode,
   type TabsNode,
@@ -489,5 +490,25 @@ describe('workspace tabs: persistence', () => {
     openNewTab()
     expect(getWorkspaceState().sidePaneCollapsed).toBe(false)
     expect(tabs().tabs[0]?.id).toBe('doc-1')
+  })
+
+  it('never reuses a restored pane id when it opens another tab', () => {
+    const chat = createPane('chat', null, 'chat-1')
+    const restored = createPane('terminal', termA, 'pane-2')
+    const tree: LayoutNode = splitPane(
+      chat,
+      'chat-1',
+      'row',
+      createTabGroup([restored], 'pane-2', 'tabs-4'),
+      'after',
+    )
+    resetPaneIds(1)
+    hydrateWorkspace(createDefaultWorkspaceLayout(tree), null, { collapseSidePanes: false })
+    const picker = openNewTab()
+    const ids = listPanes(getWorkspaceState().tree).map((pane) => pane.id)
+    expect(ids).toContain('pane-2')
+    expect(ids).toContain(picker)
+    expect(new Set(ids).size).toBe(ids.length)
+    expect(picker).not.toBe('pane-2')
   })
 })
