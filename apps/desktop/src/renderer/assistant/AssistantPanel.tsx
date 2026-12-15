@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, type CSSProperties } from 'react'
+import { createElement, lazy, Suspense, useEffect, useState, type CSSProperties } from 'react'
 import { useFreshFileOpener } from '../artifacts/files/freshFiles'
 import type { AssistantApi } from '../../shared/assistant'
 import type { MaruBridge } from '../../shared/bridge'
@@ -57,6 +57,7 @@ import { ReleaseUpdate } from './ReleaseUpdate'
 import { UiProvider } from './ui'
 import { useNativeFullscreen } from './useNativeFullscreen'
 import { usePanelWidth } from './usePanelWidth'
+import { useDialogModule } from './useDialogModule'
 import './fonts.css'
 import './tokens.css'
 import './panel.css'
@@ -64,28 +65,16 @@ import './motion.css'
 import './work-trace.css'
 import '../runs/runs.css'
 
-const SettingsModal = lazy(() =>
-  import('./SettingsModal').then((mod) => ({ default: mod.SettingsModal })),
-)
+const loadSettingsModal = () => import('./SettingsModal').then((mod) => mod.SettingsModal)
+const loadCommandPalette = () => import('./CommandPalette').then((mod) => mod.CommandPalette)
+const loadFeedbackDialog = () => import('./FeedbackDialog').then((mod) => mod.FeedbackDialog)
+const loadShortcutsDialog = () => import('./HelpDialogs').then((mod) => mod.ShortcutsDialog)
+const loadWhatsNewDialog = () => import('./HelpDialogs').then((mod) => mod.WhatsNewDialog)
+const loadNewBotDialog = () => import('./NewBotDialog').then((mod) => mod.NewBotDialog)
 const BotInfo = lazy(() => import('./BotInfo').then((mod) => ({ default: mod.BotInfo })))
 const BotInfoRail = lazy(() => import('./BotInfo').then((mod) => ({ default: mod.BotInfoRail })))
-const CommandPalette = lazy(() =>
-  import('./CommandPalette').then((mod) => ({ default: mod.CommandPalette })),
-)
-const FeedbackDialog = lazy(() =>
-  import('./FeedbackDialog').then((mod) => ({ default: mod.FeedbackDialog })),
-)
-const ShortcutsDialog = lazy(() =>
-  import('./HelpDialogs').then((mod) => ({ default: mod.ShortcutsDialog })),
-)
-const WhatsNewDialog = lazy(() =>
-  import('./HelpDialogs').then((mod) => ({ default: mod.WhatsNewDialog })),
-)
 const QuickChatPane = lazy(() =>
   import('./QuickChatPane').then((mod) => ({ default: mod.QuickChatPane })),
-)
-const NewBotDialog = lazy(() =>
-  import('./NewBotDialog').then((mod) => ({ default: mod.NewBotDialog })),
 )
 
 type Overlay =
@@ -106,6 +95,30 @@ function Panel() {
   const [collapsed, setCollapsed] = useState(false)
   const [resizing, setResizing] = useState(false)
   const [overlay, setOverlay] = useState<Overlay>({ kind: 'none' })
+  const SettingsModal = useDialogModule(
+    overlay.kind === 'settings' ? overlay : null,
+    loadSettingsModal,
+  )
+  const CommandPalette = useDialogModule(
+    overlay.kind === 'palette' ? overlay : null,
+    loadCommandPalette,
+  )
+  const NewBotDialog = useDialogModule(
+    overlay.kind === 'new-bot' ? overlay : null,
+    loadNewBotDialog,
+  )
+  const FeedbackDialog = useDialogModule(
+    overlay.kind === 'feedback' ? overlay : null,
+    loadFeedbackDialog,
+  )
+  const ShortcutsDialog = useDialogModule(
+    overlay.kind === 'shortcuts' ? overlay : null,
+    loadShortcutsDialog,
+  )
+  const WhatsNewDialog = useDialogModule(
+    overlay.kind === 'whats-new' ? overlay : null,
+    loadWhatsNewDialog,
+  )
   const [root, setRoot] = useState<HTMLDivElement | null>(null)
   const sidebar = usePanelWidth(SIDEBAR_WIDTH)
   const nativeFullscreen = useNativeFullscreen()
@@ -424,51 +437,39 @@ function Panel() {
             </Suspense>
           )}
         </div>
-        {overlay.kind === 'palette' && (
-          <Suspense fallback={null}>
-            <CommandPalette onClose={close} onOpenSettings={openSettings} />
-          </Suspense>
-        )}
-        {overlay.kind === 'new-bot' && (
-          <Suspense fallback={null}>
-            <NewBotDialog onClose={close} />
-          </Suspense>
-        )}
+        {overlay.kind === 'palette' &&
+          CommandPalette &&
+          createElement(CommandPalette, { onClose: close, onOpenSettings: openSettings })}
+        {overlay.kind === 'new-bot' &&
+          NewBotDialog &&
+          createElement(NewBotDialog, { onClose: close })}
         {botInfoAgent && (
           <Suspense fallback={null}>
             <BotInfo agent={botInfoAgent} onClose={close} onOpenSettings={openSettings} />
           </Suspense>
         )}
-        {overlay.kind === 'shortcuts' && (
-          <Suspense fallback={null}>
-            <ShortcutsDialog platform={platform} onClose={close} />
-          </Suspense>
-        )}
-        {overlay.kind === 'whats-new' && (
-          <Suspense fallback={null}>
-            <WhatsNewDialog
-              version={releaseNotes?.version ?? ''}
-              notes={releaseNotes?.text ?? ''}
-              onClose={close}
-            />
-          </Suspense>
-        )}
-        {overlay.kind === 'feedback' && (
-          <Suspense fallback={null}>
-            <FeedbackDialog draft={overlay.draft} api={overlay.api} onClose={close} />
-          </Suspense>
-        )}
-        {overlay.kind === 'settings' && (
-          <Suspense fallback={null}>
-            <SettingsModal
-              section={overlay.section}
-              memoryAgentId={overlay.memoryAgentId}
-              connection={connection}
-              onSectionChange={openSettings}
-              onClose={close}
-            />
-          </Suspense>
-        )}
+        {overlay.kind === 'shortcuts' &&
+          ShortcutsDialog &&
+          createElement(ShortcutsDialog, { platform, onClose: close })}
+        {overlay.kind === 'whats-new' &&
+          WhatsNewDialog &&
+          createElement(WhatsNewDialog, {
+            version: releaseNotes?.version ?? '',
+            notes: releaseNotes?.text ?? '',
+            onClose: close,
+          })}
+        {overlay.kind === 'feedback' &&
+          FeedbackDialog &&
+          createElement(FeedbackDialog, { draft: overlay.draft, api: overlay.api, onClose: close })}
+        {overlay.kind === 'settings' &&
+          SettingsModal &&
+          createElement(SettingsModal, {
+            section: overlay.section,
+            memoryAgentId: overlay.memoryAgentId,
+            connection,
+            onSectionChange: openSettings,
+            onClose: close,
+          })}
       </div>
     </UiProvider>
   )
