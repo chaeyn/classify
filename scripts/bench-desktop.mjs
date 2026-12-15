@@ -68,11 +68,13 @@ export function parseArgs(argv) {
     skipBuild: false,
     startupOnly: false,
     only: null,
+    blank: false,
   };
   for (let at = 0; at < argv.length; at += 1) {
     const arg = argv[at];
     if (arg === "--skip-build") options.skipBuild = true;
     else if (arg === "--startup-only") options.startupOnly = true;
+    else if (arg === "--blank") options.blank = true;
     else if (arg === "--server-only")
       options.only = pickOnly(options, "server");
     else if (arg === "--gateway-only")
@@ -168,6 +170,123 @@ export function summarizeStartups(cold, startups) {
   };
 }
 
+const PRESSURE_PATH = "/proc/pressure/cpu";
+const MIN_FRAMES_PER_SECOND = 50;
+const PRESSURE_LIMIT_MS = 40;
+const PRESSURE_WINDOW_MS = 2000;
+
+/** @param {string} raw */
+export function parsePressure(raw) {
+  const parse = (name) => {
+    const match = new RegExp(`^${name}\\s+(.+)$`, "m").exec(raw);
+    if (!match) return null;
+    const fields = {};
+    for (const part of match[1].trim().split(/\s+/)) {
+      const [key, value] = part.split("=");
+      const number = Number(value);
+      if (key && Number.isFinite(number)) fields[key] = number;
+    }
+    if (fields.total === undefined) return null;
+    return {
+      avg10: fields.avg10 ?? null,
+      avg60: fields.avg60 ?? null,
+      avg300: fields.avg300 ?? null,
+      totalUs: fields.total,
+    };
+  };
+  const some = parse("some");
+  const full = parse("full");
+  return some || full ? { some, full } : null;
+}
+
+/** @param {{ some?: { totalUs?: number | null } | null } | null} before @param {{ some?: { totalUs?: number | null } | null } | null} after */
+export function pressureDeltaMs(before, after) {
+  const start = before?.some?.totalUs;
+  const end = after?.some?.totalUs;
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return null;
+  return round((end - start) / 1000);
+}
+
+export function readPressure(file = PRESSURE_PATH) {
+  try {
+    return parsePressure(readFileSync(file, "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+export async function waitForLowPressure({
+  limitMs = PRESSURE_LIMIT_MS,
+  windowMs = PRESSURE_WINDOW_MS,
+  file = PRESSURE_PATH,
+  maxWaitMs = 10 * 60 * 1000,
+  sleepFn = sleep,
+  now = () => performance.now(),
+} = {}) {
+  const started = now();
+  let tries = 0;
+  let pressureMs = null;
+  for (;;) {
+    const before = readPressure(file);
+    if (!before) return null;
+    await sleepFn(windowMs);
+    const after = readPressure(file);
+    if (!after) return null;
+    tries += 1;
+    pressureMs = pressureDeltaMs(before, after);
+    if (pressureMs === null) return null;
+    if (pressureMs < limitMs) {
+      return {
+        limitMs,
+        windowMs,
+        tries,
+        waitedMs: round(now() - started, 0),
+        pressureMs,
+      };
+    }
+    if (now() - started >= maxWaitMs)
+      throw new Error(
+        `CPU pressure stayed above ${limitMs} ms in ${windowMs} ms for ${Math.round(now() - started)} ms`,
+      );
+  }
+}
+
+function countFrames(ms) {
+  return new Promise((resolve) => {
+    const start = performance.now();
+    let frames = 0;
+    const tick = () => {
+      frames += 1;
+      const elapsed = performance.now() - start;
+      if (elapsed >= ms) resolve({ frames, ms: elapsed });
+      else requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+}
+
+/** @param {{ frames: number, ms: number }} sample @param {number} minimum */
+export function frameRate(sample, minimum = MIN_FRAMES_PER_SECOND) {
+  const fps = sample.ms > 0 ? (sample.frames / sample.ms) * 1000 : 0;
+  return {
+    frames: sample.frames,
+    ms: round(sample.ms, 0),
+    fps: round(fps),
+    minimum,
+    passed: fps >= minimum,
+  };
+}
+
+/** @param {{ frames: number, ms: number }} sample @param {number} minimum */
+export function assertFrameRate(sample, minimum = MIN_FRAMES_PER_SECOND) {
+  const result = frameRate(sample, minimum);
+  if (!result.passed)
+    throw new Error(
+      `display is throttled: ${result.frames} frames in ${result.ms} ms (${result.fps} per second, needs at least ${minimum})`,
+    );
+  return result;
+}
+
 export async function connect(url) {
   const socket = new WebSocket(url);
   await new Promise((resolve, reject) => {
@@ -221,21 +340,42 @@ export async function connect(url) {
   return { send, evaluate, metrics, on, close: () => socket.close() };
 }
 
-/** @param {{ messages?: number, query?: Record<string, string>, fake?: boolean, home?: string | null }} options */
+const BLANK_MAIN = [
+  "const { app, BrowserWindow } = require('electron')",
+  "const { appendFileSync, mkdirSync } = require('node:fs')",
+  "const { join } = require('node:path')",
+  "if (process.env.MARU_USER_DATA_DIR) app.setPath('userData', process.env.MARU_USER_DATA_DIR)",
+  "app.setName('Maru Bench')",
+  "app.whenReady().then(() => {",
+  "  const window = new BrowserWindow({ width: 1200, height: 800, show: false })",
+  "  window.once('ready-to-show', () => {",
+  "    window.show()",
+  "    const dir = join(app.getPath('userData'), 'logs')",
+  "    mkdirSync(dir, { recursive: true })",
+  "    appendFileSync(join(dir, 'blank.log'), `window shown ${Math.round(process.uptime() * 1000)} ms after launch\\n`)",
+  "  })",
+  "  window.loadURL('about:blank')",
+  "})",
+  "",
+].join("\n");
+
+/** @param {{ messages?: number, query?: Record<string, string>, fake?: boolean, home?: string | null, blank?: boolean }} options */
 export async function launch({
   messages = 0,
   query = {},
   fake = true,
   home: profile = null,
+  blank = false,
 }) {
   const home = profile ?? mkdtempSync(path.join(tmpdir(), "maru-bench-"));
   const userData = path.join(home, "user-data");
   mkdirSync(userData, { recursive: true });
   rmSync(path.join(userData, "logs"), { recursive: true, force: true });
-  writeFileSync(
-    path.join(userData, "setup-check.json"),
-    JSON.stringify({ dismissedAt: 1 }),
-  );
+  if (!blank)
+    writeFileSync(
+      path.join(userData, "setup-check.json"),
+      JSON.stringify({ dismissedAt: 1 }),
+    );
   const electron = createRequire(path.join(appDir, "package.json"))("electron");
   const page = pathToFileURL(path.join(rendererDir, "index.html"));
   const search = new URLSearchParams(fake ? { fake: "1", ...query } : query);
@@ -252,10 +392,20 @@ export async function launch({
     MARU_USER_DATA_DIR: userData,
     MARU_GATEWAY_URL: "ws://127.0.0.1:9",
     TMUX_TMPDIR: tmuxDir,
-    ELECTRON_RENDERER_URL: page.href,
     ELECTRON_ENABLE_LOGGING: "1",
   });
-  const args = [appDir, "--remote-debugging-port=0", "--use-mock-keychain"];
+  let mainPath = appDir;
+  let targetMatch = (entry) =>
+    entry.type === "page" && entry.url.includes("index.html");
+  if (blank) {
+    mainPath = path.join(home, "blank-main.cjs");
+    writeFileSync(mainPath, BLANK_MAIN);
+    targetMatch = (entry) =>
+      entry.type === "page" && entry.url.startsWith("about:blank");
+  } else {
+    env.ELECTRON_RENDERER_URL = page.href;
+  }
+  const args = [mainPath, "--remote-debugging-port=0", "--use-mock-keychain"];
   if (process.platform === "linux") {
     args.push("--no-sandbox");
     if (!process.env.DISPLAY && !process.env.WAYLAND_DISPLAY) {
@@ -305,9 +455,7 @@ export async function launch({
     let target;
     for (let attempt = 0; attempt < 600 && !target; attempt += 1) {
       const list = await fetch(http).then((response) => response.json());
-      target = list.find(
-        (entry) => entry.type === "page" && entry.url.includes("index.html"),
-      );
+      target = list.find(targetMatch);
       if (!target) await sleep(10);
     }
     if (!target) throw new Error("the main window never appeared");
@@ -355,6 +503,33 @@ export function pageReady() {
   });
 }
 
+export function blankReady() {
+  return new Promise((resolve, reject) => {
+    const deadline = performance.now() + 30_000;
+    const check = () => {
+      if (document.readyState === "complete") {
+        const paint = performance
+          .getEntriesByType("paint")
+          .find((entry) => entry.name === "first-contentful-paint");
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() =>
+            resolve({
+              timeOrigin: performance.timeOrigin,
+              firstPaint: paint?.startTime ?? null,
+              framed: performance.now(),
+            }),
+          ),
+        );
+        return;
+      }
+      if (performance.now() > deadline)
+        reject(new Error("the blank window never loaded"));
+      else setTimeout(check, 4);
+    };
+    check();
+  });
+}
+
 function windowShownMs(userData) {
   try {
     const dir = path.join(userData, "logs");
@@ -366,6 +541,21 @@ function windowShownMs(userData) {
     }
   } catch {}
   return null;
+}
+
+export async function checkFrameGate(cdp, ms = 3000) {
+  const sample = await cdp.evaluate(countFrames, ms);
+  return assertFrameRate(sample);
+}
+
+export async function checkDisplayFrameGate(ms = 3000) {
+  const app = await launch({ blank: true });
+  try {
+    await app.cdp.evaluate(blankReady);
+    return await checkFrameGate(app.cdp, ms);
+  } finally {
+    await app.close();
+  }
 }
 
 async function measureStartup(profile) {
@@ -450,28 +640,113 @@ export function waitForStreamEnd() {
     const start = performance.now();
     let seen = false;
     let updates = 0;
+    let thread = null;
     const observer = new MutationObserver(() => {
       updates += 1;
     });
+    let tracked = [];
+    const track = (rows) => {
+      if (
+        rows.length === tracked.length &&
+        rows.every((row, index) => row === tracked[index])
+      )
+        return;
+      observer.disconnect();
+      for (const row of rows)
+        observer.observe(row, {
+          childList: true,
+          characterData: true,
+          subtree: true,
+        });
+      tracked = rows;
+    };
     const check = () => {
-      const draft = document.querySelector('[data-streaming="true"]');
-      const progress = document.querySelector(".run-progress");
-      if (draft && !seen) {
-        seen = true;
-        const thread = document.querySelector(".thread");
-        if (thread)
-          observer.observe(thread, {
-            childList: true,
-            characterData: true,
-            subtree: true,
-          });
+      if (!thread || thread.isConnected === false)
+        thread = document.querySelector(".thread");
+      const rows = [];
+      if (thread) {
+        const children = thread.children;
+        for (
+          let index = Math.max(0, children.length - 4);
+          index < children.length;
+          index += 1
+        )
+          rows.push(children[index]);
       }
+      track(rows);
+      let draft = null;
+      let progress = null;
+      for (const row of rows) {
+        if (draft && progress) break;
+        const marker = row.querySelector(
+          '[data-streaming="true"], .run-progress',
+        );
+        if (!marker) continue;
+        if (marker.getAttribute("data-streaming") === "true") draft = marker;
+        else progress = marker;
+      }
+      if (draft) seen = true;
       if (seen && !draft && !progress) {
         observer.disconnect();
-        requestAnimationFrame(() => resolve({ updates }));
+        requestAnimationFrame(() =>
+          resolve({ updates, elapsedMs: performance.now() - start }),
+        );
       } else if (performance.now() - start > 120_000) {
+        observer.disconnect();
         reject(new Error("the fake reply never finished"));
-      } else setTimeout(check, 20);
+      } else setTimeout(check, 200);
+    };
+    check();
+  });
+}
+
+function harnessFloor(durationMs) {
+  return new Promise((resolve) => {
+    const start = performance.now();
+    let updates = 0;
+    let checks = 0;
+    let thread = null;
+    const observer = new MutationObserver(() => {
+      updates += 1;
+    });
+    let tracked = [];
+    const track = (rows) => {
+      if (
+        rows.length === tracked.length &&
+        rows.every((row, index) => row === tracked[index])
+      )
+        return;
+      observer.disconnect();
+      for (const row of rows)
+        observer.observe(row, {
+          childList: true,
+          characterData: true,
+          subtree: true,
+        });
+      tracked = rows;
+    };
+    const check = () => {
+      if (!thread || thread.isConnected === false)
+        thread = document.querySelector(".thread");
+      const rows = [];
+      if (thread) {
+        const children = thread.children;
+        for (
+          let index = Math.max(0, children.length - 4);
+          index < children.length;
+          index += 1
+        )
+          rows.push(children[index]);
+      }
+      track(rows);
+      for (const row of rows)
+        row.querySelector('[data-streaming="true"], .run-progress');
+      checks += 1;
+      const elapsedMs = performance.now() - start;
+      if (elapsedMs >= durationMs) {
+        observer.disconnect();
+        resolve({ updates, checks, elapsedMs });
+      } else setTimeout(check, 200);
     };
     check();
   });
@@ -521,7 +796,7 @@ export function treeRssMb(table, rootPid) {
     .map((row) => row.trim().split(/\s+/).map(Number))
     .filter((row) => row.length === 3 && row.every(Number.isFinite));
   const family = new Set([rootPid]);
-  for (let grew = true; grew; ) {
+  for (let grew = true; grew;) {
     grew = false;
     for (const [pid, parent] of rows) {
       if (family.has(parent) && !family.has(pid)) {
@@ -556,15 +831,23 @@ async function heap(cdp) {
 }
 
 export async function sendFromComposer(cdp) {
-  await cdp.evaluate(() => document.querySelector(".composer-input")?.focus());
-  await cdp.send("Input.insertText", { text: "benchmark" });
+  const type = async () => {
+    await cdp.evaluate(() =>
+      document.querySelector(".composer-input")?.focus(),
+    );
+    await cdp.send("Input.insertText", { text: "benchmark" });
+  };
+  const key = {
+    key: "Enter",
+    code: "Enter",
+    windowsVirtualKeyCode: 13,
+    nativeVirtualKeyCode: 13,
+  };
+  await type();
+  let prepared = true;
   return async () => {
-    const key = {
-      key: "Enter",
-      code: "Enter",
-      windowsVirtualKeyCode: 13,
-      nativeVirtualKeyCode: 13,
-    };
+    if (!prepared) await type();
+    prepared = false;
     await cdp.send("Input.dispatchKeyEvent", { type: "rawKeyDown", ...key });
     await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", ...key });
   };
@@ -585,21 +868,44 @@ export function sendThroughBridge(sessionKey) {
   };
 }
 
-async function measureStream(cdp, send) {
+async function measureStreamCpu(cdp, send) {
   const before = await cdp.metrics();
-  await cdp.evaluate(startFrames);
   await send();
   const stream = await cdp.evaluate(waitForStreamEnd);
-  const frames = await cdp.evaluate(() => window.__benchStop());
   const after = await cdp.metrics();
   return {
     domUpdates: stream.updates,
+    elapsedMs: round(stream.elapsedMs, 0),
     ...busy(before, after),
-    ...frameStats(frames),
   };
 }
 
-async function measureLongThread(messages, profile, prepareSend, longReply = false) {
+async function measureStreamFrames(cdp, send) {
+  await cdp.evaluate(startFrames);
+  await send();
+  await cdp.evaluate(waitForStreamEnd);
+  const frames = await cdp.evaluate(() => window.__benchStop());
+  return frameStats(frames);
+}
+
+async function measureFloor(cdp, durationMs) {
+  const before = await cdp.metrics();
+  const result = await cdp.evaluate(harnessFloor, durationMs);
+  const after = await cdp.metrics();
+  return {
+    durationMs: round(result.elapsedMs, 0),
+    checks: result.checks,
+    domUpdates: result.updates,
+    ...busy(before, after),
+  };
+}
+
+async function measureLongThread(
+  messages,
+  profile,
+  prepareSend,
+  longReply = false,
+) {
   const app = await launch({ messages, ...profile });
   const mac = process.platform === "darwin";
   const { cdp } = app;
@@ -618,8 +924,16 @@ async function measureLongThread(messages, profile, prepareSend, longReply = fal
     const domNodes = (await heap(cdp)).nodes;
 
     const send = await prepareSend(cdp);
-    const stream = await measureStream(cdp, send);
-    const longStream = longReply ? await measureStream(cdp, send) : null;
+    const stream = {
+      cpu: await measureStreamCpu(cdp, send),
+      frames: await measureStreamFrames(cdp, send),
+    };
+    const longStream = longReply
+      ? {
+          cpu: await measureStreamCpu(cdp, send),
+          frames: await measureStreamFrames(cdp, send),
+        }
+      : null;
 
     await cdp.evaluate(startFrames);
     const beforeScroll = await cdp.metrics();
@@ -627,9 +941,13 @@ async function measureLongThread(messages, profile, prepareSend, longReply = fal
     const scrollFrames = await cdp.evaluate(() => window.__benchStop());
     const afterScroll = await cdp.metrics();
 
+    await sleep(8000);
+    await cdp.send("HeapProfiler.collectGarbage");
+    await cdp.send("HeapProfiler.collectGarbage");
     const beforeIdle = await cdp.metrics();
     await sleep(5000);
     const afterIdle = await cdp.metrics();
+    const floor = await measureFloor(cdp, stream.cpu.elapsedMs);
 
     const heapBefore = await heap(cdp);
     const rssMb = processRssMb(app.pid);
@@ -648,11 +966,16 @@ async function measureLongThread(messages, profile, prepareSend, longReply = fal
       reopenCompleteMs: round(median(opens.map((open) => open.complete))),
       stream,
       longStream,
+      floor,
       scroll: {
         ...busy(beforeScroll, afterScroll),
         ...frameStats(scrollFrames),
       },
-      idle5s: busy(beforeIdle, afterIdle),
+      settledIdle: {
+        settleMs: 8000,
+        windowMs: 5000,
+        ...busy(beforeIdle, afterIdle),
+      },
       memory: {
         rssMb,
         before: heapBefore,
@@ -807,24 +1130,44 @@ async function measureStartups(runs, profile, { clearCache = false } = {}) {
   return summarizeStartups(cold, startups);
 }
 
+async function withPressure(measure) {
+  const wait = await waitForLowPressure();
+  const before = readPressure();
+  const result = await measure();
+  const after = readPressure();
+  return {
+    ...result,
+    pressure: {
+      wait,
+      before,
+      after,
+      duringMs: pressureDeltaMs(before, after),
+    },
+  };
+}
+
 async function measureGateway(options) {
   const home = mkdtempSync(path.join(tmpdir(), "maru-bench-"));
   try {
-    console.log(
-      `\n==> Gateway bot: startup (${options.runs} launches, fake mode)`,
-    );
-    const { startup, startups, coldStartup, coldStartups } =
-      await measureStartups(options.runs, { home });
-    if (options.startupOnly)
-      return { startup, startups, coldStartup, coldStartups, thread: null };
-    console.log(`==> Gateway bot: long thread (${options.messages} messages)`);
-    return {
-      startup,
-      startups,
-      coldStartup,
-      coldStartups,
-      thread: await measureLongThread(options.messages, {}, sendFromComposer),
-    };
+    return await withPressure(async () => {
+      console.log(
+        `\n==> Gateway bot: startup (${options.runs} launches, fake mode)`,
+      );
+      const { startup, startups, coldStartup, coldStartups } =
+        await measureStartups(options.runs, { home });
+      if (options.startupOnly)
+        return { startup, startups, coldStartup, coldStartups, thread: null };
+      console.log(
+        `==> Gateway bot: long thread (${options.messages} messages)`,
+      );
+      return {
+        startup,
+        startups,
+        coldStartup,
+        coldStartups,
+        thread: await measureLongThread(options.messages, {}, sendFromComposer),
+      };
+    });
   } finally {
     rmSync(home, { recursive: true, force: true, maxRetries: 3 });
   }
@@ -832,26 +1175,82 @@ async function measureGateway(options) {
 
 async function measureServer(options) {
   const fakes = await loadServerFakes();
-  console.log(
-    `\n==> Server bot: startup (${options.runs} launches, fake Maru Server)`,
-  );
-  const { startup, startups, coldStartup, coldStartups } = await withServer(
-    fakes,
-    STARTUP_MESSAGES,
-    (profile) => measureStartups(options.runs, profile, { clearCache: true }),
-  );
-  if (options.startupOnly)
-    return { startup, startups, coldStartup, coldStartups, thread: null };
-  console.log(`==> Server bot: long thread (${options.messages} messages)`);
-  const thread = await withServer(fakes, options.messages, (profile) =>
-    measureLongThread(
+  return withPressure(async () => {
+    console.log(
+      `\n==> Server bot: startup (${options.runs} launches, fake Maru Server)`,
+    );
+    const { startup, startups, coldStartup, coldStartups } = await withServer(
+      fakes,
+      STARTUP_MESSAGES,
+      (profile) => measureStartups(options.runs, profile, { clearCache: true }),
+    );
+    if (options.startupOnly)
+      return { startup, startups, coldStartup, coldStartups, thread: null };
+    console.log(`==> Server bot: long thread (${options.messages} messages)`);
+    const { long, longest } = benchReplies(fakes.text);
+    const thread = await withServer(
+      fakes,
       options.messages,
-      profile,
-      sendThroughBridge(`agent:${SERVER_BOTS[0].id}:main`),
-      true,
-    ),
-  );
-  return { startup, startups, coldStartup, coldStartups, thread };
+      (profile) =>
+        measureLongThread(
+          options.messages,
+          profile,
+          sendThroughBridge(`agent:${SERVER_BOTS[0].id}:main`),
+          true,
+        ),
+      [long, long, longest, longest],
+    );
+    return { startup, startups, coldStartup, coldStartups, thread };
+  });
+}
+
+async function measureBlankStartup() {
+  const app = await launch({ blank: true });
+  try {
+    const ready = await app.cdp.evaluate(blankReady);
+    const navigation = ready.timeOrigin - app.startedAt;
+    return {
+      windowShown: windowShownMs(app.userData),
+      rendererStart: navigation,
+      firstPaint:
+        ready.firstPaint === null ? null : navigation + ready.firstPaint,
+      chatReady: navigation + ready.framed,
+      rssMb: processRssMb(app.pid),
+    };
+  } finally {
+    await app.close();
+  }
+}
+
+async function measureBlank(options) {
+  return withPressure(async () => {
+    console.log(`\n==> Blank Electron window (${options.runs} launches)`);
+    const startups = [];
+    for (let run = 0; run < options.runs; run += 1) {
+      startups.push(await measureBlankStartup());
+      process.stdout.write(".");
+    }
+    process.stdout.write("\n");
+    const pick = (name, digits = 0) =>
+      round(
+        median(
+          startups
+            .map((entry) => entry[name])
+            .filter((value) => value !== null),
+        ),
+        digits,
+      );
+    return {
+      startups,
+      startup: {
+        windowShownMs: pick("windowShown"),
+        rendererStartMs: pick("rendererStart"),
+        firstPaintMs: pick("firstPaint"),
+        chatReadyMs: pick("chatReady"),
+        rssMb: pick("rssMb", 1),
+      },
+    };
+  });
 }
 
 function needsXvfb() {
@@ -893,39 +1292,41 @@ const threadSections = (messages) => [
   [
     "Streaming a long reply into that thread",
     [
-      ["main-thread busy", (thread) => ms(thread.stream.taskMs)],
+      ["main-thread busy", (thread) => ms(thread.stream.cpu.taskMs)],
       [
         "  script / layout / style",
         (thread) =>
-          `${thread.stream.scriptMs} / ${thread.stream.layoutMs} / ${thread.stream.styleMs} ms`,
+          `${thread.stream.cpu.scriptMs} / ${thread.stream.cpu.layoutMs} / ${thread.stream.cpu.styleMs} ms`,
       ],
       [
         "frames slower than 34 ms",
-        (thread) => `${thread.stream.slowFrames} of ${thread.stream.frames}`,
+        (thread) =>
+          `${thread.stream.frames.slowFrames} of ${thread.stream.frames.frames}`,
       ],
       [
         "p95 / worst frame",
         (thread) =>
-          `${thread.stream.p95FrameMs} / ${thread.stream.maxFrameMs} ms`,
+          `${thread.stream.frames.p95FrameMs} / ${thread.stream.frames.maxFrameMs} ms`,
       ],
+      ["harness floor, no reply", (thread) => ms(thread.floor.taskMs)],
     ],
   ],
   [
     `Streaming a ${LONG_REPLY_CHARS / 1000}k-character reply into that thread`,
     [
-      ["main-thread busy", (thread) => ms(thread.longStream?.taskMs)],
+      ["main-thread busy", (thread) => ms(thread.longStream?.cpu.taskMs)],
       [
         "frames slower than 50 ms",
         (thread) =>
           thread.longStream
-            ? `${thread.longStream.framesOver50} of ${thread.longStream.frames}`
+            ? `${thread.longStream.frames.framesOver50} of ${thread.longStream.frames.frames}`
             : "n/a",
       ],
       [
         "p95 / worst frame",
         (thread) =>
           thread.longStream
-            ? `${thread.longStream.p95FrameMs} / ${thread.longStream.maxFrameMs} ms`
+            ? `${thread.longStream.frames.p95FrameMs} / ${thread.longStream.frames.maxFrameMs} ms`
             : "n/a",
       ],
     ],
@@ -948,7 +1349,10 @@ const threadSections = (messages) => [
   [
     "Idle and memory",
     [
-      ["renderer busy during 5 s idle", (thread) => ms(thread.idle5s.taskMs)],
+      [
+        "renderer busy during settled 5 s idle",
+        (thread) => ms(thread.settledIdle.taskMs),
+      ],
       ["JS heap", (thread) => `${thread.memory.before.heapMb} MB`],
       [
         "memory of all app processes (RSS)",
@@ -984,14 +1388,17 @@ export function reportLines({ bundle, columns, messages }) {
       ),
     ),
   ];
-  const lines = [
-    "Maru desktop benchmark (median; lower is better)",
-    "",
-    "Bundle",
-    line("startup JS", [`${bundle.startupJsKb} kB`]),
-    line("startup CSS", [`${bundle.startupCssKb} kB`]),
-    line("all JS chunks", [`${bundle.totalJsKb} kB`]),
-    "",
+  const lines = ["Maru desktop benchmark (median; lower is better)", ""];
+  if (bundle) {
+    lines.push(
+      "Bundle",
+      line("startup JS", [`${bundle.startupJsKb} kB`]),
+      line("startup CSS", [`${bundle.startupCssKb} kB`]),
+      line("all JS chunks", [`${bundle.totalJsKb} kB`]),
+      "",
+    );
+  }
+  lines.push(
     line(
       "",
       columns.map((column) => column.label),
@@ -1004,7 +1411,7 @@ export function reportLines({ bundle, columns, messages }) {
       "Startup, cold launch (first launch; from process launch)",
       (column) => column.coldStartup ?? {},
     ),
-  ];
+  );
   if (columns.every((column) => column.thread === null)) return lines;
   for (const [title, rows] of threadSections(messages)) {
     lines.push(title);
@@ -1041,7 +1448,10 @@ async function main() {
     );
     process.exit(result.status ?? 1);
   }
-  if (!options.skipBuild || !existsSync(path.join(rendererDir, "index.html"))) {
+  if (
+    !options.blank &&
+    (!options.skipBuild || !existsSync(path.join(rendererDir, "index.html")))
+  ) {
     console.log("==> building apps/desktop");
     const build = spawnSync(
       "npm",
@@ -1054,7 +1464,45 @@ async function main() {
     if (build.status) process.exit(build.status);
   }
 
-  const bundle = bundleSizes();
+  const bundle = options.blank ? null : bundleSizes();
+  const frameGate = await checkDisplayFrameGate();
+  if (options.blank) {
+    const blank = await measureBlank(options);
+    console.log("");
+    console.log("Maru desktop benchmark (median; lower is better)");
+    console.log("");
+    console.log("Blank Electron window");
+    console.log("Startup (from process launch)");
+    console.log(
+      line("renderer starts loading", [ms(blank.startup.rendererStartMs)]),
+    );
+    console.log(
+      line("first contentful paint", [ms(blank.startup.firstPaintMs)]),
+    );
+    console.log(
+      line("window shown (main-process uptime)", [
+        ms(blank.startup.windowShownMs),
+      ]),
+    );
+    console.log(
+      line("interactive (two frames after load)", [
+        ms(blank.startup.chatReadyMs),
+      ]),
+    );
+    console.log(
+      line("memory of all app processes (RSS)", [
+        blank.startup.rssMb === null ? "n/a" : `${blank.startup.rssMb} MB`,
+      ]),
+    );
+    if (options.json) {
+      writeFileSync(
+        options.json,
+        `${JSON.stringify({ frameGate, blank }, null, 2)}\n`,
+      );
+      console.log(`\nwrote ${options.json}`);
+    }
+    return;
+  }
   const gateway =
     options.only === "server" ? null : await measureGateway(options);
   const server =
@@ -1082,7 +1530,9 @@ async function main() {
           startups: gateway?.startups ?? null,
           coldStartup: gateway?.coldStartup ?? null,
           coldStartups: gateway?.coldStartups ?? null,
+          frameGate,
           thread: gateway?.thread ?? null,
+          pressure: gateway?.pressure ?? null,
           server,
         },
         null,
