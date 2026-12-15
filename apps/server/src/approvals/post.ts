@@ -73,7 +73,7 @@ export async function postConversation(
       text: params.text,
       data: first !== undefined ? { name: first.name, size: first.size, attachments: files } : params.post === "message" ? { send: true } : {},
       createdAt: now,
-      unread: params.post !== "progress",
+      unread: !quietTeamTurn(services.db, caller.turnId) && params.post !== "progress",
     });
     appendEvent(services.db, { type: "message", ref: params.id, createdAt: now });
     return params.id;
@@ -110,7 +110,7 @@ function ask(
       text: choiceText(card),
       data: { post: "reply", attachments: [], model: null, choice: card },
       createdAt: now,
-      unread: true,
+      unread: !quietTeamTurn(services.db, caller.turnId),
     });
     appendEvent(services.db, { type: "message", ref: params.id, createdAt: now });
     writeTurnNotice(services.db, conversationId, params.id, now);
@@ -130,6 +130,12 @@ function keyedChoice(request: ChoiceRequest): Choice {
 function triggerOf(services: Services, turnId: string): string | null {
   const turn = services.db.prepare("SELECT trigger FROM turns WHERE id = ?").get(turnId);
   return turn === undefined ? null : text(turn, "trigger");
+}
+
+function quietTeamTurn(db: Services["db"], turnId: string): boolean {
+  const row = db.prepare("SELECT json_extract(team, '$.role') AS role FROM turns WHERE id = ?").get(turnId);
+  const role = row === undefined ? undefined : row["role"];
+  return role === "work" || role === "read";
 }
 
 function progressLine(

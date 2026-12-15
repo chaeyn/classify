@@ -35,8 +35,17 @@ import {
 import { cancelWaiting, isWaitingOnTerminal } from "../exec/registry.js";
 import { applyOnce, clearTurnRead, listQueue, noteQueueMoved, noteTurnRead, requireQueued } from "../conversations/queue.js";
 import { attachReactionLines, userReactionLines } from "../conversations/reactions.js";
-import { planStepInput } from "../conversations/team-plan-input.js";
-import { planDeliveries, rulesRoles, seatOf, teamPostFacts, type TeamAssignment } from "../conversations/teams.js";
+import { planAnswererInput, planStepInput } from "../conversations/team-plan-input.js";
+import {
+  planDeliveries,
+  recentTeamLines,
+  rulesRoles,
+  seatOf,
+  teamPostFacts,
+  teamThreadBlock,
+  type TeamAssignment,
+  type TeamPostFacts,
+} from "../conversations/teams.js";
 import { flushRoutineConnectCards, writeConnectCard, type ConnectIntent } from "../connectors/card.js";
 import { appendEvent, newestSeq, withTransaction } from "../db/database.js";
 import { hookNameOf, hookTurnPrompt } from "../hooks/turn.js";
@@ -373,7 +382,7 @@ export function sendConversation(
       if (text(existing, "conversation_id") !== params.conversation) {
         throw new MethodError("conflict", "that message id belongs to another conversation");
       }
-      const turnId = textOrNull(existing, "turn_id") ?? (team ? firstTeamTurn(host.db, params.id) : null);
+      const turnId = textOrNull(existing, "turn_id") ?? (team ? existingTeamTurn(host.db, params.id) : null);
       if (turnId === null) throw new MethodError("conflict", "this message has no turn");
       return { messageId: params.id, turnId, launches: [] as string[], interrupted: [] as string[], answered: [] as string[], fresh: false };
     }
@@ -449,6 +458,7 @@ interface Delivery {
   readonly turn: boolean;
   readonly planStep?: string;
   readonly attachments?: readonly Attachment[];
+  readonly thread?: string;
 }
 
 function storePassiveRead(host: LoopHost, params: Params<"conversation.send">, delivery: Delivery): void {
@@ -467,6 +477,7 @@ function storePassiveRead(host: LoopHost, params: Params<"conversation.send">, d
       ...(delivery.replyTo === undefined ? {} : { replyTo: delivery.replyTo }),
       ...(delivery.team === null ? {} : { team: delivery.team }),
       ...(delivery.team?.role === "read" ? { teamAuthor: personNameSetting(host.db) ?? "person" } : {}),
+      ...(delivery.thread === undefined || delivery.thread.length === 0 ? {} : { teamThread: delivery.thread }),
     },
     createdAt: now,
     unread: false,
@@ -483,7 +494,8 @@ function storeUserSend(
   const { replyTo: _replyTo, ...rest } = params;
   const sent = { ...rest, text: delivery.text, ...(delivery.replyTo === undefined ? {} : { replyTo: delivery.replyTo }) };
   if (sent.replyTo !== undefined) requireReplyTarget(host.db, conversationId, sent.replyTo);
-  const interrupted = params.interrupt === true ? interruptActive(host, conversationId) : [];
+  const teamPost = delivery.team?.post ?? (delivery.post === undefined ? null : params.id);
+  const interrupted = params.interrupt === true ? interruptActive(host, conversationId, teamPost) : [];
   const turnId = randomUUID();
   const answered = hasActiveWorkTurn(host.db, conversationId) && isWaitingOnTerminal(host.db, conversationId);
   const queued = !answered && hasActiveWorkTurn(host.db, conversationId);
@@ -515,6 +527,7 @@ function storeUserSend(
       ...(sent.replyTo === undefined ? {} : { replyTo: sent.replyTo }),
       ...(delivery.post === undefined ? {} : { teamRoute: teamRouteData(delivery.post) }),
       ...(params.runResult === undefined ? {} : { runResult: params.runResult }),
+      ...(delivery.thread === undefined || delivery.thread.length === 0 ? {} : { teamThread: delivery.thread }),
     },
     createdAt: nowIso(host),
     unread: false,
@@ -529,9 +542,11 @@ function storeUserSend(
 
 function teamDeliveries(host: LoopHost, params: Params<"conversation.send">, decision: TeamSendDecision | undefined): Delivery[] {
   const teamId = params.conversation;
+  const now = nowIso(host);
   const facts = teamPostFacts(host.db, teamId, params.text, params.replyTo);
+  const recent = recentTeamLines(host.db, teamId, { excludePost: params.id });
   const chosen = decision ?? { backend: "rules" as const, roles: rulesRoles(facts) };
-  const deliveryPlan = planDeliveries(host.db, teamId, facts, chosen.roles, params.text, params.replyTo, nowIso(host));
+  const deliveryPlan = planDeliveries(host.db, teamId, facts, chosen.roles, params.text, params.replyTo, now);
   if (chosen.plan !== undefined) {
     const plan = materializePlan(chosen.plan);
     const stepBots = new Set(plan.steps.map((step) => step.bot));
@@ -540,13 +555,30 @@ function teamDeliveries(host: LoopHost, params: Params<"conversation.send">, dec
     );
     storeTeamPost(host, params, teamId, facts.author !== null, chosen, leaderRead?.text, plan);
     const deliveries: Delivery[] = [];
+    const workers = plan.steps.map((step) => ({
+      name: nameIn(facts, step.bot),
+      task: step.task,
+    }));
+    const answerThread = teamThreadBlock(recent, plan.answerer);
+    deliveries.push({
+      conversationId: seatOf(host.db, teamId, plan.answerer, now),
+      text: planAnswererInput({ post: params.text, workers }),
+      replyTo: undefined,
+      messageId: randomUUID(),
+      team: { conversation: teamId, post: params.id },
+      turn: false,
+      ...(answerThread.length === 0 ? {} : { thread: answerThread }),
+    });
     for (const step of plan.steps) {
       if (step.after.length > 0) continue;
       const own = deliveryPlan.deliveries.find((item) => item.bot === step.bot);
-      deliveries.push(stepDelivery(host, teamId, params, step, own?.text ?? params.text));
+      deliveries.push(
+        stepDelivery(host, teamId, params, step, own?.text ?? params.text, teamThreadBlock(recent, step.bot)),
+      );
     }
     for (const delivery of deliveryPlan.deliveries) {
       if (delivery.role !== "read" || stepBots.has(delivery.bot)) continue;
+      const thread = delivery.turn ? teamThreadBlock(recent, delivery.bot) : "";
       deliveries.push({
         conversationId: delivery.conversationId,
         text: delivery.text,
@@ -554,6 +586,7 @@ function teamDeliveries(host: LoopHost, params: Params<"conversation.send">, dec
         messageId: randomUUID(),
         team: { conversation: teamId, post: params.id, role: "read" },
         turn: delivery.turn,
+        ...(thread.length === 0 ? {} : { thread }),
       });
     }
     return deliveries;
@@ -567,6 +600,7 @@ function teamDeliveries(host: LoopHost, params: Params<"conversation.send">, dec
   }
   for (const delivery of deliveryPlan.deliveries) {
     const tag: TeamTag = { conversation: teamId, post: params.id, ...(delivery.role === "answer" ? {} : { role: delivery.role }) };
+    const thread = delivery.turn ? teamThreadBlock(recent, delivery.bot) : "";
     deliveries.push({
       conversationId: delivery.conversationId,
       text: delivery.text,
@@ -574,9 +608,14 @@ function teamDeliveries(host: LoopHost, params: Params<"conversation.send">, dec
       messageId: randomUUID(),
       team: tag,
       turn: delivery.turn,
+      ...(thread.length === 0 ? {} : { thread }),
     });
   }
   return deliveries;
+}
+
+function nameIn(facts: TeamPostFacts, botId: string): string {
+  return facts.roster.find((member) => member.id === botId)?.name ?? botId;
 }
 
 function materializePlan(seed: TeamPlanSeed): TeamPlan {
@@ -600,6 +639,7 @@ function stepDelivery(
   params: Params<"conversation.send">,
   step: TeamPlanSeed["steps"][number],
   postText: string,
+  thread: string,
 ): Delivery {
   return {
     conversationId: seatOf(host.db, teamId, step.bot, nowIso(host)),
@@ -610,13 +650,25 @@ function stepDelivery(
     turn: true,
     planStep: step.id,
     attachments: params.attachments ?? [],
+    ...(thread.length === 0 ? {} : { thread }),
   };
 }
 
-export function deliverTeamAnswer(host: LoopHost, input: { readonly conversationId: string; readonly team: TeamTag; readonly text: string }): string[] {
+export function deliverTeamAnswer(
+  host: LoopHost,
+  input: { readonly conversationId: string; readonly team: TeamTag; readonly text: string; readonly thread?: string },
+): string[] {
   const messageId = randomUUID();
   const params = { conversation: input.conversationId, id: messageId, text: input.text };
-  return storeUserSend(host, params, { conversationId: input.conversationId, messageId, text: input.text, replyTo: undefined, team: input.team, turn: true }).launches;
+  return storeUserSend(host, params, {
+    conversationId: input.conversationId,
+    messageId,
+    text: input.text,
+    replyTo: undefined,
+    team: input.team,
+    turn: true,
+    ...(input.thread === undefined || input.thread.length === 0 ? {} : { thread: input.thread }),
+  }).launches;
 }
 
 export function deliverTeamStep(
@@ -628,6 +680,7 @@ export function deliverTeamStep(
     readonly conversationId: string;
     readonly text: string;
     readonly attachments: readonly Attachment[];
+    readonly thread?: string;
   },
 ): { readonly messageId: string; readonly turnId: string; readonly launches: readonly string[] } {
   const messageId = randomUUID();
@@ -641,6 +694,7 @@ export function deliverTeamStep(
     turn: true,
     planStep: input.stepId,
     attachments: input.attachments,
+    ...(input.thread === undefined || input.thread.length === 0 ? {} : { thread: input.thread }),
   });
   return { messageId, turnId: stored.turnId, launches: stored.launches };
 }
@@ -687,15 +741,35 @@ function firstTeamTurn(db: DatabaseSync, postId: string): string | null {
   return row === undefined ? null : text(row, "id");
 }
 
-function interruptActive(host: LoopHost, conversationId: string): string[] {
+function existingTeamTurn(db: DatabaseSync, postId: string): string | null {
+  const direct = firstTeamTurn(db, postId);
+  if (direct !== null) return direct;
+  const row = db.prepare("SELECT data FROM messages WHERE id = ?").get(postId);
+  if (row === undefined) return null;
+  let data: Record<string, unknown>;
+  try {
+    const parsed = JSON.parse(text(row, "data")) as unknown;
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return null;
+    data = parsed as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+  const planPost = data["planResume"];
+  if (typeof planPost !== "string") return null;
+  const resumed = db.prepare("SELECT id FROM turns WHERE team_post_id = ? ORDER BY rowid DESC LIMIT 1").get(planPost);
+  return resumed === undefined ? null : text(resumed, "id");
+}
+
+function interruptActive(host: LoopHost, conversationId: string, keepPostId: string | null = null): string[] {
   const rows = host.db
     .prepare(
-      `SELECT id FROM turns
+      `SELECT id, team_post_id FROM turns
        WHERE conversation_id = ? AND status = 'running' AND queued = 0 AND trigger != 'routine'`,
     )
     .all(conversationId);
   const ended: string[] = [];
   for (const row of rows) {
+    if (keepPostId !== null && textOrNull(row, "team_post_id") === keepPostId) continue;
     const id = text(row, "id");
     if (endTurnRow(host.db, id, { state: "interrupted", reason: "message" }, nowIso(host)) !== null) ended.push(id);
   }

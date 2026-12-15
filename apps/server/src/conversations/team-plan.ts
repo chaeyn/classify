@@ -15,7 +15,7 @@ import {
   type LoopHost,
 } from "../loop/engine.js";
 import { planReportInput, planStepInput, type PlanResultLine } from "./team-plan-input.js";
-import { seatOf } from "./teams.js";
+import { recentTeamLines, seatOf, teamThreadBlock } from "./teams.js";
 
 export interface ActivePlan {
   readonly postId: string;
@@ -79,7 +79,13 @@ export function findActivePlan(db: DatabaseSync, teamId: string): ActivePlan | n
   return { postId: text(row, "id"), plan };
 }
 
-export function resumePlan(host: LoopHost, teamId: string, postId: string, answer: string): { readonly turn: string } {
+export function resumePlan(
+  host: LoopHost,
+  teamId: string,
+  postId: string,
+  answer: string,
+  resumePostId?: string,
+): { readonly turn: string } {
   const now = host.now().toISOString();
   const resumed = withTransaction(host.db, () => {
     const plan = readPlan(host.db, postId);
@@ -98,7 +104,7 @@ export function resumePlan(host: LoopHost, teamId: string, postId: string, answe
   for (const step of resumed.steps) {
     if (step.state !== "waiting") continue;
     if (!step.after.every((id) => resumed.steps.find((item) => item.id === id)?.state === "done")) continue;
-    const turn = startStep(host, teamId, postId, step.id);
+    const turn = startStep(host, teamId, postId, step.id, resumePostId);
     if (first === null) first = turn;
   }
   return { turn: first ?? resumed.askTurn ?? postId };
@@ -167,28 +173,58 @@ export function replacePlanBot(
   return { turn: first ?? plan.reportTurn ?? plan.askTurn ?? postId };
 }
 
-function startStep(host: LoopHost, teamId: string, postId: string, stepId: string): string | null {
+function startStep(
+  host: LoopHost,
+  teamId: string,
+  postId: string,
+  stepId: string,
+  resumePostId?: string,
+): string | null {
   const now = host.now().toISOString();
   const plan = readPlan(host.db, postId);
   const step = plan?.steps.find((item) => item.id === stepId);
   const post = postRow(host.db, postId);
   if (plan === null || step === undefined || post === null || plan.state !== "running") return null;
+  const conversation = seatOf(host.db, teamId, step.bot, now);
+  const active = host.db
+    .prepare(
+      `SELECT id FROM turns
+       WHERE conversation_id = ? AND team_post_id = ? AND plan_step = ? AND status = 'running' AND queued = 0
+       LIMIT 1`,
+    )
+    .get(conversation, postId, stepId);
+  if (active !== undefined) return text(active, "id");
   const results = stepResults(host.db, plan, step);
   const attachments = [...post.attachments, ...results.flatMap((result) => result.attachments)];
-  const text = planStepInput({
+  const thread = teamThreadBlock(
+    recentTeamLines(host.db, teamId, {
+      excludePost: resumePostId === undefined ? postId : [postId, resumePostId],
+    }),
+    step.bot,
+  );
+  const previous = host.db
+    .prepare(
+      `SELECT 1 FROM turns JOIN messages ON messages.turn_id = turns.id
+       WHERE turns.conversation_id = ? AND turns.team_post_id = ? AND turns.plan_step = ? AND messages.kind = 'user'
+       LIMIT 1`,
+    )
+    .get(conversation, postId, stepId);
+  const resumeOnly = previous !== undefined && step.resume !== undefined && step.resume.trim().length > 0;
+  const stepText = planStepInput({
     post: post.text,
     task: step.task,
     results: results.map((result) => ({ bot: result.bot, text: result.text })),
     ...(step.resume === undefined ? {} : { resume: step.resume }),
+    ...(resumeOnly ? { resumeOnly: true } : {}),
   });
-  const conversation = seatOf(host.db, teamId, step.bot, now);
   const delivered = deliverTeamStep(host, {
     teamId,
     postId,
     stepId,
     conversationId: conversation,
-    text,
+    text: stepText,
     attachments,
+    ...(thread.length === 0 ? {} : { thread }),
   });
   withTransaction(host.db, () => {
     const current = readPlan(host.db, postId);
@@ -216,9 +252,11 @@ function startReport(host: LoopHost, teamId: string, postId: string): void {
     text: step.result ?? "",
     attachments: step.attachments ?? [],
   }));
+  const thread = teamThreadBlock(recentTeamLines(host.db, teamId, { excludePost: postId }), plan.answerer);
   const prompt = planReportInput({
     post: post.text,
     results: results.map((result) => ({ bot: result.bot, text: withFiles(result.text, result.attachments) })),
+    ...(thread.length === 0 ? {} : { thread }),
   });
   const attachments = results.flatMap((result) => result.attachments);
   let turn: string;
@@ -312,12 +350,16 @@ function blockStep(host: LoopHost, postId: string, step: TeamPlanStep, turn: Fin
     };
   });
   if (outcome === null || !outcome.ask) return;
-  askLeader(host, postTeam(host.db, postId), postId, step, reason);
+  askAnswerer(host, postTeam(host.db, postId), postId, step, reason);
   host.hub.flush();
 }
 
-function askLeader(host: LoopHost, teamId: string, postId: string, step: TeamPlanStep, reason: string): void {
+function askAnswerer(host: LoopHost, teamId: string, postId: string, step: TeamPlanStep, reason: string): void {
   const now = host.now().toISOString();
+  const plan = readPlan(host.db, postId);
+  const answerer = plan?.answerer ?? leaderOf(host.db, teamId);
+  const leader = leaderOf(host.db, teamId);
+  const conversation = answerer === leader ? teamId : seatOf(host.db, teamId, answerer, now);
   const post = postRow(host.db, postId);
   const prompt = [
     "A step in the team plan is blocked.",
@@ -329,7 +371,7 @@ function askLeader(host: LoopHost, teamId: string, postId: string, step: TeamPla
   let turn: string;
   try {
     turn = startTurn(host, {
-      conversationId: teamId,
+      conversationId: conversation,
       trigger: "wake",
       prompt,
       team: { conversation: teamId, post: postId },

@@ -16,6 +16,58 @@ export interface TeamRosterMember {
   readonly name: string;
 }
 
+interface TeamThreadLine {
+  readonly author: string;
+  readonly botId: string | null;
+  readonly text: string;
+}
+
+export const TEAM_THREAD_LIMIT = 12;
+export const TEAM_THREAD_LINE_LIMIT = 300;
+
+export function recentTeamLines(
+  db: DatabaseSync,
+  teamId: string,
+  options: { readonly limit?: number; readonly lineLimit?: number; readonly excludePost?: string | readonly string[] } = {},
+): TeamThreadLine[] {
+  const excluded = options.excludePost === undefined ? [] : Array.isArray(options.excludePost) ? options.excludePost : [options.excludePost];
+  const rows = db
+    .prepare(
+      `SELECT messages.id AS id, messages.text AS text, messages.kind AS kind,
+              messages.author_bot_id AS bot_id, bots.name AS author
+       FROM messages
+       JOIN conversations ON conversations.id = messages.conversation_id
+       LEFT JOIN bots ON bots.id = messages.author_bot_id
+       LEFT JOIN turns ON turns.id = messages.turn_id
+       WHERE messages.replaced_by IS NULL
+         AND json_extract(messages.data, '$.planStep') IS NULL
+         AND ((messages.conversation_id = ? AND messages.kind IN ('user', 'assistant'))
+           OR (conversations.kind = 'seat' AND conversations.team_id = ? AND messages.kind = 'assistant'
+               AND (json_extract(turns.team, '$.role') IS NULL OR json_extract(turns.team, '$.role') = 'answer')))
+       ORDER BY messages.created_at DESC, messages.seq DESC
+       LIMIT ?`,
+    )
+    .all(teamId, teamId, (options.limit ?? TEAM_THREAD_LIMIT) + excluded.length)
+    .reverse()
+    .filter((row) => !excluded.includes(text(row, "id")))
+    .slice(-(options.limit ?? TEAM_THREAD_LIMIT));
+  const lineLimit = options.lineLimit ?? TEAM_THREAD_LINE_LIMIT;
+  return rows.map((row) => {
+    const raw = textOrNull(row, "text") ?? "";
+    return {
+      author: text(row, "kind") === "user" ? "person" : (textOrNull(row, "author") ?? "a bot"),
+      botId: textOrNull(row, "bot_id"),
+      text: raw.length <= lineLimit ? raw : `${raw.slice(0, lineLimit)}…`,
+    };
+  });
+}
+
+export function teamThreadBlock(lines: readonly TeamThreadLine[], botId: string): string {
+  const others = lines.filter((line) => line.botId !== botId);
+  if (others.length === 0) return "";
+  return `Recent team messages:\n${others.map((line) => `${line.author}: ${line.text}`).join("\n")}`;
+}
+
 export function namedMembers(text: string, members: readonly TeamRosterMember[]): string[] {
   const candidates = mentionCandidates(members);
   const found: string[] = [];

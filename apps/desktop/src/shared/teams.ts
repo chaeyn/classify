@@ -160,6 +160,7 @@ export function mergeTeamThread(input: {
     let postId: string | null = null
     for (const message of input.memberMessages[agentId] ?? []) {
       if (message.planStep || message.planInput) continue
+      if (message.team?.role === 'work' || message.team?.role === 'read') continue
       if (message.team) {
         if (message.role === 'user') postId = null
         if (message.planStep) continue

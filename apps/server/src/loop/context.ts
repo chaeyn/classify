@@ -111,13 +111,13 @@ export function teamReadLine(author: string, body: string): string {
 
 export const TEAM_READ_NOTE = [
   "The last team post is shared with you for context only. Another member answers it, so do not answer in its place.",
-  "Update your memory or notes if the post changes what you know. End with no text.",
+  "Do not post in the team thread. Update your memory or notes if the post changes what you know. End with no text.",
   "Only if you find a conflict with your work or a blocker, reply in one or two lines that start with [conflict] or [blocker].",
 ].join(" ");
 
 export const TEAM_WORK_NOTE = [
   "The last team post asks you to start or continue a task. Do the work instead of chatting about it.",
-  "Do not answer the post as a chat reply. When the work is done or blocked, end with one short report of what changed or what blocks it.",
+  "Do not post in the team thread. When the work is done or blocked, end with one short report of what changed or what blocks it; the answerer reports to the person.",
 ].join(" ");
 
 export const TEAM_FLAG = /^\s*\[(conflict|blocker)\]/i;
@@ -348,9 +348,11 @@ function pushRow(
         : quoted === undefined
           ? message.text
           : withQuote(quoted, message.text);
+      const thread = row.teamThread ?? "";
+      const withThread = thread.length === 0 ? body : `${thread}\n\n${body}`;
       const reactions = row.reactions ?? "";
       const recall = row.recall ?? "";
-      const noted = reactions.length === 0 ? body : `${body}\n\n${REACTIONS_HEADER}\n${reactions}`;
+      const noted = reactions.length === 0 ? withThread : `${withThread}\n\n${REACTIONS_HEADER}\n${reactions}`;
       out.push({
         role: "user",
         text: recall.length === 0 ? noted : `${noted}\n\n${recall}`,

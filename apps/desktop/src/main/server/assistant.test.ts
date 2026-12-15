@@ -708,6 +708,14 @@ describe('Maru Server chat: send, queue, interrupt, stop', () => {
       post: 'post-1',
       turn: 'turn-7',
     })
+    expect(
+      toMessage({ ...row, team: { conversation: 'team-1', post: 'post-1', role: 'work' } })?.team,
+    ).toEqual({
+      conversation: 'team-1',
+      post: 'post-1',
+      turn: 'turn-7',
+      role: 'work',
+    })
     expect(toMessage(row)?.team).toBeUndefined()
   })
 

@@ -116,7 +116,9 @@ describe("teams", () => {
     expect(leadPage.turns[0]?.conversation).toBe(leadSeat);
     expect(turnIds(await read(world.a, leadMain))).toEqual([]);
     expect(userLines(leadPage)).toEqual(["@lead hello"]);
-    expect(userTexts(namedLead.request)).toEqual(["@lead hello"]);
+    expect(userTexts(namedLead.request)).toHaveLength(1);
+    expect(userTexts(namedLead.request)[0]).toContain("Recent team messages:\nperson: status please");
+    expect(userTexts(namedLead.request)[0]).toContain("@lead hello");
     expect(turnIds(await read(world.a, teamId))).toEqual([unnamed.sent.turn]);
 
     const hello = await sendOne(world, captured, teamId, "msg-hello", "Scout, hello");
@@ -125,7 +127,9 @@ describe("teams", () => {
     expect(scoutHello.turns.map((turn) => turn.id)).toEqual([hello.sent.turn]);
     expect(scoutHello.turns[0]?.conversation).toBe(scoutSeat);
     expect(userLines(scoutHello)).toEqual(["Scout, hello"]);
-    expect(userTexts(hello.request)).toEqual(["Scout, hello"]);
+    expect(userTexts(hello.request)).toHaveLength(1);
+    expect(userTexts(hello.request)[0]).toContain("Recent team messages:\nperson: status please\nLead: ok");
+    expect(userTexts(hello.request)[0]).toContain("Scout, hello");
     expect(turnIds(await read(world.a, teamId))).toEqual([unnamed.sent.turn]);
 
     const atScout = await sendOne(world, captured, teamId, "msg-at", "@scout report");
@@ -133,7 +137,9 @@ describe("teams", () => {
     expect(scoutAt.turns.map((turn) => turn.conversation)).toEqual([scoutSeat, scoutSeat]);
     expect(scoutAt.turns[1]?.id).toBe(atScout.sent.turn);
     expect(userLines(scoutAt)).toEqual(["Scout, hello", "@scout report"]);
-    expect(userTexts(atScout.request)).toEqual(["Scout, hello", "@scout report"]);
+    expect(userTexts(atScout.request)).toHaveLength(2);
+    expect(userTexts(atScout.request)[0]).toContain("Scout, hello");
+    expect(userTexts(atScout.request)[1]).toContain("@scout report");
     expect(turnIds(await read(world.a, teamId))).toEqual([unnamed.sent.turn]);
     expect(userLines(await read(world.a, teamId))).toEqual(["status please", "@lead hello", "Scout, hello", "@scout report"]);
 
@@ -143,7 +149,9 @@ describe("teams", () => {
     expect(leadNamed.turns.map((turn) => turn.id)).toEqual([longest.sent.turn]);
     expect(leadNamed.turns[0]?.conversation).toBe(scoutLeadSeat);
     expect(userLines(leadNamed)).toEqual(["@ScoutLead status"]);
-    expect(userTexts(longest.request)).toEqual(["@ScoutLead status"]);
+    expect(userTexts(longest.request)).toHaveLength(1);
+    expect(userTexts(longest.request)[0]).toContain("Recent team messages");
+    expect(userTexts(longest.request)[0]).toContain("@ScoutLead status");
     expect(turnIds(await read(world.a, scoutSeat))).toEqual(scoutAt.turns.map((turn) => turn.id));
     expect(turnIds(await read(world.a, teamId))).toEqual([unnamed.sent.turn]);
 
@@ -168,8 +176,10 @@ describe("teams", () => {
     forbid(pair);
     const fresh = pair.filter((request) => userTexts(request).length === 1);
     const continued = pair.filter((request) => userTexts(request).length > 1);
-    expect(userTexts(only(fresh))).toEqual([both]);
-    expect(userTexts(only(continued)).at(-1)).toBe(both);
+    expect(userTexts(only(fresh))).toHaveLength(1);
+    expect(userTexts(only(fresh))[0]).toContain("Recent team messages");
+    expect(userTexts(only(fresh))[0]).toContain(both);
+    expect(userTexts(only(continued)).at(-1)).toContain(both);
     expect(userLines(await read(world.a, adaSeat))).toEqual([both]);
     expect(userLines(await read(world.a, scoutSeat)).at(-1)).toBe(both);
     expect(turnIds(await read(world.a, teamId))).toEqual([unnamed.sent.turn]);
@@ -386,7 +396,10 @@ describe("teams", () => {
     expect(direct.request.system).toContain("We decided to ship on Friday.");
 
     const again = await sendOne(world, captured, teamId, "msg-again", "@ada and the blockers?");
-    expect(userTexts(again.request)).toEqual(["@ada status of the launch?", "@ada and the blockers?"]);
+    expect(userTexts(again.request)).toHaveLength(2);
+    expect(userTexts(again.request)[0]).toBe("@ada status of the launch?");
+    expect(userTexts(again.request)[1]).toContain("Recent team messages:\nperson: @ada status of the launch?");
+    expect(userTexts(again.request)[1]).toContain("@ada and the blockers?");
     expect(JSON.stringify(again.request.messages)).not.toContain("what is left for me");
 
     const main = await read(world.a, adaMain);

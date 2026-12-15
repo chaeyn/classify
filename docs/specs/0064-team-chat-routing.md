@@ -3,6 +3,7 @@
 - Status: accepted
 - Issue: #1487, #1549, #1552 (the Settings section for the key), #1583 (explicit mentions), #1836 (a reply or mention runs only that member), #1831 (skip by default, one-line reads, cost per post), #1832 (team plans)
 - Related: specs [0018](0018-bot-first-conversations.md) (team chat), [0027](0027-maru-server.md) §2.3, [0055](0055-bot-soul-and-handoff.md) (SOUL scope), [0053](0053-secret-card.md) (secret card), [0048](0048-joint-update.md) (features), [0083](0083-team-routing-skip-by-default.md) (skip by default and per-post usage), [0084](0084-team-plans.md) (ordered steps and one report), [ADR 0033](../adr/0033-typesafe-sdk-for-team-routing.md), [ADR 0049](../adr/0049-team-post-usage-accounting.md), [ADR 0050](../adr/0050-team-plan-execution.md)
+- Updated by: spec [0092](0092-team-answerer-scope.md) (no split inside the answerer's scope, only the answerer speaks, seat thread context, one delivery per member per post)
 
 ## Goal
 
