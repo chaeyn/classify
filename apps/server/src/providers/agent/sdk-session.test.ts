@@ -308,7 +308,7 @@ describe("one Claude Agent SDK session per conversation", () => {
     expect(events.map((event) => event.type)).toEqual(["activity", "usage", "done"]);
     expect(calls).toMatchObject([{ name: "read", arguments: { path: "notes.md" }, narration: "" }]);
     const replies = seen[0] as { tools?: { name: string }[]; content?: { text: string }[] }[];
-    expect(replies[1]?.tools?.map((tool) => tool.name)).toEqual(expect.arrayContaining(["read", "web_search"]));
+    expect(replies[1]?.tools?.map((tool) => tool.name)).toEqual(expect.arrayContaining(["read", "shell"]));
     expect(replies[2]).toMatchObject({ content: [{ type: "text", text: "file body" }], isError: false });
   });
 

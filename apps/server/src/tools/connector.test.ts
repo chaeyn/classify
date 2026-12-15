@@ -523,7 +523,7 @@ describe("connector tools", () => {
     expect(many.size).toBe(empty.size);
     expect(many.json).not.toContain("synthetic-tool-000");
     expect(empty.json).not.toContain("synthetic-tool-000");
-    expect(many.tools).toEqual(expect.arrayContaining(["connector_search", "connector_call"]));
+    expect(many.tools).toEqual(["read", "write", "edit", "search", "shell"]);
     expect(empty.tools).toEqual(many.tools);
     expect(many.system).toContain("- mail/work (default) — loading — Mail");
     expect(many.system).toBe(empty.system);

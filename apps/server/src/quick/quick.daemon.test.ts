@@ -105,9 +105,9 @@ describe("quick chat", () => {
     expect(system).toContain("# Quick chat");
     expect(system).toContain("Scout:");
     expect(system).not.toContain("maru worker start");
-    expect(system).toContain("It is the only maru command that runs here.");
+    expect(system).toContain("maru web search, maru history, maru connector search, and read-only maru connector call also run here.");
     const names = (request.tools ?? []).map((tool) => tool.name).sort();
-    expect(names).toEqual(["connector_call", "connector_search", "history", "read", "search", "shell", "web_search"]);
+    expect(names).toEqual(["read", "search", "shell"]);
     const userLines = request.messages.filter((message) => message.role === "user").map((message) => ("text" in message ? message.text : ""));
     expect(userLines).toEqual(["What is open?"]);
     const mainRequest = await askMainCapture(world, "second main question");
@@ -373,9 +373,14 @@ describe("quick chat", () => {
     }
   });
 
-  it("recognizes only the doc text shell command as allowed", () => {
+  it("recognizes only the read-only shell commands as allowed", () => {
     expect(quickToolRefused("shell", { command: "maru doc text mail/attachment.pdf" })).toBe(false);
+    expect(quickToolRefused("shell", { command: "maru history alpha" })).toBe(false);
+    expect(quickToolRefused("shell", { command: "maru web search alpha" })).toBe(false);
+    expect(quickToolRefused("shell", { command: "maru connector search alpha" })).toBe(false);
+    expect(quickToolRefused("shell", { command: "maru connector call mail read_message" })).toBe(false);
     expect(quickToolRefused("shell", { command: "maru doc text a.pdf && rm -rf x" })).toBe(true);
+    expect(quickToolRefused("shell", { command: "maru history a && rm -rf x" })).toBe(true);
     expect(quickToolRefused("shell", { command: "maru doc text $(whoami)" })).toBe(true);
     expect(quickToolRefused("shell", { command: "ls" })).toBe(true);
     expect(quickToolRefused("write", {})).toBe(true);

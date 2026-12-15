@@ -9,6 +9,8 @@ import { ACCOUNT_USAGE, parseAccountArgs, runAccount, type AccountArgs } from ".
 import { ARTIFACT_USAGE, parseArtifactArgs, runArtifact, type ArtifactArgs } from "./artifact.js";
 import { ADAPTER_USAGE, parseAdapterArgs, runAdapter, type AdapterArgs } from "./adapter.js";
 import { WEBSEARCH_USAGE, parseWebSearchArgs, runWebSearchCommand, type WebSearchArgs } from "./websearch.js";
+import { WEB_USAGE, parseWebArgs, runWeb, type WebArgs } from "./web.js";
+import { HISTORY_USAGE, parseHistoryArgs, runHistory, type HistoryArgs } from "./history.js";
 import { TYPESAFE_USAGE, parseTypesafeArgs, runTypesafeCommand, type TypesafeArgs } from "./typesafe.js";
 import { APPROVAL_USAGE, parseApprovalArgs, runApproval, type ApprovalArgs } from "./approval.js";
 
@@ -74,6 +76,8 @@ export const COMMANDS = {
   account: "client",
   adapter: "client",
   websearch: "client",
+  web: "client",
+  history: "client",
   typesafe: "client",
   connector: "client",
   plugin: "client",
@@ -138,7 +142,7 @@ ${USAGE_COMMAND_USAGE}${MEDIA_COMMAND_USAGE}  unlock                            
   import synthetic --label <label> [--kind notion|obsidian]
   import obsidian --label <label> --from <vault folder> [--dry-run]
   import notion --label <label> [--inventory <export.zip>] [--dry-run] [--forget]
-${DESIGNER_USAGE}${RELAY_USAGE}${ACCOUNT_USAGE}${ADAPTER_USAGE}${WEBSEARCH_USAGE}${TYPESAFE_USAGE}${CONNECTOR_USAGE}${PLUGIN_USAGE}${MODEL_USAGE}${DEVICE_USAGE}${AGENT_USAGE}${RUN_USAGE}${TERMINAL_USAGE}${TEAM_USAGE}${QUICK_USAGE}${SEND_USAGE}${ASK_USAGE}${REACT_USAGE}${ROUTINE_USAGE}${HOOK_USAGE}${LATER_USAGE}${SOUL_USAGE}${HANDOFF_USAGE}${WORKER_USAGE}${SETTINGS_USAGE}${PREFS_USAGE}${BOT_USAGE}${DESKTOP_USAGE}${COMPUTER_USAGE}${PROFILE_USAGE}${VAULT_USAGE}${MCP_USAGE}${COLLECTION_USAGE}${SKILL_USAGE}${APPROVAL_USAGE}${SECRET_USAGE}${CONVERSATION_USAGE}${ARTIFACT_USAGE}${PRIMARY_USAGE}${DOC_USAGE}
+${DESIGNER_USAGE}${RELAY_USAGE}${ACCOUNT_USAGE}${ADAPTER_USAGE}${WEBSEARCH_USAGE}${WEB_USAGE}${HISTORY_USAGE}${TYPESAFE_USAGE}${CONNECTOR_USAGE}${PLUGIN_USAGE}${MODEL_USAGE}${DEVICE_USAGE}${AGENT_USAGE}${RUN_USAGE}${TERMINAL_USAGE}${TEAM_USAGE}${QUICK_USAGE}${SEND_USAGE}${ASK_USAGE}${REACT_USAGE}${ROUTINE_USAGE}${HOOK_USAGE}${LATER_USAGE}${SOUL_USAGE}${HANDOFF_USAGE}${WORKER_USAGE}${SETTINGS_USAGE}${PREFS_USAGE}${BOT_USAGE}${DESKTOP_USAGE}${COMPUTER_USAGE}${PROFILE_USAGE}${VAULT_USAGE}${MCP_USAGE}${COLLECTION_USAGE}${SKILL_USAGE}${APPROVAL_USAGE}${SECRET_USAGE}${CONVERSATION_USAGE}${ARTIFACT_USAGE}${PRIMARY_USAGE}${DOC_USAGE}
 The data directory is ~/.maru, or MARU_HOME when that is set.
 The OpenClaw state directory is OPENCLAW_STATE_DIR, or ~/.openclaw. --from overrides both.
 Claude Code reads CLAUDE_CONFIG_DIR or ~/.claude, and Codex reads CODEX_HOME or ~/.codex. --from overrides both. Grok Bot asks for --from unless exactly one app-data folder qualifies.
@@ -197,6 +201,8 @@ type Parsed =
   | { readonly command: "account"; readonly account: AccountArgs }
   | { readonly command: "adapter"; readonly adapter: AdapterArgs }
   | { readonly command: "websearch"; readonly websearch: WebSearchArgs }
+  | { readonly command: "web"; readonly web: WebArgs }
+  | { readonly command: "history"; readonly history: HistoryArgs }
   | { readonly command: "typesafe"; readonly typesafe: TypesafeArgs }
   | { readonly command: "connector"; readonly connector: ConnectorArgs }
   | { readonly command: "plugin"; readonly plugin: PluginArgs }
@@ -257,6 +263,8 @@ export function parseArgs(argv: readonly string[]): Parsed {
   if (command === "account") return { command, account: parseAccountArgs(argv.slice(1)) };
   if (command === "adapter") return { command, adapter: parseAdapterArgs(argv.slice(1)) };
   if (command === "websearch") return { command, websearch: parseWebSearchArgs(argv.slice(1)) };
+  if (command === "web") return { command, web: parseWebArgs(argv.slice(1)) };
+  if (command === "history") return { command, history: parseHistoryArgs(argv.slice(1)) };
   if (command === "typesafe") return { command, typesafe: parseTypesafeArgs(argv.slice(1)) };
   if (command === "connector") return { command, connector: parseConnectorArgs(argv.slice(1)) };
   if (command === "plugin") return { command, plugin: parsePluginArgs(argv.slice(1)) };
@@ -355,6 +363,12 @@ export async function run(argv: readonly string[], options: RunOptions = {}): Pr
     }
     if (parsed.command === "websearch") {
       return await runWebSearchCommand(parsed.websearch, dataPaths(dataDir).socketPath, { ...options, env });
+    }
+    if (parsed.command === "web") {
+      return await runWeb(parsed.web, dataPaths(dataDir).socketPath, { ...options, env });
+    }
+    if (parsed.command === "history") {
+      return await runHistory(parsed.history, dataPaths(dataDir).socketPath, { ...options, env });
     }
     if (parsed.command === "typesafe") {
       return await runTypesafeCommand(parsed.typesafe, dataPaths(dataDir).socketPath, { ...options, env });

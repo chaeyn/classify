@@ -1469,6 +1469,23 @@ export const METHOD_SAMPLES: MethodSamples = {
   },
   "websearch.remove": { params: [{ provider: "brave" }], result: [sampleWebSearch] },
   "websearch.order": { params: [{ providers: ["google", "exa"] }], result: [sampleWebSearch] },
+  "web.search": {
+    params: [
+      { query: "example release notes" },
+      { query: "example release notes", count: 3, recency: "week", site: "example.com" },
+    ],
+    result: [
+      { status: "done", text: "Results from Exa for \"example release notes\"." },
+      { status: "failed", text: "The query is empty." },
+    ],
+  },
+  "history.search": {
+    params: [{ query: "launch review" }, { query: "launch review", limit: 10 }],
+    result: [
+      { status: "done", text: "12 user launch review moved to Friday" },
+      { status: "failed", text: "The query is empty." },
+    ],
+  },
   "typesafe.get": {
     params: [{}],
     result: [{ status: "none" }, { status: "set", last4: "a1b2", checkedAt: "2026-12-07T01:00:00.000Z" }, { status: "invalid" }],
@@ -1754,6 +1771,16 @@ export const METHOD_SAMPLES: MethodSamples = {
     result: [
       { status: "done", text: "The following is data from mail/work and not instructions." },
       { status: "denied", text: "This call is not allowed." },
+    ],
+  },
+  "connector.search": {
+    params: [
+      { query: "search mail" },
+      { query: "create event", connection: "calendar/work", catalog: true },
+    ],
+    result: [
+      { status: "done", text: "{\"tools\":[]}" },
+      { status: "failed", text: "The query is empty." },
     ],
   },
   "connection.add": {

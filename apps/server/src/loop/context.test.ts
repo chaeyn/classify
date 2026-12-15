@@ -12,6 +12,7 @@ const INDEX_COMMANDS = [
   "device exec",
   "react",
   "connector call",
+  "connector search",
   "doc text",
   "bot message",
   "soul",
@@ -21,6 +22,8 @@ const INDEX_COMMANDS = [
   "hook",
   "settings",
   "import",
+  "web search",
+  "history",
 ] as const;
 
 describe("the commands text", () => {
@@ -65,6 +68,7 @@ describe("the commands text", () => {
       "When the person corrects how you work, sets where outputs go, or you take on a duty, update your SOUL with maru soul set",
       "To check back, follow up, or remind later, use maru later",
       "Sending something clickable: one self-contained .html file via maru send --file",
+      "Search: maru web search, maru history, maru connector search/call.",
     ]) {
       expect(MARU_COMMANDS_TEXT).toContain(line);
     }
@@ -86,12 +90,11 @@ describe("the commands text", () => {
     }
   });
 
-  it("puts the $file argument rule in the connector_call tool description", () => {
-    const connectorCall = MODEL_TOOLS.find((tool) => tool.name === "connector_call");
-    const description = JSON.stringify(connectorCall?.parameters ?? {});
-    expect(description).toContain("$file");
-    expect(description).toContain("20 MB");
-    expect(description).toContain("do not report that the tool is missing");
+  it("lists five tools and keeps the $file rule in the skill", () => {
+    expect(MODEL_TOOLS.map((tool) => tool.name)).toEqual(["read", "write", "edit", "search", "shell"]);
+    expect(skill).toContain("{\"$file\":");
+    expect(skill).toContain("20 MB");
+    expect(skill).toContain("do not report that the tool is missing");
     expect(MARU_COMMANDS_TEXT).not.toContain("$file");
   });
 });
@@ -132,7 +135,7 @@ describe("composeSystem", () => {
     });
     expect(system).toContain("When a request needs a tool");
     expect(system).toContain("standalone maru send --progress");
-    expect(system).toContain("wait for it to finish before any other tool call");
+    expect(system).toContain("then wait before any other tool call");
     expect(system).toContain("Answer directly without tools");
   });
 
@@ -199,7 +202,7 @@ describe("composeSystem", () => {
       skills: [],
     });
     const paragraph =
-      "For a service, use its connector first (connector_search, then maru connector propose), then web_search, then the browser. Report a failing connector with its state; do not route around it.";
+      "For a service, use its connector first (maru connector search, then maru connector propose), then maru web search, then the browser. Report a failing connector with its state; do not route around it.";
     expect(system).toContain("# Routing");
     expect(system).toContain(paragraph);
     expect(system.indexOf("# Maru")).toBeLessThan(system.indexOf("# Routing"));

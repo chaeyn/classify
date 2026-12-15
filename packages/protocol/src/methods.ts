@@ -838,6 +838,21 @@ export const METHODS = {
     params: object({ providers: array(webSearchProviderName, { min: 1, max: WEB_SEARCH_PROVIDERS.length }) }),
     result: webSearchState,
   },
+  "web.search": {
+    params: object(
+      { query: string({ min: 1, max: 400 }) },
+      {
+        count: integer({ min: 1, max: 10 }),
+        recency: oneOf(["day", "week", "month", "year"] as const),
+        site: string({ min: 1, max: 253 }),
+      },
+    ),
+    result: object({ status: oneOf(["done", "failed"] as const), text: string({ max: 100_000 }) }),
+  },
+  "history.search": {
+    params: object({ query: string({ min: 1, max: 1000 }) }, { limit: integer({ min: 1, max: 20 }) }),
+    result: object({ status: oneOf(["done", "failed"] as const), text: string({ max: 100_000 }) }),
+  },
 
   "typesafe.get": {
     params: empty,
@@ -1192,6 +1207,13 @@ export const METHODS = {
   "connector.call": {
     params: object({ connection: string({ min: 1, max: 200 }), tool: string({ min: 1, max: 200 }), arguments: jsonValue }),
     result: object({ status: oneOf(["done", "failed", "denied"] as const), text: string({ max: 100_000 }) }),
+  },
+  "connector.search": {
+    params: object(
+      { query: string({ min: 1, max: 1000 }) },
+      { connection: string({ min: 1, max: 200 }), catalog: boolean },
+    ),
+    result: object({ status: oneOf(["done", "failed"] as const), text: string({ max: 100_000 }) }),
   },
   "connection.add": {
     params: object({ id, connector: slug, label: slug }, { fields: settingValues, oauth: oauthCredential }),

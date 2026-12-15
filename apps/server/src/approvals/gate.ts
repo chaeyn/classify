@@ -87,9 +87,19 @@ const SECRET_KEYS: ReadonlySet<string> = new Set([
   TURN_TOKEN_ENV,
 ]);
 
+const QUICK_SEARCH_METHODS: ReadonlySet<string> = new Set([
+  "connector.call",
+  "connector.search",
+  "web.search",
+  "history.search",
+]);
+
 export async function gateBot(services: Services, caller: Caller, method: string, params: unknown): Promise<void> {
   if (caller.kind !== "bot") return;
-  if (isQuickConversation(services.db, caller.conversationId)) throw new MethodError("forbidden", QUICK_REFUSAL);
+  if (isQuickConversation(services.db, caller.conversationId)) {
+    if (!QUICK_SEARCH_METHODS.has(method)) throw new MethodError("forbidden", QUICK_REFUSAL);
+    return;
+  }
   const named = conversationOf(params);
   if (named !== null) assertTurnConversation(caller.conversationId, named);
   if (method.startsWith("designer.")) {
@@ -109,6 +119,9 @@ export async function gateBot(services: Services, caller: Caller, method: string
     method === "message.react" ||
     method === "connector.propose" ||
     method === "connector.call" ||
+    method === "connector.search" ||
+    method === "web.search" ||
+    method === "history.search" ||
     method === "device.exec" ||
     method === "device.find" ||
     method === "device.read" ||
