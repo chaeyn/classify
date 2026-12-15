@@ -327,6 +327,16 @@ export function macConnector(
   return deviceConnector(plugin)
 }
 
+export function alternativeConnector(
+  plugin: ServerCatalogPlugin,
+  current: string,
+): CatalogConnector | null {
+  return (
+    plugin.connectors.find((connector) => connector.id !== current && connector.auth === 'key') ??
+    null
+  )
+}
+
 export function passwordConnector(plugin: ServerCatalogPlugin): CatalogConnector | null {
   return (
     (googleMcpEnabled()

@@ -46,7 +46,9 @@ export type ConnectorSignInInput = {
 }
 
 export type ConnectorSignInResult =
-  { ok: true; credential: OAuthCredential } | { ok: false; reason: 'needs_client' }
+  | { ok: true; credential: OAuthCredential }
+  | { ok: false; reason: 'needs_client' }
+  | { ok: false; reason: 'registration_refused'; status: number }
 
 export type ConnectorSignIn = (input: ConnectorSignInInput) => Promise<ConnectorSignInResult>
 
@@ -82,6 +84,14 @@ function errorText(error: unknown): string {
 
 function failed(error: unknown): ServerConnectorResult {
   return { ok: false, error: errorText(error) }
+}
+
+function registrationRefused(connector: Connector): ServerConnectorResult {
+  return {
+    ok: false,
+    registrationRefused: true,
+    error: `${connector.title} only allows approved apps to sign in this way.`,
+  }
 }
 
 function targetText(connector: Connector): string {
@@ -177,6 +187,7 @@ export function createServerConnectorsService(
   let generation = 0
   let connected = false
   let signing: AbortController | null = null
+  const refusedRegistrations = new Set<string>()
 
   const view = (): ServerConnector[] =>
     [...rows.values()].sort((a, b) => a.title.localeCompare(b.title)).map(toView)
@@ -246,6 +257,9 @@ export function createServerConnectorsService(
       if (run !== generation) return
       rows.clear()
       for (const connector of result.connectors) rows.set(connector.id, connector)
+      for (const id of [...refusedRegistrations]) {
+        if (!rows.has(id)) refusedRegistrations.delete(id)
+      }
       loaded = true
       loading = false
       error = null
@@ -330,6 +344,9 @@ export function createServerConnectorsService(
     if ('error' in target) return { ok: false, error: target.error }
     const clientId = input.clientId ?? (target.reuse ? existing?.clientId : undefined) ?? undefined
     const scope = existing && existing.scopes.length > 0 ? existing.scopes.join(' ') : undefined
+    if (clientId === undefined && refusedRegistrations.has(connector.id)) {
+      return registrationRefused(connector)
+    }
     signing?.abort()
     const controller = new AbortController()
     signing = controller
@@ -365,6 +382,10 @@ export function createServerConnectorsService(
         ...(scope === undefined ? {} : { scope }),
       })
       if (!signed.ok) {
+        if (signed.reason === 'registration_refused' && signed.status === 403) {
+          refusedRegistrations.add(connector.id)
+          return registrationRefused(connector)
+        }
         return {
           ok: false,
           needsClient: true,
@@ -487,11 +508,15 @@ export function createServerConnectorsService(
         if (current.plugin !== null) {
           await source.call('plugin.remove', { id: current.plugin, key: newKey() })
           for (const connector of [...rows.values()]) {
-            if (connector.plugin === current.plugin) rows.delete(connector.id)
+            if (connector.plugin === current.plugin) {
+              rows.delete(connector.id)
+              refusedRegistrations.delete(connector.id)
+            }
           }
         } else {
           await source.call('connector.remove', { id, key: newKey() })
           rows.delete(id)
+          refusedRegistrations.delete(id)
         }
         emit()
         return { ok: true, message: `Removed ${current.title}.` }

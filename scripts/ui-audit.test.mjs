@@ -160,6 +160,7 @@ test("every state has a unique id and a known scenario", () => {
         "team-queue",
         "demo",
         "server",
+        "connect-refused",
         "server-settings",
         "design",
         "import-design",

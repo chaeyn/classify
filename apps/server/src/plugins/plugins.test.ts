@@ -389,7 +389,7 @@ describe("plugins", () => {
     ]);
     const bumped = new Map([
       ["cloudflare", "1.1.0"],
-      ["figma", "1.1.0"],
+      ["figma", "1.2.0"],
       ["gmail", "1.1.2"],
       ["google-calendar", "1.1.1"],
       ["google-drive", "1.2.0"],
@@ -422,12 +422,19 @@ describe("plugins", () => {
       if (google.transport === "http") expect(google.url).toBe(`https://${product}mcp.googleapis.com/mcp/v1self`);
       expect(google.toolRules.some((rule) => rule.name.startsWith(`${product}_`))).toBe(false);
     }
-    for (const id of ["cloudflare", "figma", "flow"] as const) {
+    for (const id of ["cloudflare", "flow"] as const) {
       const connector = readPlugin(catalogDir(catalog, id)).connectors.find((item) => item.id === id);
       expect(connector?.auth, id).toBe("oauth");
       expect(connector?.keyFields, id).toEqual([]);
       expect(connector?.transport, id).toBe("http");
     }
+    const figma = readPlugin(catalogDir(catalog, "figma"));
+    expect(figma.connectors.map((item) => item.id)).toEqual(["figma-token"]);
+    expect(figma.connectors[0]?.auth).toBe("key");
+    expect(figma.connectors[0]?.keyFields).toEqual([
+      { id: "token", label: "Personal access token", where: "env", name: "FIGMA_TOKEN", secret: true },
+    ]);
+    expect(figma.connectors[0]?.transport).toBe("stdio");
     const flow = readPlugin(catalogDir(catalog, "flow")).connectors[0];
     if (flow?.transport !== "http") throw new Error("flow is not a remote connector");
     expect(flow.url).toBe("https://flow.team/ai/mcp");

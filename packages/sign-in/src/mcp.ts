@@ -55,7 +55,8 @@ export type SignInClient = "typed" | "document" | "registered";
 
 export type SignInResult =
   | { readonly ok: true; readonly credential: ConnectorCredential; readonly client: SignInClient }
-  | { readonly ok: false; readonly reason: "needs_client" };
+  | { readonly ok: false; readonly reason: "needs_client" }
+  | { readonly ok: false; readonly reason: "registration_refused"; readonly status: number };
 
 export type RefreshResult =
   | { readonly ok: true; readonly credential: ConnectorCredential }
@@ -131,25 +132,32 @@ export async function signInConnector(request: SignInInput): Promise<SignInResul
   const sdk = await loadSdk();
   const account = { current: null as string | null };
   const fetchFn = watchAccount(bindSignal(input.fetch, input.signal), account);
-  const discovered = await sdk.discoverOAuthServerInfo(input.serverUrl, { fetchFn });
-  const metadata = requireS256(discovered.authorizationServerMetadata);
-  const registers = typeof metadata.registration_endpoint === "string";
-  let metadataUrl = selectMetadataUrl(input, metadata);
-  if (metadataUrl !== undefined && registers && !(await documentServed(metadataUrl, fetchFn))) {
-    input.log?.("the client metadata document could not be read; registering a client instead");
-    metadataUrl = undefined;
-  }
-  if (input.clientId === undefined && metadataUrl === undefined && !registers) {
-    return { ok: false, reason: "needs_client" };
-  }
-  const attempt: Attempt = { sdk, input, fetchFn, discovered, metadata, account, authorizeParams };
-  if (metadataUrl === undefined || !registers) return signInOnce(attempt, metadataUrl);
   try {
-    return await signInOnce(attempt, metadataUrl);
+    const discovered = await sdk.discoverOAuthServerInfo(input.serverUrl, { fetchFn });
+    const metadata = requireS256(discovered.authorizationServerMetadata);
+    const registers = typeof metadata.registration_endpoint === "string";
+    let metadataUrl = selectMetadataUrl(input, metadata);
+    if (metadataUrl !== undefined && registers && !(await documentServed(metadataUrl, fetchFn))) {
+      input.log?.("the client metadata document could not be read; registering a client instead");
+      metadataUrl = undefined;
+    }
+    if (input.clientId === undefined && metadataUrl === undefined && !registers) {
+      return { ok: false, reason: "needs_client" };
+    }
+    const attempt: Attempt = { sdk, input, fetchFn, discovered, metadata, account, authorizeParams };
+    if (metadataUrl === undefined || !registers) return await signInOnce(attempt, metadataUrl);
+    try {
+      return await signInOnce(attempt, metadataUrl);
+    } catch (error) {
+      if (!refusedClient(sdk, error)) throw error;
+      input.log?.("the authorization server refused the client metadata document; registering a client instead");
+      return await signInOnce(attempt, undefined);
+    }
   } catch (error) {
-    if (!refusedClient(sdk, error)) throw error;
-    input.log?.("the authorization server refused the client metadata document; registering a client instead");
-    return signInOnce(attempt, undefined);
+    if (error instanceof sdk.RegistrationRejectedError && error.status === 403) {
+      return { ok: false, reason: "registration_refused", status: 403 };
+    }
+    throw error;
   }
 }
 

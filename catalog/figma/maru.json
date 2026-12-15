@@ -1,26 +1,5 @@
 {
   "connectors": {
-    "figma": {
-      "server": "figma",
-      "title": "Figma",
-      "auth": "oauth",
-      "guidelines": "Read the file or the frame before describing a design, and name the file key and the node ids you looked at. Change a design only when the user asked for that change, and name the file and the frame first.",
-      "fields": [],
-      "tools": {
-        "whoami": { "effect": "read" },
-        "get_metadata": { "effect": "read" },
-        "get_design_context": { "effect": "read" },
-        "get_screenshot": { "effect": "read" },
-        "get_variable_defs": { "effect": "read" },
-        "get_code_connect_map": { "effect": "read" },
-        "get_figjam": { "effect": "read" },
-        "create_design_system_rules": { "effect": "read" },
-        "add_code_connect_map": { "effect": "write" },
-        "generate_diagram": { "effect": "write" },
-        "create_new_file": { "effect": "write" },
-        "use_figma": { "effect": "write" }
-      }
-    },
     "figma-token": {
       "server": "figma-bridge",
       "title": "Figma (access token)",

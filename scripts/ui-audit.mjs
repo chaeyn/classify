@@ -1116,6 +1116,24 @@ export const STATES = [
     reveal: ".connect-apps",
   },
   {
+    id: "connect-apps-figma",
+    scenario: "server",
+    enter: ["connect-apps", "figma"],
+    reveal: ".connect-apps",
+  },
+  {
+    id: "connect-apps-registration-refused",
+    scenario: "connect-refused",
+    enter: ["connect-apps", "registration-refused"],
+    reveal: ".connect-apps",
+  },
+  {
+    id: "connect-apps-registration-refused-token",
+    scenario: "connect-refused",
+    enter: ["connect-apps", "registration-refused-token"],
+    reveal: ".connect-apps",
+  },
+  {
     id: "connect-apps-gateway",
     scenario: "server",
     enter: ["connect-apps", "gateway"],
@@ -1618,6 +1636,7 @@ export const SCENARIOS = {
   "team-queue": { messages: 0, query: { fakeTeam: "1", fakeQueue: "1" } },
   demo: { messages: 0, query: { fake: "demo" } },
   server: { messages: 0, query: { fakeServer: "1" } },
+  "connect-refused": { messages: 0, query: { fakeConnectors: "registration-refused" } },
   design: { messages: 0, query: { fakeDesign: "1" } },
   "import-design": {
     messages: 0,
@@ -4398,6 +4417,42 @@ export async function enterState(action, arg, mac) {
         throw new Error("unexpected tooltip shown when Connect apps opened");
       }
       return true;
+    }
+    if (arg === "figma") {
+      const row = await wait(
+        () =>
+          [...document.querySelectorAll(".connect-app-open")].find(
+            (button) => button.getAttribute("aria-label") === "Figma",
+          ),
+        "Figma",
+      );
+      row.click();
+      await wait(() => document.querySelector("input[aria-label='Personal access token']"), "Figma token field");
+      await wait(() => document.querySelector(".connect-apps-way-note .connect-apps-link"), "Figma token link");
+    }
+    if (arg === "registration-refused" || arg === "registration-refused-token") {
+      globalThis.__maruConnectPace = "registration-refused";
+      const card = await wait(
+        () =>
+          [...document.querySelectorAll(".connect-app-card")].find((item) =>
+            item.querySelector(".connect-app-open[aria-label='Figma']"),
+          ),
+        "Figma card",
+      );
+      card.querySelector(".connect-app-connect").click();
+      await wait(() => document.querySelector(".connect-apps-error[role='alert']"), "registration refusal");
+      if (arg === "registration-refused-token") {
+        const use = await wait(
+          () =>
+            [...document.querySelectorAll("button")].find(
+              (button) => button.textContent.trim() === "Use Figma (access token)",
+            ),
+          "use token button",
+        );
+        use.click();
+        await wait(() => document.querySelector("input[aria-label='Personal access token']"), "Figma token field");
+      }
+      delete globalThis.__maruConnectPace;
     }
     const chip = { empty: "More", productivity: "Productivity" }[arg];
     if (chip !== undefined) {
