@@ -1,6 +1,6 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import * as RadioGroup from '@radix-ui/react-radio-group'
-import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type {
   WorkerAccountOption,
   WorkerView,
@@ -419,6 +419,8 @@ function SessionTranscript({
   const state = useAssistantState()
   useEffect(() => store.loadTranscript(sessionKey), [store, sessionKey, worker.updatedAt])
   const transcript = state.transcripts[sessionKey]
+  const older = state.historyPaging[sessionKey]?.older ?? 'hidden'
+  const onLoadOlder = useCallback(() => store.loadOlder(sessionKey), [store, sessionKey])
   const items = useMemo(
     () => selectSessionTimeline(state, sessionKey, now),
     [state, sessionKey, now],
@@ -429,6 +431,8 @@ function SessionTranscript({
         key={sessionKey}
         items={items}
         label={t('work.conversation', { name: worker.title })}
+        older={older}
+        onLoadOlder={onLoadOlder}
       />
     )
   }

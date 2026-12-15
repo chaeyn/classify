@@ -14,7 +14,13 @@ function step(id: string, turn: string, timestamp: number, title = 'Read login.t
   return {
     ...message(id, 'tool', title, timestamp),
     tool: { tool: 'read', title, input: null, output: null, status: 'done' },
-    workTurn: { id: turn, state: 'done', startedAt: timestamp - 1000, endedAt: timestamp, background: true },
+    workTurn: {
+      id: turn,
+      state: 'done',
+      startedAt: timestamp - 1000,
+      endedAt: timestamp,
+      background: true,
+    },
   }
 }
 
@@ -51,7 +57,8 @@ function timeline(messages: Message[], runs: Run[] = []): TimelineItem[] {
 function read(items: readonly TimelineItem[]): string[] {
   return items.flatMap((item) => {
     if (item.kind === 'bubble') return [`${item.message.role}: ${item.message.text}`]
-    if (item.kind === 'work') return [`work: ${item.work.steps.map((entry) => entry.title).join(', ')}`]
+    if (item.kind === 'work')
+      return [`work: ${item.work.steps.map((entry) => entry.title).join(', ')}`]
     return []
   })
 }
