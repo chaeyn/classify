@@ -85,6 +85,7 @@ export class WebRtcTransport {
   readonly #sendSignal: (signal: ConnectSignal) => void;
   readonly #channels = new Map<number, WebRtcChannel>();
   readonly #open = new Set<number>();
+  readonly #queuedMessages: Uint8Array[] = [];
   #pendingCandidates: { readonly candidate: string; readonly mid: string }[] = [];
   #remoteSet = false;
   #stream: ConnectStream | null = null;
@@ -117,7 +118,7 @@ export class WebRtcTransport {
       });
       channel.onError(() => undefined);
       channel.onMessage((data) => {
-        this.#stream?.onmessage?.(data);
+        this.#deliver(data);
       });
       if (channel.isOpen()) this.#open.add(id);
     }
@@ -178,6 +179,7 @@ export class WebRtcTransport {
     }
     this.#channels.clear();
     this.#open.clear();
+    this.#queuedMessages.length = 0;
     try {
       this.#peer.close();
     } catch {
@@ -193,14 +195,33 @@ export class WebRtcTransport {
     for (const entry of pending) this.#peer.addRemoteCandidate(entry.candidate, entry.mid);
   }
 
+  #deliver(data: Uint8Array): void {
+    if (this.#closed) return;
+    const stream = this.#stream;
+    if (stream === null || stream.onmessage === null) {
+      this.#queuedMessages.push(data);
+      return;
+    }
+    stream.onmessage(data);
+  }
+
   #maybeOpen(): void {
     if (this.#stream !== null || this.#closed) return;
     for (const id of WEBRTC_CHANNEL_IDS) {
       if (!this.#open.has(id)) return;
     }
     const channels = this.#channels;
+    const queued = this.#queuedMessages;
+    let onmessage: ((data: Uint8Array) => void) | null = null;
     const stream: ConnectStream = {
-      onmessage: null,
+      get onmessage() {
+        return onmessage;
+      },
+      set onmessage(listener) {
+        onmessage = listener;
+        if (listener === null) return;
+        for (const data of queued.splice(0)) listener(data);
+      },
       onclose: null,
       send(data) {
         const channel = channels.get(0);
