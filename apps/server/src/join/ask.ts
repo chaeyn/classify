@@ -18,7 +18,7 @@ import {
   FILES_FRAME_PUSH,
   FILES_PIECE_BYTES,
   type FileFrame,
-} from "../connect/files.js";
+} from "@chaeyn/maru-protocol/connect";
 import { readDevice } from "../devices/devices.js";
 import { MethodError } from "../protocol/errors.js";
 

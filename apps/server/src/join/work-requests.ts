@@ -1,7 +1,7 @@
 import { findOnDevice, readOnDevice, type WorkWorld } from "../devices/work.js";
 import { writeSecretFile } from "../devices/secret-file.js";
 import { pullChunk, pullFileChunk, pushBytes, pushChunk } from "../devices/transfer.js";
-import { FILES_PIECE_BYTES } from "../connect/files.js";
+import { FILES_PIECE_BYTES } from "@chaeyn/maru-protocol/connect";
 import { MethodError } from "../protocol/errors.js";
 import type { DeviceRequestHandlers } from "./requests.js";
 

@@ -23,6 +23,7 @@ const PUBLIC_RELAY = "https://relay.maru.chaeyn.com";
 const DEFAULT_TRANSFER_BYTES = 100 * 1024 * 1024;
 const DEFAULT_ICE_SERVERS = ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"];
 const DEVICE_CHUNK_BYTES = 524_288;
+const MAX_BINARY_ASK_BYTES = 4 * 1024 * 1024;
 const BENCH_VERSION = "0.1.0-beta.1";
 const TRANSFER_MARKER = "BENCH_TRANSFER_GO";
 const require = createRequire(import.meta.url);
@@ -822,7 +823,7 @@ async function dialKeySession(keyReach, identity, options, connect, tunnel, nete
   return winner;
 }
 
-class ProtocolClient {
+export class ProtocolClient {
   constructor(transport, options, protocol, connect) {
     this.transport = transport;
     this.device = options.device;
@@ -830,6 +831,8 @@ class ProtocolClient {
     this.onAsk = options.onAsk;
     this.protocol = protocol;
     this.connect = connect;
+    this.binary = options.binary ?? null;
+    this.inboxes = new Map();
     this.pending = new Map();
     this.nextId = 2;
     this.events = [];
@@ -841,6 +844,7 @@ class ProtocolClient {
     this.closed = new Promise((resolve) => {
       this.closeResolve = resolve;
     });
+    if (this.binary !== null) this.binary.subscribe((data) => this.receiveBinary(data));
     this.transport.setOnMessage((data) => this.receive(data));
     this.transport.setOnClose((code, reason) => {
       this.isClosed = true;
@@ -938,14 +942,28 @@ class ProtocolClient {
         this.send(out);
       } catch {}
     };
+    const binary =
+      frame.params?.binary === true && this.binary !== null
+        ? {
+            send: (piece) => {
+              if (!(piece instanceof Uint8Array)) throw new Error("a file piece must be bytes");
+              if (piece.length > this.connect.FILES_PIECE_BYTES) throw new Error("a file piece is over 64 KiB");
+              this.binary.send(this.connect.encodeFileFrame(this.connect.FILES_FRAME_PULL, frame.ask, piece));
+            },
+            read: () => this.readBinary(frame.ask),
+          }
+        : undefined;
     let answer;
     try {
-      answer = Promise.resolve(this.onAsk?.(frame.ask, frame.name, frame.params, reply));
+      answer = Promise.resolve(this.onAsk?.(frame.ask, frame.name, frame.params, reply, binary));
     } catch (error) {
       answer = Promise.reject(error);
     }
     answer.then(
       (result) => {
+        if (binary !== undefined && frame.name === "device.pull") {
+          this.binary.send(this.connect.encodeFileFrame(this.connect.FILES_FRAME_END, frame.ask));
+        }
         if (result !== undefined) reply({ answer: frame.ask, ok: true, result });
       },
       (error) => {
@@ -958,7 +976,55 @@ class ProtocolClient {
           },
         });
       },
-    );
+    ).finally(() => {
+      this.inboxes.delete(frame.ask);
+    });
+  }
+
+  inboxFor(ask) {
+    const known = this.inboxes.get(ask);
+    if (known !== undefined) return known;
+    const created = { chunks: [], total: 0, ended: false, error: null, waiters: [] };
+    this.inboxes.set(ask, created);
+    return created;
+  }
+
+  receiveBinary(data) {
+    if (this.isClosed) return;
+    const frame = this.connect.decodeFileFrame(data);
+    if (frame === null || frame.kind === this.connect.FILES_FRAME_PULL) return;
+    const entry = this.inboxFor(frame.ask);
+    if (entry.error !== null) return;
+    if (frame.kind === this.connect.FILES_FRAME_END) {
+      entry.ended = true;
+      for (const waiter of entry.waiters.splice(0)) waiter.resolve();
+      return;
+    }
+    if (entry.ended) return;
+    if (entry.total + frame.payload.length > MAX_BINARY_ASK_BYTES) {
+      entry.error = "the file piece is too large";
+      for (const waiter of entry.waiters.splice(0)) waiter.reject(new Error(entry.error));
+      entry.chunks.length = 0;
+      return;
+    }
+    entry.chunks.push(frame.payload);
+    entry.total += frame.payload.length;
+  }
+
+  readBinary(ask) {
+    const entry = this.inboxFor(ask);
+    const collect = () => Buffer.concat(entry.chunks.map((chunk) => Buffer.from(chunk)));
+    if (entry.error !== null) return Promise.reject(new Error(entry.error));
+    if (entry.ended) return Promise.resolve(collect());
+    return new Promise((resolve, reject) => {
+      entry.waiters.push({
+        resolve: () => {
+          if (entry.error !== null) reject(new Error(entry.error));
+          else resolve(collect());
+        },
+        reject,
+      });
+    });
   }
 
   call(method, params, timeoutMs = 30_000) {
@@ -993,7 +1059,14 @@ class ProtocolClient {
     const hello = this.hello();
     const result = await hello;
     void this.call("features.report", {
-      deviceRequests: ["device.ping", "device.pull", "device.push", "device.find", "device.read"],
+      deviceRequests: [
+        "device.ping",
+        "device.pull",
+        "device.push",
+        "device.find",
+        "device.read",
+        ...(this.binary === null ? [] : [this.protocol.DEVICE_FILES_FEATURE]),
+      ],
       version: BENCH_VERSION,
     }).catch(() => undefined);
     return result;
@@ -1069,7 +1142,16 @@ async function createKeyClient(keyReach, identity, device, options, onAsk, proto
     directMs = performance.now() - started;
   }
   const transport = connectTransport(session);
-  const client = new ProtocolClient(transport, { device, privateKey: identity.privateKey, onAsk }, protocol, connect);
+  const binary = {
+    send: (data) => session.send(3, data),
+    subscribe: (listener) => session.subscribe(3, listener),
+  };
+  const client = new ProtocolClient(
+    transport,
+    { device, privateKey: identity.privateKey, onAsk, binary },
+    protocol,
+    connect,
+  );
   const hello = await client.start();
   let transportCounters = null;
   if (tunnel.counters !== null) {
@@ -1118,9 +1200,9 @@ async function openClient(options, keyReach, identity, device, addressUrl, onAsk
   return createKeyClient(keyReach, identity, device, options, onAsk, protocol, connect);
 }
 
-function fileAskHandler(state) {
+export function fileAskHandler(state, connect) {
   const size = state.transferBytes;
-  return async (_askId, name, params) => {
+  return async (_askId, name, params, _reply, binary) => {
     if (name === "device.pull") {
       const offset = typeof params?.offset === "number" ? params.offset : 0;
       if (offset < 0 || offset > size) {
@@ -1131,9 +1213,30 @@ function fileAskHandler(state) {
       const wanted = Math.min(DEVICE_CHUNK_BYTES, size - offset);
       const buffer = Buffer.alloc(wanted);
       const { bytesRead } = await state.fileHandle.read(buffer, 0, wanted, offset);
+      if (params?.binary === true) {
+        if (binary === undefined) {
+          const error = new Error("this link cannot carry file pieces");
+          error.code = "unavailable";
+          throw error;
+        }
+        for (let start = 0; start < bytesRead; start += connect.FILES_PIECE_BYTES) {
+          binary.send(buffer.subarray(start, start + connect.FILES_PIECE_BYTES));
+        }
+        return { data: "", size };
+      }
       return { data: buffer.subarray(0, bytesRead).toString("base64"), size };
     }
     if (name === "device.push") {
+      if (params?.binary === true) {
+        if (params?.end === "abort") return { bytes: 0 };
+        if (binary === undefined) {
+          const error = new Error("this link cannot carry file pieces");
+          error.code = "unavailable";
+          throw error;
+        }
+        const data = await binary.read();
+        return { bytes: (params?.offset ?? 0) + data.length };
+      }
       const bytes = Buffer.from(typeof params?.data === "string" ? params.data : "", "base64").length;
       return { bytes: (params?.offset ?? 0) + bytes };
     }
@@ -1612,7 +1715,7 @@ async function main() {
     truncateSync(transferPath, options.transferBytes);
     fileHandle = await openFile(transferPath, "r");
     const state = { transferBytes: options.transferBytes, fileHandle };
-    const onAsk = fileAskHandler(state);
+    const onAsk = fileAskHandler(state, connect);
     const keyReach = {
       server: info.server,
       publicKey: info.publicKey,
@@ -1800,15 +1903,15 @@ async function runClientPeer(options) {
   writeFileSync(transferPath, "");
   truncateSync(transferPath, session.transferBytes);
   const fileHandle = await openFile(transferPath, "r");
-  const baseAsk = fileAskHandler({ transferBytes: session.transferBytes, fileHandle });
+  const baseAsk = fileAskHandler({ transferBytes: session.transferBytes, fileHandle }, connect);
   const asks = { firstAt: null, lastDoneAt: null, count: 0 };
-  const onAsk = async (askId, name, params) => {
-    if (name !== "device.pull") return baseAsk(askId, name, params);
+  const onAsk = async (askId, name, params, reply, binary) => {
+    if (name !== "device.pull") return baseAsk(askId, name, params, reply, binary);
     const at = performance.now();
     if (asks.firstAt === null) asks.firstAt = at;
     asks.count += 1;
     try {
-      return await baseAsk(askId, name, params);
+      return await baseAsk(askId, name, params, reply, binary);
     } finally {
       asks.lastDoneAt = performance.now();
     }
@@ -1969,7 +2072,7 @@ async function runServerPeer(options) {
     model = await startFakeModel();
     const tokenRuns = Math.max(1, options.tokenRuns ?? options.runs);
     const conversations = await setupModel(socketPath, model, tokenRuns + 2);
-    model.setDeltas(10_000);
+    model.setDeltas(30_000);
     model.setDeltaIntervalMs(10);
     const noiseJwk = identity.noise.privateKey.export({ format: "jwk" });
     const session = {

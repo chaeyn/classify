@@ -14,7 +14,7 @@ import {
   FILES_FRAME_END,
   FILES_FRAME_PULL,
   FILES_PIECE_BYTES,
-} from "../connect/files.js";
+} from "@chaeyn/maru-protocol/connect";
 import { MethodError } from "../protocol/errors.js";
 
 export interface DeviceBinaryChannel {

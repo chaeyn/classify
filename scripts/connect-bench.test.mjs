@@ -1,7 +1,23 @@
 import assert from "node:assert/strict";
+import { generateKeyPairSync } from "node:crypto";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { open as openFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { test } from "node:test";
-import { normalizeRelay, parseArgs, quantile, round, summarize, DelayLine } from "./connect-bench.mjs";
+import {
+  normalizeRelay,
+  parseArgs,
+  quantile,
+  round,
+  summarize,
+  DelayLine,
+  ProtocolClient,
+  fileAskHandler,
+} from "./connect-bench.mjs";
 import { labArgs } from "./connect-bench-lab.mjs";
+import * as protocol from "../packages/protocol/dist/index.js";
+import * as connect from "../packages/protocol/dist/connect/index.js";
 
 test("parseArgs takes the path, run counts, transfer size, and ice mode", () => {
   const options = parseArgs([
@@ -133,4 +149,162 @@ test("DelayLine delivers frames in the order it received them", async () => {
   line.close();
   await new Promise((resolve) => setTimeout(resolve, 20));
   assert.deepEqual(delivered, [1, 2, 3]);
+});
+
+function benchClient(onAsk, binary, privateKey = generateKeyPairSync("ed25519").privateKey) {
+  const sentText = [];
+  const sentBinary = [];
+  let binaryListener = null;
+  let onMessage = null;
+  const transport = {
+    sent: 0,
+    received: 0,
+    send(data) {
+      sentText.push(new TextDecoder().decode(data));
+    },
+    sendText(text) {
+      sentText.push(text);
+    },
+    close() {},
+    setOnMessage(listener) {
+      onMessage = listener;
+    },
+    setOnClose() {},
+  };
+  const channel =
+    binary === undefined
+      ? undefined
+      : {
+          send: (data) => sentBinary.push(new Uint8Array(data)),
+          subscribe: (listener) => {
+            binaryListener = listener;
+            return () => {};
+          },
+        };
+  const client = new ProtocolClient(
+    transport,
+    { device: "test-box", privateKey, onAsk, binary: channel },
+    protocol,
+    connect,
+  );
+  return {
+    client,
+    sentText,
+    sentBinary,
+    deliver(frame) {
+      onMessage(new TextEncoder().encode(JSON.stringify(frame)));
+    },
+    deliverBinary(data) {
+      binaryListener(new Uint8Array(data));
+    },
+  };
+}
+
+async function waitFor(predicate, timeoutMs = 2000) {
+  const started = Date.now();
+  while (!predicate()) {
+    if (Date.now() - started > timeoutMs) throw new Error("timed out");
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+}
+
+test("the bench client pulls a file in 64 KiB channel 3 pieces", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "bench-client-"));
+  const content = Buffer.alloc(connect.FILES_PIECE_BYTES + 123);
+  for (let index = 0; index < content.length; index += 1) content[index] = index % 251;
+  const file = path.join(dir, "source.bin");
+  writeFileSync(file, content);
+  const handle = await openFile(file, "r");
+  try {
+    const harness = benchClient(
+      fileAskHandler({ transferBytes: content.length, fileHandle: handle }, connect),
+      true,
+    );
+    harness.deliver({
+      ask: 9,
+      name: "device.pull",
+      params: { path: "~/source.bin", offset: 0, binary: true },
+    });
+    await waitFor(() => harness.sentText.length === 1);
+    assert.deepEqual(JSON.parse(harness.sentText[0]), {
+      answer: 9,
+      ok: true,
+      result: { data: "", size: content.length },
+    });
+    const frames = harness.sentBinary.map((raw) => connect.decodeFileFrame(raw));
+    assert.deepEqual(frames.map((frame) => frame?.kind), [
+      connect.FILES_FRAME_PULL,
+      connect.FILES_FRAME_PULL,
+      connect.FILES_FRAME_END,
+    ]);
+    const pieces = frames.slice(0, -1).map((frame) => Buffer.from(frame.payload));
+    assert.equal(pieces[0].length, connect.FILES_PIECE_BYTES);
+    assert.deepEqual(Buffer.concat(pieces), content);
+    assert.ok(frames.every((frame) => frame?.ask === 9));
+  } finally {
+    await handle.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the bench client keeps base64 JSON pulls on the legacy channel", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "bench-client-"));
+  const content = Buffer.from("legacy bench pull");
+  const file = path.join(dir, "source.bin");
+  writeFileSync(file, content);
+  const handle = await openFile(file, "r");
+  try {
+    const harness = benchClient(
+      fileAskHandler({ transferBytes: content.length, fileHandle: handle }, connect),
+      undefined,
+    );
+    harness.deliver({ ask: 4, name: "device.pull", params: { path: "~/source.bin", offset: 0 } });
+    await waitFor(() => harness.sentText.length === 1);
+    assert.deepEqual(JSON.parse(harness.sentText[0]), {
+      answer: 4,
+      ok: true,
+      result: { data: content.toString("base64"), size: content.length },
+    });
+  } finally {
+    await handle.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the bench client reads binary push pieces before and after the ask", async () => {
+  const handle = {
+    read: async () => ({ bytesRead: 0 }),
+  };
+  const harness = benchClient(fileAskHandler({ transferBytes: 0, fileHandle: handle }, connect), true);
+  const piece = new Uint8Array([1, 2, 3]);
+  const second = new Uint8Array([4, 5]);
+  harness.deliverBinary(connect.encodeFileFrame(connect.FILES_FRAME_PUSH, 12, piece));
+  harness.deliverBinary(connect.encodeFileFrame(connect.FILES_FRAME_PUSH, 12, second));
+  harness.deliverBinary(connect.encodeFileFrame(connect.FILES_FRAME_END, 12));
+  harness.deliver({
+    ask: 12,
+    name: "device.push",
+    params: { transfer: "t", path: "~/dest.bin", offset: 100, data: "", end: "last", binary: true },
+  });
+  await waitFor(() => harness.sentText.length === 1);
+  assert.deepEqual(JSON.parse(harness.sentText[0]), { answer: 12, ok: true, result: { bytes: 105 } });
+  assert.deepEqual(harness.sentBinary, []);
+});
+
+test("the bench client reports binary file support only on Connect links", async () => {
+  for (const binary of [undefined, { send() {}, subscribe: () => () => {} }]) {
+    const harness = benchClient(undefined, binary);
+    const started = harness.client.start();
+    harness.deliver({ event: "challenge", data: { nonce: "bench-nonce" } });
+    await waitFor(() => harness.sentText.length === 1);
+    harness.deliver({ id: 1, ok: true, result: { device: "test-box", eventSeq: 0 } });
+    await started;
+    await waitFor(() => harness.sentText.length === 2);
+    const report = JSON.parse(harness.sentText[1]);
+    assert.equal(report.method, "features.report");
+    assert.equal(
+      report.params.deviceRequests.includes(protocol.DEVICE_FILES_FEATURE),
+      binary !== undefined,
+    );
+  }
 });
