@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import type { MethodName, Params, ResponseFrame, Result } from "@chaeyn/maru-protocol";
+import { writeBotFile } from "../bots/files.js";
 import { callMethod } from "../cli/client.js";
 import { run } from "../cli/run.js";
 import { DATABASE_FILENAME } from "../daemon/paths.js";
@@ -329,6 +330,51 @@ async function tick(world: World): Promise<void> {
   await settleRouting();
 }
 
+describe("hand-off roster", () => {
+  it("updates a bot's scope when its instructions.md changes", async () => {
+    const world = await boot();
+    await writeBotFile(world.dataDir, "school", "instructions.md", "Handles essays.\n", undefined);
+    const first = await send(world, "msg-r1", "Quick question about the parser.");
+    await settleRouting();
+    await untilDone(world.db, first.turn);
+    expect(routePrompt(world)).toContain("Handles essays.");
+    await writeBotFile(world.dataDir, "school", "instructions.md", "Handles history essays.\n", undefined);
+    const second = await send(world, "msg-r2", "Another quick question.");
+    await settleRouting();
+    await untilDone(world.db, second.turn);
+    expect(routePrompt(world)).toContain("Handles history essays.");
+    expect(routePrompt(world)).not.toContain("Handles essays.");
+  });
+
+  it("renames a bot in the roster", async () => {
+    const world = await boot();
+    const first = await send(world, "msg-n1", "Quick question about the parser.");
+    await settleRouting();
+    await untilDone(world.db, first.turn);
+    expect(routePrompt(world)).toContain("School (id school)");
+    await callMethod(world.daemon.socketPath, "bot.update", { id: "school", key: "k-rename-roster", name: "Academy" });
+    const second = await send(world, "msg-n2", "Another quick question.");
+    await settleRouting();
+    await untilDone(world.db, second.turn);
+    expect(routePrompt(world)).toContain("Academy (id school)");
+    expect(routePrompt(world)).not.toContain("School (id school)");
+  });
+
+  it("drops a deleted bot from the roster", async () => {
+    const world = await boot();
+    const first = await send(world, "msg-d1", "Quick question about the parser.");
+    await settleRouting();
+    await untilDone(world.db, first.turn);
+    expect(world.routeCalls).toBe(1);
+    await callMethod(world.daemon.socketPath, "bot.delete", { id: "school", key: "k-delete-school" });
+    const second = await send(world, "msg-d2", "Another quick question.");
+    await untilQuiet(world.db);
+    expect(isDone(world.db, second.turn)).toBe(true);
+    expect(world.routeCalls).toBe(1);
+    expect(blob(world.turns().at(-1))).toContain("Another quick question.");
+  });
+});
+
 describe("parseRoute", () => {
   const live = new Set(["school"]);
 
@@ -376,6 +422,7 @@ describe("parseRoute", () => {
 interface World {
   readonly daemon: RunningDaemon;
   readonly db: DatabaseSync;
+  readonly dataDir: string;
   readonly a: TestClient;
   readonly dev: string;
   readonly school: string;
@@ -443,6 +490,7 @@ async function boot(clock?: Clock): Promise<World> {
   return Object.assign(world, {
     daemon,
     db,
+    dataDir,
     a,
     dev: main("dev"),
     school: main("school"),
@@ -528,6 +576,11 @@ function choices(db: DatabaseSync): { topic: string; target: string; choice: str
     .prepare("SELECT topic, target, choice FROM handoff_choices ORDER BY created_at DESC, rowid DESC")
     .all()
     .map((row) => ({ topic: text(row, "topic"), target: text(row, "target"), choice: text(row, "choice") }));
+}
+
+function routePrompt(world: World): string {
+  const request = world.captured.filter((item) => item.model === "fast-model").at(-1);
+  return request === undefined ? "" : request.messages.map((message) => ("text" in message ? message.text : "")).join("\n");
 }
 
 function blob(request: ModelRequest | undefined): string {
