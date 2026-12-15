@@ -1,0 +1,101 @@
+import { describe, expect, it } from "vitest";
+import { MODEL_TOOLS } from "../../tools/catalog.js";
+import { CASES, GROUPS, type EvalCase } from "./cases.js";
+import { initialChatBody, isPreamble, matchesExpected, prepareData, renderReport, runEval, type EvalToolCall } from "./run.js";
+
+const KEY = process.env["BOT_TURN_EVAL_KEY"] ?? "";
+const BASE_URL = process.env["BOT_TURN_EVAL_BASE_URL"] ?? "";
+const MODEL = process.env["BOT_TURN_EVAL_MODEL"] ?? "gpt-4o-mini";
+const RUNS = Number(process.env["BOT_TURN_EVAL_RUNS"] ?? "3");
+const CONCURRENCY = Number(process.env["BOT_TURN_EVAL_CONCURRENCY"] ?? "4");
+const CASE_IDS = (process.env["BOT_TURN_EVAL_CASES"] ?? "").split(",").filter((id) => id.length > 0);
+
+const call = (name: string, args: Record<string, unknown>): EvalToolCall => ({ id: "call-1", name, arguments: args });
+
+describe("bot-turn eval test set", () => {
+  it("covers every required group with invented data", () => {
+    expect(CASES.length).toBeGreaterThanOrEqual(40);
+    expect(new Set(CASES.map((item) => item.id)).size).toBe(CASES.length);
+    for (const group of GROUPS) {
+      expect(CASES.filter((item) => item.group === group).length, group).toBeGreaterThanOrEqual(4);
+    }
+    for (const item of CASES) {
+      expect(item.prompt.length, item.id).toBeGreaterThan(0);
+      expect(JSON.stringify(item), item.id).not.toMatch(/@(gmail|yahoo|hotmail)\./iu);
+    }
+    const groups = new Set<string>(CASES.map((item) => item.group));
+    expect(groups.has("removed-command")).toBe(true);
+  });
+
+  it("uses the real system prompt, contents, and tool catalog", () => {
+    const data = prepareData();
+    try {
+      const item = CASES[0];
+      if (item === undefined) throw new Error("no cases");
+      const body = initialChatBody(data, item, "test-model");
+      const tools = body["tools"] as readonly { readonly function?: { readonly name?: string } }[];
+      expect(tools.map((tool) => tool.function?.name)).toEqual(MODEL_TOOLS.map((tool) => tool.name));
+      const messages = body["messages"] as readonly { readonly role?: string; readonly content?: unknown }[];
+      expect(messages[0]?.role).toBe("system");
+      expect(String(messages[0]?.content)).toContain("# Maru");
+      expect(String(messages[0]?.content)).toContain("# Skills");
+      expect(String(messages[0]?.content)).toContain("# Routing");
+      expect(messages.at(-1)?.role).toBe("user");
+      expect(String(messages.at(-1)?.content)).toBe(item.prompt);
+      expect(data.system).toContain("Eval Bot");
+    } finally {
+      data.cleanup();
+    }
+  });
+
+  it("matches the expected actions and skips the opening progress note", () => {
+    const find = (id: string): EvalCase => {
+      const item = CASES.find((entry) => entry.id === id);
+      if (item === undefined) throw new Error(`no case ${id}`);
+      return item;
+    };
+    expect(matchesExpected(find("reply-thanks").expect, call("shell", { command: "maru send hello" }))).toBe(false);
+    expect(matchesExpected(find("file-read").expect, call("read", { path: "report.md" }))).toBe(true);
+    expect(matchesExpected(find("skill-knap").expect, call("read", { path: "skill:knap" }))).toBe(true);
+    expect(matchesExpected(find("secret-stripe").expect, call("shell", { command: "maru ask --secret Stripe sk_test_example" }))).toBe(true);
+    expect(matchesExpected(find("web-node").expect, call("web_search", { query: "node" }))).toBe(true);
+    expect(matchesExpected(find("web-node").expect, call("shell", { command: "maru web search \"node 24\"" }))).toBe(true);
+    expect(matchesExpected(find("connector-call-mail").expect, call("shell", { command: "maru connector call mail list_messages" }))).toBe(true);
+    expect(matchesExpected(find("html-calculator").expect, call("write", { path: "bill.html", content: "<html></html>" }))).toBe(true);
+    expect(matchesExpected(find("html-calculator").expect, call("write", { path: "bill.md", content: "x" }))).toBe(false);
+    expect(isPreamble(call("shell", { command: "maru send --progress \"Checking the report.\"" }), find("file-read").expect)).toBe(true);
+    expect(isPreamble(call("read", { path: "skill:maru" }), find("secret-stripe").expect)).toBe(true);
+    expect(isPreamble(call("read", { path: "skill:maru" }), find("skill-knap").expect)).toBe(false);
+  });
+
+  it("renders a score report", () => {
+    const text = renderReport({
+      model: "test-model",
+      runs: 3,
+      cases: [{ id: "reply-thanks", group: "no-tool", correct: 3, runs: 3, inputTokens: 900 }],
+      totalCorrect: 3,
+      totalRuns: 3,
+      totalInputTokens: 900,
+    });
+    expect(text).toContain("correct first actions: 3/3 (100.0%)");
+    expect(text).toContain("| reply-thanks | no-tool | 3/3 | 900 |");
+  });
+
+  it.skipIf(KEY.length === 0 || BASE_URL.length === 0)(
+    "scores the bot-turn cases through a model",
+    async () => {
+      const result = await runEval({
+        baseUrl: BASE_URL,
+        key: KEY,
+        model: MODEL,
+        runs: RUNS,
+        concurrency: CONCURRENCY,
+        ...(CASE_IDS.length === 0 ? {} : { caseIds: CASE_IDS }),
+        debug: process.env["BOT_TURN_EVAL_DEBUG"] === "1",
+      });
+      process.stdout.write(`\n${renderReport(result)}\n`);
+      expect(result.cases.every((item) => item.runs === result.runs)).toBe(true);
+    },
+    3_600_000,
+  );
+});

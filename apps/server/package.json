@@ -29,6 +29,7 @@
     "eval:memory": "vitest run src/memory/eval",
     "eval:team-route": "vitest run src/conversations/team-route-eval",
     "eval:reply-suggest": "vitest run src/conversations/reply-suggest-eval",
+    "eval:bot-turn": "vitest run src/loop/bot-turn-eval",
     "bench:team-route": "vitest run src/conversations/team-route-eval/bench-run.test.ts",
     "build": "tsc -p tsconfig.build.json",
     "bench": "node bench/run.mjs",
