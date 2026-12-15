@@ -32,7 +32,7 @@ const SSE_FRAMES = [
   ["message_stop", { type: "message_stop" }],
 ];
 
-function sseBody(deltas) {
+function sseFrames(deltas) {
   const frames = [];
   for (const frame of SSE_FRAMES) {
     if (frame[0] !== "content_block_delta" || deltas <= 1) {
@@ -46,10 +46,10 @@ function sseBody(deltas) {
       ]);
     }
   }
-  return frames.map(([event, data]) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`).join("");
+  return frames.map(([event, data]) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 }
 
-function chatBody(deltas) {
+function chatFrames(deltas) {
   const chunk = (delta, finish) => ({
     id: "chatcmpl-bench-0001",
     object: "chat.completion.chunk",
@@ -60,13 +60,21 @@ function chatBody(deltas) {
   if (deltas <= 1) frames.push(chunk({ content: REPLY }, null));
   else for (let index = 0; index < deltas; index += 1) frames.push(chunk({ content: `piece ${String(index)} of the reply. ` }, null));
   frames.push(chunk({}, "stop"));
-  return `${frames.map((data) => `data: ${JSON.stringify(data)}\n\n`).join("")}data: [DONE]\n\n`;
+  return [...frames.map((data) => `data: ${JSON.stringify(data)}\n\n`), "data: [DONE]\n\n"];
 }
 
 export async function startFakeModel() {
   const arrivals = [];
+  const openResponses = new Set();
   let deltas = 1;
+  let deltaIntervalMs = 0;
   const server = createServer((req, res) => {
+    if (req.method === "POST") {
+      openResponses.add(res);
+      res.on("close", () => {
+        openResponses.delete(res);
+      });
+    }
     const url = req.url ?? "";
     if (req.method === "GET" && url.startsWith("/v1/models")) {
       res.writeHead(200, { "content-type": "application/json" });
@@ -80,10 +88,43 @@ export async function startFakeModel() {
         chunks.push(chunk);
       });
       req.on("end", () => {
-        const bytes = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
+        const raw = Buffer.concat(chunks);
+        const bytes = raw.length;
         arrivals.push({ at: performance.now(), bytes });
+        let parsed = null;
+        try {
+          parsed = JSON.parse(raw.toString("utf8"));
+        } catch {
+          parsed = null;
+        }
+        const streaming = parsed?.stream === true;
+        const maxTokens = parsed?.max_tokens ?? parsed?.max_completion_tokens ?? parsed?.max_output_tokens;
+        const small = typeof maxTokens === "number" && maxTokens <= 1000;
+        const count = streaming && !small ? deltas : 1;
+        const interval = streaming && !small ? deltaIntervalMs : 0;
         res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
-        res.end(chat ? chatBody(deltas) : sseBody(deltas));
+        const frames = chat ? chatFrames(count) : sseFrames(count);
+        if (interval <= 0) {
+          res.end(frames.join(""));
+          return;
+        }
+        let index = 0;
+        let timer = null;
+        const writeNext = () => {
+          if (res.writableEnded || res.destroyed) return;
+          if (index >= frames.length) {
+            res.end();
+            return;
+          }
+          res.write(frames[index]);
+          index += 1;
+          timer = setTimeout(writeNext, interval);
+          timer.unref?.();
+        };
+        res.on("close", () => {
+          if (timer !== null) clearTimeout(timer);
+        });
+        writeNext();
       });
       return;
     }
@@ -104,8 +145,13 @@ export async function startFakeModel() {
     setDeltas: (count) => {
       deltas = count;
     },
+    setDeltaIntervalMs: (ms) => {
+      deltaIntervalMs = ms;
+    },
     close: () =>
       new Promise((resolve) => {
+        for (const res of openResponses) res.destroy();
+        openResponses.clear();
         server.close(() => {
           resolve();
         });
