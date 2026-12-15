@@ -64,6 +64,16 @@ const history = [
   message('m4', 'assistant', 'Done. Blocked **Tuesday**.', 19),
 ]
 
+const longHistory = Array.from({ length: 30 }, (_, index) =>
+  message(
+    `h${String(index + 1)}`,
+    index % 2 === 0 ? 'user' : 'assistant',
+    `${index % 2 === 0 ? 'Question' : 'Answer'} ${String(index + 1)}`,
+    40 - index,
+    index === 1 ? { replyTo: { id: 'h1', text: 'Question 1', sender: 'You' } } : {},
+  ),
+)
+
 let clipboard: string[] = []
 
 const writeClipboardText = vi.hoisted(() =>
@@ -94,10 +104,11 @@ function stubApi(
     ok: true,
     reactions: [{ emoji: '👍', count: 1 }],
   }),
+  session: Message[] = history,
 ) {
   return {
     snapshot: vi.fn(async () => ({ index, runs: [], subagents: [] })),
-    openSession: vi.fn(async () => history),
+    openSession: vi.fn(async () => session),
     readSession: vi.fn(async () => []),
     send: vi.fn(async () => ({ ok: true as const, runId: 'run-2' })),
     abort: vi.fn(async () => undefined),
@@ -114,7 +125,7 @@ function stubApi(
   } satisfies AssistantApi
 }
 
-async function renderPanel(api = stubApi()) {
+async function renderPanel(api = stubApi(), firstText = 'Plan my week') {
   render(
     <AssistantApp
       api={api}
@@ -125,7 +136,7 @@ async function renderPanel(api = stubApi()) {
     />,
   )
   const log = await screen.findByRole('log', { name: 'Conversation' })
-  await within(log).findByText('Plan my week')
+  await within(log).findByText(firstText, { selector: '.plain-text' })
   const composer = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message Chief' })
   return { api, log, composer }
 }
@@ -440,5 +451,79 @@ describe('message actions', () => {
     expect(label.startsWith('Chief, ')).toBe(true)
     expect(label).toMatch(/\d{4}/)
     expect(messageEl(log, 'm1').getAttribute('aria-label')?.startsWith('You, ')).toBe(true)
+  })
+})
+
+describe('message actions on an old row', () => {
+  const renderLong = () => renderPanel(stubApi(undefined, longHistory), 'Question 1')
+
+  function toolbarActions(row: HTMLElement) {
+    const toolbar = within(row).getByRole('toolbar', { name: 'Message actions' })
+    expect(within(toolbar).getByRole('button', { name: 'Reply (R)' })).toBeTruthy()
+    expect(within(toolbar).getByRole('button', { name: 'Copy (C)' })).toBeTruthy()
+    expect(within(toolbar).getByRole('button', { name: 'Add reaction' })).toBeTruthy()
+    return toolbar
+  }
+
+  it('mounts actions on the newest 24 rows and leaves older rows empty', async () => {
+    const { log } = await renderLong()
+    for (let index = 7; index <= 30; index += 1) {
+      expect(
+        within(messageEl(log, `h${String(index)}`)).getByRole('toolbar', {
+          name: 'Message actions',
+        }),
+      ).toBeTruthy()
+    }
+    for (let index = 1; index <= 6; index += 1) {
+      expect(within(messageEl(log, `h${String(index)}`)).queryByRole('toolbar')).toBeNull()
+    }
+  })
+
+  it('mounts every action when the pointer enters an old row and keeps them after it leaves', async () => {
+    const { log } = await renderLong()
+    const row = messageEl(log, 'h2')
+    expect(within(row).queryByRole('toolbar')).toBeNull()
+    fireEvent.pointerEnter(row)
+    const toolbar = toolbarActions(row)
+    fireEvent.pointerLeave(row)
+    expect(within(row).getByRole('toolbar')).toBe(toolbar)
+    const reactButton = within(toolbar).getByRole('button', { name: 'Add reaction' })
+    fireEvent.pointerDown(reactButton, { button: 0, pointerType: 'mouse' })
+    fireEvent.click(reactButton)
+    expect(await screen.findByRole('menuitem', { name: 'Thumbs up' })).toBeTruthy()
+  })
+
+  it('mounts every action when keyboard focus reaches an old row and moves into the toolbar', async () => {
+    const { log } = await renderLong()
+    const last = messageEl(log, 'h30')
+    act(() => last.focus())
+    fireEvent.keyDown(last, { key: 'Home' })
+    expect(document.activeElement).toBe(messageEl(log, 'h1'))
+    fireEvent.keyDown(messageEl(log, 'h1'), { key: 'ArrowDown' })
+    const row = messageEl(log, 'h2')
+    expect(document.activeElement).toBe(row)
+    const toolbar = toolbarActions(row)
+    fireEvent.keyDown(row, { key: 'Enter' })
+    expect(document.activeElement).toBe(within(toolbar).getAllByRole('button')[0])
+  })
+
+  it('mounts the context menu and every menu action when an old row is right-clicked', async () => {
+    const { log } = await renderLong()
+    const row = messageEl(log, 'h2')
+    expect(within(row).queryByRole('toolbar')).toBeNull()
+    fireEvent.contextMenu(row, { clientX: 20, clientY: 20 })
+    const menu = await screen.findByRole('menu')
+    expect(within(menu).getByRole('menuitem', { name: /Copy as Markdown/ })).toBeTruthy()
+    expect(within(menu).getByRole('menuitem', { name: /Copy as plain text/ })).toBeTruthy()
+    expect(within(menu).getByRole('menuitem', { name: /Jump to quoted message/ })).toBeTruthy()
+    toolbarActions(row)
+  })
+
+  it('mounts every action on an old row when it is touched', async () => {
+    const { log } = await renderLong()
+    const row = messageEl(log, 'h2')
+    expect(within(row).queryByRole('toolbar')).toBeNull()
+    fireEvent.touchStart(row)
+    toolbarActions(row)
   })
 })

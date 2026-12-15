@@ -2536,6 +2536,10 @@ button.mention-chip:focus-visible {
   transition: opacity var(--duration-fast) var(--easing);
 }
 
+.message[data-delivery='delivered']:not([data-actions-aside]) > .message-actions:not([hidden]) {
+  min-height: calc(var(--size-control-sm) + var(--space-0));
+}
+
 @media (hover: hover) {
   .message[data-role='assistant']:not([data-error], [data-actions-aside='corner'])
     > .message-actions:not([hidden]) {
