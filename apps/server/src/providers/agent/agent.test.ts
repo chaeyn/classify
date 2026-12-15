@@ -26,6 +26,7 @@ import { removeTempHomes, tempHome } from "../../daemon/temp-home.test-util.js";
 import {
   sendConversation,
   setToolRunner,
+  startTurn,
   STEP_LIMIT,
   stopConversation,
   unavailableTool,
@@ -903,6 +904,50 @@ describe("agent wire", () => {
       },
     });
     expect(step()?.step).toEqual(closed?.step);
+  });
+
+  it("recovers a turn whose tool result was lost while Claude Code sends tool progress heartbeats", async () => {
+    const fixture = await harness({
+      permission: "full",
+      idleMs: 60_000,
+      streamIdleMs: 250,
+      wait: () => Promise.resolve(),
+      env: { MARU_FAKE_TOOL_HEARTBEAT_MS: "60" },
+    });
+    const wake = startTurn(fixture.host, {
+      conversationId: fixture.conversationId,
+      trigger: "wake",
+      prompt: "hello",
+    });
+    expect(await settle(fixture.db, wake.turn)).toBe("done");
+    const sent = sendConversation(fixture.host, {
+      conversation: fixture.conversationId,
+      id: "msg-lost",
+      text: "MARU_FAKE_LOST_TOOL",
+    });
+    expect(await settle(fixture.db, sent.turn, 15_000)).toBe("done");
+    const steps = listStoredMessages(fixture.db, fixture.conversationId).filter((row) => row.message.kind === "step");
+    expect(steps.map((row) => [row.step?.tool, row.step?.status])).toEqual([["shell", "done"]]);
+    expect(existsSync(join(fixture.fakeDir, "lost-tool"))).toBe(true);
+  });
+
+  it("ends a turn with a visible error when tool progress heartbeats continue after a lost result", async () => {
+    const fixture = await harness({
+      permission: "full",
+      idleMs: 60_000,
+      streamIdleMs: 200,
+      wait: () => Promise.resolve(),
+      env: { MARU_FAKE_TOOL_HEARTBEAT_MS: "50", MARU_FAKE_LOST_ALWAYS: "1" },
+    });
+    const sent = sendConversation(fixture.host, {
+      conversation: fixture.conversationId,
+      id: "msg-lost-always",
+      text: "MARU_FAKE_LOST_TOOL",
+    });
+    expect(await settle(fixture.db, sent.turn, 15_000)).toBe("error");
+    const row = fixture.db.prepare("SELECT error FROM turns WHERE id = ?").get(sent.turn);
+    if (row === undefined) throw new Error("no turn");
+    expect(text(row, "error")).toContain("no event for 200 ms");
   });
 
   it("reads Claude without a sealing key and refuses Codex", async () => {

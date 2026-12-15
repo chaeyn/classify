@@ -140,7 +140,7 @@ One table decides how long a turn asks the provider to keep its cache, by what s
 The engine sets `cacheTtl` on the request of each turn. It does three things:
 
 - A Claude Agent SDK turn passes it to the engine as `CLAUDE_CODE_PROMPT_CACHE_TTL`. Without it the engine picks 1 hour for a Claude subscription and 5 minutes for an API key, whatever started the turn.
-- A live Claude session passes it the same way when its process starts, and closes the process after it has been idle for that long. The cap of 6 live sessions is unchanged and still closes the least recently used one first. The lifetime goes in the session options (`_meta.claudeCode.options.env`), not in the environment of the account's ACP adapter, so turns with different lifetimes share one adapter. A turn whose lifetime differs from its session's restarts that session only (#1820).
+- A live Claude session passes it the same way when its process starts, and closes the process after it has been idle for its session's lifetime. The cap of 6 live sessions is unchanged and still closes the least recently used one first. The lifetime goes in the session options (`_meta.claudeCode.options.env`), not in the environment of the account's ACP adapter, so turns with different lifetimes share one adapter. A turn whose lifetime differs from its session's reuses the session without a restart (#1820, #1988).
 - A session that the SDK path keeps is resumed within the lifetime of the turn that last wrote to it. A person's turn after a routine resumes a routine's 5-minute session only within 5 minutes.
 
 The HTTP `messages` wire sends no `cache_control`, and the responses wire sends no `prompt_cache_retention` (above), so neither has a lifetime to set.
