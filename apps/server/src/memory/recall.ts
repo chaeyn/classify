@@ -47,7 +47,7 @@ const HERE_SQL = `
 const FOLDED_SQL = `
   SELECT m.seq AS seq, m.kind AS kind, m.text AS text, m.created_at AS created_at, m.author_bot_id AS author
   FROM messages_fts
-  JOIN messages AS m ON m.rowid = messages_fts.rowid
+  CROSS JOIN messages AS m ON m.rowid = messages_fts.rowid
   WHERE messages_fts MATCH ? AND m.conversation_id = ? AND m.seq <= ? AND m.replaced_by IS NULL
     AND ((m.kind = 'user' AND m.author_bot_id IS NULL AND COALESCE(json_extract(m.data, '$.route.hidden'), 0) = 0)
       OR (m.kind = 'assistant' AND COALESCE(json_extract(m.data, '$.post'), 'reply') = 'reply'))
