@@ -190,13 +190,17 @@ describe('CommandPalette', () => {
     expect(screen.getByLabelText('Chief of Staff', { selector: '.context-chip' })).toBeTruthy()
 
     press('k')
+    await screen.findByRole('combobox', { name: 'Search bots, chats, actions' })
     expect(optionNames()[1]).toContain('Ctrl+Alt+2')
   })
 
   it('closes on Escape', async () => {
     await renderPanel()
     press('k')
-    fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Escape' })
+    fireEvent.keyDown(
+      await screen.findByRole('combobox', { name: 'Search bots, chats, actions' }),
+      { key: 'Escape' },
+    )
     expect(screen.queryByRole('dialog', { name: 'Command palette' })).toBeNull()
   })
 
