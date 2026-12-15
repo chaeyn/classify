@@ -40,7 +40,7 @@ export async function exportOpenPage(documentId: string, mode: PageExportMode): 
   const handle = await retainDocument(documentId, api)
   if (!handle) return false
   try {
-    const file = pageMarkdown(pageFromDoc(handle.doc))
+    const file = await pageMarkdown(pageFromDoc(handle.doc))
     if (mode === 'copy') {
       await writeClipboardText(file.markdown)
       return true
