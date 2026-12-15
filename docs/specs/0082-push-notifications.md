@@ -108,7 +108,7 @@ With no `apns` entry, or a locked store, nothing is sent and nothing is logged.
 
 ### The app
 
-The app (`mobile/`, spec 0072) uses `expo-notifications`:
+The app (`apps/mobile/`, spec 0072) uses `expo-notifications`:
 
 - Push runs on iOS builds only: not on Android, in Expo Go, or in demo mode.
 - On each connect the app sends `push.viewing`, then `push.register` (or `push.unregister` when notifications are off). The first connect after pairing asks for permission, so the app never asks at first launch. An `unknown_method` answer from an older server stops push calls until the next connect, with no notice.
@@ -139,7 +139,7 @@ Server tests run against a fake APNs server (`http2.createServer` on 127.0.0.1) 
 - 410 deletes the row, and the next reply sends nothing to that device.
 - No key: nothing is sent or logged. A 403 stops sending until the key is saved again.
 - The server lists the push methods in its feature list.
-- App: `npm run typecheck` and `npm run lint` in `mobile/`.
+- App: `npm run typecheck` and `npm run lint` in `apps/mobile/`.
 
 ### Not verified on a device
 

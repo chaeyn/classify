@@ -7,7 +7,7 @@
 
 ## Goal
 
-A person talks to their bots from a phone. An Expo app in `mobile/` pairs with Maru Server as a `client` device and covers what a person does away from the computer: read and send messages, answer approvals, start chats, and change a bot or a setting. Maru Server changed only to send push notifications ([spec 0082](0082-push-notifications.md)).
+A person talks to their bots from a phone. An Expo app in `apps/mobile/` pairs with Maru Server as a `client` device and covers what a person does away from the computer: read and send messages, answer approvals, start chats, and change a bot or a setting. Maru Server changed only to send push notifications ([spec 0082](0082-push-notifications.md)).
 
 ## User stories
 
@@ -36,9 +36,9 @@ A person talks to their bots from a phone. An Expo app in `mobile/` pairs with M
 
 ### Package
 
-`mobile/` has its own `package.json` and lockfile and is not in the root `workspaces`. The root `npm ci` stays free of Expo and React Native, and the root checks do not run in `mobile/`.
+`apps/mobile/` has its own `package.json` and lockfile and is not in the root `workspaces` (`!apps/mobile` excludes it from `apps/*`). The root `npm ci` stays free of Expo and React Native, and the root checks do not run in `apps/mobile/`.
 
-The app reads the protocol from `packages/protocol/src`, the same source the server and the desktop build from. `src/protocol/index.ts` re-exports it. `metro.config.js` adds that folder to `watchFolders` and resolves its `./x.js` imports to the `.ts` files. A protocol change that breaks the app fails `npm run typecheck` in `mobile/`.
+The app reads the protocol from `packages/protocol/src`, the same source the server and the desktop build from. `src/protocol/index.ts` re-exports it. `metro.config.js` adds that folder to `watchFolders` and resolves its `./x.js` imports to the `.ts` files. A protocol change that breaks the app fails `npm run typecheck` in `apps/mobile/`.
 
 ### Pairing and the connection
 
@@ -89,7 +89,7 @@ On iOS the app registers its APNs token with Maru Server on every connect, repor
 
 ## Test plan
 
-- `npm run typecheck`, `npm run lint`, and `npx expo-doctor` in `mobile/`.
+- `npm run typecheck`, `npm run lint`, and `npx expo-doctor` in `apps/mobile/`.
 - `npx expo export --platform ios` bundles with the shared protocol.
 - In demo mode, in a browser at phone size: pin and delete by swipe and by long press, a quick chat, a team chat, and a new bot open their chat, and back returns home.
 - Against a server: pairing with a name, a streamed reply, an approval from the phone, a rename in Settings → General shown in the desktop's device list.
