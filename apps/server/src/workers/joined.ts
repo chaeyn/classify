@@ -60,7 +60,7 @@ export async function startOnJoined(db: DatabaseSync, device: JoinedDevice, requ
   }
 }
 
-export interface JoinedResume extends JoinedLaunch {
+interface JoinedResume extends JoinedLaunch {
   readonly previous: string;
 }
 

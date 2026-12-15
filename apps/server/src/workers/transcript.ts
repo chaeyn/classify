@@ -116,7 +116,7 @@ export async function recentTranscripts(dir: string, depth: number, since: numbe
   }
 }
 
-export interface TranscriptFile {
+interface TranscriptFile {
   readonly path: string;
   readonly head: string;
 }

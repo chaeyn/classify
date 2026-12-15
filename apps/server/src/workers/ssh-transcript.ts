@@ -91,7 +91,7 @@ export function parseRemoteFind(stdout: string): readonly { readonly path: strin
   return found;
 }
 
-export interface RemoteTranscriptFile {
+interface RemoteTranscriptFile {
   readonly path: string;
   readonly head: string;
 }

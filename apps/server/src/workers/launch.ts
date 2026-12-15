@@ -447,12 +447,12 @@ export function launchesOnStart(
   return hasLauncher(params.engine);
 }
 
-export interface WorkerResume {
+interface WorkerResume {
   readonly session: string;
   readonly prompt: string;
 }
 
-export interface WorkerLaunchOptions {
+interface WorkerLaunchOptions {
   readonly resume?: WorkerResume;
   readonly prompt?: string;
   readonly previous?: string;

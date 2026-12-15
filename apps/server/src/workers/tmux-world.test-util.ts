@@ -88,7 +88,7 @@ export async function closeTmuxWorlds(): Promise<void> {
   removeTempHomes();
 }
 
-export function tmuxSocketDir(env: NodeJS.ProcessEnv): string {
+function tmuxSocketDir(env: NodeJS.ProcessEnv): string {
   const configured = env["TMUX_TMPDIR"]?.trim();
   const base = configured === undefined || configured === "" ? "/tmp" : configured;
   return join(base, `tmux-${String(process.getuid?.() ?? 0)}`);

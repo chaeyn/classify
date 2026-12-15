@@ -37,7 +37,7 @@ function codexSessionId(head: string): string | null {
   return null;
 }
 
-export function sessionIdOfTranscript(engine: string | null, path: string, head: string): string | null {
+function sessionIdOfTranscript(engine: string | null, path: string, head: string): string | null {
   const name = workerEngineName(engine);
   const file = basename(path);
   if (name === "claude") return validSessionId(file.endsWith(".jsonl") ? file.slice(0, -".jsonl".length) : file);
