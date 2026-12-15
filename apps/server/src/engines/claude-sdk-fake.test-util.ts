@@ -1,3 +1,5 @@
+import { createConnection } from "node:net";
+import { createInterface } from "node:readline";
 import type { SdkApi, SdkOptions, SdkQuery, SdkStartupParams, SdkUserInput, SdkWarmQuery } from "./claude-sdk.js";
 import type { SdkMessage } from "./claude-sdk-events.js";
 
@@ -202,4 +204,26 @@ export class FakeSdk implements SdkApi {
 
 export async function tick(times = 3): Promise<void> {
   for (let index = 0; index < times; index += 1) await new Promise<void>((resolve) => setImmediate(resolve));
+}
+
+export async function callMcpServer(server: unknown, calls: readonly { readonly method: string; readonly params: unknown }[]): Promise<unknown[]> {
+  const config = server as { readonly env?: Readonly<Record<string, string>> };
+  const socket = config.env?.["MARU_MCP_SOCKET"];
+  if (socket === undefined) throw new Error("no mcp socket");
+  const connection = createConnection(socket);
+  await new Promise<void>((resolve) => {
+    connection.once("connect", () => {
+      resolve();
+    });
+  });
+  const lines = createInterface({ input: connection });
+  const replies: unknown[] = [];
+  const iterator = lines[Symbol.asyncIterator]();
+  for (const [index, call] of calls.entries()) {
+    connection.write(`${JSON.stringify({ jsonrpc: "2.0", id: index + 1, method: call.method, params: call.params })}\n`);
+    const next = await iterator.next();
+    replies.push((JSON.parse(String(next.value)) as { result: unknown }).result);
+  }
+  connection.end();
+  return replies;
 }

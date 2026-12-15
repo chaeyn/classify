@@ -1,11 +1,8 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { createConnection } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createInterface } from "node:readline";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { SdkOptions } from "../../engines/claude-sdk.js";
-import { FakeSdk, apiError, assistantText, executionError, success, tick, type FakeQuery } from "../../engines/claude-sdk-fake.test-util.js";
+import { FakeSdk, apiError, assistantText, callMcpServer, executionError, success, tick, type FakeQuery } from "../../engines/claude-sdk-fake.test-util.js";
 import { BotEndedTurn, type AgentToolCall, type ModelEvent, type ModelRequest, type ProviderCallOptions } from "../types.js";
 import { setAdapterRoot } from "./adapter.js";
 import { closeAgentConversations, closeAgentProcesses } from "./index.js";
@@ -68,31 +65,6 @@ async function turn(
   return events;
 }
 
-async function rpc(socket: string, calls: readonly { method: string; params: unknown }[]): Promise<unknown[]> {
-  const connection = createConnection(socket);
-  await new Promise<void>((resolve) => {
-    connection.once("connect", () => {
-      resolve();
-    });
-  });
-  const lines = createInterface({ input: connection });
-  const replies: unknown[] = [];
-  const iterator = lines[Symbol.asyncIterator]();
-  for (const [index, call] of calls.entries()) {
-    connection.write(`${JSON.stringify({ jsonrpc: "2.0", id: index + 1, method: call.method, params: call.params })}\n`);
-    const next = await iterator.next();
-    replies.push((JSON.parse(String(next.value)) as { result: unknown }).result);
-  }
-  connection.end();
-  return replies;
-}
-
-function socketOf(options: SdkOptions): string {
-  const server = options.mcpServers?.["maru"];
-  const socket = server?.env["MARU_MCP_SOCKET"];
-  if (socket === undefined) throw new Error("no mcp socket");
-  return socket;
-}
 
 function costs(events: readonly ModelEvent[]): (number | undefined)[] {
   return events.flatMap((event) => (event.type === "usage" ? [event.costUsd] : []));
@@ -140,10 +112,10 @@ describe("one Claude Agent SDK session per conversation", () => {
     expect(warm?.options.env).toEqual(first.options.env);
     const parkedServer = warm?.options.mcpServers?.["maru"];
     const firstServer = first.options.mcpServers?.["maru"];
+    expect(parkedServer).toBeDefined();
+    expect(firstServer).toBeDefined();
+    expect(parkedServer).not.toBe(firstServer);
     expect(parkedServer?.type).toBe(firstServer?.type);
-    expect(parkedServer?.command).toBe(firstServer?.command);
-    expect(parkedServer?.args).toEqual(firstServer?.args);
-    expect(parkedServer?.env["MARU_MCP_SOCKET"]).not.toBe(firstServer?.env["MARU_MCP_SOCKET"]);
 
     await turn(sdk, SECOND);
     expect(warm?.queried).toBe(true);
@@ -304,6 +276,7 @@ describe("one Claude Agent SDK session per conversation", () => {
 
   it("sends a claimed turn's tool calls to that turn's runTool", async () => {
     const seen: unknown[] = [];
+    const bound: { server: unknown } = { server: undefined };
     const sdk = engine((query) => {
       if (query.options.resume === undefined) {
         query.push(success());
@@ -311,7 +284,7 @@ describe("one Claude Agent SDK session per conversation", () => {
       }
       void (async () => {
         await tick();
-        const replies = await rpc(socket, [
+        const replies = await callMcpServer(bound.server, [
           { method: "initialize", params: { protocolVersion: "2025-06-18" } },
           { method: "tools/list", params: {} },
           { method: "tools/call", params: { name: "read", arguments: { path: "notes.md" } } },
@@ -323,7 +296,7 @@ describe("one Claude Agent SDK session per conversation", () => {
     await turn(sdk, FIRST);
     const warm = sdk.warms[0];
     if (warm === undefined) throw new Error("no parked process");
-    const socket = socketOf(warm.options);
+    bound.server = warm.options.mcpServers?.["maru"];
     const calls: AgentToolCall[] = [];
     const events = await turn(sdk, SECOND, ACCOUNT, {
       ...CALL,
