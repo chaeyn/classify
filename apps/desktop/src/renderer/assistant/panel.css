@@ -2827,6 +2827,10 @@ button.mention-chip:focus-visible {
   white-space: nowrap;
 }
 
+.work[data-run='running'][data-writing] .work-toggle-label {
+  color: var(--text-secondary);
+}
+
 .work-body-content {
   display: flex;
   flex-direction: column;

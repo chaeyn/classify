@@ -1270,6 +1270,23 @@ describe('Thread scroll-to-bottom distance', () => {
     expect(box.scrollTop).toBe(box.scrollHeight - box.clientHeight)
   })
 
+  it('mounts the jump-button dots only while the button is visible', () => {
+    const { box } = renderThread([bubble('u1', 'user', 'Hello'), streaming('Hi')])
+    const button = document.querySelector('button.scroll-to-bottom')
+    expect(button).toBeInstanceOf(HTMLElement)
+    expect(button?.hasAttribute('data-visible')).toBe(false)
+    expect(button?.querySelector('.scroll-to-bottom-activity')).toBeNull()
+    expect(button?.querySelectorAll('.scroll-to-bottom-activity > span')).toHaveLength(0)
+
+    scrollUp(box, Math.max(320, box.clientHeight / 2) + 1)
+    expect(button?.hasAttribute('data-visible')).toBe(true)
+    expect(button?.querySelectorAll('.scroll-to-bottom-activity > span')).toHaveLength(3)
+
+    scrollUp(box, 0)
+    expect(button?.hasAttribute('data-visible')).toBe(false)
+    expect(button?.querySelector('.scroll-to-bottom-activity')).toBeNull()
+  })
+
   it('hides Scroll to bottom on a short scroll and shows it past the jump distance', () => {
     const { box } = renderThread([bubble('u1', 'user', 'Hello'), streaming('Hi')])
     const threshold = Math.max(320, box.clientHeight / 2)
