@@ -408,7 +408,7 @@ export const sampleModelLists: readonly ModelList[] = [
   { ...modelListBase, state: "failed", models: [], fetchedAt: null, error: "401 key rejected" },
 ];
 
-export const sampleSettings: Settings = { permission: "guarded", effort: null, device: null, folder: "/srv/work", soulApply: "auto" };
+export const sampleSettings: Settings = { permission: "guarded", effort: null, device: null, folder: "/srv/work", soulApply: "auto", replySuggest: true };
 
 export const sampleGroup: BotTeam = {
   id: "research",
@@ -1127,6 +1127,21 @@ export const METHOD_SAMPLES: MethodSamples = {
     ],
   },
   "conversation.catchUp.dismiss": { params: [{ conversation: "conv-main", after: 12 }], result: [{}] },
+  "conversation.suggestReply": {
+    params: [{ conversation: "conv-main", after: 12 }],
+    result: [
+      { suggestion: null },
+      { suggestion: { id: "sug-1", after: 12, text: "베타 올려", cuts: [5], kind: "go" } },
+    ],
+  },
+  "conversation.suggestReply.mark": {
+    params: [
+      { suggestion: "sug-1", event: "shown", key: "k-sug-1" },
+      { suggestion: "sug-1", event: "used", key: "k-sug-2" },
+      { suggestion: "sug-1", event: "dismissed", key: "k-sug-3" },
+    ],
+    result: [{}],
+  },
   "team.create": {
     params: [{ id: "conv-team", title: "Launch", coordinator: "lead", members: ["lead", "scout"] }],
     result: [sampleTeam],
@@ -1513,7 +1528,7 @@ export const METHOD_SAMPLES: MethodSamples = {
   },
   "settings.get": { params: [{}], result: [sampleSettings] },
   "settings.update": {
-    params: [{ key: "k-16", effort: "high" }, { key: "k-17", permission: "full", confirm: "full-access", folder: null }, { key: "k-18", soulApply: "approve" }, { key: "k-19", handoff: { default: "auto" } }],
+    params: [{ key: "k-16", effort: "high" }, { key: "k-17", permission: "full", confirm: "full-access", folder: null }, { key: "k-18", soulApply: "approve" }, { key: "k-19", handoff: { default: "auto" } }, { key: "k-20", replySuggest: false }],
     result: [sampleSettings],
   },
   "prefs.get": { params: [{}], result: [{ ...samplePrefs, eventSeq: 7 }] },
@@ -2394,6 +2409,19 @@ export const METHOD_SAMPLES: MethodSamples = {
             cacheWrite: null,
             cacheInput: 0,
             costUsd: 0.0125,
+          },
+          {
+            bot: "bot-1",
+            botName: "Test Bot",
+            model: "claude-haiku",
+            kind: "reply-suggest",
+            calls: 1,
+            input: 3_400,
+            output: 60,
+            cacheRead: 3_000,
+            cacheWrite: null,
+            cacheInput: 3_400,
+            costUsd: null,
           },
         ],
       },

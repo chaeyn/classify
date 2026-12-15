@@ -59,6 +59,7 @@ import { reactToMessage } from "../conversations/reactions.js";
 import { editQueued, moveQueued, readQueue, removeQueued } from "../conversations/queue.js";
 import { markRead } from "../conversations/read.js";
 import { dismissCatchUp, readCatchUp } from "../conversations/catch-up.js";
+import { markReplySuggestion, readReplySuggestion } from "../conversations/reply-suggest.js";
 import { displayCode, type PairingCodes } from "../devices/pairing.js";
 import { applyReport, type CapacityProbe } from "../devices/capacity.js";
 import { listMachines, recordMachineId, revokeMachine, stopMachineDaemon } from "../devices/machines.js";
@@ -545,6 +546,14 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
   "conversation.catchUp.dismiss": ({ db, now }, caller, params) => {
     refuseUnlessPerson(db, caller, "dismiss a catch-up");
     return dismissCatchUp(db, params, now());
+  },
+  "conversation.suggestReply": (services, caller, params) => {
+    refuseUnlessPerson(services.db, caller, "read a reply suggestion");
+    return readReplySuggestion(services, params);
+  },
+  "conversation.suggestReply.mark": ({ db, now }, caller, params) => {
+    refuseUnlessPerson(db, caller, "mark a reply suggestion");
+    return markReplySuggestion(db, params, now().toISOString());
   },
   "team.create": ({ db, now }, _caller, params) => createTeam(db, params, now().toISOString()),
   "team.update": ({ db, now }, _caller, params) => updateTeam(db, params, now().toISOString()),

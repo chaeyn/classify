@@ -30,3 +30,15 @@ describe("maru settings set --name", () => {
     ).toThrow(UsageError);
   });
 });
+
+describe("maru settings set --reply-suggest", () => {
+  it("sets reply suggestions on and off", () => {
+    expect(parseSettingsArgs(["set", "--reply-suggest", "on"])).toMatchObject({ action: "set", replySuggest: true });
+    expect(parseSettingsArgs(["set", "--reply-suggest=off"])).toMatchObject({ action: "set", replySuggest: false });
+  });
+
+  it("refuses a bad value or a repeated flag", () => {
+    expect(() => parseSettingsArgs(["set", "--reply-suggest", "maybe"])).toThrow(UsageError);
+    expect(() => parseSettingsArgs(["set", "--reply-suggest", "on", "--reply-suggest", "off"])).toThrow(UsageError);
+  });
+});

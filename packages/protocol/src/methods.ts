@@ -3,6 +3,8 @@ import { featureList } from "./features.js";
 import {
   teamRoute,
   catchUp,
+  replySuggestion,
+  SUGGESTION_EVENTS,
   account,
   AGENT_ENGINES,
   allowlist,
@@ -532,6 +534,14 @@ export const METHODS = {
     params: object({ conversation: id, after: seq }),
     result: empty,
   },
+  "conversation.suggestReply": {
+    params: object({ conversation: id, after: seq }),
+    result: object({ suggestion: nullable(replySuggestion) }),
+  },
+  "conversation.suggestReply.mark": {
+    params: object({ suggestion: id, event: oneOf(SUGGESTION_EVENTS), key }),
+    result: empty,
+  },
   "team.create": {
     params: object({
       id,
@@ -931,6 +941,7 @@ export const METHODS = {
         handoff: object({ default: handoffDefault }, { afterSeconds: handoffSeconds }),
         historyTokens,
         personName: nullable(personName),
+        replySuggest: boolean,
       },
     ),
   },
@@ -950,6 +961,7 @@ export const METHODS = {
         handoff: object({}, { default: handoffDefault, afterSeconds: handoffSeconds }),
         historyTokens,
         personName: nullable(personName),
+        replySuggest: boolean,
       },
     ),
     result: settings,

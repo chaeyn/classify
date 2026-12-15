@@ -31,6 +31,7 @@ const KIND_LABEL: Record<UsageKind, MessageKey> = {
   'skill-loop': 'usage.tokens.kind.skillLoop',
   'vault-tidy': 'usage.tokens.kind.vaultTidy',
   designer: 'usage.tokens.kind.designer',
+  'reply-suggest': 'usage.tokens.kind.replySuggest',
 }
 
 const EMPTY: TokenTotals = {

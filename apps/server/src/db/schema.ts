@@ -1427,7 +1427,7 @@ const FIRST_MODEL_USAGE_KINDS = [
   "skill-loop",
 ] as const;
 
-export const MODEL_USAGE_KINDS = [...FIRST_MODEL_USAGE_KINDS, "vault-tidy", "designer"] as const;
+export const MODEL_USAGE_KINDS = [...FIRST_MODEL_USAGE_KINDS, "vault-tidy", "designer", "reply-suggest"] as const;
 
 function modelUsageTable(name: string, kinds: readonly string[]): string {
   return `
@@ -2144,6 +2144,38 @@ CREATE TABLE client_prefs_hidden (
   bot_id TEXT PRIMARY KEY,
   ord INTEGER NOT NULL
 );
+`,
+  },
+  {
+    version: 88,
+    name: "reply_suggestions",
+    sql: `
+CREATE TABLE reply_suggestions (
+  id TEXT PRIMARY KEY,
+  conversation_id TEXT NOT NULL REFERENCES conversations (id) ON DELETE CASCADE,
+  after_seq INTEGER NOT NULL,
+  bot_id TEXT,
+  text TEXT,
+  cuts TEXT CHECK (cuts IS NULL OR json_valid(cuts)),
+  kind TEXT CHECK (kind IS NULL OR kind IN ('go', 'choice', 'instruction', 'question', 'thanks', 'other')),
+  confidence REAL,
+  shown_at TEXT,
+  used_at TEXT,
+  dismissed_at TEXT,
+  outcome TEXT CHECK (outcome IS NULL OR outcome IN ('accepted', 'edited', 'matched', 'ignored', 'dismissed', 'unseen')),
+  message_id TEXT,
+  created_at TEXT NOT NULL,
+  UNIQUE (conversation_id, after_seq)
+);
+CREATE INDEX reply_suggestions_conversation ON reply_suggestions (conversation_id, after_seq);
+${modelUsageTable("model_usage_v88", MODEL_USAGE_KINDS)}
+ALTER TABLE model_usage_v88 ADD COLUMN team_post_id TEXT;
+INSERT INTO model_usage_v88 (id, kind, turn_id, bot_id, conversation_id, account_id, model, wire, input, cache_read, cache_write, output, cost_usd, team_post_id, created_at)
+SELECT id, kind, turn_id, bot_id, conversation_id, account_id, model, wire, input, cache_read, cache_write, output, cost_usd, team_post_id, created_at FROM model_usage;
+DROP TABLE model_usage;
+ALTER TABLE model_usage_v88 RENAME TO model_usage;
+${MODEL_USAGE_INDEXES}
+CREATE INDEX model_usage_team_post ON model_usage (team_post_id);
 `,
   },
 ];

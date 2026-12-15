@@ -221,6 +221,21 @@ export const catchUp = object({
 });
 export type CatchUp = Infer<typeof catchUp>;
 
+export const SUGGESTION_KINDS = ["go", "choice", "instruction", "question", "thanks", "other"] as const;
+export type SuggestionKind = (typeof SUGGESTION_KINDS)[number];
+export const SUGGESTION_EVENTS = ["shown", "used", "dismissed"] as const;
+export type SuggestionEvent = (typeof SUGGESTION_EVENTS)[number];
+export const SUGGESTION_TEXT_MAX = 200;
+
+export const replySuggestion = object({
+  id,
+  after: seq,
+  text: string({ min: 1, max: SUGGESTION_TEXT_MAX }),
+  cuts: array(integer({ min: 0, max: SUGGESTION_TEXT_MAX }), { min: 1, max: SUGGESTION_TEXT_MAX }),
+  kind: oneOf(SUGGESTION_KINDS),
+});
+export type ReplySuggestion = Infer<typeof replySuggestion>;
+
 export const artifactPath = string({
   min: 1,
   max: 1024,
@@ -1034,7 +1049,7 @@ export const settings = object(
     device: nullable(id),
     folder: nullable(filePath),
   },
-  { tasks: taskModels, resume: boolean, soulApply, handoff: object({ default: handoffDefault }, { afterSeconds: handoffSeconds }), historyTokens, personName: nullable(personName) },
+  { tasks: taskModels, resume: boolean, soulApply, handoff: object({ default: handoffDefault }, { afterSeconds: handoffSeconds }), historyTokens, personName: nullable(personName), replySuggest: boolean },
 );
 export type Settings = Infer<typeof settings>;
 
@@ -1991,7 +2006,7 @@ export const usageList = object({ agents: array(usageAgent, { max: MAX_USAGE_ROW
 export type UsageList = Infer<typeof usageList>;
 
 export const TURN_USAGE_KINDS = ["chat", "routine", "check-in"] as const;
-export const BACKGROUND_USAGE_KINDS = ["compaction", "routing", "permission-review", "soul", "catch-up", "skill-loop", "vault-tidy", "designer"] as const;
+export const BACKGROUND_USAGE_KINDS = ["compaction", "routing", "permission-review", "soul", "catch-up", "skill-loop", "vault-tidy", "designer", "reply-suggest"] as const;
 export const USAGE_KINDS = [...TURN_USAGE_KINDS, "worker", ...BACKGROUND_USAGE_KINDS] as const;
 export type UsageKind = (typeof USAGE_KINDS)[number];
 export type BackgroundUsageKind = (typeof BACKGROUND_USAGE_KINDS)[number];

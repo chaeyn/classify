@@ -203,6 +203,8 @@ export const HANDSHAKE_METHODS = [
   "devices.update",
   "conversation.catchUp",
   "conversation.catchUp.dismiss",
+  "conversation.suggestReply",
+  "conversation.suggestReply.mark",
   "document.sync",
   "document.push",
   "document.open",
