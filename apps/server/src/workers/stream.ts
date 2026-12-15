@@ -84,6 +84,12 @@ export function hasWorkerDraft(db: DatabaseSync, workerId: string): boolean {
   return draftMap(db).has(workerId) || (parkedMap(db).get(workerId)?.length ?? 0) > 0;
 }
 
+export function closeWorkerStreams(db: DatabaseSync): void {
+  for (const draft of drafts.get(db)?.values() ?? []) clearTimer(draft);
+  drafts.delete(db);
+  parked.delete(db);
+}
+
 export function claimStreamedAssistant(db: DatabaseSync, workerId: string, text: string): { messageId: string; turnId: string } | null {
   const known = draftMap(db);
   const draft = known.get(workerId);
