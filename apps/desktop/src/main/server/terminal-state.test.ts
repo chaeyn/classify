@@ -106,6 +106,34 @@ describe('TerminalStateClient', () => {
     expect(decodeFrame(sent[1] ?? new Uint8Array())).toMatchObject({ kind: 'ack', state: 1 })
   })
 
+  it('reports a frame it cannot read or apply instead of failing silently', () => {
+    const errors: string[] = []
+    const written: string[] = []
+    const client = new TerminalStateClient(
+      {
+        send: () => undefined,
+        write: (vt) => written.push(vt),
+        error: (message) => errors.push(message),
+      },
+      20,
+      4,
+    )
+    client.receive(new Uint8Array([0]))
+    expect(errors[0]).toContain('could not read a terminal frame')
+    const bad = encodeFrame({
+      kind: 'screen',
+      stream: 0,
+      state: 1,
+      base: 0,
+      echoAck: 0,
+      ops: [{ kind: 'rows', row: 9, runs: [] }],
+    })
+    client.receive(bad)
+    expect(errors.at(-1)).toContain('could not apply terminal state 1')
+    expect(written).toEqual([])
+    expect(client.state).toBe(0)
+  })
+
   it('numbers input frames in order', () => {
     const { client, sent } = setup()
     client.input('a')

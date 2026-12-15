@@ -23,6 +23,7 @@ const STREAM = 0
 interface TerminalStateSink {
   send(bytes: Uint8Array): void
   write(vt: string): void
+  error?(message: string): void
 }
 
 interface Prediction {
@@ -78,7 +79,10 @@ export class TerminalStateClient {
     let frame
     try {
       frame = decodeFrame(bytes)
-    } catch {
+    } catch (error) {
+      this.sink.error?.(
+        `could not read a terminal frame: ${error instanceof Error ? error.message : String(error)}`,
+      )
       return
     }
     if (frame.kind !== 'screen') return
@@ -94,7 +98,10 @@ export class TerminalStateClient {
     let next: ScreenState
     try {
       next = applyFrame(previous, frame)
-    } catch {
+    } catch (error) {
+      this.sink.error?.(
+        `could not apply terminal state ${String(frame.state)}: ${error instanceof Error ? error.message : String(error)}`,
+      )
       return
     }
     const previousRows = this.predictionRows()
