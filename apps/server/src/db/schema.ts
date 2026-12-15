@@ -925,18 +925,19 @@ CREATE TABLE turns_worker_stream (
   team TEXT CHECK (team IS NULL OR json_valid(team)),
   team_post_id TEXT,
   plan_step TEXT,
-  needs_input INTEGER NOT NULL DEFAULT 0 CHECK (needs_input IN (0, 1))
+  needs_input INTEGER NOT NULL DEFAULT 0 CHECK (needs_input IN (0, 1)),
+  input_message_id TEXT
 );
 
 INSERT INTO turns_worker_stream (
   id, conversation_id, trigger, status, started_at, ended_at, attempts, error, queued,
   status_text, partial_message_id, partial_text, routine_id, prompt, queue_order, answer, progress,
-  interrupt_reason, team, team_post_id, plan_step, needs_input
+  interrupt_reason, team, team_post_id, plan_step, needs_input, input_message_id
 )
 SELECT
   id, conversation_id, trigger, status, started_at, ended_at, attempts, error, queued,
   status_text, partial_message_id, partial_text, routine_id, prompt, queue_order, answer, progress,
-  interrupt_reason, team, team_post_id, plan_step, needs_input
+  interrupt_reason, team, team_post_id, plan_step, needs_input, input_message_id
 FROM turns;
 
 UPDATE turns_worker_stream
