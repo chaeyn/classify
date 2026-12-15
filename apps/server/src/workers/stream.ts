@@ -3,6 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { Worker } from "@chaeyn/maru-protocol";
 import { clipText } from "../conversations/messages.js";
 import { appendEvent, newestSeq, withTransaction } from "../db/database.js";
+import { text } from "../db/rows.js";
 import type { Hub } from "../protocol/hub.js";
 import { redactStoredText } from "../tools/redact.js";
 import { readWorker } from "./workers.js";
@@ -43,7 +44,7 @@ export function streamWorkerAssistant(host: StreamHost, workerId: string, fullTe
   const known = draftMap(host.db);
   let draft = known.get(workerId);
   if (draft !== undefined && !text.startsWith(draft.text)) {
-    parkDraft(host.db, draft);
+    parkDraft(host, draft);
     known.delete(workerId);
     draft = undefined;
   }
@@ -63,8 +64,8 @@ export function streamWorkerDraft(host: StreamHost, workerId: string, head: stri
   if (text.length === 0) return;
   const known = draftMap(host.db);
   let draft = known.get(workerId);
-  if (draft !== undefined && draft.head !== head) {
-    parkDraft(host.db, draft);
+  if (draft !== undefined && draft.head !== head && !text.startsWith(draft.text)) {
+    parkDraft(host, draft);
     known.delete(workerId);
     draft = undefined;
   }
@@ -109,6 +110,10 @@ export function claimStreamedAssistant(db: DatabaseSync, workerId: string, text:
   return claimed === undefined ? null : { messageId: claimed.messageId, turnId: claimed.turnId };
 }
 
+export function clearParkedClaims(db: DatabaseSync, workerId: string): void {
+  parkedMap(db).delete(workerId);
+}
+
 export function finishClaimedTurn(db: DatabaseSync, turnId: string, now: string): void {
   const updated = db
     .prepare(
@@ -129,6 +134,13 @@ export function cancelWorkerStream(db: DatabaseSync, workerId: string, now: stri
   parkedMap(db).delete(workerId);
   const turns = new Set<string>(waiting.map((item) => item.turnId));
   if (draft !== undefined) turns.add(draft.turnId);
+  const worker = readWorker(db, workerId);
+  if (worker?.transcript != null) {
+    const running = db
+      .prepare("SELECT id FROM turns WHERE conversation_id = ? AND status = 'running'")
+      .all(worker.transcript);
+    for (const row of running) turns.add(text(row, "id"));
+  }
   for (const turnId of turns) finishClaimedTurn(db, turnId, now);
 }
 
@@ -213,11 +225,13 @@ function emitDelta(host: StreamHost, workerId: string): void {
   });
 }
 
-function parkDraft(db: DatabaseSync, draft: Draft): void {
+function parkDraft(host: StreamHost, draft: Draft): void {
   clearTimer(draft);
-  const waiting = parkedMap(db).get(draft.workerId) ?? [];
+  finishClaimedTurn(host.db, draft.turnId, host.now().toISOString());
+  const waiting = parkedMap(host.db).get(draft.workerId) ?? [];
   waiting.push({ messageId: draft.messageId, turnId: draft.turnId, text: draft.text, loose: draft.head !== null });
-  parkedMap(db).set(draft.workerId, waiting);
+  parkedMap(host.db).set(draft.workerId, waiting);
+  host.hub.flush();
 }
 
 function clearTimer(draft: Draft): void {

@@ -402,7 +402,7 @@ function storeLive(host: WorkerHost, id: string, live: LiveAcp, rows: readonly T
   const growing = !all && live.turns > 0 && rows.at(-1)?.kind === "assistant";
   const settled = rows.slice(0, growing ? rows.length - 1 : rows.length);
   try {
-    live.ids = storeTranscriptRows(host, id, live.run, live.ids, rowChanges(live.stored, settled, live.ids.length));
+    live.ids = storeTranscriptRows(host, id, live.run, live.ids, rowChanges(live.stored, settled, live.ids.length), true);
     live.stored = settled;
   } catch {
     return;
