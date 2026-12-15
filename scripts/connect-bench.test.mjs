@@ -14,6 +14,7 @@ import {
   DelayLine,
   ProtocolClient,
   fileAskHandler,
+  measureNetworkChange,
 } from "./connect-bench.mjs";
 import { labArgs } from "./connect-bench-lab.mjs";
 import * as protocol from "../packages/protocol/dist/index.js";
@@ -84,6 +85,12 @@ test("parseArgs takes the split server and client session flags", () => {
   assert.equal(options.serveSession, "session.json");
   assert.equal(options.serverOut, "server.json");
   assert.equal(options.clientSession, "client.json");
+});
+
+test("parseArgs takes network-change runs on the direct path", () => {
+  const options = parseArgs(["--path", "direct", "--network-runs", "5"]);
+  assert.equal(options.networkRuns, 5);
+  assert.throws(() => parseArgs(["--path", "relay", "--network-runs", "1"]), /--network-runs needs --path direct/);
 });
 
 test("parseArgs refuses bad paths, ice modes, counts, and percentages", () => {
@@ -289,6 +296,66 @@ test("the bench client reads binary push pieces before and after the ask", async
   await waitFor(() => harness.sentText.length === 1);
   assert.deepEqual(JSON.parse(harness.sentText[0]), { answer: 12, ok: true, result: { bytes: 105 } });
   assert.deepEqual(harness.sentBinary, []);
+});
+
+test("measureNetworkChange drops the direct path, restarts ICE, and probes traffic", async () => {
+  let path = { id: 1, kind: "direct" };
+  let nextId = 2;
+  const calls = [];
+  const connection = {
+    path: () => path,
+    dropPath: (id) => {
+      calls.push(["drop", id]);
+      path = { id: 0, kind: "relay" };
+    },
+    restartDirect: async () => {
+      calls.push(["restart"]);
+      path = { id: nextId, kind: "direct" };
+      nextId += 1;
+    },
+    client: {
+      call: async (method, params) => {
+        calls.push(["call", method, params.version]);
+        return {};
+      },
+    },
+  };
+  const result = await measureNetworkChange({ networkRuns: 3 }, connection);
+  assert.equal(result.runs, 3);
+  assert.deepEqual(calls, [
+    ["drop", 1],
+    ["restart"],
+    ["call", "app.version", "0.1.0-beta.1"],
+    ["drop", 2],
+    ["restart"],
+    ["call", "app.version", "0.1.0-beta.1"],
+    ["drop", 3],
+    ["restart"],
+    ["call", "app.version", "0.1.0-beta.1"],
+  ]);
+  assert.equal(result.detail.length, 3);
+  assert.deepEqual(
+    result.detail.map((entry) => [entry.pathIdBefore, entry.pathIdAfter]),
+    [[1, 2], [2, 3], [3, 4]],
+  );
+  assert.ok(result.reattachMs.p50 !== null);
+  assert.ok(result.recoveryMs.p50 >= result.reattachMs.p50);
+});
+
+test("measureNetworkChange fails when the direct path does not come back", async () => {
+  let path = { id: 1, kind: "direct" };
+  const connection = {
+    path: () => path,
+    dropPath: () => {
+      path = { id: 0, kind: "relay" };
+    },
+    restartDirect: async () => {},
+    client: { call: async () => ({}) },
+  };
+  await assert.rejects(
+    measureNetworkChange({ networkRuns: 1, networkTimeoutMs: 25 }, connection),
+    /the direct path did not return/,
+  );
 });
 
 test("the bench client reports binary file support only on Connect links", async () => {
