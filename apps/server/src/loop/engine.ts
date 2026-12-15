@@ -137,7 +137,6 @@ export interface ToolPreviewOutcome {
   readonly tool: string;
   readonly arguments: Record<string, unknown>;
   readonly plan: unknown;
-  readonly token: string;
   readonly binding: string;
   readonly planMatches: boolean;
   readonly matchedPreviewId: string | null;

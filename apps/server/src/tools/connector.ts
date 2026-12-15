@@ -61,7 +61,6 @@ interface ToolOutcome {
 
 export interface ConnectorPreview {
   readonly plan: unknown;
-  readonly token: string;
 }
 
 interface Resolved {
@@ -419,9 +418,8 @@ function resolveAddress(db: DatabaseSync, raw: string): { ok: true } & Resolved 
 function parsePreviewResult(result: unknown): ConnectorPreview | null {
   const body = previewBody(result);
   if (!isPlainObject(body) || body["applied"] !== false) return null;
-  const token = tokenIn(body);
-  if (token === null) return null;
-  return { plan: body["plan"] ?? null, token };
+  if (tokenIn(body) === null) return null;
+  return { plan: body["plan"] ?? null };
 }
 
 function previewBody(result: unknown): unknown {

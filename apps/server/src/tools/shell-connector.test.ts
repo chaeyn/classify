@@ -71,9 +71,9 @@ describe("maru connector call", () => {
     const approval = await pendingApproval(world.db);
     expect(approval.kind).toBe("draft");
     const row = world.db.prepare("SELECT detail FROM approvals WHERE id = ?").get(approval.id);
-    expect(row).toBeDefined();
-    expect(text(row as Record<string, unknown>, "detail")).toContain("confirmation token");
-    expect(text(row as Record<string, unknown>, "detail")).not.toContain("tok-123");
+    if (row === undefined) throw new Error("no approval row");
+    expect(text(row, "detail")).toContain("confirmation token");
+    expect(text(row, "detail")).not.toContain("tok-123");
 
     await callMethod(world.daemon.socketPath, "approval.resolve", {
       id: approval.id,

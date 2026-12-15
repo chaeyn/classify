@@ -195,7 +195,6 @@ function previewOutcome(
     tool: source.tool,
     arguments: source.arguments,
     plan: preview.plan,
-    token: preview.token,
     binding: previewBindingFor(source.address, source.tool, source.arguments),
     planMatches: previewPlanMatches(preview.plan, withoutTokenArguments(source.arguments)),
     matchedPreviewId,
