@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MODEL_TOOLS } from "../../tools/catalog.js";
 import { CASES, GROUPS, type EvalCase } from "./cases.js";
-import { initialChatBody, isPreamble, matchesExpected, prepareData, renderReport, runEval, type EvalToolCall } from "./run.js";
+import { initialChatBody, isPreamble, matchesExpected, prepareData, renderReport, runEval, toolResultText, type EvalToolCall } from "./run.js";
 
 const KEY = process.env["BOT_TURN_EVAL_KEY"] ?? "";
 const BASE_URL = process.env["BOT_TURN_EVAL_BASE_URL"] ?? "";
@@ -66,6 +66,13 @@ describe("bot-turn eval test set", () => {
     expect(isPreamble(call("shell", { command: "maru send --progress \"Checking the report.\"" }), find("file-read").expect)).toBe(true);
     expect(isPreamble(call("read", { path: "skill:maru" }), find("secret-stripe").expect)).toBe(true);
     expect(isPreamble(call("read", { path: "skill:maru" }), find("skill-knap").expect)).toBe(false);
+    const data = prepareData();
+    try {
+      expect(toolResultText(data.dataDir, call("read", { path: "skill:maru", offset: 0, limit: 3 }))).toContain("name: maru");
+      expect(toolResultText(data.dataDir, call("read", { path: "notes/plan.md", offset: 2, limit: 1 }))).toBe("- draft: budget notes");
+    } finally {
+      data.cleanup();
+    }
   });
 
   it("renders a score report", () => {

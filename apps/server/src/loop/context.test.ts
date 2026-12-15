@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { shippedSkillsRoot } from "../skills/skills.js";
 import type { StoredMessage } from "../conversations/messages.js";
 import { composeSystem, connectionSection, instructionsSection, MARU_COMMANDS_TEXT, skillsSection, toContents, withSummary } from "./context.js";
+import { estimateTokens } from "./tokens.js";
 
 const COMMAND_FAMILIES = [
   "maru send",
@@ -70,7 +71,8 @@ describe("composeSystem", () => {
     expect(system.indexOf("# Facts")).toBeLessThan(system.indexOf("# Maru"));
     expect(system.indexOf("# Maru")).toBeLessThan(system.indexOf("# Skills"));
     expect(system).toContain("The sky is green.");
-    expect(system).toContain("- `maru`: Commands a bot can run.");
+    expect(system).toContain("# Skills\nmaru\nRead skill: to list what each one is for.");
+    expect(system).not.toContain("Commands a bot can run.");
     expect(system).toContain("skill:<name>");
     expect(system).toContain("skill:maru has the full syntax of every command below.");
     expect(system).toContain("In replies and progress notes, avoid using a middle dot (·)");
@@ -162,6 +164,24 @@ describe("composeSystem", () => {
     expect(system).toContain(paragraph);
     expect(system.indexOf("# Maru")).toBeLessThan(system.indexOf("# Routing"));
     expect(system.indexOf("# Routing")).toBeLessThan(system.indexOf("# Connectors"));
+  });
+});
+
+describe("the skills section", () => {
+  it("writes sorted names only and the pointer line", () => {
+    const text = skillsSection([
+      { name: "zeta", description: "Handles the zeta files." },
+      { name: "alpha", description: "Handles the alpha files." },
+    ]).text;
+    expect(text).toBe("# Skills\nalpha, zeta\nRead skill: to list what each one is for.");
+  });
+
+  it("stays within 20 tokens plus 6 per skill", () => {
+    const skills = Array.from({ length: 33 }, (_unused, index) => ({
+      name: `bench-${"topic".slice(0, (index % 5) + 1)}-${String(index + 1)}`,
+      description: `Prepare the brief ${String(index + 1)} for Test Person. `.repeat(12),
+    }));
+    expect(estimateTokens(skillsSection(skills).text)).toBeLessThanOrEqual(20 + 6 * skills.length);
   });
 });
 

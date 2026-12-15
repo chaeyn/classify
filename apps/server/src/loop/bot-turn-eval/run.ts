@@ -357,12 +357,27 @@ function skillListing(dataDir: string): string {
     .join("\n");
 }
 
-function readEvalFile(dataDir: string, path: string): string {
+function numberArg(call: EvalToolCall, key: string, fallback: number): number {
+  const value = call.arguments[key];
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : fallback;
+}
+
+function sliceLines(content: string, offset: number, limit: number): string {
+  if (content.length === 0) return "";
+  const normalized = content.endsWith("\n") ? content.slice(0, -1) : content;
+  return normalized
+    .split("\n")
+    .map((line) => (line.endsWith("\r") ? line.slice(0, -1) : line))
+    .slice(offset, offset + limit)
+    .join("\n");
+}
+
+function readEvalFile(dataDir: string, path: string, offset: number, limit: number): string {
   if (path.length === 0 || path.includes("..")) return "No such file";
   const target = join(dataDir, "bots", BOT_ID, path);
   try {
     if (statSync(target).isDirectory()) return readdirSync(target).sort((left, right) => left.localeCompare(right)).join("\n");
-    return readFileSync(target, "utf8");
+    return sliceLines(readFileSync(target, "utf8"), offset, limit);
   } catch {
     return "No such file";
   }
@@ -421,13 +436,18 @@ function shellResult(command: string): string {
   return "Exit code 0";
 }
 
-function toolResultText(dataDir: string, call: EvalToolCall): string {
+export function toolResultText(dataDir: string, call: EvalToolCall): string {
   switch (call.name) {
     case "read": {
       const path = stringArg(call, "path");
-      if (path === "skill:") return skillListing(dataDir);
-      if (path.startsWith("skill:")) return readSkill(dataDir, path.slice("skill:".length)) ?? "No such skill";
-      return readEvalFile(dataDir, path);
+      const offset = numberArg(call, "offset", 0);
+      const limit = numberArg(call, "limit", 2000);
+      if (path === "skill:") return sliceLines(skillListing(dataDir), offset, limit);
+      if (path.startsWith("skill:")) {
+        const body = readSkill(dataDir, path.slice("skill:".length));
+        return body === null ? "No such skill" : sliceLines(body, offset, limit);
+      }
+      return readEvalFile(dataDir, path, offset, limit);
     }
     case "search":
       return "report.md:2: The budget team closed item 1002 for Test Person.";

@@ -64,9 +64,11 @@ describe("bot files through the daemon", () => {
       text: "hello",
     });
     await until(() => captured.length > 0 && turnStatus(dataDir, sent.turn) === "done");
-    expect(captured[0]?.system).toContain("FACT-TOKEN the sky is green");
-    expect(captured[0]?.system).toContain("- `maru`:");
-    expect(captured[0]?.system).not.toContain("external adapter");
+    const system = captured[0]?.system ?? "";
+    expect(system).toContain("FACT-TOKEN the sky is green");
+    expect(system).toContain("# Skills\n");
+    expect(system.split("# Skills\n")[1]?.split("\n")[0]).toContain("maru");
+    expect(system).not.toContain("external adapter");
 
     const skills = await callMethod(daemon.socketPath, "skill.list", {});
     const maru = skills.skills.find((skill) => skill.name === "maru");

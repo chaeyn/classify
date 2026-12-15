@@ -40,7 +40,8 @@ describe("skills", () => {
     expect(listed).toEqual([{ name: "demo", description: "A short demo." }]);
     expect(listed[0]?.description).not.toContain("BODY-SENTINEL");
     const system = composeSystem({ ...readTurnSources(dataDir, "bot-1"), brief: "", decisions: "" });
-    expect(system).toContain("- `demo`: A short demo.");
+    expect(system).toContain("# Skills\ndemo\nRead skill: to list what each one is for.");
+    expect(system).not.toContain("A short demo.");
     expect(system).not.toContain("BODY-SENTINEL");
     expect(readSkill(dataDir, "demo")).toContain("BODY-SENTINEL");
 
@@ -118,6 +119,63 @@ describe("skills", () => {
     );
     expect(plain.text).toBe("Be brief.");
     expect(plain.text).not.toContain("BODY-SENTINEL");
+  });
+
+  it("lists every skill with its full description in name order for read skill:", async () => {
+    const dataDir = tempDir();
+    const long = `Prepare the ${"weekly ".repeat(40)}notes.`.replace(/\s+/gu, " ").trim();
+    mkdirSync(join(dataDir, "skills", "zeta"), { recursive: true });
+    writeFileSync(join(dataDir, "skills", "zeta", "SKILL.md"), "---\nname: zeta\ndescription: Uses zeta.\n---\nZETA-BODY\n");
+    mkdirSync(join(dataDir, "skills", "alpha"), { recursive: true });
+    writeFileSync(join(dataDir, "skills", "alpha", "SKILL.md"), `---\nname: alpha\ndescription: ${long}\n---\nALPHA-BODY\n`);
+    const db = openDatabase(join(dataDir, "maru.db"));
+    dbs.push(db);
+    migrate(db);
+    createBot(db, { id: "bot-1", name: "Bot" }, NOW);
+    const conversation = listBots(db).conversations[0];
+    if (conversation === undefined) throw new Error("no conversation");
+    const turnId = randomUUID();
+    const messageId = randomUUID();
+    db.prepare(
+      `INSERT INTO turns (id, conversation_id, trigger, status, started_at, attempts)
+       VALUES (?, ?, 'user', 'running', ?, '[]')`,
+    ).run(turnId, conversation.id, NOW);
+    const args = JSON.stringify({ path: "skill:" });
+    insertMessage(db, {
+      id: messageId,
+      conversationId: conversation.id,
+      kind: "step",
+      authorBotId: "bot-1",
+      turnId,
+      text: "",
+      data: {
+        tool: "read",
+        status: "running",
+        summary: "",
+        narration: null,
+        callId: "call-1",
+        arguments: args,
+        batch: "batch-1",
+      },
+      createdAt: NOW,
+      unread: false,
+    });
+    const listed = await runTool(
+      { db, dataDir },
+      {
+        id: "call-1",
+        name: "read",
+        arguments: args,
+        botId: "bot-1",
+        conversationId: conversation.id,
+        turnId,
+        messageId,
+        signal: new AbortController().signal,
+      },
+    );
+    expect(listed.status).toBe("done");
+    expect(listed.text).toBe(`\`alpha\`: ${long}\n\`zeta\`: Uses zeta.`);
+    expect(listed.text).not.toContain("ALPHA-BODY");
   });
 
   it("links shipped skills without replacing a skill the data directory already has", () => {
