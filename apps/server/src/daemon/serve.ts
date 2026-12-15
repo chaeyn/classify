@@ -366,9 +366,7 @@ async function openListeners(
   });
   const runEnv = runEnvOf(options.runEnv ?? process.env);
   const now = options.now ?? (() => new Date());
-  const hub = new Hub(db, { dataDir: paths.root, runEnv }, () => {
-    quiet.activity();
-  });
+  const hub = new Hub(db, { dataDir: paths.root, runEnv });
   let move: MoveLock;
   try {
     move = new MoveLock({

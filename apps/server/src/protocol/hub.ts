@@ -26,12 +26,10 @@ export class Hub {
   readonly #db: DatabaseSync;
   readonly #runs: RunsContext | null;
   readonly #subscribers = new Set<Subscriber>();
-  readonly #activity: (() => void) | null;
 
-  constructor(db: DatabaseSync, runs?: RunsContext, activity?: () => void) {
+  constructor(db: DatabaseSync, runs?: RunsContext) {
     this.#db = db;
     this.#runs = runs ?? null;
-    this.#activity = activity ?? null;
   }
 
   add(subscriber: Subscriber): void {
@@ -71,13 +69,11 @@ export class Hub {
   }
 
   flush(): void {
-    this.#activity?.();
     const batch = this.#batch();
     for (const subscriber of this.#subscribers) this.#sendBatch(subscriber, batch);
   }
 
   pass(frame: EventFrame): void {
-    this.#activity?.();
     const batch = this.#batch();
     for (const subscriber of this.#subscribers) {
       this.#sendBatch(subscriber, batch);
@@ -86,7 +82,6 @@ export class Hub {
   }
 
   deliver(subscriber: Subscriber, frame: EventFrame): void {
-    this.#activity?.();
     if (!this.#subscribers.has(subscriber)) return;
     this.#pump(subscriber);
     offer(subscriber, frame);

@@ -1193,6 +1193,7 @@ function launch(host: LoopHost, turnId: string): void {
 
 async function runTurn(host: LoopHost, turnId: string, signal: AbortSignal): Promise<void> {
   benchMark("turn");
+  host.quiet?.stream(true);
   try {
     if (isAborted(signal)) throw new Cancelled();
     const active = loadActive(host, turnId);
@@ -1255,6 +1256,7 @@ async function runTurn(host: LoopHost, turnId: string, signal: AbortSignal): Pro
     }
     endQuiet(host, turnId, { state: "error", message: plainFailure(error).message, entry: null, label: null });
   } finally {
+    host.quiet?.stream(false);
     endTurnToken(turnId);
     controllerMap(host.db).delete(turnId);
     carriedTargets.get(host.db)?.delete(turnId);
@@ -1549,7 +1551,6 @@ async function collect(
   let finished = false;
   const asked = performance.now();
   let answered = false;
-  host.quiet?.stream(true);
   try {
     const agent = account.wire === "agent" && host.dataDir !== undefined ? agentCall(host, active, attempt.signal) : undefined;
     const permissionMode = readBot(host.db, active.botId)?.permission ?? "full";
@@ -1621,7 +1622,6 @@ async function collect(
       }
     }
   } finally {
-    host.quiet?.stream(false);
     if (iterator !== undefined && !finished) {
       const returned = iterator.return?.();
       if (returned !== undefined) {
