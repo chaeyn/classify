@@ -36,6 +36,7 @@ const INTERNAL_PONG = 0x07;
 const INTERNAL_CLOSE = 0x08;
 
 export const PATH_RANK = { direct: 1, relay: 2, legacy: 3 } as const;
+export const PATH_CUTOVER = { joinedLinks: false } as const;
 export type ConnectPathKind = keyof typeof PATH_RANK;
 
 export interface ConnectPathInfo {

@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import { homedir } from "node:os";
 import { connectInfo, DEVICE_FILES_FEATURE, parse, parsePairingLink, PROTOCOL_VERSION, type EventFrame, type MovedTo, type Reach } from "@chaeyn/maru-protocol";
+import { PATH_CUTOVER } from "@chaeyn/maru-protocol/connect";
 import { readMachineId, startSshForward, type SpawnPty, type SshForward } from "@chaeyn/maru-runner";
 import { migrate, openDatabase } from "../db/database.js";
 import { SCHEMA_VERSION } from "../db/schema.js";
@@ -223,9 +224,10 @@ export async function startJoinedDaemon(options: JoinOptions): Promise<JoinedDae
   const keyReach = reaches.find((entry): entry is Extract<Reach, { kind: "key" }> => entry.kind === "key");
   const legacyReach = reaches.find((entry) => entry.kind !== "key");
   const reach: Reach = legacyReach ?? (keyReach === undefined ? parseJoinReach(record.primary) : { kind: "address", url: "ws://127.0.0.1:0/" });
+  const useKeyReach = keyReach !== undefined && (PATH_CUTOVER.joinedLinks || legacyReach === undefined);
   let bridge: LocalBridge | null = null;
   let direct: DirectPath | null = null;
-  if (keyReach !== undefined) {
+  if (useKeyReach && keyReach !== undefined) {
     try {
       const noise = await readDeviceNoiseKey(paths.root);
       const session = await dialKeyReach(keyReach, privateKey, noise);
