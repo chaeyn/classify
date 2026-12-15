@@ -17,6 +17,7 @@ import {
 import { startDaemon, type RunningDaemon } from "../daemon/serve.js";
 import { findDeviceByPublicKey, pairDevice } from "../devices/devices.js";
 import { removeTempHomes, tempHome } from "../daemon/temp-home.test-util.js";
+import { deviceAsks } from "../join/ask.js";
 import type { Services } from "../protocol/dispatch.js";
 import { acceptConnect } from "./accept.js";
 import { loadOrCreateServerIdentity, type ServerIdentity } from "./keys.js";
@@ -163,6 +164,28 @@ describe("connect sessions", () => {
       ok: boolean;
     };
     expect(answer.ok).toBe(true);
+    client.close();
+  });
+
+  it("closes the protocol session when the last path drops", async () => {
+    const { services, identity } = await serve();
+    const clientIdentity = makeClientIdentity();
+    const pending = services.pairing.issue("test-box", "joined", "test-key");
+    const device = pairDeviceForTest(services, clientIdentity, pending.code);
+    const streams = memoryStreamPair();
+    const accepted = acceptConnect(services, streams.b, identity, () => undefined, new ConnectSessionRegistry());
+    const client = await connectClient(streams.a, clientIdentity, identity);
+    const messages = inbox(client);
+    await accepted;
+    await waitFor(() => messages.some((message) => message.includes("challenge")));
+    const challenge = JSON.parse(messages.find((message) => message.includes("challenge")) ?? "{}") as {
+      data: { nonce: string };
+    };
+    hello(client, device, clientIdentity, challenge.data.nonce);
+    await waitFor(() => messages.some((message) => message.includes('"id":1')));
+    expect(deviceAsks(services.db).online(device)).toBe(true);
+    streams.a.close(1006, "path lost");
+    await waitFor(() => !deviceAsks(services.db).online(device));
     client.close();
   });
 
