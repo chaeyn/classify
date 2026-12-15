@@ -48,6 +48,7 @@ import {
   createStopper,
   expandHome,
   listTerminals,
+  localLoginShell,
   newTerminalId,
   openTerminalScript,
   openTerminalTmux,
@@ -289,10 +290,21 @@ export function registerRunsIpc({
     },
   })
   const loggedListing = new Map<LocationId, string>()
+  const loggedEnded = new Map<SessionKey, string>()
   const justOpened = new Map<SessionKey, number>()
 
   function logTerminalsRead(source: RunsSource, read: TerminalsRead): void {
     const location = source.location.id
+    for (const terminal of read.terminals) {
+      const ended = terminal.ended
+      if (!ended) continue
+      const signature = `${ended.code === null ? 'none' : String(ended.code)}\n${ended.output}`
+      if (loggedEnded.get(terminal.key) === signature) continue
+      loggedEnded.set(terminal.key, signature)
+      const code = ended.code === null ? '' : ` with exit code ${String(ended.code)}`
+      const output = ended.output === '' ? '' : `; last output: ${ended.output.slice(-500)}`
+      deps.log?.warn('runs', `terminal ${terminal.key} ended${code}${output}`)
+    }
     const now = Date.now()
     for (const [key, at] of justOpened) if (now - at > JUST_OPENED_MS) justOpened.delete(key)
     const found = new Set(read.terminals.map((terminal) => terminal.key))
@@ -566,7 +578,8 @@ export function registerRunsIpc({
       const source = await sourceFor(location)
       const id = newTerminalId()
       const shellStarted = Date.now()
-      const result = await source.exec('sh -s', openTerminalScript(id, folder))
+      const shell = source.location.kind === 'local' ? localLoginShell(deps.env) : undefined
+      const result = await source.exec('sh -s', openTerminalScript(id, folder, shell))
       const shellMs = Date.now() - shellStarted
       if (!result.ok) {
         deps.log?.warn('runs', `open terminal on ${location} failed: ${result.problem}`)

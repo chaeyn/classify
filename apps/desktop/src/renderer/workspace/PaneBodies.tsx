@@ -18,6 +18,7 @@ import {
   sessionKey as makeSessionKey,
   type SessionKey,
   type SessionRef,
+  type TerminalEnded,
 } from '../../shared/runs'
 import { teamChatKeys } from '../../shared/teams'
 import { useResolvedAppearance } from '../assistant/botAppearance'
@@ -715,6 +716,110 @@ function UnavailableSessionPane({
   )
 }
 
+function EndedTerminalPane({
+  pane,
+  focused,
+  maximized,
+  concealed,
+  sessionKey,
+  sessionRef,
+  name,
+  folder,
+  ended,
+}: {
+  pane: PaneNode
+  focused: boolean
+  maximized: boolean
+  concealed?: boolean
+  sessionKey: SessionKey
+  sessionRef: SessionRef
+  name: string
+  folder: string
+  ended: TerminalEnded
+}) {
+  const t = useT()
+  const closePane = useClosePane(pane.id)
+  const [busy, setBusy] = useState(false)
+  const [failure, setFailure] = useState<string | null>(null)
+  const title = sessionRef.kind === 'term' ? name : runName(sessionRef.id)
+  const location = sessionRef.location
+
+  const onClose = () => {
+    void window.maru?.runs
+      ?.closeTerminal(sessionKey)
+      .catch(() => undefined)
+      .finally(refreshRuns)
+    closePane()
+  }
+
+  const restart = async () => {
+    if (!window.maru?.runs) return
+    setBusy(true)
+    setFailure(null)
+    const result = await window.maru.runs
+      .openTerminal({ location, folder })
+      .catch(() => ({ ok: false as const, reason: t('runs.openTerminalFailed') }))
+    setBusy(false)
+    if (!result.ok) {
+      setFailure(result.reason)
+      return
+    }
+    void window.maru.runs.closeTerminal(sessionKey).catch(() => undefined)
+    sessionOpened(result.terminal.key)
+    replacePaneSession(pane.id, result.terminal.key)
+  }
+
+  return (
+    <PaneShell
+      pane={pane}
+      focused={focused}
+      maximized={maximized}
+      concealed={concealed}
+      title={title}
+      accessibleName={paneAccessibleName(
+        sessionRef.kind === 'term' ? 'terminal' : 'run',
+        title,
+        location,
+      )}
+      secondary={
+        <span className="pane-header-state" role="status">
+          {t('runs.shellEnded')}
+        </span>
+      }
+      leadingActions={
+        <button
+          type="button"
+          className="runs-button"
+          disabled={busy}
+          onClick={() => void restart()}
+        >
+          {busy ? t('runs.restarting') : t('runs.restartShell')}
+        </button>
+      }
+      onClose={onClose}
+    >
+      <div className="pane-empty pane-unavailable pane-ended" role="status">
+        <p className="rail-empty">
+          {ended.code === null
+            ? t('runs.shellExited')
+            : t('runs.shellExitCode', { code: String(ended.code) })}
+        </p>
+        {ended.output.trim() !== '' && (
+          <>
+            <p className="pane-restore-detail">{t('runs.lastOutput')}</p>
+            <pre className="pane-terminal-output">{ended.output}</pre>
+          </>
+        )}
+        {failure && (
+          <p className="runs-terminal-failure" role="alert">
+            {failure}
+          </p>
+        )}
+      </div>
+    </PaneShell>
+  )
+}
+
 function RestoredSessionPane({
   pane,
   focused,
@@ -733,10 +838,11 @@ function RestoredSessionPane({
   const { listing, opening } = useRuns()
   const [folder, setFolder] = useState('~')
   const status = restoreSessionStatus(listing, sessionKey, sessionRef, opening.has(sessionKey))
-  const cwd =
+  const terminal =
     sessionRef.kind === 'term'
-      ? (listing?.terminals.find((candidate) => candidate.key === sessionKey)?.cwd ?? null)
-      : null
+      ? listing?.terminals.find((candidate) => candidate.key === sessionKey)
+      : undefined
+  const cwd = terminal?.cwd ?? null
   if (cwd && cwd !== folder) {
     setFolder(cwd)
   }
@@ -751,6 +857,22 @@ function RestoredSessionPane({
         sessionRef={sessionRef}
         label={status.label}
         problem={status.problem}
+      />
+    )
+  }
+
+  if (terminal?.ended) {
+    return (
+      <EndedTerminalPane
+        pane={pane}
+        focused={focused}
+        maximized={maximized}
+        concealed={concealed}
+        sessionKey={sessionKey}
+        sessionRef={sessionRef}
+        name={terminal.name}
+        folder={cwd ?? folder}
+        ended={terminal.ended}
       />
     )
   }

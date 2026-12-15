@@ -1,4 +1,4 @@
-import type { ConnectionStatus, RunControl, SessionKey } from './model.js'
+import { TERMINAL_SESSION, type ConnectionStatus, type RunControl, type SessionKey } from './model.js'
 import type { RunsAudit } from './audit.js'
 import type { RunsSource } from './source.js'
 import { isWindowAlive, windowArg, type TmuxTarget } from './tmux-target.js'
@@ -78,6 +78,7 @@ interface Attachment {
   inputBytes: number
   pending: string
   flushTimer: ReturnType<typeof setTimeout> | null
+  monitor: ReturnType<typeof setInterval> | null
   ready: Promise<void>
 }
 
@@ -97,6 +98,28 @@ export function createAttachments(deps: AttachmentDeps) {
 
   const killViewer = (att: Attachment, viewer: string) =>
     att.source.tmux(['kill-session', '-t', `=${viewer}`])
+
+  const stopMonitor = (att: Attachment) => {
+    if (att.monitor !== null) clearInterval(att.monitor)
+    att.monitor = null
+  }
+
+  const startMonitor = (
+    att: Attachment,
+    phase: Extract<Phase, { readonly kind: 'connected' }>,
+  ) => {
+    if (att.source.location.kind !== 'local' || att.target.session !== TERMINAL_SESSION) return
+    att.monitor = setInterval(() => {
+      if (att.phase !== phase) return
+      void att.source
+        .tmux(['display-message', '-p', '-t', windowArg(att.target), '#{pane_dead}'])
+        .then((result) => {
+          if (att.phase !== phase) return
+          if (result.ok && result.stdout.trim() === '1') close(att, 'disconnected')
+        })
+    }, 500)
+    att.monitor.unref()
+  }
 
   
 
@@ -153,6 +176,7 @@ export function createAttachments(deps: AttachmentDeps) {
   }
 
   async function connect(att: Attachment, retries: number): Promise<void> {
+    stopMonitor(att)
     att.phase = { kind: 'connecting', retries }
     const { viewer, pty } = await openViewer(att)
     if (phaseOf(att).kind === 'closed') {
@@ -162,6 +186,7 @@ export function createAttachments(deps: AttachmentDeps) {
     }
     const phase = { kind: 'connected', retries, pty, viewer, since: Date.now() } as const
     att.phase = phase
+    startMonitor(att, phase)
     pty.onData((data) => {
       if (att.phase !== phase) return
       att.pending += data
@@ -181,6 +206,7 @@ export function createAttachments(deps: AttachmentDeps) {
 
   async function lost(att: Attachment, retries: number, livedMs: number): Promise<void> {
     if (att.phase.kind === 'closed') return
+    stopMonitor(att)
     const streak = livedMs >= STABLE_MS ? 0 : retries
     att.phase = { kind: 'reconnecting', retries: streak, timer: null }
     const alive = await isWindowAlive(att.source.tmux, att.target)
@@ -199,6 +225,7 @@ export function createAttachments(deps: AttachmentDeps) {
   async function reattach(att: Attachment): Promise<void> {
     const phase = att.phase
     if (phase.kind !== 'connected') return
+    stopMonitor(att)
     att.phase = { kind: 'connecting', retries: 0 }
     phase.pty.kill()
     void killViewer(att, phase.viewer)
@@ -223,6 +250,7 @@ export function createAttachments(deps: AttachmentDeps) {
   function close(att: Attachment, status?: ConnectionStatus): void {
     const phase = att.phase
     if (phase.kind === 'closed') return
+    stopMonitor(att)
     att.phase = { kind: 'closed' }
     if (attachments.get(att.key) === att) attachments.delete(att.key)
     if (phase.kind === 'reconnecting' && phase.timer) clearTimeout(phase.timer)
@@ -285,6 +313,7 @@ export function createAttachments(deps: AttachmentDeps) {
         inputBytes: 0,
         pending: '',
         flushTimer: null,
+        monitor: null,
         ready: Promise.resolve(),
       }
       attachments.set(key, att)

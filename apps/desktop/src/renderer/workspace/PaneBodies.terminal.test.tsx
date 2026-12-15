@@ -111,7 +111,15 @@ beforeEach(() => {
   }
 })
 
+function setEnded() {
+  const terminal = LISTING.terminals[0]
+  if (!terminal) throw new Error('expected a terminal')
+  Object.assign(terminal, { ended: { code: 3, output: 'bye now' } })
+}
+
 afterEach(() => {
+  const terminal = LISTING.terminals[0]
+  if (terminal) delete (terminal as { ended?: unknown }).ended
   remoteListeners.clear()
   cleanup()
   vi.clearAllMocks()
@@ -140,6 +148,28 @@ describe('terminal pane chrome (#246)', () => {
       fireEvent.click(item)
     })
     expect(setScreenReader).toHaveBeenCalledWith(true)
+  })
+})
+
+describe('an ended terminal pane', () => {
+  it('shows the exit code and last output instead of an empty body', () => {
+    setEnded()
+    renderTerminalPane()
+    expect(screen.getByText('The shell exited with code 3.')).toBeTruthy()
+    expect(screen.getByText('Last output')).toBeTruthy()
+    expect(screen.getByText('bye now')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Restart shell' })).toBeTruthy()
+    expect(screen.queryByTestId('session-terminal')).toBeNull()
+  })
+
+  it('closes the dead tmux window when the pane closes', async () => {
+    setEnded()
+    renderTerminalPane()
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /^Close/ }))
+    })
+    expect(closeTerminal).toHaveBeenCalledWith(KEY)
+    expect(closePane).toHaveBeenCalledTimes(1)
   })
 })
 

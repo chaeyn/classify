@@ -109,6 +109,11 @@ export interface LocatedRun extends RunSummary {
   readonly location: LocationId
 }
 
+export interface TerminalEnded {
+  readonly code: number | null
+  readonly output: string
+}
+
 export interface TerminalSummary {
   readonly key: SessionKey
   readonly location: LocationId
@@ -117,6 +122,7 @@ export interface TerminalSummary {
   readonly cwd: string | null
   
   readonly persistent: boolean
+  readonly ended?: TerminalEnded
 }
 
 export interface LocationListing extends LocationView {

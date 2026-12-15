@@ -216,4 +216,25 @@ describe('Workspace narrow fit', () => {
     expect(screen.getByTestId('pane-chat-1').getAttribute('data-concealed')).toBeNull()
     expect(screen.queryByTestId('pane-term-1')).toBeNull()
   })
+
+  it('normalizes split sizes so the chat and side area fill the window width', () => {
+    const chat = createPane('chat', null, 'chat-1')
+    const side = createPane('terminal', null, 'term-1')
+    const tree = {
+      type: 'split' as const,
+      id: 'split-1',
+      direction: 'row' as const,
+      children: [chat, side],
+      sizes: [0.4, 0.3],
+    }
+    hydrateWorkspace(createDefaultWorkspaceLayout(tree), null, { collapseSidePanes: false })
+    renderWorkspace()
+    measure(1440, 800)
+    const split = document.querySelector<HTMLElement>('.workspace-split')
+    const template = split?.style.getPropertyValue('--split-template') ?? ''
+    const fractions = [...template.matchAll(/([0-9.]+)fr/g)].map((match) => Number(match[1]))
+    expect(fractions).toHaveLength(2)
+    expect(fractions.reduce((sum, value) => sum + value, 0)).toBeCloseTo(1, 5)
+    expect(document.querySelector('.workspace-split')?.getAttribute('data-has-chat')).toBe('true')
+  })
 })

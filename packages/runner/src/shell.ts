@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process'
+import { userInfo } from 'node:os'
 
 export type ShellResult =
   | { readonly ok: true; readonly stdout: string }
@@ -50,4 +51,20 @@ export function createLocalExec(env: NodeJS.ProcessEnv, timeoutMs = 15_000): She
       child.stdin.on('error', () => {})
       child.stdin.end(stdin ?? '')
     })
+}
+
+export function localLoginShell(
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+): string {
+  const configured = env['SHELL']?.trim()
+  if (configured) return configured
+  let shell: string | undefined
+  try {
+    shell = userInfo().shell?.trim()
+  } catch {
+    shell = undefined
+  }
+  if (shell) return shell
+  return platform === 'darwin' ? '/bin/zsh' : '/bin/sh'
 }

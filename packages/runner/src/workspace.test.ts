@@ -426,6 +426,7 @@ describe('terminal script', () => {
       id,
       '-c',
       join(home, 'code', 'app'),
+      'sleep 86400',
     ])
   })
 
@@ -453,6 +454,7 @@ exit 0`,
     })
     const locks = (await tmuxCalls()).filter((call) => call[0] === 'set-option')
     expect(locks.map((call) => call.slice(-2))).toEqual([
+      ['remain-on-exit', 'on'],
       ['automatic-rename', 'off'],
       ['allow-rename', 'off'],
       ['@maru-id', id],
@@ -521,6 +523,47 @@ describe('listTerminals', () => {
       cwd: '/home/work',
       name: 'work',
     })
+  })
+
+  it('reports a dead window with its exit code and last output', async () => {
+    const calls: string[][] = []
+    const source = {
+      location: { id: LOCAL_LOCATION, kind: 'local' as const, label: 'This computer' },
+      tmux: (args: readonly string[]) => {
+        calls.push([...args])
+        if (args[0] === 'capture-pane') {
+          return Promise.resolve({ ok: true as const, stdout: 'bye now\n\n' })
+        }
+        return Promise.resolve({ ok: true as const, stdout: `term-dead-1\twork\t/tmp\t1\t3\n` })
+      },
+      exec: () => Promise.resolve({ ok: true as const, stdout: '' }),
+      list: () => Promise.resolve({ records: [], problem: null }),
+      find: () => Promise.resolve(null),
+      readLog: () => Promise.resolve(''),
+      markStopped: () => Promise.resolve(),
+      markReported: () => Promise.resolve(true),
+      ptyCommand: () => ['tmux', []] as [string, string[]],
+      plainShell: () => ({ file: '/bin/sh', args: ['-l'] }),
+      closeWindowAfterStop: true,
+    } satisfies RunsSource
+
+    const listed = await listTerminals(source)
+    expect(listed).toMatchObject([
+      {
+        key: `term/${LOCAL_LOCATION}/term-dead-1`,
+        ended: { code: 3, output: 'bye now' },
+      },
+    ])
+    expect(calls.find((call) => call[0] === 'capture-pane')).toEqual([
+      'capture-pane',
+      '-p',
+      '-S',
+      '-',
+      '-E',
+      '-',
+      '-t',
+      '=maru-term:=term-dead-1',
+    ])
   })
 })
 
