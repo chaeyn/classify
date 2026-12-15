@@ -417,7 +417,7 @@ function SessionTranscript({
   const t = useT()
   const { store } = useAssistant()
   const state = useAssistantState()
-  useEffect(() => store.loadTranscript(sessionKey), [store, sessionKey, worker.updatedAt])
+  useEffect(() => store.loadTranscript(sessionKey), [store, sessionKey])
   const transcript = state.transcripts[sessionKey]
   const older = state.historyPaging[sessionKey]?.older ?? 'hidden'
   const onLoadOlder = useCallback(() => store.loadOlder(sessionKey), [store, sessionKey])

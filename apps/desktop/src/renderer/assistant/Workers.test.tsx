@@ -214,7 +214,12 @@ function stubApi(shown: AssistantIndex = index) {
             message('r1', 'user', 'Find three sources.', 50_000),
             message('r2', 'assistant', 'Here are three sources.', 41_000),
           ]
-        : [],
+        : key === 'worker:conv-worker'
+          ? [
+              message('wc1', 'user', 'Trace the job.', 50_000),
+              message('wc2', 'assistant', 'Step one finished.', 41_000),
+            ]
+          : [],
     ),
     send: vi.fn(async () => ({ ok: true as const, runId: 'run-2' })),
     abort: vi.fn(async () => undefined),
@@ -690,6 +695,29 @@ describe('Workers pane', () => {
     expect(within(log).getByText('Find three sources.')).toBeTruthy()
     expect(within(log).getByText('Here are three sources.')).toBeTruthy()
     expect(api.readSession).toHaveBeenCalledWith(RESEARCH)
+  })
+
+  it("reads a Worker's transcript once and not again when the Worker updates", async () => {
+    const trace = worker('trace', {
+      title: 'Trace job',
+      agentId: 'chief',
+      instruction: 'Trace the job.',
+      engine: 'claude',
+      transcriptConversation: 'conv-worker',
+    })
+    const { api, workers } = await renderApp([trace])
+    const opened = await openWorker(/Trace job/)
+    const log = await within(opened).findByRole('log', { name: 'Trace job conversation' })
+    expect(within(log).getByText('Step one finished.')).toBeTruthy()
+    const reads = () =>
+      api.readSession.mock.calls.filter(([key]) => key === 'worker:conv-worker').length
+    expect(reads()).toBe(1)
+
+    workers.update('chief', [{ ...trace, updatedAt: iso(0), progress: 'Step two' }])
+    await act(async () => undefined)
+
+    expect(reads()).toBe(1)
+    expect(within(log).getByText('Step one finished.')).toBeTruthy()
   })
 
   it('has one header row with one menu, no stacked chrome', async () => {
