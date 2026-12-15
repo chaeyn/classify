@@ -2278,6 +2278,27 @@ INSERT OR IGNORE INTO settings (key, value) VALUES ('handoff.afterSeconds', '300
     sql: WORKER_STREAM_TURNS_SQL,
     foreignKeys: "off",
   },
+  {
+    version: 95,
+    name: "team_route_log",
+    sql: `
+CREATE TABLE team_route_log (
+  id TEXT PRIMARY KEY,
+  conversation_id TEXT NOT NULL REFERENCES conversations (id) ON DELETE CASCADE,
+  post_id TEXT NOT NULL,
+  context TEXT NOT NULL CHECK (json_valid(context)),
+  attempts TEXT NOT NULL CHECK (json_valid(attempts)),
+  backend TEXT NOT NULL CHECK (backend IN ('jev', 'leader', 'rules')),
+  roles TEXT NOT NULL CHECK (json_valid(roles)),
+  corrections TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(corrections)),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX team_route_log_post ON team_route_log (post_id);
+CREATE INDEX team_route_log_conversation ON team_route_log (conversation_id, created_at);
+CREATE INDEX team_route_log_created ON team_route_log (created_at);
+`,
+  },
 ];
 
 const latestMigration = MIGRATIONS.at(-1);

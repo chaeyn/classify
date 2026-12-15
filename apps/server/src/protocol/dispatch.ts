@@ -53,6 +53,7 @@ import { clearQuick, continueInMain, openQuick } from "../quick/quick.js";
 import { listArtifacts } from "../media/artifact-list.js";
 import { mediaSize } from "../media/size.js";
 import { rerouteTeamPost, sendPost } from "../conversations/team-route.js";
+import { readTeamRouteLog } from "../conversations/team-route-log.js";
 import { readTypesafe, removeTypesafe, setTypesafe, testTypesafe } from "../conversations/typesafe.js";
 import { createTeam, deleteTeam, updateTeam } from "../conversations/teams.js";
 import { reactToMessage } from "../conversations/reactions.js";
@@ -567,6 +568,7 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
     return {};
   },
   "team.reroute": (services, _caller, params) => rerouteTeamPost(services, params),
+  "team.routeLog": ({ db }, _caller, params) => ({ rows: readTeamRouteLog(db, params.since) }),
   "message.react": ({ db, now }, caller, params) => reactToMessage(db, caller, params, now().toISOString()),
   "routine.list": ({ db }, caller, params) => listRoutinesFor(db, caller, params.bot),
   "routine.create": ({ db, now }, caller, params) => createRoutine(db, caller, params, now()),

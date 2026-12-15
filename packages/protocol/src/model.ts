@@ -588,6 +588,44 @@ export const teamRoute = object(
 );
 export type TeamRoute = Infer<typeof teamRoute>;
 
+export const TEAM_ROUTE_ATTEMPT_OUTCOMES = ["used", "unsure", "failed", "timed out"] as const;
+export type TeamRouteAttemptOutcome = (typeof TEAM_ROUTE_ATTEMPT_OUTCOMES)[number];
+export const MAX_TEAM_ROUTE_LOG_ROWS = 10_000;
+
+export const teamRouteLogContext = object({
+  post: text,
+  leader: id,
+  members: array(object({ id, name: label, scope: text }), { max: 6 }),
+  named: array(id, { max: 6 }),
+  quotedAuthor: nullable(id),
+  recent: array(object({ author: string({ min: 1, max: 300 }), text: string({ max: 1000 }) }), { max: 20 }),
+});
+export type TeamRouteLogContext = Infer<typeof teamRouteLogContext>;
+
+export const teamRouteLogAttempt = object({
+  backend: oneOf(["jev", "leader", "rules"] as const),
+  model: nullable(string({ min: 1, max: 300 })),
+  response: nullable(jsonValue),
+  latencyMs: count,
+  outcome: oneOf(TEAM_ROUTE_ATTEMPT_OUTCOMES),
+  at: timestamp,
+});
+export type TeamRouteLogAttempt = Infer<typeof teamRouteLogAttempt>;
+
+export const teamRouteLogRow = object({
+  id,
+  post: id,
+  conversation: id,
+  createdAt: timestamp,
+  updatedAt: timestamp,
+  context: teamRouteLogContext,
+  attempts: array(teamRouteLogAttempt, { max: 20 }),
+  backend: oneOf(TEAM_ROUTE_BACKENDS),
+  roles: array(object({ bot: id, role: oneOf(TEAM_POST_ROLES) }), { max: 6 }),
+  corrections: array(object({ bot: id, at: timestamp }), { max: 50 }),
+});
+export type TeamRouteLogRow = Infer<typeof teamRouteLogRow>;
+
 export const TEAM_PLAN_STEP_STATES = ["waiting", "running", "done", "blocked"] as const;
 export type TeamPlanStepState = (typeof TEAM_PLAN_STEP_STATES)[number];
 export const TEAM_PLAN_STATES = ["running", "paused", "done", "stopped"] as const;

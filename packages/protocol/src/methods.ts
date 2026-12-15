@@ -2,6 +2,8 @@ import { MESSAGE_ATTACHMENTS_MAX } from "./media.js";
 import { featureList } from "./features.js";
 import {
   teamRoute,
+  teamRouteLogRow,
+  MAX_TEAM_ROUTE_LOG_ROWS,
   catchUp,
   replySuggestion,
   replyStyle,
@@ -578,6 +580,10 @@ export const METHODS = {
   "team.reroute": {
     params: object({ post: id, bot: id, key }),
     result: teamRoute,
+  },
+  "team.routeLog": {
+    params: object({}, { since: timestamp }),
+    result: object({ rows: array(teamRouteLogRow, { max: MAX_TEAM_ROUTE_LOG_ROWS }) }),
   },
   "message.react": {
     params: object({ message: id, emoji, key }, { remove: boolean }),

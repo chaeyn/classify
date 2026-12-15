@@ -1257,6 +1257,211 @@ describe("team route rules", () => {
   });
 });
 
+describe("team route log", () => {
+  it("records a Jev-decided post with context, raw response, model, latency, and final roles, and stores no key", async () => {
+    const script: Script = {
+      routes: {
+        "@ada can you check the plan?": { answer: "ada", read: ["lead"] },
+        "and the budget?": { answer: "ada" },
+      },
+      reader: "",
+      worker: "ok",
+    };
+    const world = await boot(script);
+    await storeKey(world);
+    setTeamRouters({ jev: () => fakeJev(script, []) });
+    const teamId = await launchTeam(world);
+    await post(world, teamId, "p1", "@ada can you check the plan?");
+    const adaSeat = await seatId(world.a, teamId, "ada");
+    const adaAnswer = (await read(world.a, adaSeat)).messages.find((row) => row.kind === "assistant");
+    if (adaAnswer === undefined) throw new Error("no answer from ada");
+    await post(world, teamId, "p2", "and the budget?", adaAnswer.id);
+
+    const rows = ok<"team.routeLog">(await world.a.call("team.routeLog", {})).rows;
+    expect(rows).toHaveLength(2);
+    const first = rows.find((row) => row.post === "p1");
+    const second = rows.find((row) => row.post === "p2");
+    if (first === undefined || second === undefined) throw new Error("missing route log rows");
+    expect(first).toMatchObject({
+      post: "p1",
+      conversation: teamId,
+      backend: "jev",
+      roles: [
+        { bot: "ada", role: "answer" },
+        { bot: "lead", role: "read" },
+      ],
+      corrections: [],
+    });
+    expect(first.updatedAt).toBe(first.createdAt);
+    expect(first.context).toMatchObject({
+      post: "@ada can you check the plan?",
+      leader: "lead",
+      named: ["ada"],
+      quotedAuthor: null,
+    });
+    expect(first.context.members).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: "lead", name: "Lead" }),
+        expect.objectContaining({ id: "ada", name: "Ada" }),
+        expect.objectContaining({ id: "scout", name: "Scout" }),
+      ]),
+    );
+    expect(first.context.members.find((member) => member.id === "ada")?.scope.length).toBeGreaterThan(0);
+    expect(first.attempts).toHaveLength(1);
+    expect(first.attempts[0]).toMatchObject({ backend: "jev", model: "typesafe/jev-test", outcome: "used" });
+    expect(typeof first.attempts[0]?.latencyMs).toBe("number");
+    expect(typeof first.attempts[0]?.at).toBe("string");
+    expect(first.attempts[0]?.response).toMatchObject({ answerer: { choice: "m1", probabilities: { m1: 0.9 } } });
+
+    expect(second.context.quotedAuthor).toBe("ada");
+    expect(second.context.recent).toEqual(
+      expect.arrayContaining([expect.objectContaining({ author: "person", text: "@ada can you check the plan?" })]),
+    );
+    expect(stored(world, "test-not-a-key")).toBe(false);
+  });
+
+  it("records a Jev-unsure post that the leader decides", async () => {
+    const script: Script = { routes: { "and the budget?": { answer: "scout" } }, reader: "", worker: "ok" };
+    const world = await boot(script);
+    await storeKey(world);
+    setTeamRouters({
+      jev: () =>
+        fakeJev(
+          { ...script, routes: { "and the budget?": { answer: "ada", sure: false } } },
+          [],
+        ),
+    });
+    const teamId = await launchTeam(world);
+    await post(world, teamId, "p1", "and the budget?");
+
+    const rows = ok<"team.routeLog">(await world.a.call("team.routeLog", {})).rows;
+    expect(rows).toHaveLength(1);
+    const row = rows[0];
+    if (row === undefined) throw new Error("no route log row");
+    expect(row.backend).toBe("leader");
+    expect(row.roles).toEqual([{ bot: "scout", role: "answer" }]);
+    expect(row.attempts.map((attempt) => [attempt.backend, attempt.outcome])).toEqual([
+      ["jev", "unsure"],
+      ["leader", "used"],
+    ]);
+    expect(row.attempts[0]).toMatchObject({ model: "typesafe/jev-test", response: { answerer: { probabilities: { m1: 0.4 } } } });
+    expect(row.attempts[1]).toMatchObject({
+      model: "anthropic/model-a",
+      response: { answer: "scout", answererInScope: false, work: [], read: [], alert: [] },
+    });
+  });
+
+  it("records the rules fallback after both routers fail", async () => {
+    const script: Script = { routes: { "and the budget?": "fail" }, reader: "", worker: "ok" };
+    const world = await boot(script);
+    await storeKey(world);
+    setTeamRouters({ jev: () => ({ ask: () => Promise.reject(new Error("TypeSafe is down")) }) });
+    const teamId = await launchTeam(world);
+    await post(world, teamId, "p1", "and the budget?");
+
+    const rows = ok<"team.routeLog">(await world.a.call("team.routeLog", {})).rows;
+    expect(rows).toHaveLength(1);
+    const row = rows[0];
+    if (row === undefined) throw new Error("no route log row");
+    expect(row.backend).toBe("rules");
+    expect(row.roles).toEqual([{ bot: "lead", role: "answer" }]);
+    expect(row.attempts.map((attempt) => [attempt.backend, attempt.outcome])).toEqual([
+      ["jev", "failed"],
+      ["leader", "failed"],
+      ["rules", "used"],
+    ]);
+    expect(row.attempts[0]?.response).toBeNull();
+    expect(row.attempts[1]?.model).toBe("anthropic/model-a");
+    expect(row.attempts[2]).toMatchObject({ model: null, response: null });
+  });
+
+  it("links a reroute correction to the same row and deletes rows with the team", async () => {
+    const script: Script = { routes: { "and the budget?": { answer: "ada", read: ["lead"] } }, reader: "", worker: "ok" };
+    const world = await boot(script);
+    const teamId = await launchTeam(world);
+    await post(world, teamId, "p1", "and the budget?");
+    const before = ok<"team.routeLog">(await world.a.call("team.routeLog", {})).rows;
+    expect(before).toHaveLength(1);
+    const id = before[0]?.id;
+    ok<"team.reroute">(await world.a.call("team.reroute", { post: "p1", bot: "scout", key: "k-1" }));
+
+    const after = ok<"team.routeLog">(await world.a.call("team.routeLog", {})).rows;
+    expect(after).toHaveLength(1);
+    expect(after[0]).toMatchObject({ id, post: "p1", conversation: teamId });
+    expect(after[0]?.corrections).toEqual([{ bot: "scout", at: expect.any(String) as string }]);
+    expect(after[0]?.roles).toEqual([
+      { bot: "ada", role: "answer" },
+      { bot: "lead", role: "read" },
+    ]);
+    expect(after[0]?.updatedAt).toBe(after[0]?.corrections[0]?.at);
+
+    ok<"team.delete">(await world.a.call("team.delete", { id: teamId, key: "k-delete" }));
+    expect(ok<"team.routeLog">(await world.a.call("team.routeLog", {})).rows).toEqual([]);
+    expect(world.db.prepare("SELECT count(*) AS n FROM team_route_log").get()).toEqual({ n: 0 });
+  });
+
+  it("still routes the post when the route-log write fails", async () => {
+    const script: Script = { routes: { "and the budget?": { answer: "ada" } }, reader: "", worker: "ok" };
+    const world = await boot(script);
+    const teamId = await launchTeam(world);
+    world.db.exec("CREATE TRIGGER route_log_fail BEFORE INSERT ON team_route_log BEGIN SELECT RAISE(ABORT, 'log down'); END;");
+    await post(world, teamId, "p1", "and the budget?");
+    expect(routeOf(await teamPost(world, teamId, "p1"))).toEqual({
+      backend: "leader",
+      roles: [{ bot: "ada", role: "answer" }],
+      done: ["ada"],
+    });
+    expect(world.db.prepare("SELECT count(*) AS n FROM team_route_log").get()).toEqual({ n: 0 });
+  });
+
+  it("exports rows by since as JSON, JSONL, text, and to a bot", async () => {
+    const script: Script = {
+      routes: { "first post": { answer: "ada" }, "second post": { answer: "scout" } },
+      reader: "",
+      worker: "ok",
+    };
+    const world = await boot(script);
+    const teamId = await launchTeam(world);
+    await post(world, teamId, "p1", "first post");
+    await post(world, teamId, "p2", "second post");
+    world.db.prepare("UPDATE team_route_log SET created_at = '2026-12-01T00:00:00.000Z', updated_at = '2026-12-01T00:00:00.000Z' WHERE post_id = 'p1'").run();
+    world.db.prepare("UPDATE team_route_log SET created_at = '2026-12-10T00:00:00.000Z', updated_at = '2026-12-10T00:00:00.000Z' WHERE post_id = 'p2'").run();
+
+    const all = ok<"team.routeLog">(await world.a.call("team.routeLog", {})).rows;
+    expect(all.map((row) => row.post)).toEqual(["p1", "p2"]);
+    const filtered = ok<"team.routeLog">(
+      await world.a.call("team.routeLog", { since: "2026-12-05T00:00:00.000Z" }),
+    ).rows;
+    expect(filtered.map((row) => row.post)).toEqual(["p2"]);
+
+    const env = { MARU_HOME: world.dataDir };
+    const json = await run(["team", "route-log", "--json"], { env, home: world.home });
+    expect(json.exitCode).toBe(0);
+    expect(JSON.parse(json.stdout)).toEqual(all);
+    const jsonl = await run(["team", "route-log", "--jsonl"], { env, home: world.home });
+    expect(jsonl.exitCode).toBe(0);
+    expect(jsonl.stdout.trim().split("\n").map((line) => JSON.parse(line) as unknown)).toEqual(all);
+    const textOut = await run(["team", "route-log"], { env, home: world.home });
+    expect(textOut.exitCode).toBe(0);
+    expect(textOut.stdout).toContain("p1");
+    expect(textOut.stdout).toContain("p2");
+    expect(textOut.stdout).toContain("leader");
+    const sinceOut = await run(["team", "route-log", "--since", "2026-12-05", "--json"], { env, home: world.home });
+    expect(sinceOut.exitCode).toBe(0);
+    expect((JSON.parse(sinceOut.stdout) as { post: string }[]).map((row) => row.post)).toEqual(["p2"]);
+    expect((await run(["team", "route-log", "--json", "--jsonl"], { env, home: world.home })).exitCode).toBe(2);
+    expect((await run(["team", "route-log", "--since", "nope"], { env, home: world.home })).exitCode).toBe(2);
+
+    const conversation = ok<"bot.list">(await world.a.call("bot.list", {})).conversations.find((item) => item.bot === "ada")?.id;
+    if (conversation === undefined) throw new Error("no conversation for ada");
+    const turnId = randomUUID();
+    turns.push(turnId);
+    const turnEnv = { [TURN_TOKEN_ENV]: beginTurnToken({ turnId, botId: "ada", conversationId: conversation }) };
+    const botRows = (await callMethod(world.daemon.socketPath, "team.routeLog", {}, undefined, turnEnv)).rows;
+    expect(botRows.map((row) => row.post)).toEqual(["p1", "p2"]);
+  });
+});
+
 interface World {
   readonly daemon: RunningDaemon;
   readonly home: string;

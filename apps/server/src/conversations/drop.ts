@@ -9,6 +9,7 @@ export function dropConversation(db: DatabaseSync, id: string): void {
   ).run(id);
   db.prepare("DELETE FROM reactions WHERE message_id IN (SELECT id FROM messages WHERE conversation_id = ?)").run(id);
   db.prepare("DELETE FROM skill_evidence WHERE conversation_id = ?").run(id);
+  db.prepare("DELETE FROM team_route_log WHERE conversation_id = ?").run(id);
   db.prepare("DELETE FROM messages WHERE conversation_id = ?").run(id);
   db.prepare("DELETE FROM turns WHERE conversation_id = ?").run(id);
   db.prepare("DELETE FROM approvals WHERE conversation_id = ?").run(id);

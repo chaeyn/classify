@@ -243,8 +243,9 @@ describe("migrate from an empty file", () => {
         { version: 92, name: "settings_defaults" },
         { version: 93, name: "turn_input_message" },
         { version: 94, name: "worker_stream_turns" },
+        { version: 95, name: "team_route_log" },
       ]);
-      expect(SCHEMA_VERSION).toBe(94);
+      expect(SCHEMA_VERSION).toBe(95);
       expect(tableNames(db).has("summary_chunks")).toBe(true);
       expect(tableNames(db).has("vault_notes")).toBe(true);
       expect(tableNames(db).has("vault_runs")).toBe(true);
@@ -524,6 +525,7 @@ describe("migrate from an empty file", () => {
         { version: 92, name: "settings_defaults" },
         { version: 93, name: "turn_input_message" },
         { version: 94, name: "worker_stream_turns" },
+        { version: 95, name: "team_route_log" },
       ]);
       expect(tableNames(db).has("entry_skips")).toBe(true);
       expect(columnNames(db, "turns")).toEqual(expect.arrayContaining(["partial_text", "prompt", "routine_id"]));
@@ -943,6 +945,7 @@ describe("migrate from an empty file", () => {
         { version: 92, name: "settings_defaults" },
         { version: 93, name: "turn_input_message" },
         { version: 94, name: "worker_stream_turns" },
+        { version: 95, name: "team_route_log" },
       ]);
       db.prepare(
         `INSERT INTO entry_skips (account_id, model_id, skip_until, error)

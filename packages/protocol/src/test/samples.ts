@@ -1174,6 +1174,46 @@ export const METHOD_SAMPLES: MethodSamples = {
       },
     ],
   },
+  "team.routeLog": {
+    params: [{}, { since: "2026-12-15T00:00:00.000Z" }],
+    result: [
+      {
+        rows: [
+          {
+            id: "route-log-1",
+            post: "msg-1",
+            conversation: "conv-team",
+            createdAt: "2026-12-15T00:00:00.000Z",
+            updatedAt: "2026-12-15T00:00:01.000Z",
+            context: {
+              post: "@scout please draft the notes",
+              leader: "lead",
+              members: [
+                { id: "lead", name: "Lead", scope: "Role: lead." },
+                { id: "scout", name: "Scout", scope: "Role: scout." },
+              ],
+              named: ["scout"],
+              quotedAuthor: null,
+              recent: [{ author: "person", text: "hello" }],
+            },
+            attempts: [
+              {
+                backend: "jev",
+                model: "typesafe/jev-1.14.0",
+                response: { answerer: { choice: "m1", probabilities: { m1: 0.9 } } },
+                latencyMs: 42,
+                outcome: "used",
+                at: "2026-12-15T00:00:00.000Z",
+              },
+            ],
+            backend: "jev",
+            roles: [{ bot: "scout", role: "answer" }],
+            corrections: [{ bot: "ada", at: "2026-12-15T00:00:01.000Z" }],
+          },
+        ],
+      },
+    ],
+  },
   "message.react": {
     params: [{ message: "msg-reply", emoji: "👍", key: "k-10" }, { message: "msg-reply", emoji: "👍", key: "k-11", remove: true }],
     result: [{}],
