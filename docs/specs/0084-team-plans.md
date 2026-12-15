@@ -4,7 +4,7 @@
 - Date: 2026-12-14
 - Issue: #1832
 - Related: specs [0018](0018-bot-first-conversations.md) (team chat and seats), [0064](0064-team-chat-routing.md) (roles and the #1836 addressed rule), [0083](0083-team-routing-skip-by-default.md) (skip by default and per-post usage), [0048](0048-joint-update.md) (features), [ADR 0050](../adr/0050-team-plan-execution.md)
-- Updated by: spec [0091](0091-team-answerer-scope.md) (answerer assignment row at send, answerer asks when a step blocks, answer-only resume, attribution)
+- Updated by: spec [0092](0092-team-answerer-scope.md) (answerer assignment row at send, answerer asks when a step blocks, answer-only resume, attribution)
 
 ## Goal
 
