@@ -132,6 +132,17 @@ export interface StoredToolCall {
   readonly complete?: (request: ModelRequest) => Promise<string>;
 }
 
+export interface ToolPreviewOutcome {
+  readonly address: string;
+  readonly tool: string;
+  readonly arguments: Record<string, unknown>;
+  readonly plan: unknown;
+  readonly token: string;
+  readonly binding: string;
+  readonly planMatches: boolean;
+  readonly matchedPreviewId: string | null;
+}
+
 export interface ToolOutcome {
   readonly status: "done" | "failed" | "denied";
   readonly summary: string;
@@ -139,6 +150,7 @@ export interface ToolOutcome {
   readonly connect?: ConnectIntent;
   readonly content?: readonly ContentBlock[];
   readonly suggestions?: string;
+  readonly preview?: ToolPreviewOutcome;
 }
 
 export function unavailableTool(call: StoredToolCall): Promise<ToolOutcome> {

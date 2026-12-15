@@ -930,7 +930,7 @@ export type DraftPreview = Infer<typeof draftPreview>;
 
 export const approval = tagged("kind", {
   ask: object(approvalFields),
-  draft: object({ ...approvalFields, preview: draftPreview }),
+  draft: object({ ...approvalFields, preview: draftPreview }, { previewOnly: boolean }),
   run: object({ ...approvalFields, command: runCommandText, binding: runBindingText }),
 });
 export type Approval = Infer<typeof approval>;
@@ -1301,6 +1301,7 @@ export const toolRule = object(
     hidden: boolean,
     draft: object({ to: toolName, body: toolName }, { subject: toolName, attachments: toolName }),
     upload: uploadRoute,
+    twoStep: boolean,
   },
 );
 export type ToolRule = Infer<typeof toolRule>;

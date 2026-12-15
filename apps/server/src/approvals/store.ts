@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { APPROVAL_MINUTES_DEFAULT, parse, type Approval, type DraftPreview, draftPreview } from "@chaeyn/maru-protocol";
 import { appendEvent, withTransaction } from "../db/database.js";
-import { text, textOrNull, type Row } from "../db/rows.js";
+import { int, text, textOrNull, type Row } from "../db/rows.js";
 import { readBot } from "../bots/bots.js";
 import { insertMessage } from "../conversations/messages.js";
 import { writeTurnNotice } from "../loop/notice.js";
@@ -33,6 +33,7 @@ interface ApprovalRequestBase {
   readonly signal?: AbortSignal;
   readonly binding?: string;
   readonly recheck?: () => Promise<boolean>;
+  readonly onCreated?: (id: string) => void;
 }
 
 type ApprovalRequest = ApprovalRequestBase &
@@ -141,6 +142,7 @@ export function requestApproval(input: ApprovalRequest): Promise<ApprovalAnswer>
     rechecks.delete(id);
     throw error;
   }
+  input.onCreated?.(id);
 
   stopListening = listenTurnEnd(input.turnId, onStop);
   signal?.addEventListener("abort", onAbort, { once: true });
@@ -370,7 +372,8 @@ function toApproval(row: Row): Approval {
   if (kind === "ask") return { kind, ...base };
   if (kind === "run") return { kind, ...base, command: runCommand(row), binding: runBinding(row) };
   if (kind !== "draft") throw new Error(`unknown approval kind ${kind}`);
-  return { kind, ...base, preview: readPreview(row) };
+  const previewOnly = int(row, "preview_only") === 1;
+  return { kind, ...base, preview: readPreview(row), ...(previewOnly ? { previewOnly: true } : {}) };
 }
 
 function runCommand(row: Row): string {

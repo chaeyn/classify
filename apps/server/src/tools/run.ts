@@ -16,13 +16,15 @@ import { listStoredMessages } from "../conversations/messages.js";
 import { text, textOrNull } from "../db/rows.js";
 import { callConnection, type McpClient } from "../connectors/connectors.js";
 import { driveApprovalNote, driveCallEffect, driveFileOf, driveItemOf, DRIVE_FOLDER, type DriveItem } from "../connectors/drive-sharing.js";
-import { runnerIs, setToolRunner, type StoredToolCall, type ToolOutcome } from "../loop/engine.js";
+import { runnerIs, setToolRunner, type StoredToolCall, type ToolOutcome, type ToolPreviewOutcome } from "../loop/engine.js";
 import { RESULT_PATH, resultPart } from "../loop/sent-result.js";
 import type { FetchLike, ModelRequest } from "../providers/types.js";
 import { classifyCommand, commandReferencesFile } from "../permissions/command.js";
 import { runsFree } from "../permissions/free-command.js";
 import { approvalBinding } from "../permissions/canonical.js";
 import { decide, type DecideRequest, type Decision } from "../permissions/decide.js";
+import { findPreview, previewBindingFor, previewPlanMatches, type PreviewMatch } from "../approvals/previews.js";
+import { displayTokenArguments, hasTokenArgument, withoutTokenArguments } from "./token-args.js";
 import { parseReview, reviewRequest, reviewRequired, type ReviewVerdict } from "../permissions/review.js";
 import { desktopCallEffect } from "../desktop/effects.js";
 import { NOTES_CONNECTOR, notesCallEffect } from "../vault/effects.js";
@@ -81,6 +83,7 @@ export type ToolAssessment =
       readonly detail: string;
       readonly binding?: string;
       readonly draft?: DraftSubject;
+      readonly previewId?: string;
     };
 
 type Classified =
@@ -95,6 +98,11 @@ type Classified =
       readonly detail: string;
       readonly binding: string | null;
       readonly draft: DraftSubject | null;
+      readonly address: string;
+      readonly tool: string;
+      readonly arguments: Record<string, unknown>;
+      readonly preview: PreviewMatch | null;
+      readonly previewBinding: string;
     }
   | {
       readonly kind: "ruled";
@@ -132,10 +140,11 @@ export async function assessInstalled(call: StoredToolCall): Promise<ToolAssessm
       summary: classified.summary,
       detail: classified.detail,
     };
-    if (classified.decision !== "ask" || classified.binding === null) return ruled;
+    const withPreview = classified.preview === null ? ruled : { ...ruled, previewId: classified.preview.id };
+    if (classified.decision !== "ask" || classified.binding === null) return withPreview;
     rememberBinding(env.db, call.messageId, classified.binding);
     return {
-      ...ruled,
+      ...withPreview,
       binding: classified.binding,
       ...(classified.draft === null ? {} : { draft: classified.draft }),
     };
@@ -172,6 +181,7 @@ export async function assessShellConnectorCall(call: StoredToolCall): Promise<Sh
     detail: classified.detail,
     binding: classified.binding,
     ...(classified.draft === null ? {} : { draft: classified.draft }),
+    ...(classified.preview === null ? {} : { previewId: classified.preview.id }),
   };
 }
 
@@ -230,7 +240,19 @@ async function runCall(env: ToolEnvironment, call: StoredToolCall): Promise<Tool
       call.conversationId,
     );
     const done = outcome(result.status, result.summary, result.text, result.connect);
-    return result.content === undefined ? done : { ...done, content: result.content };
+    const withContent = result.content === undefined ? done : { ...done, content: result.content };
+    if (result.preview === undefined) return withContent;
+    const preview: ToolPreviewOutcome = {
+      address: classified.address,
+      tool: classified.tool,
+      arguments: classified.arguments,
+      plan: result.preview.plan,
+      token: result.preview.token,
+      binding: classified.previewBinding,
+      planMatches: previewPlanMatches(result.preview.plan, withoutTokenArguments(classified.arguments)),
+      matchedPreviewId: classified.preview?.id ?? null,
+    };
+    return { ...withContent, preview };
   }
   const askWaived = call.granted === true && classified.decision === "ask";
   if (!askWaived) {
@@ -320,7 +342,21 @@ async function classifyConnectorCall(env: ToolEnvironment, call: StoredToolCall,
   if (effect !== "read" && isQuickConversation(env.db, call.conversationId)) return storedOutcomeOf(quickRefusal());
   const mode = readResolvedMode(env.db, call.conversationId);
   const reviewed = reviewRequired(effect, inspected.tool.name) ? await connectorReview(env, call, inspected) : null;
-  const decision = decide(
+  const rule = inspected.connector.toolRules.find((item) => item.name === inspected.tool.name);
+  const twoStep = rule?.twoStep === true;
+  const tokenPresent = hasTokenArgument(inspected.arguments);
+  const previewBinding = previewBindingFor(inspected.address, inspected.tool.name, inspected.arguments);
+  const preview =
+    tokenPresent
+      ? findPreview(env.db, {
+          conversationId: call.conversationId,
+          address: inspected.address,
+          tool: inspected.tool.name,
+          binding: previewBinding,
+          now: new Date().toISOString(),
+        })
+      : null;
+  const baseDecision = decide(
     mode,
     {
       tool: "connector_call",
@@ -339,7 +375,13 @@ async function classifyConnectorCall(env: ToolEnvironment, call: StoredToolCall,
     },
     { allowlist: bot.allowlist, orchestrator: bot.orchestrator },
   );
-  const detail = JSON.stringify(inspected.arguments);
+  const decision: Decision =
+    baseDecision === "ask" && twoStep && !tokenPresent
+      ? "allow"
+      : baseDecision === "ask" && preview !== null && preview.approvedAt !== null && preview.planMatches
+        ? "allow"
+        : baseDecision;
+  const detail = JSON.stringify(displayTokenArguments(inspected.arguments));
   const binding = approvalBinding({
     address: inspected.address,
     tool: inspected.tool.name,
@@ -353,10 +395,10 @@ async function classifyConnectorCall(env: ToolEnvironment, call: StoredToolCall,
         : await driveNote(env, inspected);
   const line = note === null ? `${inspected.address} ${inspected.tool.name}` : `${inspected.address} ${inspected.tool.name}. ${note}`;
   const summary = reviewed === null ? line : `${reviewed.reason} ${line}`.trim();
-  const rule = inspected.connector.toolRules.find((item) => item.name === inspected.tool.name);
+  const shownArguments = displayTokenArguments(inspected.arguments);
   const draft =
     effect === "send" && decision === "ask" && !isPublishShareInvite(inspected.tool.name)
-      ? { address: inspected.address, arguments: inspected.arguments, mapping: rule?.draft ?? null }
+      ? { address: inspected.address, arguments: shownArguments, mapping: rule?.draft ?? null }
       : null;
   return {
     kind: "connector",
@@ -367,6 +409,11 @@ async function classifyConnectorCall(env: ToolEnvironment, call: StoredToolCall,
     detail: detail.length <= 4000 ? detail : detail.slice(0, 4000),
     binding,
     draft,
+    address: inspected.address,
+    tool: inspected.tool.name,
+    arguments: inspected.arguments,
+    preview,
+    previewBinding,
   };
 }
 

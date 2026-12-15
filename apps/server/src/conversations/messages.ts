@@ -46,6 +46,7 @@ import { routedText, storedRoute } from "./route-state.js";
 import { liveCardText, livePartial } from "../loop/partials.js";
 import { recountUnread } from "./read.js";
 import { readTurnUsage } from "../usage/model-usage.js";
+import { redactTokenArgumentsJson, redactTokenText } from "../tools/token-args.js";
 
 export const PAGE_LIMIT = 50;
 
@@ -441,12 +442,19 @@ function withTeam(value: Message, row: Row, data: Readonly<Record<string, unknow
 }
 
 function stepFields(step: StepData): { arguments?: string; result?: string } {
-  const args = step.arguments.trim();
-  const result = step.result?.trim() ?? "";
+  const raw = step.arguments.trim();
+  const connector = isConnectorCall(step.tool);
+  const args = connector ? redactTokenArgumentsJson(raw).trim() : raw;
+  const stored = step.result?.trim() ?? "";
+  const result = connector ? redactTokenText(stored).trim() : stored;
   return {
     ...(args.length > 0 && args !== "{}" ? { arguments: clipText(args) } : {}),
     ...(result.length > 0 ? { result: clipText(result) } : {}),
   };
+}
+
+function isConnectorCall(tool: string): boolean {
+  return tool === "connector_call" || tool === "mcp__maru__connector_call" || tool === "mcp.maru.connector_call";
 }
 
 function withExchange(value: Message, data: Readonly<Record<string, unknown>>): Message {
