@@ -224,13 +224,14 @@ export async function startJoinedDaemon(options: JoinOptions): Promise<JoinedDae
   const keyReach = reaches.find((entry): entry is Extract<Reach, { kind: "key" }> => entry.kind === "key");
   const legacyReach = reaches.find((entry) => entry.kind !== "key");
   const reach: Reach = legacyReach ?? (keyReach === undefined ? parseJoinReach(record.primary) : { kind: "address", url: "ws://127.0.0.1:0/" });
-  const useKeyReach = keyReach !== undefined && (PATH_CUTOVER.joinedLinks || legacyReach === undefined);
+  const keySessionReach =
+    keyReach !== undefined && (PATH_CUTOVER.joinedLinks || legacyReach === undefined) ? keyReach : undefined;
   let bridge: LocalBridge | null = null;
   let direct: DirectPath | null = null;
-  if (useKeyReach && keyReach !== undefined) {
+  if (keySessionReach !== undefined) {
     try {
       const noise = await readDeviceNoiseKey(paths.root);
-      const session = await dialKeyReach(keyReach, privateKey, noise);
+      const session = await dialKeyReach(keySessionReach, privateKey, noise);
       bridge = await startLocalBridge(session);
       direct = startDirectPath(session, { label: `maru-joined-${record.device}` });
     } catch (error) {
@@ -280,7 +281,9 @@ export async function startJoinedDaemon(options: JoinOptions): Promise<JoinedDae
       reporter.report();
     },
     onAsk: (value, send) => {
-      requests.receive(value, send, (data) => sendBinary(data));
+      requests.receive(value, send, (data) => {
+        sendBinary(data);
+      });
     },
     onBinary: (data) => {
       requests.receiveBinary(data);

@@ -55,7 +55,9 @@ describe("local bridge", () => {
         expectedPeerKey: serverIdentity.ed25519PublicKey,
       }),
     ]);
-    cleanups.push(() => server.close());
+    cleanups.push(() => {
+      server.close();
+    });
     const bridge: LocalBridge = await startLocalBridge(client);
     cleanups.push(() => bridge.close());
     const socket = new WebSocket(bridge.url);
@@ -63,14 +65,16 @@ describe("local bridge", () => {
       socket.terminate();
     });
     await new Promise<void>((resolve, reject) => {
-      socket.once("open", () => resolve());
+      socket.once("open", () => {
+        resolve();
+      });
       socket.once("error", reject);
     });
     const textFromServer: string[] = [];
     const binaryFromServer: Uint8Array[] = [];
     socket.on("message", (data, isBinary) => {
       if (isBinary) binaryFromServer.push(new Uint8Array(data as Buffer));
-      else textFromServer.push(data.toString());
+      else textFromServer.push(Buffer.from(data as Buffer).toString("utf8"));
     });
     const channel0: string[] = [];
     const channel3: Uint8Array[] = [];
