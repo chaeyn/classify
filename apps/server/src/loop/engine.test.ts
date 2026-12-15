@@ -1,4 +1,4 @@
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import type { EventFrame, Message } from "@chaeyn/maru-protocol";
@@ -34,8 +34,11 @@ import type { SecretStore } from "../secrets/store.js";
 import { createTicketStore } from "../terminal/tickets.js";
 import { setAgentLog } from "../providers/agent/pool.js";
 import { registerHandoffs } from "../conversations/handoff.js";
+import { storeStream } from "../media/store.js";
+import { buildRequest } from "../providers/request.js";
 import { PARTIAL_SAVE_MS } from "./partials.js";
 import {
+  editConversation,
   executeTool,
   interruptRunningTurns,
   resumeAfterRestart,
@@ -371,6 +374,177 @@ describe("turn engine", () => {
     expect(turnState(db, second.turn)).toBe("stopped");
     expect(calls).toBe(1);
   });
+
+  it("stops the running turn when its message is edited and keeps the old reply out", async () => {
+    const db = open();
+    const { conversationId } = seed(db);
+    const hold = gate();
+    const host = makeHost(db, providerOf({
+      wire: "messages",
+      stream: async function* (request) {
+        const user = [...request.messages].reverse().find((message) => message.role === "user");
+        const mine = user?.role === "user" ? user.text : "";
+        if (mine === "first") {
+          yield { type: "text", text: "Half" };
+          await hold.promise;
+          if (request.signal?.aborted) throw new Cancelled();
+          yield* answer(" old");
+          return;
+        }
+        yield* answer(`answer ${mine}`);
+      },
+    }));
+    const sent = sendConversation(host, { conversation: conversationId, id: "msg-1", text: "first" });
+    await seenPartial(db, sent.turn, "Half");
+    const edited = editConversation(host, { conversation: conversationId, message: "msg-1", text: "edited", key: "edit-1" });
+    expect(turnState(db, sent.turn)).toBe("stopped");
+    expect(turnState(db, edited.turn)).not.toBe("queued");
+    hold.release();
+    await settle(db, edited.turn);
+    const page = readConversationPage(db, { conversation: conversationId });
+    const shown = page.messages.filter((message) => !message.replaced);
+    expect(shown.map((message) => message.text)).toEqual(["edited", "answer edited"]);
+  });
+
+  it("sends the edited message's image as media even when rows follow it", async () => {
+    const db = open();
+    const { conversationId } = seed(db);
+    const dataDir = dirname(tempDatabaseFile());
+    const image = Buffer.from("synthetic-edit-image");
+    const stored = await storeStream({
+      db,
+      dataDir,
+      body: (async function* () {
+        yield image;
+      })(),
+      name: "pixel.png",
+      type: "image/png",
+      now: NOW,
+    });
+    const attachment = { media: stored.id, name: stored.name, type: stored.type, size: stored.size };
+    const hold = gate();
+    const requests: ModelRequest[] = [];
+    const host = {
+      ...makeHost(db, providerOf({
+        wire: "messages",
+        stream: async function* (request) {
+          requests.push(request);
+          const user = [...request.messages].reverse().find((message) => message.role === "user");
+          if (user?.role === "user" && user.text === "see it") {
+            await hold.promise;
+            if (request.signal?.aborted) throw new Cancelled();
+            yield* answer("old reply");
+            return;
+          }
+          yield* answer("new reply");
+        },
+      })),
+      dataDir,
+    };
+    const sent = sendConversation(host, {
+      conversation: conversationId,
+      id: "msg-1",
+      text: "see it",
+      attachments: [attachment],
+    });
+    await started(db, sent.turn);
+    await until(() => requests.length >= 1, "the first stream did not start");
+    const edited = editConversation(host, {
+      conversation: conversationId,
+      message: "msg-1",
+      text: "look again",
+      key: "edit-1",
+    });
+    insertMessage(db, {
+      id: "late-reply",
+      conversationId,
+      kind: "assistant",
+      authorBotId: "bot-1",
+      turnId: sent.turn,
+      text: "late old reply",
+      data: { post: "reply", attachments: [], model: null },
+      createdAt: NOW,
+      unread: false,
+    });
+    hold.release();
+    await settle(db, edited.turn);
+    const editRequest = requests.find((request) =>
+      request.messages.some((message) => message.role === "user" && message.text === "look again"),
+    );
+    if (editRequest === undefined) throw new Error("the edit turn did not call the model");
+    const body = JSON.stringify(buildRequest("messages", editRequest).body);
+    expect(body).toContain(image.toString("base64"));
+    expect(body).not.toContain("Attached image pixel.png");
+  });
+
+  it("sends the edited message's image as media every time during a running turn over 200 runs", async () => {
+    const db = open();
+    const { conversationId } = seed(db);
+    const dataDir = dirname(tempDatabaseFile());
+    const image = Buffer.from("synthetic-edit-image");
+    const stored = await storeStream({
+      db,
+      dataDir,
+      body: (async function* () {
+        yield image;
+      })(),
+      name: "pixel.png",
+      type: "image/png",
+      now: NOW,
+    });
+    const attachment = { media: stored.id, name: stored.name, type: stored.type, size: stored.size };
+    const holds = new Map<string, ReturnType<typeof gate>>();
+    const startedAsks = new Set<string>();
+    const requests: ModelRequest[] = [];
+    const host = {
+      ...makeHost(db, providerOf({
+        wire: "messages",
+        stream: async function* (request) {
+          requests.push(request);
+          const user = [...request.messages].reverse().find((message) => message.role === "user");
+          const mine = user?.role === "user" ? user.text : "";
+          if (mine.startsWith("ask ")) {
+            startedAsks.add(mine);
+            const hold = gate();
+            holds.set(mine, hold);
+            await hold.promise;
+            if (request.signal?.aborted) throw new Cancelled();
+            yield* answer(`old answer ${mine}`);
+            return;
+          }
+          yield* answer(`new answer ${mine}`);
+        },
+      })),
+      dataDir,
+    };
+    const base64 = image.toString("base64");
+    for (let index = 0; index < 200; index += 1) {
+      const ask = `ask ${index}`;
+      const edit = `edit ${index}`;
+      const sent = sendConversation(host, {
+        conversation: conversationId,
+        id: `msg-${String(index)}`,
+        text: ask,
+        attachments: [attachment],
+      });
+      await started(db, sent.turn);
+      await until(() => startedAsks.has(ask), `the stream for ${ask} did not start`);
+      const edited = editConversation(host, {
+        conversation: conversationId,
+        message: `msg-${String(index)}`,
+        text: edit,
+        key: `edit-${String(index)}`,
+      });
+      holds.get(ask)?.release();
+      await settle(db, edited.turn);
+      const editRequest = requests.find((request) =>
+        request.messages.some((message) => message.role === "user" && message.text === edit),
+      );
+      if (editRequest === undefined) throw new Error(`the edit turn for ${edit} did not call the model`);
+      const body = JSON.stringify(buildRequest("messages", editRequest).body);
+      expect(body, `run ${String(index)}`).toContain(base64);
+    }
+  }, 60_000);
 
   it("queues a second user turn and lets a routine run beside it", async () => {
     const db = open();
