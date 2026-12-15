@@ -11,6 +11,7 @@ import { callMethod } from "../cli/client.js";
 import { unavailableMcpClient } from "../connectors/connectors.js";
 import { insertMessage, readConversationPage } from "../conversations/messages.js";
 import { listStoredMessages } from "../conversations/messages.js";
+import { readQueue } from "../conversations/queue.js";
 import { migrate, openDatabase } from "../db/database.js";
 import { int, text, textOrNull } from "../db/rows.js";
 import { removeTempDirs, tempDatabaseFile } from "../db/temp-database.test-util.js";
@@ -734,6 +735,45 @@ describe("turn engine", () => {
     expect(two.createdAt > assistant.createdAt).toBe(true);
     secondHold.release();
     await settle(db, second.turn);
+  });
+
+  it("closes a queued message that the next turn answers", async () => {
+    const db = open();
+    const { conversationId } = seed(db);
+    const hold = gate();
+    const requests: ModelRequest[] = [];
+    const host = makeHost(db, providerOf({
+      wire: "messages",
+      stream: async function* (request) {
+        requests.push(request);
+        const users = request.messages.filter((message) => message.role === "user");
+        if (users.length === 1 && users[0]?.text === "one") {
+          await hold.promise;
+          if (request.signal?.aborted) throw new Cancelled();
+          yield* answer("first");
+          return;
+        }
+        yield* answer("both");
+      },
+    }));
+    const first = sendConversation(host, { conversation: conversationId, id: "msg-1", text: "one" });
+    await started(db, first.turn);
+    await until(() => requests.length >= 1, "the first stream did not start");
+    const second = sendConversation(host, { conversation: conversationId, id: "msg-2", text: "two" });
+    const third = sendConversation(host, { conversation: conversationId, id: "msg-3", text: "three" });
+    expect(turnState(db, second.turn)).toBe("queued");
+    expect(turnState(db, third.turn)).toBe("queued");
+    hold.release();
+    await settle(db, first.turn);
+    await settle(db, second.turn);
+    await settle(db, third.turn);
+    expect(requests).toHaveLength(2);
+    expect(requests[1]?.messages.some((message) => message.role === "user" && message.text === "three")).toBe(true);
+    const thirdRow = db.prepare("SELECT status, queued FROM turns WHERE id = ?").get(third.turn);
+    expect(thirdRow === undefined ? null : [text(thirdRow, "status"), int(thirdRow, "queued")]).toEqual(["done", 0]);
+    expect(readQueue(db, { conversation: conversationId }).items).toEqual([]);
+    const page = readConversationPage(db, { conversation: conversationId });
+    expect(page.messages.some((message) => message.kind === "user" && message.id === "msg-3")).toBe(true);
   });
 
   it("makes the last model call of a turn with tools turned off and tells the bot why", async () => {
