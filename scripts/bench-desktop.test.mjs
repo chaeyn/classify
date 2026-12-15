@@ -10,12 +10,16 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import {
+  assertFrameRate,
   bundleSizes,
   clearCompileCache,
+  frameRate,
   loadServerFakes,
   median,
   parseArgs,
+  parsePressure,
   percentile,
+  pressureDeltaMs,
   replyOfLength,
   reportLines,
   seedServer,
@@ -23,6 +27,8 @@ import {
   streamReply,
   summarizeStartups,
   treeRssMb,
+  waitForLowPressure,
+  waitForStreamEnd,
 } from "./bench-desktop.mjs";
 
 test("parseArgs reads the options and keeps the defaults", () => {
@@ -33,6 +39,7 @@ test("parseArgs reads the options and keeps the defaults", () => {
     skipBuild: false,
     startupOnly: false,
     only: null,
+    blank: false,
   });
   assert.deepEqual(
     parseArgs([
@@ -51,11 +58,13 @@ test("parseArgs reads the options and keeps the defaults", () => {
       skipBuild: true,
       startupOnly: false,
       only: null,
+      blank: false,
     },
   );
   assert.equal(parseArgs(["--server-only"]).only, "server");
   assert.equal(parseArgs(["--gateway-only"]).only, "gateway");
   assert.equal(parseArgs(["--server-only", "--server-only"]).only, "server");
+  assert.equal(parseArgs(["--blank"]).blank, true);
 });
 
 test("parseArgs rejects bad input", () => {
@@ -108,19 +117,52 @@ const thread = (heapMb) => ({
   messages: 10,
   bubblesInDom: 10,
   domNodes: 900,
+  frameGate: { frames: 180, ms: 3000, fps: 60, minimum: 50, passed: true },
   firstOpenMs: 120,
   reopenMs: 40,
   reopenCompleteMs: 60,
   stream: {
-    domUpdates: 5,
-    taskMs: 800,
-    scriptMs: 500,
-    layoutMs: 100,
-    styleMs: 50,
-    frames: 300,
-    p95FrameMs: 16.7,
-    maxFrameMs: 40,
-    slowFrames: 1,
+    cpu: {
+      domUpdates: 5,
+      elapsedMs: 1000,
+      taskMs: 800,
+      scriptMs: 500,
+      layoutMs: 100,
+      styleMs: 50,
+    },
+    frames: {
+      frames: 300,
+      p95FrameMs: 16.7,
+      maxFrameMs: 40,
+      slowFrames: 1,
+      framesOver50: 0,
+    },
+  },
+  longStream: {
+    cpu: {
+      domUpdates: 5,
+      elapsedMs: 1000,
+      taskMs: 900,
+      scriptMs: 600,
+      layoutMs: 80,
+      styleMs: 40,
+    },
+    frames: {
+      frames: 300,
+      p95FrameMs: 16.7,
+      maxFrameMs: 33,
+      slowFrames: 0,
+      framesOver50: 0,
+    },
+  },
+  floor: {
+    durationMs: 1000,
+    checks: 50,
+    domUpdates: 0,
+    taskMs: 12,
+    scriptMs: 2,
+    layoutMs: 0,
+    styleMs: 0,
   },
   scroll: {
     taskMs: 200,
@@ -132,7 +174,14 @@ const thread = (heapMb) => ({
     maxFrameMs: 20,
     slowFrames: 0,
   },
-  idle5s: { taskMs: 30, scriptMs: 5, layoutMs: 0, styleMs: 0 },
+  settledIdle: {
+    settleMs: 8000,
+    windowMs: 5000,
+    taskMs: 30,
+    scriptMs: 5,
+    layoutMs: 0,
+    styleMs: 0,
+  },
   memory: {
     rssMb: heapMb * 20,
     before: { heapMb, nodes: 900, listeners: 80 },
@@ -186,6 +235,8 @@ test("reportLines prints the Gateway and server values on the same rows", () => 
   assert.match(find("JS heap"), /20 MB\s+24 MB$/);
   assert.match(find("memory of all app processes (RSS)"), /400 MB\s+480 MB$/);
   assert.match(find("startup JS"), /700 kB$/);
+  assert.match(find("harness floor, no reply"), /12 ms\s+12 ms$/);
+  assert.match(find("renderer busy during settled 5 s idle"), /30 ms\s+30 ms$/);
   assert.ok(lines.includes("Long thread (10 messages)"));
   const header = find("Gateway bot");
   const row = findAfter(
@@ -256,6 +307,133 @@ test("streamReply streams the reply word by word and ends the turn", async () =>
     assert.equal(reply.text, "one two three");
   } finally {
     await server.close();
+  }
+});
+
+test("frameRate accepts 50 frames a second and rejects a throttled display", () => {
+  assert.deepEqual(frameRate({ frames: 180, ms: 3000 }), {
+    frames: 180,
+    ms: 3000,
+    fps: 60,
+    minimum: 50,
+    passed: true,
+  });
+  assert.equal(frameRate({ frames: 149, ms: 3000 }).passed, false);
+  assert.equal(assertFrameRate({ frames: 150, ms: 3000 }).passed, true);
+  assert.throws(
+    () => assertFrameRate({ frames: 116, ms: 3000 }),
+    /display is throttled/,
+  );
+});
+
+test("parsePressure reads the some and full totals", () => {
+  const raw = [
+    "some avg10=1.25 avg60=0.50 avg300=0.04 total=5106451970",
+    "full avg10=2.00 avg60=0.00 avg300=0.00 total=12",
+  ].join("\n");
+  assert.deepEqual(parsePressure(raw), {
+    some: { avg10: 1.25, avg60: 0.5, avg300: 0.04, totalUs: 5106451970 },
+    full: { avg10: 2, avg60: 0, avg300: 0, totalUs: 12 },
+  });
+  assert.equal(parsePressure("garbage"), null);
+  assert.equal(parsePressure("some avg10=0.00 avg60=0.00 avg300=0.00"), null);
+  assert.equal(
+    pressureDeltaMs(
+      { some: { totalUs: 1_000_000 } },
+      { some: { totalUs: 1_040_000 } },
+    ),
+    40,
+  );
+  assert.equal(pressureDeltaMs(null, null), null);
+});
+
+test("waitForLowPressure returns once a window is under the limit", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "maru-pressure-"));
+  try {
+    const file = path.join(dir, "cpu");
+    writeFileSync(
+      file,
+      "some avg10=0.00 avg60=0.00 avg300=0.00 total=5000\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=0\n",
+    );
+    const result = await waitForLowPressure({ file, windowMs: 1 });
+    assert.equal(result.pressureMs, 0);
+    assert.equal(result.tries, 1);
+    assert.equal(result.limitMs, 40);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("waitForStreamEnd checks only the last four rows and ends when the draft leaves", async () => {
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const makeRow = () => {
+    const state = { draft: false, progress: false, queries: [] };
+    return {
+      state,
+      querySelector(selector) {
+        state.queries.push(selector);
+        assert.equal(selector, '[data-streaming="true"], .run-progress');
+        if (state.draft)
+          return {
+            getAttribute: (name) => (name === "data-streaming" ? "true" : null),
+          };
+        if (state.progress) return { getAttribute: () => null };
+        return null;
+      },
+    };
+  };
+  const rows = Array.from({ length: 6 }, makeRow);
+  rows[0].state.draft = true;
+  rows[5].state.progress = true;
+  const thread = { children: rows };
+  const observed = [];
+  const previous = {
+    document: globalThis.document,
+    MutationObserver: globalThis.MutationObserver,
+    requestAnimationFrame: globalThis.requestAnimationFrame,
+  };
+  globalThis.document = {
+    querySelector(selector) {
+      assert.equal(selector, ".thread");
+      return thread;
+    },
+  };
+  globalThis.MutationObserver = class {
+    constructor(callback) {
+      this.callback = callback;
+    }
+    observe(target, options) {
+      observed.push({ target, options });
+    }
+    disconnect() {}
+  };
+  globalThis.requestAnimationFrame = (callback) =>
+    setTimeout(() => callback(performance.now()), 0);
+  try {
+    let resolved = false;
+    const promise = waitForStreamEnd().then((result) => {
+      resolved = true;
+      return result;
+    });
+    await sleep(30);
+    assert.equal(resolved, false);
+    rows[5].state.draft = true;
+    rows[5].state.progress = false;
+    await sleep(260);
+    assert.equal(resolved, false);
+    rows[5].state.draft = false;
+    const result = await promise;
+    assert.equal(typeof result.elapsedMs, "number");
+    assert.equal(rows[0].state.queries.length, 0);
+    assert.equal(rows[1].state.queries.length, 0);
+    for (const row of rows.slice(2)) assert.ok(row.state.queries.length > 0);
+    assert.ok(observed.length > 0);
+    assert.ok(observed.every(({ target }) => rows.slice(2).includes(target)));
+  } finally {
+    for (const [name, value] of Object.entries(previous)) {
+      if (value === undefined) delete globalThis[name];
+      else globalThis[name] = value;
+    }
   }
 });
 

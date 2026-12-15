@@ -11,15 +11,20 @@ import { registerHooks } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
+  blankReady,
+  checkDisplayFrameGate,
   launch,
   loadServerFakes,
   median,
   pageReady,
   pairServer,
   percentile,
+  pressureDeltaMs,
+  readPressure,
   seedServer,
   SERVER_BOTS,
   treeRssMb,
+  waitForLowPressure,
 } from "./bench-desktop.mjs";
 
 registerHooks({
@@ -72,10 +77,11 @@ export function parseArgs(argv) {
     transcriptRows: 50,
     workerUpdates: 10,
     updateDelayMs: 150,
-    idleMs: 10_000,
+    idleMs: 30_000,
     json: null,
     skipBuild: false,
     only: null,
+    blank: false,
   };
   const whole = (value, name) => {
     const number = Number(value);
@@ -86,6 +92,7 @@ export function parseArgs(argv) {
   for (let at = 0; at < argv.length; at += 1) {
     const arg = argv[at];
     if (arg === "--skip-build") options.skipBuild = true;
+    else if (arg === "--blank") options.blank = true;
     else if (arg === "--runs") options.runs = whole(argv[++at], "--runs");
     else if (arg === "--messages")
       options.messages = whole(argv[++at], "--messages");
@@ -95,13 +102,17 @@ export function parseArgs(argv) {
       options.workerUpdates = whole(argv[++at], "--worker-updates");
     else if (arg === "--update-delay")
       options.updateDelayMs = whole(argv[++at], "--update-delay");
-    else if (arg === "--idle")
-      options.idleMs = whole(argv[++at], "--idle");
+    else if (arg === "--idle") options.idleMs = whole(argv[++at], "--idle");
     else if (arg === "--json") options.json = argv[++at] ?? null;
     else if (arg === "--only") {
       const value = argv[++at] ?? "";
       const names = value.split(",").filter(Boolean);
-      if (names.length === 0 || names.some((name) => !["settings", "worker", "panes", "terminal"].includes(name)))
+      if (
+        names.length === 0 ||
+        names.some(
+          (name) => !["settings", "worker", "panes", "terminal"].includes(name),
+        )
+      )
         throw new Error("--only is settings, worker, panes, or terminal");
       options.only = names;
     } else throw new Error(`unknown option ${arg}`);
@@ -116,7 +127,14 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 export function summarize(values, digits = 1) {
   const sorted = values.filter(Number.isFinite).sort((a, b) => a - b);
   if (sorted.length === 0)
-    return { n: 0, median: null, min: null, max: null, spread: null, p95: null };
+    return {
+      n: 0,
+      median: null,
+      min: null,
+      max: null,
+      spread: null,
+      p95: null,
+    };
   return {
     n: sorted.length,
     median: round(median(sorted), digits),
@@ -137,7 +155,10 @@ export function countMethods(requests, names = WORKER_METHODS) {
 export function parseProcStat(raw, pid) {
   const close = raw.lastIndexOf(")");
   if (close < 0) return null;
-  const fields = raw.slice(close + 2).trim().split(/\s+/);
+  const fields = raw
+    .slice(close + 2)
+    .trim()
+    .split(/\s+/);
   const ppid = Number(fields[1]);
   const ticks = Number(fields[11]) + Number(fields[12]);
   return Number.isFinite(ppid) && Number.isFinite(ticks)
@@ -151,7 +172,10 @@ export function cpuMsFromTicks(ticks, hertz) {
 
 function readProcStat(pid) {
   try {
-    return parseProcStat(readFileSync(`/proc/${String(pid)}/stat`, "utf8"), pid);
+    return parseProcStat(
+      readFileSync(`/proc/${String(pid)}/stat`, "utf8"),
+      pid,
+    );
   } catch {
     return null;
   }
@@ -166,7 +190,7 @@ function processFamily(rootPid) {
     if (row) rows.push(row);
   }
   const family = new Set([rootPid]);
-  for (let grew = true; grew; ) {
+  for (let grew = true; grew;) {
     grew = false;
     for (const row of rows) {
       if (family.has(row.ppid) && !family.has(row.pid)) {
@@ -184,9 +208,109 @@ function roleOf(pid, rootPid) {
     const cmdline = readFileSync(`/proc/${String(pid)}/cmdline`, "utf8");
     if (cmdline.includes("--type=renderer")) return "renderer";
     if (cmdline.includes("--type=gpu-process")) return "gpu";
-    if (cmdline.includes("--type=utility")) return "utility";
+    if (cmdline.includes("--type=zygote")) return "zygote";
+    if (cmdline.includes("--type=utility")) {
+      if (/network/i.test(cmdline)) return "network";
+      return "utility";
+    }
   } catch {}
   return "other";
+}
+
+export function parseSmapsRollup(raw) {
+  const kb = (name) => {
+    const match = new RegExp(`^${name}:\\s+(\\d+)\\s+kB$`, "m").exec(raw);
+    return match ? Number(match[1]) : null;
+  };
+  const pss = kb("Pss");
+  if (pss === null) return null;
+  const parts = ["Private_Clean", "Private_Dirty", "Private_Hugetlb"]
+    .map(kb)
+    .filter((value) => value !== null);
+  return {
+    pssKb: pss,
+    privateKb:
+      parts.length > 0 ? parts.reduce((sum, value) => sum + value, 0) : null,
+  };
+}
+
+function parseVmRssKb(raw) {
+  const match = /^VmRSS:\s+(\d+)\s+kB$/m.exec(raw);
+  return match ? Number(match[1]) : null;
+}
+
+function processMemory(pid, role) {
+  let rssKb = null;
+  try {
+    rssKb = parseVmRssKb(readFileSync(`/proc/${String(pid)}/status`, "utf8"));
+  } catch {}
+  let rollup = null;
+  try {
+    rollup = parseSmapsRollup(
+      readFileSync(`/proc/${String(pid)}/smaps_rollup`, "utf8"),
+    );
+  } catch {}
+  return {
+    pid,
+    role,
+    rssMb: rssKb === null ? null : round(rssKb / 1024),
+    pssMb: rollup === null ? null : round(rollup.pssKb / 1024),
+    privateMb:
+      rollup === null || rollup.privateKb === null
+        ? null
+        : round(rollup.privateKb / 1024),
+  };
+}
+
+function collectMemory(rootPid) {
+  const rssMb = processRssMb(rootPid);
+  if (process.platform !== "linux")
+    return { rssMb, pssMb: null, processes: [] };
+  const family = processFamily(rootPid);
+  if (!family) return { rssMb, pssMb: null, processes: [] };
+  const processes = family
+    .map((row) => processMemory(row.pid, roleOf(row.pid, rootPid)))
+    .sort((a, b) => a.pid - b.pid);
+  const pss = processes
+    .map((row) => row.pssMb)
+    .filter((value) => value !== null);
+  const priv = processes
+    .map((row) => row.privateMb)
+    .filter((value) => value !== null);
+  return {
+    rssMb,
+    pssMb:
+      pss.length === processes.length
+        ? round(pss.reduce((sum, value) => sum + value, 0))
+        : null,
+    privateMb:
+      priv.length === processes.length
+        ? round(priv.reduce((sum, value) => sum + value, 0))
+        : null,
+    processes,
+  };
+}
+
+export function groupProcesses(processes) {
+  const groups = {};
+  for (const row of processes ?? []) {
+    const group = (groups[row.role] ??= {
+      count: 0,
+      rssMb: 0,
+      pssMb: 0,
+      privateMb: 0,
+    });
+    group.count += 1;
+    group.rssMb += row.rssMb ?? 0;
+    group.pssMb += row.pssMb ?? 0;
+    group.privateMb += row.privateMb ?? 0;
+  }
+  for (const group of Object.values(groups)) {
+    group.rssMb = round(group.rssMb);
+    group.pssMb = round(group.pssMb);
+    group.privateMb = round(group.privateMb);
+  }
+  return groups;
 }
 
 function clockTicks() {
@@ -273,6 +397,8 @@ async function measureIdleWindow(cdp, rootPid, windowMs, hertz) {
       rendererCpuMs === null ? null : round((rendererCpuMs / elapsed) * 100, 2),
     mainCpuMs,
     totalCpuMs,
+    totalCpuPct:
+      totalCpuMs === null ? null : round((totalCpuMs / elapsed) * 100, 2),
     renderers: afterCpu?.renderers ?? null,
   };
 }
@@ -338,7 +464,9 @@ function waitForThreadPage() {
   return new Promise((resolve, reject) => {
     const start = performance.now();
     const check = () => {
-      const rows = document.querySelectorAll(".thread [data-message-id]").length;
+      const rows = document.querySelectorAll(
+        ".thread [data-message-id]",
+      ).length;
       if (rows > 0) {
         requestAnimationFrame(() =>
           requestAnimationFrame(() =>
@@ -595,15 +723,23 @@ async function measureAppRun(fakes, options) {
       await cdp.evaluate(pageReady);
       const thread = await cdp.evaluate(waitForThreadPage);
       const chatHeap = await heapSnapshot(cdp);
-      const chatRssMb = processRssMb(app.pid);
+      const chatMemory = collectMemory(app.pid);
 
-      const settings = { coldMs: [], warmMs: [], coldTaskMs: [], warmTaskMs: [], tabs: [] };
+      const settings = {
+        coldMs: [],
+        warmMs: [],
+        coldTaskMs: [],
+        warmTaskMs: [],
+        tabs: [],
+      };
       const settingsBefore = await cdp.metrics();
       const cold = await cdp.evaluate(openSettingsPage, mac);
       const settingsAfter = await cdp.metrics();
       settings.coldMs.push(cold.ms);
       settings.coldTaskMs.push(
-        round((settingsAfter.TaskDuration - settingsBefore.TaskDuration) * 1000),
+        round(
+          (settingsAfter.TaskDuration - settingsBefore.TaskDuration) * 1000,
+        ),
       );
       settings.tabs.push(cold.tabs);
       await cdp.evaluate(closeSettingsPage);
@@ -688,13 +824,30 @@ async function measureAppRun(fakes, options) {
       const panesOpen = {
         document: await cdp.evaluate(openDocumentPage, mac),
         terminal1: await cdp.evaluate(splitTerminalPage, mac, 1),
-        terminal2: await cdp.evaluate(splitTerminalPage, mac, 2),
+        terminal2: null,
       };
       await sleep(1500);
+      const terminalOneIdle = await measureIdleWindow(
+        cdp,
+        app.pid,
+        options.idleMs,
+        hertz,
+      );
+      panesOpen.terminal2 = await cdp.evaluate(splitTerminalPage, mac, 2);
+      await sleep(1500);
+      const terminalTwoIdle = await measureIdleWindow(
+        cdp,
+        app.pid,
+        options.idleMs,
+        hertz,
+      );
       const panesHeap = await heapSnapshot(cdp);
+      const panesMemory = collectMemory(app.pid);
       const panes = {
         ...panesOpen,
-        rssMb: processRssMb(app.pid),
+        terminalOneIdle,
+        terminalTwoIdle,
+        ...panesMemory,
         heapMb: panesHeap.heapMb,
         jsHeapNodes: panesHeap.nodes,
         listeners: panesHeap.listeners,
@@ -703,7 +856,7 @@ async function measureAppRun(fakes, options) {
 
       return {
         thread,
-        chatOnly: { rssMb: chatRssMb, ...chatHeap },
+        chatOnly: { ...chatMemory, ...chatHeap },
         settings,
         worker: {
           openMs: round(workerOpen.ms),
@@ -719,6 +872,18 @@ async function measureAppRun(fakes, options) {
       await app.close();
     }
   });
+}
+
+async function measureBlankRun() {
+  const app = await launch({ blank: true });
+  try {
+    await app.cdp.evaluate(blankReady);
+    const memory = collectMemory(app.pid);
+    const heap = await heapSnapshot(app.cdp);
+    return { ...memory, ...heap };
+  } finally {
+    await app.close();
+  }
 }
 
 async function measureTerminalDiffs(runs) {
@@ -813,9 +978,16 @@ async function measureTerminalDiffs(runs) {
 export function renderReport(result) {
   const lines = [];
   const stat = (summary, unit = "ms") => {
-    if (summary.median === null) return "n/a";
+    if (!summary || summary.median === null) return "n/a";
     const suffix = unit ? ` ${unit}` : "";
     return `${summary.median}${suffix} (n=${summary.n}, spread ${summary.spread}${suffix})`;
+  };
+  const memoryLine = (label, memory) => {
+    if (!memory?.pssMb || memory.pssMb.median === null) return;
+    const roles = Object.entries(memory.roles ?? {}).map(
+      ([role, group]) => `${role} ${stat(group.pssMb, "MB")}`,
+    );
+    lines.push(`  ${label} PSS by process: ${roles.join(", ") || "n/a"}`);
   };
   if (result.settings) {
     lines.push("Settings open time");
@@ -831,7 +1003,7 @@ export function renderReport(result) {
       `  transcript open: ${stat(result.worker.openMs)}, rows ${result.worker.rows.median}, conversation.read ${stat(result.worker.openReads, "")}, task ${stat(result.worker.openTaskMs)}`,
     );
     lines.push(
-      `  idle ${stat(result.worker.idle.windowMs)}: task ${stat(result.worker.idle.taskMs)} (${stat(result.worker.idle.taskPct, "%")}), renderer CPU ${stat(result.worker.idle.rendererCpuMs)} (${stat(result.worker.idle.rendererCpuPct, "%")}), main CPU ${stat(result.worker.idle.mainCpuMs)}`,
+      `  idle ${stat(result.worker.idle.windowMs)}: task ${stat(result.worker.idle.taskMs)} (${stat(result.worker.idle.taskPct, "%")}), renderer CPU ${stat(result.worker.idle.rendererCpuMs)} (${stat(result.worker.idle.rendererCpuPct, "%")}), main CPU ${stat(result.worker.idle.mainCpuMs)}, all-process CPU ${stat(result.worker.idle.totalCpuMs)} (${stat(result.worker.idle.totalCpuPct, "%")})`,
     );
     lines.push(
       `  updates: reads/update ${stat(result.worker.updates.readsPerUpdate, "")}, conversation.read ${stat(result.worker.updates.conversationReads, "")}, approval.list ${stat(result.worker.updates.approvalLists, "")}, queue.list ${stat(result.worker.updates.queueLists, "")}`,
@@ -844,11 +1016,29 @@ export function renderReport(result) {
   if (result.panes) {
     lines.push("App processes with panes open");
     lines.push(
-      `  chat only RSS ${stat(result.chatOnly.rssMb, "MB")}; all panes RSS ${stat(result.panes.rssMb, "MB")}`,
+      `  chat only RSS ${stat(result.chatOnly.rssMb, "MB")}; PSS ${stat(result.chatOnly.pssMb, "MB")}; all panes RSS ${stat(result.panes.rssMb, "MB")}; PSS ${stat(result.panes.pssMb, "MB")}`,
     );
+    memoryLine("chat only", result.chatOnly);
+    memoryLine("all panes", result.panes);
     lines.push(
       `  heap ${stat(result.panes.heapMb, "MB")}, DOM nodes ${stat(result.panes.domNodes, "")}, panes ${result.panes.panes.median}, worker rows ${result.panes.workerRows.median}, documents ${result.panes.documents.median}, terminals ${result.panes.terminals.median} (mounted ${result.panes.terminalMounted.median})`,
     );
+    const idleLine = (label, idle) => {
+      if (!idle) return;
+      lines.push(
+        `  idle with ${label} ${stat(idle.windowMs)}: renderer CPU ${stat(idle.rendererCpuMs)} (${stat(idle.rendererCpuPct, "%")}), all-process CPU ${stat(idle.totalCpuMs)} (${stat(idle.totalCpuPct, "%")}), main CPU ${stat(idle.mainCpuMs)}`,
+      );
+    };
+    idleLine("one terminal", result.panes.terminalOneIdle);
+    idleLine("two terminals", result.panes.terminalTwoIdle);
+    lines.push("");
+  }
+  if (result.blank) {
+    lines.push("Blank Electron window");
+    lines.push(
+      `  RSS ${stat(result.blank.rssMb, "MB")}; PSS ${stat(result.blank.pssMb, "MB")}; private ${stat(result.blank.privateMb, "MB")}`,
+    );
+    memoryLine("blank", result.blank);
     lines.push("");
   }
   if (result.terminalDiffs) {
@@ -864,6 +1054,53 @@ export function renderReport(result) {
     lines.push("");
   }
   return lines;
+}
+
+function summarizeIdle(entries) {
+  const pick = (key, digits = 1) =>
+    summarize(
+      entries.map((entry) => entry?.[key]),
+      digits,
+    );
+  return {
+    windowMs: pick("windowMs", 0),
+    taskMs: pick("taskMs"),
+    taskPct: pick("taskPct", 2),
+    rendererCpuMs: pick("rendererCpuMs"),
+    rendererCpuPct: pick("rendererCpuPct", 2),
+    mainCpuMs: pick("mainCpuMs"),
+    totalCpuMs: pick("totalCpuMs"),
+    totalCpuPct: pick("totalCpuPct", 2),
+  };
+}
+
+export function summarizeMemory(snapshots) {
+  const list = snapshots.map((snapshot) => snapshot ?? {});
+  const roleNames = new Set();
+  for (const snapshot of list)
+    for (const role of Object.keys(groupProcesses(snapshot.processes)))
+      roleNames.add(role);
+  const roles = {};
+  for (const role of [...roleNames].sort()) {
+    const groups = list
+      .map((snapshot) => groupProcesses(snapshot.processes)[role])
+      .filter(Boolean);
+    roles[role] = {
+      count: summarize(
+        groups.map((group) => group.count),
+        0,
+      ),
+      rssMb: summarize(groups.map((group) => group.rssMb)),
+      pssMb: summarize(groups.map((group) => group.pssMb)),
+      privateMb: summarize(groups.map((group) => group.privateMb)),
+    };
+  }
+  return {
+    rssMb: summarize(list.map((snapshot) => snapshot.rssMb)),
+    pssMb: summarize(list.map((snapshot) => snapshot.pssMb)),
+    privateMb: summarize(list.map((snapshot) => snapshot.privateMb)),
+    roles,
+  };
 }
 
 export function combineRuns(runs) {
@@ -882,14 +1119,21 @@ export function combineRuns(runs) {
     result.worker = {
       openMs: worker((entry) => [entry.openMs]),
       openTaskMs: worker((entry) => [entry.openTaskMs]),
-      openReads: sum(runs.flatMap((run) => [run.worker.openRequests["conversation.read"]])),
-      rows: sum(runs.flatMap((run) => [run.worker.rows]), 0),
+      openReads: sum(
+        runs.flatMap((run) => [run.worker.openRequests["conversation.read"]]),
+      ),
+      rows: sum(
+        runs.flatMap((run) => [run.worker.rows]),
+        0,
+      ),
       idle: {
         taskMs: worker((entry) => [entry.idle.taskMs]),
         taskPct: worker((entry) => [entry.idle.taskPct]),
         rendererCpuMs: worker((entry) => [entry.idle.rendererCpuMs]),
         rendererCpuPct: worker((entry) => [entry.idle.rendererCpuPct]),
         mainCpuMs: worker((entry) => [entry.idle.mainCpuMs]),
+        totalCpuMs: worker((entry) => [entry.idle.totalCpuMs]),
+        totalCpuPct: worker((entry) => [entry.idle.totalCpuPct]),
         windowMs: worker((entry) => [entry.idle.windowMs]),
       },
       updates: {
@@ -897,23 +1141,63 @@ export function combineRuns(runs) {
         rendererCpuMs: worker((entry) => [entry.updates.rendererCpuMs]),
         mainCpuMs: worker((entry) => [entry.updates.mainCpuMs]),
         readsPerUpdate: worker((entry) => [entry.updates.readsPerUpdate]),
-        conversationReads: worker((entry) => [entry.updates.requests["conversation.read"]], 0),
-        approvalLists: worker((entry) => [entry.updates.requests["approval.list"]], 0),
-        queueLists: worker((entry) => [entry.updates.requests["conversation.queue.list"]], 0),
+        conversationReads: worker(
+          (entry) => [entry.updates.requests["conversation.read"]],
+          0,
+        ),
+        approvalLists: worker(
+          (entry) => [entry.updates.requests["approval.list"]],
+          0,
+        ),
+        queueLists: worker(
+          (entry) => [entry.updates.requests["conversation.queue.list"]],
+          0,
+        ),
       },
     };
   }
   if (runs[0]?.chatOnly) {
-    result.chatOnly = { rssMb: sum(runs.flatMap((run) => [run.chatOnly.rssMb])) };
+    result.chatOnly = summarizeMemory(runs.map((run) => run.chatOnly));
+    const panes = runs.map((run) => run.panes);
     result.panes = {
-      rssMb: sum(runs.flatMap((run) => [run.panes.rssMb])),
-      heapMb: sum(runs.flatMap((run) => [run.panes.heapMb])),
-      domNodes: sum(runs.flatMap((run) => [run.panes.domNodes]), 0),
-      workerRows: sum(runs.flatMap((run) => [run.panes.workerRows]), 0),
-      documents: sum(runs.flatMap((run) => [run.panes.documents]), 0),
-      terminals: sum(runs.flatMap((run) => [run.panes.terminals]), 0),
-      terminalMounted: sum(runs.flatMap((run) => [run.panes.terminalMounted]), 0),
-      panes: sum(runs.flatMap((run) => [run.panes.panes]), 0),
+      ...summarizeMemory(panes),
+      heapMb: sum(panes.map((entry) => entry.heapMb)),
+      domNodes: sum(
+        panes.map((entry) => entry.domNodes),
+        0,
+      ),
+      workerRows: sum(
+        panes.map((entry) => entry.workerRows),
+        0,
+      ),
+      documents: sum(
+        panes.map((entry) => entry.documents),
+        0,
+      ),
+      terminals: sum(
+        panes.map((entry) => entry.terminals),
+        0,
+      ),
+      terminalMounted: sum(
+        panes.map((entry) => entry.terminalMounted),
+        0,
+      ),
+      panes: sum(
+        panes.map((entry) => entry.panes),
+        0,
+      ),
+      terminalOneIdle: summarizeIdle(
+        panes.map((entry) => entry.terminalOneIdle),
+      ),
+      terminalTwoIdle: summarizeIdle(
+        panes.map((entry) => entry.terminalTwoIdle),
+      ),
+    };
+  }
+  if (runs.some((run) => run.pressure)) {
+    result.pressure = {
+      waitMs: sum(runs.map((run) => run.pressure?.wait?.waitedMs)),
+      duringMs: sum(runs.map((run) => run.pressure?.duringMs)),
     };
   }
   return result;
@@ -922,25 +1206,76 @@ export function combineRuns(runs) {
 function buildIfNeeded(options) {
   if (!options.skipBuild || !existsSync(path.join(rendererDir, "index.html"))) {
     console.log("==> building apps/desktop");
-    const build = spawnSync("npm", ["run", "build", "-w", "@chaeyn/maru-desktop"], {
-      cwd: root,
-      stdio: ["ignore", "ignore", "inherit"],
-    });
+    const build = spawnSync(
+      "npm",
+      ["run", "build", "-w", "@chaeyn/maru-desktop"],
+      {
+        cwd: root,
+        stdio: ["ignore", "ignore", "inherit"],
+      },
+    );
     if (build.status) process.exit(build.status);
   }
+}
+
+async function measuredRun(measure) {
+  const wait = await waitForLowPressure();
+  const before = readPressure();
+  const result = await measure();
+  const after = readPressure();
+  return {
+    ...result,
+    pressure: {
+      wait,
+      before,
+      after,
+      duringMs: pressureDeltaMs(before, after),
+    },
+  };
 }
 
 async function main() {
   const options = parseArgs(process.argv.slice(2));
   const selected = options.only ?? ["settings", "worker", "panes", "terminal"];
-  const needApp = selected.some((name) => APP_SECTIONS.includes(name));
+  const needApp =
+    !options.blank && selected.some((name) => APP_SECTIONS.includes(name));
+  const frameGate = needApp || options.blank ? await checkDisplayFrameGate() : null;
+  if (options.blank) {
+    const samples = [];
+    for (let index = 0; index < options.runs; index += 1) {
+      process.stdout.write(`run ${String(index + 1)}/${String(options.runs)} `);
+      samples.push(await measuredRun(measureBlankRun));
+      process.stdout.write("\n");
+    }
+    const blank = summarizeMemory(samples);
+    const result = {
+      runs: options.runs,
+      options: {
+        messages: options.messages,
+        transcriptRows: options.transcriptRows,
+        workerUpdates: options.workerUpdates,
+        updateDelayMs: options.updateDelayMs,
+        idleMs: options.idleMs,
+      },
+      frameGate,
+      blank,
+      samples,
+    };
+    console.log("");
+    for (const line of renderReport(result)) console.log(line);
+    if (options.json) {
+      writeFileSync(options.json, `${JSON.stringify(result, null, 2)}\n`);
+      console.log(`\nwrote ${options.json}`);
+    }
+    return;
+  }
   if (needApp) buildIfNeeded(options);
   const fakes = needApp ? await loadServerFakes() : null;
   const runs = [];
   if (needApp) {
     for (let index = 0; index < options.runs; index += 1) {
       process.stdout.write(`run ${String(index + 1)}/${String(options.runs)} `);
-      const run = await measureAppRun(fakes, options);
+      const run = await measuredRun(() => measureAppRun(fakes, options));
       runs.push(run);
       process.stdout.write("\n");
     }
@@ -962,6 +1297,8 @@ async function main() {
     worker: combined.worker ?? null,
     chatOnly: combined.chatOnly ?? null,
     panes: combined.panes ?? null,
+    pressure: combined.pressure ?? null,
+    frameGate,
     terminalDiffs,
     samples: runs,
   };

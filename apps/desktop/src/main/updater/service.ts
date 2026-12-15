@@ -519,3 +519,30 @@ export function loadElectronAutoUpdater(): AutoUpdaterLike {
   const mod = require('electron-updater') as { autoUpdater: AutoUpdaterLike }
   return mod.autoUpdater
 }
+
+export function createDisabledUpdaterService(currentVersion: string): UpdaterService {
+  const snapshot: UpdaterSnapshot = {
+    status: { kind: 'disabled', reason: 'unsupported' },
+    settings: UPDATER_DEFAULTS,
+    currentVersion,
+    releaseNotes: '',
+    allowed: false,
+    gate: UPDATE_GATE_HIDDEN,
+    server: null,
+    devices: [],
+  }
+  const refused: UpdateRestart = { ok: false, message: 'Updates are off in bench mode.' }
+  return {
+    snapshot: () => snapshot,
+    settings: async () => UPDATER_DEFAULTS,
+    saveSettings: async (settings) => settings,
+    check: async () => snapshot,
+    restartToUpdate: async () => refused,
+    updateServer: async () => refused,
+    updateDevices: async () => refused,
+    updateDevice: async () => refused,
+    refreshServer: async () => undefined,
+    start: () => () => undefined,
+    onChange: () => () => undefined,
+  }
+}

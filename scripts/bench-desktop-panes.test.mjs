@@ -5,11 +5,14 @@ import {
   combineRuns,
   countMethods,
   cpuMsFromTicks,
+  groupProcesses,
   parseArgs,
   parseProcStat,
+  parseSmapsRollup,
   renderReport,
   seedWorker,
   summarize,
+  summarizeMemory,
 } from "./bench-desktop-panes.mjs";
 
 test("parseArgs reads the options and keeps the defaults", () => {
@@ -19,10 +22,11 @@ test("parseArgs reads the options and keeps the defaults", () => {
     transcriptRows: 50,
     workerUpdates: 10,
     updateDelayMs: 150,
-    idleMs: 10_000,
+    idleMs: 30_000,
     json: null,
     skipBuild: false,
     only: null,
+    blank: false,
   });
   assert.deepEqual(
     parseArgs([
@@ -54,8 +58,10 @@ test("parseArgs reads the options and keeps the defaults", () => {
       json: "out.json",
       skipBuild: true,
       only: ["settings", "terminal"],
+      blank: false,
     },
   );
+  assert.equal(parseArgs(["--blank"]).blank, true);
 });
 
 test("parseArgs rejects bad input", () => {
@@ -109,6 +115,48 @@ test("parseProcStat reads ppid and utime plus stime after a comm with spaces", (
   });
   assert.equal(parseProcStat("garbage", 1), null);
   assert.equal(cpuMsFromTicks(150, 100), 1500);
+});
+
+test("parseSmapsRollup reads PSS and private pages", () => {
+  const raw = [
+    "00400000-7fff0000 ---p 00000000 00:00 0",
+    "Rss:               24000 kB",
+    "Pss:               12000 kB",
+    "Pss_Anon:           5000 kB",
+    "Private_Clean:      1500 kB",
+    "Private_Dirty:      2500 kB",
+    "Private_Hugetlb:       0 kB",
+    "Shared_Clean:       3000 kB",
+  ].join("\n");
+  assert.deepEqual(parseSmapsRollup(raw), {
+    pssKb: 12000,
+    privateKb: 4000,
+  });
+  assert.equal(parseSmapsRollup("garbage"), null);
+  const grouped = groupProcesses([
+    { pid: 1, role: "main", rssMb: 100, pssMb: 60, privateMb: 40 },
+    { pid: 2, role: "renderer", rssMb: 200, pssMb: 120, privateMb: 80 },
+    { pid: 3, role: "renderer", rssMb: 50, pssMb: 30, privateMb: 20 },
+  ]);
+  assert.deepEqual(grouped.renderer, {
+    count: 2,
+    rssMb: 250,
+    pssMb: 150,
+    privateMb: 100,
+  });
+  const summary = summarizeMemory([
+    {
+      rssMb: 350,
+      pssMb: 210,
+      privateMb: 140,
+      processes: [
+        { pid: 1, role: "main", rssMb: 100, pssMb: 60, privateMb: 40 },
+        { pid: 2, role: "renderer", rssMb: 250, pssMb: 150, privateMb: 100 },
+      ],
+    },
+  ]);
+  assert.equal(summary.pssMb.median, 210);
+  assert.equal(summary.roles.renderer.pssMb.median, 150);
 });
 
 test("seedWorker adds a worker transcript conversation and a running Worker", async () => {
@@ -211,7 +259,12 @@ test("renderReport prints combined summaries", () => {
 test("combineRuns keeps the sample count across runs", () => {
   const run = {
     chatOnly: { rssMb: 700, heapMb: 20, nodes: 100, listeners: 10 },
-    settings: { coldMs: [100], warmMs: [40, 41], coldTaskMs: [10], warmTaskMs: [5, 6] },
+    settings: {
+      coldMs: [100],
+      warmMs: [40, 41],
+      coldTaskMs: [10],
+      warmTaskMs: [5, 6],
+    },
     worker: {
       openMs: 50,
       rows: 50,
