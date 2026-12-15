@@ -129,6 +129,7 @@ import {
 import { setClaudeHomesRoot } from "../accounts/claude-homes.js";
 import { setAdapterRoot } from "../providers/agent/adapter.js";
 import type { DaemonStatus } from "./status.js";
+import { createQuietGc, type QuietGc } from "./quiet-gc.js";
 import { attachWebSocket, type WebSocketHub } from "./websocket.js";
 import { releaseFeedUrl, startReleaseCheck } from "../release/check.js";
 import { systemSelfUpdate } from "../release/update.js";
@@ -207,6 +208,7 @@ interface Started {
   readonly stopModels: () => void;
   readonly stopWorkers: () => Promise<void>;
   readonly relayHub: RelayHub;
+  readonly quiet: QuietGc;
 }
 
 export async function startDaemon(options: ServeOptions): Promise<RunningDaemon> {
@@ -235,6 +237,7 @@ export async function startDaemon(options: ServeOptions): Promise<RunningDaemon>
     if (closed) return;
     closed = true;
     started.stopModels();
+    started.quiet.stop();
     started.relayHub.close();
     await closeQuietly(() => started.stopWorkers());
     stopAdapters(started.db);
@@ -270,6 +273,11 @@ async function openListeners(
   const sink = options.stderr ?? writeStderr;
   const { listenPort } = await loadConfig(paths.configPath, options.port);
   const logger = await createLogger(paths.logFile, sink);
+  const quiet = createQuietGc({
+    log: (pauseMs) => {
+      logger.write("info", "quiet-gc", { pauseMs: Math.round(pauseMs) });
+    },
+  });
   setAgentLog((level, event, fields) => {
     logger.write(level, event, fields);
   });
@@ -477,6 +485,7 @@ async function openListeners(
     },
     platform: options.platform ?? process.platform,
     push,
+    quiet,
     ...(options.desktopRun === undefined ? {} : { desktopRun: options.desktopRun }),
     selfUpdate: systemSelfUpdate({
       current: serverVersion,
@@ -606,6 +615,7 @@ async function openListeners(
       socket: paths.socketPath,
       pid: state.pid,
     });
+    quiet.start();
     await importArrival(services, logger);
     options.ready?.(services);
     finishHandOver(services, logger);
@@ -691,6 +701,7 @@ async function openListeners(
       sockets,
       mcp,
       relayHub,
+      quiet,
       state: snapshot(state),
       stopModels: () => {
         engines.nano.stop();

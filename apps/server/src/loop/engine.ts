@@ -58,6 +58,7 @@ import type { InterruptReason, TurnTrigger } from "../db/schema.js";
 import { botFolder } from "../permissions/paths.js";
 import { MethodError } from "../protocol/errors.js";
 import type { Hub } from "../protocol/hub.js";
+import type { QuietGc } from "../daemon/quiet-gc.js";
 import { agentLog } from "../providers/agent/pool.js";
 import { runAgentTool, type ToolBudget } from "../providers/agent/turn.js";
 import {
@@ -211,6 +212,7 @@ export interface LoopHost {
   readonly streamIdleMs?: number;
   readonly compact?: (request: CompactRequest) => Promise<boolean>;
   readonly compactTiming?: CompactTiming;
+  readonly quiet?: QuietGc;
 }
 
 interface ActiveTurn {
@@ -1191,6 +1193,7 @@ function launch(host: LoopHost, turnId: string): void {
 
 async function runTurn(host: LoopHost, turnId: string, signal: AbortSignal): Promise<void> {
   benchMark("turn");
+  host.quiet?.stream(true);
   try {
     if (isAborted(signal)) throw new Cancelled();
     const active = loadActive(host, turnId);
@@ -1253,6 +1256,7 @@ async function runTurn(host: LoopHost, turnId: string, signal: AbortSignal): Pro
     }
     endQuiet(host, turnId, { state: "error", message: plainFailure(error).message, entry: null, label: null });
   } finally {
+    host.quiet?.stream(false);
     endTurnToken(turnId);
     controllerMap(host.db).delete(turnId);
     carriedTargets.get(host.db)?.delete(turnId);
