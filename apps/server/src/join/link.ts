@@ -37,6 +37,7 @@ interface LinkOptions {
   readonly onEvent?: (frame: EventFrame) => boolean | undefined;
   readonly onConnected?: (resumed: boolean) => void;
   readonly onAsk?: (value: unknown, send: (frame: object) => void) => void;
+  readonly onBinary?: (data: Uint8Array) => void;
   readonly onDropped?: () => void;
   readonly onHalted?: (state: JoinState, moved: MovedTo | null) => void;
   readonly retryMs?: number;
@@ -84,6 +85,14 @@ export class PrimaryLink {
       this.#pending.set(id, { method, resolve, reject });
       socket.send(JSON.stringify({ id, method, params }));
     });
+  }
+
+  sendBinary(data: Uint8Array): void {
+    const socket = this.#socket;
+    if (this.#state !== "connected" || socket === null || socket.readyState !== WebSocket.OPEN) {
+      throw new Error("primary unreachable");
+    }
+    socket.send(Buffer.from(data));
   }
 
   advance(seq: number): void {
@@ -140,8 +149,12 @@ export class PrimaryLink {
     const socket = new WebSocket(this.#socketUrl, { perMessageDeflate: false, handshakeTimeout: 10_000 });
     this.#socket = socket;
     this.#touch(socket);
-    socket.on("message", (data) => {
+    socket.on("message", (data, isBinary) => {
       this.#touch(socket);
+      if (isBinary) {
+        this.#binary(socket, data);
+        return;
+      }
       this.#receive(socket, data);
     });
     socket.on("ping", () => {
@@ -177,6 +190,18 @@ export class PrimaryLink {
     this.#failPending();
     this.#options.onDropped?.();
     socket.close(CLOSE_UNSUPPORTED, UNREADABLE_REASON);
+  }
+
+  #binary(socket: WebSocket, data: RawData): void {
+    if (socket !== this.#socket) return;
+    if (this.#state !== "connected") return;
+    const bytes =
+      Buffer.isBuffer(data)
+        ? new Uint8Array(data)
+        : Array.isArray(data)
+          ? new Uint8Array(Buffer.concat(data))
+          : new Uint8Array(data);
+    this.#options.onBinary?.(bytes);
   }
 
   #receive(socket: WebSocket, data: RawData): void {

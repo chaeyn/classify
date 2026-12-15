@@ -48,11 +48,17 @@ function controlStream(session: ConnectSession): ConnectStream {
   return stream;
 }
 
-function startProtocol(services: Services, stream: ConnectStream, log: ConnectLog): void {
+function startProtocol(
+  services: Services,
+  stream: ConnectStream,
+  log: ConnectLog,
+  sendFile: (data: Uint8Array) => void,
+): Session {
   const session = new Session(services, {
     send: (text) => {
       stream.send(new TextEncoder().encode(text));
     },
+    sendFile,
     close: (code, reason) => {
       stream.close(code, reason);
     },
@@ -73,6 +79,7 @@ function startProtocol(services: Services, stream: ConnectStream, log: ConnectLo
     const device = session.closed();
     if (device !== null) log("info", "connect-device-dropped", { device, code, reason });
   };
+  return session;
 }
 
 export async function acceptConnect(
@@ -119,8 +126,15 @@ export async function acceptConnect(
   session.onpathlost = (code, reason) => {
     control.close(code, reason);
   };
+  let protocol: Session | null = null;
+  session.subscribe(3, (data) => {
+    protocol?.deviceFile(data);
+  });
+  const sendFile = (data: Uint8Array): void => {
+    session.send(3, data);
+  };
   if (known !== null && !known.revoked) {
-    startProtocol(services, control, log);
+    protocol = startProtocol(services, control, log, sendFile);
     return;
   }
   let paired = false;
@@ -136,7 +150,7 @@ export async function acceptConnect(
       const device = pairFromConnect(services, session.peer.ed25519PublicKey, frame);
       paired = true;
       control.send(new TextEncoder().encode(JSON.stringify({ pair: { device } })));
-      startProtocol(services, control, log);
+      protocol = startProtocol(services, control, log, sendFile);
     } catch (error) {
       const message = error instanceof Error ? error.message : "pairing failed";
       control.send(new TextEncoder().encode(JSON.stringify({ pair: { error: message } })));
