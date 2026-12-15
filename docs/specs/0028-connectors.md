@@ -33,7 +33,7 @@ Three tables, created by the task that first writes them. They replace `mcp_serv
 | Table | Key columns |
 | --- | --- |
 | `plugins` | id, version, title, source (`catalog` / `folder`), manifest hash, installed at |
-| `connectors` | id (a slug, used in addresses), title, plugin (null for a custom connector), transport (`http` / `stdio`), URL or command with arguments and working folder, auth (`oauth` / `key` / `none` / `local`), key fields (JSON: id, label, header or environment variable, secret or not), guidelines, tool rules (JSON per tool: effect, draft mapping, hidden), trust read-only labels, default connection, enabled, icon (a custom connector's mark as a `data:image/...;base64,` URL, or null), icon checked at (when the server last looked for that icon) |
+| `connectors` | id (a slug, used in addresses), title, plugin (null for a custom connector), transport (`http` / `stdio`), URL or command with arguments and working folder, auth (`oauth` / `key` / `none` / `local`), key fields (JSON: id, label, header or environment variable, secret or not), guidelines, tool rules (JSON per tool: effect, draft mapping, hidden, two-step), trust read-only labels, default connection, enabled, icon (a custom connector's mark as a `data:image/...;base64,` URL, or null), icon checked at (when the server last looked for that icon) |
 | `connections` | id, connector, label, state and its detail (§6), issuer, client id, granted scopes, setting values (JSON, not secret), notes (the user's guidelines), tools (JSON: name, title, description, input schema, effect, definition hash), tools fetched at, last error, created, account (the signed-in email when the service reports one; not a secret) |
 
 - A secret (an access token, a refresh token, a client secret, an API key) is never a column. It is the `secrets.enc` entry whose id is the connection id, as for model accounts (0027 §3.2). With no sealing key source, a connection that needs a secret is refused with `no_key_source`.
@@ -58,7 +58,8 @@ Three tables, created by the task that first writes them. They replace `mcp_serv
       "tools": {
         "search": { "effect": "read" },
         "delete_page": { "effect": "irreversible" },
-        "send_comment": { "effect": "send", "draft": { "to": "page_id", "body": "text" } }
+        "send_comment": { "effect": "send", "draft": { "to": "page_id", "body": "text" } },
+        "send_message": { "effect": "send", "twoStep": true }
       }
     }
   }
@@ -66,6 +67,7 @@ Three tables, created by the task that first writes them. They replace `mcp_serv
 ```
 
 - `server` names an entry of the plugin's MCP file. `auth` is `oauth`, `key` (with `fields`), `none`, or `local` (a local program that keeps its own sign-in).
+- A tool rule may set `twoStep: true` when a call without a token only previews and a call with the token sends (§7).
 - A folder with no `maru.json` installs too: each MCP server becomes a connector with unknown effects (§7). Hooks, commands, agents, and language servers found in a foreign plugin are not installed, and the install result lists them.
 - Installing copies files and writes rows. Nothing from the plugin runs at install. A `stdio` command runs only when a connection is first used, and the install screen shows the exact command first.
 
@@ -280,7 +282,8 @@ Every `connector_call` goes through `decide` (0027 §2.6) with the tool's **effe
 - **Publish, share, and invite always ask** after the same review. A cleared review does not waive that ask. Delete, pay, and merge do not ask.
 - **The automatic review** runs for every `send` and for every publish, share, or invite. It sees the user's own recent messages, the routine's prompt if there is one, and the call (address, tool, arguments). It never sees connector results or other tool output, so text planted in a page or a mail cannot argue for its own action. It answers "cleared" or "not cleared" with one line of reason. The reason is shown on the card.
 - **A draft card** is an approval of kind `draft`. The server builds its preview from the plugin's `draft` mapping (to, subject, body, attachments) and the address the message goes out from. A tool with no mapping shows its arguments as a table. Buttons: **Send** and **Discard**. To change a draft the user tells the bot, which makes a new card.
-- An approval or a draft card is bound to a hash of address, tool, and arguments. After **Send**, the server makes exactly that call itself. The model is not asked again and cannot change it.
+- **Two-step sends (preview + confirmToken).** A tool rule may set `twoStep: true`. A call with no token argument is a preview: it runs without a card, and the server records its arguments and plan. The confirm call carries a token. When its arguments, minus token arguments, match an approved preview and the preview's plan matches, it runs without a second card. Token arguments are shown as "confirmation token" on cards and in transcripts. A tool that is not declared two-step is recognised by a result of `applied: false` with a token: its card becomes Preview, never Sent. The rule and the matching are in spec [0003](0003-approvals-and-safety.md).
+- An approval or a draft card is bound to a hash of address, tool, and arguments. After **Send**, the server makes exactly that call itself. The model is not asked again and cannot change it. The one exception is a confirm call that matches an approved two-step preview.
 - An unanswered card expires as deny (0027 §2.6), so a routine never waits forever. A pending draft card stays until the user answers it.
 - Every approval carries `createdAt`, the time the server asked. The app places a draft card at that time in the thread, so a decided card keeps its spot after the app restarts or updates.
 - The same rule covers sending outside connectors: `maru-mail-send` and any other command that sends a message to other people stop at the user's approval (0027 §2.6).

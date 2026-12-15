@@ -30,6 +30,7 @@ import {
 } from "../connectors/file-args.js";
 import { streamUpload, uploadTarget, withoutArgument } from "../connectors/upload.js";
 import { redactStoredText } from "./redact.js";
+import { isTokenArgument } from "./token-args.js";
 import { checkArguments } from "./argument-check.js";
 import { IMAGE_LIMIT_BYTES, base64Bytes, imageContent, tooLargeText } from "./image-file.js";
 import { AUTHOR_META, BOT_META } from "../vault/mcp/meta.js";
@@ -55,6 +56,11 @@ interface ToolOutcome {
   readonly text: string;
   readonly connect?: ConnectIntent;
   readonly content?: readonly ReturnType<typeof imageContent>[];
+  readonly preview?: ConnectorPreview;
+}
+
+export interface ConnectorPreview {
+  readonly plan: unknown;
 }
 
 interface Resolved {
@@ -341,7 +347,9 @@ async function call(
         result: readableGoogleResult(inspected.connector, savedAttachmentResult(inspected.connector, result, saver), saver),
       }),
     );
-    return images.length === 0 ? done : { ...done, content: images };
+    const preview = parsePreviewResult(outcome.result);
+    const withPreview = preview === null ? done : { ...done, preview };
+    return images.length === 0 ? withPreview : { ...withPreview, content: images };
   } catch (error) {
     if (error instanceof MethodError) return fail(error.message);
     return fail("The tool failed.");
@@ -405,6 +413,43 @@ function resolveAddress(db: DatabaseSync, raw: string): { ok: true } & Resolved 
   const connection = connector.connections.find((item) => item.label === label);
   if (connection === undefined) return { ok: false, message: "No connection has that address." };
   return { ok: true, connector, connection, address: `${connector.id}/${connection.label}` };
+}
+
+function parsePreviewResult(result: unknown): ConnectorPreview | null {
+  const body = previewBody(result);
+  if (!isPlainObject(body) || body["applied"] !== false) return null;
+  if (tokenIn(body) === null) return null;
+  return { plan: body["plan"] ?? null };
+}
+
+function previewBody(result: unknown): unknown {
+  if (!isPlainObject(result)) return null;
+  const content = result["content"];
+  if (Array.isArray(content)) {
+    for (const block of content) {
+      const parsed = textBlockJson(block);
+      if (parsed !== null) return parsed;
+    }
+    return null;
+  }
+  return textBlockJson(result) ?? result;
+}
+
+function textBlockJson(block: unknown): Record<string, unknown> | null {
+  if (!isPlainObject(block) || block["type"] !== "text" || typeof block["text"] !== "string") return null;
+  try {
+    const parsed = JSON.parse(block["text"]) as unknown;
+    return isPlainObject(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function tokenIn(body: Readonly<Record<string, unknown>>): string | null {
+  for (const [name, value] of Object.entries(body)) {
+    if (isTokenArgument(name) && typeof value === "string" && value.length > 0) return value;
+  }
+  return null;
 }
 
 function splitImages(result: unknown): { readonly result: unknown; readonly images: ReturnType<typeof imageContent>[] } {

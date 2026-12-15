@@ -16,13 +16,15 @@ import { listStoredMessages } from "../conversations/messages.js";
 import { text, textOrNull } from "../db/rows.js";
 import { callConnection, type McpClient } from "../connectors/connectors.js";
 import { driveApprovalNote, driveCallEffect, driveFileOf, driveItemOf, DRIVE_FOLDER, type DriveItem } from "../connectors/drive-sharing.js";
-import { runnerIs, setToolRunner, type StoredToolCall, type ToolOutcome } from "../loop/engine.js";
+import { runnerIs, setToolRunner, type StoredToolCall, type ToolOutcome, type ToolPreviewOutcome } from "../loop/engine.js";
 import { RESULT_PATH, resultPart } from "../loop/sent-result.js";
 import type { FetchLike, ModelRequest } from "../providers/types.js";
 import { classifyCommand, commandReferencesFile } from "../permissions/command.js";
 import { runsFree } from "../permissions/free-command.js";
 import { approvalBinding } from "../permissions/canonical.js";
 import { decide, type DecideRequest, type Decision } from "../permissions/decide.js";
+import { findPreview, previewBindingFor, previewPlanMatches, type PreviewMatch } from "../approvals/previews.js";
+import { displayTokenArguments, hasTokenArgument, withoutTokenArguments } from "./token-args.js";
 import { parseReview, reviewRequest, reviewRequired, type ReviewVerdict } from "../permissions/review.js";
 import { desktopCallEffect } from "../desktop/effects.js";
 import { NOTES_CONNECTOR, notesCallEffect } from "../vault/effects.js";
@@ -37,7 +39,7 @@ import { readResolvedMode } from "../permissions/mode.js";
 import { botFolder, contained } from "../permissions/paths.js";
 import { SECRETS_FILENAME, type SecretStore } from "../secrets/store.js";
 import type { ConnectIntent } from "../connectors/card.js";
-import { connectorToolName, inspectConnectorCall, runConnectorTool, type InspectedCall } from "./connector.js";
+import { connectorToolName, inspectConnectorCall, runConnectorTool, type ConnectorPreview, type InspectedCall } from "./connector.js";
 import { skillUseNote } from "../skills/obsidian.js";
 import { readSkill } from "../skills/skills.js";
 import { IMAGE_LIMIT_BYTES, imageContent, imageMediaType, imagePayload, sizeText, tooLargeText } from "./image-file.js";
@@ -81,6 +83,7 @@ export type ToolAssessment =
       readonly detail: string;
       readonly binding?: string;
       readonly draft?: DraftSubject;
+      readonly previewId?: string;
     };
 
 type Classified =
@@ -95,6 +98,11 @@ type Classified =
       readonly detail: string;
       readonly binding: string | null;
       readonly draft: DraftSubject | null;
+      readonly address: string;
+      readonly tool: string;
+      readonly arguments: Record<string, unknown>;
+      readonly preview: PreviewMatch | null;
+      readonly previewBinding: string;
     }
   | {
       readonly kind: "ruled";
@@ -132,10 +140,11 @@ export async function assessInstalled(call: StoredToolCall): Promise<ToolAssessm
       summary: classified.summary,
       detail: classified.detail,
     };
-    if (classified.decision !== "ask" || classified.binding === null) return ruled;
+    const withPreview = classified.preview === null ? ruled : { ...ruled, previewId: classified.preview.id };
+    if (classified.decision !== "ask" || classified.binding === null) return withPreview;
     rememberBinding(env.db, call.messageId, classified.binding);
     return {
-      ...ruled,
+      ...withPreview,
       binding: classified.binding,
       ...(classified.draft === null ? {} : { draft: classified.draft }),
     };
@@ -172,6 +181,23 @@ export async function assessShellConnectorCall(call: StoredToolCall): Promise<Sh
     detail: classified.detail,
     binding: classified.binding,
     ...(classified.draft === null ? {} : { draft: classified.draft }),
+    ...(classified.preview === null ? {} : { previewId: classified.preview.id }),
+  };
+}
+
+function previewOutcome(
+  source: { readonly address: string; readonly tool: string; readonly arguments: Record<string, unknown> },
+  preview: ConnectorPreview,
+  matchedPreviewId: string | null,
+): ToolPreviewOutcome {
+  return {
+    address: source.address,
+    tool: source.tool,
+    arguments: source.arguments,
+    plan: preview.plan,
+    binding: previewBindingFor(source.address, source.tool, source.arguments),
+    planMatches: previewPlanMatches(preview.plan, withoutTokenArguments(source.arguments)),
+    matchedPreviewId,
   };
 }
 
@@ -180,7 +206,7 @@ export async function runShellConnectorCall(call: StoredToolCall): Promise<ToolO
   const args = parseArguments(call.arguments);
   if (env === null || args === null) return outcome("failed", "The tool failed.", "The tool failed.");
   try {
-    return await runConnectorTool(
+    const result = await runConnectorTool(
       env,
       "connector_call",
       args,
@@ -188,6 +214,27 @@ export async function runShellConnectorCall(call: StoredToolCall): Promise<ToolO
       { botId: call.botId, name: readBot(env.db, call.botId)?.name },
       call.conversationId,
     );
+    const { preview, ...base } = result;
+    if (preview === undefined) return base;
+    const inspected = inspectConnectorCall(env.db, args);
+    if (!inspected.ok) return base;
+    const matched = hasTokenArgument(inspected.arguments)
+      ? findPreview(env.db, {
+          conversationId: call.conversationId,
+          address: inspected.address,
+          tool: inspected.tool.name,
+          binding: previewBindingFor(inspected.address, inspected.tool.name, inspected.arguments),
+          now: new Date().toISOString(),
+        })
+      : null;
+    return {
+      ...base,
+      preview: previewOutcome(
+        { address: inspected.address, tool: inspected.tool.name, arguments: inspected.arguments },
+        preview,
+        matched?.id ?? null,
+      ),
+    };
   } catch (error) {
     const message = error instanceof Error && error.message.trim().length > 0 ? error.message : "The tool failed.";
     return outcome("failed", message, message);
@@ -230,7 +277,9 @@ async function runCall(env: ToolEnvironment, call: StoredToolCall): Promise<Tool
       call.conversationId,
     );
     const done = outcome(result.status, result.summary, result.text, result.connect);
-    return result.content === undefined ? done : { ...done, content: result.content };
+    const withContent = result.content === undefined ? done : { ...done, content: result.content };
+    if (result.preview === undefined) return withContent;
+    return { ...withContent, preview: previewOutcome(classified, result.preview, classified.preview?.id ?? null) };
   }
   const askWaived = call.granted === true && classified.decision === "ask";
   if (!askWaived) {
@@ -267,7 +316,21 @@ async function classify(env: ToolEnvironment, call: StoredToolCall): Promise<Cla
     return storedOutcomeOf(quickRefusal());
   }
   if (connector === "connector_search") {
-    return { kind: "connector", name: connector, args, decision: null, summary: "", detail: "", binding: null, draft: null };
+    return {
+      kind: "connector",
+      name: connector,
+      args,
+      decision: null,
+      summary: "",
+      detail: "",
+      binding: null,
+      draft: null,
+      address: "",
+      tool: "",
+      arguments: {},
+      preview: null,
+      previewBinding: "",
+    };
   }
   if (connector === "connector_call") return classifyConnectorCall(env, call, args);
   if (call.name === "web_search") return { kind: "web", args };
@@ -320,7 +383,21 @@ async function classifyConnectorCall(env: ToolEnvironment, call: StoredToolCall,
   if (effect !== "read" && isQuickConversation(env.db, call.conversationId)) return storedOutcomeOf(quickRefusal());
   const mode = readResolvedMode(env.db, call.conversationId);
   const reviewed = reviewRequired(effect, inspected.tool.name) ? await connectorReview(env, call, inspected) : null;
-  const decision = decide(
+  const rule = inspected.connector.toolRules.find((item) => item.name === inspected.tool.name);
+  const twoStep = rule?.twoStep === true;
+  const tokenPresent = hasTokenArgument(inspected.arguments);
+  const previewBinding = previewBindingFor(inspected.address, inspected.tool.name, inspected.arguments);
+  const preview =
+    tokenPresent
+      ? findPreview(env.db, {
+          conversationId: call.conversationId,
+          address: inspected.address,
+          tool: inspected.tool.name,
+          binding: previewBinding,
+          now: new Date().toISOString(),
+        })
+      : null;
+  const baseDecision = decide(
     mode,
     {
       tool: "connector_call",
@@ -339,7 +416,13 @@ async function classifyConnectorCall(env: ToolEnvironment, call: StoredToolCall,
     },
     { allowlist: bot.allowlist, orchestrator: bot.orchestrator },
   );
-  const detail = JSON.stringify(inspected.arguments);
+  const decision: Decision =
+    baseDecision === "ask" && twoStep && !tokenPresent
+      ? "allow"
+      : baseDecision === "ask" && preview !== null && preview.approvedAt !== null && preview.planMatches
+        ? "allow"
+        : baseDecision;
+  const detail = JSON.stringify(displayTokenArguments(inspected.arguments));
   const binding = approvalBinding({
     address: inspected.address,
     tool: inspected.tool.name,
@@ -353,10 +436,10 @@ async function classifyConnectorCall(env: ToolEnvironment, call: StoredToolCall,
         : await driveNote(env, inspected);
   const line = note === null ? `${inspected.address} ${inspected.tool.name}` : `${inspected.address} ${inspected.tool.name}. ${note}`;
   const summary = reviewed === null ? line : `${reviewed.reason} ${line}`.trim();
-  const rule = inspected.connector.toolRules.find((item) => item.name === inspected.tool.name);
+  const shownArguments = displayTokenArguments(inspected.arguments);
   const draft =
     effect === "send" && decision === "ask" && !isPublishShareInvite(inspected.tool.name)
-      ? { address: inspected.address, arguments: inspected.arguments, mapping: rule?.draft ?? null }
+      ? { address: inspected.address, arguments: shownArguments, mapping: rule?.draft ?? null }
       : null;
   return {
     kind: "connector",
@@ -367,6 +450,11 @@ async function classifyConnectorCall(env: ToolEnvironment, call: StoredToolCall,
     detail: detail.length <= 4000 ? detail : detail.slice(0, 4000),
     binding,
     draft,
+    address: inspected.address,
+    tool: inspected.tool.name,
+    arguments: inspected.arguments,
+    preview,
+    previewBinding,
   };
 }
 

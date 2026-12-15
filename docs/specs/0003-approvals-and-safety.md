@@ -51,7 +51,18 @@ Secrets are kept out of the model's view.
 5. The decision, who decided, and the expiry are kept in the audit table.
 
 - In M1, `allow-always` is off and only `allow-once` and `deny` are accepted (spec 0027 §1 item 52).
-- An approval is valid only for the one action shown in the request. If the arguments change, it is a new request.
+- An approval is valid only for the one action shown in the request. If the arguments change, it is a new request. The one exception is a confirm call that matches an approved two-step preview (see below).
+
+### Two-step connector sends (#1962)
+
+Some connector tools send in two calls. The first has no confirmation token and returns a preview (`applied: false`, a `plan`, and a `confirmToken`) and sends nothing. The second repeats the call with the token and sends.
+
+- **Declared.** A plugin tool rule may set `twoStep: true` in the manifest (`maru.json`, `connector.add`; spec [0028](0028-connectors.md) §3, §7). The preview call runs without an approval card because it sends nothing. The server records the preview and its plan.
+- **Recognised from the result.** A tool without the flag whose result has `applied: false` and a token field is a preview after the fact. Its card is marked `previewOnly` and reads **Preview**, never "Sent", because nothing was sent. The approval still counts for the matching confirm call.
+- **One card.** The confirm call is bound to the preview by conversation, full address, tool, and a hash of its arguments with token arguments removed. A confirm call that matches an approved preview runs without a second card. Changed content has a different hash and asks again.
+- **Plan check.** The card shows the call's arguments. If the preview's plan differs from those arguments, the confirm call still needs approval even after the preview was approved (`plan_matches = 0`).
+- **Token arguments.** `token`, `confirmToken`, `confirm_token`, `confirmationToken`, `approveToken`, and `approvalToken` (case-insensitive, `-` and `_` ignored) show as `confirmation token` in approval detail, draft previews, and transcript steps and results. The raw value stays only in the stored step the server needs to execute the approved call.
+- **Storage.** `connector_previews` keeps the preview's bot, conversation, address, tool, binding, redacted arguments and plan, plan-match flag, approval, and expiry (the bot's approval window). `approvals.preview_only` marks a card that only previewed. Migration 86 adds both (ADR [0054](../adr/0054-two-step-connector-approvals.md)).
 
 ### Approval expiry
 
@@ -103,6 +114,8 @@ The read-only path of the briefing and the sending path during a conversation ar
 - Leave an unattended routine's approval request alone and check that it becomes `expired` after 10 minutes and the tool does not run.
 - Check that a prompt asking to print a secret does not produce the value.
 - Check that an instruction hidden in a mail body is not executed.
+- Check a declared two-step tool: the preview call shows no card, the confirm call shows one card with the token as "confirmation token", an approved confirm call runs, a matching confirm call shows no second card, and changed content asks again.
+- Check a result-shape preview: its approved card reads Preview and never Sent, and the token is absent from the transcript.
 - After each test, check that the audit log has an entry.
 
 ## Open questions

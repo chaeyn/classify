@@ -2110,6 +2110,32 @@ ALTER TABLE model_usage_v85 RENAME TO model_usage;
 ${MODEL_USAGE_INDEXES}
 CREATE INDEX model_usage_team_post ON model_usage (team_post_id);`,
   },
+  {
+    version: 86,
+    name: "two_step_connector_approvals",
+    sql: `
+ALTER TABLE approvals ADD COLUMN preview_only INTEGER NOT NULL DEFAULT 0 CHECK (preview_only IN (0, 1));
+
+CREATE TABLE connector_previews (
+  id TEXT PRIMARY KEY,
+  bot_id TEXT NOT NULL REFERENCES bots (id),
+  conversation_id TEXT NOT NULL REFERENCES conversations (id),
+  address TEXT NOT NULL,
+  tool TEXT NOT NULL,
+  binding TEXT NOT NULL,
+  arguments TEXT NOT NULL CHECK (json_valid(arguments)),
+  plan TEXT CHECK (plan IS NULL OR json_valid(plan)),
+  plan_matches INTEGER NOT NULL DEFAULT 0 CHECK (plan_matches IN (0, 1)),
+  approved_at TEXT,
+  approval_id TEXT REFERENCES approvals (id),
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
+
+CREATE INDEX connector_previews_match
+  ON connector_previews (conversation_id, address, tool, binding, expires_at);
+`,
+  },
 ];
 
 const latestMigration = MIGRATIONS.at(-1);

@@ -60,6 +60,34 @@ describe("maru connector call", () => {
     expect(world.calls).toEqual([{ name: "share_folder", arguments: { id: "f-1" } }]);
   });
 
+  it("pairs a declared two-step send into one card", async () => {
+    const world = await boot();
+    const preview = await call(world, ["mail", "send_preview", "--json", '{"to":"a","text":"b"}']);
+    expect(preview.exitCode).toBe(0);
+    expect(approvalCount(world.db)).toBe(0);
+
+    const confirmArgs = { to: "a", text: "b", confirmToken: "tok-123" };
+    const pending = call(world, ["mail", "send_preview", "--json", JSON.stringify(confirmArgs)]);
+    const approval = await pendingApproval(world.db);
+    expect(approval.kind).toBe("draft");
+    const row = world.db.prepare("SELECT detail FROM approvals WHERE id = ?").get(approval.id);
+    if (row === undefined) throw new Error("no approval row");
+    expect(text(row, "detail")).toContain("confirmation token");
+    expect(text(row, "detail")).not.toContain("tok-123");
+
+    await callMethod(world.daemon.socketPath, "approval.resolve", {
+      id: approval.id,
+      decision: "send",
+      key: "k-two-step",
+    });
+    expect((await pending).exitCode).toBe(0);
+    expect(world.calls.at(-1)).toEqual({ name: "send_preview", arguments: confirmArgs });
+
+    const again = await call(world, ["mail", "send_preview", "--json", JSON.stringify(confirmArgs)]);
+    expect(again.exitCode).toBe(0);
+    expect(approvalCount(world.db)).toBe(1);
+  });
+
   it("asks before a send with a draft card, and Send runs it", async () => {
     const world = await boot();
     const pending = call(world, ["mail", "send_reply", "--json", '{"to":"person@example.com","text":"hi"}']);
@@ -160,11 +188,20 @@ async function boot(): Promise<World> {
           { name: "read_message", title: "Read", description: "Read one message", inputSchema: SCHEMA },
           { name: "share_folder", title: "Share", description: "Share a folder", inputSchema: SCHEMA },
           { name: "send_reply", title: "Reply", description: "Send a reply", inputSchema: SCHEMA },
+          { name: "send_preview", title: "Send preview", description: "Two-step send", inputSchema: SCHEMA },
         ],
       });
     },
     callTool(input) {
       calls.push({ name: input.name, arguments: input.arguments });
+      if (input.name === "send_preview") {
+        const token = input.arguments["confirmToken"];
+        const body =
+          typeof token === "string"
+            ? { applied: true, id: "msg-1" }
+            : { applied: false, plan: { to: "a", text: "b" }, confirmToken: "tok-123" };
+        return Promise.resolve({ ok: true, result: { content: [{ type: "text", text: JSON.stringify(body) }] } });
+      }
       return Promise.resolve({ ok: true, result: { text: `body of ${String(input.arguments["id"])}` } });
     },
   };
@@ -190,6 +227,7 @@ async function boot(): Promise<World> {
     toolRules: [
       { name: "read_message", effect: "read" },
       { name: "send_reply", effect: "send", draft: { to: "to", body: "text" } },
+      { name: "send_preview", effect: "send", twoStep: true, draft: { to: "to", body: "text" } },
     ],
   });
   await callMethod(daemon.socketPath, "connection.add", { id: "mail-work", connector: "mail", label: "work" });

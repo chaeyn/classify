@@ -287,6 +287,25 @@ describe('draft cards in a Maru Server conversation', () => {
     expect(server.approval('draft-4')?.state).toBe('pending')
   })
 
+  it('labels a preview-only card Preview, never Sent', async () => {
+    const server = await startServer()
+    server.requestDraft({
+      id: 'draft-preview',
+      bot: 'scout',
+      summary: 'mail/school send_message',
+      preview: MAPPED,
+      state: 'allowed',
+      previewOnly: true,
+    })
+    const { log } = await openPanel(server)
+
+    const card = await findCard(log, 'Draft to staff@example.com')
+    expect(card.getByText('Preview')).toBeTruthy()
+    expect(card.getByText('Preview only. Nothing was sent by this call.')).toBeTruthy()
+    expect(card.queryByText('Sent')).toBeNull()
+    expect(card.queryByText('Sent from mail/school.')).toBeNull()
+  })
+
   it('follows a decision made on another client', async () => {
     const server = await startServer()
     server.requestDraft({

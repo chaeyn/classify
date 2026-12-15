@@ -199,8 +199,9 @@ describe("migrate from an empty file", () => {
         { version: 83, name: "bot_designer_storage" },
         { version: 84, name: "soul_changes_designer_source" },
         { version: 85, name: "model_usage_designer" },
+        { version: 86, name: "two_step_connector_approvals" },
       ]);
-      expect(SCHEMA_VERSION).toBe(85);
+      expect(SCHEMA_VERSION).toBe(86);
       expect(tableNames(db).has("summary_chunks")).toBe(true);
       expect(tableNames(db).has("vault_notes")).toBe(true);
       expect(tableNames(db).has("vault_runs")).toBe(true);
@@ -471,6 +472,7 @@ describe("migrate from an empty file", () => {
         { version: 83, name: "bot_designer_storage" },
         { version: 84, name: "soul_changes_designer_source" },
         { version: 85, name: "model_usage_designer" },
+        { version: 86, name: "two_step_connector_approvals" },
       ]);
       expect(tableNames(db).has("entry_skips")).toBe(true);
       expect(columnNames(db, "turns")).toEqual(expect.arrayContaining(["partial_text", "prompt", "routine_id"]));
@@ -881,6 +883,7 @@ describe("migrate from an empty file", () => {
         { version: 83, name: "bot_designer_storage" },
         { version: 84, name: "soul_changes_designer_source" },
         { version: 85, name: "model_usage_designer" },
+        { version: 86, name: "two_step_connector_approvals" },
       ]);
       db.prepare(
         `INSERT INTO entry_skips (account_id, model_id, skip_until, error)

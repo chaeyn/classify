@@ -44,6 +44,7 @@ export function toDraftCard(approval: DraftApproval): DraftCard {
     ...splitSummary(approval.summary, approval.preview.address),
     expiresAt: Date.parse(approval.expiresAt),
     preview: toPreview(approval.preview),
+    ...(approval.previewOnly === true ? { previewOnly: true } : {}),
   }
 }
 

@@ -855,6 +855,8 @@ export class FakeMaruServer {
     conversation?: string
     createdAt?: string
     expiresAt?: string
+    state?: Approval['state']
+    previewOnly?: boolean
   }): Approval {
     const approval: Approval = {
       kind: 'draft',
@@ -866,10 +868,11 @@ export class FakeMaruServer {
       detail: '',
       createdAt: input.createdAt ?? new Date().toISOString(),
       expiresAt: input.expiresAt ?? new Date(Date.now() + 10 * 60_000).toISOString(),
-      state: 'pending',
+      state: input.state ?? 'pending',
       decidedBy: null,
       decidedAt: null,
       preview: input.preview,
+      ...(input.previewOnly === true ? { previewOnly: true } : {}),
     }
     this.#approvals.set(approval.id, approval)
     this.#store({ event: 'approval', seq: 0, data: approval })
