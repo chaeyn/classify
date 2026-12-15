@@ -24,6 +24,7 @@ const desktopRoot = join(here, '../../..')
 const nodeRequire = createRequire(join(desktopRoot, 'package.json'))
 
 type Box = { left: number; top: number; right: number; bottom: number }
+type MountSample = { row: Box; bubble: Box; next: Box; toolbar: boolean }
 type Probe = {
   row: Box
   bubble: Box
@@ -32,6 +33,7 @@ type Probe = {
   reveal: Box
   unplaced: Box
   pinned: { row: Box; bubble: Box; message: Box }
+  mount: { before: MountSample; after: MountSample }
 }
 
 function electronBinary(): string {
@@ -83,7 +85,7 @@ function ownerMessage(): Message {
   }
 }
 
-function stubbedThreadHtml(): string {
+function stubbedThreadHtml(ownerActive = false): string {
   const store = {
     getState: () => ({ index: { agents: [] } }),
     subscribe: () => () => undefined,
@@ -120,7 +122,8 @@ function stubbedThreadHtml(): string {
               <Bubble
                 message={ownerMessage()}
                 delivery={{ state: 'delivered' }}
-                active={false}
+                active={ownerActive}
+                recent={ownerActive}
                 onActivate={() => undefined}
               />
               <Bubble
@@ -173,6 +176,20 @@ function fixtureHtml(thread: string): string {
   </main>
 </div>
 <script>
+  window.measureOwner = () => {
+    const owner = document.querySelector('.thread > .message[data-message-id="owner-2"]')
+    if (!owner) return { error: 'missing owner row' }
+    const r = owner.getBoundingClientRect()
+    const b = owner.querySelector(':scope > .bubble').getBoundingClientRect()
+    const n = owner.nextElementSibling.getBoundingClientRect()
+    const boxOf = (rect) => ({ left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom })
+    return {
+      row: boxOf(r),
+      bubble: boxOf(b),
+      next: boxOf(n),
+      toolbar: Boolean(owner.querySelector('.message-toolbar')),
+    }
+  }
   window.measureActions = () => {
     const row = document.querySelector('.thread > .message[data-actions-aside="corner"] > .message-actions')
     const message = row && row.closest('.message')
@@ -198,7 +215,7 @@ function fixtureHtml(thread: string): string {
     message.setAttribute('data-actions-aside', '')
     const unplaced = box(next)
     message.setAttribute('data-actions-aside', 'corner')
-    return { ...before, reveal, unplaced }
+    return { ...before, reveal, unplaced, mount: { before: window.measureOwner() } }
   }
 </script>`
 }
@@ -216,8 +233,10 @@ function spawnDetail(result: SpawnSyncReturns<string>): string {
 function measureActions(): Probe | { error: string } {
   const dir = mkdtempSync(join(tmpdir(), 'maru-message-actions-layout-'))
   const htmlPath = join(dir, 'fixture.html')
+  const afterPath = join(dir, 'fixture-mounted.html')
   const scriptPath = join(dir, 'measure.cjs')
   writeFileSync(htmlPath, fixtureHtml(stubbedThreadHtml()))
+  writeFileSync(afterPath, fixtureHtml(stubbedThreadHtml(true)))
   writeFileSync(
     scriptPath,
     `const { app, BrowserWindow } = require('electron')
@@ -228,6 +247,8 @@ app.whenReady().then(async () => {
     const win = new BrowserWindow({ show: false, width: 1280, height: 800, webPreferences: { offscreen: true } })
     await win.loadFile(process.env.ACTIONS_HTML)
     const probe = await win.webContents.executeJavaScript('measureActions()')
+    await win.loadFile(process.env.ACTIONS_AFTER_HTML)
+    probe.mount.after = await win.webContents.executeJavaScript('measureOwner()')
     process.stdout.write('ACTIONS_LAYOUT ' + JSON.stringify(probe) + '\\n')
     win.destroy()
     app.exit(0)
@@ -248,7 +269,11 @@ app.whenReady().then(async () => {
       `--user-data-dir=${join(dir, 'user-data')}`,
       scriptPath,
     ],
-    { env: { ...process.env, ACTIONS_HTML: htmlPath }, encoding: 'utf8', timeout: 90_000 },
+    {
+      env: { ...process.env, ACTIONS_HTML: htmlPath, ACTIONS_AFTER_HTML: afterPath },
+      encoding: 'utf8',
+      timeout: 90_000,
+    },
   )
   rmSync(dir, { recursive: true, force: true })
   if (result.status !== 0)
@@ -304,6 +329,28 @@ describe('team message action row layout', () => {
       expect(Math.abs(row.left - bubble.left) <= 1, detail).toBe(true)
       expect(row.right < bubble.right, detail).toBe(true)
       expect(row.bottom <= message.bottom, detail).toBe(true)
+    },
+    120_000,
+  )
+})
+
+describe('message action mounting', () => {
+  it.skipIf(electronLibraries !== null)(
+    'keeps the row height and spacing when an old row mounts its actions',
+    () => {
+      const probe = measureActions()
+      expect(probe).not.toHaveProperty('error')
+      if ('error' in probe) return
+      const { before, after } = probe.mount
+      const detail = JSON.stringify(probe.mount)
+      expect(before.toolbar).toBe(false)
+      expect(after.toolbar).toBe(true)
+      const height = (box: Box) => box.bottom - box.top
+      expect(height(after.row), detail).toBe(height(before.row))
+      expect(height(after.bubble), detail).toBe(height(before.bubble))
+      expect(after.bubble).toEqual(before.bubble)
+      expect(after.next.top, detail).toBe(before.next.top)
+      expect(overlaps(after.row, after.next), detail).toBe(false)
     },
     120_000,
   )

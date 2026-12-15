@@ -331,6 +331,7 @@ const Item = memo(function Item({
   item,
   persistentActions,
   active,
+  recent,
   onActivate,
   onExpandWork,
   compactWorkTrace,
@@ -338,6 +339,7 @@ const Item = memo(function Item({
   item: ThreadItem
   persistentActions: boolean
   active: boolean
+  recent: boolean
   onActivate(id: string): void
   onExpandWork(header: HTMLButtonElement, automatic?: boolean): void
   compactWorkTrace: boolean
@@ -392,6 +394,7 @@ const Item = memo(function Item({
           delivery={item.delivery}
           persistentActions={persistentActions}
           active={active}
+          recent={recent}
           onActivate={onActivate}
           speakerAgentId={'speakerAgentId' in item ? item.speakerAgentId : undefined}
           continued={item.continued}
@@ -837,6 +840,17 @@ export function Thread({
     const start = mountedStart(items, fromKey)
     return start === 0 ? items : items.slice(start)
   }, [items, fromKey])
+  const recentKeys = useMemo(() => {
+    const keys = new Set<string>()
+    let count = 0
+    for (let at = rows.length - 1; at >= 0 && count < 24; at -= 1) {
+      const item = rows[at]
+      if (item?.kind !== 'bubble') continue
+      keys.add(item.key)
+      count += 1
+    }
+    return keys
+  }, [rows])
   const rowsRef = useRef(rows)
   const anchorStale = useRef(false)
   const rememberAnchor = useCallback((element: HTMLElement, row?: HTMLElement) => {
@@ -1443,6 +1457,7 @@ export function Thread({
                   item={item}
                   persistentActions={item === latestReply}
                   active={focusableId(item) === tabStop}
+                  recent={recentKeys.has(item.key)}
                   onActivate={setActiveId}
                   onExpandWork={holdWorkExpansion}
                   compactWorkTrace={compactWorkTrace}

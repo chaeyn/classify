@@ -65,7 +65,47 @@ function renderBubble(jumpTo = vi.fn(), speakerAgentId?: string, persistentActio
   return { jumpTo }
 }
 
+function renderOldDelivery(
+  delivery: { state: 'failed'; error: string } | { state: 'unconfirmed'; error: string },
+) {
+  const store = {
+    getState: () => ({ index: { agents: [] } }),
+    subscribe: () => () => undefined,
+  } as unknown as AssistantStore
+  const services: ThreadServices = {
+    actions: null,
+    compactDirectActions: false,
+    mentionMembers: [],
+    mentionTeams: [],
+    artifactVersions: EMPTY_ARTIFACT_VERSIONS,
+    jumpTo: () => undefined,
+    announce: () => undefined,
+  }
+  render(
+    <AssistantContext.Provider value={{ store } as AssistantEnvironment}>
+      <UiProvider container={null}>
+        <ThreadContext.Provider value={services}>
+          <Bubble
+            message={reply()}
+            delivery={delivery}
+            active={false}
+            recent={false}
+            onActivate={() => undefined}
+          />
+        </ThreadContext.Provider>
+      </UiProvider>
+    </AssistantContext.Provider>,
+  )
+}
+
 describe('message actions without a More button', () => {
+  it('shows failed and unconfirmed notes on an old row before any interaction', () => {
+    renderOldDelivery({ state: 'failed', error: 'Offline' })
+    expect(screen.getByText('Not sent: Offline')).toBeTruthy()
+    cleanup()
+    renderOldDelivery({ state: 'unconfirmed', error: 'Offline' })
+    expect(screen.getByText('Connection lost. Checking whether it was sent…')).toBeTruthy()
+  })
   it('has no More button in the hover toolbar', () => {
     renderBubble()
     const toolbar = screen.getByRole('toolbar', { name: 'Message actions' })
