@@ -121,7 +121,7 @@ export const MODEL_TOOLS: readonly ModelTool[] = [
         arguments: {
           type: "object",
           description:
-            "Arguments for that tool. An argument that takes file content can be {\"$file\": \"<path in your folder, or a media id>\"}; Maru sends the file as base64, up to 20 MB. A larger file goes only where the tool has an upload route; if the call says it cannot, tell the user that the connector cannot take it.",
+            "Arguments for that tool. An argument that takes file content can be {\"$file\": \"<path in your folder, or a media id>\"}; Maru sends the file as base64, up to 20 MB. A larger file goes only where the tool has an upload route; if the call says it cannot, say why (size or no endpoint) and do not report that the tool is missing.",
         },
       },
       required: ["connection", "tool", "arguments"],
