@@ -116,6 +116,9 @@ export async function acceptConnect(
   const known = findDeviceByPublicKey(services.db, peerKey);
   log("info", "connect-peer", { known: known === null ? 0 : 1, revoked: known?.revoked === true ? 1 : 0 });
   const control = controlStream(session);
+  session.onpathlost = (code, reason) => {
+    control.close(code, reason);
+  };
   if (known !== null && !known.revoked) {
     startProtocol(services, control, log);
     return;
