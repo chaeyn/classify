@@ -63,6 +63,7 @@ export function parseArgs(argv) {
     lossPct: 0,
     retransmitMs: 200,
     relaySeconds: 0,
+    networkRuns: 0,
     holePunchOnly: false,
     serveSession: null,
     serverOut: null,
@@ -89,11 +90,15 @@ export function parseArgs(argv) {
     else if (flag === "--loss-pct") options.lossPct = percentage(valueOf(argv, ++index, flag), flag);
     else if (flag === "--retransmit-ms") options.retransmitMs = nonNegative(valueOf(argv, ++index, flag), flag);
     else if (flag === "--relay-seconds") options.relaySeconds = positive(valueOf(argv, ++index, flag), flag);
+    else if (flag === "--network-runs") options.networkRuns = positive(valueOf(argv, ++index, flag), flag);
     else if (flag === "--hole-punch-only") options.holePunchOnly = true;
     else if (flag === "--serve-session") options.serveSession = valueOf(argv, ++index, flag);
     else if (flag === "--server-out") options.serverOut = valueOf(argv, ++index, flag);
     else if (flag === "--client-session") options.clientSession = valueOf(argv, ++index, flag);
     else throw new Error(`unknown option ${String(flag)}`);
+  }
+  if (options.networkRuns > 0 && options.path !== "direct") {
+    throw new Error("--network-runs needs --path direct");
   }
   return options;
 }
@@ -1169,6 +1174,12 @@ async function createKeyClient(keyReach, identity, device, options, onAsk, proto
     peer,
     tunnel,
     relayCounters: transportCounters,
+    path: () => session.path,
+    dropPath: (id) => session.dropPath(id, 1006, "bench network change"),
+    restartDirect: () => {
+      if (directLink === null) throw new Error("this link has no direct path");
+      return directLink.restart();
+    },
     close() {
       client.close();
       try {
@@ -1418,6 +1429,60 @@ async function measureRpc(options, client) {
     samples.push(performance.now() - started);
   }
   return summarize(samples);
+}
+
+const NETWORK_CHANGE_TIMEOUT_MS = 30_000;
+
+export async function measureNetworkChange(options, connection) {
+  const reattachSamples = [];
+  const recoverySamples = [];
+  const rpcSamples = [];
+  const detail = [];
+  for (let index = 0; index < options.networkRuns; index += 1) {
+    const before = connection.path();
+    if (before?.kind !== "direct") throw new Error("a network change needs an active direct path");
+    const started = performance.now();
+    connection.dropPath(before.id);
+    await connection.restartDirect();
+    const deadline = started + (options.networkTimeoutMs ?? NETWORK_CHANGE_TIMEOUT_MS);
+    let reattachedAt = null;
+    for (;;) {
+      const current = connection.path();
+      if (current?.kind === "direct" && current.id !== before.id) {
+        reattachedAt = performance.now();
+        break;
+      }
+      if (performance.now() > deadline) {
+        throw new Error("the direct path did not return after the network change");
+      }
+      await sleepTimer(5);
+    }
+    await connection.client.call(
+      "app.version",
+      { version: BENCH_VERSION, minServer: BENCH_VERSION },
+      10_000,
+    );
+    const recoveredAt = performance.now();
+    const after = connection.path();
+    reattachSamples.push(reattachedAt - started);
+    recoverySamples.push(recoveredAt - started);
+    rpcSamples.push(recoveredAt - reattachedAt);
+    detail.push({
+      pathIdBefore: before.id,
+      pathIdAfter: after?.id ?? null,
+      reattachMs: round(reattachedAt - started),
+      recoveryMs: round(recoveredAt - started),
+      rpcMs: round(recoveredAt - reattachedAt),
+    });
+    await sleepTimer(50);
+  }
+  return {
+    runs: reattachSamples.length,
+    reattachMs: summarize(reattachSamples),
+    recoveryMs: summarize(recoverySamples),
+    rpcMs: summarize(rpcSamples),
+    detail,
+  };
 }
 
 async function setupModel(socketPath, model, runs) {
@@ -1748,6 +1813,7 @@ async function main() {
         ice: options.ice,
         netem: options.netem,
         relaySeconds: options.relaySeconds,
+        networkRuns: options.networkRuns,
       },
       results: { tuiRedraw },
     };
@@ -1768,6 +1834,9 @@ async function main() {
           conversations.slice(0, tokenRuns),
           model,
         );
+      }
+      if (options.networkRuns > 0) {
+        result.results.networkChange = await measureNetworkChange(options, mainConnection);
       }
       if (!options.skipTransfer) {
         await waitFor(
@@ -1897,6 +1966,7 @@ async function runClientPeer(options) {
     netem: options.netem,
     runs: session.runs,
     rpcCalls: session.rpcCalls,
+    networkRuns: session.networkRuns ?? 0,
   };
   const tempRoot = mkdtempSync(path.join(process.env.TMPDIR ?? tmpdir(), "maru-connect-peer-client-"));
   const transferPath = path.join(tempRoot, "bench-transfer.bin");
@@ -1940,6 +2010,7 @@ async function runClientPeer(options) {
         transferBytes: session.transferBytes,
         ice: session.ice,
         netem: clientOptions.netem ?? null,
+        networkRuns: clientOptions.networkRuns,
       },
       results: {},
     };
@@ -1950,6 +2021,9 @@ async function runClientPeer(options) {
     try {
       result.results.rpc = await measureRpc(clientOptions, mainConnection.client);
       if (!session.skipToken) result.results.firstToken = await measureFirstTokenClient(mainConnection.client, session.conversations);
+      if (clientOptions.networkRuns > 0) {
+        result.results.networkChange = await measureNetworkChange(clientOptions, mainConnection);
+      }
       if (!session.skipTransfer) {
         let baselineTimes = [];
         if (!session.skipChat && session.baselineConversation !== undefined) {
@@ -2091,6 +2165,7 @@ async function runServerPeer(options) {
       runs: options.runs,
       rpcCalls: options.rpcCalls,
       tokenRuns,
+      networkRuns: options.networkRuns,
       skipTransfer: options.skipTransfer,
       skipChat: options.skipChat,
     };
