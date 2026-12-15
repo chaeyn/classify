@@ -8,7 +8,7 @@
 
 Every metric in #2045 drops by at least half from a baseline measured on the same machine, with no visible change. The prototypes reach half on script time, reopen, Settings, and idle with a Server bot or a Worker pane open. Three rows need a decision:
 
-- **Main-thread time of a streamed reply** falls 38% to 48% with nothing visible changed, and 54% to 65% for a Server bot if the "Working for" label stops its light sweep.
+- **Main-thread time of a streamed reply** falls 37% to 48% with nothing visible changed, and 54% to 65% for a Server bot if the "Working for" label stops its light sweep.
 - **Chat interactive** falls 10% to 14%. An empty Electron window already uses most of the target.
 - **Memory** cannot halve. An empty Electron window is above the target.
 
