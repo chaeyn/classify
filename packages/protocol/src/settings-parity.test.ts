@@ -29,7 +29,7 @@ describe("settings parity", () => {
 
   it("fails when a prefs method has no command", () => {
     const prefs = METHOD_NAMES.filter((method) => method.startsWith("prefs."));
-    expect(prefs).toHaveLength(5);
+    expect(prefs).toHaveLength(6);
     expect(missingSettingsCommands(prefs, MARU_COMMANDS)).toEqual([]);
     const commands = MARU_COMMANDS.filter((entry) => !entry.method.startsWith("prefs."));
     expect(missingSettingsCommands(SETTINGS_METHODS, commands)).toEqual(prefs);

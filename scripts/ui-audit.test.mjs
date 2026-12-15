@@ -150,6 +150,9 @@ test("every state has a unique id and a known scenario", () => {
     "selection-chat",
     "selection-file-pdf",
     "selection-file-text",
+    "sidebar-hidden-bots-reorder",
+    "sidebar-hidden-bots-drag-target",
+    "sidebar-hidden-bots-tooltip",
   ]) {
     assert.ok(ids.includes(id), id);
   }
@@ -379,12 +382,18 @@ test("every state has a unique id and a known scenario", () => {
   for (const [id, arg, reveal] of [
     ["sidebar-hidden-bots", "closed", ".hidden-bots .sidebar-section-toggle"],
     ["sidebar-hidden-bots-open", "open", ".hidden-bots .bot-list .bot-row"],
+    ["sidebar-hidden-bots-reorder", "reorder", ".hidden-bots .bot-list"],
+    ["sidebar-hidden-bots-drag-target", "drag-target", ".hidden-bots"],
+    ["sidebar-hidden-bots-tooltip", "closed", ".hidden-bots .sidebar-section-toggle"],
   ]) {
     const state = STATES.find((entry) => entry.id === id);
     assert.equal(state?.scenario, "team", id);
     assert.deepEqual(state?.enter, ["hidden-bots", arg], id);
     assert.equal(state?.reveal, reveal, id);
   }
+  const hiddenTooltip = STATES.find((entry) => entry.id === "sidebar-hidden-bots-tooltip");
+  assert.equal(hiddenTooltip?.tooltip, true);
+  assert.equal(hiddenTooltip?.hover, ".hidden-bots .sidebar-section-toggle");
   const noUpdate = STATES.find((state) => state.id === "sidebar-no-update");
   assert.equal(noUpdate?.scenario, "default");
   assert.equal(noUpdate?.enter, null);

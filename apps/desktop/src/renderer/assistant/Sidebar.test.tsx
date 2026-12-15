@@ -8,7 +8,7 @@ import { AssistantContext } from './context'
 import { NOTIFICATION_DEFAULTS } from '../../shared/notifications'
 import { BOT_ORDER_KEY, loadBotOrder, resetBotOrderCache } from './botOrder'
 import { resetBotTeamsCache, seedBotTeams } from './teams'
-import { hideBot, loadHiddenBots, resetHiddenBotsCache } from './hiddenBots'
+import { hideBot, loadHiddenBots, resetHiddenBotsCache, saveHiddenBots } from './hiddenBots'
 import { notificationSettingsStore } from './notificationPrefs'
 import { SIDEBAR_WIDTH } from './panelWidths'
 import {
@@ -1066,6 +1066,204 @@ describe('Sidebar roster', () => {
       screen.getByRole('button', { name: /Hidden bots 1/ }).getAttribute('aria-expanded'),
     ).toBe('true')
     expect(screen.getByRole('button', { name: /Writing/ })).toBeTruthy()
+  })
+
+  it('reorders hidden bots by drag and keyboard and survives reload', async () => {
+    saveHiddenBots(['writing', 'research'])
+    await renderSidebar({ width: 272 })
+    fireEvent.click(screen.getByRole('button', { name: /Hidden bots 2/ }))
+    const hiddenList = () => screen.getByRole('list', { name: 'Hidden bots list' })
+    const hiddenNames = () =>
+      within(hiddenList())
+        .getAllByRole('button')
+        .map((button) => button.querySelector('.bot-row-name')?.textContent)
+    expect(hiddenNames()).toEqual(['Writing', 'Research'])
+
+    const writing = within(hiddenList()).getByRole('button', { name: /Writing/ })
+    const research = within(hiddenList()).getByRole('button', { name: /Research/ })
+    vi.spyOn(writing, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 30))
+    fireEvent.dragStart(research)
+    fireEvent(writing, new MouseEvent('dragover', { bubbles: true, cancelable: true, clientY: 8 }))
+    expect(writing.getAttribute('data-drop-target')).toBe('before')
+    fireEvent(writing, new MouseEvent('drop', { bubbles: true, cancelable: true, clientY: 8 }))
+    fireEvent.dragEnd(research)
+    expect(hiddenNames()).toEqual(['Research', 'Writing'])
+    expect(loadHiddenBots()).toEqual(['research', 'writing'])
+
+    const moved = within(hiddenList()).getByRole('button', { name: /Writing/ })
+    moved.focus()
+    fireEvent.keyDown(moved, { key: 'ArrowUp', altKey: true })
+    expect(hiddenNames()).toEqual(['Writing', 'Research'])
+    expect(loadHiddenBots()).toEqual(['writing', 'research'])
+
+    cleanup()
+    resetHiddenBotsCache()
+    await renderSidebar({ width: 272 })
+    fireEvent.click(screen.getByRole('button', { name: /Hidden bots 2/ }))
+    expect(hiddenNames()).toEqual(['Writing', 'Research'])
+  })
+
+  it('drags a bot from Bots into Hidden bots at the drop position', async () => {
+    saveHiddenBots(['research'])
+    await renderSidebar({ width: 272 })
+    fireEvent.click(screen.getByRole('button', { name: /Hidden bots 1/ }))
+    const bots = () => screen.getByRole('list', { name: 'Bots' })
+    const hiddenList = () => screen.getByRole('list', { name: 'Hidden bots list' })
+    const writing = within(bots()).getByRole('button', { name: /Writing/ })
+    const hiddenResearch = within(hiddenList()).getByRole('button', { name: /Research/ })
+    vi.spyOn(hiddenResearch, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 30))
+
+    fireEvent.dragStart(writing)
+    fireEvent(
+      hiddenResearch,
+      new MouseEvent('dragover', { bubbles: true, cancelable: true, clientY: 22 }),
+    )
+    expect(hiddenResearch.getAttribute('data-drop-target')).toBe('after')
+    fireEvent(
+      hiddenResearch,
+      new MouseEvent('drop', { bubbles: true, cancelable: true, clientY: 22 }),
+    )
+    fireEvent.dragEnd(writing)
+
+    expect(loadHiddenBots()).toEqual(['research', 'writing'])
+    expect(loadPinnedBots()).toEqual([])
+    expect(
+      within(hiddenList())
+        .getAllByRole('button')
+        .map((button) => button.querySelector('.bot-row-name')?.textContent),
+    ).toEqual(['Research', 'Writing'])
+    expect(within(bots()).queryByRole('button', { name: /Writing/ })).toBeNull()
+  })
+
+  it('shows an empty Hidden bots header as a drop target during a drag', async () => {
+    await renderSidebar({ width: 272 })
+    const writing = within(screen.getByRole('list', { name: 'Bots' })).getByRole('button', {
+      name: /Writing/,
+    })
+    fireEvent.dragStart(writing)
+    const hiddenGroup = screen.getByRole('group', { name: 'Hidden bots' })
+    const header = hiddenGroup.querySelector('.sidebar-section-header')
+    if (!header) throw new Error('Hidden bots header is missing')
+    expect(within(hiddenGroup).getByRole('button', { name: /Hidden bots 0/ })).toBeTruthy()
+    fireEvent.dragOver(header)
+    expect(hiddenGroup.getAttribute('data-drop-target')).toBe('after')
+    fireEvent.drop(header)
+    fireEvent.dragEnd(writing)
+
+    expect(loadHiddenBots()).toEqual(['writing'])
+    expect(screen.getByRole('button', { name: /Hidden bots 1/ })).toBeTruthy()
+    expect(
+      within(screen.getByRole('list', { name: 'Bots' })).queryByRole('button', { name: /Writing/ }),
+    ).toBeNull()
+  })
+
+  it('drags a hidden bot back to Bots at the drop position', async () => {
+    saveHiddenBots(['writing'])
+    await renderSidebar({ width: 272 })
+    fireEvent.click(screen.getByRole('button', { name: /Hidden bots 1/ }))
+    const hiddenList = () => screen.getByRole('list', { name: 'Hidden bots list' })
+    const hiddenWriting = within(hiddenList()).getByRole('button', { name: /Writing/ })
+    const bots = () => screen.getByRole('list', { name: 'Bots' })
+    const chief = within(bots()).getByRole('button', { name: /Chief/ })
+    vi.spyOn(chief, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 30))
+
+    fireEvent.dragStart(hiddenWriting)
+    fireEvent(chief, new MouseEvent('dragover', { bubbles: true, cancelable: true, clientY: 8 }))
+    expect(chief.getAttribute('data-drop-target')).toBe('before')
+    fireEvent(chief, new MouseEvent('drop', { bubbles: true, cancelable: true, clientY: 8 }))
+    fireEvent.dragEnd(hiddenWriting)
+
+    expect(loadHiddenBots()).toEqual([])
+    expect(loadBotOrder()).toEqual(['writing', 'chief', 'research'])
+    expect(
+      within(bots())
+        .getAllByRole('button')
+        .map((button) => button.querySelector('.bot-row-name')?.textContent),
+    ).toEqual(['Writing', 'Chief', 'Research'])
+  })
+
+  it('drags a pinned bot into Hidden bots and a hidden bot into Pinned', async () => {
+    savePinnedBots(['chief'])
+    saveHiddenBots(['writing'])
+    await renderSidebar({ width: 272 })
+    fireEvent.click(screen.getByRole('button', { name: /Hidden bots 1/ }))
+    const pinnedGroup = () => screen.getByRole('group', { name: 'Pinned bots' })
+    const hiddenList = () => screen.getByRole('list', { name: 'Hidden bots list' })
+    const pinnedChief = within(pinnedGroup()).getByRole('button', { name: /Chief/ })
+    const hiddenWriting = within(hiddenList()).getByRole('button', { name: /Writing/ })
+    vi.spyOn(hiddenWriting, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 30))
+
+    fireEvent.dragStart(pinnedChief)
+    fireEvent(
+      hiddenWriting,
+      new MouseEvent('dragover', { bubbles: true, cancelable: true, clientY: 22 }),
+    )
+    fireEvent(
+      hiddenWriting,
+      new MouseEvent('drop', { bubbles: true, cancelable: true, clientY: 22 }),
+    )
+    fireEvent.dragEnd(pinnedChief)
+
+    expect(loadPinnedBots()).toEqual([])
+    expect(loadHiddenBots()).toEqual(['writing', 'chief'])
+    expect(
+      within(hiddenList())
+        .getAllByRole('button')
+        .map((button) => button.querySelector('.bot-row-name')?.textContent),
+    ).toEqual(['Writing', 'Chief'])
+
+    cleanup()
+    resetPinnedBotsCache()
+    resetHiddenBotsCache()
+    savePinnedBots(['research'])
+    saveHiddenBots(['writing'])
+    await renderSidebar({ width: 272 })
+    fireEvent.click(screen.getByRole('button', { name: /Hidden bots 1/ }))
+    const research = within(screen.getByRole('group', { name: 'Pinned bots' })).getByRole(
+      'button',
+      { name: /Research/ },
+    )
+    vi.spyOn(research, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 20, 80, 80))
+    const hiddenWritingAgain = within(
+      screen.getByRole('list', { name: 'Hidden bots list' }),
+    ).getByRole('button', { name: /Writing/ })
+    fireEvent.dragStart(hiddenWritingAgain)
+    fireEvent(
+      research,
+      new MouseEvent('dragover', { bubbles: true, cancelable: true, clientX: 70, clientY: 30 }),
+    )
+    expect(research.getAttribute('data-drop-target')).toBe('after')
+    fireEvent(
+      research,
+      new MouseEvent('drop', { bubbles: true, cancelable: true, clientX: 70, clientY: 30 }),
+    )
+    fireEvent.dragEnd(hiddenWritingAgain)
+
+    expect(loadHiddenBots()).toEqual([])
+    expect(loadPinnedBots()).toEqual(['research', 'writing'])
+    expect(
+      Array.from(
+        screen.getByRole('group', { name: 'Pinned bots' }).querySelectorAll('.pinned-bot-name'),
+        (name) => name.textContent,
+      ),
+    ).toEqual(['Research', 'Writing'])
+  })
+
+  it('shows a hidden bot unread count quietly', async () => {
+    saveHiddenBots(['writing'])
+    const unreadIndex: AssistantIndex = {
+      ...index,
+      sessions: index.sessions.map((session) =>
+        session.agentId === 'writing' ? { ...session, unread: true, unreadCount: 2 } : session,
+      ),
+    }
+    await renderSidebar({ width: 272, index: unreadIndex })
+    fireEvent.click(screen.getByRole('button', { name: /Hidden bots 1/ }))
+    const badge = screen
+      .getByRole('list', { name: 'Hidden bots list' })
+      .querySelector('.count-badge')
+    expect(badge?.textContent).toBe('2')
+    expect(badge?.getAttribute('data-quiet')).toBe('true')
   })
 
   it('mutes and unmutes a bot from its menu', async () => {

@@ -95,6 +95,7 @@ describe("migrate from an empty file", () => {
       expect(names.has("workers")).toBe(true);
       expect(names.has("cache_rows")).toBe(true);
       expect(names.has("client_prefs_pins")).toBe(true);
+      expect(names.has("client_prefs_hidden")).toBe(true);
       expect(names.has("pins")).toBe(true);
       expect(names.has("agents")).toBe(true);
       expect(names.has("device_workers")).toBe(true);
@@ -200,8 +201,9 @@ describe("migrate from an empty file", () => {
         { version: 84, name: "soul_changes_designer_source" },
         { version: 85, name: "model_usage_designer" },
         { version: 86, name: "two_step_connector_approvals" },
+        { version: 87, name: "client_prefs_hidden" },
       ]);
-      expect(SCHEMA_VERSION).toBe(86);
+      expect(SCHEMA_VERSION).toBe(87);
       expect(tableNames(db).has("summary_chunks")).toBe(true);
       expect(tableNames(db).has("vault_notes")).toBe(true);
       expect(tableNames(db).has("vault_runs")).toBe(true);
@@ -473,6 +475,7 @@ describe("migrate from an empty file", () => {
         { version: 84, name: "soul_changes_designer_source" },
         { version: 85, name: "model_usage_designer" },
         { version: 86, name: "two_step_connector_approvals" },
+        { version: 87, name: "client_prefs_hidden" },
       ]);
       expect(tableNames(db).has("entry_skips")).toBe(true);
       expect(columnNames(db, "turns")).toEqual(expect.arrayContaining(["partial_text", "prompt", "routine_id"]));
@@ -884,6 +887,7 @@ describe("migrate from an empty file", () => {
         { version: 84, name: "soul_changes_designer_source" },
         { version: 85, name: "model_usage_designer" },
         { version: 86, name: "two_step_connector_approvals" },
+        { version: 87, name: "client_prefs_hidden" },
       ]);
       db.prepare(
         `INSERT INTO entry_skips (account_id, model_id, skip_until, error)

@@ -192,6 +192,34 @@ describe('roster from Maru Server only', () => {
   })
 })
 
+describe('hidden bots stay off the Dock badge', () => {
+  it('and built unread leaves out main unread while team unread still counts', async () => {
+    const probe = await pairedService()
+    probe.server.createBot('helper', 'Helper')
+    probe.server.createBot('scout', 'Scout')
+    probe.server.createTeam('desk', 'Desk', 'helper', ['scout'])
+    probe.server.setUnread('helper-main', 1)
+    probe.server.setUnread('scout-main', 2)
+    probe.server.setUnread('desk', 3)
+    await probe.service.pair({ url: probe.server.url, code: probe.server.issueCode() })
+    await until(() => probe.service.roster().bots.length === 2)
+    await until(() => probe.service.roster().conversations.some((c) => c.id === 'desk'))
+    const roster = probe.service.roster()
+
+    expect(serverUnreadTotal(roster)).toBe(6)
+    const hidden = new Set(['scout'])
+    expect(serverUnreadTotal(roster, hidden)).toBe(4)
+    expect(serverIndex(roster, { kind: 'connected' }, [], undefined, hidden).unread).toBe(4)
+    expect(serverSessions(roster).find((s) => s.key === 'agent:scout:main')?.unreadCount).toBe(2)
+    expect(serverAgents(roster).find((agent) => agent.id === 'scout')?.unread).toBe(2)
+    expect(serverUnreadTotal(roster, new Set(['scout', 'helper']))).toBe(3)
+    expect(
+      serverIndex(roster, { kind: 'connected' }, [], undefined, new Set(['scout', 'helper']))
+        .unread,
+    ).toBe(3)
+  })
+})
+
 describe('team unread stays off the personal chat', () => {
   it('counts only the main chat on the bot and the team on its own row', async () => {
     const probe = await pairedService()

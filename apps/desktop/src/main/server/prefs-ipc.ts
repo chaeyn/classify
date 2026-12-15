@@ -4,6 +4,7 @@ import {
   parseTeams,
   parseLocalClientPrefs,
   parsePins,
+  parseHidden,
   type ClientPrefsSnapshot,
 } from '../../shared/client-prefs'
 import { broadcastToWindows } from '../broadcast'
@@ -64,6 +65,11 @@ export function registerClientPrefsIpc({
     const teams = parseTeams(raw)
     if (teams) await service.setTeams(teams)
   })
+  ipc.handle(CLIENT_PREFS_CHANNELS.setHidden, async (event, raw: unknown): Promise<void> => {
+    if (!fromWindow(event.sender)) return
+    const hidden = parseHidden(raw)
+    if (hidden) await service.setHidden(hidden)
+  })
 
   return () => {
     offChange()
@@ -71,6 +77,7 @@ export function registerClientPrefsIpc({
       CLIENT_PREFS_CHANNELS.start,
       CLIENT_PREFS_CHANNELS.setPins,
       CLIENT_PREFS_CHANNELS.setTeams,
+      CLIENT_PREFS_CHANNELS.setHidden,
     ]) {
       ipc.removeHandler(channel)
     }

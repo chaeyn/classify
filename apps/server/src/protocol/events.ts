@@ -20,22 +20,12 @@ import { listAgents } from "../agents/agents.js";
 import { readEventRun, type RunsContext } from "../runs/runs.js";
 import { readPresented } from "../models/store.js";
 import { readSettings } from "../settings/settings.js";
-import { parsePrefsRef, readAppearance, readPins, readTeams } from "../prefs/prefs.js";
+import { parsePrefsRef, readAppearance, readHidden, readPins, readTeams } from "../prefs/prefs.js";
 import { readDocumentRow, toDocumentRecord } from "../documents/record.js";
+import { noticeKind } from "../loop/notice.js";
 import { readBackupNotice, readBackupRun } from "../backup/schedule.js";
 
 export { newestSeq };
-
-function noticeKind(db: DatabaseSync, message: Message): "reply" | "failed" | null {
-  if (message.kind === "assistant") return message.post === "reply" ? "reply" : null;
-  if (message.kind === "card") {
-    if (message.turn === null) return "reply";
-    const turn = readProtocolTurn(db, message.turn);
-    return turn !== null && turn.state === "error" ? "failed" : "reply";
-  }
-  if (message.kind === "event") return message.type === "turn-failed" ? "failed" : null;
-  return null;
-}
 
 function noticeLine(message: Message): string {
   if (message.kind !== "assistant" && message.kind !== "card" && message.kind !== "event") return "";
@@ -146,6 +136,7 @@ export function renderEvent(db: DatabaseSync, event: StoredEvent, runs: RunsCont
       const prefs = parsePrefsRef(ref);
       if (prefs === null) return null;
       if (prefs.change === "pins") return { event: "prefs", seq: event.seq, data: { change: "pins", pins: readPins(db) } };
+      if (prefs.change === "hidden") return { event: "prefs", seq: event.seq, data: { change: "hidden", hidden: readHidden(db) } };
       if (prefs.change === "groups") {
         return { event: "prefs", seq: event.seq, data: { change: "groups", groups: readTeams(db), teams: readTeams(db) } };
       }

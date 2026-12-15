@@ -422,6 +422,7 @@ export const sampleGroup: BotTeam = {
 
 export const samplePrefs: ClientPrefs = {
   pins: ["bot-test", "bot-other"],
+  hidden: ["bot-other"],
   teams: [sampleGroup],
   groups: [sampleGroup],
   appearance: [{ bot: "bot-test", avatarId: "star", colorSlot: 3, displayName: "Ada" }],
@@ -1520,6 +1521,10 @@ export const METHOD_SAMPLES: MethodSamples = {
     params: [{ pins: ["bot-test", "bot-other"], key: "k-40" }, { pins: [], key: "k-41" }],
     result: [{ pins: ["bot-test", "bot-other"] }],
   },
+  "prefs.hidden.set": {
+    params: [{ hidden: ["bot-other"], key: "k-46" }, { hidden: [], key: "k-47" }],
+    result: [{ hidden: ["bot-other"] }, { hidden: [] }],
+  },
   "prefs.teams.set": {
     params: [{ teams: [sampleGroup], key: "k-45" }],
     result: [{ teams: [sampleGroup] }],
@@ -2581,6 +2586,7 @@ export const EVENT_SAMPLES: EventSamples = {
   worker: [sampleWorker],
   prefs: [
     { change: "pins", pins: ["bot-test"] },
+    { change: "hidden", hidden: ["bot-other"] },
     { change: "groups", groups: [sampleGroup], teams: [sampleGroup] },
     { change: "appearance", bot: "bot-test", avatarId: "star", colorSlot: 3, displayName: "Ada" },
     { change: "appearance", bot: "bot-test" },

@@ -88,7 +88,7 @@ The payload, built by one pure function:
 ```
 
 - The body is the notice's first line as plain text (Markdown dropped, as on the desktop), cut to 100 characters with an ellipsis. With preview off, or with no text, it is the generic body of spec 0024. An approval's body is its summary. Tool output, file contents, and private-folder data never reach it: the notice carries only the first line the person would see in the chat.
-- `badge` is the sum of the unread counts of the conversations `bot.list` returns, plus approvals still pending, the same sum as the desktop's Dock badge.
+- `badge` is the sum of the unread counts of the conversations `bot.list` returns, plus approvals still pending, the same sum as the desktop's Dock badge. A hidden bot's `main` conversation does not add to it; its team conversations do (spec [0089](0089-hidden-bots.md)).
 - An approval outside a conversation has no `thread-id` and no `conversation`.
 
 ### The APNs client

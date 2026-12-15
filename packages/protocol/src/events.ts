@@ -21,6 +21,7 @@ import {
   modelList,
   move,
   pinnedBots,
+  hiddenBots,
   NOTICE_KINDS,
   pin,
   agent,
@@ -102,6 +103,7 @@ export const EVENTS = {
   run,
   prefs: tagged("change", {
     pins: object({ pins: pinnedBots }),
+    hidden: object({ hidden: hiddenBots }),
     groups: object({ groups: botTeams }, { teams: botTeams }),
     appearance: botAppearance,
   }),

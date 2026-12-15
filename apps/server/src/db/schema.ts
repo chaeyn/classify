@@ -2136,6 +2136,16 @@ CREATE INDEX connector_previews_match
   ON connector_previews (conversation_id, address, tool, binding, expires_at);
 `,
   },
+  {
+    version: 87,
+    name: "client_prefs_hidden",
+    sql: `
+CREATE TABLE client_prefs_hidden (
+  bot_id TEXT PRIMARY KEY,
+  ord INTEGER NOT NULL
+);
+`,
+  },
 ];
 
 const latestMigration = MIGRATIONS.at(-1);

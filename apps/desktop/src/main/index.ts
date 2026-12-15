@@ -1203,6 +1203,7 @@ async function runApp(): Promise<void> {
     notificationSettings,
     dockBadge,
     server: maruServer,
+    prefs: serverPrefs,
     headers: (url) => cloudflareAccessHeaders(url, loaded.access),
     warn: (message) => log.warn('maru-server', message),
     onRun: (run) => discordPresence.noteRun(run),

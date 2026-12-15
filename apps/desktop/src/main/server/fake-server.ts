@@ -408,6 +408,7 @@ export class FakeMaruServer {
   readonly #deleteKeys = new Map<string, string>()
   readonly #prefsKeys = new Set<string>()
   #pins: string[] = []
+  #hidden: string[] = []
   #teams: BotTeam[] = []
   readonly #appearance = new Map<string, BotAppearance>()
   readonly #settingsKeys = new Map<string, Settings>()
@@ -741,6 +742,14 @@ export class FakeMaruServer {
       this.#conversations.delete(conversation.id)
     }
     this.#bots.delete(id)
+    if (this.#hidden.includes(id)) {
+      this.#hidden = this.#hidden.filter((candidate) => candidate !== id)
+      this.#store({
+        event: 'prefs',
+        seq: 0,
+        data: { change: 'hidden', hidden: [...this.#hidden] },
+      })
+    }
     this.#store({ event: 'bot', seq: 0, data: { change: 'delete', id } })
   }
 
@@ -1133,8 +1142,12 @@ export class FakeMaruServer {
 
   prefs(): ClientPrefs {
     const olderServer = this.withoutMethods.has('prefs.teams.set')
+    const olderHidden =
+      this.withoutMethods.has('prefs.hidden.set') ||
+      (this.features !== null && !this.features.includes('prefs.hidden.set'))
     return {
       pins: [...this.#pins],
+      ...(olderHidden ? {} : { hidden: [...this.#hidden] }),
       ...(olderServer ? {} : { teams: [...this.#teams] }),
       groups: [...this.#teams],
       appearance: [...this.#appearance.values()].sort((a, b) => a.bot.localeCompare(b.bot)),
@@ -1142,9 +1155,40 @@ export class FakeMaruServer {
   }
 
   setPins(pins: readonly string[]): void {
-    if (JSON.stringify(pins) === JSON.stringify(this.#pins)) return
-    this.#pins = [...pins]
-    this.#store({ event: 'prefs', seq: 0, data: { change: 'pins', pins: this.#pins } })
+    const nextPins = [...pins]
+    const nextHidden = this.#hidden.filter((id) => !nextPins.includes(id))
+    const pinsChanged = JSON.stringify(nextPins) !== JSON.stringify(this.#pins)
+    const hiddenChanged = JSON.stringify(nextHidden) !== JSON.stringify(this.#hidden)
+    if (!pinsChanged && !hiddenChanged) return
+    this.#pins = nextPins
+    if (pinsChanged)
+      this.#store({ event: 'prefs', seq: 0, data: { change: 'pins', pins: this.#pins } })
+    if (hiddenChanged) {
+      this.#hidden = nextHidden
+      this.#store({
+        event: 'prefs',
+        seq: 0,
+        data: { change: 'hidden', hidden: [...this.#hidden] },
+      })
+    }
+  }
+
+  setHidden(hidden: readonly string[]): void {
+    const nextHidden = [...hidden]
+    const nextPins = this.#pins.filter((id) => !nextHidden.includes(id))
+    const hiddenChanged = JSON.stringify(nextHidden) !== JSON.stringify(this.#hidden)
+    const pinsChanged = JSON.stringify(nextPins) !== JSON.stringify(this.#pins)
+    if (!hiddenChanged && !pinsChanged) return
+    this.#hidden = nextHidden
+    this.#pins = nextPins
+    if (hiddenChanged)
+      this.#store({
+        event: 'prefs',
+        seq: 0,
+        data: { change: 'hidden', hidden: [...this.#hidden] },
+      })
+    if (pinsChanged)
+      this.#store({ event: 'prefs', seq: 0, data: { change: 'pins', pins: [...this.#pins] } })
   }
 
   setTeams(teams: readonly BotTeam[]): void {
@@ -2769,6 +2813,15 @@ export class FakeMaruServer {
         this.#prefsKeys.add(key)
         this.setPins(pins)
         return { ok: true, result: { pins: this.#pins } }
+      }
+      case 'prefs.hidden.set': {
+        const { hidden, key } = request.params
+        if (this.#prefsKeys.has(key)) return { ok: true, result: { hidden: [...this.#hidden] } }
+        if (new Set(hidden).size !== hidden.length)
+          return fail('invalid_params', 'hidden listed twice')
+        this.#prefsKeys.add(key)
+        this.setHidden(hidden)
+        return { ok: true, result: { hidden: [...this.#hidden] } }
       }
       case 'prefs.teams.set':
       case 'prefs.groups.set': {
