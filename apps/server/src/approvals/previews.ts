@@ -18,7 +18,7 @@ export interface PreviewMatch {
   readonly approvalId: string | null;
 }
 
-export interface RecordPreviewInput {
+interface RecordPreviewInput {
   readonly botId: string;
   readonly conversationId: string;
   readonly address: string;

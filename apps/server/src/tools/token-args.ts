@@ -1,6 +1,6 @@
 import { isPlainObject } from "@chaeyn/maru-protocol";
 
-export const CONFIRMATION_TOKEN = "confirmation token";
+const CONFIRMATION_TOKEN = "confirmation token";
 
 const TOKEN_ARGUMENT = /^(?:confirm|confirmation|approve|approval)?token$/i;
 
