@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { statSync } from "node:fs";
+import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import {
   HANDOFF_SECONDS_DEFAULT,
@@ -13,9 +15,10 @@ import {
 } from "@chaeyn/maru-protocol";
 import { benchMark } from "../bench-marks.js";
 import { readBot } from "../bots/bots.js";
-import { readTurnSources } from "../bots/files.js";
+import { readBotInstructions } from "../bots/files.js";
 import { deliverBotMessage } from "../bots/message.js";
-import { soulScope } from "../bots/soul.js";
+import { soulFile, soulScope } from "../bots/soul.js";
+import { botFolder } from "../permissions/paths.js";
 import { appendEvent, withTransaction } from "../db/database.js";
 import { int, text, textOrNull, type Row } from "../db/rows.js";
 import { noteSchedule, type SchedulerJob } from "../routines/scheduler.js";
@@ -31,12 +34,18 @@ const CHOICE_EXAMPLES = 20;
 const SETTING_KEY = "handoff.default";
 const SECONDS_KEY = "handoff.afterSeconds";
 
+interface LiveBot {
+  readonly id: string;
+  readonly name: string;
+}
+
 interface Held {
   readonly conversationId: string;
   readonly messageId: string;
   readonly turnId: string;
   readonly botId: string;
   readonly text: string;
+  readonly live: readonly LiveBot[];
 }
 
 interface Loaded {
@@ -240,32 +249,33 @@ function routable(host: LoopHost, post: DirectPost): Held | null {
   if (readBot(db, botId)?.builtIn !== undefined) return null;
   if (effectiveHandoff(db, botId) === "off") return null;
   if (backgroundTarget(db) === null) return null;
-  const roster = liveBots(db).filter((bot) => bot.id !== botId);
+  const live = liveBots(db);
+  const roster = live.filter((bot) => bot.id !== botId);
   if (roster.length === 0) return null;
   const row = db.prepare("SELECT seq, data FROM messages WHERE id = ?").get(post.messageId);
   if (row === undefined) return null;
   const data = parseObject(text(row, "data"));
   if (data["replyTo"] !== undefined || data["mentioned"] !== undefined) return null;
   if (Array.isArray(data["attachments"]) && data["attachments"].length > 0) return null;
-  const self = liveBots(db).filter((bot) => bot.id === botId);
+  const self = live.filter((bot) => bot.id === botId);
   if (namedMembers(post.text, self).length > 0 || namedMembers(post.text, roster).length > 0) return null;
   if (answersCard(db, post.conversationId, int(row, "seq"))) return null;
-  return { conversationId: post.conversationId, messageId: post.messageId, turnId: post.turnId, botId, text: post.text };
+  return { conversationId: post.conversationId, messageId: post.messageId, turnId: post.turnId, botId, text: post.text, live };
 }
 
 async function decide(host: LoopHost, held: Held): Promise<void> {
   const target = backgroundTarget(host.db);
-  const current = rosterBot(host, held.botId);
+  const self = held.live.find((bot) => bot.id === held.botId);
+  const current = self === undefined ? null : rosterBot(host, self);
   if (target === null || current === null) {
     launchHeld(host, held.turnId);
     return;
   }
   benchMark("roster.start");
-  const others = liveBots(host.db)
+  const others = held.live
     .filter((bot) => bot.id !== held.botId)
     .slice(0, 30)
-    .map((bot) => rosterBot(host, bot.id))
-    .filter((bot): bot is RosterBot => bot !== null);
+    .map((bot) => rosterBot(host, bot));
   benchMark("roster.end");
   const route = await checkRoute(host, { conversation: held.conversationId, text: held.text, current, others, choices: pastChoices(host.db, held.botId), target });
   if (route.kind === "keep" || !stillHeld(host.db, held.turnId)) {
@@ -481,12 +491,47 @@ function answersCard(db: DatabaseSync, conversationId: string, seq: number): boo
   return data["choice"] !== undefined || data["secret"] !== undefined || data["route"] !== undefined;
 }
 
-function rosterBot(host: LoopHost, botId: string): RosterBot | null {
-  const bot = readBot(host.db, botId);
-  if (bot === null) return null;
+interface ScopeEntry {
+  readonly dataDir: string;
+  readonly name: string;
+  readonly instructionsMtimeMs: number | null;
+  readonly soulMtimeMs: number | null;
+  readonly scope: string;
+}
+
+const scopeEntries = new WeakMap<DatabaseSync, Map<string, ScopeEntry>>();
+
+function fileMtime(file: string): number | null {
+  const info = statSync(file, { throwIfNoEntry: false });
+  return info === undefined ? null : info.mtimeMs;
+}
+
+function rosterScope(db: DatabaseSync, dataDir: string, botId: string, name: string): string {
+  const instructionsMtimeMs = fileMtime(join(botFolder(dataDir, botId), "instructions.md"));
+  const soulMtimeMs = fileMtime(soulFile(dataDir, botId));
+  let entries = scopeEntries.get(db);
+  if (entries === undefined) {
+    entries = new Map();
+    scopeEntries.set(db, entries);
+  }
+  const cached = entries.get(botId);
+  if (
+    cached !== undefined &&
+    cached.dataDir === dataDir &&
+    cached.name === name &&
+    cached.instructionsMtimeMs === instructionsMtimeMs &&
+    cached.soulMtimeMs === soulMtimeMs
+  ) {
+    return cached.scope;
+  }
+  const scope = soulScope(dataDir, botId, name, readBotInstructions(dataDir, botId));
+  entries.set(botId, { dataDir, name, instructionsMtimeMs, soulMtimeMs, scope });
+  return scope;
+}
+
+function rosterBot(host: LoopHost, bot: LiveBot): RosterBot {
   if (host.dataDir === undefined) return { id: bot.id, name: bot.name, scope: bot.name };
-  const instructions = readTurnSources(host.dataDir, bot.id).instructions;
-  return { id: bot.id, name: bot.name, scope: soulScope(host.dataDir, bot.id, bot.name, instructions) };
+  return { id: bot.id, name: bot.name, scope: rosterScope(host.db, host.dataDir, bot.id, bot.name) };
 }
 
 function pastChoices(db: DatabaseSync, botId: string): PastChoice[] {
@@ -524,7 +569,7 @@ function insertRow(
   return id;
 }
 
-function liveBots(db: DatabaseSync): { id: string; name: string }[] {
+function liveBots(db: DatabaseSync): LiveBot[] {
   return db
     .prepare("SELECT id, name FROM bots WHERE archived_at IS NULL AND built_in IS NULL ORDER BY id")
     .all()
