@@ -17,7 +17,7 @@ export function labArgs(argv) {
   return next;
 }
 
-export function namespaceCheck() {
+function namespaceCheck() {
   const probe = spawnSync("unshare", ["-rn", "true"], { encoding: "utf8" });
   if (probe.error !== undefined) return { ok: false, reason: probe.error.message };
   if (probe.status !== 0) {

@@ -56,6 +56,20 @@ test("parseArgs takes lab netem, relay window, and hole punch flags", () => {
   assert.equal(options.holePunchOnly, true);
 });
 
+test("parseArgs takes the split server and client session flags", () => {
+  const options = parseArgs([
+    "--serve-session",
+    "session.json",
+    "--server-out",
+    "server.json",
+    "--client-session",
+    "client.json",
+  ]);
+  assert.equal(options.serveSession, "session.json");
+  assert.equal(options.serverOut, "server.json");
+  assert.equal(options.clientSession, "client.json");
+});
+
 test("parseArgs refuses bad paths, ice modes, counts, and percentages", () => {
   assert.throws(() => parseArgs(["--path", "webrtc"]), /--path takes address, relay, or direct/);
   assert.throws(() => parseArgs(["--ice", "relay"]), /--ice takes host or stun/);

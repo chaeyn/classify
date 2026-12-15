@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawn, spawnSync } from "node:child_process";
-import { randomUUID, sign, generateKeyPairSync } from "node:crypto";
+import { createPrivateKey, createPublicKey, randomUUID, sign, generateKeyPairSync } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, truncateSync, writeFileSync } from "node:fs";
 import { open as openFile } from "node:fs/promises";
 import { request as httpRequest } from "node:http";
@@ -12,25 +12,29 @@ import path from "node:path";
 import { setTimeout as sleepTimer } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { WebSocket } from "ws";
-import { startFakeModel } from "../apps/server/bench/fake-model.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const maruBin = path.join(root, "apps", "server", "dist", "cli", "bin.js");
 const protocolDist = path.join(root, "packages", "protocol", "dist", "connect", "index.js");
 const terminalStateDist = path.join(root, "packages", "protocol", "dist", "terminal-state", "index.js");
 const screenDist = path.join(root, "apps", "server", "dist", "terminal", "screen.js");
-const wranglerBin = path.join(
-  path.dirname(createRequire(import.meta.url).resolve("wrangler/package.json")),
-  "bin",
-  "wrangler.js",
-);
 const relayDir = path.join(root, "workers", "relay");
 const PUBLIC_RELAY = "https://relay.maru.chaeyn.com";
 const DEFAULT_TRANSFER_BYTES = 100 * 1024 * 1024;
 const DEFAULT_ICE_SERVERS = ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"];
 const DEVICE_CHUNK_BYTES = 524_288;
 const BENCH_VERSION = "0.1.0-beta.1";
+const TRANSFER_MARKER = "BENCH_TRANSFER_GO";
 const require = createRequire(import.meta.url);
+
+function wranglerBinPath() {
+  return path.join(path.dirname(require.resolve("wrangler/package.json")), "bin", "wrangler.js");
+}
+
+async function loadFakeModel() {
+  const module = await import(pathToFileURL(path.join(root, "apps/server/bench/fake-model.mjs")).href);
+  return module.startFakeModel;
+}
 
 let protocolPromise = null;
 let connectPromise = null;
@@ -59,6 +63,9 @@ export function parseArgs(argv) {
     retransmitMs: 200,
     relaySeconds: 0,
     holePunchOnly: false,
+    serveSession: null,
+    serverOut: null,
+    clientSession: null,
   };
   for (let index = 0; index < argv.length; index += 1) {
     const flag = argv[index];
@@ -82,6 +89,9 @@ export function parseArgs(argv) {
     else if (flag === "--retransmit-ms") options.retransmitMs = nonNegative(valueOf(argv, ++index, flag), flag);
     else if (flag === "--relay-seconds") options.relaySeconds = positive(valueOf(argv, ++index, flag), flag);
     else if (flag === "--hole-punch-only") options.holePunchOnly = true;
+    else if (flag === "--serve-session") options.serveSession = valueOf(argv, ++index, flag);
+    else if (flag === "--server-out") options.serverOut = valueOf(argv, ++index, flag);
+    else if (flag === "--client-session") options.clientSession = valueOf(argv, ++index, flag);
     else throw new Error(`unknown option ${String(flag)}`);
   }
   return options;
@@ -228,18 +238,18 @@ function distUrl(relative) {
   return pathToFileURL(path.join(root, relative)).href;
 }
 
-async function loadBuilt() {
+async function loadCoreBuilt() {
   if (protocolPromise === null) protocolPromise = import(distUrl("packages/protocol/dist/index.js"));
   if (connectPromise === null) connectPromise = import(distUrl("packages/protocol/dist/connect/index.js"));
+  const [protocol, connect] = await Promise.all([protocolPromise, connectPromise]);
+  return { protocol, connect };
+}
+
+async function loadBuilt() {
   if (terminalStatePromise === null) terminalStatePromise = import(distUrl("packages/protocol/dist/terminal-state/index.js"));
   if (screenPromise === null) screenPromise = import(distUrl("apps/server/dist/terminal/screen.js"));
-  const [protocol, connect, terminalState, screen] = await Promise.all([
-    protocolPromise,
-    connectPromise,
-    terminalStatePromise,
-    screenPromise,
-  ]);
-  return { protocol, connect, terminalState, screen };
+  const [core, terminalState, screen] = await Promise.all([loadCoreBuilt(), terminalStatePromise, screenPromise]);
+  return { ...core, terminalState, screen };
 }
 
 function childEnv(home, dataDir, credentials) {
@@ -274,7 +284,7 @@ function startRelayProcess(port, home) {
   const child = spawn(
     process.execPath,
     [
-      wranglerBin,
+      wranglerBinPath(),
       "dev",
       "--local",
       "--ip",
@@ -1525,6 +1535,14 @@ function emitResult(result, options) {
 async function main() {
   const options = parseArgs(process.argv.slice(2));
   options.netem = hasNetem(options) ? netemConfig(options) : null;
+  if (options.clientSession !== null) {
+    await runClientPeer(options);
+    return;
+  }
+  if (options.serveSession !== null) {
+    await runServerPeer(options);
+    return;
+  }
   if (!existsBuilt()) throw new Error(`missing a built server or protocol dist (${maruBin}). Run: npm run build:deps && npm run build -w @chaeyn/maru-server`);
   const { protocol, connect, terminalState, screen } = await loadBuilt();
   const tuiRedraw = await measureTuiRedraw(terminalState, screen);
@@ -1602,6 +1620,7 @@ async function main() {
     };
     const connectionFactory = () =>
       openClient(options, keyReach, identity, device, addressUrl, onAsk, protocol, connect);
+    const startFakeModel = await loadFakeModel();
     model = await startFakeModel();
     const tokenRuns = Math.max(1, options.tokenRuns ?? options.runs);
     const conversations = await setupModel(socketPath, model, options.skipToken ? 1 : tokenRuns + 1);
@@ -1706,6 +1725,345 @@ async function main() {
     if (model !== null) await model.close().catch(() => undefined);
     if (proxy !== null) await proxy.close().catch(() => undefined);
     for (const child of children.reverse()) await stopProcess(child);
+    if (process.env.MARU_CONNECT_BENCH_KEEP === "1") process.stderr.write(`bench:connect: kept ${tempRoot}\n`);
+    else rmSync(tempRoot, { recursive: true, force: true });
+  }
+}
+
+
+async function measureFirstTokenClient(client, conversations) {
+  const measured = [];
+  for (const item of conversations) {
+    const delta = waitDelta(client, item.conversation, 30_000);
+    const started = performance.now();
+    try {
+      await client.call(
+        "conversation.send",
+        { conversation: item.conversation, id: `msg-${String(item.id)}-${randomUUID().slice(0, 8)}`, text: `Question ${String(item.id)}.` },
+        30_000,
+      );
+      await delta;
+    } catch (error) {
+      delta.catch(() => undefined);
+      throw error;
+    }
+    measured.push(performance.now() - started);
+    await client.call("conversation.stop", { conversation: item.conversation, key: randomUUID() }, 10_000).catch(() => undefined);
+    await sleepTimer(20);
+  }
+  return summarize(measured);
+}
+
+async function baselineClientChat(client, conversation) {
+  const collector = startDeltaCollector(client, conversation);
+  try {
+    await client.call(
+      "conversation.send",
+      { conversation, id: `baseline-${randomUUID().slice(0, 8)}`, text: "Baseline chat." },
+      30_000,
+    );
+    const started = performance.now();
+    while (collector.times.length < 400 && performance.now() - started < 6_000) await sleepTimer(20);
+    await client.call("conversation.stop", { conversation, key: randomUUID() }, 10_000).catch(() => undefined);
+  } finally {
+    collector.stop();
+  }
+  return collector.times.slice(0, 400);
+}
+
+async function runClientPeer(options) {
+  const session = JSON.parse(readFileSync(options.clientSession, "utf8"));
+  if (session.baselineConversation === undefined || session.transferConversation === undefined) {
+    throw new Error("the session file has no chat conversations");
+  }
+  const { protocol, connect } = await loadCoreBuilt();
+  const privateKey = createPrivateKey(session.devicePrivateKey);
+  const publicJwk = createPublicKey(privateKey).export({ format: "jwk" });
+  if (typeof publicJwk.x !== "string") throw new Error("the device key has no public part");
+  const noise = connect.noiseKeypairFromPrivate(connect.fromBase64url(session.noisePrivateKey));
+  const identity = {
+    privateKey,
+    publicKey: publicJwk.x,
+    noise,
+    ed25519PublicKey: connect.fromBase64url(publicJwk.x),
+  };
+  const clientOptions = {
+    ...options,
+    path: session.path,
+    ice: session.ice,
+    netem: options.netem,
+    runs: session.runs,
+    rpcCalls: session.rpcCalls,
+  };
+  const tempRoot = mkdtempSync(path.join(process.env.TMPDIR ?? tmpdir(), "maru-connect-peer-client-"));
+  const transferPath = path.join(tempRoot, "bench-transfer.bin");
+  writeFileSync(transferPath, "");
+  truncateSync(transferPath, session.transferBytes);
+  const fileHandle = await openFile(transferPath, "r");
+  const baseAsk = fileAskHandler({ transferBytes: session.transferBytes, fileHandle });
+  const asks = { firstAt: null, lastDoneAt: null, count: 0 };
+  const onAsk = async (askId, name, params) => {
+    if (name !== "device.pull") return baseAsk(askId, name, params);
+    const at = performance.now();
+    if (asks.firstAt === null) asks.firstAt = at;
+    asks.count += 1;
+    try {
+      return await baseAsk(askId, name, params);
+    } finally {
+      asks.lastDoneAt = performance.now();
+    }
+  };
+  try {
+    const connectionFactory = () =>
+      openClient(clientOptions, session.keyReach, identity, session.device, session.addressUrl, onAsk, protocol, connect);
+    const result = {
+      version: 1,
+      role: "client",
+      generatedAt: new Date().toISOString(),
+      environment: {
+        platform: platform(),
+        arch: arch(),
+        node: process.version,
+        cores: cpus().length,
+        loadAverage: loadavg().map((value) => round(value, 2)),
+      },
+      config: {
+        path: session.path,
+        relay: session.keyReach === null ? null : (session.keyReach.relays[0] ?? null),
+        addressUrl: session.addressUrl,
+        runs: session.runs,
+        rpcCalls: session.rpcCalls,
+        tokenRuns: session.tokenRuns,
+        transferBytes: session.transferBytes,
+        ice: session.ice,
+        netem: clientOptions.netem ?? null,
+      },
+      results: {},
+    };
+    result.results.connect = await measureConnect(clientOptions, connectionFactory);
+    if (session.path === "direct") result.results.direct = summarizeDirect(result.results.connect);
+    result.results.reconnect = await measureReconnect(clientOptions, connectionFactory);
+    const mainConnection = await connectionFactory();
+    try {
+      result.results.rpc = await measureRpc(clientOptions, mainConnection.client);
+      if (!session.skipToken) result.results.firstToken = await measureFirstTokenClient(mainConnection.client, session.conversations);
+      if (!session.skipTransfer) {
+        let baselineTimes = [];
+        if (!session.skipChat && session.baselineConversation !== undefined) {
+          baselineTimes = await baselineClientChat(mainConnection.client, session.baselineConversation);
+        }
+        const collector = session.skipChat ? null : startDeltaCollector(mainConnection.client, session.transferConversation);
+        await mainConnection.client.call(
+          "conversation.send",
+          { conversation: session.transferConversation, id: `marker-${randomUUID().slice(0, 8)}`, text: TRANSFER_MARKER },
+          30_000,
+        );
+        await waitFor("the transfer to start", () => asks.firstAt !== null, 120_000);
+        await waitFor(
+          "the transfer to end",
+          () => asks.lastDoneAt !== null && performance.now() - asks.lastDoneAt > 5_000,
+          Math.max(300_000, session.transferBytes * 20),
+        );
+        await mainConnection.client
+          .call("conversation.stop", { conversation: session.transferConversation, key: randomUUID() }, 10_000)
+          .catch(() => undefined);
+        collector?.stop();
+        const during =
+          collector === null || asks.firstAt === null || asks.lastDoneAt === null
+            ? []
+            : collector.times.filter((at) => at >= asks.firstAt && at <= asks.lastDoneAt);
+        result.results.transferChat = {
+          runs: gapsOf(during).length,
+          gapMs: summarize(gapsOf(during)),
+          baselineGapMs: summarize(gapsOf(baselineTimes)),
+          duringSamples: during.length,
+          pullAsks: asks.count,
+        };
+      } else {
+        await mainConnection.client
+          .call(
+            "conversation.send",
+            { conversation: session.transferConversation, id: `marker-${randomUUID().slice(0, 8)}`, text: TRANSFER_MARKER },
+            30_000,
+          )
+          .catch(() => undefined);
+        await sleepTimer(1_500);
+      }
+    } finally {
+      mainConnection.close();
+      await mainConnection.client.waitClosed(1_000);
+    }
+    emitResult(result, options);
+  } finally {
+    await fileHandle.close().catch(() => undefined);
+    rmSync(tempRoot, { recursive: true, force: true });
+  }
+}
+
+async function runServerPeer(options) {
+  if (options.serveSession === null || options.serverOut === null) {
+    throw new Error("--serve-session needs --server-out <file>");
+  }
+  if (!existsBuilt()) throw new Error(`missing a built server or protocol dist (${maruBin}). Run: npm run build:deps && npm run build -w @chaeyn/maru-server`);
+  const { connect } = await loadCoreBuilt();
+  const startFakeModel = await loadFakeModel();
+  const tempRoot = mkdtempSync(path.join(process.env.TMPDIR ?? tmpdir(), "maru-connect-peer-"));
+  const home = path.join(tempRoot, "home");
+  const serverDir = path.join(tempRoot, "server");
+  const credentials = path.join(tempRoot, "credentials");
+  mkdirSync(home, { recursive: true });
+  mkdirSync(serverDir, { recursive: true });
+  mkdirSync(credentials, { recursive: true });
+  writeFileSync(path.join(credentials, "maru-sealing-key"), Buffer.alloc(32, 7));
+  const children = [];
+  let relayProcess = null;
+  let serverState = null;
+  let proxy = null;
+  let model = null;
+  try {
+    let relayUrl = options.relay ?? PUBLIC_RELAY;
+    if (options.localRelay) {
+      const port = await freePort();
+      relayProcess = startRelayProcess(port, home);
+      children.push(relayProcess);
+      await waitFor(
+        "the local relay",
+        async () => {
+          try {
+            const response = await fetch(`http://127.0.0.1:${String(port)}/`);
+            return response.status === 200;
+          } catch {
+            return false;
+          }
+        },
+        60_000,
+      );
+      relayUrl = `http://127.0.0.1:${String(port)}`;
+    }
+    if (options.path !== "address") {
+      writeFileSync(
+        path.join(serverDir, "relays.json"),
+        `${JSON.stringify({ relays: [normalizeRelay(relayUrl).stored] }, null, 2)}\n`,
+      );
+    }
+    serverState = startServerProcess(serverDir, home, credentials, await freePort());
+    children.push(serverState);
+    await waitServerReady(serverState);
+    const socketPath = serverState.socketPath;
+    const serverPort = serverState.port;
+    const info = await unixRpc(socketPath, "connect.info", {});
+    const identity = makeIdentity(connect);
+    const paired = await pairDevice(socketPath, serverPort, identity);
+    let addressUrl = options.addressUrl;
+    if (options.path === "address" && addressUrl === null) {
+      if (options.proxyBind !== null) {
+        proxy = await startProxy(options.proxyBind, serverPort);
+        addressUrl = proxy.url;
+      } else {
+        addressUrl = `ws://127.0.0.1:${String(serverPort)}/`;
+      }
+    }
+    if (options.path !== "address") {
+      await waitFor("the server to register with the relay", () => serverState.output.includes('"event":"relay-registered"'), 30_000);
+    }
+    model = await startFakeModel();
+    const tokenRuns = Math.max(1, options.tokenRuns ?? options.runs);
+    const conversations = await setupModel(socketPath, model, tokenRuns + 2);
+    model.setDeltas(10_000);
+    model.setDeltaIntervalMs(10);
+    const noiseJwk = identity.noise.privateKey.export({ format: "jwk" });
+    const session = {
+      version: 1,
+      path: options.path,
+      ice: options.ice,
+      keyReach: options.path === "address" ? null : { server: info.server, publicKey: info.publicKey, relays: [normalizeRelay(relayUrl).stored] },
+      addressUrl: options.path === "address" ? addressUrl : null,
+      device: paired.device,
+      devicePrivateKey: identity.privateKey.export({ format: "pem", type: "pkcs8" }),
+      noisePrivateKey: typeof noiseJwk.d === "string" ? noiseJwk.d : "",
+      conversations: conversations.slice(0, tokenRuns),
+      baselineConversation: conversations.at(-2)?.conversation,
+      transferConversation: conversations.at(-1)?.conversation,
+      transferBytes: options.transferBytes,
+      runs: options.runs,
+      rpcCalls: options.rpcCalls,
+      tokenRuns,
+      skipTransfer: options.skipTransfer,
+      skipChat: options.skipChat,
+    };
+    writeFileSync(options.serveSession, `${JSON.stringify(session, null, 2)}\n`);
+    await waitFor(
+      "the client transfer marker",
+      async () => {
+        try {
+          const page = await unixRpc(socketPath, "conversation.read", { conversation: session.transferConversation }, 5_000);
+          return (page.messages ?? []).some((message) => typeof message.text === "string" && message.text === TRANSFER_MARKER);
+        } catch {
+          return false;
+        }
+      },
+      180_000,
+    );
+    const transferRuns = options.transferRuns ?? options.runs;
+    const samples = [];
+    let transferError = null;
+    if (!options.skipTransfer) {
+      try {
+        await waitFor(
+          "the device to be online",
+          async () => {
+            try {
+              await unixRpc(socketPath, "device.find", { device: paired.device, glob: "~/bench-transfer.bin" }, 5_000);
+              return true;
+            } catch {
+              return false;
+            }
+          },
+          15_000,
+        );
+        for (let index = 0; index < transferRuns; index += 1) {
+          const started = performance.now();
+          let offset = 0;
+          let size = null;
+          while (size === null || offset < size) {
+            const chunk = await unixRpc(socketPath, "device.pull", { device: paired.device, path: "~/bench-transfer.bin", offset }, 180_000);
+            const bytes = Buffer.from(chunk.data, "base64");
+            if (size === null) size = chunk.size;
+            if (bytes.length === 0 && offset < chunk.size) throw new Error("empty pull chunk before the end");
+            offset += bytes.length;
+          }
+          if (offset !== options.transferBytes) {
+            throw new Error(`transferred ${String(offset)} of ${String(options.transferBytes)} bytes`);
+          }
+          samples.push(performance.now() - started);
+          await sleepTimer(100);
+        }
+      } catch (error) {
+        transferError = error instanceof Error ? error.message : String(error);
+      }
+    }
+    const serverResult = {
+      role: "server",
+      generatedAt: new Date().toISOString(),
+      transfer: options.skipTransfer
+        ? { skipped: true }
+        : transferError !== null
+          ? { error: transferError, runs: samples.length }
+          : {
+              runs: samples.length,
+              elapsedMs: summarize(samples),
+              mibPerSecond: summarize(samples.map((ms) => options.transferBytes / 1024 / 1024 / (ms / 1000))),
+              bytes: options.transferBytes,
+            },
+    };
+    writeFileSync(options.serverOut, `${JSON.stringify(serverResult, null, 2)}\n`);
+    await sleepTimer(8_000);
+  } finally {
+    if (model !== null) await model.close().catch(() => undefined);
+    if (proxy !== null) await proxy.close().catch(() => undefined);
+    for (const child of children.reverse()) await stopProcess(child);
+    void relayProcess;
+    void serverState;
     if (process.env.MARU_CONNECT_BENCH_KEEP === "1") process.stderr.write(`bench:connect: kept ${tempRoot}\n`);
     else rmSync(tempRoot, { recursive: true, force: true });
   }
