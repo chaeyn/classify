@@ -35,6 +35,7 @@
     "bench:seed": "node bench/seed.mjs",
     "bench:large": "node bench/large.mjs",
     "bench:baselines": "node bench/baselines.mjs",
+    "bench:procs": "node bench/procs.mjs",
     "bench:tokens": "node bench/tokens.mjs",
     "bench:ttft": "node bench/ttft.mjs",
     "bench:vault": "tsc -p tsconfig.build.json && node bench/vault.mjs",

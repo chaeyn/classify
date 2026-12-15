@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { historyTokens, parse } from "@chaeyn/maru-protocol";
 import { providerAccountFor } from "../accounts/accounts.js";
+import { benchMark } from "../bench-marks.js";
 import { listStoredMessages, type StoredMessage } from "../conversations/messages.js";
 import { withTransaction } from "../db/database.js";
 import { text, textOrNull, type Row } from "../db/rows.js";
@@ -106,7 +107,9 @@ export function readCompaction(
 export async function compactTurn(request: CompactRequest): Promise<boolean> {
   if (isQuick(request.db, request.conversationId)) return false;
   const stored = readCompaction(request.db, request.conversationId);
+  benchMark("history.start");
   const live = listStoredMessages(request.db, request.conversationId, stored.throughSeq);
+  benchMark("history.end");
   const limit = historyLimit(request);
   if (request.reason === "near-window" && countedTokens(stored.text, live) < limit) return false;
   const fold = rowsToFold(request.reason, live, request.turnId, limit, estimateTokens(stored.text));
