@@ -456,7 +456,13 @@ async function signInOAuth(
       ...(options.signal === undefined ? {} : { signal: options.signal }),
       ...(options.signInTimeoutMs === undefined ? {} : { timeoutMs: options.signInTimeoutMs }),
     });
-    if (!signed.ok) throw new Error("a client id is required");
+    if (!signed.ok) {
+      throw new Error(
+        signed.reason === "registration_refused"
+          ? "the server only allows approved apps to sign in this way; use another connector or a client id of your own app"
+          : "a client id is required",
+      );
+    }
     const credential = signed.credential;
     const added = await callMethod(socketPath, "connection.add", {
       id,

@@ -134,6 +134,23 @@ describe("oauth connector sign-in", () => {
     expect(signed.stderr).toContain("A browser on another computer cannot reach it. Run again with --paste");
   });
 
+  it("says when the authorization server refuses dynamic registration", async () => {
+    const issuer = await startIssuer({ registration: true, registrationStatus: 403 });
+    const { env, home } = await signedOut(issuer);
+    const refused = await run(["connector", "signin", "cloud", "--label", "work"], {
+      env,
+      home,
+      platform: "linux",
+    });
+    expect(refused.exitCode).toBe(1);
+    expect(refused.stderr).toBe(
+      "maru: the server only allows approved apps to sign in this way; use another connector or a client id of your own app\n",
+    );
+    expect(refused.stdout).toBe("");
+    expect(issuer.counts.register).toBe(1);
+    expect(issuer.counts.token).toBe(0);
+  });
+
   it("asks for a client id, and reads a client secret from stdin", async () => {
     const issuer = await startIssuer({});
     const { env, home, dataDir, daemon } = await boot();
@@ -338,7 +355,7 @@ type Issuer = {
   readonly close: () => Promise<void>;
 };
 
-function startIssuer(options: { readonly registration?: boolean }): Promise<Issuer> {
+function startIssuer(options: { readonly registration?: boolean; readonly registrationStatus?: number }): Promise<Issuer> {
   const counts = { register: 0, token: 0 };
   const originHolder = { origin: "" };
   const server = createServer((request, response) => {
@@ -376,7 +393,7 @@ async function route(
   request: IncomingMessage,
   response: ServerResponse,
   counts: { register: number; token: number },
-  options: { readonly registration?: boolean },
+  options: { readonly registration?: boolean; readonly registrationStatus?: number },
   originHolder: { origin: string },
 ): Promise<void> {
   const origin = originHolder.origin;
@@ -402,6 +419,10 @@ async function route(
   if (request.method === "POST" && url.pathname === "/register") {
     counts.register += 1;
     const body = JSON.parse(await readBody(request)) as { redirect_uris?: string[] };
+    if (options.registrationStatus !== undefined) {
+      send(response, options.registrationStatus, { error: "forbidden" });
+      return;
+    }
     send(response, 201, {
       client_id: "issued-client",
       redirect_uris: body.redirect_uris ?? [],
