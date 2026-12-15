@@ -28,13 +28,7 @@ import { composerActivity } from './composerActivity'
 import { composerAttachments } from './composerAttachments'
 import { composerDrafts } from './composerDrafts'
 import { applyComposerTextEdit, continueComposerList } from './composerListContinue'
-import {
-  fit,
-  matchesPrefix,
-  readSuggestionTabUses,
-  recordSuggestionTabUse,
-  showSuggestionKeycap,
-} from './composerSuggestion'
+import { fit, matchesPrefix } from './composerSuggestion'
 import { hasBlockingOverlay, isImeComposing, isPlainEscape } from './escapeStop'
 import {
   filterMentionMembers,
@@ -149,7 +143,6 @@ export function Composer({
   const [voiceActive, setVoiceActive] = useState(false)
   const [composing, setComposing] = useState(false)
   const [suggestionFitted, setSuggestionFitted] = useState<string | null>(null)
-  const [suggestionUses, setSuggestionUses] = useState(readSuggestionTabUses)
   const suggestionId = suggestion?.id ?? null
   const [seenSuggestionId, setSeenSuggestionId] = useState<string | null>(suggestionId)
   const [dismissedSuggestionId, setDismissedSuggestionId] = useState<string | null>(null)
@@ -330,7 +323,6 @@ export function Composer({
     !suggestionDismissed &&
     !suggestionFilled &&
     !suggestionHidden
-  const keycapShown = ghostVisible && showSuggestionKeycap(suggestionUses)
 
   useEffect(() => {
     syncHighlight()
@@ -363,7 +355,6 @@ export function Composer({
     element.setSelectionRange(next.length, next.length)
     setSelection({ start: next.length, end: next.length })
     setFilledSuggestionId(suggestion.id)
-    setSuggestionUses(recordSuggestionTabUse())
     reportSuggestion('used', suggestion)
     resize()
   }
@@ -828,7 +819,6 @@ export function Composer({
                 <>
                   <span className="composer-ghost-typed">{text}</span>
                   <span className="composer-ghost-rest">{ghostRest}</span>
-                  {keycapShown && <kbd className="composer-ghost-keycap">Tab</kbd>}
                 </>
               ) : (
                 showMentionColor &&

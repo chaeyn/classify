@@ -20,15 +20,15 @@ After a bot answers, the empty composer shows the person's likely next message a
 
 ## Scope
 
-| In | Out |
-| --- | --- |
-| One-bot chats and team chats (the team conversation) | The Worker composer, the Subagents composer, quick chats, seat views |
-| One Fast-tier call per finished bot answer, only when a device asks | A suggestion per keystroke, or completion of a half-typed message |
-| Ghost text in the full chat composer, Tab to fill, Esc to hide | Right Arrow or a click to accept |
-| The person's own earlier replies and a style summary as the voice | Fine-tuning, embeddings, or any new model provider |
-| Learning from accepted and ignored suggestions on the server | Sharing what was learned across accounts |
-| An account switch (default on) and a per-conversation switch | A per-bot switch |
-| Usage rows under Background calls | A separate cost limit for suggestions |
+| In                                                                  | Out                                                                  |
+| ------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| One-bot chats and team chats (the team conversation)                | The Worker composer, the Subagents composer, quick chats, seat views |
+| One Fast-tier call per finished bot answer, only when a device asks | A suggestion per keystroke, or completion of a half-typed message    |
+| Ghost text in the full chat composer, Tab to fill, Esc to hide      | Right Arrow or a click to accept                                     |
+| The person's own earlier replies and a style summary as the voice   | Fine-tuning, embeddings, or any new model provider                   |
+| Learning from accepted and ignored suggestions on the server        | Sharing what was learned across accounts                             |
+| An account switch (default on) and a per-conversation switch        | A per-bot switch                                                     |
+| Usage rows under Background calls                                   | A separate cost limit for suggestions                                |
 
 ## Design
 
@@ -89,15 +89,15 @@ The prompt, in this order, so the stable part comes first and can be cached (spe
 
 What is replaced or left out:
 
-| Item | Sent as |
-| --- | --- |
-| An image or file | `[image]` or `[file]`, with no name or contents |
-| A choice card | Its question and option labels |
-| A run card | Its reason, no command, no output |
-| Tool steps, step results, hidden run-card results, system events | Left out |
-| The bot's SOUL, memory, facts, skills, and system prompt | Left out |
-| The person's name (`personName`), account ids, device names | Left out |
-| Messages of other conversations | Only the example pairs |
+| Item                                                             | Sent as                                         |
+| ---------------------------------------------------------------- | ----------------------------------------------- |
+| An image or file                                                 | `[image]` or `[file]`, with no name or contents |
+| A choice card                                                    | Its question and option labels                  |
+| A run card                                                       | Its reason, no command, no output               |
+| Tool steps, step results, hidden run-card results, system events | Left out                                        |
+| The bot's SOUL, memory, facts, skills, and system prompt         | Left out                                        |
+| The person's name (`personName`), account ids, device names      | Left out                                        |
+| Messages of other conversations                                  | Only the example pairs                          |
 
 The model answers with `reply`, `cuts`, `kind`, and `confidence`. The server drops a reply that is empty, longer than 200 characters, holds a line break, or repeats the bot's last sentence. It drops a cut that is not ascending, not inside the text, or splits a word. It adds `text.length` when the model left it out. It stores `text = NULL` when the confidence is under the threshold for that kind.
 
@@ -132,9 +132,7 @@ Only one build runs at a time. A failed build keeps the old summary and waits 1 
 
 `Composer` gains a `suggestion` prop. `Conversation` owns the request and passes the value down.
 
-Rendering uses the mirror layer the mention colour already uses (`.composer-highlight`): an `aria-hidden` element behind the textarea with the same font, padding, and wrapping. It holds the typed text in transparent ink, then the rest of the suggestion in `--text-quaternary`, then a small `Tab` keycap. While the ghost text shows, the textarea's placeholder is empty so the two never overlap. The textarea gets `aria-describedby` pointing at a visually hidden line: "Suggested reply: <text>. Press Tab to insert." There is no live region, so a screen reader is not interrupted.
-
-The keycap shows until the person has used Tab on 5 suggestions on this device (`localStorage`, wrapped in try/catch; a failed read shows the keycap).
+Rendering uses the mirror layer the mention colour already uses (`.composer-highlight`): an `aria-hidden` element behind the textarea with the same font, padding, and wrapping. It holds the typed text in transparent ink, then the rest of the suggestion in `--text-quaternary`.There is no keycap or button; the hidden description tells screen readers that Tab inserts it. While the ghost text shows, the textarea's placeholder is empty so the two never overlap. The textarea gets `aria-describedby` pointing at a visually hidden line: "Suggested reply: <text>. Press Tab to insert." There is no live region, so a screen reader is not interrupted.
 
 ### One-line fit
 
@@ -144,7 +142,7 @@ The app picks the longest prefix that ends at a cut and fits on one line:
 fit(text, cuts, typed, width, measure) -> string | null
   for cut in cuts, longest first:
     candidate = text.slice(0, cut)
-    if measure(candidate + keycap) <= width: return candidate
+    if measure(candidate) <= width: return candidate
   return null
 ```
 
@@ -162,16 +160,16 @@ dismissed    Esc pressed; hidden until the next suggestion
 filled       Tab pressed; the text is in the draft, no ghost
 ```
 
-| Input | When | Effect |
-| --- | --- | --- |
-| Tab, no modifier | `visible`, no selection, mention picker closed | Inserts the rest of the fitted text, caret at the end. Does not send. Reports `used` |
-| Tab | any other state | Today's behaviour: the mention pick, or focus moves |
-| Shift+Tab | always | Today's behaviour |
-| Esc | `visible` | Hides the ghost text and reports `dismissed`. Comes after the mention picker in the Esc order and before the reply or edit chip and stopping a turn |
-| Enter | always | Sends the typed text as today. An empty draft sends nothing. The ghost text is never sent |
-| Typing, paste, voice text | any | The draft is compared with the fitted text. A prefix keeps the rest visible, anything else is `mismatch` |
-| Caret moved away from the end, or a selection | `visible` | Hidden until the caret is at the end again |
-| Up on an empty draft | `visible` | Today's edit-last. The ghost text hides |
+| Input                                         | When                                           | Effect                                                                                                                                              |
+| --------------------------------------------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tab, no modifier                              | `visible`, no selection, mention picker closed | Inserts the rest of the fitted text, caret at the end. Does not send. Reports `used`                                                                |
+| Tab                                           | any other state                                | Today's behaviour: the mention pick, or focus moves                                                                                                 |
+| Shift+Tab                                     | always                                         | Today's behaviour                                                                                                                                   |
+| Esc                                           | `visible`                                      | Hides the ghost text and reports `dismissed`. Comes after the mention picker in the Esc order and before the reply or edit chip and stopping a turn |
+| Enter                                         | always                                         | Sends the typed text as today. An empty draft sends nothing. The ghost text is never sent                                                           |
+| Typing, paste, voice text                     | any                                            | The draft is compared with the fitted text. A prefix keeps the rest visible, anything else is `mismatch`                                            |
+| Caret moved away from the end, or a selection | `visible`                                      | Hidden until the caret is at the end again                                                                                                          |
+| Up on an empty draft                          | `visible`                                      | Today's edit-last. The ghost text hides                                                                                                             |
 
 The prefix compare is exact for Hangul and other scripts. For Latin letters it ignores case, and Tab inserts the suggestion's own remaining text.
 
@@ -185,14 +183,14 @@ Clients report facts with `conversation.suggestReply.mark { suggestion, event, k
 
 When the person's next message arrives in that conversation, the server sets `message_id` and derives the outcome:
 
-| Facts | Next message equals the text up to one of its cuts | Outcome |
-| --- | --- | --- |
-| `used` | yes | `accepted` |
-| `used` | no | `edited` |
-| `shown`, no `used` | yes (typed by hand) | `matched` |
-| `shown`, no `used` | no | `ignored` |
-| `dismissed` | any | `dismissed` |
-| not `shown` | any | `unseen` |
+| Facts              | Next message equals the text up to one of its cuts | Outcome     |
+| ------------------ | -------------------------------------------------- | ----------- |
+| `used`             | yes                                                | `accepted`  |
+| `used`             | no                                                 | `edited`    |
+| `shown`, no `used` | yes (typed by hand)                                | `matched`   |
+| `shown`, no `used` | no                                                 | `ignored`   |
+| `dismissed`        | any                                                | `dismissed` |
+| not `shown`        | any                                                | `unseen`    |
 
 A new bot answer before any person message ends the row the same way, with no message. Equality trims spaces and ignores a final period.
 
@@ -223,10 +221,10 @@ The trigger waits for every answering and working member of the newest post (con
 
 Two new background kinds in `BACKGROUND_USAGE_KINDS` (spec 0076):
 
-| Kind | What calls the model |
-| --- | --- |
+| Kind            | What calls the model                                                 |
+| --------------- | -------------------------------------------------------------------- |
 | `reply-suggest` | One suggestion call. `bot_id` and `conversation_id` are the answer's |
-| `reply-style` | One style summary build. No bot, no conversation |
+| `reply-style`   | One style summary build. No bot, no conversation                     |
 
 Neither row has a `turn_id`, so per-turn usage and the token bench do not change. Settings → Usage lists them under Background calls as "Reply suggestions" and "Reply style".
 
@@ -242,13 +240,13 @@ Estimate (guess, to check in phase 1 with real counts): about 3,000 to 5,000 inp
 
 ### Protocol
 
-| Method | Params | Result |
-| --- | --- | --- |
-| `conversation.suggestReply` | `{ conversation, after }` | `{ suggestion: ReplySuggestion \| null }` |
-| `conversation.suggestReply.mark` | `{ suggestion, event: "shown" \| "used" \| "dismissed", key }` | `{}` |
-| `conversation.suggestReply.reset` | `{ key }` | `{}` |
-| `settings.update` | adds optional `replySuggest: boolean` | `settings` adds optional `replySuggest` and `replyStyle: { text, builtAt, fromCount } \| null` |
-| `conversation.settings` | adds optional `replySuggest: false \| null` | the conversation row adds optional `replySuggest` |
+| Method                            | Params                                                         | Result                                                                                         |
+| --------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `conversation.suggestReply`       | `{ conversation, after }`                                      | `{ suggestion: ReplySuggestion \| null }`                                                      |
+| `conversation.suggestReply.mark`  | `{ suggestion, event: "shown" \| "used" \| "dismissed", key }` | `{}`                                                                                           |
+| `conversation.suggestReply.reset` | `{ key }`                                                      | `{}`                                                                                           |
+| `settings.update`                 | adds optional `replySuggest: boolean`                          | `settings` adds optional `replySuggest` and `replyStyle: { text, builtAt, fromCount } \| null` |
+| `conversation.settings`           | adds optional `replySuggest: false \| null`                    | the conversation row adds optional `replySuggest`                                              |
 
 All three new methods are person methods. A bot cannot call them (`gateBot`). `mark` and `reset` are idempotent by `key`, and `mark` keeps the first time of each fact. They go in the non-CLI list of `settings-parity.ts` like `conversation.catchUp`. No new event: settings changes use the `settings` event and conversation changes the `conversation` event.
 
