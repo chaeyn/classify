@@ -1,5 +1,7 @@
 #!/usr/bin/env node
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { bundleSizes } from "./bench-desktop.mjs";
@@ -25,18 +27,53 @@ export function regressions(baseline, measured) {
   return found;
 }
 
+/**
+ * @param {readonly { id: string, value: number }[]} rows
+ */
+export function rowsToMeasured(rows) {
+  return Object.fromEntries(rows.map((row) => [row.id, row.value]));
+}
+
+/**
+ * @param {string} rootDir
+ * @param {NodeJS.ProcessEnv} env
+ */
+export function serverMeasured(rootDir, env = process.env) {
+  const dir = mkdtempSync(path.join(tmpdir(), "maru-check-perf-"));
+  const file = path.join(dir, "server.json");
+  try {
+    const result = spawnSync(process.execPath, [path.join(rootDir, "apps", "server", "bench", "baselines.mjs"), "--json", file], {
+      cwd: rootDir,
+      env,
+      encoding: "utf8",
+      timeout: 180_000,
+      maxBuffer: 10 * 1024 * 1024,
+    });
+    if (result.error !== undefined) throw result.error;
+    if (result.status !== 0) {
+      throw new Error(`server baselines failed\n${result.stderr}`);
+    }
+    return rowsToMeasured(JSON.parse(readFileSync(file, "utf8")).rows);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 function main() {
   const baselines = JSON.parse(readFileSync(baselinesFile, "utf8"));
-  const failures = regressions(baselines.bundle, bundleSizes());
+  const failures = [
+    ...regressions(baselines.bundle, bundleSizes()).map((failure) => ({ ...failure, label: failure.name })),
+    ...regressions(baselines.server, serverMeasured(root)).map((failure) => ({ ...failure, label: `server.${failure.name}` })),
+  ];
   if (failures.length === 0) {
     console.log("perf baselines hold");
     return;
   }
-  for (const { name, value, limit, now } of failures)
+  for (const { label, value, limit, now } of failures)
     console.error(
       now === null
-        ? `${name}: not measured`
-        : `${name}: ${now} is over the limit ${limit.toFixed(1)} (baseline ${value}). Shrink the bundle, or raise the baseline in perf/baselines.json and say why in the PR.`,
+        ? `${label}: not measured`
+        : `${label}: ${now} is over the limit ${limit.toFixed(1)} (baseline ${value}). Reduce it, or raise the baseline in perf/baselines.json and say why in the PR.`,
     );
   process.exit(1);
 }

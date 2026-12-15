@@ -54,7 +54,7 @@ Three more scripts find the cause behind a number:
 
 ## Baselines and regressions
 
-`perf/baselines.json` holds the committed numbers and the margin each may grow by. `npm run check:perf` (run by the `build` job of `PR checks` after the build) compares the built startup JS size with its baseline and fails past the margin. To raise a baseline on purpose, edit the file in the same PR and say why.
+`perf/baselines.json` holds the committed numbers and the margin each may grow by. `npm run check:perf` (run by the `build` job of `PR checks` after the build) compares the built startup JS size with its baseline and runs `apps/server/bench/baselines.mjs` against the seeded large database for the server's idle RSS, busy RSS, and turn start to model request. It fails past a margin. To raise a baseline on purpose, edit the file in the same PR and say why.
 
 The `desktop-build` workflow runs `bench:desktop --startup-only` on a `macos-15` runner for each release and attaches `startup-mac.json` to the release, so the macOS startup number is recorded per release. The update eligibility check (`codesign --verify`) runs asynchronously, so the first window does not wait for it.
 
