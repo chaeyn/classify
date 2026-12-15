@@ -20,14 +20,14 @@ import { MentionText } from './MentionText'
 import { NOTE_LINK_PREFIX, NoteLinkContext } from './noteLink'
 import { remarkSoftBreaks } from './softBreaks'
 
-const remarkPlugins: Options['remarkPlugins'] = [[remarkGfm, { singleTilde: false }]]
-const chatRemarkPlugins: Options['remarkPlugins'] = [
+export const remarkPlugins: Options['remarkPlugins'] = [[remarkGfm, { singleTilde: false }]]
+export const chatRemarkPlugins: Options['remarkPlugins'] = [
   ...remarkPlugins,
   remarkKoreanStrong,
   remarkSoftBreaks,
 ]
 const highlight = rehypeHighlight()
-const rehypePlugins = [() => highlight]
+export const rehypePlugins = [() => highlight]
 
 const BlockquoteContext = createContext(false)
 
@@ -119,6 +119,18 @@ function mentionComponents(mentionable: Mentionable): Components {
   }
 }
 
+export function markdownComponents(
+  mentionMembers?: readonly TeamMemberName[],
+  mentionTeams?: readonly TeamMemberName[],
+): Components {
+  return (mentionMembers && mentionMembers.length > 0) || (mentionTeams && mentionTeams.length > 0)
+    ? mentionComponents({ members: mentionMembers ?? [], teams: mentionTeams ?? [] })
+    : baseComponents
+}
+
+export { defaultUrlTransform as markdownUrlTransform } from 'react-markdown'
+export { urlAttributes as markdownUrlAttributes } from 'html-url-attributes'
+
 export const Markdown = memo(function Markdown({
   text,
   mentionMembers,
@@ -131,10 +143,7 @@ export const Markdown = memo(function Markdown({
   breaks?: boolean
 }) {
   const components = useMemo(
-    () =>
-      (mentionMembers && mentionMembers.length > 0) || (mentionTeams && mentionTeams.length > 0)
-        ? mentionComponents({ members: mentionMembers ?? [], teams: mentionTeams ?? [] })
-        : baseComponents,
+    () => markdownComponents(mentionMembers, mentionTeams),
     [mentionMembers, mentionTeams],
   )
   useEffect(() => retainCodeBlockSelectAll(), [])

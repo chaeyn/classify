@@ -93,7 +93,9 @@ import { usePacedText } from './usePacedText'
 
 export type ThreadItem = TimelineItem | BriefingFeedItem
 
-const Markdown = lazy(() => import('./Markdown').then((mod) => ({ default: mod.Markdown })))
+const StreamingMarkdown = lazy(() =>
+  import('./StreamingMarkdown').then((mod) => ({ default: mod.StreamingMarkdown })),
+)
 
 const initialStick: StickState = { following: true, hasNew: false, unseen: [] }
 const THREAD_EDGE_FADE_SCROLL_DISTANCE = 36
@@ -115,7 +117,7 @@ function StreamingRun({ run, statusInWork }: { run: Run; statusInWork?: true }) 
       {hasDraft && (
         <div className="bubble" data-streaming="true">
           <Suspense fallback={<p className="plain-text">{draft}</p>}>
-            <Markdown
+            <StreamingMarkdown
               text={draft}
               breaks
               mentionMembers={marks ? mentionMembers : undefined}
