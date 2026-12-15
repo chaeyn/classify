@@ -15,6 +15,8 @@ import {
   bootTmuxWorld,
   closeTmuxWorlds,
 } from "../workers/tmux-world.test-util.js";
+import { loadNodePty } from "./attach.js";
+import { scriptPty } from "./script-pty.test-util.js";
 
 afterEach(async () => {
   await closeTmuxWorlds();
@@ -51,7 +53,13 @@ async function waitFor(
 
 describe("Worker terminal state sync", () => {
   it("shows a real tmux Worker screen and later diffs over terminal.openState", async () => {
-    const world = await bootTmuxWorld();
+    const world = await bootTmuxWorld(undefined, undefined, undefined, async () => {
+      try {
+        return await loadNodePty();
+      } catch {
+        return scriptPty;
+      }
+    });
     const bin = world.runEnv.PATH?.split(":")[0];
     if (bin === undefined) throw new Error("no test bin");
     writeFileSync(join(bin, "claude"), AGENT, { mode: 0o755 });

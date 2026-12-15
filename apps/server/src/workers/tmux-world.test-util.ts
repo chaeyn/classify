@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
+import type { SpawnPty } from "@chaeyn/maru-runner";
 import { callMethod } from "../cli/client.js";
 import { runEnvOf } from "../daemon/run-env.js";
 import { startDaemon, type RunningDaemon } from "../daemon/serve.js";
@@ -39,7 +40,12 @@ export interface TmuxWorld {
 const worlds: TmuxWorld[] = [];
 const boxes: string[] = [];
 
-export async function bootTmuxWorld(engines: readonly string[] = ["claude"], watchMs = 100, now?: () => Date): Promise<TmuxWorld> {
+export async function bootTmuxWorld(
+  engines: readonly string[] = ["claude"],
+  watchMs = 100,
+  now?: () => Date,
+  loadPty?: () => Promise<SpawnPty>,
+): Promise<TmuxWorld> {
   const { home, dataDir } = tempHome();
   const box = mkdtempSync(join(tmpdir(), "test-box-"));
   boxes.push(box);
@@ -58,7 +64,7 @@ export async function bootTmuxWorld(engines: readonly string[] = ["claude"], wat
     TMUX_TMPDIR: tmuxDir,
   });
   const logs: string[] = [];
-  const world: TmuxWorld = { home, dataDir, work, runEnv, primary: "", logs, ...(await serve(home, dataDir, runEnv, watchMs, now, logs)) };
+  const world: TmuxWorld = { home, dataDir, work, runEnv, primary: "", logs, ...(await serve(home, dataDir, runEnv, watchMs, now, logs, loadPty)) };
   worlds.push(world);
   const { devices } = await callMethod(world.daemon.socketPath, "device.list", {});
   const primary = devices.find((device) => device.kind === "primary");
@@ -118,6 +124,7 @@ async function serve(
   watchMs = 100,
   now?: () => Date,
   logs: string[] = [],
+  loadPty?: () => Promise<SpawnPty>,
 ): Promise<{ daemon: RunningDaemon; services: Services }> {
   const held: { services?: Services } = {};
   const daemon = await startDaemon({
@@ -131,6 +138,7 @@ async function serve(
     probeCapacity: roomyProbe,
     workerWatchMs: watchMs,
     ...(now === undefined ? {} : { now }),
+    ...(loadPty === undefined ? {} : { loadPty }),
     ready: (services) => {
       held.services = services;
     },
