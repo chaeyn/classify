@@ -3,6 +3,7 @@ import { selectFacts } from "../memory/items.js";
 export const TURN_BUDGET_CHARS = 20_000;
 export const PROFILE_SOFT_CAP = 4_000;
 export const FACTS_CAP = 12_000;
+export const PROMPT_FACTS_CHARS = 6_400;
 const FACTS_OVER_CAP_LINE = "facts.md is over its cap; consolidate it.";
 export function factsOverCapMessage(length: number): string {
   return `facts.md would be ${String(length)} characters, over the 12 000 cap. Move items that are no longer needed to superseded.md or merge them, then write again.`;
@@ -60,7 +61,7 @@ export function fitBudget(parts: BudgetParts): FittedBudget {
     notes.push("brief: removed");
   }
 
-  trim("facts", FACTS_CAP);
+  trim("facts", PROMPT_FACTS_CHARS);
   trim("profile", PROFILE_SOFT_CAP);
   trim("commands", null);
   trim("instructions", null);
@@ -93,13 +94,17 @@ export function fitBudget(parts: BudgetParts): FittedBudget {
   }
 
   function trim(key: TrimKey, cap: number | null): void {
-    if (total() <= TURN_BUDGET_CHARS || kept[key].length === 0) return;
+    if (kept[key].length === 0) return;
     const original = kept[key].length;
+    const overFactsPrompt = key === "facts" && cap !== null && original > cap;
+    if (total() <= TURN_BUDGET_CHARS && !overFactsPrompt) return;
     let target = original;
     if (cap !== null && original > cap) target = cap;
-    const excess = total() - TURN_BUDGET_CHARS;
-    const removed = original - target;
-    if (excess > removed) target = Math.max(0, target - (excess - removed));
+    if (total() > TURN_BUDGET_CHARS) {
+      const excess = total() - TURN_BUDGET_CHARS;
+      const removed = original - target;
+      if (excess > removed) target = Math.max(0, target - (excess - removed));
+    }
     kept[key] = key === "facts" ? selectFacts(kept[key], Math.max(0, target - RECALL_ROOM)).text : kept[key].slice(0, target);
     notes.push(`${key}: kept ${String(kept[key].length)} of ${String(original)} characters`);
   }

@@ -1,8 +1,43 @@
-import { describe, expect, it } from "vitest";
-import { FACTS_CAP, fitBudget, noteWithUnread, PROFILE_SOFT_CAP, TURN_BUDGET_CHARS } from "./budget.js";
+import { afterEach, describe, expect, it } from "vitest";
+import { removeTempDirs } from "../db/temp-database.test-util.js";
+import { recallNote } from "../memory/recall.js";
+import { BOT, openWorld, writeFacts } from "../memory/world.test-util.js";
+import {
+  FACTS_CAP,
+  fitBudget,
+  noteWithUnread,
+  PROFILE_SOFT_CAP,
+  PROMPT_FACTS_CHARS,
+  TURN_BUDGET_CHARS,
+} from "./budget.js";
+
+afterEach(() => {
+  removeTempDirs();
+});
+
+const FACT_LINE_CHARS = 119;
+const TOPICS = ["garden", "printer", "ledger", "poster", "kettle", "ferry"];
+
+function factLine(text: string, day: string): string {
+  const suffix = ` (as of ${day})`;
+  return `- ${text}${" ".repeat(FACT_LINE_CHARS - 2 - text.length - suffix.length)}${suffix}`;
+}
+
+function largeFacts(): string {
+  const lines = [
+    factLine("The zephyr gate code rotates every 45 days", "2025-12-01"),
+    ...Array.from({ length: 99 }, (_, index) =>
+      factLine(
+        `Routine check ${String(index + 1)} closed the ${TOPICS[index % TOPICS.length] ?? "desk"} task with no follow-up`,
+        "2026-11-01",
+      ),
+    ),
+  ];
+  return lines.map((line) => `${line}\n`).join("");
+}
 
 describe("fitBudget", () => {
-  it("drops oldest decisions, then the brief, then the oldest facts", () => {
+  it("drops oldest decisions, then the brief, then trims facts to the prompt cap", () => {
     const fitted = fitBudget({
       instructions: "i".repeat(3000),
       profile: "p".repeat(5000),
@@ -13,12 +48,12 @@ describe("fitBudget", () => {
     });
     expect(fitted.decisions).toBe("");
     expect(fitted.brief).toBe("");
-    expect(fitted.facts).toBe("f".repeat(9400));
+    expect(fitted.facts).toBe("f".repeat(5800));
     expect(fitted.profile).toBe("p".repeat(5000));
     expect(fitted.commands).toBe("c".repeat(2000));
     expect(fitted.instructions).toBe("i".repeat(3000));
     expect(fitted.note).toBe(
-      "[cut] decisions: dropped 4 oldest lines; brief: removed; facts: kept 9400 of 15000 characters\nfacts.md is over its cap; consolidate it.",
+      "[cut] decisions: dropped 4 oldest lines; brief: removed; facts: kept 5800 of 15000 characters\nfacts.md is over its cap; consolidate it.",
     );
   });
 
@@ -65,24 +100,59 @@ describe("fitBudget", () => {
     expect(fitted.note).toBe("[budget] memory is at 80% of the 20000 character budget");
   });
 
-  it("names the profile cap and the percentage, and adds the facts line, when nothing was cut", () => {
+  it("names the profile cap and the percentage when nothing was cut", () => {
+    const fitted = fitBudget({
+      instructions: "i".repeat(12_999),
+      profile: "p".repeat(5000),
+      facts: "f",
+      brief: "",
+      decisions: "",
+      commands: "",
+    });
+    expect(fitted.note).toBe(
+      "[budget] profile is 5000 characters, over the 4000 character soft cap; memory is at 90% of the 20000 character budget",
+    );
+  });
+
+  it("trims facts over the facts cap to the prompt cap and adds the facts line", () => {
     const fitted = fitBudget({
       instructions: "",
-      profile: "p".repeat(5000),
+      profile: "",
       facts: "f".repeat(FACTS_CAP + 1000),
       brief: "",
       decisions: "",
       commands: "",
     });
-    expect(fitted.facts.length).toBe(13_000);
+    expect(fitted.facts.length).toBe(5800);
     expect(fitted.note).toBe(
-      "[budget] profile is 5000 characters, over the 4000 character soft cap; memory is at 90% of the 20000 character budget\nfacts.md is over its cap; consolidate it.",
+      "[cut] facts: kept 5800 of 13000 characters\nfacts.md is over its cap; consolidate it.",
     );
   });
 
   it("adds no facts line at exactly the cap", () => {
     const fitted = fitBudget({ instructions: "", profile: "", facts: "f".repeat(FACTS_CAP), brief: "", decisions: "", commands: "" });
-    expect(fitted.note).toBe("");
+    expect(fitted.note).toBe("[cut] facts: kept 5800 of 12000 characters");
+  });
+
+  it("keeps at most 6,400 characters of a 12,000-character facts file in the prompt, and recall finds the left-out fact", async () => {
+    const facts = largeFacts();
+    expect(facts.length).toBe(12_000);
+    const fitted = fitBudget({ instructions: "", profile: "", facts, brief: "", decisions: "", commands: "" });
+    expect(fitted.facts.length).toBeLessThanOrEqual(PROMPT_FACTS_CHARS);
+    expect(fitted.facts).toContain("Routine check 99");
+    expect(fitted.facts).not.toContain("zephyr gate");
+    const world = await openWorld();
+    try {
+      writeFacts(world, facts);
+      const note = recallNote(
+        { db: world.db, dataDir: world.dataDir, botId: BOT, conversationId: world.main },
+        "What is the zephyr gate code?",
+        fitted.facts,
+      );
+      expect(note).toContain("The zephyr gate code rotates every 45 days");
+    } finally {
+      world.db.close();
+    }
   });
 
   it("says the true length is unknown when the read stopped early", () => {
