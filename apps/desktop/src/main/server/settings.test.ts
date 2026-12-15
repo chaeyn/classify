@@ -83,6 +83,7 @@ describe('server settings service', () => {
         handoff: 'ask',
         handoffSeconds: 30,
         replySuggest: true,
+        replyStyle: null,
       },
     })
     expect(server.requests.some((request) => request.method === 'settings.get')).toBe(true)
@@ -111,6 +112,7 @@ describe('server settings service', () => {
           handoff: 'ask',
           handoffSeconds: 30,
           replySuggest: true,
+          replyStyle: null,
         },
       }),
     )
@@ -129,6 +131,36 @@ describe('server settings service', () => {
       expect(device.settings.snapshot()).toMatchObject({
         state: 'ready',
         defaults: { replySuggest: false },
+      }),
+    )
+  })
+
+  it('resets the reply style through conversation.suggestReply.reset', async () => {
+    const server = await startServer()
+    server.setSettings({
+      replyStyle: {
+        text: 'Short, casual Korean.',
+        builtAt: '2026-01-02T03:04:05.000Z',
+        fromCount: 54,
+      },
+    })
+    const device = openDevice()
+    await pair(server, device)
+    expect(device.settings.snapshot()).toMatchObject({
+      state: 'ready',
+      defaults: { replyStyle: { text: 'Short, casual Korean.', fromCount: 54 } },
+    })
+
+    expect(await device.settings.resetReplyStyle()).toEqual({ ok: true })
+
+    expect(server.settings().replyStyle).toBeNull()
+    expect(
+      server.requests.some((request) => request.method === 'conversation.suggestReply.reset'),
+    ).toBe(true)
+    await vi.waitFor(() =>
+      expect(device.settings.snapshot()).toMatchObject({
+        state: 'ready',
+        defaults: { replyStyle: null },
       }),
     )
   })
@@ -229,6 +261,7 @@ describe('server settings service', () => {
         handoff: 'ask',
         handoffSeconds: 30,
         replySuggest: true,
+        replyStyle: null,
       },
     })
   })
@@ -317,6 +350,7 @@ describe('server settings service', () => {
         handoff: 'ask',
         handoffSeconds: 30,
         replySuggest: true,
+        replyStyle: null,
       },
     })
     expect(await device.settings.update({ effort: 'low' })).toEqual({

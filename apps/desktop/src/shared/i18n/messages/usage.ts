@@ -48,6 +48,7 @@ export const usage = defineMessages(
     'usage.tokens.kind.vaultTidy': 'Notes tidying',
     'usage.tokens.kind.designer': 'Designer wording',
     'usage.tokens.kind.replySuggest': 'Reply suggestions',
+    'usage.tokens.kind.replyStyle': 'Reply style',
   },
   {
     'usage.tokens.title': '토큰',
@@ -96,5 +97,6 @@ export const usage = defineMessages(
     'usage.tokens.kind.vaultTidy': '노트 정리',
     'usage.tokens.kind.designer': 'Designer 문구',
     'usage.tokens.kind.replySuggest': '답장 제안',
+    'usage.tokens.kind.replyStyle': '답장 스타일',
   },
 )

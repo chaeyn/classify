@@ -112,6 +112,8 @@ const NAVIGATION: { label: MessageKey; items: NavigationItem[] }[] = [
           'system.defaults.title',
           'system.defaults.replySuggest',
           'system.defaults.replySuggestDescription',
+          'system.defaults.replyStyle',
+          'system.defaults.replyStyleReset',
           'system.discord.show',
         ],
       },

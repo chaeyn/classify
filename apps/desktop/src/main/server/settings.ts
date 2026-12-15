@@ -23,6 +23,7 @@ export type ServerSettingsService = {
   updateBot(edit: ServerBotEdit): Promise<ServerSettingsResult>
   readProfile(): Promise<ServerProfileResult>
   writeProfile(input: ServerProfileWrite): Promise<ServerProfileResult>
+  resetReplyStyle(): Promise<ServerSettingsResult>
   onChange(listener: (snapshot: ServerSettingsSnapshot) => void): () => void
   stop(): void
 }
@@ -47,6 +48,7 @@ type DefaultsSource = Pick<
   | 'handoff'
   | 'personName'
   | 'replySuggest'
+  | 'replyStyle'
 >
 
 function toDefaults(settings: DefaultsSource): ServerDefaults {
@@ -60,6 +62,7 @@ function toDefaults(settings: DefaultsSource): ServerDefaults {
     handoffSeconds: settings.handoff?.afterSeconds ?? 30,
     ...(settings.personName === undefined ? {} : { personName: settings.personName }),
     replySuggest: settings.replySuggest !== false,
+    replyStyle: settings.replyStyle ?? null,
   }
 }
 
@@ -209,6 +212,18 @@ export function createServerSettingsService(
           ...(input.baseModifiedAt === null ? {} : { baseModifiedAt: input.baseModifiedAt }),
         }),
       ),
+    async resetReplyStyle() {
+      const offline = unavailable()
+      if (offline) return offline
+      try {
+        await source.call('conversation.suggestReply.reset', { key: newKey() })
+        const settings = await source.call('settings.get', {})
+        replace(settings)
+        return { ok: true }
+      } catch (failure) {
+        return { ok: false, error: errorText(failure) }
+      }
+    },
     onChange(listener) {
       listeners.add(listener)
       return () => listeners.delete(listener)

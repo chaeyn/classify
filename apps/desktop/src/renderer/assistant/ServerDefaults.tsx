@@ -15,7 +15,7 @@ import { useServerDevices } from './useServerDevices'
 import { useServerSettings } from './useServerSettings'
 import { useServerFeature } from '../update/useServerFeature'
 import { UpdateNeeded } from '../update/UpdateNeeded'
-import { t, useT } from '../i18n'
+import { formatDateTime, t, useT } from '../i18n'
 
 function availabilityOf(snapshot: ServerSettingsSnapshot, saving: boolean): Availability {
   switch (snapshot.state) {
@@ -39,8 +39,11 @@ export function ServerDefaults() {
   const handoff = useServerFeature('handoff.answer')
   const handoffHold = useServerFeature('handoff.hold')
   const replySuggest = useServerFeature('conversation.suggestReply')
+  const replyStyle = useServerFeature('conversation.suggestReply.reset')
   const [saving, setSaving] = useState(false)
+  const [resetting, setResetting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [resetError, setResetError] = useState<string | null>(null)
 
   if (!serverSettings || snapshot.state === 'off') return null
 
@@ -55,6 +58,14 @@ export function ServerDefaults() {
     const result = await serverSettings.update(patch)
     setSaving(false)
     if (!result.ok) setError(result.error)
+  }
+
+  const resetStyle = async () => {
+    setResetting(true)
+    setResetError(null)
+    const result = await serverSettings.resetReplyStyle()
+    setResetting(false)
+    if (!result.ok) setResetError(result.error)
   }
 
   return (
@@ -215,27 +226,73 @@ export function ServerDefaults() {
           </div>
         </div>
       ) : (
-        <Row
-          label={t('system.defaults.replySuggest')}
-          description={t('system.defaults.replySuggestDescription')}
-        >
-          <Switch.Root
-            className="switch"
-            checked={defaults?.replySuggest ?? true}
-            disabled={!availability.ok}
-            onCheckedChange={(replySuggestEnabled) =>
-              void save({ replySuggest: replySuggestEnabled })
-            }
-            aria-label={t('system.defaults.replySuggest')}
+        <>
+          <Row
+            label={t('system.defaults.replySuggest')}
+            description={t('system.defaults.replySuggestDescription')}
           >
-            <Switch.Thumb className="switch-thumb" />
-          </Switch.Root>
-        </Row>
+            <Switch.Root
+              className="switch"
+              checked={defaults?.replySuggest ?? true}
+              disabled={!availability.ok}
+              onCheckedChange={(replySuggestEnabled) =>
+                void save({ replySuggest: replySuggestEnabled })
+              }
+              aria-label={t('system.defaults.replySuggest')}
+            >
+              <Switch.Thumb className="switch-thumb" />
+            </Switch.Root>
+          </Row>
+          {replyStyle.kind === 'missing' ? (
+            <div className="settings-row">
+              <div className="settings-row-text">
+                <UpdateNeeded missing={replyStyle.missing} />
+              </div>
+            </div>
+          ) : replyStyle.kind === 'ready' ? (
+            <div className="settings-row reply-style">
+              <div className="settings-row-text">
+                <span className="settings-row-label">{t('system.defaults.replyStyle')}</span>
+                <span className="settings-row-description reply-style-text">
+                  {defaults?.replyStyle
+                    ? defaults.replyStyle.text
+                    : t('system.defaults.replyStyleNotBuilt')}
+                </span>
+                {defaults?.replyStyle && (
+                  <span className="settings-row-description reply-style-built">
+                    {t('system.defaults.replyStyleBuilt', {
+                      date: formatDateTime(Date.parse(defaults.replyStyle.builtAt), {
+                        dateStyle: 'medium',
+                      }),
+                      count: defaults.replyStyle.fromCount,
+                    })}
+                  </span>
+                )}
+              </div>
+              <div className="settings-row-control">
+                <button
+                  type="button"
+                  className="text-button"
+                  disabled={!availability.ok || resetting}
+                  onClick={() => void resetStyle()}
+                >
+                  {resetting ? t('common.loading') : t('system.defaults.replyStyleReset')}
+                </button>
+              </div>
+            </div>
+          ) : null}
+        </>
       )}
       {error && (
         <p className="status-line" data-tone="error" role="alert">
           <span className="status-line-dot" aria-hidden="true" />
           {t('system.defaults.couldntSave', { error })}
+        </p>
+      )}
+      {resetError && (
+        <p className="status-line" data-tone="error" role="alert">
+          <span className="status-line-dot" aria-hidden="true" />
+          {t('system.defaults.couldntReset', { error: resetError })}
         </p>
       )}
     </Group>

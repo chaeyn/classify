@@ -488,13 +488,19 @@ export const STATES = [
     id: "settings-general-handoff",
     scenario: "server-settings",
     enter: ["settings", "General"],
-    reveal: ".settings-group:has(.switch) .settings-row:nth-last-of-type(2)",
+    reveal: ".settings-group:has(.switch) .settings-row:nth-last-of-type(4)",
   },
   {
     id: "settings-general-handoff-seconds",
     scenario: "server-settings",
     enter: ["settings", "General"],
-    reveal: ".settings-group:has(.switch) .settings-row:last-of-type",
+    reveal: ".settings-group:has(.switch) .settings-row:nth-last-of-type(3)",
+  },
+  {
+    id: "settings-general-reply-style",
+    scenario: "server-settings",
+    enter: ["settings", "General"],
+    reveal: ".reply-style",
   },
   {
     id: "settings-general-name",

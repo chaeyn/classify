@@ -88,6 +88,7 @@ function settingsApi(service: ServerSettingsService): ServerSettingsApi {
     updateBot: (edit) => service.updateBot(edit),
     readProfile: () => service.readProfile(),
     writeProfile: (input) => service.writeProfile(input),
+    resetReplyStyle: () => service.resetReplyStyle(),
     onChange: (listener) => service.onChange(listener),
   }
 }

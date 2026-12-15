@@ -7000,6 +7000,19 @@ button.library-row:hover {
   border-top: var(--hairline) solid var(--border-secondary-translucent);
 }
 
+.settings-row.reply-style {
+  align-items: flex-start;
+}
+
+.reply-style .settings-row-text {
+  gap: var(--space-1);
+}
+
+.reply-style-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .settings-row-text {
   display: flex;
   flex: 1;

@@ -69,6 +69,7 @@ test("every state has a unique id and a known scenario", () => {
     "settings-general-server",
     "settings-general-handoff",
     "settings-general-handoff-seconds",
+    "settings-general-reply-style",
     "bot-info-rail-handoff",
     "chat-handoff-one",
     "chat-handoff-two",
