@@ -34,9 +34,15 @@ async function sshLink() {
   })
   cleanups.push(() => link.stop())
   const statuses: MaruServerStatus[] = []
-  link.attach({ status: (status) => statuses.push(status), roster: () => {}, event: () => {} })
+  const rtts: (number | null)[] = []
+  link.attach({
+    status: (status) => statuses.push(status),
+    rtt: (rtt) => rtts.push(rtt),
+    roster: () => {},
+    event: () => {},
+  })
   const emit: SshForwardOptions['onStatus'] = (status) => forward?.onStatus(status)
-  return { link, port, emit, statuses, stop, forward: () => forward }
+  return { link, port, emit, statuses, rtts, stop, forward: () => forward }
 }
 
 describe('openReachLink over ssh', () => {
@@ -77,5 +83,13 @@ describe('openReachLink over ssh', () => {
     await vi.waitFor(() => expect(h.link.status()).toEqual({ kind: 'connected' }))
     expect(h.link.path()).toMatchObject({ kind: 'ssh', host: 'test-box', port: 8787 })
     await vi.waitFor(() => expect(h.link.path()?.rtt).toEqual(expect.any(Number)))
+  })
+
+  it('publishes the ping round-trip time without pushing a status view', async () => {
+    const h = await sshLink()
+    h.emit({ kind: 'up', port: h.port })
+    await vi.waitFor(() => expect(h.link.status()).toEqual({ kind: 'connected' }))
+    await vi.waitFor(() => expect(h.rtts.some((rtt) => typeof rtt === 'number')).toBe(true))
+    expect(h.statuses.filter((status) => status.kind === 'connected')).toHaveLength(1)
   })
 })

@@ -22,13 +22,14 @@ export function useApprovals(): ApprovalsSnapshot | null {
   return snapshot
 }
 
-export function useNow(intervalMs: number): number {
+export function useNow(live: boolean, intervalMs = 1000): number {
   const [now, setNow] = useState(() => Date.now())
 
   useEffect(() => {
+    if (!live) return
     const timer = setInterval(() => setNow(Date.now()), intervalMs)
     return () => clearInterval(timer)
-  }, [intervalMs])
+  }, [live, intervalMs])
 
   return now
 }

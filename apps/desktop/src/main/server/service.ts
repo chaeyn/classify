@@ -144,6 +144,7 @@ function checkLink(link: ReachLink, reach: MaruServerReach, ms: number): Promise
         clearTimeout(timer)
         resolve(verdict)
       },
+      rtt: () => undefined,
       roster: () => undefined,
       event: () => undefined,
     })
@@ -230,6 +231,7 @@ export type MaruServerService = {
   stop(): void
   hello(): Result<'hello'> | null
   onView(listener: (view: MaruServerView) => void): () => void
+  onRtt(listener: (rtt: number | null) => void): () => void
   onRoster(listener: (roster: ServerRoster) => void): () => void
   onEvent(listener: (frame: EventFrame) => void): () => void
   call<M extends MethodName>(
@@ -243,6 +245,7 @@ export function createMaruServerService(deps: MaruServerServiceDeps): MaruServer
   let paired = readPairedServer(deps.file)
   let link: ReachLink | null = null
   const viewListeners = new Set<(view: MaruServerView) => void>()
+  const rttListeners = new Set<(rtt: number | null) => void>()
   const rosterListeners = new Set<(roster: ServerRoster) => void>()
   const eventListeners = new Set<(frame: EventFrame) => void>()
 
@@ -255,6 +258,9 @@ export function createMaruServerService(deps: MaruServerServiceDeps): MaruServer
     const next = view()
     for (const listener of viewListeners) listener(next)
   }
+  const emitRtt = (rtt: number | null) => {
+    for (const listener of rttListeners) listener(rtt)
+  }
   const emitRoster = (roster: ServerRoster) => {
     for (const listener of rosterListeners) listener(roster)
   }
@@ -263,6 +269,7 @@ export function createMaruServerService(deps: MaruServerServiceDeps): MaruServer
     if (!link) return
     link.stop()
     link = null
+    emitRtt(null)
     emitRoster(EMPTY_ROSTER)
   }
 
@@ -310,15 +317,19 @@ export function createMaruServerService(deps: MaruServerServiceDeps): MaruServer
 
   const adopt = (next: ReachLink) => {
     link = next
+    let connected = false
     next.attach({
       status(status) {
         deps.log(`status ${status.kind}${'reason' in status ? `: ${status.reason}` : ''}`)
-        if (status.kind === 'connected') {
+        const wasConnected = connected
+        connected = status.kind === 'connected'
+        if (connected && !wasConnected) {
           const client = next.client()
           if (client) learnKeyReach(client)
         }
         emitView()
       },
+      rtt: emitRtt,
       roster: emitRoster,
       event(frame) {
         for (const listener of eventListeners) listener(frame)
@@ -533,6 +544,10 @@ export function createMaruServerService(deps: MaruServerServiceDeps): MaruServer
     onView(listener) {
       viewListeners.add(listener)
       return () => viewListeners.delete(listener)
+    },
+    onRtt(listener) {
+      rttListeners.add(listener)
+      return () => rttListeners.delete(listener)
     },
     onRoster(listener) {
       rosterListeners.add(listener)

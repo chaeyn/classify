@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ApprovalRequest, ApprovalsSnapshot, ResolveResult } from '../../shared/approvals'
 import { ApprovalDock } from './ApprovalDock'
@@ -102,6 +102,26 @@ describe('ApprovalDock', () => {
     )
     await Promise.resolve()
     expect(container.firstChild).toBeNull()
+  })
+
+  it('runs no clock while no approval is pending', async () => {
+    vi.useFakeTimers()
+    const setIntervalSpy = vi.spyOn(window, 'setInterval')
+    try {
+      stub({ state: 'connected', pending: [] })
+      const { container } = render(
+        <ApprovalDock sessionKeys={['agent:scout:main']} botName="Scout" />,
+      )
+      await act(async () => {
+        await Promise.resolve()
+        await Promise.resolve()
+      })
+      expect(container.firstChild).toBeNull()
+      expect(setIntervalSpy).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+      vi.restoreAllMocks()
+    }
   })
 
   it('shows readable words for a tool id and keeps the raw id in the tooltip', async () => {

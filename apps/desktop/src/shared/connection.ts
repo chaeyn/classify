@@ -64,6 +64,7 @@ export interface MaruServerApi {
   remove(): Promise<MaruServerView>
   move(reach: MaruServerReach): Promise<MaruServerPairResult>
   onChange(listener: (view: MaruServerView) => void): () => void
+  onRtt?(listener: (rtt: number | null) => void): () => void
 }
 
 export const MARU_SERVER_CHANNELS = {
@@ -73,6 +74,7 @@ export const MARU_SERVER_CHANNELS = {
   remove: 'maru-server:remove',
   move: 'maru-server:move',
   changed: 'maru-server:changed',
+  rtt: 'maru-server:rtt',
 } as const
 
 export function maruServerUrlError(url: string): string | null {

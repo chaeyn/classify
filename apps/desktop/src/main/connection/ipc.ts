@@ -31,13 +31,15 @@ export function registerConnectionIpc({
     }
   }
 
-  const offMaruServer = maruServer.onView((view) => {
+  const sender = () => {
     const main = getWindow()
-    broadcastToWindows(
-      MARU_SERVER_CHANNELS.changed,
-      [view],
-      main && !main.isDestroyed() ? main.webContents : null,
-    )
+    return main && !main.isDestroyed() ? main.webContents : null
+  }
+  const offMaruServer = maruServer.onView((view) => {
+    broadcastToWindows(MARU_SERVER_CHANNELS.changed, [view], sender())
+  })
+  const offRtt = maruServer.onRtt((rtt) => {
+    broadcastToWindows(MARU_SERVER_CHANNELS.rtt, [rtt], sender())
   })
   ipc.handle(MARU_SERVER_CHANNELS.get, () => maruServer.view())
   ipc.handle(
@@ -77,6 +79,7 @@ export function registerConnectionIpc({
 
   return () => {
     offMaruServer()
+    offRtt()
     for (const channel of [
       MARU_SERVER_CHANNELS.get,
       MARU_SERVER_CHANNELS.pair,

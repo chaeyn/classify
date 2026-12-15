@@ -279,6 +279,13 @@ const connection: ConnectionApi = {
         ipcRenderer.removeListener(MARU_SERVER_CHANNELS.changed, forward)
       }
     },
+    onRtt: (listener) => {
+      const forward = (_event: IpcRendererEvent, rtt: number | null) => listener(rtt)
+      ipcRenderer.on(MARU_SERVER_CHANNELS.rtt, forward)
+      return () => {
+        ipcRenderer.removeListener(MARU_SERVER_CHANNELS.rtt, forward)
+      }
+    },
   },
 }
 

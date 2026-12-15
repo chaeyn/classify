@@ -300,7 +300,12 @@ function WorkerMenu({
   )
 }
 
-function RecordTranscript({ worker, now }: { worker: WorkerView; now: number }) {
+function WorkedLine({ worker }: { worker: WorkerView }) {
+  const now = useNow(isLiveWorker(worker), 1000)
+  return <p className="worker-transcript-worked">{workedLine(worker, now)}</p>
+}
+
+function RecordTranscript({ worker }: { worker: WorkerView }) {
   const t = useT()
   const links = [worker.links?.prUrl, worker.links?.url].filter((link): link is string =>
     Boolean(link),
@@ -316,7 +321,7 @@ function RecordTranscript({ worker, now }: { worker: WorkerView; now: number }) 
           <p className="plain-text">{worker.instruction ?? worker.title}</p>
         </div>
       </div>
-      <p className="worker-transcript-worked">{workedLine(worker, now)}</p>
+      <WorkedLine worker={worker} />
       {worker.output ? (
         <pre className="worker-transcript-output">{worker.output}</pre>
       ) : (
@@ -405,18 +410,11 @@ function TerminalHint({ worker, id }: { worker: WorkerView; id: string }) {
   )
 }
 
-function SessionTranscript({
-  worker,
-  sessionKey,
-  now,
-}: {
-  worker: WorkerView
-  sessionKey: string
-  now: number
-}) {
+function SessionTranscript({ worker, sessionKey }: { worker: WorkerView; sessionKey: string }) {
   const t = useT()
   const { store } = useAssistant()
   const state = useAssistantState()
+  const now = useNow(isLiveWorker(worker), 60_000)
   useEffect(() => store.loadTranscript(sessionKey), [store, sessionKey])
   const transcript = state.transcripts[sessionKey]
   const older = state.historyPaging[sessionKey]?.older ?? 'hidden'
@@ -437,7 +435,7 @@ function SessionTranscript({
     )
   }
   if (transcript?.status === 'ready' || transcript?.status === 'failed') {
-    return <RecordTranscript worker={worker} now={now} />
+    return <RecordTranscript worker={worker} />
   }
   return <p className="worker-pane-empty">{t('common.loading')}</p>
 }
@@ -603,7 +601,6 @@ function WorkerDetailView({
 }) {
   const t = useT()
   const { workers: api } = useAssistant()
-  const now = useNow(isLiveWorker(worker), 1000)
   const [notice, setNotice] = useState<Notice | null>(null)
   const [serverControl, setServerControl] = useState<RunControl>('watching')
   const preferred = useWorkerViewMode()
@@ -702,11 +699,11 @@ function WorkerDetailView({
             />
           </Suspense>
         ) : sessionKey ? (
-          <SessionTranscript worker={worker} sessionKey={sessionKey} now={now} />
+          <SessionTranscript worker={worker} sessionKey={sessionKey} />
         ) : worker.transcript?.length ? (
           <TurnTranscript worker={worker} />
         ) : (
-          <RecordTranscript worker={worker} now={now} />
+          <RecordTranscript worker={worker} />
         )}
       </div>
       {worker.attach && !terminal ? <TerminalHint worker={worker} id={hintId} /> : null}
