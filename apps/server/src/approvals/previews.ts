@@ -126,4 +126,3 @@ function toPreview(row: Row): PreviewMatch {
   };
 }
 
-export { displayTokenArguments };

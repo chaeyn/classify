@@ -54,9 +54,10 @@ export function redactTokenArgumentsJson(raw: string): string {
 
 export function redactTokenText(text: string): string {
   const wrapped = /<<maru-data:[^>]+>>\n([\s\S]*?)\n<<maru-data:[^>]+>>/.exec(text);
-  if (wrapped !== null) {
-    const body = redactedJson(wrapped[1]);
-    if (body !== null) return text.replace(wrapped[1], body);
+  const wrappedBody = wrapped?.[1];
+  if (wrappedBody !== undefined) {
+    const body = redactedJson(wrappedBody);
+    if (body !== null) return text.replace(wrappedBody, body);
   }
   return redactedJson(text) ?? redactTokenFields(text);
 }
@@ -74,14 +75,19 @@ function redactedJson(text: string): string | null {
 }
 
 function redactTokenFields(text: string): string {
-  return text.replace(/("(?:[^"\\]|\\.)*")(\s*:\s*)("(?:[^"\\]|\\.)*")/g, (whole, rawName, gap) => {
-    try {
-      const name = JSON.parse(rawName) as string;
-      return isTokenArgument(name) ? `${rawName}${gap as string}"${CONFIRMATION_TOKEN}"` : whole;
-    } catch {
-      return whole;
-    }
-  });
+  return text.replace(
+    /("(?:[^"\\]|\\.)*")(\s*:\s*)("(?:[^"\\]|\\.)*")/g,
+    (whole: string, rawName: string, gap: string) => {
+      try {
+        const name = JSON.parse(rawName) as unknown;
+        return typeof name === "string" && isTokenArgument(name)
+          ? `${rawName}${gap}"${CONFIRMATION_TOKEN}"`
+          : whole;
+      } catch {
+        return whole;
+      }
+    },
+  );
 }
 
 function redact(value: unknown): { readonly value: unknown; readonly changed: boolean } {
@@ -96,13 +102,9 @@ function redact(value: unknown): { readonly value: unknown; readonly changed: bo
     }
   }
   if (Array.isArray(value)) {
-    let changed = false;
-    const items = value.map((item) => {
-      const result = redact(item);
-      changed ||= result.changed;
-      return result.value;
-    });
-    return { value: changed ? items : value, changed };
+    const results = value.map((item) => redact(item));
+    const changed = results.some((result) => result.changed);
+    return { value: changed ? results.map((result) => result.value) : value, changed };
   }
   if (!isPlainObject(value)) return { value, changed: false };
   let changed = false;

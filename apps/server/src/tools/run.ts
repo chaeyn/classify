@@ -39,7 +39,7 @@ import { readResolvedMode } from "../permissions/mode.js";
 import { botFolder, contained } from "../permissions/paths.js";
 import { SECRETS_FILENAME, type SecretStore } from "../secrets/store.js";
 import type { ConnectIntent } from "../connectors/card.js";
-import { connectorToolName, inspectConnectorCall, runConnectorTool, type InspectedCall } from "./connector.js";
+import { connectorToolName, inspectConnectorCall, runConnectorTool, type ConnectorPreview, type InspectedCall } from "./connector.js";
 import { skillUseNote } from "../skills/obsidian.js";
 import { readSkill } from "../skills/skills.js";
 import { IMAGE_LIMIT_BYTES, imageContent, imageMediaType, imagePayload, sizeText, tooLargeText } from "./image-file.js";
@@ -185,12 +185,29 @@ export async function assessShellConnectorCall(call: StoredToolCall): Promise<Sh
   };
 }
 
+function previewOutcome(
+  source: { readonly address: string; readonly tool: string; readonly arguments: Record<string, unknown> },
+  preview: ConnectorPreview,
+  matchedPreviewId: string | null,
+): ToolPreviewOutcome {
+  return {
+    address: source.address,
+    tool: source.tool,
+    arguments: source.arguments,
+    plan: preview.plan,
+    token: preview.token,
+    binding: previewBindingFor(source.address, source.tool, source.arguments),
+    planMatches: previewPlanMatches(preview.plan, withoutTokenArguments(source.arguments)),
+    matchedPreviewId,
+  };
+}
+
 export async function runShellConnectorCall(call: StoredToolCall): Promise<ToolOutcome> {
   const env = installedEnv;
   const args = parseArguments(call.arguments);
   if (env === null || args === null) return outcome("failed", "The tool failed.", "The tool failed.");
   try {
-    return await runConnectorTool(
+    const result = await runConnectorTool(
       env,
       "connector_call",
       args,
@@ -198,6 +215,27 @@ export async function runShellConnectorCall(call: StoredToolCall): Promise<ToolO
       { botId: call.botId, name: readBot(env.db, call.botId)?.name },
       call.conversationId,
     );
+    const { preview, ...base } = result;
+    if (preview === undefined) return base;
+    const inspected = inspectConnectorCall(env.db, args);
+    if (!inspected.ok) return base;
+    const matched = hasTokenArgument(inspected.arguments)
+      ? findPreview(env.db, {
+          conversationId: call.conversationId,
+          address: inspected.address,
+          tool: inspected.tool.name,
+          binding: previewBindingFor(inspected.address, inspected.tool.name, inspected.arguments),
+          now: new Date().toISOString(),
+        })
+      : null;
+    return {
+      ...base,
+      preview: previewOutcome(
+        { address: inspected.address, tool: inspected.tool.name, arguments: inspected.arguments },
+        preview,
+        matched?.id ?? null,
+      ),
+    };
   } catch (error) {
     const message = error instanceof Error && error.message.trim().length > 0 ? error.message : "The tool failed.";
     return outcome("failed", message, message);
@@ -242,17 +280,7 @@ async function runCall(env: ToolEnvironment, call: StoredToolCall): Promise<Tool
     const done = outcome(result.status, result.summary, result.text, result.connect);
     const withContent = result.content === undefined ? done : { ...done, content: result.content };
     if (result.preview === undefined) return withContent;
-    const preview: ToolPreviewOutcome = {
-      address: classified.address,
-      tool: classified.tool,
-      arguments: classified.arguments,
-      plan: result.preview.plan,
-      token: result.preview.token,
-      binding: classified.previewBinding,
-      planMatches: previewPlanMatches(result.preview.plan, withoutTokenArguments(classified.arguments)),
-      matchedPreviewId: classified.preview?.id ?? null,
-    };
-    return { ...withContent, preview };
+    return { ...withContent, preview: previewOutcome(classified, result.preview, classified.preview?.id ?? null) };
   }
   const askWaived = call.granted === true && classified.decision === "ask";
   if (!askWaived) {
@@ -289,7 +317,21 @@ async function classify(env: ToolEnvironment, call: StoredToolCall): Promise<Cla
     return storedOutcomeOf(quickRefusal());
   }
   if (connector === "connector_search") {
-    return { kind: "connector", name: connector, args, decision: null, summary: "", detail: "", binding: null, draft: null };
+    return {
+      kind: "connector",
+      name: connector,
+      args,
+      decision: null,
+      summary: "",
+      detail: "",
+      binding: null,
+      draft: null,
+      address: "",
+      tool: "",
+      arguments: {},
+      preview: null,
+      previewBinding: "",
+    };
   }
   if (connector === "connector_call") return classifyConnectorCall(env, call, args);
   if (call.name === "web_search") return { kind: "web", args };
