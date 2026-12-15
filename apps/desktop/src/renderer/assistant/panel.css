@@ -4103,18 +4103,6 @@ button.mention-chip:focus-visible {
   white-space: nowrap;
 }
 
-.mention-option-id {
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 40%;
-  overflow: hidden;
-  color: var(--text-secondary);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .composer-bar:focus-within {
   background: var(--bg-elevated-hover);
 }

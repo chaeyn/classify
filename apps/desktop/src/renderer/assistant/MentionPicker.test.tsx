@@ -29,7 +29,7 @@ afterEach(() => {
 })
 
 describe('MentionPicker', () => {
-  it('shows a name for a UUID bot and a slug id only when it differs from the name', () => {
+  it('shows only the name for every bot, with no slug or UUID handle', () => {
     render(
       <MentionPicker
         id="mentions"
@@ -46,24 +46,39 @@ describe('MentionPicker', () => {
     const options = screen.getAllByRole('option')
     expect(options.map((option) => option.textContent)).toEqual([
       'Field Notes',
-      'Morning brief@brief',
+      'Morning brief',
       'Dgsw',
     ])
     expect(document.body.textContent).not.toContain(UUID)
+    expect(document.body.textContent).not.toContain('@brief')
+    expect(document.body.textContent).not.toContain('@dgsw')
+    expect(document.querySelector('.mention-option-id')).toBeNull()
   })
 
-  it('keeps each row on one line and ellipsizes the name and the slug', () => {
+  it('selects the bot unchanged when a row is clicked', () => {
+    const onSelect = vi.fn()
+    const member = { id: 'brief', name: 'Morning brief', displayName: 'Morning brief' }
+    render(
+      <MentionPicker
+        id="mentions"
+        activeIndex={0}
+        members={[member]}
+        onHover={() => undefined}
+        onSelect={onSelect}
+      />,
+    )
+    screen.getByRole('option').click()
+    expect(onSelect).toHaveBeenCalledWith(member)
+  })
+
+  it('keeps each row on one line and ellipsizes the name', () => {
     const picker = cssBlock(panelCss, '.mention-picker')
     const option = cssBlock(panelCss, '.mention-option')
     const name = cssBlock(panelCss, '.mention-option-name')
-    const id = cssBlock(panelCss, '.mention-option-id')
     expect(picker).toContain('overflow-x: hidden')
     expect(option).toContain('flex-wrap: nowrap')
     expect(option).toContain('overflow: hidden')
     expect(name).toContain('text-overflow: ellipsis')
     expect(name).toContain('white-space: nowrap')
-    expect(id).toContain('text-overflow: ellipsis')
-    expect(id).toContain('white-space: nowrap')
-    expect(id).not.toContain('flex-shrink: 0')
   })
 })

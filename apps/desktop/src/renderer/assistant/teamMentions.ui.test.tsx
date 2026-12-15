@@ -76,9 +76,9 @@ describe('Composer @mention picker', () => {
     const listbox = screen.getByRole('listbox', { name: 'Mention a team member' })
     const options = within(listbox).getAllByRole('option')
     expect(options.map((option) => option.textContent)).toEqual([
-      'Chief of Staff@chief',
-      'Scout@research',
-      'Copy Desk@writer',
+      'Chief of Staff',
+      'Scout',
+      'Copy Desk',
     ])
     expect(input.getAttribute('aria-controls')).toBe(listbox.id)
     expect(input.getAttribute('aria-activedescendant')).toBe(options[0]?.id)
@@ -452,7 +452,7 @@ describe('Composer mention deletion', () => {
 })
 
 describe('UUID mention insertion', () => {
-  it('shows the name without the UUID and inserts @Field Notes', () => {
+  it('shows only names without UUID or slug handles and inserts @Field Notes', () => {
     const uuid = 'f4b979ba-4c21-4b6e-8a10-111111111111'
     const roster: TeamMemberName[] = [
       ...MEMBERS,
@@ -466,8 +466,10 @@ describe('UUID mention insertion', () => {
     const listbox = screen.getByRole('listbox', { name: 'Mention a team member' })
     const text = listbox.textContent ?? ''
     expect(text).toContain('Field Notes')
-    expect(text).toContain('Morning brief@brief')
+    expect(text).toContain('Morning brief')
+    expect(text).not.toContain('@brief')
     expect(text).not.toContain(uuid)
+    expect(listbox.querySelector('.mention-option-id')).toBeNull()
 
     fireEvent.click(screen.getByRole('option', { name: /Field Notes/ }))
     expect(input.value).toBe('@Field Notes ')

@@ -3355,7 +3355,7 @@ export async function enterState(action, arg, mac) {
     const text = picker.textContent || "";
     if (text.includes("f4b979ba")) throw new Error("picker shows a UUID");
     if (!text.includes("Field Notes")) throw new Error("picker is missing Field Notes");
-    if (!text.includes("@brief")) throw new Error("picker is missing the slug id");
+    if (text.includes("@brief")) throw new Error("picker shows a slug id");
     const overflowX = getComputedStyle(picker).overflowX;
     if (overflowX !== "hidden" && overflowX !== "clip") {
       throw new Error(`picker scrolls sideways (${overflowX})`);
