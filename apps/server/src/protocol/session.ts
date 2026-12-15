@@ -22,6 +22,7 @@ const DRAIN_CHECK_MS = 1_000;
 
 interface Transport {
   send(text: string): void;
+  sendFile?(data: Uint8Array): void;
   close(code: number, reason: string): void;
   buffered(): number;
 }
@@ -87,6 +88,12 @@ export class Session {
     deviceAsks(this.#services.db).receive(state.connection, value);
   }
 
+  deviceFile(data: Uint8Array): void {
+    const state = this.#state;
+    if (state.kind !== "live" || !this.#services.hub.has(state.subscriber)) return;
+    deviceAsks(this.#services.db).receiveFile(state.connection, data);
+  }
+
   closed(): string | null {
     const state = this.#state;
     this.#state = { kind: "closed" };
@@ -132,6 +139,13 @@ export class Session {
       send: (text) => {
         transport.send(text);
       },
+      ...(transport.sendFile === undefined
+        ? {}
+        : {
+            sendFile: (data: Uint8Array) => {
+              transport.sendFile?.(data);
+            },
+          }),
     };
     this.#state = { kind: "live", subscriber, connection };
     hub.add(subscriber);

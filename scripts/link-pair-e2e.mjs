@@ -181,7 +181,10 @@ async function main() {
     const keyReach = joinRecord.reaches?.find((reach) => reach.kind === "key");
     if (!keyReach) throw new Error(`join.json has no key reach: ${JSON.stringify(joinRecord)}`);
 
-    joined = startServer(joinedDir, home, joinedPort, ["--join", link]);
+    if (/^https?:/.test(joinRecord.primary)) {
+      throw new Error(`the saved primary is a URL: ${joinRecord.primary}`);
+    }
+    joined = startServer(joinedDir, home, joinedPort, ["--join", joinRecord.primary]);
     children.push(joined);
     const deviceId = joinRecord.device;
     await waitFor("joined hello", () => {
@@ -197,7 +200,25 @@ async function main() {
         return false;
       }
     });
-    console.log("link-pair e2e passed: paired by link through the local relay and connected by key");
+    await waitFor("joined device online", () => {
+      const found = spawnSync(process.execPath, [maruBin, "device", "find", deviceId, "~/no-match"], {
+        env: childEnv(home, serverDir),
+        encoding: "utf8",
+      });
+      return found.status === 0;
+    });
+    mkdirSync(path.join(home, "e2ee"), { recursive: true });
+    const source = Buffer.alloc(1_200_000);
+    for (let index = 0; index < source.length; index += 1) source[index] = index % 251;
+    const sourcePath = path.join(serverDir, "upload.bin");
+    const pulledPath = path.join(serverDir, "pulled.bin");
+    writeFileSync(sourcePath, source);
+    runCli(["device", "push", deviceId, sourcePath, "~/e2ee/roundtrip.bin"], serverDir, home);
+    runCli(["device", "pull", deviceId, "~/e2ee/roundtrip.bin", "--out", pulledPath], serverDir, home);
+    if (!readFileSync(pulledPath).equals(source)) {
+      throw new Error("the file copied over the Connect link did not match the source");
+    }
+    console.log("link-pair e2e passed: paired by link through the local relay, connected by key with no URL, and copied a file");
   } catch (error) {
     console.error(error instanceof Error ? error.message : error);
     if (server !== null) console.error(`server log:

@@ -21,7 +21,12 @@ interface Upload {
 
 const uploads = new Map<string, Upload>();
 
-export async function pullChunk(params: DeviceParams<"device.pull">, world: TransferWorld): Promise<DeviceResult<"device.pull">> {
+interface PulledChunk {
+  readonly bytes: Buffer;
+  readonly size: number;
+}
+
+export async function pullFileChunk(params: DeviceParams<"device.pull">, world: TransferWorld): Promise<PulledChunk> {
   const path = insideHome(world, params.path);
   const found = await stat(path).catch(() => null);
   if (found === null) throw new MethodError("not_found", `no file ${params.path} on this device`);
@@ -38,19 +43,31 @@ export async function pullChunk(params: DeviceParams<"device.pull">, world: Tran
   try {
     const buffer = Buffer.alloc(wanted);
     const { bytesRead } = await handle.read(buffer, 0, wanted, params.offset);
-    return { data: buffer.subarray(0, bytesRead).toString("base64"), size: found.size };
+    return { bytes: buffer.subarray(0, bytesRead), size: found.size };
   } finally {
     await handle.close();
   }
 }
 
+export async function pullChunk(params: DeviceParams<"device.pull">, world: TransferWorld): Promise<DeviceResult<"device.pull">> {
+  const chunk = await pullFileChunk(params, world);
+  return { data: chunk.bytes.toString("base64"), size: chunk.size };
+}
+
 export async function pushChunk(params: DeviceParams<"device.push">, world: TransferWorld): Promise<DeviceResult<"device.push">> {
+  return pushBytes(params, Buffer.from(params.data, "base64"), world);
+}
+
+export async function pushBytes(
+  params: Omit<DeviceParams<"device.push">, "data">,
+  data: Buffer,
+  world: TransferWorld,
+): Promise<DeviceResult<"device.push">> {
   const target = insideHome(world, params.path);
   if (params.end === "abort") {
     await drop(params.transfer);
     return { bytes: 0 };
   }
-  const data = Buffer.from(params.data, "base64");
   try {
     const upload = params.offset === 0 ? await begin(params.transfer, target, params.path, world) : uploads.get(params.transfer);
     if (upload === undefined || upload.target !== target) {

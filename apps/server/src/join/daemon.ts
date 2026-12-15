@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import { homedir } from "node:os";
-import { connectInfo, parse, parsePairingLink, PROTOCOL_VERSION, type EventFrame, type MovedTo, type Reach } from "@chaeyn/maru-protocol";
+import { connectInfo, DEVICE_FILES_FEATURE, parse, parsePairingLink, PROTOCOL_VERSION, type EventFrame, type MovedTo, type Reach } from "@chaeyn/maru-protocol";
+import { PATH_CUTOVER } from "@chaeyn/maru-protocol/connect";
 import { readMachineId, startSshForward, type SpawnPty, type SshForward } from "@chaeyn/maru-runner";
 import { migrate, openDatabase } from "../db/database.js";
 import { SCHEMA_VERSION } from "../db/schema.js";
@@ -144,6 +145,9 @@ export async function startJoinedDaemon(options: JoinOptions): Promise<JoinedDae
       workers: () => countDeviceWorkers(db),
     });
   let movedAway: MovedTo | null = null;
+  let sendBinary: (data: Uint8Array) => void = () => {
+    throw new Error("primary unreachable");
+  };
   const requests = createDeviceRequests({
     "device.ping": pingHandler(record.device),
     "device.update": async (params) =>
@@ -220,12 +224,14 @@ export async function startJoinedDaemon(options: JoinOptions): Promise<JoinedDae
   const keyReach = reaches.find((entry): entry is Extract<Reach, { kind: "key" }> => entry.kind === "key");
   const legacyReach = reaches.find((entry) => entry.kind !== "key");
   const reach: Reach = legacyReach ?? (keyReach === undefined ? parseJoinReach(record.primary) : { kind: "address", url: "ws://127.0.0.1:0/" });
+  const keySessionReach =
+    keyReach !== undefined && (PATH_CUTOVER.joinedLinks || legacyReach === undefined) ? keyReach : undefined;
   let bridge: LocalBridge | null = null;
   let direct: DirectPath | null = null;
-  if (keyReach !== undefined) {
+  if (keySessionReach !== undefined) {
     try {
       const noise = await readDeviceNoiseKey(paths.root);
-      const session = await dialKeyReach(keyReach, privateKey, noise);
+      const session = await dialKeyReach(keySessionReach, privateKey, noise);
       bridge = await startLocalBridge(session);
       direct = startDirectPath(session, { label: `maru-joined-${record.device}` });
     } catch (error) {
@@ -262,14 +268,26 @@ export async function startJoinedDaemon(options: JoinOptions): Promise<JoinedDae
           void writer.edit((current) => withKeyReach(current, info));
         })
         .catch(() => undefined);
-      void link.call("features.report", { deviceRequests: requests.names(), version: serverVersion() }).catch(() => undefined);
+      void link
+        .call("features.report", {
+          deviceRequests: [...requests.names(), ...(bridge === null ? [] : [DEVICE_FILES_FEATURE])],
+          version: serverVersion(),
+        })
+        .catch(() => undefined);
       void (options.readMachineId ?? readMachineId)()
         .then((machineId) => (machineId === null ? undefined : link.call("machine.report", { machineId, version: serverVersion() })))
         .catch(() => undefined);
       void reportOwnAgents(link, runEnvOf(options.runEnv ?? process.env)).catch(() => undefined);
       reporter.report();
     },
-    onAsk: requests.receive,
+    onAsk: (value, send) => {
+      requests.receive(value, send, (data) => {
+        sendBinary(data);
+      });
+    },
+    onBinary: (data) => {
+      requests.receiveBinary(data);
+    },
     onDropped: requests.dropped,
     onHalted: (_state, to) => {
       movedAway = to;
@@ -277,6 +295,9 @@ export async function startJoinedDaemon(options: JoinOptions): Promise<JoinedDae
     ...(options.retryMs === undefined ? {} : { retryMs: options.retryMs }),
     ...(options.idleMs === undefined ? {} : { idleMs: options.idleMs }),
   });
+  sendBinary = (data) => {
+    link.sendBinary(data);
+  };
   const reporter = startCapacityReports({
     read: () => (options.readCapacity ?? readLocalCapacity)(countDeviceWorkers(db)),
     send: async (report) => {
