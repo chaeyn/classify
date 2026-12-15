@@ -50,7 +50,7 @@ describe("maru service install", () => {
     expect(unit).not.toContain("multi-user.target");
     expect(unit.split("\n").some((line) => line.startsWith("User="))).toBe(false);
     expect(unit.split("\n").some((line) => line.startsWith("LoadCredential=") || line.startsWith("SetCredential="))).toBe(false);
-    expect(unit).toContain(`ExecStart=${EXEC} ${SCRIPT} serve`);
+    expect(unit).toContain(`ExecStart=${EXEC} --max-semi-space-size=1 ${SCRIPT} serve`);
     expect(environmentValue(unit)).toBe(dataDir);
     expect(permissionBits((await stat(installed.unitPath)).mode)).toBe(0o644);
     expect(permissionBits((await stat(unitDir)).mode)).toBe(0o700);
@@ -212,6 +212,7 @@ describe("maru service install", () => {
     const plist = await readFile(plistPath, "utf8");
     expect(plist).toContain(`<string>${LAUNCHD_LABEL}</string>`);
     expect(plist).toContain("<string>serve</string>");
+    expect(plist).toContain(`<string>--max-semi-space-size=1</string>\n<string>${SCRIPT}</string>\n<string>serve</string>`);
     expect(plist).toContain("<key>RunAtLoad</key>\n<true/>");
     expect(plist).toContain("<key>KeepAlive</key>\n<true/>");
     expect(plist).toContain("<key>AbandonProcessGroup</key>\n<true/>");
@@ -560,7 +561,7 @@ describe("maru service install on a joined device", () => {
     const installed = await installService({ ...options(home, dataDir, recordingRunner(calls)), join: "https://maru.example.com" });
     const unit = await readFile(installed.unitPath, "utf8");
 
-    expect(unit).toContain(`ExecStart=${EXEC} ${SCRIPT} serve --join https://maru.example.com`);
+    expect(unit).toContain(`ExecStart=${EXEC} --max-semi-space-size=1 ${SCRIPT} serve --join https://maru.example.com`);
     expect(unit).not.toContain("LoadCredentialEncrypted=");
     expect(calls.map((call) => call.command)).toEqual(["systemctl", "systemctl", "loginctl", "loginctl"]);
     expect(await readdir(join(home, ".config", "systemd", "user"))).toEqual([SYSTEMD_UNIT]);
@@ -576,7 +577,7 @@ describe("maru service install on a joined device", () => {
     });
     const plist = await readFile(installed.unitPath, "utf8");
 
-    expect(plist).toContain("<string>serve</string>\n<string>--join</string>\n<string>https://maru.example.com</string>");
+    expect(plist).toContain(`<string>--max-semi-space-size=1</string>\n<string>${SCRIPT}</string>\n<string>serve</string>\n<string>--join</string>\n<string>https://maru.example.com</string>`);
     expect(installed.summary).toContain("a joined device stores no secrets");
   });
 

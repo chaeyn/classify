@@ -8,7 +8,19 @@ const stop = () => {
 process.on("SIGINT", stop);
 process.on("SIGTERM", stop);
 
-run(process.argv.slice(2), { signal: controller.signal, exitProcess: true, backgroundDeps: {} }).then(
+run(process.argv.slice(2), {
+  signal: controller.signal,
+  exitProcess: true,
+  backgroundDeps: {},
+  program: { execPath: process.execPath, scriptPath: process.argv[1] ?? "" },
+  ...(process.execve === undefined
+    ? {}
+    : {
+        execve: (file: string, args: readonly string[], env: NodeJS.ProcessEnv): void => {
+          process.execve?.(file, args, env);
+        },
+      }),
+}).then(
   (result) => {
     if (result.stdout.length > 0) process.stdout.write(result.stdout);
     if (result.stderr.length > 0) process.stderr.write(result.stderr);
