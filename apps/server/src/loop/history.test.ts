@@ -6,7 +6,7 @@ import { removeTempDirs } from "../db/temp-database.test-util.js";
 import { attachRecall } from "../memory/attach.js";
 import { RECALL_HEADER } from "../memory/recall.js";
 import { ask, BOT, openWorld, say, type World } from "../memory/world.test-util.js";
-import { contextFor, skillsSection, SKILL_LINE_CHARS, toContents } from "./context.js";
+import { contextFor, skillsSection, toContents } from "./context.js";
 import { SENT_RESULT_CHARS, sentResult } from "./sent-result.js";
 
 const worlds: World[] = [];
@@ -139,18 +139,11 @@ describe("attachReactionLines", () => {
 });
 
 describe("skillsSection", () => {
-  it("cuts a long description and keeps a short one", () => {
-    const long = `Start. ${"word ".repeat(200)}`;
+  it("lists names only with the pointer line", () => {
     const text = skillsSection([
-      { name: "long", description: long },
+      { name: "long", description: `Start. ${"word ".repeat(200)}` },
       { name: "short", description: "Commands a bot\ncan run." },
     ]).text;
-    const lines = text.split("\n");
-    expect(lines[0]).toBe("# Skills");
-    expect(lines[1]?.startsWith("- `long`: Start. word word")).toBe(true);
-    expect(lines[1]?.endsWith("…")).toBe(true);
-    expect(lines[1]).not.toContain(" …");
-    expect((lines[1] ?? "").length).toBeLessThanOrEqual("- `long`: ".length + SKILL_LINE_CHARS);
-    expect(lines[2]).toBe("- `short`: Commands a bot can run.");
+    expect(text).toBe("# Skills\nlong, short\nRead skill: to list what each one is for.");
   });
 });

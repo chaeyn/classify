@@ -192,25 +192,10 @@ export function connectionSection(lines: readonly ConnectionLine[]): ContextSect
   return headed("connections", "Connectors", text);
 }
 
-export const SKILL_LINE_CHARS = 240;
-
 export function skillsSection(skills: readonly { readonly name: string; readonly description: string }[]): ContextSection {
   if (skills.length === 0) return { id: "skills", text: "" };
-  const lines = [...skills]
-    .sort((left, right) => left.name.localeCompare(right.name))
-    .map((skill) => `- \`${skill.name}\`: ${skillLine(skill.description)}`);
-  return { id: "skills", text: `# Skills\n${lines.join("\n")}` };
-}
-
-function skillLine(description: string): string {
-  const flat = description.replace(/\s+/g, " ").trim();
-  if (flat.length <= SKILL_LINE_CHARS) return flat;
-  return `${headOf(flat, SKILL_LINE_CHARS - 1).trimEnd()}…`;
-}
-
-function headOf(text: string, length: number): string {
-  const last = text.charCodeAt(length - 1);
-  return text.slice(0, last >= 0xd800 && last <= 0xdbff ? length - 1 : length);
+  const names = [...skills].sort((left, right) => left.name.localeCompare(right.name)).map((skill) => skill.name);
+  return { id: "skills", text: `# Skills\n${names.join(", ")}\nRead skill: to list what each one is for.` };
 }
 
 const REACTIONS_HEADER = "[reactions]";

@@ -42,7 +42,7 @@ import { SECRETS_FILENAME, type SecretStore } from "../secrets/store.js";
 import type { ConnectIntent } from "../connectors/card.js";
 import { connectorToolName, inspectConnectorCall, runConnectorTool, type ConnectorPreview, type InspectedCall } from "./connector.js";
 import { skillUseNote } from "../skills/obsidian.js";
-import { readSkill } from "../skills/skills.js";
+import { listSkills, readSkill } from "../skills/skills.js";
 import { IMAGE_LIMIT_BYTES, imageContent, imageMediaType, imagePayload, sizeText, tooLargeText } from "./image-file.js";
 import { searchHistory } from "./history.js";
 import { historyConversation, isQuickConversation, QUICK_REFUSAL, quickToolRefused } from "../quick/context.js";
@@ -594,10 +594,16 @@ function describe(action: Action): { readonly summary: string; readonly detail: 
 }
 
 function isSkillPath(path: string): boolean {
-  return /^skill:[a-z0-9-]{1,32}$/.test(path);
+  return /^skill:[a-z0-9-]{0,32}$/.test(path);
 }
 
 async function readSkillTool(dataDir: string, name: string, offset: number, limit: number): Promise<ToolOutcome> {
+  if (name.length === 0) {
+    const text = listSkills(dataDir)
+      .map((skill) => `\`${skill.name}\`: ${skill.description.replace(/\s+/gu, " ").trim()}`)
+      .join("\n");
+    return outcome("done", text, text);
+  }
   const body = readSkill(dataDir, name);
   if (body === null) return outcome("failed", "No such skill", "No such skill");
   const note = await skillUseNote(name);

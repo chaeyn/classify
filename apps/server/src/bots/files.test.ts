@@ -112,7 +112,8 @@ describe("bot folder paths", () => {
     const system = composeSystem(sources);
     expect(system).toContain("f".repeat(100));
     expect(system).toContain("of more than");
-    expect(system).toContain("- `demo`: A demo.");
+    expect(system).toContain("# Skills\ndemo\nRead skill: to list what each one is for.");
+    expect(system).not.toContain("A demo.");
     expect(system).not.toContain("BODY-SENTINEL");
   });
 
