@@ -1705,11 +1705,13 @@ export const worker = object(
 export type Worker = Infer<typeof worker>;
 
 export const MAX_PINNED_BOTS = 200;
+export const MAX_HIDDEN_BOTS = 200;
 export const MAX_BOT_TEAMS = 100;
 export const MAX_APPEARANCE_OVERRIDES = 500;
 export const MAX_DISPLAY_NAME = 48;
 
 export const pinnedBots = array(id, { max: MAX_PINNED_BOTS });
+export const hiddenBots = array(id, { max: MAX_HIDDEN_BOTS });
 
 export const botTeam = object({
   id,
@@ -1745,7 +1747,7 @@ export const clientPrefs = object(
     groups: botTeams,
     appearance: array(botAppearance, { max: MAX_APPEARANCE_OVERRIDES }),
   },
-  { teams: botTeams },
+  { teams: botTeams, hidden: hiddenBots },
 );
 export type ClientPrefs = Infer<typeof clientPrefs>;
 

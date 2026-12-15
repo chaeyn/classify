@@ -107,6 +107,7 @@ import {
   workerAdapter,
   ADAPTER_NAMES,
   pinnedBots,
+  hiddenBots,
   pluginRecord,
   pluginSkipped,
   queuedItem,
@@ -961,6 +962,10 @@ export const METHODS = {
   "prefs.pins.set": {
     params: object({ pins: pinnedBots, key }),
     result: object({ pins: pinnedBots }),
+  },
+  "prefs.hidden.set": {
+    params: object({ hidden: hiddenBots, key }),
+    result: object({ hidden: hiddenBots }),
   },
   "prefs.teams.set": {
     params: object({ teams: botTeams, key }),

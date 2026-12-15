@@ -11,16 +11,35 @@ const APPEARANCE_REF = "appearance:";
 
 type PrefsRef =
   | { readonly change: "pins" }
+  | { readonly change: "hidden" }
   | { readonly change: "groups" }
   | { readonly change: "appearance"; readonly bot: string };
 
 export function readPrefs(db: DatabaseSync): ClientPrefs {
-  return { pins: readPins(db), teams: readTeams(db), groups: readTeams(db), appearance: readAppearances(db) };
+  return {
+    pins: readPins(db),
+    hidden: readHidden(db),
+    teams: readTeams(db),
+    groups: readTeams(db),
+    appearance: readAppearances(db),
+  };
 }
 
 export function readPins(db: DatabaseSync): string[] {
+  return readIds(db, "client_prefs_pins");
+}
+
+export function readHidden(db: DatabaseSync): string[] {
+  return readIds(db, "client_prefs_hidden");
+}
+
+export function isBotHidden(db: DatabaseSync, botId: string): boolean {
+  return db.prepare("SELECT 1 FROM client_prefs_hidden WHERE bot_id = ?").get(botId) !== undefined;
+}
+
+function readIds(db: DatabaseSync, table: "client_prefs_pins" | "client_prefs_hidden"): string[] {
   return db
-    .prepare("SELECT bot_id FROM client_prefs_pins ORDER BY ord")
+    .prepare(`SELECT bot_id FROM ${table} ORDER BY ord`)
     .all()
     .map((row) => text(row, "bot_id"));
 }
@@ -68,15 +87,48 @@ export function setPins(db: DatabaseSync, params: Params<"prefs.pins.set">, now:
   if (seen(db, params.key)) return { pins: readPins(db) };
   assertUnique(params.pins, "pin");
   const pins = withTransaction(db, () => {
-    if (same(readPins(db), params.pins)) return params.pins;
-    db.prepare("DELETE FROM client_prefs_pins").run();
-    const insert = db.prepare("INSERT INTO client_prefs_pins (bot_id, ord) VALUES (?, ?)");
-    params.pins.forEach((bot, index) => insert.run(bot, index));
-    appendEvent(db, { type: "prefs", ref: "pins", createdAt: now });
+    const nextPins = [...params.pins];
+    const currentPins = readPins(db);
+    const currentHidden = readHidden(db);
+    const nextHidden = currentHidden.filter((bot) => !nextPins.includes(bot));
+    const pinsChanged = !same(currentPins, nextPins);
+    const hiddenChanged = !same(currentHidden, nextHidden);
+    if (!pinsChanged && !hiddenChanged) return nextPins;
+    if (pinsChanged) writeIds(db, "client_prefs_pins", nextPins);
+    if (hiddenChanged) writeIds(db, "client_prefs_hidden", nextHidden);
+    if (pinsChanged) appendEvent(db, { type: "prefs", ref: "pins", createdAt: now });
+    if (hiddenChanged) appendEvent(db, { type: "prefs", ref: "hidden", createdAt: now });
     return readPins(db);
   });
   remember(db, params.key);
   return { pins };
+}
+
+export function setHidden(db: DatabaseSync, params: Params<"prefs.hidden.set">, now: string): { hidden: readonly string[] } {
+  if (seen(db, params.key)) return { hidden: readHidden(db) };
+  assertUnique(params.hidden, "hidden");
+  const hidden = withTransaction(db, () => {
+    const nextHidden = [...params.hidden];
+    const currentHidden = readHidden(db);
+    const currentPins = readPins(db);
+    const nextPins = currentPins.filter((bot) => !nextHidden.includes(bot));
+    const hiddenChanged = !same(currentHidden, nextHidden);
+    const pinsChanged = !same(currentPins, nextPins);
+    if (!hiddenChanged && !pinsChanged) return nextHidden;
+    if (hiddenChanged) writeIds(db, "client_prefs_hidden", nextHidden);
+    if (pinsChanged) writeIds(db, "client_prefs_pins", nextPins);
+    if (hiddenChanged) appendEvent(db, { type: "prefs", ref: "hidden", createdAt: now });
+    if (pinsChanged) appendEvent(db, { type: "prefs", ref: "pins", createdAt: now });
+    return readHidden(db);
+  });
+  remember(db, params.key);
+  return { hidden };
+}
+
+function writeIds(db: DatabaseSync, table: "client_prefs_pins" | "client_prefs_hidden", ids: readonly string[]): void {
+  db.prepare(`DELETE FROM ${table}`).run();
+  const insert = db.prepare(`INSERT INTO ${table} (bot_id, ord) VALUES (?, ?)`);
+  ids.forEach((bot, index) => insert.run(bot, index));
 }
 
 export function setGroups(db: DatabaseSync, params: Params<"prefs.groups.set">, now: string): { groups: readonly BotTeam[] } {
@@ -144,7 +196,7 @@ export function setAppearance(db: DatabaseSync, params: Params<"prefs.appearance
 }
 
 export function parsePrefsRef(ref: string): PrefsRef | null {
-  if (ref === "pins" || ref === "groups") return { change: ref };
+  if (ref === "pins" || ref === "hidden" || ref === "groups") return { change: ref };
   if (ref.startsWith(APPEARANCE_REF) && ref.length > APPEARANCE_REF.length) {
     return { change: "appearance", bot: ref.slice(APPEARANCE_REF.length) };
   }

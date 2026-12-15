@@ -133,6 +133,39 @@ describe("push for a reply", () => {
     expect(world.sandbox.requests[1]?.headers["authorization"]).toBe(push.headers["authorization"]);
   });
 
+  it("leaves a hidden bot's main conversation out of the badge, and keeps its team messages", async () => {
+    const world = await boot({ key: true });
+    ok<"push.register">(await world.phone.call("push.register", register(TOKEN_A)));
+    await reply(world, "First answer");
+    expect(world.sandbox.requests.at(-1)?.body).toMatchObject({ aps: { badge: 1 } });
+
+    ok<"prefs.hidden.set">(await world.observer.call("prefs.hidden.set", { hidden: ["bot-1"], key: randomUUID() }));
+    ok<"bot.create">(
+      await world.observer.call("bot.create", { id: "bot-2", name: "Helper", chain: [{ account: "acct-1", model: "model-a" }] }),
+    );
+    ok<"team.create">(
+      await world.observer.call("team.create", {
+        id: "team-hidden",
+        title: "Team",
+        coordinator: "bot-1",
+        members: ["bot-1", "bot-2"],
+      }),
+    );
+    world.db.prepare("UPDATE conversations SET unread_count = 2 WHERE id = 'team-hidden'").run();
+    const listed = ok<"bot.list">(await world.observer.call("bot.list", {}));
+    const other = listed.conversations.find((item) => item.bot === "bot-2")?.id;
+    if (other === undefined) throw new Error("no conversation for bot-2");
+    world.script.push({ text: "Second bot answer" });
+    await callMethod(world.daemon.socketPath, "conversation.send", {
+      conversation: other,
+      id: randomUUID(),
+      text: "Go on",
+    });
+    await world.observer.waitFor((event) => event.event === "notice" && event.data.conversation === other);
+    await world.services.push?.idle();
+    expect(world.sandbox.requests.at(-1)?.body).toMatchObject({ aps: { badge: 3 } });
+  });
+
   it("sends a production token to the production origin", async () => {
     const world = await boot({ key: true });
     ok<"push.register">(await world.phone.call("push.register", { ...register(TOKEN_A), environment: "production" }));

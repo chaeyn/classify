@@ -270,6 +270,7 @@ export function createServerPrefsService(deps: ServerPrefsServiceDeps): ServerPr
       replace({ ...remote, teams: copyTeams(data.teams ?? data.groups) }, false)
       return
     }
+    if (data.change === 'hidden') return
     remote = {
       ...remote,
       appearance: withAppearance(remote.appearance, data.bot, toOverride(data)),

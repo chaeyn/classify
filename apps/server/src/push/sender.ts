@@ -11,6 +11,7 @@ import type { SecretStore } from "../secrets/store.js";
 import type { ApnsClient, ApnsReply } from "./apns.js";
 import { DESKTOP_ACTIVITY_TTL_MS, pushFor, type PushEvent, type PushMessage } from "./core.js";
 import { readApnsKey, signJwt, type ApnsKey } from "./key.js";
+import { readHidden } from "../prefs/prefs.js";
 import { dropPushToken, listPushTargets } from "./tokens.js";
 
 export interface PushSender {
@@ -62,7 +63,11 @@ export function createPushSender(deps: PushDeps): PushSender {
   };
 
   const badge = (): number => {
-    const unread = listBots(db).conversations.reduce((sum, conversation) => sum + conversation.unread, 0);
+    const hidden = new Set(readHidden(db));
+    const unread = listBots(db).conversations.reduce((sum, conversation) => {
+      if (conversation.kind === "main" && hidden.has(conversation.bot)) return sum;
+      return sum + conversation.unread;
+    }, 0);
     const row = db.prepare("SELECT count(*) AS n FROM approvals WHERE status = 'pending' AND expires_at > ?").get(now().toISOString());
     return unread + (row === undefined ? 0 : int(row, "n"));
   };

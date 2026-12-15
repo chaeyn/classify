@@ -185,6 +185,8 @@ export function deleteBot(db: DatabaseSync, id: string, now: string, key?: strin
     db.prepare("DELETE FROM approvals WHERE bot_id = ?").run(id);
     db.prepare("DELETE FROM routines WHERE bot_id = ?").run(id);
     db.prepare("DELETE FROM hooks WHERE bot_id = ?").run(id);
+    const hidden = db.prepare("DELETE FROM client_prefs_hidden WHERE bot_id = ?").run(id);
+    if (Number(hidden.changes) > 0) appendEvent(db, { type: "prefs", ref: "hidden", createdAt: now });
     db.prepare("UPDATE bots SET archived_at = ? WHERE id = ?").run(now, id);
     appendEvent(db, { type: "bot", ref: id, createdAt: now });
   });
