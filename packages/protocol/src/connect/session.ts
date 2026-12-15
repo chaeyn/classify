@@ -546,9 +546,22 @@ export class ConnectSession {
       this.reset("resend buffer full");
       throw new Error("connect: the resend buffer passed its limit");
     }
+    let target: Path = path;
+    for (;;) {
+      try {
+        this.#write(frame, target);
+        break;
+      } catch (error) {
+        if (this.#paths.get(target.id) !== target) throw error;
+        const active = this.#activePathId === target.id;
+        this.#removePath(target, 1006, "write failed", true);
+        const next = active ? this.#activePath() : null;
+        if (next === null) throw error;
+        target = next;
+      }
+    }
     this.#sendCounters[channel] = counter + 1n;
     this.#totalFrames += 1;
-    this.#write(frame, path);
     if (reliable) {
       this.#unacked[channel]?.push({ counter, frame });
       this.#unackedBytes += frame.length;
