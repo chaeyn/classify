@@ -620,7 +620,8 @@ function triggerOf(value: string): Turn["trigger"] {
     value === "retry" ||
     value === "connect" ||
     value === "wake" ||
-    value === "resume"
+    value === "resume" ||
+    value === "worker-stream"
   ) {
     return value;
   }

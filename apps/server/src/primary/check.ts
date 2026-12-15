@@ -60,7 +60,7 @@ function activeTurns(db: DatabaseSync): MoveBlocker[] {
     .prepare(
       `SELECT t.id, t.queued, b.name FROM turns t
        JOIN conversations c ON c.id = t.conversation_id JOIN bots b ON b.id = c.bot_id
-       WHERE t.status = 'running' ORDER BY t.started_at, t.id`,
+       WHERE t.status = 'running' AND t.trigger != 'worker-stream' ORDER BY t.started_at, t.id`,
     )
     .all()
     .map((row) => {
