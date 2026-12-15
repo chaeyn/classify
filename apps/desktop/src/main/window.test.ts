@@ -5,6 +5,7 @@ import {
   clampWindowBounds,
   mainWindowOptions,
   paneWindowOptions,
+  restoreWindowState,
 } from './window'
 
 const PRELOAD = '/app/out/preload/index.js'
@@ -207,5 +208,36 @@ describe('clampPaneWindowBounds', () => {
     expect(clamped.bounds.y).toBe(84)
     expect(clamped.bounds.width).toBeGreaterThanOrEqual(240)
     expect(clamped.bounds.height).toBeGreaterThanOrEqual(160)
+  })
+})
+
+describe('restoreWindowState', () => {
+  it('keeps saved bounds and maximizes a saved maximized window', () => {
+    const displays = [
+      {
+        id: 1,
+        bounds: { x: 0, y: 0, width: 1920, height: 1080 },
+        workArea: { x: 0, y: 25, width: 1920, height: 1055 },
+      },
+    ]
+    const saved = {
+      bounds: { x: 80, y: 40, width: 1400, height: 900 },
+      displayId: 1,
+      isMaximized: true,
+    }
+    const clamped = clampWindowBounds(saved.bounds, displays, saved.displayId)
+    const options = mainWindowOptions(PRELOAD, 'linux', clamped.bounds)
+    expect(options).toMatchObject(saved.bounds)
+    const maximized: string[] = []
+    restoreWindowState({ maximize: () => maximized.push('maximize') }, saved)
+    expect(maximized).toEqual(['maximize'])
+  })
+
+  it('leaves a normal window unmaximized when no saved state says otherwise', () => {
+    for (const saved of [null, undefined, { isMaximized: false }]) {
+      const maximized: string[] = []
+      restoreWindowState({ maximize: () => maximized.push('maximize') }, saved)
+      expect(maximized).toEqual([])
+    }
   })
 })

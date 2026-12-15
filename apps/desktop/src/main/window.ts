@@ -181,6 +181,15 @@ export function paneWindowOptions(
   return options
 }
 
+type SavedMainWindowState = { readonly isMaximized?: boolean } | null | undefined
+
+export function restoreWindowState(
+  window: { maximize(): void },
+  saved: SavedMainWindowState,
+): void {
+  if (saved?.isMaximized) window.maximize()
+}
+
 type MaterialWindow = {
   setBackgroundColor: (color: string) => void
 }

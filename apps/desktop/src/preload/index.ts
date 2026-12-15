@@ -1,4 +1,11 @@
-import { contextBridge, ipcRenderer, webFrame, webUtils, type IpcRendererEvent } from 'electron'
+import {
+  contextBridge,
+  ipcRenderer as electronIpc,
+  webFrame,
+  webUtils,
+  type IpcRendererEvent,
+} from 'electron'
+import { gateIpcRenderer } from './mainReady'
 import {
   BOT_APPEARANCE_CHANNELS,
   type BotAppearanceApi,
@@ -153,6 +160,8 @@ import {
   type WorkspaceLayoutGetResult,
   type WorkspaceLayoutPatch,
 } from '../shared/workspace-layout'
+
+const ipcRenderer = gateIpcRenderer(electronIpc)
 
 function subscribe<T>(channel: string, key: SessionKey, callback: (value: T) => void): () => void {
   const listener = (_event: IpcRendererEvent, from: unknown, value: T) => {

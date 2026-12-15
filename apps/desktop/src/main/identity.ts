@@ -1,13 +1,14 @@
 import { cpSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { APP_NAME, userDataDir } from './appInfo'
+
+export { APP_NAME, userDataDir }
 import {
   CONNECTION_FILE,
   DEVICE_FILE,
   LEGACY_SETTINGS_FILES,
   migrateSettingsFileNames,
 } from './connection/settings-files'
-
-export const APP_NAME = 'Maru'
 
 const LEGACY_DIRS = [
   ['@chaeyn', 'maru-desktop'],
@@ -23,10 +24,6 @@ const MARU_ENTRIES = [
   'audit',
   'logs',
 ]
-
-export function userDataDir(appData: string): string {
-  return join(appData, APP_NAME)
-}
 
 export type Migration = { from: string | null; copied: string[] }
 
