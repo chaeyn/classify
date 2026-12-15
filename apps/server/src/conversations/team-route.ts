@@ -791,13 +791,13 @@ export function rerouteTeamPost(host: LoopHost, params: Params<"team.reroute">):
     appendEvent(host.db, { type: "message", ref: params.post, createdAt: now });
     const seat = seatOf(host.db, teamId, params.bot, now);
     const thread = teamThreadBlock(recentTeamLines(host.db, teamId, { excludePost: params.post }), params.bot);
-    const body = text(row, "text");
     return {
       route: next,
       launches: deliverTeamAnswer(host, {
         conversationId: seat,
         team: { conversation: teamId, post: params.post },
-        text: thread.length === 0 ? body : `${thread}\n\n${body}`,
+        text: text(row, "text"),
+        ...(thread.length === 0 ? {} : { thread }),
       }),
     };
   });

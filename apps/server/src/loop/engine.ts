@@ -458,6 +458,7 @@ interface Delivery {
   readonly turn: boolean;
   readonly planStep?: string;
   readonly attachments?: readonly Attachment[];
+  readonly thread?: string;
 }
 
 function storePassiveRead(host: LoopHost, params: Params<"conversation.send">, delivery: Delivery): void {
@@ -476,6 +477,7 @@ function storePassiveRead(host: LoopHost, params: Params<"conversation.send">, d
       ...(delivery.replyTo === undefined ? {} : { replyTo: delivery.replyTo }),
       ...(delivery.team === null ? {} : { team: delivery.team }),
       ...(delivery.team?.role === "read" ? { teamAuthor: personNameSetting(host.db) ?? "person" } : {}),
+      ...(delivery.thread === undefined || delivery.thread.length === 0 ? {} : { teamThread: delivery.thread }),
     },
     createdAt: now,
     unread: false,
@@ -525,6 +527,7 @@ function storeUserSend(
       ...(sent.replyTo === undefined ? {} : { replyTo: sent.replyTo }),
       ...(delivery.post === undefined ? {} : { teamRoute: teamRouteData(delivery.post) }),
       ...(params.runResult === undefined ? {} : { runResult: params.runResult }),
+      ...(delivery.thread === undefined || delivery.thread.length === 0 ? {} : { teamThread: delivery.thread }),
     },
     createdAt: nowIso(host),
     unread: false,
@@ -556,17 +559,15 @@ function teamDeliveries(host: LoopHost, params: Params<"conversation.send">, dec
       name: nameIn(facts, step.bot),
       task: step.task,
     }));
+    const answerThread = teamThreadBlock(recent, plan.answerer);
     deliveries.push({
       conversationId: seatOf(host.db, teamId, plan.answerer, now),
-      text: planAnswererInput({
-        post: params.text,
-        workers,
-        thread: teamThreadBlock(recent, plan.answerer),
-      }),
+      text: planAnswererInput({ post: params.text, workers }),
       replyTo: undefined,
       messageId: randomUUID(),
       team: { conversation: teamId, post: params.id },
       turn: false,
+      ...(answerThread.length === 0 ? {} : { thread: answerThread }),
     });
     for (const step of plan.steps) {
       if (step.after.length > 0) continue;
@@ -580,11 +581,12 @@ function teamDeliveries(host: LoopHost, params: Params<"conversation.send">, dec
       const thread = delivery.turn ? teamThreadBlock(recent, delivery.bot) : "";
       deliveries.push({
         conversationId: delivery.conversationId,
-        text: thread.length === 0 ? delivery.text : `${thread}\n\n${delivery.text}`,
+        text: delivery.text,
         replyTo: delivery.replyTo,
         messageId: randomUUID(),
         team: { conversation: teamId, post: params.id, role: "read" },
         turn: delivery.turn,
+        ...(thread.length === 0 ? {} : { thread }),
       });
     }
     return deliveries;
@@ -601,11 +603,12 @@ function teamDeliveries(host: LoopHost, params: Params<"conversation.send">, dec
     const thread = delivery.turn ? teamThreadBlock(recent, delivery.bot) : "";
     deliveries.push({
       conversationId: delivery.conversationId,
-      text: thread.length === 0 ? delivery.text : `${thread}\n\n${delivery.text}`,
+      text: delivery.text,
       replyTo: delivery.replyTo,
       messageId: randomUUID(),
       team: tag,
       turn: delivery.turn,
+      ...(thread.length === 0 ? {} : { thread }),
     });
   }
   return deliveries;
@@ -640,20 +643,32 @@ function stepDelivery(
 ): Delivery {
   return {
     conversationId: seatOf(host.db, teamId, step.bot, nowIso(host)),
-    text: planStepInput({ post: postText, task: step.task, results: [], ...(thread.length === 0 ? {} : { thread }) }),
+    text: planStepInput({ post: postText, task: step.task, results: [] }),
     replyTo: undefined,
     messageId: randomUUID(),
     team: { conversation: teamId, post: params.id, role: "work" },
     turn: true,
     planStep: step.id,
     attachments: params.attachments ?? [],
+    ...(thread.length === 0 ? {} : { thread }),
   };
 }
 
-export function deliverTeamAnswer(host: LoopHost, input: { readonly conversationId: string; readonly team: TeamTag; readonly text: string }): string[] {
+export function deliverTeamAnswer(
+  host: LoopHost,
+  input: { readonly conversationId: string; readonly team: TeamTag; readonly text: string; readonly thread?: string },
+): string[] {
   const messageId = randomUUID();
   const params = { conversation: input.conversationId, id: messageId, text: input.text };
-  return storeUserSend(host, params, { conversationId: input.conversationId, messageId, text: input.text, replyTo: undefined, team: input.team, turn: true }).launches;
+  return storeUserSend(host, params, {
+    conversationId: input.conversationId,
+    messageId,
+    text: input.text,
+    replyTo: undefined,
+    team: input.team,
+    turn: true,
+    ...(input.thread === undefined || input.thread.length === 0 ? {} : { thread: input.thread }),
+  }).launches;
 }
 
 export function deliverTeamStep(
@@ -665,6 +680,7 @@ export function deliverTeamStep(
     readonly conversationId: string;
     readonly text: string;
     readonly attachments: readonly Attachment[];
+    readonly thread?: string;
   },
 ): { readonly messageId: string; readonly turnId: string; readonly launches: readonly string[] } {
   const messageId = randomUUID();
@@ -678,6 +694,7 @@ export function deliverTeamStep(
     turn: true,
     planStep: input.stepId,
     attachments: input.attachments,
+    ...(input.thread === undefined || input.thread.length === 0 ? {} : { thread: input.thread }),
   });
   return { messageId, turnId: stored.turnId, launches: stored.launches };
 }

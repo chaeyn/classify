@@ -25,7 +25,7 @@ A team post that lands on one member works without an unnecessary answer/work sp
 
 `finish()` drops `work` assignments when the chosen answerer is in `PickedRoles.inScope`. `planFor()` reads its workers from the role list so a folded split creates no plan.
 
-`teamDeliveries`, `startStep`, `startReport`, and `rerouteTeamPost` prefix full seat text with `recentTeamLines` filtered to other members. The plan answerer row is stored as a passive user row without a turn; the team thread merge ignores user rows and work/read assistant rows. Plan reports keep their single wake turn and attribution line. `resumePlan()` passes the answer post id so it is excluded from the thread block; `startStep` compares the previous turn in that seat for the same post and step and switches to answer-only text when present.
+`teamDeliveries`, `startStep`, and `rerouteTeamPost` attach `recentTeamLines` filtered to other members to a seat delivery as `teamThread` message data; `toContents` prepends it to that user message for the model only, so stored rows keep the post text. Passive one-line reads stay a gist without a thread block. The plan answerer row is a passive user row without a turn; the team thread merge ignores user rows and work/read assistant rows. Plan reports keep their single wake turn and attribution line. `resumePlan()` passes the answer post id so it is excluded from the thread block; `startStep` compares the previous turn in that seat for the same post and step and switches to answer-only text when present.
 
 ## Security and privacy
 

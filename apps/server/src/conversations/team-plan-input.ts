@@ -13,12 +13,9 @@ export function planStepInput(input: {
   readonly task: string;
   readonly results: readonly PlanResultLine[];
   readonly resume?: string;
-  readonly thread?: string;
   readonly resumeOnly?: boolean;
 }): string {
   const parts: string[] = [];
-  const thread = input.thread?.trim() ?? "";
-  if (thread.length > 0) parts.push(thread);
   const resume = input.resume?.trim() ?? "";
   if (input.resumeOnly !== true) {
     const task = input.task.trim();
@@ -36,9 +33,7 @@ export function planStepInput(input: {
 export function planAnswererInput(input: {
   readonly post: string;
   readonly workers: readonly PlanWorkerLine[];
-  readonly thread?: string;
 }): string {
-  const thread = input.thread?.trim() ?? "";
   const assignments = input.workers.map((worker) => {
     const task = worker.task.trim().length > 0 ? worker.task.trim() : "the post";
     return `${worker.name} is doing: ${task}. You report.`;
@@ -49,7 +44,6 @@ export function planAnswererInput(input: {
       ? "When you report another member's result, name who did it."
       : `When you report another member's result, name who did it (for example, "${first} created #2001"). Do not claim their work as your own.`;
   return [
-    ...(thread.length > 0 ? [thread] : []),
     "You are the answerer for this team post.",
     ...assignments,
     attribution,

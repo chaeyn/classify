@@ -215,7 +215,6 @@ function startStep(
     task: step.task,
     results: results.map((result) => ({ bot: result.bot, text: result.text })),
     ...(step.resume === undefined ? {} : { resume: step.resume }),
-    ...(thread.length === 0 ? {} : { thread }),
     ...(resumeOnly ? { resumeOnly: true } : {}),
   });
   const delivered = deliverTeamStep(host, {
@@ -225,6 +224,7 @@ function startStep(
     conversationId: conversation,
     text: stepText,
     attachments,
+    ...(thread.length === 0 ? {} : { thread }),
   });
   withTransaction(host.db, () => {
     const current = readPlan(host.db, postId);

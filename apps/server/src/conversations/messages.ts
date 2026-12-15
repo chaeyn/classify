@@ -90,6 +90,7 @@ export interface StoredMessage {
   readonly recall?: string;
   readonly reactions?: string;
   readonly teamAuthor?: string;
+  readonly teamThread?: string;
 }
 
 export interface NewMessage {
@@ -318,6 +319,7 @@ function toStored(row: Row): StoredMessage {
   const recall = data["recall"];
   const reactions = data["reactions"];
   const teamAuthor = data["teamAuthor"];
+  const teamThread = data["teamThread"];
   return {
     message: storedMessage,
     output,
@@ -325,6 +327,7 @@ function toStored(row: Row): StoredMessage {
     ...(typeof recall === "string" && recall.length > 0 ? { recall } : {}),
     ...(typeof reactions === "string" && reactions.length > 0 ? { reactions } : {}),
     ...(typeof teamAuthor === "string" && teamAuthor.length > 0 ? { teamAuthor } : {}),
+    ...(typeof teamThread === "string" && teamThread.length > 0 ? { teamThread } : {}),
   };
 }
 

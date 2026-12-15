@@ -348,9 +348,11 @@ function pushRow(
         : quoted === undefined
           ? message.text
           : withQuote(quoted, message.text);
+      const thread = row.teamThread ?? "";
+      const withThread = thread.length === 0 ? body : `${thread}\n\n${body}`;
       const reactions = row.reactions ?? "";
       const recall = row.recall ?? "";
-      const noted = reactions.length === 0 ? body : `${body}\n\n${REACTIONS_HEADER}\n${reactions}`;
+      const noted = reactions.length === 0 ? withThread : `${withThread}\n\n${REACTIONS_HEADER}\n${reactions}`;
       out.push({
         role: "user",
         text: recall.length === 0 ? noted : `${noted}\n\n${recall}`,
