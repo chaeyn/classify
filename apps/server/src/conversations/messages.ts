@@ -773,3 +773,11 @@ function readSoulEvent(value: unknown): SoulEvent | null {
   const parsed = parse(soulEvent, value);
   return parsed.ok ? parsed.value : null;
 }
+
+export function storedMessageCacheCount(db: DatabaseSync): number {
+  const caches = parsedRows.get(db);
+  if (caches === undefined) return 0;
+  let entries = 0;
+  for (const cache of caches.values()) entries += cache.size;
+  return entries;
+}

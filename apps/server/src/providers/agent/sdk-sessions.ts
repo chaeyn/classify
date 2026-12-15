@@ -56,6 +56,10 @@ const running = new Map<string, Promise<void>>();
 const claims = new WeakMap<SdkTurn, () => void>();
 const SETTLE_WAIT_MS = 10_000;
 
+export function sdkSessionCount(): number {
+  return sessions.size;
+}
+
 export function sdkTurn(conversation: AgentConversation, account: string, cwd: string, request: ModelRequest): SdkTurn {
   return {
     key: `${conversation.id}\0${conversation.bot}`,

@@ -12,6 +12,10 @@ interface Entry {
 export class DocCache {
   readonly #docs = new Map<string, Entry>();
 
+  get size(): number {
+    return this.#docs.size;
+  }
+
   get(id: string, now: number, load: () => Y.Doc): Y.Doc {
     const hit = this.#fresh(id, now);
     if (hit !== null) return hit;

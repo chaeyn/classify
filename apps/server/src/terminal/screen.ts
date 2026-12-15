@@ -53,8 +53,15 @@ function attrsOf(cell: {
   return attrs;
 }
 
+let openEmulators = 0;
+
+export function openTerminalEmulators(): number {
+  return openEmulators;
+}
+
 export class ScreenEmulator {
   readonly term: TerminalType;
+  private disposed = false;
   private title = "";
   private bell = 0;
   private cursorVisible = true;
@@ -77,6 +84,7 @@ export class ScreenEmulator {
     this.term.onBell(() => {
       this.bell++;
     });
+    openEmulators += 1;
     const trackPrivate = (set: boolean) =>
       (params: readonly (number | number[])[]): boolean => {
         for (const param of params) {
@@ -178,6 +186,9 @@ export class ScreenEmulator {
   }
 
   dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    openEmulators -= 1;
     this.term.dispose();
   }
 }

@@ -294,6 +294,18 @@ export function liveAgentProcesses(): number {
   return lives.size;
 }
 
+export function liveAgentConversations(): number {
+  let count = 0;
+  for (const live of lives) {
+    if (live.conversation !== null) count += 1;
+  }
+  return count;
+}
+
+export function agentPoolEntries(): number {
+  return entries.size;
+}
+
 type PermissionChoice =
   | { readonly outcome: "selected"; readonly optionId: string }
   | { readonly outcome: "cancelled" };
