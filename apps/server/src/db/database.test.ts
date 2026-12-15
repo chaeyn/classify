@@ -68,6 +68,40 @@ function foreignKeys(db: DatabaseSync): number {
   return value;
 }
 
+describe("settings defaults migration", () => {
+  it("sets resume on and the hand-off wait to 5 minutes without replacing explicit choices (migration 92)", () => {
+    const db = openDatabase(tempDatabaseFile());
+    try {
+      migrate(db, MIGRATIONS.filter((migration) => migration.version <= 91));
+      migrate(db);
+      const read = (key: string) => {
+        const row = db.prepare("SELECT value FROM settings WHERE key = ?").get(key);
+        return typeof row?.value === "string" ? JSON.parse(row.value) as unknown : undefined;
+      };
+      expect(read("resume")).toBe(true);
+      expect(read("handoff.afterSeconds")).toBe(300);
+    } finally {
+      db.close();
+    }
+
+    const explicit = openDatabase(tempDatabaseFile());
+    try {
+      migrate(explicit, MIGRATIONS.filter((migration) => migration.version <= 91));
+      explicit.prepare("INSERT INTO settings (key, value) VALUES ('resume', 'false')").run();
+      explicit.prepare("INSERT INTO settings (key, value) VALUES ('handoff.afterSeconds', '30')").run();
+      migrate(explicit);
+      const value = (key: string) => {
+        const row = explicit.prepare("SELECT value FROM settings WHERE key = ?").get(key);
+        return typeof row?.value === "string" ? JSON.parse(row.value) as unknown : undefined;
+      };
+      expect(value("resume")).toBe(false);
+      expect(value("handoff.afterSeconds")).toBe(30);
+    } finally {
+      explicit.close();
+    }
+  });
+});
+
 describe("migrate from an empty file", () => {
   it("creates the phase 0 and 1 tables, then does nothing the second time", () => {
     const filename = tempDatabaseFile();
@@ -206,8 +240,9 @@ describe("migrate from an empty file", () => {
         { version: 89, name: "model_usage_reply_style" },
         { version: 90, name: "reply_suggestion_learning" },
         { version: 91, name: "conversation_reply_suggest" },
+        { version: 92, name: "settings_defaults" },
       ]);
-      expect(SCHEMA_VERSION).toBe(91);
+      expect(SCHEMA_VERSION).toBe(92);
       expect(tableNames(db).has("summary_chunks")).toBe(true);
       expect(tableNames(db).has("vault_notes")).toBe(true);
       expect(tableNames(db).has("vault_runs")).toBe(true);
@@ -484,6 +519,7 @@ describe("migrate from an empty file", () => {
         { version: 89, name: "model_usage_reply_style" },
         { version: 90, name: "reply_suggestion_learning" },
         { version: 91, name: "conversation_reply_suggest" },
+        { version: 92, name: "settings_defaults" },
       ]);
       expect(tableNames(db).has("entry_skips")).toBe(true);
       expect(columnNames(db, "turns")).toEqual(expect.arrayContaining(["partial_text", "prompt", "routine_id"]));
@@ -900,6 +936,7 @@ describe("migrate from an empty file", () => {
         { version: 89, name: "model_usage_reply_style" },
         { version: 90, name: "reply_suggestion_learning" },
         { version: 91, name: "conversation_reply_suggest" },
+        { version: 92, name: "settings_defaults" },
       ]);
       db.prepare(
         `INSERT INTO entry_skips (account_id, model_id, skip_until, error)

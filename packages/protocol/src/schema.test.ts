@@ -77,6 +77,26 @@ describe("field rules", () => {
     expect(parse(METHODS["settings.update"].params, { key: "k-rs", replySuggest: false }).ok).toBe(true);
   });
 
+  it("lets an old app ignore cleanup policy and a new app read settings without it", () => {
+    const oldSettings = object(
+      { permission: permissionMode, effort: nullable(effort), device: nullable(id), folder: nullable(filePath) },
+      {},
+    );
+    const cleanup = {
+      cacheMaxAgeDays: 7,
+      cacheMaxBytes: 524_288_000,
+      logsMaxAgeDays: 14,
+      logsMaxBytes: 209_715_200,
+      episodicRetentionDays: null,
+    };
+    const older = { permission: "guarded", effort: null, device: null, folder: "/srv/work" };
+    expect(parse(oldSettings, { ...older, cleanup }, "open").ok).toBe(true);
+    expect(parse(METHODS["settings.get"].result, older, "open").ok).toBe(true);
+    expect(parse(METHODS["settings.get"].result, { ...older, cleanup }).ok).toBe(true);
+    expect(parse(METHODS["settings.update"].params, { key: "k-cleanup", cleanup: { cacheMaxAgeDays: 30, episodicRetentionDays: 90 } }).ok).toBe(true);
+    expect(parse(METHODS["settings.update"].params, { key: "k-cleanup-bad", cleanup: { cacheMaxAgeDays: 0 } }).ok).toBe(false);
+  });
+
   it("reads a usage.tokens result holding a reply-suggest row", () => {
     const result = {
       since: "2026-03-10T00:00:00.000Z",

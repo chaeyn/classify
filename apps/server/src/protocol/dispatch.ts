@@ -444,7 +444,7 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
   "typesafe.set": (services, _caller, params) => setTypesafe(services, params.apiKey),
   "typesafe.test": (services) => testTypesafe(services),
   "typesafe.remove": (services) => removeTypesafe(services),
-  "voice.status": (services, caller) => voiceOf(services, caller).voice.status(),
+  "voice.status": (services, caller) => voiceConfigOf(services, caller).voice.status(),
   "voice.stt.open": (services, caller, params) => {
     const { voice, connection } = voiceOf(services, caller);
     return voice.open(connection, params.language);
@@ -472,18 +472,18 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
     return {};
   },
   "voice.gpu.set": async (services, caller, params) => {
-    const { voice } = voiceOf(services, caller);
+    const { voice } = voiceConfigOf(services, caller);
     await writeExternal(services.db, services.secrets, params);
     return voice.status();
   },
   "voice.external.set": async (services, caller, params) => {
-    const { voice } = voiceOf(services, caller);
+    const { voice } = voiceConfigOf(services, caller);
     await writeExternal(services.db, services.secrets, params);
     return voice.status();
   },
-  "voice.install": (services, caller) => voiceOf(services, caller).voice.install(),
+  "voice.install": (services, caller) => voiceConfigOf(services, caller).voice.install(),
   "voice.tts.voice.set": (services, caller, params) => {
-    const { voice } = voiceOf(services, caller);
+    const { voice } = voiceConfigOf(services, caller);
     writeTtsVoice(services.db, params.voice);
     return voice.status();
   },
@@ -836,6 +836,14 @@ function voiceOf(services: Services, caller: Caller): { readonly voice: Voice; r
   }
   if (services.voice === undefined) throw new MethodError("unavailable", "voice input is not available on this server");
   return { voice: services.voice, connection: caller.connection };
+}
+
+function voiceConfigOf(services: Services, caller: Caller): { readonly voice: Voice } {
+  if (caller.kind !== "local" && caller.kind !== "device") {
+    throw new MethodError("forbidden", "only the person changes voice settings");
+  }
+  if (services.voice === undefined) throw new MethodError("unavailable", "voice input is not available on this server");
+  return { voice: services.voice };
 }
 
 function refuseMcpTokenCaller(caller: Caller): void {

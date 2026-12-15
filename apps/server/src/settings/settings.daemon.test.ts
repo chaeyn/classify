@@ -110,6 +110,46 @@ describe("settings across clients", () => {
     expect(approvals.stdout).toBe("no approvals\n");
   });
 
+  it("reads and writes CLI-only settings through maru settings get/set", async () => {
+    const daemon = await serve();
+    const env = { MARU_HOME: daemon.dataDir };
+    const got = await run(["settings", "get"], { env, home: daemon.home });
+    expect(got.exitCode).toBe(0);
+    expect(got.stdout).toContain("handoff-seconds: 300");
+    expect(got.stdout).toContain("resume: on");
+    expect(got.stdout).toContain("cleanup: cache 7d/500 MB logs 14d/200 MB episodic-retention never");
+    expect(got.stdout).toContain("notes-vault:");
+    expect(got.stdout).toContain("designer-weekly: off");
+
+    const set = await run(
+      [
+        "settings",
+        "set",
+        "--cache-max-age-days", "30",
+        "--logs-max-mb", "64",
+        "--episodic-retention", "90",
+        "--handoff-seconds", "90",
+        "--designer-weekly", "on",
+      ],
+      { env, home: daemon.home },
+    );
+    expect(set.exitCode).toBe(0);
+    const settings = await callMethod(daemon.socketPath, "settings.get", {});
+    expect(settings.cleanup).toEqual({
+      cacheMaxAgeDays: 30,
+      cacheMaxBytes: 524_288_000,
+      logsMaxAgeDays: 14,
+      logsMaxBytes: 67_108_864,
+      episodicRetentionDays: 90,
+    });
+    expect(settings.handoff?.afterSeconds).toBe(90);
+    const weekly = await callMethod(daemon.socketPath, "designer.weekly.get", {});
+    expect(weekly.enabled).toBe(true);
+
+    const reset = await run(["settings", "set", "--reset-reply-style"], { env, home: daemon.home });
+    expect(reset.exitCode).toBe(0);
+  });
+
   it("lets the orchestrator change a default with no approval, and refuses every other bot", async () => {
     const daemon = await serve();
     await callMethod(daemon.socketPath, "bot.create", { id: "bot-orch", name: "Orch" });

@@ -417,7 +417,7 @@ export async function run(argv: readonly string[], options: RunOptions = {}): Pr
     }
     if (parsed.command === "settings") {
       const notice = parsed.settings.action === "set" ? permissionNotice(parsed.settings.ignored) : "";
-      return { exitCode: 0, stdout: await runSettings(parsed.settings, dataPaths(dataDir).socketPath, env), stderr: notice };
+      return { exitCode: 0, stdout: await runSettings(parsed.settings, dataPaths(dataDir).socketPath, { ...options, env }), stderr: notice };
     }
     if (parsed.command === "prefs") {
       return { exitCode: 0, stdout: await runPrefs(parsed.prefs, dataPaths(dataDir).socketPath, env), stderr: "" };

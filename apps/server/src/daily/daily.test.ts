@@ -8,6 +8,7 @@ import { Hub } from "../protocol/hub.js";
 import type { FetchLike } from "../providers/index.js";
 import { openSecretStore, secretsFile, type SecretStore } from "../secrets/store.js";
 import { nextDailyRun, runDailyJob, startDailyJob, type DailyHost, type DailyParts } from "./daily.js";
+import { updateSettings } from "../settings/settings.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
@@ -136,6 +137,26 @@ describe("runDailyJob", () => {
     expect(existsSync(old)).toBe(false);
     expect(existsSync(fresh)).toBe(true);
     expect(workerCount(fixture.db)).toBe(0);
+  });
+
+  it("uses the cleanup policy stored by maru settings", async () => {
+    const fixture = await open();
+    updateSettings(
+      fixture.db,
+      { key: "cleanup-policy", cleanup: { cacheMaxAgeDays: 2, episodicRetentionDays: 30 } },
+      NOW.toISOString(),
+    );
+    const twoDays = plantCacheFile(fixture.dataDir, "two-days.bin", 2);
+    const fiveDays = plantCacheFile(fixture.dataDir, "five-days.bin", 5);
+    const oldJournal = join(fixture.dataDir, "bots", "bot-1", "memory", "episodic", "2026-01-01.md");
+    mkdirSync(dirname(oldJournal), { recursive: true });
+    writeFileSync(oldJournal, "journal");
+
+    await runDailyJob(host(fixture));
+
+    expect(existsSync(twoDays)).toBe(true);
+    expect(existsSync(fiveDays)).toBe(false);
+    expect(existsSync(oldJournal)).toBe(false);
   });
 
   it("clears old reply suggestion text and keeps the row counts", async () => {
