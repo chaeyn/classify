@@ -1,7 +1,7 @@
 import { createRequire } from "node:module";
 import type * as Xterm from "@xterm/headless";
 
-export type TerminalConstructor = new (options?: Xterm.ITerminalOptions & Xterm.ITerminalInitOnlyOptions) => Xterm.Terminal;
+type TerminalConstructor = new (options?: Xterm.ITerminalOptions & Xterm.ITerminalInitOnlyOptions) => Xterm.Terminal;
 
 let loaded: TerminalConstructor | undefined;
 let pending: Promise<TerminalConstructor> | undefined;

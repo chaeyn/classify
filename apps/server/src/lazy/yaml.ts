@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 
-export type YamlModule = typeof import("yaml");
+type YamlModule = typeof import("yaml");
 
 let loaded: YamlModule | undefined;
 let pending: Promise<YamlModule> | undefined;

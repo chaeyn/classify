@@ -1,7 +1,7 @@
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
-export type YModule = typeof import("yjs");
+type YModule = typeof import("yjs");
 
 let loaded: YModule | undefined;
 let pending: Promise<YModule> | undefined;

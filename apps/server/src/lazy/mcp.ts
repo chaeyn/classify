@@ -1,9 +1,9 @@
 import { createRequire } from "node:module";
 
 export type McpClientModule = typeof import("@modelcontextprotocol/client");
-export type McpClientStdioModule = typeof import("@modelcontextprotocol/client/stdio");
+type McpClientStdioModule = typeof import("@modelcontextprotocol/client/stdio");
 export type McpServerModule = typeof import("@modelcontextprotocol/server");
-export type McpServerStdioModule = typeof import("@modelcontextprotocol/server/stdio");
+type McpServerStdioModule = typeof import("@modelcontextprotocol/server/stdio");
 
 let loadedClient: McpClientModule | undefined;
 let client: Promise<McpClientModule> | undefined;
