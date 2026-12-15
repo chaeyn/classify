@@ -4,6 +4,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import type { MethodName, Params, ResponseFrame, Result } from "@chaeyn/maru-protocol";
 import { writeBotFile } from "../bots/files.js";
+import { RECALL_HEADER } from "../memory/recall.js";
 import { callMethod } from "../cli/client.js";
 import { run } from "../cli/run.js";
 import { DATABASE_FILENAME } from "../daemon/paths.js";
@@ -14,6 +15,7 @@ import { int, text } from "../db/rows.js";
 import { newKey, pairOver, TestClient, type TestKey } from "../protocol/test-client.test-util.js";
 import type { ModelEvent, ModelRequest, Provider, ProviderAccount, Stop } from "../providers/index.js";
 import { searchHistory } from "../tools/history.js";
+import { insertMessage } from "./messages.js";
 import { parseRoute } from "./route-check.js";
 import { settleRouting } from "./route.js";
 
@@ -375,6 +377,74 @@ describe("hand-off roster", () => {
   });
 });
 
+describe("routing and turn preparation overlap", () => {
+  const NOW = "2026-01-02T03:04:05.000Z";
+
+  it("sends one main request with the recall note written when the route keeps", async () => {
+    const world = await boot();
+    world.answer = '{"route":"keep"}';
+    insertMessage(world.db, {
+      id: "m-old",
+      conversationId: world.dev,
+      kind: "user",
+      authorBotId: null,
+      turnId: null,
+      text: "The harbor festival ticket price is forty dollars.",
+      data: { attachments: [] },
+      createdAt: NOW,
+      unread: false,
+    });
+    world.db.prepare("UPDATE conversations SET context_summary = ?, summarized_through_seq = 1 WHERE id = ?").run("Summary.", world.dev);
+    world.holdRoute = true;
+    const sent = await send(world, "msg-keep", "What is the harbor festival ticket price?");
+    await untilRoute(world);
+    await pause(50);
+    expect(world.turns()).toHaveLength(0);
+    const held = world.db.prepare("SELECT data FROM messages WHERE id = ?").get("msg-keep") ?? {};
+    expect((JSON.parse(text(held, "data")) as { recall?: string }).recall).toBeUndefined();
+    world.releaseRoute();
+    await settleRouting();
+    await untilDone(world.db, sent.turn);
+    expect(world.routeCalls).toBe(1);
+    expect(world.turns()).toHaveLength(1);
+    const asked = blob(world.turns()[0]);
+    expect(asked).toContain(RECALL_HEADER);
+    expect(asked).toContain("forty dollars");
+    const row = world.db.prepare("SELECT data FROM messages WHERE id = ?").get("msg-keep") ?? {};
+    const data = JSON.parse(text(row, "data")) as { recall?: string };
+    expect(data.recall).toContain(RECALL_HEADER);
+  });
+
+  it("drops the prepared main request on a split route", async () => {
+    const world = await boot();
+    world.answer = split([{ bot: "school", text: HOMEWORK, topic: "history essay", reason: "school work" }]);
+    const sent = await send(world, "msg-split", HOMEWORK);
+    await settleRouting();
+    await untilDone(world.db, sent.turn);
+    expect(world.routeCalls).toBe(1);
+    expect(world.turns()).toHaveLength(0);
+    const row = world.db.prepare("SELECT data FROM messages WHERE id = ?").get("msg-split") ?? {};
+    expect((JSON.parse(text(row, "data")) as { recall?: string }).recall).toBeUndefined();
+  });
+
+  it("sends nothing when the person stops during routing", async () => {
+    const world = await boot();
+    world.answer = '{"route":"keep"}';
+    world.holdRoute = true;
+    const sent = await send(world, "msg-stop", "Quick question about the parser.");
+    await untilRoute(world);
+    ok<"conversation.stop">(await world.a.call("conversation.stop", { conversation: world.dev, key: "k-stop-route" }));
+    world.releaseRoute();
+    await settleRouting();
+    await pause(60);
+    expect(world.routeCalls).toBe(1);
+    expect(world.turns()).toHaveLength(0);
+    expect(text(world.db.prepare("SELECT status FROM turns WHERE id = ?").get(sent.turn) ?? {}, "status")).toBe("stopped");
+    const msg = world.db.prepare("SELECT data FROM messages WHERE id = ?").get("msg-stop") ?? {};
+    expect((JSON.parse(text(msg, "data")) as { recall?: string }).recall).toBeUndefined();
+  });
+});
+
 describe("parseRoute", () => {
   const live = new Set(["school"]);
 
@@ -430,6 +500,8 @@ interface World {
   answer: string;
   holdSchool: boolean;
   routeCalls: number;
+  holdRoute: boolean;
+  releaseRoute(): void;
   turns(): ModelRequest[];
 }
 
@@ -444,11 +516,13 @@ interface Clock {
 async function boot(clock?: Clock): Promise<World> {
   const captured: ModelRequest[] = [];
   const { home, dataDir } = tempHome();
-  const world = { captured, answer: '{"route":"keep"}', holdSchool: false, routeCalls: 0 } as {
+  const world = { captured, answer: '{"route":"keep"}', holdSchool: false, routeCalls: 0, holdRoute: false, releaseRoute: () => undefined } as {
     captured: ModelRequest[];
     answer: string;
     holdSchool: boolean;
     routeCalls: number;
+    holdRoute: boolean;
+    releaseRoute(): void;
   };
   const daemon = await startDaemon({
     dataDir,
@@ -532,6 +606,15 @@ function frameError(frame: ResponseFrame): string {
   return frame.ok ? "ok" : frame.error.code;
 }
 
+async function untilRoute(world: World): Promise<void> {
+  const deadline = Date.now() + 5000;
+  while (Date.now() < deadline) {
+    if (world.routeCalls === 1) return;
+    await pause(5);
+  }
+  throw new Error("the route check did not start");
+}
+
 async function untilDone(db: DatabaseSync, id: string): Promise<void> {
   const deadline = Date.now() + 5000;
   while (Date.now() < deadline) {
@@ -594,7 +677,14 @@ function pause(ms: number): Promise<void> {
   });
 }
 
-function provider(world: { answer: string; holdSchool: boolean; routeCalls: number; captured: ModelRequest[] }): Provider {
+function provider(world: {
+  answer: string;
+  holdSchool: boolean;
+  routeCalls: number;
+  holdRoute: boolean;
+  releaseRoute(): void;
+  captured: ModelRequest[];
+}): Provider {
   return {
     wire: "messages",
     models: () => Promise.resolve({ models: [], builtIn: false }),
@@ -602,7 +692,15 @@ function provider(world: { answer: string; holdSchool: boolean; routeCalls: numb
       world.captured.push(request);
       if (request.model === "fast-model") {
         world.routeCalls += 1;
-        return events(Promise.resolve([{ type: "text", text: world.answer }, { type: "usage", input: 450, output: 60, cacheRead: 0, cacheWrite: 0 }, done("end")]));
+        const reply = world.answer;
+        if (world.holdRoute) {
+          return events(new Promise<ModelEvent[]>((resolve) => {
+            world.releaseRoute = () => {
+              resolve([{ type: "text", text: reply }, { type: "usage", input: 450, output: 60, cacheRead: 0, cacheWrite: 0 }, done("end")]);
+            };
+          }));
+        }
+        return events(Promise.resolve([{ type: "text", text: reply }, { type: "usage", input: 450, output: 60, cacheRead: 0, cacheWrite: 0 }, done("end")]));
       }
       if (request.model === "school-model" && world.holdSchool) return held(request.signal);
       return events(Promise.resolve(modelReply("ok")));

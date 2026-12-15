@@ -22,8 +22,8 @@ import { botFolder } from "../permissions/paths.js";
 import { appendEvent, withTransaction } from "../db/database.js";
 import { int, text, textOrNull, type Row } from "../db/rows.js";
 import { noteSchedule, type SchedulerJob } from "../routines/scheduler.js";
-import { launchHeld, onRouteGate, startTurn, withdrawTurn, endTurnWithChoice, type DirectPost, type LoopHost } from "../loop/engine.js";
-import { backgroundTarget } from "../models/tasks.js";
+import { launchHeld, onRouteGate, prepareTurn, startTurn, withdrawTurn, endTurnWithChoice, type DirectPost, type LoopHost } from "../loop/engine.js";
+import { backgroundTarget, type BackgroundTarget } from "../models/tasks.js";
 import { MethodError } from "../protocol/errors.js";
 import { insertMessage } from "./messages.js";
 import { checkRoute, type PastChoice, type RosterBot, type Route } from "./route-check.js";
@@ -46,6 +46,7 @@ interface Held {
   readonly botId: string;
   readonly text: string;
   readonly live: readonly LiveBot[];
+  readonly target: BackgroundTarget;
 }
 
 interface Loaded {
@@ -109,7 +110,7 @@ function holdForRoute(host: LoopHost, post: DirectPost): boolean {
   const held = routable(host, post);
   if (held === null) return false;
   const work = decide(host, held).catch(() => {
-    launchHeld(host, held.turnId);
+    launchHeld(host, held.turnId, held.target);
   });
   pending.add(work);
   void work.finally(() => pending.delete(work));
@@ -248,7 +249,8 @@ function routable(host: LoopHost, post: DirectPost): Held | null {
   const botId = text(conversation, "bot_id");
   if (readBot(db, botId)?.builtIn !== undefined) return null;
   if (effectiveHandoff(db, botId) === "off") return null;
-  if (backgroundTarget(db) === null) return null;
+  const target = backgroundTarget(db);
+  if (target === null) return null;
   const live = liveBots(db);
   const roster = live.filter((bot) => bot.id !== botId);
   if (roster.length === 0) return null;
@@ -260,15 +262,15 @@ function routable(host: LoopHost, post: DirectPost): Held | null {
   const self = live.filter((bot) => bot.id === botId);
   if (namedMembers(post.text, self).length > 0 || namedMembers(post.text, roster).length > 0) return null;
   if (answersCard(db, post.conversationId, int(row, "seq"))) return null;
-  return { conversationId: post.conversationId, messageId: post.messageId, turnId: post.turnId, botId, text: post.text, live };
+  return { conversationId: post.conversationId, messageId: post.messageId, turnId: post.turnId, botId, text: post.text, live, target };
 }
 
 async function decide(host: LoopHost, held: Held): Promise<void> {
-  const target = backgroundTarget(host.db);
+  const target = held.target;
   const self = held.live.find((bot) => bot.id === held.botId);
   const current = self === undefined ? null : rosterBot(host, self);
-  if (target === null || current === null) {
-    launchHeld(host, held.turnId);
+  if (current === null) {
+    launchHeld(host, held.turnId, held.target);
     return;
   }
   benchMark("roster.start");
@@ -277,19 +279,43 @@ async function decide(host: LoopHost, held: Held): Promise<void> {
     .slice(0, 30)
     .map((bot) => rosterBot(host, bot));
   benchMark("roster.end");
-  const route = await checkRoute(host, { conversation: held.conversationId, text: held.text, current, others, choices: pastChoices(host.db, held.botId), target });
+  let routed: () => void = () => undefined;
+  const onReady = new Promise<void>((resolve) => {
+    routed = resolve;
+  });
+  const routeCall = checkRoute(
+    host,
+    { conversation: held.conversationId, text: held.text, current, others, choices: pastChoices(host.db, held.botId), target },
+    undefined,
+    () => {
+      routed();
+    },
+  );
+  const preparedCall = onReady
+    .then(afterTurn)
+    .then(() => prepareTurn(host, held.turnId, target))
+    .catch(() => null);
+  const route = await routeCall;
+  const prepared = await preparedCall;
   if (route.kind === "keep" || !stillHeld(host.db, held.turnId)) {
-    launchHeld(host, held.turnId);
+    const keepPrepared = route.kind === "keep" && stillHeld(host.db, held.turnId) ? prepared : null;
+    launchHeld(host, held.turnId, held.target, keepPrepared);
     return;
   }
   applyRoute(host, held, route);
+}
+
+function afterTurn(): Promise<void> {
+  return new Promise((resolve) => {
+    setImmediate(resolve);
+  });
 }
 
 function applyRoute(host: LoopHost, held: Held, split: Extract<Route, { kind: "split" }>): void {
   const verdict = split.parts;
   const mode = effectiveHandoff(host.db, held.botId);
   if (mode === "off") {
-    launchHeld(host, held.turnId);
+    launchHeld(host, held.turnId, held.target);
     return;
   }
   const cardId = randomUUID();
@@ -329,7 +355,7 @@ function applyRoute(host: LoopHost, held: Held, split: Extract<Route, { kind: "s
   const handed = route.parts.map((part) => (part.state === "offered" ? handOver(host, loaded, held.messageId, part, now) : part));
   const saved = saveRoute(host, held.messageId, { ...loaded, data: { ...data, route } }, handed);
   if (saved.parts.some((part) => part.target === SELF || part.state === "kept")) {
-    launchHeld(host, held.turnId);
+    launchHeld(host, held.turnId, held.target);
   } else {
     endTurnWithChoice(host, held.turnId, cardId);
   }

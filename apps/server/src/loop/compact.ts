@@ -104,29 +104,65 @@ export function readCompaction(
   };
 }
 
-export async function compactTurn(request: CompactRequest): Promise<boolean> {
-  if (isQuick(request.db, request.conversationId)) return false;
+interface CompactResult {
+  readonly folded: boolean;
+  readonly rows: readonly StoredMessage[] | null;
+}
+
+interface CompactionPlan {
+  readonly quick: boolean;
+  readonly stored: { readonly text: string; readonly throughSeq: number | null };
+  readonly live: readonly StoredMessage[];
+  readonly fold: StoredMessage[];
+}
+
+function planCompaction(request: CompactRequest): CompactionPlan {
   const stored = readCompaction(request.db, request.conversationId);
+  if (isQuick(request.db, request.conversationId)) return { quick: true, stored, live: [], fold: [] };
   benchMark("history.start");
   const live = listStoredMessages(request.db, request.conversationId, stored.throughSeq);
   benchMark("history.end");
   const limit = historyLimit(request);
-  if (request.reason === "near-window" && countedTokens(stored.text, live) < limit) return false;
+  if (request.reason === "near-window" && countedTokens(stored.text, live) < limit) {
+    return { quick: false, stored, live, fold: [] };
+  }
   const fold = rowsToFold(request.reason, live, request.turnId, limit, estimateTokens(stored.text));
-  if (fold.length === 0) return false;
+  return { quick: false, stored, live, fold };
+}
+
+interface NearWindowCheck {
+  readonly quick: boolean;
+  readonly rows: readonly StoredMessage[];
+  readonly compaction: { readonly text: string; readonly throughSeq: number | null };
+  readonly folds: boolean;
+}
+
+export function checkNearWindow(request: CompactRequest): NearWindowCheck {
+  const plan = planCompaction(request);
+  return { quick: plan.quick, rows: plan.live, compaction: plan.stored, folds: plan.fold.length > 0 };
+}
+
+export async function compactTurn(request: CompactRequest): Promise<CompactResult> {
+  const plan = planCompaction(request);
+  if (plan.quick) return { folded: false, rows: null };
+  const { stored, live, fold } = plan;
+  if (fold.length === 0) return { folded: false, rows: live };
   if (isAborted(request.signal)) throw new Cancelled();
   const timing = request.timing ?? FOLD_TIMING;
   const job = runningFold(request) ?? startFold(request, stored.text, fold, timing);
   request.onFolding?.(true);
   try {
     const finished = await waitForFold(job, request.signal);
-    if (finished === true || request.reason === "near-window") return finished === true;
+    if (finished === true || request.reason === "near-window") {
+      return { folded: finished === true, rows: finished === true ? null : live };
+    }
     const summary = await summarizeTail(request, stored.text, fold, timing.callMs);
     if (isAborted(request.signal)) throw new Cancelled();
-    if (summary === null) return false;
+    if (summary === null) return { folded: false, rows: live };
     const covered = newestSeq(fold);
     if (writeSummary(request.db, request.conversationId, summary, covered, false) === "advanced") request.onFolded?.(fold);
-    return (readCompaction(request.db, request.conversationId).throughSeq ?? 0) >= covered;
+    const folded = (readCompaction(request.db, request.conversationId).throughSeq ?? 0) >= covered;
+    return { folded, rows: folded ? null : live };
   } finally {
     request.onFolding?.(false);
   }
@@ -502,7 +538,26 @@ function sentForms(rows: readonly StoredMessage[]): Map<string, string> {
   return forms;
 }
 
+interface TokenEntry {
+  readonly form: string;
+  readonly tokens: number;
+}
+
+const tokenMemo = new WeakMap<StoredMessage, TokenEntry>();
+
 function rowTokens(row: StoredMessage, forms: ReadonlyMap<string, string>): number {
+  const form =
+    row.message.kind === "step"
+      ? (forms.get(row.message.id) ?? sentResult(row.step?.result ?? "", row.message.id))
+      : "";
+  const cached = tokenMemo.get(row);
+  if (cached !== undefined && cached.form === form) return cached.tokens;
+  const tokens = countRowTokens(row, form);
+  tokenMemo.set(row, { form, tokens });
+  return tokens;
+}
+
+function countRowTokens(row: StoredMessage, form: string): number {
   const message = row.message;
   switch (message.kind) {
     case "user":
@@ -516,7 +571,7 @@ function rowTokens(row: StoredMessage, forms: ReadonlyMap<string, string>): numb
       return (
         estimateTokens(message.summary) +
         estimateTokens(row.step?.narration ?? "") +
-        estimateTokens(forms.get(message.id) ?? sentResult(row.step?.result ?? "", message.id))
+        estimateTokens(form)
       );
     }
     default: {

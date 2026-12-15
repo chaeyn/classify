@@ -51,6 +51,28 @@ import { deriveOnBotAnswer, deriveOnPersonMessage } from "./reply-learning.js";
 
 export const PAGE_LIMIT = 50;
 
+const PARSED_CACHE_CONVERSATIONS = 8;
+const ROW_COLUMNS = [
+  "id",
+  "conversation_id",
+  "seq",
+  "kind",
+  "author_bot_id",
+  "text",
+  "data",
+  "turn_id",
+  "replaced_by",
+  "created_at",
+  "team",
+] as const;
+
+interface CachedRow {
+  readonly raw: readonly unknown[];
+  readonly stored: StoredMessage;
+}
+
+const parsedRows = new WeakMap<DatabaseSync, Map<string, Map<string, CachedRow>>>();
+
 const MESSAGE_FIELDS = "id, conversation_id, seq, kind, author_bot_id, text, data, turn_id, replaced_by, created_at";
 
 const MESSAGE_COLUMNS = `${MESSAGE_FIELDS}, (SELECT team FROM turns WHERE turns.id = messages.turn_id) AS team`;
@@ -202,15 +224,51 @@ export function queuePlace(db: DatabaseSync, turnId: string): { readonly positio
 }
 
 export function listStoredMessages(db: DatabaseSync, conversationId: string, afterSeq: number | null = null): StoredMessage[] {
-  return db
+  const rows = db
     .prepare(
       `SELECT ${MESSAGE_COLUMNS} FROM messages
        WHERE conversation_id = ? AND seq > ? AND replaced_by IS NULL
          AND (json_extract(data, '$.teamPost') IS NULL OR json_extract(data, '$.leaderRead') = 1)
        ORDER BY seq ASC`,
     )
-    .all(conversationId, afterSeq ?? 0)
-    .map((row) => toStored(row));
+    .all(conversationId, afterSeq ?? 0);
+  const cache = conversationCache(db, conversationId);
+  return rows.map((row) => cachedStored(cache, row));
+}
+
+function conversationCache(db: DatabaseSync, conversationId: string): Map<string, CachedRow> {
+  let caches = parsedRows.get(db);
+  if (caches === undefined) {
+    caches = new Map();
+    parsedRows.set(db, caches);
+  }
+  let cache = caches.get(conversationId);
+  if (cache === undefined) cache = new Map<string, CachedRow>();
+  caches.delete(conversationId);
+  caches.set(conversationId, cache);
+  while (caches.size > PARSED_CACHE_CONVERSATIONS) {
+    const oldest = caches.keys().next().value;
+    if (oldest === undefined) break;
+    caches.delete(oldest);
+  }
+  return cache;
+}
+
+function cachedStored(cache: Map<string, CachedRow>, row: Row): StoredMessage {
+  const id = text(row, "id");
+  const raw = ROW_COLUMNS.map((column) => row[column]);
+  const cached = cache.get(id);
+  if (cached !== undefined && sameRaw(cached.raw, raw)) return cached.stored;
+  const stored = toStored(row);
+  cache.set(id, { raw, stored });
+  return stored;
+}
+
+function sameRaw(left: readonly unknown[], right: readonly unknown[]): boolean {
+  for (let index = 0; index < left.length; index += 1) {
+    if (left[index] !== right[index]) return false;
+  }
+  return true;
 }
 
 export interface ReadPage {

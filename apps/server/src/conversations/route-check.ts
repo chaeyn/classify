@@ -61,7 +61,12 @@ const ROUTE_SYSTEM = [
   "Earlier choices of the person show what they wanted before: handed means they agreed, kept and undone mean the message should have stayed.",
 ].join("\n");
 
-export async function checkRoute(host: LoopHost, input: RouteInput, timeoutMs = ROUTE_TIMEOUT_MS): Promise<Route> {
+export async function checkRoute(
+  host: LoopHost,
+  input: RouteInput,
+  timeoutMs = ROUTE_TIMEOUT_MS,
+  onReady?: () => void,
+): Promise<Route> {
   benchMark("route.start");
   const controller = new AbortController();
   const timer = setTimeout(() => {
@@ -72,6 +77,7 @@ export async function checkRoute(host: LoopHost, input: RouteInput, timeoutMs = 
     const load = host.loadProvider ?? ((db, secrets, account) => providerAccountFor(db, secrets, account, { fetch: host.fetch, now: host.now() }));
     const loaded = await load(host.db, host.secrets, input.target.account);
     benchMark("route.load");
+    onReady?.();
     let answer = "";
     for await (const event of meteredStream(
       { db: host.db, now: host.now, kind: "routing", bot: input.current.id, conversation: input.conversation },
@@ -99,6 +105,7 @@ export async function checkRoute(host: LoopHost, input: RouteInput, timeoutMs = 
   } finally {
     clearTimeout(timer);
     benchMark("route.end");
+    onReady?.();
   }
 }
 

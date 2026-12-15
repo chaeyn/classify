@@ -36,6 +36,7 @@ import { createTicketStore } from "../terminal/tickets.js";
 import { setAgentLog } from "../providers/agent/pool.js";
 import { registerHandoffs } from "../conversations/handoff.js";
 import { storeStream } from "../media/store.js";
+import { RECALL_HEADER } from "../memory/recall.js";
 import { buildRequest } from "../providers/request.js";
 import { PARTIAL_SAVE_MS } from "./partials.js";
 import {
@@ -90,6 +91,41 @@ describe("turn engine", () => {
     await settle(db, sent.turn);
     expect(called).toBe(true);
     expect(texts(db, conversationId)).toEqual(["hi", "Hello"]);
+  });
+
+  it("includes the recall note attached to the turn in its model request", async () => {
+    const db = open();
+    const { conversationId } = seed(db);
+    insertMessage(db, {
+      id: "m-old",
+      conversationId,
+      kind: "user",
+      authorBotId: null,
+      turnId: null,
+      text: "The harbor festival ticket price is forty dollars.",
+      data: { attachments: [] },
+      createdAt: NOW,
+      unread: false,
+    });
+    db.prepare("UPDATE conversations SET context_summary = ?, summarized_through_seq = 1 WHERE id = ?").run("Summary.", conversationId);
+    const requests: ModelRequest[] = [];
+    const host = makeHost(db, providerOf({
+      wire: "messages",
+      stream: (request) => {
+        requests.push(request);
+        return answer("ok");
+      },
+    }));
+    const sent = sendConversation(host, {
+      conversation: conversationId,
+      id: "msg-recall",
+      text: "What is the harbor festival ticket price?",
+    });
+    await settle(db, sent.turn);
+    expect(requests).toHaveLength(1);
+    const asked = requests[0]?.messages.map((message) => ("text" in message ? message.text : "")).join("\n") ?? "";
+    expect(asked).toContain(RECALL_HEADER);
+    expect(asked).toContain("forty dollars");
   });
 
   it("logs the time to the first token of each model call with its account and engine", async () => {
