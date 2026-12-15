@@ -28,7 +28,8 @@ describe("live cost bench", () => {
 
   it("tells a turn request from a helper request", () => {
     expect(kindOf({ tools: [{ name: "mcp__maru__read" }], messages: [] })).toBe("turn");
-    expect(kindOf({ tools: [], messages: [] })).toBe("helper");
+    expect(kindOf({ tools: [], messages: [] })).toBe("turn");
+    expect(kindOf({ tools: [], messages: [], output_config: { format: { type: "json_schema" } } })).toBe("helper");
   });
 
   it("adds helper requests apart from the turn and counts failed turns", () => {

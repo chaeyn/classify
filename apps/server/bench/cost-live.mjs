@@ -97,7 +97,7 @@ export function sseFrames(text) {
 
 export function kindOf(body) {
   if (isPromptSuggestion(body)) return "suggestion";
-  return (body.tools ?? []).some((tool) => String(tool.name).startsWith("mcp__")) ? "turn" : "helper";
+  return body.output_config?.format === undefined ? "turn" : "helper";
 }
 
 export function spread(values) {
