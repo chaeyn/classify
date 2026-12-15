@@ -51,6 +51,7 @@ interface TerminalServices {
   readonly dataDir: string;
   readonly runEnv: NodeJS.ProcessEnv;
   readonly db: DatabaseSync;
+  readonly quiet?: { stream(open: boolean): void };
 }
 
 export interface TerminalHandler {
@@ -108,6 +109,15 @@ export function attachTerminals(
     grant: TerminalGrant,
     spawnPty: SpawnPty | null,
   ): void => {
+    services.quiet?.stream(true);
+    let streamClosed = false;
+    const closeStream = (): void => {
+      if (streamClosed) return;
+      streamClosed = true;
+      services.quiet?.stream(false);
+    };
+    socket.once("close", closeStream);
+    socket.once("error", closeStream);
     const viewer = `${VIEWER_PREFIX}${randomBytes(8).toString("hex")}`;
     const source = grant.joined ? null : sourceOf(grant, services);
     const tmuxSocket = grant.joined ? null : socketOfTmuxTarget(grant.tmuxTarget);

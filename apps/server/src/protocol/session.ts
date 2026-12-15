@@ -51,6 +51,7 @@ export class Session {
   }
 
   receive(request: RequestFrame): void {
+    this.#services.quiet?.activity();
     this.#handle(request).catch(() => undefined);
   }
 

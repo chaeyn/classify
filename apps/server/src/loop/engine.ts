@@ -58,6 +58,7 @@ import type { InterruptReason, TurnTrigger } from "../db/schema.js";
 import { botFolder } from "../permissions/paths.js";
 import { MethodError } from "../protocol/errors.js";
 import type { Hub } from "../protocol/hub.js";
+import type { QuietGc } from "../daemon/quiet-gc.js";
 import { agentLog } from "../providers/agent/pool.js";
 import { runAgentTool, type ToolBudget } from "../providers/agent/turn.js";
 import {
@@ -211,6 +212,7 @@ export interface LoopHost {
   readonly streamIdleMs?: number;
   readonly compact?: (request: CompactRequest) => Promise<boolean>;
   readonly compactTiming?: CompactTiming;
+  readonly quiet?: QuietGc;
 }
 
 interface ActiveTurn {
@@ -1547,6 +1549,7 @@ async function collect(
   let finished = false;
   const asked = performance.now();
   let answered = false;
+  host.quiet?.stream(true);
   try {
     const agent = account.wire === "agent" && host.dataDir !== undefined ? agentCall(host, active, attempt.signal) : undefined;
     const permissionMode = readBot(host.db, active.botId)?.permission ?? "full";
@@ -1618,6 +1621,7 @@ async function collect(
       }
     }
   } finally {
+    host.quiet?.stream(false);
     if (iterator !== undefined && !finished) {
       const returned = iterator.return?.();
       if (returned !== undefined) {

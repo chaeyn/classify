@@ -148,6 +148,7 @@ import { dropPushToken, registerPush } from "../push/tokens.js";
 import { writeExternal, writeTtsVoice } from "../voice/settings.js";
 import { MethodError } from "./errors.js";
 import type { Hub, Subscriber } from "./hub.js";
+import type { QuietGc } from "../daemon/quiet-gc.js";
 
 export interface Services {
   readonly vault?: VaultHost;
@@ -188,6 +189,7 @@ export interface Services {
   readonly selfUpdate?: SelfUpdate;
   readonly voice?: Voice;
   readonly push?: PushSender;
+  readonly quiet?: QuietGc;
 }
 
 export type Caller =
@@ -231,6 +233,7 @@ function fastHost(services: Services): FastHost {
     now: services.now,
     dataDir: services.dataDir,
     ...(services.loadProvider === undefined ? {} : { loadProvider: services.loadProvider }),
+    ...(services.quiet === undefined ? {} : { quiet: services.quiet }),
     ...(services.vault === undefined ? {} : { vault: services.vault }),
   };
 }
@@ -809,6 +812,7 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
 };
 
 export async function dispatch(services: Services, caller: Caller, request: RequestFrame): Promise<ResponseFrame> {
+  services.quiet?.activity();
   try {
     if (request.method === "hello") throw new MethodError("conflict", "hello is sent once, first");
     await gateBot(services, caller, request.method, request.params);
