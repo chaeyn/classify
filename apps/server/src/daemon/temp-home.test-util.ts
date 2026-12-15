@@ -5,6 +5,12 @@ import { join } from "node:path";
 
 const directories: string[] = [];
 
+export function cleanSealingEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const next = { ...env };
+  delete next.CREDENTIALS_DIRECTORY;
+  return next;
+}
+
 export function tempHome(): { readonly home: string; readonly dataDir: string } {
   const home = mkdtempSync(join(tmpdir(), "maru-home-"));
   directories.push(home);

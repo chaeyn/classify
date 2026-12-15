@@ -25,7 +25,7 @@ import { callMethod } from "../cli/client.js";
 import { run } from "../cli/run.js";
 import { DATABASE_FILENAME, FILE_MODE } from "../daemon/paths.js";
 import { startDaemon, type RunningDaemon } from "../daemon/serve.js";
-import { removeTempHomes, tempHome } from "../daemon/temp-home.test-util.js";
+import { cleanSealingEnv, removeTempHomes, tempHome } from "../daemon/temp-home.test-util.js";
 import { openDatabase } from "../db/database.js";
 import { KEY_BYTES } from "../secrets/format.js";
 import { CREDENTIAL_NAME } from "../secrets/names.js";
@@ -610,6 +610,7 @@ async function serve(options: { mediaLimitBytes?: number; fetch?: FetchLike } = 
     port: 0,
     home,
     platform: "linux",
+    env: cleanSealingEnv(),
     stderr: () => undefined,
     ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
     ...(options.mediaLimitBytes === undefined ? {} : { mediaLimitBytes: options.mediaLimitBytes }),
