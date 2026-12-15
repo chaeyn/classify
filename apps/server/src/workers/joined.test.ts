@@ -99,12 +99,12 @@ case "$prompt" in
   *"Maru run folder: "*) ;;
   *) printf '2.1.0 (Claude Code)\\n'; exit 0 ;;
 esac
-if [ -n "$resume" ]; then printf 'resume %s\\n' "$resume" >> "$HOME/joined-runs.log"; else printf 'fresh\\n' >> "$HOME/joined-runs.log"; fi
 config=\${CLAUDE_CONFIG_DIR:-$HOME/.claude}
 slug=$(pwd -P | tr '/.' '--')
 mkdir -p "$config/projects/$slug"
 file="$config/projects/$slug/session-joined.jsonl"
 [ -f "$file" ] || ${JSON.stringify(process.execPath)} -e 'const fs=require("fs");fs.writeFileSync(process.argv[1],JSON.stringify({type:"user",message:{role:"user",content:process.argv[2]}})+"\\n")' "$file" "$prompt"
+if [ -n "$resume" ]; then printf 'resume %s\\n' "$resume" >> "$HOME/joined-runs.log"; else printf 'fresh\\n' >> "$HOME/joined-runs.log"; fi
 printf 'ready\\n'
 while IFS= read -r line; do
   case "$line" in quit) exit 0 ;; esac
