@@ -10,11 +10,12 @@ import { Icon, type IconName } from './icons'
 import './draft-card.css'
 import { t, useT, type MessageKey } from '../i18n'
 
-type Shown = 'pending' | 'sent' | 'discarded' | 'expired'
+type Shown = 'pending' | 'sent' | 'preview' | 'discarded' | 'expired'
 
 const STATE_LABEL: Record<Shown, MessageKey> = {
   pending: 'chat.draft.state.pending',
   sent: 'chat.draft.state.sent',
+  preview: 'chat.draft.state.preview',
   discarded: 'chat.draft.state.discarded',
   expired: 'chat.draft.state.expired',
 }
@@ -22,6 +23,7 @@ const STATE_LABEL: Record<Shown, MessageKey> = {
 const STATE_ICON: Record<Shown, IconName> = {
   pending: 'share',
   sent: 'check',
+  preview: 'eye',
   discarded: 'close',
   expired: 'clock',
 }
@@ -33,7 +35,7 @@ const FAILURE_TEXT: Record<Extract<ResolveResult, { ok: false }>['reason'], Mess
 }
 
 function shownState(card: DraftCardData, now: number): Shown {
-  if (card.state === 'allowed') return 'sent'
+  if (card.state === 'allowed') return card.previewOnly === true ? 'preview' : 'sent'
   if (card.state === 'denied') return 'discarded'
   if (card.state === 'expired' || card.expiresAt <= now) return 'expired'
   return 'pending'
@@ -41,6 +43,7 @@ function shownState(card: DraftCardData, now: number): Shown {
 
 function outcome(shown: Shown, address: string): Notice | null {
   if (shown === 'sent') return { tone: 'ok', text: t('chat.draft.outcome.sent', { address }) }
+  if (shown === 'preview') return { tone: 'muted', text: t('chat.draft.outcome.preview') }
   if (shown === 'discarded') return { tone: 'muted', text: t('chat.draft.outcome.discarded') }
   if (shown === 'expired') return { tone: 'muted', text: t('chat.draft.outcome.expired') }
   return null

@@ -237,6 +237,7 @@ export type DraftCard = {
   review: string | null
   expiresAt: number
   preview: DraftPreview
+  previewOnly?: boolean
 }
 
 export type OpenRoutineResult = { ok: true; sessionKey: string } | { ok: false; error: string }
