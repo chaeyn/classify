@@ -1,485 +1,61 @@
-import * as RadioGroup from '@radix-ui/react-radio-group'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { MemoryApi, MemoryFile, MemoryType, MemoryTypeList } from '../../shared/memory'
+import { MEMORY_TARGET, type MemoryFile, type MemoryItemSummary } from '../../shared/memory'
+import { deleteFactItem, listActiveFactItems, type ActiveFactItem } from '../../shared/memory-items'
+import { useT, type MessageKey } from '../i18n'
+import { useAssistant, useAssistantState } from './context'
+import { ChoiceMenu } from './ChatControls'
+import { ConfirmDelete } from './MemoryFileDialogs'
 import {
-  MEMORY_TYPE_TABS,
+  MEMORY_FILE_KINDS,
   formatBytes,
   formatUpdatedAt,
-  isEpisodicRetention,
-  type EpisodicRetention,
-  type MemoryHistoryEntry,
-  type MemorySettingsTab,
-} from '../../shared/memory-prefs'
-import { useT } from '../i18n'
-import { useAssistant, useAssistantState } from './context'
-import {
-  appendMemoryHistory,
-  loadMemoryHistory,
-  loadMemoryPrefs,
-  removeMemoryHistoryEntry,
-  setEpisodicRetention,
-} from './memoryPrefs'
-import { runOptimisticMutation } from './optimisticMutation'
-import { ChoiceMenu } from './ChatControls'
-import { MemoryFactsPanel } from './MemoryFactsPanel'
-import { downloadText, MARKDOWN } from '../download'
-import { ConfirmDelete, ItemEditor } from './MemoryFileDialogs'
-import { historyLabel, itemDetail, pickMemoryAgent } from './memorySettingsText'
+  pickMemoryAgent,
+  type MemoryFileKind,
+} from './memorySettingsText'
 import { selectCurrentAgent } from './store'
 import { Group, Row } from './ui'
 
-const TYPE_TABS = MEMORY_TYPE_TABS.filter((tab) => tab.id !== 'history')
-
-function TypePanel({
-  api,
-  agentId,
-  type,
-  canWrite,
-  writeReason,
-}: {
-  api: MemoryApi
-  agentId: string
-  type: MemoryType
-  canWrite: boolean
-  writeReason: string | null
-}) {
-  const t = useT()
-  const [listed, setListed] = useState<MemoryTypeList | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [editing, setEditing] = useState<MemoryFile | null>(null)
-  const [confirm, setConfirm] = useState<'item' | 'all' | null>(null)
-  const [pendingName, setPendingName] = useState<string | null>(null)
-  const [busy] = useState(false)
-  const [status, setStatus] = useState<string | null>(null)
-  const prefs = loadMemoryPrefs(agentId)
-  const presentCount = listed?.items.filter((item) => !item.missing).length ?? 0
-
-  const reload = useCallback(async () => {
-    const result = await api.listByType(agentId, type)
-    if ('error' in result) {
-      setError(result.error)
-      setListed(null)
-      return
-    }
-    setError(null)
-    setListed(result)
-  }, [api, agentId, type])
-
-  useEffect(() => {
-    let cancelled = false
-    void api.listByType(agentId, type).then((result) => {
-      if (cancelled) return
-      if ('error' in result) {
-        setError(result.error)
-        setListed(null)
-        return
-      }
-      setError(null)
-      setListed(result)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [api, agentId, type])
-
-  const openItem = async (name: string) => {
-    const file = await api.read(agentId, name)
-    if ('error' in file) {
-      setStatus(file.error)
-      return
-    }
-    setEditing(file)
-  }
-
-  const exportAll = async () => {
-    if (!listed || presentCount === 0) return
-    const chunks: string[] = []
-    for (const item of listed.items) {
-      if (item.missing) continue
-      const file = await api.read(agentId, item.name)
-      if ('error' in file) continue
-      chunks.push(`# ${item.name}\n\n${file.content}\n`)
-    }
-    downloadText(`${agentId}-${type}.md`, chunks.join('\n---\n\n'), MARKDOWN)
-    setStatus(t('memory.exported'))
-  }
-
-  const clearItem = async (name: string) => {
-    const current = await api.read(agentId, name)
-    if ('error' in current) {
-      setStatus(current.error)
-      return
-    }
-    const previous = listed
-    setConfirm(null)
-    setPendingName(null)
-    setStatus(t('memory.clearingName', { name }))
-    if (listed) {
-      setListed({
-        ...listed,
-        items: listed.items.filter((item) => item.name !== name),
-        totalBytes: Math.max(
-          0,
-          listed.totalBytes - (listed.items.find((item) => item.name === name)?.size ?? 0),
-        ),
-      })
-    }
-    const ok = await runOptimisticMutation({
-      failureLabel: t('memory.clearFailed', { name }),
-      apply() {
-        return previous
-      },
-      rollback(snapshot) {
-        setListed(snapshot)
-      },
-      commit: async () => {
-        const result = await api.deleteItem({
-          agentId,
-          name,
-          expectedHash: current.hash,
-        })
-        if (!result.ok) {
-          return {
-            ok: false as const,
-            error: result.code === 'unsupported' ? result.reason : result.code,
-          }
-        }
-        return { ok: true as const }
-      },
-    })
-    if (!ok) {
-      setStatus(null)
-      return
-    }
-    appendMemoryHistory({
-      id: `hist-${Date.now()}`,
-      at: Date.now(),
-      agentId,
-      name,
-      type,
-      action: 'clear',
-      source: 'user',
-      previousContent: current.content,
-      previousHash: current.hash,
-    })
-    setStatus(t('memory.clearedName', { name }))
-  }
-
-  const clearAll = () => {
-    const previous = listed
-    setConfirm(null)
-    setStatus(t('memory.clearing'))
-    if (listed) setListed({ ...listed, items: [], totalBytes: 0 })
-    void runOptimisticMutation({
-      failureLabel: t('memory.clearFailed', { name: type }),
-      apply() {
-        return previous
-      },
-      rollback(snapshot) {
-        setListed(snapshot)
-      },
-      commit: async () => {
-        const result = await api.deleteType({ agentId, type })
-        if (!result.ok) {
-          return {
-            ok: false as const,
-            error: result.code === 'unsupported' ? result.reason : result.reason,
-          }
-        }
-        appendMemoryHistory({
-          id: `hist-${Date.now()}`,
-          at: Date.now(),
-          agentId,
-          name: `*:${type}`,
-          type,
-          action: 'clear',
-          source: 'user',
-        })
-        setStatus(t('memory.clearedFiles', { count: result.cleared.length }))
-        return { ok: true as const }
-      },
-    }).then((ok) => {
-      if (!ok) setStatus(null)
-    })
-  }
-
-  const onRetention = (value: string) => {
-    if (!isEpisodicRetention(value)) return
-    setEpisodicRetention(agentId, value)
-    setStatus(
-      value === 'never'
-        ? t('memory.retentionSetNever')
-        : t('memory.retentionSetDays', { days: value }),
-    )
-  }
-
-  const tabMeta = TYPE_TABS.find((tab) => tab.id === type)
-  const label = tabMeta ? t(tabMeta.label) : type
-
-  return (
-    <div className="memory-settings-panel">
-      {type === 'episodic' && (
-        <Group title={t('memory.retention')}>
-          <Row label={t('memory.episodicRetention')} description={t('memory.retentionHint')}>
-            <RadioGroup.Root
-              className="segmented"
-              value={prefs.episodicRetention}
-              onValueChange={onRetention}
-              aria-label={t('memory.episodicRetention')}
-              orientation="horizontal"
-            >
-              {(['never', '30', '90'] as EpisodicRetention[]).map((value) => (
-                <RadioGroup.Item key={value} value={value} className="segment">
-                  {value === 'never'
-                    ? t('memory.retentionNever')
-                    : t('memory.retentionDays', { count: Number(value) })}
-                </RadioGroup.Item>
-              ))}
-            </RadioGroup.Root>
-          </Row>
-        </Group>
-      )}
-
-      {(type === 'artifacts-logs' || type === 'artifacts-cache') && (
-        <Group title={t('memory.cleanupThresholds')}>
-          <p className="settings-card-note memory-settings-thresholds">
-            {t('memory.thresholdsNote', {
-              cacheDays: prefs.cleanup.cacheUnusedDays,
-              cacheMax: formatBytes(prefs.cleanup.cacheMaxBytes),
-              logsDays: prefs.cleanup.logsKeepDays,
-              logsMax: formatBytes(prefs.cleanup.logsMaxBytes),
-            })}
-          </p>
-        </Group>
-      )}
-
-      <section className="settings-group" aria-label={t('memory.filesOf', { label })}>
-        <h4 className="settings-group-title">{label}</h4>
-        <div className="settings-card">
-          <div className="settings-row memory-settings-summary">
-            <div className="settings-row-text">
-              <span className="settings-row-label">
-                {listed ? t('memory.itemCount', { count: presentCount }) : t('common.loading')}
-              </span>
-              <span className="settings-row-description">
-                {listed ? formatBytes(listed.totalBytes) : '—'}
-              </span>
-            </div>
-            <div className="settings-row-actions">
-              <button type="button" className="text-button" onClick={() => void reload()}>
-                {t('common.refresh')}
-              </button>
-              <button
-                type="button"
-                className="text-button"
-                disabled={presentCount === 0}
-                onClick={() => void exportAll()}
-              >
-                {t('memory.export')}
-              </button>
-              {canWrite && (
-                <button
-                  type="button"
-                  className="text-button"
-                  data-variant="danger"
-                  disabled={presentCount === 0}
-                  onClick={() => setConfirm('all')}
-                >
-                  {t('memory.deleteAll')}
-                </button>
-              )}
-            </div>
-          </div>
-          {!canWrite && writeReason && <p className="settings-card-note">{writeReason}</p>}
-          {type === 'profile' && <p className="settings-card-note">{t('memory.sharedProfile')}</p>}
-          {error && (
-            <p className="settings-card-note" role="alert">
-              {error}
-            </p>
-          )}
-          {status && (
-            <p className="settings-card-note" role="status">
-              {status}
-            </p>
-          )}
-          {listed && (
-            <ul className="memory-settings-list">
-              {listed.items.map((item) => (
-                <li key={item.name} className="settings-row memory-settings-item">
-                  <div className="settings-row-text">
-                    <span className="settings-row-label memory-settings-name">{item.name}</span>
-                    <span className="settings-row-description">{itemDetail(item)}</span>
-                  </div>
-                  <div className="settings-row-actions">
-                    <button
-                      type="button"
-                      className="text-button"
-                      onClick={() => void openItem(item.name)}
-                    >
-                      {t('memory.view')}
-                    </button>
-                    {canWrite && !item.missing && (
-                      <button
-                        type="button"
-                        className="text-button"
-                        data-variant="danger"
-                        onClick={() => {
-                          setPendingName(item.name)
-                          setConfirm('item')
-                        }}
-                      >
-                        {t('common.delete')}
-                      </button>
-                    )}
-                  </div>
-                </li>
-              ))}
-              {listed.items.length === 0 && (
-                <li className="settings-row memory-settings-empty">
-                  {listed.gap ? t('memory.cannotList') : t('memory.noFiles')}
-                </li>
-              )}
-            </ul>
-          )}
-        </div>
-      </section>
-
-      {editing && (
-        <ItemEditor
-          api={api}
-          agentId={agentId}
-          file={editing}
-          canWrite={canWrite}
-          onClose={() => setEditing(null)}
-          onSaved={(file) => {
-            setEditing(file)
-            void reload()
-          }}
-        />
-      )}
-      {confirm === 'item' && pendingName && (
-        <ConfirmDelete
-          title={t('memory.confirm.deleteFile')}
-          path={pendingName}
-          confirmWord={pendingName.split('/').pop() ?? pendingName}
-          extraCodeAck={type === 'artifacts-code'}
-          busy={busy}
-          onCancel={() => {
-            setConfirm(null)
-            setPendingName(null)
-          }}
-          onConfirm={() => void clearItem(pendingName)}
-        />
-      )}
-      {confirm === 'all' && (
-        <ConfirmDelete
-          title={t('memory.confirm.deleteAll', { label })}
-          confirmWord={label}
-          extraCodeAck={type === 'artifacts-code'}
-          busy={busy}
-          onCancel={() => setConfirm(null)}
-          onConfirm={() => void clearAll()}
-        />
-      )}
-    </div>
-  )
+const KIND_LABEL: Record<MemoryFileKind, MessageKey> = {
+  profile: 'memory.fileKind.profile',
+  episodic: 'memory.fileKind.episodic',
+  site: 'memory.fileKind.site',
+  work: 'memory.fileKind.work',
+  'artifacts-code': 'memory.fileKind.artifactsCode',
+  'artifacts-logs': 'memory.fileKind.artifactsLogs',
+  'artifacts-cache': 'memory.fileKind.artifactsCache',
 }
 
-function HistoryPanel({
-  api,
-  agentId,
-  canWrite,
-}: {
-  api: MemoryApi
-  agentId: string
-  canWrite: boolean
-}) {
-  const t = useT()
-  const [entries, setEntries] = useState(() => loadMemoryHistory(agentId))
-  const [status, setStatus] = useState<string | null>(null)
-
-  const refreshHistory = () => setEntries(loadMemoryHistory(agentId))
-
-  const undo = async (entry: MemoryHistoryEntry) => {
-    if (!canWrite || entry.previousContent === undefined) {
-      setStatus(t('memory.nothingToUndo'))
-      return
-    }
-    const current = await api.read(agentId, entry.name)
-    if ('error' in current) {
-      setStatus(current.error)
-      return
-    }
-    const result = await api.save({
-      agentId,
-      name: entry.name,
-      content: entry.previousContent,
-      expectedHash: current.missing ? null : current.hash,
-    })
-    if (!result.ok) {
-      setStatus(result.code === 'conflict' ? t('memory.undoConflict') : result.reason)
-      return
-    }
-    appendMemoryHistory({
-      id: `hist-${Date.now()}`,
-      at: Date.now(),
-      agentId,
-      name: entry.name,
-      type: entry.type,
-      action: 'undo',
-      source: 'user',
-      previousContent: current.content,
-      previousHash: current.hash,
-    })
-    removeMemoryHistoryEntry(agentId, entry.id)
-    refreshHistory()
-    setStatus(t('memory.restored', { name: entry.name }))
-  }
-
-  return (
-    <div className="memory-settings-panel">
-      <section className="settings-group" aria-label={t('memory.tab.history')}>
-        <h4 className="settings-group-title">{t('memory.tab.history')}</h4>
-        <p className="settings-lede">{t('memory.historyLede')}</p>
-        <div className="settings-card">
-          {status && (
-            <p className="settings-card-note memory-settings-status" role="status">
-              {status}
-            </p>
-          )}
-          <ul className="memory-settings-list">
-            {entries.map((entry) => (
-              <li key={entry.id} className="settings-row memory-settings-item">
-                <div className="settings-row-text">
-                  <span className="settings-row-label memory-settings-name">
-                    {historyLabel(entry)}
-                  </span>
-                  <span className="settings-row-description">{formatUpdatedAt(entry.at)}</span>
-                </div>
-                {canWrite &&
-                  entry.previousContent !== undefined &&
-                  entry.name !== `*:${entry.type}` && (
-                    <div className="settings-row-actions">
-                      <button
-                        type="button"
-                        className="text-button"
-                        onClick={() => void undo(entry)}
-                      >
-                        {t('memory.undo')}
-                      </button>
-                    </div>
-                  )}
-              </li>
-            ))}
-            {entries.length === 0 && (
-              <li className="settings-row memory-settings-empty">{t('memory.noHistory')}</li>
-            )}
-          </ul>
-        </div>
-      </section>
-    </div>
-  )
+const KIND_DESCRIPTION: Record<MemoryFileKind, MessageKey> = {
+  profile: 'memory.fileKindDescription.profile',
+  episodic: 'memory.fileKindDescription.episodic',
+  site: 'memory.fileKindDescription.site',
+  work: 'memory.fileKindDescription.work',
+  'artifacts-code': 'memory.fileKindDescription.artifactsCode',
+  'artifacts-logs': 'memory.fileKindDescription.artifactsLogs',
+  'artifacts-cache': 'memory.fileKindDescription.artifactsCache',
 }
+
+type MemoryFileRow = {
+  readonly type: MemoryFileKind
+  readonly item: MemoryItemSummary
+}
+
+type Loaded = {
+  readonly agentId: string
+  readonly canWrite: boolean
+  readonly writeReason: string | null
+  readonly factsFile: MemoryFile
+  readonly facts: readonly ActiveFactItem[]
+  readonly files: readonly MemoryFileRow[]
+}
+
+type Confirm =
+  | { readonly kind: 'fact'; readonly item: ActiveFactItem }
+  | { readonly kind: 'file'; readonly row: MemoryFileRow }
+  | { readonly kind: 'all-facts' }
+  | { readonly kind: 'all-files' }
+
+type Status = { readonly text: string; readonly failed: boolean }
 
 export function MemorySettings({ initialAgentId }: { initialAgentId?: string | undefined } = {}) {
   const t = useT()
@@ -488,33 +64,73 @@ export function MemorySettings({ initialAgentId }: { initialAgentId?: string | u
   const agents = state.index.agents
   const currentAgentId = selectCurrentAgent(state)?.id
   const [agentId, setAgentId] = useState(initialAgentId ?? '')
-  const [tab, setTab] = useState<MemorySettingsTab>('profile')
-  const [writeReason, setWriteReason] = useState<string | null>(null)
-  const [canWrite, setCanWrite] = useState(false)
+  const [loadedState, setLoadedState] = useState<Loaded | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [status, setStatus] = useState<Status | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [confirm, setConfirm] = useState<Confirm | null>(null)
 
   const selectedAgentId = pickMemoryAgent(
     agents.map((agent) => agent.id),
     agentId,
     currentAgentId,
   )
+  const loaded = loadedState?.agentId === selectedAgentId ? loadedState : null
+
+  const reload = useCallback(async (): Promise<Loaded | { error: string }> => {
+    if (!memory || !selectedAgentId) return { error: t('memory.needsServer') }
+    const snapshot = await memory.load(selectedAgentId)
+    if ('error' in snapshot) return { error: snapshot.error }
+    const factsList = await memory.listByType(selectedAgentId, 'facts')
+    const factsName =
+      ('error' in factsList
+        ? null
+        : (factsList.items.find((item) => !item.missing)?.name ?? factsList.items[0]?.name)) ??
+      MEMORY_TARGET.facts
+    const factsFile = await memory.read(selectedAgentId, factsName)
+    if ('error' in factsFile) return { error: factsFile.error }
+    const lists = await Promise.all(
+      MEMORY_FILE_KINDS.map(async (type) => ({
+        type,
+        result: await memory.listByType(selectedAgentId, type),
+      })),
+    )
+    const files: MemoryFileRow[] = []
+    for (const { type, result } of lists) {
+      if ('error' in result) return { error: result.error }
+      for (const item of result.items) {
+        if (!item.missing && item.size !== 0) files.push({ type, item })
+      }
+    }
+    return {
+      agentId: selectedAgentId,
+      canWrite: snapshot.access.canWrite,
+      writeReason: snapshot.access.canWrite ? null : snapshot.access.reason,
+      factsFile,
+      facts: listActiveFactItems(factsFile.content).items,
+      files,
+    }
+  }, [memory, selectedAgentId, t])
 
   useEffect(() => {
     if (!memory || !selectedAgentId) return
     let cancelled = false
-    void memory.load(selectedAgentId).then((snapshot) => {
+    void reload().then((next) => {
       if (cancelled) return
-      if ('error' in snapshot) {
-        setCanWrite(false)
-        setWriteReason(snapshot.error)
+      setConfirm(null)
+      setStatus(null)
+      if ('error' in next) {
+        setError(next.error)
+        setLoadedState(null)
         return
       }
-      setCanWrite(snapshot.access.canWrite)
-      setWriteReason(snapshot.access.canWrite ? null : snapshot.access.reason)
+      setError(null)
+      setLoadedState(next)
     })
     return () => {
       cancelled = true
     }
-  }, [memory, selectedAgentId])
+  }, [memory, selectedAgentId, reload])
 
   const agentOptions = useMemo(
     () => agents.map((agent) => ({ id: agent.id, label: agent.name })),
@@ -524,12 +140,117 @@ export function MemorySettings({ initialAgentId }: { initialAgentId?: string | u
   if (!memory) {
     return <p className="settings-row-description">{t('memory.needsServer')}</p>
   }
-
   if (agents.length === 0 || !selectedAgentId) {
     return <p className="settings-row-description">{t('memory.noBots')}</p>
   }
 
-  const tabLabel = MEMORY_TYPE_TABS.find((candidate) => candidate.id === tab)?.label
+  const refresh = async (message?: Status | null) => {
+    const next = await reload()
+    if ('error' in next) {
+      setError(next.error)
+      setLoadedState(null)
+      return
+    }
+    setError(null)
+    setLoadedState(next)
+    if (message !== undefined) setStatus(message)
+  }
+
+  const deleteFact = async (item: ActiveFactItem) => {
+    if (!loaded || !memory || busy) return
+    setConfirm(null)
+    setBusy(true)
+    setStatus(null)
+    const content = deleteFactItem(loaded.factsFile.content, item.index)
+    if (content === null) {
+      setBusy(false)
+      return
+    }
+    const result = await memory.save({
+      agentId: selectedAgentId,
+      name: loaded.factsFile.name,
+      content,
+      expectedHash: loaded.factsFile.missing ? null : loaded.factsFile.hash,
+    })
+    setBusy(false)
+    if (!result.ok) {
+      if (result.code === 'conflict')
+        await refresh({ text: t('memory.conflictReloaded'), failed: true })
+      else
+        setStatus({
+          text: t('memory.notSaved', {
+            reason: result.code === 'error' ? result.reason : result.code,
+          }),
+          failed: true,
+        })
+      return
+    }
+    setLoadedState({
+      ...loaded,
+      factsFile: result.file,
+      facts: listActiveFactItems(result.file.content).items,
+    })
+    setStatus({ text: t('memory.deleted'), failed: false })
+  }
+
+  const deleteFile = async (row: MemoryFileRow) => {
+    if (!loaded || !memory || busy) return
+    setConfirm(null)
+    setBusy(true)
+    setStatus(null)
+    const result = await memory.deleteItem({
+      agentId: selectedAgentId,
+      name: row.item.name,
+      expectedHash: row.item.hash,
+    })
+    setBusy(false)
+    if (!result.ok) {
+      if (result.code === 'conflict')
+        await refresh({ text: t('memory.conflictReloaded'), failed: true })
+      else setStatus({ text: t('memory.clearFailed', { name: row.item.name }), failed: true })
+      return
+    }
+    setLoadedState({ ...loaded, files: loaded.files.filter((entry) => entry !== row) })
+    setStatus({ text: t('memory.deleted'), failed: false })
+  }
+
+  const deleteAllFacts = async () => {
+    if (!loaded || !memory || busy) return
+    setConfirm(null)
+    setBusy(true)
+    setStatus({ text: t('memory.clearing'), failed: false })
+    const result = await memory.deleteType({ agentId: selectedAgentId, type: 'facts' })
+    setBusy(false)
+    if (!result.ok) {
+      setStatus({ text: t('memory.clearFailed', { name: t('memory.factsTitle') }), failed: true })
+      return
+    }
+    await refresh({ text: t('memory.deleted'), failed: false })
+  }
+
+  const deleteAllFiles = async () => {
+    if (!loaded || !memory || busy) return
+    setConfirm(null)
+    setBusy(true)
+    setStatus({ text: t('memory.clearing'), failed: false })
+    let removed = 0
+    let failed = false
+    for (const row of loaded.files) {
+      const result = await memory.deleteItem({
+        agentId: selectedAgentId,
+        name: row.item.name,
+        expectedHash: row.item.hash,
+      })
+      if (result.ok) removed += 1
+      else if (result.code !== 'conflict') failed = true
+    }
+    setBusy(false)
+    await refresh(
+      failed
+        ? { text: t('memory.clearFailed', { name: t('memory.filesTitle') }), failed: true }
+        : { text: t('memory.clearedFiles', { count: removed }), failed: false },
+    )
+  }
 
   return (
     <section className="memory-settings" aria-label={t('memory.title')}>
@@ -546,51 +267,193 @@ export function MemorySettings({ initialAgentId }: { initialAgentId?: string | u
             value={selectedAgentId}
             align="end"
             side="bottom"
-            onSelect={setAgentId}
-          />
-        </Row>
-        <Row label={t('memory.type')} description={t('memory.typeHint')}>
-          <ChoiceMenu
-            name={t('memory.memoryType')}
-            text={tabLabel ? t(tabLabel) : tab}
-            availability={{ ok: true }}
-            items={MEMORY_TYPE_TABS.map((candidate) => ({
-              id: candidate.id,
-              label: t(candidate.label),
-            }))}
-            value={tab}
-            align="end"
-            side="bottom"
             onSelect={(id) => {
-              const next = MEMORY_TYPE_TABS.find((candidate) => candidate.id === id)
-              if (next) setTab(next.id)
+              setAgentId(id)
+              setStatus(null)
+              setConfirm(null)
             }}
           />
         </Row>
       </Group>
-
-      {tab === 'history' ? (
-        <HistoryPanel
-          key={selectedAgentId}
-          api={memory}
-          agentId={selectedAgentId}
-          canWrite={canWrite}
+      {error && (
+        <p className="settings-card-note" role="alert">
+          {error}
+        </p>
+      )}
+      {!loaded && !error && <p className="settings-row-description">{t('common.loading')}</p>}
+      {loaded && (
+        <>
+          <section
+            className="settings-group memory-facts-group"
+            aria-label={t('memory.factsTitle')}
+          >
+            <h4 className="settings-group-title">{t('memory.factsTitle')}</h4>
+            <p className="settings-lede">{t('memory.factsDescription')}</p>
+            <div className="settings-card">
+              <div className="settings-row memory-settings-summary">
+                <div className="settings-row-text">
+                  <span className="settings-row-label">
+                    {t('memory.itemCount', { count: loaded.facts.length })}
+                  </span>
+                </div>
+                {loaded.canWrite && (
+                  <div className="settings-row-actions">
+                    <button
+                      type="button"
+                      className="text-button"
+                      data-variant="danger"
+                      disabled={loaded.facts.length === 0 || busy}
+                      onClick={() => setConfirm({ kind: 'all-facts' })}
+                    >
+                      {t('memory.deleteAll')}
+                    </button>
+                  </div>
+                )}
+              </div>
+              {!loaded.canWrite && loaded.writeReason && (
+                <p className="settings-card-note">{loaded.writeReason}</p>
+              )}
+              {status && (
+                <p
+                  className="settings-card-note"
+                  data-tone={status.failed ? 'danger' : undefined}
+                  role={status.failed ? 'alert' : 'status'}
+                >
+                  {status.text}
+                </p>
+              )}
+              <ul className="memory-settings-list">
+                {loaded.facts.map((item) => (
+                  <li
+                    key={`${item.firstLine}:${item.index}`}
+                    className="settings-row memory-settings-item"
+                  >
+                    <div className="settings-row-text">
+                      <span className="settings-row-label">{item.text}</span>
+                      {item.date !== null && (
+                        <span className="settings-row-description">
+                          {t('memory.factAsOf', { date: item.date })}
+                        </span>
+                      )}
+                    </div>
+                    {loaded.canWrite && (
+                      <div className="settings-row-actions">
+                        <button
+                          type="button"
+                          className="text-button"
+                          data-variant="danger"
+                          disabled={busy}
+                          onClick={() => setConfirm({ kind: 'fact', item })}
+                        >
+                          {t('common.delete')}
+                        </button>
+                      </div>
+                    )}
+                  </li>
+                ))}
+                {loaded.facts.length === 0 && (
+                  <li className="settings-row memory-settings-empty">{t('memory.items.empty')}</li>
+                )}
+              </ul>
+            </div>
+          </section>
+          <section
+            className="settings-group memory-files-group"
+            aria-label={t('memory.filesTitle')}
+          >
+            <h4 className="settings-group-title">{t('memory.filesTitle')}</h4>
+            <p className="settings-lede">{t('memory.filesDescription')}</p>
+            <div className="settings-card">
+              <div className="settings-row memory-settings-summary">
+                <div className="settings-row-text">
+                  <span className="settings-row-label">
+                    {t('memory.itemCount', { count: loaded.files.length })}
+                  </span>
+                </div>
+                {loaded.canWrite && (
+                  <div className="settings-row-actions">
+                    <button
+                      type="button"
+                      className="text-button"
+                      data-variant="danger"
+                      disabled={loaded.files.length === 0 || busy}
+                      onClick={() => setConfirm({ kind: 'all-files' })}
+                    >
+                      {t('memory.deleteAll')}
+                    </button>
+                  </div>
+                )}
+              </div>
+              <ul className="memory-settings-list">
+                {loaded.files.map((row) => (
+                  <li key={row.item.name} className="settings-row memory-settings-item">
+                    <div className="settings-row-text">
+                      <span className="settings-row-label">{t(KIND_LABEL[row.type])}</span>
+                      <span className="settings-row-description">
+                        {t(KIND_DESCRIPTION[row.type])} · {row.item.name} ·{' '}
+                        {formatBytes(row.item.size)} · {formatUpdatedAt(row.item.updatedAtMs)}
+                      </span>
+                    </div>
+                    {loaded.canWrite && (
+                      <div className="settings-row-actions">
+                        <button
+                          type="button"
+                          className="text-button"
+                          data-variant="danger"
+                          disabled={busy}
+                          onClick={() => setConfirm({ kind: 'file', row })}
+                        >
+                          {t('common.delete')}
+                        </button>
+                      </div>
+                    )}
+                  </li>
+                ))}
+                {loaded.files.length === 0 && (
+                  <li className="settings-row memory-settings-empty">{t('memory.noFiles')}</li>
+                )}
+              </ul>
+            </div>
+          </section>
+        </>
+      )}
+      {confirm?.kind === 'fact' && (
+        <ConfirmDelete
+          title={t('memory.confirm.deleteFact')}
+          path={confirm.item.text}
+          confirmWord={t('common.delete')}
+          busy={busy}
+          onCancel={() => setConfirm(null)}
+          onConfirm={() => void deleteFact(confirm.item)}
         />
-      ) : tab === 'facts' ? (
-        <MemoryFactsPanel
-          key={selectedAgentId}
-          api={memory}
-          agentId={selectedAgentId}
-          canWrite={canWrite}
-          writeReason={writeReason}
+      )}
+      {confirm?.kind === 'file' && (
+        <ConfirmDelete
+          title={t('memory.confirm.deleteFile')}
+          path={confirm.row.item.name}
+          confirmWord={t('common.delete')}
+          busy={busy}
+          onCancel={() => setConfirm(null)}
+          onConfirm={() => void deleteFile(confirm.row)}
         />
-      ) : (
-        <TypePanel
-          api={memory}
-          agentId={selectedAgentId}
-          type={tab}
-          canWrite={canWrite}
-          writeReason={writeReason}
+      )}
+      {confirm?.kind === 'all-facts' && (
+        <ConfirmDelete
+          title={t('memory.confirm.deleteAllFacts')}
+          confirmWord={t('memory.factsTitle')}
+          busy={busy}
+          onCancel={() => setConfirm(null)}
+          onConfirm={() => void deleteAllFacts()}
+        />
+      )}
+      {confirm?.kind === 'all-files' && (
+        <ConfirmDelete
+          title={t('memory.confirm.deleteAllFiles')}
+          confirmWord={t('memory.filesTitle')}
+          extraCodeAck={loaded?.files.some((row) => row.type === 'artifacts-code') ?? false}
+          busy={busy}
+          onCancel={() => setConfirm(null)}
+          onConfirm={() => void deleteAllFiles()}
         />
       )}
     </section>
