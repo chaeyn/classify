@@ -542,7 +542,7 @@ export async function run(argv: readonly string[], options: RunOptions = {}): Pr
   }
 }
 
-export function semiSpaceReexecArgs(
+function semiSpaceReexecArgs(
   argv: readonly string[],
   program: { readonly execPath: string; readonly scriptPath: string },
   execArgv: readonly string[],
