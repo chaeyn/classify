@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { METHODS, pairRequest, pairResponse } from "./methods.js";
-import { account, chain, connectionTool, connector, conversation, id, MAX_CHAIN_ENTRIES, MAX_USAGE_WINDOWS, message, slug, timestamp } from "./model.js";
+import { account, chain, connectionTool, connector, conversation, effort, filePath, id, isBackgroundUsage, MAX_CHAIN_ENTRIES, MAX_USAGE_WINDOWS, message, permissionMode, slug, timestamp } from "./model.js";
 import { array, jsonValue, jsonValueOf, nullable, object, parse, string, tagged } from "./schema.js";
 
 describe("field rules", () => {
@@ -63,6 +63,43 @@ describe("field rules", () => {
     expect(parse(send, { ...base, interrupt: true, replyTo: "m-0" }).ok).toBe(true);
     expect(parse(send, { ...base, interrupt: false }).ok).toBe(false);
     expect(parse(send, { ...base, replyTo: "not an id" }).ok).toBe(false);
+  });
+
+  it("lets an old app ignore replySuggest and a new app read settings without it", () => {
+    const oldSettings = object(
+      { permission: permissionMode, effort: nullable(effort), device: nullable(id), folder: nullable(filePath) },
+      {},
+    );
+    const newer = { permission: "guarded", effort: null, device: null, folder: "/srv/work", replySuggest: true };
+    expect(parse(oldSettings, newer, "open").ok).toBe(true);
+    const older = { permission: "guarded", effort: null, device: null, folder: "/srv/work" };
+    expect(parse(METHODS["settings.get"].result, older, "open").ok).toBe(true);
+    expect(parse(METHODS["settings.update"].params, { key: "k-rs", replySuggest: false }).ok).toBe(true);
+  });
+
+  it("reads a usage.tokens result holding a reply-suggest row", () => {
+    const result = {
+      since: "2026-03-10T00:00:00.000Z",
+      until: "2026-03-10T18:00:00.000Z",
+      rows: [
+        {
+          bot: "bot-a",
+          botName: "Ada",
+          model: "model-a",
+          kind: "reply-suggest",
+          calls: 1,
+          input: 3_200,
+          output: 60,
+          cacheRead: null,
+          cacheWrite: null,
+          cacheInput: 0,
+          costUsd: null,
+        },
+      ],
+    };
+    expect(parse(METHODS["usage.tokens"].result, result, "closed").ok).toBe(true);
+    expect(parse(METHODS["usage.tokens"].result, result, "open").ok).toBe(true);
+    expect(isBackgroundUsage("reply-suggest")).toBe(true);
   });
 
   it("accepts a connect card", () => {

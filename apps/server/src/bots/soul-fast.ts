@@ -161,17 +161,23 @@ function hostFor(host: FastHost): SoulHost {
   return { db: host.db, hub: host.hub, now: host.now, dataDir: host.dataDir, ...(host.vault === undefined ? {} : { vault: host.vault }) };
 }
 
+interface AskFastOptions {
+  readonly timeoutMs?: number;
+  readonly maxTokens?: number;
+}
+
 export async function askFast(
   host: FastHost,
   target: { readonly account: string; readonly model: string; readonly effort: string | null },
   call: ModelCall,
   system: string,
   prompt: string,
+  options: AskFastOptions = {},
 ): Promise<string> {
   const controller = new AbortController();
   const timer = setTimeout(() => {
     controller.abort();
-  }, SOUL_FAST_TIMEOUT_MS);
+  }, options.timeoutMs ?? SOUL_FAST_TIMEOUT_MS);
   timer.unref();
   try {
     const load =
@@ -185,7 +191,7 @@ export async function askFast(
         model: target.model,
         system,
         messages: [{ role: "user", text: prompt }],
-        maxTokens: MAX_TOKENS,
+        maxTokens: options.maxTokens ?? MAX_TOKENS,
         signal: controller.signal,
         ...(target.effort === null || target.effort.length === 0 ? {} : { effort: target.effort }),
       },

@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import {
+  boolean,
   effort,
   filePath,
   id,
@@ -18,6 +19,7 @@ import { historyTokensSetting, writeHistoryTokens } from "../loop/compact.js";
 import { personNameSetting, writePersonName } from "./person.js";
 
 const KEY_LIMIT = 256;
+const REPLY_SUGGEST_KEY = "reply.suggest";
 const updateKeys = new WeakMap<DatabaseSync, Map<string, true>>();
 
 export function readSettings(db: DatabaseSync): Settings {
@@ -35,6 +37,7 @@ export function readSettings(db: DatabaseSync): Settings {
     handoff: { default: handoffDefaultMode(db), afterSeconds: handoffSecondsSetting(db) },
     historyTokens: historyTokensSetting(db),
     personName: personNameSetting(db),
+    replySuggest: replySuggestSetting(db),
   };
 }
 
@@ -73,6 +76,7 @@ export function updateSettings(db: DatabaseSync, params: Params<"settings.update
     if (params.handoff?.afterSeconds !== undefined && writeHandoffSeconds(db, params.handoff.afterSeconds)) changed = true;
     if (params.historyTokens !== undefined && writeHistoryTokens(db, params.historyTokens)) changed = true;
     if (params.personName !== undefined && writePersonName(db, params.personName)) changed = true;
+    if (params.replySuggest !== undefined && writeReplySuggest(db, params.replySuggest)) changed = true;
     if (changed) appendEvent(db, { type: "settings", ref: "defaults", createdAt: now });
     return readSettings(db);
   });
@@ -84,6 +88,19 @@ function readNullable<T>(schema: Schema<T>, value: unknown): T | null {
   if (value === undefined || value === null) return null;
   const parsed = parse(schema, value);
   return parsed.ok ? parsed.value : null;
+}
+
+export function replySuggestSetting(db: DatabaseSync): boolean {
+  const row = db.prepare("SELECT value FROM settings WHERE key = ?").get(REPLY_SUGGEST_KEY);
+  if (row === undefined) return true;
+  const parsed = parse(boolean, JSON.parse(text(row, "value")) as unknown);
+  return parsed.ok ? parsed.value : true;
+}
+
+function writeReplySuggest(db: DatabaseSync, value: boolean): boolean {
+  if (replySuggestSetting(db) === value) return false;
+  writeKey(db, REPLY_SUGGEST_KEY, value);
+  return true;
 }
 
 function writeKey(db: DatabaseSync, key: string, value: unknown): void {

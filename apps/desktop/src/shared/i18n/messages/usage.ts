@@ -47,6 +47,7 @@ export const usage = defineMessages(
     'usage.tokens.kind.skillLoop': 'Skill improvement',
     'usage.tokens.kind.vaultTidy': 'Notes tidying',
     'usage.tokens.kind.designer': 'Designer wording',
+    'usage.tokens.kind.replySuggest': 'Reply suggestions',
   },
   {
     'usage.tokens.title': '토큰',
@@ -94,5 +95,6 @@ export const usage = defineMessages(
     'usage.tokens.kind.skillLoop': '스킬 개선',
     'usage.tokens.kind.vaultTidy': '노트 정리',
     'usage.tokens.kind.designer': 'Designer 문구',
+    'usage.tokens.kind.replySuggest': '답장 제안',
   },
 )

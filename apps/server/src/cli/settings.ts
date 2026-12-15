@@ -17,6 +17,7 @@ export type SettingsArgs =
       readonly handoffSeconds?: number;
       readonly historyTokens?: number;
       readonly personName?: string | null;
+      readonly replySuggest?: boolean;
       readonly task?: {
         readonly tier: TaskTierName;
         readonly model?: { readonly account: string; readonly model: string } | null;
@@ -32,7 +33,7 @@ export const SETTINGS_USAGE = `  settings get                         print acco
                [--resume | --no-resume] [--soul-apply auto|approve]
                [--handoff ask|auto] [--handoff-seconds <5-300>]
                [--history-tokens <10000-2000000>]
-               [--name <text> | --no-name]
+               [--name <text> | --no-name] [--reply-suggest on|off]
                [--task <tier> [--model <account> <model> | --no-model]
                  [--task-effort <level> | --no-task-effort]
                  [--follow-chat | --no-follow-chat] [--reset]]
@@ -70,6 +71,7 @@ export async function runSettings(args: SettingsArgs, socketPath: string, env?: 
           }),
       ...(args.historyTokens === undefined ? {} : { historyTokens: args.historyTokens }),
       ...(args.personName === undefined ? {} : { personName: args.personName }),
+      ...(args.replySuggest === undefined ? {} : { replySuggest: args.replySuggest }),
       ...(args.task === undefined ? {} : { task: args.task }),
     },
     undefined,
@@ -79,7 +81,7 @@ export async function runSettings(args: SettingsArgs, socketPath: string, env?: 
 }
 
 function formatSettings(settings: Settings): string {
-  const head = `permission: ${settings.permission}\neffort: ${settings.effort ?? "-"}\ndevice: ${settings.device ?? "-"}\nfolder: ${settings.folder ?? "-"}\nresume: ${settings.resume === false ? "off" : "on"}\nsoul-apply: ${settings.soulApply ?? "auto"}\nhandoff: ${settings.handoff?.default ?? "ask"}\nhandoff-seconds: ${String(settings.handoff?.afterSeconds ?? 30)}\nhistory-tokens: ${String(settings.historyTokens ?? 160_000)}\nname: ${settings.personName ?? "-"}\n`;
+  const head = `permission: ${settings.permission}\neffort: ${settings.effort ?? "-"}\ndevice: ${settings.device ?? "-"}\nfolder: ${settings.folder ?? "-"}\nresume: ${settings.resume === false ? "off" : "on"}\nsoul-apply: ${settings.soulApply ?? "auto"}\nhandoff: ${settings.handoff?.default ?? "ask"}\nhandoff-seconds: ${String(settings.handoff?.afterSeconds ?? 30)}\nhistory-tokens: ${String(settings.historyTokens ?? 160_000)}\nname: ${settings.personName ?? "-"}\nreply suggestions: ${settings.replySuggest === false ? "off" : "on"}\n`;
   if (settings.tasks === undefined) return head;
   const lines = TASK_TIERS.map((tier) => {
     const row = settings.tasks?.[tier];
@@ -117,6 +119,7 @@ function parseSet(argv: readonly string[]): Omit<Extract<SettingsArgs, { action:
   let handoffSeconds: number | undefined;
   let historyTokens: number | undefined;
   let personName: string | null | undefined;
+  let replySuggest: boolean | undefined;
   let reset = false;
   for (let index = 0; index < argv.length; index += 1) {
     const token = argv[index];
@@ -283,6 +286,14 @@ function parseSet(argv: readonly string[]): Omit<Extract<SettingsArgs, { action:
       personName = null;
       continue;
     }
+    if (token === "--reply-suggest" || token.startsWith("--reply-suggest=")) {
+      if (replySuggest !== undefined) throw new UsageError("--reply-suggest was given twice");
+      const read = readValue(argv, index, "--reply-suggest");
+      if (read.value !== "on" && read.value !== "off") throw new UsageError("usage: maru settings set --reply-suggest on|off");
+      replySuggest = read.value === "on";
+      index = read.index;
+      continue;
+    }
     if (token === "--reset") {
       if (reset) throw new UsageError("--reset was given twice");
       reset = true;
@@ -301,7 +312,7 @@ function parseSet(argv: readonly string[]): Omit<Extract<SettingsArgs, { action:
   const taskFields = task !== undefined || modelAccount !== undefined || clearModel || taskEffort !== undefined || clearTaskEffort || followChat !== undefined || reset;
   if (taskFields && task === undefined) throw new UsageError("--task <tier> is required");
   const ignored = permission !== undefined || confirm !== undefined;
-  if (!ignored && effort === undefined && !clearEffort && device === undefined && !clearDevice && folder === undefined && !clearFolder && resume === undefined && soulApply === undefined && handoff === undefined && handoffSeconds === undefined && historyTokens === undefined && personName === undefined && !taskFields) {
+  if (!ignored && effort === undefined && !clearEffort && device === undefined && !clearDevice && folder === undefined && !clearFolder && resume === undefined && soulApply === undefined && handoff === undefined && handoffSeconds === undefined && historyTokens === undefined && personName === undefined && replySuggest === undefined && !taskFields) {
     throw new UsageError("usage: maru settings set needs a setting");
   }
   return {
@@ -315,6 +326,7 @@ function parseSet(argv: readonly string[]): Omit<Extract<SettingsArgs, { action:
     ...(handoffSeconds === undefined ? {} : { handoffSeconds }),
     ...(historyTokens === undefined ? {} : { historyTokens }),
     ...(personName === undefined ? {} : { personName }),
+    ...(replySuggest === undefined ? {} : { replySuggest }),
     ...(task === undefined
       ? {}
       : {
