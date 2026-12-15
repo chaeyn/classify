@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-12-15
 - Issue: #2010
-- Related: spec [0091](../specs/0091-worker-tmux-server-and-resume.md), spec [0021](../specs/0021-orchestrated-jobs.md), spec [0027](../specs/0027-maru-server.md), spec [0005](../specs/0005-background-runs.md), [ADR 0013](0013-replace-openclaw-with-maru-server.md), [ADR 0052](0052-connect-key-reach.md)
+- Related: spec [0093](../specs/0093-worker-tmux-server-and-resume.md), spec [0021](../specs/0021-orchestrated-jobs.md), spec [0027](../specs/0027-maru-server.md), spec [0005](../specs/0005-background-runs.md), [ADR 0013](0013-replace-openclaw-with-maru-server.md), [ADR 0052](0052-connect-key-reach.md)
 
 ## Context
 
