@@ -114,7 +114,7 @@ export function clearParkedClaims(db: DatabaseSync, workerId: string): void {
   parkedMap(db).delete(workerId);
 }
 
-export function finishClaimedTurn(db: DatabaseSync, turnId: string, now: string): void {
+export function finishClaimedTurn(db: DatabaseSync, turnId: string, now: string): boolean {
   const updated = db
     .prepare(
       `UPDATE turns
@@ -122,8 +122,30 @@ export function finishClaimedTurn(db: DatabaseSync, turnId: string, now: string)
        WHERE id = ? AND status = 'running'`,
     )
     .run(now, turnId);
-  if (Number(updated.changes) === 0) return;
+  if (Number(updated.changes) === 0) return false;
   appendEvent(db, { type: "turn", ref: turnId, createdAt: now });
+  return true;
+}
+
+export function closeFinishedWorkerStreamTurns(db: DatabaseSync, now: string): number {
+  return withTransaction(db, () => {
+    const rows = db
+      .prepare(
+        `SELECT turns.id AS id FROM turns
+         WHERE turns.trigger = 'worker-stream' AND turns.status = 'running' AND turns.queued = 0
+           AND NOT EXISTS (
+             SELECT 1 FROM workers
+             WHERE workers.transcript_conversation_id = turns.conversation_id
+               AND workers.status = 'running'
+           )`,
+      )
+      .all();
+    let closed = 0;
+    for (const row of rows) {
+      if (finishClaimedTurn(db, text(row, "id"), now)) closed += 1;
+    }
+    return closed;
+  });
 }
 
 export function cancelWorkerStream(db: DatabaseSync, workerId: string, now: string): void {
@@ -159,13 +181,17 @@ function openDraft(host: StreamHost, workerId: string, head: string | null): Dra
     const worker = readWorker(host.db, workerId);
     if (worker === null) return null;
     const conversationId = worker.transcript ?? openConversation(host.db, worker, now);
+    const running = host.db
+      .prepare("SELECT id FROM turns WHERE conversation_id = ? AND trigger = 'worker-stream' AND status = 'running'")
+      .all(conversationId);
+    for (const row of running) finishClaimedTurn(host.db, text(row, "id"), now);
     const turnId = randomUUID();
     const messageId = randomUUID();
     host.db
       .prepare(
         `INSERT INTO turns (
           id, conversation_id, trigger, status, started_at, ended_at, attempts, error, queued
-        ) VALUES (?, ?, 'worker', 'running', ?, NULL, '[]', NULL, 0)`,
+        ) VALUES (?, ?, 'worker-stream', 'running', ?, NULL, '[]', NULL, 0)`,
       )
       .run(turnId, conversationId, now);
     appendEvent(host.db, { type: "turn", ref: turnId, createdAt: now });

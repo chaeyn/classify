@@ -382,7 +382,7 @@ function openTranscriptTurn(db: DatabaseSync, conversationId: string, now: strin
   db.prepare(
     `INSERT INTO turns (
       id, conversation_id, trigger, status, started_at, ended_at, attempts, error, queued
-    ) VALUES (?, ?, 'worker', 'done', ?, ?, '[]', NULL, 0)`,
+    ) VALUES (?, ?, 'worker-stream', 'done', ?, ?, '[]', NULL, 0)`,
   ).run(id, conversationId, now, now);
   appendEvent(db, { type: "turn", ref: id, createdAt: now });
   return id;

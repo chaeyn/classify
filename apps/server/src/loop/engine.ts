@@ -932,7 +932,9 @@ export function sendQueuedNow(
 export function interruptRunningTurns(db: DatabaseSync, now: string): number {
   return withTransaction(db, () => {
     denyAllPending(db, now);
-    const rows = db.prepare("SELECT id FROM turns WHERE status = 'running' AND queued = 0").all();
+    const rows = db
+      .prepare("SELECT id FROM turns WHERE status = 'running' AND queued = 0 AND trigger != 'worker-stream'")
+      .all();
     for (const row of rows) endTurnRow(db, text(row, "id"), { state: "interrupted", reason: "restart" }, now);
     return rows.length;
   });
@@ -2515,7 +2517,8 @@ function triggerFrom(value: string): TurnTrigger {
     value === "retry" ||
     value === "connect" ||
     value === "wake" ||
-    value === "resume"
+    value === "resume" ||
+    value === "worker-stream"
   ) {
     return value;
   }

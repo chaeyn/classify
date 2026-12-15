@@ -863,7 +863,7 @@ export function isNewerMessage(row: Message): boolean {
   return !Object.hasOwn(message.variants, row.kind);
 }
 
-export const TURN_TRIGGERS = ["user", "worker", "bot", "routine", "retry", "connect", "wake", "resume"] as const;
+export const TURN_TRIGGERS = ["user", "worker", "bot", "routine", "retry", "connect", "wake", "resume", "worker-stream"] as const;
 export const TURN_STATES = ["queued", "running", "done", "error", "stopped", "interrupted"] as const;
 
 export const attempt = object({

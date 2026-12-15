@@ -47,6 +47,18 @@ describe("primary.check", () => {
     ]);
   });
 
+  it("ignores Worker transcript draft turns", () => {
+    const { db, conversation } = world();
+    insertTurn(db, "turn-run", conversation, "running", 0);
+    db.prepare(
+      "INSERT INTO conversations (id, bot_id, kind, title, created_at) VALUES ('conv-worker', 'bot-1', 'worker', 'Fix', ?)",
+    ).run(NOW);
+    insertTurn(db, "turn-draft", "conv-worker", "running", 0, "worker-stream");
+    expect(check(db).blockers).toEqual([
+      { on: "source", text: "Turn turn-run of Test is running." },
+    ]);
+  });
+
   it("names a pending approval that has not expired", () => {
     const { db, conversation } = world();
     insertApproval(db, "appr-1", conversation, "pending", LATER);
@@ -300,10 +312,11 @@ function insertTurn(
   conversation: string,
   status: string,
   queued: number,
+  trigger = "user",
 ): void {
   db.prepare(
-    "INSERT INTO turns (id, conversation_id, trigger, status, queued, started_at) VALUES (?, ?, 'user', ?, ?, ?)",
-  ).run(id, conversation, status, queued, NOW);
+    "INSERT INTO turns (id, conversation_id, trigger, status, queued, started_at) VALUES (?, ?, ?, ?, ?, ?)",
+  ).run(id, conversation, trigger, status, queued, NOW);
 }
 
 function insertApproval(
