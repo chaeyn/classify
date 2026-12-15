@@ -241,8 +241,9 @@ describe("migrate from an empty file", () => {
         { version: 90, name: "reply_suggestion_learning" },
         { version: 91, name: "conversation_reply_suggest" },
         { version: 92, name: "settings_defaults" },
+        { version: 93, name: "turn_input_message" },
       ]);
-      expect(SCHEMA_VERSION).toBe(92);
+      expect(SCHEMA_VERSION).toBe(93);
       expect(tableNames(db).has("summary_chunks")).toBe(true);
       expect(tableNames(db).has("vault_notes")).toBe(true);
       expect(tableNames(db).has("vault_runs")).toBe(true);
@@ -520,6 +521,7 @@ describe("migrate from an empty file", () => {
         { version: 90, name: "reply_suggestion_learning" },
         { version: 91, name: "conversation_reply_suggest" },
         { version: 92, name: "settings_defaults" },
+        { version: 93, name: "turn_input_message" },
       ]);
       expect(tableNames(db).has("entry_skips")).toBe(true);
       expect(columnNames(db, "turns")).toEqual(expect.arrayContaining(["partial_text", "prompt", "routine_id"]));
@@ -937,6 +939,7 @@ describe("migrate from an empty file", () => {
         { version: 90, name: "reply_suggestion_learning" },
         { version: 91, name: "conversation_reply_suggest" },
         { version: 92, name: "settings_defaults" },
+        { version: 93, name: "turn_input_message" },
       ]);
       db.prepare(
         `INSERT INTO entry_skips (account_id, model_id, skip_until, error)
@@ -1484,6 +1487,7 @@ describe("migrate from an empty file", () => {
         "team_post_id",
         "plan_step",
         "needs_input",
+        "input_message_id",
       ]);
       expect(db.prepare("SELECT trigger, queue_order, prompt FROM turns WHERE id = 'turn-1'").get()).toEqual({
         trigger: "connect",
@@ -1534,6 +1538,7 @@ describe("migrate from an empty file", () => {
         "team_post_id",
         "plan_step",
         "needs_input",
+        "input_message_id",
       ]);
       expect(db.prepare("SELECT trigger, queue_order, prompt, answer, interrupt_reason FROM turns WHERE id = 'turn-1'").get()).toEqual({
         trigger: "wake",

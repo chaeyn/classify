@@ -2212,6 +2212,11 @@ INSERT OR IGNORE INTO settings (key, value) VALUES ('resume', 'true');
 INSERT OR IGNORE INTO settings (key, value) VALUES ('handoff.afterSeconds', '300');
 `,
   },
+  {
+    version: 93,
+    name: "turn_input_message",
+    sql: "ALTER TABLE turns ADD COLUMN input_message_id TEXT;",
+  },
 ];
 
 const latestMigration = MIGRATIONS.at(-1);

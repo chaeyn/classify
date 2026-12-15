@@ -6,6 +6,23 @@ import { bindAttachments } from "../media/store.js";
 import { MethodError } from "../protocol/errors.js";
 import { recountUnread } from "./read.js";
 
+export function editableMessage(
+  db: DatabaseSync,
+  conversationId: string,
+  messageId: string,
+): { readonly seq: number; readonly data: Record<string, unknown> } {
+  const row = db
+    .prepare("SELECT conversation_id, kind, replaced_by, seq, data FROM messages WHERE id = ?")
+    .get(messageId);
+  if (row === undefined || text(row, "conversation_id") !== conversationId) {
+    throw new MethodError("not_found", `no message ${messageId}`);
+  }
+  if (text(row, "kind") !== "user" || textOrNull(row, "replaced_by") !== null || dataOf(row)["teamPost"] === true) {
+    throw new MethodError("conflict", "that message cannot be edited");
+  }
+  return { seq: int(row, "seq"), data: dataOf(row) };
+}
+
 export function editMessage(
   db: DatabaseSync,
   input: {
@@ -16,19 +33,11 @@ export function editMessage(
     readonly now: string;
   },
 ): void {
-  const row = db
-    .prepare("SELECT conversation_id, kind, replaced_by, seq, data FROM messages WHERE id = ?")
-    .get(input.messageId);
-  if (row === undefined || text(row, "conversation_id") !== input.conversationId) {
-    throw new MethodError("not_found", `no message ${input.messageId}`);
-  }
-  if (text(row, "kind") !== "user" || textOrNull(row, "replaced_by") !== null || dataOf(row)["teamPost"] === true) {
-    throw new MethodError("conflict", "that message cannot be edited");
-  }
+  const edited = editableMessage(db, input.conversationId, input.messageId);
   if (input.attachments === undefined) {
     db.prepare("UPDATE messages SET text = ?, data = json_remove(data, '$.recall') WHERE id = ?").run(input.text, input.messageId);
   } else {
-    const { recall: _recall, ...kept } = dataOf(row);
+    const { recall: _recall, ...kept } = edited.data;
     void _recall;
     const data = { ...kept, attachments: bindAttachments(db, input.conversationId, input.attachments) };
     db.prepare("UPDATE messages SET text = ?, data = ? WHERE id = ?").run(input.text, JSON.stringify(data), input.messageId);
@@ -39,7 +48,7 @@ export function editMessage(
        WHERE conversation_id = ? AND seq > ? AND replaced_by IS NULL
        ORDER BY seq ASC`,
     )
-    .all(input.conversationId, int(row, "seq"))
+    .all(input.conversationId, edited.seq)
     .map((item) => text(item, "id"));
   for (const id of marked) {
     db.prepare("UPDATE messages SET replaced_by = ? WHERE id = ?").run(input.messageId, id);
