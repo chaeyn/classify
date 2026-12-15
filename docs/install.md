@@ -72,7 +72,7 @@ The installer prints the command that restarts the service.
 - **The app does not connect.** The main window and **Settings → Connection** name the cause. **Settings → Connection → Diagnostics** has **Copy diagnostics** and **Open logs folder**. The app log is `~/Library/Application Support/Maru/logs/main.log`.
 - **From a terminal**, `/Applications/Maru.app/Contents/MacOS/Maru --diag` prints the build, the connection without secrets, and the result of one connect attempt.
 - **The server.** `maru status` and `maru doctor`. The server log is `~/.maru/logs/daemon.log`. Restart it with `launchctl kickstart -k gui/$(id -u)/com.maru.server` (macOS) or `systemctl --user restart maru.service` (Linux).
-- **A missing tool.** **Settings → Setup check** lists the tools each computer needs, with an Install or Copy command. Maru installs tmux (and cua-driver on a Mac) in the background the first time it starts, when that needs no prompt. Setup check shows the progress and, if an install fails, the reason and the command. Pass `--no-deps` to the installer, or set `MARU_NO_DEPS=1` for the server, to turn the background install off.
+- **A missing tool.** `maru doctor` lists the tools each computer needs, with an Install or Copy command. Maru installs tmux (and cua-driver on a Mac) in the background the first time it starts, when that needs no prompt. Pass `--no-deps` to the installer, or set `MARU_NO_DEPS=1` for the server, to turn the background install off.
 - **Remove a paired device.** `maru device ls`, then `maru device revoke <id>`.
 
 Still stuck? Ask in [GitHub Discussions](https://github.com/chaeyn/maru/discussions) or [open an issue](https://github.com/chaeyn/maru/issues/new/choose).

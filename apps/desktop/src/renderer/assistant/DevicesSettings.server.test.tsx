@@ -2,20 +2,14 @@
 import { generateKeyPairSync, sign } from 'node:crypto'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { METHOD_NAMES } from '@chaeyn/maru-protocol'
 import type { AssistantApi } from '../../shared/assistant'
-import { LOCAL_LOCATION, parseLocationId, sshLocation } from '../../shared/runs'
 import type { ServerDevicesApi } from '../../shared/server-devices'
-import type { ServerSettingsApi } from '../../shared/server-settings'
 import { maruServerAccountSource } from '../../main/server/accounts'
 import { createServerDevicesService, type ServerDevicesService } from '../../main/server/devices'
 import { FakeMaruServer } from '../../main/server/fake-server'
 import { createMaruServerService } from '../../main/server/service'
-import { createServerSettingsService, type ServerSettingsService } from '../../main/server/settings'
-import { locationLabel } from '../runs/format'
 import { AssistantContext } from './context'
 import { DevicesSettings } from './DevicesSettings'
-import { ServerDefaults } from './ServerDefaults'
 import { SettingsModal } from './SettingsModal'
 import type { SettingsSection } from './Sidebar'
 import { createAssistantStore } from './store'
@@ -43,7 +37,7 @@ async function startServer() {
   return server
 }
 
-type Client = { devices: ServerDevicesService; settings: ServerSettingsService }
+type Client = { devices: ServerDevicesService }
 
 async function openClient(server: FakeMaruServer): Promise<Client> {
   let text: string | null = null
@@ -64,33 +58,18 @@ async function openClient(server: FakeMaruServer): Promise<Client> {
       throw new Error('no shell in this test')
     },
   })
-  const settings = createServerSettingsService({ source })
   cleanups.push(() => {
     devices.stop()
-    settings.stop()
     connection.stop()
   })
   const paired = await connection.pair({ url: server.url, code: server.issueCode() })
   expect(paired.ok).toBe(true)
   await vi.waitFor(() => expect(devices.snapshot().state).toBe('ready'))
-  await vi.waitFor(() => expect(settings.snapshot().state).toBe('ready'))
-  return { devices, settings }
+  return { devices }
 }
 
 function devicesApi(service: ServerDevicesService): ServerDevicesApi {
   return { ...service, snapshot: async () => service.snapshot() }
-}
-
-function settingsApi(service: ServerSettingsService): ServerSettingsApi {
-  return {
-    snapshot: async () => service.snapshot(),
-    update: (patch) => service.update(patch),
-    updateBot: (edit) => service.updateBot(edit),
-    readProfile: () => service.readProfile(),
-    writeProfile: (input) => service.writeProfile(input),
-    resetReplyStyle: () => service.resetReplyStyle(),
-    onChange: (listener) => service.onChange(listener),
-  }
 }
 
 const OFF: ServerDevicesApi = {
@@ -115,11 +94,7 @@ function setBridge(devices: ServerDevicesApi) {
   ;(window as { maru?: unknown }).maru = { serverDevices: devices }
 }
 
-function openWindow(
-  children: React.ReactNode,
-  serverSettings: ServerSettingsApi | null = null,
-  platform = 'linux',
-) {
+function openWindow(children: React.ReactNode) {
   const host = document.createElement('div')
   document.body.append(host)
   render(
@@ -133,14 +108,13 @@ function openWindow(
           }),
           subscribe: () => () => undefined,
         } as unknown as AssistantApi),
-        platform,
+        platform: 'linux',
         versions: null,
         hasApprovals: false,
         connection: null,
         memory: null,
         workers: null,
         workspaceLayout: null,
-        serverSettings,
       }}
     >
       <UiProvider container={host}>{children}</UiProvider>
@@ -345,126 +319,5 @@ describe('Settings navigation', () => {
 
     expect(await screen.findByRole('tab', { name: 'Devices', selected: true })).toBeTruthy()
     expect(await screen.findByText('home-server')).toBeTruthy()
-  })
-})
-
-describe('Server device locations', () => {
-  it('lists the primary and ssh devices as locations for server bots and saves the choice', async () => {
-    const server = await startServer()
-    server.addSshDevice('Build box', 'build-box', 'ssh-1')
-    const client = await openClient(server)
-    const self = server.hellos.at(-1)?.device ?? ''
-    act(() => {
-      server.setDevice({
-        id: self,
-        kind: 'client',
-        name: 'Laptop',
-        pairedAt: null,
-        lastSeenAt: null,
-        revoked: false,
-      })
-    })
-    setBridge(devicesApi(client.devices))
-    const view = openWindow(<ServerDefaults />, settingsApi(client.settings))
-
-    const trigger = await view.findByRole('button', {
-      name: 'Server default location: Automatic',
-    })
-    await act(async () => {
-      fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: 'mouse' })
-    })
-    const items = screen.getAllByRole('menuitemradio').map((item) => item.textContent)
-    expect(items.some((text) => text?.startsWith('home-server'))).toBe(true)
-    expect(items.some((text) => text?.startsWith('Build box'))).toBe(true)
-    expect(items.some((text) => text?.startsWith('Laptop'))).toBe(false)
-
-    await act(async () => {
-      fireEvent.click(screen.getByRole('menuitemradio', { name: /^Build box/ }))
-    })
-
-    expect(
-      await view.findByRole('button', { name: 'Server default location: Build box' }),
-    ).toBeTruthy()
-    expect(server.settings().device).toBe('ssh-1')
-  })
-
-  async function locationItems(view: ReturnType<typeof within>) {
-    const trigger = await view.findByRole('button', {
-      name: 'Server default location: Automatic',
-    })
-    await act(async () => {
-      fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: 'mouse' })
-    })
-    return screen
-      .getAllByRole('menuitemradio')
-      .map((item) => item.querySelector('.menu-item-title')?.textContent)
-  }
-
-  function placeMachines(server: FakeMaruServer, self: string) {
-    const mac = 'a'.repeat(64)
-    const row = { pairedAt: null, lastSeenAt: null, revoked: false }
-    server.addSshDevice('Build box', 'build-box', 'ssh-1')
-    server.setDevice({ id: self, kind: 'client', name: 'Laptop', ...row })
-    server.setDevice({ id: 'dev-studio', kind: 'joined', name: 'Studio', ...row })
-    server.setDevice({ id: 'dev-phone', kind: 'client', name: 'Phone', ...row })
-    server.setMachineId(self, mac)
-    server.setMachineId('dev-studio', mac)
-  }
-
-  it('offers one location per machine with a daemon, names this Mac, and saves its daemon', async () => {
-    const server = await startServer()
-    const client = await openClient(server)
-    const self = server.hellos.at(-1)?.device ?? ''
-    act(() => placeMachines(server, self))
-    await vi.waitFor(() => {
-      const snapshot = client.devices.snapshot()
-      const machines = snapshot.state === 'ready' ? snapshot.machines : null
-      expect(machines?.find((machine) => machine.self)?.daemon?.id).toBe('dev-studio')
-    })
-    setBridge(devicesApi(client.devices))
-    const view = openWindow(<ServerDefaults />, settingsApi(client.settings), 'darwin')
-
-    expect(await locationItems(view)).toEqual(['Automatic', 'home-server', 'Build box', 'This Mac'])
-
-    await act(async () => {
-      fireEvent.click(screen.getByRole('menuitemradio', { name: /^This Mac/ }))
-    })
-    expect(
-      await view.findByRole('button', { name: 'Server default location: This Mac' }),
-    ).toBeTruthy()
-    expect(server.settings().device).toBe('dev-studio')
-  })
-
-  it('offers device rows without app rows on a server without machine.list', async () => {
-    const server = await startServer()
-    server.features = METHOD_NAMES.filter((method) => method !== 'machine.list')
-    const client = await openClient(server)
-    const self = server.hellos.at(-1)?.device ?? ''
-    act(() => placeMachines(server, self))
-    await vi.waitFor(() => {
-      const snapshot = client.devices.snapshot()
-      expect(snapshot.state === 'ready' ? snapshot.devices.length : 0).toBe(5)
-    })
-    setBridge(devicesApi(client.devices))
-    const view = openWindow(<ServerDefaults />, settingsApi(client.settings), 'darwin')
-
-    expect(await locationItems(view)).toEqual(['Automatic', 'home-server', 'Build box', 'Studio'])
-    expect(server.requests.some((request) => request.method === 'machine.list')).toBe(false)
-  })
-
-  it('leaves the location row out with no Maru Server devices', async () => {
-    const server = await startServer()
-    const client = await openClient(server)
-    setBridge(OFF)
-    const view = openWindow(<ServerDefaults />, settingsApi(client.settings))
-
-    await view.findByRole('button', { name: /^Server default reasoning effort/ })
-    expect(view.queryByRole('button', { name: /^Server default location/ })).toBeNull()
-  })
-
-  it('keeps saved and local locations as they were', () => {
-    expect(locationLabel(undefined, LOCAL_LOCATION)).toBe('This computer')
-    expect(locationLabel(undefined, sshLocation('build-box'))).toBe('build-box')
-    expect(parseLocationId('device:primary')).toBeNull()
   })
 })

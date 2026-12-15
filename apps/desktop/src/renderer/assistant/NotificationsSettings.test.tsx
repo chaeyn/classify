@@ -93,21 +93,14 @@ async function renderSettings(initial: NotificationSettings = NOTIFICATION_DEFAU
 const switchNamed = (name: string) => screen.getByRole('switch', { name })
 
 describe('NotificationsSettings', () => {
-  it('saves the three switches to the main process', async () => {
+  it('saves the notification switches to the main process and leaves previews out', async () => {
     const { save } = await renderSettings()
     expect(switchNamed('Show notifications').getAttribute('aria-checked')).toBe('true')
-
-    fireEvent.click(switchNamed('Show message preview'))
-    await act(async () => undefined)
-    expect(save).toHaveBeenLastCalledWith({ ...NOTIFICATION_DEFAULTS, preview: false })
+    expect(screen.queryByRole('switch', { name: 'Show message preview' })).toBeNull()
 
     fireEvent.click(switchNamed('Show notifications'))
     await act(async () => undefined)
-    expect(save).toHaveBeenLastCalledWith({
-      ...NOTIFICATION_DEFAULTS,
-      preview: false,
-      enabled: false,
-    })
+    expect(save).toHaveBeenLastCalledWith({ ...NOTIFICATION_DEFAULTS, enabled: false })
     expect(switchNamed('Play a sound').hasAttribute('disabled')).toBe(true)
     expect(switchNamed('Mute Research').hasAttribute('disabled')).toBe(true)
   })

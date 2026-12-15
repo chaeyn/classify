@@ -318,16 +318,6 @@ function Panel() {
     [],
   )
 
-  useEffect(() => {
-    let live = true
-    void window.maru?.setup?.snapshot().then((snapshot) => {
-      if (live && snapshot.openOnLaunch) openSettings('setup')
-    })
-    return () => {
-      live = false
-    }
-  }, [])
-
   const openBotInfo = (agentId: string) => setOverlay({ kind: 'bot-info', agentId })
   const openQuickChat = (agentId: string) => setQuickChatBotId(agentId)
   const toggleCurrentQuickChat = railAgent

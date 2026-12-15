@@ -259,7 +259,7 @@ function formatSnapshot(snapshot: SettingsSnapshot): string {
   return `${head}${bots}${voice}${vault}${designer}`;
 }
 
-export function formatSettings(settings: Settings): string {
+function formatSettings(settings: Settings): string {
   const handoffSeconds = settings.handoff?.afterSeconds ?? 300;
   const cleanup = settings.cleanup;
   const cleanupLine =

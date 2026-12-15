@@ -58,7 +58,7 @@ export function TeamRerouteMenuItem({
                 <DropdownMenu.Separator className="menu-separator" />
                 <DropdownMenu.Item
                   className="menu-item"
-                  onSelect={() => requestOpenSettings('teamrouting')}
+                  onSelect={() => requestOpenSettings('keys')}
                 >
                   <span className="menu-item-title">{t('typesafe.hint')}</span>
                 </DropdownMenu.Item>

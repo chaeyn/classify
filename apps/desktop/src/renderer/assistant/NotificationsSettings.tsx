@@ -88,14 +88,6 @@ export function NotificationsSettings() {
             onChange={(sound) => save({ sound })}
           />
         </Row>
-        <Row label={t('notifications.preview')} description={t('notifications.previewHint')}>
-          <Toggle
-            label={t('notifications.preview')}
-            checked={settings.preview}
-            disabled={off}
-            onChange={(preview) => save({ preview })}
-          />
-        </Row>
         <Row
           label={t('notifications.phonePushIdle')}
           description={t('notifications.phonePushIdleHint')}

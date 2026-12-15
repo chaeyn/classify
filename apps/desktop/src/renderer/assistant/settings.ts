@@ -87,14 +87,6 @@ async function syncWindowMaterial(material: WindowMaterial, theme: ResolvedTheme
   for (const listener of listeners) listener()
 }
 
-function materialNeedsRestart(): boolean {
-  return builtMaterial !== null && builtMaterial !== appearanceStore.get().material
-}
-
-export function useMaterialNeedsRestart(): boolean {
-  return useSyncExternalStore(appearanceStore.subscribe, materialNeedsRestart, () => false)
-}
-
 function applyAppIcon(icon: AppIcon): void {
   if (window.maru?.platform === 'darwin') void window.maru.setAppIcon?.(icon)
 }

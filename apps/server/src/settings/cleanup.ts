@@ -5,7 +5,7 @@ import { text } from "../db/rows.js";
 
 const CLEANUP_KEY = "cleanup.policy";
 
-export function defaultCleanupPolicy(): CleanupPolicy {
+function defaultCleanupPolicy(): CleanupPolicy {
   return { ...CLEANUP_DEFAULTS };
 }
 

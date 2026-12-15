@@ -1,8 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { PERSON_NAME_MAX, parsePersonName } from '../../shared/server-settings'
 import { useT } from '../i18n'
-import { UpdateNeeded } from '../update/UpdateNeeded'
-import { Group, Row } from './ui'
 import { useLocalAccountName, usePersonName, type PersonName } from './usePersonName'
 
 function PersonNameForm({
@@ -56,30 +54,6 @@ function PersonNameForm({
         {saving ? t('common.saving') : submitLabel}
       </button>
     </form>
-  )
-}
-
-export function PersonNameSettings() {
-  const t = useT()
-  const person = usePersonName()
-  if (person.kind === 'off') return null
-  return (
-    <Group title={t('sidebar.person.title')}>
-      <Row label={t('sidebar.person.name')} description={t('sidebar.person.nameDescription')}>
-        {person.kind === 'ready' ? (
-          <PersonNameForm
-            key={person.name ?? ''}
-            person={person}
-            initial={person.name ?? ''}
-            label={t('sidebar.person.name')}
-            placeholder={t('sidebar.you')}
-            submitLabel={t('common.save')}
-          />
-        ) : (
-          <UpdateNeeded missing={{ side: 'server', feature: 'settings.update' }} />
-        )}
-      </Row>
-    </Group>
   )
 }
 
