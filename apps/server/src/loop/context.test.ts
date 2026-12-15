@@ -102,9 +102,9 @@ describe("composeSystem", () => {
       decisions: "",
       skills: [{ name: "maru", description: "Commands a bot can run." }],
     });
-    expect(system).toContain("[cut] facts: kept 11400 of 30000 characters");
+    expect(system).toContain("[cut] facts: kept 5800 of 30000 characters");
     expect(system.indexOf("[cut]")).toBeLessThan(system.indexOf("# Skills"));
-    expect(system).not.toContain("f".repeat(11_401));
+    expect(system).not.toContain("f".repeat(5801));
   });
 
   it("keeps a section function to one heading", () => {
