@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
-import * as Y from "yjs";
+import type * as Y from "yjs";
+import { yjs } from "../../lazy/yjs.js";
 import { appendEvent, withTransaction } from "../../db/database.js";
 import { MethodError } from "../../protocol/errors.js";
 import { applyCollectionPlan, applyDocPatch, planCollection, propsAfterReverse, type CollectionPlan } from "../collections.js";
@@ -47,6 +48,7 @@ export function writeImportedDocument(
 }
 
 export function documentShape(db: DatabaseSync, draft: DocumentDraft): ShapedDocument {
+  const Y = yjs();
   const docs: Y.Doc[] = [];
   try {
     const doc = new Y.Doc({ gc: true });
@@ -69,6 +71,7 @@ function writeDocument(
 }
 
 function insertDocument(db: DatabaseSync, draft: DocumentDraft, at: string): WriteEffect {
+  const Y = yjs();
   const docs: Y.Doc[] = [];
   try {
     const doc = new Y.Doc({ gc: true });
@@ -114,6 +117,7 @@ function updateDocument(
   draft: DocumentDraft,
   options: { readonly revise: boolean; readonly at: string },
 ): WriteEffect {
+  const Y = yjs();
   const docs: Y.Doc[] = [];
   try {
     const current = loadDocumentDoc(
@@ -231,6 +235,7 @@ function shape(
 }
 
 function applyPlan(db: DatabaseSync, draft: DocumentDraft, plan: CollectionPlan, at: string): string {
+  const Y = yjs();
   return applyCollectionPlan(
     db,
     { id: draft.id, parent: draft.parent },

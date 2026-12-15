@@ -1,6 +1,18 @@
 import { resolve } from "node:path";
-import { Client, INVALID_PARAMS, InsufficientScopeError, METHOD_NOT_FOUND, ProtocolError, SdkHttpError, StreamableHTTPClientTransport, UnauthorizedError, UrlElicitationRequiredError } from "@modelcontextprotocol/client";
-import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
+import type { Client } from "@modelcontextprotocol/client";
+import type { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
+let clientModule: Promise<typeof import("@modelcontextprotocol/client")> | undefined;
+let clientStdioModule: Promise<typeof import("@modelcontextprotocol/client/stdio")> | undefined;
+
+function mcpClient(): Promise<typeof import("@modelcontextprotocol/client")> {
+  clientModule ??= import("@modelcontextprotocol/client");
+  return clientModule;
+}
+
+function mcpClientStdio(): Promise<typeof import("@modelcontextprotocol/client/stdio")> {
+  clientStdioModule ??= import("@modelcontextprotocol/client/stdio");
+  return clientStdioModule;
+}
 import type { ConnectorTarget } from "@chaeyn/maru-protocol";
 import type { CallToolOutcome, McpClient, McpToolList } from "./connectors.js";
 import type { DeclaredIcon } from "./icon.js";
@@ -127,7 +139,7 @@ export function createMcpClient(options?: {
         );
       });
     } catch (error) {
-      return listFailure(error);
+      return await listFailure(error);
     }
   }
 
@@ -142,7 +154,7 @@ export function createMcpClient(options?: {
         return calledOk(result);
       });
     } catch (error) {
-      return failure(error);
+      return await failure(error);
     }
   }
 
@@ -161,7 +173,8 @@ export function createMcpClient(options?: {
     headers: Readonly<Record<string, string>>,
     run: (client: Client) => Promise<T>,
   ): Promise<T> {
-    const client = buildClient(undefined);
+    const { Client, StreamableHTTPClientTransport } = await mcpClient();
+    const client = buildClient(Client, undefined);
     const transport = new StreamableHTTPClientTransport(new URL(url), {
       requestInit: { headers: { ...headers } },
       onInsufficientScope: "throw",
@@ -251,7 +264,8 @@ export function createMcpClient(options?: {
     env: Readonly<Record<string, string>>,
   ): Promise<LiveChild> {
     const slot = session === undefined ? undefined : slots.get(session);
-    const client = buildClient(session);
+    const [{ Client }, { StdioClientTransport }] = await Promise.all([mcpClient(), mcpClientStdio()]);
+    const client = buildClient(Client, session);
     const transport = new StdioClientTransport({
       command: target.command,
       args: [...target.args],
@@ -302,9 +316,9 @@ export function createMcpClient(options?: {
     });
   }
 
-  function buildClient(session: string | undefined): Client {
+  function buildClient(ClientClass: typeof import("@modelcontextprotocol/client").Client, session: string | undefined): Client {
     const notify = session !== undefined ? onToolsChanged : undefined;
-    return new Client(
+    return new ClientClass(
       { name: "maru", version: "0.0.0" },
       {
         versionNegotiation: { mode: negotiation },
@@ -386,15 +400,15 @@ function calledOk(result: unknown): { ok: true; result: unknown } {
   return { ok: true, result };
 }
 
-function failure(error: unknown): {
+async function failure(error: unknown): Promise<{
   ok: false;
   error: string;
   kind: FailureKind;
   deferred?: boolean;
   scope?: string;
-} {
+}> {
   if (error instanceof DeferredStart) return { ok: false, error: STDIO_START_ERROR, kind: "error", deferred: true };
-  const classified = classify(error);
+  const classified = await classify(error);
   return {
     ok: false,
     error: classified.message,
@@ -403,12 +417,13 @@ function failure(error: unknown): {
   };
 }
 
-function listFailure(error: unknown): ReturnType<typeof failure> & { kind: "auth" | "permission" | "error" } {
-  const failed = failure(error);
+async function listFailure(error: unknown): Promise<Awaited<ReturnType<typeof failure>> & { kind: "auth" | "permission" | "error" }> {
+  const failed = await failure(error);
   return failed.kind === "call" ? { ...failed, kind: "error" } : { ...failed, kind: failed.kind };
 }
 
-function classify(error: unknown): { kind: FailureKind; message: string; scope?: string } {
+async function classify(error: unknown): Promise<{ kind: FailureKind; message: string; scope?: string }> {
+  const { UnauthorizedError, InsufficientScopeError, UrlElicitationRequiredError, SdkHttpError, ProtocolError, INVALID_PARAMS, METHOD_NOT_FOUND } = await mcpClient();
   if (error instanceof UnauthorizedError) return { kind: "auth", message: error.message };
   if (error instanceof InsufficientScopeError) {
     const description = error.errorDescription;

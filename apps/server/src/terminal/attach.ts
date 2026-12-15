@@ -21,6 +21,7 @@ import {
 import { WebSocketServer, type RawData, type WebSocket } from "ws";
 import { openRemotePty, type SessionPty } from "./remote.js";
 import { createTerminalStateSession, type TerminalStateSession } from "./state.js";
+import { loadXterm } from "../lazy/xterm.js";
 import type { TerminalGrant, TicketStore } from "./tickets.js";
 
 export type { SpawnPty };
@@ -288,6 +289,7 @@ export function attachTerminals(
       return;
     }
     socket.off("error", drop);
+    if (grant.state === true) await loadXterm();
     terminals.handleUpgrade(request, socket, head, (upgraded) => {
       session(upgraded, grant, spawnPty);
     });

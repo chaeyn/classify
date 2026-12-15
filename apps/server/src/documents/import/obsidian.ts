@@ -7,7 +7,7 @@ import { openDatabase } from "../../db/database.js";
 import { dataPaths } from "../../daemon/paths.js";
 import { overLimitText, storeStream } from "../../media/store.js";
 import { typeForName } from "../../media/send.js";
-import { parse } from "yaml";
+import { loadYaml, yaml } from "../../lazy/yaml.js";
 import { internalLinkCount, sourceLink } from "./links.js";
 import { plainText } from "./plaintext.js";
 import type { AttachmentFailure, ConvertedDocument, DocumentImportReader, ImportCounts, MissingItem, SkippedItem } from "./types.js";
@@ -79,6 +79,7 @@ interface BuiltVault {
 type SkipRule = ".obsidian" | ".trash" | "hidden" | "symlink";
 
 export async function readObsidianVault(from: string, label: string): Promise<ObsidianVault> {
+  await loadYaml();
   const built = await loadVault(from);
   return { reader: readerOf(label, built), media: built.media };
 }
@@ -868,7 +869,7 @@ function splitFrontMatter(text: string): { yaml: string | null; body: string } {
 
 function parseYaml(source: string): unknown {
   try {
-    return parse(source) as unknown;
+    return yaml().parse(source) as unknown;
   } catch (error) {
     if (!(error instanceof Error)) throw error;
     return undefined;

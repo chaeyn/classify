@@ -27,7 +27,7 @@ describe("page markdown", () => {
       },
       body: "The river is high.\n",
     };
-    const file = pageMarkdown(page);
+    const file = await pageMarkdown(page);
     const root = mkdtempSync(join(tmpdir(), "maru-page-"));
     roots.push(root);
     writeFileSync(join(root, file.fileName), file.markdown);
@@ -40,7 +40,7 @@ describe("page markdown", () => {
 
   it("keeps a page with no properties as the body alone", async () => {
     const page: PageFile = { title: "Untitled", props: {}, body: "Only the river.\n" };
-    const file = pageMarkdown(page);
+    const file = await pageMarkdown(page);
     expect(file.fileName).toBe("Untitled.md");
     expect(file.markdown.startsWith("---")).toBe(false);
     const root = mkdtempSync(join(tmpdir(), "maru-page-"));

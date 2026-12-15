@@ -1,5 +1,6 @@
 import { isPlainObject, type VaultTool } from "@chaeyn/maru-protocol";
-import { fromJsonSchema, McpServer, type JsonSchemaType } from "@modelcontextprotocol/server";
+import type { McpServer, JsonSchemaType } from "@modelcontextprotocol/server";
+import type { McpServerModule } from "../../lazy/mcp.js";
 import { DaemonError } from "../../daemon/errors.js";
 import { MethodError } from "../../protocol/errors.js";
 import { AUTHOR_META, BOT_META } from "./meta.js";
@@ -97,8 +98,9 @@ const TOOLS: readonly ToolSpec[] = [
   },
 ];
 
-export function notesMcpServer(session: NotesMcpSession, options: { readonly trustAuthorMeta: boolean }): McpServer {
-  const server = new McpServer({ name: "maru-notes", version: "2.0.0" });
+export function notesMcpServer(module: McpServerModule, session: NotesMcpSession, options: { readonly trustAuthorMeta: boolean }): McpServer {
+  const { fromJsonSchema, McpServer: Server } = module;
+  const server = new Server({ name: "maru-notes", version: "2.0.0" });
   for (const tool of TOOLS) {
     server.registerTool(
       tool.name,

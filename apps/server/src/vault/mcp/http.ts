@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { createMcpHandler, type AuthInfo } from "@modelcontextprotocol/server";
+import type { AuthInfo } from "@modelcontextprotocol/server";
+import { mcpServer } from "../../lazy/mcp.js";
 import type { Services } from "../../protocol/dispatch.js";
 import { authenticateMcpToken } from "./tokens.js";
 import { httpNotesSession } from "./session.js";
@@ -26,7 +27,7 @@ export async function handleNotesMcp(req: IncomingMessage, res: ServerResponse, 
     return;
   }
   const web = await toWebRequest(req);
-  const response = await handlerFor(services).fetch(web, {
+  const response = await (await handlerFor(services)).fetch(web, {
     authInfo: {
       token: auth.id,
       clientId: auth.id,
@@ -37,15 +38,16 @@ export async function handleNotesMcp(req: IncomingMessage, res: ServerResponse, 
   await writeWebResponse(res, response);
 }
 
-function handlerFor(services: Services): FetchHandler {
+async function handlerFor(services: Services): Promise<FetchHandler> {
   const existing = handlers.get(services);
   if (existing !== undefined) return existing;
-  const created = createMcpHandler((ctx) => {
+  const module = await mcpServer();
+  const created = module.createMcpHandler((ctx) => {
     const extra = ctx.authInfo?.extra;
     const name = typeof extra?.name === "string" ? extra.name : "";
     const scope = extra?.scope === "write" ? "write" : "read";
     const session = httpNotesSession(services, { name: name.length > 0 ? name : "notes", scope: name.length > 0 ? scope : "read" });
-    return notesMcpServer(session, { trustAuthorMeta: false });
+    return notesMcpServer(module, session, { trustAuthorMeta: false });
   });
   handlers.set(services, created);
   return created;

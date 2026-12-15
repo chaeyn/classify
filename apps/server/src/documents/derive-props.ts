@@ -1,7 +1,9 @@
 import { isRecord, stableJson } from "@chaeyn/maru-protocol";
-import * as Y from "yjs";
+import type * as Y from "yjs";
+import { yjs } from "../lazy/yjs.js";
 
 function toShared(value: unknown): unknown {
+  const Y = yjs();
   if (value === null || typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
     return value;
   }
@@ -19,6 +21,7 @@ function toShared(value: unknown): unknown {
 }
 
 export function yToJson(value: unknown): unknown {
+  const Y = yjs();
   if (value instanceof Y.Map) {
     const out: Record<string, unknown> = {};
     value.forEach((item: unknown, key: string) => {

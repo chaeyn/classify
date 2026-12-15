@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import * as Y from "yjs";
+import type * as Y from "yjs";
+import { loadYjs } from "../lazy/yjs.js";
 import { decodeBase64Url, encodeBase64Url } from "../documents/bytes.js";
 import { replaceJsonArray } from "../documents/derive-props.js";
 import { aliasesOf, resolveWikiLinks } from "../documents/links.js";
@@ -12,6 +13,7 @@ export async function writeBody(
   args: { readonly id: string; readonly body: string },
   env: NodeJS.ProcessEnv | undefined,
 ): Promise<string> {
+  const Y = await loadYjs();
   const listed = await callMethod(
     socketPath,
     "document.list",
@@ -66,6 +68,7 @@ export async function pushViews(
   views: readonly unknown[],
   env: NodeJS.ProcessEnv | undefined,
 ): Promise<void> {
+  const Y = await loadYjs();
   const doc = await pullDoc(socketPath, id, env);
   const before = Y.encodeStateVector(doc);
   replaceJsonArray(doc.getArray("views"), views);
@@ -85,6 +88,7 @@ async function pullDoc(
   id: string,
   env: NodeJS.ProcessEnv | undefined,
 ): Promise<Y.Doc> {
+  const Y = await loadYjs();
   const doc = new Y.Doc({ gc: true });
   const synced = await callMethod(
     socketPath,

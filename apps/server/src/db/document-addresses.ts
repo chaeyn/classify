@@ -1,11 +1,13 @@
 import type { DatabaseSync } from "node:sqlite";
-import * as Y from "yjs";
+import type * as Y from "yjs";
+import { yjs } from "../lazy/yjs.js";
 
 const FROM = "maru://note/";
 const TO = "maru://document/";
 
 export function rewriteDocumentAddresses(db: DatabaseSync): void {
   const rows = db.prepare("SELECT id, ystate FROM documents").all();
+  if (rows.length === 0) return;
   const update = db.prepare("UPDATE documents SET ystate = ? WHERE id = ?");
   for (const row of rows) {
     const id = row.id;
@@ -17,6 +19,7 @@ export function rewriteDocumentAddresses(db: DatabaseSync): void {
 }
 
 export function rewriteYState(bytes: Uint8Array): Uint8Array | null {
+  const Y = yjs();
   const doc = new Y.Doc();
   Y.applyUpdate(doc, bytes);
   const changed = rewriteDoc(doc);
@@ -47,6 +50,7 @@ function rewriteDoc(doc: Y.Doc): boolean {
 }
 
 function rewriteValue(value: unknown): boolean {
+  const Y = yjs();
   if (value instanceof Y.Text) return rewriteText(value);
   if (value instanceof Y.Map) return rewriteMap(value);
   if (value instanceof Y.Array) return rewriteArray(value);

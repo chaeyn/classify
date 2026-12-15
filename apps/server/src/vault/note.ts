@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { isPlainObject } from "@chaeyn/maru-protocol";
-import { parse, stringify } from "yaml";
+import { yaml } from "../lazy/yaml.js";
 
 export interface NoteLink {
   readonly target: string;
@@ -49,7 +49,7 @@ export function splitFrontMatter(text: string): { readonly props: Record<string,
   const raw = match[1] ?? "";
   let props: Record<string, unknown> = {};
   try {
-    const parsed: unknown = parse(raw);
+    const parsed: unknown = yaml().parse(raw);
     if (isPlainObject(parsed)) props = parsed;
   } catch {
     props = {};
@@ -59,7 +59,7 @@ export function splitFrontMatter(text: string): { readonly props: Record<string,
 
 export function joinFrontMatter(props: Readonly<Record<string, unknown>>, body: string): string {
   if (Object.keys(props).length === 0) return body;
-  return `---\n${stringify(props).replace(/\n$/u, "")}\n---\n${body}`;
+  return `---\n${yaml().stringify(props).replace(/\n$/u, "")}\n---\n${body}`;
 }
 
 export function parseNote(path: string, text: string, updated: string): Note {
