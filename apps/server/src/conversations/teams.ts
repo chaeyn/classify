@@ -16,7 +16,7 @@ export interface TeamRosterMember {
   readonly name: string;
 }
 
-export interface TeamThreadLine {
+interface TeamThreadLine {
   readonly author: string;
   readonly botId: string | null;
   readonly text: string;

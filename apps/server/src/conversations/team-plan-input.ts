@@ -3,7 +3,7 @@ export interface PlanResultLine {
   readonly text: string;
 }
 
-export interface PlanWorkerLine {
+interface PlanWorkerLine {
   readonly name: string;
   readonly task: string;
 }
