@@ -68,6 +68,40 @@ function foreignKeys(db: DatabaseSync): number {
   return value;
 }
 
+describe("settings defaults migration", () => {
+  it("sets resume on and the hand-off wait to 5 minutes without replacing explicit choices (migration 92)", () => {
+    const db = openDatabase(tempDatabaseFile());
+    try {
+      migrate(db, MIGRATIONS.filter((migration) => migration.version <= 91));
+      migrate(db);
+      const read = (key: string) => {
+        const row = db.prepare("SELECT value FROM settings WHERE key = ?").get(key);
+        return typeof row?.value === "string" ? JSON.parse(row.value) as unknown : undefined;
+      };
+      expect(read("resume")).toBe(true);
+      expect(read("handoff.afterSeconds")).toBe(300);
+    } finally {
+      db.close();
+    }
+
+    const explicit = openDatabase(tempDatabaseFile());
+    try {
+      migrate(explicit, MIGRATIONS.filter((migration) => migration.version <= 91));
+      explicit.prepare("INSERT INTO settings (key, value) VALUES ('resume', 'false')").run();
+      explicit.prepare("INSERT INTO settings (key, value) VALUES ('handoff.afterSeconds', '30')").run();
+      migrate(explicit);
+      const value = (key: string) => {
+        const row = explicit.prepare("SELECT value FROM settings WHERE key = ?").get(key);
+        return typeof row?.value === "string" ? JSON.parse(row.value) as unknown : undefined;
+      };
+      expect(value("resume")).toBe(false);
+      expect(value("handoff.afterSeconds")).toBe(30);
+    } finally {
+      explicit.close();
+    }
+  });
+});
+
 describe("migrate from an empty file", () => {
   it("creates the phase 0 and 1 tables, then does nothing the second time", () => {
     const filename = tempDatabaseFile();
@@ -206,8 +240,11 @@ describe("migrate from an empty file", () => {
         { version: 89, name: "model_usage_reply_style" },
         { version: 90, name: "reply_suggestion_learning" },
         { version: 91, name: "conversation_reply_suggest" },
+        { version: 92, name: "settings_defaults" },
+        { version: 93, name: "turn_input_message" },
+        { version: 94, name: "worker_stream_turns" },
       ]);
-      expect(SCHEMA_VERSION).toBe(91);
+      expect(SCHEMA_VERSION).toBe(94);
       expect(tableNames(db).has("summary_chunks")).toBe(true);
       expect(tableNames(db).has("vault_notes")).toBe(true);
       expect(tableNames(db).has("vault_runs")).toBe(true);
@@ -484,6 +521,9 @@ describe("migrate from an empty file", () => {
         { version: 89, name: "model_usage_reply_style" },
         { version: 90, name: "reply_suggestion_learning" },
         { version: 91, name: "conversation_reply_suggest" },
+        { version: 92, name: "settings_defaults" },
+        { version: 93, name: "turn_input_message" },
+        { version: 94, name: "worker_stream_turns" },
       ]);
       expect(tableNames(db).has("entry_skips")).toBe(true);
       expect(columnNames(db, "turns")).toEqual(expect.arrayContaining(["partial_text", "prompt", "routine_id"]));
@@ -900,6 +940,9 @@ describe("migrate from an empty file", () => {
         { version: 89, name: "model_usage_reply_style" },
         { version: 90, name: "reply_suggestion_learning" },
         { version: 91, name: "conversation_reply_suggest" },
+        { version: 92, name: "settings_defaults" },
+        { version: 93, name: "turn_input_message" },
+        { version: 94, name: "worker_stream_turns" },
       ]);
       db.prepare(
         `INSERT INTO entry_skips (account_id, model_id, skip_until, error)
@@ -1447,6 +1490,7 @@ describe("migrate from an empty file", () => {
         "team_post_id",
         "plan_step",
         "needs_input",
+        "input_message_id",
       ]);
       expect(db.prepare("SELECT trigger, queue_order, prompt FROM turns WHERE id = 'turn-1'").get()).toEqual({
         trigger: "connect",
@@ -1497,6 +1541,7 @@ describe("migrate from an empty file", () => {
         "team_post_id",
         "plan_step",
         "needs_input",
+        "input_message_id",
       ]);
       expect(db.prepare("SELECT trigger, queue_order, prompt, answer, interrupt_reason FROM turns WHERE id = 'turn-1'").get()).toEqual({
         trigger: "wake",
@@ -1516,6 +1561,64 @@ describe("migrate from an empty file", () => {
       expect(db.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'turns_conversation'").get()).toEqual({
         name: "turns_conversation",
       });
+      expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("relabels Worker transcript turns as worker-stream and keeps owner Worker turns (migration 94)", () => {
+    const db = openDatabase(tempDatabaseFile());
+    try {
+      migrate(
+        db,
+        MIGRATIONS.filter((migration) => migration.version <= 91),
+      );
+      const at = "2026-01-01T00:00:00.000Z";
+      db.prepare("INSERT INTO bots (id, name, created_at) VALUES ('bot-1', 'Bot', ?)").run(at);
+      db.prepare("INSERT INTO conversations (id, bot_id, kind, created_at) VALUES ('conv-main', 'bot-1', 'main', ?)").run(at);
+      db.prepare("INSERT INTO conversations (id, bot_id, kind, created_at) VALUES ('conv-worker', 'bot-1', 'worker', ?)").run(at);
+      db.prepare(
+        "INSERT INTO turns (id, conversation_id, trigger, status, started_at) VALUES ('owner-wake', 'conv-main', 'worker', 'done', ?)",
+      ).run(at);
+      db.prepare(
+        "INSERT INTO turns (id, conversation_id, trigger, status, started_at) VALUES ('draft-done', 'conv-worker', 'worker', 'done', ?)",
+      ).run(at);
+      db.prepare(
+        "INSERT INTO turns (id, conversation_id, trigger, status, started_at) VALUES ('draft-running', 'conv-worker', 'worker', 'running', ?)",
+      ).run(at);
+      db.prepare(
+        "INSERT INTO turns (id, conversation_id, trigger, status, started_at) VALUES ('user-turn', 'conv-main', 'user', 'done', ?)",
+      ).run(at);
+      migrate(db);
+      expect(
+        db.prepare("SELECT id, trigger FROM turns ORDER BY id").all(),
+      ).toEqual([
+        { id: "draft-done", trigger: "worker-stream" },
+        { id: "draft-running", trigger: "worker-stream" },
+        { id: "owner-wake", trigger: "worker" },
+        { id: "user-turn", trigger: "user" },
+      ]);
+      db.prepare(
+        "INSERT INTO turns (id, conversation_id, trigger, status, started_at) VALUES ('draft-new', 'conv-worker', 'worker-stream', 'done', ?)",
+      ).run(at);
+      expect(() => {
+        db.prepare(
+          "INSERT INTO turns (id, conversation_id, trigger, status, started_at) VALUES ('bad', 'conv-worker', 'worker-transcript', 'done', ?)",
+        ).run(at);
+      }).toThrow(/CHECK/);
+      expect(
+        db
+          .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'turns' AND name LIKE 'turns_%' ORDER BY name")
+          .all()
+          .map((row) => row.name),
+      ).toEqual([
+        "turns_conversation",
+        "turns_plan_step",
+        "turns_restart",
+        "turns_running",
+        "turns_team_post",
+      ]);
       expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
     } finally {
       db.close();

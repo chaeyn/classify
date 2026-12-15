@@ -268,6 +268,22 @@ const CATALOG: ServerCatalogPlugin[] = [
       },
     ],
   }),
+  catalogPlugin('figma', 'Figma', 'Read design files and leave comments. No design edits.', {
+    icon: 'figma',
+    category: 'design-media',
+    recommended: true,
+    website: 'https://www.figma.com',
+    description:
+      "Figma only allows approved apps to sign in with one click. Until Maru is approved, connect with a personal access token from Figma's settings. Reads files, frames, images, and comments and posts comments. Cannot edit a design.",
+    connectors: [
+      {
+        id: 'figma-token',
+        title: 'Figma (access token)',
+        auth: 'key',
+        keyFields: [{ id: 'token', label: 'Personal access token', secret: true }],
+      },
+    ],
+  }),
   catalogPlugin('code', 'Code hosting', 'Issues, pull requests, and reviews.', {
     icon: 'github',
     category: 'developer',
@@ -437,7 +453,7 @@ function demoSeed(): ServerConnector[] {
 }
 
 export function createFakeConnectors(
-  options: { demo?: boolean; empty?: boolean } = {},
+  options: { demo?: boolean; empty?: boolean; registrationRefused?: boolean } = {},
 ): ServerConnectorsApi {
   const shown = (id: string) => googleMcpEnabled() || !GOOGLE_MCP_CONNECTORS.has(id)
   let connectors = (options.demo === true ? demoSeed() : seed())
@@ -445,7 +461,16 @@ export function createFakeConnectors(
     .map((connector) => (options.empty === true ? { ...connector, connections: [] } : connector))
   let catalog = CATALOG.map((plugin) => ({
     ...plugin,
-    connectors: plugin.connectors.filter((connector) => shown(connector.id)),
+    connectors:
+      plugin.id === 'figma' && options.registrationRefused === true
+        ? [
+            { id: 'figma', title: 'Figma', auth: 'oauth' as const, keyFields: [] },
+            ...plugin.connectors.map((connector) => ({
+              ...connector,
+              keyFields: [...connector.keyFields],
+            })),
+          ]
+        : plugin.connectors.filter((connector) => shown(connector.id)),
   }))
   const listeners = new Set<(snapshot: ServerConnectorsSnapshot) => void>()
   const snapshot = (): ServerConnectorsSnapshot => ({ state: 'ready', connectors })
@@ -565,6 +590,13 @@ export function createFakeConnectors(
       const pace = (globalThis as { __maruConnectPace?: string }).__maruConnectPace
       if (pace === 'hang') return new Promise<ServerConnectorResult>(() => undefined)
       if (pace === 'fail') return { ok: false, error: 'Sign-in did not finish.' }
+      if (pace === 'registration-refused' && input.connector === 'figma') {
+        return {
+          ok: false,
+          registrationRefused: true,
+          error: 'Figma only allows approved apps to sign in this way.',
+        }
+      }
       if (pace === 'needs-client' && input.clientId === undefined) {
         return { ok: false, needsClient: true, error: 'Gmail needs your own app.' }
       }

@@ -66,10 +66,8 @@ test("every state has a unique id and a known scenario", () => {
     "artifacts-empty",
     "artifacts-math",
     "settings-memory",
+    "settings-keys",
     "settings-general-server",
-    "settings-general-handoff",
-    "settings-general-handoff-seconds",
-    "settings-general-reply-style",
     "bot-info-rail-handoff",
     "chat-handoff-one",
     "chat-handoff-two",
@@ -83,14 +81,12 @@ test("every state has a unique id and a known scenario", () => {
     "run-card-failed",
     "run-card-pending",
     "memory-empty",
-    "memory-few-facts",
-    "memory-facts-item-edit",
-    "memory-superseded",
-    "memory-facts-over-budget",
-    "memory-empty-facts",
-    "memory-korean-facts",
-    "memory-many-episodic",
-    "memory-many-view",
+    "memory-few",
+    "memory-files",
+    "memory-delete-fact",
+    "memory-delete-all-facts",
+    "memory-delete-all-files",
+    "memory-many",
     "memory-korean",
     "memory-from-bot-info",
     "composer-images",
@@ -118,20 +114,12 @@ test("every state has a unique id and a known scenario", () => {
     "composer-voice-recording",
     "composer-voice-unavailable",
     "reply-read-aloud",
-    "settings-voice",
-    "settings-voice-missing",
-    "settings-voice-installing",
-    "settings-voice-failed",
-    "settings-voice-external",
-    "settings-voice-unsupported",
-    "settings-voice-minjun",
     "launch-saved-tabs",
     "launch-saved-tabs-open",
-    "settings-web-search",
+    "settings-keys",
     "settings-web-search-empty",
     "settings-web-search-outdated",
     "settings-web-search-refused",
-    "settings-team-routing",
     "settings-team-routing-set",
     "settings-team-routing-invalid",
     "settings-team-routing-outdated",
@@ -172,6 +160,7 @@ test("every state has a unique id and a known scenario", () => {
         "team-queue",
         "demo",
         "server",
+        "connect-refused",
         "server-settings",
         "design",
         "import-design",
@@ -305,16 +294,6 @@ test("every state has a unique id and a known scenario", () => {
     assert.equal(state?.scenario, scenario, id);
     assert.equal(state?.enter, null, id);
   }
-  for (const [id, scenario, arg] of [
-    ["setup-server-confirm", "default", "confirm"],
-    ["setup-server-running", "install-running", "running"],
-    ["setup-server-failed", "install-failed", "failed"],
-    ["setup-server-paired", "default", "paired"],
-  ]) {
-    const state = STATES.find((entry) => entry.id === id);
-    assert.equal(state?.scenario, scenario);
-    assert.deepEqual(state?.enter, ["setup-server", arg]);
-  }
   assert.equal(STATES.find((state) => state.id === "composer-voice-notice"), undefined);
   for (const [id, scenario, arg] of [
     ["composer-voice-recording", "default", "recording"],
@@ -333,7 +312,7 @@ test("every state has a unique id and a known scenario", () => {
     assert.equal(SCENARIOS[`typesafe-${variant}`]?.query?.fakeTypesafe, variant);
     assert.deepEqual(
       STATES.find((state) => state.id === `settings-team-routing-${variant}`)?.enter,
-      ["settings", "Team routing"],
+      ["settings", "Keys"],
     );
   }
   for (const [id, enter] of [
@@ -351,19 +330,6 @@ test("every state has a unique id and a known scenario", () => {
   const readAloud = STATES.find((state) => state.id === "reply-read-aloud");
   assert.equal(readAloud?.scenario, "default");
   assert.deepEqual(readAloud?.enter, ["read-aloud", "playing"]);
-  assert.deepEqual(STATES.find((state) => state.id === "settings-voice")?.enter, ["settings", "Voice"]);
-  for (const [variant, fakeVoice] of [
-    ["missing", "unavailable"],
-    ["installing", "installing"],
-    ["failed", "failed"],
-    ["external", "external"],
-    ["unsupported", "unsupported"],
-    ["minjun", "minjun"],
-  ]) {
-    const state = STATES.find((entry) => entry.id === `settings-voice-${variant}`);
-    assert.deepEqual(state?.enter, ["settings", "Voice"], variant);
-    assert.equal(SCENARIOS[state?.scenario ?? ""]?.query?.fakeVoice, fakeVoice, variant);
-  }
   const live = STATES.find((state) => state.id === "team-live");
   assert.equal(live?.scenario, "team");
   assert.deepEqual(live?.enter, ["team-live"]);

@@ -136,7 +136,7 @@ export const HANDOFF_DEFAULTS = ["ask", "auto"] as const;
 export type HandoffDefault = (typeof HANDOFF_DEFAULTS)[number];
 export const handoffMode = oneOf(HANDOFF_MODES);
 export const handoffDefault = oneOf(HANDOFF_DEFAULTS);
-export const HANDOFF_SECONDS_DEFAULT = 30;
+export const HANDOFF_SECONDS_DEFAULT = 300;
 export const handoffSeconds = integer({ min: 5, max: 300 });
 export const historyTokens = integer({ min: 10_000, max: 2_000_000 });
 export const personName = string({ min: 1, max: 40, pattern: /^\S(?:[^\r\n]*\S)?$/, message: "must be one line without leading or trailing spaces" });
@@ -863,7 +863,7 @@ export function isNewerMessage(row: Message): boolean {
   return !Object.hasOwn(message.variants, row.kind);
 }
 
-export const TURN_TRIGGERS = ["user", "worker", "bot", "routine", "retry", "connect", "wake", "resume"] as const;
+export const TURN_TRIGGERS = ["user", "worker", "bot", "routine", "retry", "connect", "wake", "resume", "worker-stream"] as const;
 export const TURN_STATES = ["queued", "running", "done", "error", "stopped", "interrupted"] as const;
 
 export const attempt = object({
@@ -1051,6 +1051,27 @@ export const modelList = tagged("state", {
 });
 export type ModelList = Infer<typeof modelList>;
 
+export const cleanupPolicy = object({
+  cacheMaxAgeDays: integer({ min: 1, max: 3650 }),
+  cacheMaxBytes: integer({ min: 0, max: 1_000_000_000_000_000 }),
+  logsMaxAgeDays: integer({ min: 1, max: 3650 }),
+  logsMaxBytes: integer({ min: 0, max: 1_000_000_000_000_000 }),
+  episodicRetentionDays: nullable(integer({ min: 1, max: 3650 })),
+});
+export type CleanupPolicy = Infer<typeof cleanupPolicy>;
+
+export const cleanupPolicyPatch = object(
+  {},
+  {
+    cacheMaxAgeDays: integer({ min: 1, max: 3650 }),
+    cacheMaxBytes: integer({ min: 0, max: 1_000_000_000_000_000 }),
+    logsMaxAgeDays: integer({ min: 1, max: 3650 }),
+    logsMaxBytes: integer({ min: 0, max: 1_000_000_000_000_000 }),
+    episodicRetentionDays: nullable(integer({ min: 1, max: 3650 })),
+  },
+);
+export type CleanupPolicyPatch = Infer<typeof cleanupPolicyPatch>;
+
 export const settings = object(
   {
     permission: permissionMode,
@@ -1058,7 +1079,7 @@ export const settings = object(
     device: nullable(id),
     folder: nullable(filePath),
   },
-  { tasks: taskModels, resume: boolean, soulApply, handoff: object({ default: handoffDefault }, { afterSeconds: handoffSeconds }), historyTokens, personName: nullable(personName), replySuggest: boolean, replyStyle: nullable(replyStyle) },
+  { tasks: taskModels, resume: boolean, soulApply, handoff: object({ default: handoffDefault }, { afterSeconds: handoffSeconds }), historyTokens, personName: nullable(personName), replySuggest: boolean, replyStyle: nullable(replyStyle), cleanup: cleanupPolicy },
 );
 export type Settings = Infer<typeof settings>;
 

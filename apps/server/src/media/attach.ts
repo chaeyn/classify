@@ -36,6 +36,7 @@ export async function attachMedia(input: {
     next[slotIndex] = {
       role: "user",
       text: content.text,
+      ...(content.turnStart === true ? { turnStart: true as const } : {}),
       ...(blocks.images.length > 0 ? { images: blocks.images } : {}),
       ...(blocks.files.length > 0 ? { files: blocks.files } : {}),
     };

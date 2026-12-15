@@ -45,7 +45,7 @@ function turn(state: Turn['state'], partial: Turn['partial']): EventFrame {
     data: {
       id: TURN,
       conversation: CONVERSATION,
-      trigger: 'worker',
+      trigger: 'worker-stream',
       state,
       status: null,
       attempts: [],

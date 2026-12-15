@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { listAccounts } from "../accounts/accounts.js";
 import { setClaudeHomesRoot } from "../accounts/claude-homes.js";
-import { migrate, openDatabase } from "../db/database.js";
+import { appendEvent, migrate, openDatabase } from "../db/database.js";
 import { readPrimary, registerPrimary } from "../devices/devices.js";
 import { CLI_FALLBACK_MS, listUsage, READ_EVERY_MS, tickUsage, usageAccountsChanged, usageChanged, type UsageServices } from "./list.js";
 import type { UsageDeps } from "./read.js";
@@ -125,6 +125,35 @@ describe("background usage reads", () => {
     await vi.waitFor(() => {
       expect(rowOf(latest(frames), "claude")).toMatchObject({ limits: [{ usedPercent: 30 }] });
     });
+  });
+
+  it("ignores ended Worker transcript draft turns when deciding to refresh", async () => {
+    const { services, advance } = setup(["claude"]);
+    const db = services.db;
+    await settled(services);
+    const base = { attempts: "[]", queued: 0 };
+    advance(10_000);
+    const draftAt = new Date(START + 10_000).toISOString();
+    db.prepare("INSERT INTO bots (id, name, created_at) VALUES ('bot-1', 'Bot', ?)").run(draftAt);
+    db.prepare("INSERT INTO conversations (id, bot_id, kind, title, created_at) VALUES ('conv-worker', 'bot-1', 'worker', 'Fix', ?)").run(draftAt);
+    db.prepare(
+      "INSERT INTO turns (id, conversation_id, trigger, status, started_at, ended_at, attempts, queued) VALUES ('turn-draft', 'conv-worker', 'worker-stream', 'done', ?, ?, ?, ?)",
+    ).run(draftAt, draftAt, base.attempts, base.queued);
+    appendEvent(db, { type: "turn", ref: "turn-draft", createdAt: draftAt });
+    tickUsage(services);
+    advance(2_000);
+    tickUsage(services);
+    expect(rowOf(listUsage(services, {}), "claude")?.refreshing).toBeUndefined();
+
+    const userAt = new Date(START + 12_000).toISOString();
+    db.prepare(
+      "INSERT INTO turns (id, conversation_id, trigger, status, started_at, ended_at, attempts, queued) VALUES ('turn-user', 'conv-worker', 'user', 'done', ?, ?, ?, ?)",
+    ).run(userAt, userAt, base.attempts, base.queued);
+    appendEvent(db, { type: "turn", ref: "turn-user", createdAt: userAt });
+    tickUsage(services);
+    advance(2_000);
+    tickUsage(services);
+    expect(rowOf(listUsage(services, {}), "claude")?.refreshing).toBe(true);
   });
 
   it("drops an agent as soon as it is disconnected", async () => {

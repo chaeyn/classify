@@ -1,7 +1,7 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import * as Switch from '@radix-ui/react-switch'
 import * as Tabs from '@radix-ui/react-tabs'
-import { HANDOFF_MODES, type HandoffMode } from '@chaeyn/maru-protocol'
+import { HANDOFF_MODES, HANDOFF_SECONDS_DEFAULT, type HandoffMode } from '@chaeyn/maru-protocol'
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { Agent } from '../../shared/assistant'
 import { DEFAULT_CHOICE } from '../../shared/session-settings'
@@ -172,7 +172,8 @@ function BotHandoff({ agent }: { agent: Agent }) {
       : undefined
   const effective = mode ?? fallback
   const countdownLabel = t('sidebar.info.handoffCountdown', {
-    seconds: settings.state === 'ready' ? settings.defaults.handoffSeconds : 30,
+    seconds:
+      settings.state === 'ready' ? settings.defaults.handoffSeconds : HANDOFF_SECONDS_DEFAULT,
   })
   const countdown =
     savedCountdown !== null && savedCountdown.from === agent.handoffCountdown

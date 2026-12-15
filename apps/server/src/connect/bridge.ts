@@ -7,11 +7,19 @@ export interface LocalBridge {
   close(): Promise<void>;
 }
 
+function bytes(data: RawData): Uint8Array {
+  if (Buffer.isBuffer(data)) return new Uint8Array(data);
+  if (Array.isArray(data)) return new Uint8Array(Buffer.concat(data));
+  return new Uint8Array(data);
+}
+
 function text(data: RawData): string {
   if (Buffer.isBuffer(data)) return data.toString("utf8");
   if (Array.isArray(data)) return Buffer.concat(data).toString("utf8");
   return Buffer.from(data).toString("utf8");
 }
+
+type Pending = { readonly text: string; readonly binary: false } | { readonly bytes: Uint8Array; readonly binary: true };
 
 export async function startLocalBridge(session: ConnectSession): Promise<LocalBridge> {
   const http = createServer();
@@ -28,14 +36,22 @@ export async function startLocalBridge(session: ConnectSession): Promise<LocalBr
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
   let current: WebSocket | null = null;
-  let pending: string[] = [];
+  let pending: Pending[] = [];
+
+  const flush = (socket: WebSocket, item: Pending): void => {
+    if (item.binary) socket.send(Buffer.from(item.bytes));
+    else socket.send(item.text);
+  };
 
   const onConnection = (socket: WebSocket): void => {
     current = socket;
-    for (const text of pending.splice(0)) socket.send(text);
+    for (const item of pending.splice(0)) flush(socket, item);
     socket.on("message", (data, isBinary) => {
-      const body = isBinary ? decoder.decode(new Uint8Array(data as Buffer)) : text(data);
-      session.send(0, encoder.encode(body));
+      if (isBinary) {
+        session.send(3, bytes(data));
+        return;
+      }
+      session.send(0, encoder.encode(text(data)));
     });
     socket.on("close", () => {
       if (current === socket) current = null;
@@ -44,14 +60,15 @@ export async function startLocalBridge(session: ConnectSession): Promise<LocalBr
   };
   sockets.on("connection", onConnection);
   session.onmessage = (channel, data) => {
-    if (channel !== 0) return;
-    const text = decoder.decode(data);
+    if (channel !== 0 && channel !== 3) return;
+    const item: Pending =
+      channel === 0 ? { text: decoder.decode(data), binary: false } : { bytes: new Uint8Array(data), binary: true };
     const socket = current;
     if (socket === null || socket.readyState !== 1) {
-      pending.push(text);
+      pending.push(item);
       return;
     }
-    socket.send(text);
+    flush(socket, item);
   };
   session.onclose = (code, reason) => {
     const socket = current;

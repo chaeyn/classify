@@ -162,6 +162,34 @@ describe("connector sign-in", () => {
     }
   });
 
+  it("returns registration_refused when dynamic registration answers 403", async () => {
+    const fake = await startIssuer({ registration: true, registrationStatus: 403 });
+    let opened = false;
+    try {
+      const result = await signIn(fake, {
+        open: () => {
+          opened = true;
+          return true;
+        },
+      });
+      expect(result).toEqual({ ok: false, reason: "registration_refused", status: 403 });
+      expect(opened).toBe(false);
+      expect(fake.counts.register).toBe(1);
+      expect(fake.counts.token).toBe(0);
+    } finally {
+      await fake.close();
+    }
+  });
+
+  it("still throws for a registration failure other than 403", async () => {
+    const fake = await startIssuer({ registration: true, registrationStatus: 500 });
+    try {
+      await expect(signIn(fake, {})).rejects.toMatchObject({ status: 500 });
+    } finally {
+      await fake.close();
+    }
+  });
+
   it("throws when the server does not advertise S256", async () => {
     const fake = await startIssuer({ s256: false, registration: true });
     try {
@@ -525,6 +553,19 @@ describe("client metadata document fallback", () => {
     }
   });
 
+  it("returns registration_refused when the document is refused and registration answers 403", async () => {
+    const fake = await startIssuer({ metadataDocument: true, registration: true, registrationStatus: 403 });
+    const site = documentSite({ client_id: METADATA_URL, redirect_uris: ["http://127.0.0.1/oauth/callback"] });
+    try {
+      const result = await notionLike(fake, site.fetch, [], () => "invalid_client");
+      expect(result).toEqual({ ok: false, reason: "registration_refused", status: 403 });
+      expect(fake.counts.register).toBe(1);
+      expect(fake.counts.token).toBe(0);
+    } finally {
+      await fake.close();
+    }
+  });
+
   it("registers a client when the token endpoint refuses the document", async () => {
     const fake = await startIssuer({ metadataDocument: true, registration: true, refuseDocumentToken: true });
     const site = documentSite({ client_id: METADATA_URL, redirect_uris: ["http://127.0.0.1/oauth/callback"] });
@@ -754,6 +795,7 @@ type Issuer = {
 
 function startIssuer(options: {
   readonly registration?: boolean;
+  readonly registrationStatus?: number;
   readonly metadataDocument?: boolean;
   readonly s256?: boolean;
   readonly metadata?: boolean;
@@ -799,6 +841,7 @@ async function route(
   counts: { register: number; token: number },
   options: {
     readonly registration?: boolean;
+    readonly registrationStatus?: number;
     readonly metadataDocument?: boolean;
     readonly s256?: boolean;
     readonly metadata?: boolean;
@@ -842,6 +885,10 @@ async function route(
   if (request.method === "POST" && url.pathname === "/register") {
     counts.register += 1;
     const body = JSON.parse(await readBody(request)) as { redirect_uris?: string[] };
+    if (options.registrationStatus !== undefined) {
+      send(response, options.registrationStatus, { error: "forbidden" });
+      return;
+    }
     send(response, 201, {
       client_id: "issued-client",
       redirect_uris: body.redirect_uris ?? [],

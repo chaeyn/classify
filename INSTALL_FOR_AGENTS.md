@@ -85,7 +85,7 @@ It prints `Linux …` or `Darwin …`. **If it asks for a password or fails:** t
 ssh <host> 'node -p process.versions.node; npm --version; df -h ~'
 ```
 
-Node 24 or newer, npm, and at least 1 GB free. The build also needs `make`, `python3`, and a C++ compiler. If any is missing, give the user the install command for that host (for example `sudo apt-get install -y build-essential python3` on Debian or Ubuntu, and Node 24 from <https://nodejs.org>) and wait. If `node` is installed but not found over ssh, it is only on the interactive `PATH` (nvm, for example); ask the user how they load it, and put that in front of the commands below. tmux is installed by Maru in the background; **Settings → Setup check** shows its progress.
+Node 24 or newer, npm, and at least 1 GB free. The build also needs `make`, `python3`, and a C++ compiler. If any is missing, give the user the install command for that host (for example `sudo apt-get install -y build-essential python3` on Debian or Ubuntu, and Node 24 from <https://nodejs.org>) and wait. If `node` is installed but not found over ssh, it is only on the interactive `PATH` (nvm, for example); ask the user how they load it, and put that in front of the commands below. tmux is installed by Maru in the background; `maru doctor` shows whether it is ready.
 
 **Install and start the server.** The host needs no GitHub sign-in. Run this on the host, or through ssh:
 
@@ -152,7 +152,7 @@ It prints `code: <code>` and the time it expires (ten minutes). Ask the user to 
 
 The user does this in the app. Never ask for API keys in chat.
 
-1. **Connect a model account.** Get started → **Connect an account** opens **Settings → Models**. The user adds an API key or signs in to a subscription there. A Claude subscription uses Claude Code on the server computer; **Settings → Setup check** shows whether it is installed.
+1. **Connect a model account.** Get started → **Connect an account** opens **Settings → Models**. The user adds an API key or signs in to a subscription there. A Claude subscription uses Claude Code on the server computer; Get started lists whether it is installed.
 2. **Create the first bot.** Get started → **Create your first bot**, then **Create**.
 3. **Send a test message**, for example `Hello. What can you do?`
 

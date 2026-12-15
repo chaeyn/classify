@@ -54,18 +54,14 @@ export const LANGS = ["en", "ko"];
 const SETTINGS_TABS = [
   "General",
   "Notifications",
-  "Connection",
-  "Models",
-  "Memory",
-  "Notes",
-  "Web search",
-  "Team routing",
-  "Voice",
-  "Workspaces",
-  "Setup check",
-  "Cleanup",
-  "Usage",
   "Updates",
+  "Models",
+  "Usage",
+  "Memory",
+  "Keys",
+  "Connection",
+  "Workspaces",
+  "Cleanup",
 ];
 
 const PLAN_TEXT = {
@@ -325,62 +321,31 @@ export const STATES = [
   { id: "notes-note", scenario: "default", enter: ["notes", "note"] },
   { id: "notes-edit", scenario: "default", enter: ["notes", "edit"] },
   { id: "notes-stale", scenario: "default", enter: ["notes", "stale"] },
-  { id: "notes-git-confirm", scenario: "default", enter: ["notes", "git-confirm"] },
   { id: "notes-outdated-server", scenario: "default", enter: ["notes", "outdated"] },
   {
     id: "settings-web-search-empty",
     scenario: "web-search-empty",
-    enter: ["settings", "Web search"],
+    enter: ["settings", "Keys"],
   },
   {
     id: "settings-web-search-outdated",
     scenario: "web-search-outdated",
-    enter: ["settings", "Web search"],
-  },
-  {
-    id: "settings-voice-missing",
-    scenario: "voice-unavailable",
-    enter: ["settings", "Voice"],
-  },
-  {
-    id: "settings-voice-installing",
-    scenario: "voice-installing",
-    enter: ["settings", "Voice"],
-  },
-  {
-    id: "settings-voice-failed",
-    scenario: "voice-failed",
-    enter: ["settings", "Voice"],
-  },
-  {
-    id: "settings-voice-external",
-    scenario: "voice-external",
-    enter: ["settings", "Voice"],
-  },
-  {
-    id: "settings-voice-unsupported",
-    scenario: "voice-unsupported",
-    enter: ["settings", "Voice"],
-  },
-  {
-    id: "settings-voice-minjun",
-    scenario: "voice-minjun",
-    enter: ["settings", "Voice"],
+    enter: ["settings", "Keys"],
   },
   {
     id: "settings-team-routing-set",
     scenario: "typesafe-set",
-    enter: ["settings", "Team routing"],
+    enter: ["settings", "Keys"],
   },
   {
     id: "settings-team-routing-invalid",
     scenario: "typesafe-invalid",
-    enter: ["settings", "Team routing"],
+    enter: ["settings", "Keys"],
   },
   {
     id: "settings-team-routing-outdated",
     scenario: "typesafe-outdated",
-    enter: ["settings", "Team routing"],
+    enter: ["settings", "Keys"],
   },
   {
     id: "settings-web-search-refused",
@@ -436,36 +401,11 @@ export const STATES = [
     scenario: "default",
     enter: ["click", "button[aria-label='New team']"],
   },
-  {
-    id: "setup-server-confirm",
-    scenario: "default",
-    enter: ["setup-server", "confirm"],
-  },
-  {
-    id: "setup-server-running",
-    scenario: "install-running",
-    enter: ["setup-server", "running"],
-  },
-  {
-    id: "setup-server-failed",
-    scenario: "install-failed",
-    enter: ["setup-server", "failed"],
-  },
-  {
-    id: "setup-server-paired",
-    scenario: "default",
-    enter: ["setup-server", "paired"],
-  },
   ...SETTINGS_TABS.map((tab) => ({
     id: `settings-${tab.toLowerCase().replace(/\s+/g, "-")}`,
     scenario: "default",
     enter: ["settings", tab],
   })),
-  {
-    id: "settings-setup-check-semantic-down",
-    scenario: "semantic-down",
-    enter: ["settings", "Setup check"],
-  },
   {
     id: "settings-search",
     scenario: "default",
@@ -482,58 +422,19 @@ export const STATES = [
     id: "settings-general-server",
     scenario: "server-settings",
     enter: ["settings", "General"],
-    reveal: ".settings-group:has(button[aria-haspopup]):has(.switch)",
-  },
-  {
-    id: "settings-general-handoff",
-    scenario: "server-settings",
-    enter: ["settings", "General"],
-    reveal: ".settings-group:has(.switch) .settings-row:nth-last-of-type(4)",
-  },
-  {
-    id: "settings-general-handoff-seconds",
-    scenario: "server-settings",
-    enter: ["settings", "General"],
-    reveal: ".settings-group:has(.switch) .settings-row:nth-last-of-type(3)",
-  },
-  {
-    id: "settings-general-reply-style",
-    scenario: "server-settings",
-    enter: ["settings", "General"],
-    reveal: ".reply-style",
-  },
-  {
-    id: "settings-general-name",
-    scenario: "server-settings",
-    enter: ["settings", "General"],
-    reveal: ".settings-group:has(input.text-input[maxlength=\"40\"])",
+    reveal: ".settings-group:has(.switch)",
   },
   { id: "get-started-offers", scenario: "get-started-offers", enter: null, reveal: ".get-started-offers" },
   { id: "sidebar-account-chip", scenario: "server-settings", enter: null, reveal: ".user-chip-row" },
-  { id: "settings-designer", scenario: "designer-settings", enter: ["settings", "Designer"] },
-  { id: "memory-empty", scenario: "memory-empty", enter: ["memory", "Profile"], reveal: ".memory-settings-panel .settings-group:last-child" },
-  { id: "memory-empty-episodic", scenario: "memory-empty", enter: ["memory", "Episodic"], reveal: ".memory-settings-panel .settings-group:last-child" },
-  { id: "memory-few-facts", scenario: "default", enter: ["memory", "Facts"] },
-  { id: "memory-facts-item-edit", scenario: "default", enter: ["memory", "Facts:item-edit"], reveal: ".memory-item-edit-form" },
-  { id: "memory-superseded", scenario: "default", enter: ["memory", "Facts"], reveal: ".memory-superseded-group" },
-  { id: "memory-facts-over-budget", scenario: "memory-many", enter: ["memory", "Facts"], reveal: ".memory-facts-group" },
-  { id: "memory-empty-facts", scenario: "memory-empty", enter: ["memory", "Facts"] },
-  { id: "memory-korean-facts", scenario: "memory-korean", enter: ["memory", "Facts"], reveal: ".memory-superseded-group" },
-  { id: "memory-few-view", scenario: "default", enter: ["memory", "Facts:view"] },
-  { id: "memory-few-edit", scenario: "default", enter: ["memory", "Profile:edit"] },
-  { id: "memory-few-delete", scenario: "default", enter: ["memory", "Facts:delete"] },
-  { id: "memory-history", scenario: "default", enter: ["memory", "History:seed"], reveal: ".memory-settings-panel .settings-group:last-child" },
-  { id: "memory-many-episodic", scenario: "memory-many", enter: ["memory", "Episodic"], reveal: ".memory-settings-panel .settings-group:last-child" },
-  { id: "memory-many-work", scenario: "memory-many", enter: ["memory", "Work files"], reveal: ".memory-settings-panel .settings-group:last-child" },
-  { id: "memory-many-code", scenario: "memory-many", enter: ["memory", "Artifacts: Code"], reveal: ".memory-settings-panel .settings-group:last-child" },
-  { id: "memory-many-site", scenario: "memory-many", enter: ["memory", "Site memory"], reveal: ".memory-settings-panel .settings-group:last-child" },
-  { id: "memory-many-view", scenario: "memory-many", enter: ["memory", "Profile:view"] },
-  { id: "memory-many-edit", scenario: "memory-many", enter: ["memory", "Facts:edit"] },
-  { id: "memory-many-delete", scenario: "memory-many", enter: ["memory", "Artifacts: Code:delete"] },
-  { id: "memory-korean", scenario: "memory-korean", enter: ["memory", "Episodic"], reveal: ".memory-settings-panel .settings-group:last-child" },
-  { id: "memory-korean-work", scenario: "memory-korean", enter: ["memory", "Work files"], reveal: ".memory-settings-panel .settings-group:last-child" },
-  { id: "memory-korean-view", scenario: "memory-korean", enter: ["memory", "Facts:view"] },
-  { id: "memory-from-bot-info", scenario: "server", enter: ["memory-from-bot-info"], reveal: ".memory-settings-panel .settings-group:last-child" },
+  { id: "memory-empty", scenario: "memory-empty", enter: ["memory"] },
+  { id: "memory-few", scenario: "default", enter: ["memory"], reveal: ".memory-facts-group" },
+  { id: "memory-files", scenario: "default", enter: ["memory", "files"], reveal: ".memory-files-group" },
+  { id: "memory-delete-fact", scenario: "default", enter: ["memory", "fact-delete"] },
+  { id: "memory-delete-all-facts", scenario: "default", enter: ["memory", "all-facts"] },
+  { id: "memory-delete-all-files", scenario: "default", enter: ["memory", "all-files"] },
+  { id: "memory-many", scenario: "memory-many", enter: ["memory", "files"], reveal: ".memory-files-group" },
+  { id: "memory-korean", scenario: "memory-korean", enter: ["memory"] },
+  { id: "memory-from-bot-info", scenario: "server", enter: ["memory-from-bot-info"] },
   { id: "chat-long", scenario: "long", enter: null },
   { id: "chat-history-loaded", scenario: "older", enter: ["history-loaded"] },
   {
@@ -905,28 +806,9 @@ export const STATES = [
     reveal: ".models-rename",
   },
   {
-    id: "models-fallback",
-    scenario: "default",
-    enter: ["models-page", "fallback"],
-    reveal: ".model-chain-editor",
-  },
-  {
     id: "models-needs-sign-in",
     scenario: "default",
     enter: ["models-page", "status"],
-  },
-  {
-    id: "models-chat-defaults",
-    scenario: "default",
-    enter: ["models-page", "chat"],
-    reveal: ".chat-model-settings",
-  },
-  {
-    id: "models-chat-defaults-no-bots",
-    scenario: "first-run-bot",
-    enter: ["models-page", "chat-default-menu"],
-    enterEachSize: true,
-    localizedEntry: true,
   },
   {
     id: "composer-model-default",
@@ -978,18 +860,6 @@ export const STATES = [
     scenario: "server",
     enter: ["server-model-menu", "older"],
     reveal: ".menu",
-  },
-  {
-    id: "models-catalog-folded",
-    scenario: "default",
-    enter: ["models-page", "catalog"],
-    reveal: ".model-catalog",
-  },
-  {
-    id: "models-catalog-open",
-    scenario: "default",
-    enter: ["models-page", "catalog-open"],
-    reveal: ".model-catalog",
   },
   { id: "queue-strip", scenario: "queue", enter: ["queue", 2] },
   { id: "queue-edit", scenario: "queue", enter: ["queue-edit", 2] },
@@ -1243,6 +1113,24 @@ export const STATES = [
     id: "connect-apps-detail",
     scenario: "server",
     enter: ["connect-apps", GOOGLE_MCP_ENABLED ? "detail-google" : "detail"],
+    reveal: ".connect-apps",
+  },
+  {
+    id: "connect-apps-figma",
+    scenario: "server",
+    enter: ["connect-apps", "figma"],
+    reveal: ".connect-apps",
+  },
+  {
+    id: "connect-apps-registration-refused",
+    scenario: "connect-refused",
+    enter: ["connect-apps", "registration-refused"],
+    reveal: ".connect-apps",
+  },
+  {
+    id: "connect-apps-registration-refused-token",
+    scenario: "connect-refused",
+    enter: ["connect-apps", "registration-refused-token"],
     reveal: ".connect-apps",
   },
   {
@@ -1748,13 +1636,13 @@ export const SCENARIOS = {
   "team-queue": { messages: 0, query: { fakeTeam: "1", fakeQueue: "1" } },
   demo: { messages: 0, query: { fake: "demo" } },
   server: { messages: 0, query: { fakeServer: "1" } },
+  "connect-refused": { messages: 0, query: { fakeConnectors: "registration-refused" } },
   design: { messages: 0, query: { fakeDesign: "1" } },
   "import-design": {
     messages: 0,
     query: { fakeServer: "1", fakeDevices: "ready" },
   },
   "server-settings": { messages: 0, query: { fakeServer: "1", fakeServerSettings: "1" } },
-  "designer-settings": { messages: 0, query: { fakeServer: "1" } },
   "terminal-wait": { messages: 0, query: { fakeServer: "1", fakeTerminalWait: "1" } },
   "work-steps": { messages: 0, query: { fakeWork: "1" } },
   "exchange-live": { messages: 0, query: { fakeExchange: "live" } },
@@ -3355,7 +3243,7 @@ export async function enterState(action, arg, mac) {
     const text = picker.textContent || "";
     if (text.includes("f4b979ba")) throw new Error("picker shows a UUID");
     if (!text.includes("Field Notes")) throw new Error("picker is missing Field Notes");
-    if (!text.includes("@brief")) throw new Error("picker is missing the slug id");
+    if (text.includes("@brief")) throw new Error("picker shows a slug id");
     const overflowX = getComputedStyle(picker).overflowX;
     if (overflowX !== "hidden" && overflowX !== "clip") {
       throw new Error(`picker scrolls sideways (${overflowX})`);
@@ -3570,54 +3458,6 @@ export async function enterState(action, arg, mac) {
         () => document.querySelector(".models-notice"),
         "ChatGPT plan notice",
       );
-    } else if (arg === "fallback") {
-      await wait(
-        () => (document.body.textContent || "").includes("Claude Opus · Claude Pro only."),
-        "fallback summary with model names",
-      );
-      const edit = document.querySelector("button[aria-label^='Edit fallbacks for']");
-      if (!edit) throw new Error("no fallback Edit button");
-      edit.click();
-      await wait(() => document.querySelector(".model-chain-editor"), "fallback editor");
-    } else if (arg === "chat-default-menu") {
-      const labels = ["Account default model", "계정 기본 모델"];
-      const triggers = labels.map((label) => `.chat-model-settings button[aria-label^="${label}:"]`).join(", ");
-      const items = labels.map((label) => `[role="menu"][aria-label="${label}"] [role="menuitemradio"]`).join(", ");
-      const menu = await wait(() => document.querySelector(triggers), "account default model button");
-      menu.scrollIntoView({ block: "center" });
-      let visibleSince = null;
-      await wait(() => {
-        const rect = document.querySelector(items)?.getBoundingClientRect();
-        if (!rect || rect.width === 0 || rect.top < 0 || rect.bottom > innerHeight) {
-          visibleSince = null;
-          if (menu.getAttribute("aria-expanded") === "false") {
-            menu.focus({ preventScroll: true });
-            menu.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-          }
-          return false;
-        }
-        visibleSince ??= performance.now();
-        return performance.now() - visibleSince >= 200;
-      }, "account models without bots");
-      return true;
-    } else if (arg === "chat") {
-      await wait(
-        () => document.querySelector(".chat-model-settings"),
-        "chat model settings",
-      );
-    } else if (arg === "catalog" || arg === "catalog-open") {
-      await wait(() => document.querySelector(".model-catalog"), "model catalog");
-      if (arg === "catalog-open") {
-        const older = [...document.querySelectorAll("button")].find(
-          (button) => (button.textContent || "").trim() === "More models",
-        );
-        if (!older) throw new Error("no More models row");
-        older.click();
-        await wait(
-          () => (document.body.textContent || "").includes("Claude Opus 4.6"),
-          "older model",
-        );
-      }
     }
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     return true;
@@ -4018,7 +3858,7 @@ export async function enterState(action, arg, mac) {
     }
     const rename = await wait(() => find("Edit team"), "Edit team menu item");
     rename.click();
-    await wait(() => document.querySelector(".group-dialog input"), "team rename dialog");
+    await wait(() => document.querySelector(".team-dialog input"), "team rename dialog");
     return true;
   }
   if (action === "edit-bot") {
@@ -4578,6 +4418,42 @@ export async function enterState(action, arg, mac) {
       }
       return true;
     }
+    if (arg === "figma") {
+      const row = await wait(
+        () =>
+          [...document.querySelectorAll(".connect-app-open")].find(
+            (button) => button.getAttribute("aria-label") === "Figma",
+          ),
+        "Figma",
+      );
+      row.click();
+      await wait(() => document.querySelector("input[aria-label='Personal access token']"), "Figma token field");
+      await wait(() => document.querySelector(".connect-apps-way-note .connect-apps-link"), "Figma token link");
+    }
+    if (arg === "registration-refused" || arg === "registration-refused-token") {
+      globalThis.__maruConnectPace = "registration-refused";
+      const card = await wait(
+        () =>
+          [...document.querySelectorAll(".connect-app-card")].find((item) =>
+            item.querySelector(".connect-app-open[aria-label='Figma']"),
+          ),
+        "Figma card",
+      );
+      card.querySelector(".connect-app-connect").click();
+      await wait(() => document.querySelector(".connect-apps-error[role='alert']"), "registration refusal");
+      if (arg === "registration-refused-token") {
+        const use = await wait(
+          () =>
+            [...document.querySelectorAll("button")].find(
+              (button) => button.textContent.trim() === "Use Figma (access token)",
+            ),
+          "use token button",
+        );
+        use.click();
+        await wait(() => document.querySelector("input[aria-label='Personal access token']"), "Figma token field");
+      }
+      delete globalThis.__maruConnectPace;
+    }
     const chip = { empty: "More", productivity: "Productivity" }[arg];
     if (chip !== undefined) {
       const category = await wait(
@@ -4993,41 +4869,6 @@ export async function enterState(action, arg, mac) {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     return true;
   }
-  if (action === "setup-server") {
-    await enterState("settings", "Setup check", mac);
-    const install = await wait(
-      () =>
-        [...document.querySelectorAll(".setup-tool-actions button")].find(
-          (el) => el.textContent.trim() === "Install Maru Server",
-        ),
-      "Install Maru Server button",
-      15000,
-    );
-    install.click();
-    const dialog = await wait(
-      () => document.querySelector("[role='dialog'].runs-dialog"),
-      "Maru Server install dialog",
-    );
-    if (arg === "confirm") return true;
-    [...dialog.querySelectorAll("button")]
-      .find((el) => el.textContent.trim() === "Install")
-      .click();
-    const ready = {
-      running: () =>
-        document.querySelector(".setup-server-log") &&
-        [...document.querySelectorAll(".setup-tool-actions button")].some(
-          (el) => el.textContent.trim() === "Cancel",
-        ),
-      failed: () => document.querySelector(".setup-tool-row .runs-error[role='alert']"),
-      paired: () =>
-        [...document.querySelectorAll(".setup-tool-row [role='status']")].some((el) =>
-          el.textContent.startsWith("Installed and paired"),
-        ),
-    }[arg];
-    await wait(ready, `Maru Server install ${arg}`);
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    return true;
-  }
   if (action === "import-settings") {
     await enterState("settings", "Import", mac);
     const setSelect = (el, value) => {
@@ -5175,21 +5016,6 @@ export async function enterState(action, arg, mac) {
           ),
         `the ${label} button`,
       );
-    if (arg === "git-confirm") {
-      await enterState("settings", "Notes", mac);
-      const field = await wait(
-        () =>
-          [...document.querySelectorAll(".modal label")]
-            .find((label) => label.textContent.trim() === "Folder on the server")
-            ?.control,
-        "the vault folder field",
-      );
-      type(field, "/vaults/Notes");
-      (await button(document, "Use folder")).click();
-      await wait(() => document.querySelector("[role='alertdialog']"), "the git confirm");
-      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-      return true;
-    }
     if (arg === "outdated") {
       hook.outdated();
       await hook.open("Plan.md");
@@ -5232,7 +5058,7 @@ export async function enterState(action, arg, mac) {
     return true;
   }
   if (action === "web-search") {
-    await enterState("settings", "Web search", mac);
+    await enterState("settings", "Keys", mac);
     const add = await wait(
       () =>
         [...document.querySelectorAll(".modal button")].find(
@@ -5901,32 +5727,6 @@ export async function enterState(action, arg, mac) {
     return true;
   }
   if (action === "memory" || action === "memory-from-bot-info") {
-    const openMenu = async (name) => {
-      const trigger = await wait(
-        () => document.querySelector(`.memory-settings button[aria-label^='${name}:']`),
-        `${name} menu`,
-      );
-      trigger.focus();
-      trigger.dispatchEvent(
-        new PointerEvent("pointerdown", {
-          bubbles: true,
-          cancelable: true,
-          button: 0,
-          pointerType: "mouse",
-        }),
-      );
-    };
-    const pick = async (label) => {
-      const item = await wait(
-        () =>
-          [...document.querySelectorAll("[role='menuitemradio']")].find(
-            (el) => (el.textContent || "").trim() === label,
-          ),
-        `menu item ${label}`,
-      );
-      item.click();
-      await wait(() => !document.querySelector("[role='menu']"), "menu closed");
-    };
     const buttonIn = (root, label) =>
       [...root.querySelectorAll("button")].find((el) => (el.textContent || "").trim() === label);
     if (action === "memory-from-bot-info") {
@@ -5939,87 +5739,43 @@ export async function enterState(action, arg, mac) {
       await wait(
         () =>
           document.querySelector(".memory-settings button[aria-label='Bot: Operations']") &&
-          document.querySelector(".memory-settings-list"),
+          document.querySelector(".memory-facts-group .memory-settings-list"),
         "Memory settings for Operations",
       );
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
       return true;
     }
-    const at = arg.lastIndexOf(":");
-    const step = at > 0 && !arg.endsWith(": Code") ? arg.slice(at + 1) : null;
-    const type = step ? arg.slice(0, at) : arg;
-    if (step === "seed") {
-      const now = Date.now();
-      localStorage.setItem(
-        "maru.memory.history.v1",
-        JSON.stringify({
-          chief: [
-            ["save", "MEMORY.md", "facts", true],
-            ["clear", "memory/2030-01-03.md", "episodic", true],
-            ["clear", "*:work", "work", false],
-            [
-              "undo",
-              `work/${"migrate-the-north-site-inventory-to-the-new-parts-catalog-".repeat(2)}0/brief.md`,
-              "work",
-              true,
-            ],
-          ].map(([kind, name, memoryType, undoable], index) => ({
-            id: `hist-audit-${index}`,
-            at: now - index * 3_600_000,
-            agentId: "chief",
-            name,
-            type: memoryType,
-            action: kind,
-            source: "user",
-            ...(undoable ? { previousContent: "Before.", previousHash: null } : {}),
-          })),
-        }),
-      );
-    }
     await enterState("settings", "Memory", mac);
-    if (type !== "Profile") {
-      await openMenu("Memory type");
-      await pick(type);
-    }
-    const list = await wait(
+    await wait(
       () =>
-        document.querySelector(".memory-settings-list") &&
-        !(document.querySelector(".memory-settings")?.textContent || "").includes("Loading…") &&
-        document.querySelector(".memory-settings-list"),
-      `${type} list`,
+        document.querySelector(".memory-facts-group .memory-settings-list") &&
+        document.querySelector(".memory-files-group .memory-settings-list") &&
+        !(document.querySelector(".memory-settings")?.textContent || "").includes("Loading…"),
+      "memory facts and files",
     );
-    if (step === "item-edit") {
-      const row = await wait(() => list.querySelector("li.memory-fact-item"), "first memory item");
-      const edit = await wait(() => buttonIn(row, "Edit"), "item Edit button");
-      edit.click();
-      await wait(() => row.querySelector(".memory-item-edit-form textarea, .memory-item-edit-form input"), "item edit form");
-    }
-    if (step === "view" || step === "edit" || step === "delete") {
-      const row =
-        type === "Facts"
-          ? await wait(() => document.querySelector(".memory-facts-group .memory-settings-summary"), "Facts summary")
-          : await wait(() => list.querySelector("li"), "first memory item");
-      const label =
-        type === "Facts"
-          ? step === "delete"
-            ? "Delete all"
-            : "Edit file"
-          : step === "delete"
-            ? "Delete"
-            : "View";
-      const button = await wait(() => buttonIn(row, label), `${step} button`);
-      button.click();
-      const dialog = await wait(
-        () => document.querySelector(".memory-editor-dialog, .memory-confirm-dialog"),
-        "memory dialog",
+    if (arg === "fact-delete") {
+      const row = await wait(
+        () => document.querySelector(".memory-facts-group li.memory-settings-item button"),
+        "fact Delete button",
       );
-      if (step === "edit") {
-        const edit = await wait(() => buttonIn(dialog, "Edit"), "Edit mode");
-        edit.click();
-        await wait(() => dialog.querySelector("textarea"), "memory editor");
-      } else if (step === "view") {
-        await wait(() => dialog.querySelector(".markdown"), "memory preview");
-      }
+      row.click();
+      await wait(() => document.querySelector(".memory-confirm-dialog"), "delete dialog");
+    }
+    if (arg === "all-facts") {
+      const button = await wait(
+        () => document.querySelector(".memory-facts-group .memory-settings-summary button"),
+        "Facts Delete all button",
+      );
+      button.click();
+      await wait(() => document.querySelector(".memory-confirm-dialog"), "delete dialog");
+    }
+    if (arg === "all-files") {
+      const button = await wait(
+        () => document.querySelector(".memory-files-group .memory-settings-summary button"),
+        "Files Delete all button",
+      );
+      button.click();
+      await wait(() => document.querySelector(".memory-confirm-dialog"), "delete dialog");
     }
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     return true;

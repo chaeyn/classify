@@ -59,7 +59,7 @@ function toDefaults(settings: DefaultsSource): ServerDefaults {
     resume: settings.resume !== false,
     soulApply: settings.soulApply ?? 'auto',
     handoff: settings.handoff?.default ?? 'ask',
-    handoffSeconds: settings.handoff?.afterSeconds ?? 30,
+    handoffSeconds: settings.handoff?.afterSeconds ?? 300,
     ...(settings.personName === undefined ? {} : { personName: settings.personName }),
     replySuggest: settings.replySuggest !== false,
     replyStyle: settings.replyStyle ?? null,

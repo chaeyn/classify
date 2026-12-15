@@ -6,7 +6,8 @@ const MESSAGE_KINDS = [...SHIPPED_MESSAGE_KINDS, "connect"] as const;
 const SHIPPED_TURN_TRIGGERS = ["user", "worker", "bot", "routine", "retry"] as const;
 const CONNECT_TURN_TRIGGERS = [...SHIPPED_TURN_TRIGGERS, "connect"] as const;
 const WAKE_TURN_TRIGGERS = [...CONNECT_TURN_TRIGGERS, "wake"] as const;
-export const TURN_TRIGGERS = [...WAKE_TURN_TRIGGERS, "resume"] as const;
+const RESUME_TURN_TRIGGERS = [...WAKE_TURN_TRIGGERS, "resume"] as const;
+export const TURN_TRIGGERS = [...RESUME_TURN_TRIGGERS, "worker-stream"] as const;
 export type TurnTrigger = (typeof TURN_TRIGGERS)[number];
 
 const TURN_STATUSES = ["running", "done", "error", "stopped", "interrupted"] as const;
@@ -860,7 +861,7 @@ ALTER TABLE bots ADD COLUMN check_in_minutes INTEGER CHECK (
 ALTER TABLE bots ADD COLUMN check_in_next_at TEXT;
 `;
 
-const resumeTurnTriggers = sqlTextList(TURN_TRIGGERS);
+const resumeTurnTriggers = sqlTextList(RESUME_TURN_TRIGGERS);
 const interruptReasons = sqlTextList(INTERRUPT_REASONS);
 
 const TURN_RESUME_SQL = `
@@ -897,6 +898,60 @@ FROM turns;
 DROP TABLE turns;
 ALTER TABLE turns_resume RENAME TO turns;
 CREATE INDEX turns_conversation ON turns (conversation_id, started_at);
+`;
+
+const workerStreamTurnTriggers = sqlTextList(TURN_TRIGGERS);
+
+const WORKER_STREAM_TURNS_SQL = `
+CREATE TABLE turns_worker_stream (
+  id TEXT PRIMARY KEY,
+  conversation_id TEXT NOT NULL REFERENCES conversations (id),
+  trigger TEXT NOT NULL CHECK (trigger IN (${workerStreamTurnTriggers})),
+  status TEXT NOT NULL CHECK (status IN (${turnStatuses})),
+  started_at TEXT NOT NULL,
+  ended_at TEXT,
+  attempts TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(attempts)),
+  error TEXT,
+  queued INTEGER NOT NULL DEFAULT 0 CHECK (queued IN (0, 1)),
+  status_text TEXT,
+  partial_message_id TEXT,
+  partial_text TEXT,
+  routine_id TEXT,
+  prompt TEXT,
+  queue_order INTEGER,
+  answer TEXT,
+  progress TEXT,
+  interrupt_reason TEXT CHECK (interrupt_reason IS NULL OR interrupt_reason IN (${interruptReasons})),
+  team TEXT CHECK (team IS NULL OR json_valid(team)),
+  team_post_id TEXT,
+  plan_step TEXT,
+  needs_input INTEGER NOT NULL DEFAULT 0 CHECK (needs_input IN (0, 1)),
+  input_message_id TEXT
+);
+
+INSERT INTO turns_worker_stream (
+  id, conversation_id, trigger, status, started_at, ended_at, attempts, error, queued,
+  status_text, partial_message_id, partial_text, routine_id, prompt, queue_order, answer, progress,
+  interrupt_reason, team, team_post_id, plan_step, needs_input, input_message_id
+)
+SELECT
+  id, conversation_id, trigger, status, started_at, ended_at, attempts, error, queued,
+  status_text, partial_message_id, partial_text, routine_id, prompt, queue_order, answer, progress,
+  interrupt_reason, team, team_post_id, plan_step, needs_input, input_message_id
+FROM turns;
+
+UPDATE turns_worker_stream
+SET trigger = 'worker-stream'
+WHERE trigger = 'worker'
+  AND conversation_id IN (SELECT id FROM conversations WHERE kind = 'worker');
+
+DROP TABLE turns;
+ALTER TABLE turns_worker_stream RENAME TO turns;
+CREATE INDEX turns_conversation ON turns (conversation_id, started_at);
+CREATE INDEX turns_running ON turns (conversation_id) WHERE status = 'running';
+CREATE INDEX turns_restart ON turns (conversation_id) WHERE status = 'interrupted' AND interrupt_reason = 'restart';
+CREATE INDEX turns_team_post ON turns (team_post_id);
+CREATE INDEX turns_plan_step ON turns (plan_step);
 `;
 
 const SKILL_LOOP_SQL = `
@@ -2203,6 +2258,25 @@ CREATE INDEX reply_suggestions_open ON reply_suggestions (conversation_id) WHERE
     version: 91,
     name: "conversation_reply_suggest",
     sql: `ALTER TABLE conversations ADD COLUMN reply_suggest INTEGER CHECK (reply_suggest IS NULL OR reply_suggest = 0);`,
+  },
+  {
+    version: 92,
+    name: "settings_defaults",
+    sql: `
+INSERT OR IGNORE INTO settings (key, value) VALUES ('resume', 'true');
+INSERT OR IGNORE INTO settings (key, value) VALUES ('handoff.afterSeconds', '300');
+`,
+  },
+  {
+    version: 93,
+    name: "turn_input_message",
+    sql: "ALTER TABLE turns ADD COLUMN input_message_id TEXT;",
+  },
+  {
+    version: 94,
+    name: "worker_stream_turns",
+    sql: WORKER_STREAM_TURNS_SQL,
+    foreignKeys: "off",
   },
 ];
 

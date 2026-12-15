@@ -492,16 +492,6 @@ function registerBuiltinPaletteActions(): void {
     run: (ctx) => ctx.openSettings('workspaces'),
   })
   registerPaletteAction({
-    id: 'settings:setup',
-    group: 'settings',
-    get title() {
-      return t('sidebar.palette.setupCheck')
-    },
-    icon: 'shield',
-    keywords: ['tmux', 'tools', 'deps', 'install'],
-    run: (ctx) => ctx.openSettings('setup'),
-  })
-  registerPaletteAction({
     id: 'settings:usage',
     group: 'settings',
     get title() {

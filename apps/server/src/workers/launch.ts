@@ -66,6 +66,7 @@ import { watchWorkerPrs } from "./pr-watch.js";
 import { nextWorkerStatus, type RunFact } from "./status.js";
 import { syncJoinedStreamPull } from "./stream-pull.js";
 import { startPaneStream } from "./pane-stream.js";
+import { closeFinishedWorkerStreamTurns } from "./stream.js";
 import {
   closeTranscriptFollows,
   followWorkerTranscript,
@@ -913,9 +914,13 @@ export function createWorkerWatcher(host: WorkerHost, intervalMs = WATCH_INTERVA
   let stopPull: (() => void) | null = null;
   let stopPanes: (() => Promise<void>) | null = null;
   let open = false;
+  const closeDrafts = (): void => {
+    if (closeFinishedWorkerStreamTurns(host.db, host.now().toISOString()) > 0) host.hub.flush();
+  };
   const tick = (): void => {
     if (sweep !== null) return;
     sweep = watchAll(host).finally(() => {
+      closeDrafts();
       sweep = null;
       if (!open) return;
       stopPull = syncJoinedStreamPull(host, stopPull);
@@ -927,6 +932,7 @@ export function createWorkerWatcher(host: WorkerHost, intervalMs = WATCH_INTERVA
       open = true;
       void reapStaleWorkerServers(host).catch(() => undefined);
       settleLostAcpWorkers(host);
+      closeDrafts();
       tick();
       timer = setInterval(tick, intervalMs);
       timer.unref();

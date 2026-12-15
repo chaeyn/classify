@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
-import { readFile, readdir, stat } from "node:fs/promises";
+import { readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { createServer, connect, type Server, type Socket } from "node:net";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -195,6 +195,10 @@ describe("maru serve --join", () => {
 
     expect(permissionBits((await stat(join(dataDir, "join.json"))).mode)).toBe(0o600);
     expect(permissionBits((await stat(join(dataDir, "device.key"))).mode)).toBe(0o600);
+    await until(async () => {
+      const saved = JSON.parse(await readFile(join(dataDir, "join.json"), "utf8")) as { reaches?: unknown[] };
+      return Array.isArray(saved.reaches) && saved.reaches.some((reach) => (reach as { kind?: string }).kind === "key");
+    }, "the key reach to be written");
     expect((await readdir(dataDir)).sort()).toEqual(["config.json", "device-noise.key", "device.key", "join.json", "logs", "maru.db", "maru.db-shm", "maru.db-wal", "runs", "server.sock", "ssh"].sort());
 
     await createBot(primary, "bot-a");
@@ -578,6 +582,31 @@ describe("a dead link to the primary", () => {
       async () => (await logOf(primary.dataDir)).includes(`"event":"device-dropped","device":"${device ?? ""}"`),
       "the device drop in the primary log",
     );
+  });
+
+  it("keeps the legacy reach first when a key reach is stored too", async () => {
+    const primary = await startPrimary();
+    const url = `http://127.0.0.1:${String(primary.port)}`;
+    const { home, dataDir } = tempHome();
+    const joined = await startJoined(dataDir, home, url, { code: await joinCode(primary) });
+    await until(() => linkState(joined) === "connected", "connected");
+    await stop(joined);
+    const file = join(dataDir, "join.json");
+    const record = JSON.parse(await readFile(file, "utf8")) as Record<string, unknown>;
+    record.reaches = [
+      { kind: "address", url: `ws://127.0.0.1:${String(primary.port)}/` },
+      {
+        kind: "key",
+        server: "a".repeat(26),
+        publicKey: Buffer.alloc(32, 1).toString("base64url"),
+        relays: ["http://127.0.0.1:1"],
+      },
+    ];
+    await writeFile(file, `${JSON.stringify(record, null, 2)}\n`);
+
+    const again = await startJoined(dataDir, home, url);
+    await until(() => linkState(again) === "connected", "connected over the legacy reach");
+    expect(await logOf(dataDir)).not.toContain('"event":"join-key-reach"');
   });
 });
 

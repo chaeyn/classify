@@ -11,6 +11,7 @@ import { storeTranscriptRows } from "./transcript.js";
 import {
   bootTmuxWorld,
   closeTmuxWorlds,
+  restartDaemon,
   type TmuxWorld,
 } from "./tmux-world.test-util.js";
 
@@ -89,6 +90,54 @@ describe("Worker transcript turns", () => {
     expect(
       readConversationPage(host.db, { conversation }).turns[0]?.state,
     ).toBe("done");
+  });
+
+  it("uses worker-stream for transcript drafts and closes a parked draft when the next segment opens", async () => {
+    world = await bootTmuxWorld();
+    await startWorker();
+    const host = world.services;
+    streamWorkerAssistant(host, "wrk-1", "First segment");
+    streamWorkerAssistant(host, "wrk-1", "Second segment");
+    const rows = host.db
+      .prepare("SELECT trigger, status, ended_at FROM turns ORDER BY rowid")
+      .all();
+    expect(rows.map((row) => row.trigger)).toEqual(["worker-stream", "worker-stream"]);
+    expect(rows.map((row) => row.status)).toEqual(["done", "running"]);
+    expect(rows[0]?.ended_at).not.toBeNull();
+    streamWorkerAssistant(host, "wrk-1", "Second segment grows");
+    const running = host.db
+      .prepare("SELECT count(*) AS n FROM turns WHERE status = 'running'")
+      .get();
+    expect(running).toEqual({ n: 1 });
+    cancelWorkerStream(host.db, "wrk-1", host.now().toISOString());
+    expect(
+      host.db.prepare("SELECT status FROM turns ORDER BY rowid").all().map((row) => row.status),
+    ).toEqual(["done", "done"]);
+  });
+
+  it("closes a draft for an ended Worker on restart without interrupting it", async () => {
+    world = await bootTmuxWorld();
+    await startWorker();
+    const host = world.services;
+    streamWorkerAssistant(host, "wrk-1", "Half written");
+    const conversation = await transcriptId();
+    host.db
+      .prepare(
+        "UPDATE workers SET status = 'done', tmux_target = NULL, capabilities = '[\"rerun\"]' WHERE id = 'wrk-1'",
+      )
+      .run();
+    await restartDaemon(world);
+    const turns = world.services.db
+      .prepare("SELECT trigger, status, ended_at FROM turns WHERE conversation_id = ?")
+      .all(conversation);
+    expect(turns).toHaveLength(1);
+    expect(turns[0]).toMatchObject({ trigger: "worker-stream", status: "done" });
+    expect(turns[0]?.ended_at).not.toBeNull();
+    expect(
+      world.services.db
+        .prepare("SELECT count(*) AS n FROM turns WHERE status = 'interrupted'")
+        .get(),
+    ).toEqual({ n: 0 });
   });
 
   it("stores each assistant with its steps and keeps user rows on a boundary", async () => {

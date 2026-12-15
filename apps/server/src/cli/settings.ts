@@ -1,7 +1,24 @@
 import { randomUUID } from "node:crypto";
-import { parse, PERMISSION_MODES, personName as personNameSchema, TASK_TIERS, type PermissionMode, type Settings, type TaskTierName } from "@chaeyn/maru-protocol";
+import {
+  parse,
+  PERMISSION_MODES,
+  personName as personNameSchema,
+  TASK_TIERS,
+  VOICE_TTS_VOICES,
+  type Bot,
+  type ChainEntry,
+  type CleanupPolicyPatch,
+  type PermissionMode,
+  type Result,
+  type Settings,
+  type TaskTierName,
+  type VaultStatus,
+  type VoiceStatus,
+} from "@chaeyn/maru-protocol";
 import { UsageError } from "../daemon/errors.js";
+import { readApiKey } from "./account.js";
 import { callMethod } from "./client.js";
+import type { RunOptions } from "./run.js";
 
 export type SettingsArgs =
   | { readonly action: "get" }
@@ -18,16 +35,40 @@ export type SettingsArgs =
       readonly historyTokens?: number;
       readonly personName?: string | null;
       readonly replySuggest?: boolean;
+      readonly cleanup?: CleanupPolicyPatch;
+      readonly image?: ChainEntry | null;
+      readonly resetReplyStyle?: true;
       readonly task?: {
         readonly tier: TaskTierName;
         readonly model?: { readonly account: string; readonly model: string } | null;
         readonly effort?: string | null;
         readonly followChat?: boolean;
-        readonly reset?: boolean;
+        readonly chain?: readonly ChainEntry[] | null;
+        readonly reset?: true;
       };
+      readonly bot?: {
+        readonly id: string;
+        readonly chain?: readonly ChainEntry[];
+        readonly effort?: string | null;
+      };
+      readonly voice?: {
+        readonly speaker?: string;
+        readonly externalUrl?: string | null;
+        readonly apiKey?: string | null;
+        readonly keyPrompt?: true;
+        readonly install?: true;
+      };
+      readonly vault?: {
+        readonly path?: string;
+        readonly initGit?: boolean;
+        readonly bring?: boolean;
+        readonly embeddingsUrl?: string | null;
+        readonly embeddingsModel?: string;
+      };
+      readonly designerWeekly?: "on" | "off" | "run";
     };
 
-export const SETTINGS_USAGE = `  settings get                         print account defaults
+export const SETTINGS_USAGE = `  settings get                         print account defaults and CLI-only settings
   settings set [--effort <level> | --no-effort]
                [--device <id> | --no-device] [--folder <path> | --no-folder]
                [--resume | --no-resume] [--soul-apply auto|approve]
@@ -36,7 +77,21 @@ export const SETTINGS_USAGE = `  settings get                         print acco
                [--name <text> | --no-name] [--reply-suggest on|off]
                [--task <tier> [--model <account> <model> | --no-model]
                  [--task-effort <level> | --no-task-effort]
+                 [--chain <account> <model>]... [--no-chain]
                  [--follow-chat | --no-follow-chat] [--reset]]
+               [--image <account> <model> | --no-image]
+               [--bot <id> [--chain <account> <model>]... [--no-chain]
+                 [--bot-effort <level> | --no-bot-effort]]
+               [--reset-reply-style]
+               [--cache-max-age-days <1-3650>] [--cache-max-mb <number>]
+               [--logs-max-age-days <1-3650>] [--logs-max-mb <number>]
+               [--episodic-retention never|<days>]
+               [--voice-speaker seoyeon|minjun]
+               [--voice-external <url> | --no-voice-external]
+               [--voice-key | --no-voice-key] [--voice-install]
+               [--notes <folder> [--notes-init-git] [--notes-bring]]
+               [--notes-embeddings <url|off> [--notes-embeddings-model <name>]]
+               [--designer-weekly on|off|run]
 `;
 
 export function parseSettingsArgs(argv: readonly string[]): SettingsArgs {
@@ -49,39 +104,174 @@ export function parseSettingsArgs(argv: readonly string[]): SettingsArgs {
   return { action, ...parseSet(rest) };
 }
 
-export async function runSettings(args: SettingsArgs, socketPath: string, env?: NodeJS.ProcessEnv): Promise<string> {
-  if (args.action === "get") return formatSettings(await callMethod(socketPath, "settings.get", {}, undefined, env));
-  const settings = await callMethod(
-    socketPath,
-    "settings.update",
-    {
-      key: randomUUID(),
-      ...(args.effort === undefined ? {} : { effort: args.effort }),
-      ...(args.device === undefined ? {} : { device: args.device }),
-      ...(args.folder === undefined ? {} : { folder: args.folder }),
-      ...(args.resume === undefined ? {} : { resume: args.resume }),
-      ...(args.soulApply === undefined ? {} : { soulApply: args.soulApply }),
-      ...(args.handoff === undefined && args.handoffSeconds === undefined
-        ? {}
-        : {
-            handoff: {
-              ...(args.handoff === undefined ? {} : { default: args.handoff }),
-              ...(args.handoffSeconds === undefined ? {} : { afterSeconds: args.handoffSeconds }),
-            },
-          }),
-      ...(args.historyTokens === undefined ? {} : { historyTokens: args.historyTokens }),
-      ...(args.personName === undefined ? {} : { personName: args.personName }),
-      ...(args.replySuggest === undefined ? {} : { replySuggest: args.replySuggest }),
-      ...(args.task === undefined ? {} : { task: args.task }),
-    },
-    undefined,
-    env,
-  );
+type SettingsSnapshot = {
+  readonly settings: Settings;
+  readonly bots?: readonly Bot[];
+  readonly voice?: VoiceStatus;
+  readonly vault?: VaultStatus;
+  readonly designerWeekly?: Result<"designer.weekly.get">;
+};
+
+export async function runSettings(args: SettingsArgs, socketPath: string, options: RunOptions = {}): Promise<string> {
+  const env = options.env;
+  if (args.action === "get") return formatSnapshot(await readSnapshot(socketPath, env));
+  let settings: Settings | undefined;
+  const update: Record<string, unknown> = {};
+  if (args.effort !== undefined) update["effort"] = args.effort;
+  if (args.device !== undefined) update["device"] = args.device;
+  if (args.folder !== undefined) update["folder"] = args.folder;
+  if (args.resume !== undefined) update["resume"] = args.resume;
+  if (args.soulApply !== undefined) update["soulApply"] = args.soulApply;
+  if (args.handoff !== undefined || args.handoffSeconds !== undefined) {
+    update["handoff"] = {
+      ...(args.handoff === undefined ? {} : { default: args.handoff }),
+      ...(args.handoffSeconds === undefined ? {} : { afterSeconds: args.handoffSeconds }),
+    };
+  }
+  if (args.historyTokens !== undefined) update["historyTokens"] = args.historyTokens;
+  if (args.personName !== undefined) update["personName"] = args.personName;
+  if (args.replySuggest !== undefined) update["replySuggest"] = args.replySuggest;
+  if (args.task !== undefined) {
+    update["task"] = {
+      tier: args.task.tier,
+      ...(args.task.reset === true ? { reset: true } : {}),
+      ...(args.task.model !== undefined ? { model: args.task.model } : {}),
+      ...(args.task.effort !== undefined ? { effort: args.task.effort } : {}),
+      ...(args.task.followChat === undefined ? {} : { followChat: args.task.followChat }),
+      ...(args.task.chain === undefined ? {} : args.task.chain === null ? { chain: [] } : { chain: [...args.task.chain] }),
+    };
+  }
+  if (args.image !== undefined) update["image"] = args.image;
+  if (args.cleanup !== undefined) update["cleanup"] = args.cleanup;
+  if (Object.keys(update).length > 0) {
+    settings = await callMethod(socketPath, "settings.update", { key: randomUUID(), ...update }, undefined, env);
+  }
+  if (args.resetReplyStyle === true) {
+    await callMethod(socketPath, "conversation.suggestReply.reset", { key: randomUUID() }, undefined, env);
+  }
+  if (args.bot !== undefined) {
+    const botParams: Record<string, unknown> = { id: args.bot.id, key: randomUUID() };
+    if (args.bot.chain !== undefined) botParams["chain"] = [...args.bot.chain];
+    if (args.bot.effort !== undefined) botParams["effort"] = args.bot.effort;
+    await callMethod(socketPath, "bot.update", botParams as never, undefined, env);
+  }
+  if (args.designerWeekly !== undefined) {
+    if (args.designerWeekly === "on" || args.designerWeekly === "off") {
+      await callMethod(
+        socketPath,
+        "designer.weekly.set",
+        { enabled: args.designerWeekly === "on", key: randomUUID() },
+        undefined,
+        env,
+      );
+    } else {
+      const current = await callMethod(socketPath, "designer.weekly.get", {}, undefined, env);
+      await callMethod(
+        socketPath,
+        "designer.weekly.set",
+        { enabled: current.enabled, run: true, key: randomUUID() },
+        undefined,
+        env,
+      );
+    }
+  }
+  if (args.vault !== undefined) {
+    if (args.vault.path !== undefined) {
+      await callMethod(
+        socketPath,
+        "vault.use",
+        {
+          path: args.vault.path,
+          key: randomUUID(),
+          ...(args.vault.initGit === true ? { initGit: true } : {}),
+          ...(args.vault.bring === true ? { bring: true } : {}),
+        },
+        undefined,
+        env,
+      );
+    }
+    if (args.vault.embeddingsUrl !== undefined) {
+      await callMethod(
+        socketPath,
+        "vault.embeddings",
+        {
+          url: args.vault.embeddingsUrl,
+          key: randomUUID(),
+          ...(args.vault.embeddingsModel === undefined ? {} : { model: args.vault.embeddingsModel }),
+        },
+        undefined,
+        env,
+      );
+    }
+  }
+  if (args.voice !== undefined) {
+    if (args.voice.externalUrl !== undefined || args.voice.apiKey !== undefined) {
+      const apiKey = args.voice.keyPrompt === true ? await readApiKey(options) : args.voice.apiKey;
+      await callMethod(
+        socketPath,
+        "voice.external.set",
+        {
+          url: args.voice.externalUrl === undefined ? null : args.voice.externalUrl,
+          ...(apiKey === undefined ? {} : { apiKey }),
+        },
+        undefined,
+        env,
+      );
+    }
+    if (args.voice.speaker !== undefined) {
+      await callMethod(
+        socketPath,
+        "voice.tts.voice.set",
+        { voice: args.voice.speaker as "seoyeon" | "minjun" },
+        undefined,
+        env,
+      );
+    }
+    if (args.voice.install === true) await callMethod(socketPath, "voice.install", {}, undefined, env);
+  }
+  if (settings === undefined) settings = await callMethod(socketPath, "settings.get", {}, undefined, env);
   return formatSettings(settings);
 }
 
+async function readSnapshot(socketPath: string, env?: NodeJS.ProcessEnv): Promise<SettingsSnapshot> {
+  const [settings, listed, voice, vault, designerWeekly] = await Promise.all([
+    callMethod(socketPath, "settings.get", {}, undefined, env),
+    callMethod(socketPath, "bot.list", {}, undefined, env).catch(() => null),
+    callMethod(socketPath, "voice.status", {}, undefined, env).catch(() => null),
+    callMethod(socketPath, "vault.status", {}, undefined, env).catch(() => null),
+    callMethod(socketPath, "designer.weekly.get", {}, undefined, env).catch(() => null),
+  ]);
+  return {
+    settings,
+    ...(listed === null ? {} : { bots: listed.bots }),
+    ...(voice === null ? {} : { voice }),
+    ...(vault === null ? {} : { vault }),
+    ...(designerWeekly === null ? {} : { designerWeekly }),
+  };
+}
+
+function formatSnapshot(snapshot: SettingsSnapshot): string {
+  const head = formatSettings(snapshot.settings);
+  const bots = snapshot.bots === undefined ? "" : formatBots(snapshot.bots);
+  const voice = snapshot.voice === undefined ? "" : formatVoice(snapshot.voice);
+  const vault = snapshot.vault === undefined ? "" : formatVault(snapshot.vault);
+  const designer = snapshot.designerWeekly === undefined ? "" : formatDesigner(snapshot.designerWeekly);
+  return `${head}${bots}${voice}${vault}${designer}`;
+}
+
 function formatSettings(settings: Settings): string {
-  const head = `permission: ${settings.permission}\neffort: ${settings.effort ?? "-"}\ndevice: ${settings.device ?? "-"}\nfolder: ${settings.folder ?? "-"}\nresume: ${settings.resume === false ? "off" : "on"}\nsoul-apply: ${settings.soulApply ?? "auto"}\nhandoff: ${settings.handoff?.default ?? "ask"}\nhandoff-seconds: ${String(settings.handoff?.afterSeconds ?? 30)}\nhistory-tokens: ${String(settings.historyTokens ?? 160_000)}\nname: ${settings.personName ?? "-"}\nreply suggestions: ${settings.replySuggest === false ? "off" : "on"}\n`;
+  const handoffSeconds = settings.handoff?.afterSeconds ?? 300;
+  const cleanup = settings.cleanup;
+  const cleanupLine =
+    cleanup === undefined
+      ? ""
+      : `cleanup: cache ${String(cleanup.cacheMaxAgeDays)}d/${formatBytes(cleanup.cacheMaxBytes)} logs ${String(cleanup.logsMaxAgeDays)}d/${formatBytes(cleanup.logsMaxBytes)} episodic-retention ${cleanup.episodicRetentionDays === null ? "never" : `${String(cleanup.episodicRetentionDays)}d`}\n`;
+  const replyStyle =
+    settings.replyStyle === null || settings.replyStyle === undefined
+      ? "-"
+      : `built ${settings.replyStyle.builtAt} from ${String(settings.replyStyle.fromCount)}`;
+  const image = settings.tasks?.image;
+  const head = `permission: ${settings.permission}\neffort: ${settings.effort ?? "-"}\ndevice: ${settings.device ?? "-"}\nfolder: ${settings.folder ?? "-"}\nresume: ${settings.resume === false ? "off" : "on"}\nsoul-apply: ${settings.soulApply ?? "auto"}\nhandoff: ${settings.handoff?.default ?? "ask"}\nhandoff-seconds: ${String(handoffSeconds)}\nhistory-tokens: ${String(settings.historyTokens ?? 160_000)}\nname: ${settings.personName ?? "-"}\nreply suggestions: ${settings.replySuggest === false ? "off" : "on"}\nreply-style: ${replyStyle}\nimage: ${image === undefined || image === null ? "-" : formatEntry(image)}\n${cleanupLine}`;
   if (settings.tasks === undefined) return head;
   const lines = TASK_TIERS.map((tier) => {
     const row = settings.tasks?.[tier];
@@ -92,20 +282,63 @@ function formatSettings(settings: Settings): string {
         : row.model.account === undefined
           ? row.model.model
           : `${row.model.account}/${row.model.model}`;
-    return `  ${tier}: ${model} ${row.source} effort ${row.effort ?? "-"}`;
+    const fallbacks = row.chain.length === 0 ? "" : ` fallbacks ${row.chain.map(formatEntry).join(" -> ")}`;
+    const follow = tier === "default" && row.followChat ? " follow-chat" : "";
+    return `  ${tier}: ${model} ${row.source} effort ${row.effort ?? "-"}${fallbacks}${follow}`;
   });
   return `${head}tasks:\n${lines.join("\n")}\n`;
 }
 
-function parseSet(argv: readonly string[]): Omit<Extract<SettingsArgs, { action: "set" }>, "action"> {
+function formatEntry(entry: ChainEntry): string {
+  return entry.account === undefined ? entry.model : `${entry.account}/${entry.model}`;
+}
+
+function formatBots(bots: readonly Bot[]): string {
+  if (bots.length === 0) return "bots: -\n";
+  const lines = bots.map((bot) => {
+    const chain = bot.chain.length === 0 ? "-" : bot.chain.map(formatEntry).join(" -> ");
+    return `  ${bot.id}: ${chain} effort ${bot.effort ?? "-"}`;
+  });
+  return `bots:\n${lines.join("\n")}\n`;
+}
+
+function formatVoice(status: VoiceStatus): string {
+  const speaker = status.ttsVoice ?? "-";
+  const external = status.external === null || status.external === undefined
+    ? "-"
+    : `${status.external.url}${status.external.keySaved ? " (key saved)" : ""}`;
+  const builtin = status.builtin?.phase ?? "-";
+  return `voice: speaker ${speaker} external ${external} builtin ${builtin}\n`;
+}
+
+function formatVault(status: VaultStatus): string {
+  const embeddings = status.embeddings;
+  const emb = embeddings === undefined ? "-" : `${embeddings.url}${embeddings.model === undefined ? "" : ` model ${embeddings.model}`}`;
+  return `notes-vault: ${status.path} (${String(status.notes)} notes, git ${status.git ? "on" : "off"}, embeddings ${emb})\n`;
+}
+
+function formatDesigner(state: Result<"designer.weekly.get">): string {
+  return `designer-weekly: ${state.enabled ? "on" : "off"}\n`;
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes >= 1024 * 1024 * 1024) return `${String(Math.round((bytes / (1024 * 1024 * 1024)) * 100) / 100)} GB`;
+  if (bytes >= 1024 * 1024) return `${String(Math.round((bytes / (1024 * 1024)) * 100) / 100)} MB`;
+  if (bytes >= 1024) return `${String(Math.round((bytes / 1024) * 100) / 100)} KB`;
+  return `${String(bytes)} B`;
+}
+
+type SetArgs = Omit<Extract<SettingsArgs, { action: "set" }>, "action">;
+
+function parseSet(argv: readonly string[]): SetArgs {
   let permission: PermissionMode | undefined;
+  let confirm: "full-access" | undefined;
   let effort: string | undefined;
   let clearEffort = false;
   let device: string | undefined;
   let clearDevice = false;
   let folder: string | undefined;
   let clearFolder = false;
-  let confirm: "full-access" | undefined;
   let task: TaskTierName | undefined;
   let modelAccount: string | undefined;
   let modelId: string | undefined;
@@ -113,6 +346,15 @@ function parseSet(argv: readonly string[]): Omit<Extract<SettingsArgs, { action:
   let taskEffort: string | undefined;
   let clearTaskEffort = false;
   let followChat: boolean | undefined;
+  let taskChain: ChainEntry[] = [];
+  let clearTaskChain = false;
+  const chainEntries: ChainEntry[] = [];
+  let clearChain = false;
+  let botId: string | undefined;
+  let botEffort: string | undefined;
+  let clearBotEffort = false;
+  let image: ChainEntry | undefined;
+  let clearImage = false;
   let resume: boolean | undefined;
   let soulApply: "auto" | "approve" | undefined;
   let handoff: "ask" | "auto" | undefined;
@@ -120,7 +362,20 @@ function parseSet(argv: readonly string[]): Omit<Extract<SettingsArgs, { action:
   let historyTokens: number | undefined;
   let personName: string | null | undefined;
   let replySuggest: boolean | undefined;
+  let resetReplyStyle = false;
   let reset = false;
+  let cleanup: CleanupPolicyPatch = {};
+  let voiceSpeaker: string | undefined;
+  let voiceExternalUrl: string | null | undefined;
+  let voiceApiKey: string | null | undefined;
+  let voiceKeyPrompt = false;
+  let voiceInstall = false;
+  let vaultPath: string | undefined;
+  let vaultInitGit = false;
+  let vaultBring = false;
+  let vaultEmbeddingsUrl: string | null | undefined;
+  let vaultEmbeddingsModel: string | undefined;
+  let designerWeekly: "on" | "off" | "run" | undefined;
   for (let index = 0; index < argv.length; index += 1) {
     const token = argv[index];
     if (token === undefined) break;
@@ -181,23 +436,12 @@ function parseSet(argv: readonly string[]): Omit<Extract<SettingsArgs, { action:
       continue;
     }
     if (token === "--model") {
-      const account = argv[index + 1];
-      const model = argv[index + 2];
-      if (
-        account === undefined ||
-        model === undefined ||
-        account.length === 0 ||
-        model.length === 0 ||
-        account.startsWith("-") ||
-        model.startsWith("-")
-      ) {
-        throw new UsageError("usage: --model <account> <model>");
-      }
+      const pair = readPair(argv, index, "--model");
       if (modelAccount !== undefined) throw new UsageError("--model was given twice");
       if (clearModel) throw new UsageError("--model and --no-model cannot be combined");
-      modelAccount = account;
-      modelId = model;
-      index += 2;
+      modelAccount = pair.account;
+      modelId = pair.model;
+      index = pair.index;
       continue;
     }
     if (token === "--no-model") {
@@ -220,6 +464,39 @@ function parseSet(argv: readonly string[]): Omit<Extract<SettingsArgs, { action:
       clearTaskEffort = true;
       continue;
     }
+    if (token === "--chain") {
+      const pair = readPair(argv, index, "--chain");
+      chainEntries.push({ account: pair.account, model: pair.model });
+      index = pair.index;
+      continue;
+    }
+    if (token === "--no-chain") {
+      if (clearChain) throw new UsageError("--no-chain was given twice");
+      if (chainEntries.length > 0) throw new UsageError("--chain and --no-chain cannot be combined");
+      clearChain = true;
+      continue;
+    }
+    if (token === "--bot" || token.startsWith("--bot=")) {
+      if (botId !== undefined) throw new UsageError("--bot was given twice");
+      const read = readValue(argv, index, "--bot");
+      botId = read.value;
+      index = read.index;
+      continue;
+    }
+    if (token === "--bot-effort" || token.startsWith("--bot-effort=")) {
+      if (botEffort !== undefined) throw new UsageError("--bot-effort was given twice");
+      if (clearBotEffort) throw new UsageError("--bot-effort and --no-bot-effort cannot be combined");
+      const read = readValue(argv, index, "--bot-effort");
+      botEffort = read.value;
+      index = read.index;
+      continue;
+    }
+    if (token === "--no-bot-effort") {
+      if (clearBotEffort) throw new UsageError("--no-bot-effort was given twice");
+      if (botEffort !== undefined) throw new UsageError("--bot-effort and --no-bot-effort cannot be combined");
+      clearBotEffort = true;
+      continue;
+    }
     if (token === "--follow-chat") {
       if (followChat !== undefined) throw new UsageError("--follow-chat was given twice");
       followChat = true;
@@ -228,6 +505,20 @@ function parseSet(argv: readonly string[]): Omit<Extract<SettingsArgs, { action:
     if (token === "--no-follow-chat") {
       if (followChat !== undefined) throw new UsageError("--follow-chat and --no-follow-chat cannot be combined");
       followChat = false;
+      continue;
+    }
+    if (token === "--image") {
+      if (image !== undefined) throw new UsageError("--image was given twice");
+      if (clearImage) throw new UsageError("--image and --no-image cannot be combined");
+      const pair = readPair(argv, index, "--image");
+      image = { account: pair.account, model: pair.model };
+      index = pair.index;
+      continue;
+    }
+    if (token === "--no-image") {
+      if (clearImage) throw new UsageError("--no-image was given twice");
+      if (image !== undefined) throw new UsageError("--image and --no-image cannot be combined");
+      clearImage = true;
       continue;
     }
     if (token === "--resume" || token === "--no-resume") {
@@ -294,6 +585,124 @@ function parseSet(argv: readonly string[]): Omit<Extract<SettingsArgs, { action:
       index = read.index;
       continue;
     }
+    if (token === "--reset-reply-style") {
+      if (resetReplyStyle) throw new UsageError("--reset-reply-style was given twice");
+      resetReplyStyle = true;
+      continue;
+    }
+    if (token === "--cache-max-age-days" || token.startsWith("--cache-max-age-days=")) {
+      const read = readInteger(argv, index, "--cache-max-age-days", 1, 3650);
+      cleanup = { ...cleanup, cacheMaxAgeDays: read.value };
+      index = read.index;
+      continue;
+    }
+    if (token === "--cache-max-mb" || token.startsWith("--cache-max-mb=")) {
+      const read = readMegabytes(argv, index, "--cache-max-mb");
+      cleanup = { ...cleanup, cacheMaxBytes: read.value };
+      index = read.index;
+      continue;
+    }
+    if (token === "--logs-max-age-days" || token.startsWith("--logs-max-age-days=")) {
+      const read = readInteger(argv, index, "--logs-max-age-days", 1, 3650);
+      cleanup = { ...cleanup, logsMaxAgeDays: read.value };
+      index = read.index;
+      continue;
+    }
+    if (token === "--logs-max-mb" || token.startsWith("--logs-max-mb=")) {
+      const read = readMegabytes(argv, index, "--logs-max-mb");
+      cleanup = { ...cleanup, logsMaxBytes: read.value };
+      index = read.index;
+      continue;
+    }
+    if (token === "--episodic-retention" || token.startsWith("--episodic-retention=")) {
+      const read = readValue(argv, index, "--episodic-retention");
+      if (read.value === "never" || read.value === "none") cleanup = { ...cleanup, episodicRetentionDays: null };
+      else {
+        const days = Number(read.value);
+        if (!Number.isInteger(days) || days < 1 || days > 3650) {
+          throw new UsageError("usage: maru settings set --episodic-retention never|<1-3650 days>");
+        }
+        cleanup = { ...cleanup, episodicRetentionDays: days };
+      }
+      index = read.index;
+      continue;
+    }
+    if (token === "--voice-speaker" || token.startsWith("--voice-speaker=")) {
+      if (voiceSpeaker !== undefined) throw new UsageError("--voice-speaker was given twice");
+      const read = readValue(argv, index, "--voice-speaker");
+      if (!(VOICE_TTS_VOICES as readonly string[]).includes(read.value)) {
+        throw new UsageError(`--voice-speaker must be one of ${VOICE_TTS_VOICES.join(", ")}`);
+      }
+      voiceSpeaker = read.value;
+      index = read.index;
+      continue;
+    }
+    if (token === "--voice-external" || token.startsWith("--voice-external=")) {
+      if (voiceExternalUrl !== undefined) throw new UsageError("--voice-external was given twice");
+      const read = readValue(argv, index, "--voice-external");
+      voiceExternalUrl = read.value === "off" ? null : read.value;
+      index = read.index;
+      continue;
+    }
+    if (token === "--no-voice-external") {
+      if (voiceExternalUrl !== undefined) throw new UsageError("--voice-external was given twice");
+      voiceExternalUrl = null;
+      continue;
+    }
+    if (token === "--voice-key") {
+      if (voiceKeyPrompt || voiceApiKey !== undefined) throw new UsageError("--voice-key was given twice");
+      voiceKeyPrompt = true;
+      continue;
+    }
+    if (token === "--no-voice-key") {
+      if (voiceKeyPrompt || voiceApiKey !== undefined) throw new UsageError("--voice-key and --no-voice-key cannot be combined");
+      voiceApiKey = null;
+      continue;
+    }
+    if (token === "--voice-install") {
+      if (voiceInstall) throw new UsageError("--voice-install was given twice");
+      voiceInstall = true;
+      continue;
+    }
+    if (token === "--notes" || token.startsWith("--notes=")) {
+      if (vaultPath !== undefined) throw new UsageError("--notes was given twice");
+      const read = readValue(argv, index, "--notes");
+      vaultPath = read.value;
+      index = read.index;
+      continue;
+    }
+    if (token === "--notes-init-git") {
+      vaultInitGit = true;
+      continue;
+    }
+    if (token === "--notes-bring") {
+      vaultBring = true;
+      continue;
+    }
+    if (token === "--notes-embeddings" || token.startsWith("--notes-embeddings=")) {
+      if (vaultEmbeddingsUrl !== undefined) throw new UsageError("--notes-embeddings was given twice");
+      const read = readValue(argv, index, "--notes-embeddings");
+      vaultEmbeddingsUrl = read.value === "off" ? null : read.value;
+      index = read.index;
+      continue;
+    }
+    if (token === "--notes-embeddings-model" || token.startsWith("--notes-embeddings-model=")) {
+      if (vaultEmbeddingsModel !== undefined) throw new UsageError("--notes-embeddings-model was given twice");
+      const read = readValue(argv, index, "--notes-embeddings-model");
+      vaultEmbeddingsModel = read.value;
+      index = read.index;
+      continue;
+    }
+    if (token === "--designer-weekly" || token.startsWith("--designer-weekly=")) {
+      if (designerWeekly !== undefined) throw new UsageError("--designer-weekly was given twice");
+      const read = readValue(argv, index, "--designer-weekly");
+      if (read.value !== "on" && read.value !== "off" && read.value !== "run") {
+        throw new UsageError("usage: maru settings set --designer-weekly on|off|run");
+      }
+      designerWeekly = read.value;
+      index = read.index;
+      continue;
+    }
     if (token === "--reset") {
       if (reset) throw new UsageError("--reset was given twice");
       reset = true;
@@ -310,9 +719,38 @@ function parseSet(argv: readonly string[]): Omit<Extract<SettingsArgs, { action:
     throw new UsageError(`unknown option ${token}`);
   }
   const taskFields = task !== undefined || modelAccount !== undefined || clearModel || taskEffort !== undefined || clearTaskEffort || followChat !== undefined || reset;
+  const chainFields = chainEntries.length > 0 || clearChain;
+  if (chainFields && task === undefined && botId === undefined) throw new UsageError("--chain needs --task <tier> or --bot <id>");
+  if (task !== undefined && botId !== undefined) throw new UsageError("--task and --bot cannot be combined");
   if (taskFields && task === undefined) throw new UsageError("--task <tier> is required");
+  if (botId === undefined && (botEffort !== undefined || clearBotEffort)) throw new UsageError("--bot <id> is required");
+  if (botId !== undefined && taskFields) throw new UsageError("--task and --bot cannot be combined");
+  if (botId === undefined && chainFields && task === undefined) throw new UsageError("--bot <id> is required");
+  if (task !== undefined) {
+    if (chainFields) {
+      if (clearChain && chainEntries.length > 0) throw new UsageError("--chain and --no-chain cannot be combined");
+      if (clearChain) clearTaskChain = true;
+      else taskChain = chainEntries;
+    }
+  }
+  if (voiceInstall && voiceExternalUrl === undefined && voiceApiKey === undefined && voiceSpeaker === undefined) {
+    // install is its own action and keeps the set valid
+  }
+  if ((voiceExternalUrl === null && voiceKeyPrompt) || ((voiceKeyPrompt || voiceApiKey !== undefined) && voiceExternalUrl === undefined)) {
+    throw new UsageError("--voice-key needs --voice-external <url>");
+  }
+  if (vaultEmbeddingsModel !== undefined && vaultEmbeddingsUrl === undefined) throw new UsageError("--notes-embeddings-model needs --notes-embeddings");
+  if ((vaultInitGit || vaultBring) && vaultPath === undefined) throw new UsageError("--notes-init-git and --notes-bring need --notes <folder>");
   const ignored = permission !== undefined || confirm !== undefined;
-  if (!ignored && effort === undefined && !clearEffort && device === undefined && !clearDevice && folder === undefined && !clearFolder && resume === undefined && soulApply === undefined && handoff === undefined && handoffSeconds === undefined && historyTokens === undefined && personName === undefined && replySuggest === undefined && !taskFields) {
+  const hasSetting =
+    effort !== undefined || clearEffort || device !== undefined || clearDevice || folder !== undefined || clearFolder ||
+    resume !== undefined || soulApply !== undefined || handoff !== undefined || handoffSeconds !== undefined ||
+    historyTokens !== undefined || personName !== undefined || replySuggest !== undefined ||
+    taskFields || botId !== undefined || botEffort !== undefined || clearBotEffort || chainEntries.length > 0 || clearChain ||
+    image !== undefined || clearImage || resetReplyStyle || Object.keys(cleanup).length > 0 ||
+    voiceSpeaker !== undefined || voiceExternalUrl !== undefined || voiceApiKey !== undefined || voiceKeyPrompt || voiceInstall ||
+    vaultPath !== undefined || vaultEmbeddingsUrl !== undefined || designerWeekly !== undefined;
+  if (!ignored && !hasSetting) {
     throw new UsageError("usage: maru settings set needs a setting");
   }
   return {
@@ -327,18 +765,54 @@ function parseSet(argv: readonly string[]): Omit<Extract<SettingsArgs, { action:
     ...(historyTokens === undefined ? {} : { historyTokens }),
     ...(personName === undefined ? {} : { personName }),
     ...(replySuggest === undefined ? {} : { replySuggest }),
+    ...(Object.keys(cleanup).length === 0 ? {} : { cleanup }),
+    ...(image !== undefined ? { image } : clearImage ? { image: null } : {}),
+    ...(resetReplyStyle ? { resetReplyStyle: true as const } : {}),
     ...(task === undefined
       ? {}
       : {
           task: {
             tier: task,
-            ...(reset ? { reset: true } : {}),
+            ...(reset ? { reset: true as const } : {}),
             ...(modelAccount !== undefined && modelId !== undefined ? { model: { account: modelAccount, model: modelId } } : {}),
             ...(clearModel ? { model: null } : {}),
             ...(taskEffort !== undefined ? { effort: taskEffort } : clearTaskEffort ? { effort: null } : {}),
             ...(followChat === undefined ? {} : { followChat }),
+            ...(clearTaskChain ? { chain: null } : taskChain.length > 0 ? { chain: taskChain } : {}),
           },
         }),
+    ...(botId === undefined
+      ? {}
+      : {
+          bot: {
+            id: botId,
+            ...(clearChain ? { chain: [] } : chainEntries.length > 0 ? { chain: chainEntries } : {}),
+            ...(botEffort !== undefined ? { effort: botEffort } : clearBotEffort ? { effort: null } : {}),
+          },
+        }),
+    ...(voiceSpeaker === undefined && voiceExternalUrl === undefined && voiceApiKey === undefined && !voiceKeyPrompt && !voiceInstall
+      ? {}
+      : {
+          voice: {
+            ...(voiceSpeaker === undefined ? {} : { speaker: voiceSpeaker }),
+            ...(voiceExternalUrl === undefined ? {} : { externalUrl: voiceExternalUrl }),
+            ...(voiceApiKey === undefined ? {} : { apiKey: voiceApiKey }),
+            ...(voiceKeyPrompt ? { keyPrompt: true as const } : {}),
+            ...(voiceInstall ? { install: true as const } : {}),
+          },
+        }),
+    ...(vaultPath === undefined && vaultEmbeddingsUrl === undefined
+      ? {}
+      : {
+          vault: {
+            ...(vaultPath === undefined ? {} : { path: vaultPath }),
+            ...(vaultInitGit ? { initGit: true } : {}),
+            ...(vaultBring ? { bring: true } : {}),
+            ...(vaultEmbeddingsUrl === undefined ? {} : { embeddingsUrl: vaultEmbeddingsUrl }),
+            ...(vaultEmbeddingsModel === undefined ? {} : { embeddingsModel: vaultEmbeddingsModel }),
+          },
+        }),
+    ...(designerWeekly === undefined ? {} : { designerWeekly }),
   };
 }
 
@@ -350,6 +824,48 @@ function tierOf(value: string): TaskTierName {
 function permissionOf(value: string): PermissionMode {
   if ((PERMISSION_MODES as readonly string[]).includes(value)) return value as PermissionMode;
   throw new UsageError(`permission must be one of ${PERMISSION_MODES.join(", ")}`);
+}
+
+function readPair(argv: readonly string[], index: number, flag: string): { readonly account: string; readonly model: string; readonly index: number } {
+  const account = argv[index + 1];
+  const model = argv[index + 2];
+  if (
+    account === undefined ||
+    model === undefined ||
+    account.length === 0 ||
+    model.length === 0 ||
+    account.startsWith("-") ||
+    model.startsWith("-")
+  ) {
+    throw new UsageError(`usage: ${flag} <account> <model>`);
+  }
+  return { account, model, index: index + 2 };
+}
+
+function readInteger(
+  argv: readonly string[],
+  index: number,
+  flag: string,
+  min: number,
+  max: number,
+): { readonly value: number; readonly index: number } {
+  const read = readValue(argv, index, flag);
+  const value = Number(read.value);
+  if (!Number.isInteger(value) || value < min || value > max) {
+    throw new UsageError(`usage: ${flag} ${String(min)}-${String(max)}`);
+  }
+  return { value, index: read.index };
+}
+
+function readMegabytes(
+  argv: readonly string[],
+  index: number,
+  flag: string,
+): { readonly value: number; readonly index: number } {
+  const read = readValue(argv, index, flag);
+  const value = Number(read.value);
+  if (!Number.isFinite(value) || value < 0) throw new UsageError(`usage: ${flag} <megabytes>`);
+  return { value: Math.round(value * 1024 * 1024), index: read.index };
 }
 
 function readValue(argv: readonly string[], index: number, flag: string): { readonly value: string; readonly index: number } {

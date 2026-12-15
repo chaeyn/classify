@@ -6,7 +6,7 @@ import type { ServerSettingsApi } from '../../shared/server-settings'
 import { parseDefaultsPatch } from '../../shared/server-settings'
 import { AssistantContext } from './context'
 import { createFakeServerSettings } from './fakeServerSettings'
-import { PersonNamePrompt, PersonNameSettings } from './PersonName'
+import { PersonNamePrompt } from './PersonName'
 import { createAssistantStore } from './store'
 import { UiProvider } from './ui'
 
@@ -48,42 +48,6 @@ function withoutName(): ServerSettingsApi {
     },
   }
 }
-
-describe('General name row', () => {
-  it('saves the typed name on the server and clears it when emptied', async () => {
-    const settings = createFakeServerSettings()
-    const update = vi.spyOn(settings, 'update')
-    withServer(settings, <PersonNameSettings />)
-    const field = await screen.findByRole('textbox', { name: 'Name' })
-    fireEvent.change(field, { target: { value: '  Test Person ' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(update).toHaveBeenCalledWith({ personName: 'Test Person' }))
-    await waitFor(() =>
-      expect((screen.getByRole('textbox', { name: 'Name' }) as HTMLInputElement).value).toBe(
-        'Test Person',
-      ),
-    )
-    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: '' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(update).toHaveBeenLastCalledWith({ personName: null }))
-  })
-
-  it('refuses a name over 40 characters without calling the server', async () => {
-    const settings = createFakeServerSettings()
-    const update = vi.spyOn(settings, 'update')
-    withServer(settings, <PersonNameSettings />)
-    const field = await screen.findByRole('textbox', { name: 'Name' })
-    fireEvent.change(field, { target: { value: 'x'.repeat(41) } })
-    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true)
-    expect(update).not.toHaveBeenCalled()
-  })
-
-  it('shows the update notice, not a field, on a server that cannot store a name', async () => {
-    withServer(withoutName(), <PersonNameSettings />)
-    expect(await screen.findByText(/newer Maru/i)).toBeTruthy()
-    expect(screen.queryByRole('textbox', { name: 'Name' })).toBeNull()
-  })
-})
 
 describe('first-run name prompt', () => {
   it('prefills the local account name and saves it', async () => {

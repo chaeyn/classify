@@ -34,7 +34,7 @@ export function locationLabel(
   return id.startsWith('ssh:') ? id.slice('ssh:'.length) : t('runs.location.thisComputer')
 }
 
-export function serverLocationAutomaticLabel(): string {
+function serverLocationAutomaticLabel(): string {
   return t('runs.location.automatic')
 }
 

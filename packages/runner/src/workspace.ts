@@ -255,6 +255,7 @@ cleanup() {
   fi
 }
 trap 'cleanup' EXIT
+${tmux} set-option -w -t "=${plan.place.session}:=$key" alternate-screen off 2>/dev/null || true
 ${tmux} pipe-pane -t "=${plan.place.session}:=$key" "cat >> $(q "$dir/tty.log")" || exit 1
 ${tmux} wait-for -S "$chan"
 ready=1
@@ -440,6 +441,7 @@ fi || { echo 'E tmux'; exit 0; }
 tmux set-option -w -t =${session}:=${name} remain-on-exit on
 tmux set-option -w -t =${session}:=${name} automatic-rename off
 tmux set-option -w -t =${session}:=${name} allow-rename off
+tmux set-option -w -t =${session}:=${name} alternate-screen off
 tmux set-option -w -t =${session}:=${name} @maru-id ${name}
 tmux respawn-window -k -t =${session}:=${name} -c "$dir" ${shellWord} -l || { echo 'E tmux'; exit 0; }
 printf 'D\\t%s\\t%s\\n' "$(command -v tmux)" "$(tmux -V 2>&1)"

@@ -15,13 +15,13 @@
     {
       "id": "figma",
       "title": "Figma",
-      "summary": "Design files.",
-      "version": "1.1.0",
+      "summary": "Read design files and leave comments. No design edits.",
+      "version": "1.2.0",
       "icon": "figma",
       "category": "design-media",
       "developer": "Maru",
       "website": "https://www.figma.com",
-      "description": "Read design files and leave comments.",
+      "description": "Figma only allows approved apps to sign in with one click. Until Maru is approved, connect with a personal access token from Figma's settings. Reads files, frames, images, and comments and posts comments. Cannot edit a design.",
       "recommended": true
     },
     {

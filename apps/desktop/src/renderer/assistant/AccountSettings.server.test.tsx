@@ -12,11 +12,9 @@ import {
   type ChatGptSignIn,
   type ServerAccountsService,
 } from '../../main/server/accounts'
-import { createServerControls } from '../../main/server/controls'
-import { FakeMaruServer, SONNET, testApiAccount } from '../../main/server/fake-server'
+import { FakeMaruServer, testApiAccount } from '../../main/server/fake-server'
 import { createMaruServerService, type MaruServerService } from '../../main/server/service'
 import { AssistantContext } from './context'
-import { ModelFallbackSettings } from './ModelFallbackSettings'
 import { createAssistantStore } from './store'
 import { SubscriptionsSettings } from './SubscriptionsSettings'
 import { UiProvider } from './ui'
@@ -35,8 +33,6 @@ function identity() {
     sign: (text: string) => sign(null, Buffer.from(text, 'utf8'), privateKey).toString('base64url'),
   }
 }
-
-const GPT = { ...SONNET, id: 'gpt-5', label: 'GPT-5', efforts: [] }
 
 async function startServer() {
   const server = await FakeMaruServer.start()
@@ -170,96 +166,6 @@ describe('Settings → Account on Maru Server', () => {
         .filter((request) => request.method === 'account.remove')
         .map((request) => request.params),
     ).toEqual([{ id: expect.any(String) as string, key: expect.any(String) as string }])
-  })
-
-  it('saves a server bot’s model fallbacks through bot.update', async () => {
-    const server = await startServer()
-    server.setAccount(testApiAccount('work', 'Work key'))
-    server.setAccount(testApiAccount('home', 'Home key'))
-    server.setModelList({
-      state: 'fresh',
-      account: 'work',
-      models: [SONNET],
-      builtIn: false,
-      fetchedAt: null,
-    })
-    server.setModelList({
-      state: 'fresh',
-      account: 'home',
-      models: [GPT],
-      builtIn: false,
-      fetchedAt: null,
-    })
-    const connection = await pair(server)
-    const controls = createServerControls({
-      call: (method, params) => connection.call(method, params),
-      roster: () => connection.roster(),
-    })
-    const view = mount(<ModelFallbackSettings />, {
-      modelChains: async () => ({ ok: true, chains: controls.chains(), readOnlyReason: null }),
-      saveModelChain: (input) => controls.saveChain(input),
-      controls: (target) => controls.controls(target),
-    })
-
-    expect(await view.findByText('No model yet. Pick one so this bot can answer.')).toBeTruthy()
-    fireEvent.click(view.getByRole('button', { name: 'Edit fallbacks for Scout' }))
-    await pick(view, /^Primary model for Scout: Pick a model$/, /^Claude Sonnet · Work key/)
-    await pick(view, /^Add a fallback for Scout/, /^GPT-5 · Home key/)
-    await act(async () => {
-      fireEvent.click(view.getByRole('button', { name: 'Save' }))
-    })
-
-    expect(await view.findByText('Claude Sonnet · Work key → GPT-5 · Home key')).toBeTruthy()
-    expect(server.bots()[0]?.chain).toEqual([
-      { account: 'work', model: 'claude-sonnet' },
-      { account: 'home', model: 'gpt-5' },
-    ])
-    const update = server.requests.findLast((request) => request.method === 'bot.update')
-    expect(update?.params).toEqual({
-      id: 'scout',
-      key: expect.any(String) as string,
-      chain: [
-        { account: 'work', model: 'claude-sonnet' },
-        { account: 'home', model: 'gpt-5' },
-      ],
-    })
-  })
-
-  it('keeps the editor open with the server’s refusal', async () => {
-    const server = await startServer()
-    server.setAccount(testApiAccount('work', 'Work key'))
-    server.setModelList({
-      state: 'fresh',
-      account: 'work',
-      models: [SONNET],
-      builtIn: false,
-      fetchedAt: null,
-    })
-    const connection = await pair(server)
-    const controls = createServerControls({
-      call: (method, params) => connection.call(method, params),
-      roster: () => connection.roster(),
-    })
-    const view = mount(<ModelFallbackSettings />, {
-      modelChains: async () => ({
-        ok: true,
-        chains: controls.chains(),
-        readOnlyReason: 'Needs operator.admin.',
-      }),
-      saveModelChain: (input) => controls.saveChain(input),
-      controls: (target) => controls.controls(target),
-    })
-
-    fireEvent.click(await view.findByRole('button', { name: 'Edit fallbacks for Scout' }))
-    await pick(view, /^Primary model for Scout: Pick a model$/, /^Claude Sonnet/)
-    server.failNext = 'bot.update'
-    await act(async () => {
-      fireEvent.click(view.getByRole('button', { name: 'Save' }))
-    })
-    expect((await view.findByRole('alert')).textContent).toContain(
-      'Couldn’t save: bot.update failed',
-    )
-    expect(server.bots()[0]?.chain).toEqual([])
   })
 })
 

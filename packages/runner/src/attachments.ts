@@ -76,6 +76,9 @@ interface Attachment {
   phase: Phase
   readonly subscribers: Map<number, { readonly sink: RunSink; count: number }>
   inputBytes: number
+  copyMode: boolean
+  pendingInput: Promise<void> | null
+  tmuxQueue: Promise<void>
   pending: string
   flushTimer: ReturnType<typeof setTimeout> | null
   monitor: ReturnType<typeof setInterval> | null
@@ -95,6 +98,11 @@ export function ptyEnv(env: NodeJS.ProcessEnv): Record<string, string> {
 export function createAttachments(deps: AttachmentDeps) {
   const attachments = new Map<SessionKey, Attachment>()
   let viewerSeq = 0
+  const enqueueTmux = (att: Attachment, task: () => Promise<void>): Promise<void> => {
+    const next = att.tmuxQueue.then(task, task)
+    att.tmuxQueue = next.catch(() => undefined)
+    return next
+  }
 
   const killViewer = (att: Attachment, viewer: string) =>
     att.source.tmux(targetTmuxArgs(att.target, ['kill-session', '-t', `=${viewer}`]))
@@ -311,6 +319,9 @@ export function createAttachments(deps: AttachmentDeps) {
         phase: { kind: 'connecting', retries: 0 },
         subscribers: new Map(),
         inputBytes: 0,
+        copyMode: false,
+        pendingInput: null,
+        tmuxQueue: Promise.resolve(),
         pending: '',
         flushTimer: null,
         monitor: null,
@@ -358,8 +369,31 @@ export function createAttachments(deps: AttachmentDeps) {
     input(key: SessionKey, data: string): void {
       const live = connected(key)
       if (!live || live.att.control !== 'control') return
-      live.phase.pty.write(data)
-      live.att.inputBytes += Buffer.byteLength(data)
+      const { att, phase } = live
+      att.inputBytes += Buffer.byteLength(data)
+      const write = (): void => {
+        if (att.phase === phase) phase.pty.write(data)
+      }
+      if (att.pendingInput === null && !att.copyMode) {
+        write()
+        return
+      }
+      const cancel = att.copyMode
+      att.copyMode = false
+      const run = async (): Promise<void> => {
+        if (cancel) {
+          await enqueueTmux(att, async () => {
+            await att.source.tmux(targetTmuxArgs(att.target, ['send-keys', '-t', `=${phase.viewer}:`, '-X', 'cancel']))
+          }).catch(() => undefined)
+        }
+        write()
+      }
+      const chain = (att.pendingInput ?? Promise.resolve()).then(run, run)
+      att.pendingInput = chain
+      const clear = () => {
+        if (att.pendingInput === chain) att.pendingInput = null
+      }
+      void chain.then(clear, clear)
     },
 
     resize(key: SessionKey, size: TermSize): void {
@@ -376,18 +410,11 @@ export function createAttachments(deps: AttachmentDeps) {
       const pane = `=${live.phase.viewer}:`
       const count = String(Math.abs(lines))
       const up = lines < 0
-      
-      
-      
-      const alt = await tmux(targetTmuxArgs(live.att.target, ['display-message', '-p', '-t', pane, '#{alternate_on}']))
-      if (alt.ok && alt.stdout.trim() === '1') {
-        if (live.att.control === 'control') {
-          await tmux(targetTmuxArgs(live.att.target, ['send-keys', '-t', pane, '-N', count, up ? 'Up' : 'Down']))
-        }
-        return
-      }
-      if (up) await tmux(targetTmuxArgs(live.att.target, ['copy-mode', '-e', '-t', pane]))
-      await tmux(targetTmuxArgs(live.att.target, ['send-keys', '-t', pane, '-X', '-N', count, up ? 'scroll-up' : 'scroll-down']))
+      if (up) live.att.copyMode = true
+      await enqueueTmux(live.att, async () => {
+        if (up) await tmux(targetTmuxArgs(live.att.target, ['copy-mode', '-e', '-t', pane]))
+        await tmux(targetTmuxArgs(live.att.target, ['send-keys', '-t', pane, '-X', '-N', count, up ? 'scroll-up' : 'scroll-down']))
+      })
     },
 
     

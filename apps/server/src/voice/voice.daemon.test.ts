@@ -362,7 +362,7 @@ describe("voice callers", () => {
     return { db, move: { assertAllows: () => undefined }, voice: createVoice({ stt: [engine] }) } as unknown as Services;
   }
 
-  it("refuses a bot and the local CLI", async () => {
+  it("refuses a bot everywhere and the local CLI on live voice sessions", async () => {
     let checks = 0;
     const engine: SttEngine = {
       id: "cohere-nano",
@@ -392,11 +392,13 @@ describe("voice callers", () => {
       "voice.install": {},
       "voice.tts.voice.set": { voice: "minjun" },
     } as const;
-    for (const caller of [bot, { kind: "local" } as const]) {
-      for (const method of VOICE_METHODS) {
-        const frame = await dispatch(live, caller, { id: 1, method, params: params[method] } as Parameters<typeof dispatch>[2]);
-        expect(frame, `${caller.kind} ${method}`).toMatchObject({ ok: false, error: { code: "forbidden" } });
-      }
+    for (const method of VOICE_METHODS) {
+      const frame = await dispatch(live, bot, { id: 1, method, params: params[method] } as Parameters<typeof dispatch>[2]);
+      expect(frame, `bot ${method}`).toMatchObject({ ok: false, error: { code: "forbidden" } });
+    }
+    for (const method of ["voice.stt.open", "voice.stt.push", "voice.stt.close", "voice.stt.cancel", "voice.tts.open", "voice.tts.read", "voice.tts.cancel"] as const) {
+      const frame = await dispatch(live, { kind: "local" }, { id: 1, method, params: params[method] } as Parameters<typeof dispatch>[2]);
+      expect(frame, `local ${method}`).toMatchObject({ ok: false, error: { code: "forbidden" } });
     }
     expect(checks).toBe(0);
   });

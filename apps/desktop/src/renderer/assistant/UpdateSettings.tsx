@@ -1,6 +1,5 @@
 import { displayVersion } from '@chaeyn/maru-protocol'
 import * as RadioGroup from '@radix-ui/react-radio-group'
-import * as Switch from '@radix-ui/react-switch'
 import { useCallback, useEffect, useState } from 'react'
 import {
   describeUpdateStatus,
@@ -10,7 +9,6 @@ import {
   type UpdaterSettings,
   type UpdaterSnapshot,
 } from '../../shared/updater'
-import { requestFeedback } from './settingsNav'
 import { Group, Row } from './ui'
 import { t, useT, type MessageKey } from '../i18n'
 
@@ -29,25 +27,7 @@ function channelDescription(channel: UpdateChannel): string {
 }
 
 export function UpdateSettings() {
-  return (
-    <>
-      <UpdaterGroup />
-      <FeedbackGroup />
-    </>
-  )
-}
-
-function FeedbackGroup() {
-  const t = useT()
-  return (
-    <Group title={t('feedback.settings.title')}>
-      <Row label={t('feedback.settings.label')} description={t('feedback.settings.description')}>
-        <button type="button" className="text-button" onClick={requestFeedback}>
-          {t('feedback.settings.button')}
-        </button>
-      </Row>
-    </Group>
-  )
+  return <UpdaterGroup />
 }
 
 function UpdaterGroup() {
@@ -154,17 +134,6 @@ function UpdaterGroup() {
             </RadioGroup.Item>
           ))}
         </RadioGroup.Root>
-      </Row>
-      <Row label={t('system.updates.auto')} description={t('system.updates.autoDescription')}>
-        <Switch.Root
-          className="switch"
-          checked={snapshot.settings.autoCheck}
-          disabled={disabled}
-          onCheckedChange={(autoCheck) => void save({ autoCheck })}
-          aria-label={t('system.updates.autoAria')}
-        >
-          <Switch.Thumb className="switch-thumb" />
-        </Switch.Root>
       </Row>
       <Row label={t('system.updates.manual')} description={t('system.updates.manualDescription')}>
         <div className="update-settings-actions">

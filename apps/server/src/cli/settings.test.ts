@@ -42,3 +42,124 @@ describe("maru settings set --reply-suggest", () => {
     expect(() => parseSettingsArgs(["set", "--reply-suggest", "on", "--reply-suggest", "off"])).toThrow(UsageError);
   });
 });
+
+describe("maru settings set CLI-only keys", () => {
+  it("parses cleanup thresholds and episodic retention", () => {
+    expect(
+      parseSettingsArgs([
+        "set",
+        "--cache-max-age-days", "30",
+        "--cache-max-mb", "12.5",
+        "--logs-max-age-days", "7",
+        "--logs-max-mb", "64",
+        "--episodic-retention", "90",
+      ]),
+    ).toMatchObject({
+      action: "set",
+      cleanup: {
+        cacheMaxAgeDays: 30,
+        cacheMaxBytes: 13_107_200,
+        logsMaxAgeDays: 7,
+        logsMaxBytes: 67_108_864,
+        episodicRetentionDays: 90,
+      },
+    });
+    expect(parseSettingsArgs(["set", "--episodic-retention", "never"])).toMatchObject({
+      cleanup: { episodicRetentionDays: null },
+    });
+    expect(() => parseSettingsArgs(["set", "--cache-max-age-days", "0"])).toThrow(UsageError);
+    expect(() => parseSettingsArgs(["set", "--cache-max-mb", "nope"])).toThrow(UsageError);
+  });
+
+  it("parses task fallbacks, the image model, and per-bot chains", () => {
+    expect(
+      parseSettingsArgs([
+        "set",
+        "--task", "fast",
+        "--model", "acct-1", "model-a",
+        "--chain", "acct-1", "model-b",
+        "--chain", "acct-1", "model-c",
+      ]),
+    ).toMatchObject({
+      task: {
+        tier: "fast",
+        model: { account: "acct-1", model: "model-a" },
+        chain: [
+          { account: "acct-1", model: "model-b" },
+          { account: "acct-1", model: "model-c" },
+        ],
+      },
+    });
+    expect(parseSettingsArgs(["set", "--task", "fast", "--no-chain"])).toMatchObject({
+      task: { tier: "fast", chain: null },
+    });
+    expect(parseSettingsArgs(["set", "--image", "acct-1", "image-a"])).toMatchObject({
+      image: { account: "acct-1", model: "image-a" },
+    });
+    expect(parseSettingsArgs(["set", "--no-image"])).toMatchObject({ image: null });
+    expect(
+      parseSettingsArgs([
+        "set",
+        "--bot", "bot-1",
+        "--chain", "acct-1", "model-a",
+        "--bot-effort", "high",
+      ]),
+    ).toMatchObject({
+      bot: {
+        id: "bot-1",
+        chain: [{ account: "acct-1", model: "model-a" }],
+        effort: "high",
+      },
+    });
+    expect(() => parseSettingsArgs(["set", "--chain", "acct-1", "model-a"])).toThrow(UsageError);
+    expect(() => parseSettingsArgs(["set", "--task", "fast", "--bot", "bot-1"])).toThrow(UsageError);
+  });
+
+  it("parses voice, notes, designer, and reply style reset keys", () => {
+    expect(
+      parseSettingsArgs([
+        "set",
+        "--voice-speaker", "minjun",
+        "--voice-external", "http://gpu-box:8000",
+        "--voice-key",
+        "--voice-install",
+      ]),
+    ).toMatchObject({
+      voice: {
+        speaker: "minjun",
+        externalUrl: "http://gpu-box:8000",
+        keyPrompt: true,
+        install: true,
+      },
+    });
+    expect(parseSettingsArgs(["set", "--no-voice-external"])).toMatchObject({
+      voice: { externalUrl: null },
+    });
+    expect(() => parseSettingsArgs(["set", "--voice-speaker", "alloy"])).toThrow(UsageError);
+    expect(
+      parseSettingsArgs([
+        "set",
+        "--notes", "/vaults/Notes",
+        "--notes-init-git",
+        "--notes-bring",
+        "--notes-embeddings", "http://embed:8000",
+        "--notes-embeddings-model", "text-embedding",
+      ]),
+    ).toMatchObject({
+      vault: {
+        path: "/vaults/Notes",
+        initGit: true,
+        bring: true,
+        embeddingsUrl: "http://embed:8000",
+        embeddingsModel: "text-embedding",
+      },
+    });
+    expect(() => parseSettingsArgs(["set", "--notes-bring"])).toThrow(UsageError);
+    expect(parseSettingsArgs(["set", "--designer-weekly", "on"])).toMatchObject({
+      designerWeekly: "on",
+    });
+    expect(parseSettingsArgs(["set", "--reset-reply-style"])).toMatchObject({
+      resetReplyStyle: true,
+    });
+  });
+});

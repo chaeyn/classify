@@ -1,5 +1,5 @@
 import * as Dialog from '@radix-ui/react-dialog'
-import { useMemo, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import type { Agent } from '../../shared/assistant'
 import { MAX_TEAM_MEMBERS, MIN_TEAM_MEMBERS, normalizeTeamMembers } from '../../shared/teamModel'
 import { useResolvedAppearance } from './botAppearance'
@@ -65,6 +65,7 @@ export function NewTeamDialog({ agents: roster, onClose }: Props) {
   const t = useT()
   const { store } = useAssistant()
   const container = usePortalContainer()
+  const membersLabelId = useId()
   const agents = useMemo(() => roster.filter((agent) => !agent.id.startsWith('pending:')), [roster])
   const [name, setName] = useState('')
   const [picked, setPicked] = useState<{ selected: string[]; leaderId: string | null }>({
@@ -131,10 +132,10 @@ export function NewTeamDialog({ agents: roster, onClose }: Props) {
                 maxLength={80}
               />
             </label>
-            <fieldset className="team-members">
-              <legend className="team-field-label">
-                {t('sidebar.team.members', { count: memberCount, max: MAX_TEAM_MEMBERS })}
-              </legend>
+            <span className="team-field-label team-members-label" id={membersLabelId}>
+              {t('sidebar.team.members', { count: memberCount, max: MAX_TEAM_MEMBERS })}
+            </span>
+            <div className="team-members" role="group" aria-labelledby={membersLabelId}>
               {agents.map((agent) => {
                 const checked = selected.includes(agent.id)
                 return (
@@ -149,7 +150,7 @@ export function NewTeamDialog({ agents: roster, onClose }: Props) {
                   />
                 )
               })}
-            </fieldset>
+            </div>
             {blocker && (
               <p className="memory-dialog-description" data-tone="danger" role="status">
                 {blocker}

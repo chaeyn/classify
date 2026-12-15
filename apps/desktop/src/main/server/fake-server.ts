@@ -428,6 +428,13 @@ export class FakeMaruServer {
     resume: true,
     replySuggest: true,
     replyStyle: null,
+    cleanup: {
+      cacheMaxAgeDays: 7,
+      cacheMaxBytes: 524_288_000,
+      logsMaxAgeDays: 14,
+      logsMaxBytes: 209_715_200,
+      episodicRetentionDays: null,
+    },
   }
   #profile: { text: string; modifiedAt: string | null } = { text: '', modifiedAt: null }
   #clock = 0
@@ -2875,9 +2882,22 @@ export class FakeMaruServer {
         if (change.permission === 'full' && confirm !== 'full-access') {
           return fail('invalid_params', 'full access needs confirm: full-access')
         }
-        const { handoff, ...plain } = change
+        const { handoff, cleanup, ...plain } = change
         this.setSettings({
           ...plain,
+          ...(cleanup
+            ? {
+                cleanup: {
+                  cacheMaxAgeDays: 7,
+                  cacheMaxBytes: 524_288_000,
+                  logsMaxAgeDays: 14,
+                  logsMaxBytes: 209_715_200,
+                  episodicRetentionDays: null,
+                  ...this.#settings.cleanup,
+                  ...cleanup,
+                },
+              }
+            : {}),
           ...(handoff
             ? { handoff: { default: 'ask', ...this.#settings.handoff, ...handoff } }
             : {}),

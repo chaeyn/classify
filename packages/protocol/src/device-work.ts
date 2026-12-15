@@ -8,6 +8,7 @@ export const DEVICE_WAIT_MAX_SECONDS = 600;
 export const DEVICE_CHUNK_BYTES = 524_288;
 export const DEVICE_COPY_MAX_BYTES = 1_073_741_824;
 export const DEVICE_PUSH_ENDS = ["more", "last", "abort"] as const;
+export const DEVICE_FILES_FEATURE = "device.files.binary";
 
 const path = string({ min: 1, max: 4096 });
 const chunk = string({ max: 699_052, pattern: /^[A-Za-z0-9+/]*={0,2}$/, message: "must be base64" });
@@ -29,8 +30,8 @@ export const devicePushResult = object({ bytes: integer({ min: 0, max: DEVICE_CO
 export const DEVICE_WORK_REQUESTS = {
   "device.find": { params: object(findFields, findOptions), part: object({}), result: deviceFindResult },
   "device.read": { params: object(readFields, readOptions), part: object({}), result: deviceReadResult },
-  "device.pull": { params: object(pullFields), part: object({}), result: devicePullResult },
-  "device.push": { params: object(pushFields), part: object({}), result: devicePushResult },
+  "device.pull": { params: object(pullFields, { binary: boolean }), part: object({}), result: devicePullResult },
+  "device.push": { params: object(pushFields, { binary: boolean }), part: object({}), result: devicePushResult },
 } as const;
 
 export const DEVICE_WORK_METHODS = {

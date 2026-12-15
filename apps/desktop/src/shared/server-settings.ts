@@ -19,8 +19,6 @@ export function parsePersonName(raw: unknown): string | null {
   return name
 }
 
-export const SERVER_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
-
 export type ServerDefaults = {
   permission: PermissionMode
   effort: string | null

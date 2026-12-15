@@ -201,9 +201,11 @@ class UsageMonitor {
     const db = this.#services.db;
     const newest = newestSeq(db);
     if (newest === this.#seq) return;
-    const ended = eventsAfter(db, this.#seq).some(
-      (event) => event.type === "turn" && event.ref !== null && ENDED.has(readProtocolTurn(db, event.ref)?.state ?? ""),
-    );
+    const ended = eventsAfter(db, this.#seq).some((event) => {
+      if (event.type !== "turn" || event.ref === null) return false;
+      const turn = readProtocolTurn(db, event.ref);
+      return turn !== null && turn.trigger !== "worker-stream" && ENDED.has(turn.state);
+    });
     this.#seq = newest;
     if (!ended) return;
     const now = this.#clock();

@@ -22,7 +22,7 @@ import { readBot } from "../bots/bots.js";
 import { exchangeOnTurn } from "../bots/exchange.js";
 import { personNameSetting } from "../settings/person.js";
 import { answerOpenChoices } from "../conversations/choice.js";
-import { editMessage } from "../conversations/edit.js";
+import { editableMessage, editMessage } from "../conversations/edit.js";
 import {
   clipText,
   insertMessage,
@@ -207,6 +207,7 @@ interface ActiveTurn {
   readonly trigger: TurnTrigger;
   readonly routineId: string | null;
   readonly prompt: string | null;
+  readonly inputMessageId: string | null;
   readonly entry: ConcreteChainEntry | null;
   readonly accountLabel: string | null;
 }
@@ -807,7 +808,7 @@ export function retryConversation(host: LoopHost, params: Params<"conversation.r
     requireConversation(host.db, params.conversation);
     const row = host.db
       .prepare(
-        `SELECT id, trigger, status, prompt, routine_id, team, team_post_id, plan_step FROM turns
+        `SELECT id, trigger, status, prompt, routine_id, team, team_post_id, plan_step, input_message_id FROM turns
          WHERE conversation_id = ? ORDER BY rowid DESC LIMIT 1`,
       )
       .get(params.conversation);
@@ -831,6 +832,7 @@ export function retryConversation(host: LoopHost, params: Params<"conversation.r
       textOrNull(row, "team"),
       textOrNull(row, "team_post_id"),
       textOrNull(row, "plan_step"),
+      textOrNull(row, "input_message_id"),
     );
     appendEvent(host.db, { type: "turn", ref: turnId, createdAt: nowIso(host) });
     return { turnId, launch: !queued };
@@ -848,6 +850,16 @@ export function editConversation(host: LoopHost, params: Params<"conversation.ed
     requireConversation(host.db, params.conversation);
     const now = nowIso(host);
     const waiting = listQueue(host.db, params.conversation).length;
+    const edited = editableMessage(host.db, params.conversation, params.message);
+    if (params.attachments !== undefined) bindAttachments(host.db, params.conversation, params.attachments);
+    const active = host.db
+      .prepare(
+        `SELECT id FROM turns
+         WHERE conversation_id = ? AND status = 'running' AND queued = 0 AND trigger != 'routine'`,
+      )
+      .all(params.conversation)
+      .map((row) => text(row, "id"));
+    for (const id of active) endTurnRow(host.db, id, { state: "stopped" }, now);
     editMessage(host.db, {
       conversationId: params.conversation,
       messageId: params.message,
@@ -855,15 +867,41 @@ export function editConversation(host: LoopHost, params: Params<"conversation.ed
       ...(params.attachments === undefined ? {} : { attachments: params.attachments }),
       now,
     });
+    const superseded = host.db
+      .prepare(
+        `SELECT DISTINCT turns.id FROM turns
+         JOIN messages ON messages.turn_id = turns.id AND messages.kind = 'user'
+         WHERE turns.conversation_id = ? AND turns.status = 'running' AND turns.queued = 1
+           AND (messages.id = ? OR messages.seq > ?)`,
+      )
+      .all(params.conversation, params.message, edited.seq)
+      .map((row) => text(row, "id"));
+    for (const id of superseded) {
+      host.db.prepare("UPDATE turns SET status = 'stopped', queued = 0, ended_at = ? WHERE id = ?").run(now, id);
+      appendEvent(host.db, { type: "turn", ref: id, createdAt: now });
+    }
     if (waiting > 0) appendEvent(host.db, { type: "queue", ref: params.conversation, createdAt: now });
     const turnId = randomUUID();
     const queued = hasActiveWorkTurn(host.db, params.conversation);
-    const edited = host.db.prepare("SELECT json_extract(data, '$.team.post') AS post FROM messages WHERE id = ?").get(params.message);
-    insertTurn(host, turnId, params.conversation, "user", queued, null, null, null, edited === undefined ? null : textOrNull(edited, "post"));
+    const post = host.db.prepare("SELECT json_extract(data, '$.team.post') AS post FROM messages WHERE id = ?").get(params.message);
+    insertTurn(
+      host,
+      turnId,
+      params.conversation,
+      "user",
+      queued,
+      null,
+      null,
+      null,
+      post === undefined ? null : textOrNull(post, "post"),
+      null,
+      params.message,
+    );
     appendEvent(host.db, { type: "turn", ref: turnId, createdAt: now });
-    return { turnId, launch: !queued };
+    return { turnId, launch: !queued, active };
   });
   rememberKey(editKeys, host.db, params.key, created.turnId);
+  for (const id of created.active) controllerFor(host.db, id)?.abort();
   host.hub.flush();
   if (created.launch) launch(host, created.turnId);
   return { turn: created.turnId };
@@ -894,7 +932,9 @@ export function sendQueuedNow(
 export function interruptRunningTurns(db: DatabaseSync, now: string): number {
   return withTransaction(db, () => {
     denyAllPending(db, now);
-    const rows = db.prepare("SELECT id FROM turns WHERE status = 'running' AND queued = 0").all();
+    const rows = db
+      .prepare("SELECT id FROM turns WHERE status = 'running' AND queued = 0 AND trigger != 'worker-stream'")
+      .all();
     for (const row of rows) endTurnRow(db, text(row, "id"), { state: "interrupted", reason: "restart" }, now);
     return rows.length;
   });
@@ -920,7 +960,7 @@ export function resumeAfterRestart(host: LoopHost, enabled: boolean): readonly s
       const source = enabled ? restartCutOff(host, conversationId) : null;
       if (source === null) continue;
       const turnId = randomUUID();
-      const sourceTurn = host.db.prepare("SELECT team_post_id, plan_step FROM turns WHERE id = ?").get(source);
+      const sourceTurn = host.db.prepare("SELECT team_post_id, plan_step, input_message_id FROM turns WHERE id = ?").get(source);
       insertTurn(
         host,
         turnId,
@@ -932,6 +972,7 @@ export function resumeAfterRestart(host: LoopHost, enabled: boolean): readonly s
         null,
         sourceTurn === undefined ? null : textOrNull(sourceTurn, "team_post_id"),
         sourceTurn === undefined ? null : textOrNull(sourceTurn, "plan_step"),
+        sourceTurn === undefined ? null : textOrNull(sourceTurn, "input_message_id"),
       );
       insertMessage(host.db, {
         id: randomUUID(),
@@ -1983,7 +2024,7 @@ function claimNext(host: LoopHost, conversationId: string): void {
 
 function loadActive(host: LoopHost, turnId: string): ActiveTurn | null {
   const row = host.db
-    .prepare("SELECT conversation_id, trigger, status, queued, routine_id, prompt FROM turns WHERE id = ?")
+    .prepare("SELECT conversation_id, trigger, status, queued, routine_id, prompt, input_message_id FROM turns WHERE id = ?")
     .get(turnId);
   if (row === undefined || text(row, "status") !== "running" || int(row, "queued") === 1) return null;
   const conversationId = text(row, "conversation_id");
@@ -1995,6 +2036,7 @@ function loadActive(host: LoopHost, turnId: string): ActiveTurn | null {
     trigger: triggerFrom(text(row, "trigger")),
     routineId: textOrNull(row, "routine_id"),
     prompt: hookTurnPrompt(host.db, turnId, textOrNull(row, "prompt")),
+    inputMessageId: textOrNull(row, "input_message_id"),
     entry: null,
     accountLabel: null,
   };
@@ -2011,14 +2053,27 @@ function insertTurn(
   team: string | null = null,
   teamPostId: string | null = null,
   planStep: string | null = null,
+  inputMessageId: string | null = null,
 ): void {
   host.db
     .prepare(
       `INSERT INTO turns (
-        id, conversation_id, trigger, status, started_at, ended_at, attempts, error, queued, routine_id, prompt, team, team_post_id, plan_step
-      ) VALUES (?, ?, ?, 'running', ?, NULL, '[]', NULL, ?, ?, ?, ?, ?, ?)`,
+        id, conversation_id, trigger, status, started_at, ended_at, attempts, error, queued, routine_id, prompt, team, team_post_id, plan_step, input_message_id
+      ) VALUES (?, ?, ?, 'running', ?, NULL, '[]', NULL, ?, ?, ?, ?, ?, ?, ?)`,
     )
-    .run(turnId, conversationId, trigger, nowIso(host), queued ? 1 : 0, routineId, prompt, team, teamPostId, planStep);
+    .run(
+      turnId,
+      conversationId,
+      trigger,
+      nowIso(host),
+      queued ? 1 : 0,
+      routineId,
+      prompt,
+      team,
+      teamPostId,
+      planStep,
+      inputMessageId,
+    );
 }
 
 function hasActiveWorkTurn(db: DatabaseSync, conversationId: string): boolean {
@@ -2462,7 +2517,8 @@ function triggerFrom(value: string): TurnTrigger {
     value === "retry" ||
     value === "connect" ||
     value === "wake" ||
-    value === "resume"
+    value === "resume" ||
+    value === "worker-stream"
   ) {
     return value;
   }

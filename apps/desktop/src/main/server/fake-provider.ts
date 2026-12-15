@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 
 type FakeProviderOptions = {
   registration?: boolean
+  registrationStatus?: number
   metadataDocument?: boolean
   scopes?: readonly string[]
   email?: string
@@ -99,6 +100,9 @@ export class FakeOAuthProvider {
     if (request.method === 'POST' && url.pathname === '/register') {
       this.counts.register += 1
       const body = JSON.parse(await readBody(request)) as { redirect_uris?: string[] }
+      if (options.registrationStatus !== undefined) {
+        return send(response, options.registrationStatus, { error: 'forbidden' })
+      }
       return send(response, 201, {
         client_id: 'issued-client',
         redirect_uris: body.redirect_uris ?? [],

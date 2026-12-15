@@ -6,9 +6,7 @@ import {
   type ChainEntry,
   type TaskModels,
   type TaskPatch,
-  type TaskTierName,
 } from '@chaeyn/maru-protocol'
-import { t, type MessageKey } from './i18n'
 import { isModelOnlyRef, modelOnlyRef, parseModelRef } from './model-chains'
 
 export const TASK_MODEL_CHANNELS = {
@@ -17,34 +15,6 @@ export const TASK_MODEL_CHANNELS = {
   updateImage: 'task-models:update-image',
   changed: 'task-models:changed',
 } as const
-
-function taskRow(
-  tier: TaskTierName,
-  title: MessageKey,
-  description: MessageKey,
-): { readonly tier: TaskTierName; readonly title: string; readonly description: string } {
-  return {
-    tier,
-    get title() {
-      return t(title)
-    },
-    get description() {
-      return t(description)
-    },
-  }
-}
-
-export const TASK_ROWS: readonly {
-  readonly tier: TaskTierName
-  readonly title: string
-  readonly description: string
-}[] = [
-  taskRow('default', 'models.defaultModel', 'models.task.default.description'),
-  taskRow('fast', 'models.task.fast.title', 'models.task.fast.description'),
-  taskRow('standard', 'models.task.standard.title', 'models.task.standard.description'),
-  taskRow('deep', 'models.task.deep.title', 'models.task.deep.description'),
-  taskRow('visual', 'models.task.visual.title', 'models.task.visual.description'),
-]
 
 export type TaskProviderIcon = 'providerClaude' | 'providerChatgpt' | 'providerApiKey'
 

@@ -118,7 +118,7 @@ A hook wakes a bot when an outside service (GitHub, Slack, or a script) posts a 
 
 ## Settings, import, and backup
 
-- `maru settings get` and `maru settings set` read and change account defaults.
+- `maru settings get` and `maru settings set` read and change account defaults and the CLI-only settings: effort, hand-off wait, SOUL changes, task models and fallbacks, image model, bot chains, memory cleanup policy, voice engine, notes vault, and Designer weekly check.
 - `maru import openclaw [--from <dir>] [--dry-run]` imports from another layout. The state directory is `OPENCLAW_STATE_DIR`, or `~/.openclaw`. `--from` overrides both.
 - `maru backup <file>` writes a backup.
 

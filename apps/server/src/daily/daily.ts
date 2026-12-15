@@ -5,6 +5,7 @@ import { text } from "../db/rows.js";
 import { runDueBackup } from "../backup/schedule.js";
 import { refreshModelListsDue, type ModelDeps } from "../models/refresh.js";
 import { compactPending } from "../documents/compact.js";
+import { cleanupPolicySetting } from "../settings/cleanup.js";
 import { cleanBotFolder } from "./memory.js";
 import { collectMedia, pruneWorkers, retainDocuments } from "./retention.js";
 import { forgetOldMailAttachments } from "../connectors/mail-attachments.js";
@@ -116,11 +117,12 @@ async function attempt(host: DailyHost, part: string, run: () => void | Promise<
 
 function cleanMemory(host: DailyHost): void {
   const now = host.now();
+  const policy = cleanupPolicySetting(host.db);
   const rows = host.db.prepare("SELECT id FROM bots ORDER BY id").all();
   for (const row of rows) {
     const root = join(host.dataDir, "bots", text(row, "id"));
     if (!existsSync(root)) continue;
-    cleanBotFolder(root, now);
+    cleanBotFolder(root, now, policy);
   }
 }
 

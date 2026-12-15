@@ -29,7 +29,7 @@ The engine works around these `ghostty-web` 0.4.0 problems:
 - There is no search addon, so Find (Ctrl+F / ⌘F, or the toolbar button) scans the local buffer (including scrollback) in our own code, scrolls to the match, and selects it.
 - App shortcuts (⌘T, ⌘W, ⌘K, …) must not be encoded into the PTY. ghostty-web 0.4.0 `stopPropagation`s encoded chords, which blocked the window handlers. The custom key handler returns true for chords from `terminalDefersToApp` (pane keys + shell shortcuts + other macOS ⌘ chords) so only `preventDefault` runs and the event still bubbles.
 
-Under tmux the scrollback belongs to tmux, not to the terminal. The mouse wheel puts the pane in tmux copy mode. Scroll back to the bottom or press `q` to leave it. In a full-screen app such as `htop`, the wheel sends arrow keys instead.
+Under tmux the scrollback belongs to tmux, not to the terminal. The mouse wheel puts the pane in tmux copy mode. Scroll back to the bottom, type in control, or press `q` to leave it. Full-screen apps keep their history because Maru's tmux windows turn the alternate screen off, and the wheel never sends arrow keys to the program.
 
 ## Accessibility gap
 
