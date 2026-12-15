@@ -61,6 +61,7 @@ export async function execInteractive(host: ExecHost, request: ExecRequest, opti
     await tmuxStep(host.tmux, ["set-option", "-w", "-t", target, "remain-on-exit", "on"]);
     await host.tmux(["set-option", "-w", "-t", target, "remain-on-exit-format", ""]);
     await tmuxStep(host.tmux, ["set-option", "-w", "-t", target, "allow-rename", "on"]);
+    await tmuxStep(host.tmux, ["set-option", "-w", "-t", target, "alternate-screen", "off"]);
     options.onTarget(target);
     const paneArgs = host.paneCommand(supervisedScript(request, marker));
     await tmuxStep(host.tmux, ["respawn-pane", "-k", "-t", target, ...paneArgs]);

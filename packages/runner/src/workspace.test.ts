@@ -242,6 +242,17 @@ describe('launch script', () => {
       join(home, 'code', 'app'),
     ])
     expect(created[8]).toMatch(new RegExp(`^tmux wait-for maru-start-${key}; exec env PATH=`))
+    expect(calls.find((call) => call[0] === 'set-option')).toEqual([
+      'set-option',
+      '-w',
+      '-t',
+      `=maru-runs:=${key}`,
+      'alternate-screen',
+      'off',
+    ])
+    const optionAt = calls.findIndex((call) => call[0] === 'set-option')
+    const pipeAt = calls.findIndex((call) => call[0] === 'pipe-pane')
+    expect(optionAt).toBeLessThan(pipeAt)
     expect(calls.find((call) => call[0] === 'pipe-pane')).toEqual([
       'pipe-pane',
       '-t',
@@ -457,6 +468,7 @@ exit 0`,
       ['remain-on-exit', 'on'],
       ['automatic-rename', 'off'],
       ['allow-rename', 'off'],
+      ['alternate-screen', 'off'],
       ['@maru-id', id],
     ])
   })

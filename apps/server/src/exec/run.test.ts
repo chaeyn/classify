@@ -192,6 +192,7 @@ describe("running a command in a terminal the person types into", () => {
     expect(respawn.join(" ")).toContain("sleep 86400");
     expect(respawn.join(" ")).toContain("maru-exec-exec-1");
     expect(fake.calls).toContainEqual(["set-option", "-w", "-t", "maru-exec:@1", "allow-rename", "on"]);
+    expect(fake.calls).toContainEqual(["set-option", "-w", "-t", "maru-exec:@1", "alternate-screen", "off"]);
     fake.panes.get("maru-exec:@1")?.input("abc\r");
     await running;
   });
