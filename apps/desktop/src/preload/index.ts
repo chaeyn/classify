@@ -101,6 +101,7 @@ import {
 import { VAULT_CHANNELS, type VaultApi } from '../shared/vault'
 import { SOUL_CHANNELS, type SoulApi } from '../shared/soul'
 import { CATCH_UP_CHANNELS, type CatchUpApi } from '../shared/catch-up'
+import { REPLY_SUGGEST_CHANNELS, type ReplySuggestApi } from '../shared/reply-suggest'
 import { WEBSEARCH_CHANNELS, type WebSearchApi } from '../shared/websearch'
 import { TYPESAFE_CHANNELS, type TypesafeApi } from '../shared/typesafe'
 import { VOICE_CHANNELS, type VoiceApi, type VoicePartial } from '../shared/voice'
@@ -349,6 +350,12 @@ const catchUp: CatchUpApi = {
   get: (sessionKey, after, awayMinutes) =>
     ipcRenderer.invoke(CATCH_UP_CHANNELS.get, sessionKey, after, awayMinutes),
   dismiss: (sessionKey, after) => ipcRenderer.invoke(CATCH_UP_CHANNELS.dismiss, sessionKey, after),
+}
+
+const replySuggest: ReplySuggestApi = {
+  get: (sessionKey, after) => ipcRenderer.invoke(REPLY_SUGGEST_CHANNELS.get, sessionKey, after),
+  mark: (suggestion, event, key) =>
+    ipcRenderer.invoke(REPLY_SUGGEST_CHANNELS.mark, suggestion, event, key),
 }
 
 const websearch: WebSearchApi = {
@@ -759,6 +766,7 @@ const bridge: MaruBridge = {
   vault,
   soul,
   catchUp,
+  replySuggest,
   websearch,
   typesafe,
   voice,

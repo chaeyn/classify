@@ -425,6 +425,7 @@ export class FakeMaruServer {
     device: null,
     folder: null,
     resume: true,
+    replySuggest: true,
   }
   #profile: { text: string; modifiedAt: string | null } = { text: '', modifiedAt: null }
   #clock = 0

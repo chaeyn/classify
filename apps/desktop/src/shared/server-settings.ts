@@ -30,6 +30,7 @@ export type ServerDefaults = {
   handoff: HandoffDefault
   handoffSeconds: number
   personName?: string | null
+  replySuggest?: boolean
 }
 
 export type ServerSettingsSnapshot =
@@ -96,8 +97,17 @@ export function serverBotAppearanceParams(edit: Pick<ServerBotEdit, 'avatarId' |
 
 export function parseDefaultsPatch(raw: unknown): ServerDefaultsPatch | null {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null
-  const { permission, effort, device, resume, soulApply, handoff, handoffSeconds, personName } =
-    raw as Record<string, unknown>
+  const {
+    permission,
+    effort,
+    device,
+    resume,
+    soulApply,
+    handoff,
+    handoffSeconds,
+    personName,
+    replySuggest,
+  } = raw as Record<string, unknown>
   const patch: ServerDefaultsPatch = {}
   if (permission !== undefined) {
     if (!isPermissionMode(permission)) return null
@@ -137,6 +147,10 @@ export function parseDefaultsPatch(raw: unknown): ServerDefaultsPatch | null {
   if (personName !== undefined) {
     if (personName !== null && parsePersonName(personName) !== personName) return null
     patch.personName = personName as string | null
+  }
+  if (replySuggest !== undefined) {
+    if (typeof replySuggest !== 'boolean') return null
+    patch.replySuggest = replySuggest
   }
   return Object.keys(patch).length > 0 ? patch : null
 }

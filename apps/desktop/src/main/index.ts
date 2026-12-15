@@ -105,6 +105,8 @@ import { createSoulService } from './server/soul'
 import { registerSoulIpc } from './server/soul-ipc'
 import { createCatchUpService } from './server/catch-up'
 import { registerCatchUpIpc } from './server/catch-up-ipc'
+import { createReplySuggestService } from './server/reply-suggest'
+import { registerReplySuggestIpc } from './server/reply-suggest-ipc'
 import { createWebSearchService } from './server/websearch'
 import { registerWebSearchIpc } from './server/websearch-ipc'
 import { createTypesafeService, registerTypesafeIpc } from './server/typesafe'
@@ -669,6 +671,13 @@ async function runApp(): Promise<void> {
       roster: () => maruServer.roster(),
     }),
   })
+  const stopReplySuggestIpc = registerReplySuggestIpc({
+    ipc: ipcMain,
+    service: createReplySuggestService({
+      ...maruServerAccountSource(maruServer),
+      roster: () => maruServer.roster(),
+    }),
+  })
   const stopWebSearchIpc = registerWebSearchIpc({
     ipc: ipcMain,
     service: createWebSearchService(maruServerAccountSource(maruServer)),
@@ -706,6 +715,7 @@ async function runApp(): Promise<void> {
     stopVaultIpc()
     stopSoulIpc()
     stopCatchUpIpc()
+    stopReplySuggestIpc()
     stopWebSearchIpc()
     stopTypesafeIpc()
     stopVoiceIpc()
