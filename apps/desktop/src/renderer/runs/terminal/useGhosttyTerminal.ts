@@ -26,6 +26,7 @@ import type { TerminalDropInput } from '../../../shared/terminal-drop'
 import type { TerminalOpenTrace } from './terminalOpenTiming'
 import type { TerminalSession, TerminalTransport } from './transport'
 import { TerminalWriteGate } from './writeGate'
+import { installTerminalFrames, type TerminalFrames } from './terminalFrames'
 
 function runtimePlatform(): string {
   if (typeof window !== 'undefined' && window.maru?.platform) return window.maru.platform
@@ -114,6 +115,7 @@ export function useGhosttyTerminal(
   const termRef = useRef<Terminal | null>(null)
   const gateRef = useRef<TerminalWriteGate | null>(null)
   const outputRef = useRef<(() => void) | null>(null)
+  const framesRef = useRef<TerminalFrames | null>(null)
   const activityRef = useRef(activity)
   const [session, setSession] = useState<TerminalSession>({ kind: 'connecting' })
   const [outputAnnouncement, setOutputAnnouncement] = useState('')
@@ -140,6 +142,7 @@ export function useGhosttyTerminal(
   useEffect(() => {
     activityRef.current = activity
     gateRef.current?.setActivity(activity)
+    framesRef.current?.sync()
   }, [activity])
 
   useEffect(() => {
@@ -165,6 +168,14 @@ export function useGhosttyTerminal(
       const platform = runtimePlatform()
       const mac = platform === 'darwin'
       const previous = document.activeElement
+      const frames = installTerminalFrames(term, {
+        active: () => activityRef.current !== 'suspended',
+      })
+      framesRef.current = frames
+      cleanups.push(() => {
+        frames.dispose()
+        if (framesRef.current === frames) framesRef.current = null
+      })
       term.open(container)
       if (trace) {
         const paintFrame = requestAnimationFrame(() => {
