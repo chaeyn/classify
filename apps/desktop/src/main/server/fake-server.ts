@@ -412,6 +412,7 @@ export class FakeMaruServer {
   #teams: BotTeam[] = []
   readonly #appearance = new Map<string, BotAppearance>()
   readonly #settingsKeys = new Map<string, Settings>()
+  readonly #suggestionKeys = new Set<string>()
   readonly #botKeys = new Map<string, Bot>()
   readonly #teamKeys = new Map<string, string>()
   readonly #profileKeys = new Map<string, { text: string; modifiedAt: string }>()
@@ -426,6 +427,7 @@ export class FakeMaruServer {
     folder: null,
     resume: true,
     replySuggest: true,
+    replyStyle: null,
   }
   #profile: { text: string; modifiedAt: string | null } = { text: '', modifiedAt: null }
   #clock = 0
@@ -2857,6 +2859,14 @@ export class FakeMaruServer {
       }
       case 'settings.get':
         return { ok: true, result: { ...this.settings(), eventSeq: this.#seq } }
+      case 'conversation.suggestReply.reset': {
+        const { key } = request.params
+        if (!this.#suggestionKeys.has(key)) {
+          this.#suggestionKeys.add(key)
+          this.setSettings({ replyStyle: null })
+        }
+        return { ok: true, result: {} }
+      }
       case 'settings.update': {
         const { key, confirm, ...change } = request.params
         const replay = this.#settingsKeys.get(key)

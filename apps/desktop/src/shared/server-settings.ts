@@ -1,4 +1,4 @@
-import type { HandoffDefault } from '@chaeyn/maru-protocol'
+import type { HandoffDefault, ReplyStyle } from '@chaeyn/maru-protocol'
 import {
   avatarColor,
   colorSlotOf,
@@ -31,6 +31,7 @@ export type ServerDefaults = {
   handoffSeconds: number
   personName?: string | null
   replySuggest?: boolean
+  replyStyle: ReplyStyle | null
 }
 
 export type ServerSettingsSnapshot =
@@ -40,7 +41,7 @@ export type ServerSettingsSnapshot =
   | { state: 'ready'; defaults: ServerDefaults }
   | { state: 'failed'; error: string }
 
-export type ServerDefaultsPatch = Partial<ServerDefaults>
+export type ServerDefaultsPatch = Partial<Omit<ServerDefaults, 'replyStyle'>>
 
 export type ServerBotEdit = {
   id: string
@@ -64,6 +65,7 @@ export const SERVER_SETTINGS_CHANNELS = {
   updateBot: 'server-settings:update-bot',
   readProfile: 'server-settings:read-profile',
   writeProfile: 'server-settings:write-profile',
+  resetReplyStyle: 'server-settings:reset-reply-style',
   changed: 'server-settings:changed',
 } as const
 
@@ -73,6 +75,7 @@ export type ServerSettingsApi = {
   updateBot(edit: ServerBotEdit): Promise<ServerSettingsResult>
   readProfile(): Promise<ServerProfileResult>
   writeProfile(input: ServerProfileWrite): Promise<ServerProfileResult>
+  resetReplyStyle(): Promise<ServerSettingsResult>
   onChange(listener: (snapshot: ServerSettingsSnapshot) => void): () => void
 }
 

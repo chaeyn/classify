@@ -102,6 +102,45 @@ describe("field rules", () => {
     expect(isBackgroundUsage("reply-suggest")).toBe(true);
   });
 
+  it("lets an old app ignore replyStyle and a new app read settings without it", () => {
+    const oldSettings = object(
+      { permission: permissionMode, effort: nullable(effort), device: nullable(id), folder: nullable(filePath) },
+      {},
+    );
+    const style = { text: "Short, casual Korean.", builtAt: "2026-01-02T03:04:05.000Z", fromCount: 40 };
+    const newer = { permission: "guarded", effort: null, device: null, folder: "/srv/work", replyStyle: style };
+    expect(parse(oldSettings, newer, "open").ok).toBe(true);
+    const older = { permission: "guarded", effort: null, device: null, folder: "/srv/work" };
+    expect(parse(METHODS["settings.get"].result, older, "open").ok).toBe(true);
+    expect(parse(METHODS["settings.get"].result, { ...older, replyStyle: style }).ok).toBe(true);
+    expect(parse(METHODS["conversation.suggestReply.reset"].params, { key: "k-reset" }).ok).toBe(true);
+  });
+
+  it("reads a usage.tokens result holding a reply-style row", () => {
+    const result = {
+      since: "2026-03-10T00:00:00.000Z",
+      until: "2026-03-10T18:00:00.000Z",
+      rows: [
+        {
+          bot: null,
+          botName: null,
+          model: "model-a",
+          kind: "reply-style",
+          calls: 1,
+          input: 4_100,
+          output: 120,
+          cacheRead: null,
+          cacheWrite: null,
+          cacheInput: 0,
+          costUsd: null,
+        },
+      ],
+    };
+    expect(parse(METHODS["usage.tokens"].result, result, "closed").ok).toBe(true);
+    expect(parse(METHODS["usage.tokens"].result, result, "open").ok).toBe(true);
+    expect(isBackgroundUsage("reply-style")).toBe(true);
+  });
+
   it("accepts a connect card", () => {
     const row = {
       id: "m",

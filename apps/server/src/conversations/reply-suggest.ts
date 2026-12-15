@@ -10,11 +10,14 @@ import {
   type SuggestionKind,
 } from "@chaeyn/maru-protocol";
 import { askFast } from "../bots/soul-fast.js";
+import { appendEvent, withTransaction } from "../db/database.js";
 import { int, text, textOrNull, type Row } from "../db/rows.js";
 import type { LoopHost } from "../loop/engine.js";
 import { backgroundTarget } from "../models/tasks.js";
 import { MethodError } from "../protocol/errors.js";
 import { replySuggestSetting } from "../settings/settings.js";
+import { replyCandidates, type ReplyCandidate } from "./reply-candidates.js";
+import { resetStyleState, scheduleStyleRebuild, storedStyleText } from "./reply-style.js";
 
 const FAST_TIMEOUT_MS = 6_000;
 const FAST_MAX_TOKENS = 160;
@@ -31,8 +34,6 @@ const FTS_PAIRS = 3;
 const FTS_TAIL = 300;
 const FTS_TERMS = 12;
 const OWN_MESSAGES_MIN = 5;
-const EXAMPLE_DAYS = 90;
-const EXAMPLE_WINDOW_MS = 30 * 60_000;
 const BASE_CONFIDENCE = 0.7;
 
 export const SUGGEST_SYSTEM = [
@@ -87,8 +88,18 @@ interface AnswerRow {
 
 const inFlight = new WeakMap<DatabaseSync, Map<string, Promise<Result<"conversation.suggestReply">>>>();
 const markedKeys = new WeakMap<DatabaseSync, Map<string, true>>();
+const resetKeys = new WeakMap<DatabaseSync, Set<string>>();
 
 export async function readReplySuggestion(
+  host: LoopHost,
+  params: Params<"conversation.suggestReply">,
+): Promise<Result<"conversation.suggestReply">> {
+  const result = await readReplySuggestionOnce(host, params);
+  scheduleStyleRebuild(host);
+  return result;
+}
+
+async function readReplySuggestionOnce(
   host: LoopHost,
   params: Params<"conversation.suggestReply">,
 ): Promise<Result<"conversation.suggestReply">> {
@@ -187,6 +198,25 @@ export function markReplySuggestion(
   const keys = seen ?? new Map<string, true>();
   if (!markedKeys.has(db)) markedKeys.set(db, keys);
   keys.set(params.key, true);
+  return {};
+}
+
+export function resetReplySuggestions(
+  db: DatabaseSync,
+  params: Params<"conversation.suggestReply.reset">,
+  now: string,
+): Record<string, never> {
+  const seen = resetKeys.get(db);
+  if (seen?.has(params.key) === true) return {};
+  withTransaction(db, () => {
+    const suggestions = Number(db.prepare("DELETE FROM reply_suggestions").run().changes);
+    const style = Number(db.prepare("DELETE FROM settings WHERE key = 'reply.style'").run().changes);
+    resetStyleState(db);
+    if (suggestions + style > 0) appendEvent(db, { type: "settings", ref: "defaults", createdAt: now });
+  });
+  const keys = seen ?? new Set<string>();
+  if (!resetKeys.has(db)) resetKeys.set(db, keys);
+  keys.add(params.key);
   return {};
 }
 
@@ -419,81 +449,10 @@ interface SelectExamplesInput {
   readonly now: Date;
 }
 
-interface Candidate {
-  readonly replyId: string;
-  readonly conversationId: string;
-  readonly conversationKind: string;
-  readonly replyText: string;
-  readonly replyAt: string;
-  readonly replyTime: number;
-  readonly seq: number;
-  readonly botId: string;
-  readonly botText: string;
-  readonly botAt: string;
-  readonly botTime: number;
-  readonly botAuthor: string | null;
-}
-
 export function selectExamples(db: DatabaseSync, input: SelectExamplesInput): SuggestExample[] {
-  const since = new Date(input.now.getTime() - EXAMPLE_DAYS * 24 * 60 * 60 * 1000).toISOString();
-  const rows = db
-    .prepare(
-      `SELECT m.id AS id, m.conversation_id AS conversation_id, m.seq AS seq, m.text AS text, m.created_at AS created_at,
-         c.kind AS conversation_kind
-       FROM messages m
-       JOIN conversations c ON c.id = m.conversation_id
-       WHERE m.kind = 'user' AND m.author_bot_id IS NULL AND m.replaced_by IS NULL
-         AND c.kind IN ('main', 'briefing', 'team', 'quick')
-         AND length(trim(coalesce(m.text, ''))) > 0 AND length(trim(m.text)) <= ?
-         AND substr(ltrim(m.text), 1, 1) <> '/'
-         AND m.created_at >= ?
-         AND NOT EXISTS (
-           SELECT 1 FROM reply_suggestions rs WHERE rs.message_id = m.id AND rs.outcome = 'accepted'
-         )
-         AND NOT EXISTS (
-           SELECT 1 FROM messages card
-           WHERE card.id = json_extract(m.data, '$.replyTo')
-             AND card.kind = 'assistant'
-             AND json_extract(card.data, '$.choice') IS NOT NULL
-         )`,
-    )
-    .all(SUGGESTION_TEXT_MAX, since);
-  const candidates: Candidate[] = [];
-  for (const row of rows) {
-    const conversationId = text(row, "conversation_id");
-    const conversationKind = text(row, "conversation_kind");
-    const replyAt = text(row, "created_at");
-    const replyId = text(row, "id");
-    const predecessor =
-      conversationKind === "team"
-        ? teamPredecessor(db, conversationId, replyAt, replyId)
-        : conversationPredecessor(db, conversationId, int(row, "seq"));
-    if (predecessor === undefined) continue;
-    if (predecessor.kind !== "assistant" && predecessor.kind !== "card" && predecessor.kind !== "file") continue;
-    if (predecessor.author === null) continue;
-    if (predecessor.choice) continue;
-    const replyTime = Date.parse(replyAt);
-    const botTime = Date.parse(predecessor.createdAt);
-    if (!Number.isFinite(replyTime) || !Number.isFinite(botTime)) continue;
-    const diff = replyTime - botTime;
-    if (diff < 0 || diff > EXAMPLE_WINDOW_MS) continue;
-    candidates.push({
-      replyId,
-      conversationId,
-      conversationKind,
-      replyText: text(row, "text"),
-      replyAt,
-      replyTime,
-      seq: int(row, "seq"),
-      botId: predecessor.id,
-      botText: predecessor.text,
-      botAt: predecessor.createdAt,
-      botTime,
-      botAuthor: predecessor.author,
-    });
-  }
+  const candidates = replyCandidates(db, input.now);
   if (candidates.length === 0) return [];
-  const chosen: Candidate[] = [];
+  const chosen: ReplyCandidate[] = [];
   const used = new Set<string>();
   const terms = ftsTerms(input.answerText);
   if (terms.length > 0) {
@@ -542,7 +501,7 @@ export function selectExamples(db: DatabaseSync, input: SelectExamplesInput): Su
   return chosen.map((candidate) => ({ bot: candidate.botText, reply: candidate.replyText }));
 }
 
-function sameBotRank(candidate: Candidate, answerBot: string | null): number {
+function sameBotRank(candidate: ReplyCandidate, answerBot: string | null): number {
   return answerBot !== null && candidate.botAuthor === answerBot ? 0 : 1;
 }
 
@@ -550,74 +509,6 @@ function ftsTerms(answerText: string): string[] {
   const tail = answerText.slice(-FTS_TAIL).normalize("NFC").toLowerCase();
   const words = tail.match(/[\p{L}\p{N}]+/gu) ?? [];
   return words.slice(0, FTS_TERMS);
-}
-
-interface Predecessor {
-  readonly id: string;
-  readonly kind: string;
-  readonly author: string | null;
-  readonly text: string;
-  readonly createdAt: string;
-  readonly choice: boolean;
-}
-
-function conversationPredecessor(db: DatabaseSync, conversationId: string, seq: number): Predecessor | undefined {
-  const row = db
-    .prepare(
-      `SELECT id, kind, author_bot_id, text, data, created_at
-       FROM messages
-       WHERE conversation_id = ? AND seq < ? AND replaced_by IS NULL
-       ORDER BY seq DESC LIMIT 1`,
-    )
-    .get(conversationId, seq);
-  return row === undefined ? undefined : predecessorOf(row);
-}
-
-function teamPredecessor(
-  db: DatabaseSync,
-  teamId: string,
-  replyAt: string,
-  replyId: string,
-): Predecessor | undefined {
-  const row = db
-    .prepare(
-      `SELECT id, kind, author_bot_id, text, data, created_at FROM (
-         SELECT m.id AS id, m.seq AS seq, m.kind AS kind, m.author_bot_id AS author_bot_id, m.text AS text, m.data AS data, m.created_at AS created_at
-         FROM messages m
-         WHERE m.conversation_id = ? AND m.replaced_by IS NULL AND m.kind IN ('user', 'assistant')
-         UNION ALL
-         SELECT m.id AS id, m.seq AS seq, m.kind AS kind, m.author_bot_id AS author_bot_id, m.text AS text, m.data AS data, m.created_at AS created_at
-         FROM messages m
-         JOIN conversations c ON c.id = m.conversation_id
-         WHERE c.kind = 'seat' AND c.team_id = ? AND m.replaced_by IS NULL AND m.kind = 'assistant'
-       ) t
-       WHERE t.created_at <= ? AND t.id <> ?
-       ORDER BY julianday(t.created_at) DESC, t.seq DESC
-       LIMIT 1`,
-    )
-    .get(teamId, teamId, replyAt, replyId);
-  return row === undefined ? undefined : predecessorOf(row);
-}
-
-function predecessorOf(row: Row): Predecessor {
-  const rawData = textOrNull(row, "data");
-  let data: Record<string, unknown> = {};
-  if (rawData !== null) {
-    try {
-      const parsed = JSON.parse(rawData) as unknown;
-      if (isPlainObject(parsed)) data = parsed;
-    } catch {
-      data = {};
-    }
-  }
-  return {
-    id: text(row, "id"),
-    kind: text(row, "kind"),
-    author: textOrNull(row, "author_bot_id"),
-    text: textOrNull(row, "text") ?? "",
-    createdAt: text(row, "created_at"),
-    choice: data["choice"] !== undefined && data["choice"] !== null,
-  };
 }
 
 function findAnswer(
@@ -768,16 +659,7 @@ function ownMessageCount(db: DatabaseSync): number {
 }
 
 function storedStyle(db: DatabaseSync): string | null {
-  const row = db.prepare("SELECT value FROM settings WHERE key = 'reply.style'").get();
-  if (row === undefined) return null;
-  try {
-    const parsed = JSON.parse(text(row, "value")) as unknown;
-    if (!isPlainObject(parsed)) return null;
-    const value = parsed["text"];
-    return typeof value === "string" && value.trim().length > 0 ? value.slice(0, STATE_MAX) : null;
-  } catch {
-    return null;
-  }
+  return storedStyleText(db);
 }
 
 function promptRows(db: DatabaseSync, answer: AnswerRow, conversationKind: string): SuggestPromptRow[] {

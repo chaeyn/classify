@@ -32,6 +32,7 @@ const KIND_LABEL: Record<UsageKind, MessageKey> = {
   'vault-tidy': 'usage.tokens.kind.vaultTidy',
   designer: 'usage.tokens.kind.designer',
   'reply-suggest': 'usage.tokens.kind.replySuggest',
+  'reply-style': 'usage.tokens.kind.replyStyle',
 }
 
 const EMPTY: TokenTotals = {

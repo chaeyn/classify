@@ -15,6 +15,11 @@ export function createFakeServerSettings(): ServerSettingsApi {
     handoffSeconds: 30,
     personName: null,
     replySuggest: true,
+    replyStyle: {
+      text: 'Short, casual Korean. Often says ㄱㄱ.',
+      builtAt: '2026-01-02T03:04:05.000Z',
+      fromCount: 54,
+    },
   }
   const listeners = new Set<(snapshot: ServerSettingsSnapshot) => void>()
   const snapshot = (): ServerSettingsSnapshot => ({ state: 'ready', defaults })
@@ -29,6 +34,11 @@ export function createFakeServerSettings(): ServerSettingsApi {
     readProfile: () => Promise.resolve({ ok: true, profile: { text: '', modifiedAt: null } }),
     writeProfile: (input) =>
       Promise.resolve({ ok: true, profile: { text: input.text, modifiedAt: null } }),
+    resetReplyStyle() {
+      defaults = { ...defaults, replyStyle: null }
+      for (const listener of listeners) listener(snapshot())
+      return Promise.resolve({ ok: true })
+    },
     onChange(listener) {
       listeners.add(listener)
       return () => {

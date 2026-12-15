@@ -132,6 +132,7 @@ describe('suggestionSettingsOn', () => {
           soulApply: 'auto',
           handoff: 'ask',
           handoffSeconds: 30,
+          replyStyle: null,
         },
       }),
     ).toBe(true)
@@ -147,6 +148,7 @@ describe('suggestionSettingsOn', () => {
           handoff: 'ask',
           handoffSeconds: 30,
           replySuggest: false,
+          replyStyle: null,
         },
       }),
     ).toBe(false)

@@ -14,6 +14,7 @@ import { text } from "../db/rows.js";
 import { applyImageModel, applyTaskUpdate, readTaskModels } from "../models/tasks.js";
 import { MethodError } from "../protocol/errors.js";
 import { soulApplyMode, writeSoulApplyMode } from "../bots/soul.js";
+import { readReplyStyle } from "../conversations/reply-style.js";
 import { handoffDefaultMode, handoffSecondsSetting, writeHandoffDefault, writeHandoffSeconds } from "../conversations/route.js";
 import { historyTokensSetting, writeHistoryTokens } from "../loop/compact.js";
 import { personNameSetting, writePersonName } from "./person.js";
@@ -38,6 +39,7 @@ export function readSettings(db: DatabaseSync): Settings {
     historyTokens: historyTokensSetting(db),
     personName: personNameSetting(db),
     replySuggest: replySuggestSetting(db),
+    replyStyle: readReplyStyle(db),
   };
 }
 

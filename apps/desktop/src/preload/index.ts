@@ -319,6 +319,7 @@ const serverSettings: ServerSettingsApi = {
   updateBot: (edit) => ipcRenderer.invoke(SERVER_SETTINGS_CHANNELS.updateBot, edit),
   readProfile: () => ipcRenderer.invoke(SERVER_SETTINGS_CHANNELS.readProfile),
   writeProfile: (input) => ipcRenderer.invoke(SERVER_SETTINGS_CHANNELS.writeProfile, input),
+  resetReplyStyle: () => ipcRenderer.invoke(SERVER_SETTINGS_CHANNELS.resetReplyStyle),
   onChange: (listener) =>
     listen<ServerSettingsSnapshot>(SERVER_SETTINGS_CHANNELS.changed, listener),
 }

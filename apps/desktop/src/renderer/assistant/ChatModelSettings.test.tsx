@@ -163,6 +163,7 @@ describe('ChatModelSettings', () => {
       updateBot: vi.fn(async () => ({ ok: true as const })),
       readProfile: vi.fn(async () => ({ ok: false as const, error: 'no' })),
       writeProfile: vi.fn(async () => ({ ok: false as const, error: 'no' })),
+      resetReplyStyle: vi.fn(async () => ({ ok: true as const })),
       onChange: vi.fn(() => () => undefined),
     }
     setup({ taskModels, serverSettings })

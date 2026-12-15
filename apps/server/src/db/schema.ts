@@ -1427,7 +1427,7 @@ const FIRST_MODEL_USAGE_KINDS = [
   "skill-loop",
 ] as const;
 
-export const MODEL_USAGE_KINDS = [...FIRST_MODEL_USAGE_KINDS, "vault-tidy", "designer", "reply-suggest"] as const;
+export const MODEL_USAGE_KINDS = [...FIRST_MODEL_USAGE_KINDS, "vault-tidy", "designer", "reply-suggest", "reply-style"] as const;
 
 function modelUsageTable(name: string, kinds: readonly string[]): string {
   return `
@@ -2177,6 +2177,18 @@ ALTER TABLE model_usage_v88 RENAME TO model_usage;
 ${MODEL_USAGE_INDEXES}
 CREATE INDEX model_usage_team_post ON model_usage (team_post_id);
 `,
+  },
+  {
+    version: 89,
+    name: "model_usage_reply_style",
+    sql: `${modelUsageTable("model_usage_v89", MODEL_USAGE_KINDS)}
+ALTER TABLE model_usage_v89 ADD COLUMN team_post_id TEXT;
+INSERT INTO model_usage_v89 (id, kind, turn_id, bot_id, conversation_id, account_id, model, wire, input, cache_read, cache_write, output, cost_usd, team_post_id, created_at)
+SELECT id, kind, turn_id, bot_id, conversation_id, account_id, model, wire, input, cache_read, cache_write, output, cost_usd, team_post_id, created_at FROM model_usage;
+DROP TABLE model_usage;
+ALTER TABLE model_usage_v89 RENAME TO model_usage;
+${MODEL_USAGE_INDEXES}
+CREATE INDEX model_usage_team_post ON model_usage (team_post_id);`,
   },
 ];
 

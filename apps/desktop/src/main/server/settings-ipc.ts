@@ -68,6 +68,13 @@ export function registerServerSettingsIpc({
     return service.readProfile()
   })
   ipc.handle(
+    SERVER_SETTINGS_CHANNELS.resetReplyStyle,
+    async (event): Promise<ServerSettingsResult> => {
+      if (!fromWindow(event.sender)) return UNKNOWN_SENDER
+      return service.resetReplyStyle()
+    },
+  )
+  ipc.handle(
     SERVER_SETTINGS_CHANNELS.writeProfile,
     async (event, raw: unknown): Promise<ServerProfileResult> => {
       if (!fromWindow(event.sender)) return UNKNOWN_SENDER
@@ -84,6 +91,7 @@ export function registerServerSettingsIpc({
       SERVER_SETTINGS_CHANNELS.updateBot,
       SERVER_SETTINGS_CHANNELS.readProfile,
       SERVER_SETTINGS_CHANNELS.writeProfile,
+      SERVER_SETTINGS_CHANNELS.resetReplyStyle,
     ]) {
       ipc.removeHandler(channel)
     }

@@ -236,6 +236,14 @@ export const replySuggestion = object({
 });
 export type ReplySuggestion = Infer<typeof replySuggestion>;
 
+export const REPLY_STYLE_TEXT_MAX = 600;
+export const replyStyle = object({
+  text: string({ min: 1, max: REPLY_STYLE_TEXT_MAX }),
+  builtAt: timestamp,
+  fromCount: count,
+});
+export type ReplyStyle = Infer<typeof replyStyle>;
+
 export const artifactPath = string({
   min: 1,
   max: 1024,
@@ -1049,7 +1057,7 @@ export const settings = object(
     device: nullable(id),
     folder: nullable(filePath),
   },
-  { tasks: taskModels, resume: boolean, soulApply, handoff: object({ default: handoffDefault }, { afterSeconds: handoffSeconds }), historyTokens, personName: nullable(personName), replySuggest: boolean },
+  { tasks: taskModels, resume: boolean, soulApply, handoff: object({ default: handoffDefault }, { afterSeconds: handoffSeconds }), historyTokens, personName: nullable(personName), replySuggest: boolean, replyStyle: nullable(replyStyle) },
 );
 export type Settings = Infer<typeof settings>;
 
@@ -2006,7 +2014,7 @@ export const usageList = object({ agents: array(usageAgent, { max: MAX_USAGE_ROW
 export type UsageList = Infer<typeof usageList>;
 
 export const TURN_USAGE_KINDS = ["chat", "routine", "check-in"] as const;
-export const BACKGROUND_USAGE_KINDS = ["compaction", "routing", "permission-review", "soul", "catch-up", "skill-loop", "vault-tidy", "designer", "reply-suggest"] as const;
+export const BACKGROUND_USAGE_KINDS = ["compaction", "routing", "permission-review", "soul", "catch-up", "skill-loop", "vault-tidy", "designer", "reply-suggest", "reply-style"] as const;
 export const USAGE_KINDS = [...TURN_USAGE_KINDS, "worker", ...BACKGROUND_USAGE_KINDS] as const;
 export type UsageKind = (typeof USAGE_KINDS)[number];
 export type BackgroundUsageKind = (typeof BACKGROUND_USAGE_KINDS)[number];
