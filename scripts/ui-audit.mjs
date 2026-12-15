@@ -4018,7 +4018,7 @@ export async function enterState(action, arg, mac) {
     }
     const rename = await wait(() => find("Edit team"), "Edit team menu item");
     rename.click();
-    await wait(() => document.querySelector(".group-dialog input"), "team rename dialog");
+    await wait(() => document.querySelector(".team-dialog input"), "team rename dialog");
     return true;
   }
   if (action === "edit-bot") {
