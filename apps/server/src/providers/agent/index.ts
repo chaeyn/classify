@@ -82,7 +82,7 @@ export function createAgentProvider(options: AgentProviderOptions = {}): Provide
     },
     stream(request: ModelRequest, account: ProviderAccount, callOptions?: ProviderCallOptions): AsyncIterable<ModelEvent> {
       const agent = requireAgent(account);
-      if (isSdkAccount(agent)) return streamSdk(request, agent, callOptions);
+      if (isSdkAccount(agent)) return streamSdk(request, agent, callOptions, { maxLive: resolveRuntime(options).maxLive });
       return streamAgent(request, agent, callOptions, resolveRuntime(options));
     },
   };

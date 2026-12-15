@@ -1,12 +1,28 @@
 import { randomUUID } from "node:crypto";
 import { readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { sdkHomeRoot } from "../../engines/claude-sdk.js";
-import { CACHE_TTL_MS, type CacheTtl, type ModelContent, type ModelRequest } from "../types.js";
+import { sdkHomeRoot, type SdkWarmQuery } from "../../engines/claude-sdk.js";
+import { CACHE_TTL_MS, type AgentToolCall, type AgentToolResult, type CacheTtl, type ModelContent, type ModelRequest } from "../types.js";
 import { deltaFrom, digest, messagePrint } from "./delta.js";
 import type { AgentConversation } from "./pool.js";
 
 const TURN_SESSION_SUFFIX = "6d6172757475";
+
+export type SdkParkedWork = {
+  readonly run: ((call: AgentToolCall) => Promise<AgentToolResult>) | undefined;
+  readonly take: () => string;
+  readonly active: () => void;
+  readonly limit: { limited: boolean; callsAfterLimit: number };
+  readonly stop: () => void;
+};
+
+export type SdkParked = {
+  readonly warm: SdkWarmQuery;
+  readonly closed: boolean;
+  readonly bind: (work: SdkParkedWork | undefined) => void;
+  readonly setBusy: (busy: boolean) => void;
+  readonly close: (reason: string) => Promise<void>;
+};
 
 type SdkTurn = {
   readonly key: string;
@@ -28,6 +44,7 @@ export type SdkSession = {
   readonly cost: number;
   readonly ttl: CacheTtl;
   readonly lastUsedAt: number;
+  readonly parked: SdkParked | undefined;
 };
 
 export type SessionPlan =
@@ -67,7 +84,7 @@ export async function claimSession(turn: SdkTurn, now: number): Promise<SessionP
   await removeIdle(now);
   const decision = resumeFrom(known, turn, now);
   if (known !== undefined && decision.from !== null) return { kind: "resume", session: known, from: decision.from };
-  if (known !== undefined) await dropSession(known.id);
+  if (known !== undefined) await disposeSession(known);
   return { kind: "fresh", id: newSessionId(), reason: decision.reason };
 }
 
@@ -81,18 +98,38 @@ export function planSessionId(plan: SessionPlan): string {
 
 export type TurnEnd = "answered" | "failed" | "broken";
 
-export async function settleSession(turn: SdkTurn, plan: SessionPlan, end: TurnEnd, cost: number, now: number): Promise<void> {
+export async function settleSession(
+  turn: SdkTurn,
+  plan: SessionPlan,
+  end: TurnEnd,
+  cost: number,
+  now: number,
+  park?: (sessionId: string) => Promise<SdkParked | undefined>,
+): Promise<void> {
   try {
-    if (end === "answered") await keepSession(turn, planSessionId(plan), turn.messages.map(messagePrint), cost, now);
-    else if (end === "failed" && plan.kind === "resume") await keepSession(turn, plan.session.id, plan.session.sent, cost, now);
-    else await dropSession(planSessionId(plan));
+    if (end === "answered") {
+      const id = planSessionId(plan);
+      const parked = park === undefined ? undefined : await park(id);
+      await keepSession(turn, id, turn.messages.map(messagePrint), cost, now, parked);
+    } else if (end === "failed" && plan.kind === "resume") {
+      await keepSession(turn, plan.session.id, plan.session.sent, cost, now, undefined);
+    } else {
+      await dropSession(planSessionId(plan));
+    }
   } finally {
     claims.get(turn)?.();
     claims.delete(turn);
   }
 }
 
-async function keepSession(turn: SdkTurn, id: string, sent: readonly string[], cost: number, now: number): Promise<void> {
+async function keepSession(
+  turn: SdkTurn,
+  id: string,
+  sent: readonly string[],
+  cost: number,
+  now: number,
+  parked: SdkParked | undefined,
+): Promise<void> {
   const replaced = sessions.get(turn.key);
   sessions.set(turn.key, {
     id,
@@ -104,8 +141,17 @@ async function keepSession(turn: SdkTurn, id: string, sent: readonly string[], c
     cost,
     ttl: turn.ttl,
     lastUsedAt: now,
+    parked,
   });
-  if (replaced !== undefined && replaced.id !== id) await dropSession(replaced.id);
+  if (replaced !== undefined) {
+    if (replaced.parked !== undefined) await replaced.parked.close("session replaced");
+    if (replaced.id !== id) await dropSession(replaced.id);
+  }
+}
+
+async function disposeSession(session: SdkSession): Promise<void> {
+  if (session.parked !== undefined) await session.parked.close("session dropped");
+  await dropSession(session.id);
 }
 
 function dropSession(id: string): Promise<void> {
@@ -118,7 +164,7 @@ export async function forgetSdkSessions(match: { readonly conversation?: string;
     if (match.conversation !== undefined && conversation !== match.conversation) continue;
     if (match.bot !== undefined && bot !== match.bot) continue;
     sessions.delete(key);
-    await dropSession(session.id);
+    await disposeSession(session);
   }
 }
 
@@ -146,7 +192,7 @@ async function removeIdle(now: number): Promise<void> {
   for (const [key, session] of [...sessions]) {
     if (now - session.lastUsedAt <= CACHE_TTL_MS[session.ttl]) continue;
     sessions.delete(key);
-    await dropSession(session.id);
+    await disposeSession(session);
   }
 }
 

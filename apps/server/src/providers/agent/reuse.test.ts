@@ -3,9 +3,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
+import { FakeSdk, success } from "../../engines/claude-sdk-fake.test-util.js";
 import { BotEndedTurn, type AgentAccount, type CacheTtl, type ModelContent, type ModelEvent, type ModelTool, type Provider, type ProviderCallOptions } from "../types.js";
 import { closeAgentConversations, closeAgentProcesses, createAgentProvider, setAgentLog } from "./index.js";
 import { liveAgentProcesses } from "./pool.js";
+import { streamSdk, type SdkTurnAccount } from "./sdk.js";
+import { forgetSdkSessions } from "./sdk-sessions.js";
 
 const FAKE = fileURLToPath(new URL("./fake-agent.ts", import.meta.url));
 const ACCOUNT: AgentAccount = { id: "acct-reuse", provider: "claude", wire: "agent" };
@@ -250,6 +253,34 @@ describe("one Claude Code process per conversation", () => {
     expect(reply.text).toBe("ok");
     expect(closed(fixture.fakeDir)).toHaveLength(1);
     expect(liveAgentProcesses()).toBe(0);
+  });
+
+  it("counts parked SDK processes against the subscription cap and closes the oldest first", async () => {
+    const fixture = setup({ maxLive: 2 });
+    await turn(fixture.provider, "conv-1", [user("hello")]);
+    expect(liveAgentProcesses()).toBe(1);
+    const sdk = new FakeSdk();
+    sdk.onQuery = (query) => {
+      query.push(success());
+    };
+    const key: SdkTurnAccount = { id: "key-1", provider: "claude", wire: "agent", sdk: { apiKey: "sk-ant-test" } };
+    const sdkTurn = async (id: string): Promise<void> => {
+      const request = { model: "claude-test", system: SYSTEM, messages: [user("hello")] };
+      for await (const _event of streamSdk(request, key, { cwd: "/tmp/bot-1", conversation: { id, bot: "bot-1" } }, { sdk, env: {}, maxLive: 2 })) {
+        void _event;
+      }
+    };
+    try {
+      await sdkTurn("sdk-1");
+      expect(liveAgentProcesses()).toBe(1);
+      await sdkTurn("sdk-2");
+      expect(liveAgentProcesses()).toBe(0);
+      expect(logged.find((line) => line.event === "claude process stop")?.fields).toMatchObject({ conversation: "conv-1", reason: "process cap" });
+      expect(sdk.warms[0]?.closed).toBe(false);
+      expect(sdk.warms[1]?.closed).toBe(false);
+    } finally {
+      await forgetSdkSessions({});
+    }
   });
 });
 

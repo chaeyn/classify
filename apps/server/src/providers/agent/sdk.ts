@@ -2,19 +2,19 @@ import { chmod, mkdtemp, rm } from "node:fs/promises";
 import { createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { loadSdk, sdkConfigDir, sdkRunEnv, type SdkApi, type SdkContentBlock, type SdkQuery, type SdkUserInput } from "../../engines/claude-sdk.js";
+import { loadSdk, sdkConfigDir, sdkRunEnv, type SdkApi, type SdkContentBlock, type SdkOptions, type SdkQuery, type SdkUserInput, type SdkWarmQuery } from "../../engines/claude-sdk.js";
 import { costDelta } from "../../accounts/spend.js";
 import { outcomeOf, scrubSecrets, type SdkMessage, type SdkUsage } from "../../engines/claude-sdk-events.js";
 import { CLAUDE_ENGINE, CLAUDE_SESSION_OPTIONS } from "../../engines/claude.js";
 import { STEP_LIMIT_NOTE } from "../../loop/step-limit.js";
 import { MODEL_TOOLS } from "../../tools/catalog.js";
-import { Cancelled, endedByBot, type AgentAccount, type AgentToolCall, type AgentToolResult, type CacheTtl, type ContentBlock, type ModelEvent, type ModelRequest, type ProviderCallOptions, type Stop } from "../types.js";
+import { CACHE_TTL_MS, Cancelled, endedByBot, type AgentAccount, type CacheTtl, type ContentBlock, type ModelEvent, type ModelRequest, type ProviderCallOptions, type Stop } from "../types.js";
 import { API_STATUS } from "./api-status.js";
 import { AgentError, STEP_LIMIT_FAILURE } from "./error.js";
 import { field, Peer, RpcError, text } from "./jsonrpc.js";
-import { agentLog, closeServer, listen, scriptPath } from "./pool.js";
+import { MAX_LIVE, agentLog, closeServer, listen, reserveAgentProcess, scriptPath, trackParkedAgentProcess } from "./pool.js";
 import { promptBlocks } from "./prompt.js";
-import { claimSession, freshPlan, planSessionId, sdkTurn, settledWithin, settleSession, type SessionPlan, type TurnEnd } from "./sdk-sessions.js";
+import { claimSession, freshPlan, planSessionId, sdkTurn, settledWithin, settleSession, type SessionPlan, type SdkParked, type SdkParkedWork, type TurnEnd } from "./sdk-sessions.js";
 
 const SOCKET_MODE = 0o600;
 const DIR_MODE = 0o700;
@@ -22,7 +22,7 @@ const CALLS_AFTER_LIMIT = 2;
 const MISSING_SESSION = "No conversation found with session ID";
 const INTERRUPT_WAIT_MS = 2_000;
 
-type SdkChatRuntime = { readonly sdk?: SdkApi; readonly env?: NodeJS.ProcessEnv };
+type SdkChatRuntime = { readonly sdk?: SdkApi; readonly env?: NodeJS.ProcessEnv; readonly maxLive?: number };
 
 export type SdkTurnAccount = AgentAccount & { readonly sdk: { readonly apiKey: string; readonly baseUrl?: string; readonly bearer?: true } };
 
@@ -37,6 +37,117 @@ function sdkTurnEnv(account: SdkTurnAccount, base: NodeJS.ProcessEnv, ttl: Cache
   const env = sdkRunEnv(base, account.sdk, extra);
   if (account.sdk.baseUrl === undefined) delete env["ANTHROPIC_BASE_URL"];
   return env;
+}
+
+type Bridge = {
+  readonly socket: string;
+  readonly bind: (work: SdkParkedWork | undefined) => void;
+  readonly close: () => Promise<void>;
+};
+
+async function openBridge(): Promise<Bridge> {
+  const dir = await mkdtemp(join(tmpdir(), "maru-sdk-"));
+  await chmod(dir, DIR_MODE);
+  const socket = join(dir, "mcp.sock");
+  let bound: SdkParkedWork | undefined;
+  const open = new Set<Socket>();
+  const server = createServer((connection) => {
+    open.add(connection);
+    connection.on("error", () => {
+      connection.destroy();
+    });
+    const peer = new Peer(connection, connection, {
+      request: (method, params) => mcpRequest(method, params, bound),
+    });
+    connection.on("close", () => {
+      open.delete(connection);
+      peer.fail(new Error("the mcp socket closed"));
+    });
+  });
+  await listen(server, socket);
+  await chmod(socket, SOCKET_MODE);
+  return {
+    socket,
+    bind: (work) => {
+      bound = work;
+    },
+    close: async () => {
+      for (const connection of open) connection.destroy();
+      await closeServer(server);
+      await rm(dir, { recursive: true, force: true });
+    },
+  };
+}
+
+type ParkInput = {
+  readonly sdk: SdkApi;
+  readonly accountId: string;
+  readonly conversation: { readonly id: string; readonly bot: string };
+  readonly sessionId: string;
+  readonly ttl: CacheTtl;
+  readonly maxLive: number;
+  readonly options: (socket: string) => SdkOptions;
+};
+
+async function parkProcess(input: ParkInput): Promise<SdkParked | undefined> {
+  const startup = input.sdk.startup?.bind(input.sdk);
+  if (startup === undefined) return undefined;
+  const bridge = await openBridge();
+  let warm: SdkWarmQuery | undefined;
+  let closed = false;
+  let busy = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let closing: Promise<void> | undefined;
+  const dispose = (): Promise<void> => {
+    if (closing !== undefined) return closing;
+    closed = true;
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
+    closing = (async () => {
+      try {
+        warm?.close();
+      } catch (error) {
+        void error;
+      }
+      await bridge.close().catch(() => undefined);
+    })();
+    return closing;
+  };
+  try {
+    await reserveAgentProcess(input.maxLive);
+    warm = await startup({ options: input.options(bridge.socket) });
+  } catch (error) {
+    void error;
+    await bridge.close();
+    return undefined;
+  }
+  const parkedWarm = warm;
+  const registration = trackParkedAgentProcess({
+    accountId: input.accountId,
+    conversation: input.conversation,
+    busy: () => busy,
+    close: () => dispose(),
+  });
+  const close = (reason: string): Promise<void> => registration.close(reason);
+  timer = setTimeout(() => {
+    void close("idle").catch(() => undefined);
+  }, CACHE_TTL_MS[input.ttl]);
+  timer.unref();
+  return {
+    warm: parkedWarm,
+    get closed() {
+      return closed;
+    },
+    bind: (work) => {
+      bridge.bind(work);
+    },
+    setBusy: (next) => {
+      busy = next;
+    },
+    close,
+  };
 }
 
 export async function* streamSdk(
@@ -61,82 +172,104 @@ export async function* streamSdk(
     wake = undefined;
     if (resolve !== undefined) resolve();
   };
-  const dir = await mkdtemp(join(tmpdir(), "maru-sdk-"));
-  await chmod(dir, DIR_MODE);
-  const socket = join(dir, "mcp.sock");
-  const state = { pending: "", limited: false, callsAfterLimit: 0, query: undefined as SdkQuery | undefined };
-  const open = new Set<Socket>();
-  const bridge = createServer((connection) => {
-    open.add(connection);
-    connection.on("error", () => {
-      connection.destroy();
-    });
-    const peer = new Peer(connection, connection, {
-      request: (method, params) =>
-        mcpRequest(method, params, {
-          run: callOptions?.runTool,
-          take: () => {
-            const narration = state.pending;
-            state.pending = "";
-            if (narration.length > 0) queue.push({ type: "text_taken" });
-            poke();
-            return narration;
-          },
-          active: () => {
-            queue.push({ type: "activity" });
-            poke();
-          },
-          limit: state,
-          stop: () => {
-            void state.query?.interrupt().catch(() => undefined);
-          },
-        }),
-    });
-    connection.on("close", () => {
-      open.delete(connection);
-      peer.fail(new Error("the mcp socket closed"));
-    });
-  });
-  await listen(bridge, socket);
-  await chmod(socket, SOCKET_MODE);
+  const state = { pending: "", limited: false, callsAfterLimit: 0, stopping: false, query: undefined as SdkQuery | undefined };
+  const work: SdkParkedWork = {
+    run: callOptions?.runTool,
+    take: () => {
+      const narration = state.pending;
+      state.pending = "";
+      if (narration.length > 0) queue.push({ type: "text_taken" });
+      poke();
+      return narration;
+    },
+    active: () => {
+      queue.push({ type: "activity" });
+      poke();
+    },
+    limit: state,
+    stop: () => {
+      void state.query?.interrupt().catch(() => undefined);
+    },
+  };
   const cwd = callOptions?.cwd ?? tmpdir();
   const conversation = callOptions?.conversation;
+  const sessionTtl: CacheTtl = request.cacheTtl ?? "5m";
   const turn = conversation === undefined ? null : sdkTurn(conversation, account.id, cwd, request);
   let plan = turn === null ? null : await claimSession(turn, Date.now());
   let release: () => void = () => undefined;
   const released = new Promise<void>((resolve) => {
     release = resolve;
   });
-  const start = (current: SessionPlan | null): SdkQuery => {
-    if (conversation !== undefined && current !== null) {
-      agentLog("info", "claude sdk session", {
-        conversation: conversation.id,
-        bot: conversation.bot,
-        session: planSessionId(current),
-        ...(current.kind === "resume" ? { resumeFrom: current.from } : { fresh: current.reason }),
-      });
-    }
-    return sdk.query({
-      prompt: promptInput(request, released, current?.kind === "resume" ? current.from : 0),
-      options: {
-        cwd,
-        env: sdkTurnEnv(account, runtime.env ?? process.env, request.cacheTtl),
-        ...(request.model.length === 0 ? {} : { model: request.model }),
-        permissionMode: "default",
-        mcpServers: {
-          [CLAUDE_ENGINE.mcpServerName]: { type: "stdio", command: process.execPath, args: [scriptPath("mcp-stdio")], env: { MARU_MCP_SOCKET: socket } },
-        },
-        tools: CLAUDE_SESSION_OPTIONS.tools,
-        allowedTools: CLAUDE_SESSION_OPTIONS.allowedTools,
-        settingSources: CLAUDE_SESSION_OPTIONS.settingSources,
-        strictMcpConfig: CLAUDE_SESSION_OPTIONS.strictMcpConfig,
-        ...sessionOptions(current),
-        includePartialMessages: false,
-        ...(request.system === undefined || request.system.length === 0 ? {} : { systemPrompt: request.system }),
-      },
+  let bridge: Bridge | undefined;
+  let claimed: SdkParked | undefined;
+  let queryParked = false;
+  const maxLive = runtime.maxLive ?? MAX_LIVE;
+  const baseOptions = (socket: string): SdkOptions => ({
+    cwd,
+    env: sdkTurnEnv(account, runtime.env ?? process.env, request.cacheTtl),
+    ...(request.model.length === 0 ? {} : { model: request.model }),
+    permissionMode: "default",
+    mcpServers: {
+      [CLAUDE_ENGINE.mcpServerName]: { type: "stdio", command: process.execPath, args: [scriptPath("mcp-stdio")], env: { MARU_MCP_SOCKET: socket } },
+    },
+    tools: CLAUDE_SESSION_OPTIONS.tools,
+    allowedTools: CLAUDE_SESSION_OPTIONS.allowedTools,
+    settingSources: CLAUDE_SESSION_OPTIONS.settingSources,
+    strictMcpConfig: CLAUDE_SESSION_OPTIONS.strictMcpConfig,
+    includePartialMessages: false,
+    ...(request.system === undefined || request.system.length === 0 ? {} : { systemPrompt: request.system }),
+  });
+  const optionsFor = (current: SessionPlan | null, socket: string): SdkOptions => ({
+    ...baseOptions(socket),
+    ...sessionOptions(current),
+  });
+  const logStart = (current: SessionPlan | null): void => {
+    if (conversation === undefined || current === null) return;
+    agentLog("info", "claude sdk session", {
+      conversation: conversation.id,
+      bot: conversation.bot,
+      session: planSessionId(current),
+      ...(current.kind === "resume" ? { resumeFrom: current.from } : { fresh: current.reason }),
     });
   };
-  state.query = start(plan);
+  const openColdBridge = async (): Promise<Bridge> => {
+    const opened = await openBridge();
+    opened.bind(work);
+    bridge = opened;
+    return opened;
+  };
+  const start = (current: SessionPlan | null, target: Bridge): SdkQuery => {
+    logStart(current);
+    return sdk.query({
+      prompt: promptInput(request, released, current?.kind === "resume" ? current.from : 0),
+      options: optionsFor(current, target.socket),
+    });
+  };
+  const releaseParked = async (reason: string): Promise<void> => {
+    const parked = claimed;
+    claimed = undefined;
+    queryParked = false;
+    if (parked === undefined) return;
+    parked.bind(undefined);
+    parked.setBusy(false);
+    await parked.close(reason);
+  };
+  const parkNext = async (sessionId: string): Promise<SdkParked | undefined> => {
+    if (conversation === undefined) return undefined;
+    return parkProcess({
+      sdk,
+      accountId: account.id,
+      conversation,
+      sessionId,
+      ttl: sessionTtl,
+      maxLive,
+      options: (socket) => ({
+        ...baseOptions(socket),
+        persistSession: true,
+        resume: sessionId,
+      }),
+    });
+  };
   let interrupted: Promise<void> = Promise.resolve();
   const onAbort = (): void => {
     interrupted = state.query?.interrupt().then(
@@ -146,51 +279,99 @@ export async function* streamSdk(
     release();
     if (!endedByBot(signal)) state.query?.close();
   };
-  signal?.addEventListener("abort", onAbort, { once: true });
-  if (aborted()) onAbort();
   const run = { answered: false, apiFailed: false, compacted: false, cost: plan?.kind === "resume" ? plan.session.cost : 0 };
   const spent = (usage: SdkUsage): number => {
     run.cost = usage.costUsd;
     return costDelta(plan?.kind === "resume" ? plan.session.cost : null, usage.costUsd);
   };
-  const task = (async (): Promise<void> => {
-    try {
-      for (;;) {
-        const query = state.query;
-        if (query === undefined) break;
-        let missing = false;
-        for await (const message of query) {
-          if (plan?.kind === "resume" && isMissingSession(message)) {
-            missing = true;
-            query.close();
-            break;
-          }
-          if (message.type === "system" && field(message, "subtype") === "compact_boundary") run.compacted = true;
-          const handled = handle(message, state, queue, secrets, spent);
-          if (handled !== null) {
-            if (handled.kind === "error") {
-              failure = handled.error;
-              run.apiFailed = handled.api;
-            } else {
-              run.answered = true;
-              queue.push(handled.done);
-            }
-            query.close();
-          }
-          poke();
-        }
-        if (!missing || aborted()) break;
-        plan = freshPlan("session file missing");
-        state.query = start(plan);
-      }
-    } catch (error) {
-      failure = new AgentError(scrubSecrets(error instanceof Error ? error.message : "the Claude Agent SDK stopped", secrets), null, null, undefined, "claude");
-    } finally {
-      done.finished = true;
-      poke();
-    }
-  })();
+  let task: Promise<void> | undefined;
   try {
+    if (plan?.kind === "resume") {
+      const parked = plan.session.parked;
+      if (parked !== undefined) {
+        if (parked.closed || plan.session.ttl !== sessionTtl) await parked.close("not reused");
+        else claimed = parked;
+      }
+    }
+    if (claimed !== undefined) {
+      claimed.bind(work);
+      claimed.setBusy(true);
+      logStart(plan);
+      try {
+        state.query = claimed.warm.query(promptInput(request, released, plan?.kind === "resume" ? plan.from : 0));
+        queryParked = true;
+      } catch (error) {
+        void error;
+        await releaseParked("parked process died");
+        const opened = await openColdBridge();
+        state.query = start(plan, opened);
+      }
+    } else {
+      const opened = await openColdBridge();
+      state.query = start(plan, opened);
+    }
+    signal?.addEventListener("abort", onAbort, { once: true });
+    if (aborted()) onAbort();
+    task = (async (): Promise<void> => {
+      try {
+        for (;;) {
+          const query = state.query;
+          if (query === undefined) break;
+          let missing = false;
+          let died = false;
+          try {
+            for await (const message of query) {
+              if (plan?.kind === "resume" && isMissingSession(message)) {
+                missing = true;
+                query.close();
+                break;
+              }
+              if (message.type === "system" && field(message, "subtype") === "compact_boundary") run.compacted = true;
+              const handled = handle(message, state, queue, secrets, spent);
+              if (handled !== null) {
+                if (handled.kind === "error") {
+                  failure = handled.error;
+                  run.apiFailed = handled.api;
+                } else {
+                  run.answered = true;
+                  queue.push(handled.done);
+                }
+                query.close();
+              }
+              poke();
+            }
+          } catch (error) {
+            if (queryParked && !aborted() && !state.stopping && failure === undefined && !run.answered) died = true;
+            else throw error;
+          }
+          if (queryParked && !aborted() && !state.stopping && failure === undefined && !run.answered && !missing) died = true;
+          if (died) {
+            state.query?.close();
+            await releaseParked("parked process died");
+            const opened = await openColdBridge();
+            state.query = start(plan, opened);
+            continue;
+          }
+          if (!missing || aborted()) break;
+          if (queryParked) {
+            query.close();
+            await releaseParked("session file missing");
+            const opened = await openColdBridge();
+            plan = freshPlan("session file missing");
+            state.query = start(plan, opened);
+            continue;
+          }
+          plan = freshPlan("session file missing");
+          const target = bridge ?? (await openColdBridge());
+          state.query = start(plan, target);
+        }
+      } catch (error) {
+        failure = new AgentError(scrubSecrets(error instanceof Error ? error.message : "the Claude Agent SDK stopped", secrets), null, null, undefined, "claude");
+      } finally {
+        done.finished = true;
+        poke();
+      }
+    })();
     for (;;) {
       if (queue.length === 0) {
         if (done.finished) break;
@@ -203,15 +384,24 @@ export async function* streamSdk(
       if (event !== undefined) yield event;
     }
   } finally {
+    state.stopping = true;
     signal?.removeEventListener("abort", onAbort);
     release();
     if (endedByBot(signal)) await settledWithin(interrupted, INTERRUPT_WAIT_MS);
-    state.query.close();
-    await task;
-    if (turn !== null && plan !== null) await settleSession(turn, plan, turnEnd(run, signal), run.cost, Date.now());
-    for (const connection of open) connection.destroy();
-    await closeServer(bridge);
-    await rm(dir, { recursive: true, force: true });
+    state.query?.close();
+    if (task !== undefined) await task;
+    if (claimed !== undefined) {
+      claimed.bind(undefined);
+      claimed.setBusy(false);
+      await claimed.close("turn ended");
+      claimed = undefined;
+    }
+    if (bridge !== undefined) {
+      const closing = bridge;
+      bridge = undefined;
+      await closing.close();
+    }
+    if (turn !== null && plan !== null) await settleSession(turn, plan, turnEnd(run, signal), run.cost, Date.now(), parkNext);
   }
   if (aborted()) return;
   if (failure instanceof Error) throw failure;
@@ -302,15 +492,7 @@ function promptInput(request: ModelRequest, hold: Promise<void>, from: number): 
   })();
 }
 
-type McpWork = {
-  readonly run: ((call: AgentToolCall) => Promise<AgentToolResult>) | undefined;
-  readonly take: () => string;
-  readonly active: () => void;
-  readonly limit: { limited: boolean; callsAfterLimit: number };
-  readonly stop: () => void;
-};
-
-function mcpRequest(method: string, params: unknown, work: McpWork): Promise<unknown> {
+function mcpRequest(method: string, params: unknown, work: SdkParkedWork | undefined): Promise<unknown> {
   if (method === "initialize") {
     return Promise.resolve({
       protocolVersion: text(field(params, "protocolVersion")) ?? "2025-06-18",
@@ -322,11 +504,14 @@ function mcpRequest(method: string, params: unknown, work: McpWork): Promise<unk
     return Promise.resolve({ tools: MODEL_TOOLS.map((tool) => ({ name: tool.name, description: tool.description, inputSchema: tool.parameters })) });
   }
   if (method === "ping") return Promise.resolve({});
-  if (method === "tools/call") return callTool(params, work);
+  if (method === "tools/call") {
+    if (work === undefined) return Promise.resolve(content("tools are not available", true));
+    return callTool(params, work);
+  }
   return Promise.reject(new RpcError(-32601, `no handler for ${method}`));
 }
 
-async function callTool(params: unknown, work: McpWork): Promise<unknown> {
+async function callTool(params: unknown, work: SdkParkedWork): Promise<unknown> {
   const name = text(field(params, "name")) ?? "";
   const narration = work.take();
   if (work.limit.limited) {

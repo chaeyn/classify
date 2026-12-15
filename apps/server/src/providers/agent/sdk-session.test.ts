@@ -1,11 +1,14 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createConnection } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createInterface } from "node:readline";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FakeSdk, apiError, executionError, success, tick, type FakeQuery } from "../../engines/claude-sdk-fake.test-util.js";
-import { BotEndedTurn, type ModelEvent, type ModelRequest, type ProviderCallOptions } from "../types.js";
+import type { SdkOptions } from "../../engines/claude-sdk.js";
+import { FakeSdk, apiError, assistantText, executionError, success, tick, type FakeQuery } from "../../engines/claude-sdk-fake.test-util.js";
+import { BotEndedTurn, type AgentToolCall, type ModelEvent, type ModelRequest, type ProviderCallOptions } from "../types.js";
 import { setAdapterRoot } from "./adapter.js";
-import { closeAgentConversations } from "./index.js";
+import { closeAgentConversations, closeAgentProcesses } from "./index.js";
 import { streamSdk, type SdkTurnAccount } from "./sdk.js";
 import { forgetSdkSessions, removeStaleSdkSessions } from "./sdk-sessions.js";
 
@@ -52,10 +55,43 @@ function engine(answer: (query: FakeQuery) => void = (query) => {
   return sdk;
 }
 
-async function turn(sdk: FakeSdk, request: ModelRequest, account: SdkTurnAccount = ACCOUNT, call: ProviderCallOptions = CALL): Promise<ModelEvent[]> {
+async function turn(
+  sdk: FakeSdk,
+  request: ModelRequest,
+  account: SdkTurnAccount = ACCOUNT,
+  call: ProviderCallOptions = CALL,
+  maxLive?: number,
+): Promise<ModelEvent[]> {
   const events: ModelEvent[] = [];
-  for await (const event of streamSdk(request, account, call, { sdk, env: {} })) events.push(event);
+  const runtime = maxLive === undefined ? { sdk, env: {} } : { sdk, env: {}, maxLive };
+  for await (const event of streamSdk(request, account, call, runtime)) events.push(event);
   return events;
+}
+
+async function rpc(socket: string, calls: readonly { method: string; params: unknown }[]): Promise<unknown[]> {
+  const connection = createConnection(socket);
+  await new Promise<void>((resolve) => {
+    connection.once("connect", () => {
+      resolve();
+    });
+  });
+  const lines = createInterface({ input: connection });
+  const replies: unknown[] = [];
+  const iterator = lines[Symbol.asyncIterator]();
+  for (const [index, call] of calls.entries()) {
+    connection.write(`${JSON.stringify({ jsonrpc: "2.0", id: index + 1, method: call.method, params: call.params })}\n`);
+    const next = await iterator.next();
+    replies.push((JSON.parse(String(next.value)) as { result: unknown }).result);
+  }
+  connection.end();
+  return replies;
+}
+
+function socketOf(options: SdkOptions): string {
+  const server = options.mcpServers?.["maru"];
+  const socket = server?.env["MARU_MCP_SOCKET"];
+  if (socket === undefined) throw new Error("no mcp socket");
+  return socket;
 }
 
 function costs(events: readonly ModelEvent[]): (number | undefined)[] {
@@ -87,6 +123,50 @@ describe("one Claude Agent SDK session per conversation", () => {
     expect(third.inputs).toEqual(["third question"]);
   });
 
+  it("claims the parked process for the next turn", async () => {
+    const sdk = engine();
+    await turn(sdk, FIRST);
+    expect(sdk.warms).toHaveLength(1);
+    const warm = sdk.warms[0];
+    const first = query(sdk, 0);
+    expect(warm?.queried).toBe(false);
+    expect(warm?.closed).toBe(false);
+    expect(warm?.options.cwd).toBe(first.options.cwd);
+    expect(warm?.options.model).toBe(first.options.model);
+    expect(warm?.options.systemPrompt).toBe(first.options.systemPrompt);
+    expect(warm?.options.persistSession).toBe(true);
+    expect(warm?.options.resume).toBe(first.options.sessionId);
+    expect(warm?.options.sessionId).toBeUndefined();
+    expect(warm?.options.env).toEqual(first.options.env);
+    const parkedServer = warm?.options.mcpServers?.["maru"];
+    const firstServer = first.options.mcpServers?.["maru"];
+    expect(parkedServer?.type).toBe(firstServer?.type);
+    expect(parkedServer?.command).toBe(firstServer?.command);
+    expect(parkedServer?.args).toEqual(firstServer?.args);
+    expect(parkedServer?.env["MARU_MCP_SOCKET"]).not.toBe(firstServer?.env["MARU_MCP_SOCKET"]);
+
+    await turn(sdk, SECOND);
+    expect(warm?.queried).toBe(true);
+    expect(warm?.closed).toBe(true);
+    expect(sdk.queries).toHaveLength(2);
+    expect(sdk.warms).toHaveLength(2);
+    expect(sdk.warms[1]?.options.resume).toBe(first.options.sessionId);
+    expect(query(sdk, 1).options).toBe(warm?.options);
+  });
+
+  it("closes the parked process and starts cold when the cache TTL changes", async () => {
+    const sdk = engine();
+    await turn(sdk, { ...FIRST, cacheTtl: "1h" });
+    const warm = sdk.warms[0];
+    const first = query(sdk, 0).options.sessionId;
+    await turn(sdk, { ...SECOND, cacheTtl: "5m" });
+    expect(warm?.closed).toBe(true);
+    expect(warm?.queried).toBe(false);
+    expect(sdk.queries).toHaveLength(2);
+    expect(query(sdk, 1).options.resume).toBe(first);
+    expect(query(sdk, 1).options.env["CLAUDE_CODE_PROMPT_CACHE_TTL"]).toBe("5m");
+  });
+
   it.each([
     ["an edited message", { ...SECOND, messages: [{ role: "user", text: "first question, edited" }, ...SECOND.messages.slice(1)] }, ACCOUNT, CALL],
     ["another account", SECOND, OTHER, CALL],
@@ -96,11 +176,15 @@ describe("one Claude Agent SDK session per conversation", () => {
   ] as const)("starts a new session from the whole history after %s and deletes the old file", async (_case, next, account, call) => {
     const sdk = engine();
     await turn(sdk, FIRST);
+    const warm = sdk.warms[0];
     const first = query(sdk, 0).options.sessionId ?? "";
     expect(existsSync(sessionFile(ACCOUNT, first))).toBe(true);
+    expect(warm?.closed).toBe(false);
 
     await turn(sdk, next, account, call);
     const second = query(sdk, 1);
+    expect(warm?.closed).toBe(true);
+    expect(warm?.queried).toBe(false);
     expect(second.options.resume).toBeUndefined();
     expect(second.options.sessionId).not.toBe(first);
     expect(second.inputs[0]).toContain("question");
@@ -152,12 +236,133 @@ describe("one Claude Agent SDK session per conversation", () => {
   it("forgets the session and deletes its file when the conversation is closed", async () => {
     const sdk = engine();
     await turn(sdk, FIRST);
+    const warm = sdk.warms[0];
     const first = query(sdk, 0).options.sessionId ?? "";
     await closeAgentConversations({ conversation: "conv-1" }, "conversation deleted");
+    expect(warm?.closed).toBe(true);
     expect(existsSync(sessionFile(ACCOUNT, first))).toBe(false);
 
     await turn(sdk, SECOND);
     expect(query(sdk, 1).options.resume).toBeUndefined();
+  });
+
+  it("closes a parked process when the agent processes stop", async () => {
+    const sdk = engine();
+    await turn(sdk, FIRST);
+    const warm = sdk.warms[0];
+    await closeAgentProcesses("daemon stop");
+    expect(warm?.closed).toBe(true);
+  });
+
+  it("falls back to a cold start when the parked process died", async () => {
+    const sdk = engine();
+    await turn(sdk, FIRST);
+    const warm = sdk.warms[0];
+    const first = query(sdk, 0).options.sessionId;
+    warm?.die(new Error("the parked process exited"));
+
+    const events = await turn(sdk, SECOND);
+    expect(events.map((event) => event.type)).toEqual(["usage", "done"]);
+    expect(warm?.queried).toBe(true);
+    expect(warm?.closed).toBe(true);
+    expect(sdk.queries).toHaveLength(3);
+    expect(query(sdk, 1).options.resume).toBe(first);
+    const cold = query(sdk, 2);
+    expect(cold.options.resume).toBe(first);
+    expect(cold.inputs).toEqual(["second question"]);
+  });
+
+  it("starts cold on the next turn when parking fails", async () => {
+    const sdk = engine();
+    sdk.failStartup = new Error("startup failed");
+    await turn(sdk, FIRST);
+    expect(sdk.warms).toHaveLength(0);
+
+    sdk.failStartup = null;
+    await turn(sdk, SECOND);
+    expect(query(sdk, 1).options.resume).toBe(query(sdk, 0).options.sessionId);
+    expect(query(sdk, 1).inputs).toEqual(["second question"]);
+  });
+
+  it("interrupts the parked process when a claimed turn is stopped", async () => {
+    const sdk = engine((query) => {
+      if (query.options.resume === undefined) query.push(success());
+      else query.push(assistantText("working"));
+    });
+    await turn(sdk, FIRST);
+    const warm = sdk.warms[0];
+    const controller = new AbortController();
+    const stopped = turn(sdk, { ...SECOND, signal: controller.signal });
+    await tick();
+    const held = query(sdk, 1);
+    expect(warm?.queried).toBe(true);
+    expect(held.options.resume).toBe(query(sdk, 0).options.sessionId);
+    controller.abort();
+    await stopped;
+    expect(held.interrupts).toBe(1);
+  });
+
+  it("sends a claimed turn's tool calls to that turn's runTool", async () => {
+    const seen: unknown[] = [];
+    const sdk = engine((query) => {
+      if (query.options.resume === undefined) {
+        query.push(success());
+        return;
+      }
+      void (async () => {
+        await tick();
+        const replies = await rpc(socket, [
+          { method: "initialize", params: { protocolVersion: "2025-06-18" } },
+          { method: "tools/list", params: {} },
+          { method: "tools/call", params: { name: "read", arguments: { path: "notes.md" } } },
+        ]);
+        seen.push(replies);
+        query.push(success("done"));
+      })();
+    });
+    await turn(sdk, FIRST);
+    const warm = sdk.warms[0];
+    if (warm === undefined) throw new Error("no parked process");
+    const socket = socketOf(warm.options);
+    const calls: AgentToolCall[] = [];
+    const events = await turn(sdk, SECOND, ACCOUNT, {
+      ...CALL,
+      runTool: (call) => {
+        calls.push(call);
+        return Promise.resolve({ text: "file body", isError: false });
+      },
+    });
+    expect(events.map((event) => event.type)).toEqual(["activity", "usage", "done"]);
+    expect(calls).toMatchObject([{ name: "read", arguments: { path: "notes.md" }, narration: "" }]);
+    const replies = seen[0] as { tools?: { name: string }[]; content?: { text: string }[] }[];
+    expect(replies[1]?.tools?.map((tool) => tool.name)).toEqual(expect.arrayContaining(["read", "web_search"]));
+    expect(replies[2]).toMatchObject({ content: [{ type: "text", text: "file body" }], isError: false });
+  });
+
+  it("closes the parked process when it idles past its cache TTL", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    vi.setSystemTime(new Date("2026-12-06T10:00:00.000Z"));
+    const sdk = engine();
+    await turn(sdk, FIRST);
+    const warm = sdk.warms[0];
+    expect(warm?.closed).toBe(false);
+    vi.advanceTimersByTime(5 * MINUTE - 1);
+    expect(warm?.closed).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(warm?.closed).toBe(true);
+  });
+
+  it("closes the oldest parked process at the process cap", async () => {
+    const sdk = engine();
+    const call = (id: string): ProviderCallOptions => ({ cwd: "/tmp/bot-1", conversation: { id, bot: "bot-1" } });
+    await turn(sdk, FIRST, ACCOUNT, call("conv-1"), 2);
+    await turn(sdk, FIRST, ACCOUNT, call("conv-2"), 2);
+    expect(sdk.warms[0]?.closed).toBe(false);
+    expect(sdk.warms[1]?.closed).toBe(false);
+    await turn(sdk, FIRST, ACCOUNT, call("conv-3"), 2);
+    expect(sdk.warms[0]?.closed).toBe(true);
+    expect(sdk.warms[1]?.closed).toBe(false);
+    expect(sdk.warms[2]?.closed).toBe(false);
   });
 
   it("starts a new session in the same call when the engine no longer has the session", async () => {
