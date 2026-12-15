@@ -1239,7 +1239,7 @@ async function main() {
   const selected = options.only ?? ["settings", "worker", "panes", "terminal"];
   const needApp =
     !options.blank && selected.some((name) => APP_SECTIONS.includes(name));
-  const frameGate = await checkDisplayFrameGate();
+  const frameGate = needApp || options.blank ? await checkDisplayFrameGate() : null;
   if (options.blank) {
     const samples = [];
     for (let index = 0; index < options.runs; index += 1) {
