@@ -1,20 +1,21 @@
 import type { Readable, Writable } from "node:stream";
-import { serveStdio, StdioServerTransport } from "@modelcontextprotocol/server/stdio";
+import { mcpServer, mcpServerStdio } from "../../lazy/mcp.js";
 import { socketNotesSession } from "./session.js";
 import { notesMcpServer } from "./tools.js";
 
-export function serveNotesMcp(options: {
+export async function serveNotesMcp(options: {
   readonly socketPath: string;
   readonly env?: NodeJS.ProcessEnv;
   readonly stdin?: Readable;
   readonly stdout?: Writable;
   readonly signal?: AbortSignal;
 }): Promise<void> {
+  const [{ serveStdio, StdioServerTransport }, serverModule] = await Promise.all([mcpServerStdio(), mcpServer()]);
   const transport = options.stdin === undefined && options.stdout === undefined
     ? new StdioServerTransport()
     : new StdioServerTransport(options.stdin, options.stdout);
   const session = socketNotesSession(options.socketPath, options.env);
-  const handle = serveStdio(() => notesMcpServer(session, { trustAuthorMeta: true }), { transport });
+  const handle = serveStdio(() => notesMcpServer(serverModule, session, { trustAuthorMeta: true }), { transport });
   const done = new Promise<void>((resolve) => {
     const prior = transport.onclose;
     transport.onclose = () => {

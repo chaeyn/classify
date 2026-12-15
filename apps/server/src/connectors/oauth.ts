@@ -1,9 +1,4 @@
-import {
-  InsecureTokenEndpointError,
-  assertSecureTokenEndpoint,
-  computeScopeUnion,
-  discoverOAuthServerInfo,
-} from "@modelcontextprotocol/client";
+import { mcpClient, mcpClientSync, type McpClientModule } from "../lazy/mcp.js";
 import {
   gatewayResource,
   parseGatewayUrl,
@@ -57,9 +52,10 @@ export async function assertOAuthCredential(
   if (expected === null || !sameUrl(credential.resource, expected)) {
     throw new MethodError("invalid_params", "the resource does not match this connector");
   }
-  let discovered: Awaited<ReturnType<typeof discoverOAuthServerInfo>>;
+  const mcp = await mcpClient();
+  let discovered: Awaited<ReturnType<McpClientModule["discoverOAuthServerInfo"]>>;
   try {
-    discovered = await discoverOAuthServerInfo(expected, { fetchFn: fetchImpl });
+    discovered = await mcp.discoverOAuthServerInfo(expected, { fetchFn: fetchImpl });
   } catch {
     throw new MethodError("invalid_params", "the authorization server could not be discovered");
   }
@@ -80,9 +76,9 @@ export async function assertOAuthCredential(
     throw new MethodError("invalid_params", "the token endpoint does not match this connector");
   }
   try {
-    assertSecureTokenEndpoint(credential.tokenEndpoint);
+    mcp.assertSecureTokenEndpoint(credential.tokenEndpoint);
   } catch (error) {
-    if (error instanceof InsecureTokenEndpointError) {
+    if (error instanceof mcp.InsecureTokenEndpointError) {
       throw new MethodError("invalid_params", "the token endpoint is not https");
     }
     throw error;
@@ -171,7 +167,7 @@ export function sealSecretValues(seal: OAuthSeal): readonly string[] {
 }
 
 export function unionScopes(current: readonly string[], required: string | undefined): string[] {
-  const joined = computeScopeUnion(current.join(" "), required);
+  const joined = mcpClientSync().computeScopeUnion(current.join(" "), required);
   if (joined === undefined) return [...current];
   return joined
     .split(" ")

@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import * as Y from "yjs";
+import { yjs } from "../lazy/yjs.js";
 import { withTransaction } from "../db/database.js";
 import { text } from "../db/rows.js";
 import { loadDocumentDoc } from "./docs.js";
@@ -111,7 +111,7 @@ export function bodyAfterWrite(db: DatabaseSync, documentId: string, revisionId:
   if (write === undefined) return null;
   const prior = updates.filter((update) => update.seq < seq).map((update) => update.bytes);
   const doc = loadDocumentDoc(row.ystate, prior);
-  Y.applyUpdate(doc, write.bytes);
+  yjs().applyUpdate(doc, write.bytes);
   return doc.getText("body").toJSON();
 }
 

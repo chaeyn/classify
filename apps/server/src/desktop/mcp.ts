@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { Readable, Writable } from "node:stream";
 import { isPlainObject } from "@chaeyn/maru-protocol";
-import { fromJsonSchema, McpServer, type JsonSchemaType } from "@modelcontextprotocol/server";
-import { serveStdio, StdioServerTransport } from "@modelcontextprotocol/server/stdio";
+import type { McpServer, JsonSchemaType } from "@modelcontextprotocol/server";
+import { mcpServer, mcpServerStdio, type McpServerModule } from "../lazy/mcp.js";
 import { callMethod } from "../cli/client.js";
 import { DaemonError } from "../daemon/errors.js";
 import { MethodError } from "../protocol/errors.js";
@@ -25,25 +25,26 @@ const TOOLS: readonly { readonly name: string; readonly call: string; readonly t
   { name: "desktop_fallback", call: "fallback", title: "Desktop fallback counts", description: "How often each app used the coordinate fallback.", fields: ["bot"] },
 ];
 
-function desktopMcpServer(socketPath: string, env?: NodeJS.ProcessEnv): McpServer {
-  const server = new McpServer({ name: "maru-desktop", version: "1.0.0" });
+function desktopMcpServer(module: McpServerModule, socketPath: string, env?: NodeJS.ProcessEnv): McpServer {
+  const server = new module.McpServer({ name: "maru-desktop", version: "1.0.0" });
   for (const tool of TOOLS) {
-    register(server, socketPath, env, tool.name, tool.call, tool.title, tool.description, schema(tool.fields));
+    register(server, module, socketPath, env, tool.name, tool.call, tool.title, tool.description, schema(tool.fields));
   }
   return server;
 }
 
-export function serveDesktopMcp(options: {
+export async function serveDesktopMcp(options: {
   readonly socketPath: string;
   readonly env?: NodeJS.ProcessEnv;
   readonly stdin?: Readable;
   readonly stdout?: Writable;
   readonly signal?: AbortSignal;
 }): Promise<void> {
+  const [{ serveStdio, StdioServerTransport }, serverModule] = await Promise.all([mcpServerStdio(), mcpServer()]);
   const transport = options.stdin === undefined && options.stdout === undefined
     ? new StdioServerTransport()
     : new StdioServerTransport(options.stdin, options.stdout);
-  const handle = serveStdio(() => desktopMcpServer(options.socketPath, options.env), { transport });
+  const handle = serveStdio(() => desktopMcpServer(serverModule, options.socketPath, options.env), { transport });
   const done = new Promise<void>((resolve) => {
     const prior = transport.onclose;
     transport.onclose = () => {
@@ -63,6 +64,7 @@ export function serveDesktopMcp(options: {
 
 function register(
   server: McpServer,
+  module: McpServerModule,
   socketPath: string,
   env: NodeJS.ProcessEnv | undefined,
   name: string,
@@ -71,7 +73,7 @@ function register(
   description: string,
   input: JsonSchemaType,
 ): void {
-  server.registerTool(name, { title, description, inputSchema: fromJsonSchema(input) }, (raw: unknown) =>
+  server.registerTool(name, { title, description, inputSchema: module.fromJsonSchema(input) }, (raw: unknown) =>
     runTool(async () => {
       const args = asArgs(raw);
       const bot = args["bot"];

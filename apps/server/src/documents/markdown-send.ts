@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import type { DatabaseSync } from "node:sqlite";
 import { applyTextDiff, nfc, type Attachment } from "@chaeyn/maru-protocol";
-import * as Y from "yjs";
+import { loadYjs, yjs } from "../lazy/yjs.js";
 import { text } from "../db/rows.js";
 import { mediaPath } from "../media/store.js";
 import type { Caller } from "../protocol/dispatch.js";
@@ -33,6 +33,7 @@ export async function linkBotMarkdown(input: {
   if (body === null || Buffer.byteLength(body) > BODY_LIMIT_BYTES)
     return input.attachment;
   const name = nfc(input.attachment.name);
+  await loadYjs();
   const id = linkDocument(input, name, body);
   return { ...input.attachment, document: id };
 }
@@ -132,6 +133,7 @@ function revise(
   caller: Caller,
   botId: string,
 ): void {
+  const Y = yjs();
   const synced = store.sync({ documents: [{ id, stateVector: "" }] });
   const entry = synced.documents[0];
   if (entry === undefined)

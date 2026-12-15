@@ -5,6 +5,7 @@ import { text } from "../db/rows.js";
 import { runDueBackup } from "../backup/schedule.js";
 import { refreshModelListsDue, type ModelDeps } from "../models/refresh.js";
 import { compactPending } from "../documents/compact.js";
+import { loadYjs } from "../lazy/yjs.js";
 import { cleanupPolicySetting } from "../settings/cleanup.js";
 import { cleanBotFolder } from "./memory.js";
 import { collectMedia, pruneWorkers, retainDocuments } from "./retention.js";
@@ -139,7 +140,8 @@ const DEFAULT_PARTS: DailyParts = {
     collectMedia(host.db, host.dataDir, host.now());
   },
   models: (host) => refreshModelListsDue(host),
-  documents: (host) => {
+  documents: async (host) => {
+    await loadYjs();
     const removed = retainDocuments(host.db, host.now());
     compactPending(host.db);
     if (removed.length > 0) host.hub.flush();

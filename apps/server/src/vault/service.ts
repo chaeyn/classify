@@ -7,6 +7,7 @@ import type { VaultHost } from "./host.js";
 import { linkBotMemory } from "./memory.js";
 import { callVaultTool } from "./tools.js";
 import type { Vault } from "./vault.js";
+import { loadYaml } from "../lazy/yaml.js";
 
 export function vaultHost(services: Services): VaultHost {
   if (services.vault === undefined) throw new MethodError("unavailable", "the notes vault is not open");
@@ -14,6 +15,7 @@ export function vaultHost(services: Services): VaultHost {
 }
 
 export async function vaultCall(services: Services, params: Params<"vault.call">): Promise<Result<"vault.call">> {
+  await loadYaml();
   const vault = await vaultHost(services).current();
   const author = params.author ?? MARU_AUTHOR;
   const args = isPlainObject(params.arguments) ? params.arguments : {};

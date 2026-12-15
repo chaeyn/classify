@@ -104,6 +104,7 @@ import type { VaultHost } from "../vault/host.js";
 import { linkAllBotMemory, vaultCall, vaultHost } from "../vault/service.js";
 import { addMcpToken, listMcpTokens, removeMcpToken } from "../vault/mcp/tokens.js";
 import { documentStore } from "../documents/store.js";
+import { loadYjs } from "../lazy/yjs.js";
 import { readPrefs, setAppearance, setGroups, setHidden, setPins, setTeams } from "../prefs/prefs.js";
 import { listEvidence } from "../skills/evidence.js";
 import { approveProposal, listProposals, readLoop, reflectNow, rejectProposal, setLoop, listSkillLibrary } from "../skills/loop.js";
@@ -743,12 +744,30 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
     if (caller.kind === "bot") throw new MethodError("forbidden", "only the person searches past conversations");
     return searchMessages(db, params);
   },
-  "document.list": ({ db, now, hub }) => documentStore(db, now, hub).list(),
-  "document.create": ({ db, now, hub }, caller, params) => documentStore(db, now, hub).create(params, caller),
-  "document.sync": ({ db, now, hub }, _caller, params) => documentStore(db, now, hub).sync(params),
-  "document.push": ({ db, now, hub }, caller, params) => documentStore(db, now, hub).push(params, caller),
-  "document.open": ({ db, now, hub }, caller, params) => documentStore(db, now, hub).open(params, caller),
-  "document.close": ({ db, now, hub }, caller, params) => documentStore(db, now, hub).closeDocument(params, caller),
+  "document.list": async ({ db, now, hub }) => {
+    await loadYjs();
+    return documentStore(db, now, hub).list();
+  },
+  "document.create": async ({ db, now, hub }, caller, params) => {
+    await loadYjs();
+    return documentStore(db, now, hub).create(params, caller);
+  },
+  "document.sync": async ({ db, now, hub }, _caller, params) => {
+    await loadYjs();
+    return documentStore(db, now, hub).sync(params);
+  },
+  "document.push": async ({ db, now, hub }, caller, params) => {
+    await loadYjs();
+    return documentStore(db, now, hub).push(params, caller);
+  },
+  "document.open": async ({ db, now, hub }, caller, params) => {
+    await loadYjs();
+    return documentStore(db, now, hub).open(params, caller);
+  },
+  "document.close": async ({ db, now, hub }, caller, params) => {
+    await loadYjs();
+    return documentStore(db, now, hub).closeDocument(params, caller);
+  },
   "collection.query": ({ db }, _caller, params) => queryCollection(db, params),
   "document.search": ({ db }, _caller, params) => searchDocuments(db, params),
   "document.backlinks": ({ db }, _caller, params) => backlinksFor(db, params.id),
@@ -757,11 +776,26 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
   "usage.list": (services, _caller, params) => listUsage(services, params),
   "usage.tokens": ({ db, now }, _caller, params) => readTokenUsage(db, params.since, now()),
   "media.size": ({ db }) => mediaSize(db),
-  "document.move": ({ db, now, hub }, caller, params) => documentStore(db, now, hub).move(params, caller),
-  "document.trash": ({ db, now, hub }, caller, params) => documentStore(db, now, hub).trash(params, caller),
-  "document.restore": ({ db, now, hub }, caller, params) => documentStore(db, now, hub).restore(params, caller),
-  "document.revisions": ({ db, now, hub }, _caller, params) => documentStore(db, now, hub).revisions(params),
-  "document.revert": ({ db, now, hub }, caller, params) => documentStore(db, now, hub).revert(params, caller),
+  "document.move": async ({ db, now, hub }, caller, params) => {
+    await loadYjs();
+    return documentStore(db, now, hub).move(params, caller);
+  },
+  "document.trash": async ({ db, now, hub }, caller, params) => {
+    await loadYjs();
+    return documentStore(db, now, hub).trash(params, caller);
+  },
+  "document.restore": async ({ db, now, hub }, caller, params) => {
+    await loadYjs();
+    return documentStore(db, now, hub).restore(params, caller);
+  },
+  "document.revisions": async ({ db, now, hub }, _caller, params) => {
+    await loadYjs();
+    return documentStore(db, now, hub).revisions(params);
+  },
+  "document.revert": async ({ db, now, hub }, caller, params) => {
+    await loadYjs();
+    return documentStore(db, now, hub).revert(params, caller);
+  },
   "mcp.token.list": ({ db }, caller) => {
     refuseMcpTokenCaller(caller);
     return listMcpTokens(db);
@@ -779,7 +813,10 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
   "vault.use": (services, _caller, params) => vaultHost(services).use(params.path, params.initGit === true, params.bring === true),
   "vault.embeddings": (services, _caller, params) => vaultHost(services).embeddings(params.url, params.url === null ? null : (params.model ?? null)),
   "vault.call": (services, _caller, params) => vaultCall(services, params),
-  "document.import": ({ db, now, hub, dataDir }, _caller, params) => documentImport(db, dataDir, now, hub, params),
+  "document.import": async ({ db, now, hub, dataDir }, _caller, params) => {
+    await loadYjs();
+    return documentImport(db, dataDir, now, hub, params);
+  },
   "app.version": () => ({
     version: serverVersion(),
     minDesktop: MIN_DESKTOP_VERSION,

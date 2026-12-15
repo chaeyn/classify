@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { applyTextDiff, type EventFrame, type Params, type Result } from "@chaeyn/maru-protocol";
-import * as Y from "yjs";
+import type * as Y from "yjs";
+import { yjs } from "../lazy/yjs.js";
 import { readBackupState } from "../backup/schedule.js";
 import { appendEvent, newestSeq, withTransaction } from "../db/database.js";
 import { text } from "../db/rows.js";
@@ -102,6 +103,7 @@ class DocumentStore {
     caller: Caller,
     link?: { readonly conversation: string; readonly name: string },
   ): Result<"document.create"> {
+    const Y = yjs();
     const remembered = this.#createKeys.get(params.key);
     if (remembered !== undefined) {
       const row = readDocumentRow(this.#db, remembered);
@@ -223,6 +225,7 @@ class DocumentStore {
   }
 
   push(params: Params<"document.push">, caller: Caller): Result<"document.push"> {
+    const Y = yjs();
     const remembered = this.#pushKeys.get(params.key);
     if (remembered !== undefined) return { seq: remembered };
     const bytes = decodeBase64Url(params.update);
@@ -322,6 +325,7 @@ class DocumentStore {
   }
 
   revert(params: Params<"document.revert">, caller: Caller): Result<"document.revert"> {
+    const Y = yjs();
     const remembered = this.#revertKeys.get(params.key);
     if (remembered !== undefined) return { seq: remembered };
     const row = this.#require(params.id);
@@ -371,6 +375,7 @@ class DocumentStore {
   }
 
   #syncOne(id: string, stateVector: string): Result<"document.sync">["documents"][number] {
+    const Y = yjs();
     if (readDocumentRow(this.#db, id) === null) throw new MethodError("not_found", `no document ${id}`);
     const doc = this.#current(id, this.#now().getTime());
     const vector = decodeBase64Url(stateVector);
@@ -477,6 +482,7 @@ class DocumentStore {
   }
 
   #stageDoc(id: string, change: (doc: Y.Doc) => void, pending: PendingUpdate[]): void {
+    const Y = yjs();
     const row = readDocumentRow(this.#db, id);
     if (row === null) return;
     const current = this.#current(id, this.#now().getTime());
@@ -496,6 +502,7 @@ class DocumentStore {
   }
 
   #applyPending(pending: readonly PendingUpdate[]): void {
+    const Y = yjs();
     for (const item of pending) {
       try {
         Y.applyUpdate(item.current, item.bytes);

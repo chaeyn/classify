@@ -1,4 +1,5 @@
-import * as Y from "yjs";
+import type * as Y from "yjs";
+import { yjs } from "../lazy/yjs.js";
 
 export const DOC_CACHE_LIMIT = 64;
 export const DOC_IDLE_MS = 10 * 60 * 1000;
@@ -70,8 +71,9 @@ export class DocCache {
 }
 
 export function loadDocumentDoc(ystate: Uint8Array, updates: readonly Uint8Array[]): Y.Doc {
-  const doc = new Y.Doc({ gc: true });
-  if (ystate.byteLength > 0) Y.applyUpdate(doc, ystate);
-  for (const update of updates) Y.applyUpdate(doc, update);
+  const module = yjs();
+  const doc = new module.Doc({ gc: true });
+  if (ystate.byteLength > 0) module.applyUpdate(doc, ystate);
+  for (const update of updates) module.applyUpdate(doc, update);
   return doc;
 }

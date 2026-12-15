@@ -1,4 +1,4 @@
-import { stringify } from "yaml";
+import { yaml } from "../../lazy/yaml.js";
 
 export interface PageFile {
   readonly title: string;
@@ -13,8 +13,8 @@ export function pageMarkdown(page: PageFile): {
   const fileName = pageFileName(page.title);
   const props = exportedProps(page.props);
   if (Object.keys(props).length === 0) return { fileName, markdown: page.body };
-  const yaml = stringify(props).trimEnd();
-  return { fileName, markdown: `---\n${yaml}\n---\n${page.body}` };
+  const front = yaml().stringify(props).trimEnd();
+  return { fileName, markdown: `---\n${front}\n---\n${page.body}` };
 }
 
 function pageFileName(title: string): string {

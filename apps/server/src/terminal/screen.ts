@@ -1,5 +1,5 @@
-import headless from "@xterm/headless";
 import type { Terminal as TerminalType } from "@xterm/headless";
+import { xterm } from "../lazy/xterm.js";
 import {
   CELL_ATTR,
   DEFAULT_CELL,
@@ -53,8 +53,6 @@ function attrsOf(cell: {
   return attrs;
 }
 
-const Terminal = headless.Terminal;
-
 export class ScreenEmulator {
   readonly term: TerminalType;
   private title = "";
@@ -65,6 +63,7 @@ export class ScreenEmulator {
   private mouseEncoding: MouseEncoding = "default";
 
   constructor(cols: number, rows: number) {
+    const Terminal = xterm();
     this.term = new Terminal({
       cols,
       rows,

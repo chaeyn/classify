@@ -1,4 +1,4 @@
-import * as Y from "yjs";
+import type * as Y from "yjs";
 import { deriveCollection } from "./collections.js";
 import { deriveBody } from "./derive-body.js";
 import { deriveProps } from "./derive-props.js";
