@@ -114,6 +114,50 @@ export function attachTerminals(
     let pty: SessionPty | null = null;
     let exited = false;
     let ended = false;
+    let copyMode = false;
+    let pendingInput: Promise<void> | null = null;
+    let tmuxQueue: Promise<void> = Promise.resolve();
+    const enqueueTmux = (task: () => Promise<void>): Promise<void> => {
+      const next = tmuxQueue.then(task, task);
+      tmuxQueue = next.catch(() => undefined);
+      return next;
+    };
+    const writeControlInput = (text: string): void => {
+      if (text === "") return;
+      const write = (): void => {
+        if (pty !== null && !exited) pty.write(text);
+      };
+      if (pendingInput === null && !copyMode) {
+        write();
+        return;
+      }
+      const cancel = copyMode && source !== null;
+      copyMode = false;
+      const run = async (): Promise<void> => {
+        if (cancel) {
+          await enqueueTmux(async () => {
+            await source.tmux([
+              "send-keys",
+              "-t",
+              `=${viewer}:`,
+              "-X",
+              "cancel",
+            ]);
+          }).catch(() => undefined);
+        }
+        write();
+      };
+      const chain = (pendingInput ?? Promise.resolve()).then(run, run);
+      pendingInput = chain;
+      void chain.then(
+        () => {
+          if (pendingInput === chain) pendingInput = null;
+        },
+        () => {
+          if (pendingInput === chain) pendingInput = null;
+        },
+      );
+    };
     let state: TerminalStateSession | null = null;
     if (grant.state === true) {
       state = createTerminalStateSession({
@@ -121,9 +165,7 @@ export function attachTerminals(
         cols: size.cols,
         rows: size.rows,
         mode: grant.mode,
-        writePty: (text) => {
-          if (pty !== null && !exited) pty.write(text);
-        },
+        writePty: writeControlInput,
         resizePty: (cols, rows) => {
           if (pty !== null && !exited) pty.resize(cols, rows);
         },
@@ -163,17 +205,19 @@ export function attachTerminals(
         if (grant.mode === "control" && pty !== null && !exited) {
           const typed = decoder.write(bytesOf(data));
           grant.typed?.(typed);
-          pty.write(typed);
+          writeControlInput(typed);
         }
         return;
       }
       const text = bytesOf(data).toString("utf8");
       const lines = readScroll(text);
       if (lines !== null) {
-        if (source !== null && pty !== null && !exited)
-          void scrollViewer(source, viewer, lines, grant.mode).catch(
-            () => undefined,
-          );
+        if (source !== null && pty !== null && !exited) {
+          if (lines < 0) copyMode = true;
+          void enqueueTmux(() =>
+            scrollViewer(source, viewer, lines),
+          ).catch(() => undefined);
+        }
         return;
       }
       const next = readSize(text);
@@ -348,30 +392,10 @@ export async function scrollViewer(
   source: Source,
   viewer: string,
   lines: number,
-  mode: ViewerTarget["mode"],
 ): Promise<void> {
   const pane = `=${viewer}:`;
   const count = String(Math.abs(lines));
   const up = lines < 0;
-  const alternate = await source.tmux([
-    "display-message",
-    "-p",
-    "-t",
-    pane,
-    "#{alternate_on}",
-  ]);
-  if (alternate.ok && alternate.stdout.trim() === "1") {
-    if (mode === "control")
-      await source.tmux([
-        "send-keys",
-        "-t",
-        pane,
-        "-N",
-        count,
-        up ? "Up" : "Down",
-      ]);
-    return;
-  }
   if (up) await source.tmux(["copy-mode", "-e", "-t", pane]);
   await source.tmux([
     "send-keys",

@@ -823,23 +823,28 @@ describe('runs IPC', () => {
     expect(t.tmux.callsTo('copy-mode')).toEqual([['copy-mode', '-e', '-t', pane]])
   })
 
-  it('scrolls a full-screen app with arrow keys instead of tmux history', async () => {
+  it('leaves copy mode before writing control input, and never sends arrow keys', async () => {
     const t = setup(root, auditFile)
-    t.tmux.state.alternateScreen = true
     await t.invoke(RUNS_CHANNEL.attach, LIVE_KEY, 80, 24)
-    t.send(RUNS_CHANNEL.scroll, LIVE_KEY, 1)
-    await vi.waitFor(() => expect(t.tmux.callsTo('display-message')).toHaveLength(1))
-    expect(t.tmux.callsTo('send-keys')).toEqual([])
     await t.invoke(RUNS_CHANNEL.control, LIVE_KEY, 'control')
-
-    t.send(RUNS_CHANNEL.scroll, LIVE_KEY, 2)
-
+    const pane = `=${t.ptys.at(-1) ? t.viewerOf(t.ptys.at(-1) as FakePty) : ''}:`
+    t.send(RUNS_CHANNEL.scroll, LIVE_KEY, -3)
     await vi.waitFor(() =>
       expect(t.tmux.callsTo('send-keys')).toEqual([
-        ['send-keys', '-t', expect.stringMatching(/^=maru-view-/), '-N', '2', 'Down'],
+        ['send-keys', '-t', pane, '-X', '-N', '3', 'scroll-up'],
       ]),
     )
-    expect(t.tmux.callsTo('copy-mode')).toEqual([])
+    t.send(RUNS_CHANNEL.input, LIVE_KEY, 'x')
+    await vi.waitFor(() =>
+      expect(t.tmux.callsTo('send-keys')).toEqual([
+        ['send-keys', '-t', pane, '-X', '-N', '3', 'scroll-up'],
+        ['send-keys', '-t', pane, '-X', 'cancel'],
+      ]),
+    )
+    expect(t.ptys.at(-1)?.written).toEqual(['x'])
+    expect(t.tmux.state.calls.some((args) => args.includes('Up') || args.includes('Down'))).toBe(
+      false,
+    )
   })
 
   it('reconnects with backoff when the pty exits while the window is alive', async () => {

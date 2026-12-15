@@ -655,6 +655,7 @@ function openStateTerminal(port, pathname, protocol) {
     opened,
     screen: () => screen,
     state: () => stateNo,
+    scroll: (lines) => socket.send(JSON.stringify({ type: "scroll", lines })),
     input: (text, seq) =>
       socket.send(
         Buffer.from(
@@ -776,7 +777,7 @@ async function runState() {
   }
   writeFileSync(
     path.join(bin, "claude"),
-    "#!/bin/sh\nprintf 'WORKER-SCREEN-READY\\r\\n'\nexec sh -i\n",
+    "#!/bin/sh\ni=1\nwhile [ $i -le 60 ]; do printf 'WORKER-LINE-%02d\\r\\n' $i; i=$((i+1)); done\nprintf 'WORKER-SCREEN-READY\\r\\n'\nexec sh -i\n",
     { mode: 0o755 },
   );
   const env = stateEnv(home, dataDir, credentials, bin, tmuxDir);
@@ -1000,6 +1001,41 @@ async function runState() {
         );
       } finally {
         await app.close();
+      }
+    });
+
+    await step("state mode: scrolling a Worker terminal shows output older than one screen", async () => {
+      const opened = await maru(env, [
+        "terminal",
+        "open",
+        "--state",
+        "--control",
+        "--worker",
+        "wrk-state",
+      ]);
+      const pathname = opened.split("\n")[0] ?? "";
+      if (!pathname.startsWith("/terminal/")) throw new Error(`bad state path: ${opened}`);
+      const workerClient = openStateTerminal(port, pathname, protocol);
+      try {
+        await workerClient.opened;
+        await waitForState(
+          () => stateScreenText(workerClient.screen()).includes("WORKER-LINE-60"),
+          "the live Worker screen",
+        );
+        if (stateScreenText(workerClient.screen()).includes("WORKER-LINE-25"))
+          throw new Error("the earlier Worker output is already on screen");
+        workerClient.scroll(-15);
+        await waitForState(() => {
+          const text = stateScreenText(workerClient.screen());
+          return text.includes("WORKER-LINE-25") && !text.includes("ARROW:");
+        }, "the earlier Worker output after scrolling up");
+        workerClient.scroll(100);
+        await waitForState(
+          () => stateScreenText(workerClient.screen()).includes("WORKER-LINE-60"),
+          "the live Worker screen after scrolling back to the bottom",
+        );
+      } finally {
+        workerClient.close();
       }
     });
   } finally {
