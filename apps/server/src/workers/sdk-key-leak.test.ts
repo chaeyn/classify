@@ -65,7 +65,8 @@ describe("the API key never leaves the child environment", () => {
     );
     const main = world.sdk.queries[0];
     expect(main?.options.env["ANTHROPIC_API_KEY"]).toBe(API_KEY);
-    expect(main?.options.mcpServers?.["maru"]?.args.join(" ")).not.toContain(API_KEY);
+    expect(main?.options.mcpServers?.["maru"]?.type).toBe("sdk");
+    expect(spawned.some((line) => line.includes("mcp-stdio"))).toBe(false);
     expect(JSON.stringify(answered.messages)).not.toContain(API_KEY);
 
     world.sdk.onQuery = null;

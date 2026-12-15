@@ -1,8 +1,5 @@
-import { chmod, mkdtemp, rm } from "node:fs/promises";
-import { createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { loadSdk, sdkConfigDir, sdkRunEnv, type SdkApi, type SdkContentBlock, type SdkOptions, type SdkQuery, type SdkUserInput, type SdkWarmQuery } from "../../engines/claude-sdk.js";
+import { loadSdk, sdkConfigDir, sdkRunEnv, type SdkApi, type SdkContentBlock, type SdkMcpServer, type SdkMcpToolResult, type SdkOptions, type SdkQuery, type SdkUserInput, type SdkWarmQuery } from "../../engines/claude-sdk.js";
 import { costDelta } from "../../accounts/spend.js";
 import { outcomeOf, scrubSecrets, type SdkMessage, type SdkUsage } from "../../engines/claude-sdk-events.js";
 import { CLAUDE_ENGINE, CLAUDE_SESSION_OPTIONS } from "../../engines/claude.js";
@@ -11,13 +8,11 @@ import { MODEL_TOOLS } from "../../tools/catalog.js";
 import { CACHE_TTL_MS, Cancelled, endedByBot, type AgentAccount, type CacheTtl, type ContentBlock, type ModelEvent, type ModelRequest, type ProviderCallOptions, type Stop } from "../types.js";
 import { API_STATUS } from "./api-status.js";
 import { AgentError, STEP_LIMIT_FAILURE } from "./error.js";
-import { field, Peer, RpcError, text } from "./jsonrpc.js";
-import { MAX_LIVE, agentLog, closeServer, listen, reserveAgentProcess, scriptPath, trackParkedAgentProcess } from "./pool.js";
+import { field, text } from "./jsonrpc.js";
+import { MAX_LIVE, agentLog, reserveAgentProcess, trackParkedAgentProcess } from "./pool.js";
 import { promptBlocks } from "./prompt.js";
 import { claimSession, freshPlan, planSessionId, sdkTurn, settledWithin, settleSession, type SessionPlan, type SdkParked, type SdkParkedWork, type TurnEnd } from "./sdk-sessions.js";
 
-const SOCKET_MODE = 0o600;
-const DIR_MODE = 0o700;
 const CALLS_AFTER_LIMIT = 2;
 const MISSING_SESSION = "No conversation found with session ID";
 const INTERRUPT_WAIT_MS = 2_000;
@@ -39,42 +34,31 @@ function sdkTurnEnv(account: SdkTurnAccount, base: NodeJS.ProcessEnv, ttl: Cache
   return env;
 }
 
-type Bridge = {
-  readonly socket: string;
+type Channel = {
+  readonly server: SdkMcpServer;
   readonly bind: (work: SdkParkedWork | undefined) => void;
-  readonly close: () => Promise<void>;
 };
 
-async function openBridge(): Promise<Bridge> {
-  const dir = await mkdtemp(join(tmpdir(), "maru-sdk-"));
-  await chmod(dir, DIR_MODE);
-  const socket = join(dir, "mcp.sock");
+function openChannel(sdk: SdkApi): Channel {
   let bound: SdkParkedWork | undefined;
-  const open = new Set<Socket>();
-  const server = createServer((connection) => {
-    open.add(connection);
-    connection.on("error", () => {
-      connection.destroy();
-    });
-    const peer = new Peer(connection, connection, {
-      request: (method, params) => mcpRequest(method, params, bound),
-    });
-    connection.on("close", () => {
-      open.delete(connection);
-      peer.fail(new Error("the mcp socket closed"));
-    });
+  const server = sdk.createSdkMcpServer({
+    name: CLAUDE_ENGINE.mcpServerName,
+    version: "0.0.0",
+    tools: MODEL_TOOLS.map((tool) => ({
+      name: tool.name,
+      description: tool.description,
+      parameters: tool.parameters,
+      handler: (args: unknown, extra: unknown): Promise<SdkMcpToolResult> => {
+        void extra;
+        if (bound === undefined) return Promise.resolve(content("tools are not available", true));
+        return callTool({ name: tool.name, arguments: args }, bound);
+      },
+    })),
   });
-  await listen(server, socket);
-  await chmod(socket, SOCKET_MODE);
   return {
-    socket,
+    server,
     bind: (work) => {
       bound = work;
-    },
-    close: async () => {
-      for (const connection of open) connection.destroy();
-      await closeServer(server);
-      await rm(dir, { recursive: true, force: true });
     },
   };
 }
@@ -86,13 +70,13 @@ type ParkInput = {
   readonly sessionId: string;
   readonly ttl: CacheTtl;
   readonly maxLive: number;
-  readonly options: (socket: string) => SdkOptions;
+  readonly options: (server: SdkMcpServer) => SdkOptions;
 };
 
 async function parkProcess(input: ParkInput): Promise<SdkParked | undefined> {
   const startup = input.sdk.startup?.bind(input.sdk);
   if (startup === undefined) return undefined;
-  const bridge = await openBridge();
+  const channel = openChannel(input.sdk);
   let warm: SdkWarmQuery | undefined;
   let closed = false;
   let busy = false;
@@ -105,22 +89,19 @@ async function parkProcess(input: ParkInput): Promise<SdkParked | undefined> {
       clearTimeout(timer);
       timer = undefined;
     }
-    closing = (async () => {
-      try {
-        warm?.close();
-      } catch (error) {
-        void error;
-      }
-      await bridge.close().catch(() => undefined);
-    })();
+    try {
+      warm?.close();
+    } catch (error) {
+      void error;
+    }
+    closing = Promise.resolve();
     return closing;
   };
   try {
     await reserveAgentProcess(input.maxLive);
-    warm = await startup({ options: input.options(bridge.socket) });
+    warm = await startup({ options: input.options(channel.server) });
   } catch (error) {
     void error;
-    await bridge.close();
     return undefined;
   }
   const parkedWarm = warm;
@@ -141,7 +122,7 @@ async function parkProcess(input: ParkInput): Promise<SdkParked | undefined> {
       return closed;
     },
     bind: (work) => {
-      bridge.bind(work);
+      channel.bind(work);
     },
     setBusy: (next) => {
       busy = next;
@@ -200,18 +181,16 @@ export async function* streamSdk(
   const released = new Promise<void>((resolve) => {
     release = resolve;
   });
-  let bridge: Bridge | undefined;
+  let channel: Channel | undefined;
   let claimed: SdkParked | undefined;
   let queryParked = false;
   const maxLive = runtime.maxLive ?? MAX_LIVE;
-  const baseOptions = (socket: string): SdkOptions => ({
+  const baseOptions = (server: SdkMcpServer): SdkOptions => ({
     cwd,
     env: sdkTurnEnv(account, runtime.env ?? process.env, request.cacheTtl),
     ...(request.model.length === 0 ? {} : { model: request.model }),
     permissionMode: "default",
-    mcpServers: {
-      [CLAUDE_ENGINE.mcpServerName]: { type: "stdio", command: process.execPath, args: [scriptPath("mcp-stdio")], env: { MARU_MCP_SOCKET: socket } },
-    },
+    mcpServers: { [CLAUDE_ENGINE.mcpServerName]: server },
     tools: CLAUDE_SESSION_OPTIONS.tools,
     allowedTools: CLAUDE_SESSION_OPTIONS.allowedTools,
     settingSources: CLAUDE_SESSION_OPTIONS.settingSources,
@@ -219,8 +198,8 @@ export async function* streamSdk(
     includePartialMessages: false,
     ...(request.system === undefined || request.system.length === 0 ? {} : { systemPrompt: request.system }),
   });
-  const optionsFor = (current: SessionPlan | null, socket: string): SdkOptions => ({
-    ...baseOptions(socket),
+  const optionsFor = (current: SessionPlan | null, server: SdkMcpServer): SdkOptions => ({
+    ...baseOptions(server),
     ...sessionOptions(current),
   });
   const logStart = (current: SessionPlan | null): void => {
@@ -232,17 +211,17 @@ export async function* streamSdk(
       ...(current.kind === "resume" ? { resumeFrom: current.from } : { fresh: current.reason }),
     });
   };
-  const openColdBridge = async (): Promise<Bridge> => {
-    const opened = await openBridge();
+  const openCold = (): SdkMcpServer => {
+    const opened = openChannel(sdk);
     opened.bind(work);
-    bridge = opened;
-    return opened;
+    channel = opened;
+    return opened.server;
   };
-  const start = (current: SessionPlan | null, target: Bridge): SdkQuery => {
+  const start = (current: SessionPlan | null, server: SdkMcpServer): SdkQuery => {
     logStart(current);
     return sdk.query({
       prompt: promptInput(request, released, current?.kind === "resume" ? current.from : 0),
-      options: optionsFor(current, target.socket),
+      options: optionsFor(current, server),
     });
   };
   const releaseParked = async (reason: string): Promise<void> => {
@@ -263,8 +242,8 @@ export async function* streamSdk(
       sessionId,
       ttl: sessionTtl,
       maxLive,
-      options: (socket) => ({
-        ...baseOptions(socket),
+      options: (server) => ({
+        ...baseOptions(server),
         persistSession: true,
         resume: sessionId,
       }),
@@ -303,12 +282,10 @@ export async function* streamSdk(
       } catch (error) {
         void error;
         await releaseParked("parked process died");
-        const opened = await openColdBridge();
-        state.query = start(plan, opened);
+        state.query = start(plan, openCold());
       }
     } else {
-      const opened = await openColdBridge();
-      state.query = start(plan, opened);
+      state.query = start(plan, openCold());
     }
     signal?.addEventListener("abort", onAbort, { once: true });
     if (aborted()) onAbort();
@@ -348,22 +325,19 @@ export async function* streamSdk(
           if (died) {
             state.query?.close();
             await releaseParked("parked process died");
-            const opened = await openColdBridge();
-            state.query = start(plan, opened);
+            state.query = start(plan, openCold());
             continue;
           }
           if (!missing || aborted()) break;
           if (queryParked) {
             query.close();
             await releaseParked("session file missing");
-            const opened = await openColdBridge();
             plan = freshPlan("session file missing");
-            state.query = start(plan, opened);
+            state.query = start(plan, openCold());
             continue;
           }
           plan = freshPlan("session file missing");
-          const target = bridge ?? (await openColdBridge());
-          state.query = start(plan, target);
+          state.query = start(plan, channel?.server ?? openCold());
         }
       } catch (error) {
         failure = new AgentError(scrubSecrets(error instanceof Error ? error.message : "the Claude Agent SDK stopped", secrets), null, null, undefined, "claude");
@@ -395,11 +369,6 @@ export async function* streamSdk(
       claimed.setBusy(false);
       await claimed.close("turn ended");
       claimed = undefined;
-    }
-    if (bridge !== undefined) {
-      const closing = bridge;
-      bridge = undefined;
-      await closing.close();
     }
     if (turn !== null && plan !== null) await settleSession(turn, plan, turnEnd(run, signal), run.cost, Date.now(), parkNext);
   }
@@ -492,26 +461,7 @@ function promptInput(request: ModelRequest, hold: Promise<void>, from: number): 
   })();
 }
 
-function mcpRequest(method: string, params: unknown, work: SdkParkedWork | undefined): Promise<unknown> {
-  if (method === "initialize") {
-    return Promise.resolve({
-      protocolVersion: text(field(params, "protocolVersion")) ?? "2025-06-18",
-      capabilities: { tools: {} },
-      serverInfo: { name: "maru", version: "0.0.0" },
-    });
-  }
-  if (method === "tools/list") {
-    return Promise.resolve({ tools: MODEL_TOOLS.map((tool) => ({ name: tool.name, description: tool.description, inputSchema: tool.parameters })) });
-  }
-  if (method === "ping") return Promise.resolve({});
-  if (method === "tools/call") {
-    if (work === undefined) return Promise.resolve(content("tools are not available", true));
-    return callTool(params, work);
-  }
-  return Promise.reject(new RpcError(-32601, `no handler for ${method}`));
-}
-
-async function callTool(params: unknown, work: SdkParkedWork): Promise<unknown> {
+async function callTool(params: unknown, work: SdkParkedWork): Promise<SdkMcpToolResult> {
   const name = text(field(params, "name")) ?? "";
   const narration = work.take();
   if (work.limit.limited) {
@@ -530,6 +480,6 @@ async function callTool(params: unknown, work: SdkParkedWork): Promise<unknown> 
   }
 }
 
-function content(body: string, isError: boolean, extra: readonly ContentBlock[] = []): { readonly content: readonly ContentBlock[]; readonly isError: boolean } {
+function content(body: string, isError: boolean, extra: readonly ContentBlock[] = []): SdkMcpToolResult {
   return { content: [{ type: "text", text: body }, ...extra], isError };
 }
