@@ -109,15 +109,43 @@ interface CompactResult {
   readonly rows: readonly StoredMessage[] | null;
 }
 
-export async function compactTurn(request: CompactRequest): Promise<CompactResult> {
-  if (isQuick(request.db, request.conversationId)) return { folded: false, rows: null };
+interface CompactionPlan {
+  readonly quick: boolean;
+  readonly stored: { readonly text: string; readonly throughSeq: number | null };
+  readonly live: readonly StoredMessage[];
+  readonly fold: StoredMessage[];
+}
+
+function planCompaction(request: CompactRequest): CompactionPlan {
   const stored = readCompaction(request.db, request.conversationId);
+  if (isQuick(request.db, request.conversationId)) return { quick: true, stored, live: [], fold: [] };
   benchMark("history.start");
   const live = listStoredMessages(request.db, request.conversationId, stored.throughSeq);
   benchMark("history.end");
   const limit = historyLimit(request);
-  if (request.reason === "near-window" && countedTokens(stored.text, live) < limit) return { folded: false, rows: live };
+  if (request.reason === "near-window" && countedTokens(stored.text, live) < limit) {
+    return { quick: false, stored, live, fold: [] };
+  }
   const fold = rowsToFold(request.reason, live, request.turnId, limit, estimateTokens(stored.text));
+  return { quick: false, stored, live, fold };
+}
+
+interface NearWindowCheck {
+  readonly quick: boolean;
+  readonly rows: readonly StoredMessage[];
+  readonly compaction: { readonly text: string; readonly throughSeq: number | null };
+  readonly folds: boolean;
+}
+
+export function checkNearWindow(request: CompactRequest): NearWindowCheck {
+  const plan = planCompaction(request);
+  return { quick: plan.quick, rows: plan.live, compaction: plan.stored, folds: plan.fold.length > 0 };
+}
+
+export async function compactTurn(request: CompactRequest): Promise<CompactResult> {
+  const plan = planCompaction(request);
+  if (plan.quick) return { folded: false, rows: null };
+  const { stored, live, fold } = plan;
   if (fold.length === 0) return { folded: false, rows: live };
   if (isAborted(request.signal)) throw new Cancelled();
   const timing = request.timing ?? FOLD_TIMING;

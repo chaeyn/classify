@@ -89,12 +89,13 @@ import type { VaultHost } from "../vault/host.js";
 import { inBackground, proposeFromHistory } from "../bots/soul-fast.js";
 import { soulNoteText } from "../bots/soul.js";
 import { benchMark } from "../bench-marks.js";
-import { attachRecall } from "../memory/attach.js";
-import { compactTurn, readCompaction, type CompactRequest, type CompactTiming } from "./compact.js";
+import { attachRecall, computeRecall, writeRecall, type RecallWrite } from "../memory/attach.js";
+import { checkNearWindow, compactTurn, readCompaction, type CompactRequest, type CompactTiming } from "./compact.js";
 import {
   BOT_TURN_NOTE,
   composeSystem,
   contextFor,
+  shownFacts,
   reactionSection,
   ROUTINE_DELIVERY_NOTE,
   TEAM_FLAG,
@@ -102,6 +103,7 @@ import {
   TEAM_WORK_NOTE,
   withSummary,
   WORKER_TURN_NOTE,
+  type TurnSources,
 } from "./context.js";
 import { quietAnswer } from "./quiet-answer.js";
 import { dropPartial, holdPartial, livePartial } from "./partials.js";
@@ -225,6 +227,16 @@ interface ActiveTurn {
 }
 
 const carriedTargets = new WeakMap<DatabaseSync, Map<string, BackgroundTarget | null>>();
+const preparedTurns = new WeakMap<DatabaseSync, Map<string, PreparedTurn>>();
+const PREVIEW_SIGNAL = new AbortController().signal;
+
+interface PreparedTurn {
+  readonly entry: ConcreteChainEntry;
+  readonly request: ModelRequest;
+  readonly readSeq: number | null;
+  readonly recall: RecallWrite | null;
+  readonly throughSeq: number | null;
+}
 
 interface Collected {
   text: string;
@@ -439,7 +451,12 @@ export function sendConversation(
   return { message: created.messageId, turn: created.turnId };
 }
 
-export function launchHeld(host: LoopHost, turnId: string, target?: BackgroundTarget | null): void {
+export function launchHeld(
+  host: LoopHost,
+  turnId: string,
+  target?: BackgroundTarget | null,
+  prepared?: PreparedTurn | null,
+): void {
   if (target !== undefined) {
     let map = carriedTargets.get(host.db);
     if (map === undefined) {
@@ -447,6 +464,14 @@ export function launchHeld(host: LoopHost, turnId: string, target?: BackgroundTa
       carriedTargets.set(host.db, map);
     }
     map.set(turnId, target);
+  }
+  if (prepared !== undefined && prepared !== null) {
+    let map = preparedTurns.get(host.db);
+    if (map === undefined) {
+      map = new Map();
+      preparedTurns.set(host.db, map);
+    }
+    map.set(turnId, prepared);
   }
   launch(host, turnId);
 }
@@ -884,7 +909,11 @@ export function stopConversation(host: LoopHost, params: Params<"conversation.st
     else active.push(id);
   }
   if (waiting > 0) appendEvent(host.db, { type: "queue", ref: params.conversation, createdAt: nowIso(host) });
-  for (const id of active) controllerFor(host.db, id)?.abort();
+  for (const id of active) {
+    const controller = controllerFor(host.db, id);
+    if (controller === undefined) endTurn(host, id, { state: "stopped" }, false);
+    else controller.abort();
+  }
   host.hub.flush();
   return {};
 }
@@ -1166,6 +1195,11 @@ async function runTurn(host: LoopHost, turnId: string, signal: AbortSignal): Pro
     if (isAborted(signal)) throw new Cancelled();
     const active = loadActive(host, turnId);
     if (active === null) return;
+    const prepared = preparedTurns.get(host.db)?.get(turnId);
+    if (prepared !== undefined) {
+      if (prepared.recall !== null) writeRecall(host.db, prepared.recall);
+      if (prepared.readSeq !== null) noteTurnRead(host.db, active.conversationId, prepared.readSeq);
+    }
     beginTurnToken({ turnId: active.id, botId: active.botId, conversationId: active.conversationId });
     const noted = reactionLines(host, active);
     const lines = attachReactionLines(host.db, active.id, noted) ? [] : noted;
@@ -1222,6 +1256,7 @@ async function runTurn(host: LoopHost, turnId: string, signal: AbortSignal): Pro
     endTurnToken(turnId);
     controllerMap(host.db).delete(turnId);
     carriedTargets.get(host.db)?.delete(turnId);
+    preparedTurns.get(host.db)?.delete(turnId);
   }
 }
 
@@ -1331,29 +1366,98 @@ function defaultLoader(host: LoopHost): ProviderSource {
   return (db, secrets, accountId) => providerAccountFor(db, secrets, accountId, { fetch: host.fetch, now: host.now(), turn: true });
 }
 
-async function collect(
+function claimPrepared(db: DatabaseSync, turnId: string): PreparedTurn | null {
+  const map = preparedTurns.get(db);
+  if (map === undefined) return null;
+  const prepared = map.get(turnId) ?? null;
+  map.delete(turnId);
+  return prepared;
+}
+
+export async function prepareTurn(host: LoopHost, turnId: string, target: BackgroundTarget): Promise<PreparedTurn | null> {
+  const active = loadActive(host, turnId);
+  if (active === null || active.trigger !== "user") return null;
+  if (isQuickConversation(host.db, active.conversationId)) return null;
+  const entries = withTakeover(host.db, chainFor(host.db, active.conversationId));
+  const entry = entries[0];
+  if (entry === undefined) return null;
+  const bound: ActiveTurn = { ...active, entry, accountLabel: null, backgroundTarget: target };
+  const sources =
+    host.dataDir === undefined
+      ? null
+      : sessionSources(host.db, host.dataDir, bound.botId, bound.conversationId, personNameSetting(host.db));
+  const shown = sources === null ? "" : shownFacts(sources);
+  const baseSystem = systemFrom(host, sources);
+  const recall = computeRecall(host.db, host.dataDir, bound, shown);
+  const reactions = pendingReactions(host, bound);
+  const plan = checkNearWindow(
+    compactionRequest(host, bound, entry.account, entry.model, PREVIEW_SIGNAL, "near-window", baseSystem),
+  );
+  if (plan.quick || plan.folds) return null;
+  const composed = await composeRequest(
+    host,
+    bound,
+    entry.model,
+    false,
+    false,
+    reactions.lines,
+    applyPending(plan.rows, recall, reactions.write),
+    plan.compaction.text,
+    baseSystem,
+  );
+  return {
+    entry,
+    request: composed.request,
+    readSeq: composed.readSeq,
+    recall,
+    throughSeq: plan.compaction.throughSeq,
+  };
+}
+
+interface PendingReactions {
+  readonly lines: readonly string[];
+  readonly write: { readonly messageId: string; readonly text: string } | null;
+}
+
+function pendingReactions(host: LoopHost, active: ActiveTurn): PendingReactions {
+  const noted = reactionLines(host, active);
+  if (noted.length === 0) return { lines: [], write: null };
+  const row = host.db
+    .prepare("SELECT id, json_type(data, '$.reactions') AS noted FROM messages WHERE turn_id = ? AND kind = 'user' ORDER BY seq DESC LIMIT 1")
+    .get(active.id);
+  if (row === undefined || row["noted"] !== null) return { lines: [], write: null };
+  return { lines: noted, write: { messageId: text(row, "id"), text: noted.join("\n") } };
+}
+
+function applyPending(
+  rows: readonly StoredMessage[],
+  recall: RecallWrite | null,
+  reactions: { readonly messageId: string; readonly text: string } | null,
+): readonly StoredMessage[] {
+  const recalled = recall !== null && recall.note.length > 0 ? recall : null;
+  if (recalled === null && reactions === null) return rows;
+  return rows.map((row) => {
+    if (row.message.kind !== "user") return row;
+    let next = row;
+    if (recalled !== null && row.message.id === recalled.messageId) next = { ...next, recall: recalled.note };
+    if (reactions !== null && row.message.id === reactions.messageId) next = { ...next, reactions: reactions.text };
+    return next;
+  });
+}
+
+async function composeRequest(
   host: LoopHost,
   active: ActiveTurn,
-  provider: Provider,
-  account: ProviderAccount,
-  turnSignal: AbortSignal,
-  attempt: AbortController,
+  model: string,
+  quick: boolean,
   last: boolean,
   lines: readonly string[],
-): Promise<CollectResult> {
-  const collected: Collected = { text: "", messageId: null, calls: [], done: null };
-  const quick = isQuickConversation(host.db, active.conversationId);
+  rows: readonly StoredMessage[],
+  summary: string,
+  baseSystem: string | undefined,
+): Promise<{ readonly request: ModelRequest; readonly readSeq: number | null }> {
   const tools = toolsFor(host, last, quick);
-  const chain = active.entry;
-  if (active.trigger === "user" && !quick) attachRecall(host.db, host.dataDir, active);
-  benchMark("compact.start");
-  let compacted: { readonly folded: boolean; readonly rows: readonly StoredMessage[] | null } = { folded: false, rows: null };
-  if (chain !== null) {
-    compacted = await compactTurn(compactionRequest(host, active, chain.account, chain.model, turnSignal, "near-window"));
-  }
-  benchMark("compact.end");
-  const compaction = readCompaction(host.db, active.conversationId);
-  const system = withSummary(systemFor(host, active.botId, active.conversationId, quick ? active.conversationId : undefined) ?? "", compaction.text);
+  const system = withSummary(baseSystem ?? "", summary);
   const replayPrompt =
     active.trigger === "routine" || (active.trigger === "retry" && active.prompt !== null && active.prompt.length > 0);
   const note = [
@@ -1367,29 +1471,21 @@ async function collect(
   ]
     .filter((part) => part.length > 0)
     .join("\n\n");
-  benchMark("history.start");
-  benchMark("history.start");
-  const rows =
-    !compacted.folded && compacted.rows !== null
-      ? compacted.rows
-      : listStoredMessages(host.db, active.conversationId, compaction.throughSeq);
-  benchMark("history.end");
   const contextRows = replayPrompt ? rows.filter((row) => row.message.turn === active.id) : rows;
   const newest = rows.at(-1);
-  if (!replayPrompt && newest !== undefined) noteTurnRead(host.db, active.conversationId, newest.message.seq);
+  const readSeq = !replayPrompt && newest !== undefined ? newest.message.seq : null;
   const effort = effortFor(host.db, active.conversationId);
   const contents = contextFor(rows, active, active.prompt);
   const cue = contextExtra?.(host.db, active.id) ?? "";
   const prompted = cue.length === 0 ? contents : [...contents, { role: "user" as const, text: cue }];
   const request: ModelRequest = {
-    model: chain?.model ?? "",
+    model,
     messages: await attachMedia({
       contents: prompted,
       rows: contextRows,
-      model: chain?.model ?? "",
+      model,
       dataDir: host.dataDir,
     }),
-    signal: attempt.signal,
     cacheKey: promptCacheKey(active.conversationId, active.botId),
     cacheTtl: turnCacheTtl(active.trigger),
     ...(system.length === 0 ? {} : { system }),
@@ -1397,6 +1493,56 @@ async function collect(
     ...(tools === undefined ? {} : { tools }),
     ...(effort === null ? {} : { effort }),
   };
+  return { request, readSeq };
+}
+
+async function collect(
+  host: LoopHost,
+  active: ActiveTurn,
+  provider: Provider,
+  account: ProviderAccount,
+  turnSignal: AbortSignal,
+  attempt: AbortController,
+  last: boolean,
+  lines: readonly string[],
+): Promise<CollectResult> {
+  const collected: Collected = { text: "", messageId: null, calls: [], done: null };
+  const quick = isQuickConversation(host.db, active.conversationId);
+  const chain = active.entry;
+  const prepared = claimPrepared(host.db, active.id);
+  let request: ModelRequest;
+  if (
+    prepared !== null &&
+    !quick &&
+    !last &&
+    chain !== null &&
+    prepared.entry.account === chain.account &&
+    prepared.entry.model === chain.model &&
+    readCompaction(host.db, active.conversationId).throughSeq === prepared.throughSeq
+  ) {
+    request = { ...prepared.request, signal: attempt.signal };
+  } else {
+    if (active.trigger === "user" && !quick) attachRecall(host.db, host.dataDir, active);
+    const baseSystem = systemFor(host, active.botId, active.conversationId, quick ? active.conversationId : undefined);
+    benchMark("compact.start");
+    let compacted: { readonly folded: boolean; readonly rows: readonly StoredMessage[] | null } = { folded: false, rows: null };
+    if (chain !== null) {
+      compacted = await compactTurn(
+        compactionRequest(host, active, chain.account, chain.model, turnSignal, "near-window", baseSystem),
+      );
+    }
+    benchMark("compact.end");
+    const compaction = readCompaction(host.db, active.conversationId);
+    benchMark("history.start");
+    const rows =
+      !compacted.folded && compacted.rows !== null
+        ? compacted.rows
+        : listStoredMessages(host.db, active.conversationId, compaction.throughSeq);
+    benchMark("history.end");
+    const composed = await composeRequest(host, active, chain?.model ?? "", quick, last, lines, rows, compaction.text, baseSystem);
+    if (composed.readSeq !== null) noteTurnRead(host.db, active.conversationId, composed.readSeq);
+    request = { ...composed.request, signal: attempt.signal };
+  }
   let iterator: AsyncIterator<ModelEvent> | undefined;
   let finished = false;
   const asked = performance.now();
@@ -2552,8 +2698,10 @@ function compactionRequest(
   model: string,
   signal: AbortSignal,
   reason: CompactRequest["reason"],
+  baseSystem?: string,
 ): CompactRequest {
   const fast = active.backgroundTarget === undefined ? backgroundTarget(host.db) : active.backgroundTarget;
+  const system = baseSystem === undefined ? systemFor(host, active.botId, active.conversationId) : baseSystem;
   return {
     conversationId: active.conversationId,
     turnId: active.id,
@@ -2568,7 +2716,7 @@ function compactionRequest(
     ...(host.loadProvider === undefined ? {} : { loadProvider: host.loadProvider }),
     signal,
     reason,
-    extraTokens: estimateTokens(systemFor(host, active.botId, active.conversationId) ?? ""),
+    extraTokens: estimateTokens(system ?? ""),
     onFolded: (fold) => {
       inBackground(proposeFromHistory(host, active.botId, fold));
     },
@@ -2581,8 +2729,14 @@ function compactionRequest(
 
 function systemFor(host: LoopHost, botId: string, conversationId: string, quickId?: string): string | undefined {
   if (host.dataDir === undefined) return undefined;
+  const sources = sessionSources(host.db, host.dataDir, botId, conversationId, personNameSetting(host.db));
+  return systemFrom(host, sources, quickId);
+}
+
+function systemFrom(host: LoopHost, sources: TurnSources | null, quickId?: string): string | undefined {
+  if (host.dataDir === undefined || sources === null) return undefined;
   const composed = composeSystem({
-    ...sessionSources(host.db, host.dataDir, botId, conversationId, personNameSetting(host.db)),
+    ...sources,
     ...(quickId === undefined ? {} : { commands: QUICK_COMMANDS_TEXT, notes: false }),
     connections: connectionLines(host.db),
   });

@@ -22,7 +22,7 @@ import { botFolder } from "../permissions/paths.js";
 import { appendEvent, withTransaction } from "../db/database.js";
 import { int, text, textOrNull, type Row } from "../db/rows.js";
 import { noteSchedule, type SchedulerJob } from "../routines/scheduler.js";
-import { launchHeld, onRouteGate, startTurn, withdrawTurn, endTurnWithChoice, type DirectPost, type LoopHost } from "../loop/engine.js";
+import { launchHeld, onRouteGate, prepareTurn, startTurn, withdrawTurn, endTurnWithChoice, type DirectPost, type LoopHost } from "../loop/engine.js";
 import { backgroundTarget, type BackgroundTarget } from "../models/tasks.js";
 import { MethodError } from "../protocol/errors.js";
 import { insertMessage } from "./messages.js";
@@ -279,12 +279,36 @@ async function decide(host: LoopHost, held: Held): Promise<void> {
     .slice(0, 30)
     .map((bot) => rosterBot(host, bot));
   benchMark("roster.end");
-  const route = await checkRoute(host, { conversation: held.conversationId, text: held.text, current, others, choices: pastChoices(host.db, held.botId), target });
+  let routed: () => void = () => undefined;
+  const onReady = new Promise<void>((resolve) => {
+    routed = resolve;
+  });
+  const routeCall = checkRoute(
+    host,
+    { conversation: held.conversationId, text: held.text, current, others, choices: pastChoices(host.db, held.botId), target },
+    undefined,
+    () => {
+      routed();
+    },
+  );
+  const preparedCall = onReady
+    .then(afterTurn)
+    .then(() => prepareTurn(host, held.turnId, target))
+    .catch(() => null);
+  const route = await routeCall;
+  const prepared = await preparedCall;
   if (route.kind === "keep" || !stillHeld(host.db, held.turnId)) {
-    launchHeld(host, held.turnId, held.target);
+    const keepPrepared = route.kind === "keep" && stillHeld(host.db, held.turnId) ? prepared : null;
+    launchHeld(host, held.turnId, held.target, keepPrepared);
     return;
   }
   applyRoute(host, held, route);
+}
+
+function afterTurn(): Promise<void> {
+  return new Promise((resolve) => {
+    setImmediate(resolve);
+  });
 }
 
 function applyRoute(host: LoopHost, held: Held, split: Extract<Route, { kind: "split" }>): void {
