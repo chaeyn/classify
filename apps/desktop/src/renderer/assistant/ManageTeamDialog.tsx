@@ -1,5 +1,5 @@
 import * as Dialog from '@radix-ui/react-dialog'
-import { useMemo, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import type { Agent } from '../../shared/assistant'
 import type { BotTeam } from '../../shared/teamModel'
 import { MAX_TEAM_MEMBERS, MIN_TEAM_MEMBERS, normalizeTeamMembers } from '../../shared/teamModel'
@@ -57,6 +57,7 @@ export function ManageTeamDialog({ group, agents, mode, onClose, onChanged, onDe
   const t = useT()
   const { store } = useAssistant()
   const container = usePortalContainer()
+  const membersLabelId = useId()
   const [name, setName] = useState(group.name)
   const [selected, setSelected] = useState<string[]>(group.memberIds)
   const [busy, setBusy] = useState(false)
@@ -169,10 +170,10 @@ export function ManageTeamDialog({ group, agents, mode, onClose, onChanged, onDe
                 maxLength={80}
               />
             </label>
-            <fieldset className="team-members" disabled={busy}>
-              <legend className="team-field-label">
-                {t('sidebar.team.members', { count: memberCount, max: MAX_TEAM_MEMBERS })}
-              </legend>
+            <span className="team-field-label team-members-label" id={membersLabelId}>
+              {t('sidebar.team.members', { count: memberCount, max: MAX_TEAM_MEMBERS })}
+            </span>
+            <div className="team-members" role="group" aria-labelledby={membersLabelId}>
               {coordinator && (
                 <MemberToggle
                   agent={coordinator}
@@ -196,7 +197,7 @@ export function ManageTeamDialog({ group, agents, mode, onClose, onChanged, onDe
                   />
                 )
               })}
-            </fieldset>
+            </div>
             {error && (
               <p className="memory-dialog-description" data-tone="danger" role="alert">
                 {error}

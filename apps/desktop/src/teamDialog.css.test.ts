@@ -28,6 +28,22 @@ function hasDecl(body: string, property: string, value: string): boolean {
   return body.includes(`${property}: ${value}`)
 }
 
+describe('team dialog scrolling CSS contracts', () => {
+  it('caps only the team dialog and scrolls the member list inside it', () => {
+    const dialog = blockBody(panelCss, '.team-dialog')
+    expect(hasDecl(dialog, 'display', 'flex')).toBe(true)
+    expect(hasDecl(dialog, 'flex-direction', 'column')).toBe(true)
+    expect(hasDecl(dialog, 'max-height', 'calc(100vh - 2 * var(--space-6))')).toBe(true)
+
+    const members = blockBody(panelCss, '.team-members')
+    expect(hasDecl(members, 'min-height', '0')).toBe(true)
+    expect(hasDecl(members, 'overflow-y', 'auto')).toBe(true)
+
+    const shared = blockBody(panelCss, '.memory-dialog')
+    expect(shared.includes('max-height')).toBe(false)
+  })
+})
+
 describe('team dialog name field CSS contracts', () => {
   it('fills the dialog content width inside .team-dialog while keeping the label stacked above it', () => {
     const field = blockBody(panelCss, '.team-dialog .team-field')

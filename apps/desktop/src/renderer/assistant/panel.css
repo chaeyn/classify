@@ -1219,6 +1219,12 @@ html:lang(ko)
   font-size: var(--text-2xs);
 }
 
+.team-dialog {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 2 * var(--space-6));
+}
+
 .team-dialog .team-field {
   display: flex;
   flex-direction: column;
@@ -1237,13 +1243,21 @@ html:lang(ko)
   font-size: var(--text-xs);
 }
 
+.team-members-label {
+  margin-top: var(--space-3);
+}
+
 .team-members {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  margin: var(--space-3) 0 0;
-  padding: 0;
+  min-height: 0;
+  margin: var(--space-1) 0 0;
+  padding: var(--focus-ring-clearance) 0;
   border: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: var(--focus-ring-clearance);
 }
 
 .team-member-row {
@@ -1301,6 +1315,15 @@ html:lang(ko)
 .team-member-note {
   color: var(--text-quaternary);
   font-size: var(--text-2xs);
+}
+
+.team-member-title {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 
 .message-speaker {
