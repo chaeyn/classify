@@ -1464,7 +1464,7 @@ export function Thread({
               inert={!showScrollButton}
               onClick={showScrollButton ? jumpToLatest : undefined}
             >
-              {showActivity ? (
+              {showScrollButton && showActivity ? (
                 <span className="scroll-to-bottom-activity" aria-hidden="true">
                   <span />
                   <span />

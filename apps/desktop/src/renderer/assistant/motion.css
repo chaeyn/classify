@@ -300,7 +300,7 @@
     --work-shimmer-peak: color-mix(in srgb, var(--ink-light) 72%, var(--text-primary));
   }
 
-  .work[data-run='running'] .work-toggle-label,
+  .work[data-run='running']:not([data-writing]) .work-toggle-label,
   .work-step-group-toggle[data-running] > .work-step-group-label,
   .step[data-status='running'] > .step-row > .step-title,
   .work-live-step[data-status='running'] > .step-title,
@@ -320,6 +320,8 @@
     background-clip: text;
     color: transparent;
     animation: motion-shimmer 1.8s linear infinite;
+    will-change: transform;
+    contain: paint;
   }
 }
 

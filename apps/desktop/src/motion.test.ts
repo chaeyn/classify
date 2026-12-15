@@ -46,7 +46,7 @@ describe('motion system', () => {
       '@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {',
     )
     const rule = motionCss.slice(start, motionCss.indexOf('.scroll-to-bottom-activity', start))
-    expect(rule).toContain(".work[data-run='running'] .work-toggle-label")
+    expect(rule).toContain(".work[data-run='running']:not([data-writing]) .work-toggle-label")
     expect(rule).toContain(".step[data-status='running'] > .step-row > .step-title")
     expect(rule).toContain(".work-live-step[data-status='running'] > .step-title")
     expect(rule).toContain('animation: motion-shimmer 1.8s linear infinite')
@@ -61,6 +61,31 @@ describe('motion system', () => {
     expect(header).toContain('background-image: none')
     expect(header).toContain('color: var(--text-secondary)')
     expect(header).not.toContain('work-live')
+  })
+
+  it('gives every shimmering label its own paint layer', () => {
+    const shimmerRules = (css: string) =>
+      [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+        .map(([, selectors, body]) => ({
+          selectors: (selectors ?? '').trim(),
+          body: body ?? '',
+        }))
+        .filter(({ body }) => /animation:\s*motion-(?:work-)?shimmer\b/.test(body))
+    for (const css of [motionCss, workTraceCss]) {
+      const rules = shimmerRules(css)
+      expect(rules.length).toBeGreaterThan(0)
+      for (const { body } of rules) {
+        expect(body).toContain('contain: paint')
+        expect(body).toContain('will-change: transform')
+      }
+    }
+    const selectors = [motionCss, workTraceCss]
+      .flatMap((css) => shimmerRules(css))
+      .map(({ selectors: list }) => list)
+      .join('\n')
+    for (const label of ['.step-title', '.work-toggle-label', '.typing-row-label']) {
+      expect(selectors).toContain(label)
+    }
   })
 
   it('covers the surfaces named in the motion spec', () => {

@@ -560,6 +560,23 @@ describe('WorkTrace', () => {
     expect(screen.getByText('Worked for 3s')).toBeTruthy()
   })
 
+  it('marks the header as writing once reply text streams and clears it on completion', () => {
+    const { container, rerender } = render(<WorkTrace work={work({ steps: [] })} compactLive />)
+    const section = container.querySelector('.work')
+    expect(section?.hasAttribute('data-writing')).toBe(false)
+
+    rerender(<WorkTrace work={work({ steps: [], replyStarted: true })} compactLive />)
+    expect(section?.hasAttribute('data-writing')).toBe(true)
+
+    rerender(
+      <WorkTrace
+        work={work({ steps: [], replyStarted: true, state: 'done', endedAt: START + 1_000 })}
+        compactLive
+      />,
+    )
+    expect(section?.hasAttribute('data-writing')).toBe(false)
+  })
+
   it('keeps a live tool visible while reply text arrives', () => {
     render(
       <WorkTrace

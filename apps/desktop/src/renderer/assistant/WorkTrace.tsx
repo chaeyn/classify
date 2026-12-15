@@ -293,6 +293,7 @@ export function WorkTrace({
 }) {
   const t = useT()
   const running = work.state === 'running'
+  const writing = running && work.replyStarted === true
   const awaitingReply = compactLive && running && !work.replyStarted
   const live = running || work.subagents.some((subagent) => subagent.state === 'running')
   const working = compactLive ? awaitingReply : live
@@ -349,7 +350,12 @@ export function WorkTrace({
         setOverride({ phase, expanded })
       }}
     >
-      <section className="work" data-run={work.state} data-work-key={workKey}>
+      <section
+        className="work"
+        data-run={work.state}
+        data-writing={writing || undefined}
+        data-work-key={workKey}
+      >
         {(!awaitingReply || hasBody) && (
           <Collapsible.Trigger
             ref={header}
