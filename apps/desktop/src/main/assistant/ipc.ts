@@ -29,6 +29,7 @@ import { createServerWorkers } from '../server/workers'
 import { serverIndex } from '../server/roster'
 import { createServerUnread } from '../server/unread'
 import type { MaruServerService } from '../server/service'
+import type { ServerPrefsService } from '../server/prefs'
 import { parseControlsTarget, parseSettingsPatch } from './controls'
 import {
   parseMessageSearchInput,
@@ -52,6 +53,7 @@ export function startAssistant(
     notificationSettings,
     dockBadge,
     server,
+    prefs,
     headers,
     warn,
     onRun,
@@ -64,6 +66,7 @@ export function startAssistant(
       MaruServerService,
       'roster' | 'onRoster' | 'onEvent' | 'call' | 'view' | 'onView' | 'target' | 'hello'
     >
+    prefs?: Pick<ServerPrefsService, 'snapshot' | 'onChange'>
     headers?: (url: string) => Record<string, string> | undefined
     warn: (message: string) => void
     onRun?: (run: Run) => void
@@ -91,11 +94,20 @@ export function startAssistant(
       server.view().status,
       routines.routines(),
       server.hello()?.dataId,
+      new Set(prefs?.snapshot().hidden ?? []),
     )
     dockBadge.set('server-unread', built.unread)
     return built.index
   }
   const rebroadcast = () => broadcast({ type: 'index', index: index() })
+  const hiddenKey = () => JSON.stringify(prefs?.snapshot().hidden ?? null)
+  let currentHiddenKey = hiddenKey()
+  const offPrefs = prefs?.onChange(() => {
+    const next = hiddenKey()
+    if (next === currentHiddenKey) return
+    currentHiddenKey = next
+    rebroadcast()
+  })
   const showNotice = createNoticeShower({
     create: createNotification ?? ((options) => new Notification(options)),
     open: (sessionKey) => {
@@ -217,6 +229,7 @@ export function startAssistant(
   app.on('will-quit', () => {
     activity.stop()
     powerMonitor.off('resume', onResume)
+    offPrefs?.()
     workers.dispose()
     offLanguage()
     offRoster()

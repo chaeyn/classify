@@ -73,7 +73,7 @@ function launch(on: Disk, local: { teams: BotTeam[]; appearance: BotAppearanceMa
     records: on.records,
     appearance: async () => local.appearance,
   })
-  handover.offerLocal({ pins: [], teams: local.teams })
+  handover.offerLocal({ pins: [], teams: local.teams, hidden: [] })
   const quit = () => {
     handover.stop()
     connection.stop()

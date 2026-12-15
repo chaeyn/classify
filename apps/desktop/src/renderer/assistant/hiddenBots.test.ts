@@ -2,6 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   clearHiddenBot,
+  followLocalHidden,
+  followServerHidden,
   HIDDEN_BOTS_KEY,
   hideBot,
   isHidden,
@@ -55,5 +57,29 @@ describe('hiddenBots', () => {
     window.localStorage.setItem(HIDDEN_BOTS_KEY, '{not-json')
     resetHiddenBotsCache()
     expect(loadHiddenBots()).toEqual([])
+  })
+})
+
+describe('hiddenBots server follow', () => {
+  beforeEach(() => {
+    window.localStorage.clear()
+    resetHiddenBotsCache()
+  })
+
+  afterEach(() => {
+    window.localStorage.clear()
+    resetHiddenBotsCache()
+  })
+
+  it('writes through the server without touching the local key, then restores local', () => {
+    window.localStorage.setItem(HIDDEN_BOTS_KEY, JSON.stringify(['local']))
+    const writes: string[][] = []
+    followServerHidden(['a', 'b'], (ids) => writes.push(ids))
+    expect(loadHiddenBots()).toEqual(['a', 'b'])
+    saveHiddenBots(['b', 'a'])
+    expect(writes).toEqual([['b', 'a']])
+    expect(window.localStorage.getItem(HIDDEN_BOTS_KEY)).toBe(JSON.stringify(['local']))
+    followLocalHidden()
+    expect(loadHiddenBots()).toEqual(['local'])
   })
 })

@@ -4,8 +4,10 @@ import {
   FeatureMissingError,
   id as protocolId,
   MAX_BOT_TEAMS,
+  MAX_HIDDEN_BOTS,
   MAX_PINNED_BOTS,
   parse,
+  supports,
   type BotAppearance,
   type BotTeam as ServerBotTeam,
   type ClientPrefs,
@@ -29,6 +31,7 @@ export type ServerPrefsSource = Pick<
   'url' | 'isConnected' | 'call' | 'onEvent' | 'onStatusChange'
 > & {
   readonly serverKey: () => string | null
+  readonly supports?: (feature: string) => boolean
 }
 
 export type ServerPrefsService = {
@@ -36,6 +39,7 @@ export type ServerPrefsService = {
   offerLocal(local: LocalClientPrefs): void
   setPins(pins: readonly string[]): Promise<void>
   setTeams(teams: readonly BotTeam[]): Promise<void>
+  setHidden(hidden: readonly string[]): Promise<void>
   readonly appearance: BotAppearanceStore
   onChange(listener: (snapshot: ClientPrefsSnapshot) => void): () => void
   onAppearance(listener: (map: BotAppearanceMap) => void): () => void
@@ -52,11 +56,14 @@ type ServerPrefsServiceDeps = {
 
 type Remote = {
   pins: string[]
+  hidden: string[] | null
   teams: BotTeam[]
   appearance: BotAppearanceMap
 }
 
-type Markers = { version: 1; merged: string[] }
+type Markers = { version: 1; merged: string[]; hiddenMerged: string[] }
+
+type MergeResult = { prefs: ClientPrefs; hiddenSupported: boolean }
 
 export function maruServerPrefsSource(
   service: Pick<MaruServerService, 'view' | 'paired' | 'call' | 'onEvent' | 'onView'>,
@@ -68,22 +75,27 @@ export function maruServerPrefsSource(
     },
     serverKey: () => service.paired()?.device ?? null,
     isConnected: () => service.view().status.kind === 'connected',
+    supports: (feature) => {
+      const status = service.view().status
+      return status.kind === 'connected' && supports(status.features ?? null, feature)
+    },
     call: (method, params, answered) => service.call(method, params, answered),
     onEvent: (listener) => service.onEvent(listener),
     onStatusChange: (listener) => service.onView(() => listener()),
   }
 }
 
-function readMarkers(file: SettingsFile): string[] {
+function readMarkers(file: SettingsFile): Markers {
+  const empty: Markers = { version: 1, merged: [], hiddenMerged: [] }
   const text = file.read()
-  if (text === null) return []
+  if (text === null) return empty
   try {
     const stored = JSON.parse(text) as Partial<Markers>
-    return Array.isArray(stored.merged)
-      ? stored.merged.filter((key): key is string => typeof key === 'string')
-      : []
+    const keys = (value: unknown) =>
+      Array.isArray(value) ? value.filter((key): key is string => typeof key === 'string') : []
+    return { version: 1, merged: keys(stored.merged), hiddenMerged: keys(stored.hiddenMerged) }
   } catch {
-    return []
+    return empty
   }
 }
 
@@ -102,6 +114,23 @@ function validGroup(group: BotTeam): boolean {
 
 function copyTeams(teams: readonly ServerBotTeam[]): BotTeam[] {
   return teams.map((team) => ({ ...team, memberIds: [...team.memberIds] }))
+}
+
+function sameIds(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((id, index) => id === b[index])
+}
+
+function mergeHidden(
+  server: readonly string[],
+  local: readonly string[],
+  pins: readonly string[],
+): string[] {
+  const pinned = new Set(pins)
+  const merged = server.filter((id) => !pinned.has(id))
+  for (const id of local) {
+    if (validId(id) && !pinned.has(id) && !merged.includes(id)) merged.push(id)
+  }
+  return merged.slice(0, MAX_HIDDEN_BOTS)
 }
 
 function mergePins(server: readonly string[], local: readonly string[]): string[] {
@@ -139,12 +168,13 @@ function withAppearance(
   return override ? { ...rest, [bot]: override } : rest
 }
 
-function toRemote(prefs: ClientPrefs): Remote {
+function toRemote(prefs: ClientPrefs, hiddenSupported: boolean): Remote {
   let appearance: BotAppearanceMap = {}
   for (const row of prefs.appearance)
     appearance = withAppearance(appearance, row.bot, toOverride(row))
   return {
     pins: [...prefs.pins],
+    hidden: hiddenSupported && prefs.hidden !== undefined ? [...prefs.hidden] : null,
     teams: copyTeams(prefs.teams ?? prefs.groups),
     appearance,
   }
@@ -168,8 +198,8 @@ export function createServerPrefsService(deps: ServerPrefsServiceDeps): ServerPr
 
   const snapshot = (): ClientPrefsSnapshot =>
     remote
-      ? { synced: true, pins: remote.pins, teams: remote.teams }
-      : { synced: false, pins: [], teams: [] }
+      ? { synced: true, pins: remote.pins, teams: remote.teams, hidden: remote.hidden }
+      : { synced: false, pins: [], teams: [], hidden: null }
 
   const emitChange = () => {
     const next = snapshot()
@@ -198,13 +228,11 @@ export function createServerPrefsService(deps: ServerPrefsServiceDeps): ServerPr
   const localReady = (): Promise<LocalClientPrefs> =>
     local ? Promise.resolve(local) : new Promise((resolve) => waiting.add(resolve))
 
-  const isMerged = (key: string) => readMarkers(deps.markers).includes(key)
-
-  const markMerged = (key: string) => {
-    const merged = readMarkers(deps.markers)
-    if (merged.includes(key)) return
-    const stored: Markers = { version: 1, merged: [...merged, key] }
-    deps.markers.write(`${JSON.stringify(stored, null, 2)}\n`)
+  const markMerged = (key: string, field: 'merged' | 'hiddenMerged') => {
+    const markers = readMarkers(deps.markers)
+    if (markers[field].includes(key)) return
+    markers[field].push(key)
+    deps.markers.write(`${JSON.stringify(markers, null, 2)}\n`)
   }
 
   const sendTeams = async (teams: readonly BotTeam[]): Promise<readonly ServerBotTeam[]> => {
@@ -218,7 +246,12 @@ export function createServerPrefsService(deps: ServerPrefsServiceDeps): ServerPr
     }
   }
 
-  const merge = async (server: ClientPrefs, offered: LocalClientPrefs): Promise<ClientPrefs> => {
+  const merge = async (
+    server: ClientPrefs,
+    offered: LocalClientPrefs,
+    hiddenSupported: boolean,
+    includeHidden: boolean,
+  ): Promise<MergeResult> => {
     const localAppearance = await deps.local.load()
     const { pins } = await source.call('prefs.pins.set', {
       pins: mergePins(server.pins, offered.pins),
@@ -232,7 +265,32 @@ export function createServerPrefsService(deps: ServerPrefsServiceDeps): ServerPr
         await source.call('prefs.appearance.set', { bot, key: newKey(), ...override }),
       )
     }
-    return { pins, teams, groups: teams, appearance }
+    let supported = hiddenSupported
+    let hidden = supported && server.hidden !== undefined ? [...server.hidden] : undefined
+    if (includeHidden && hidden !== undefined && server.hidden !== undefined) {
+      const next = mergeHidden(server.hidden, offered.hidden, pins)
+      if (!sameIds(next, hidden)) {
+        try {
+          hidden = [
+            ...(await source.call('prefs.hidden.set', { hidden: next, key: newKey() })).hidden,
+          ]
+        } catch (error) {
+          if (!(error instanceof FeatureMissingError)) throw error
+          supported = false
+          hidden = undefined
+        }
+      }
+    }
+    return {
+      prefs: {
+        pins,
+        teams,
+        groups: teams,
+        appearance,
+        ...(hidden === undefined ? {} : { hidden }),
+      },
+      hiddenSupported: supported,
+    }
   }
 
   const hydrate = async () => {
@@ -241,15 +299,40 @@ export function createServerPrefsService(deps: ServerPrefsServiceDeps): ServerPr
     const key = serverKey
     try {
       let prefs: ClientPrefs = await source.call('prefs.get', {})
-      if (key !== null && !isMerged(key)) {
+      const markers = readMarkers(deps.markers)
+      let hiddenSupported =
+        prefs.hidden !== undefined && (source.supports?.('prefs.hidden.set') ?? true)
+      const mergeAll = key !== null && !markers.merged.includes(key)
+      const mergeHiddenOnly = key !== null && hiddenSupported && !markers.hiddenMerged.includes(key)
+      if (mergeAll || mergeHiddenOnly) {
         const offered = await localReady()
         if (run !== generation) return
-        prefs = await merge(prefs, offered)
-        markMerged(key)
-        deps.log?.('merged local prefs into the server')
+        if (mergeAll) {
+          const merged = await merge(prefs, offered, hiddenSupported, mergeHiddenOnly)
+          prefs = merged.prefs
+          hiddenSupported = merged.hiddenSupported
+          markMerged(key, 'merged')
+          if (mergeHiddenOnly && hiddenSupported) markMerged(key, 'hiddenMerged')
+          deps.log?.('merged local prefs into the server')
+        } else if (mergeHiddenOnly && prefs.hidden !== undefined) {
+          const next = mergeHidden(prefs.hidden, offered.hidden, prefs.pins)
+          if (!sameIds(next, prefs.hidden)) {
+            try {
+              const result = await source.call('prefs.hidden.set', {
+                hidden: next,
+                key: newKey(),
+              })
+              prefs = { ...prefs, hidden: [...result.hidden] }
+            } catch (error) {
+              if (!(error instanceof FeatureMissingError)) throw error
+              hiddenSupported = false
+            }
+          }
+          if (hiddenSupported) markMerged(key, 'hiddenMerged')
+        }
       }
       if (run !== generation) return
-      replace(toRemote(prefs), true)
+      replace(toRemote(prefs, hiddenSupported), true)
     } catch (error) {
       deps.log?.(`prefs sync failed: ${errorText(error)}`)
     }
@@ -270,7 +353,11 @@ export function createServerPrefsService(deps: ServerPrefsServiceDeps): ServerPr
       replace({ ...remote, teams: copyTeams(data.teams ?? data.groups) }, false)
       return
     }
-    if (data.change === 'hidden') return
+    if (data.change === 'hidden') {
+      if (remote.hidden === null) return
+      replace({ ...remote, hidden: [...data.hidden] }, false)
+      return
+    }
     remote = {
       ...remote,
       appearance: withAppearance(remote.appearance, data.bot, toOverride(data)),
@@ -341,7 +428,12 @@ export function createServerPrefsService(deps: ServerPrefsServiceDeps): ServerPr
     },
     setPins: (pins) =>
       write(
-        (current) => ({ ...current, pins: [...pins] }),
+        (current) => ({
+          ...current,
+          pins: [...pins],
+          hidden:
+            current.hidden === null ? null : current.hidden.filter((id) => !pins.includes(id)),
+        }),
         () => source.call('prefs.pins.set', { pins: [...pins], key: newKey() }),
         'prefs.pins.set',
       ),
@@ -351,6 +443,18 @@ export function createServerPrefsService(deps: ServerPrefsServiceDeps): ServerPr
         () => sendTeams(teams),
         'prefs.teams.set',
       ),
+    setHidden: (hidden) => {
+      if (remote === null || remote.hidden === null) return Promise.resolve()
+      return write(
+        (current) => ({
+          ...current,
+          hidden: [...hidden],
+          pins: current.pins.filter((id) => !hidden.includes(id)),
+        }),
+        () => source.call('prefs.hidden.set', { hidden: [...hidden], key: newKey() }),
+        'prefs.hidden.set',
+      )
+    },
     appearance,
     onChange(listener) {
       changeListeners.add(listener)

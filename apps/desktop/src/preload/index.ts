@@ -308,6 +308,7 @@ const clientPrefs: ClientPrefsApi = {
   start: (local) => ipcRenderer.invoke(CLIENT_PREFS_CHANNELS.start, local),
   setPins: (pins) => ipcRenderer.invoke(CLIENT_PREFS_CHANNELS.setPins, pins),
   setTeams: (teams) => ipcRenderer.invoke(CLIENT_PREFS_CHANNELS.setTeams, teams),
+  setHidden: (hidden) => ipcRenderer.invoke(CLIENT_PREFS_CHANNELS.setHidden, hidden),
   onChange: (listener) => listen<ClientPrefsSnapshot>(CLIENT_PREFS_CHANNELS.changed, listener),
 }
 

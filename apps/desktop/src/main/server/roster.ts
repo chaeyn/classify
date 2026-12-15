@@ -124,8 +124,15 @@ export function serverTeams({ bots, conversations }: ServerRoster): ServerTeam[]
   })
 }
 
-export function serverUnreadTotal(roster: ServerRoster): number {
-  return serverSessions(roster).reduce((sum, session) => sum + session.unreadCount, 0)
+export function serverUnreadTotal(
+  roster: ServerRoster,
+  hidden: ReadonlySet<string> = new Set(),
+): number {
+  return serverSessions(roster).reduce((sum, session) => {
+    if (session.unreadCount === 0) return sum
+    if (hidden.has(session.agentId) && session.key === mainSessionKey(session.agentId)) return sum
+    return sum + session.unreadCount
+  }, 0)
 }
 
 type ServerIndex = {
@@ -138,6 +145,7 @@ export function serverIndex(
   server: MaruServerStatus = { kind: 'off' },
   routines: readonly Routine[] = [],
   dataId?: string,
+  hidden: ReadonlySet<string> = new Set(),
 ): ServerIndex {
   const known = new Set(roster.bots.map((bot) => bot.id))
   const teams = serverTeams(roster)
@@ -152,6 +160,6 @@ export function serverIndex(
       ...(server.kind !== 'off' && dataId ? { serverDataId: dataId } : {}),
       ...(teams.length > 0 ? { serverTeams: teams } : {}),
     },
-    unread: serverUnreadTotal(roster),
+    unread: serverUnreadTotal(roster, hidden),
   }
 }

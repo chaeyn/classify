@@ -6,6 +6,7 @@ type Listener = () => void
 
 const listeners = new Set<Listener>()
 let cached: string[] | null = null
+let serverWrite: ((ids: string[]) => void) | null = null
 
 function read(): string[] {
   try {
@@ -28,8 +29,30 @@ export function loadHiddenBots(): string[] {
   return cached
 }
 
+export function localHiddenBots(): string[] {
+  return read()
+}
+
+export function followServerHidden(ids: readonly string[], write: (ids: string[]) => void): void {
+  serverWrite = write
+  cached = [...ids]
+  emit()
+}
+
+export function followLocalHidden(): void {
+  if (serverWrite === null) return
+  serverWrite = null
+  cached = read()
+  emit()
+}
+
 export function saveHiddenBots(ids: readonly string[]): void {
   cached = [...ids]
+  if (serverWrite) {
+    serverWrite(cached)
+    emit()
+    return
+  }
   try {
     window.localStorage.setItem(HIDDEN_BOTS_KEY, JSON.stringify(cached))
   } catch {} // oxlint-disable-line no-empty
@@ -63,4 +86,5 @@ export function subscribeHiddenBots(listener: Listener): () => void {
 
 export function resetHiddenBotsCache(): void {
   cached = null
+  serverWrite = null
 }
