@@ -334,7 +334,7 @@ describe("media on the server", () => {
     const second = (await secondUpload.json()) as { id: string; name: string; type: string; size: number };
     const secondAttachment = { media: second.id, name: second.name, type: second.type, size: second.size };
 
-    okResult<"conversation.send">(
+    const sent = okResult<"conversation.send">(
       await client.call("conversation.send", {
         conversation,
         id: "msg-image",
@@ -342,14 +342,16 @@ describe("media on the server", () => {
         attachments: [firstAttachment],
       }),
     );
-    await waitForNthPost(posts, "/messages", 1);
+    await waitForPostContaining(posts, "/messages", "see this");
+    await waitForTurn(client, sent.turn);
 
     const textOnly = okResult<"conversation.edit">(
       await client.call("conversation.edit", { conversation, message: "msg-image", text: "see it again", key: "edit-text" }),
     );
     expect(textOnly.turn.length).toBeGreaterThan(0);
-    const keptBody = await waitForNthPost(posts, "/messages", 2);
+    const keptBody = await waitForPostContaining(posts, "/messages", "see it again");
     expect(keptBody).toContain(IMAGE.toString("base64"));
+    await waitForTurn(client, textOnly.turn);
     const keptPage = okResult<"conversation.read">(await client.call("conversation.read", { conversation }));
     const keptUser = keptPage.messages.find((item) => item.id === "msg-image");
     expect(keptUser?.kind === "user" ? { text: keptUser.text, attachments: keptUser.attachments } : null).toEqual({
@@ -367,9 +369,10 @@ describe("media on the server", () => {
       }),
     );
     expect(replaced.turn.length).toBeGreaterThan(0);
-    const replacedBody = await waitForNthPost(posts, "/messages", 3);
+    const replacedBody = await waitForPostContaining(posts, "/messages", "see this instead");
     expect(replacedBody).toContain(secondBytes.toString("base64"));
     expect(replacedBody).not.toContain(IMAGE.toString("base64"));
+    await waitForTurn(client, replaced.turn);
     const replacedPage = okResult<"conversation.read">(await client.call("conversation.read", { conversation }));
     const replacedUser = replacedPage.messages.find((item) => item.id === "msg-image");
     expect(replacedUser?.kind === "user" ? replacedUser.attachments : null).toEqual([secondAttachment]);
@@ -754,12 +757,13 @@ async function waitForPost(posts: { url: string; body: string }[], suffix: strin
   return found.body;
 }
 
-async function waitForNthPost(posts: { url: string; body: string }[], suffix: string, n: number): Promise<string> {
-  const found = await waitFor(() => {
-    const matching = posts.filter((post) => post.url.endsWith(suffix));
-    return matching.length >= n ? matching[n - 1] : undefined;
-  });
+async function waitForPostContaining(posts: { url: string; body: string }[], suffix: string, text: string): Promise<string> {
+  const found = await waitFor(() => posts.find((post) => post.url.endsWith(suffix) && post.body.includes(text)));
   return found.body;
+}
+
+async function waitForTurn(client: TestClient, turn: string): Promise<void> {
+  await client.waitFor((event) => event.event === "turn" && event.data.id === turn && event.data.state === "done");
 }
 
 async function waitFor<T>(find: () => T | undefined): Promise<T> {
