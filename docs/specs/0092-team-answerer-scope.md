@@ -1,4 +1,4 @@
-# 0091. Team chat: inside-scope answers, one answerer voice, seat context, one delivery
+# 0092. Team chat: inside-scope answers, one answerer voice, seat context, one delivery
 
 - Status: accepted
 - Date: 2026-12-15

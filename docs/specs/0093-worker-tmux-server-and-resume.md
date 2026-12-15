@@ -1,4 +1,4 @@
-# 0091. One tmux server per Worker, and resume the session after an interruption
+# 0093. One tmux server per Worker, and resume the session after an interruption
 
 - Status: accepted
 - Date: 2026-12-15
