@@ -37,13 +37,44 @@ export function joinedDeviceOf(db: DatabaseSync, worker: Pick<Worker, "device">)
   return device?.kind === "joined" ? device : null;
 }
 
+function launchParams(request: JoinedLaunch) {
+  return {
+    worker: request.worker,
+    engine: request.engine,
+    folder: request.folder,
+    prompt: request.prompt,
+    env: { ...request.env },
+  };
+}
+
 export async function startOnJoined(db: DatabaseSync, device: JoinedDevice, request: JoinedLaunch): Promise<JoinedStart> {
   try {
-    const answer = await deviceAsks(db).ask(device.id, "worker.start", { ...request, env: { ...request.env } });
+    const answer = await deviceAsks(db).ask(device.id, "worker.start", launchParams(request));
     if (answer.tmux !== null) return { state: "running", tmux: answer.tmux };
     return { state: "failed", problem: answer.problem ?? NO_ANSWER };
   } catch (error) {
     if (error instanceof MethodError && error.code === "unavailable") {
+      return { state: "offline", problem: `the device ${device.name} is offline` };
+    }
+    throw error;
+  }
+}
+
+export interface JoinedResume extends JoinedLaunch {
+  readonly previous: string;
+}
+
+export async function resumeOnJoined(db: DatabaseSync, device: JoinedDevice, request: JoinedResume): Promise<JoinedStart> {
+  try {
+    const answer = await deviceAsks(db).ask(device.id, "worker.resume", {
+      ...launchParams(request),
+      previous: request.previous,
+    });
+    if (answer.tmux !== null) return { state: "running", tmux: answer.tmux };
+    return { state: "failed", problem: answer.problem ?? NO_ANSWER };
+  } catch (error) {
+    if (error instanceof MethodError && error.code === "unavailable") {
+      if (error.message.startsWith("This needs a newer Maru")) return startOnJoined(db, device, request);
       return { state: "offline", problem: `the device ${device.name} is offline` };
     }
     throw error;

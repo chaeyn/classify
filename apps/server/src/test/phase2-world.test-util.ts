@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
@@ -13,6 +12,7 @@ import type { Services } from "../protocol/dispatch.js";
 import { newKey, pairOver, TestClient } from "../protocol/test-client.test-util.js";
 import { roomyProbe } from "./capacity.test-util.js";
 import { systemPath } from "./system-path.test-util.js";
+import { killTestTmux, tmuxSessions as sessionsIn } from "../workers/tmux-world.test-util.js";
 
 export const SSH_HOST = "test-box";
 
@@ -199,17 +199,7 @@ export function linesOf(file: string): string[] {
 }
 
 export function tmuxSessions(env: NodeJS.ProcessEnv): string[] {
-  try {
-    const stdout = execFileSync("tmux", ["-u", "list-sessions", "-F", "#{session_name}"], {
-      env,
-      encoding: "utf8",
-      timeout: 5_000,
-      stdio: ["ignore", "pipe", "ignore"],
-    });
-    return stdout.split("\n").filter((line) => line !== "");
-  } catch {
-    return [];
-  }
+  return sessionsIn(env);
 }
 
 function sshScript(remoteHome: string, remoteTmux: string): string {
@@ -244,9 +234,5 @@ function recordingPty(spawns: PtySpawn[]): SpawnPty {
 }
 
 function killTmux(env: NodeJS.ProcessEnv): void {
-  try {
-    execFileSync("tmux", ["-u", "kill-server"], { env, timeout: 5_000, stdio: "ignore" });
-  } catch {
-    return;
-  }
+  killTestTmux(env);
 }

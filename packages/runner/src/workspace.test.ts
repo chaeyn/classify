@@ -278,6 +278,59 @@ describe('launch script', () => {
     )
   })
 
+  it('starts a Worker on its own tmux server, clears TMUX, and records the Worker session target', async () => {
+    const workerPlace = { session: 'maru-w-wrk-1', root: '~/runs' }
+    const script = launchScript({
+      place: workerPlace,
+      key,
+      engine: 'claude-code',
+      folder: '~/code/app',
+      prompt: 'Worker prompt',
+      ownerSession: null,
+      notify: true,
+      env: { TMUX: '/tmp/other,1,1', TMUX_PANE: '%9', MARU_VISIBLE: 'kept' },
+    })
+    expect(script).toContain('unset TMUX TMUX_PANE')
+    const result = await exec('sh -s', script)
+    expect(result.ok && parseLaunch(result.stdout, 'This Mac', 'claude-code')).toEqual({ ok: true, id: key })
+    const dir = join(home, 'runs', key)
+    expect(await readFile(join(dir, 'tmux_target'), 'utf8')).toBe(`maru-w-wrk-1:${key}\n`)
+    const envFile = await readFile(join(dir, 'env.sh'), 'utf8')
+    expect(envFile).not.toContain('TMUX')
+    expect(envFile).toContain('MARU_VISIBLE=')
+    const calls = await tmuxCalls()
+    expect(calls.length).toBeGreaterThan(0)
+    for (const call of calls) expect(call.slice(0, 3)).toEqual(['-L', 'maru-w-wrk-1', expect.any(String)])
+    expect(calls.some((call) => call[2] === 'pipe-pane')).toBe(true)
+  })
+
+  it('clears TMUX before it calls tmux for a Worker launch', async () => {
+    await fakeBin(
+      'tmux',
+      `printf '%s\\n' "\${TMUX-<unset>}" >> "$HOME/tmux-tmux.log"
+for a in "$@"; do printf '%s\\n' "$a"; done >> "$HOME/tmux.log"
+printf -- '--\\n' >> "$HOME/tmux.log"
+exit 0`,
+    )
+    const result = await exec(
+      'sh -s',
+      launchScript({
+        place: { session: 'maru-w-wrk-1', root: '~/runs' },
+        key,
+        engine: 'claude-code',
+        folder: '~/code/app',
+        prompt: 'Worker prompt',
+        ownerSession: null,
+        notify: true,
+        env: { TMUX: '/tmp/other,1,1', TMUX_PANE: '%9' },
+      }),
+    )
+    expect(result.ok && parseLaunch(result.stdout, 'This Mac', 'claude-code')).toEqual({ ok: true, id: key })
+    const seen = (await readFile(join(home, 'tmux-tmux.log'), 'utf8')).trim().split('\n')
+    expect(seen.length).toBeGreaterThan(0)
+    expect(new Set(seen)).toEqual(new Set(['<unset>']))
+  })
+
   it('unblocks and kills the wait-for window when pipe-pane fails mid-launch', async () => {
     await fakeBin(
       'tmux',
@@ -404,6 +457,32 @@ describe('launch cleanup after exec failure', () => {
     expect(tmuxCallsLog).toEqual([
       ['wait-for', '-S', `maru-start-${key}`],
       ['kill-window', '-t', `=maru-runs:=${key}`],
+    ])
+  })
+
+  it('abandons a Worker window through the Worker socket', async () => {
+    const tmuxCallsLog: string[][] = []
+    const source = {
+      location: { id: LOCAL_LOCATION, kind: 'local' as const, label: 'This Mac' },
+      tmux: (args: readonly string[]) => {
+        tmuxCallsLog.push([...args])
+        return Promise.resolve({ ok: true as const, stdout: '' })
+      },
+      exec: () => Promise.resolve({ ok: true as const, stdout: '' }),
+      list: () => Promise.resolve({ records: [], problem: null }),
+      find: () => Promise.resolve(null),
+      readLog: () => Promise.resolve(''),
+      markStopped: () => Promise.resolve(),
+      markReported: () => Promise.resolve(true),
+      ptyCommand: () => ['tmux', []] as [string, string[]],
+      plainShell: () => ({ file: '/bin/sh', args: ['-l'] }),
+      closeWindowAfterStop: true,
+    } satisfies RunsSource
+
+    await abandonLaunch(source, 'maru-w-wrk-1', key)
+    expect(tmuxCallsLog).toEqual([
+      ['-L', 'maru-w-wrk-1', 'wait-for', '-S', `maru-start-${key}`],
+      ['-L', 'maru-w-wrk-1', 'kill-window', '-t', `=maru-w-wrk-1:=${key}`],
     ])
   })
 })

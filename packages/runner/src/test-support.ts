@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Tmux } from './tmux.js'
-import { windowKey } from './tmux-target.js'
+import { socketOfSession, windowKey } from './tmux-target.js'
 
 export async function writeRun(
   root: string,
@@ -21,9 +21,35 @@ function keyOf(target: string | undefined): string {
   return match ? windowKey(match[1] ?? '', match[2] ?? '') : ''
 }
 
+function socketOf(args: readonly string[]): string | null {
+  return args[0] === '-L' ? (args[1] ?? null) : null
+}
+
+function commandOf(args: readonly string[]): readonly string[] {
+  return args[0] === '-L' ? args.slice(2) : args
+}
+
+function parseWindow(entry: string): { readonly socket: string | null; readonly key: string } {
+  const bar = entry.indexOf('|')
+  const rest = bar < 0 ? entry : entry.slice(bar + 1)
+  const colon = rest.lastIndexOf(':')
+  const session = colon < 0 ? rest : rest.slice(0, colon)
+  return {
+    socket: bar < 0 ? socketOfSession(session) : entry.slice(0, bar),
+    key: colon < 0 ? rest.replace(':', '\t') : windowKey(session, rest.slice(colon + 1)),
+  }
+}
+
 export function createFakeTmux(windows: string[] = []) {
+  const bySocket = new Map<string | null, Set<string>>()
+  for (const entry of windows) {
+    const { socket, key } = parseWindow(entry)
+    const set = bySocket.get(socket) ?? new Set<string>()
+    bySocket.set(socket, set)
+    set.add(key)
+  }
   const state = {
-    windows: new Set(windows.map((w) => w.replace(':', '\t'))),
+    windows: bySocket,
     sessions: [] as string[],
     alternateScreen: false,
     pane: '',
@@ -31,15 +57,17 @@ export function createFakeTmux(windows: string[] = []) {
   }
   const tmux: Tmux = (args) => {
     state.calls.push([...args])
+    const socket = socketOf(args)
+    const rest = commandOf(args)
     const ok = (stdout = '') => Promise.resolve({ ok: true as const, stdout })
-    switch (args[0]) {
+    switch (rest[0]) {
       case 'list-windows': {
-        const formatAt = args.indexOf('-F')
-        const targetAt = args.indexOf('-t')
-        const format = formatAt === -1 ? '' : (args[formatAt + 1] ?? '')
-        const target = targetAt === -1 ? '' : (args[targetAt + 1] ?? '')
+        const formatAt = rest.indexOf('-F')
+        const targetAt = rest.indexOf('-t')
+        const format = formatAt === -1 ? '' : (rest[formatAt + 1] ?? '')
+        const target = targetAt === -1 ? '' : (rest[targetAt + 1] ?? '')
         const sessionFilter = target.startsWith('=') ? (target.slice(1).split(':')[0] ?? '') : ''
-        const rows = [...state.windows].flatMap((w) => {
+        const rows = [...(bySocket.get(socket) ?? [])].flatMap((w) => {
           const tab = w.indexOf('\t')
           const session = tab === -1 ? '' : w.slice(0, tab)
           const name = tab === -1 ? w : w.slice(tab + 1)
@@ -48,24 +76,27 @@ export function createFakeTmux(windows: string[] = []) {
         })
         return ok(rows.map((row) => `${row}\n`).join(''))
       }
-      case 'link-window':
-        return state.windows.has(keyOf(args[args.indexOf('-s') + 1]))
-          ? ok()
-          : Promise.resolve({ ok: false })
-      case 'kill-window':
-        return state.windows.delete(keyOf(args[2])) ? ok() : Promise.resolve({ ok: false })
+      case 'link-window': {
+        const source = keyOf(rest[rest.indexOf('-s') + 1])
+        return bySocket.get(socket)?.has(source) ? ok() : Promise.resolve({ ok: false })
+      }
+      case 'kill-window': {
+        const set = bySocket.get(socket)
+        const key = keyOf(rest[2])
+        return set?.delete(key) ? ok() : Promise.resolve({ ok: false })
+      }
       case 'list-clients':
         return ok('/dev/pts/9\n')
       case 'list-sessions':
         return ok(state.sessions.map((s) => `${s}\n`).join(''))
       case 'display-message':
-        if (args.at(-1)?.includes('pane_current_command')) return ok(state.pane)
+        if (rest.at(-1)?.includes('pane_current_command')) return ok(state.pane)
         return ok(state.alternateScreen ? '1\n' : '0\n')
       default:
         return ok()
     }
   }
-  const callsTo = (command: string) => state.calls.filter((call) => call[0] === command)
+  const callsTo = (command: string) => state.calls.filter((call) => commandOf(call)[0] === command)
   return { tmux, state, callsTo }
 }
 

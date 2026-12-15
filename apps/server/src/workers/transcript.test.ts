@@ -111,7 +111,7 @@ describe("the Worker transcript", () => {
     });
     const launched = await launchWorker(world.services, "wrk-1", { device: world.primary, folder: world.work });
     if (launched.tmux === null) throw new Error("no tmux target");
-    const runDir = join(world.dataDir, "runs", launched.tmux.slice("maru-runs:".length));
+    const runDir = join(world.dataDir, "runs", launched.tmux.slice(launched.tmux.lastIndexOf(":") + 1));
     const prompt = readFileSync(join(runDir, "prompt.txt"), "utf8");
     const project = join(world.home, ".claude", "projects", "synthetic");
     mkdirSync(project, { recursive: true });

@@ -95,6 +95,10 @@ describe("runFactOf", () => {
       target: { session: "maru-runs", window: "20260101-0000-say-hello" },
       id: "20260101-0000-say-hello",
     });
+    expect(parseWorkerTarget("maru-w-wrk-1:20260101-0000-say-hello")).toEqual({
+      target: { session: "maru-w-wrk-1", window: "20260101-0000-say-hello" },
+      id: "20260101-0000-say-hello",
+    });
     expect(parseWorkerTarget("maru-runs")).toBeNull();
     expect(parseWorkerTarget("maru-runs:a:b")).toBeNull();
     expect(parseWorkerTarget("-bad:run")).toBeNull();
@@ -142,9 +146,9 @@ describe("launchWorker and checkWorker", () => {
     });
     const tmux = launched.tmux;
     if (tmux === null) throw new Error("no tmux target");
-    expect(tmux).toMatch(/^maru-runs:\d{8}-\d{4}-say-hello$/);
+    expect(tmux).toMatch(/^maru-w-wrk-1:\d{8}-\d{4}-say-hello$/);
     expect(tmuxWindows(world.runEnv)).toContain(tmux);
-    const runDir = join(world.dataDir, "runs", tmux.slice("maru-runs:".length));
+    const runDir = join(world.dataDir, "runs", tmux.slice(tmux.lastIndexOf(":") + 1));
     expect(readFileSync(join(runDir, "prompt.txt"), "utf8")).toContain("Say hello");
     expect(readFileSync(join(runDir, "meta.txt"), "utf8")).toContain("notify=0");
 
@@ -763,7 +767,7 @@ async function inbox(world: TmuxWorld, id: string): Promise<readonly unknown[]> 
 
 async function ready(world: TmuxWorld, worker: Worker): Promise<void> {
   if (worker.tmux === null) throw new Error("no tmux target");
-  const dir = join(world.dataDir, "runs", worker.tmux.slice("maru-runs:".length));
+  const dir = join(world.dataDir, "runs", worker.tmux.slice(worker.tmux.lastIndexOf(":") + 1));
   await until(() => (existsSync(join(dir, "tty.log")) ? readFileSync(join(dir, "tty.log"), "utf8") : ""), (log) => log.includes("ready"), "the agent to be ready");
 }
 
@@ -807,8 +811,9 @@ async function type(world: TmuxWorld, worker: Worker, line: string): Promise<voi
   await ready(world, worker);
   if (worker.tmux === null) throw new Error("no tmux target");
   const [session = "", window = ""] = worker.tmux.split(":");
-  execFileSync("tmux", ["-u", "send-keys", "-t", `=${session}:=${window}`, "-l", line], { env: world.runEnv, timeout: 5_000 });
-  execFileSync("tmux", ["-u", "send-keys", "-t", `=${session}:=${window}`, "Enter"], { env: world.runEnv, timeout: 5_000 });
+  const socket = session.startsWith("maru-w-") ? ["-L", session] : [];
+  execFileSync("tmux", ["-u", ...socket, "send-keys", "-t", `=${session}:=${window}`, "-l", line], { env: world.runEnv, timeout: 5_000 });
+  execFileSync("tmux", ["-u", ...socket, "send-keys", "-t", `=${session}:=${window}`, "Enter"], { env: world.runEnv, timeout: 5_000 });
 }
 function refused(attempt: () => unknown): { code: string; message: string } {
   try {

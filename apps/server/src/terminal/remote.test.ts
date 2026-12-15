@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { execFileSync } from "node:child_process";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -10,7 +9,7 @@ import { runEnvOf } from "../daemon/run-env.js";
 import { tempHome } from "../daemon/temp-home.test-util.js";
 import { deviceAsks } from "../join/ask.js";
 import { startJoinedDaemon, type JoinedDaemon } from "../join/daemon.js";
-import { AGENT_SCRIPT, bootTmuxWorld, closeTmuxWorlds, until, type TmuxWorld } from "../workers/tmux-world.test-util.js";
+import { AGENT_SCRIPT, bootTmuxWorld, closeTmuxWorlds, killTestTmux, until, type TmuxWorld } from "../workers/tmux-world.test-util.js";
 import { roomyReading } from "../test/capacity.test-util.js";
 import { systemPath } from "../test/system-path.test-util.js";
 
@@ -82,13 +81,7 @@ const tmuxEnvs: NodeJS.ProcessEnv[] = [];
 
 afterEach(async () => {
   for (const daemon of daemons.splice(0)) await daemon.close();
-  for (const env of tmuxEnvs.splice(0)) {
-    try {
-      execFileSync("tmux", ["-u", "kill-server"], { env, timeout: 5_000, stdio: "ignore" });
-    } catch {
-      continue;
-    }
-  }
+  for (const env of tmuxEnvs.splice(0)) killTestTmux(env);
   await closeTmuxWorlds();
 });
 

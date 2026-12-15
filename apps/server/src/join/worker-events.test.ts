@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
@@ -6,7 +5,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import { migrate, openDatabase } from "../db/database.js";
 import { runEnvOf } from "../daemon/run-env.js";
-import { until } from "../workers/tmux-world.test-util.js";
+import { killTestTmux, tmuxWindows as windows, until } from "../workers/tmux-world.test-util.js";
 import { workerRequestHandlers } from "./worker-requests.js";
 import {
   ackWorkerEvents,
@@ -57,32 +56,9 @@ function store(dataDir: string): DatabaseSync {
   return db;
 }
 
-function windows(env: NodeJS.ProcessEnv): string[] {
-  try {
-    const stdout = execFileSync("tmux", ["-u", "list-windows", "-a", "-F", "#{session_name}:#{window_name}"], {
-      env,
-      encoding: "utf8",
-      timeout: 5_000,
-      stdio: ["ignore", "pipe", "ignore"],
-    });
-    return stdout.split("\n").filter((line) => line !== "");
-  } catch {
-    return [];
-  }
-}
-
 afterEach(() => {
   for (const home of boxes.splice(0)) {
-    try {
-      execFileSync("tmux", ["-u", "kill-server"], {
-        env: runEnvOf({ ...process.env, HOME: home, TMUX_TMPDIR: join(home, "tmux") }),
-        timeout: 5_000,
-        stdio: "ignore",
-      });
-    } catch {
-      rmSync(home, { recursive: true, force: true });
-      continue;
-    }
+    killTestTmux(runEnvOf({ ...process.env, HOME: home, TMUX_TMPDIR: join(home, "tmux") }));
     rmSync(home, { recursive: true, force: true });
   }
 });

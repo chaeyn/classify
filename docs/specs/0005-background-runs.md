@@ -6,6 +6,7 @@
 - Related: specs [0001](0001-assistant-panel.md)·[0003](0003-approvals-and-safety.md)·[0004](0004-memory-and-profile.md)·[0021](0021-orchestrated-jobs.md) (Workers: device-independent inline rows, the Worker pane, merge)·[0027](0027-maru-server.md)
 - Updated 2026-11-22 for Maru Server (ADR 0013, spec 0027): Gateway mechanisms in this spec are replaced as noted in each section.
 - Updated 2026-11-23: the Runs list and the New run button were removed from Desktop because Workers cover them. A Worker showed up in both lists, the Runs list was per device rather than per bot, and New run did the same job as New Worker. The run machinery (run folders, tmux targets, attach, watching and control, the runner package) stays under Workers and terminals.
+- Updated 2026-12-15: each Worker now runs on its own tmux server and session `maru-w-<worker id>` (spec [0091](0091-worker-tmux-server-and-resume.md)). Non-Worker runs and old Workers on `maru-runs` use the default server as described here; a target whose session starts with `maru-w-` selects `tmux -L <session>`.
 
 ## Goal
 
@@ -78,7 +79,7 @@ The state is the first matching row from the top of the table. Whether the run w
 
 ### Run wrapper
 
-- All runs share one tmux session (`maru-runs`), and each run has one window. The window name is the run directory name.
+- Non-Worker runs share one tmux session (`maru-runs`) on the default server, and each run has one window. The window name is the run directory name. Each Worker runs on its own tmux server `maru-w-<worker id>` (spec 0091).
 - The wrapper takes the run directory, the working directory, and the brief. It creates the window (`new-window -d`), keeps appending the window output to `<run-dir>/tty.log` with `pipe-pane`, writes `started_at` and `tmux_target`, and returns at once.
 - An interactive Claude Code runs inside the window. Its first input is an agent workflow skill and a self-contained brief. The brief tells the agent to write `result.md` and, when done, to end the process or create `.done`.
 - The wrapper watches for process exit (success, error, crash, kill) and for `.done`. Whichever comes first decides completion, and the wrapper writes `ended_at` (and `exit_code` when known). After `.done` the window stays open so the user can keep watching.

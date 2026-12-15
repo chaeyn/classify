@@ -46,6 +46,7 @@ describe("maru service install", () => {
     expect(installed.unitPath.includes(`${sep}systemd${sep}user${sep}`)).toBe(true);
     expect(installed.unitPath.startsWith(`${sep}etc${sep}`)).toBe(false);
     expect(unit).toContain("WantedBy=default.target");
+    expect(unit).toContain("KillMode=process");
     expect(unit).not.toContain("multi-user.target");
     expect(unit.split("\n").some((line) => line.startsWith("User="))).toBe(false);
     expect(unit.split("\n").some((line) => line.startsWith("LoadCredential=") || line.startsWith("SetCredential="))).toBe(false);
@@ -213,6 +214,7 @@ describe("maru service install", () => {
     expect(plist).toContain("<string>serve</string>");
     expect(plist).toContain("<key>RunAtLoad</key>\n<true/>");
     expect(plist).toContain("<key>KeepAlive</key>\n<true/>");
+    expect(plist).toContain("<key>AbandonProcessGroup</key>\n<true/>");
     expect(plist).toContain("<string>Background</string>");
     expect(plist).toContain(`<string>${helper}</string>`);
     expect(plist).not.toContain(`<string>${node}</string>`);

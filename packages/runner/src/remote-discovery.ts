@@ -41,6 +41,27 @@ else
   echo 'E	no-tmux'
 fi
 cd ${remotePath(config.root)} 2>/dev/null || { echo 'E	no-root'; exit 0; }
+if command -v tmux >/dev/null 2>&1; then
+  seen_workers='|'
+  for k in *; do
+    case $k in *[!A-Za-z0-9._-]*|-*|.*) continue ;; esac
+    [ -f "$k/started_at" ] || continue
+    t=$(head -n 1 "$k/tmux_target" 2>/dev/null || true)
+    s=\${t%%:*}
+    case $s in
+      maru-w-*)
+        case "$seen_workers" in
+          *"|$s|"*) ;;
+          *) seen_workers="$seen_workers$s|" ;;
+        esac ;;
+      *) s='' ;;
+    esac
+  done
+  printf '%s\\n' "$seen_workers" | tr '|' '\\n' | while IFS= read -r s; do
+    [ -n "$s" ] || continue
+    tmux -u -L "$s" list-windows -a -F 'W	#{session_name}	#{window_name}	#{pane_dead}' 2>/dev/null
+  done
+fi
 for k in *; do
   case $k in *[!A-Za-z0-9._-]*|-*|.*) continue ;; esac
   [ -f "$k/started_at" ] || continue
@@ -58,7 +79,13 @@ for k in *; do
     echo
     continue
   fi
-  screen=$(tmux -u capture-pane -p -J -t "=$session:=$k" 2>/dev/null | tail -n ${String(SCREEN_LINES)})
+  t=$(head -n 1 "$k/tmux_target" 2>/dev/null || true)
+  run_session=\${t%%:*}
+  [ -n "$run_session" ] || run_session=$session
+  case $run_session in
+    maru-w-*) screen=$(tmux -u -L "$run_session" capture-pane -p -J -t "=$run_session:=$k" 2>/dev/null | tail -n ${String(SCREEN_LINES)}) ;;
+    *) screen=$(tmux -u capture-pane -p -J -t "=$run_session:=$k" 2>/dev/null | tail -n ${String(SCREEN_LINES)}) ;;
+  esac
   if [ -n "$screen" ]; then
     printf 'P\\t'; printf '%s\\n' "$screen" | b64; echo
   elif [ -f "$k/tty.log" ]; then
@@ -171,9 +198,11 @@ export function parseDiscovery(output: string, config: RemoteRunsConfig): Discov
       problem: `The runs folder ${config.root} does not exist on the runs host.`,
     }
   }
+  const alive = (target: { readonly session: string; readonly window: string } | null): boolean =>
+    target !== null && windows.has(windowKey(target.session, target.window))
   const records = [...drafts].flatMap(([id, draft]) => {
     const dir = posix.join(config.root, id)
-    const record = toRunRecord(id, dir, toFiles(draft), config.defaultSession, windows)
+    const record = toRunRecord(id, dir, toFiles(draft), config.defaultSession, alive)
     return record ? [record] : []
   })
   records.sort((x, y) => byStart(x.summary, y.summary))

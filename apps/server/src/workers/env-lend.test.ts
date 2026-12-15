@@ -61,7 +61,7 @@ describe("lending an env setting to a Worker", () => {
     const rows = world.services.db.prepare("SELECT * FROM workers").all();
     expect(JSON.stringify(rows)).not.toContain(VALUE);
     expect(world.services.db.prepare("SELECT env FROM workers WHERE id = 'wrk-env'").get()).toEqual({ env: '["TEST_TOKEN"]' });
-    const runDir = join(world.dataDir, "runs", (started.tmux ?? "").slice("maru-runs:".length));
+    const runDir = join(world.dataDir, "runs", (started.tmux ?? "").slice((started.tmux ?? "").lastIndexOf(":") + 1));
     expect(readFileSync(join(runDir, "meta.txt"), "utf8")).not.toContain(VALUE);
     expect(readFileSync(join(runDir, "prompt.txt"), "utf8")).not.toContain(VALUE);
     expect(tmuxWindows(world.runEnv)).toEqual([started.tmux]);

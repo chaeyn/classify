@@ -14,7 +14,7 @@ import { transcriptFollower, transcriptPlace } from "../engines/index.js";
 import type { Caller } from "../protocol/dispatch.js";
 import { MethodError } from "../protocol/errors.js";
 import { claudeLimitMessage, type ClaudeLimit } from "../providers/agent/usage.js";
-import { launchWorker, openRun, stopRun, workerRun, type WorkerHost, type WorkerPlace } from "./launch.js";
+import { RESUME_PROMPT, launchWorker, openRun, stopRun, workerRun, type WorkerHost, type WorkerPlace } from "./launch.js";
 import { findTranscript, knownTranscript, moveTranscript } from "./transcript.js";
 import { ACCOUNT_ON_PRIMARY, claudeAccountFor, roomiestClaudeAccount, workerAccountEnv, workerClaudeAccount } from "./worker-account.js";
 import { ownedWorker, readWorker, remember, setWorkerAccount, settleWorker } from "./workers.js";
@@ -131,7 +131,7 @@ async function moveWorker(host: WorkerHost, worker: Worker, account: string): Pr
 
 async function relaunchOn(host: WorkerHost, id: string, place: WorkerPlace, session: string): Promise<Worker> {
   try {
-    return await launchWorker(host, id, place, session);
+    return await launchWorker(host, id, place, { resume: { session, prompt: RESUME_PROMPT } });
   } catch (error) {
     const progress = error instanceof Error ? error.message : "Maru could not start the Worker on the new account.";
     const failed = settleWorker(host, id, { status: "failed", progress: progress.slice(0, PROGRESS_MAX), capabilities: [] });

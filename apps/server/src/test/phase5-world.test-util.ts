@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { execFileSync } from "node:child_process";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { totalmem } from "node:os";
 import { delimiter, join } from "node:path";
@@ -9,7 +8,7 @@ import { tempHome } from "../daemon/temp-home.test-util.js";
 import { applyReport, sweepCapacity } from "../devices/capacity.js";
 import { deviceAsks } from "../join/ask.js";
 import { startJoinedDaemon, type JoinedDaemon } from "../join/daemon.js";
-import { AGENT_SCRIPT, bootTmuxWorld, closeTmuxWorlds, until, type TmuxWorld } from "../workers/tmux-world.test-util.js";
+import { AGENT_SCRIPT, bootTmuxWorld, closeTmuxWorlds, killTestTmux, until, type TmuxWorld } from "../workers/tmux-world.test-util.js";
 import { systemPath } from "./system-path.test-util.js";
 
 export const WORK_FOLDER = "~/work";
@@ -198,9 +197,5 @@ function fastTimer(run: () => void): () => void {
 }
 
 function killTmux(env: NodeJS.ProcessEnv): void {
-  try {
-    execFileSync("tmux", ["-u", "kill-server"], { env, timeout: 5_000, stdio: "ignore" });
-  } catch {
-    return;
-  }
+  killTestTmux(env);
 }

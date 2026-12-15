@@ -61,6 +61,18 @@ export const DEVICE_REQUESTS = {
     part: object({}),
     result: object({ tmux: nullable(string({ min: 1, max: 300 })), problem: nullable(string({ max: 2000 })) }),
   },
+  "worker.resume": {
+    params: object({
+      worker: id,
+      previous: string({ min: 1, max: 300 }),
+      engine: string({ min: 1, max: 100 }),
+      folder: string({ min: 1, max: 4096 }),
+      prompt: workerPrompt,
+      env: stringRecord,
+    }),
+    part: object({}),
+    result: object({ tmux: nullable(string({ min: 1, max: 300 })), problem: nullable(string({ max: 2000 })) }),
+  },
   "worker.steer": {
     params: object({ tmux: string({ min: 1, max: 300 }), text: string({ min: 1, max: 8000 }) }),
     part: object({}),

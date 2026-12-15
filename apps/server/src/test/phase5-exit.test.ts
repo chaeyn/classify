@@ -31,7 +31,8 @@ const startParams = (id: string, device?: string) => ({
 
 function quitWindow(env: NodeJS.ProcessEnv, tmux: string): void {
   const [session = "", window = ""] = tmux.split(":");
-  execFileSync("tmux", ["-u", "send-keys", "-t", `=${session}:=${window}`, "quit", "Enter"], { env, timeout: 5_000, stdio: "ignore" });
+  const socket = session.startsWith("maru-w-") ? ["-L", session] : [];
+  execFileSync("tmux", ["-u", ...socket, "send-keys", "-t", `=${session}:=${window}`, "quit", "Enter"], { env, timeout: 5_000, stdio: "ignore" });
 }
 
 function outboxSize(dataDir: string): number {

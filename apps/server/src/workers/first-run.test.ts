@@ -91,7 +91,7 @@ describe("a Claude Worker on its first-run screens", () => {
     );
     expect(waiting?.progress).toBe(PROMPT_NOT_STARTED);
 
-    const runDir = join(world.dataDir, "runs", (started.tmux ?? "").slice("maru-runs:".length));
+    const runDir = join(world.dataDir, "runs", (started.tmux ?? "").slice((started.tmux ?? "").lastIndexOf(":") + 1));
     const prompt = readFileSync(join(runDir, "prompt.txt"), "utf8");
     const project = join(world.home, ".claude", "projects", "synthetic");
     mkdirSync(project, { recursive: true });

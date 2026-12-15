@@ -124,7 +124,8 @@ function expectNoKey(world: TmuxWorld, started: { readonly tmux: string | null }
   expect(ps).not.toContain(API_KEY);
   if (started.tmux !== null) {
     const [session = "", window = ""] = started.tmux.split(":");
-    const pane = execFileSync("tmux", ["-u", "capture-pane", "-p", "-t", `=${session}:=${window}`], {
+    const socket = session.startsWith("maru-w-") ? ["-L", session] : [];
+    const pane = execFileSync("tmux", ["-u", ...socket, "capture-pane", "-p", "-t", `=${session}:=${window}`], {
       env: world.runEnv,
       encoding: "utf8",
     });

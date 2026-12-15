@@ -10,7 +10,7 @@ import {
 } from './model.js'
 import { computeRunState } from './state.js'
 import type { Tmux } from './tmux.js'
-import { liveWindows, parseTmuxTarget, windowArg, windowKey, type TmuxTarget } from './tmux-target.js'
+import { liveWindows, parseTmuxTarget, socketOfSession, targetTmuxArgs, windowArg, windowKey, type TmuxTarget } from './tmux-target.js'
 import { readLastLine, screenLastLine } from './tty-log.js'
 
 export interface RunsConfig {
@@ -127,16 +127,18 @@ export interface RunFiles {
   readonly lastLine: string | null
 }
 
+export type RunAlive = (target: TmuxTarget | null) => boolean
+
 export function toRunRecord(
   id: RunId,
   dir: string,
   files: RunFiles,
   defaultSession: string,
-  windows: ReadonlySet<string>,
+  alive: RunAlive,
 ): RunRecord | null {
   if (files.startedAt === null) return null
   const target = parseTmuxTarget(files.tmuxTarget, id, defaultSession)
-  const live = target !== null && windows.has(windowKey(target.session, target.window))
+  const live = alive(target)
   const exit = files.exitCode?.trim()
   const state = computeRunState({
     stopped: files.stopped,
@@ -205,28 +207,30 @@ async function readRunFiles(dir: string): Promise<RunFiles> {
 }
 
 async function screenLine(tmux: Tmux, target: TmuxTarget): Promise<string | null> {
-  const screen = await tmux(['capture-pane', '-p', '-J', '-t', windowArg(target)])
+  const screen = await tmux(targetTmuxArgs(target, ['capture-pane', '-p', '-J', '-t', windowArg(target)]))
   return screen.ok ? screenLastLine(screen.stdout) : null
 }
 
-async function readRun(
-  config: RunsConfig,
-  tmux: Tmux,
-  id: RunId,
-  windows: ReadonlySet<string>,
-): Promise<RunRecord | null> {
+interface PendingRun {
+  readonly id: RunId
+  readonly dir: string
+  readonly files: RunFiles
+  readonly target: TmuxTarget | null
+}
+
+async function readPending(config: RunsConfig, id: RunId): Promise<PendingRun> {
   const dir = join(config.root, id)
   const files = await readRunFiles(dir)
-  const target = parseTmuxTarget(files.tmuxTarget, id, config.defaultSession)
-  const live = target !== null && windows.has(windowKey(target.session, target.window))
-  const screen = live && files.result === null ? await screenLine(tmux, target) : null
-  return toRunRecord(
-    id,
-    dir,
-    { ...files, lastLine: screen ?? files.lastLine },
-    config.defaultSession,
-    windows,
+  return { id, dir, files, target: parseTmuxTarget(files.tmuxTarget, id, config.defaultSession) }
+}
+
+async function windowsForTargets(tmux: Tmux, targets: readonly (TmuxTarget | null)[]): Promise<Map<string | null, Set<string>>> {
+  const sockets = new Set<string | null>()
+  for (const target of targets) sockets.add(socketOfSession(target?.session ?? ''))
+  const entries = await Promise.all(
+    [...sockets].map(async (socket) => [socket, await liveWindows(tmux, socket)] as const),
   )
+  return new Map(entries)
 }
 
 export function byStart(a: RunSummary, b: RunSummary): number {
@@ -234,15 +238,26 @@ export function byStart(a: RunSummary, b: RunSummary): number {
 }
 
 export async function listRecords(config: RunsConfig, tmux: Tmux): Promise<RunRecord[]> {
-  const [entries, windows] = await Promise.all([
-    readdir(config.root, { withFileTypes: true }).catch(() => []),
-    liveWindows(tmux),
-  ])
+  const entries = await readdir(config.root, { withFileTypes: true }).catch(() => [])
   const ids = entries.flatMap((entry) => {
     const id = entry.isDirectory() ? parseRunId(entry.name) : null
     return id ? [id] : []
   })
-  const records = await Promise.all(ids.map((id) => readRun(config, tmux, id, windows)))
+  const pending = await Promise.all(ids.map((id) => readPending(config, id)))
+  const windows = await windowsForTargets(
+    tmux,
+    pending.map((item) => item.target ?? parseTmuxTarget(null, item.id, config.defaultSession)),
+  )
+  const alive: RunAlive = (target) =>
+    target !== null &&
+    windows.get(socketOfSession(target.session))?.has(windowKey(target.session, target.window)) === true
+  const records = await Promise.all(
+    pending.map(async ({ id, dir, files, target }) => {
+      const live = alive(target)
+      const screen = live && target !== null && files.result === null ? await screenLine(tmux, target) : null
+      return toRunRecord(id, dir, { ...files, lastLine: screen ?? files.lastLine }, config.defaultSession, alive)
+    }),
+  )
   return records
     .flatMap((record) => (record ? [record] : []))
     .sort((a, b) => byStart(a.summary, b.summary))
@@ -262,5 +277,21 @@ export async function findRun(
     () => false,
   )
   if (!isDir) return null
-  return readRun(config, tmux, id, await liveWindows(tmux))
+  const pending = await readPending(config, id)
+  const target = pending.target
+  const windows =
+    target === null
+      ? new Set<string>()
+      : await liveWindows(tmux, socketOfSession(target.session))
+  const alive: RunAlive = (target) =>
+    target !== null && windows.has(windowKey(target.session, target.window))
+  const live = alive(pending.target)
+  const screen = live && pending.target !== null && pending.files.result === null ? await screenLine(tmux, pending.target) : null
+  return toRunRecord(
+    id,
+    pending.dir,
+    { ...pending.files, lastLine: screen ?? pending.files.lastLine },
+    config.defaultSession,
+    alive,
+  )
 }
