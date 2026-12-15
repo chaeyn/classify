@@ -9,6 +9,7 @@ import { cleanBotFolder } from "./memory.js";
 import { collectMedia, pruneWorkers, retainDocuments } from "./retention.js";
 import { forgetOldMailAttachments } from "../connectors/mail-attachments.js";
 import { forgetOldWorkspaceData } from "../connectors/workspace-data.js";
+import { pruneReplySuggestionText } from "../conversations/reply-learning.js";
 
 const DAILY_HOUR = 4;
 
@@ -35,6 +36,7 @@ interface DailyReport {
   readonly models: "ok" | "failed";
   readonly documents: "ok" | "failed";
   readonly workspace: "ok" | "failed";
+  readonly suggestions: "ok" | "failed";
 }
 
 export interface DailyParts {
@@ -44,6 +46,7 @@ export interface DailyParts {
   readonly models: (host: DailyHost) => void | Promise<void>;
   readonly documents: (host: DailyHost) => void | Promise<void>;
   readonly workspace: (host: DailyHost) => void | Promise<void>;
+  readonly suggestions: (host: DailyHost) => void | Promise<void>;
 }
 
 type Outcome = "ok" | "failed";
@@ -62,6 +65,7 @@ export async function runDailyJob(host: DailyHost, parts: DailyParts = DEFAULT_P
     models: await attempt(host, "models", () => parts.models(host)),
     documents: await attempt(host, "documents", () => parts.documents(host)),
     workspace: await attempt(host, "workspace", () => parts.workspace(host)),
+    suggestions: await attempt(host, "suggestions", () => parts.suggestions(host)),
   };
   try {
     await runDueBackup(host);
@@ -142,6 +146,9 @@ const DEFAULT_PARTS: DailyParts = {
     const removed = withTransaction(host.db, () => forgetOldWorkspaceData(host.db, host.now()));
     if (removed > 0) host.hub.flush();
     forgetOldMailAttachments(host.dataDir, host.now());
+  },
+  suggestions: (host) => {
+    pruneReplySuggestionText(host.db, host.now());
   },
 };
 

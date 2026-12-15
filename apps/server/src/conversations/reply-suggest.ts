@@ -17,6 +17,7 @@ import { backgroundTarget } from "../models/tasks.js";
 import { MethodError } from "../protocol/errors.js";
 import { replySuggestSetting } from "../settings/settings.js";
 import { replyCandidates, type ReplyCandidate } from "./reply-candidates.js";
+import { backoffSkips, BASE_CONFIDENCE, thresholdForKind } from "./reply-learning.js";
 import { resetStyleState, scheduleStyleRebuild, storedStyleText } from "./reply-style.js";
 
 const FAST_TIMEOUT_MS = 6_000;
@@ -34,7 +35,6 @@ const FTS_PAIRS = 3;
 const FTS_TAIL = 300;
 const FTS_TERMS = 12;
 const OWN_MESSAGES_MIN = 5;
-const BASE_CONFIDENCE = 0.7;
 
 export const SUGGEST_SYSTEM = [
   "You suggest the next message the person would send in this chat.",
@@ -142,6 +142,12 @@ async function compute(
   const target = backgroundTarget(db, host.now());
   if (target === null) return { suggestion: null };
   if (ownMessageCount(db) < OWN_MESSAGES_MIN) return { suggestion: null };
+  const bot = answer.authorBotId ?? conversationBot;
+  if (backoffSkips(db, params.after)) {
+    const skipped: ParsedSuggestion = { text: null, cuts: null, kind: null, confidence: null };
+    storeSuggestion(db, params, bot, skipped, host.now().toISOString());
+    return { suggestion: null };
+  }
   const examples = selectExamples(db, {
     conversation: params.conversation,
     answerText: answer.text,
@@ -151,7 +157,6 @@ async function compute(
   const rows = promptRows(db, answer, conversationKind);
   const style = storedStyle(db);
   const body = buildSuggestBody(rows, examples, style);
-  const bot = answer.authorBotId ?? conversationBot;
   const modelAnswer = await askFast(
     host,
     target,
@@ -160,8 +165,24 @@ async function compute(
     body,
     { timeoutMs: FAST_TIMEOUT_MS, maxTokens: FAST_MAX_TOKENS },
   );
-  const parsed = parseSuggestionAnswer(modelAnswer, answer.text);
+  const parsed = parseSuggestionAnswer(modelAnswer, answer.text, (kind) =>
+    thresholdForKind(db, kind, params.after, host.now()),
+  );
   const now = host.now().toISOString();
+  storeSuggestion(db, params, bot, parsed, now);
+  const row = db
+    .prepare("SELECT * FROM reply_suggestions WHERE conversation_id = ? AND after_seq = ?")
+    .get(params.conversation, params.after);
+  return { suggestion: row === undefined ? null : suggestionOf(row) };
+}
+
+function storeSuggestion(
+  db: DatabaseSync,
+  params: Params<"conversation.suggestReply">,
+  bot: string,
+  parsed: ParsedSuggestion,
+  now: string,
+): void {
   db.prepare(
     `INSERT INTO reply_suggestions (
       id, conversation_id, after_seq, bot_id, text, cuts, kind, confidence, created_at
@@ -178,10 +199,6 @@ async function compute(
     parsed.confidence,
     now,
   );
-  const row = db
-    .prepare("SELECT * FROM reply_suggestions WHERE conversation_id = ? AND after_seq = ?")
-    .get(params.conversation, params.after);
-  return { suggestion: row === undefined ? null : suggestionOf(row) };
 }
 
 export function markReplySuggestion(
@@ -362,7 +379,11 @@ function clipAnswer(value: string): string {
   return `${value.slice(0, ANSWER_HEAD)}…${value.slice(value.length - ANSWER_TAIL)}`;
 }
 
-export function parseSuggestionAnswer(answer: string, answerText: string): ParsedSuggestion {
+export function parseSuggestionAnswer(
+  answer: string,
+  answerText: string,
+  threshold: (kind: SuggestionKind) => number = () => BASE_CONFIDENCE,
+): ParsedSuggestion {
   const start = answer.indexOf("{");
   const end = answer.lastIndexOf("}");
   if (start < 0 || end <= start) return { text: null, cuts: null, kind: null, confidence: null };
@@ -392,10 +413,11 @@ export function parseSuggestionAnswer(answer: string, answerText: string): Parse
   ) {
     return { text: null, cuts: null, kind, confidence };
   }
-  if (confidence === null || confidence < BASE_CONFIDENCE) {
+  const effectiveKind = kind ?? "other";
+  if (confidence === null || confidence < threshold(effectiveKind)) {
     return { text: null, cuts: null, kind, confidence };
   }
-  return { text: reply, cuts: normalizeCuts(raw["cuts"], reply), kind: kind ?? "other", confidence };
+  return { text: reply, cuts: normalizeCuts(raw["cuts"], reply), kind: effectiveKind, confidence };
 }
 
 function normalizeCuts(raw: unknown, body: string): number[] {

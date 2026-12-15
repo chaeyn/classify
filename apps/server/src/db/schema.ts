@@ -2190,6 +2190,15 @@ ALTER TABLE model_usage_v89 RENAME TO model_usage;
 ${MODEL_USAGE_INDEXES}
 CREATE INDEX model_usage_team_post ON model_usage (team_post_id);`,
   },
+  {
+    version: 90,
+    name: "reply_suggestion_learning",
+    sql: `
+CREATE INDEX reply_suggestions_kind_learning ON reply_suggestions (kind, outcome, created_at);
+CREATE INDEX reply_suggestions_learning ON reply_suggestions (outcome, created_at);
+CREATE INDEX reply_suggestions_open ON reply_suggestions (conversation_id) WHERE outcome IS NULL;
+`,
+  },
 ];
 
 const latestMigration = MIGRATIONS.at(-1);
