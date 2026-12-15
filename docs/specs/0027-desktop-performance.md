@@ -43,7 +43,7 @@ The Memory row also prints the resident memory of the app's whole process tree (
 
 The numbers depend on the machine. Compare runs on the same machine, before and after a change. `&fakeLong=<n>` on the fake-mode URL adds the long thread for manual checks.
 
-Three more scripts find the cause behind a number:
+Four more scripts cover the causes behind a number and the extra measurements:
 
 | Script                   | What it prints                                                                                                                                                                                                                                                                                                                                                                                                       |
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -170,7 +170,7 @@ The issue #942 pass (November 2026) found and fixed a regression in streaming co
 - `startupImports.test.ts`: the renderer's static imports stay clear of code that loads on first use.
 - `shared/i18n/runtime.test.ts`: one date formatter per locale and options, rebuilt after a minute.
 - `scripts/bench-desktop.test.mjs`: option parsing, bundle accounting, the side-by-side rows, the fake server's seed, the streamed reply, and the process-tree memory sum.
-- `scripts/bench-profile.test.mjs`, `scripts/bench-bundle.test.mjs`, `scripts/bench-doc-text.test.mjs`: the arithmetic of each script on small made-up inputs.
+- `scripts/bench-profile.test.mjs`, `scripts/bench-bundle.test.mjs`, `scripts/bench-doc-text.test.mjs`, `scripts/bench-desktop-panes.test.mjs`: the arithmetic of each script on small made-up inputs.
 
 ## Open questions
 
