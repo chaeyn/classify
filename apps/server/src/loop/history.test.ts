@@ -6,6 +6,7 @@ import { removeTempDirs } from "../db/temp-database.test-util.js";
 import { attachRecall } from "../memory/attach.js";
 import { RECALL_HEADER } from "../memory/recall.js";
 import { ask, BOT, openWorld, say, type World } from "../memory/world.test-util.js";
+import type { ModelContent } from "../providers/types.js";
 import { contextFor, skillsSection, toContents } from "./context.js";
 import { SENT_RESULT_CHARS, sentResult } from "./sent-result.js";
 
@@ -39,7 +40,7 @@ function step(made: World, turnId: string, callId: string, result: string): stri
   return id;
 }
 
-function toolTexts(contents: ReturnType<typeof toContents>): string[] {
+function toolTexts(contents: readonly ModelContent[]): string[] {
   return contents.flatMap((content) => (content.role === "tool" ? [content.text] : []));
 }
 
