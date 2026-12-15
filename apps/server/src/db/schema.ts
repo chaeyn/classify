@@ -2204,6 +2204,14 @@ CREATE INDEX reply_suggestions_open ON reply_suggestions (conversation_id) WHERE
     name: "conversation_reply_suggest",
     sql: `ALTER TABLE conversations ADD COLUMN reply_suggest INTEGER CHECK (reply_suggest IS NULL OR reply_suggest = 0);`,
   },
+  {
+    version: 92,
+    name: "settings_defaults",
+    sql: `
+INSERT OR IGNORE INTO settings (key, value) VALUES ('resume', 'true');
+INSERT OR IGNORE INTO settings (key, value) VALUES ('handoff.afterSeconds', '300');
+`,
+  },
 ];
 
 const latestMigration = MIGRATIONS.at(-1);

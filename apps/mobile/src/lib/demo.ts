@@ -1,4 +1,4 @@
-import type { Approval, Bot, Conversation, Message } from '../protocol';
+import { HANDOFF_SECONDS_DEFAULT, type Approval, type Bot, type Conversation, type Message } from '../protocol';
 
 export const DEMO = process.env.EXPO_PUBLIC_DEMO === '1';
 
@@ -83,7 +83,7 @@ let demoSettings: Record<string, unknown> = {
   folder: null,
   resume: true,
   soulApply: 'approve',
-  handoff: { default: 'ask', afterSeconds: 30 },
+  handoff: { default: 'ask', afterSeconds: HANDOFF_SECONDS_DEFAULT },
 };
 let demoDevices = [
   { kind: 'primary', id: 'dev-server', name: 'home-server', pairedAt: ago(90_000), lastSeenAt: ago(0), revoked: false, state: 'online', version: '0.42.0' },

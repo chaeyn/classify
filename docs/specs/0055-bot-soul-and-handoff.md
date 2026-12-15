@@ -238,10 +238,10 @@ With several targets, the card has one line per part and one Hand over button fo
 
 ### B3a. Countdown on the card (#1334)
 
-An `ask` card that nobody answers follows the routing check's advice after 30 seconds.
+An `ask` card that nobody answers follows the routing check's advice after 5 minutes.
 
 - The check also returns `recommend` (`hand` or `keep`, default `hand`) and `confidence` (`high` or `low`, default `high`). The card's `HandoffRoute` carries `recommendation`, `seconds`, and `expiresAt`.
-- `seconds` is set only when the card may count down: the mode is `ask`, the check is confident, exactly one other bot is a target, and the bot's `handoffCountdown` is not off. Otherwise the card waits for an explicit choice. `seconds` comes from `settings.handoff.afterSeconds` (5 to 300, default 30) at the time the card is made.
+- `seconds` is set only when the card may count down: the mode is `ask`, the check is confident, exactly one other bot is a target, and the bot's `handoffCountdown` is not off. Otherwise the card waits for an explicit choice. `seconds` comes from `settings.handoff.afterSeconds` (5 to 300, default 300) at the time the card is made.
 - A card starts paused (`expiresAt` absent), so nothing is handed over unseen. The app calls `handoff.hold { message, hold: false }` when the chat is in view, which sets `expiresAt` to now plus `seconds`, and `handoff.hold { hold: true }` to pause. Resume does nothing when a newer message from the person exists in that chat, and a pause happens by itself when the person sends one. Resume restarts the full time. The app pauses while the composer has text, the window is hidden, or the app is not focused.
 - A scheduler job (`handoff-countdown`) applies the recommendation when `expiresAt` passes, as if the person had pressed the button: `hand` runs the hand-off step, `keep` closes the card and starts the bot's turn. After an automatic hand-over the card is stored with mode `auto`, so the muted row `Handed to <bot>: <reason>` shows Undo (B6). The person's answer ends the countdown at once.
 - `bot.update { handoffCountdown: false }` turns the countdown off for one bot (stored as `handoff_countdown`, absent means on). The per-bot mode `auto` still skips the card. `settings.update { handoff: { afterSeconds } }` sets the account value.

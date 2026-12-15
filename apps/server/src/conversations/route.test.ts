@@ -47,7 +47,7 @@ describe("out-of-scope hand-off", () => {
       mode: "ask",
       parts: [{ bot: "school", name: "School", topic: "history essay", reason: "school work", state: "offered" }],
       recommendation: "hand",
-      seconds: 30,
+      seconds: 300,
     });
 
     const answered = ok<"handoff.answer">(await world.a.call("handoff.answer", { message: "msg-1", choice: "hand", key: "k-1" }));
@@ -161,9 +161,9 @@ describe("out-of-scope hand-off", () => {
 
   it("reads and writes the account default and the per-bot mode", async () => {
     const world = await boot();
-    expect(ok<"settings.get">(await world.a.call("settings.get", {})).handoff).toEqual({ default: "ask", afterSeconds: 30 });
+    expect(ok<"settings.get">(await world.a.call("settings.get", {})).handoff).toEqual({ default: "ask", afterSeconds: 300 });
     const updated = await callMethod(world.daemon.socketPath, "settings.update", { key: "k-d", handoff: { default: "auto" } });
-    expect(updated.handoff).toEqual({ default: "auto", afterSeconds: 30 });
+    expect(updated.handoff).toEqual({ default: "auto", afterSeconds: 300 });
     const slower = await callMethod(world.daemon.socketPath, "settings.update", { key: "k-d2", handoff: { afterSeconds: 90 } });
     expect(slower.handoff).toEqual({ default: "auto", afterSeconds: 90 });
     const bot = await callMethod(world.daemon.socketPath, "bot.update", { id: "dev", key: "k-b", handoff: "off" });
@@ -176,7 +176,7 @@ describe("out-of-scope hand-off", () => {
 describe("hand-off countdown", () => {
   const SECOND = 1000;
 
-  it("hands over at 30 seconds when nobody answers, and the row offers Undo", async () => {
+  it("hands over at 5 minutes when nobody answers, and the row offers Undo", async () => {
     const clock: Clock = { at: Date.now() };
     const world = await boot(clock);
     world.answer = split([{ bot: "school", text: HOMEWORK, topic: "history essay", reason: "school work" }]);
@@ -184,19 +184,19 @@ describe("hand-off countdown", () => {
     await settleRouting();
     await untilDone(world.db, sent.turn);
     const offered = routeRow(await read(world.a, world.dev)).route;
-    expect(offered).toMatchObject({ recommendation: "hand", seconds: 30 });
+    expect(offered).toMatchObject({ recommendation: "hand", seconds: 300 });
     expect(offered?.expiresAt).toBeUndefined();
 
     world.holdSchool = true;
     const started = clock.at;
     const counting = ok<"handoff.hold">(await world.a.call("handoff.hold", { message: "msg-c1", hold: false, key: "k-c1" }));
-    expect(counting.route.expiresAt).toBe(new Date(started + 30 * SECOND).toISOString());
+    expect(counting.route.expiresAt).toBe(new Date(started + 300 * SECOND).toISOString());
 
-    clock.at = started + 29 * SECOND;
+    clock.at = started + 299 * SECOND;
     await tick(world);
     expect(routeRow(await read(world.a, world.dev)).route?.parts[0]?.state).toBe("offered");
 
-    clock.at = started + 30 * SECOND;
+    clock.at = started + 300 * SECOND;
     await tick(world);
     await untilHeld(world);
     const row = routeRow(await read(world.a, world.dev));
@@ -263,7 +263,7 @@ describe("hand-off countdown", () => {
     expect(routeRow(await read(world.a, world.dev)).route?.parts[0]?.state).toBe("offered");
     const back = clock.at;
     const resumed = ok<"handoff.hold">(await world.a.call("handoff.hold", { message: "msg-c5", hold: false, key: "k-c9" }));
-    expect(resumed.route.expiresAt).toBe(new Date(back + 30 * SECOND).toISOString());
+    expect(resumed.route.expiresAt).toBe(new Date(back + 300 * SECOND).toISOString());
   });
 
   it("waits for an explicit choice when the check is not confident or names several bots", async () => {
@@ -315,7 +315,7 @@ describe("hand-off countdown", () => {
     await untilDone(world.db, sent.turn);
     expect(routeRow(await read(world.a, world.dev)).route?.recommendation).toBe("keep");
     ok<"handoff.hold">(await world.a.call("handoff.hold", { message: "msg-c9", hold: false, key: "k-c14" }));
-    clock.at += 30 * SECOND;
+    clock.at += 300 * SECOND;
     await tick(world);
     await untilQuiet(world.db);
     expect(routeRow(await read(world.a, world.dev)).text).toBe("Kept here instead of School");

@@ -14,7 +14,7 @@ import { localeTag, useT, type T } from '../../i18n';
 import { call, key, useServer } from '../../lib/server';
 import { deleteBot, togglePin, updateBot, useMaru, type BotPatch } from '../../lib/store';
 import { shortTime } from '../../lib/time';
-import { SOUL_SECTIONS, type HandoffMode, type PermissionMode, type Routine, type Schedule } from '../../protocol';
+import { HANDOFF_SECONDS_DEFAULT, SOUL_SECTIONS, type HandoffMode, type PermissionMode, type Routine, type Schedule } from '../../protocol';
 
 const PERMISSIONS: PermissionMode[] = ['read-only', 'guarded', 'workspace', 'full'];
 const HANDOFFS: HandoffMode[] = ['ask', 'auto', 'off'];
@@ -258,7 +258,7 @@ export default function BotSettings() {
           />
           {(bot.handoff ?? defaults.data?.handoff?.default ?? 'ask') === 'ask' ? (
             <SwitchRow
-              label={tr('bot.handoffCountdown', { seconds: defaults.data?.handoff?.afterSeconds ?? 30 })}
+              label={tr('bot.handoffCountdown', { seconds: defaults.data?.handoff?.afterSeconds ?? HANDOFF_SECONDS_DEFAULT })}
               value={bot.handoffCountdown !== false}
               disabled={busy}
               onChange={(handoffCountdown) => void save({ handoffCountdown })}

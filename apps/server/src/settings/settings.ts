@@ -17,6 +17,7 @@ import { soulApplyMode, writeSoulApplyMode } from "../bots/soul.js";
 import { readReplyStyle } from "../conversations/reply-style.js";
 import { handoffDefaultMode, handoffSecondsSetting, writeHandoffDefault, writeHandoffSeconds } from "../conversations/route.js";
 import { historyTokensSetting, writeHistoryTokens } from "../loop/compact.js";
+import { cleanupPolicySetting, writeCleanupPolicy } from "./cleanup.js";
 import { personNameSetting, writePersonName } from "./person.js";
 
 const KEY_LIMIT = 256;
@@ -40,6 +41,7 @@ export function readSettings(db: DatabaseSync): Settings {
     personName: personNameSetting(db),
     replySuggest: replySuggestSetting(db),
     replyStyle: readReplyStyle(db),
+    cleanup: cleanupPolicySetting(db),
   };
 }
 
@@ -79,6 +81,7 @@ export function updateSettings(db: DatabaseSync, params: Params<"settings.update
     if (params.historyTokens !== undefined && writeHistoryTokens(db, params.historyTokens)) changed = true;
     if (params.personName !== undefined && writePersonName(db, params.personName)) changed = true;
     if (params.replySuggest !== undefined && writeReplySuggest(db, params.replySuggest)) changed = true;
+    if (params.cleanup !== undefined && writeCleanupPolicy(db, params.cleanup)) changed = true;
     if (changed) appendEvent(db, { type: "settings", ref: "defaults", createdAt: now });
     return readSettings(db);
   });

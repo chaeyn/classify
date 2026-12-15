@@ -12,7 +12,7 @@ export function createFakeServerSettings(): ServerSettingsApi {
     resume: true,
     soulApply: 'auto',
     handoff: 'ask',
-    handoffSeconds: 30,
+    handoffSeconds: 300,
     personName: null,
     replySuggest: true,
     replyStyle: {
