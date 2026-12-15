@@ -3456,6 +3456,18 @@ export class FakeMaruServer {
     return team
   }
 
+  createWorkerConversation(id: string, bot: string, title: string): Conversation {
+    const conversation: Conversation = {
+      ...testBot(bot).conversation,
+      id,
+      kind: 'worker',
+      title,
+    }
+    this.#conversations.set(id, conversation)
+    this.#store({ event: 'conversation', seq: 0, data: conversation })
+    return conversation
+  }
+
   deleteTeam(id: string): void {
     this.#conversations.delete(id)
     this.#messages.delete(id)
