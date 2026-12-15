@@ -1074,7 +1074,7 @@ async function openLive(
   return live;
 }
 
-export function listen(server: Server, path: string): Promise<void> {
+function listen(server: Server, path: string): Promise<void> {
   return new Promise((resolve, reject) => {
     let settled = false;
     const done = (run: () => void): void => {
@@ -1095,7 +1095,7 @@ export function listen(server: Server, path: string): Promise<void> {
   });
 }
 
-export function closeServer(server: Server): Promise<void> {
+function closeServer(server: Server): Promise<void> {
   return new Promise((resolve) => {
     server.close(() => {
       resolve();
@@ -1608,7 +1608,7 @@ function childEnv(extra: Readonly<Record<string, string>>): NodeJS.ProcessEnv {
   return env;
 }
 
-export function scriptPath(name: string): string {
+function scriptPath(name: string): string {
   const here = fileURLToPath(import.meta.url);
   const ext = here.endsWith(".ts") ? ".ts" : ".js";
   return join(dirname(here), `${name}${ext}`);

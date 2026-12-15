@@ -1,7 +1,5 @@
-import { createConnection } from "node:net";
-import { createInterface } from "node:readline";
 import { describe, expect, it } from "vitest";
-import { FakeSdk, apiError, assistantText, init, success, tick, type FakeQuery } from "../../engines/claude-sdk-fake.test-util.js";
+import { FakeSdk, apiError, assistantText, callMcpServer, init, success, tick } from "../../engines/claude-sdk-fake.test-util.js";
 import { agentProvider } from "./index.js";
 import { streamSdk, type SdkTurnAccount } from "./sdk.js";
 import { Cancelled, type ModelEvent, type ModelRequest } from "../types.js";
@@ -15,32 +13,6 @@ async function collect(stream: AsyncIterable<ModelEvent>): Promise<ModelEvent[]>
   const events: ModelEvent[] = [];
   for await (const event of stream) events.push(event);
   return events;
-}
-
-async function rpc(socket: string, calls: readonly { method: string; params: unknown }[]): Promise<unknown[]> {
-  const connection = createConnection(socket);
-  await new Promise<void>((resolve) => {
-    connection.once("connect", () => {
-      resolve();
-    });
-  });
-  const lines = createInterface({ input: connection });
-  const replies: unknown[] = [];
-  const iterator = lines[Symbol.asyncIterator]();
-  for (const [index, call] of calls.entries()) {
-    connection.write(`${JSON.stringify({ jsonrpc: "2.0", id: index + 1, method: call.method, params: call.params })}\n`);
-    const next = await iterator.next();
-    replies.push((JSON.parse(String(next.value)) as { result: unknown }).result);
-  }
-  connection.end();
-  return replies;
-}
-
-function socketOf(query: FakeQuery): string {
-  const server = query.options.mcpServers?.["maru"];
-  const socket = server?.env["MARU_MCP_SOCKET"];
-  if (socket === undefined) throw new Error("no mcp socket");
-  return socket;
 }
 
 describe("the API-key main model on the Agent SDK", () => {
@@ -97,6 +69,7 @@ describe("the API-key main model on the Agent SDK", () => {
     expect(options.allowedTools).toEqual(["mcp__maru"]);
     expect(options.settingSources).toEqual([]);
     expect(options.strictMcpConfig).toBe(true);
+    expect(options.mcpServers?.["maru"]?.type).toBe("sdk");
     expect(options.persistSession).toBe(false);
     expect(options.systemPrompt).toBe("You are Maru.");
     expect(options.model).toBe("claude-sonnet-test");
@@ -105,14 +78,14 @@ describe("the API-key main model on the Agent SDK", () => {
     expect(JSON.stringify(rest)).not.toContain(KEY);
   });
 
-  it("bridges Maru tools over MCP and hands the narration to the tool call", async () => {
+  it("serves Maru tools from the in-process MCP server and hands the narration to the tool call", async () => {
     const sdk = new FakeSdk();
     const seen: unknown[] = [];
     sdk.onQuery = (query) => {
       query.push(assistantText("Let me look."));
       void (async () => {
         await tick();
-        const replies = await rpc(socketOf(query), [
+        const replies = await callMcpServer(query.options.mcpServers?.["maru"], [
           { method: "initialize", params: { protocolVersion: "2025-06-18" } },
           { method: "tools/list", params: {} },
           { method: "tools/call", params: { name: "read", arguments: { path: "notes.md" } } },

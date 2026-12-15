@@ -1,6 +1,4 @@
-import { createConnection } from "node:net";
-import { createInterface } from "node:readline";
-import type { SdkApi, SdkOptions, SdkQuery, SdkStartupParams, SdkUserInput, SdkWarmQuery } from "./claude-sdk.js";
+import type { SdkApi, SdkMcpServer, SdkMcpServerOptions, SdkMcpTool, SdkOptions, SdkQuery, SdkStartupParams, SdkUserInput, SdkWarmQuery } from "./claude-sdk.js";
 import type { SdkMessage } from "./claude-sdk-events.js";
 
 export const SESSION = "11111111-1111-4111-8111-111111111111";
@@ -195,6 +193,11 @@ export class FakeSdk implements SdkApi {
     return Promise.resolve(warm);
   }
 
+  createSdkMcpServer(options: SdkMcpServerOptions): SdkMcpServer {
+    const tools = new Map(options.tools.map((tool) => [tool.name, tool]));
+    return { type: "sdk", name: options.name, instance: { tools } };
+  }
+
   get last(): FakeQuery {
     const query = this.queries.at(-1);
     if (query === undefined) throw new Error("no query was started");
@@ -207,23 +210,32 @@ export async function tick(times = 3): Promise<void> {
 }
 
 export async function callMcpServer(server: unknown, calls: readonly { readonly method: string; readonly params: unknown }[]): Promise<unknown[]> {
-  const config = server as { readonly env?: Readonly<Record<string, string>> };
-  const socket = config.env?.["MARU_MCP_SOCKET"];
-  if (socket === undefined) throw new Error("no mcp socket");
-  const connection = createConnection(socket);
-  await new Promise<void>((resolve) => {
-    connection.once("connect", () => {
-      resolve();
-    });
-  });
-  const lines = createInterface({ input: connection });
+  const config = server as { readonly type?: unknown; readonly name?: unknown; readonly instance?: unknown };
+  const instance = config.instance as { readonly tools?: ReadonlyMap<string, SdkMcpTool> } | undefined;
+  if (config.type !== "sdk" || instance?.tools === undefined) throw new Error("not an in-process MCP server");
+  const tools = instance.tools;
   const replies: unknown[] = [];
-  const iterator = lines[Symbol.asyncIterator]();
-  for (const [index, call] of calls.entries()) {
-    connection.write(`${JSON.stringify({ jsonrpc: "2.0", id: index + 1, method: call.method, params: call.params })}\n`);
-    const next = await iterator.next();
-    replies.push((JSON.parse(String(next.value)) as { result: unknown }).result);
+  for (const call of calls) {
+    if (call.method === "initialize") {
+      replies.push({ protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: config.name, version: "0.0.0" } });
+      continue;
+    }
+    if (call.method === "tools/list") {
+      replies.push({ tools: [...tools.values()].map((tool) => ({ name: tool.name, description: tool.description, inputSchema: tool.parameters })) });
+      continue;
+    }
+    if (call.method === "tools/call") {
+      const params = call.params as { readonly name?: unknown; readonly arguments?: unknown } | undefined;
+      const name = typeof params?.name === "string" ? params.name : "";
+      const tool = tools.get(name);
+      if (tool === undefined) {
+        replies.push({ content: [{ type: "text", text: `no tool ${name}` }], isError: true });
+        continue;
+      }
+      replies.push(await tool.handler(params?.arguments ?? {}, {}));
+      continue;
+    }
+    replies.push(undefined);
   }
-  connection.end();
   return replies;
 }

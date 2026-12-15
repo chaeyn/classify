@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync } from "node:fs";
+import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { PermissionMode } from "@chaeyn/maru-protocol";
@@ -45,11 +46,28 @@ export type SdkUserInput = {
   readonly parent_tool_use_id: null;
 };
 
+export type SdkMcpToolResult = {
+  readonly content: readonly unknown[];
+  readonly isError?: boolean;
+};
+
+export type SdkMcpTool = {
+  readonly name: string;
+  readonly description: string;
+  readonly parameters: unknown;
+  readonly handler: (args: unknown, extra: unknown) => Promise<SdkMcpToolResult>;
+};
+
+export type SdkMcpServerOptions = {
+  readonly name: string;
+  readonly version?: string;
+  readonly tools: readonly SdkMcpTool[];
+};
+
 export type SdkMcpServer = {
-  readonly type: "stdio";
-  readonly command: string;
-  readonly args: readonly string[];
-  readonly env: Readonly<Record<string, string>>;
+  readonly type: "sdk";
+  readonly name: string;
+  readonly instance: unknown;
 };
 
 export type SdkOptions = {
@@ -90,6 +108,7 @@ export interface SdkWarmQuery {
 export interface SdkApi {
   query(params: { readonly prompt: string | AsyncIterable<SdkUserInput>; readonly options: SdkOptions }): SdkQuery;
   startup?(params?: SdkStartupParams): Promise<SdkWarmQuery>;
+  createSdkMcpServer(options: SdkMcpServerOptions): SdkMcpServer;
 }
 
 export class SdkUnavailable extends Error {
@@ -143,12 +162,102 @@ export async function loadSdk(): Promise<SdkApi> {
   const query = (loaded as { readonly query?: unknown }).query;
   if (typeof query !== "function") throw new SdkUnavailable("it has no query()");
   const startup = (loaded as { readonly startup?: unknown }).startup;
-  const api: SdkApi = { query: (params) => (query as SdkApi["query"])(params) };
+  const create = (loaded as { readonly createSdkMcpServer?: unknown }).createSdkMcpServer;
+  if (typeof create !== "function") throw new SdkUnavailable("it has no createSdkMcpServer()");
+  let zod: ZodModule;
+  try {
+    const resolved = createRequire(entry).resolve("zod");
+    const module: unknown = await import(pathToFileURL(resolved).href);
+    const found = asZodModule(module) ?? asZodModule((module as { readonly default?: unknown }).default);
+    if (found === null) throw new Error("zod did not load");
+    zod = found;
+  } catch (error) {
+    throw new SdkUnavailable(error instanceof Error ? error.message : "zod did not load");
+  }
+  const createServer = create as (params: unknown) => { readonly instance?: unknown };
+  const api: SdkApi = {
+    query: (params) => (query as SdkApi["query"])(params),
+    createSdkMcpServer: (options) => {
+      const created = createServer({
+        name: options.name,
+        version: options.version ?? "1.0.0",
+        tools: options.tools.map((tool) => ({
+          name: tool.name,
+          description: tool.description,
+          inputSchema: zodSchemaOf(zod, tool.parameters),
+          handler: tool.handler,
+        })),
+      });
+      return { type: "sdk", name: options.name, instance: created.instance };
+    },
+  };
   if (typeof startup === "function") {
     const warm = startup as (params?: SdkStartupParams) => Promise<SdkWarmQuery>;
     api.startup = (params) => warm(params);
   }
   return api;
+}
+
+type ZodSchema = {
+  describe(text: string): ZodSchema;
+  optional(): ZodSchema;
+};
+
+type ZodModule = {
+  object(shape: Record<string, ZodSchema>): ZodSchema;
+  strictObject(shape: Record<string, ZodSchema>): ZodSchema;
+  looseObject(shape: Record<string, ZodSchema>): ZodSchema;
+  string(): ZodSchema;
+  number(): ZodSchema;
+  boolean(): ZodSchema;
+  enum(values: readonly string[]): ZodSchema;
+  array(items: ZodSchema): ZodSchema;
+  unknown(): ZodSchema;
+};
+
+function asZodModule(value: unknown): ZodModule | null {
+  if (typeof value !== "object" || value === null) return null;
+  const module = value as Partial<ZodModule>;
+  if (typeof module.object !== "function" || typeof module.string !== "function") return null;
+  if (typeof module.strictObject !== "function" || typeof module.looseObject !== "function") return null;
+  if (typeof module.enum !== "function" || typeof module.array !== "function") return null;
+  return module as ZodModule;
+}
+
+function zodSchemaOf(zod: ZodModule, schema: unknown): ZodSchema {
+  if (typeof schema !== "object" || schema === null) return zod.unknown();
+  const raw = schema as Record<string, unknown>;
+  let result = zodBaseOf(zod, raw);
+  const description = raw["description"];
+  if (typeof description === "string" && description.length > 0) result = result.describe(description);
+  return result;
+}
+
+function zodBaseOf(zod: ZodModule, raw: Record<string, unknown>): ZodSchema {
+  const type = raw["type"];
+  if (type === "string") {
+    const values = raw["enum"];
+    if (Array.isArray(values) && values.length > 0 && values.every((value): value is string => typeof value === "string")) return zod.enum(values);
+    return zod.string();
+  }
+  if (type === "number" || type === "integer") return zod.number();
+  if (type === "boolean") return zod.boolean();
+  if (type === "array") return zod.array(zodSchemaOf(zod, raw["items"]));
+  if (type === "object") {
+    const properties = raw["properties"];
+    const required = raw["required"];
+    const requiredNames = new Set(Array.isArray(required) ? required.filter((name): name is string => typeof name === "string") : []);
+    if (typeof properties === "object" && properties !== null && !Array.isArray(properties)) {
+      const shape: Record<string, ZodSchema> = {};
+      for (const [name, value] of Object.entries(properties as Record<string, unknown>)) {
+        const field = zodSchemaOf(zod, value);
+        shape[name] = requiredNames.has(name) ? field : field.optional();
+      }
+      return raw["additionalProperties"] === false ? zod.strictObject(shape) : zod.object(shape);
+    }
+    return zod.looseObject({});
+  }
+  return zod.unknown();
 }
 
 export function sdkRunEnv(
