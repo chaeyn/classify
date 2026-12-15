@@ -35,6 +35,72 @@ export function rowsToMeasured(rows) {
 }
 
 /**
+ * @param {{ marginPct: number, wires: Record<string, Record<string, { inputTotal: number, billedTotal: number }>> }} tokens
+ */
+export function tokenBaselines(tokens) {
+  const baseline = {};
+  for (const [wire, scenarios] of Object.entries(tokens.wires)) {
+    for (const [scenario, measures] of Object.entries(scenarios)) {
+      baseline[`${wire}.${scenario}.inputTotal`] = { value: measures.inputTotal, marginPct: tokens.marginPct };
+      baseline[`${wire}.${scenario}.billedTotal`] = { value: measures.billedTotal, marginPct: tokens.marginPct };
+    }
+  }
+  return baseline;
+}
+
+/**
+ * @param {{ wires: readonly { id: string, scenarios: readonly { id: string, result: { inputTotal: number, billedTotal: number } }[] }[] }} report
+ */
+export function tokensToMeasured(report) {
+  const measured = {};
+  for (const wire of report.wires) {
+    for (const scenario of wire.scenarios) {
+      measured[`${wire.id}.${scenario.id}.inputTotal`] = scenario.result.inputTotal;
+      measured[`${wire.id}.${scenario.id}.billedTotal`] = scenario.result.billedTotal;
+    }
+  }
+  return measured;
+}
+
+/**
+ * @param {string} rootDir
+ * @param {NodeJS.ProcessEnv} env
+ */
+export function tokensMeasured(rootDir, env = process.env) {
+  const dir = mkdtempSync(path.join(tmpdir(), "maru-check-perf-"));
+  const file = path.join(dir, "tokens.json");
+  try {
+    const result = spawnSync(
+      process.execPath,
+      [
+        path.join(rootDir, "apps", "server", "bench", "tokens.mjs"),
+        "--runs",
+        "1",
+        "--scenario",
+        "chat,tools,long,memory",
+        "--wire",
+        "agent,chat",
+        "--json",
+        file,
+      ],
+      {
+        cwd: rootDir,
+        env,
+        encoding: "utf8",
+        timeout: 480_000,
+        maxBuffer: 10 * 1024 * 1024,
+      },
+    );
+    if (result.error !== undefined || result.status !== 0) return {};
+    return tokensToMeasured(JSON.parse(readFileSync(file, "utf8")));
+  } catch {
+    return {};
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/**
  * @param {string} rootDir
  * @param {NodeJS.ProcessEnv} env
  */
@@ -64,6 +130,7 @@ function main() {
   const failures = [
     ...regressions(baselines.bundle, bundleSizes()).map((failure) => ({ ...failure, label: failure.name })),
     ...regressions(baselines.server, serverMeasured(root)).map((failure) => ({ ...failure, label: `server.${failure.name}` })),
+    ...regressions(tokenBaselines(baselines.tokens), tokensMeasured(root)).map((failure) => ({ ...failure, label: `tokens.${failure.name}` })),
   ];
   if (failures.length === 0) {
     console.log("perf baselines hold");

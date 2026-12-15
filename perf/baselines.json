@@ -6,5 +6,22 @@
     "idleRssMb": { "value": 160.5, "marginPct": 25 },
     "busyRssMb": { "value": 223.6, "marginPct": 25 },
     "turnStartMs": { "value": 26.9, "marginPct": 200 }
+  },
+  "tokens": {
+    "marginPct": 1,
+    "wires": {
+      "agent": {
+        "chat": { "inputTotal": 20531, "billedTotal": 5091 },
+        "tools": { "inputTotal": 71429, "billedTotal": 15915 },
+        "long": { "inputTotal": 150818, "billedTotal": 23801 },
+        "memory": { "inputTotal": 18101, "billedTotal": 6070 }
+      },
+      "chat": {
+        "chat": { "inputTotal": 18035, "billedTotal": 3900 },
+        "tools": { "inputTotal": 67196, "billedTotal": 13211 },
+        "long": { "inputTotal": 141458, "billedTotal": 20689 },
+        "memory": { "inputTotal": 16536, "billedTotal": 4706 }
+      }
+    }
   }
 }
