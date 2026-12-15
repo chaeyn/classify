@@ -41,7 +41,8 @@ function parseWindow(entry: string): { readonly socket: string | null; readonly 
 }
 
 export function createFakeTmux(windows: string[] = []) {
-  const bySocket = new Map<string | null, Set<string>>()
+  const defaultWindows = new Set<string>()
+  const bySocket = new Map<string | null, Set<string>>([[null, defaultWindows]])
   for (const entry of windows) {
     const { socket, key } = parseWindow(entry)
     const set = bySocket.get(socket) ?? new Set<string>()
@@ -49,7 +50,7 @@ export function createFakeTmux(windows: string[] = []) {
     set.add(key)
   }
   const state = {
-    windows: bySocket,
+    windows: defaultWindows,
     sessions: [] as string[],
     alternateScreen: false,
     pane: '',
