@@ -39,12 +39,14 @@ function StackItem({
   size,
   layer,
   entering,
+  animated,
   onDeparted,
 }: {
   member: StackMember
   size: AvatarSize
   layer: number
   entering: boolean
+  animated?: boolean
   onDeparted?: (id: string) => void
 }) {
   const ref = useRef<HTMLSpanElement>(null)
@@ -71,7 +73,12 @@ function StackItem({
       data-departing={onDeparted ? '' : undefined}
       style={{ zIndex: layer }}
     >
-      <AgentAvatar id={member.id} name={member.name} size={size} />
+      <AgentAvatar
+        id={member.id}
+        name={member.name}
+        size={size}
+        variant={animated ? 'animated-character' : undefined}
+      />
     </span>
   )
 }
@@ -134,10 +141,12 @@ export function AvatarStack({
   members,
   size,
   max,
+  animated = false,
 }: {
   members: readonly StackMember[]
   size: AvatarSize
   max?: number
+  animated?: boolean
 }) {
   const shown = max === undefined ? members : members.slice(0, max)
   const overflow = members.length - shown.length
@@ -156,6 +165,7 @@ export function AvatarStack({
           size={size}
           layer={slots.length - index}
           entering={!initial.has(member.id)}
+          animated={animated}
           onDeparted={leaving ? finish : undefined}
         />
       ))}
