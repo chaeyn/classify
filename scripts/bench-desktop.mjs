@@ -139,6 +139,35 @@ const round = (value, digits = 1) =>
   Number.isFinite(value) ? Number(value.toFixed(digits)) : value;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+export function clearCompileCache(home) {
+  if (!home) return;
+  rmSync(path.join(home, "user-data", "compile-cache"), {
+    recursive: true,
+    force: true,
+  });
+}
+
+export function summarizeStartups(cold, startups) {
+  const pick = (entries, name) => {
+    const values = entries
+      .map((entry) => entry[name])
+      .filter((value) => value !== null);
+    return values.length === 0 ? null : round(median(values), 0);
+  };
+  const summary = (entries) => ({
+    windowShownMs: pick(entries, "windowShown"),
+    rendererStartMs: pick(entries, "rendererStart"),
+    firstPaintMs: pick(entries, "firstPaint"),
+    chatReadyMs: pick(entries, "chatReady"),
+  });
+  return {
+    startups,
+    startup: summary(startups),
+    coldStartup: summary([cold]),
+    coldStartups: [cold],
+  };
+}
+
 export async function connect(url) {
   const socket = new WebSocket(url);
   await new Promise((resolve, reject) => {
@@ -765,43 +794,40 @@ export async function withServer(fakes, messages, work, replies = null) {
   }
 }
 
-async function measureStartups(runs, profile) {
+async function measureStartups(runs, profile, { clearCache = false } = {}) {
+  if (clearCache) clearCompileCache(profile.home);
+  const cold = await measureStartup(profile);
+  process.stdout.write("c");
   const startups = [];
   for (let run = 0; run < runs; run += 1) {
     startups.push(await measureStartup(profile));
     process.stdout.write(".");
   }
   process.stdout.write("\n");
-  const pick = (name) =>
-    round(
-      median(
-        startups.map((entry) => entry[name]).filter((value) => value !== null),
-      ),
-      0,
-    );
-  return {
-    startups,
-    startup: {
-      windowShownMs: pick("windowShown"),
-      rendererStartMs: pick("rendererStart"),
-      firstPaintMs: pick("firstPaint"),
-      chatReadyMs: pick("chatReady"),
-    },
-  };
+  return summarizeStartups(cold, startups);
 }
 
 async function measureGateway(options) {
-  console.log(
-    `\n==> Gateway bot: startup (${options.runs} launches, fake mode)`,
-  );
-  const { startup, startups } = await measureStartups(options.runs, {});
-  if (options.startupOnly) return { startup, startups, thread: null };
-  console.log(`==> Gateway bot: long thread (${options.messages} messages)`);
-  return {
-    startup,
-    startups,
-    thread: await measureLongThread(options.messages, {}, sendFromComposer),
-  };
+  const home = mkdtempSync(path.join(tmpdir(), "maru-bench-"));
+  try {
+    console.log(
+      `\n==> Gateway bot: startup (${options.runs} launches, fake mode)`,
+    );
+    const { startup, startups, coldStartup, coldStartups } =
+      await measureStartups(options.runs, { home });
+    if (options.startupOnly)
+      return { startup, startups, coldStartup, coldStartups, thread: null };
+    console.log(`==> Gateway bot: long thread (${options.messages} messages)`);
+    return {
+      startup,
+      startups,
+      coldStartup,
+      coldStartups,
+      thread: await measureLongThread(options.messages, {}, sendFromComposer),
+    };
+  } finally {
+    rmSync(home, { recursive: true, force: true, maxRetries: 3 });
+  }
 }
 
 async function measureServer(options) {
@@ -809,12 +835,13 @@ async function measureServer(options) {
   console.log(
     `\n==> Server bot: startup (${options.runs} launches, fake Maru Server)`,
   );
-  const { startup, startups } = await withServer(
+  const { startup, startups, coldStartup, coldStartups } = await withServer(
     fakes,
     STARTUP_MESSAGES,
-    (profile) => measureStartups(options.runs, profile),
+    (profile) => measureStartups(options.runs, profile, { clearCache: true }),
   );
-  if (options.startupOnly) return { startup, startups, thread: null };
+  if (options.startupOnly)
+    return { startup, startups, coldStartup, coldStartups, thread: null };
   console.log(`==> Server bot: long thread (${options.messages} messages)`);
   const thread = await withServer(fakes, options.messages, (profile) =>
     measureLongThread(
@@ -824,7 +851,7 @@ async function measureServer(options) {
       true,
     ),
   );
-  return { startup, startups, thread };
+  return { startup, startups, coldStartup, coldStartups, thread };
 }
 
 function needsXvfb() {
@@ -948,6 +975,15 @@ function line(label, values) {
 }
 
 export function reportLines({ bundle, columns, messages }) {
+  const startupLines = (title, startupOf) => [
+    title,
+    ...STARTUP_ROWS.map(([label, value]) =>
+      line(
+        label,
+        columns.map((column) => value(startupOf(column))),
+      ),
+    ),
+  ];
   const lines = [
     "Maru desktop benchmark (median; lower is better)",
     "",
@@ -960,12 +996,13 @@ export function reportLines({ bundle, columns, messages }) {
       "",
       columns.map((column) => column.label),
     ),
-    "Startup (from process launch)",
-    ...STARTUP_ROWS.map(([label, value]) =>
-      line(
-        label,
-        columns.map((column) => value(column.startup)),
-      ),
+    ...startupLines(
+      "Startup, warm launch (median; from process launch)",
+      (column) => column.startup,
+    ),
+    ...startupLines(
+      "Startup, cold launch (first launch; from process launch)",
+      (column) => column.coldStartup ?? {},
     ),
   ];
   if (columns.every((column) => column.thread === null)) return lines;
@@ -1043,6 +1080,8 @@ async function main() {
           bundle,
           startup: gateway?.startup ?? null,
           startups: gateway?.startups ?? null,
+          coldStartup: gateway?.coldStartup ?? null,
+          coldStartups: gateway?.coldStartups ?? null,
           thread: gateway?.thread ?? null,
           server,
         },

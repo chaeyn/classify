@@ -1,10 +1,17 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import {
   bundleSizes,
+  clearCompileCache,
   loadServerFakes,
   median,
   parseArgs,
@@ -14,6 +21,7 @@ import {
   seedServer,
   SERVER_BOTS,
   streamReply,
+  summarizeStartups,
   treeRssMb,
 } from "./bench-desktop.mjs";
 
@@ -139,27 +147,51 @@ test("reportLines prints the Gateway and server values on the same rows", () => 
     bundle,
     messages: 10,
     columns: [
-      { label: "Gateway bot", startup: startup(500), thread: thread(20) },
-      { label: "Server bot", startup: startup(650), thread: thread(24) },
+      {
+        label: "Gateway bot",
+        startup: startup(500),
+        coldStartup: startup(540),
+        thread: thread(20),
+      },
+      {
+        label: "Server bot",
+        startup: startup(650),
+        coldStartup: startup(710),
+        thread: thread(24),
+      },
     ],
   });
   const find = (label) =>
     lines.find((text) => text.trimStart().startsWith(label));
+  const findAfter = (heading, label) =>
+    lines
+      .slice(lines.findIndex((text) => text.startsWith(heading)))
+      .find((text) => text.trimStart().startsWith(label));
+  assert.ok(
+    lines.includes("Startup, warm launch (median; from process launch)"),
+  );
+  assert.ok(
+    lines.includes("Startup, cold launch (first launch; from process launch)"),
+  );
   assert.match(find("Gateway bot"), /Gateway bot\s+Server bot$/);
   assert.match(
-    find("chat interactive (thread + composer)"),
+    findAfter("Startup, warm launch", "chat interactive (thread + composer)"),
     /500 ms\s+650 ms$/,
+  );
+  assert.match(
+    findAfter("Startup, cold launch", "chat interactive (thread + composer)"),
+    /540 ms\s+710 ms$/,
   );
   assert.match(find("first contentful paint"), /n\/a\s+n\/a$/);
   assert.match(find("JS heap"), /20 MB\s+24 MB$/);
-  assert.match(
-    find("memory of all app processes (RSS)"),
-    /400 MB\s+480 MB$/,
-  );
+  assert.match(find("memory of all app processes (RSS)"), /400 MB\s+480 MB$/);
   assert.match(find("startup JS"), /700 kB$/);
   assert.ok(lines.includes("Long thread (10 messages)"));
   const header = find("Gateway bot");
-  const row = find("chat interactive (thread + composer)");
+  const row = findAfter(
+    "Startup, warm launch",
+    "chat interactive (thread + composer)",
+  );
   assert.equal(row.indexOf("650 ms"), header.indexOf("Server bot"));
 });
 
@@ -248,4 +280,60 @@ test("replyOfLength repeats the long reply in numbered parts up to the length", 
   assert.ok(reply.startsWith(`## Part 1\n\n${fakes.text.LONG_REPLY}`));
   const parts = reply.match(/^## Part \d+$/gm);
   assert.equal(parts.at(-1), `## Part ${parts.length}`);
+});
+
+test("summarizeStartups reports cold and warm launches separately", () => {
+  const cold = {
+    windowShown: 300.4,
+    rendererStart: 200.2,
+    firstPaint: null,
+    chatReady: 410.6,
+  };
+  const warm = [
+    {
+      windowShown: 280,
+      rendererStart: 180,
+      firstPaint: null,
+      chatReady: 350.2,
+    },
+    { windowShown: 290, rendererStart: 190, firstPaint: 100, chatReady: 368.4 },
+  ];
+  assert.deepEqual(summarizeStartups(cold, warm), {
+    startups: warm,
+    startup: {
+      windowShownMs: 285,
+      rendererStartMs: 185,
+      firstPaintMs: 100,
+      chatReadyMs: 359,
+    },
+    coldStartup: {
+      windowShownMs: 300,
+      rendererStartMs: 200,
+      firstPaintMs: null,
+      chatReadyMs: 411,
+    },
+    coldStartups: [cold],
+  });
+});
+
+test("clearCompileCache removes only the compile cache from a profile", () => {
+  const home = mkdtempSync(path.join(tmpdir(), "maru-bench-cache-"));
+  try {
+    const cache = path.join(home, "user-data", "compile-cache", "1.0.0");
+    mkdirSync(cache, { recursive: true });
+    writeFileSync(path.join(cache, "entry"), "x");
+    writeFileSync(path.join(home, "user-data", "maru-server.json"), "{}");
+    clearCompileCache(home);
+    assert.equal(
+      existsSync(path.join(home, "user-data", "compile-cache")),
+      false,
+    );
+    assert.equal(
+      existsSync(path.join(home, "user-data", "maru-server.json")),
+      true,
+    );
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+  assert.doesNotThrow(() => clearCompileCache(null));
 });

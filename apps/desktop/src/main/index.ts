@@ -143,6 +143,7 @@ import { diagnosticsReport } from './diagnostics'
 import { createDockBadge } from './dock-badge'
 import { createDockIcon } from './dock-icon'
 import { APP_NAME, migrateUserData, userDataDir, type Migration } from './identity'
+import { createMainReady } from './mainReady'
 import { CONNECTION_FILE, DEVICE_FILE, migrateSettingsFileNames } from './connection/settings-files'
 import { createMainLog } from './log'
 import { registerClipboardIpc } from './clipboard'
@@ -159,7 +160,7 @@ import {
 import { installAppMenu } from './app-menu'
 import { createLanguageService } from './language'
 import { LANGUAGE_CHANNEL, parseLanguagePreference } from '../shared/i18n/ipc'
-import { clampWindowBounds, mainWindowOptions } from './window'
+import { clampWindowBounds, mainWindowOptions, restoreWindowState } from './window'
 import { createWindowLookStore, registerWindowMaterialIpc } from './window-material'
 import { registerWorkspaceLayoutIpc } from './workspace-layout/ipc'
 import { createWorkspaceLayoutStore, type WorkspaceLayoutStore } from './workspace-layout/store'
@@ -179,6 +180,7 @@ app.setAboutPanelOptions({
   version: displayVersion(app.getVersion()),
 })
 registerArtifactScheme(protocol)
+const mainReady = createMainReady(ipcMain)
 const OLD_MAIN_TIMEOUT_MS = 180_000
 const userData = process.env['MARU_USER_DATA_DIR'] || userDataDir(app.getPath('appData'))
 app.setPath('userData', userData)
@@ -339,7 +341,7 @@ async function createMainWindow(): Promise<void> {
       window.webContents.send(WINDOW_FULLSCREEN_CHANNELS.changed, false),
     )
   }
-  if (loaded.document.mainWindow?.isMaximized) window.maximize()
+  restoreWindowState(window, loaded.document.mainWindow)
   window.on('closed', () => {
     if (mainWindow === window) mainWindow = null
   })
@@ -366,6 +368,12 @@ async function createMainWindow(): Promise<void> {
   })
   window.webContents.on('will-navigate', (event) => event.preventDefault())
   window.webContents.on('console-message', (details) => logRendererConsole(log, details))
+  const devServerUrl = process.env['ELECTRON_RENDERER_URL']
+  if (!app.isPackaged && devServerUrl) {
+    void window.loadURL(devServerUrl)
+  } else {
+    void window.loadFile(join(__dirname, '../renderer/index.html'))
+  }
 
   const workspaces = openWorkspaces()
   const disposeRuns = registerRuns(window, {
@@ -430,13 +438,6 @@ async function createMainWindow(): Promise<void> {
     disposeSetup()
     stopCleanupScheduler()
   })
-
-  const devServerUrl = process.env['ELECTRON_RENDERER_URL']
-  if (!app.isPackaged && devServerUrl) {
-    void window.loadURL(devServerUrl)
-  } else {
-    void window.loadFile(join(__dirname, '../renderer/index.html'))
-  }
 }
 
 async function loadIdentity(): Promise<Identity> {
@@ -523,7 +524,10 @@ async function runMeasureMemory(): Promise<void> {
     panes: measureMemoryPanes,
     panesLean: measureMemoryPanesLean,
     userData,
-    createMainWindow,
+    createMainWindow: async () => {
+      await createMainWindow()
+      mainReady.ready()
+    },
     getMainWindow: () => mainWindow,
     layoutStore: workspaceLayoutStore,
     paneWindows: paneWindowManager,
@@ -560,6 +564,7 @@ async function runApp(): Promise<void> {
     (_webContents, permission, callback, details) =>
       callback(allowsMicrophone(permission, details, rendererPage)),
   )
+  await createMainWindow()
   if (app.isPackaged && !app.isDefaultProtocolClient(RETURN_SCHEME)) {
     app.setAsDefaultProtocolClient(RETURN_SCHEME)
   }
@@ -1185,7 +1190,6 @@ async function runApp(): Promise<void> {
     if (!app.dock || !fromMainFrame(sender, senderFrame) || !isAppIcon(icon)) return
     dockIcon.choose(icon)
   })
-  await createMainWindow()
   const dockBadge = createDockBadge((count) => app.setBadgeCount(count))
   const nativeNotifications = loadNativeNotifier({
     platform: process.platform,
@@ -1237,6 +1241,7 @@ async function runApp(): Promise<void> {
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) void createMainWindow()
   })
+  mainReady.ready()
 }
 
 void app

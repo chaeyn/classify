@@ -5,7 +5,7 @@
   "workspaces": {
     ".": { "entry": ["scripts/*.{mjs,cjs}"], "project": ["scripts/**"] },
     "apps/desktop": {
-      "entry": ["src/main/index.ts", "src/preload/*.ts", "src/renderer/src/main.tsx", "src/renderer/artifacts/boot.ts", "src/main/cleanup/cli.ts", "electron.vite.config.ts", "scripts/*.{cjs,mjs}", "src/**/*.test.{ts,tsx}"],
+      "entry": ["src/main/index.ts", "src/main/entry.ts", "src/preload/*.ts", "src/renderer/src/main.tsx", "src/renderer/artifacts/boot.ts", "src/main/cleanup/cli.ts", "electron.vite.config.ts", "scripts/*.{cjs,mjs}", "src/**/*.test.{ts,tsx}"],
       "project": ["src/**/*.{ts,tsx}"]
     },
     "apps/server": {

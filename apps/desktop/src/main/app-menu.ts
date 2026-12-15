@@ -1,7 +1,7 @@
 import { BrowserWindow, Menu, shell, type MenuItemConstructorOptions } from 'electron'
 import { APP_MENU_CHANNELS, GUIDES_URL, type AppMenuAction } from '../shared/app-menu'
 import { t } from '../shared/i18n'
-import { APP_NAME } from './identity'
+import { APP_NAME } from './appInfo'
 
 type AppMenuDeps = {
   readonly platform: NodeJS.Platform

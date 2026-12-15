@@ -15,7 +15,7 @@ Maru stays responsive as conversations grow. Performance is measured by a script
 
 | Option           | Meaning                                            |
 | ---------------- | -------------------------------------------------- |
-| `--runs <n>`     | Startup launches to take the median of (default 5) |
+| `--runs <n>`     | Warm startup launches to take the median of (default 5); the bench also launches once cold with an empty compile cache |
 | `--messages <n>` | Size of the long thread (default 600)              |
 | `--json <file>`  | Also write the raw numbers                         |
 | `--skip-build`   | Use the existing `apps/desktop/out`                |
@@ -25,14 +25,14 @@ Maru stays responsive as conversations grow. Performance is measured by a script
 
 The same flows then run for a Maru Server bot (plan task 1.16d of spec [0027-maru-server](0027-maru-server-plan.md)), and both print side by side in a Gateway bot and a Server bot column. The bench starts `FakeMaruServer` (`apps/desktop/src/main/server/fake-server.ts`) in its own process and seeds two bots, one with the long thread made from the same text as fake mode (`fakeText.ts`). It launches the app without `?fake=1`, so the renderer uses the preload bridge, and pairs it the way a user does: `maruServer.pair` with a code from the fake, then `POST /pair`, `maru-server.json`, and a signed `hello`. The measured launches reuse that profile. Every event takes the shipped path: protocol client, `ServerAssistant`, IPC push, renderer store. When the bench's send arrives, the fake streams the same ~320-word reply as fake mode with `message.delta` events, one word per 45 ms, then the `message` row and the `done` turn. No Gateway listens, so the composer is disabled (it waits for a Gateway connection, also for a server bot), and the bench sends through `window.maru.assistant.send`, which takes the same IPC path as the composer's send. The `--json` file keeps the Gateway numbers at the top level and adds a `server` object with the same fields.
 
-Every launch gets a throwaway `HOME` and user-data folder (`MARU_USER_DATA_DIR`) and a Gateway URL nothing listens on, so a run never reads real settings, `~/.openclaw`, or a real Gateway.
+The startup launches reuse one throwaway `HOME` and user-data folder (`MARU_USER_DATA_DIR`) per column: the first launch runs cold and fills the main-process compile cache, and the `--runs` launches after it run warm. The bench reports warm and cold launches separately, and clears the compile cache before the cold Server launch that follows pairing. Long-thread launches get their own throwaway profile. A Gateway URL nothing listens on is set, so a run never reads real settings, `~/.openclaw`, or a real Gateway.
 
 What it prints:
 
 | Area        | Number                                                                                                   |
 | ----------- | -------------------------------------------------------------------------------------------------------- |
 | Bundle      | JS and CSS that `index.html` loads before first paint, and all JS chunks                                 |
-| Startup     | Renderer start, window shown (main-process uptime, also in the app log), chat interactive                |
+| Startup     | Renderer start, window shown (main-process uptime, also in the app log), chat interactive; warm and cold launches separately |
 | Long thread | First open, reopen (latest messages on screen, and whole thread mounted), DOM nodes                      |
 | Streaming   | Main-thread time (script, layout, style) and slow frames while a ~320-word reply streams into the thread |
 | Scroll      | Main-thread time and frame times for a scripted scroll through the thread                                |

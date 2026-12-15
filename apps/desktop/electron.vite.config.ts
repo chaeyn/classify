@@ -77,7 +77,8 @@ export default defineConfig({
     build: {
       rolldownOptions: {
         input: {
-          index: resolve(__dirname, 'src/main/index.ts'),
+          index: resolve(__dirname, 'src/main/entry.ts'),
+          app: resolve(__dirname, 'src/main/index.ts'),
           docTextWorker: resolve(__dirname, 'src/main/docTextWorker.ts'),
         },
       },
