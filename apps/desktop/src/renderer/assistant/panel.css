@@ -1409,7 +1409,7 @@ html:lang(ko)
   flex-direction: column;
   align-items: flex-start;
   min-width: 0;
-  margin-top: var(--space-1);
+  margin-top: var(--space-2);
 }
 
 .typing-group-rows {
@@ -1426,8 +1426,7 @@ html:lang(ko)
   gap: var(--space-1-5);
   max-width: 100%;
   min-width: 0;
-  min-height: var(--size-control-sm);
-  padding: var(--space-0) var(--space-1-5) var(--space-0) 0;
+  padding: 0;
   border-radius: var(--radius-sm);
   color: var(--text-secondary);
   font-size: var(--text-sm);
@@ -1442,26 +1441,6 @@ html:lang(ko)
 
 .typing-row-toggle > .avatar {
   flex-shrink: 0;
-}
-
-.typing-row-dots {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-1);
-  height: var(--size-control-sm);
-  padding: 0 var(--space-2);
-  border: var(--hairline) solid var(--border-secondary-translucent);
-  border-radius: var(--radius-full);
-  background: var(--bg-secondary);
-}
-
-.typing-row-dot {
-  width: var(--size-dot);
-  height: var(--size-dot);
-  border-radius: var(--radius-full);
-  background: var(--text-secondary);
 }
 
 .typing-row-label {

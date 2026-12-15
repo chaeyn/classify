@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, URL as NodeURL } from 'node:url'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Message, Run, RunStep } from '../../shared/assistant'
@@ -529,7 +529,7 @@ describe('Thread team activity row', () => {
     expect(document.activeElement).toBe(button)
   })
 
-  it('shows typing dots only while writing text, hiding them during tools, thinking, and waiting, and showing them again after a tool finishes', () => {
+  it('shows Thinking, then the current step, with an animated avatar and no dots pill', () => {
     const agents = [{ id: 'research', name: 'Research' }]
     const userBubble = bubble('u1', 'user', 'Check the latest session history.')
     const runningToolItem: ThreadItem = {
@@ -562,6 +562,11 @@ describe('Thread team activity row', () => {
       name: 'Research: Session History session agent:research:main, limit 15',
     })
     expect(toolButton.querySelector('.typing-row-dots')).toBeNull()
+    expect(toolButton.querySelector('.typing-row-label[data-running]')?.textContent).toBe(
+      'Session History session agent:research:main, limit 15',
+    )
+    expect(toolButton.querySelector('.avatar[data-size="xs"]')).toBeTruthy()
+    expect(toolButton.querySelector('.avatar-character[data-animated]')).toBeTruthy()
 
     act(() => {
       rerenderItems([
@@ -574,10 +579,14 @@ describe('Thread team activity row', () => {
         },
       ])
     })
-    const thinkingButton = screen.getByRole('button', { name: 'Research: Thinking…' })
+    const thinkingButton = screen.getByRole('button', { name: 'Research: Thinking' })
     expect(thinkingButton.querySelector('.typing-row-dots')).toBeNull()
-    expect(thinkingButton.querySelector('.typing-row-label[data-thinking]')).toBeTruthy()
+    expect(thinkingButton.querySelectorAll('.typing-row-dot')).toHaveLength(0)
+    expect(thinkingButton.querySelector('.typing-row-label[data-thinking]')?.textContent).toBe(
+      'Thinking',
+    )
     expect(thinkingButton.querySelector('.typing-row-label[data-running]')).toBeNull()
+    expect(thinkingButton.querySelector('.avatar-character[data-animated]')).toBeTruthy()
 
     act(() => {
       rerenderItems([
@@ -589,23 +598,11 @@ describe('Thread team activity row', () => {
         },
       ])
     })
-    const waitingButton = screen.getByRole('button', { name: 'Research: Thinking…' })
+    const waitingButton = screen.getByRole('button', { name: 'Research: Thinking' })
     expect(waitingButton.querySelector('.typing-row-dots')).toBeNull()
-
-    act(() => {
-      rerenderItems([
-        userBubble,
-        {
-          kind: 'typing',
-          key: 'typing-research',
-          agentId: 'research',
-          writing: true,
-        },
-      ])
-    })
-    const streamingButton = screen.getByRole('button', { name: 'Research: Working' })
-    expect(streamingButton.querySelectorAll('.typing-row-dot')).toHaveLength(3)
-    expect(streamingButton.querySelector('[data-thinking]')).toBeNull()
+    expect(waitingButton.querySelector('.typing-row-label[data-thinking]')?.textContent).toBe(
+      'Thinking',
+    )
 
     act(() => {
       rerenderItems([
@@ -632,21 +629,23 @@ describe('Thread team activity row', () => {
             ],
             subagents: [],
           },
-          writing: true,
         },
       ])
     })
     const resumedButton = screen.getByRole('button', {
       name: 'Research: Session History session agent:research:main, limit 15',
     })
-    expect(resumedButton.querySelectorAll('.typing-row-dot')).toHaveLength(3)
+    expect(resumedButton.querySelector('.typing-row-dots')).toBeNull()
+    expect(resumedButton.querySelector('.typing-row-label')?.textContent).toBe(
+      'Session History session agent:research:main, limit 15',
+    )
     fireEvent.click(resumedButton)
     expect(screen.getByRole('list', { name: 'Steps' }).textContent).toContain(
       'Session History session agent:research:main, limit 15',
     )
   })
 
-  it('renders only the typing dots and no label text while the bot writes its answer', () => {
+  it('shows the step label next to the animated avatar instead of a dots pill while the bot writes its answer', () => {
     renderThread(
       [
         bubble('u1', 'user', 'Draft the launch note.'),
@@ -673,7 +672,6 @@ describe('Thread team activity row', () => {
             subagents: [],
           },
           progress: 'Read launch brief',
-          writing: true,
         },
       ],
       [{ id: 'writing', name: 'Writing' }],
@@ -681,10 +679,13 @@ describe('Thread team activity row', () => {
     const button = screen.getByRole('button', {
       name: 'Writing: Searching memory for "launch brief"',
     })
-    expect(button.querySelector('.avatar svg')).toBeTruthy()
-    expect(button.querySelectorAll('.typing-row-dots .typing-row-dot')).toHaveLength(3)
-    expect(button.querySelector('.typing-row-label')).toBeNull()
-    expect(button.textContent?.trim()).toBe('')
+    expect(button.querySelector('.avatar[data-size="xs"] svg')).toBeTruthy()
+    expect(button.querySelector('.avatar-character[data-animated]')).toBeTruthy()
+    expect(button.querySelector('.typing-row-dots')).toBeNull()
+    expect(button.querySelectorAll('.typing-row-dot')).toHaveLength(0)
+    expect(button.querySelector('.typing-row-label')?.textContent).toBe(
+      'Searching memory for "launch brief"',
+    )
     fireEvent.click(button)
     expect(screen.getByRole('list', { name: 'Steps' }).textContent).toContain(
       'Searching memory for "launch brief"',
@@ -718,7 +719,6 @@ describe('Thread team activity row', () => {
             subagents: [],
           },
           progress: 'Search launch dates',
-          writing: true,
         },
       ],
       [{ id: 'writing', name: 'Writing' }],
@@ -727,6 +727,7 @@ describe('Thread team activity row', () => {
     expect(button.querySelector('.typing-row-dots')).toBeNull()
     expect(button.querySelector('.typing-row-label')?.textContent).toBe('Searching "launch dates"')
     expect(button.querySelector('.typing-row-label[data-running]')).toBeTruthy()
+    expect(button.querySelector('.avatar-character[data-animated]')).toBeTruthy()
   })
 
   it('shows Thinking once and exposes a distinct progress message when it arrives', () => {
@@ -736,15 +737,54 @@ describe('Thread team activity row', () => {
       [userBubble, pending],
       [{ id: 'research', name: 'Research' }],
     )
-    const button = screen.getByRole('button', { name: 'Research: Thinking…' })
-    expect(button.querySelector('.typing-row-label[data-thinking]')?.textContent).toBe('Thinking…')
+    const button = screen.getByRole('button', { name: 'Research: Thinking' })
+    expect(button.querySelector('.typing-row-label[data-thinking]')?.textContent).toBe('Thinking')
+    expect(button.querySelector('.avatar-character[data-animated]')).toBeTruthy()
     expect(button.hasAttribute('disabled')).toBe(true)
 
     rerenderItems([userBubble, { ...pending, progress: 'Retrying 1/3' }])
     expect(button.hasAttribute('disabled')).toBe(false)
     fireEvent.click(button)
     expect(screen.getByText('Retrying 1/3')).toBeTruthy()
-    expect(screen.getAllByText('Thinking…')).toHaveLength(1)
+    expect(screen.getAllByText('Thinking')).toHaveLength(1)
+  })
+
+  it('matches the activity avatar geometry to a message speaker and removes the dots pill', () => {
+    const panel = readFileSync(fileURLToPath(new NodeURL('./panel.css', import.meta.url)), 'utf8')
+    const block = (selector: string) => {
+      const start = panel.indexOf(`\n${selector} {`)
+      if (start < 0) throw new Error(`missing ${selector}`)
+      return panel.slice(start, panel.indexOf('}', start))
+    }
+    expect(panel).not.toContain('.typing-row-dots')
+    expect(panel).not.toContain('.typing-row-dot')
+    expect(block('.message')).toContain('margin-top: var(--space-2)')
+    const activity = block('.typing-row,\n.typing-group')
+    expect(activity).toContain('margin-top: var(--space-2)')
+    const speaker = block('.message-speaker')
+    const toggle = block('.typing-row-toggle')
+    expect(speaker).toContain('align-items: center')
+    expect(toggle).toContain('align-items: center')
+    expect(speaker).toContain('gap: var(--space-1-5)')
+    expect(toggle).toContain('gap: var(--space-1-5)')
+    expect(toggle).not.toMatch(/min-height|padding:\s*var\(--space-0\)/)
+  })
+
+  it('shows the short thinking label in Korean', () => {
+    try {
+      act(() => setCurrentLanguage('ko'))
+      renderThread(
+        [
+          bubble('u1', 'user', 'Please review the layout.'),
+          { kind: 'typing', key: 'typing-research', agentId: 'research' },
+        ],
+        [{ id: 'research', name: 'Research' }],
+      )
+      const button = screen.getByRole('button', { name: 'Research: 생각 중' })
+      expect(button.querySelector('.typing-row-label')?.textContent).toBe('생각 중')
+    } finally {
+      act(() => setCurrentLanguage('en'))
+    }
   })
 
   it('renders no activity row when no bot is working', () => {
@@ -801,7 +841,7 @@ describe('Thread team activity group', () => {
     ],
     subagents: [],
   }
-  const row = (agentId: string, extra: { work?: typeof searchWork; writing?: boolean } = {}) =>
+  const row = (agentId: string, extra: { work?: typeof searchWork } = {}) =>
     ({ kind: 'typing', key: `typing-${agentId}`, agentId, ...extra }) as const
   const group = (
     first: ReturnType<typeof row>,
@@ -813,61 +853,63 @@ describe('Thread team activity group', () => {
   it('collapses working bots into one toggle and expands to one row per bot', () => {
     const { rerenderItems } = renderThread([userBubble, group(row('chief'), row('research'))], crew)
     const toggle = screen.getByRole('button', {
-      name: 'Chief: Thinking…, Research: Thinking…',
+      name: 'Chief: Thinking, Research: Thinking',
     })
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
     expect(toggle.textContent).toBe('Chief and Research are thinking…')
     expect(toggle.querySelectorAll('.avatar-stack .avatar')).toHaveLength(2)
-    expect(screen.queryByRole('button', { name: 'Research: Thinking…' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Research: Thinking' })).toBeNull()
 
     fireEvent.click(toggle)
     expect(toggle.getAttribute('aria-expanded')).toBe('true')
-    expect(screen.getByRole('button', { name: 'Chief: Thinking…' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Research: Thinking…' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Chief: Thinking' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Research: Thinking' })).toBeTruthy()
 
     rerenderItems([userBubble, group(row('chief'), row('research'), row('writing'))])
     expect(toggle.getAttribute('aria-expanded')).toBe('true')
     expect(toggle.textContent).toBe('Chief and 2 others are thinking…')
-    expect(screen.getByRole('button', { name: 'Writing: Thinking…' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Writing: Thinking' })).toBeTruthy()
 
     rerenderItems([userBubble, group(row('chief'), row('writing'))])
     expect(toggle.getAttribute('aria-expanded')).toBe('true')
-    expect(screen.queryByRole('button', { name: 'Research: Thinking…' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Research: Thinking' })).toBeNull()
 
     fireEvent.click(toggle)
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
-    expect(screen.queryByRole('button', { name: 'Chief: Thinking…' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Chief: Thinking' })).toBeNull()
 
     fireEvent.click(toggle)
     rerenderItems([userBubble, row('chief')])
-    expect(screen.getByRole('button', { name: 'Chief: Thinking…' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Chief: Thinking' })).toBeTruthy()
     expect(document.querySelector('.typing-group')).toBeNull()
 
     rerenderItems([userBubble, group(row('chief'), row('research'))])
     expect(
       screen
-        .getByRole('button', { name: 'Chief: Thinking…, Research: Thinking…' })
+        .getByRole('button', { name: 'Chief: Thinking, Research: Thinking' })
         .getAttribute('aria-expanded'),
     ).toBe('false')
   })
 
-  it('shows the leader step, a bot count, and typing dots for mixed activity', () => {
+  it('shows the leader step, a bot count, and no dots pill for mixed activity', () => {
     const { rerenderItems } = renderThread(
       [userBubble, group(row('chief', { work: searchWork }), row('research'))],
       crew,
     )
     const toggle = screen.getByRole('button', {
-      name: 'Chief: Searching "gpu pricing", Research: Thinking…',
+      name: 'Chief: Searching "gpu pricing", Research: Thinking',
     })
     expect(toggle.textContent).toBe('Searching "gpu pricing"')
     expect(toggle.querySelector('[data-thinking]')).toBeNull()
     expect(toggle.querySelector('.typing-row-dots')).toBeNull()
+    expect(toggle.querySelector('.avatar-character[data-animated]')).toBeTruthy()
 
     rerenderItems([
       userBubble,
-      group(row('chief'), row('research', { writing: true }), row('writing', { work: searchWork })),
+      group(row('chief'), row('research'), row('writing', { work: searchWork })),
     ])
-    expect(toggle.querySelectorAll('.typing-row-dots .typing-row-dot')).toHaveLength(3)
+    expect(toggle.querySelector('.typing-row-dots')).toBeNull()
+    expect(toggle.querySelectorAll('.typing-row-dot')).toHaveLength(0)
     expect(toggle.textContent).toBe('3 bots working')
   })
 })
@@ -894,7 +936,7 @@ describe('Thread live work line', () => {
       if (hasTrace) {
         expect(thinking?.closest('[aria-hidden="true"]')).toBeTruthy()
       } else {
-        expect(screen.queryByText('Thinking…')).toBeNull()
+        expect(screen.queryByText('Thinking')).toBeNull()
       }
       expect(screen.getByText(live.draft)).toBeTruthy()
     },
@@ -924,7 +966,7 @@ describe('Thread live work line', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Working' }))
     const line = screen.getByTestId('work-live-thinking')
     const title = line.querySelector('.step-title')
-    expect(title?.textContent).toBe('Thinking…')
+    expect(title?.textContent).toBe('Thinking')
     expect(line.querySelector('.status-mark')).toBeNull()
 
     const searching = {

@@ -7,6 +7,10 @@ const workTraceCss = readFileSync(
   new URL('./renderer/assistant/work-trace.css', import.meta.url),
   'utf8',
 )
+const botComputerCss = readFileSync(
+  new URL('./renderer/assistant/bot-computer.css', import.meta.url),
+  'utf8',
+)
 
 describe('motion system', () => {
   it('defines the shared duration and easing tokens', () => {
@@ -41,7 +45,7 @@ describe('motion system', () => {
     const start = motionCss.indexOf(
       '@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {',
     )
-    const rule = motionCss.slice(start, motionCss.indexOf('.typing-row-dot {', start))
+    const rule = motionCss.slice(start, motionCss.indexOf('.scroll-to-bottom-activity', start))
     expect(rule).toContain(".work[data-run='running'] .work-toggle-label")
     expect(rule).toContain(".step[data-status='running'] > .step-row > .step-title")
     expect(rule).toContain(".work-live-step[data-status='running'] > .step-title")
@@ -52,7 +56,7 @@ describe('motion system', () => {
     const reduced = motionCss.slice(motionCss.indexOf('@media (prefers-reduced-motion: reduce) {'))
     const header = reduced.slice(
       reduced.indexOf(".work[data-run='running'] .work-toggle-label {"),
-      reduced.indexOf('.typing-row-dot {'),
+      reduced.indexOf('.avatar-character[data-animated]'),
     )
     expect(header).toContain('background-image: none')
     expect(header).toContain('color: var(--text-secondary)')
@@ -94,19 +98,23 @@ describe('motion system', () => {
     expect(reduced).toMatch(/\.sidebar[\s\S]*?transition:\s*none\s*!important/)
   })
 
-  it('ripples the typing dots left to right and holds them still under reduced motion', () => {
-    expect(motionCss).toMatch(
-      /\.typing-row-dot\s*\{[^}]*animation:\s*motion-dot-wave\s+[^;]*infinite/,
+  it('animates the activity avatar while a bot works and keeps it still under reduced motion', () => {
+    expect(motionCss).not.toContain('.typing-row-dot')
+    const start = botComputerCss.indexOf('@media (prefers-reduced-motion: no-preference)')
+    const end = botComputerCss.indexOf('@keyframes avatar-character-breathe', start)
+    expect(start).toBeGreaterThanOrEqual(0)
+    const animated = botComputerCss.slice(start, end)
+    expect(animated).toContain('.avatar-character[data-animated] .avatar-character-eye')
+    expect(animated).toContain('animation: avatar-character-blink')
+    expect(animated).toContain('.avatar-character[data-animated] .avatar-character-idle-glance')
+    expect(animated).toContain('animation: avatar-character-glance')
+    expect(botComputerCss.slice(0, start)).not.toContain('avatar-character-blink')
+    const reduced = motionCss.slice(motionCss.indexOf('@media (prefers-reduced-motion: reduce) {'))
+    expect(reduced).toMatch(/animation-duration:\s*0\.01ms\s*!important/)
+    expect(reduced).toContain('.avatar-character[data-animated] .avatar-character-eye')
+    expect(reduced).toMatch(
+      /\.avatar-character\[data-animated\] \.avatar-character-eye\s*\{[^}]*animation:\s*none/,
     )
-    expect(motionCss).toMatch(
-      /\.typing-row-dot:nth-child\(2\)\s*\{[^}]*animation-delay:\s*var\(--duration\)/,
-    )
-    expect(motionCss).toMatch(
-      /\.typing-row-dot:nth-child\(3\)\s*\{[^}]*animation-delay:\s*calc\(2 \* var\(--duration\)\)/,
-    )
-    expect(motionCss).toMatch(/@keyframes motion-dot-wave\s*\{[\s\S]*?opacity:\s*0\.4/)
-    const reduced = motionCss.slice(motionCss.indexOf('@media (prefers-reduced-motion: reduce)'))
-    expect(reduced).toMatch(/\.typing-row-dot\s*\{[^}]*animation:\s*none;[^}]*opacity:\s*1/)
   })
 
   it('scopes work trace motion to animated settings and running labels', () => {
@@ -123,13 +131,17 @@ describe('motion system', () => {
     expect(reduced).toContain('transition-property: none')
   })
 
-  it('shares the typing-dot wave and reduced-motion behavior with the jump button', () => {
-    for (const suffix of ['', ':nth-child(2)', ':nth-child(3)']) {
-      expect(motionCss).toContain(
-        `.scroll-to-bottom-activity > span${suffix},\n.typing-row-dot${suffix}`,
-      )
+  it('ripples the scroll-to-bottom activity dots and holds them still under reduced motion', () => {
+    expect(motionCss).toMatch(
+      /\.scroll-to-bottom-activity > span\s*\{[^}]*animation:\s*motion-dot-wave\s+[^;]*infinite/,
+    )
+    for (const suffix of [':nth-child(2)', ':nth-child(3)']) {
+      expect(motionCss).toContain(`.scroll-to-bottom-activity > span${suffix}`)
     }
+    expect(motionCss).toMatch(/@keyframes motion-dot-wave\s*\{[\s\S]*?opacity:\s*0\.4/)
     const reduced = motionCss.slice(motionCss.indexOf('@media (prefers-reduced-motion: reduce)'))
-    expect(reduced).toContain('.scroll-to-bottom-activity > span,\n  .typing-row-dot')
+    expect(reduced).toMatch(
+      /\.scroll-to-bottom-activity > span\s*\{[^}]*animation:\s*none;[^}]*opacity:\s*1/,
+    )
   })
 })

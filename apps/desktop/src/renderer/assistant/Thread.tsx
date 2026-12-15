@@ -131,35 +131,23 @@ function StreamingRun({ run, statusInWork }: { run: Run; statusInWork?: true }) 
 type RowActivity = {
   steps: RunStep[]
   hasWorkBody: boolean
-  dots: boolean
   thinking: boolean
   live: string | null
   label: string
 }
 
-function rowActivity({ work, writing = false }: Pick<TypingRow, 'work' | 'writing'>): RowActivity {
+function rowActivity({ work }: Pick<TypingRow, 'work'>): RowActivity {
   const steps = work ? visibleSteps(work) : []
   const hasWorkBody = Boolean(
     work && (steps.length > 0 || work.subagents.length > 0 || work.progressNotes?.length),
   )
-  const dots = writing && !work?.steps.some((step) => step.status === 'running')
   const live = (work ? currentLiveStep(work) : null)?.label.trim() || null
-  const thinking = !dots && !hasWorkBody && !live
+  const thinking = !hasWorkBody && !live
   const label = live || t(thinking ? 'chat.thread.thinking' : 'chat.thread.working')
-  return { steps, hasWorkBody, dots, thinking, live, label }
+  return { steps, hasWorkBody, thinking, live, label }
 }
 
-function TypingDots() {
-  return (
-    <span className="typing-row-dots" aria-hidden="true">
-      <span className="typing-row-dot" />
-      <span className="typing-row-dot" />
-      <span className="typing-row-dot" />
-    </span>
-  )
-}
-
-function TeamActivityRow({ agentId, work, progress, writing }: Omit<TypingRow, 'kind' | 'key'>) {
+function TeamActivityRow({ agentId, work, progress }: Omit<TypingRow, 'kind' | 'key'>) {
   const t = useT()
   const agents = useAssistantSelector((state) => state.index.agents)
   const agent = agents.find((candidate) => candidate.id === agentId)
@@ -167,7 +155,7 @@ function TeamActivityRow({ agentId, work, progress, writing }: Omit<TypingRow, '
   const accentStyle = useBotAccentStyle(agentId, agent?.name ?? agentId)
   const name = appearance.displayName || agentId
   const [expanded, setExpanded] = useState(false)
-  const { steps, hasWorkBody, dots, thinking, live, label } = rowActivity({ work, writing })
+  const { steps, hasWorkBody, thinking, live, label } = rowActivity({ work })
   const hasSubagents = Boolean(work && work.subagents.length > 0)
   const now = useNow(expanded && hasSubagents, 1000)
   const accessibleName = t('chat.thread.activity', { name, step: label })
@@ -184,18 +172,19 @@ function TeamActivityRow({ agentId, work, progress, writing }: Omit<TypingRow, '
           aria-label={accessibleName}
           disabled={!canExpand}
         >
-          <AgentAvatar id={agentId} name={agent?.name ?? agentId} size="xs" />
-          {dots ? (
-            <TypingDots />
-          ) : (
-            <span
-              className="typing-row-label"
-              data-thinking={thinking || undefined}
-              data-running={live ? '' : undefined}
-            >
-              {label}
-            </span>
-          )}
+          <AgentAvatar
+            id={agentId}
+            name={agent?.name ?? agentId}
+            size="xs"
+            variant="animated-character"
+          />
+          <span
+            className="typing-row-label"
+            data-thinking={thinking || undefined}
+            data-running={live ? '' : undefined}
+          >
+            {label}
+          </span>
         </Collapsible.Trigger>
         <Collapsible.Content className="typing-row-body">
           {hasWorkBody && work && <WorkBody work={work} now={now} />}
@@ -253,8 +242,7 @@ function TeamActivityGroup({ rows }: { rows: TypingGroup['rows'] }) {
           className="typing-row-toggle"
           aria-label={accessibleName}
         >
-          <AvatarStack members={members} size="xs" max={4} />
-          {bots.some(({ activity }) => activity.dots) && <TypingDots />}
+          <AvatarStack members={members} size="xs" max={4} animated />
           <span
             className="typing-row-label"
             data-thinking={thinking || undefined}
@@ -270,7 +258,6 @@ function TeamActivityGroup({ rows }: { rows: TypingGroup['rows'] }) {
               agentId={row.agentId}
               work={row.work}
               progress={row.progress}
-              writing={row.writing}
             />
           ))}
         </Collapsible.Content>
@@ -422,14 +409,7 @@ const Item = memo(function Item({
     case 'streaming-run':
       return <StreamingRun run={item.run} statusInWork={item.statusInWork} />
     case 'typing':
-      return (
-        <TeamActivityRow
-          agentId={item.agentId}
-          work={item.work}
-          progress={item.progress}
-          writing={item.writing}
-        />
-      )
+      return <TeamActivityRow agentId={item.agentId} work={item.work} progress={item.progress} />
     case 'typing-group':
       return <TeamActivityGroup rows={item.rows} />
     case 'run-error':
@@ -505,7 +485,7 @@ function tailSignature(items: ThreadItem[]): string {
     .flatMap(typingRows)
     .map(
       (row) =>
-        `${row.key}:${row.work ? row.work.steps.length + row.work.subagents.length : 0}:${row.progress ?? ''}:${row.writing ? '1' : '0'}`,
+        `${row.key}:${row.work ? row.work.steps.length + row.work.subagents.length : 0}:${row.progress ?? ''}`,
     )
     .join(',')
   return `${last?.key}:${draft}:${steps}:${card}:${reply}:${incoming?.key}:${typing}`
