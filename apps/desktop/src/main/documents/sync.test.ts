@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -17,12 +18,10 @@ const syncs: DocumentsSync[] = []
 const dirs: string[] = []
 
 afterEach(async () => {
-  for (const sync of syncs.splice(0)) sync.stop()
+  for (const sync of syncs.splice(0)) await sync.stop()
   for (const client of clients.splice(0)) client.stop()
   for (const server of servers.splice(0)) await server.close()
-  await Promise.all(
-    dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true, maxRetries: 5 })),
-  )
+  await Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
 })
 
 function bodyOf(bytes: Uint8Array): string {
@@ -138,6 +137,41 @@ function pushKeys(server: FakeMaruServer): string[] {
 }
 
 describe('documents sync', () => {
+  it('waits for queued document work before stop resolves', async () => {
+    const { server, client, sync, root } = await pair()
+    await connected(client)
+    await create(client, 'document-1', 'Base')
+    await waitBody(sync, 'document-1', 'Base')
+    const record = sync.index().documents.find((row) => row.id === 'document-1')
+    if (!record) throw new Error('missing document')
+    const seen = server.requests.length
+    server.hold('document.sync')
+    sync.event({
+      event: 'document',
+      seq: 1,
+      data: {
+        change: 'upsert',
+        document: { ...record, title: 'Changed', updateSeq: record.updateSeq + 1 },
+      },
+    })
+    await vi.waitFor(() => {
+      expect(
+        server.requests.slice(seen).some((request) => request.method === 'document.sync'),
+      ).toBe(true)
+    })
+    let settled = false
+    const stopped = sync.stop().then(() => {
+      settled = true
+    })
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(settled).toBe(false)
+    server.release('document.sync')
+    await stopped
+    expect(settled).toBe(true)
+    await rm(root, { recursive: true, force: true })
+    expect(existsSync(root)).toBe(false)
+  })
+
   it('pushes an offline edit after the app starts again', async () => {
     const { client, sync, root, hold } = await pair()
     await connected(client)
