@@ -258,7 +258,15 @@ function turnsFor(db: DatabaseSync, conversationId: string, messages: readonly M
   for (const item of messages) {
     if (item.turn !== null) ids.add(item.turn);
   }
-  const running = db.prepare("SELECT id FROM turns WHERE conversation_id = ? AND status = 'running'").all(conversationId);
+  const running = db
+    .prepare(
+      `SELECT id FROM turns
+       WHERE conversation_id = ? AND status = 'running'
+         AND (partial_text IS NOT NULL OR EXISTS (
+           SELECT 1 FROM messages WHERE messages.turn_id = turns.id
+         ))`,
+    )
+    .all(conversationId);
   for (const row of running) ids.add(text(row, "id"));
   const turns: Turn[] = [];
   for (const id of ids) {

@@ -147,7 +147,9 @@ describe("phase 2 exit: a pinned Worker with two clients", () => {
     const transcript = watched.transcript;
     if (transcript === null) throw new Error("no transcript conversation");
     for (const client of [starter, other]) {
-      expect(await rowSeen(client, transcript, "assistant", "started")).toMatchObject({ conversation: transcript, turn: null });
+      const startedRow = await rowSeen(client, transcript, "assistant", "started");
+      expect(startedRow).toMatchObject({ conversation: transcript });
+      expect("turn" in startedRow && typeof startedRow.turn === "string").toBe(true);
     }
     await agentReady(join(world.dataDir, "runs"), target);
 

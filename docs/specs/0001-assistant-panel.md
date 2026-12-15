@@ -86,7 +86,7 @@ What the assistant is doing is shown right inside the conversation.
 - A Worker is found by its owning bot and the conversation that started it. `worker.list` returns only that bot's Workers (spec 0027 §2.3).
 - Workers are not put in the left list. They open only from the Worker group in the parent conversation and from the right panel. Agent status and unread counts also count only bot conversations.
 - While at least one Worker is running, an "N Workers" chip is shown above the composer.
-- Clicking a Worker line opens that Worker in the "Workers" tab of the right panel. It shows a back button, the Worker label, the task instruction (as a user bubble), and the steps and answer, and it updates live from `worker` events. The composer at the bottom ("Send follow-up to Worker.") sends to that Worker (`worker.steer`).
+- Clicking a Worker line opens that Worker in the "Workers" tab of the right panel. It shows a back button, the Worker label, the task instruction (as a user bubble), and the steps and answer, and it updates live from `worker` events. Finished turns keep their text and step lists; a finished turn with nothing to show leaves no empty row. The composer at the bottom ("Send follow-up to Worker.") sends to that Worker (`worker.steer`).
 - Tool input and output are only rendered, never executed. Long output is truncated.
 - Tool detail chevrons point right when closed and down when open. Keyboard focus emphasizes disclosure labels and icons.
 

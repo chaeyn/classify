@@ -752,6 +752,7 @@ export function buildTimeline(input: {
   subagents: Subagent[]
   now: number
   group?: TeamThread | null
+  keepStepsOnly?: boolean
 }): TimelineItem[] {
   if (input.group) return buildGroupTimeline({ ...input, group: input.group })
   const { entries } = input
@@ -775,9 +776,11 @@ export function buildTimeline(input: {
       isVisibleAssistant(entry) && entry.message.serverTurnId ? [entry.message.serverTurnId] : [],
     ),
   )
+  const dropEmpty = (unit: Unit) =>
+    leftNothing(unit, spoke) && !(input.keepStepsOnly === true && unit.work.steps.length > 0)
   const units = workUnits
     .map(settle)
-    .filter((unit) => (!isEmpty(unit) || stoppedWork.has(unit.key)) && !leftNothing(unit, spoke))
+    .filter((unit) => (!isEmpty(unit) || stoppedWork.has(unit.key)) && !dropEmpty(unit))
     .sort((a, b) => a.at - b.at || a.work.startedAt - b.work.startedAt)
 
   for (const [index, unit] of units.entries()) {
@@ -786,6 +789,11 @@ export function buildTimeline(input: {
     if (end === null) continue
     units[index] = { ...unit, work: { ...unit.work, state: 'done', endedAt: end } }
   }
+  const visibleUnits = units.filter(
+    (unit) =>
+      unit.background !== true ||
+      ((!isEmpty(unit) || stoppedWork.has(unit.key)) && !dropEmpty(unit)),
+  )
 
   const newestOpener = entries.findLast((entry) => entry.message.role === 'user')
   const lastTurnStart =
@@ -817,7 +825,7 @@ export function buildTimeline(input: {
     if (!opener || opener.message.role !== 'user') continue
     const systemEvent = readSystemEvent(opener.message)
     const visibleReply = turnHasVisibleReply(entries, from, to)
-    const turnUnits = units.filter((unit) => unit.at > from && unit.at <= to)
+    const turnUnits = visibleUnits.filter((unit) => unit.at > from && unit.at <= to)
     if (!systemEvent && !turnHasAnswer(entries, from, to)) {
       for (const unit of turnUnits) if (unit.work.state === 'done') unansweredKeys.add(unit.key)
     }
@@ -865,7 +873,7 @@ export function buildTimeline(input: {
 
   const pushUnits = (index: number, answer?: Message) => {
     let stampPlaced = false
-    for (const unit of units) {
+    for (const unit of visibleUnits) {
       if (unit.at !== index) continue
       if (collapsedUnitKeys.has(unit.key)) continue
       if (

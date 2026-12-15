@@ -7,7 +7,7 @@ import { claudeErrorAfter, claudeLimitAfter } from "../engines/claude-transcript
 import type { ClaudeLimit } from "../providers/agent/usage.js";
 import { clipText, insertMessage, updateStep, type StepData } from "../conversations/messages.js";
 import { appendEvent, withTransaction } from "../db/database.js";
-import { text } from "../db/rows.js";
+import { text, textOrNull } from "../db/rows.js";
 import {
   EMPTY_TRANSCRIPT,
   rowChanges,
@@ -23,7 +23,7 @@ import type { LoopHost } from "../loop/engine.js";
 import { readDevice } from "../devices/devices.js";
 import { openSource } from "../runs/runs.js";
 import { armRemoteTail, closeRemoteTail, closeRemoteTails, findRemoteTranscript } from "./ssh-transcript.js";
-import { claimStreamedAssistant, finishClaimedTurn } from "./stream.js";
+import { claimStreamedAssistant, clearParkedClaims, finishClaimedTurn } from "./stream.js";
 import { armTranscriptWatch, closeTranscriptWatch, serializeFollow } from "./transcript-watch.js";
 import { workerAccountEnv } from "./worker-account.js";
 import { readWorker } from "./workers.js";
@@ -195,7 +195,7 @@ async function followRemote(
 
 function applyAppended(host: LoopHost, workerId: string, follower: TranscriptFollower, follow: Follow, appended: Appended): void {
   const state = follower(follow.state, appended.text);
-  const ids = storeTranscriptRows(host, workerId, follow.run, follow.ids, rowChanges(follow.state.rows, state.rows, follow.ids.length));
+  const ids = storeTranscriptRows(host, workerId, follow.run, follow.ids, rowChanges(follow.state.rows, state.rows, follow.ids.length), true);
   const chunk = `${follow.state.rest}${appended.text}`;
   const limit = claudeLimitAfter(chunk, follow.limit, host.now());
   const error = claudeErrorAfter(chunk, follow.error, host.now());
@@ -296,7 +296,7 @@ export function relayTranscriptRows(host: LoopHost, workerId: string, run: strin
   if (changes.length === 0) return;
   const worker = readWorker(host.db, workerId);
   if (worker === null) return;
-  storeTranscriptRows(host, workerId, run, storedIds(host.db, worker.transcript, run), changes);
+  storeTranscriptRows(host, workerId, run, storedIds(host.db, worker.transcript, run), changes, true);
 }
 
 export function storeTranscriptRows(
@@ -305,6 +305,7 @@ export function storeTranscriptRows(
   run: string,
   stored: readonly string[],
   changes: readonly RowChange[],
+  live = false,
 ): readonly string[] {
   if (changes.length === 0) return stored;
   const ids = withTransaction(host.db, () => {
@@ -313,14 +314,29 @@ export function storeTranscriptRows(
     const now = host.now().toISOString();
     const conversationId = worker.transcript ?? openConversation(host.db, worker, now);
     const next = [...stored];
+    let currentTurnId = latestTurnForRun(host.db, conversationId, run);
     for (const change of changes) {
       const id = change.type === "insert" ? randomUUID() : next[change.index];
       if (id === undefined) continue;
       if (change.type === "insert") {
-        const claimed = change.row.kind === "assistant" ? claimStreamedAssistant(host.db, workerId, clipText(change.row.text)) : null;
-        const messageId = claimed?.messageId ?? id;
-        insertRow(host.db, messageId, conversationId, run, change.row, now, claimed?.turnId ?? null);
-        if (claimed !== null) finishClaimedTurn(host.db, claimed.turnId, now);
+        let messageId = id;
+        if (change.row.kind === "user") {
+          if (currentTurnId !== null) finishClaimedTurn(host.db, currentTurnId, now);
+          currentTurnId = null;
+          clearParkedClaims(host.db, workerId);
+          insertRow(host.db, id, conversationId, run, change.row, now, null);
+        } else if (change.row.kind === "assistant") {
+          const claimed = claimStreamedAssistant(host.db, workerId, clipText(change.row.text));
+          const turnId = claimed?.turnId ?? openTranscriptTurn(host.db, conversationId, now);
+          if (currentTurnId !== null && currentTurnId !== turnId) {
+            finishClaimedTurn(host.db, currentTurnId, now);
+          }
+          currentTurnId = turnId;
+          messageId = claimed?.messageId ?? id;
+          insertRow(host.db, messageId, conversationId, run, change.row, now, turnId);
+        } else {
+          insertRow(host.db, id, conversationId, run, change.row, now, currentTurnId);
+        }
         next.push(messageId);
         appendEvent(host.db, { type: "message", ref: messageId, createdAt: now });
       } else if (change.row.kind === "step") {
@@ -328,6 +344,7 @@ export function storeTranscriptRows(
         appendEvent(host.db, { type: "message", ref: id, createdAt: now });
       }
     }
+    if (!live && currentTurnId !== null) finishClaimedTurn(host.db, currentTurnId, now);
     return next;
   });
   host.hub.flush();
@@ -345,6 +362,29 @@ function openConversation(db: DatabaseSync, worker: Worker, now: string): string
   db.prepare("UPDATE workers SET transcript_conversation_id = ?, updated_at = ? WHERE id = ?").run(id, now, worker.id);
   appendEvent(db, { type: "conversation", ref: id, createdAt: now });
   appendEvent(db, { type: "worker", ref: worker.id, createdAt: now });
+  return id;
+}
+
+function latestTurnForRun(db: DatabaseSync, conversationId: string, run: string): string | null {
+  const row = db
+    .prepare(
+      `SELECT kind, turn_id FROM messages
+       WHERE conversation_id = ? AND json_extract(data, '$.extra.run') = ?
+       ORDER BY seq DESC LIMIT 1`,
+    )
+    .get(conversationId, run);
+  if (row === undefined || text(row, "kind") === "user") return null;
+  return textOrNull(row, "turn_id");
+}
+
+function openTranscriptTurn(db: DatabaseSync, conversationId: string, now: string): string {
+  const id = randomUUID();
+  db.prepare(
+    `INSERT INTO turns (
+      id, conversation_id, trigger, status, started_at, ended_at, attempts, error, queued
+    ) VALUES (?, ?, 'worker', 'done', ?, ?, '[]', NULL, 0)`,
+  ).run(id, conversationId, now, now);
+  appendEvent(db, { type: "turn", ref: id, createdAt: now });
   return id;
 }
 

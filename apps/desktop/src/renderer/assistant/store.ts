@@ -1569,6 +1569,7 @@ function timelineFor(
     subagents: selectSubagents(state, sessionKey),
     now,
     group: null,
+    keepStepsOnly: sessionKey.startsWith('worker:'),
   })
 }
 
