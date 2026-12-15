@@ -1,5 +1,6 @@
 import { dirname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
+import { Readable } from "node:stream";
 import { afterEach, describe, expect, it } from "vitest";
 import type { EventFrame, Message } from "@chaeyn/maru-protocol";
 import { isPlainObject } from "@chaeyn/maru-protocol";
@@ -403,7 +404,49 @@ describe("turn engine", () => {
     await settle(db, edited.turn);
     const page = readConversationPage(db, { conversation: conversationId });
     const shown = page.messages.filter((message) => !message.replaced);
-    expect(shown.map((message) => message.text)).toEqual(["edited", "answer edited"]);
+    expect(shown.map((message) => (message.kind === "user" || message.kind === "assistant" ? message.text : message.kind))).toEqual([
+      "edited",
+      "answer edited",
+    ]);
+  });
+
+  it("stops queued turns whose messages an edit replaces", async () => {
+    const db = open();
+    const { conversationId } = seed(db);
+    const hold = gate();
+    let calls = 0;
+    const host = makeHost(db, providerOf({
+      wire: "messages",
+      stream: async function* (request) {
+        calls += 1;
+        const user = [...request.messages].reverse().find((message) => message.role === "user");
+        const mine = user?.role === "user" ? user.text : "";
+        if (mine === "first") {
+          await hold.promise;
+          if (request.signal?.aborted) throw new Cancelled();
+          yield* answer("old answer");
+          return;
+        }
+        yield* answer(`answer ${mine}`);
+      },
+    }));
+    const first = sendConversation(host, { conversation: conversationId, id: "msg-1", text: "first" });
+    await started(db, first.turn);
+    await until(() => calls >= 1, "the first stream did not start");
+    const second = sendConversation(host, { conversation: conversationId, id: "msg-2", text: "two" });
+    expect(turnState(db, second.turn)).toBe("queued");
+    const edited = editConversation(host, { conversation: conversationId, message: "msg-1", text: "edited", key: "edit-1" });
+    expect(turnState(db, first.turn)).toBe("stopped");
+    expect(turnState(db, second.turn)).toBe("stopped");
+    hold.release();
+    await settle(db, edited.turn);
+    const page = readConversationPage(db, { conversation: conversationId });
+    const shown = page.messages.filter((message) => !message.replaced);
+    expect(shown.map((message) => (message.kind === "user" || message.kind === "assistant" ? message.text : message.kind))).toEqual([
+      "edited",
+      "answer edited",
+    ]);
+    expect(calls).toBe(2);
   });
 
   it("sends the edited message's image as media even when rows follow it", async () => {
@@ -414,9 +457,7 @@ describe("turn engine", () => {
     const stored = await storeStream({
       db,
       dataDir,
-      body: (async function* () {
-        yield image;
-      })(),
+      body: Readable.from([image]),
       name: "pixel.png",
       type: "image/png",
       now: NOW,
@@ -485,9 +526,7 @@ describe("turn engine", () => {
     const stored = await storeStream({
       db,
       dataDir,
-      body: (async function* () {
-        yield image;
-      })(),
+      body: Readable.from([image]),
       name: "pixel.png",
       type: "image/png",
       now: NOW,
@@ -519,8 +558,8 @@ describe("turn engine", () => {
     };
     const base64 = image.toString("base64");
     for (let index = 0; index < 200; index += 1) {
-      const ask = `ask ${index}`;
-      const edit = `edit ${index}`;
+      const ask = `ask ${String(index)}`;
+      const edit = `edit ${String(index)}`;
       const sent = sendConversation(host, {
         conversation: conversationId,
         id: `msg-${String(index)}`,

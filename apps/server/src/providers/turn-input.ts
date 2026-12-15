@@ -1,6 +1,8 @@
 import type { ModelContent } from "./types.js";
 
 export function newTurnFrom(messages: readonly ModelContent[]): number {
+  const marked = lastIndex(messages, (message) => message.role === "user" && message.turnStart === true);
+  if (marked !== -1) return marked;
   const assistant = lastIndex(messages, (message) => message.role === "assistant");
   if (assistant === -1) return 0;
   const pictured = picturedUserFrom(messages, assistant + 1);

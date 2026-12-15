@@ -275,7 +275,11 @@ function headed(id: string, title: string, text: string): ContextSection {
   return { id, text: `# ${title}\n${text}` };
 }
 
-export function toContents(stored: readonly StoredMessage[], runningTurn?: string): ModelContent[] {
+export function toContents(
+  stored: readonly StoredMessage[],
+  runningTurn?: string,
+  inputMessageId?: string | null,
+): ModelContent[] {
   const rows = stored.filter((row) => row.message.kind !== "assistant" || row.message.post === "reply");
   const out: ModelContent[] = [];
   const byId = new Map(stored.map((row) => [row.message.id, row.message] as const));
@@ -295,7 +299,7 @@ export function toContents(stored: readonly StoredMessage[], runningTurn?: strin
       pushSteps(out, group);
       continue;
     }
-    pushRow(out, row, byId, runningTurn);
+    pushRow(out, row, byId, runningTurn, inputMessageId);
     index += 1;
   }
   return out;
@@ -303,9 +307,10 @@ export function toContents(stored: readonly StoredMessage[], runningTurn?: strin
 
 export function contextFor(
   rows: readonly StoredMessage[],
-  turn: { readonly id: string; readonly trigger: string },
+  turn: { readonly id: string; readonly trigger: string; readonly inputMessageId?: string | null },
   routinePrompt: string | null,
 ): ModelContent[] {
+  const inputMessageId = turn.inputMessageId ?? null;
   if (
     (turn.trigger === "connect" ||
       turn.trigger === "worker" ||
@@ -315,18 +320,24 @@ export function contextFor(
     routinePrompt !== null &&
     routinePrompt.length > 0
   ) {
-    return [...toContents(rows, turn.id), { role: "user", text: routinePrompt }];
+    return [...toContents(rows, turn.id, inputMessageId), { role: "user", text: routinePrompt }];
   }
   const replayPrompt =
     turn.trigger === "routine" || (turn.trigger === "retry" && routinePrompt !== null && routinePrompt.length > 0);
-  if (!replayPrompt) return toContents(rows, turn.id);
+  if (!replayPrompt) return toContents(rows, turn.id, inputMessageId);
   const own = rows.filter((row) => row.message.turn === turn.id);
-  return [{ role: "user", text: routinePrompt ?? "" }, ...toContents(own, turn.id)];
+  return [{ role: "user", text: routinePrompt ?? "" }, ...toContents(own, turn.id, inputMessageId)];
 }
 
 const QUOTE_LIMIT = 1000;
 
-function pushRow(out: ModelContent[], row: StoredMessage, byId: ReadonlyMap<string, Message>, runningTurn?: string): void {
+function pushRow(
+  out: ModelContent[],
+  row: StoredMessage,
+  byId: ReadonlyMap<string, Message>,
+  runningTurn?: string,
+  inputMessageId?: string | null,
+): void {
   const message = row.message;
   switch (message.kind) {
     case "user": {
@@ -340,7 +351,13 @@ function pushRow(out: ModelContent[], row: StoredMessage, byId: ReadonlyMap<stri
       const reactions = row.reactions ?? "";
       const recall = row.recall ?? "";
       const noted = reactions.length === 0 ? body : `${body}\n\n${REACTIONS_HEADER}\n${reactions}`;
-      out.push({ role: "user", text: recall.length === 0 ? noted : `${noted}\n\n${recall}` });
+      out.push({
+        role: "user",
+        text: recall.length === 0 ? noted : `${noted}\n\n${recall}`,
+        ...(inputMessageId !== undefined && inputMessageId !== null && message.id === inputMessageId
+          ? { turnStart: true as const }
+          : {}),
+      });
       return;
     }
     case "assistant":

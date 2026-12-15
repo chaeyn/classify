@@ -80,6 +80,23 @@ describe("prompt images and files", () => {
     expect(fileAt).toBeGreaterThan(secondName);
   });
 
+  it("sends a marked turn-start image even when an assistant reply follows it", () => {
+    const blocks = promptBlocks(
+      {
+        model: "claude-sonnet",
+        messages: [
+          ...olderUsers(),
+          { role: "assistant", text: "saw them" },
+          { ...user("look again", "shot-4.png", "media/ab/shot-4", NEW), turnStart: true },
+          { role: "assistant", text: "old reply" },
+        ],
+      },
+      true,
+    );
+    expect(blocks.filter((block) => block.type === "image")).toEqual([{ type: "image", mimeType: "image/png", data: NEW }]);
+    expect(JSON.stringify(blocks)).not.toContain(OLD_1);
+  });
+
   it("sends no image block when a bot event starts the turn", () => {
     const blocks = promptBlocks(
       {

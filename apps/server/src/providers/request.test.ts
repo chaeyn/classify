@@ -95,6 +95,26 @@ describe("replayed images", () => {
       expect(JSON.stringify(built.body)).not.toContain(OLD_1);
     }
   });
+
+  it("sends a marked turn-start image even when an assistant reply follows it", () => {
+    const marked: ModelContent = {
+      role: "user",
+      text: "look again",
+      turnStart: true,
+      images: [{ mediaType: "image/png", data: NEW, name: "shot-4.png", path: "media/ab/shot-4" }],
+    };
+    const messages: ModelContent[] = [
+      user("one", "shot-1.png", "media/ab/shot-1", OLD_1),
+      marked,
+      { role: "assistant", text: "old reply" },
+    ];
+    for (const wire of WIRES) {
+      const built = buildRequest(wire, request(messages));
+      expect(sentImages(built.body)).toEqual([NEW]);
+      expect(JSON.stringify(built.body)).toContain(named("shot-1.png", "media/ab/shot-1"));
+      expect(JSON.stringify(built.body)).not.toContain(OLD_1);
+    }
+  });
 });
 
 function request(messages: readonly ModelContent[]): ModelRequest {

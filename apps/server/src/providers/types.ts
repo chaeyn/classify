@@ -49,6 +49,7 @@ export type ModelContent =
   | {
       readonly role: "user";
       readonly text: string;
+      readonly turnStart?: true;
       readonly images?: readonly {
         readonly mediaType: string;
         readonly data: string;
