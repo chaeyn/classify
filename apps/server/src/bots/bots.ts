@@ -175,6 +175,7 @@ export function deleteBot(db: DatabaseSync, id: string, now: string, key?: strin
       db.prepare(`DELETE FROM reactions WHERE message_id IN (SELECT id FROM messages WHERE conversation_id IN (${marks}))`).run(
         ...conversations,
       );
+      db.prepare(`DELETE FROM team_route_log WHERE conversation_id IN (${marks})`).run(...conversations);
       db.prepare(`DELETE FROM messages WHERE conversation_id IN (${marks})`).run(...conversations);
       db.prepare(`DELETE FROM turns WHERE conversation_id IN (${marks})`).run(...conversations);
       db.prepare(`DELETE FROM approvals WHERE conversation_id IN (${marks}) OR bot_id = ?`).run(...conversations, id);

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import type { Conversation } from "@chaeyn/maru-protocol";
-import { UsageError } from "../daemon/errors.js";
+import { FeatureMissingError, type Conversation, type TeamRouteLogRow } from "@chaeyn/maru-protocol";
+import { DaemonError, UsageError } from "../daemon/errors.js";
 import { callMethod } from "./client.js";
 
 export type TeamArgs =
@@ -19,7 +19,12 @@ export type TeamArgs =
       readonly members?: readonly string[];
     }
   | { readonly action: "rm"; readonly id: string }
-  | { readonly action: "reroute"; readonly post: string; readonly bot: string };
+  | { readonly action: "reroute"; readonly post: string; readonly bot: string }
+  | {
+      readonly action: "route-log";
+      readonly since?: string;
+      readonly format: "text" | "json" | "jsonl";
+    };
 
 export const TEAM_USAGE = `  team add <id> --title <title> --coordinator <bot> --member <bot> [--member <bot> ...]
                                        add a team
@@ -27,12 +32,15 @@ export const TEAM_USAGE = `  team add <id> --title <title> --coordinator <bot> -
                                        change a team
   team rm <id>                         delete a team
   team reroute <post> <bot>            let another member answer a team post
+  team route-log [--since <date>] [--json|--jsonl]
+                                       print stored team routing decisions
 `;
 
 const ADD_USAGE = "usage: maru team add <id> --title <title> --coordinator <bot> --member <bot>";
 const SET_USAGE = "usage: maru team set <id> [--title <title>] [--coordinator <bot>] [--member <bot>]";
 const RM_USAGE = "usage: maru team rm <id>";
 const REROUTE_USAGE = "usage: maru team reroute <post> <bot>";
+const ROUTE_LOG_USAGE = "usage: maru team route-log [--since <date>] [--json | --jsonl]";
 
 export function parseTeamArgs(argv: readonly string[]): TeamArgs {
   const [action, ...rest] = argv;
@@ -40,7 +48,8 @@ export function parseTeamArgs(argv: readonly string[]): TeamArgs {
   if (action === "set") return parseSet(rest);
   if (action === "rm") return parseRm(rest);
   if (action === "reroute") return parseReroute(rest);
-  throw new UsageError("usage: maru team add | set | rm | reroute");
+  if (action === "route-log") return parseRouteLog(rest);
+  throw new UsageError("usage: maru team add | set | rm | reroute | route-log");
 }
 
 export async function runTeam(args: TeamArgs, socketPath: string, env?: NodeJS.ProcessEnv): Promise<string> {
@@ -78,6 +87,21 @@ export async function runTeam(args: TeamArgs, socketPath: string, env?: NodeJS.P
   if (args.action === "reroute") {
     const route = await callMethod(socketPath, "team.reroute", { post: args.post, bot: args.bot, key: randomUUID() }, undefined, env);
     return route.roles.map((item) => `${item.bot}  ${item.role}\n`).join("");
+  }
+  if (args.action === "route-log") {
+    const { rows } = await callMethod(
+      socketPath,
+      "team.routeLog",
+      args.since === undefined ? {} : { since: args.since },
+      undefined,
+      env,
+    ).catch((error: unknown) => {
+      if (error instanceof DaemonError && error.code === "unknown_method") {
+        throw new FeatureMissingError({ side: "server", feature: "team.routeLog" });
+      }
+      throw error;
+    });
+    return formatRouteLog(rows, args.format);
   }
   await callMethod(socketPath, "team.delete", { id: args.id, key: randomUUID() }, undefined, env);
   return `removed ${args.id}\n`;
@@ -122,6 +146,60 @@ function parseReroute(argv: readonly string[]): TeamArgs {
     throw new UsageError(REROUTE_USAGE);
   }
   return { action: "reroute", post, bot };
+}
+
+function parseRouteLog(argv: readonly string[]): TeamArgs {
+  let since: string | undefined;
+  let format: "text" | "json" | "jsonl" = "text";
+  let sawFormat = false;
+  for (let index = 0; index < argv.length; index += 1) {
+    const token = argv[index];
+    if (token === undefined) break;
+    if (token === "--since") {
+      const value = argv[index + 1];
+      if (value === undefined || since !== undefined) throw new UsageError(ROUTE_LOG_USAGE);
+      index += 1;
+      since = parseSince(value);
+      continue;
+    }
+    if (token === "--json" || token === "--jsonl") {
+      if (sawFormat) throw new UsageError(ROUTE_LOG_USAGE);
+      sawFormat = true;
+      format = token === "--json" ? "json" : "jsonl";
+      continue;
+    }
+    throw new UsageError(ROUTE_LOG_USAGE);
+  }
+  return { action: "route-log", ...(since === undefined ? {} : { since }), format };
+}
+
+function parseSince(value: string): string {
+  const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (day !== null) {
+    const year = Number(day[1]);
+    const month = Number(day[2]);
+    const dateDay = Number(day[3]);
+    const parsed = new Date(year, month - 1, dateDay);
+    if (parsed.getFullYear() !== year || parsed.getMonth() !== month - 1 || parsed.getDate() !== dateDay) {
+      throw new UsageError(ROUTE_LOG_USAGE);
+    }
+    return parsed.toISOString();
+  }
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) throw new UsageError(ROUTE_LOG_USAGE);
+  return parsed.toISOString();
+}
+
+export function formatRouteLog(rows: readonly TeamRouteLogRow[], format: "text" | "json" | "jsonl"): string {
+  if (format === "json") return `${JSON.stringify(rows, null, 2)}\n`;
+  if (format === "jsonl") return rows.length === 0 ? "" : `${rows.map((row) => JSON.stringify(row)).join("\n")}\n`;
+  return rows
+    .map((row) => {
+      const roles = row.roles.map((item) => `${item.bot}:${item.role}`).join(",");
+      const corrections = row.corrections.length === 0 ? "" : ` corrections=${row.corrections.map((item) => item.bot).join(",")}`;
+      return `${row.createdAt}  ${row.post}  ${row.conversation}  ${row.backend}  ${roles}${corrections}\n`;
+    })
+    .join("");
 }
 
 interface Flags {

@@ -35,6 +35,7 @@ import {
   type TeamPostFacts,
   type TeamRosterMember,
 } from "./teams.js";
+import { recordTeamRouteCorrection, recordTeamRouteLog, type RouteLogAttempt } from "./team-route-log.js";
 import {
   JEV_TIMEOUT_MS,
   jevClient,
@@ -95,13 +96,34 @@ interface PickedRoles {
   readonly afterSure?: Readonly<Record<string, boolean>>;
 }
 
+interface LeaderTry {
+  readonly picked: PickedRoles | null;
+  readonly model: string;
+  readonly response: unknown;
+}
+
+interface JevTry {
+  readonly status: "reply" | "failed" | "timedOut";
+  readonly picked: PickedRoles | null;
+  readonly model: string | null;
+  readonly response: unknown;
+  readonly latencyMs: number;
+  readonly at: string;
+}
+
+type TimedResult<T> =
+  | { readonly kind: "ok"; readonly value: T }
+  | { readonly kind: "failed" }
+  | { readonly kind: "timedOut" };
+
 type LeaderRouter = (
   host: LoopHost,
   teamId: string,
   input: TeamRouteInput,
   signal: AbortSignal,
   postId?: string,
-) => Promise<PickedRoles | null>;
+  onModel?: (model: string) => void,
+) => Promise<LeaderTry | null>;
 
 let leaderRouter: LeaderRouter = askLeader;
 const queues = new WeakMap<DatabaseSync, Map<string, Promise<unknown>>>();
@@ -174,21 +196,79 @@ export async function decideTeamRoute(
   facts: TeamPostFacts,
   postId?: string,
 ): Promise<TeamSendDecision> {
+  const startedAt = host.now().toISOString();
+  const attempts: RouteLogAttempt[] = [];
+  const decision = (chosen: TeamSendDecision): TeamSendDecision => {
+    if (postId !== undefined) {
+      recordTeamRouteLog(host.db, {
+        conversation: teamId,
+        post: postId,
+        context: input,
+        attempts,
+        backend: chosen.backend,
+        roles: chosen.roles.map(({ bot, role }) => ({ bot, role })),
+        createdAt: startedAt,
+      });
+    }
+    return chosen;
+  };
+
   const jev = await askJev(host, teamId, input, postId);
-  const fromJev = jev === null ? null : finish(jev, input);
-  if (fromJev !== null) {
-    const plan = await planFor(host, teamId, input, jev, fromJev, "jev", postId);
-    return { backend: "jev", roles: fromJev, ...(plan === undefined ? {} : { plan }) };
+  if (jev !== null) {
+    const fromJev = jev.status === "reply" && jev.picked !== null ? finish(jev.picked, input) : null;
+    attempts.push({
+      backend: "jev",
+      model: jev.model,
+      response: jev.response,
+      latencyMs: jev.latencyMs,
+      outcome: jev.status === "failed" ? "failed" : jev.status === "timedOut" ? "timed out" : fromJev === null ? "unsure" : "used",
+      at: jev.at,
+    });
+    if (fromJev !== null && jev.picked !== null) {
+      const plan = await planFor(host, teamId, input, jev.picked, fromJev, "jev", postId);
+      return decision({ backend: "jev", roles: fromJev, ...(plan === undefined ? {} : { plan }) });
+    }
   }
-  const leader = await withTimeout(LEADER_TIMEOUT_MS, (signal) => leaderRouter(host, teamId, input, signal, postId));
-  const fromLeader = leader === null ? null : finish(leader, input);
-  if (fromLeader !== null) {
-    const plan = await planFor(host, teamId, input, leader, fromLeader, "leader", postId);
-    return { backend: "leader", roles: fromLeader, ...(plan === undefined ? {} : { plan }) };
+
+  const leaderAt = host.now().toISOString();
+  const leaderStarted = performance.now();
+  let leaderModel: string | null = null;
+  const leaderResult = await timed(LEADER_TIMEOUT_MS, (signal) =>
+    leaderRouter(host, teamId, input, signal, postId, (model) => {
+      leaderModel = model;
+    }),
+  );
+  const leaderLatency = elapsed(leaderStarted);
+  if (leaderResult.kind === "timedOut" || leaderResult.kind === "failed") {
+    attempts.push({
+      backend: "leader",
+      model: leaderModel,
+      response: null,
+      latencyMs: leaderLatency,
+      outcome: leaderResult.kind === "timedOut" ? "timed out" : "failed",
+      at: leaderAt,
+    });
+  } else if (leaderResult.value !== null) {
+    const leader = leaderResult.value;
+    const fromLeader = leader.picked === null ? null : finish(leader.picked, input);
+    attempts.push({
+      backend: "leader",
+      model: leader.model,
+      response: leader.response,
+      latencyMs: leaderLatency,
+      outcome: leader.picked === null ? "failed" : fromLeader === null ? "unsure" : "used",
+      at: leaderAt,
+    });
+    if (fromLeader !== null && leader.picked !== null) {
+      const plan = await planFor(host, teamId, input, leader.picked, fromLeader, "leader", postId);
+      return decision({ backend: "leader", roles: fromLeader, ...(plan === undefined ? {} : { plan }) });
+    }
   }
+
   const rules = rulesRoles(facts);
   const plan = await planFor(host, teamId, input, null, rules, "rules", postId);
-  return { backend: "rules", roles: rules, ...(plan === undefined ? {} : { plan }) };
+  attempts.push({ backend: "rules", model: null, response: null, latencyMs: 0, outcome: "used", at: host.now().toISOString() });
+  return decision({ backend: "rules", roles: rules, ...(plan === undefined ? {} : { plan }) });
 }
 
 async function planFor(
@@ -327,10 +407,12 @@ async function askJev(
   teamId: string,
   input: TeamRouteInput,
   postId: string | undefined,
-): Promise<PickedRoles | null> {
+): Promise<JevTry | null> {
   const key = await host.secrets.get(TYPESAFE_SECRET).catch(() => null);
   if (key === null || key.length === 0) return null;
-  return withTimeout(JEV_TIMEOUT_MS, async (signal) => {
+  const at = host.now().toISOString();
+  const started = performance.now();
+  const outcome = await timed(JEV_TIMEOUT_MS, async (signal) => {
     let result: JevResult;
     try {
       result = await jevClient(key, host.fetch).ask(jevState(input), jevQuestions(input), signal);
@@ -340,8 +422,24 @@ async function askJev(
     }
     recordKeyCheck(host.db, key, "ok", host.now());
     recordJevUsage(host, teamId, input, postId, result);
-    return readJev(result.answers, input);
+    return { result, picked: readJev(result.answers, input) };
   });
+  const latencyMs = elapsed(started);
+  if (outcome.kind === "timedOut") {
+    return { status: "timedOut", picked: null, model: null, response: null, latencyMs, at };
+  }
+  if (outcome.kind === "failed") {
+    return { status: "failed", picked: null, model: null, response: null, latencyMs, at };
+  }
+  const { result, picked } = outcome.value;
+  return {
+    status: "reply",
+    picked,
+    model: result.model.length === 0 ? "typesafe/jev" : `typesafe/${result.model}`,
+    response: result.answers,
+    latencyMs,
+    at,
+  };
 }
 
 function recordJevUsage(
@@ -559,12 +657,15 @@ async function askLeader(
   input: TeamRouteInput,
   signal: AbortSignal,
   postId?: string,
-): Promise<PickedRoles | null> {
+  onModel?: (model: string) => void,
+): Promise<LeaderTry | null> {
   const now = host.now();
   const entry = chainFor(host.db, teamId).find((item) => entrySkipReason(host.db, item, now) === null);
   if (entry === undefined) return null;
   const load = host.loadProvider ?? ((db, secrets, account) => providerAccountFor(db, secrets, account, { fetch: host.fetch, now }));
   const loaded = await load(host.db, host.secrets, entry.account);
+  const model = `${loaded.account.provider}/${entry.model}`;
+  onModel?.(model);
   let called: string | null = null;
   const runTool = (call: { readonly name: string; readonly arguments: unknown }): Promise<AgentToolResult> => {
     if (call.name === TEAM_ROUTE_TOOL.name && called === null) called = JSON.stringify(call.arguments);
@@ -590,13 +691,23 @@ async function askLeader(
     },
     { fetch: host.fetch, runTool },
   )) {
-    if (signal.aborted) return null;
+    if (signal.aborted) return { picked: null, model, response: null };
     if (event.type === "tool_call" && event.call.name === TEAM_ROUTE_TOOL.name && called === null) called = event.call.arguments;
   }
-  if (called === null) return null;
+  if (signal.aborted) return { picked: null, model, response: null };
+  if (called === null) return { picked: null, model, response: null };
+  const response = parseResponse(called);
   const parsed = parsePicked(called);
-  if (parsed === null || hasUnknownMember(parsed, input)) return null;
-  return parsed;
+  if (parsed === null || hasUnknownMember(parsed, input)) return { picked: null, model, response };
+  return { picked: parsed, model, response };
+}
+
+function parseResponse(raw: string): unknown {
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch {
+    return raw;
+  }
 }
 
 const LEADER_PLAN_SYSTEM = [
@@ -788,6 +899,7 @@ export function rerouteTeamPost(host: LoopHost, params: Params<"team.reroute">):
     ];
     const next: TeamRoute = { ...route, roles, corrections: [...(route.corrections ?? []), { bot: params.bot, at: now }] };
     host.db.prepare("UPDATE messages SET data = ? WHERE id = ?").run(JSON.stringify({ ...data, teamRoute: next }), params.post);
+    recordTeamRouteCorrection(host.db, params.post, { bot: params.bot, at: now });
     appendEvent(host.db, { type: "message", ref: params.post, createdAt: now });
     const seat = seatOf(host.db, teamId, params.bot, now);
     const thread = teamThreadBlock(recentTeamLines(host.db, teamId, { excludePost: params.post }), params.bot);
@@ -834,6 +946,33 @@ function mapFor<V>(map: WeakMap<DatabaseSync, Map<string, V>>, db: DatabaseSync)
   const created = new Map<string, V>();
   map.set(db, created);
   return created;
+}
+
+async function timed<T>(ms: number, work: (signal: AbortSignal) => Promise<T>): Promise<TimedResult<T>> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<TimedResult<T>>((resolve) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      resolve({ kind: "timedOut" });
+    }, ms);
+    timer.unref();
+  });
+  try {
+    return await Promise.race([
+      work(controller.signal).then(
+        (value): TimedResult<T> => ({ kind: "ok", value }),
+        (): TimedResult<T> => ({ kind: "failed" }),
+      ),
+      expired,
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function elapsed(started: number): number {
+  return Math.max(0, Math.round(performance.now() - started));
 }
 
 async function withTimeout<T>(ms: number, work: (signal: AbortSignal) => Promise<T | null>): Promise<T | null> {

@@ -52,6 +52,10 @@ Skills are listed by name in the request. Read one with the read tool as `skill:
 - `maru bot message <bot> <text>` messages another bot. If that bot is busy, the message waits behind its work in order; the command prints `started`, `queued (position N, behind <turn>)`, or `refused: <reason>`. Add `--urgent` only for an outage, a security problem, or a broken release: it stops that bot's running turn and starts yours now. The answer comes back on its own, and one exchange holds at most 5 messages. A further message in that exchange is not answered, and the command prints why. When the user @mentions another bot in your direct chat, nothing is sent until you decide. If the message is work for that bot, run `maru bot message --handoff <bot> <brief>` with a brief you write (the task, decisions already made, links and issue numbers, what to send back). If the mention is only a reference, do not hand off; `maru bot message --no-handoff <bot> <reason>` records a one-line reason. Only a bot mentioned in that message can be handed to, once; name it by id or by its display name. Do not mention the sender back.
 - When another bot messages you, your final answer goes back to it and is shown in the person's chat. If you have nothing new to add, or would only acknowledge or thank, run `maru send --quiet`: nothing is sent back and the exchange ends. Write what the person reads in the language the person uses in that conversation.
 
+## Teams
+
+- `maru team route-log [--since <date>] [--json | --jsonl]` prints stored team routing decisions for evaluation, including the context sent, each router's raw reply and outcome, final roles, and corrections.
+
 ## Workers
 
 `maru worker` takes `start`, `update`, `finish`, `inbox`, `ls`, `steer`, `stop`, `rerun`, and `dismiss`.

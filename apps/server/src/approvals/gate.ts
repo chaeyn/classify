@@ -28,6 +28,7 @@ const BOT_READS: ReadonlySet<string> = new Set([
   "bot.soul.get",
   "bot.soul.update",
   "bot.soul.history",
+  "team.routeLog",
 ]);
 
 const ROUTINE_METHODS: ReadonlySet<string> = new Set([
