@@ -68,6 +68,24 @@ describe("compaction", () => {
     });
   });
 
+  it("reads the history again after a near-window fold leaves folded rows out of the request", async () => {
+    const db = open();
+    const { conversationId } = seedOne(db);
+    insertWindow(db);
+    const oldSeq = insertOld(db, conversationId);
+    const requests: ModelRequest[] = [];
+    const summaries = { n: 0 };
+    const host = makeHost(db, pongs(requests, summaries));
+    const sent = sendConversation(host, { conversation: conversationId, id: "msg-fold", text: ASK });
+    await settle(db, sent.turn);
+    expect(summaries.n).toBe(1);
+    expect(summaryRow(db, conversationId)).toEqual({ context_summary: SUMMARY, summarized_through_seq: oldSeq });
+    const chat = requests.find((request) => !isSummary(request));
+    expect(chat).toBeDefined();
+    expect(JSON.stringify(chat)).not.toContain("lighthouse-token");
+    expect(chat?.messages.find((message) => message.role === "user")).toEqual({ role: "user", text: ASK });
+  });
+
   it("stores the summary call as a compaction row of the bot and of the turn", async () => {
     const db = open();
     const { conversationId } = seedOne(db);

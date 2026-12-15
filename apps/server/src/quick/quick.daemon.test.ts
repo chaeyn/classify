@@ -251,11 +251,11 @@ describe("quick chat", () => {
       extraTokens: 0,
     };
     const folded: number[] = [];
-    expect(await compactTurn({ ...common, conversationId: quick, turnId: "none", onFolded: (fold) => folded.push(fold.length) })).toBe(false);
+    expect((await compactTurn({ ...common, conversationId: quick, turnId: "none", onFolded: (fold) => folded.push(fold.length) })).folded).toBe(false);
     expect(summarizer).toEqual([]);
     expect(textOrNull(world.db.prepare("SELECT context_summary FROM conversations WHERE id = ?").get(quick) ?? {}, "context_summary")).toBeNull();
 
-    expect(await compactTurn({ ...common, conversationId: main, turnId: "none", onFolded: (fold) => folded.push(fold.length) })).toBe(true);
+    expect((await compactTurn({ ...common, conversationId: main, turnId: "none", onFolded: (fold) => folded.push(fold.length) })).folded).toBe(true);
     expect(summarizer).toHaveLength(1);
     expect(summarizer[0]).toContain("main message 0");
     expect(summarizer[0]).not.toContain("zebrafoxtrot");

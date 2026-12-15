@@ -1,14 +1,17 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { Message } from "@chaeyn/maru-protocol";
 import { createBot, listBots } from "../bots/bots.js";
+import { editMessage } from "./edit.js";
 import { appendEvent, eventsAfter, migrate, openDatabase } from "../db/database.js";
 import { removeTempDirs, tempDatabaseFile } from "../db/temp-database.test-util.js";
 import {
   CONVERSATION_PAGE_BEFORE_SQL,
   CONVERSATION_PAGE_NEWEST_SQL,
   insertMessage,
+  listStoredMessages,
   PAGE_LIMIT,
   readConversationPage,
+  updateStep,
   type ReadPage,
 } from "./messages.js";
 
@@ -163,3 +166,123 @@ function apply(page: ReadPage, later: readonly { readonly seq: number; readonly 
   }
   return ids;
 }
+
+describe("listStoredMessages parse cache", () => {
+  it("re-parses an edited message and drops rows it replaced", () => {
+    const db = openDatabase(tempDatabaseFile());
+    try {
+      migrate(db);
+      createBot(db, { id: "bot-1", name: "Bot" }, NOW);
+      const conversation = listBots(db).conversations[0];
+      if (conversation === undefined) throw new Error("no conversation");
+      insertMessage(db, {
+        id: "m-1",
+        conversationId: conversation.id,
+        kind: "user",
+        authorBotId: null,
+        turnId: null,
+        text: "first",
+        data: { attachments: [] },
+        createdAt: NOW,
+        unread: false,
+      });
+      insertMessage(db, {
+        id: "m-2",
+        conversationId: conversation.id,
+        kind: "user",
+        authorBotId: null,
+        turnId: null,
+        text: "second",
+        data: { attachments: [] },
+        createdAt: NOW,
+        unread: false,
+      });
+      const before = listStoredMessages(db, conversation.id);
+      expect(before.map((row) => row.message.id)).toEqual(["m-1", "m-2"]);
+      editMessage(db, { conversationId: conversation.id, messageId: "m-1", text: "first edited", now: NOW });
+      const after = listStoredMessages(db, conversation.id);
+      expect(after.map((row) => row.message.id)).toEqual(["m-1"]);
+      expect(after[0]?.message.kind === "user" ? after[0].message.text : "").toBe("first edited");
+      expect(after[0]).not.toBe(before[0]);
+      expect(db.prepare("SELECT replaced_by FROM messages WHERE id = 'm-2'").get()).toEqual({ replaced_by: "m-1" });
+    } finally {
+      db.close();
+    }
+  });
+
+  it("re-parses an updated step row", () => {
+    const db = openDatabase(tempDatabaseFile());
+    try {
+      migrate(db);
+      createBot(db, { id: "bot-1", name: "Bot" }, NOW);
+      const conversation = listBots(db).conversations[0];
+      if (conversation === undefined) throw new Error("no conversation");
+      insertMessage(db, {
+        id: "step-1",
+        conversationId: conversation.id,
+        kind: "step",
+        authorBotId: "bot-1",
+        turnId: null,
+        text: "old summary",
+        data: { tool: "shell", status: "running", summary: "old summary", callId: "call-1", arguments: "{}", batch: "batch-1" },
+        createdAt: NOW,
+        unread: false,
+      });
+      const before = listStoredMessages(db, conversation.id)[0];
+      expect(before?.message.kind === "step" ? before.message.status : "").toBe("running");
+      updateStep(db, "step-1", {
+        tool: "shell",
+        status: "done",
+        summary: "new summary",
+        narration: null,
+        callId: "call-1",
+        arguments: "{}",
+        batch: "batch-1",
+        result: "finished",
+      });
+      const after = listStoredMessages(db, conversation.id)[0];
+      expect(after).not.toBe(before);
+      expect(after?.message.kind === "step" ? after.message.status : "").toBe("done");
+      expect(after?.step?.summary).toBe("new summary");
+      expect(after?.step?.result).toBe("finished");
+    } finally {
+      db.close();
+    }
+  });
+
+  it("keeps the eight most recently read conversations and drops the ninth", () => {
+    const db = openDatabase(tempDatabaseFile());
+    try {
+      migrate(db);
+      const ids: string[] = [];
+      for (let index = 0; index < 9; index += 1) {
+        createBot(db, { id: `bot-${String(index)}`, name: `Bot ${String(index)}` }, NOW);
+      }
+      const conversations = db.prepare("SELECT id FROM conversations WHERE kind = 'main' ORDER BY rowid").all();
+      for (const [index, row] of conversations.entries()) {
+        const id = String(row.id);
+        ids.push(id);
+        insertMessage(db, {
+          id: `m-${String(index)}`,
+          conversationId: id,
+          kind: "user",
+          authorBotId: null,
+          turnId: null,
+          text: `text ${String(index)}`,
+          data: { attachments: [] },
+          createdAt: NOW,
+          unread: false,
+        });
+      }
+      const first = listStoredMessages(db, ids[0] ?? "")[0];
+      expect(first).toBeDefined();
+      expect(listStoredMessages(db, ids[0] ?? "")[0]).toBe(first);
+      for (let index = 1; index < 9; index += 1) {
+        expect(listStoredMessages(db, ids[index] ?? "")[0]).toBeDefined();
+      }
+      expect(listStoredMessages(db, ids[0] ?? "")[0]).not.toBe(first);
+    } finally {
+      db.close();
+    }
+  });
+});

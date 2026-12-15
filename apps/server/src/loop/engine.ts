@@ -31,6 +31,7 @@ import {
   QUEUE_ORDER,
   updateStep,
   type StepData,
+  type StoredMessage,
 } from "../conversations/messages.js";
 import { cancelWaiting, isWaitingOnTerminal } from "../exec/registry.js";
 import { applyOnce, clearTurnRead, listQueue, noteQueueMoved, noteTurnRead, requireQueued } from "../conversations/queue.js";
@@ -51,7 +52,7 @@ import { appendEvent, newestSeq, withTransaction } from "../db/database.js";
 import { hookNameOf, hookTurnPrompt } from "../hooks/turn.js";
 import { int, text, textOrNull, type Row } from "../db/rows.js";
 import { attachMedia } from "../media/attach.js";
-import { backgroundTarget, effortFor } from "../models/tasks.js";
+import { backgroundTarget, effortFor, type BackgroundTarget } from "../models/tasks.js";
 import { bindAttachments } from "../media/store.js";
 import type { InterruptReason, TurnTrigger } from "../db/schema.js";
 import { botFolder } from "../permissions/paths.js";
@@ -220,7 +221,10 @@ interface ActiveTurn {
   readonly inputMessageId: string | null;
   readonly entry: ConcreteChainEntry | null;
   readonly accountLabel: string | null;
+  readonly backgroundTarget: BackgroundTarget | null | undefined;
 }
+
+const carriedTargets = new WeakMap<DatabaseSync, Map<string, BackgroundTarget | null>>();
 
 interface Collected {
   text: string;
@@ -435,7 +439,15 @@ export function sendConversation(
   return { message: created.messageId, turn: created.turnId };
 }
 
-export function launchHeld(host: LoopHost, turnId: string): void {
+export function launchHeld(host: LoopHost, turnId: string, target?: BackgroundTarget | null): void {
+  if (target !== undefined) {
+    let map = carriedTargets.get(host.db);
+    if (map === undefined) {
+      map = new Map();
+      carriedTargets.set(host.db, map);
+    }
+    map.set(turnId, target);
+  }
   launch(host, turnId);
 }
 
@@ -1180,8 +1192,11 @@ async function runTurn(host: LoopHost, turnId: string, signal: AbortSignal): Pro
       onDiscard: () => {
         discardPartial(host, turnId);
       },
-      compact: (entry) =>
-        (host.compact ?? compactTurn)(compactionRequest(host, active, entry.account, entry.model, signal, "too-long")),
+      compact: async (entry) => {
+        const request = compactionRequest(host, active, entry.account, entry.model, signal, "too-long");
+        if (host.compact !== undefined) return host.compact(request);
+        return (await compactTurn(request)).folded;
+      },
       noteSkip: (entry, failure) => {
         persistSkip(host.db, entry, failure, host.now());
       },
@@ -1206,6 +1221,7 @@ async function runTurn(host: LoopHost, turnId: string, signal: AbortSignal): Pro
   } finally {
     endTurnToken(turnId);
     controllerMap(host.db).delete(turnId);
+    carriedTargets.get(host.db)?.delete(turnId);
   }
 }
 
@@ -1329,12 +1345,13 @@ async function collect(
   const quick = isQuickConversation(host.db, active.conversationId);
   const tools = toolsFor(host, last, quick);
   const chain = active.entry;
+  if (active.trigger === "user" && !quick) attachRecall(host.db, host.dataDir, active);
   benchMark("compact.start");
+  let compacted: { readonly folded: boolean; readonly rows: readonly StoredMessage[] | null } = { folded: false, rows: null };
   if (chain !== null) {
-    await compactTurn(compactionRequest(host, active, chain.account, chain.model, turnSignal, "near-window"));
+    compacted = await compactTurn(compactionRequest(host, active, chain.account, chain.model, turnSignal, "near-window"));
   }
   benchMark("compact.end");
-  if (active.trigger === "user" && !quick) attachRecall(host.db, host.dataDir, active);
   const compaction = readCompaction(host.db, active.conversationId);
   const system = withSummary(systemFor(host, active.botId, active.conversationId, quick ? active.conversationId : undefined) ?? "", compaction.text);
   const replayPrompt =
@@ -1351,7 +1368,11 @@ async function collect(
     .filter((part) => part.length > 0)
     .join("\n\n");
   benchMark("history.start");
-  const rows = listStoredMessages(host.db, active.conversationId, compaction.throughSeq);
+  benchMark("history.start");
+  const rows =
+    !compacted.folded && compacted.rows !== null
+      ? compacted.rows
+      : listStoredMessages(host.db, active.conversationId, compaction.throughSeq);
   benchMark("history.end");
   const contextRows = replayPrompt ? rows.filter((row) => row.message.turn === active.id) : rows;
   const newest = rows.at(-1);
@@ -2121,6 +2142,7 @@ function loadActive(host: LoopHost, turnId: string): ActiveTurn | null {
     inputMessageId: textOrNull(row, "input_message_id"),
     entry: null,
     accountLabel: null,
+    backgroundTarget: carriedTargets.get(host.db)?.get(turnId),
   };
 }
 
@@ -2531,7 +2553,7 @@ function compactionRequest(
   signal: AbortSignal,
   reason: CompactRequest["reason"],
 ): CompactRequest {
-  const fast = backgroundTarget(host.db);
+  const fast = active.backgroundTarget === undefined ? backgroundTarget(host.db) : active.backgroundTarget;
   return {
     conversationId: active.conversationId,
     turnId: active.id,

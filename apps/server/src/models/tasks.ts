@@ -194,10 +194,13 @@ export function resolveTurn(db: DatabaseSync, conversationId: string, now: Date 
   };
 }
 
-export function backgroundTarget(
-  db: DatabaseSync,
-  now: Date = new Date(),
-): { readonly account: string; readonly model: string; readonly effort: string | null } | null {
+export interface BackgroundTarget {
+  readonly account: string;
+  readonly model: string;
+  readonly effort: string | null;
+}
+
+export function backgroundTarget(db: DatabaseSync, now: Date = new Date()): BackgroundTarget | null {
   const fast = (readStored(db) ?? emptyStored()).fast;
   if (fast.model === null) return null;
   const entry = resolveChainEntry(db, fast.model, now);

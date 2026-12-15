@@ -104,29 +104,37 @@ export function readCompaction(
   };
 }
 
-export async function compactTurn(request: CompactRequest): Promise<boolean> {
-  if (isQuick(request.db, request.conversationId)) return false;
+interface CompactResult {
+  readonly folded: boolean;
+  readonly rows: readonly StoredMessage[] | null;
+}
+
+export async function compactTurn(request: CompactRequest): Promise<CompactResult> {
+  if (isQuick(request.db, request.conversationId)) return { folded: false, rows: null };
   const stored = readCompaction(request.db, request.conversationId);
   benchMark("history.start");
   const live = listStoredMessages(request.db, request.conversationId, stored.throughSeq);
   benchMark("history.end");
   const limit = historyLimit(request);
-  if (request.reason === "near-window" && countedTokens(stored.text, live) < limit) return false;
+  if (request.reason === "near-window" && countedTokens(stored.text, live) < limit) return { folded: false, rows: live };
   const fold = rowsToFold(request.reason, live, request.turnId, limit, estimateTokens(stored.text));
-  if (fold.length === 0) return false;
+  if (fold.length === 0) return { folded: false, rows: live };
   if (isAborted(request.signal)) throw new Cancelled();
   const timing = request.timing ?? FOLD_TIMING;
   const job = runningFold(request) ?? startFold(request, stored.text, fold, timing);
   request.onFolding?.(true);
   try {
     const finished = await waitForFold(job, request.signal);
-    if (finished === true || request.reason === "near-window") return finished === true;
+    if (finished === true || request.reason === "near-window") {
+      return { folded: finished === true, rows: finished === true ? null : live };
+    }
     const summary = await summarizeTail(request, stored.text, fold, timing.callMs);
     if (isAborted(request.signal)) throw new Cancelled();
-    if (summary === null) return false;
+    if (summary === null) return { folded: false, rows: live };
     const covered = newestSeq(fold);
     if (writeSummary(request.db, request.conversationId, summary, covered, false) === "advanced") request.onFolded?.(fold);
-    return (readCompaction(request.db, request.conversationId).throughSeq ?? 0) >= covered;
+    const folded = (readCompaction(request.db, request.conversationId).throughSeq ?? 0) >= covered;
+    return { folded, rows: folded ? null : live };
   } finally {
     request.onFolding?.(false);
   }
@@ -502,7 +510,26 @@ function sentForms(rows: readonly StoredMessage[]): Map<string, string> {
   return forms;
 }
 
+interface TokenEntry {
+  readonly form: string;
+  readonly tokens: number;
+}
+
+const tokenMemo = new WeakMap<StoredMessage, TokenEntry>();
+
 function rowTokens(row: StoredMessage, forms: ReadonlyMap<string, string>): number {
+  const form =
+    row.message.kind === "step"
+      ? (forms.get(row.message.id) ?? sentResult(row.step?.result ?? "", row.message.id))
+      : "";
+  const cached = tokenMemo.get(row);
+  if (cached !== undefined && cached.form === form) return cached.tokens;
+  const tokens = countRowTokens(row, form);
+  tokenMemo.set(row, { form, tokens });
+  return tokens;
+}
+
+function countRowTokens(row: StoredMessage, form: string): number {
   const message = row.message;
   switch (message.kind) {
     case "user":
@@ -516,7 +543,7 @@ function rowTokens(row: StoredMessage, forms: ReadonlyMap<string, string>): numb
       return (
         estimateTokens(message.summary) +
         estimateTokens(row.step?.narration ?? "") +
-        estimateTokens(forms.get(message.id) ?? sentResult(row.step?.result ?? "", message.id))
+        estimateTokens(form)
       );
     }
     default: {
