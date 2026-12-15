@@ -1,5 +1,5 @@
 export const SUGGESTION_KEYCAP = ' Tab   '
-export const SUGGESTION_KEYCAP_USES = 5
+const SUGGESTION_KEYCAP_USES = 5
 const USES_KEY = 'maru.replySuggestionTabUses'
 
 export function fit(

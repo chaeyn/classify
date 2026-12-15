@@ -1,7 +1,7 @@
 import { isOwnerUserTurn, type Message } from '../../shared/assistant'
 import type { ServerSettingsSnapshot } from '../../shared/server-settings'
 
-export function teamRouteDone(messages: readonly Message[]): boolean {
+function teamRouteDone(messages: readonly Message[]): boolean {
   const post = [...messages]
     .reverse()
     .find(

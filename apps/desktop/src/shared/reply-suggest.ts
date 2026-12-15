@@ -17,13 +17,13 @@ export type ReplySuggestApi = {
 
 const ID_TEXT = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/
 
-export function isReplySuggestId(value: unknown): value is string {
+function isReplySuggestId(value: unknown): value is string {
   return (
     typeof value === 'string' && value.length >= 1 && value.length <= 128 && ID_TEXT.test(value)
   )
 }
 
-export function isSuggestionCount(value: unknown): value is number {
+function isSuggestionCount(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 }
 
