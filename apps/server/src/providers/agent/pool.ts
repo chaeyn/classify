@@ -185,9 +185,30 @@ type Live = {
   callsAfterLimit: number;
 };
 
+type ParkedAgentSlot = {
+  readonly accountId: string;
+  readonly conversation?: AgentConversation;
+  readonly close: (reason: string) => Promise<void>;
+  readonly busy: () => boolean;
+  lastUsed: number;
+  closing: Promise<void> | undefined;
+};
+
+type ParkedAgentProcess = {
+  readonly accountId: string;
+  readonly conversation?: AgentConversation;
+  readonly close: (reason: string) => Promise<void>;
+  readonly busy: () => boolean;
+};
+
+type ParkedAgentRegistration = {
+  readonly close: (reason?: string) => Promise<void>;
+};
+
 const entries = new Map<string, Entry>();
 const gates = new Map<string, Promise<void>>();
 const lives = new Set<Live>();
+const parked = new Set<ParkedAgentSlot>();
 const bySession = new Map<string, Live>();
 const byConversation = new Map<string, Live>();
 const stoppedFor = new Map<string, string>();
@@ -219,12 +240,33 @@ function enqueue<T>(
 
 export async function closeAgentProcess(accountId: string): Promise<void> {
   const owned = [...entries.values()].filter((entry) => entry.accountId === accountId);
-  await Promise.all(owned.map((entry) => stopEntry(entry, "account changed")));
+  const parkedOwned = [...parked].filter((slot) => slot.accountId === accountId).map((slot) => closeParkedSlot(slot, "account changed"));
+  await Promise.all([...owned.map((entry) => stopEntry(entry, "account changed")), ...parkedOwned]);
 }
 
 export async function closeAgentProcesses(reason = "closed"): Promise<void> {
   const pending = [...entries.values()].map((entry) => stopEntry(entry, reason));
-  await Promise.all(pending);
+  const parkedPending = [...parked].map((slot) => closeParkedSlot(slot, reason));
+  await Promise.all([...pending, ...parkedPending]);
+}
+
+export async function reserveAgentProcess(cap: number): Promise<void> {
+  await makeRoom(cap, 1);
+}
+
+export function trackParkedAgentProcess(process: ParkedAgentProcess): ParkedAgentRegistration {
+  const slot: ParkedAgentSlot = { ...process, lastUsed: nextUse(), closing: undefined };
+  parked.add(slot);
+  return {
+    close: (reason = "closed") => closeParkedSlot(slot, reason),
+  };
+}
+
+function closeParkedSlot(slot: ParkedAgentSlot, reason: string): Promise<void> {
+  if (slot.closing !== undefined) return slot.closing;
+  parked.delete(slot);
+  slot.closing = slot.close(reason);
+  return slot.closing;
 }
 
 export async function closeAgentConversations(
@@ -743,16 +785,23 @@ function conversationKey(conversation: AgentConversation): string {
   return `conversation\0${conversation.id}\0${conversation.bot}`;
 }
 
-async function makeRoom(cap: number): Promise<void> {
+async function makeRoom(cap: number, adding = 1): Promise<void> {
   const limit = Math.max(1, cap);
-  while (lives.size >= limit) {
-    let oldest: Live | undefined;
+  while (lives.size + parked.size + adding > limit) {
+    let oldestLive: Live | undefined;
     for (const live of lives) {
       if (live.busy || live.closing !== undefined) continue;
-      if (oldest === undefined || live.lastUsed < oldest.lastUsed) oldest = live;
+      if (oldestLive === undefined || live.lastUsed < oldestLive.lastUsed) oldestLive = live;
     }
-    if (oldest === undefined) return;
-    await closeLive(oldest, "process cap");
+    let oldestParked: ParkedAgentSlot | undefined;
+    for (const slot of parked) {
+      if (slot.busy() || slot.closing !== undefined) continue;
+      if (oldestParked === undefined || slot.lastUsed < oldestParked.lastUsed) oldestParked = slot;
+    }
+    if (oldestLive === undefined && oldestParked === undefined) return;
+    const liveIsOlder = oldestLive !== undefined && (oldestParked === undefined || oldestLive.lastUsed < oldestParked.lastUsed);
+    if (liveIsOlder && oldestLive !== undefined) await closeLive(oldestLive, "process cap");
+    else if (oldestParked !== undefined) await closeParkedSlot(oldestParked, "process cap");
   }
 }
 

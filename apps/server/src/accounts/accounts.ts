@@ -211,7 +211,7 @@ export async function removeAccount(
   if (existing === null) return {};
   const claude = existing.kind === "subscription" && existing.engine === "claude";
   if (claude) cancelClaudeLogin(id);
-  if (existing.kind === "subscription") await closeAgentProcess(id);
+  await closeAgentProcess(id);
   withTransaction(db, () => {
     db.prepare("DELETE FROM models WHERE account_id = ?").run(id);
     db.prepare("DELETE FROM accounts WHERE id = ?").run(id);

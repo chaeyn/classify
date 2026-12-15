@@ -1,4 +1,6 @@
-import type { SdkApi, SdkOptions, SdkQuery, SdkUserInput } from "./claude-sdk.js";
+import { createConnection } from "node:net";
+import { createInterface } from "node:readline";
+import type { SdkApi, SdkOptions, SdkQuery, SdkStartupParams, SdkUserInput, SdkWarmQuery } from "./claude-sdk.js";
 import type { SdkMessage } from "./claude-sdk-events.js";
 
 export const SESSION = "11111111-1111-4111-8111-111111111111";
@@ -139,15 +141,58 @@ export class FakeQuery implements SdkQuery {
   }
 }
 
+class FakeWarmQuery implements SdkWarmQuery {
+  readonly options: SdkOptions;
+  queried = false;
+  closed = false;
+  failure: Error | null = null;
+  private readonly sdk: FakeSdk;
+
+  constructor(options: SdkOptions, sdk: FakeSdk) {
+    this.options = options;
+    this.sdk = sdk;
+  }
+
+  die(error = new Error("the parked process exited")): void {
+    this.failure = error;
+  }
+
+  query(prompt: string | AsyncIterable<SdkUserInput>): SdkQuery {
+    if (this.queried) throw new Error("WarmQuery.query() can only be called once");
+    this.queried = true;
+    if (this.closed) throw new Error("the parked process is closed");
+    const query = new FakeQuery(this.options, prompt);
+    this.sdk.queries.push(query);
+    if (this.failure !== null) query.crash(this.failure);
+    else this.sdk.onQuery?.(query);
+    return query;
+  }
+
+  close(): void {
+    this.closed = true;
+  }
+}
+
 export class FakeSdk implements SdkApi {
   readonly queries: FakeQuery[] = [];
+  readonly warms: FakeWarmQuery[] = [];
   onQuery: ((query: FakeQuery) => void) | null = null;
+  failStartup: Error | null = null;
 
   query(params: { readonly prompt: string | AsyncIterable<SdkUserInput>; readonly options: SdkOptions }): SdkQuery {
     const query = new FakeQuery(params.options, params.prompt);
     this.queries.push(query);
     this.onQuery?.(query);
     return query;
+  }
+
+  startup(params?: SdkStartupParams): Promise<SdkWarmQuery> {
+    if (this.failStartup !== null) return Promise.reject(this.failStartup);
+    const options = params?.options;
+    if (options === undefined) return Promise.reject(new Error("startup needs options"));
+    const warm = new FakeWarmQuery(options, this);
+    this.warms.push(warm);
+    return Promise.resolve(warm);
   }
 
   get last(): FakeQuery {
@@ -159,4 +204,26 @@ export class FakeSdk implements SdkApi {
 
 export async function tick(times = 3): Promise<void> {
   for (let index = 0; index < times; index += 1) await new Promise<void>((resolve) => setImmediate(resolve));
+}
+
+export async function callMcpServer(server: unknown, calls: readonly { readonly method: string; readonly params: unknown }[]): Promise<unknown[]> {
+  const config = server as { readonly env?: Readonly<Record<string, string>> };
+  const socket = config.env?.["MARU_MCP_SOCKET"];
+  if (socket === undefined) throw new Error("no mcp socket");
+  const connection = createConnection(socket);
+  await new Promise<void>((resolve) => {
+    connection.once("connect", () => {
+      resolve();
+    });
+  });
+  const lines = createInterface({ input: connection });
+  const replies: unknown[] = [];
+  const iterator = lines[Symbol.asyncIterator]();
+  for (const [index, call] of calls.entries()) {
+    connection.write(`${JSON.stringify({ jsonrpc: "2.0", id: index + 1, method: call.method, params: call.params })}\n`);
+    const next = await iterator.next();
+    replies.push((JSON.parse(String(next.value)) as { result: unknown }).result);
+  }
+  connection.end();
+  return replies;
 }

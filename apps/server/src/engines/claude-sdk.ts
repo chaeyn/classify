@@ -77,8 +77,19 @@ export interface SdkQuery extends AsyncIterable<SdkMessage> {
   close(): void;
 }
 
+export type SdkStartupParams = {
+  readonly options?: SdkOptions;
+  readonly initializeTimeoutMs?: number;
+};
+
+export interface SdkWarmQuery {
+  query(prompt: string | AsyncIterable<SdkUserInput>): SdkQuery;
+  close(): void;
+}
+
 export interface SdkApi {
   query(params: { readonly prompt: string | AsyncIterable<SdkUserInput>; readonly options: SdkOptions }): SdkQuery;
+  startup?(params?: SdkStartupParams): Promise<SdkWarmQuery>;
 }
 
 export class SdkUnavailable extends Error {
@@ -131,7 +142,13 @@ export async function loadSdk(): Promise<SdkApi> {
   }
   const query = (loaded as { readonly query?: unknown }).query;
   if (typeof query !== "function") throw new SdkUnavailable("it has no query()");
-  return { query: (params) => (query as SdkApi["query"])(params) };
+  const startup = (loaded as { readonly startup?: unknown }).startup;
+  const api: SdkApi = { query: (params) => (query as SdkApi["query"])(params) };
+  if (typeof startup === "function") {
+    const warm = startup as (params?: SdkStartupParams) => Promise<SdkWarmQuery>;
+    api.startup = (params) => warm(params);
+  }
+  return api;
 }
 
 export function sdkRunEnv(
