@@ -9,23 +9,31 @@ export function isTokenArgument(name: string): boolean {
 }
 
 export function hasTokenArgument(args: Readonly<Record<string, unknown>>): boolean {
-  return Object.keys(args).some((name) => isTokenArgument(name));
+  return containsToken(args);
 }
 
 export function withoutTokenArguments(args: Readonly<Record<string, unknown>>): Record<string, unknown> {
-  const kept: Record<string, unknown> = {};
-  for (const [name, value] of Object.entries(args)) {
-    if (!isTokenArgument(name)) kept[name] = value;
-  }
-  return kept;
+  return stripTokens(args) as Record<string, unknown>;
 }
 
 export function displayTokenArguments(args: Readonly<Record<string, unknown>>): Record<string, unknown> {
-  const shown: Record<string, unknown> = {};
-  for (const [name, value] of Object.entries(args)) {
-    shown[name] = isTokenArgument(name) ? CONFIRMATION_TOKEN : value;
+  return displayTokenValues(args) as Record<string, unknown>;
+}
+
+function containsToken(value: unknown): boolean {
+  if (Array.isArray(value)) return value.some(containsToken);
+  if (!isPlainObject(value)) return false;
+  return Object.entries(value).some(([name, item]) => isTokenArgument(name) || containsToken(item));
+}
+
+function stripTokens(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(stripTokens);
+  if (!isPlainObject(value)) return value;
+  const kept: Record<string, unknown> = {};
+  for (const [name, item] of Object.entries(value)) {
+    if (!isTokenArgument(name)) kept[name] = stripTokens(item);
   }
-  return shown;
+  return kept;
 }
 
 export function displayTokenValues(value: unknown): unknown {
