@@ -10,8 +10,8 @@ function statusText(state: ServerApprovalsState | undefined): string | null {
 export function ApprovalsSection() {
   const t = useT()
   const snapshot = useApprovals()
-  const now = useNow(1000)
   const pending = snapshot?.pending ?? []
+  const now = useNow(pending.length > 0)
   const status = statusText(snapshot?.state)
 
   return (

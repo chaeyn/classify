@@ -2,7 +2,7 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { WorkersApi, WorkersSnapshot } from '../../shared/jobs'
+import type { WorkerView, WorkersApi, WorkersSnapshot } from '../../shared/jobs'
 import { AssistantContext, type AssistantEnvironment } from './context'
 import type { AssistantStore } from './store'
 import { useJobs } from './useJobs'
@@ -16,6 +16,25 @@ const snapshot: WorkersSnapshot = {
   fetchedAt: 0,
 }
 
+function snapshotWith(agentId: string, progress: string): WorkersSnapshot {
+  return {
+    agentId,
+    sessionKey: null,
+    workers: [
+      {
+        id: 'worker-1',
+        title: 'Fix login',
+        kind: 'local-agent',
+        status: 'running',
+        progress,
+        updatedAt: new Date(0).toISOString(),
+      } as WorkerView,
+    ],
+    gaps: [],
+    fetchedAt: 0,
+  }
+}
+
 let visibility: DocumentVisibilityState = 'visible'
 
 function setVisibility(next: DocumentVisibilityState) {
@@ -27,7 +46,9 @@ function setVisibility(next: DocumentVisibilityState) {
 
 function setup() {
   const stop = vi.fn()
-  const watch = vi.fn((_input: unknown, callback: (next: WorkersSnapshot) => void) => {
+  const callbacks = new Map<string, (next: WorkersSnapshot) => void>()
+  const watch = vi.fn((input: { agentId: string }, callback: (next: WorkersSnapshot) => void) => {
+    callbacks.set(input.agentId, callback)
     callback(snapshot)
     return stop
   })
@@ -43,7 +64,7 @@ function setup() {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <AssistantContext.Provider value={environment}>{children}</AssistantContext.Provider>
   )
-  return { watch, stop, list, wrapper }
+  return { watch, stop, list, callbacks, wrapper }
 }
 
 beforeEach(() => {
@@ -72,22 +93,46 @@ describe('Workers polling and window visibility', () => {
     expect(watch).toHaveBeenCalledTimes(2)
   })
 
-  it('does not poll roster subtitles while hidden and reads at once when shown', async () => {
-    vi.useFakeTimers()
-    const { list, wrapper } = setup()
+  it('watches roster subtitles while visible, stops while hidden, and never polls workers.list', () => {
+    const { watch, stop, list, wrapper } = setup()
     const agentIds = ['chief', 'research']
     renderHook(() => useJobSubtitles(agentIds), { wrapper })
-    await act(() => vi.advanceTimersByTimeAsync(0))
-    expect(list).toHaveBeenCalledTimes(2)
+    expect(watch.mock.calls.map(([input]) => input)).toEqual([
+      { agentId: 'chief' },
+      { agentId: 'research' },
+    ])
+    expect(list).not.toHaveBeenCalled()
 
     setVisibility('hidden')
-    await act(() => vi.advanceTimersByTimeAsync(60_000))
-    expect(list).toHaveBeenCalledTimes(2)
+    expect(stop).toHaveBeenCalledTimes(2)
 
     setVisibility('visible')
-    await act(() => vi.advanceTimersByTimeAsync(0))
-    expect(list).toHaveBeenCalledTimes(4)
-    await act(() => vi.advanceTimersByTimeAsync(5000))
-    expect(list).toHaveBeenCalledTimes(6)
+    expect(watch).toHaveBeenCalledTimes(4)
+    expect(list).not.toHaveBeenCalled()
+  })
+
+  it('keeps the same Map when a watched line does not change', () => {
+    const { callbacks, wrapper } = setup()
+    const agentIds = ['chief']
+    const { result } = renderHook(() => useJobSubtitles(agentIds), { wrapper })
+    const first = result.current
+    expect(first.get('chief')).toBeUndefined()
+
+    act(() => {
+      callbacks.get('chief')?.(snapshotWith('chief', 'Reading'))
+    })
+    expect(result.current.get('chief')).toBe('Fix login · Reading')
+    const second = result.current
+
+    act(() => {
+      callbacks.get('chief')?.({ ...snapshotWith('chief', 'Reading'), fetchedAt: 100 })
+    })
+    expect(result.current).toBe(second)
+
+    act(() => {
+      callbacks.get('chief')?.(snapshotWith('chief', 'Editing'))
+    })
+    expect(result.current.get('chief')).toBe('Fix login · Editing')
+    expect(result.current).not.toBe(second)
   })
 })

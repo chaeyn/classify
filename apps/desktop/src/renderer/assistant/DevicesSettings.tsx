@@ -31,7 +31,13 @@ import {
   type ServerDeviceResult,
   type ServerMachine,
 } from '../../shared/server-devices'
-import { pathLabel, reachLabel, useMaruServerView, useRelayLimitNotice } from './connection'
+import {
+  pathLabel,
+  reachLabel,
+  useMaruServerRtt,
+  useMaruServerView,
+  useRelayLimitNotice,
+} from './connection'
 import { ChangeReach } from './ConnectionSettings'
 import { useNow, usePortalContainer } from './context'
 import { Icon } from './icons'
@@ -996,7 +1002,9 @@ export function DevicesSettings({
     macApi && macView.status.kind !== 'unsupported' ? { view: macView, api: macApi } : null
   const connectionView = useMaruServerView(connection)
   useRelayLimitNotice(connectionView)
-  const path = connectionView?.path ?? null
+  const basePath = connectionView?.path ?? null
+  const rtt = useMaruServerRtt(connection, basePath?.rtt ?? null)
+  const path = basePath ? { ...basePath, rtt } : null
   const machineListFeature = useServerFeature('machine.list')
   const stopDaemonFeature = useServerFeature('machine.daemon.stop')
   const [revoking, setRevoking] = useState<RevokeTarget | null>(null)

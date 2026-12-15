@@ -117,6 +117,7 @@ export function createFakeConnection(state: FakeConnectionState): ConnectionApi 
           listeners.delete(listener)
         }
       },
+      onRtt: () => () => undefined,
     },
   }
 }

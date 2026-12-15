@@ -165,3 +165,19 @@ export function useMaruServerView(api: MaruServerApi | null | undefined): MaruSe
   }, [api])
   return api && state?.api === api ? state.view : null
 }
+
+export function useMaruServerRtt(
+  api: MaruServerApi | null | undefined,
+  initial: number | null,
+): number | null {
+  const [state, setState] = useState<{
+    api: MaruServerApi
+    initial: number | null
+    rtt: number | null
+  } | null>(null)
+  useEffect(() => {
+    if (!api?.onRtt) return
+    return api.onRtt((rtt) => setState({ api, initial, rtt }))
+  }, [api, initial])
+  return state && state.api === api && state.initial === initial ? state.rtt : initial
+}

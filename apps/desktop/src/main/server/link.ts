@@ -25,6 +25,7 @@ import {
 
 export type LinkSink = {
   status(status: MaruServerStatus): void
+  rtt(rtt: number | null): void
   roster(roster: ServerRoster): void
   event(frame: EventFrame): void
 }
@@ -152,7 +153,7 @@ export function openReachLink(options: ReachLinkOptions): ReachLink {
     }
     if (await pong) {
       keyRtt = Date.now() - started
-      sink?.status(status())
+      sink?.rtt(keyRtt)
     }
   }
 
@@ -178,8 +179,8 @@ export function openReachLink(options: ReachLinkOptions): ReachLink {
       onEvent: (frame) => {
         if (dialing === token) sink?.event(frame)
       },
-      onRtt: () => {
-        if (dialing === token) sink?.status(status())
+      onRtt: (rtt) => {
+        if (dialing === token) sink?.rtt(rtt)
       },
     })
   }

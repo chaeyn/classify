@@ -16,10 +16,10 @@ export function ApprovalDock({
 }) {
   const t = useT()
   const snapshot = useApprovals()
-  const now = useNow(1000)
   const pending = (snapshot?.pending ?? []).filter(
     (request) => request.sessionKey !== null && sessionKeys.includes(request.sessionKey),
   )
+  const now = useNow(pending.length > 0)
   if (pending.length === 0) return null
 
   return (

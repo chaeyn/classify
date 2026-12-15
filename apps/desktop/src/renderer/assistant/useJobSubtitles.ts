@@ -16,26 +16,23 @@ export function useJobSubtitles(agentIds: readonly string[]): ReadonlyMap<string
   useEffect(() => {
     if (!workers || agentIds.length === 0 || !visible) return
     let cancelled = false
-    const tick = async () => {
-      const entries = await Promise.all(
-        agentIds.map(async (agentId) => {
-          try {
-            const snapshot = await workers.list({ agentId })
-            const line = rosterJobSubtitle(snapshot.workers)
-            return line ? ([agentId, line] as const) : null
-          } catch {
-            return null
-          }
-        }),
-      )
-      if (cancelled) return
-      setMap(new Map(entries.flatMap((entry) => (entry ? [entry] : []))))
-    }
-    void tick()
-    const timer = window.setInterval(() => void tick(), 5000)
+    const stops = agentIds.map((agentId) =>
+      workers.watch({ agentId }, (snapshot) => {
+        if (cancelled) return
+        const line = rosterJobSubtitle(snapshot.workers)
+        setMap((current) => {
+          const previous = current.get(agentId)
+          if (line === null ? previous === undefined : previous === line) return current
+          const next = new Map(current)
+          if (line === null) next.delete(agentId)
+          else next.set(agentId, line)
+          return next
+        })
+      }),
+    )
     return () => {
       cancelled = true
-      window.clearInterval(timer)
+      for (const stop of stops) stop()
     }
   }, [workers, key, agentIds, visible, t])
 

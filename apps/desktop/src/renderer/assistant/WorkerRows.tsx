@@ -59,9 +59,20 @@ export function WorkerDeviceChip({ worker }: { worker: WorkerView }) {
 
 type RowTime = 'ago' | 'elapsed'
 
+function WorkerWhen({ worker, time }: { worker: WorkerView; time: RowTime }) {
+  const live = isLiveWorker(worker)
+  const now = useNow(time === 'elapsed' ? live : true, time === 'elapsed' ? 1000 : 30_000)
+  return (
+    <>
+      {time === 'elapsed'
+        ? formatDuration(workerElapsedMs(worker, now))
+        : formatAgo(Date.parse(worker.updatedAt), now)}
+    </>
+  )
+}
+
 function WorkerRow({
   worker,
-  now,
   time,
   selected,
   showOwner,
@@ -69,7 +80,6 @@ function WorkerRow({
   onSelect,
 }: {
   worker: WorkerView
-  now: number
   time: RowTime
   selected: boolean
   showOwner?: boolean
@@ -78,10 +88,6 @@ function WorkerRow({
 }) {
   const t = useT()
   const engine = workerEngineLabel(worker, useWorkerModel(worker))
-  const when =
-    time === 'elapsed'
-      ? formatDuration(workerElapsedMs(worker, now))
-      : formatAgo(Date.parse(worker.updatedAt), now)
   const live = isLiveWorker(worker)
   const line = workerActivityLine(worker) ?? (live ? null : workerStatusLabel(worker))
   const lineTitle = workerActivityTitle(worker)
@@ -129,7 +135,7 @@ function WorkerRow({
           {worker.status === 'failed' ? (
             <span className="worker-row-failed">{t('work.status.failed')} · </span>
           ) : null}
-          {engine} · {when}
+          {engine} · <WorkerWhen worker={worker} time={time} />
         </span>
       </button>
     </li>
@@ -155,7 +161,6 @@ export function WorkerList({
   time?: RowTime
   sessionKey?: string | null
 }) {
-  const now = useNow(true, time === 'elapsed' ? 1000 : 30_000)
   useWorkspaceState()
   const active = focusedWorkerPane()
   return (
@@ -166,7 +171,6 @@ export function WorkerList({
           <WorkerRow
             key={worker.id}
             worker={worker}
-            now={now}
             time={time}
             selected={
               (active?.teamId ?? null) === (teamId ?? null) && active?.workerId === worker.id
