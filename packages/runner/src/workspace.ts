@@ -366,50 +366,76 @@ export async function listTerminals(
     '-t',
     `=${TERMINAL_SESSION}`,
     '-F',
-    '#{@maru-id}\t#{window_name}\t#{pane_current_path}',
+    '#{@maru-id}\t#{window_name}\t#{pane_current_path}\t#{pane_dead}\t#{pane_dead_status}',
   ])
   if (!result.ok) {
     onRead?.({ result, lines: 0, terminals: [] })
     return result.unanswered ? null : []
   }
   const lines = result.stdout.split('\n').filter((line) => line !== '')
-  const terminals = lines.flatMap((line): TerminalSummary[] => {
-    const [maruId = '', name = '', path = ''] = line.split('\t')
+  const terminals: TerminalSummary[] = []
+  for (const line of lines) {
+    const [maruId = '', name = '', path = '', dead = '', deadStatus = ''] = line.split('\t')
     const id = parseRunId(maruId) ?? (name.startsWith(TERMINAL_PREFIX) ? parseRunId(name) : null)
-    if (!id) return []
+    if (!id) continue
     const cwd = path || null
-    return [
-      {
-        key: terminalKey(source, id),
-        location: source.location.id,
-        name: terminalName(cwd, id),
-        cwd,
-        persistent: true,
-      },
-    ]
-  })
+    let ended: TerminalSummary['ended']
+    if (dead === '1') {
+      const status = Number.parseInt(deadStatus.trim(), 10)
+      const captured = await source.tmux([
+        'capture-pane',
+        '-p',
+        '-S',
+        '-',
+        '-E',
+        '-',
+        '-t',
+        `=${TERMINAL_SESSION}:=${id}`,
+      ])
+      ended = {
+        code: Number.isInteger(status) ? status : null,
+        output: captured.ok ? outputTail(captured.stdout) : '',
+      }
+    }
+    terminals.push({
+      key: terminalKey(source, id),
+      location: source.location.id,
+      name: terminalName(cwd, id),
+      cwd,
+      persistent: true,
+      ...(ended === undefined ? {} : { ended }),
+    })
+  }
   onRead?.({ result, lines: lines.length, terminals })
   return terminals
+}
+
+function outputTail(text: string, maxChars = 2000): string {
+  const trimmed = text.replace(/[ \t]+\n/g, '\n').replace(/\n+$/, '')
+  return trimmed.length <= maxChars ? trimmed : trimmed.slice(-maxChars)
 }
 
 export function newTerminalId(random = () => randomBytes(3).toString('hex')): RunId {
   return parseRunId(`${TERMINAL_PREFIX}${Date.now().toString(36)}-${random()}`) as RunId
 }
 
-export function openTerminalScript(id: RunId, folder: string): string {
+export function openTerminalScript(id: RunId, folder: string, shell?: string): string {
   const name = shellQuote(id)
   const session = shellQuote(TERMINAL_SESSION)
+  const shellWord = shell === undefined ? '"${SHELL:-/bin/sh}"' : shellQuote(shell)
   return `${PATH_PRELUDE}cd ${shellPath(folder)} 2>/dev/null || { echo 'E no-folder'; exit 0; }
 command -v tmux >/dev/null 2>&1 || { echo 'E no-tmux'; exit 0; }
 dir=$(pwd)
 if tmux has-session -t =${session} 2>/dev/null; then
-  tmux new-window -d -t =${session}: -n ${name} -c "$dir"
+  tmux new-window -d -t =${session}: -n ${name} -c "$dir" 'sleep 86400'
 else
-  tmux new-session -d -s ${session} -n ${name} -c "$dir"
+  tmux new-session -d -s ${session} -n ${name} -c "$dir" 'sleep 86400'
 fi || { echo 'E tmux'; exit 0; }
+tmux set-option -w -t =${session}:=${name} remain-on-exit on
 tmux set-option -w -t =${session}:=${name} automatic-rename off
 tmux set-option -w -t =${session}:=${name} allow-rename off
 tmux set-option -w -t =${session}:=${name} @maru-id ${name}
+tmux respawn-window -k -t =${session}:=${name} -c "$dir" ${shellWord} -l || { echo 'E tmux'; exit 0; }
 printf 'D\\t%s\\t%s\\n' "$(command -v tmux)" "$(tmux -V 2>&1)"
 printf 'O\\t%s\\n' "$dir"
 `

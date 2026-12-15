@@ -592,7 +592,7 @@ function maru(env, args) {
 async function waitForState(test, what, timeoutMs = 15_000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    if (test()) return;
+    if (await test()) return;
     await sleep(50);
   }
   throw new Error(`${what}: timed out`);
@@ -670,12 +670,99 @@ function openStateTerminal(port, pathname, protocol) {
   };
 }
 
+async function launchStateApp(home, port, code) {
+  const appHome = path.join(home, "app-home");
+  const userData = path.join(home, "app-data");
+  const appTmux = path.join(home, "app-tmux");
+  for (const dir of [appHome, userData, appTmux]) mkdirSync(dir, { recursive: true });
+  writeFileSync(path.join(userData, "setup-check.json"), JSON.stringify({ dismissedAt: 1 }));
+  const env = { ...process.env };
+  for (const name of Object.keys(env)) {
+    if (/^(MARU_|TMUX)/.test(name)) delete env[name];
+  }
+  Object.assign(env, {
+    HOME: appHome,
+    XDG_CONFIG_HOME: path.join(appHome, ".config"),
+    MARU_USER_DATA_DIR: userData,
+    MARU_GATEWAY_URL: "ws://127.0.0.1:9",
+    TMUX_TMPDIR: appTmux,
+    ELECTRON_ENABLE_LOGGING: "1",
+  });
+  const electron = createRequire(path.join(appDir, "package.json"))("electron");
+  const args = [appDir, "--remote-debugging-port=0", "--use-mock-keychain"];
+  if (process.platform === "linux") {
+    args.push("--no-sandbox");
+    if (!process.env.DISPLAY && !process.env.WAYLAND_DISPLAY) {
+      args.push("--ozone-platform=headless", "--disable-gpu");
+    }
+  }
+  const child = spawn(electron, args, { env, stdio: ["ignore", "ignore", "pipe"] });
+  let stderr = "";
+  const close = async () => {
+    if (child.exitCode === null) {
+      child.kill("SIGTERM");
+      await Promise.race([
+        new Promise((resolve) => child.once("exit", resolve)),
+        sleep(5000).then(() => child.kill("SIGKILL")),
+      ]);
+    }
+  };
+  try {
+    const browserUrl = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`no debugging port:\n${stderr}`)), 30_000);
+      child.stderr.on("data", (chunk) => {
+        stderr += String(chunk);
+        const match = /DevTools listening on (ws:\/\/\S+)/.exec(stderr);
+        if (match) {
+          clearTimeout(timer);
+          resolve(match[1]);
+        }
+      });
+      child.once("exit", (exitCode) => {
+        clearTimeout(timer);
+        reject(new Error(`app exited ${String(exitCode)}:\n${stderr}`));
+      });
+    });
+    const list = `http://${new URL(browserUrl).host}/json/list`;
+    let target;
+    for (let attempt = 0; attempt < 300 && !target; attempt += 1) {
+      target = (await fetch(list).then((response) => response.json())).find(
+        (entry) => entry.type === "page" && entry.url.includes("index.html"),
+      );
+      if (!target) await sleep(50);
+    }
+    if (!target) throw new Error("the main window never appeared");
+    const cdp = await connect(target.webSocketDebuggerUrl);
+    await cdp.send("Runtime.enable");
+    await sleep(1000);
+    const paired = await cdp.evaluate(
+      (url, pairCode) => window.maru.connection.maruServer.pair({ url, code: pairCode }),
+      `ws://127.0.0.1:${String(port)}`,
+      code,
+    );
+    if (!paired.ok) throw new Error(`pair failed: ${paired.error}`);
+    return {
+      cdp,
+      async close() {
+        cdp.close();
+        await close();
+      },
+    };
+  } catch (error) {
+    await close();
+    throw error;
+  }
+}
+
 async function runState() {
   if (!existsSync(maruBin)) {
     throw new Error("apps/server is not built; run npm run build -w @chaeyn/maru-server");
   }
   if (!existsSync(protocolState)) {
     throw new Error("packages/protocol is not built; run npm run build -w @chaeyn/maru-protocol");
+  }
+  if (!existsSync(path.join(appDir, "out", "renderer", "index.html"))) {
+    throw new Error("apps/desktop is not built; run npm run build -w @chaeyn/maru-desktop");
   }
   const protocol = await import(pathToFileURL(protocolState).href);
   const home = mkdtempSync(path.join(tmpdir(), "maru-state-e2e-"));
@@ -687,7 +774,11 @@ async function runState() {
   for (const dir of [dataDir, credentials, work, bin, tmuxDir]) {
     mkdirSync(dir, { recursive: true });
   }
-  writeFileSync(path.join(bin, "claude"), "#!/bin/sh\nexec sh -i\n", { mode: 0o755 });
+  writeFileSync(
+    path.join(bin, "claude"),
+    "#!/bin/sh\nprintf 'WORKER-SCREEN-READY\\r\\n'\nexec sh -i\n",
+    { mode: 0o755 },
+  );
   const env = stateEnv(home, dataDir, credentials, bin, tmuxDir);
   const port = await freePort();
   const child = spawn(process.execPath, [maruBin, "serve", "--port", String(port)], {
@@ -807,6 +898,110 @@ async function runState() {
         throw new Error(`${String(error.message ?? error)}; raw:\n${rawClient.text()}`);
       }
     });
+
+    await step("state mode: opening a Worker's terminal from the Worker pane shows its screen", async () => {
+      await maru(env, ["bot", "add", "chief", "Chief"]);
+      await maru(env, [
+        "worker",
+        "start",
+        "--id",
+        "wrk-state",
+        "--bot",
+        "chief",
+        "--title",
+        "State Worker",
+        "--kind",
+        "local-agent",
+        "--prompt",
+        "state e2e",
+        "--engine",
+        "claude",
+        "--folder",
+        work,
+      ]);
+      const paired = await maru(env, ["device", "pair", "State App"]);
+      const code = /^code: (\S+)$/m.exec(paired)?.[1];
+      if (!code) throw new Error(`no pairing code in: ${paired.trim()}`);
+      const app = await launchStateApp(home, port, code);
+      try {
+        await app.cdp.evaluate(
+          () =>
+            new Promise((resolve) => {
+              let latest = null;
+              const off = window.maru.workers.watch({ agentId: "chief" }, (snapshot) => {
+                latest = snapshot;
+                if (snapshot.workers.length > 0) {
+                  off();
+                  resolve(snapshot);
+                }
+              });
+              setTimeout(() => resolve(latest), 5000);
+            }),
+        );
+        await waitForState(
+          async () =>
+            app.cdp.evaluate(() =>
+              [...document.querySelectorAll("button.worker-row")].some((button) =>
+                (button.textContent ?? "").includes("State Worker"),
+              ),
+            ),
+          "the Worker row",
+        );
+        const clickedWorker = await app.cdp.evaluate(() => {
+          const button = [...document.querySelectorAll("button.worker-row")].find((entry) =>
+            (entry.textContent ?? "").includes("State Worker"),
+          );
+          button?.click();
+          return Boolean(button);
+        });
+        if (!clickedWorker) throw new Error("could not open the Worker pane");
+        await waitForState(
+          async () =>
+            app.cdp.evaluate(() =>
+              [...document.querySelectorAll("[role=radio]")].some((radio) =>
+                /Terminal/i.test(radio.getAttribute("aria-label") || radio.textContent || ""),
+              ),
+            ),
+          "the Terminal tab",
+        );
+        await app.cdp.evaluate(() => {
+          const radio = [...document.querySelectorAll("[role=radio]")].find((entry) =>
+            /Terminal/i.test(entry.getAttribute("aria-label") || entry.textContent || ""),
+          );
+          radio?.click();
+        });
+        await waitForState(
+          async () =>
+            app.cdp.evaluate(() => {
+              const canvas = document.querySelector(".runs-terminal canvas");
+              if (!(canvas instanceof HTMLCanvasElement)) return false;
+              if (canvas.width === 0 || canvas.height === 0) return false;
+              const context = canvas.getContext("2d");
+              if (!context) return false;
+              const image = context.getImageData(0, 0, canvas.width, canvas.height).data;
+              const counts = new Map();
+              for (let at = 0; at < image.length; at += 4 * 97) {
+                const key = `${String(image[at])},${String(image[at + 1])},${String(image[at + 2])}`;
+                counts.set(key, (counts.get(key) ?? 0) + 1);
+              }
+              const background = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "";
+              const parts = background.split(",").map(Number);
+              let changed = 0;
+              for (let at = 0; at < image.length; at += 4) {
+                const distance =
+                  Math.abs(image[at] - (parts[0] ?? 0)) +
+                  Math.abs(image[at + 1] - (parts[1] ?? 0)) +
+                  Math.abs(image[at + 2] - (parts[2] ?? 0));
+                if (distance > 30) changed += 1;
+              }
+              return changed > 100;
+            }),
+          "the Worker screen in the pane",
+        );
+      } finally {
+        await app.close();
+      }
+    });
   } finally {
     stateClient?.close();
     rawClient?.close();
@@ -827,7 +1022,7 @@ async function main() {
     );
     process.exit(rerun.status ?? 1);
   }
-  if (runRaw && !options.app && !options.skipBuild) {
+  if ((runRaw || runStateMode) && !options.app && !options.skipBuild) {
     console.log("==> building apps/desktop");
     const build = spawnSync(
       "npm",

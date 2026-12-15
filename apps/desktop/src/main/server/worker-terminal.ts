@@ -8,7 +8,7 @@ import type {
   WorkerTerminalMode,
   WorkerTerminalStatus,
 } from '../../shared/jobs'
-import type { TerminalStateClient } from './terminal-state'
+import { TerminalStateClient } from './terminal-state'
 
 const SCROLL_MAX_LINES = 500
 
@@ -130,7 +130,12 @@ export function createServerWorkerTerminals(
         if (!allowed.ok) return allowed
       }
       const base = deps.serverUrl()
-      if (!base) return { ok: false, error: 'Maru Server is not paired.' }
+      if (!base) {
+        deps.log?.(
+          `worker terminal attach for ${input.workerId} failed: Maru Server is not paired.`,
+        )
+        return { ok: false, error: 'Maru Server is not paired.' }
+      }
       const useState = deps.hasFeature?.('terminal.openState') ?? false
       const target = input.execId
         ? ({ kind: 'exec', id: input.execId } as const)
@@ -141,7 +146,9 @@ export function createServerWorkerTerminals(
           ? await deps.call('terminal.openState', { target, mode: input.mode })
           : await deps.call('terminal.open', { target, mode: input.mode })
       } catch (error) {
-        return { ok: false, error: errorText(error) }
+        const message = errorText(error)
+        deps.log?.(`worker terminal attach for ${input.workerId} failed: ${message}`)
+        return { ok: false, error: message }
       }
       const wsUrl = terminalWsUrl(base, opened.path)
       const decoder = new StringDecoder('utf8')
@@ -150,37 +157,45 @@ export function createServerWorkerTerminals(
       const early: string[] = []
       const earlyFrames: Uint8Array[] = []
       const state = useState
-        ? await import('./terminal-state').then(
-            ({ TerminalStateClient }) =>
-              new TerminalStateClient(
-                {
-                  send: (bytes) => {
-                    if (socket?.readyState === SOCKET_OPEN) {
-                      socket.send(Buffer.from(bytes), { binary: true })
-                    }
-                  },
-                  write: (vt) => {
-                    if (ready) sink.data(vt)
-                    else early.push(vt)
-                  },
-                },
-                input.cols,
-                input.rows,
-              ),
+        ? new TerminalStateClient(
+            {
+              send: (bytes) => {
+                if (socket?.readyState === SOCKET_OPEN) {
+                  socket.send(Buffer.from(bytes), { binary: true })
+                }
+              },
+              write: (vt) => {
+                if (ready) sink.data(vt)
+                else early.push(vt)
+              },
+              error: (message) => {
+                deps.log?.(`worker terminal ${input.workerId} state: ${message}`)
+              },
+            },
+            input.cols,
+            input.rows,
           )
         : null
-      const connected = await openSocket(wsUrl, deps.headers?.(base), (bytes) => {
-        if (state) {
-          if (ready) state.receive(bytes)
-          else earlyFrames.push(bytes)
-          return
-        }
-        const text = decoder.write(bytes)
-        if (!text) return
-        if (ready) sink.data(text)
-        else early.push(text)
-      })
-      if (!connected.ok) return connected
+      let connected: { ok: true; socket: WebSocket } | { ok: false; error: string }
+      try {
+        connected = await openSocket(wsUrl, deps.headers?.(base), (bytes) => {
+          if (state) {
+            if (ready) state.receive(bytes)
+            else earlyFrames.push(bytes)
+            return
+          }
+          const text = decoder.write(bytes)
+          if (!text) return
+          if (ready) sink.data(text)
+          else early.push(text)
+        })
+      } catch (error) {
+        connected = { ok: false, error: errorText(error) }
+      }
+      if (!connected.ok) {
+        deps.log?.(`worker terminal attach for ${input.workerId} failed: ${connected.error}`)
+        return connected
+      }
       const sessionId = newId()
       socket = connected.socket
       sessions.set(sessionId, { socket, mode: input.mode, decoder, state })

@@ -206,6 +206,7 @@ export function SessionTerminal({
         linkMenu={terminal.linkMenu}
         dropStatus={terminal.dropStatus}
         label={screenLabel}
+        error={session.kind === 'error' ? session.reason : null}
       />
       {inControl && touch && <QuickKeys onKey={terminal.send} />}
       {kind === 'run' && interactive && (

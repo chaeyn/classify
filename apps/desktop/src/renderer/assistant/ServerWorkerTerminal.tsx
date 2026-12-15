@@ -69,14 +69,21 @@ export function ServerWorkerTerminal({
         return { ok: false, error: t('work.terminal.unavailable') }
       }
       sizeRef.current = { cols, rows }
-      const result = await api.terminalAttach({
-        agentId,
-        workerId,
-        ...(execId ? { execId } : {}),
-        mode: toMode(nextControl),
-        cols,
-        rows,
-      })
+      let result: Awaited<ReturnType<typeof api.terminalAttach>>
+      try {
+        result = await api.terminalAttach({
+          agentId,
+          workerId,
+          ...(execId ? { execId } : {}),
+          mode: toMode(nextControl),
+          cols,
+          rows,
+        })
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        onErrorRef.current?.(message)
+        return { ok: false, error: message }
+      }
       if (!result.ok) {
         onErrorRef.current?.(result.error)
         return result
@@ -189,6 +196,7 @@ export function ServerWorkerTerminal({
         linkMenu={terminal.linkMenu}
         dropStatus={terminal.dropStatus}
         label={screenLabel}
+        error={terminal.session.kind === 'error' ? terminal.session.reason : null}
       />
       {interactive && (
         <WatchingPill control={control} request={switchControl} onChange={setControl} />

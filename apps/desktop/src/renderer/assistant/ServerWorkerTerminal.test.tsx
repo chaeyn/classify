@@ -42,6 +42,12 @@ vi.mock('./context', async () => {
 afterEach(() => {
   cleanup()
   transports.length = 0
+  workersApi.terminalAttach.mockReset()
+  workersApi.terminalAttach.mockResolvedValue({
+    ok: true as const,
+    sessionId: 's1',
+    mode: 'watch' as const,
+  })
 })
 
 function view(onError: (error: string | null) => void, onControlChange: () => void) {
@@ -79,5 +85,14 @@ describe('ServerWorkerTerminal', () => {
     rerender(view(latestError, () => undefined))
     await transports[0]?.attach(80, 24)
     expect(latestError).toHaveBeenCalledWith(null)
+  })
+
+  it('turns a rejected attach call into a visible error result', async () => {
+    workersApi.terminalAttach.mockRejectedValueOnce(new Error('Maru Server is not paired.'))
+    const onError = vi.fn()
+    render(view(onError, () => undefined))
+    const result = await transports[0]?.attach(80, 24)
+    expect(result).toEqual({ kind: 'error', reason: 'Maru Server is not paired.' })
+    expect(onError).toHaveBeenCalledWith('Maru Server is not paired.')
   })
 })

@@ -1,4 +1,4 @@
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -18,6 +18,7 @@ import { runEnvOf } from "../daemon/run-env.js";
 import { startDaemon, type RunningDaemon } from "../daemon/serve.js";
 import { removeTempHomes, tempHome } from "../daemon/temp-home.test-util.js";
 import { attachTerminals } from "./attach.js";
+import { scriptPty } from "./script-pty.test-util.js";
 import { createTicketStore, type TerminalGrant, type TicketStore } from "./tickets.js";
 
 const PANE = 'echo ready; while read line; do echo "got:$line"; [ "$line" = bye ] && exit 0; done';
@@ -177,55 +178,6 @@ function refusal(url: string): Promise<number> {
   });
 }
 
-function quote(value: string): string {
-  return `'${value.split("'").join(`'\\''`)}'`;
-}
-
-const spawnScript: SpawnPty = (file, args, options) => {
-  const command = [file, ...args].map(quote).join(" ");
-  const child = spawn("script", ["-qfec", command, "/dev/null"], {
-    env: options.env,
-    stdio: ["pipe", "pipe", "pipe"],
-  });
-  const dataListeners: ((data: string) => void)[] = [];
-  const exitListeners: ((event: { exitCode: number }) => void)[] = [];
-  child.stdout.setEncoding("utf8");
-  child.stdout.on("data", (chunk: string) => {
-    for (const listener of dataListeners) listener(chunk);
-  });
-  child.on("exit", (code) => {
-    for (const listener of exitListeners) listener({ exitCode: code ?? 0 });
-  });
-  return {
-    pid: child.pid ?? 0,
-    onData(listener) {
-      dataListeners.push(listener);
-      return {
-        dispose: () => {
-          const at = dataListeners.indexOf(listener);
-          if (at >= 0) dataListeners.splice(at, 1);
-        },
-      };
-    },
-    onExit(listener) {
-      exitListeners.push(listener);
-      return {
-        dispose: () => {
-          const at = exitListeners.indexOf(listener);
-          if (at >= 0) exitListeners.splice(at, 1);
-        },
-      };
-    },
-    write: (data) => {
-      child.stdin.write(data);
-    },
-    resize: () => undefined,
-    kill: () => {
-      child.kill();
-    },
-  };
-};
-
 interface Stub {
   readonly url: (ticket: string) => string;
   readonly store: TicketStore;
@@ -287,7 +239,7 @@ describe.skipIf(!available("script", ["--version"]) || !available("tmux", ["-V"]
       env: {},
       stderr: () => undefined,
       runEnv: env,
-      loadPty: () => Promise.resolve(spawnScript),
+      loadPty: () => Promise.resolve(scriptPty),
       ready: (services) => {
         store = services.tickets;
       },

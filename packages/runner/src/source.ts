@@ -17,7 +17,7 @@ import {
   remotePath,
   type Discovery,
 } from './remote-discovery.js'
-import type { ShellExec } from './shell.js'
+import { localLoginShell, type ShellExec } from './shell.js'
 import { createSshExec, sshPtyCommand, sshTmux, type SshConnection, type SshTarget } from './ssh.js'
 import { TMUX_UTF8, type Tmux } from './tmux.js'
 import { LOG_VIEW_MAX_BYTES, readTail } from './tty-log.js'
@@ -69,6 +69,7 @@ export function createLocalSource(place: PlaceSettings, deps: LocalSourceDeps): 
   const home = deps.home ?? homedir()
   const config = { root: expandHome(place.root, home), defaultSession: place.session }
   const { tmux } = deps
+  const shell = deps.shell?.trim() || localLoginShell()
   return {
     location: { id: LOCAL_LOCATION, kind: 'local', label: deps.label ?? localLabel() },
     tmux,
@@ -100,7 +101,7 @@ export function createLocalSource(place: PlaceSettings, deps: LocalSourceDeps): 
     },
     ptyCommand: (args) => ['tmux', [TMUX_UTF8, ...args]],
     plainShell: (folder) => ({
-      file: deps.shell || '/bin/sh',
+      file: shell,
       args: ['-l'],
       cwd: folder === '~' ? home : expandHome(folder, home),
     }),

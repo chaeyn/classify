@@ -197,9 +197,14 @@ function SplitView({
   }
 
   const orientation = node.direction === 'row' ? 'vertical' : 'horizontal'
-  const template = node.sizes
+  const sizes = node.children.map((_, index) => {
+    const size = node.sizes[index]
+    return typeof size === 'number' && Number.isFinite(size) && size > 0 ? size : 1
+  })
+  const total = sizes.reduce((sum, size) => sum + size, 0)
+  const template = sizes
     .flatMap((size, index) =>
-      index < node.sizes.length - 1 ? [`${size}fr`, '0px'] : [`${size}fr`],
+      index < sizes.length - 1 ? [`${size / total}fr`, '0px'] : [`${size / total}fr`],
     )
     .join(' ')
   const hasChat = node.children.some((child) =>

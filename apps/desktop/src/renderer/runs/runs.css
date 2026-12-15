@@ -200,6 +200,17 @@
   inset: var(--space-2, 8px);
 }
 
+.runs-terminal-error {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: var(--space-4, 16px);
+  background: var(--bg-chrome);
+  text-align: center;
+}
+
 .runs-terminal-drop {
   position: absolute;
   z-index: 1;
