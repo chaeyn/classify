@@ -2,7 +2,7 @@
 
 ## Components
 
-The composer model menu uses one **Default** radio row with **Recommended model** as its detail. It clears both the model and effort overrides. The selected check is vertically centered. The composer model pill uses `--text-xs`, and its model and effort options use `--text-sm`. The usage ring button sits directly beside the model pill, with both controls keeping their full click areas. The default ChatGPT heading is **ChatGPT**, and each ChatGPT group lists its models in reverse catalog order. A closed model pill keeps its usual text style when focus returns. UltraMaru uses the same weight as the other effort labels and a theme-specific gradient based on the accent chosen in Settings. It uses plain text in forced colors or when more contrast is requested.
+The composer model menu uses one **Default** radio row with **Recommended model** as its detail. It clears both the model and effort overrides. The selected check is vertically centered. The composer model pill uses `--text-xs`, and its model and effort options use `--text-sm`. The usage ring button sits directly beside the model pill, with both controls keeping their full click areas. The default ChatGPT heading is **ChatGPT**, and each ChatGPT group lists its models in reverse catalog order. A closed model pill keeps its usual text style when focus returns. Ultra uses the same weight as the other effort labels and a theme-specific gradient based on the accent chosen in Settings. It uses plain text in forced colors or when more contrast is requested.
 
 | Component | Radix primitive | States and behavior |
 | --- | --- | --- |
