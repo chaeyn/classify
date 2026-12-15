@@ -283,6 +283,7 @@ export function toContents(
   const rows = stored.filter((row) => row.message.kind !== "assistant" || row.message.post === "reply");
   const out: ModelContent[] = [];
   const byId = new Map(stored.map((row) => [row.message.id, row.message] as const));
+  const seen = new Map<string, string>();
   let index = 0;
   while (index < rows.length) {
     const row = rows[index];
@@ -296,7 +297,7 @@ export function toContents(
         group.push(next);
         index += 1;
       }
-      pushSteps(out, group);
+      pushSteps(out, group, seen);
       continue;
     }
     pushRow(out, row, byId, runningTurn, inputMessageId);
@@ -385,7 +386,7 @@ function withQuote(quoted: Message, body: string): string {
   return `Replying to ${who}:\n${lines.join("\n")}\n\n${body}`;
 }
 
-function pushSteps(out: ModelContent[], group: readonly StoredMessage[]): void {
+function pushSteps(out: ModelContent[], group: readonly StoredMessage[], seen: Map<string, string>): void {
   const first = group[0];
   if (first === undefined) return;
   const calls: ToolCall[] = [];
@@ -405,7 +406,7 @@ function pushSteps(out: ModelContent[], group: readonly StoredMessage[]): void {
   for (const row of group) {
     const step = row.step;
     if (step === null) continue;
-    out.push({ role: "tool", callId: step.callId, text: sentResult(step.result ?? "", row.message.id) });
+    out.push({ role: "tool", callId: step.callId, text: sentResult(step.result ?? "", row.message.id, seen) });
   }
 }
 

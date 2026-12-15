@@ -873,6 +873,42 @@ describe("agent wire", () => {
     expect(result.text).toContain(`path result:${stored?.message.id ?? ""}`);
   });
 
+  it("returns a repeated tool result as a pointer to the earlier step", async () => {
+    const db = open();
+    const dataDir = mkdtempSync(join(tmpdir(), "maru-agent-repeat-"));
+    dirs.push(dataDir);
+    createBot(db, { id: "bot-1", name: "Bot" }, NOW);
+    const conversationId = listBots(db).conversations[0]?.id ?? "";
+    db.prepare(
+      `INSERT INTO turns (
+        id, conversation_id, trigger, status, started_at, ended_at, attempts, error, queued, routine_id, prompt
+      ) VALUES ('turn-1', ?, 'user', 'running', ?, NULL, '[]', NULL, 0, NULL, NULL)`,
+    ).run(conversationId, NOW);
+    const host = baseHost(db, dataDir);
+    const full = "line of the report\n".repeat(100);
+    const execute = (): Promise<ToolOutcome> => Promise.resolve({ status: "done", summary: "Read report.md", text: full });
+    const call = (callId: string): Parameters<typeof runAgentTool>[0] => ({
+      host,
+      botId: "bot-1",
+      conversationId,
+      turnId: "turn-1",
+      batch: "batch-1",
+      signal: new AbortController().signal,
+      limit: 5,
+      budget: { n: 0 },
+      call: { name: "read", arguments: { path: "report.md" }, callId, narration: "" },
+      execute,
+    });
+    const first = await runAgentTool(call("c1"));
+    const stored = listStoredMessages(db, conversationId).find((row) => row.step?.callId === "c1");
+    expect(stored?.step?.result).toBe(full);
+    expect(first.text).toBe(full);
+    const second = await runAgentTool(call("c2"));
+    expect(second.text).toBe(`[Same text as result:${stored?.message.id ?? ""}. It has not changed.]`);
+    const repeated = listStoredMessages(db, conversationId).find((row) => row.step?.callId === "c2");
+    expect(repeated?.step?.result).toBe(full);
+  });
+
   it("leaves a step alone when the tool ends after the turn was stopped, so the next turn sees the same history", async () => {
     const db = open();
     const dataDir = mkdtempSync(join(tmpdir(), "maru-agent-late-"));

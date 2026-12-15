@@ -60,12 +60,47 @@ describe("tool results in history", () => {
     expect(running[0]).toBe(sentResult(long, step1));
     expect(running[0]?.length).toBeLessThanOrEqual(SENT_RESULT_CHARS);
     expect(running[1]).toBe("short result");
-    expect(running[2]).toBe(sentResult(long, step3));
-    expect(running[2]?.length).toBeLessThanOrEqual(SENT_RESULT_CHARS);
+    expect(running[2]).toBe(`[Same text as result:${step1}. It has not changed.]`);
+    expect(step3).not.toBe(step1);
 
     const next = ask(made, made.main, "Thanks.");
     const later = toolTexts(contextFor(listStoredMessages(made.db, made.main), { id: next.turnId, trigger: "user" }, null));
     expect(later).toEqual(running);
+  });
+
+  it("sends a repeated result as a pointer on every later request of the conversation", async () => {
+    const made = await world();
+    const long = "line of the report\n".repeat(2_000);
+    const first = ask(made, made.main, "Read the report.");
+    const step1 = step(made, first.turnId, "call-1", long);
+    step(made, first.turnId, "call-2", long);
+    say(made, made.main, "bot", "Read it.", "2026-12-01", { turnId: first.turnId });
+    const expected = [sentResult(long, step1), `[Same text as result:${step1}. It has not changed.]`];
+    const firstTurn = toolTexts(contextFor(listStoredMessages(made.db, made.main), { id: first.turnId, trigger: "user" }, null));
+    expect(firstTurn).toEqual(expected);
+    const second = ask(made, made.main, "Thanks.");
+    const later = toolTexts(contextFor(listStoredMessages(made.db, made.main), { id: second.turnId, trigger: "user" }, null));
+    expect(later).toEqual(expected);
+    const third = ask(made, made.main, "Thanks again.");
+    const muchLater = toolTexts(contextFor(listStoredMessages(made.db, made.main), { id: third.turnId, trigger: "user" }, null));
+    expect(muchLater).toEqual(expected);
+  });
+
+  it("sends a result in full after its twin was compacted away", async () => {
+    const made = await world();
+    const long = "line of the report\n".repeat(2_000);
+    const first = ask(made, made.main, "Read the report.");
+    const step1 = step(made, first.turnId, "call-1", long);
+    const step2 = step(made, first.turnId, "call-2", long);
+    say(made, made.main, "bot", "Read it.", "2026-12-01", { turnId: first.turnId });
+    expect(toolTexts(toContents(listStoredMessages(made.db, made.main)))).toEqual([
+      sentResult(long, step1),
+      `[Same text as result:${step1}. It has not changed.]`,
+    ]);
+    const row = listStoredMessages(made.db, made.main).find((item) => item.message.id === step1);
+    if (row === undefined) throw new Error("no first step");
+    made.db.prepare("UPDATE conversations SET summarized_through_seq = ? WHERE id = ?").run(row.message.seq, made.main);
+    expect(toolTexts(toContents(listStoredMessages(made.db, made.main, row.message.seq)))).toEqual([sentResult(long, step2)]);
   });
 
   it("keeps results at or under the cap whole in toContents", async () => {

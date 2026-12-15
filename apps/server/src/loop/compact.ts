@@ -431,9 +431,10 @@ function rowsToFold(
 ): StoredMessage[] {
   const open = live.filter((row) => row.message.turn !== turnId);
   if (reason === "too-long") return open;
+  const forms = sentForms(live);
   let protectedTokens = 0;
   for (const row of live) {
-    if (row.message.turn === turnId) protectedTokens += rowTokens(row);
+    if (row.message.turn === turnId) protectedTokens += rowTokens(row, forms);
   }
   const budget = Math.floor(limit * KEEP_FRACTION) - SUMMARY_RESERVE_TOKENS - summaryTokens - protectedTokens;
   let used = 0;
@@ -441,7 +442,7 @@ function rowsToFold(
   while (start > 0) {
     const row = open[start - 1];
     if (row === undefined) break;
-    const next = used + rowTokens(row);
+    const next = used + rowTokens(row, forms);
     if (next > budget) break;
     used = next;
     start -= 1;
@@ -483,11 +484,22 @@ function contextWindow(db: DatabaseSync, account: string, model: string): number
 
 function countedTokens(summary: string, rows: readonly StoredMessage[]): number {
   let total = estimateTokens(summary);
-  for (const row of rows) total += rowTokens(row);
+  const forms = sentForms(rows);
+  for (const row of rows) total += rowTokens(row, forms);
   return total;
 }
 
-function rowTokens(row: StoredMessage): number {
+function sentForms(rows: readonly StoredMessage[]): Map<string, string> {
+  const seen = new Map<string, string>();
+  const forms = new Map<string, string>();
+  for (const row of rows) {
+    if (row.message.kind !== "step") continue;
+    forms.set(row.message.id, sentResult(row.step?.result ?? "", row.message.id, seen));
+  }
+  return forms;
+}
+
+function rowTokens(row: StoredMessage, forms: ReadonlyMap<string, string>): number {
   const message = row.message;
   switch (message.kind) {
     case "user":
@@ -501,7 +513,7 @@ function rowTokens(row: StoredMessage): number {
       return (
         estimateTokens(message.summary) +
         estimateTokens(row.step?.narration ?? "") +
-        estimateTokens(sentResult(row.step?.result ?? "", message.id))
+        estimateTokens(forms.get(message.id) ?? sentResult(row.step?.result ?? "", message.id))
       );
     }
     default: {

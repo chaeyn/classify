@@ -1,22 +1,32 @@
-export const SENT_RESULT_CHARS = 16_000;
+import { redactStoredText } from "../tools/redact.js";
+import { estimateTokens } from "./tokens.js";
+
+export const SENT_RESULT_CHARS = 5_000;
 const HEAD_CHARS = (SENT_RESULT_CHARS * 3) / 4;
 const TAIL_CHARS = SENT_RESULT_CHARS / 5;
 export const RESULT_LINE_CHARS = 1_000;
+export const SAME_RESULT_MIN_TOKENS = 200;
 export const RESULT_PATH = /^result:([A-Za-z0-9-]{1,64})$/;
 
 type Line = { readonly start: number; readonly end: number };
 
-export function sentResult(text: string, id: string): string {
-  if (text.length <= SENT_RESULT_CHARS) return text;
-  const lines = resultLines(text);
+export function sentResult(text: string, id: string, seen?: Map<string, string>): string {
+  const redacted = redactStoredText(text);
+  if (seen !== undefined && redacted.length >= SAME_RESULT_MIN_TOKENS && estimateTokens(redacted) >= SAME_RESULT_MIN_TOKENS) {
+    const earlier = seen.get(redacted);
+    if (earlier !== undefined) return `[Same text as result:${earlier}. It has not changed.]`;
+    seen.set(redacted, id);
+  }
+  if (redacted.length <= SENT_RESULT_CHARS) return redacted;
+  const lines = resultLines(redacted);
   let head = 0;
   while (head < lines.length && (lines[head]?.end ?? 0) <= HEAD_CHARS) head += 1;
   let tail = lines.length;
-  while (tail > head && text.length - (lines[tail - 1]?.start ?? 0) <= TAIL_CHARS) tail -= 1;
+  while (tail > head && redacted.length - (lines[tail - 1]?.start ?? 0) <= TAIL_CHARS) tail -= 1;
   const shown = fitting(lines, head, tail);
   const hint = `[Lines ${String(head + 1)} to ${String(tail)} of ${String(lines.length)} are left out. To read them, call read with path result:${id} and offset ${String(head)}. One call shows up to ${String(shown)} of these lines.]`;
-  const before = head === 0 ? "" : `${text.slice(0, lines[head - 1]?.end ?? 0)}\n`;
-  const after = tail === lines.length ? "" : `\n${text.slice(lines[tail]?.start ?? text.length)}`;
+  const before = head === 0 ? "" : `${redacted.slice(0, lines[head - 1]?.end ?? 0)}\n`;
+  const after = tail === lines.length ? "" : `\n${redacted.slice(lines[tail]?.start ?? redacted.length)}`;
   return `${before}${hint}${after}`;
 }
 
