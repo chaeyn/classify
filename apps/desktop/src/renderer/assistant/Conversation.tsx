@@ -9,6 +9,7 @@ import {
   useSyncExternalStore,
   type ComponentProps,
   type DragEvent,
+  type ReactNode,
 } from 'react'
 import { resolveBotAppearance } from '../../shared/bot-appearance'
 import { botDisplayName, readableBotName } from '../../shared/botDisplayName'
@@ -17,6 +18,7 @@ import { approvalsSource } from '../approvals/approvalsSource'
 import { useApprovals } from '../approvals/useApprovals'
 import { mainSessionKey, userBubbleName, type Agent, type Message } from '../../shared/assistant'
 import { stripTeamPreamble, type TeamMemberName } from '../../shared/teamRouting'
+import type { OlderStatus } from './olderHistory'
 import type { MaruServerApi, MaruServerStatus } from '../../shared/connection'
 import { CatchUpCard } from './CatchUpCard'
 import { useCatchUp } from './catchUpClient'
@@ -39,10 +41,17 @@ import {
   useMaruServerView,
   type BotConnection,
 } from './connection'
-import { useAssistant, useAssistantState, useNow } from './context'
+import {
+  useAssistant,
+  useAssistantSelector,
+  useAssistantState,
+  useNow,
+  useSteadyAssistantState,
+} from './context'
 import { loadBotTeams, subscribeBotTeams } from './teams'
 import { isServerTeam, teamChatKeys } from '../../shared/teams'
 import { Icon } from './icons'
+import type { WorkerView } from '../../shared/jobs'
 import { BotComputerPreview, BotComputerTakeover } from './BotComputer'
 import {
   botComputerSlot,
@@ -50,6 +59,7 @@ import {
   focusedWorkerId,
   resolveBotComputer,
   useBotComputerStore,
+  type BotComputerView,
 } from './botComputerModel'
 import { WorkerDock } from './WorkerRows'
 import { openSubagentTab, openWorkersTab } from '../workspace/workspaceStore'
@@ -68,7 +78,7 @@ import {
   selectCurrentAgent,
   selectOpenSubagent,
   keyedQueueAction,
-  selectKeyedQueue,
+  selectKeyedQueueFrom,
   selectRowSessionKeys,
   selectTeamRegenerable,
   selectRunningSubagentCount,
@@ -426,6 +436,143 @@ function SubagentChip({
   )
 }
 
+function ConversationThread({
+  agent,
+  isGroup,
+  serverTeam,
+  sessionKey,
+  now,
+  workers,
+  openKey,
+  teamWorkerScope,
+  actions,
+  compactDirectActions,
+  compactWorkTrace,
+  mentionMembers,
+  mentionTeams,
+  onOpenMention,
+  older,
+  onLoadOlder,
+  reveal,
+  onRevealed,
+  onFollowingChange,
+  visible,
+  header,
+}: {
+  agent: Agent | null
+  isGroup: boolean
+  serverTeam: boolean
+  sessionKey: string
+  now: number
+  workers: readonly WorkerView[]
+  openKey: string | null
+  teamWorkerScope: { readonly teamId: string; readonly sessionKeys: ReadonlySet<string> } | null
+  actions: MessageActions | null
+  compactDirectActions: boolean
+  compactWorkTrace: boolean
+  mentionMembers: readonly TeamMemberName[]
+  mentionTeams: readonly TeamMemberName[]
+  onOpenMention: (target: MentionTarget) => void
+  older: OlderStatus
+  onLoadOlder: (() => void) | undefined
+  reveal: string | null
+  onRevealed: (messageId: string) => void
+  onFollowingChange: (following: boolean) => void
+  visible: boolean
+  header: ReactNode
+}) {
+  const t = useT()
+  const state = useAssistantState()
+  const items = useMemo(() => {
+    const timeline = selectTimeline(state, now)
+    return placeWorkerStarts(timeline, workers, openKey, teamWorkerScope)
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/memo-dependencies
+  }, [state, now, workers, openKey, teamWorkerScope, t])
+  if (items.length === 0) {
+    if (isGroup) {
+      return (
+        <div className="conversation-empty">
+          <Icon name="chat" size={28} />
+          <h2 className="page-title">{t('chat.team.title')}</h2>
+          <p className="page-subtitle">
+            {serverTeam ? t('chat.team.serverHint') : t('chat.team.localHint')}
+          </p>
+        </div>
+      )
+    }
+    return <EmptyConversation agent={agent} />
+  }
+  return (
+    <Thread
+      key={sessionKey}
+      pinLatestReplyActions
+      items={items}
+      label={t('chat.thread.label')}
+      actions={actions}
+      compactDirectActions={compactDirectActions}
+      compactWorkTrace={compactWorkTrace}
+      mentionMembers={mentionMembers}
+      mentionTeams={mentionTeams}
+      onOpenMention={onOpenMention}
+      older={older}
+      onLoadOlder={onLoadOlder}
+      reveal={reveal}
+      onRevealed={onRevealed}
+      onFollowingChange={onFollowingChange}
+      visible={visible}
+      header={header}
+    />
+  )
+}
+
+function ConversationComputer({
+  agent,
+  computerAgent,
+  computerView,
+  workers,
+  messages,
+}: {
+  agent: Agent | null
+  computerAgent: Agent | null
+  computerView: BotComputerView
+  workers: readonly WorkerView[]
+  messages: Message[] | null
+}) {
+  const t = useT()
+  const state = useAssistantState()
+  const computer = useMemo(
+    () =>
+      computerAgent
+        ? resolveBotComputer({
+            agent: computerAgent,
+            runs: Object.values(state.runs),
+            messages,
+            workers,
+            workerId: focusedWorkerId(computerView),
+          })
+        : null,
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/memo-dependencies
+    [computerAgent, computerView, state.runs, messages, workers, t],
+  )
+  const computerNow = useNow(computer?.live ?? false, 1000)
+  const slot = botComputerSlot(computerView.focus, computer)
+  const agentId = agent
+    ? computer?.source === 'worker'
+      ? (computer.worker.agentId ?? agent.id)
+      : (computerAgent?.id ?? agent.id)
+    : null
+  return (
+    <>
+      {agent && agentId && slot?.kind === 'computer' && computer ? (
+        <BotComputerPreview computer={computer} agentId={agentId} now={computerNow} />
+      ) : null}
+      {agent && agentId && computer && computerView.level === 'takeover' ? (
+        <BotComputerTakeover computer={computer} agentId={agentId} now={computerNow} />
+      ) : null}
+    </>
+  )
+}
+
 export function Conversation({
   onOpenConnection,
   onNewBot,
@@ -445,7 +592,7 @@ export function Conversation({
     subscriptions: subscriptionsApi,
     serverSettings,
   } = useAssistant()
-  const state = useAssistantState()
+  const state = useSteadyAssistantState()
   const serverView = useMaruServerView(connection?.maruServer)
   const serverSettingsSnapshot = useServerSettings(serverSettings ?? null)
   const approvals = useApprovals()
@@ -524,20 +671,35 @@ export function Conversation({
     () => (isGroup && activeGroup ? teamChatKeys(activeGroup) : openKey ? [openKey] : []),
     [isGroup, activeGroup, openKey],
   )
-  const running = chatKeys.some((key) => selectWorking(state, key))
-  const stopping = chatKeys.some((key) => selectStopping(state, key))
-  const keyedQueue = selectKeyedQueue(state, chatKeys)
+  const running = useAssistantSelector((current) =>
+    chatKeys.some((key) => selectWorking(current, key)),
+  )
+  const stopping = useAssistantSelector((current) =>
+    chatKeys.some((key) => selectStopping(current, key)),
+  )
+  const queues = useAssistantSelector((current) => current.queues)
+  const pendingQueues = useAssistantSelector((current) => current.pendingQueues)
+  const keyedQueue = useMemo(
+    () => selectKeyedQueueFrom(queues, pendingQueues, chatKeys),
+    [queues, pendingQueues, chatKeys],
+  )
   const queued = useMemo(() => keyedQueue.map((entry) => entry.item), [keyedQueue])
   const rowKeys = useMemo(
     () => (isGroup ? selectRowSessionKeys(state.transcripts, chatKeys) : null),
     [isGroup, state.transcripts, chatKeys],
   )
-  const teamRegenerable = isGroup ? selectTeamRegenerable(state, activeGroup, running) : null
+  const teamRegenerableId = useAssistantSelector((current) =>
+    isGroup && activeGroup
+      ? (selectTeamRegenerable(current, activeGroup, running)?.messageId ?? null)
+      : null,
+  )
   const memberNames = useMemo(
     () => Object.fromEntries(state.index.agents.map((agent) => [agent.id, agent.name])),
     [state.index.agents],
   )
-  const workingKeys = chatKeys.filter((key) => selectWorking(state, key)).join('\n')
+  const workingKeys = useAssistantSelector((current) =>
+    chatKeys.filter((key) => selectWorking(current, key)).join('\n'),
+  )
   const stopChat = useCallback(() => {
     if (!isGroup) {
       void store.abort()
@@ -545,7 +707,9 @@ export function Conversation({
     }
     for (const key of workingKeys.split('\n')) if (key) void store.abort(key)
   }, [isGroup, store, workingKeys])
-  const runningSubagents = selectRunningSubagentCount(state, openKey)
+  const runningSubagents = useAssistantSelector((current) =>
+    selectRunningSubagentCount(current, openKey),
+  )
   const showComposer = view !== null
   const link = botConnection(state.index, serverView)
   const connected = link.connected
@@ -572,11 +736,6 @@ export function Conversation({
     () => (teamId ? { teamId, sessionKeys: new Set(chatKeys) } : null),
     [teamId, chatKeys],
   )
-  const items = useMemo(() => {
-    const timeline = selectTimeline(state, now)
-    return placeWorkerStarts(timeline, workers, openKey, teamWorkerScope)
-    // eslint-disable-next-line react-hooks/exhaustive-deps, react/memo-dependencies
-  }, [state, now, workers, openKey, teamWorkerScope, t])
   const computerStore = useBotComputerStore()
   const seenWorkerEnds = useMemo<ReadonlySet<string>>(() => {
     if (teamId && activeGroup) {
@@ -621,33 +780,26 @@ export function Conversation({
     if (!teamId || !computerView) return agent
     return state.index.agents.find((candidate) => candidate.id === computerView.agentId) ?? agent
   }, [agent, teamId, computerView, state.index.agents])
-  const computer = useMemo(
-    () =>
-      computerAgent && computerView
-        ? resolveBotComputer({
-            agent: computerAgent,
-            runs: Object.values(state.runs),
-            messages,
-            workers,
-            workerId: focusedWorkerId(computerView),
-          })
-        : null,
-    // eslint-disable-next-line react-hooks/exhaustive-deps, react/memo-dependencies
-    [computerAgent, computerView, state.runs, messages, workers, t],
-  )
-  const computerNow = useNow(computer?.live ?? false, 1000)
-  const slot = botComputerSlot(computerView?.focus ?? null, computer)
-  const showComputer = Boolean(agent && slot?.kind === 'computer' && computer)
+  const showComputer = useAssistantSelector((current) => {
+    if (!agent || !computerAgent || !computerView) return false
+    const computer = resolveBotComputer({
+      agent: computerAgent,
+      runs: Object.values(current.runs),
+      messages,
+      workers,
+      workerId: focusedWorkerId(computerView),
+    })
+    return Boolean(botComputerSlot(computerView.focus, computer)?.kind === 'computer' && computer)
+  })
   const openSubagent = selectOpenSubagent(state)
   const openSubagentKey = openSubagent?.sessionKey ?? null
   useEffect(() => {
     if (openSubagentKey) openSubagentTab(openSubagentKey)
   }, [openSubagentKey])
-  const { editable, regenerable } = useMemo(() => {
-    const own = messageTargets(messages ?? [], running || !connected)
-    if (!isGroup || !connected) return own
-    return { ...own, regenerable: teamRegenerable?.messageId ?? own.regenerable }
-  }, [messages, running, connected, isGroup, teamRegenerable?.messageId])
+  const ownTargets = messageTargets(messages ?? [], running || !connected)
+  const editable = ownTargets.editable
+  const regenerable =
+    isGroup && connected ? (teamRegenerableId ?? ownTargets.regenerable) : ownTargets.regenerable
   const targets = useMemo(() => ({ editable, regenerable }), [editable, regenerable])
 
   useEffect(() => {
@@ -708,14 +860,13 @@ export function Conversation({
     if (threadKey) store.loadOlder(threadKey)
   }, [store, threadKey])
   const reveal = state.reveal?.sessionKey === threadKey ? state.reveal.messageId : null
-  const revealIds = useMemo(() => new Set(messages?.map((message) => message.id)), [messages])
   useEffect(() => {
     if (!reveal || !threadKey || transcript?.status !== 'ready') return
-    if (revealIds.has(reveal)) return
+    if (messages?.some((message) => message.id === reveal)) return
     if (older === 'more') onLoadOlder()
     else if (older === 'start')
       store.dispatch({ type: 'reveal-done', sessionKey: threadKey, messageId: reveal })
-  }, [reveal, threadKey, transcript?.status, revealIds, older, onLoadOlder, store])
+  }, [reveal, threadKey, transcript?.status, messages, older, onLoadOlder, store])
   const onRevealed = useCallback(
     (messageId: string) => {
       if (threadKey) store.dispatch({ type: 'reveal-done', sessionKey: threadKey, messageId })
@@ -861,10 +1012,12 @@ export function Conversation({
   const chatDone = chatStep?.state === 'done'
   const showSuggestedFirst =
     getStartedOpen && firstBot !== null && agent?.id === firstBot.id && chatStep?.state !== 'done'
+  const hasUserMessage =
+    (transcript?.status === 'ready' &&
+      transcript.messages.some((message) => message.role === 'user')) ||
+    Boolean(openKey && state.outbox[openKey]?.length)
   const showStarterTasks =
-    view?.kind === 'agent' &&
-    (!view.session || transcript?.status === 'ready') &&
-    !items.some((item) => item.kind === 'bubble' && item.message.role === 'user')
+    view?.kind === 'agent' && (!view.session || transcript?.status === 'ready') && !hasUserMessage
   let body
   if (!view && getStartedOpen && !stepsDone) {
     body = (
@@ -931,7 +1084,7 @@ export function Conversation({
         onOpenAccount={openAccount}
       />
     )
-  } else if (!view.session || (transcript?.status === 'ready' && items.length === 0)) {
+  } else if (!view.session) {
     body = isGroup ? (
       <div className="conversation-empty">
         <Icon name="chat" size={28} />
@@ -945,11 +1098,16 @@ export function Conversation({
     )
   } else if (transcript?.status === 'ready') {
     body = (
-      <Thread
+      <ConversationThread
         key={view.session.key}
-        pinLatestReplyActions
-        items={items}
-        label={t('chat.thread.label')}
+        agent={agent}
+        isGroup={isGroup}
+        serverTeam={isServerTeam(activeGroup)}
+        sessionKey={view.session.key}
+        now={now}
+        workers={workers}
+        openKey={openKey}
+        teamWorkerScope={teamWorkerScope}
         actions={actions}
         compactDirectActions={view.kind === 'agent'}
         compactWorkTrace={view.kind === 'agent'}
@@ -1118,26 +1276,13 @@ export function Conversation({
           </div>
         )}
       </div>
-      {agent && showComputer && slot?.kind === 'computer' && computer ? (
-        <BotComputerPreview
-          computer={computer}
-          agentId={
-            computer.source === 'worker'
-              ? (computer.worker.agentId ?? agent.id)
-              : (computerAgent?.id ?? agent.id)
-          }
-          now={computerNow}
-        />
-      ) : null}
-      {agent && computer && computerView?.level === 'takeover' ? (
-        <BotComputerTakeover
-          computer={computer}
-          agentId={
-            computer.source === 'worker'
-              ? (computer.worker.agentId ?? agent.id)
-              : (computerAgent?.id ?? agent.id)
-          }
-          now={computerNow}
+      {agent && computerView ? (
+        <ConversationComputer
+          agent={agent}
+          computerAgent={computerAgent}
+          computerView={computerView}
+          workers={workers}
+          messages={messages}
         />
       ) : null}
     </main>

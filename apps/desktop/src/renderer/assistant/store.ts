@@ -1316,10 +1316,13 @@ export function selectRoutines(state: AssistantState): Routine[] {
 
 const NO_QUEUE: QueuedMessage[] = []
 
-export function selectQueue(state: AssistantState, sessionKey: string | null): QueuedMessage[] {
-  if (!sessionKey) return NO_QUEUE
-  const confirmed = state.queues[sessionKey] ?? NO_QUEUE
-  const pending = state.pendingQueues[sessionKey]
+function queueOf(
+  queues: AssistantState['queues'],
+  pendingQueues: AssistantState['pendingQueues'],
+  sessionKey: string,
+): QueuedMessage[] {
+  const confirmed = queues[sessionKey] ?? NO_QUEUE
+  const pending = pendingQueues[sessionKey]
   if (!pending?.length) return confirmed
   const seen = new Set(confirmed.map((item) => item.messageId))
   const extra = pending.filter((item) => !seen.has(item.messageId))
@@ -1327,14 +1330,20 @@ export function selectQueue(state: AssistantState, sessionKey: string | null): Q
   return confirmed.length === 0 ? extra : [...confirmed, ...extra]
 }
 
+export function selectQueue(state: AssistantState, sessionKey: string | null): QueuedMessage[] {
+  if (!sessionKey) return NO_QUEUE
+  return queueOf(state.queues, state.pendingQueues, sessionKey)
+}
+
 export type KeyedQueueItem = { sessionKey: string; item: QueuedMessage }
 
-export function selectKeyedQueue(
-  state: AssistantState,
+export function selectKeyedQueueFrom(
+  queues: AssistantState['queues'],
+  pendingQueues: AssistantState['pendingQueues'],
   sessionKeys: readonly string[],
 ): KeyedQueueItem[] {
   return sessionKeys.flatMap((sessionKey) =>
-    selectQueue(state, sessionKey).map((item) => ({ sessionKey, item })),
+    queueOf(queues, pendingQueues, sessionKey).map((item) => ({ sessionKey, item })),
   )
 }
 
@@ -1364,7 +1373,7 @@ export function selectRowSessionKeys(
 }
 
 export function selectTeamRegenerable(
-  state: AssistantState,
+  state: SteadyAssistantState,
   team: BotTeam | null | undefined,
   running: boolean,
 ): { messageId: string; sessionKey: string } | null {
@@ -1420,7 +1429,7 @@ function selectSessionRuns(state: AssistantState, sessionKey: string): Run[] {
   return Object.values(state.runs).filter((run) => run.sessionKey === sessionKey)
 }
 
-export function selectSubagents(state: AssistantState, parentKey: string | null): Subagent[] {
+export function selectSubagents(state: SteadyAssistantState, parentKey: string | null): Subagent[] {
   if (!parentKey) return []
   return Object.values(state.subagents)
     .filter((subagent) => subagent.parentSessionKey === parentKey)
@@ -1436,13 +1445,13 @@ export function selectRecentSubagents(state: AssistantState, agentId: string | n
     )
 }
 
-export function selectOpenSubagent(state: AssistantState): Subagent | null {
+export function selectOpenSubagent(state: SteadyAssistantState): Subagent | null {
   const key = state.rail.child
   return key ? (state.subagents[key] ?? null) : null
 }
 
 export function selectRunningSubagentCount(
-  state: AssistantState,
+  state: SteadyAssistantState,
   parentKey: string | null,
 ): number {
   return selectSubagents(state, parentKey).filter((subagent) => subagent.state === 'running').length

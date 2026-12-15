@@ -20,6 +20,15 @@ import { AssistantContext } from './context'
 import { createAssistantStore, selectTimeline } from './store'
 import { UiProvider } from './ui'
 
+const workerDockRenders = vi.hoisted(() => ({ count: 0 }))
+
+vi.mock('./WorkerRows', () => ({
+  WorkerDock: () => {
+    workerDockRenders.count += 1
+    return null
+  },
+}))
+
 const MAIN_KEY = 'agent:chief:main'
 
 function bot(id: string, name: string): Agent {
@@ -500,6 +509,33 @@ describe('Conversation queued send without thread flash', () => {
       ).toEqual(rows)
       expect(within(log).queryByText('First queued')).toBeNull()
       expect(within(log).queryByText('Second queued')).toBeNull()
+    } finally {
+      h.stop()
+    }
+  })
+
+  it('keeps the chat chrome still while only the streamed draft changes', async () => {
+    const h = createHarness()
+    try {
+      await waitFor(() => expect(h.store.getState().transcripts[MAIN_KEY]?.status).toBe('ready'))
+      renderConversation(h.store)
+      await screen.findByRole('log', { name: 'Conversation' })
+      expect(workerDockRenders.count).toBeGreaterThan(0)
+      workerDockRenders.count = 0
+
+      for (const draft of ['One', 'One two', 'One two three']) {
+        act(() => {
+          h.push({ type: 'run', run: { ...runningTurn('run-1'), draft } })
+        })
+      }
+
+      expect(workerDockRenders.count).toBe(0)
+      await waitFor(() =>
+        expect(document.querySelector('[data-streaming="true"]')?.textContent).toContain(
+          'One two three',
+        ),
+      )
+      expect(workerDockRenders.count).toBe(0)
     } finally {
       h.stop()
     }
