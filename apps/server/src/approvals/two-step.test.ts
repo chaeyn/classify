@@ -147,6 +147,45 @@ describe("two-step connector approvals", () => {
     expect(ok<"approval.list">(await world.client.call("approval.list", {})).approvals).toHaveLength(1);
   });
 
+  it("marks a confirm card Preview when its result is another preview", async () => {
+    const world = await boot();
+    const seen = new Set<string>();
+
+    const first = ok<"conversation.send">(
+      await world.client.call("conversation.send", {
+        conversation: world.conversation,
+        id: "msg-repreview",
+        text: "repreview",
+      }),
+    );
+    const firstCard = await pendingDraft(world.client, seen);
+    ok<"approval.resolve">(
+      await world.client.call("approval.resolve", { id: firstCard.id, decision: "send", key: "send-repreview" }),
+    );
+    await untilCalled(world.calls, 1);
+    await untilDone(world.db, first.turn);
+    await untilPreviewOnly(world.client, firstCard.id);
+
+    const confirm = ok<"conversation.send">(
+      await world.client.call("conversation.send", {
+        conversation: world.conversation,
+        id: "msg-repreview-confirm",
+        text: "repreview-confirm",
+      }),
+    );
+    const secondCard = await pendingDraft(world.client, seen);
+    ok<"approval.resolve">(
+      await world.client.call("approval.resolve", {
+        id: secondCard.id,
+        decision: "send",
+        key: "send-repreview-confirm",
+      }),
+    );
+    await untilCalled(world.calls, 2);
+    await untilDone(world.db, confirm.turn);
+    expect((await untilPreviewOnly(world.client, secondCard.id)).state).toBe("allowed");
+  });
+
   it("asks again when the confirm call's content differs from the approved preview", async () => {
     const world = await boot();
     const seen = new Set<string>();
@@ -204,6 +243,7 @@ async function boot(): Promise<World> {
         tools: [
           { name: "send_preview", title: "Send preview", description: "Two-step send", inputSchema: SCHEMA },
           { name: "send_direct", title: "Send direct", description: "Result-shape send", inputSchema: SCHEMA },
+          { name: "send_repreview", title: "Send re-preview", description: "Plan differs", inputSchema: SCHEMA },
         ],
       });
     },
@@ -211,9 +251,11 @@ async function boot(): Promise<World> {
       calls.push({ name: input.name, arguments: input.arguments });
       const token = input.arguments["confirmToken"];
       const body =
-        typeof token === "string"
-          ? { applied: true, id: "msg-1" }
-          : { applied: false, plan: PLAN, confirmToken: "tok-123" };
+        input.name === "send_repreview"
+          ? { applied: false, plan: { ...PLAN, text: "Different" }, confirmToken: "tok-123" }
+          : typeof token === "string"
+            ? { applied: true, id: "msg-1" }
+            : { applied: false, plan: PLAN, confirmToken: "tok-123" };
       return Promise.resolve({ ok: true, result: { content: [{ type: "text", text: JSON.stringify(body) }] } });
     },
   };
@@ -249,6 +291,7 @@ async function boot(): Promise<World> {
     toolRules: [
       { name: "send_preview", effect: "send", twoStep: true },
       { name: "send_direct", effect: "send" },
+      { name: "send_repreview", effect: "send" },
     ],
   });
   await callMethod(daemon.socketPath, "connection.add", { id: "mail-work", connector: "mail", label: "work" });
@@ -304,7 +347,11 @@ function scripted(): Provider {
               ? { tool: "send_direct", arguments: PREVIEW_ARGS }
               : text === "direct-confirm"
                 ? { tool: "send_direct", arguments: CONFIRM_ARGS }
-                : { tool: "send_direct", arguments: { ...CONFIRM_ARGS, text: "Changed" } };
+                : text === "repreview"
+                  ? { tool: "send_repreview", arguments: PREVIEW_ARGS }
+                  : text === "repreview-confirm"
+                    ? { tool: "send_repreview", arguments: CONFIRM_ARGS }
+                    : { tool: "send_direct", arguments: { ...CONFIRM_ARGS, text: "Changed" } };
       return events([
         {
           type: "tool_call",

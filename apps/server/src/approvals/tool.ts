@@ -86,9 +86,8 @@ function recordPreviewOutcome(
   const preview = outcome.preview;
   if (preview === undefined) return;
   const now = host.now().toISOString();
-  if (preview.matchedPreviewId !== null) {
-    if (approved) markPreviewApproved(host.db, preview.matchedPreviewId, approvalId, now);
-    return;
+  if (approved && preview.matchedPreviewId !== null) {
+    markPreviewApproved(host.db, preview.matchedPreviewId, approvalId, now);
   }
   recordPreview(host.db, {
     botId: call.botId,
