@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AssistantApi } from '../../shared/assistant'
@@ -123,14 +123,15 @@ const root = document.documentElement
 const savedAppearance = () => JSON.parse(window.localStorage.getItem('maru.appearance') ?? 'null')
 
 describe('SettingsModal', () => {
-  it('shows the Name row in General and not in Account', async () => {
+  it('shows only language, theme, and reply suggestions in General', async () => {
     await renderSettings('general', createFakeServerSettings())
     const general = screen.getByRole('tabpanel', { name: 'General' })
-    expect(await within(general).findByRole('textbox', { name: 'Name' })).toBeTruthy()
-    cleanup()
-    await renderSettings('account', createFakeServerSettings())
-    await act(async () => undefined)
-    expect(screen.queryByRole('textbox', { name: 'Name' })).toBeNull()
+    expect(within(general).getByRole('radiogroup', { name: 'Theme' })).toBeTruthy()
+    expect(within(general).getByRole('radiogroup', { name: 'Language' })).toBeTruthy()
+    expect(within(general).queryByRole('textbox', { name: 'Name' })).toBeNull()
+    expect(within(general).queryByRole('radiogroup', { name: 'Transparency' })).toBeNull()
+    expect(within(general).queryByRole('radiogroup', { name: 'App icon' })).toBeNull()
+    expect(within(general).queryByRole('switch', { name: 'Show Maru on Discord' })).toBeNull()
   })
 
   it('finds a settings section by a control label and opens the result with Enter', async () => {
@@ -180,8 +181,9 @@ describe('SettingsModal', () => {
     expect(await within(panel).findByText('0.4.2-beta.1 · Beta build')).toBeTruthy()
     expect(within(panel).getByRole('radiogroup', { name: 'Update channel' })).toBeTruthy()
     expect(
-      within(panel).getByRole('switch', { name: 'Check for updates automatically' }),
-    ).toBeTruthy()
+      within(panel).queryByRole('switch', { name: 'Check for updates automatically' }),
+    ).toBeNull()
+    expect(within(panel).queryByRole('button', { name: 'Send feedback' })).toBeNull()
     expect(within(panel).getByRole('button', { name: 'Check for updates' })).toBeTruthy()
   })
 
@@ -220,71 +222,6 @@ describe('SettingsModal', () => {
     expect(screen.queryByRole('textbox', { name: 'Custom accent hex' })).toBeNull()
   })
 
-  it('remembers Solid or Transparent and asks the window to match', async () => {
-    const setWindowMaterial = vi.fn()
-    Object.assign(window, { maru: { platform: 'darwin', setWindowMaterial } })
-    await renderSettings()
-
-    fireEvent.click(screen.getByRole('radio', { name: 'Transparent' }))
-    expect(root.dataset['material']).toBe('transparent')
-    expect(savedAppearance()).toMatchObject({ material: 'transparent' })
-    expect(setWindowMaterial).toHaveBeenCalledWith('transparent', root.dataset['theme'])
-
-    fireEvent.click(screen.getByRole('radio', { name: 'Solid' }))
-    expect(root.dataset['material']).toBe('solid')
-    expect(setWindowMaterial).toHaveBeenCalledWith('solid', root.dataset['theme'])
-  })
-
-  it('offers a restart when the Mac window was built with the other material', async () => {
-    const relaunchApp = vi.fn()
-    const setWindowMaterial = vi.fn(async () => 'solid' as const)
-    Object.assign(window, { maru: { platform: 'darwin', setWindowMaterial, relaunchApp } })
-    await renderSettings()
-    expect(screen.queryByRole('button', { name: 'Restart' })).toBeNull()
-
-    fireEvent.click(screen.getByRole('radio', { name: 'Transparent' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Restart' }))
-    expect(relaunchApp).toHaveBeenCalledOnce()
-
-    fireEvent.click(screen.getByRole('radio', { name: 'Solid' }))
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Restart' })).toBeNull())
-  })
-
-  it('changes the Mac Dock icon and remembers the selected artwork', async () => {
-    const setAppIcon = vi.fn()
-    Object.assign(window, { maru: { platform: 'darwin', setWindowMaterial: vi.fn(), setAppIcon } })
-    await renderSettings()
-
-    const picker = within(screen.getByRole('radiogroup', { name: 'App icon' }))
-    const outline = picker.getByRole('radio', { name: 'Outline' })
-    const color = picker.getByRole('radio', { name: 'Color' })
-    const darkOutline = picker.getByRole('radio', { name: 'Dark outline' })
-    expect(color.getAttribute('aria-checked')).toBe('true')
-    expect(picker.getAllByRole('radio')).toHaveLength(3)
-
-    fireEvent.click(outline)
-    expect(outline.getAttribute('aria-checked')).toBe('true')
-    expect(savedAppearance()).toMatchObject({ appIcon: 'outline' })
-    expect(setAppIcon).toHaveBeenLastCalledWith('outline')
-
-    fireEvent.click(darkOutline)
-    expect(darkOutline.getAttribute('aria-checked')).toBe('true')
-    expect(savedAppearance()).toMatchObject({ appIcon: 'dark-outline' })
-    expect(setAppIcon).toHaveBeenLastCalledWith('dark-outline')
-
-    fireEvent.click(color)
-    expect(color.getAttribute('aria-checked')).toBe('true')
-    expect(savedAppearance()).toMatchObject({ appIcon: 'color' })
-    expect(setAppIcon).toHaveBeenLastCalledWith('color')
-  })
-
-  it('hides the Dock icon picker on other platforms', async () => {
-    Object.assign(window, { maru: { platform: 'win32' } })
-    await renderSettings()
-
-    expect(screen.queryByRole('radiogroup', { name: 'App icon' })).toBeNull()
-  })
-
   it('does not offer a permission picker for new chats', async () => {
     await renderSettings()
 
@@ -292,25 +229,21 @@ describe('SettingsModal', () => {
     expect(screen.queryByRole('button', { name: /^Permissions:/ })).toBeNull()
   })
 
-  it('keeps Memory and Notes under Bots and leaves only rarely used pages under Advanced', async () => {
+  it('shows the nine settings sections and the device pages under Advanced', async () => {
     await renderSettings()
 
     const names = (label: string) =>
       within(screen.getByRole('group', { name: label }))
         .getAllByRole('tab')
         .map((tab) => tab.textContent)
-    expect(names('Bots')).toEqual([
-      'Models',
-      'Designer',
-      'Usage',
-      'Memory',
-      'Notes',
-      'Web search',
-      'Team routing',
-      'Voice',
-    ])
-    expect(names('Connections')).toEqual(['Connection'])
-    expect(names('Advanced')).toEqual(['Workspaces', 'Setup check', 'Cleanup'])
+    expect(names('App')).toEqual(['General', 'Notifications', 'Updates'])
+    expect(names('Bots')).toEqual(['Models', 'Usage', 'Memory', 'Keys'])
+    expect(screen.queryByRole('group', { name: 'Connections' })).toBeNull()
+    expect(names('Advanced')).toEqual(['Connection', 'Workspaces', 'Cleanup'])
+    expect(screen.queryByRole('tab', { name: 'Designer' })).toBeNull()
+    expect(screen.queryByRole('tab', { name: 'Notes' })).toBeNull()
+    expect(screen.queryByRole('tab', { name: 'Voice' })).toBeNull()
+    expect(screen.queryByRole('tab', { name: 'Setup check' })).toBeNull()
   })
 
   it('starts with Advanced expanded and remembers when the user collapses it', async () => {
@@ -341,13 +274,6 @@ describe('SettingsModal', () => {
 
     expect(screen.getByRole('tab', { name: 'Workspaces', selected: true })).toBeTruthy()
     expect(screen.getByText('Workspaces need the desktop app.')).toBeTruthy()
-  })
-
-  it('lists Setup check among the sections', async () => {
-    await renderSettings('setup')
-
-    expect(screen.getByRole('tab', { name: 'Setup check', selected: true })).toBeTruthy()
-    expect(await screen.findByText('Setup check needs the desktop app.')).toBeTruthy()
   })
 
   it('shows model accounts as shared across all bots', async () => {

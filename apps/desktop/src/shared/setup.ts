@@ -66,7 +66,7 @@ export type ServerInstallOutcome =
   | { readonly kind: 'failed'; readonly reason: string }
   | { readonly kind: 'cancelled' }
 
-export interface SetupServerApi {
+interface SetupServerApi {
   installServer(location: LocationId): Promise<ServerInstallOutcome>
   cancelServerInstall(): Promise<void>
   onServerInstallProgress(listener: (line: string) => void): () => void

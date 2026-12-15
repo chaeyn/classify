@@ -135,7 +135,7 @@ function fakeVariant(): FakeVariant | null {
 
 let fake: VoiceApi | null = null
 
-export function voiceApi(): VoiceApi | null {
+function voiceApi(): VoiceApi | null {
   const variant = fakeVariant()
   if (variant) return (fake ??= createFakeVoice(variant))
   return typeof window === 'undefined' ? null : (window.maru?.voice ?? null)

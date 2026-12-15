@@ -1,5 +1,4 @@
 import * as Dialog from '@radix-ui/react-dialog'
-import * as RadioGroup from '@radix-ui/react-radio-group'
 import * as Tabs from '@radix-ui/react-tabs'
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
@@ -7,20 +6,9 @@ import { CleanupSettings } from '../runs/CleanupSettings'
 import { MediaSizeSettings } from '../runs/MediaSizeSettings'
 import { WorkspacesSettings } from '../runs/WorkspacesSettings'
 import '../runs/runs.css'
-import colorIcon from '../../../build/icon.png?url'
-import outlineIcon from '../../../build/app-icons/outline.png?url'
-import darkOutlineIcon from '../../../build/app-icons/dark-outline.png?url'
-import { APP_ICONS, isAppIcon, type AppIcon } from '../../shared/app-icon'
 import { Icon, type IconName } from './icons'
 import { MacComputerSettings } from './MacComputerSettings'
-import { SetupCheckSettings } from './SetupCheckSettings'
-import {
-  appearanceStore,
-  resolveTheme,
-  useMaterialNeedsRestart,
-  type ThemePreference,
-  type WindowMaterial,
-} from './settings'
+import { appearanceStore, resolveTheme, type ThemePreference } from './settings'
 import type { SettingsSection } from './Sidebar'
 import { useAssistant, useAssistantState, usePortalContainer } from './context'
 import { revealSelectedTab } from './settingsTabStrip'
@@ -29,22 +17,17 @@ import { ServerDefaults } from './ServerDefaults'
 import { ConnectionSettings } from './ConnectionSettings'
 import type { ConnectionApi } from '../../shared/connection'
 import { MemorySettings } from './MemorySettings'
-import { NotesSettings } from '../notes/NotesSettings'
 import { WebSearchSettings } from '../websearch/WebSearchSettings'
 import { TypesafeSettings } from '../typesafe/TypesafeSettings'
-import { VoiceSettings } from '../voice/VoiceSettings'
 import { NotificationsSettings } from './NotificationsSettings'
 import { AccountSettings } from './AccountSettings'
 import { DevicesSettings } from './DevicesSettings'
 import { ImportSettings } from './ImportSettings'
-import { DesignerSettings } from './DesignerSettings'
 import { importApi } from './fakeImport'
 import { useServerDevices } from './useServerDevices'
 import { requestOpenConnectApps } from './connectAppsNav'
 import { useServerConnectors, useServerConnectorsApi } from './useServerConnectors'
-import { DiscordPresenceSettings } from './DiscordPresenceSettings'
 import { UpdateSettings } from './UpdateSettings'
-import { PersonNameSettings } from './PersonName'
 import { Group, IconButton, Row } from './ui'
 import { UsageSettings } from '../usage/UsageSettings'
 import { useT, type MessageKey, type T } from '../i18n'
@@ -57,17 +40,6 @@ const THEMES: { id: ThemePreference; label: MessageKey }[] = [
   { id: 'light', label: 'settings.theme.light' },
   { id: 'dark', label: 'settings.theme.dark' },
 ]
-
-const MATERIALS: { id: WindowMaterial; label: MessageKey }[] = [
-  { id: 'solid', label: 'settings.material.solid' },
-  { id: 'transparent', label: 'settings.material.transparent' },
-]
-
-const APP_ICON_IMAGES: Record<AppIcon, string> = {
-  color: colorIcon,
-  outline: outlineIcon,
-  'dark-outline': darkOutlineIcon,
-}
 
 type NavigationItem = {
   id: SettingsSection
@@ -107,14 +79,9 @@ const NAVIGATION: { label: MessageKey; items: NavigationItem[] }[] = [
         keywords: [
           'settings.language',
           'settings.theme',
-          'settings.transparency',
-          'settings.appIcon',
           'system.defaults.title',
           'system.defaults.replySuggest',
           'system.defaults.replySuggestDescription',
-          'system.defaults.replyStyle',
-          'system.defaults.replyStyleReset',
-          'system.discord.show',
         ],
       },
       {
@@ -124,7 +91,7 @@ const NAVIGATION: { label: MessageKey; items: NavigationItem[] }[] = [
         keywords: [
           'notifications.show',
           'notifications.sound',
-          'notifications.preview',
+          'notifications.phonePushIdle',
           'notifications.muteBots',
         ],
       },
@@ -132,12 +99,7 @@ const NAVIGATION: { label: MessageKey; items: NavigationItem[] }[] = [
         id: 'updates',
         label: 'settings.section.updates',
         icon: 'cloudDownload',
-        keywords: [
-          'settings.version',
-          'system.updates.channel',
-          'system.updates.auto',
-          'system.updates.channel.beta',
-        ],
+        keywords: ['settings.version', 'system.updates.channel', 'system.updates.channel.beta'],
       },
     ],
   },
@@ -145,45 +107,19 @@ const NAVIGATION: { label: MessageKey; items: NavigationItem[] }[] = [
     label: 'settings.group.bots',
     items: [
       { id: 'account', label: 'settings.section.models', icon: 'bolt' },
-      { id: 'designer', label: 'settings.section.designer', icon: 'subagents' },
       { id: 'usage', label: 'settings.section.usage', icon: 'usage' },
       { id: 'memory', label: 'settings.section.memory', icon: 'file' },
       {
-        id: 'notes',
-        label: 'notes.settings.section',
-        icon: 'folder',
-        keywords: ['notes.settings.vault'],
-      },
-      {
-        id: 'websearch',
-        label: 'websearch.section',
+        id: 'keys',
+        label: 'settings.section.keys',
         icon: 'search',
-        keywords: ['websearch.providers'],
-      },
-      {
-        id: 'teamrouting',
-        label: 'typesafe.section',
-        icon: 'subagents',
-        keywords: ['typesafe.key'],
-      },
-      {
-        id: 'voice',
-        label: 'voice.section',
-        icon: 'mic',
-        keywords: [
-          'voice.autoRead.label',
-          'voice.engine.title',
-          'voice.engine.external',
-          'voice.readAloud',
-          'composer.voiceInput',
-        ],
+        keywords: ['websearch.providers', 'typesafe.key'],
       },
     ],
   },
   {
     label: 'settings.group.connections',
     items: [
-      { id: 'connection', label: 'settings.section.connection', icon: 'globe' },
       { id: 'devices', label: 'settings.section.devices', icon: 'computer' },
       { id: 'connectors', label: 'settings.section.connectors', icon: 'share' },
     ],
@@ -191,6 +127,7 @@ const NAVIGATION: { label: MessageKey; items: NavigationItem[] }[] = [
   {
     label: ADVANCED_LABEL,
     items: [
+      { id: 'connection', label: 'settings.section.connection', icon: 'globe' },
       { id: 'workspaces', label: 'settings.section.workspaces', icon: 'terminal' },
       { id: 'import', label: 'settings.section.import', icon: 'download' },
       {
@@ -199,7 +136,6 @@ const NAVIGATION: { label: MessageKey; items: NavigationItem[] }[] = [
         icon: 'eye',
         keywords: ['system.mac.accessibility', 'system.mac.screenRecording'],
       },
-      { id: 'setup', label: 'settings.section.setup', icon: 'shield' },
       { id: 'cleanup', label: 'settings.section.cleanup', icon: 'tool' },
     ],
   },
@@ -232,14 +168,9 @@ function isTheme(value: string): value is ThemePreference {
   return THEMES.some((theme) => theme.id === value)
 }
 
-function isMaterial(value: string): value is WindowMaterial {
-  return MATERIALS.some((material) => material.id === value)
-}
-
 function General() {
   const t = useT()
   const appearance = useSyncExternalStore(appearanceStore.subscribe, appearanceStore.get)
-  const needsRestart = useMaterialNeedsRestart()
   const themeChange = useRef(0)
 
   function changeTheme(theme: string) {
@@ -267,7 +198,6 @@ function General() {
 
   return (
     <>
-      <PersonNameSettings />
       <Group title={t('settings.appearance')}>
         <Row label={t('settings.language')} description={t('settings.languageDescription')}>
           <LanguagePicker />
@@ -280,54 +210,8 @@ function General() {
             onValueChange={changeTheme}
           />
         </Row>
-        <Row label={t('settings.transparency')} description={t('settings.transparencyDescription')}>
-          <SettingsSegmented
-            label={t('settings.transparency')}
-            value={appearance.material}
-            choices={MATERIALS.map(({ id, label }) => ({ id, label: t(label) }))}
-            onValueChange={(material) => {
-              if (isMaterial(material)) appearanceStore.set({ ...appearance, material })
-            }}
-          />
-        </Row>
-        {needsRestart && (
-          <Row
-            label={t('settings.materialRestart')}
-            description={t('settings.materialRestartDescription')}
-          >
-            <button
-              type="button"
-              className="text-button"
-              data-variant="primary"
-              onClick={() => void window.maru?.relaunchApp()}
-            >
-              {t('settings.materialRestart.action')}
-            </button>
-          </Row>
-        )}
-        {window.maru?.platform === 'darwin' && (
-          <Row label={t('settings.appIcon')} description={t('settings.appIconDescription')}>
-            <RadioGroup.Root
-              aria-label={t('settings.appIcon')}
-              className="settings-app-icons"
-              orientation="horizontal"
-              value={appearance.appIcon}
-              onValueChange={(appIcon) => {
-                if (isAppIcon(appIcon)) appearanceStore.set({ ...appearanceStore.get(), appIcon })
-              }}
-            >
-              {APP_ICONS.map((icon) => (
-                <RadioGroup.Item className="settings-app-icon" key={icon} value={icon}>
-                  <img src={APP_ICON_IMAGES[icon]} alt="" width={44} height={44} />
-                  {t(`settings.appIcon.${icon}`)}
-                </RadioGroup.Item>
-              ))}
-            </RadioGroup.Root>
-          </Row>
-        )}
       </Group>
       <ServerDefaults />
-      <DiscordPresenceSettings />
     </>
   )
 }
@@ -552,20 +436,16 @@ export function SettingsModal({
                     {candidate.id === 'account' && (
                       <AccountSettings onOpenConnection={() => selectSection('connection')} />
                     )}
-                    {candidate.id === 'designer' && <DesignerSettings />}
                     {candidate.id === 'memory' && <MemorySettings initialAgentId={memoryAgentId} />}
-                    {candidate.id === 'notes' && <NotesSettings />}
-                    {candidate.id === 'websearch' && (
-                      <WebSearchSettings onOpenModels={() => selectSection('account')} />
+                    {candidate.id === 'keys' && (
+                      <>
+                        <WebSearchSettings onOpenModels={() => selectSection('account')} />
+                        <TypesafeSettings />
+                      </>
                     )}
-                    {candidate.id === 'teamrouting' && <TypesafeSettings />}
-                    {candidate.id === 'voice' && <VoiceSettings />}
                     {candidate.id === 'workspaces' && <WorkspacesSettings />}
                     {candidate.id === 'devices' && (
-                      <DevicesSettings
-                        connection={connection?.maruServer ?? null}
-                        onOpenSetup={() => selectSection('setup')}
-                      />
+                      <DevicesSettings connection={connection?.maruServer ?? null} />
                     )}
                     {candidate.id === 'import' && (
                       <ImportSettings
@@ -627,7 +507,6 @@ export function SettingsModal({
                         </Row>
                       </div>
                     )}
-                    {candidate.id === 'setup' && <SetupCheckSettings />}
                     {candidate.id === 'computer' && <MacComputerSettings />}
                     {candidate.id === 'cleanup' && (
                       <>

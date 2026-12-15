@@ -4,7 +4,7 @@ export const MANIFEST_DEFAULT_CHAT = {
   efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
 } as const
 
-export const DEFAULT_EFFORT = 'medium'
+const DEFAULT_EFFORT = 'medium'
 
 const EFFORT_LADDER = ['min', 'low', 'medium', 'high', 'xhigh', 'max'] as const
 

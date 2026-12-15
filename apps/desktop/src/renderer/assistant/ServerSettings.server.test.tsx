@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { generateKeyPairSync, sign } from 'node:crypto'
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Agent, AssistantApi } from '../../shared/assistant'
 import type { ServerSettingsApi } from '../../shared/server-settings'
@@ -96,17 +96,6 @@ function openWindow(api: ServerSettingsApi, children: React.ReactNode) {
   return within(host)
 }
 
-async function choose(view: ReturnType<typeof within>, menu: RegExp, item: string) {
-  const trigger = await view.findByRole('button', { name: menu })
-  await act(async () => {
-    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: 'mouse' })
-  })
-  const option = await screen.findByRole('menuitemradio', { name: new RegExp(`^${item}`) })
-  await act(async () => {
-    fireEvent.click(option)
-  })
-}
-
 const helper: Agent = {
   id: 'helper',
   name: 'Helper',
@@ -119,42 +108,9 @@ const helper: Agent = {
 }
 
 describe('Settings → General on Maru Server', () => {
-  it('shows a default saved in one window in a second window', async () => {
-    const server = await startServer()
-    const first = openWindow(windowApi(await openDevice(server)), <ServerDefaults />)
-    const second = openWindow(windowApi(await openDevice(server)), <ServerDefaults />)
-
-    expect(second.queryByRole('button', { name: /^Server default permissions/ })).toBeNull()
-
-    await choose(first, /^Server default reasoning effort/, 'High')
-
-    expect(
-      await second.findByRole('button', { name: 'Server default reasoning effort: High' }),
-    ).toBeTruthy()
-    expect(server.settings()).toMatchObject({ effort: 'high' })
-  })
-
-  it('turns resume after a restart off on the server', async () => {
-    const server = await startServer()
-    const view = openWindow(windowApi(await openDevice(server)), <ServerDefaults />)
-    await view.findByRole('button', { name: /^Server default reasoning effort/ })
-    const toggle = await view.findByRole('switch', { name: 'Resume after a restart' })
-    expect(toggle.getAttribute('aria-checked')).toBe('true')
-    await act(async () => {
-      fireEvent.click(toggle)
-    })
-    expect(server.settings()).toMatchObject({ resume: false })
-    await vi.waitFor(() =>
-      expect(
-        view.getByRole('switch', { name: 'Resume after a restart' }).getAttribute('aria-checked'),
-      ).toBe('false'),
-    )
-  })
-
   it('turns reply suggestions off on the server', async () => {
     const server = await startServer()
     const view = openWindow(windowApi(await openDevice(server)), <ServerDefaults />)
-    await view.findByRole('button', { name: /^Server default reasoning effort/ })
     const toggle = await view.findByRole('switch', { name: 'Reply suggestions' })
     expect(toggle.getAttribute('aria-checked')).toBe('true')
     expect(
@@ -167,29 +123,6 @@ describe('Settings → General on Maru Server', () => {
     expect(
       (await view.findByRole('switch', { name: 'Reply suggestions' })).getAttribute('aria-checked'),
     ).toBe('false')
-  })
-
-  it('shows the writing style summary and resets it on the server', async () => {
-    const server = await startServer()
-    server.setSettings({
-      replyStyle: {
-        text: 'Short, casual Korean. Often says ㄱㄱ.',
-        builtAt: '2026-01-02T03:04:05.000Z',
-        fromCount: 54,
-      },
-    })
-    const view = openWindow(windowApi(await openDevice(server)), <ServerDefaults />)
-    await view.findByRole('switch', { name: 'Reply suggestions' })
-    expect(await view.findByText('Short, casual Korean. Often says ㄱㄱ.')).toBeTruthy()
-    expect(view.getByText(/^Built .+ from 54 messages$/)).toBeTruthy()
-    await act(async () => {
-      fireEvent.click(view.getByRole('button', { name: 'Reset' }))
-    })
-    expect(await view.findByText('Not built yet')).toBeTruthy()
-    expect(server.settings().replyStyle).toBeNull()
-    expect(
-      server.requests.some((request) => request.method === 'conversation.suggestReply.reset'),
-    ).toBe(true)
   })
 
   it('shows the update notice in place of the reply suggestions switch on an old server', async () => {
@@ -215,16 +148,16 @@ describe('Settings → General on Maru Server', () => {
       await view.findByText('This needs a newer Maru Server. Update Maru Server.'),
     ).toBeTruthy()
     expect(view.queryByRole('switch', { name: 'Reply suggestions' })).toBeNull()
-    expect(view.queryByText('Your writing style')).toBeNull()
   })
 
-  it('does not offer a server permission picker', async () => {
+  it('does not offer the removed account defaults', async () => {
     const server = await startServer()
     const view = openWindow(windowApi(await openDevice(server)), <ServerDefaults />)
 
-    await view.findByRole('button', { name: /^Server default reasoning effort/ })
-    expect(view.queryByRole('button', { name: /^Server default permissions/ })).toBeNull()
-    expect(screen.queryByRole('alertdialog')).toBeNull()
+    await view.findByRole('switch', { name: 'Reply suggestions' })
+    expect(view.queryByRole('button', { name: /^Server default/ })).toBeNull()
+    expect(view.queryByRole('switch', { name: 'Resume after a restart' })).toBeNull()
+    expect(view.queryByText('Your writing style')).toBeNull()
     expect(server.requests.some((request) => request.method === 'settings.update')).toBe(false)
   })
 

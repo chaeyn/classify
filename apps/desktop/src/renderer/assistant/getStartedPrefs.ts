@@ -39,7 +39,7 @@ function createFakeGetStarted(open: boolean): GetStartedApi {
 
 let fake: GetStartedApi | null = null
 
-export function getStartedApi(): GetStartedApi | null {
+function getStartedApi(): GetStartedApi | null {
   const query = new URLSearchParams(window.location.search)
   if (isFake(query.get('fake'))) {
     fake ??= createFakeGetStarted(query.get('fakeEmpty') === '1')

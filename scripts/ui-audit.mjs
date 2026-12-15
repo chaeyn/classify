@@ -54,18 +54,14 @@ export const LANGS = ["en", "ko"];
 const SETTINGS_TABS = [
   "General",
   "Notifications",
-  "Connection",
-  "Models",
-  "Memory",
-  "Notes",
-  "Web search",
-  "Team routing",
-  "Voice",
-  "Workspaces",
-  "Setup check",
-  "Cleanup",
-  "Usage",
   "Updates",
+  "Models",
+  "Usage",
+  "Memory",
+  "Keys",
+  "Connection",
+  "Workspaces",
+  "Cleanup",
 ];
 
 const PLAN_TEXT = {
@@ -325,62 +321,31 @@ export const STATES = [
   { id: "notes-note", scenario: "default", enter: ["notes", "note"] },
   { id: "notes-edit", scenario: "default", enter: ["notes", "edit"] },
   { id: "notes-stale", scenario: "default", enter: ["notes", "stale"] },
-  { id: "notes-git-confirm", scenario: "default", enter: ["notes", "git-confirm"] },
   { id: "notes-outdated-server", scenario: "default", enter: ["notes", "outdated"] },
   {
     id: "settings-web-search-empty",
     scenario: "web-search-empty",
-    enter: ["settings", "Web search"],
+    enter: ["settings", "Keys"],
   },
   {
     id: "settings-web-search-outdated",
     scenario: "web-search-outdated",
-    enter: ["settings", "Web search"],
-  },
-  {
-    id: "settings-voice-missing",
-    scenario: "voice-unavailable",
-    enter: ["settings", "Voice"],
-  },
-  {
-    id: "settings-voice-installing",
-    scenario: "voice-installing",
-    enter: ["settings", "Voice"],
-  },
-  {
-    id: "settings-voice-failed",
-    scenario: "voice-failed",
-    enter: ["settings", "Voice"],
-  },
-  {
-    id: "settings-voice-external",
-    scenario: "voice-external",
-    enter: ["settings", "Voice"],
-  },
-  {
-    id: "settings-voice-unsupported",
-    scenario: "voice-unsupported",
-    enter: ["settings", "Voice"],
-  },
-  {
-    id: "settings-voice-minjun",
-    scenario: "voice-minjun",
-    enter: ["settings", "Voice"],
+    enter: ["settings", "Keys"],
   },
   {
     id: "settings-team-routing-set",
     scenario: "typesafe-set",
-    enter: ["settings", "Team routing"],
+    enter: ["settings", "Keys"],
   },
   {
     id: "settings-team-routing-invalid",
     scenario: "typesafe-invalid",
-    enter: ["settings", "Team routing"],
+    enter: ["settings", "Keys"],
   },
   {
     id: "settings-team-routing-outdated",
     scenario: "typesafe-outdated",
-    enter: ["settings", "Team routing"],
+    enter: ["settings", "Keys"],
   },
   {
     id: "settings-web-search-refused",
@@ -436,36 +401,11 @@ export const STATES = [
     scenario: "default",
     enter: ["click", "button[aria-label='New team']"],
   },
-  {
-    id: "setup-server-confirm",
-    scenario: "default",
-    enter: ["setup-server", "confirm"],
-  },
-  {
-    id: "setup-server-running",
-    scenario: "install-running",
-    enter: ["setup-server", "running"],
-  },
-  {
-    id: "setup-server-failed",
-    scenario: "install-failed",
-    enter: ["setup-server", "failed"],
-  },
-  {
-    id: "setup-server-paired",
-    scenario: "default",
-    enter: ["setup-server", "paired"],
-  },
   ...SETTINGS_TABS.map((tab) => ({
     id: `settings-${tab.toLowerCase().replace(/\s+/g, "-")}`,
     scenario: "default",
     enter: ["settings", tab],
   })),
-  {
-    id: "settings-setup-check-semantic-down",
-    scenario: "semantic-down",
-    enter: ["settings", "Setup check"],
-  },
   {
     id: "settings-search",
     scenario: "default",
@@ -482,35 +422,10 @@ export const STATES = [
     id: "settings-general-server",
     scenario: "server-settings",
     enter: ["settings", "General"],
-    reveal: ".settings-group:has(button[aria-haspopup]):has(.switch)",
-  },
-  {
-    id: "settings-general-handoff",
-    scenario: "server-settings",
-    enter: ["settings", "General"],
-    reveal: ".settings-group:has(.switch) .settings-row:nth-last-of-type(4)",
-  },
-  {
-    id: "settings-general-handoff-seconds",
-    scenario: "server-settings",
-    enter: ["settings", "General"],
-    reveal: ".settings-group:has(.switch) .settings-row:nth-last-of-type(3)",
-  },
-  {
-    id: "settings-general-reply-style",
-    scenario: "server-settings",
-    enter: ["settings", "General"],
-    reveal: ".reply-style",
-  },
-  {
-    id: "settings-general-name",
-    scenario: "server-settings",
-    enter: ["settings", "General"],
-    reveal: ".settings-group:has(input.text-input[maxlength=\"40\"])",
+    reveal: ".settings-group:has(.switch)",
   },
   { id: "get-started-offers", scenario: "get-started-offers", enter: null, reveal: ".get-started-offers" },
   { id: "sidebar-account-chip", scenario: "server-settings", enter: null, reveal: ".user-chip-row" },
-  { id: "settings-designer", scenario: "designer-settings", enter: ["settings", "Designer"] },
   { id: "memory-empty", scenario: "memory-empty", enter: ["memory", "Profile"], reveal: ".memory-settings-panel .settings-group:last-child" },
   { id: "memory-empty-episodic", scenario: "memory-empty", enter: ["memory", "Episodic"], reveal: ".memory-settings-panel .settings-group:last-child" },
   { id: "memory-few-facts", scenario: "default", enter: ["memory", "Facts"] },
@@ -905,28 +820,9 @@ export const STATES = [
     reveal: ".models-rename",
   },
   {
-    id: "models-fallback",
-    scenario: "default",
-    enter: ["models-page", "fallback"],
-    reveal: ".model-chain-editor",
-  },
-  {
     id: "models-needs-sign-in",
     scenario: "default",
     enter: ["models-page", "status"],
-  },
-  {
-    id: "models-chat-defaults",
-    scenario: "default",
-    enter: ["models-page", "chat"],
-    reveal: ".chat-model-settings",
-  },
-  {
-    id: "models-chat-defaults-no-bots",
-    scenario: "first-run-bot",
-    enter: ["models-page", "chat-default-menu"],
-    enterEachSize: true,
-    localizedEntry: true,
   },
   {
     id: "composer-model-default",
@@ -978,18 +874,6 @@ export const STATES = [
     scenario: "server",
     enter: ["server-model-menu", "older"],
     reveal: ".menu",
-  },
-  {
-    id: "models-catalog-folded",
-    scenario: "default",
-    enter: ["models-page", "catalog"],
-    reveal: ".model-catalog",
-  },
-  {
-    id: "models-catalog-open",
-    scenario: "default",
-    enter: ["models-page", "catalog-open"],
-    reveal: ".model-catalog",
   },
   { id: "queue-strip", scenario: "queue", enter: ["queue", 2] },
   { id: "queue-edit", scenario: "queue", enter: ["queue-edit", 2] },
@@ -1754,7 +1638,6 @@ export const SCENARIOS = {
     query: { fakeServer: "1", fakeDevices: "ready" },
   },
   "server-settings": { messages: 0, query: { fakeServer: "1", fakeServerSettings: "1" } },
-  "designer-settings": { messages: 0, query: { fakeServer: "1" } },
   "terminal-wait": { messages: 0, query: { fakeServer: "1", fakeTerminalWait: "1" } },
   "work-steps": { messages: 0, query: { fakeWork: "1" } },
   "exchange-live": { messages: 0, query: { fakeExchange: "live" } },
@@ -3570,54 +3453,6 @@ export async function enterState(action, arg, mac) {
         () => document.querySelector(".models-notice"),
         "ChatGPT plan notice",
       );
-    } else if (arg === "fallback") {
-      await wait(
-        () => (document.body.textContent || "").includes("Claude Opus · Claude Pro only."),
-        "fallback summary with model names",
-      );
-      const edit = document.querySelector("button[aria-label^='Edit fallbacks for']");
-      if (!edit) throw new Error("no fallback Edit button");
-      edit.click();
-      await wait(() => document.querySelector(".model-chain-editor"), "fallback editor");
-    } else if (arg === "chat-default-menu") {
-      const labels = ["Account default model", "계정 기본 모델"];
-      const triggers = labels.map((label) => `.chat-model-settings button[aria-label^="${label}:"]`).join(", ");
-      const items = labels.map((label) => `[role="menu"][aria-label="${label}"] [role="menuitemradio"]`).join(", ");
-      const menu = await wait(() => document.querySelector(triggers), "account default model button");
-      menu.scrollIntoView({ block: "center" });
-      let visibleSince = null;
-      await wait(() => {
-        const rect = document.querySelector(items)?.getBoundingClientRect();
-        if (!rect || rect.width === 0 || rect.top < 0 || rect.bottom > innerHeight) {
-          visibleSince = null;
-          if (menu.getAttribute("aria-expanded") === "false") {
-            menu.focus({ preventScroll: true });
-            menu.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-          }
-          return false;
-        }
-        visibleSince ??= performance.now();
-        return performance.now() - visibleSince >= 200;
-      }, "account models without bots");
-      return true;
-    } else if (arg === "chat") {
-      await wait(
-        () => document.querySelector(".chat-model-settings"),
-        "chat model settings",
-      );
-    } else if (arg === "catalog" || arg === "catalog-open") {
-      await wait(() => document.querySelector(".model-catalog"), "model catalog");
-      if (arg === "catalog-open") {
-        const older = [...document.querySelectorAll("button")].find(
-          (button) => (button.textContent || "").trim() === "More models",
-        );
-        if (!older) throw new Error("no More models row");
-        older.click();
-        await wait(
-          () => (document.body.textContent || "").includes("Claude Opus 4.6"),
-          "older model",
-        );
-      }
     }
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     return true;
@@ -4993,41 +4828,6 @@ export async function enterState(action, arg, mac) {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     return true;
   }
-  if (action === "setup-server") {
-    await enterState("settings", "Setup check", mac);
-    const install = await wait(
-      () =>
-        [...document.querySelectorAll(".setup-tool-actions button")].find(
-          (el) => el.textContent.trim() === "Install Maru Server",
-        ),
-      "Install Maru Server button",
-      15000,
-    );
-    install.click();
-    const dialog = await wait(
-      () => document.querySelector("[role='dialog'].runs-dialog"),
-      "Maru Server install dialog",
-    );
-    if (arg === "confirm") return true;
-    [...dialog.querySelectorAll("button")]
-      .find((el) => el.textContent.trim() === "Install")
-      .click();
-    const ready = {
-      running: () =>
-        document.querySelector(".setup-server-log") &&
-        [...document.querySelectorAll(".setup-tool-actions button")].some(
-          (el) => el.textContent.trim() === "Cancel",
-        ),
-      failed: () => document.querySelector(".setup-tool-row .runs-error[role='alert']"),
-      paired: () =>
-        [...document.querySelectorAll(".setup-tool-row [role='status']")].some((el) =>
-          el.textContent.startsWith("Installed and paired"),
-        ),
-    }[arg];
-    await wait(ready, `Maru Server install ${arg}`);
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    return true;
-  }
   if (action === "import-settings") {
     await enterState("settings", "Import", mac);
     const setSelect = (el, value) => {
@@ -5175,21 +4975,6 @@ export async function enterState(action, arg, mac) {
           ),
         `the ${label} button`,
       );
-    if (arg === "git-confirm") {
-      await enterState("settings", "Notes", mac);
-      const field = await wait(
-        () =>
-          [...document.querySelectorAll(".modal label")]
-            .find((label) => label.textContent.trim() === "Folder on the server")
-            ?.control,
-        "the vault folder field",
-      );
-      type(field, "/vaults/Notes");
-      (await button(document, "Use folder")).click();
-      await wait(() => document.querySelector("[role='alertdialog']"), "the git confirm");
-      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-      return true;
-    }
     if (arg === "outdated") {
       hook.outdated();
       await hook.open("Plan.md");
@@ -5232,7 +5017,7 @@ export async function enterState(action, arg, mac) {
     return true;
   }
   if (action === "web-search") {
-    await enterState("settings", "Web search", mac);
+    await enterState("settings", "Keys", mac);
     const add = await wait(
       () =>
         [...document.querySelectorAll(".modal button")].find(

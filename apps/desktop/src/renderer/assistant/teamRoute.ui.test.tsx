@@ -200,7 +200,7 @@ describe('team post routing UI', () => {
     renderPost({ ...ROUTE, backend: 'leader' })
     const submenu = await openRerouteSubmenu()
     fireEvent.click(within(submenu).getByRole('menuitem', { name: 'Jev routing is off · Set up' }))
-    expect(opened).toHaveBeenCalledWith('teamrouting')
+    expect(opened).toHaveBeenCalledWith('keys')
     unbind()
   })
 

@@ -9,7 +9,6 @@ import {
   type LocationView,
   type WorkspacesSettingsView,
 } from '../../shared/runs'
-import { requestOpenSettings } from '../assistant/settingsNav'
 import { Hint } from '../assistant/ui'
 import { lastTerminalPlace, openNewTerminal, type TerminalPlace } from './newTerminal'
 import { locationDisplayLabel } from './format'
@@ -166,22 +165,6 @@ function FolderField({
   )
 }
 
-function SetupCheckLink({ onOpen }: { onOpen?: () => void }) {
-  const t = useT()
-  return (
-    <button
-      type="button"
-      className="runs-inline-link"
-      onClick={() => {
-        onOpen?.()
-        requestOpenSettings('setup')
-      }}
-    >
-      {t('runs.launch.openSetupCheck')}
-    </button>
-  )
-}
-
 function LaunchDialog({
   title,
   open,
@@ -281,13 +264,11 @@ function TerminalPlaceForm({
       <LocationPicker locations={destination.locations} value={location} onChange={setLocation} />
       <FolderField value={folder} recents={destination.recents} onChange={setFolder} />
       <p className="runs-note" role="status">
-        {capabilities?.problem ? (
-          `${label}: ${capabilities.problem}`
-        ) : capabilities && !capabilities.tmux ? (
-          <>
-            {t('runs.launch.noTmux', { location: label })} <SetupCheckLink onOpen={close} />
-          </>
-        ) : null}
+        {capabilities?.problem
+          ? `${label}: ${capabilities.problem}`
+          : capabilities && !capabilities.tmux
+            ? t('runs.launch.noTmux', { location: label })
+            : null}
       </p>
       <DialogActions submitLabel={t('common.open')} disabled={false} submit={submit} />
     </form>

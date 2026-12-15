@@ -37,7 +37,6 @@ import { useNow, usePortalContainer } from './context'
 import { Icon } from './icons'
 import { MacServerSection } from './MacServerSection'
 import { MainDeviceMove } from './MainDeviceMove'
-import { requestOpenSettings } from './settingsNav'
 import { Group } from './ui'
 import { serverDevicesApi, useServerDevices } from './useServerDevices'
 import { macServerApi, useMacServer } from './useMacServer'
@@ -532,7 +531,6 @@ function MachineRow({
   onRename,
   onRevoke,
   onStopDaemon,
-  onTurnOnWorkers,
   onChangeReach,
   onMakeMain,
   onOldMain,
@@ -549,7 +547,6 @@ function MachineRow({
   onRename(name: string): Promise<boolean>
   onRevoke(): void
   onStopDaemon(): Promise<boolean>
-  onTurnOnWorkers(): void
   onChangeReach: (() => void) | null
   onMakeMain(): void
   onOldMain(action: OldMainAction): void
@@ -671,18 +668,8 @@ function MachineRow({
             )}
           </span>
         )}
-        {appOnly && mac ? (
+        {appOnly ? (
           <span className="settings-row-description">{t('system.devices.appOnly')}</span>
-        ) : appOnly ? (
-          <span className="settings-row-description devices-app-only">
-            <span>{t('system.devices.appOnly')}</span>
-            <span className="devices-meta-sep" aria-hidden="true">
-              ·
-            </span>
-            <button type="button" className="link-button" onClick={onTurnOnWorkers}>
-              {t('system.devices.turnOnWorkers')}
-            </button>
-          </span>
         ) : (
           <span className="settings-row-description">{describeMachine(machine, t)}</span>
         )}
@@ -997,12 +984,10 @@ export function DevicesSettings({
   api = serverDevicesApi(),
   connection = null,
   macApi = macServerApi(),
-  onOpenSetup = () => requestOpenSettings('setup'),
 }: {
   api?: ServerDevicesApi | null
   connection?: MaruServerApi | null
   macApi?: MacServerApi | null
-  onOpenSetup?: () => void
 }) {
   const t = useT()
   const snapshot = useServerDevices(api)
@@ -1100,7 +1085,6 @@ export function DevicesSettings({
           }
           onRevoke={() => setRevoking({ kind: 'machine', machine })}
           onStopDaemon={() => stopDaemon(machine)}
-          onTurnOnWorkers={onOpenSetup}
           onChangeReach={connection && main?.reach ? () => setChanging(true) : null}
           onMakeMain={() => {
             const target =

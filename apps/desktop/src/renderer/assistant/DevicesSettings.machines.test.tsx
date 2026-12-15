@@ -211,16 +211,16 @@ function makeApi({
   return { api, rename, revoke, revokeMachine, stopDaemon, computer }
 }
 
-function open(api: ServerDevicesApi, onOpenSetup = vi.fn()) {
+function open(api: ServerDevicesApi) {
   const host = document.createElement('div')
   document.body.append(host)
   render(
     <UiProvider container={host}>
-      <DevicesSettings api={api} onOpenSetup={onOpenSetup} />
+      <DevicesSettings api={api} />
     </UiProvider>,
     { container: host },
   )
-  return { view: within(host), onOpenSetup }
+  return { view: within(host) }
 }
 
 function rowNamed(view: ReturnType<typeof within>, name: string): HTMLElement {
@@ -258,19 +258,17 @@ describe('DevicesSettings one row per machine', () => {
     expect(rename).toHaveBeenCalledWith({ id: 'dev-mac', name: 'Studio Mac' })
   })
 
-  it('shows App only · Turn on Workers on an app-only machine and opens Setup check', async () => {
+  it('shows App only on an app-only machine', async () => {
     connectedTo(['device.list', 'machine.list', 'machine.revoke', 'machine.daemon.stop'])
     const { api } = makeApi({ machines: [PRIMARY_MACHINE, APP_ONLY_MAC] })
-    const { view, onOpenSetup } = open(api)
+    const { view } = open(api)
 
     await view.findByText('Maru (desktop)', { selector: '.settings-row-label' })
     const appRow = rowNamed(view, 'Maru (desktop)')
     expect(within(appRow).getByText('This device')).toBeTruthy()
     expect(within(appRow).getByText('App only')).toBeTruthy()
     expect(within(appRow).queryByRole('switch')).toBeNull()
-
-    fireEvent.click(within(appRow).getByRole('button', { name: 'Turn on Workers' }))
-    expect(onOpenSetup).toHaveBeenCalledTimes(1)
+    expect(within(appRow).queryByRole('button', { name: 'Turn on Workers' })).toBeNull()
   })
 
   it('shows the cua-driver warning on the merged This device machine row', async () => {
@@ -326,7 +324,6 @@ describe('DevicesSettings one row per machine', () => {
     expect(await view.findByText('Stopped Workers on mac.')).toBeTruthy()
     const row = rowNamed(view, 'mac')
     expect(within(row).getByText('App only')).toBeTruthy()
-    expect(within(row).getByRole('button', { name: 'Turn on Workers' })).toBeTruthy()
     expect(within(row).queryByRole('switch')).toBeNull()
   })
 
@@ -404,6 +401,5 @@ describe('DevicesSettings one row per machine', () => {
 
     const app = rowNamed(view, 'Maru (desktop)')
     expect(within(app).getByText('앱 전용')).toBeTruthy()
-    expect(within(app).getByRole('button', { name: 'Worker 켜기' })).toBeTruthy()
   })
 })

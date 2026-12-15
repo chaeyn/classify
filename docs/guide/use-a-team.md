@@ -19,7 +19,7 @@ You need at least two bots. Create another with **New bot** in the sidebar if yo
 - Maru decides for each post which bots answer, which start work, and which only read it. If the wrong bot answered, use **Let another bot answer** in the post's menu.
 - Workers a team starts show under **Workers**. Filter them by member.
 
-Without any key, the team's leader picks who answers. With your own TypeSafe key in **Settings → Team routing**, Jev picks instead, and each team post with its recent thread goes to TypeSafe.
+Without any key, the team's leader picks who answers. With your own TypeSafe key in **Settings → Keys**, Jev picks instead, and each team post with its recent thread goes to TypeSafe.
 
 ## Change or delete a team
 
