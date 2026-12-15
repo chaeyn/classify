@@ -12,7 +12,7 @@ export interface QuietGcClock {
   setTimeout(run: () => void, ms: number): { cancel(): void };
 }
 
-export interface QuietGcOptions {
+interface QuietGcOptions {
   readonly log: (pauseMs: number) => void;
   readonly gc?: (options: GcOptions) => void;
   readonly clock?: QuietGcClock;
