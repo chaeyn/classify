@@ -29,7 +29,7 @@ async function startWorker(): Promise<void> {
     prompt: "Fix the flaky login test.",
     bot: "bot-1",
     engine: "claude",
-    status: "queued",
+    status: "running",
   });
 }
 
