@@ -1421,14 +1421,25 @@ async function measureReconnect(options, connectionFactory) {
   return summarize(samples);
 }
 
-async function measureRpc(options, client) {
+async function measureRpcCalls(options, client, method, params) {
   const samples = [];
   for (let index = 0; index < options.rpcCalls; index += 1) {
     const started = performance.now();
-    await client.call("app.version", { version: BENCH_VERSION, minServer: BENCH_VERSION });
+    await client.call(method, params);
     samples.push(performance.now() - started);
   }
   return summarize(samples);
+}
+
+export function measureRpc(options, client) {
+  return measureRpcCalls(options, client, "features.report", {});
+}
+
+export function measureAppVersionRpc(options, client) {
+  return measureRpcCalls(options, client, "app.version", {
+    version: BENCH_VERSION,
+    minServer: BENCH_VERSION,
+  });
 }
 
 const NETWORK_CHANGE_TIMEOUT_MS = 30_000;
@@ -1814,6 +1825,7 @@ async function main() {
         netem: options.netem,
         relaySeconds: options.relaySeconds,
         networkRuns: options.networkRuns,
+        rpcProbe: "features.report",
       },
       results: { tuiRedraw },
     };
@@ -1827,6 +1839,7 @@ async function main() {
     const mainConnection = await connectionFactory();
     try {
       result.results.rpc = await measureRpc(options, mainConnection.client);
+      result.results.appVersionRpc = await measureAppVersionRpc(options, mainConnection.client);
       if (!options.skipToken) {
         result.results.firstToken = await measureFirstToken(
           mainConnection.client,
@@ -2011,6 +2024,7 @@ async function runClientPeer(options) {
         ice: session.ice,
         netem: clientOptions.netem ?? null,
         networkRuns: clientOptions.networkRuns,
+        rpcProbe: "features.report",
       },
       results: {},
     };
@@ -2020,6 +2034,7 @@ async function runClientPeer(options) {
     const mainConnection = await connectionFactory();
     try {
       result.results.rpc = await measureRpc(clientOptions, mainConnection.client);
+      result.results.appVersionRpc = await measureAppVersionRpc(clientOptions, mainConnection.client);
       if (!session.skipToken) result.results.firstToken = await measureFirstTokenClient(mainConnection.client, session.conversations);
       if (clientOptions.networkRuns > 0) {
         result.results.networkChange = await measureNetworkChange(clientOptions, mainConnection);
