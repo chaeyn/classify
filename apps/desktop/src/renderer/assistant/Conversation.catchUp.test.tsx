@@ -2,7 +2,13 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CatchUp } from '@chaeyn/maru-protocol'
-import type { AssistantApi, AssistantIndex, Message, ReactResult } from '../../shared/assistant'
+import type {
+  AssistantApi,
+  AssistantIndex,
+  AssistantPush,
+  Message,
+  ReactResult,
+} from '../../shared/assistant'
 import type { CatchUpApi } from '../../shared/catch-up'
 import { AssistantApp } from './AssistantPanel'
 import { setCatchUpApi } from './catchUpClient'
@@ -70,17 +76,32 @@ const view: CatchUp = {
 
 let history: Message[] = []
 let catchUps: { get: ReturnType<typeof vi.fn>; dismiss: ReturnType<typeof vi.fn> }
+let awayNow = 95
+let returnListener: ((minutes: number) => void) | null = null
+let pushes = new Set<(push: AssistantPush) => void>()
 
 function useCatchUps(away: number, answer: CatchUp | null = view) {
+  awayNow = away
   catchUps = {
     get: vi.fn(async () => ({ ok: true as const, value: answer })),
     dismiss: vi.fn(async () => ({ ok: true as const, value: null })),
   }
-  setCatchUpApi(catchUps as unknown as CatchUpApi, () => away)
+  setCatchUpApi(
+    catchUps as unknown as CatchUpApi,
+    () => awayNow,
+    (listener) => {
+      returnListener = listener
+      return () => {
+        returnListener = null
+      }
+    },
+  )
 }
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn()
+  pushes = new Set()
+  returnListener = null
   history = [
     message('m1', 'user', 'Ship the docs and tag a release', 200, { seq: 1 }),
     message('a2', 'assistant', 'On it.', 199, { seq: 2 }),
@@ -97,9 +118,10 @@ afterEach(() => {
 
 function stubApi(
   react: (input: unknown) => Promise<ReactResult> = async () => ({ ok: true, reactions: [] }),
+  snapshotIndex: AssistantIndex = index,
 ) {
   return {
-    snapshot: vi.fn(async () => ({ index, runs: [], subagents: [] })),
+    snapshot: vi.fn(async () => ({ index: snapshotIndex, runs: [], subagents: [] })),
     openSession: vi.fn(async () => history),
     readSession: vi.fn(async () => []),
     send: vi.fn(async () => ({ ok: true as const, runId: 'run-2' })),
@@ -113,8 +135,17 @@ function stubApi(
     openRoutineSession: vi.fn(async () => ({ ok: false as const, error: 'No session yet' })),
     controls: vi.fn(() => new Promise<never>(() => undefined)),
     patchSession: vi.fn(async () => ({ ok: false as const, error: 'unused' })),
-    subscribe: vi.fn(() => () => undefined),
+    subscribe: vi.fn((listener: (push: AssistantPush) => void) => {
+      pushes.add(listener)
+      return () => {
+        pushes.delete(listener)
+      }
+    }),
   } satisfies AssistantApi
+}
+
+function push(event: AssistantPush) {
+  for (const listener of pushes) listener(event)
 }
 
 async function renderPanel(api = stubApi()) {
@@ -161,6 +192,47 @@ describe('catch-up view', () => {
     })
     expect(screen.queryByRole('region', { name: 'Catch-up' })).toBeNull()
     expect(catchUps.dismiss).toHaveBeenCalledWith(MAIN, 2)
+  })
+
+  it('shows the catch-up when the person comes back to an already open chat', async () => {
+    const session = index.sessions[0]
+    if (!session) throw new Error('expected a session')
+    const readIndex: AssistantIndex = {
+      ...index,
+      sessions: [{ ...session, unread: false, unreadCount: 0, readSeq: 2 }],
+    }
+    history = [
+      message('m1', 'user', 'Ship the docs and tag a release', 200, { seq: 1 }),
+      message('a2', 'assistant', 'On it.', 199, { seq: 2 }),
+    ]
+    useCatchUps(0)
+    await renderPanel(stubApi(undefined, readIndex))
+    await act(async () => undefined)
+    expect(catchUps.get).not.toHaveBeenCalled()
+    const arrived = [
+      message('a3', 'assistant', 'Merged the docs pull request.', 10, { seq: 3 }),
+      message('a4', 'assistant', 'Checked the changelog.', 9, { seq: 4 }),
+      message('a5', 'assistant', 'Should I tag a release too?', 8, { seq: 5 }),
+    ]
+    const readSession = readIndex.sessions[0]
+    if (!readSession) throw new Error('expected a session')
+    await act(async () => {
+      push({
+        type: 'index',
+        index: {
+          ...readIndex,
+          sessions: [{ ...readSession, unread: true, unreadCount: 3, readSeq: 2 }],
+        },
+      })
+      for (const row of arrived) push({ type: 'message', sessionKey: MAIN, message: row })
+    })
+    awayNow = 95
+    await act(async () => {
+      returnListener?.(95)
+    })
+    const card = await screen.findByRole('region', { name: 'Catch-up' })
+    expect(catchUps.get).toHaveBeenCalledWith(MAIN, 2, 95)
+    expect(within(card).getByText('3 new messages')).toBeTruthy()
   })
 
   it('does not ask when the person was away less than an hour', async () => {
