@@ -16,7 +16,7 @@ import {
   FILES_FRAME_PULL,
   FILES_FRAME_PUSH,
   FILES_PIECE_BYTES,
-} from "../connect/files.js";
+} from "@chaeyn/maru-protocol/connect";
 
 const running: RunningDaemon[] = [];
 

@@ -1,4 +1,5 @@
 export * from "./bytes.js";
+export * from "./files.js";
 export * from "./identity.js";
 export * from "./mux.js";
 export * from "./noise.js";
