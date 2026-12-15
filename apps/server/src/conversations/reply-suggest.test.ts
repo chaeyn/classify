@@ -1,7 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { featureMissingText, supports } from "@chaeyn/maru-protocol";
-import { createBot, listBots } from "../bots/bots.js";
+import { createBot, listBots, updateConversationSettings } from "../bots/bots.js";
 import { migrate, openDatabase } from "../db/database.js";
 import { removeTempDirs, tempDatabaseFile } from "../db/temp-database.test-util.js";
 import type { LoopHost } from "../loop/engine.js";
@@ -354,6 +354,19 @@ describe("suggestion calls", () => {
       const world = seed({ fast: true });
       const after = seedFiveOwnThenAnswer(world, "Answer");
       updateSettings(world.host.db, { key: "k-off", replySuggest: false }, iso(world.clock));
+      world.answer = JSON.stringify({ reply: "go", cuts: [], kind: "go", confidence: 0.9 });
+      expect(await readReplySuggestion(world.host, { conversation: world.conversation, after })).toEqual({ suggestion: null });
+      expect(world.requests).toHaveLength(0);
+      expect(world.host.db.prepare("SELECT count(*) AS n FROM reply_suggestions").get()).toEqual({ n: 0 });
+    }
+    {
+      const world = seed({ fast: true });
+      const after = seedFiveOwnThenAnswer(world, "Answer");
+      updateConversationSettings(world.host.db, {
+        conversation: world.conversation,
+        key: "k-conv-off",
+        replySuggest: false,
+      }, iso(world.clock));
       world.answer = JSON.stringify({ reply: "go", cuts: [], kind: "go", confidence: 0.9 });
       expect(await readReplySuggestion(world.host, { conversation: world.conversation, after })).toEqual({ suggestion: null });
       expect(world.requests).toHaveLength(0);

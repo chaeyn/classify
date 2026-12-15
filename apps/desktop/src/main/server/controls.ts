@@ -375,6 +375,7 @@ export function createServerControls(deps: ServerControlsDeps): ServerControls {
           ...(model === undefined ? {} : { model }),
           ...(patch.thinkingLevel === undefined ? {} : { effort: patch.thinkingLevel }),
           ...(patch.permissionMode === undefined ? {} : { permission: patch.permissionMode }),
+          ...(patch.replySuggest === undefined ? {} : { replySuggest: patch.replySuggest }),
           ...(patch.permissionMode === 'full' ? { confirm: 'full-access' as const } : {}),
         })
         return { ok: true, view: await view(botOf(updated.bot), updated) }

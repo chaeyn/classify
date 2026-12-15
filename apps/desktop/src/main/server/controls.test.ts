@@ -384,6 +384,24 @@ describe('Maru Server chat controls', () => {
     })
   })
 
+  it('saves the reply suggestion switch through conversation.settings', async () => {
+    const h = await setup()
+    const off = await h.controls.patch(KEY, { replySuggest: false })
+    expect(off.ok).toBe(true)
+    expect(h.sent('conversation.settings')).toEqual([
+      { conversation: 'scout-main', key: 'key-1', replySuggest: false },
+    ])
+    expect(h.server.conversation('scout-main').replySuggest).toBe(false)
+    const on = await h.controls.patch(KEY, { replySuggest: null })
+    expect(on.ok).toBe(true)
+    expect(h.sent('conversation.settings').at(-1)).toEqual({
+      conversation: 'scout-main',
+      key: 'key-2',
+      replySuggest: null,
+    })
+    expect(h.server.conversation('scout-main').replySuggest).toBeUndefined()
+  })
+
   it('sends the Full access confirmation only with full', async () => {
     const h = await setup()
     const result = await h.controls.patch(KEY, { permissionMode: 'full' })

@@ -10,6 +10,12 @@ describe('settings patch from the renderer', () => {
     })
   })
 
+  it('accepts only false or null for the conversation reply suggestion switch', () => {
+    expect(parseSettingsPatch({ replySuggest: false })).toEqual({ replySuggest: false })
+    expect(parseSettingsPatch({ replySuggest: null })).toEqual({ replySuggest: null })
+    expect(parseSettingsPatch({ replySuggest: true })).toBeNull()
+  })
+
   it.each([
     [{}],
     [{ sandboxMode: 'off' }],

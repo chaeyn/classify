@@ -153,4 +153,24 @@ describe('suggestionSettingsOn', () => {
       }),
     ).toBe(false)
   })
+
+  it('turns off when this conversation switches reply suggestions off', () => {
+    const ready = {
+      state: 'ready' as const,
+      defaults: {
+        permission: 'guarded' as const,
+        effort: null,
+        device: null,
+        resume: true,
+        soulApply: 'auto' as const,
+        handoff: 'ask' as const,
+        handoffSeconds: 30,
+        replySuggest: true,
+        replyStyle: null,
+      },
+    }
+    expect(suggestionSettingsOn(ready, null)).toBe(true)
+    expect(suggestionSettingsOn(ready, {})).toBe(true)
+    expect(suggestionSettingsOn(ready, { replySuggest: false })).toBe(false)
+  })
 })

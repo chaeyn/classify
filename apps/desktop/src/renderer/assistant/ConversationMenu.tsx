@@ -7,6 +7,7 @@ import { useAssistant, useSteadyAssistantState, usePortalContainer } from './con
 import { conversationMarkdown, exportConversationFile } from './conversationExport'
 import { selectTranscript } from './store'
 import { IconButton } from './ui'
+import { useServerFeature } from '../update/useServerFeature'
 import { useT } from '../i18n'
 
 export function ConversationMenu() {
@@ -15,7 +16,13 @@ export function ConversationMenu() {
   const state = useSteadyAssistantState()
   const container = usePortalContainer()
   const support = useArtifactListSupport()
+  const feature = useServerFeature('conversation.suggestReply')
   const sessionKey = state.view?.session?.kind === 'existing' ? state.view.session.key : null
+  const session =
+    sessionKey === null
+      ? null
+      : (state.index.sessions.find((candidate) => candidate.key === sessionKey) ?? null)
+  const suggestionOff = session?.replySuggest === false
   const [library, setLibrary] = useState(false)
   const [artifacts, setArtifacts] = useState(false)
 
@@ -23,6 +30,13 @@ export function ConversationMenu() {
     const transcript = selectTranscript(store.getState())
     const messages = transcript?.status === 'ready' ? transcript.messages : []
     void exportConversationFile('conversation', conversationMarkdown(messages))
+  }
+
+  function onToggleReplySuggest(): void {
+    if (sessionKey === null || session === null) return
+    void store
+      .patchSession(sessionKey, { replySuggest: suggestionOff ? null : false })
+      .catch(() => undefined)
   }
 
   return (
@@ -42,6 +56,11 @@ export function ConversationMenu() {
             {support === 'yes' && sessionKey ? (
               <DropdownMenu.Item className="menu-item" onSelect={() => setArtifacts(true)}>
                 {t('chat.menu.artifacts')}
+              </DropdownMenu.Item>
+            ) : null}
+            {feature.kind !== 'missing' && sessionKey !== null && session !== null ? (
+              <DropdownMenu.Item className="menu-item" onSelect={onToggleReplySuggest}>
+                {t(suggestionOff ? 'chat.menu.replySuggestOn' : 'chat.menu.replySuggestOff')}
               </DropdownMenu.Item>
             ) : null}
           </DropdownMenu.Content>

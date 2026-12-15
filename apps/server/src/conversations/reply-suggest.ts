@@ -139,6 +139,7 @@ async function compute(
   if (!teamReady(db, params.conversation, conversationKind, answer)) return { suggestion: null };
   if (hasOwnReplyControl(db, answer, host.now())) return { suggestion: null };
   if (!replySuggestSetting(db)) return { suggestion: null };
+  if (conversationReplySuggestOff(db, params.conversation)) return { suggestion: null };
   const target = backgroundTarget(db, host.now());
   if (target === null) return { suggestion: null };
   if (ownMessageCount(db) < OWN_MESSAGES_MIN) return { suggestion: null };
@@ -174,6 +175,11 @@ async function compute(
     .prepare("SELECT * FROM reply_suggestions WHERE conversation_id = ? AND after_seq = ?")
     .get(params.conversation, params.after);
   return { suggestion: row === undefined ? null : suggestionOf(row) };
+}
+
+function conversationReplySuggestOff(db: DatabaseSync, conversation: string): boolean {
+  const row = db.prepare("SELECT reply_suggest FROM conversations WHERE id = ?").get(conversation);
+  return row !== undefined && row["reply_suggest"] === 0;
 }
 
 function storeSuggestion(

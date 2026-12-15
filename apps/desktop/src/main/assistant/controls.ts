@@ -6,7 +6,7 @@ import {
 
 type Raw = Record<string, unknown>
 
-const PATCH_FIELDS = new Set(['model', 'thinkingLevel', 'permissionMode'])
+const PATCH_FIELDS = new Set(['model', 'thinkingLevel', 'permissionMode', 'replySuggest'])
 
 function isRecord(value: unknown): value is Raw {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -36,6 +36,11 @@ export function parseSettingsPatch(raw: unknown): SettingsPatch | null {
     const mode = raw.permissionMode
     if (mode !== null && !isPermissionMode(mode)) return null
     patch.permissionMode = mode
+  }
+  if ('replySuggest' in raw) {
+    const value = raw.replySuggest
+    if (value !== null && value !== false) return null
+    patch.replySuggest = value
   }
   return patch
 }

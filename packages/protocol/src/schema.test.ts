@@ -141,6 +141,29 @@ describe("field rules", () => {
     expect(isBackgroundUsage("reply-style")).toBe(true);
   });
 
+  it("lets an old app ignore replySuggest on a conversation and a new app read a row without it", () => {
+    const row = {
+      id: "c",
+      bot: "b",
+      kind: "main",
+      title: null,
+      model: null,
+      effort: null,
+      permission: null,
+      lastSeq: 0,
+      readSeq: 0,
+      unread: 0,
+    };
+    expect(parse(conversation, row).ok).toBe(true);
+    expect(parse(conversation, { ...row, replySuggest: false }).ok).toBe(true);
+    const oldConversation = object(conversation.required);
+    expect(parse(oldConversation, { ...row, replySuggest: false }, "open").ok).toBe(true);
+    const settings = METHODS["conversation.settings"].params;
+    expect(parse(settings, { conversation: "c", key: "k-rs-off", replySuggest: false }).ok).toBe(true);
+    expect(parse(settings, { conversation: "c", key: "k-rs-null", replySuggest: null }).ok).toBe(true);
+    expect(parse(settings, { conversation: "c", key: "k-rs-on", replySuggest: true }).ok).toBe(false);
+  });
+
   it("accepts a connect card", () => {
     const row = {
       id: "m",

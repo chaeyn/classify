@@ -35,7 +35,11 @@ export function suggestionAfter(
   return last.seq
 }
 
-export function suggestionSettingsOn(snapshot: ServerSettingsSnapshot): boolean {
+export function suggestionSettingsOn(
+  snapshot: ServerSettingsSnapshot,
+  conversation: { readonly replySuggest?: boolean } | null = null,
+): boolean {
+  if (conversation?.replySuggest === false) return false
   if (snapshot.state === 'ready') return snapshot.defaults.replySuggest !== false
   if (snapshot.state === 'offline') return snapshot.defaults?.replySuggest !== false
   return false

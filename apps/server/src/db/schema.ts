@@ -2199,6 +2199,11 @@ CREATE INDEX reply_suggestions_learning ON reply_suggestions (outcome, created_a
 CREATE INDEX reply_suggestions_open ON reply_suggestions (conversation_id) WHERE outcome IS NULL;
 `,
   },
+  {
+    version: 91,
+    name: "conversation_reply_suggest",
+    sql: `ALTER TABLE conversations ADD COLUMN reply_suggest INTEGER CHECK (reply_suggest IS NULL OR reply_suggest = 0);`,
+  },
 ];
 
 const latestMigration = MIGRATIONS.at(-1);

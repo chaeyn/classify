@@ -84,6 +84,7 @@ export function serverSessions({ bots, conversations }: ServerRoster): Session[]
         unreadCount: conversation.unread,
         readThrough: null,
         readSeq: conversation.readSeq,
+        ...(conversation.replySuggest === false ? { replySuggest: false as const } : {}),
         running: false,
         briefing: false,
       },
