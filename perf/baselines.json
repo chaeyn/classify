@@ -1,5 +1,10 @@
 {
   "bundle": {
     "startupJsKb": { "value": 1707, "marginPct": 5 }
+  },
+  "server": {
+    "idleRssMb": { "value": 160.5, "marginPct": 25 },
+    "busyRssMb": { "value": 223.6, "marginPct": 25 },
+    "turnStartMs": { "value": 26.9, "marginPct": 200 }
   }
 }
