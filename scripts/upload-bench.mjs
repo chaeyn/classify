@@ -31,6 +31,7 @@ function serverEnv(world) {
     HOME: world.serverHome,
     MARU_HOME: world.dataDir,
     CREDENTIALS_DIRECTORY: world.credentials,
+    TMUX_TMPDIR: world.serverHome,
     TMPDIR: process.env.TMPDIR ?? "/tmp",
     LANG: "en_US.UTF-8",
   };

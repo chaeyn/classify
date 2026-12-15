@@ -307,6 +307,9 @@ function serverEnv(world) {
     HOME: world.serverHome,
     MARU_HOME: world.dataDir,
     CREDENTIALS_DIRECTORY: world.credentials,
+    // Its own tmux socket: the default one is the person's, and this server's
+    // tmux calls (and its cleanup) must never reach it.
+    TMUX_TMPDIR: world.tmux,
     TMPDIR: process.env.TMPDIR ?? "/tmp",
     LANG: "en_US.UTF-8",
   };
@@ -1414,10 +1417,11 @@ function newWorld(base, name) {
     serverHome: path.join(root, "server-home"),
     dataDir: path.join(root, "data"),
     credentials: path.join(root, "cred"),
+    tmux: path.join(root, "tmux"),
     appHome: path.join(root, "app-home"),
     bin: path.join(root, "bin"),
   };
-  for (const dir of [world.serverHome, world.credentials, world.appHome, world.bin])
+  for (const dir of [world.serverHome, world.credentials, world.appHome, world.bin, world.tmux])
     mkdirSync(dir, { recursive: true });
   writeFileSync(
     path.join(world.bin, "maru"),
