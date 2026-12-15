@@ -229,7 +229,7 @@
 
 .worker-pane-tab,
 .worker-pane-name {
-  flex: 1 0 auto;
+  flex: 1 1 auto;
   min-width: 64px;
   margin: 0;
   overflow: hidden;
