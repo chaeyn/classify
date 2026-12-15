@@ -426,29 +426,15 @@ export const STATES = [
   },
   { id: "get-started-offers", scenario: "get-started-offers", enter: null, reveal: ".get-started-offers" },
   { id: "sidebar-account-chip", scenario: "server-settings", enter: null, reveal: ".user-chip-row" },
-  { id: "memory-empty", scenario: "memory-empty", enter: ["memory", "Profile"], reveal: ".memory-settings-panel .settings-group:last-child" },
-  { id: "memory-empty-episodic", scenario: "memory-empty", enter: ["memory", "Episodic"], reveal: ".memory-settings-panel .settings-group:last-child" },
-  { id: "memory-few-facts", scenario: "default", enter: ["memory", "Facts"] },
-  { id: "memory-facts-item-edit", scenario: "default", enter: ["memory", "Facts:item-edit"], reveal: ".memory-item-edit-form" },
-  { id: "memory-superseded", scenario: "default", enter: ["memory", "Facts"], reveal: ".memory-superseded-group" },
-  { id: "memory-facts-over-budget", scenario: "memory-many", enter: ["memory", "Facts"], reveal: ".memory-facts-group" },
-  { id: "memory-empty-facts", scenario: "memory-empty", enter: ["memory", "Facts"] },
-  { id: "memory-korean-facts", scenario: "memory-korean", enter: ["memory", "Facts"], reveal: ".memory-superseded-group" },
-  { id: "memory-few-view", scenario: "default", enter: ["memory", "Facts:view"] },
-  { id: "memory-few-edit", scenario: "default", enter: ["memory", "Profile:edit"] },
-  { id: "memory-few-delete", scenario: "default", enter: ["memory", "Facts:delete"] },
-  { id: "memory-history", scenario: "default", enter: ["memory", "History:seed"], reveal: ".memory-settings-panel .settings-group:last-child" },
-  { id: "memory-many-episodic", scenario: "memory-many", enter: ["memory", "Episodic"], reveal: ".memory-settings-panel .settings-group:last-child" },
-  { id: "memory-many-work", scenario: "memory-many", enter: ["memory", "Work files"], reveal: ".memory-settings-panel .settings-group:last-child" },
-  { id: "memory-many-code", scenario: "memory-many", enter: ["memory", "Artifacts: Code"], reveal: ".memory-settings-panel .settings-group:last-child" },
-  { id: "memory-many-site", scenario: "memory-many", enter: ["memory", "Site memory"], reveal: ".memory-settings-panel .settings-group:last-child" },
-  { id: "memory-many-view", scenario: "memory-many", enter: ["memory", "Profile:view"] },
-  { id: "memory-many-edit", scenario: "memory-many", enter: ["memory", "Facts:edit"] },
-  { id: "memory-many-delete", scenario: "memory-many", enter: ["memory", "Artifacts: Code:delete"] },
-  { id: "memory-korean", scenario: "memory-korean", enter: ["memory", "Episodic"], reveal: ".memory-settings-panel .settings-group:last-child" },
-  { id: "memory-korean-work", scenario: "memory-korean", enter: ["memory", "Work files"], reveal: ".memory-settings-panel .settings-group:last-child" },
-  { id: "memory-korean-view", scenario: "memory-korean", enter: ["memory", "Facts:view"] },
-  { id: "memory-from-bot-info", scenario: "server", enter: ["memory-from-bot-info"], reveal: ".memory-settings-panel .settings-group:last-child" },
+  { id: "memory-empty", scenario: "memory-empty", enter: ["memory"] },
+  { id: "memory-few", scenario: "default", enter: ["memory"], reveal: ".memory-facts-group" },
+  { id: "memory-files", scenario: "default", enter: ["memory", "files"], reveal: ".memory-files-group" },
+  { id: "memory-delete-fact", scenario: "default", enter: ["memory", "fact-delete"] },
+  { id: "memory-delete-all-facts", scenario: "default", enter: ["memory", "all-facts"] },
+  { id: "memory-delete-all-files", scenario: "default", enter: ["memory", "all-files"] },
+  { id: "memory-many", scenario: "memory-many", enter: ["memory", "files"], reveal: ".memory-files-group" },
+  { id: "memory-korean", scenario: "memory-korean", enter: ["memory"] },
+  { id: "memory-from-bot-info", scenario: "server", enter: ["memory-from-bot-info"] },
   { id: "chat-long", scenario: "long", enter: null },
   { id: "chat-history-loaded", scenario: "older", enter: ["history-loaded"] },
   {
@@ -5686,32 +5672,6 @@ export async function enterState(action, arg, mac) {
     return true;
   }
   if (action === "memory" || action === "memory-from-bot-info") {
-    const openMenu = async (name) => {
-      const trigger = await wait(
-        () => document.querySelector(`.memory-settings button[aria-label^='${name}:']`),
-        `${name} menu`,
-      );
-      trigger.focus();
-      trigger.dispatchEvent(
-        new PointerEvent("pointerdown", {
-          bubbles: true,
-          cancelable: true,
-          button: 0,
-          pointerType: "mouse",
-        }),
-      );
-    };
-    const pick = async (label) => {
-      const item = await wait(
-        () =>
-          [...document.querySelectorAll("[role='menuitemradio']")].find(
-            (el) => (el.textContent || "").trim() === label,
-          ),
-        `menu item ${label}`,
-      );
-      item.click();
-      await wait(() => !document.querySelector("[role='menu']"), "menu closed");
-    };
     const buttonIn = (root, label) =>
       [...root.querySelectorAll("button")].find((el) => (el.textContent || "").trim() === label);
     if (action === "memory-from-bot-info") {
@@ -5724,87 +5684,43 @@ export async function enterState(action, arg, mac) {
       await wait(
         () =>
           document.querySelector(".memory-settings button[aria-label='Bot: Operations']") &&
-          document.querySelector(".memory-settings-list"),
+          document.querySelector(".memory-facts-group .memory-settings-list"),
         "Memory settings for Operations",
       );
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
       return true;
     }
-    const at = arg.lastIndexOf(":");
-    const step = at > 0 && !arg.endsWith(": Code") ? arg.slice(at + 1) : null;
-    const type = step ? arg.slice(0, at) : arg;
-    if (step === "seed") {
-      const now = Date.now();
-      localStorage.setItem(
-        "maru.memory.history.v1",
-        JSON.stringify({
-          chief: [
-            ["save", "MEMORY.md", "facts", true],
-            ["clear", "memory/2030-01-03.md", "episodic", true],
-            ["clear", "*:work", "work", false],
-            [
-              "undo",
-              `work/${"migrate-the-north-site-inventory-to-the-new-parts-catalog-".repeat(2)}0/brief.md`,
-              "work",
-              true,
-            ],
-          ].map(([kind, name, memoryType, undoable], index) => ({
-            id: `hist-audit-${index}`,
-            at: now - index * 3_600_000,
-            agentId: "chief",
-            name,
-            type: memoryType,
-            action: kind,
-            source: "user",
-            ...(undoable ? { previousContent: "Before.", previousHash: null } : {}),
-          })),
-        }),
-      );
-    }
     await enterState("settings", "Memory", mac);
-    if (type !== "Profile") {
-      await openMenu("Memory type");
-      await pick(type);
-    }
-    const list = await wait(
+    await wait(
       () =>
-        document.querySelector(".memory-settings-list") &&
-        !(document.querySelector(".memory-settings")?.textContent || "").includes("Loading…") &&
-        document.querySelector(".memory-settings-list"),
-      `${type} list`,
+        document.querySelector(".memory-facts-group .memory-settings-list") &&
+        document.querySelector(".memory-files-group .memory-settings-list") &&
+        !(document.querySelector(".memory-settings")?.textContent || "").includes("Loading…"),
+      "memory facts and files",
     );
-    if (step === "item-edit") {
-      const row = await wait(() => list.querySelector("li.memory-fact-item"), "first memory item");
-      const edit = await wait(() => buttonIn(row, "Edit"), "item Edit button");
-      edit.click();
-      await wait(() => row.querySelector(".memory-item-edit-form textarea, .memory-item-edit-form input"), "item edit form");
-    }
-    if (step === "view" || step === "edit" || step === "delete") {
-      const row =
-        type === "Facts"
-          ? await wait(() => document.querySelector(".memory-facts-group .memory-settings-summary"), "Facts summary")
-          : await wait(() => list.querySelector("li"), "first memory item");
-      const label =
-        type === "Facts"
-          ? step === "delete"
-            ? "Delete all"
-            : "Edit file"
-          : step === "delete"
-            ? "Delete"
-            : "View";
-      const button = await wait(() => buttonIn(row, label), `${step} button`);
-      button.click();
-      const dialog = await wait(
-        () => document.querySelector(".memory-editor-dialog, .memory-confirm-dialog"),
-        "memory dialog",
+    if (arg === "fact-delete") {
+      const row = await wait(
+        () => document.querySelector(".memory-facts-group li.memory-settings-item button"),
+        "fact Delete button",
       );
-      if (step === "edit") {
-        const edit = await wait(() => buttonIn(dialog, "Edit"), "Edit mode");
-        edit.click();
-        await wait(() => dialog.querySelector("textarea"), "memory editor");
-      } else if (step === "view") {
-        await wait(() => dialog.querySelector(".markdown"), "memory preview");
-      }
+      row.click();
+      await wait(() => document.querySelector(".memory-confirm-dialog"), "delete dialog");
+    }
+    if (arg === "all-facts") {
+      const button = await wait(
+        () => document.querySelector(".memory-facts-group .memory-settings-summary button"),
+        "Facts Delete all button",
+      );
+      button.click();
+      await wait(() => document.querySelector(".memory-confirm-dialog"), "delete dialog");
+    }
+    if (arg === "all-files") {
+      const button = await wait(
+        () => document.querySelector(".memory-files-group .memory-settings-summary button"),
+        "Files Delete all button",
+      );
+      button.click();
+      await wait(() => document.querySelector(".memory-confirm-dialog"), "delete dialog");
     }
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     return true;

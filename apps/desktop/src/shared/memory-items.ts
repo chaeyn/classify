@@ -14,7 +14,7 @@ export interface ActiveFactItem extends MemoryItem {
   readonly fits: boolean
 }
 
-export interface SupersededFactItem {
+interface SupersededFactItem {
   readonly index: number
   readonly text: string
   readonly asOf: string | null
@@ -49,13 +49,6 @@ export function isIsoDate(value: string): boolean {
     check.getUTCMonth() === month - 1 &&
     check.getUTCDate() === day
   )
-}
-
-export function todayIsoDate(now = new Date()): string {
-  const year = String(now.getFullYear()).padStart(4, '0')
-  const month = String(now.getMonth() + 1).padStart(2, '0')
-  const day = String(now.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
 }
 
 export function parseItems(source: string): MemoryItem[] {
@@ -253,6 +246,14 @@ export function editFactItem(
   return [...lines.slice(0, item.firstLine), replacement, ...lines.slice(item.lastLine + 1)].join(
     '\n',
   )
+}
+
+export function deleteFactItem(source: string, index: number): string | null {
+  const item = parseItems(source).find(
+    (candidate) => candidate.index === index && !candidate.superseded,
+  )
+  if (item === undefined) return null
+  return withoutLines(source, [item])
 }
 
 export function retireFactItem(

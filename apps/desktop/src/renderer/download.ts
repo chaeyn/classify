@@ -1,4 +1,3 @@
-export const MARKDOWN = 'text/markdown;charset=utf-8'
 export const CSV = 'text/csv;charset=utf-8'
 
 export function downloadText(filename: string, content: string, type: string): void {
