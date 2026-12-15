@@ -4353,6 +4353,29 @@ html:lang(ko) .composer-input {
   color: var(--text-primary);
 }
 
+.composer-ghost-typed {
+  color: transparent;
+}
+
+.composer-ghost-rest {
+  color: var(--text-quaternary);
+}
+
+.composer-ghost-keycap {
+  display: inline-block;
+  margin-left: var(--space-1);
+  padding: 0 var(--space-1);
+  border: var(--hairline) solid var(--border-primary-translucent);
+  border-radius: var(--radius-xs);
+  background: var(--bg-secondary);
+  color: var(--text-quaternary);
+  font-family: var(--font-sans);
+  font-size: var(--text-2xs);
+  line-height: var(--leading-tight);
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
 .mention-ink {
   color: var(--mention-color);
 }

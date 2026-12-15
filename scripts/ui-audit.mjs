@@ -585,6 +585,16 @@ export const STATES = [
     reveal: ".toast[data-tone='error'] .toast-actions",
   },
   {
+    id: "composer-suggestion",
+    scenario: "suggestion",
+    enter: null,
+  },
+  {
+    id: "composer-suggestion-long",
+    scenario: "suggestion-long",
+    enter: null,
+  },
+  {
     id: "composer-images",
     scenario: "default",
     enter: ["composer-images", 4],
@@ -1675,6 +1685,8 @@ export const SCENARIOS = {
   soul: { messages: 0, query: { fakeSoul: "1" } },
   "catch-up": { messages: 0, query: { fakeCatchUp: "model" } },
   "catch-up-structure": { messages: 0, query: { fakeCatchUp: "structure" } },
+  suggestion: { messages: 0, query: { fakeReplySuggest: "short" } },
+  "suggestion-long": { messages: 0, query: { fakeReplySuggest: "long" } },
   "web-search-empty": { messages: 0, query: { fakeWebSearch: "empty" } },
   "web-search-outdated": { messages: 0, query: { fakeWebSearch: "outdated" } },
   "typesafe-set": { messages: 0, query: { fakeTypesafe: "set" } },

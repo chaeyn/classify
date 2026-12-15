@@ -14,6 +14,7 @@ import { Group, Row } from './ui'
 import { useServerDevices } from './useServerDevices'
 import { useServerSettings } from './useServerSettings'
 import { useServerFeature } from '../update/useServerFeature'
+import { UpdateNeeded } from '../update/UpdateNeeded'
 import { t, useT } from '../i18n'
 
 function availabilityOf(snapshot: ServerSettingsSnapshot, saving: boolean): Availability {
@@ -37,6 +38,7 @@ export function ServerDefaults() {
   const devices = useServerDevices()
   const handoff = useServerFeature('handoff.answer')
   const handoffHold = useServerFeature('handoff.hold')
+  const replySuggest = useServerFeature('conversation.suggestReply')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -204,6 +206,30 @@ export function ServerDefaults() {
             side="bottom"
             onSelect={(id) => void save({ handoffSeconds: Number(id) })}
           />
+        </Row>
+      )}
+      {replySuggest.kind === 'missing' ? (
+        <div className="settings-row">
+          <div className="settings-row-text">
+            <UpdateNeeded missing={replySuggest.missing} />
+          </div>
+        </div>
+      ) : (
+        <Row
+          label={t('system.defaults.replySuggest')}
+          description={t('system.defaults.replySuggestDescription')}
+        >
+          <Switch.Root
+            className="switch"
+            checked={defaults?.replySuggest ?? true}
+            disabled={!availability.ok}
+            onCheckedChange={(replySuggestEnabled) =>
+              void save({ replySuggest: replySuggestEnabled })
+            }
+            aria-label={t('system.defaults.replySuggest')}
+          >
+            <Switch.Thumb className="switch-thumb" />
+          </Switch.Root>
         </Row>
       )}
       {error && (

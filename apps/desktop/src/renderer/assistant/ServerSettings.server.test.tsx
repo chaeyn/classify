@@ -18,6 +18,7 @@ import { UiProvider } from './ui'
 const cleanups: (() => Promise<void> | void)[] = []
 afterEach(async () => {
   cleanup()
+  Reflect.deleteProperty(window, 'maru')
   vi.restoreAllMocks()
   for (const step of cleanups.splice(0).reverse()) await step()
 })
@@ -147,6 +148,49 @@ describe('Settings → General on Maru Server', () => {
         'aria-checked',
       ),
     ).toBe('false')
+  })
+
+  it('turns reply suggestions off on the server', async () => {
+    const server = await startServer()
+    const view = openWindow(windowApi(await openDevice(server)), <ServerDefaults />)
+    await view.findByRole('button', { name: /^Server default reasoning effort/ })
+    const toggle = await view.findByRole('switch', { name: 'Reply suggestions' })
+    expect(toggle.getAttribute('aria-checked')).toBe('true')
+    expect(
+      view.getByText('After a bot answers, suggest your next message. Uses the Fast model.'),
+    ).toBeTruthy()
+    await act(async () => {
+      fireEvent.click(toggle)
+    })
+    expect(server.settings()).toMatchObject({ replySuggest: false })
+    expect(
+      (await view.findByRole('switch', { name: 'Reply suggestions' })).getAttribute('aria-checked'),
+    ).toBe('false')
+  })
+
+  it('shows the update notice in place of the reply suggestions switch on an old server', async () => {
+    const server = await startServer()
+    const current = {
+      reach: { kind: 'address' as const, url: 'wss://maru.example.com' },
+      status: { kind: 'connected' as const, features: ['hello'] },
+    }
+    Object.defineProperty(window, 'maru', {
+      value: {
+        connection: {
+          maruServer: {
+            get: async () => current,
+            onChange: () => () => undefined,
+          },
+        },
+      },
+      configurable: true,
+      writable: true,
+    })
+    const view = openWindow(windowApi(await openDevice(server)), <ServerDefaults />)
+    expect(
+      await view.findByText('This needs a newer Maru Server. Update Maru Server.'),
+    ).toBeTruthy()
+    expect(view.queryByRole('switch', { name: 'Reply suggestions' })).toBeNull()
   })
 
   it('does not offer a server permission picker', async () => {

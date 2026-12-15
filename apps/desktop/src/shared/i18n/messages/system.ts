@@ -368,6 +368,9 @@ export const system = defineMessages(
     'system.defaults.handoffSecondsDescription':
       'How long an unanswered hand-off card waits before Maru follows the recommendation. It never counts down while you type or the chat is out of view.',
     'system.defaults.handoffSecondsValue': '{seconds} s',
+    'system.defaults.replySuggest': 'Reply suggestions',
+    'system.defaults.replySuggestDescription':
+      'After a bot answers, suggest your next message. Uses the Fast model.',
     'system.defaults.couldntSave': 'Couldn’t save: {error}',
     'system.setup.why.tmux': 'Runs and lasting terminals need a tmux session on the host.',
     'system.setup.background.installing': 'Installing {tool} in the background…',
@@ -896,6 +899,9 @@ export const system = defineMessages(
     'system.defaults.handoffSecondsDescription':
       '답이 없는 넘기기 카드가 추천대로 처리되기까지 기다리는 시간이에요. 입력 중이거나 채팅이 보이지 않을 때는 세지 않아요.',
     'system.defaults.handoffSecondsValue': '{seconds}초',
+    'system.defaults.replySuggest': '답장 제안',
+    'system.defaults.replySuggestDescription':
+      '봇이 답하면 다음에 보낼 메시지를 제안해요. Fast 모델을 사용해요.',
     'system.defaults.couldntSave': '저장하지 못했어요: {error}',
     'system.setup.why.tmux': '실행과 유지되는 터미널에는 호스트의 tmux 세션이 필요해요.',
     'system.setup.background.installing': '{tool}을(를) 백그라운드에서 설치하고 있어요…',

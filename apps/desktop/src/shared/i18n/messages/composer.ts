@@ -162,6 +162,7 @@ export const composer = defineMessages(
     'composer.queue.failed': 'Couldn’t change the queue: {error}',
     'composer.reach.address': 'At an address',
     'composer.reach.ssh': 'Over ssh',
+    'composer.suggestion.describedAs': 'Suggested reply: {text}. Press Tab to insert.',
   },
   {
     'composer.artifact.page': '페이지',
@@ -317,5 +318,6 @@ export const composer = defineMessages(
     'composer.queue.failed': '대기열을 바꾸지 못했어요: {error}',
     'composer.reach.address': '주소로',
     'composer.reach.ssh': 'ssh로',
+    'composer.suggestion.describedAs': '추천 답장: {text}. Tab 키를 눌러 넣으세요.',
   },
 )

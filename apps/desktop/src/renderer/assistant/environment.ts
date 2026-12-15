@@ -162,6 +162,7 @@ export async function resolveEnvironment(): Promise<ResolvedEnvironment> {
       fileReply: query.get('fakeFileReply') === '1',
       soulChange: query.get('fakeSoul') === '1',
       catchUp: query.get('fakeCatchUp') !== null,
+      replySuggest: query.get('fakeReplySuggest') !== null,
       handoff: (['one', 'two', 'auto', 'counting', 'keep'] as const).find(
         (kind) => kind === query.get('fakeHandoff'),
       ),

@@ -9,6 +9,7 @@ import {
   type ReactNode,
   type Ref,
 } from 'react'
+import type { ReplySuggestion, SuggestionEvent } from '@chaeyn/maru-protocol'
 import type { TeamMemberName } from '../../shared/teamRouting'
 import { limitLabel, type MediaUploadApi } from '../../shared/media-upload'
 import {
@@ -27,6 +28,13 @@ import { composerActivity } from './composerActivity'
 import { composerAttachments } from './composerAttachments'
 import { composerDrafts } from './composerDrafts'
 import { applyComposerTextEdit, continueComposerList } from './composerListContinue'
+import {
+  fit,
+  matchesPrefix,
+  readSuggestionTabUses,
+  recordSuggestionTabUse,
+  showSuggestionKeycap,
+} from './composerSuggestion'
 import { hasBlockingOverlay, isImeComposing, isPlainEscape } from './escapeStop'
 import {
   filterMentionMembers,
@@ -87,6 +95,9 @@ type Props = {
   draftKey?: string | null
   mentionMembers?: readonly TeamMemberName[]
   voice?: VoiceInputDeps | null
+  suggestion?: ReplySuggestion | null
+  onSuggestionMark?(event: SuggestionEvent, suggestion: ReplySuggestion): void
+  onEmptyChange?(empty: boolean): void
 }
 
 function isWordModifier(event: KeyboardEvent<HTMLTextAreaElement>): boolean {
@@ -117,9 +128,13 @@ export function Composer({
   draftKey = null,
   mentionMembers,
   voice = null,
+  suggestion = null,
+  onSuggestionMark,
+  onEmptyChange,
 }: Props) {
   const t = useT()
   const mentionListId = useId()
+  const suggestionDescriptionId = useId()
   const storedDraft = () => (draftKey ? composerDrafts.get(draftKey) : '')
   const [text, setLocalText] = useState(storedDraft)
   const [seenDraftKey, setSeenDraftKey] = useState(draftKey)
@@ -131,6 +146,21 @@ export function Composer({
   const [fill, setFill] = useState(0)
   const [seenMentionKey, setSeenMentionKey] = useState<string | null>(null)
   const [activeMention, setActiveMention] = useState(0)
+  const [voiceActive, setVoiceActive] = useState(false)
+  const [composing, setComposing] = useState(false)
+  const [suggestionFitted, setSuggestionFitted] = useState<string | null>(null)
+  const [suggestionUses, setSuggestionUses] = useState(readSuggestionTabUses)
+  const suggestionId = suggestion?.id ?? null
+  const [seenSuggestionId, setSeenSuggestionId] = useState<string | null>(suggestionId)
+  const [dismissedSuggestionId, setDismissedSuggestionId] = useState<string | null>(null)
+  const [filledSuggestionId, setFilledSuggestionId] = useState<string | null>(null)
+  const [hiddenSuggestionId, setHiddenSuggestionId] = useState<string | null>(null)
+  if (suggestionId !== seenSuggestionId) {
+    setSeenSuggestionId(suggestionId)
+    setDismissedSuggestionId(null)
+    setFilledSuggestionId(null)
+    setHiddenSuggestionId(null)
+  }
   if (draftKey !== seenDraftKey) {
     setSeenDraftKey(draftKey)
     setLocalText(storedDraft())
@@ -139,6 +169,7 @@ export function Composer({
     setDismissedAt(null)
     setSeenMentionKey(null)
     setActiveMention(0)
+    setComposing(false)
   }
   useEffect(() => {
     composerActivity.set(text.trim().length > 0)
@@ -153,6 +184,16 @@ export function Composer({
   const input = useRef<HTMLTextAreaElement>(null)
   const highlightRef = useRef<HTMLDivElement>(null)
   const picker = useRef<HTMLInputElement>(null)
+  const measureCanvas = useRef<HTMLCanvasElement | null>(null)
+  const markedRef = useRef<Set<string>>(new Set())
+  const onSuggestionMarkRef = useRef(onSuggestionMark)
+  const onEmptyChangeRef = useRef(onEmptyChange)
+  useEffect(() => {
+    onSuggestionMarkRef.current = onSuggestionMark
+  }, [onSuggestionMark])
+  useEffect(() => {
+    onEmptyChangeRef.current = onEmptyChange
+  }, [onEmptyChange])
 
   const hasMentionPicker = Boolean(mentionMembers && mentionMembers.length > 0)
   const mentionTrigger =
@@ -196,10 +237,9 @@ export function Composer({
     mentionMembers ? mentionRanges(tokenizeTeamMentions(value, mentionMembers)) : []
 
   const syncSelection = (element: HTMLTextAreaElement) => {
-    if (!hasMentionPicker) return
     let start = element.selectionStart ?? element.value.length
     let end = element.selectionEnd ?? start
-    if (start === end) {
+    if (hasMentionPicker && start === end) {
       const snapped = snapCaretOutOfMention(rangesIn(element.value), start)
       if (snapped !== start) {
         element.setSelectionRange(snapped, snapped)
@@ -211,6 +251,133 @@ export function Composer({
       current && current.start === start && current.end === end ? current : { start, end },
     )
   }
+
+  useEffect(() => {
+    const element = input.current
+    if (!element || !suggestion) {
+      setSuggestionFitted(null)
+      return
+    }
+    const compute = () => {
+      const style = window.getComputedStyle(element)
+      const padLeft = Number.parseFloat(style.paddingLeft) || 0
+      const padRight = Number.parseFloat(style.paddingRight) || 0
+      const contentWidth =
+        element.clientWidth > 0
+          ? Math.max(0, element.clientWidth - padLeft - padRight)
+          : Number.POSITIVE_INFINITY
+      let measure = (value: string) => value.length * 7
+      if (Number.isFinite(contentWidth)) {
+        const canvas = measureCanvas.current ?? document.createElement('canvas')
+        measureCanvas.current = canvas
+        const context = canvas.getContext('2d')
+        if (context) {
+          context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
+          if ('letterSpacing' in context) {
+            ;(context as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing =
+              style.letterSpacing
+          }
+          measure = (value) => context.measureText(value).width
+        }
+      }
+      const typed = matchesPrefix(suggestion.text, text) ? text : ''
+      const next = fit(suggestion.text, suggestion.cuts, typed, contentWidth, measure)
+      setSuggestionFitted((current) => (current === next ? current : next))
+    }
+    compute()
+    let live = true
+    if (typeof document.fonts?.ready?.then === 'function') {
+      void document.fonts.ready.then(() => {
+        if (live) compute()
+      })
+    }
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(compute)
+    if (observer) {
+      observer.observe(element)
+      const pane = element.closest('.workspace-pane-body')
+      if (pane) observer.observe(pane)
+    }
+    const mutations = typeof MutationObserver === 'undefined' ? null : new MutationObserver(compute)
+    mutations?.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['lang', 'style', 'class', 'data-theme'],
+    })
+    window.addEventListener('resize', compute)
+    return () => {
+      live = false
+      observer?.disconnect()
+      mutations?.disconnect()
+      window.removeEventListener('resize', compute)
+    }
+  }, [suggestion, text])
+
+  const suggestionDismissed = suggestionId !== null && dismissedSuggestionId === suggestionId
+  const suggestionFilled = suggestionId !== null && filledSuggestionId === suggestionId
+  const suggestionHidden = suggestionId !== null && hiddenSuggestionId === suggestionId
+  const caretAtEnd =
+    selection === null || (selection.start === selection.end && selection.end === text.length)
+  const ghostRest =
+    suggestion !== null && suggestionFitted !== null && matchesPrefix(suggestionFitted, text)
+      ? suggestionFitted.slice(text.length)
+      : null
+  const ghostVisible =
+    suggestion !== null &&
+    suggestionFitted !== null &&
+    ghostRest !== null &&
+    ghostRest.length > 0 &&
+    caretAtEnd &&
+    !composing &&
+    !suggestionDismissed &&
+    !suggestionFilled &&
+    !suggestionHidden
+  const keycapShown = ghostVisible && showSuggestionKeycap(suggestionUses)
+
+  useEffect(() => {
+    syncHighlight()
+  }, [ghostVisible])
+
+  const reportSuggestion = (event: SuggestionEvent, current: ReplySuggestion) => {
+    const key = `${current.id}:${event}`
+    if (markedRef.current.has(key)) return
+    markedRef.current.add(key)
+    onSuggestionMarkRef.current?.(event, current)
+  }
+
+  useEffect(() => {
+    if (!ghostVisible || !suggestion) return
+    reportSuggestion('shown', suggestion)
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/memo-dependencies
+  }, [ghostVisible, suggestion])
+
+  const acceptSuggestion = () => {
+    const element = input.current
+    if (!element || !suggestion || suggestionFitted === null || ghostRest === null) return
+    const rest = suggestionFitted.slice(text.length)
+    applyComposerTextEdit(element, {
+      start: text.length,
+      end: text.length,
+      text: rest,
+    })
+    const next = element.value
+    setText(next)
+    element.setSelectionRange(next.length, next.length)
+    setSelection({ start: next.length, end: next.length })
+    setFilledSuggestionId(suggestion.id)
+    setSuggestionUses(recordSuggestionTabUse())
+    reportSuggestion('used', suggestion)
+    resize()
+  }
+
+  const dismissSuggestion = () => {
+    if (!suggestion || !ghostVisible) return
+    setDismissedSuggestionId(suggestion.id)
+    reportSuggestion('dismissed', suggestion)
+  }
+
+  const composerEmpty = text.length === 0 && pending.length === 0 && intent === null && !voiceActive
+  useEffect(() => {
+    onEmptyChangeRef.current?.(composerEmpty)
+  }, [composerEmpty])
 
   const pickMention = (member: TeamMemberName) => {
     if (!mentionTrigger || !mentionMembers) return
@@ -479,6 +646,11 @@ export function Composer({
         if (mentionTrigger) setDismissedAt(mentionTrigger.start)
         return
       }
+      if (ghostVisible) {
+        event.preventDefault()
+        dismissSuggestion()
+        return
+      }
       if (intent) {
         event.preventDefault()
         cancelIntent()
@@ -510,8 +682,21 @@ export function Composer({
         return
       }
     }
+    if (
+      event.key === 'Tab' &&
+      !event.shiftKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey &&
+      ghostVisible
+    ) {
+      event.preventDefault()
+      acceptSuggestion()
+      return
+    }
     if (event.key === 'ArrowUp' && !intent && text === '' && pending.length === 0 && onEditLast) {
       event.preventDefault()
+      if (ghostVisible && suggestion) setHiddenSuggestionId(suggestion.id)
       onEditLast()
       return
     }
@@ -633,20 +818,42 @@ export function Composer({
           />
         )}
         <div className="composer-field">
-          {showMentionColor && mentionMembers && (
-            <div ref={highlightRef} className="composer-highlight" aria-hidden="true">
-              <MentionText text={text} members={mentionMembers} plain />
-              {text.endsWith('\n') ? <br /> : null}
+          {(ghostVisible || (showMentionColor && mentionMembers)) && (
+            <div
+              ref={highlightRef}
+              className={ghostVisible ? 'composer-highlight composer-ghost' : 'composer-highlight'}
+              aria-hidden="true"
+            >
+              {ghostVisible && suggestionFitted !== null ? (
+                <>
+                  <span className="composer-ghost-typed">{text}</span>
+                  <span className="composer-ghost-rest">{ghostRest}</span>
+                  {keycapShown && <kbd className="composer-ghost-keycap">Tab</kbd>}
+                </>
+              ) : (
+                showMentionColor &&
+                mentionMembers && (
+                  <>
+                    <MentionText text={text} members={mentionMembers} plain />
+                    {text.endsWith('\n') ? <br /> : null}
+                  </>
+                )
+              )}
             </div>
           )}
           <textarea
             ref={input}
-            className={showMentionColor ? 'composer-input is-mention-colored' : 'composer-input'}
+            className={
+              showMentionColor && !ghostVisible
+                ? 'composer-input is-mention-colored'
+                : 'composer-input'
+            }
             rows={1}
             value={text}
-            placeholder={placeholder}
+            placeholder={ghostVisible ? '' : placeholder}
             spellCheck={false}
             aria-label={placeholder}
+            aria-describedby={ghostVisible ? suggestionDescriptionId : undefined}
             aria-autocomplete={hasMentionPicker ? 'list' : undefined}
             aria-haspopup={hasMentionPicker ? 'listbox' : undefined}
             aria-controls={mentionOpen ? mentionListId : undefined}
@@ -658,6 +865,13 @@ export function Composer({
               syncSelection(event.currentTarget)
               resize()
             }}
+            onCompositionStart={() => setComposing(true)}
+            onCompositionEnd={(event) => {
+              setComposing(false)
+              setText(event.currentTarget.value)
+              syncSelection(event.currentTarget)
+              resize()
+            }}
             onScroll={syncHighlight}
             onSelect={(event) => syncSelection(event.currentTarget)}
             onClick={(event) => syncSelection(event.currentTarget)}
@@ -666,6 +880,11 @@ export function Composer({
             onKeyDown={onKeyDown}
             onPaste={onPaste}
           />
+          {ghostVisible && (
+            <span id={suggestionDescriptionId} className="sr-only">
+              {t('composer.suggestion.describedAs', { text: suggestionFitted ?? '' })}
+            </span>
+          )}
         </div>
         <div className="composer-row">
           {uploads && (
@@ -694,7 +913,12 @@ export function Composer({
           <span className="composer-row-spacer" />
           {trailing}
           {!compact && voice && (
-            <VoiceButton key={draftKey} deps={voice} onTranscript={insertTranscript} />
+            <VoiceButton
+              key={draftKey}
+              deps={voice}
+              onTranscript={insertTranscript}
+              onActiveChange={setVoiceActive}
+            />
           )}
           {running && (
             <IconButton

@@ -69,9 +69,11 @@ const LABEL = {
 export function VoiceButton({
   deps,
   onTranscript,
+  onActiveChange,
 }: {
   deps: VoiceInputDeps
   onTranscript(text: string): void
+  onActiveChange?(active: boolean): void
 }) {
   const t = useT()
   const [voice] = useState(() => createVoiceInput(deps, showVoiceNotice))
@@ -82,6 +84,9 @@ export function VoiceButton({
   useEffect(() => voice.onTranscript(onTranscript), [voice, onTranscript])
 
   const active = state.phase !== 'idle'
+  useEffect(() => {
+    onActiveChange?.(active)
+  }, [active, onActiveChange])
   useEffect(() => {
     if (!active) return
     const onKeyDown = (event: KeyboardEvent) => {
