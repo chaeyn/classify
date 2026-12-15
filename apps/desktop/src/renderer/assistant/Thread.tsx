@@ -548,11 +548,12 @@ function updateThreadEdgeFades(element: HTMLElement): void {
   const frame = element.parentElement
   if (!frame) return
   const top = element.scrollTop
-  frame.style.setProperty('--thread-top-fade-opacity', edgeFadeOpacity(top))
-  frame.style.setProperty(
-    '--thread-bottom-fade-opacity',
-    edgeFadeOpacity(maxScrollTop(element) - top),
-  )
+  const topFade = edgeFadeOpacity(top)
+  if (frame.style.getPropertyValue('--thread-top-fade-opacity') !== topFade)
+    frame.style.setProperty('--thread-top-fade-opacity', topFade)
+  const bottomFade = edgeFadeOpacity(maxScrollTop(element) - top)
+  if (frame.style.getPropertyValue('--thread-bottom-fade-opacity') !== bottomFade)
+    frame.style.setProperty('--thread-bottom-fade-opacity', bottomFade)
 }
 
 function useStable<T>(next: T, reuse: (previous: T, value: T) => T): T {
@@ -583,6 +584,17 @@ function pastJumpDistance(element: HTMLElement): boolean {
 
 function isScrollerVisible(element: HTMLElement): boolean {
   if (!element.isConnected) return false
+  if (typeof element.checkVisibility === 'function') {
+    if (
+      !element.checkVisibility({
+        contentVisibilityAuto: true,
+        visibilityProperty: true,
+        opacityProperty: false,
+      })
+    )
+      return false
+    return element.clientHeight > 0 && element.clientWidth > 0
+  }
   if (element.clientHeight <= 0 || element.scrollHeight <= 0) return false
   let current: HTMLElement | null = element
   while (current) {
@@ -804,6 +816,7 @@ export function Thread({
   const programmaticScroll = useRef<ProgrammaticScroll>(createProgrammaticScroll())
   const placedRef = useRef(false)
   const wasVisibleRef = useRef(false)
+  const scrollerVisibleRef = useRef(false)
   const visibleRef = useRef(visible)
   const topEdge = useRef({
     first: null as string | null,
@@ -827,12 +840,12 @@ export function Thread({
   const rowsRef = useRef(rows)
   const anchorStale = useRef(false)
   const rememberAnchor = useCallback((element: HTMLElement, row?: HTMLElement) => {
-    topEdge.current.scrollTop = element.scrollTop
-    topEdge.current.scrollHeight = element.scrollHeight
     if (!row && stickRef.current.following) {
       anchorStale.current = true
       return
     }
+    topEdge.current.scrollTop = element.scrollTop
+    topEdge.current.scrollHeight = element.scrollHeight
     const next = row ? measureRow(element, row) : captureAnchor(element, pointerY.current)
     if (next) anchorRef.current = next
     anchorStale.current = false
@@ -857,7 +870,7 @@ export function Thread({
     fromKeyRef.current = next
     const element = scroller.current
     flushSync(() => setFromKey(next))
-    if (!element || !visibleRef.current || !isScrollerVisible(element)) return
+    if (!element || !visibleRef.current || !scrollerVisibleRef.current) return
     if (stickRef.current.following) scrollToBottom(element, programmaticScroll.current)
   }, [])
   const mountAll = useCallback(() => mountFrom(null), [mountFrom])
@@ -909,15 +922,16 @@ export function Thread({
     [applyStick, rememberAnchor],
   )
   const requestOlder = useCallback(() => {
+    if (!placedRef.current || !visibleRef.current || !scrollerVisibleRef.current) return
+    if (olderRef.current !== 'more' || fromKeyRef.current !== null) return
+    if (olderLock.current || olderBurst.current >= 8 || !onLoadOlderRef.current) return
     const element = scroller.current
-    if (!element || !placedRef.current || !visibleRef.current || !isScrollerVisible(element)) return
+    if (!element) return
     if (element.scrollTop > NEAR_TOP_PX) {
       olderBurst.current = 0
       olderLock.current = false
       return
     }
-    if (olderRef.current !== 'more' || fromKeyRef.current !== null) return
-    if (olderLock.current || olderBurst.current >= 8 || !onLoadOlderRef.current) return
     olderLock.current = true
     olderBurst.current += 1
     onLoadOlderRef.current()
@@ -950,6 +964,7 @@ export function Thread({
       const element = scroller.current
       if (!element) return
       const showing = visibleRef.current && isScrollerVisible(element)
+      scrollerVisibleRef.current = showing
       if (!showing) {
         wasVisibleRef.current = false
         return
@@ -1122,7 +1137,7 @@ export function Thread({
     let resizeObserver: ResizeObserver | null = null
     if (typeof ResizeObserver === 'function') {
       resizeObserver = new ResizeObserver((entries) => {
-        const showing = visibleRef.current && isScrollerVisible(element)
+        const showing = visibleRef.current && scrollerVisibleRef.current
         if (!showing) {
           wasVisibleRef.current = false
           return
@@ -1159,6 +1174,7 @@ export function Thread({
           if (entry.isIntersecting) {
             syncVisibility()
           } else if (!isScrollerVisible(element)) {
+            scrollerVisibleRef.current = false
             wasVisibleRef.current = false
           }
         },
@@ -1189,7 +1205,7 @@ export function Thread({
       lastUserId.current = userMessageId
       applyStick({ type: 'user-sent' })
       const element = scroller.current
-      if (element && visibleRef.current && isScrollerVisible(element)) {
+      if (element && visibleRef.current && scrollerVisibleRef.current) {
         scrollToBottom(element, programmaticScroll.current)
       }
       return
@@ -1204,7 +1220,7 @@ export function Thread({
     lastTailRef.current = tail
     const newIds = incomingIds(itemsRef.current).filter((id) => !seenIds.current.has(id))
     for (const id of newIds) seenIds.current.add(id)
-    if (!visibleRef.current || !isScrollerVisible(element)) return
+    if (!visibleRef.current || !scrollerVisibleRef.current) return
     if (stickRef.current.following) {
       scrollToBottom(element, programmaticScroll.current)
     } else {
@@ -1214,7 +1230,7 @@ export function Thread({
 
   useLayoutEffect(() => {
     const element = scroller.current
-    if (!element || !visibleRef.current || !isScrollerVisible(element)) return
+    if (!element || !visibleRef.current || !scrollerVisibleRef.current) return
     const first = rows[0]?.key ?? null
     const last = rows.at(-1)?.key ?? null
     const before = topEdge.current
@@ -1352,7 +1368,7 @@ export function Thread({
       noteJumpDistance(element)
       return
     }
-    if (!visibleRef.current || !isScrollerVisible(element)) {
+    if (!visibleRef.current || !scrollerVisibleRef.current) {
       wasVisibleRef.current = false
       return
     }
