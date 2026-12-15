@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { RESULT_LINE_CHARS, RESULT_PATH, SENT_RESULT_CHARS, resultPart, sentResult } from "./sent-result.js";
+import { RESULT_LINE_CHARS, RESULT_PATH, SAME_RESULT_MIN_TOKENS, SENT_RESULT_CHARS, resultPart, sentResult } from "./sent-result.js";
+import { estimateTokens } from "./tokens.js";
 
 const HINT = /^\[Lines (\d+) to (\d+) of (\d+) are left out\. To read them, call read with path (result:[A-Za-z0-9-]+) and offset (\d+)\. One call shows up to (\d+) of these lines\.\]$/;
 
@@ -77,6 +78,56 @@ describe("sentResult", () => {
     const short = sentResult(full, "many-lines");
     expect(short.length).toBeLessThanOrEqual(SENT_RESULT_CHARS);
     expect(short).toContain("path result:many-lines");
+  });
+
+  it("sends a repeated result as a pointer to the earlier one", () => {
+    const seen = new Map<string, string>();
+    const text = "same result line\n".repeat(60);
+    expect(estimateTokens(text)).toBeGreaterThanOrEqual(SAME_RESULT_MIN_TOKENS);
+    expect(sentResult(text, "step-1", seen)).toBe(text);
+    expect(sentResult(text, "step-2", seen)).toBe("[Same text as result:step-1. It has not changed.]");
+    expect(sentResult(text, "step-3", seen)).toBe("[Same text as result:step-1. It has not changed.]");
+  });
+
+  it("does not merge repeated results under 200 tokens", () => {
+    const seen = new Map<string, string>();
+    const text = "short line\n".repeat(10);
+    expect(estimateTokens(text)).toBeLessThan(SAME_RESULT_MIN_TOKENS);
+    expect(sentResult(text, "step-1", seen)).toBe(text);
+    expect(sentResult(text, "step-2", seen)).toBe(text);
+  });
+
+  it("compares redacted text and caps the first long result", () => {
+    const seen = new Map<string, string>();
+    const first = `${"line\n".repeat(1_500)}token=firstsecretvalue\n`;
+    const second = `${"line\n".repeat(1_500)}token=secondsecretvalue\n`;
+    const sent = sentResult(first, "step-1", seen);
+    expect(sent.length).toBeLessThanOrEqual(SENT_RESULT_CHARS);
+    expect(sent).not.toContain("firstsecretvalue");
+    expect(sent).toContain("path result:step-1");
+    expect(sentResult(second, "step-2", seen)).toBe("[Same text as result:step-1. It has not changed.]");
+  });
+
+  it("does not treat two different long results with the same capped form as equal", () => {
+    const seen = new Map<string, string>();
+    const lines = (letter: string) => Array.from({ length: 400 }, (_unused, index) => `${String(index + 1).padStart(3, "0")}: ${letter.repeat(80)}`).join("\n");
+    const first = sentResult(lines("a"), "step-1", seen);
+    const second = sentResult(lines("b"), "step-2", seen);
+    expect(first.length).toBeLessThanOrEqual(SENT_RESULT_CHARS);
+    expect(second).not.toContain("Same text");
+    expect(second).toBe(sentResult(lines("b"), "step-2"));
+  });
+
+  it("caps a search result over the cap with the read guide line", () => {
+    const matches = Array.from({ length: 50 }, (_unused, index) => `report.md:${String(index + 1)}: ${"hit ".repeat(30)}`);
+    const text = matches.join("\n");
+    expect(text.length).toBeGreaterThan(SENT_RESULT_CHARS);
+    const short = sentResult(text, "search-1");
+    expect(short.length).toBeLessThanOrEqual(SENT_RESULT_CHARS);
+    expect(short).toContain("call read with path result:search-1");
+    expect(short).toContain(matches[0] ?? "");
+    expect(short).toContain(matches[49] ?? "");
+    expect(short).not.toContain(matches[30] ?? "");
   });
 });
 

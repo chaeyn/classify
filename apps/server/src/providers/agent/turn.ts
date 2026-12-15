@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { approveToolCall } from "../../approvals/tool.js";
-import { clipText, insertMessage, updateStep, type StepData } from "../../conversations/messages.js";
+import { clipText, insertMessage, listStoredMessages, updateStep, type StepData } from "../../conversations/messages.js";
 import { appendEvent, withTransaction } from "../../db/database.js";
 import type { LoopHost, StoredToolCall, ToolOutcome } from "../../loop/engine.js";
 import { redactStoredText } from "../../tools/redact.js";
 import type { AgentToolCall, AgentToolResult } from "../types.js";
+import { readCompaction } from "../../loop/compact.js";
 import { sentResult } from "../../loop/sent-result.js";
 import { STEP_LIMIT_NOTE } from "../../loop/step-limit.js";
 
@@ -67,17 +68,32 @@ export async function runAgentTool(input: {
     result: clipText(redactStoredText(outcome.text)),
     ...(outcome.suggestions === undefined ? {} : { suggestions: outcome.suggestions }),
   };
-  if (input.signal.aborted) return { text: sentResult(stored.result ?? "", messageId), isError: true };
+  if (input.signal.aborted) return { text: sentForm(input, messageId, stored.result ?? ""), isError: true };
   withTransaction(input.host.db, () => {
     updateStep(input.host.db, messageId, stored);
     appendEvent(input.host.db, { type: "message", ref: messageId, createdAt: input.host.now().toISOString() });
   });
   input.host.hub.flush();
   return {
-    text: sentResult(stored.result ?? "", messageId),
+    text: sentForm(input, messageId, stored.result ?? ""),
     isError: outcome.status !== "done",
     ...(outcome.content === undefined ? {} : { content: outcome.content }),
   };
+}
+
+function sentForm(
+  input: { readonly host: LoopHost; readonly conversationId: string },
+  messageId: string,
+  text: string,
+): string {
+  const compaction = readCompaction(input.host.db, input.conversationId);
+  const rows = listStoredMessages(input.host.db, input.conversationId, compaction.throughSeq);
+  const seen = new Map<string, string>();
+  for (const row of rows) {
+    if (row.message.kind !== "step" || row.message.id === messageId) continue;
+    sentResult(row.step?.result ?? "", row.message.id, seen);
+  }
+  return sentResult(text, messageId, seen);
 }
 
 function failedStep(name: string, callId: string, args: string, narration: string | null, batch: string): StepData {

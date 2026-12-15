@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { shippedSkillsRoot } from "../skills/skills.js";
-import { composeSystem, connectionSection, instructionsSection, MARU_COMMANDS_TEXT, skillsSection, withSummary } from "./context.js";
+import type { StoredMessage } from "../conversations/messages.js";
+import { composeSystem, connectionSection, instructionsSection, MARU_COMMANDS_TEXT, skillsSection, toContents, withSummary } from "./context.js";
 
 const COMMAND_FAMILIES = [
   "maru send",
@@ -171,5 +172,29 @@ describe("withSummary", () => {
     expect(withSummary("Be brief.", "The harbour is closed.")).toBe(
       "# Earlier conversation\nThe harbour is closed.\n\nBe brief.",
     );
+  });
+});
+
+describe("toContents tool results", () => {
+  const row = (id: string, result: string): StoredMessage =>
+    ({
+      message: { id, kind: "step", seq: 1, conversationId: "conversation" },
+      step: { tool: "read", status: "done", summary: "Read report.md", narration: null, callId: `call-${id}`, arguments: "{}", batch: "batch", result },
+      output: null,
+    }) as unknown as StoredMessage;
+  const texts = (rows: readonly StoredMessage[]): string[] =>
+    toContents(rows).flatMap((content) => (content.role === "tool" ? [content.text] : []));
+
+  it("sends a repeated result once and keeps the sent forms on later calls", () => {
+    const full = "line of the report\n".repeat(60);
+    const rows = [row("step-a", full), row("step-b", full)];
+    const first = texts(rows);
+    expect(first).toEqual([full, "[Same text as result:step-a. It has not changed.]"]);
+    expect(texts(rows)).toEqual(first);
+  });
+
+  it("sends a result in full when its twin is no longer in the prompt", () => {
+    const full = "line of the report\n".repeat(60);
+    expect(texts([row("step-b", full)])).toEqual([full]);
   });
 });
