@@ -37,6 +37,7 @@ import type { Vault } from "../vault/vault.js";
 import { effectFor, isPublishShareInvite, ruleEffect } from "../permissions/effect.js";
 import { readResolvedMode } from "../permissions/mode.js";
 import { botFolder, contained } from "../permissions/paths.js";
+import { CREDENTIALS_DIRECTORY_ENV } from "../secrets/names.js";
 import { SECRETS_FILENAME, type SecretStore } from "../secrets/store.js";
 import type { ConnectIntent } from "../connectors/card.js";
 import { connectorToolName, inspectConnectorCall, runConnectorTool, type ConnectorPreview, type InspectedCall } from "./connector.js";
@@ -1192,7 +1193,7 @@ function runShell(
 function shellEnv(dataDir: string, turnId: string): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const [key, value] of Object.entries(process.env)) {
-    if (key === TURN_TOKEN_ENV) continue;
+    if (key === TURN_TOKEN_ENV || key === CREDENTIALS_DIRECTORY_ENV) continue;
     if (typeof value === "string") env[key] = value;
   }
   env["MARU_HOME"] = dataDir;

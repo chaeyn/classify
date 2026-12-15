@@ -1,10 +1,10 @@
-import { createHash, sign } from "node:crypto";
+import { createHash, randomBytes, sign } from "node:crypto";
 import { crc32 } from "node:zlib";
 import { readFileSync } from "node:fs";
-import { readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   MEDIA_DEVICE_HEADER,
   MEDIA_EXPIRES_HEADER,
@@ -25,8 +25,10 @@ import { callMethod } from "../cli/client.js";
 import { run } from "../cli/run.js";
 import { DATABASE_FILENAME, FILE_MODE } from "../daemon/paths.js";
 import { startDaemon, type RunningDaemon } from "../daemon/serve.js";
-import { removeTempHomes, tempHome } from "../daemon/temp-home.test-util.js";
+import { cleanSealingEnv, removeTempHomes, tempHome } from "../daemon/temp-home.test-util.js";
 import { openDatabase } from "../db/database.js";
+import { KEY_BYTES } from "../secrets/format.js";
+import { CREDENTIAL_NAME } from "../secrets/names.js";
 import { newKey, pairOver, TestClient, type TestKey } from "../protocol/test-client.test-util.js";
 import type { FetchLike } from "../providers/index.js";
 import { FakeSdk, success, type FakeQuery } from "../engines/claude-sdk-fake.test-util.js";
@@ -85,6 +87,20 @@ afterEach(async () => {
 });
 
 describe("media on the server", () => {
+  it("starts without an inherited systemd credential directory", async () => {
+    const credentials = join(tempHome().home, "credentials");
+    await mkdir(credentials, { recursive: true });
+    await writeFile(join(credentials, CREDENTIAL_NAME), randomBytes(KEY_BYTES), { mode: 0o600 });
+    vi.stubEnv("CREDENTIALS_DIRECTORY", credentials);
+    try {
+      const fixture = await serve();
+      expect(fixture.daemon.secrets.source()).toBe("none");
+      expect(fixture.daemon.secrets.locked()).toBe(true);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("stores the same bytes once and refuses an unsigned or oversized upload", async () => {
     expect(mediaSignedText({ method: "PUT", pathname: "/media", expires: 600, device: "dev" })).toBe(
       "maru-media-v1:PUT:/media:600:dev",
@@ -597,6 +613,7 @@ async function serve(options: { mediaLimitBytes?: number; fetch?: FetchLike } = 
     port: 0,
     home,
     platform: "linux",
+    env: cleanSealingEnv(),
     stderr: () => undefined,
     ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
     ...(options.mediaLimitBytes === undefined ? {} : { mediaLimitBytes: options.mediaLimitBytes }),

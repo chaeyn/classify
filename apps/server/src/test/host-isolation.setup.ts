@@ -9,3 +9,4 @@ delete process.env.ANTHROPIC_API_KEY;
 delete process.env.ANTHROPIC_AUTH_TOKEN;
 delete process.env.ANTHROPIC_BASE_URL;
 delete process.env.CLAUDE_CODE_OAUTH_TOKEN;
+delete process.env.CREDENTIALS_DIRECTORY;

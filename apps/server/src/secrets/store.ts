@@ -14,7 +14,7 @@ import {
   type SealedHeader,
 } from "./format.js";
 import { TEST_PLATFORM_ENV, keychainGuardActive, securityKeychain, type Keychain } from "./keychain.js";
-import { CREDENTIAL_NAME, isNotionSecretId, SECRETS_FILENAME } from "./names.js";
+import { CREDENTIAL_NAME, CREDENTIALS_DIRECTORY_ENV, isNotionSecretId, SECRETS_FILENAME } from "./names.js";
 
 export {  SECRETS_FILENAME };
 
@@ -460,7 +460,7 @@ async function readCredential(env: NodeJS.ProcessEnv): Promise<
   | { readonly status: "ready"; readonly key: Buffer }
   | { readonly status: "invalid"; readonly reason: string }
 > {
-  const directory = env.CREDENTIALS_DIRECTORY?.trim() ?? "";
+  const directory = env[CREDENTIALS_DIRECTORY_ENV]?.trim() ?? "";
   if (directory.length === 0) return { status: "absent" };
   const path = join(directory, CREDENTIAL_NAME);
   let bytes: Buffer;
