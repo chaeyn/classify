@@ -87,7 +87,7 @@ Motion follows spec 0010. `--duration` is `--duration-normal` (.15s). `--duratio
 | Menus, dialogs, command palette | Scale and fade on Radix `data-state` |
 | New messages | Fade and a short rise over `--duration` |
 | Working for… | The header and running tool labels sweep left to right in 1.8 seconds, including under the pointer. The highlight is white in dark mode and uses the primary text color in light mode. The trace grows below its anchored header as it opens and the chevron rotates. Reduced motion switches the trace immediately and keeps labels static. |
-| Team typing dots | Left-to-right dim wave (static under reduced motion) |
+| Team activity avatar | Character avatar blinks and glances while the bot works; still under reduced motion |
 | Avatar stack | A joining avatar slides in from behind its neighbour and a leaving one slides under it and fades over `--duration-slow` (instant under reduced motion) |
 | Tab indicator | Slides with `--tab-index` / `--tab-count` |
 | Scroll-to-bottom button | Fades and moves vertically by `--space-1` over `--duration-slow`. It stops accepting pointer and keyboard input as soon as it starts hiding. Reduced motion switches visibility instantly. |

@@ -683,19 +683,19 @@ test("group-live waits for the group activity row instead of data-streaming", as
   }
 });
 
-test("group-live-reply waits for a dots-only activity row while the bot writes", async () => {
+test("group-live-reply waits for the labelled activity row while the bot writes", async () => {
   let clicked = false;
   let dots = 0;
-  let label = 'Searching memory for "launch brief"';
+  let label = "";
   const button = {
     getAttribute: (name) => (name === "aria-label" ? "Studio, 2 bots" : null),
     click: () => {
       clicked = true;
       setTimeout(() => {
-        dots = 3;
+        dots = 0;
       }, 10);
       setTimeout(() => {
-        label = "";
+        label = 'Searching memory for "launch brief"';
       }, 25);
     },
   };
@@ -723,8 +723,8 @@ test("group-live-reply waits for a dots-only activity row while the bot writes",
   };
   try {
     assert.equal(await enterState("team-live-reply"), true);
-    assert.equal(dots, 3);
-    assert.equal(label, "");
+    assert.equal(dots, 0);
+    assert.equal(label, 'Searching memory for "launch brief"');
   } finally {
     if (previousDocument === undefined) delete globalThis.document;
     else globalThis.document = previousDocument;

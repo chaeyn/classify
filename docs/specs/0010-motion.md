@@ -51,13 +51,14 @@ Give the desktop assistant panel a small, CSS-first motion system so panels, ove
 - **Menus, dialogs, palette.** Scale + fade on Radix `data-state="open"|"closed"`.
 - **Messages.** Incoming rows fade and rise slightly on entry. Outgoing local rows rise 12px and ease from a slight scale and fade over 300ms. The server copy enters at rest. Reduced motion skips the outgoing effect.
 - **Working for…** Soft shimmer on the header while `data-run="running"`. The live step line under it does not shimmer. Reduced motion stops the shimmer and shows the header as plain muted text.
-- **Team typing dots.** Each dot dims and returns in turn, staggered by `--duration`, as a left-to-right wave.
+- **Team activity avatar.** The working bot's character avatar breathes, blinks, and glances while the activity row is shown.
+- **Scroll-to-bottom activity dots.** Each dot dims and returns in turn, staggered by `--duration`, as a left-to-right wave.
 - **Tabs.** Sliding indicator driven by `--tab-index` / `--tab-count`.
 - **Connection banner.** Slide + fade on appear.
 
 ### Reduced motion
 
-`prefers-reduced-motion: reduce` sets animation and transition durations near zero and stops infinite loops (spinner, pulse, shimmer, breathe, typing dots). Timer text still updates.
+`prefers-reduced-motion: reduce` sets animation and transition durations near zero and stops infinite loops (spinner, pulse, shimmer, breathe, avatar character, activity dots). Timer text still updates.
 
 ## Test plan
 

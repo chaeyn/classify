@@ -2802,14 +2802,14 @@ export async function enterState(action, arg, mac) {
           if (row.getAttribute("aria-label") !== name) return false;
           const label = (row.textContent || "").trim();
           const dots = row.querySelectorAll?.(".typing-row-dot").length ?? 0;
-          return writing
-            ? dots === 3 && label === ""
-            : dots === 0 &&
-                label.includes("shared notes decision") &&
-                !label.includes("is typing");
+          return (
+            dots === 0 &&
+            label.includes(writing ? "launch brief" : "shared notes decision") &&
+            !label.includes("is typing")
+          );
         });
         return activity && text.includes(prompt) ? true : null;
-      }, writing ? "dots-only activity row" : "live team activity row").then(
+      }, writing ? "labelled team activity row" : "live team activity row").then(
         () => true,
       );
     });

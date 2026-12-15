@@ -61,7 +61,6 @@ export type TypingRow = {
   agentId: string
   work?: Work | null
   progress?: string | null
-  writing?: boolean
 }
 
 export type TypingGroup = {
@@ -1185,16 +1184,6 @@ function workForRuns(runs: readonly Run[], subagents: readonly Subagent[]): Work
   }
 }
 
-const NON_WRITING_PROGRESS = /\b(?:thinking|waiting|starting|compacting)\b/i
-
-export function isRunWritingText(run: Run): boolean {
-  if (run.state !== 'running') return false
-  if (isSilentAssistantText(run.draft)) return false
-  if (run.steps.some((step) => step.status === 'running')) return false
-  if (run.progress !== null && NON_WRITING_PROGRESS.test(run.progress)) return false
-  return true
-}
-
 function progressForRuns(runs: readonly Run[]): string | null {
   for (let index = runs.length - 1; index >= 0; index -= 1) {
     const text = runs[index]?.progress?.trim()
@@ -1236,14 +1225,12 @@ function typingRows(
     const botRuns = agentRuns.get(agentId) ?? []
     const work = workForRuns(botRuns, subagents)
     const progress = progressForRuns(botRuns)
-    const writing = botRuns.some(isRunWritingText)
     return {
       kind: 'typing',
       key: `typing-${agentId}`,
       agentId,
       ...(work ? { work } : {}),
       ...(progress ? { progress } : {}),
-      ...(writing ? { writing: true } : {}),
     }
   })
   const [first, second, ...rest] = rows
