@@ -1,29 +1,29 @@
 # Connect path measurements, January 2027
 
-Issues #1830, #1828, and #1829, spec [0088](../specs/0088-connect.md), [ADR 0052](../adr/0052-connect-key-reach.md). This report covers spec 0088 phase 9: the four paths (LAN direct, Tailscale or another legacy `address` reach, direct WebRTC, and the relay), the lab subset at 150 ms delay and 5% loss, and the cut-over rules in "Measurement plan (#1830)".
+Issues #1830, #1828, and #1829, spec [0088](../specs/0088-connect.md), [ADR 0052](../adr/0052-connect-key-reach.md). This report covers spec 0088 phase 9: the four paths (LAN direct, Tailscale or another legacy `address` reach, direct WebRTC, and the relay), the lab subset at 150 ms delay and 5% loss, and the cut-over rules in "Measurement plan (#1830)". Follow-up measurements from [#2004](https://github.com/chaeyn/maru/issues/2004) add channel 3 binary file pieces in the bench client, the network-change recovery scenario, and the Rule 2 RPC RTT profile.
 
 ## Decision before running
 
 The cut-over moves joined devices and files to the `key` reach by default only when all five cut-over rules hold. They do not hold:
 
-1. **Rule 1 (connect on all three networks):** not run yet for the LTE hotspot and the UDP-blocking school Wi-Fi. The relay and a direct WebRTC path connect on the measured networks, including a remote Wi-Fi network.
-2. **Rule 2 (direct RPC RTT near Tailscale):** fails on the measured remote Wi-Fi network. Direct RPC RTT p50 is 15.27 ms against 10.29 ms over the Tailscale address reach (+48%, over the 2 ms allowance), and p95 is 94.72 ms against 78.20 ms (+21.1%, over the 20% allowance).
-3. **Rule 3 (Wi-Fi to LTE recovery):** not run yet. The harness has no network-change scenario.
-4. **Rule 4 (direct 100 MB throughput and chat gap growth):** not measured for direct. The headless bench client answers `device.pull` with a 512 KiB base64 JSON chunk on channel 0, which exceeds the WebRTC data channel message limit (the direct run reports a timeout after the client drops the reply). On the measured remote Wi-Fi network, chat token gap p95 during a 10 MB Tailscale pull grew by 54.6% (24.18 ms to 37.38 ms), over the 20% allowance.
+1. **Rule 1 (connect on all three networks):** not run yet for the LTE hotspot and the UDP-blocking school Wi-Fi. The relay and a direct WebRTC path connect on the measured networks, including the remote WPA2-Enterprise Wi-Fi and the home 2.4 GHz WPA2 Wi-Fi. Direct attached 5 of 5 on both the remote WPA2-Enterprise network and the home Wi-Fi.
+2. **Rule 2 (direct RPC RTT near Tailscale):** passes on the measured home Wi-Fi with the small `features.report` RPC probe: direct p50 4.86 ms against Tailscale 5.49 ms (difference -0.63 ms; allowance 2 ms), and p95 8.12 ms against 22.68 ms. The earlier failure on the remote WPA2-Enterprise network (direct 15.27 ms against Tailscale 10.29 ms) used `app.version`, whose response is 4,332 bytes of feature and event names. Interleaved 5-run pairs on home Wi-Fi with `app.version` also stay inside the allowance: direct p50 8.56 ms against 7.73 ms (+0.83 ms), p95 13.33 ms against 12.29 ms (+8.5%). The remote WPA2-Enterprise network and the school Wi-Fi were not repeated with the new probe, so Rule 2 is not verified on all networks.
+3. **Rule 3 (Wi-Fi to LTE recovery):** the harness now has a network-change scenario that drops the active direct path, starts an ICE restart, and waits for traffic. In the lab (150 ms each way, 5% loss, local relay, 5 runs) recovery p95 is 1372.22 ms (p50 1224.70 ms, spread 402.09 ms; reattach p50 871.74 ms). The lab keeps the relay session up and does not model the one-second interface watch or a relay reconnect, so the real Wi-Fi to LTE switch is not run yet.
+4. **Rule 4 (direct 100 MB throughput and chat gap growth):** direct 100 MB throughput is now measured with channel 3 binary pieces. On home Wi-Fi (5 runs), direct throughput p50 is 3.62 MiB/s (spread 0.12) against Tailscale 3.73 MiB/s (spread 0.62), 97.1% of Tailscale, which passes the 80% threshold. Direct chat token gap p95 grew 93.8% during the transfer (13.04 ms to 25.27 ms), over the 20% allowance, and Tailscale grew 324.1% (15.00 ms to 63.62 ms). In loopback with a local relay, direct host throughput is 74.8% of address (59.23 against 79.15 MiB/s); in the 10 MB lab run it is 75.4% (0.49 against 0.65 MiB/s). Rule 4 still fails on chat gap growth and on some throughput comparisons. On the earlier remote WPA2-Enterprise network, chat gap p95 during a 10 MB Tailscale pull grew by 54.6% (24.18 ms to 37.38 ms).
 5. **Rule 5 (a heavy relay day under 50% of a self-deployed relay's limits):** passes the measured 60 s relay window: 110,842 messages per hour at 20 streamed deltas/s. Scaling that window to 8 hours gives 886,736 messages, 44,337 Durable Object requests (44.3% of the 100,000 daily limit), and 3,600 GB-s of awake duration (27.7% of the 13,000 GB-s daily limit). This is a single 60 s window and does not by itself pass the other four rules.
 
-The cut-over therefore does not apply. `PATH_CUTOVER.joinedLinks` is `false` in `packages/protocol/src/connect/session.ts`, so a joined device that has both a legacy reach and a `key` reach keeps the legacy reach first. A device paired by link has only the `key` reach and connects by server key. Files ride the active link: over a Connect session, `device.pull` and `device.push` pieces travel on channel 3 in 64 KiB binary frames when both peers support it; on the legacy path they stay base64 JSON on channel 0.
+The cut-over therefore does not apply. `PATH_CUTOVER.joinedLinks` is `false` in `packages/protocol/src/connect/session.ts`, so a joined device that has both a legacy reach and a `key` reach keeps the legacy reach first. A device paired by link has only the `key` reach and connects by server key. Files ride the active link: over a Connect session, `device.pull` and `device.push` pieces travel on channel 3 in 64 KiB binary frames when both peers support it; on the legacy path they stay base64 JSON on channel 0. The headless bench client now answers with the same channel 3 pieces on Connect links.
 
 The open gaps are tracked in [#2004](https://github.com/chaeyn/maru/issues/2004).
 
 ## Method
 
-- **Harness.** `scripts/connect-bench.mjs` starts a built Maru Server, pairs a synthetic `test-box` device with a fresh Ed25519 and X25519 key, and drives a headless client over `--path address`, `--path relay`, or `--path direct` (`--ice host` or `--ice stun`). It prints JSON. `--local-relay` starts `wrangler dev --local`; the default relay is the public `https://relay.maru.chaeyn.com`. `--serve-session` and `--client-session` split the server and client across machines.
-- **Metrics.** First connect and reconnect (ms), RPC RTT (`app.version`), time from `conversation.send` to the first `message.delta` from `apps/server/bench/fake-model.mjs`, bytes per full TUI redraw from `packages/protocol/fixtures/terminal-state/redraw.json`, 100 MB file throughput through `device.pull`, chat token gaps during the transfer, direct candidate pairs, and relay messages. Run count (`n`), p50, p95, and spread (`max - min`) are in every row. Chat-gap rows count gaps, not runs.
-- **Machine.** Linux x64, 24 cores, Node v24.24.0, load average about 0.4 to 1.0. The same host runs the server and the headless client for the loopback, lab, and public-relay rows. The remote rows use this Linux host as the server and a Mac as the client, both with Tailscale connected; the Mac was on WPA2-Enterprise 802.11ax Wi-Fi (5 GHz, channel 100). Names in the report are the synthetic `test-box`.
-- **Lab subset.** The spec asks for Linux network namespaces with `tc netem` at 150 ms delay and 5% loss. `unshare -rn` fails here with `write failed /proc/self/uid_map: Operation not permitted`, and `tc netem` needs `CAP_NET_ADMIN`, so the lab subset uses the harness's unprivileged frame-level netem: 150 ms delay each direction, 5% frame loss, and a 200 ms retransmit stall on reliable frames, preserving order. Loss and bursts are modelled at the frame level, not packet level, and no unordered screen frames are sent. `scripts/connect-bench-lab.mjs` adds these defaults and says why it fell back.
-- **Commands.** Loopback rows: `node scripts/connect-bench.mjs --path <path> [--local-relay] --ice <host|stun> --runs 20 --rpc-calls 20 --token-runs 20 --transfer-runs 5`. Lab rows: `node scripts/connect-bench-lab.mjs ...` with the same options and `--json <file>`. Remote rows: `node scripts/connect-bench.mjs --serve-session <session> --server-out <server-result> ...`, then `maru device push`, then on the Mac `node ~/connect-bench/scripts/connect-bench.mjs --client-session ~/connect-bench/session.json --json ~/connect-bench/client.json`.
-- **Missing metrics.** Keystroke-to-screen latency is not measured by this harness yet. Wi-Fi to LTE recovery needs a network switch that the harness does not script.
+- **Harness.** `scripts/connect-bench.mjs` starts a built Maru Server, pairs a synthetic `test-box` device with a fresh Ed25519 and X25519 key, and drives a headless client over `--path address`, `--path relay`, or `--path direct` (`--ice host` or `--ice stun`). It prints JSON. `--local-relay` starts `wrangler dev --local`; the default relay is the public `https://relay.maru.chaeyn.com`. `--serve-session` and `--client-session` split the server and client across machines. On Connect links the headless client advertises `device.files.binary` and answers `device.pull` and `device.push` with 64 KiB channel 3 frames; the address path keeps base64 JSON on channel 0. `--network-runs N` (direct path only) drops the active direct path, starts an ICE restart, and reports reattach, recovery, and probe times.
+- **Metrics.** First connect and reconnect (ms), RPC RTT (`features.report` with empty params and an empty result), `app.version` RPC RTT (4,332-byte response) as a separate value, time from `conversation.send` to the first `message.delta` from `apps/server/bench/fake-model.mjs`, bytes per full TUI redraw from `packages/protocol/fixtures/terminal-state/redraw.json`, 100 MB file throughput through `device.pull`, chat token gaps during the transfer, direct candidate pairs, and relay messages. Run count (`n`), p50, p95, and spread (`max - min`) are in every row. Chat-gap rows count gaps, not runs.
+- **Machine.** Linux x64, 24 cores, Node v24.24.0. The first-pass rows ran with load average about 0.4 to 1.0; the follow-up #2004 loopback and lab runs ran on the same shared host with load average 6.6 to 35.6, noted in the rows. The same host runs the server and the headless client for the loopback, lab, and public-relay rows. The remote rows use this Linux host as the server and a Mac as the client, both with Tailscale connected. The first-pass remote rows ran with the Mac on WPA2-Enterprise 802.11ax Wi-Fi (5 GHz, channel 100); the new home Wi-Fi rows use the same Mac (MacBook Pro Mac16,1, Apple M4, 10 cores, macOS 26.7.1, Node v24.19.0) on 2.4 GHz 802.11n Wi-Fi (channel 6, 20 MHz, WPA2 Personal, signal -61 dBm) on the same LAN as the Linux home server. Names in the report are the synthetic `test-box`.
+- **Lab subset.** The spec asks for Linux network namespaces with `tc netem` at 150 ms delay and 5% loss. `unshare -rn` fails here with `write failed /proc/self/uid_map: Operation not permitted`, and `tc netem` needs `CAP_NET_ADMIN`, so the lab subset uses the harness's unprivileged frame-level netem: 150 ms delay each direction, 5% frame loss, and a 200 ms retransmit stall on reliable frames, preserving order. Loss and bursts are modelled at the frame level, not packet level, and no unordered screen frames are sent. `scripts/connect-bench-lab.mjs` adds these defaults and says why it fell back. The lab network-change runs pass `--local-relay` so signaling uses the same frame-level netem.
+- **Commands.** Loopback rows: `node scripts/connect-bench.mjs --path <path> [--local-relay] --ice <host|stun> --runs 20 --rpc-calls 20 --token-runs 20 --transfer-runs 5 [--network-runs 5] --json <file>`. Lab rows: `node scripts/connect-bench-lab.mjs ...` with the same options and `--json <file>`, using `--transfer-bytes 10485760` for the 10 MB lab pull and `--local-relay` for direct network-change runs. Remote rows: `node scripts/connect-bench.mjs --serve-session <session> --server-out <server-result> ...`, then `maru device push`, then on the Mac `node ~/connect-bench/scripts/connect-bench.mjs --client-session ~/connect-bench/session.json --json ~/connect-bench/client.json`.
+- **Missing metrics.** Keystroke-to-screen latency is not measured by this harness yet. The real Wi-Fi to LTE switch needs the Mac on the LTE hotspot and a relay reconnect that the lab scenario does not model.
 
 ## Same-host loopback (Linux)
 
@@ -51,16 +51,25 @@ Direct hole-punching: host ICE attached 19 of 20 attempts (95%, one `the direct 
 
 ### 100 MB pull and chat gap
 
-Transfer is one 100 MB `device.pull`, which makes 200 asks of 512 KiB base64 JSON. Chat streamed 400 deltas at 10 ms. Runs: 5 per path.
+Transfer is one 100 MB `device.pull`, which makes 200 asks of 512 KiB. Chat streamed 400 deltas at 10 ms. Runs: 5 per path. The follow-up rows below use the channel 3 binary bench client on Connect paths; the relay row is from the first pass with base64 JSON on channel 0.
 
 | Path | Transfer n | Throughput p50 | Throughput p95 | Throughput spread | Chat gaps during transfer (n) | Gap p50 | Gap p95 | Gap spread | Baseline gap p95 | Limited by |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Address | 5 | 109.65 MiB/s | 112.92 MiB/s | 9.60 MiB/s | 447 | 10.08 ms | 12.81 ms | 23.00 ms | 11.57 ms | One 512 KiB ask per round trip; base64 |
-| Relay, local | 5 | 29.99 MiB/s | 30.62 MiB/s | 1.73 MiB/s | 1647 | 11.64 ms | 17.36 ms | 41.33 ms | 11.38 ms | Local Worker hops plus 512 KiB asks; chat p95 grows 52.5% |
-| Direct, host | 1 attempt | not measured | not measured | not measured | 0 | not measured | not measured | not measured | not measured | 512 KiB base64 JSON reply exceeds the WebRTC data channel message limit; client dropped the reply and the ask timed out |
-| Direct, STUN | not run | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | Same data channel message limit as direct host |
+| Address | 5 | 79.15 MiB/s | 82.01 MiB/s | 5.10 MiB/s | 608 | 10.18 ms | 13.43 ms | 27.58 ms | 11.09 ms | One 512 KiB ask per round trip; base64; chat p95 grows 21.1% |
+| Relay, local (first pass) | 5 | 29.99 MiB/s | 30.62 MiB/s | 1.73 MiB/s | 1647 | 11.64 ms | 17.36 ms | 41.33 ms | 11.38 ms | Local Worker hops plus 512 KiB asks; chat p95 grows 52.5% |
+| Direct, host | 5 | 59.23 MiB/s | 65.21 MiB/s | 13.78 MiB/s | 821 | 10.32 ms | 14.48 ms | 26.33 ms | 11.39 ms | 512 KiB asks over channel 3 pieces; chat p95 grows 27.1% |
+| Direct, STUN | 5 | 34.80 MiB/s | 35.68 MiB/s | 6.52 MiB/s | 1397 | 10.45 ms | 15.67 ms | 27.95 ms | 13.09 ms | Same; direct attached 5 of 5; chat p95 grows 19.7% |
 
-Elapsed p50 for 100 MB was 911.97 ms (address, spread 81.68 ms) and 3334.31 ms (relay, spread 194.54 ms). Baseline chat gap p50 was 10.32 ms (399 gaps, spread 21.78 ms) on address and 10.25 ms (399 gaps, spread 11.31 ms) on relay. Per-run chat samples during transfer were 95, 91, 91, 88, 87 on address and 342, 329, 334, 325, 322 on relay.
+Elapsed p50 for 100 MB was 1263.44 ms (address, spread 80.24 ms), 1688.36 ms (direct host, spread 398.37 ms), and 2873.88 ms (direct STUN, spread 622.30 ms). Baseline chat gap p50 was 10.08 ms (399 gaps, spread 4.02 ms) on address, 10.11 ms (399 gaps, spread 17.76 ms) on direct host, and 10.25 ms (399 gaps, spread 136.53 ms) on direct STUN. Per-run chat samples during transfer were 127, 122, 123, 120, 121 on address; 161, 157, 183, 177, 148 on direct host; and 316, 275, 268, 276, 267 on direct STUN. The loopback direct rows used `--local-relay`; host load average was 6.6 to 7.5 during these runs. The first-pass address row was 109.65 MiB/s and 911.97 ms elapsed. The direct host throughput is 74.8% of address and direct STUN is 44.0%.
+
+### Network change (loopback)
+
+Five runs on direct host with `--local-relay --network-runs 5`. Each run drops the active direct path, starts an ICE restart, waits for a new direct path id, and then completes one RPC. Host load average was 8.0.
+
+| Measure | n | p50 | p95 | Spread | Limited by |
+| --- | --- | --- | --- | --- | --- |
+| Reattach to a new direct path | 5 | 115.74 ms | 117.97 ms | 4.08 ms | ICE and DTLS setup plus path attach |
+| Recovery to an RPC on direct | 5 | 116.29 ms | 118.62 ms | 4.25 ms | Same plus one `app.version` RPC (p50 0.52 ms) |
 
 ### Relay window (same host, public relay)
 
@@ -91,7 +100,7 @@ The bench exchanges 2635 relay messages in this run (280 sent, 2355 received) in
 
 ## Remote client (Mac on WPA2-Enterprise Wi-Fi to Linux home server)
 
-The Mac client reached the Linux server over Tailscale (`address` path), the public relay, and direct WebRTC. Names are the synthetic `test-box`; both machines had Tailscale active.
+The Mac client reached the Linux server over Tailscale (`address` path), the public relay, and direct WebRTC. Names are the synthetic `test-box`; both machines had Tailscale active. These first-pass rows used the base64 JSON bench client and the `app.version` RPC probe; the home Wi-Fi rows below repeat the file transfer and RPC comparisons on the current network.
 
 ### Connect, reconnect, RPC, and first token
 
@@ -113,6 +122,62 @@ Direct success rate on this network: 5 of 5 attached (`host->host/UDP`), 0 faile
 | Public relay | 1 | 23670.89 ms | 0.42 MiB/s | 0.42 MiB/s | 0 | 2249 | 7.44 ms | 25.49 ms | 1152.10 ms | 25.76 ms (399) | Public relay RTT and 512 KiB asks; p95 flat but max gap 1152 ms vs 169 ms baseline |
 
 Direct transfer was not run on the Mac for the same 512 KiB data channel message limit that failed the loopback direct run.
+
+## Home Wi-Fi client (Mac on 2.4 GHz WPA2 Personal Wi-Fi to Linux home server)
+
+The Mac was on home 2.4 GHz 802.11n Wi-Fi (channel 6, 20 MHz, WPA2 Personal, signal -61 dBm, transmit rate 144) and the Linux home server was on Ethernet. Machine: MacBook Pro Mac16,1, Apple M4, 10 cores, macOS 26.7.1, Node v24.19.0; Mac load average 3.5 to 4.2. The file rows used the channel 3 binary bench client on direct and the base64 bench client on the Tailscale address reach; 5 runs each.
+
+### Connect, reconnect, RPC, and first token
+
+The RPC and first token columns in this table used `app.version` before the small probe change. The Rule 2 section below has the 5-run small-probe comparison.
+
+| Path | Connect n | Connect p50 | Connect p95 | Connect spread | Reconnect n | Reconnect p50 | Reconnect p95 | Reconnect spread | RPC n | RPC p50 | RPC p95 | RPC spread | First token n | First token p50 | First token p95 | First token spread | Limited by |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Tailscale address | 5 | 11.31 ms | 25.25 ms | 18.58 ms | 5 | 27.06 ms | 34.81 ms | 10.62 ms | 20 | 7.28 ms | 18.44 ms | 40.98 ms | 5 | 64.47 ms | 78.75 ms | 38.12 ms | Home Wi-Fi and Tailscale path |
+| Direct WebRTC, STUN | 5 | 1702.34 ms | 1862.64 ms | 306.00 ms | 5 | 1579.10 ms | 1648.23 ms | 148.59 ms | 20 | 8.41 ms | 9.73 ms | 6.34 ms | 5 | 44.30 ms | 66.52 ms | 28.67 ms | Relay signaling plus ICE and DTLS; selected `host->host/UDP` 5 of 5 |
+
+### 100 MB pull and chat gap
+
+| Path | Transfer n | Elapsed p50 | Throughput p50 | Throughput p95 | Throughput spread | Chat gaps n | Gap p50 | Gap p95 | Gap spread | Baseline gap p95 (n) | Limited by |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Tailscale address | 5 | 26828.74 ms | 3.73 MiB/s | 4.13 MiB/s | 0.62 MiB/s | 13168 | 0.01 ms | 63.62 ms | 153.60 ms | 15.00 ms (399) | Wi-Fi and Tailscale path plus one 512 KiB base64 ask per round trip; p95 grows 324.1% |
+| Direct WebRTC, STUN | 5 | 27619.20 ms | 3.62 MiB/s | 3.67 MiB/s | 0.12 MiB/s | 13598 | 9.41 ms | 25.27 ms | 69.77 ms | 13.04 ms (399) | Channel 3 binary pieces; p95 grows 93.8%; throughput is 97.1% of Tailscale |
+
+Direct attached 5 of 5 (`host->host/UDP`) with 0 failures. Direct throughput meets the 80% Rule 4 threshold at 97.1% of Tailscale. Chat gap p95 during the transfer grows 93.8% on direct and 324.1% on Tailscale, over the 20% allowance. The Tailscale row has a bursty gap distribution (p50 0.01 ms, p95 63.62 ms) and the direct row has p50 9.41 ms. Baseline gap p50 was 10.07 ms (spread 29.25 ms) on Tailscale and 10.22 ms (spread 12.42 ms) on direct. Per-run transfer chat samples were 13169 on Tailscale and 13599 on direct; pull asks were 1000 on each path.
+
+## Rule 2 profile (RPC RTT probe)
+
+`app.version` returns 224 method names and 35 event names: a 94-byte request gets a 4,332-byte response. On Wi-Fi that payload dominates the RTT measurement. The follow-up profiled the listed causes on the same Mac on home Wi-Fi (100 pings per raw echo run) and changed the bench RPC probe to `features.report` with empty params, which returns an empty object and writes nothing. The old measurement is kept in the bench result as `appVersionRpc`.
+
+| Probe | Payload | p50 | p95 | Runs | Result |
+| --- | --- | --- | --- | --- | --- |
+| WebSocket echo over Tailscale | 64 B | 5.00 to 5.74 ms | 8.84 to 12.58 ms | 5 | Wi-Fi RTT baseline |
+| WebRTC data channel echo | 64 B | 4.95 to 6.46 ms | 9.66 to 11.98 ms | 5 | Matches WebSocket; ordering and reliability settings are not the cause |
+| WebSocket echo over Tailscale | 4,400 B | 8.48 to 8.88 ms | 17.00 to 18.22 ms | 2 | Payload adds about 3 ms |
+| WebRTC data channel echo | 4,400 B | 9.39 to 9.99 ms | 14.91 to 23.69 ms | 4 | Payload adds about 4.4 ms; p50 was 9.39 ms default, 9.42 ms with `delayedSackTime` 0, and 9.59 ms with `initialCongestionWindow` 32, `maxBurst` 0, and `delayedSackTime` 0 |
+
+The p50 across the 64 B runs was 5.0 to 5.7 ms on both transports; the 4,400 B runs were 8.5 to 10.0 ms. `delayedSackTime` changed the 64 B p50 by at most 0.17 ms (5.12 ms default, 4.95 ms at 5, 5.07 ms at 0). Channel 0 is reliable and ordered as the protocol requires. RPC calls are sequential, one request and one response, so batching does not apply. Sealing one frame with ChaCha20-Poly1305 took 0.0147 ms on the Mac; JSON encoding and frame overhead are below 0.2 ms on loopback. The bytes in the response, not JSON versus binary framing, set the Wi-Fi time.
+
+Five runs of 20 RPC calls each, interleaved address then direct, median (spread) of the per-run p50 and p95:
+
+| Network | Probe | Path | p50 | Spread | p95 | Spread | Result |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Home Wi-Fi, before | `app.version` | Tailscale address | 8.58 ms | 1.90 ms | 21.59 ms | 23.44 ms | Baseline |
+| Home Wi-Fi, before | `app.version` | Direct STUN | 8.65 ms | 1.68 ms | 17.84 ms | 9.03 ms | +0.07 ms p50; historical +48% not reproduced |
+| Home Wi-Fi, after | `app.version` | Tailscale address | 7.73 ms | 1.29 ms | 12.29 ms | 5.73 ms | Still measured as `appVersionRpc` |
+| Home Wi-Fi, after | `app.version` | Direct STUN | 8.56 ms | 0.49 ms | 13.33 ms | 4.07 ms | +0.83 ms p50 (+10.7%), +8.5% p95; inside both allowances |
+| Home Wi-Fi, after | `features.report` | Tailscale address | 5.49 ms | 2.24 ms | 22.68 ms | 27.03 ms | RTT probe |
+| Home Wi-Fi, after | `features.report` | Direct STUN | 4.86 ms | 1.69 ms | 8.12 ms | 15.70 ms | -0.63 ms p50; passes Rule 2 |
+| Loopback, after | `features.report` | Address | 0.06 ms | 0.10 ms | 0.34 ms | 0.53 ms | Local scheduling |
+| Loopback, after | `features.report` | Direct host, local relay | 0.14 ms | 0.05 ms | 0.39 ms | 0.13 ms | Local scheduling |
+| Loopback, after | `app.version` | Address | 0.07 ms | 0.10 ms | 0.16 ms | 0.04 ms | Local scheduling |
+| Loopback, after | `app.version` | Direct host, local relay | 0.22 ms | 0.08 ms | 0.31 ms | 0.07 ms | Local scheduling |
+| Lab netem, after | `features.report` | Address | 301.35 ms | 0.79 ms | 314.67 ms | 198.03 ms | 150 ms each way; frame netem does not charge per byte |
+| Lab netem, after | `features.report` | Direct host, local relay | 302.43 ms | 0.64 ms | 315.44 ms | 199.64 ms | Same; p50 difference +1.08 ms passes |
+| Lab netem, after | `app.version` | Address | 301.21 ms | 0.81 ms | 311.78 ms | 199.87 ms | Same |
+| Lab netem, after | `app.version` | Direct host, local relay | 302.40 ms | 1.09 ms | 501.98 ms | 198.04 ms | Same; p50 difference +1.19 ms passes |
+
+The single-run before values on loopback (n=20 calls) were 0.07 ms on address and 0.33 ms on direct host for `app.version`; the lab values were 301.26 ms and 302.35 ms. On home Wi-Fi the pre-fix direct p50 was equal to Tailscale within noise, so the earlier WPA2-Enterprise gap did not reproduce on this network. The small probe removes the payload limiter and keeps the full `app.version` path visible for payload comparisons. No protocol or server transport change was needed.
 
 ## Lab subset (userspace netem, 150 ms each way, 5% frame loss)
 
@@ -142,6 +207,29 @@ Address and relay ran one 10 MB transfer each; direct transfer was not run becau
 
 During-transfer samples: 1695 on address, 1389 on relay. Chat gaps around 0 ms are bursts released together after a retransmit stall; the spread shows the 200 ms stalls.
 
+### 10 MB pull and chat gap (follow-up, channel 3)
+
+Five runs each on address and direct host with the channel 3 binary bench client. Lab address and direct runs were not interleaved; host load average was 7.5 for address and 20.1 for direct host, and the direct spread reflects that shared-host load.
+
+| Path | Transfer n | Elapsed p50 | Throughput p50 | Throughput p95 | Throughput spread | Chat gaps n | Gap p50 | Gap p95 | Gap spread | Baseline gap p95 (n) | Limited by |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Address | 5 | 15339.88 ms | 0.65 MiB/s | 0.82 MiB/s | 0.55 MiB/s | 8985 | 0 ms | 198.63 ms | 211.90 ms | 11.37 ms (374) | 150 ms each way per 512 KiB ask and 200 ms retransmit stalls; p95 grows 1647% |
+| Direct, host | 5 | 20550.96 ms | 0.49 MiB/s | 0.58 MiB/s | 0.41 MiB/s | 13900 | 0.01 ms | 198.85 ms | 408.51 ms | 199.49 ms (267) | 150 ms each way, 5% loss, and 200 ms retransmit stalls on channel 3 pieces; throughput is 75.4% of address; baseline already hit 200 ms stalls |
+
+Elapsed spread was 25012.51 ms on address (min 12222.02 ms, max 37234.53 ms) and 38280.54 ms on direct host (min 16981.18 ms, max 55261.72 ms). During-transfer chat samples were 1518, 3346, 1234, 1702, 1190 on address and 3735, 4778, 1628, 1983, 1781 on direct host.
+
+### Network change
+
+Five runs on direct host with `--local-relay --network-runs 5`, userspace netem 150 ms each way and 5% loss, host load average 9.79. Each run drops the active direct path, starts an ICE restart over the relay, waits for a new direct path id, and confirms traffic with one `app.version` RPC. Path ids incremented 2 to 3 through 6 to 7.
+
+| Measure | n | p50 | p95 | Spread | Limited by |
+| --- | --- | --- | --- | --- | --- |
+| Reattach to a new direct path | 5 | 871.74 ms | 1070.60 ms | 401.86 ms | Relay signaling and ICE/DTLS under 150 ms each way and 5% loss |
+| Recovery to an RPC on direct | 5 | 1224.70 ms | 1372.22 ms | 402.09 ms | Same plus the probe RPC (p50 301.51 ms) |
+| Probe RPC on the new path | 5 | 301.51 ms | 461.00 ms | 199.68 ms | 300 ms round trip plus occasional 200 ms retransmit stalls |
+
+Recovery p95 is 1372.22 ms, under the 2 s Rule 3 target in this lab path-drop model. The relay session stays up during the drop, and the scenario does not include the one-second interface watch or a relay reconnect.
+
 ## Terminal redraw bytes
 
 `packages/protocol/fixtures/terminal-state/redraw.json` replayed through `ScreenEmulator` and the state diff encoder, 48 states, decoded back into a client screen:
@@ -154,32 +242,37 @@ During-transfer samples: 1695 on address, 1389 on relay. Chat gaps around 0 ms a
 
 | Rule | Result | Evidence |
 | --- | --- | --- |
-| 1. Key reach connects on all three networks; UDP-blocking network uses relay | Not met yet | Relay connects on loopback, lab, public relay, and remote Wi-Fi; direct attaches 5 of 5 on remote Wi-Fi; LTE hotspot and UDP-blocking school Wi-Fi are not run yet |
-| 2. Direct RPC RTT p50 within 2 ms or 10% of Tailscale; p95 within 20% | Fails on remote Wi-Fi | p50 15.27 vs 10.29 ms (+4.98 ms); p95 94.72 vs 78.20 ms (+21.1%); lab with netem passes (302.49 vs 301.18 ms, p95 502.30 vs 501.48 ms), loopback passes |
-| 3. Wi-Fi to LTE recovery p95 at most 2 s | Not run yet | No network-change scenario in the harness |
-| 4. Direct 100 MB throughput at least 80% of Tailscale; chat gap p95 grows at most 20% | Fails or not measured | Direct 100 MB throughput not measured (512 KiB JSON exceeds WebRTC message limit); on remote Wi-Fi Tailscale chat gap p95 grew 54.6% (24.18 to 37.38 ms) |
+| 1. Key reach connects on all three networks; UDP-blocking network uses relay | Not met yet | Relay and direct connect on loopback, lab, public relay, remote WPA2-Enterprise Wi-Fi, and home Wi-Fi (direct attached 5 of 5 on both remote networks); LTE hotspot and UDP-blocking school Wi-Fi are not run yet |
+| 2. Direct RPC RTT p50 within 2 ms or 10% of Tailscale; p95 within 20% | Passes measured networks; not rerun on remote WPA2-Enterprise or school Wi-Fi | Home Wi-Fi, 5 runs: small probe direct p50 4.86 vs 5.49 ms, p95 8.12 vs 22.68 ms; `app.version` direct p50 8.56 vs 7.73 ms (+0.83 ms), p95 13.33 vs 12.29 ms (+8.5%). Loopback and lab pass. The earlier WPA2-Enterprise failure (15.27 vs 10.29 ms) used `app.version` and was not repeated |
+| 3. Wi-Fi to LTE recovery p95 at most 2 s | Lab passes; real switch not run | Lab path drop and ICE restart, 5 runs: recovery p50 1224.70 ms, p95 1372.22 ms, spread 402.09 ms (reattach p50 871.74 ms). Relay session stayed up; the Mac Wi-Fi to LTE switch is not run yet |
+| 4. Direct 100 MB throughput at least 80% of Tailscale; chat gap p95 grows at most 20% | Fails | Home Wi-Fi, 100 MB, 5 runs: direct throughput 3.62 vs 3.73 MiB/s (97.1%, passes 80%), but chat gap p95 grew 93.8% (13.04 to 25.27 ms); Tailscale grew 324.1% (15.00 to 63.62 ms). Loopback local relay direct host throughput 59.23 vs 79.15 MiB/s (74.8%); lab 10 MB 0.49 vs 0.65 MiB/s (75.4%) |
 | 5. 8 hours of heavy relay use under 50% of self-deployed limits | Passes measured window | 110,842 messages/hour in 60.44 s; 8 h -> 886,736 messages, 44.3% of Durable Object request limit and 27.7% of duration limit |
 
 ## Not run yet
 
-The three target networks are not available on this host or the Mac right now: the Linux server is on Ethernet, and the Mac is on WPA2-Enterprise Wi-Fi. The remote rows above are that Wi-Fi path, not home Wi-Fi. Run these on the Mac when on each network; the server side starts the split harness, pushes the session, and the Mac runs the client:
+The LTE hotspot and the UDP-blocking school Wi-Fi are not available on this host or the Mac right now, so no numbers for them appear in this report. The home Wi-Fi rows above are not a substitute for those networks. When the Mac is on the LTE hotspot or the UDP-blocking school Wi-Fi, update the client bundle in `~/connect-bench` with the current `scripts/connect-bench.mjs` and `packages/protocol/dist`, then run the server side on the Linux home server, copy the session, and run the client on the Mac for each path:
 
 ```sh
-# On the home server (Linux), for each network and path:
+# On the Linux home server, for each network and path:
+#   Tailscale:   --path address --proxy-bind "$(tailscale ip -4)"
+#   Relay:       --path relay
+#   Direct:      --path direct --ice stun
 node scripts/connect-bench.mjs --serve-session /tmp/connect-session.json --server-out /tmp/connect-server.json \
-  --path address --proxy-bind "$(tailscale ip -4)" --runs 20 --rpc-calls 20 --token-runs 20 --transfer-runs 5
+  --path direct --ice stun --runs 5 --rpc-calls 20 --token-runs 5 --transfer-runs 5 --transfer-bytes 104857600
 maru device push <mac-device> /tmp/connect-session.json '~/connect-bench/session.json'
 ```
 
 ```sh
-# On the Mac (with the bundle in ~/connect-bench):
+# On the Mac, connected to the LTE hotspot (then repeat on the school Wi-Fi):
 node ~/connect-bench/scripts/connect-bench.mjs --client-session ~/connect-bench/session.json --json ~/connect-bench/client.json
 ```
 
-Replace `--path address --proxy-bind ...` with `--path relay` for the public relay, or `--path direct --ice stun --skip-transfer` for direct. For the LTE hotspot and the UDP-blocking school Wi-Fi, run the same pair of commands with the Mac on that network. For Wi-Fi to LTE recovery, switch the Mac from Wi-Fi to the LTE hotspot while the client runs; the current harness does not yet measure the switch recovery time (tracked in #2004).
+Use the address command with `--proxy-bind "$(tailscale ip -4)"`, the relay command for the public relay, and the direct command with `--ice stun` for direct WebRTC. Each path needs its own server process, session copy, and client run. On the UDP-blocking school Wi-Fi, run the relay path to confirm the key reach connects through the relay. The split direct mode in `scripts/connect-bench.mjs` expects direct to attach and times out when UDP is blocked, so it is not the school Wi-Fi connect check.
+
+The Wi-Fi to LTE switch is still not measured on real networks. The lab scenario drops the direct path inside the harness and does not observe an OS interface change or reconnect the relay. The Mac can run the same synthetic scenario with `--network-runs 5` added to the direct server command, but a real switch still needs an interface-change trigger and relay reconnect in the client; this is left open in #2004.
 
 ## Left open
 
-- Wi-Fi to LTE recovery and keystroke-to-screen time are not measured by the harness yet (#2004).
-- The headless bench client does not speak channel 3 binary file pieces, so direct 100 MB throughput is not measured; the joined daemon does use them (phase 10).
+- The real Wi-Fi to LTE switch and keystroke-to-screen time are not measured by the harness yet (#2004).
+- The remote WPA2-Enterprise network and the school Wi-Fi have not been rerun with the small `features.report` RPC probe (#2004).
 - Lab netem is a userspace frame model because this host does not allow unprivileged network namespaces. A root CI runner can use `tc netem` for packet-level loss and delay.
