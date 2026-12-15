@@ -4,6 +4,7 @@ import {
   teamRoute,
   catchUp,
   replySuggestion,
+  replyStyle,
   SUGGESTION_EVENTS,
   account,
   AGENT_ENGINES,
@@ -542,6 +543,10 @@ export const METHODS = {
     params: object({ suggestion: id, event: oneOf(SUGGESTION_EVENTS), key }),
     result: empty,
   },
+  "conversation.suggestReply.reset": {
+    params: object({ key }),
+    result: empty,
+  },
   "team.create": {
     params: object({
       id,
@@ -942,6 +947,7 @@ export const METHODS = {
         historyTokens,
         personName: nullable(personName),
         replySuggest: boolean,
+        replyStyle: nullable(replyStyle),
       },
     ),
   },

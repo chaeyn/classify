@@ -408,7 +408,7 @@ export const sampleModelLists: readonly ModelList[] = [
   { ...modelListBase, state: "failed", models: [], fetchedAt: null, error: "401 key rejected" },
 ];
 
-export const sampleSettings: Settings = { permission: "guarded", effort: null, device: null, folder: "/srv/work", soulApply: "auto", replySuggest: true };
+export const sampleSettings: Settings = { permission: "guarded", effort: null, device: null, folder: "/srv/work", soulApply: "auto", replySuggest: true, replyStyle: { text: "Short, casual Korean.", builtAt: at, fromCount: 40 } };
 
 export const sampleGroup: BotTeam = {
   id: "research",
@@ -1140,6 +1140,10 @@ export const METHOD_SAMPLES: MethodSamples = {
       { suggestion: "sug-1", event: "used", key: "k-sug-2" },
       { suggestion: "sug-1", event: "dismissed", key: "k-sug-3" },
     ],
+    result: [{}],
+  },
+  "conversation.suggestReply.reset": {
+    params: [{ key: "k-sug-reset" }],
     result: [{}],
   },
   "team.create": {

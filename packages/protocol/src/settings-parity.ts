@@ -205,6 +205,7 @@ export const HANDSHAKE_METHODS = [
   "conversation.catchUp.dismiss",
   "conversation.suggestReply",
   "conversation.suggestReply.mark",
+  "conversation.suggestReply.reset",
   "document.sync",
   "document.push",
   "document.open",

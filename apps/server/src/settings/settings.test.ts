@@ -45,7 +45,7 @@ function settingsEvents(db: DatabaseSync): StoredEvent[] {
 describe("account defaults", () => {
   it("reports full and ignores a permission update, with or without confirmation", () => {
     const db = open();
-    expect(readSettings(db)).toEqual({ permission: "full", effort: null, device: null, folder: null, tasks: emptyTaskModels(), resume: true, soulApply: "auto", handoff: { default: "ask", afterSeconds: 30 }, historyTokens: 160_000, personName: null, replySuggest: true });
+    expect(readSettings(db)).toEqual({ permission: "full", effort: null, device: null, folder: null, tasks: emptyTaskModels(), resume: true, soulApply: "auto", handoff: { default: "ask", afterSeconds: 30 }, historyTokens: 160_000, personName: null, replySuggest: true, replyStyle: null });
     const ignored = updateSettings(db, { key: "k-full", permission: "read-only" }, NOW);
     expect(ignored.permission).toBe("full");
     expect(eventCount(db)).toBe(0);
@@ -74,6 +74,17 @@ describe("account defaults", () => {
     expect(eventCount(db)).toBe(1);
     expect(updateSettings(db, { key: "k-name-clear", personName: null }, NOW).personName).toBeNull();
     expect(eventCount(db)).toBe(2);
+  });
+
+  it("reads the stored reply style and hides an unreadable one", () => {
+    const db = open();
+    expect(readSettings(db).replyStyle).toBeNull();
+    db.prepare("INSERT INTO settings (key, value) VALUES ('reply.style', ?)").run(
+      JSON.stringify({ text: "Short casual Korean.", builtAt: NOW, fromCount: 40, throughSeq: 120 }),
+    );
+    expect(readSettings(db).replyStyle).toEqual({ text: "Short casual Korean.", builtAt: NOW, fromCount: 40 });
+    db.prepare("UPDATE settings SET value = ? WHERE key = 'reply.style'").run(JSON.stringify({ text: "", builtAt: NOW, fromCount: 40 }));
+    expect(readSettings(db).replyStyle).toBeNull();
   });
 
   it("stores the reply suggestion switch, defaults it on, and emits one event per change", () => {
@@ -109,6 +120,7 @@ describe("account defaults", () => {
       historyTokens: 160_000,
       personName: null,
       replySuggest: true,
+      replyStyle: null,
     });
     expect(eventCount(db)).toBe(2);
     const frames = settingsEvents(db).map((event) => renderEvent(db, event));
@@ -131,7 +143,7 @@ describe("account defaults", () => {
     const db = open();
     db.prepare("INSERT INTO settings (key, value) VALUES ('permission', ?)").run(JSON.stringify({ mode: "full" }));
     db.prepare("INSERT INTO settings (key, value) VALUES ('effort', ?)").run(JSON.stringify(1));
-    expect(readSettings(db)).toEqual({ permission: "full", effort: null, device: null, folder: null, tasks: emptyTaskModels(), resume: true, soulApply: "auto", handoff: { default: "ask", afterSeconds: 30 }, historyTokens: 160_000, personName: null, replySuggest: true });
+    expect(readSettings(db)).toEqual({ permission: "full", effort: null, device: null, folder: null, tasks: emptyTaskModels(), resume: true, soulApply: "auto", handoff: { default: "ask", afterSeconds: 30 }, historyTokens: 160_000, personName: null, replySuggest: true, replyStyle: null });
     expect(() => updateSettings(db, { key: "k-device", device: "dev-missing" }, NOW)).toThrow(/no device/);
     expect(readSettings(db).device).toBe(null);
     db.prepare("INSERT INTO devices (id, name, kind, paired_at) VALUES ('dev-1', 'Box', 'client', ?)").run(NOW);

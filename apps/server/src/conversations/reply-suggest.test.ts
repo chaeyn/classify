@@ -11,7 +11,7 @@ import { MethodError } from "../protocol/errors.js";
 import { Hub } from "../protocol/hub.js";
 import type { ModelEvent, ModelRequest, Provider, ProviderAccount } from "../providers/index.js";
 import type { SecretStore } from "../secrets/store.js";
-import { updateSettings } from "../settings/settings.js";
+import { readSettings, updateSettings } from "../settings/settings.js";
 import { insertMessage } from "./messages.js";
 import {
   buildSuggestPrompt,
@@ -22,6 +22,7 @@ import {
   SUGGEST_SYSTEM,
   type SuggestPromptRow,
 } from "./reply-suggest.js";
+import { buildStylePrompt, settleReplyStyleWork, STYLE_SYSTEM } from "./reply-style.js";
 import { createTeam, seatOf } from "./teams.js";
 
 const START = Date.parse("2026-03-10T09:00:00.000Z");
@@ -413,6 +414,268 @@ describe("suggestion calls", () => {
   });
 });
 
+describe("style summary", () => {
+  it("builds and stores the style summary in the background after a suggestion request and uses it next time", async () => {
+    const world = seed({ fast: true });
+    world.clock = START + 3_600_000;
+    seedVoice(world, 20, START);
+    const after = answerTurn(world, "Should we ship the beta?");
+    world.answers = [GO_REPLY, "Short casual Korean. Often says ㄱㄱ."];
+    const result = await readReplySuggestion(world.host, { conversation: world.conversation, after });
+    expect(result.suggestion?.text).toBe("베타 올려");
+    await settleReplyStyleWork();
+    expect(world.requests).toHaveLength(2);
+    const styleRequest = world.requests[1];
+    expect(styleRequest?.system).toBe(STYLE_SYSTEM);
+    expect(styleRequest?.model).toBe("fast-model");
+    const prompt = styleRequest?.messages[0]?.text ?? "";
+    expect(prompt).toContain("Reply 19");
+    expect(prompt).toContain("Reply 0");
+    expect(prompt.indexOf("Reply 19")).toBeLessThan(prompt.indexOf("Reply 0"));
+    const raw = world.host.db.prepare("SELECT value FROM settings WHERE key = 'reply.style'").get();
+    expect(JSON.parse(String(raw?.["value"]))).toMatchObject({
+      text: "Short casual Korean. Often says ㄱㄱ.",
+      builtAt: iso(world.clock),
+      fromCount: 20,
+    });
+    expect(readSettings(world.host.db).replyStyle).toEqual({
+      text: "Short casual Korean. Often says ㄱㄱ.",
+      builtAt: iso(world.clock),
+      fromCount: 20,
+    });
+    expect(
+      world.host.db.prepare("SELECT kind, bot_id, conversation_id, turn_id, model FROM model_usage ORDER BY id").all(),
+    ).toEqual([
+      { kind: "reply-suggest", bot_id: "bot-1", conversation_id: world.conversation, turn_id: null, model: "fast-model" },
+      { kind: "reply-style", bot_id: null, conversation_id: null, turn_id: null, model: "fast-model" },
+    ]);
+    const nextAfter = answerTurn(world, "Ready?");
+    world.answers = [GO_REPLY];
+    await readReplySuggestion(world.host, { conversation: world.conversation, after: nextAfter });
+    expect(world.requests).toHaveLength(3);
+    expect(world.requests[2]?.messages[0]?.text ?? "").toContain("Short casual Korean. Often says ㄱㄱ.");
+  });
+
+  it("sends only the person's own qualifying messages, newest first", async () => {
+    const world = seed({ fast: true });
+    world.clock = START + 3_600_000;
+    seedVoice(world, 20, START);
+    put(world, "assistant", "Question slash", { createdAt: iso(START + 100_000) });
+    put(world, "user", "/ship", { createdAt: iso(START + 101_000) });
+    put(world, "assistant", "Question long", { createdAt: iso(START + 102_000) });
+    put(world, "user", `LONG${"x".repeat(200)}`, { createdAt: iso(START + 103_000) });
+    const card = put(world, "assistant", "Pick one", {
+      createdAt: iso(START + 104_000),
+      data: { choice: { question: "Which?", options: [{ key: "A", label: "Yes" }] } },
+    });
+    put(world, "user", "Choice answer", { createdAt: iso(START + 105_000), data: { replyTo: card.id } });
+    put(world, "assistant", "Accepted?", { createdAt: iso(START + 106_000) });
+    const accepted = put(world, "user", "Use this", { createdAt: iso(START + 107_000) });
+    world.host.db
+      .prepare(
+        `INSERT INTO reply_suggestions (id, conversation_id, after_seq, bot_id, text, cuts, kind, confidence, outcome, message_id, created_at)
+         VALUES ('rs-style-accepted', ?, 0, 'bot-1', 'Use this', '[8]', 'go', 0.9, 'accepted', ?, ?)`,
+      )
+      .run(world.conversation, accepted.id, iso(START + 107_000));
+    put(world, "assistant", "Bot authored?", { createdAt: iso(START + 108_000) });
+    put(world, "user", "Bot words", { createdAt: iso(START + 109_000), authorBotId: "bot-1" });
+    put(world, "assistant", "Newest question", { createdAt: iso(START + 110_000) });
+    put(world, "user", "Newest reply", { createdAt: iso(START + 111_000) });
+    const after = answerTurn(world, "Answer?", START + 112_000);
+    world.answers = [GO_REPLY, "Short casual Korean."];
+    await readReplySuggestion(world.host, { conversation: world.conversation, after });
+    await settleReplyStyleWork();
+    const prompt = world.requests[1]?.messages[0]?.text ?? "";
+    expect(prompt).toContain("Newest reply");
+    expect(prompt).toContain("Reply 0");
+    expect(prompt.indexOf("Newest reply")).toBeLessThan(prompt.indexOf("Reply 19"));
+    for (const excluded of ["/ship", "LONG", "Choice answer", "Use this", "Bot words", "Question slash"]) {
+      expect(prompt).not.toContain(excluded);
+    }
+  });
+
+  it("does not build without a summary until the person has 20 own messages", async () => {
+    const world = seed({ fast: true });
+    world.clock = START + 3_600_000;
+    seedVoice(world, 19, START);
+    const after = answerTurn(world, "Should we ship?");
+    world.answers = [GO_REPLY];
+    await readReplySuggestion(world.host, { conversation: world.conversation, after });
+    await settleReplyStyleWork();
+    expect(world.requests).toHaveLength(1);
+    expect(world.host.db.prepare("SELECT value FROM settings WHERE key = 'reply.style'").get()).toBeUndefined();
+  });
+
+  it("rebuilds after 100 new own messages, not after 99", async () => {
+    const world = seed({ fast: true });
+    world.clock = START + 3_600_000;
+    seedVoice(world, 20, START);
+    const after = answerTurn(world, "Should we ship?");
+    world.answers = [GO_REPLY, "First style"];
+    await readReplySuggestion(world.host, { conversation: world.conversation, after });
+    await settleReplyStyleWork();
+    expect(world.requests).toHaveLength(2);
+    seedVoice(world, 99, START + 2_000_000, "New");
+    await readReplySuggestion(world.host, { conversation: world.conversation, after });
+    await settleReplyStyleWork();
+    expect(world.requests).toHaveLength(2);
+    seedVoice(world, 1, START + 3_000_000, "Last");
+    world.answers = ["Second style"];
+    await readReplySuggestion(world.host, { conversation: world.conversation, after });
+    await settleReplyStyleWork();
+    expect(world.requests).toHaveLength(3);
+    expect(world.requests[2]?.system).toBe(STYLE_SYSTEM);
+    expect(readSettings(world.host.db).replyStyle?.text).toBe("Second style");
+  });
+
+  it("rebuilds when the summary is 14 days old and 20 new own messages arrived", async () => {
+    const day = 24 * 60 * 60 * 1000;
+    const world = seed({ fast: true });
+    world.clock = START + 13 * day;
+    seedVoice(world, 20, START - 2 * day);
+    const throughSeq = ownThroughSeq(world);
+    insertStyle(world, { text: "Old style", builtAt: iso(START), fromCount: 20, throughSeq });
+    seedVoice(world, 20, world.clock - 3_600_000, "New");
+    const after = answerTurn(world, "Should we ship?", world.clock - 1000);
+    world.answers = [GO_REPLY];
+    await readReplySuggestion(world.host, { conversation: world.conversation, after });
+    await settleReplyStyleWork();
+    expect(world.requests).toHaveLength(1);
+    world.clock = START + 14 * day;
+    world.answers = ["Fresh style"];
+    await readReplySuggestion(world.host, { conversation: world.conversation, after });
+    await settleReplyStyleWork();
+    expect(world.requests).toHaveLength(2);
+    expect(world.requests[1]?.system).toBe(STYLE_SYSTEM);
+    expect(readSettings(world.host.db).replyStyle).toEqual({
+      text: "Fresh style",
+      builtAt: iso(world.clock),
+      fromCount: 40,
+    });
+  });
+
+  it("runs one style build at a time", async () => {
+    const world = seed({ fast: true });
+    world.clock = START + 3_600_000;
+    seedVoice(world, 20, START);
+    const after = answerTurn(world, "Should we ship?");
+    let release: () => void = () => undefined;
+    world.styleGate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    world.answers = [GO_REPLY, "First style"];
+    await readReplySuggestion(world.host, { conversation: world.conversation, after });
+    await vi.waitFor(() => {
+      expect(world.requests).toHaveLength(2);
+    });
+    await readReplySuggestion(world.host, { conversation: world.conversation, after });
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 0);
+    });
+    expect(world.requests).toHaveLength(2);
+    release();
+    await settleReplyStyleWork();
+    expect(world.requests).toHaveLength(2);
+    expect(readSettings(world.host.db).replyStyle?.text).toBe("First style");
+  });
+
+  it("keeps the old summary after a failed build and waits an hour", async () => {
+    const day = 24 * 60 * 60 * 1000;
+    const world = seed({ fast: true });
+    world.clock = START + 20 * day;
+    seedVoice(world, 20, START);
+    const throughSeq = ownThroughSeq(world);
+    seedVoice(world, 20, START + day, "New");
+    insertStyle(world, { text: "Old style", builtAt: iso(START), fromCount: 20, throughSeq });
+    const after = answerTurn(world, "Should we ship?", world.clock - 1000);
+    world.answers = [GO_REPLY, ""];
+    await readReplySuggestion(world.host, { conversation: world.conversation, after });
+    await settleReplyStyleWork();
+    expect(world.requests).toHaveLength(2);
+    expect(readSettings(world.host.db).replyStyle).toEqual({
+      text: "Old style",
+      builtAt: iso(START),
+      fromCount: 20,
+    });
+    world.clock += 30 * 60_000;
+    world.answers = ["Too soon"];
+    await readReplySuggestion(world.host, { conversation: world.conversation, after });
+    await settleReplyStyleWork();
+    expect(world.requests).toHaveLength(2);
+    world.clock += 30 * 60_000;
+    world.answers = ["Fresh style"];
+    await readReplySuggestion(world.host, { conversation: world.conversation, after });
+    await settleReplyStyleWork();
+    expect(world.requests).toHaveLength(3);
+    expect(world.requests[2]?.system).toBe(STYLE_SYSTEM);
+    expect(readSettings(world.host.db).replyStyle?.text).toBe("Fresh style");
+  });
+
+  it("caps the stored style at 600 characters", async () => {
+    const world = seed({ fast: true });
+    world.clock = START + 3_600_000;
+    seedVoice(world, 20, START);
+    const after = answerTurn(world, "Should we ship?");
+    world.answers = [GO_REPLY, "x".repeat(700)];
+    await readReplySuggestion(world.host, { conversation: world.conversation, after });
+    await settleReplyStyleWork();
+    expect(readSettings(world.host.db).replyStyle?.text).toHaveLength(600);
+  });
+});
+
+describe("style prompt", () => {
+  it("keeps the newest 200 messages, clips each to 200 characters, and caps the prompt at 12,000", () => {
+    const short = Array.from({ length: 250 }, (_unused, index) => `m${String(249 - index)}`);
+    const ordered = buildStylePrompt(short);
+    expect(ordered).toContain("m249");
+    expect(ordered).toContain("m50");
+    expect(ordered).not.toContain("- m49");
+    expect(ordered.indexOf("m249")).toBeLessThan(ordered.indexOf("m50"));
+    const clipped = buildStylePrompt([`${"a".repeat(300)}TAIL`]);
+    expect(clipped).toContain("a".repeat(200));
+    expect(clipped).not.toContain("TAIL");
+    const many = Array.from({ length: 250 }, (_unused, index) => `m${String(249 - index)}-${"x".repeat(300)}`);
+    const capped = buildStylePrompt(many);
+    expect(capped.length).toBeLessThanOrEqual(12_000);
+    expect(capped).toContain("m249");
+    expect(capped).not.toContain("m0-");
+  });
+});
+
+describe("suggestion reset", () => {
+  it("deletes the summary and every suggestion row, emits one settings event, and uses the key once", async () => {
+    const world = seed({ fast: false });
+    world.host.db
+      .prepare(
+        `INSERT INTO reply_suggestions (id, conversation_id, after_seq, bot_id, text, cuts, kind, confidence, created_at)
+         VALUES ('rs-reset-1', ?, 1, 'bot-1', 'go', '[2]', 'go', 0.9, ?),
+                ('rs-reset-2', ?, 2, 'bot-1', 'go', '[2]', 'go', 0.9, ?)`,
+      )
+      .run(world.conversation, iso(world.clock), world.conversation, iso(world.clock));
+    insertStyle(world, { text: "Old style", builtAt: iso(world.clock), fromCount: 20, throughSeq: 10 });
+    const services = { ...world.host, move: { assertAllows: () => undefined } } as unknown as Services;
+    const before = world.host.db.prepare("SELECT count(*) AS n FROM events WHERE type = 'settings'").get();
+    const reset = { id: 1, method: "conversation.suggestReply.reset" as const, params: { key: "k-reset" } };
+    expect(await dispatch(services, { kind: "local" }, reset)).toEqual({ id: 1, ok: true, result: {} });
+    expect(world.host.db.prepare("SELECT count(*) AS n FROM reply_suggestions").get()).toEqual({ n: 0 });
+    expect(world.host.db.prepare("SELECT value FROM settings WHERE key = 'reply.style'").get()).toBeUndefined();
+    const after = world.host.db.prepare("SELECT count(*) AS n FROM events WHERE type = 'settings'").get();
+    expect(Number(after?.["n"])).toBe(Number(before?.["n"]) + 1);
+    expect(await dispatch(services, { kind: "local" }, reset)).toEqual({ id: 1, ok: true, result: {} });
+    const repeated = world.host.db.prepare("SELECT count(*) AS n FROM events WHERE type = 'settings'").get();
+    expect(Number(repeated?.["n"])).toBe(Number(after?.["n"]));
+    const insertDevice = world.host.db.prepare("INSERT INTO devices (id, name, kind, public_key, paired_at) VALUES (?, ?, ?, ?, ?)");
+    insertDevice.run("dev-joined-reset", "test-box", "joined", "key-reset", iso(START));
+    const bot: Caller = { kind: "bot", botId: "bot-1", conversationId: world.conversation, turnId: "t", orchestrator: false };
+    const second = { ...reset, id: 2, params: { key: "k-reset-2" } };
+    expect(await dispatch(services, bot, second)).toMatchObject({ ok: false, error: { code: "forbidden" } });
+    expect(await dispatch(services, { kind: "device", id: "dev-joined-reset" }, second)).toMatchObject({
+      ok: false,
+      error: { code: "forbidden" },
+    });
+  });
+});
+
 describe("suggestion old peers", () => {
   it("lets an old peer that lacks the methods skip them and names the update", () => {
     expect(supports(["hello"], "conversation.suggestReply")).toBe(false);
@@ -483,6 +746,8 @@ interface World {
   answer: string;
   requests: ModelRequest[];
   gate: Promise<void> | null;
+  styleGate: Promise<void> | null;
+  answers: string[];
   hang: boolean;
   advance(ms: number): void;
 }
@@ -507,6 +772,8 @@ function seed(options: { fast: boolean }): World {
     answer: "",
     requests: [],
     gate: null,
+    styleGate: null,
+    answers: [],
     hang: false,
     advance(ms) {
       world.clock += ms;
@@ -517,9 +784,10 @@ function seed(options: { fast: boolean }): World {
     models: () => Promise.resolve({ models: [], builtIn: false }),
     stream(request) {
       world.requests.push(request);
-      const body = world.answer;
       return (async function* () {
         await Promise.resolve();
+        if (request.system === STYLE_SYSTEM && world.styleGate !== null) await world.styleGate;
+        const body = world.answers.length > 0 ? (world.answers.shift() ?? "") : world.answer;
         if (world.hang) {
           await new Promise<void>((resolve) => {
             if (request.signal?.aborted === true) resolve();
@@ -578,6 +846,45 @@ function put(
     unread: false,
   });
   return { seq: inserted.seq, id: inserted.id };
+}
+
+const GO_REPLY = JSON.stringify({ reply: "베타 올려", cuts: [5], kind: "go", confidence: 0.9 });
+
+function seedVoice(world: World, count: number, start: number, prefix = "Reply"): void {
+  for (let index = 0; index < count; index += 1) {
+    const questionAt = start + index * 2000;
+    put(world, "assistant", `Question ${prefix} ${String(index)}`, { createdAt: iso(questionAt) });
+    put(world, "user", `${prefix} ${String(index)}`, { createdAt: iso(questionAt + 1000) });
+  }
+}
+
+function ownThroughSeq(world: World): number {
+  const row = world.host.db
+    .prepare("SELECT coalesce(max(rowid), 0) AS seq FROM messages WHERE kind = 'user' AND author_bot_id IS NULL")
+    .get();
+  return row === undefined ? 0 : Number(row["seq"]);
+}
+
+function answerTurn(world: World, answerText: string, at = world.clock): number {
+  const answer = put(world, "assistant", answerText, { createdAt: iso(at) });
+  const turnId = `turn-${String(answer.seq)}`;
+  world.host.db
+    .prepare("INSERT INTO turns (id, conversation_id, trigger, status, started_at, ended_at, attempts) VALUES (?, ?, 'user', 'done', ?, ?, '[]')")
+    .run(turnId, world.conversation, iso(at), iso(at));
+  world.host.db.prepare("UPDATE messages SET turn_id = ? WHERE id = ?").run(turnId, answer.id);
+  return answer.seq;
+}
+
+function insertStyle(
+  world: World,
+  style: { readonly text: string; readonly builtAt: string; readonly fromCount: number; readonly throughSeq: number },
+): void {
+  world.host.db
+    .prepare(
+      `INSERT INTO settings (key, value) VALUES ('reply.style', ?)
+       ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
+    )
+    .run(JSON.stringify(style));
 }
 
 function seedFiveOwnThenAnswer(world: World, answerText: string): number {
