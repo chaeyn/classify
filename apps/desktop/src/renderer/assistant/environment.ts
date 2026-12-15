@@ -196,6 +196,9 @@ export async function resolveEnvironment(): Promise<ResolvedEnvironment> {
         ? createFakeConnectors({
             demo,
             empty: query.get('fakeConnectors') === 'empty',
+            ...(query.get('fakeConnectors') === 'registration-refused'
+              ? { registrationRefused: true }
+              : {}),
           })
         : null,
     botAppearance,
