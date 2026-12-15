@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseRunId, type RunId } from './model.js'
-import { parseTmuxTarget, windowArg } from './tmux-target.js'
+import { parseTmuxTarget, socketOfSession, socketOfTmuxTarget, targetTmuxArgs, windowArg, withTmuxSocket, workerSession } from './tmux-target.js'
 
 const id = parseRunId('20261115-1800-prompt') as RunId
 
@@ -47,5 +47,30 @@ describe('parseTmuxTarget', () => {
 describe('windowArg', () => {
   it('asks tmux for an exact session and window match', () => {
     expect(windowArg({ session: 'maru-runs', window: id })).toBe('=maru-runs:=20261115-1800-prompt')
+  })
+})
+
+describe('worker tmux servers', () => {
+  it('names a Worker server from its id and hashes unsafe ids', () => {
+    expect(workerSession('wrk-1')).toBe('maru-w-wrk-1')
+    const unsafe = workerSession('a:b c')
+    expect(unsafe).toMatch(/^maru-w-[0-9a-f]{16}$/)
+    expect(workerSession('a:b c')).toBe(unsafe)
+    expect(workerSession('a:b-c')).not.toBe(unsafe)
+  })
+
+  it('selects the socket only for Worker sessions and leaves everything else on the default server', () => {
+    expect(socketOfSession('maru-w-wrk-1')).toBe('maru-w-wrk-1')
+    expect(socketOfSession('maru-runs')).toBeNull()
+    expect(socketOfSession('maru-term')).toBeNull()
+    expect(socketOfTmuxTarget('maru-w-wrk-1:20261115-1800-prompt')).toBe('maru-w-wrk-1')
+    expect(socketOfTmuxTarget('maru-runs:20261115-1800-prompt')).toBeNull()
+    expect(withTmuxSocket('maru-runs', ['list-windows'])).toEqual(['list-windows'])
+    expect(withTmuxSocket('maru-w-wrk-1', ['list-windows'])).toEqual(['-L', 'maru-w-wrk-1', 'list-windows'])
+    expect(targetTmuxArgs({ session: 'maru-w-wrk-1', window: id }, ['kill-window'])).toEqual([
+      '-L',
+      'maru-w-wrk-1',
+      'kill-window',
+    ])
   })
 })

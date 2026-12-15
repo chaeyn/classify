@@ -17,6 +17,7 @@ import { remotePath } from './remote-discovery.js'
 import { shellQuote } from './shell.js'
 import type { RunsSource } from './source.js'
 import type { TmuxResult } from './tmux.js'
+import { socketOfSession, withTmuxSocket } from './tmux-target.js'
 
 export const ENGINES: Record<
   RunEngine,
@@ -147,11 +148,13 @@ export function isEnvName(name: string): boolean {
   return ENV_NAME.test(name)
 }
 
+const ISOLATED_ENV: ReadonlySet<string> = new Set(['TMUX', 'TMUX_PANE'])
+
 function envFileScript(plan: Pick<LaunchPlan, 'env' | 'envUnset'>): string {
   const lines = [
-    ...(plan.envUnset ?? []).filter(isEnvName).map((name) => `unset ${name}`),
+    ...(plan.envUnset ?? []).filter((name) => isEnvName(name) && !ISOLATED_ENV.has(name)).map((name) => `unset ${name}`),
     ...Object.entries(plan.env ?? {})
-      .filter(([name]) => isEnvName(name))
+      .filter(([name]) => isEnvName(name) && !ISOLATED_ENV.has(name))
       .map(([name, value]) => `${name}=${shellQuote(value)}`),
   ]
   if (lines.length === 0) return ''
@@ -205,7 +208,10 @@ export function launchScript(
 ): string {
   const delimiter = delimiterFor(plan.prompt, random)
   const session = shellQuote(plan.place.session)
-  return `${PATH_PRELUDE}q() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\\\\\''/g")"; }
+  const socket = socketOfSession(plan.place.session)
+  const tmux = socket === null ? 'tmux' : `tmux -L ${shellQuote(socket)}`
+  return `${PATH_PRELUDE}unset TMUX TMUX_PANE
+q() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\\\\\''/g")"; }
 ${plan.bin === undefined ? findBin('cli', LAUNCH_ENGINES[plan.engine].bins) : givenBin('cli', plan.bin)}
 [ -n "$cli" ] || { echo 'E no-engine'; exit 0; }
 command -v tmux >/dev/null 2>&1 || { echo 'E no-tmux'; exit 0; }
@@ -233,25 +239,25 @@ cat > "$dir/run.sh" <<'MARU_RUN_SH'
 ${RUN_SH}MARU_RUN_SH
 date -u +%Y-%m-%dT%H:%M:%SZ > "$dir/started_at"
 chan="maru-start-$key"
-cmd="tmux wait-for $chan; exec env PATH=$(q "$PATH") sh $(q "$dir/run.sh") $(q "$dir") $(q "$folder") $(q "$cli")${launchArgs(plan.args)}"
-if tmux has-session -t =${session} 2>/dev/null; then
-  tmux new-window -d -t =${session}: -n "$key" -c "$folder" "$cmd"
+cmd="${tmux} wait-for $chan; exec env PATH=$(q "$PATH") sh $(q "$dir/run.sh") $(q "$dir") $(q "$folder") $(q "$cli")${launchArgs(plan.args)}"
+if ${tmux} has-session -t =${session} 2>/dev/null; then
+  ${tmux} new-window -d -t =${session}: -n "$key" -c "$folder" "$cmd"
 else
-  tmux new-session -d -s ${session} -n "$key" -c "$folder" "$cmd"
+  ${tmux} new-session -d -s ${session} -n "$key" -c "$folder" "$cmd"
 fi || { echo 'E tmux'; exit 0; }
 echo "W $key"
 ready=0
 cleanup() {
   if [ "$ready" -eq 0 ]; then
     rm -f "$dir/env.sh"
-    tmux wait-for -S "$chan" 2>/dev/null || true
-    tmux kill-window -t "=${plan.place.session}:=$key" 2>/dev/null || true
+    ${tmux} wait-for -S "$chan" 2>/dev/null || true
+    ${tmux} kill-window -t "=${plan.place.session}:=$key" 2>/dev/null || true
   fi
 }
 trap 'cleanup' EXIT
-tmux set-option -w -t "=${plan.place.session}:=$key" alternate-screen off 2>/dev/null || true
-tmux pipe-pane -t "=${plan.place.session}:=$key" "cat >> $(q "$dir/tty.log")" || exit 1
-tmux wait-for -S "$chan"
+${tmux} set-option -w -t "=${plan.place.session}:=$key" alternate-screen off 2>/dev/null || true
+${tmux} pipe-pane -t "=${plan.place.session}:=$key" "cat >> $(q "$dir/tty.log")" || exit 1
+${tmux} wait-for -S "$chan"
 ready=1
 echo "K $key"
 `
@@ -302,8 +308,8 @@ export function parseLaunchWindow(stdout: string): RunId | null {
 
 
 export async function abandonLaunch(source: RunsSource, session: string, id: RunId): Promise<void> {
-  await source.tmux(['wait-for', '-S', `maru-start-${id}`])
-  await source.tmux(['kill-window', '-t', `=${session}:=${id}`])
+  await source.tmux(withTmuxSocket(session, ['wait-for', '-S', `maru-start-${id}`]))
+  await source.tmux(withTmuxSocket(session, ['kill-window', '-t', `=${session}:=${id}`]))
 }
 
 export async function launch(

@@ -10,7 +10,7 @@ import { runEnvOf } from "../daemon/run-env.js";
 import { tempHome } from "../daemon/temp-home.test-util.js";
 import { deviceAsks } from "../join/ask.js";
 import { startJoinedDaemon, type JoinedDaemon } from "../join/daemon.js";
-import { AGENT_SCRIPT, bootTmuxWorld, closeTmuxWorlds, tmuxWindows, until, type TmuxWorld } from "./tmux-world.test-util.js";
+import { AGENT_SCRIPT, bootTmuxWorld, closeTmuxWorlds, killTestTmux, tmuxWindows, until, type TmuxWorld } from "./tmux-world.test-util.js";
 import { roomyReading } from "../test/capacity.test-util.js";
 import { systemPath } from "../test/system-path.test-util.js";
 
@@ -26,23 +26,17 @@ const tmuxEnvs: NodeJS.ProcessEnv[] = [];
 
 afterEach(async () => {
   for (const daemon of daemons.splice(0)) await daemon.close();
-  for (const env of tmuxEnvs.splice(0)) {
-    try {
-      execFileSync("tmux", ["-u", "kill-server"], { env, timeout: 5_000, stdio: "ignore" });
-    } catch {
-      continue;
-    }
-  }
+  for (const env of tmuxEnvs.splice(0)) killTestTmux(env);
   await closeTmuxWorlds();
 });
 
-async function pairJoined(world: TmuxWorld): Promise<Joined> {
+async function pairJoined(world: TmuxWorld, engineScript = AGENT_SCRIPT): Promise<Joined> {
   const { home, dataDir } = tempHome();
   const work = join(home, "work");
   const bin = join(home, "bin");
   const tmuxDir = join(home, "tmux");
   for (const dir of [work, bin, tmuxDir]) mkdirSync(dir, { recursive: true });
-  writeFileSync(join(bin, "claude"), AGENT_SCRIPT);
+  writeFileSync(join(bin, "claude"), engineScript);
   chmodSync(join(bin, "claude"), 0o755);
   const runEnv = runEnvOf({ ...process.env, HOME: home, PATH: `${bin}${delimiter}${systemPath()}`, TMUX_TMPDIR: tmuxDir });
   const issued = await callMethod(world.daemon.socketPath, "device.add", { name: "test-box", kind: "joined", key: randomUUID() });
@@ -92,6 +86,36 @@ function inputOf(joined: Joined): string {
   return existsSync(path) ? readFileSync(path, "utf8") : "";
 }
 
+const RESUME_SCRIPT = `#!/bin/sh
+prompt=""
+resume=""
+previous=""
+for arg in "$@"; do
+  [ "$previous" = "--resume" ] && resume=$arg
+  previous=$arg
+  prompt=$arg
+done
+case "$prompt" in
+  *"Maru run folder: "*) ;;
+  *) printf '2.1.0 (Claude Code)\\n'; exit 0 ;;
+esac
+config=\${CLAUDE_CONFIG_DIR:-$HOME/.claude}
+slug=$(pwd -P | tr '/.' '--')
+mkdir -p "$config/projects/$slug"
+file="$config/projects/$slug/session-joined.jsonl"
+[ -f "$file" ] || ${JSON.stringify(process.execPath)} -e 'const fs=require("fs");fs.writeFileSync(process.argv[1],JSON.stringify({type:"user",message:{role:"user",content:process.argv[2]}})+"\\n")' "$file" "$prompt"
+if [ -n "$resume" ]; then printf 'resume %s\\n' "$resume" >> "$HOME/joined-runs.log"; else printf 'fresh\\n' >> "$HOME/joined-runs.log"; fi
+printf 'ready\\n'
+while IFS= read -r line; do
+  case "$line" in quit) exit 0 ;; esac
+done
+`;
+
+function joinedLines(joined: Joined): string[] {
+  const path = join(joined.runEnv["HOME"] ?? "", "joined-runs.log");
+  return existsSync(path) ? readFileSync(path, "utf8").trim().split("\n").filter((line) => line !== "") : [];
+}
+
 describe("a Worker on a joined device", () => {
   it("starts, steers and stops there, and waits when the device is offline", async () => {
     const world = await bootTmuxWorld();
@@ -108,7 +132,7 @@ describe("a Worker on a joined device", () => {
       capabilities: ["steer", "stop", "rerun", "terminal"],
     });
     const tmux = started.tmux ?? "";
-    expect(tmux).toMatch(/^maru-runs:/);
+    expect(tmux).toMatch(/^maru-w-wrk-far:/);
     expect(tmuxWindows(joined.runEnv)).toContain(tmux);
     expect(tmuxWindows(world.runEnv)).toEqual([]);
 
@@ -144,5 +168,25 @@ describe("a Worker on a joined device", () => {
       tmux: null,
       capabilities: [],
     });
+  }, 60_000);
+
+  it("resumes an interrupted Worker on the joined device through worker.resume", async () => {
+    const world = await bootTmuxWorld();
+    const joined = await pairJoined(world, RESUME_SCRIPT);
+    const socket = world.daemon.socketPath;
+    const params = { title: "Far", kind: "local-agent", prompt: "Say hello", bot: "bot-1", engine: "claude", folder: joined.work } as const;
+    const started = await callMethod(socket, "worker.start", { ...params, id: "wrk-joined-resume", device: joined.device });
+    expect(started.status).toBe("running");
+    const target = started.tmux ?? "";
+    if (target === "") throw new Error("no tmux target");
+    await until(() => joinedLines(joined), (lines) => lines.length === 1, "the joined Worker to start");
+    const session = target.slice(0, target.indexOf(":"));
+    execFileSync("tmux", ["-u", "-L", session, "kill-server"], { env: joined.runEnv, timeout: 5_000, stdio: "ignore" });
+    await until(() => rowOf(socket, "wrk-joined-resume"), (worker) => worker?.status === "done", "the joined Worker to settle as done");
+
+    const rerun = await callMethod(socket, "worker.rerun", { id: "wrk-joined-resume", key: "k-rerun" });
+    expect(rerun).toMatchObject({ status: "running", device: joined.device });
+    await until(() => joinedLines(joined), (lines) => lines.length === 2, "the joined Worker to resume");
+    expect(joinedLines(joined)).toEqual(["fresh", "resume session-joined"]);
   }, 60_000);
 });

@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { DeviceParams, DeviceResult } from "@chaeyn/maru-protocol";
-import { VIEWER_PREFIX, type Pty, type SpawnPty } from "@chaeyn/maru-runner";
+import { socketOfTmuxTarget, VIEWER_PREFIX, type Pty, type SpawnPty } from "@chaeyn/maru-runner";
 import { MethodError } from "../protocol/errors.js";
 import { killViewer, loadNodePty, localSource, openViewer, type Source } from "../terminal/attach.js";
 import type { DeviceRequestContext, DeviceRequestHandlers } from "./requests.js";
@@ -16,6 +16,7 @@ interface AttachedTerminal {
   readonly pty: Pty;
   readonly source: Source;
   readonly viewer: string;
+  readonly socket: string | null;
 }
 
 export function terminalRequestHandlers(deps: TerminalRequestDeps): DeviceRequestHandlers {
@@ -31,6 +32,7 @@ export function terminalRequestHandlers(deps: TerminalRequestDeps): DeviceReques
     const spawnPty = await loadPty();
     const viewer = `${VIEWER_PREFIX}${randomBytes(8).toString("hex")}`;
     const size = { cols: params.cols, rows: params.rows };
+    const socket = socketOfTmuxTarget(params.tmux);
     const pty = await openViewer(
       source,
       { tmuxTarget: params.tmux, mode: params.mode },
@@ -39,14 +41,14 @@ export function terminalRequestHandlers(deps: TerminalRequestDeps): DeviceReques
       deps.runEnv,
       () => size,
     );
-    attached.set(params.terminal, { mode: params.mode, pty, source, viewer });
+    attached.set(params.terminal, { mode: params.mode, pty, source, viewer, socket });
     return await new Promise<DeviceResult<"terminal.attach">>((resolve) => {
       let finished = false;
       const finish = (exitCode: number | null): void => {
         if (finished) return;
         finished = true;
         attached.delete(params.terminal);
-        void killViewer(source, viewer);
+        void killViewer(source, viewer, socket);
         resolve({ exitCode });
       };
       pty.onData((chunk) => {

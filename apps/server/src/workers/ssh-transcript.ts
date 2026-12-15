@@ -91,17 +91,32 @@ export function parseRemoteFind(stdout: string): readonly { readonly path: strin
   return found;
 }
 
+interface RemoteTranscriptFile {
+  readonly path: string;
+  readonly head: string;
+}
+
+export async function findRemoteTranscriptFile(
+  exec: ShellExec,
+  engine: string | null,
+  run: RemoteRun,
+  owns: (head: string) => boolean,
+): Promise<RemoteTranscriptFile | null> {
+  const place = remoteTranscriptPlace(engine);
+  if (place === null) return null;
+  const result = await exec("sh -s", remoteFindScript(place, run));
+  if (!result.ok) return null;
+  const found = parseRemoteFind(result.stdout).find((item) => owns(item.head));
+  return found === undefined ? null : { path: found.path, head: found.head };
+}
+
 export async function findRemoteTranscript(
   exec: ShellExec,
   engine: string | null,
   run: RemoteRun,
   owns: (head: string) => boolean,
 ): Promise<string | null> {
-  const place = remoteTranscriptPlace(engine);
-  if (place === null) return null;
-  const result = await exec("sh -s", remoteFindScript(place, run));
-  if (!result.ok) return null;
-  return parseRemoteFind(result.stdout).find((item) => owns(item.head))?.path ?? null;
+  return (await findRemoteTranscriptFile(exec, engine, run, owns))?.path ?? null;
 }
 
 export function armRemoteTail(

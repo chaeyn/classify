@@ -45,7 +45,7 @@ async function legacyCursorRow(world: TmuxWorld, id: string): Promise<Worker> {
   const launched = await launchWorker(world.services, id, { device: world.primary, folder: world.work });
   if (launched.tmux === null) throw new Error("no tmux target");
   world.services.db.prepare("UPDATE workers SET engine = 'cursor' WHERE id = ?").run(id);
-  const dir = join(world.dataDir, "runs", launched.tmux.slice("maru-runs:".length));
+  const dir = join(world.dataDir, "runs", launched.tmux.slice(launched.tmux.lastIndexOf(":") + 1));
   await until(() => (existsSync(join(dir, "tty.log")) ? readFileSync(join(dir, "tty.log"), "utf8") : ""), (log) => log.includes("ready"), "the agent to be ready");
   return readOn(world.daemon.socketPath, id);
 }

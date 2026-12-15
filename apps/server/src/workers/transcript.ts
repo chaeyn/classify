@@ -116,17 +116,30 @@ export async function recentTranscripts(dir: string, depth: number, since: numbe
   }
 }
 
+interface TranscriptFile {
+  readonly path: string;
+  readonly head: string;
+}
+
+export async function findTranscriptFile(
+  place: TranscriptPlace,
+  follower: TranscriptFollower,
+  run: TranscriptRun,
+): Promise<TranscriptFile | null> {
+  const marker = transcriptMarker(run.id);
+  for (const path of await recentTranscripts(place.root, place.depth, run.startedAt)) {
+    const head = await readAppended(path, 0, HEAD_BYTES);
+    if (head !== null && ownsTranscript(follower, head.text, marker)) return { path, head: head.text };
+  }
+  return null;
+}
+
 export async function findTranscript(
   place: TranscriptPlace,
   follower: TranscriptFollower,
   run: TranscriptRun,
 ): Promise<string | null> {
-  const marker = transcriptMarker(run.id);
-  for (const path of await recentTranscripts(place.root, place.depth, run.startedAt)) {
-    const head = await readAppended(path, 0, HEAD_BYTES);
-    if (head !== null && ownsTranscript(follower, head.text, marker)) return path;
-  }
-  return null;
+  return (await findTranscriptFile(place, follower, run))?.path ?? null;
 }
 
 export function followWorkerTranscript(

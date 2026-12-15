@@ -15,7 +15,7 @@ import { startJoinedDaemon, type JoinedDaemon } from "../join/daemon.js";
 import { readWorkerEvents } from "../join/worker-events.js";
 import { readWorker, settleWorker, startWorker } from "../workers/workers.js";
 import { devicesWithRunningWorker, pullWorkerEvents, readWorkerCursor } from "./joined-events.js";
-import { AGENT_SCRIPT, bootTmuxWorld, closeTmuxWorlds, tmuxWindows, until, type TmuxWorld } from "./tmux-world.test-util.js";
+import { AGENT_SCRIPT, bootTmuxWorld, closeTmuxWorlds, killTestTmux, tmuxWindows, until, type TmuxWorld } from "./tmux-world.test-util.js";
 import { roomyReading } from "../test/capacity.test-util.js";
 import { systemPath } from "../test/system-path.test-util.js";
 
@@ -33,13 +33,7 @@ const tmuxEnvs: NodeJS.ProcessEnv[] = [];
 
 afterEach(async () => {
   for (const daemon of daemons.splice(0)) await daemon.close();
-  for (const env of tmuxEnvs.splice(0)) {
-    try {
-      execFileSync("tmux", ["-u", "kill-server"], { env, timeout: 5_000, stdio: "ignore" });
-    } catch {
-      continue;
-    }
-  }
+  for (const env of tmuxEnvs.splice(0)) killTestTmux(env);
   await closeTmuxWorlds();
 });
 
@@ -106,7 +100,8 @@ async function restartJoined(joined: Joined, world: TmuxWorld): Promise<JoinedDa
 
 function quitWindow(env: NodeJS.ProcessEnv, tmux: string): void {
   const [session = "", window = ""] = tmux.split(":");
-  execFileSync("tmux", ["-u", "send-keys", "-t", `=${session}:=${window}`, "quit", "Enter"], {
+  const socket = session.startsWith("maru-w-") ? ["-L", session] : [];
+  execFileSync("tmux", ["-u", ...socket, "send-keys", "-t", `=${session}:=${window}`, "quit", "Enter"], {
     env,
     timeout: 5_000,
     stdio: "ignore",
@@ -115,7 +110,8 @@ function quitWindow(env: NodeJS.ProcessEnv, tmux: string): void {
 
 function tmuxScreen(env: NodeJS.ProcessEnv, tmux: string): string {
   const [session = "", window = ""] = tmux.split(":");
-  return execFileSync("tmux", ["-u", "capture-pane", "-p", "-t", `=${session}:=${window}`], { env, timeout: 5_000, encoding: "utf8" });
+  const socket = session.startsWith("maru-w-") ? ["-L", session] : [];
+  return execFileSync("tmux", ["-u", ...socket, "capture-pane", "-p", "-t", `=${session}:=${window}`], { env, timeout: 5_000, encoding: "utf8" });
 }
 
 const BYPASS_SCRIPT = `#!/bin/sh

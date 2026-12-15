@@ -87,6 +87,27 @@ describe('listRuns', () => {
     })
   })
 
+  it('finds Worker runs on their own tmux servers and legacy runs on the default server', async () => {
+    await writeRun(root, '20261115-0900-worker', {
+      started_at: '2026-11-15T09:00:00Z',
+      tmux_target: 'maru-w-wrk-1:20261115-0900-worker\n',
+    })
+    await writeRun(root, '20261115-0901-legacy', {
+      started_at: '2026-11-15T09:01:00Z',
+      tmux_target: 'maru-runs:20261115-0901-legacy\n',
+    })
+    const tmux = createFakeTmux(['maru-w-wrk-1:20261115-0900-worker', 'maru-runs:20261115-0901-legacy'])
+
+    const runs = await listRuns(config, tmux.tmux)
+
+    expect(Object.fromEntries(runs.map((run) => [run.name, [run.state, run.live]]))).toEqual({
+      worker: ['running', true],
+      legacy: ['running', true],
+    })
+    expect(tmux.state.calls.some((call) => call.slice(0, 2).join(' ') === '-L maru-w-wrk-1')).toBe(true)
+    expect(tmux.state.calls.some((call) => call[0] === 'list-windows')).toBe(true)
+  })
+
   it('treats a run with a tampered tmux_target as not live', async () => {
     await writeRun(root, '20261115-0900-alpha', {
       started_at: '2026-11-15T09:00:00Z',

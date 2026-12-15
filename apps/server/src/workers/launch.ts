@@ -1,16 +1,20 @@
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { cpus, homedir, loadavg } from "node:os";
 import { join, posix } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import type { Device, Params, Worker } from "@chaeyn/maru-protocol";
 import {
   STOP_GRACE_MS,
+  createTmux,
   isWindowAlive,
+  isWorkerSession,
   launch,
   parseRunId,
   parseTmuxTarget,
   remotePath,
+  targetTmuxArgs,
+  workerSession,
   type LaunchEngine,
   type RunId,
   type RunState,
@@ -43,7 +47,7 @@ import { assertLendable, lentNamesOf, readLent } from "../envsettings/env-settin
 import { launchSdkWorker, routeClaudeWorker, sdkApiKeyAccount } from "./sdk-workers.js";
 import { isSdkWorkerEngine } from "../engines/claude-route.js";
 import { NO_MODEL_ON_JOINED, closeAcpWorkers, isAcpSession, isAcpWorker, launchAcpWorker, settleLostAcpWorkers, steerAcpWorker, stopAcpWorker, watchAcpProgress } from "./acp-workers.js";
-import { joinedDeviceOf, requireWorkerDevice, startOnJoined, steerAcpOnJoined, steerOnJoined, stopAcpOnJoined, stopOnJoined, type JoinedDevice } from "./joined.js";
+import { joinedDeviceOf, requireWorkerDevice, resumeOnJoined, startOnJoined, steerAcpOnJoined, steerOnJoined, stopAcpOnJoined, stopOnJoined, type JoinedDevice } from "./joined.js";
 import { devicesWithRunningWorker, pullWorkerEvents } from "./joined-events.js";
 import { placeWorker, type PlaceDevice, type PlaceInput, type Placement } from "./place.js";
 import { applyRunFact, ENDED_CAPABILITIES } from "./apply.js";
@@ -53,6 +57,7 @@ import {
   claudeAccounts,
   claudeLaunchAccountFor,
   roomiestClaudeAccount,
+  workerAccountEnv,
   workerLaunchEnv,
 } from "./worker-account.js";
 import { quietFor, type Quiet } from "./stall.js";
@@ -73,6 +78,13 @@ import {
   transcriptTurnEnded,
   type TranscriptRun,
 } from "./transcript.js";
+import {
+  localRunSession,
+  remoteRunSession,
+  RESUME_CONTINUE_PROMPT,
+  RESUME_MISSING_NOTE,
+  resumeArgsFor,
+} from "./session-resume.js";
 import {
   FINISHED_WORKER_STATUSES,
   listWatchedWorkerIds,
@@ -105,7 +117,7 @@ const SCREEN_INTERVAL_MS = 6_000;
 const NOT_STARTED_MS = 60_000;
 export const PROMPT_NOT_STARTED = "Claude Code has not started the prompt. Open the terminal to see what it waits on.";
 const SCREEN_LINES = 40;
-const RESUME_PROMPT = "You now run on another Claude account. Continue the task where you left off.";
+export const RESUME_PROMPT = "You now run on another Claude account. Continue the task where you left off.";
 const STOP_POLL_MS = 100;
 const TERMINAL_GONE = "the worker's terminal is gone";
 const HOME_FOLDER = "~";
@@ -436,10 +448,21 @@ export function launchesOnStart(
   return hasLauncher(params.engine);
 }
 
-export async function launchWorker(host: WorkerHost, id: string, place: WorkerPlace, resume?: string): Promise<Worker> {
+interface WorkerResume {
+  readonly session: string;
+  readonly prompt: string;
+}
+
+interface WorkerLaunchOptions {
+  readonly resume?: WorkerResume;
+  readonly prompt?: string;
+  readonly previous?: string;
+}
+
+export async function launchWorker(host: WorkerHost, id: string, place: WorkerPlace, options: WorkerLaunchOptions = {}): Promise<Worker> {
   const worker = readWorker(host.db, id);
   if (worker === null) throw new MethodError("not_found", `no worker ${id}`);
-  if (isSdkWorkerEngine(worker.engine)) return launchSdkWorker(host, worker, place, launchWorker);
+  if (isSdkWorkerEngine(worker.engine)) return launchSdkWorker(host, worker, place, (h, pid, p) => launchWorker(h, pid, p));
   if (isAcpWorker(worker)) return launchAcpWorker(host, worker, place);
   const engine = runEngineOf(worker.engine);
   const device = requireWorkerDevice(host.db, place.device);
@@ -464,35 +487,37 @@ export async function launchWorker(host: WorkerHost, id: string, place: WorkerPl
   }
   if (device.kind === "joined") {
     const problem = worker.model === undefined ? agentProblem(host.db, device, worker.engine, worker.account) : NO_MODEL_ON_JOINED;
-    return launchOnJoined(host, worker, engine, device, place, problem, env);
+    return launchOnJoined(host, worker, engine, device, place, problem, env, options.previous);
   }
   const local = device.kind === "primary" ? await locateLocalEngine(worker.engine, host.runEnv) : {};
   const problem = local.problem ?? agentProblem(host.db, device, worker.engine, worker.account);
   const opened = openSource(device, host.dataDir, host.runEnv);
   const known = engineOf(worker.engine);
   const model = resolveWorkerModel(host.db, worker.model, worker.account);
+  const resumeArgs = options.resume === undefined ? null : resumeArgsFor(worker.engine, options.resume.session);
   const args = [
     ...(known === null ? [] : [...fullAccessArgs(known), ...modelArgs(known, model)]),
-    ...(resume === undefined ? [] : ["--resume", resume]),
+    ...(resumeArgs ?? []),
   ];
   const input = {
     engine,
     folder: place.folder,
-    prompt: resume === undefined ? worker.prompt : RESUME_PROMPT,
+    prompt: options.resume !== undefined ? options.resume.prompt : (options.prompt ?? worker.prompt),
     notify: false,
     ...(Object.keys(env).length === 0 ? {} : { env }),
     ...(accountEnv.envUnset === undefined ? {} : { envUnset: accountEnv.envUnset }),
     ...(local.bin === undefined ? {} : { bin: local.bin }),
     ...(args.length === 0 ? {} : { args }),
   };
-  const outcome = problem !== null ? ({ ok: false, reason: problem } as const) : await launch(opened.source, opened.place, input, host.now());
+  const launchedPlace = { ...opened.place, session: workerSession(worker.id) };
+  const outcome = problem !== null ? ({ ok: false, reason: problem } as const) : await launch(opened.source, launchedPlace, input, host.now());
   const settled = settleWorker(host, id, {
     device: device.id,
     folder: place.folder,
     stopRequested: false,
     ...(place.reason === undefined ? {} : { placement: place.reason }),
     ...(outcome.ok
-      ? { status: "running", progress: null, tmux: `${opened.place.session}:${outcome.id}`, capabilities: LIVE_CAPABILITIES }
+      ? { status: "running", progress: null, tmux: `${launchedPlace.session}:${outcome.id}`, capabilities: LIVE_CAPABILITIES }
       : { status: "failed", progress: outcome.reason.slice(0, PROGRESS_MAX), tmux: null, capabilities: ENDED_CAPABILITIES }),
   });
   host.hub.flush();
@@ -534,11 +559,21 @@ async function launchOnJoined(
   place: WorkerPlace,
   problem: string | null,
   env: Readonly<Record<string, string>>,
+  previous?: string,
 ): Promise<Worker> {
   const started =
     problem !== null
       ? ({ state: "failed", problem } as const)
-      : await startOnJoined(host.db, device, { worker: worker.id, engine, folder: place.folder, prompt: worker.prompt, env });
+      : previous !== undefined
+        ? await resumeOnJoined(host.db, device, {
+            worker: worker.id,
+            previous,
+            engine,
+            folder: place.folder,
+            prompt: worker.prompt,
+            env,
+          })
+        : await startOnJoined(host.db, device, { worker: worker.id, engine, folder: place.folder, prompt: worker.prompt, env });
   const settled = settleWorker(host, worker.id, {
     device: device.id,
     folder: place.folder,
@@ -632,7 +667,7 @@ async function readSourceReading(source: RunsSource, id: RunId): Promise<RunRead
 }
 
 async function confirmWindow(source: RunsSource, target: TmuxTarget): Promise<boolean | null> {
-  const listed = await source.tmux(["list-windows", "-a", "-F", "#{session_name}\t#{window_name}"]);
+  const listed = await source.tmux(targetTmuxArgs(target, ["list-windows", "-a", "-F", "#{session_name}\t#{window_name}"]));
   if (!listed.ok) return listed.unanswered === true ? null : false;
   const key = windowKey(target.session, target.window);
   return listed.stdout.split("\n").some((line) => line.trim() === key);
@@ -713,7 +748,7 @@ async function captureClaudeScreen(host: WorkerHost, worker: Worker): Promise<Cl
   const unread: ClaudeShot = { screen: "unknown", error: null, mark: "" };
   const run = openRun(host, worker);
   if (run === null) return unread;
-  const shown = await run.source.tmux(["capture-pane", "-p", "-J", "-t", windowArg(run.target)]);
+  const shown = await run.source.tmux(targetTmuxArgs(run.target, ["capture-pane", "-p", "-J", "-t", windowArg(run.target)]));
   if (!shown.ok) return unread;
   const text = shown.stdout.split("\n").slice(-SCREEN_LINES).join("\n");
   return { screen: readClaudeScreen(text), error: readClaudeError(text), mark: createHash("sha1").update(text).digest("hex") };
@@ -895,6 +930,7 @@ export function createWorkerWatcher(host: WorkerHost, intervalMs = WATCH_INTERVA
     start() {
       if (timer !== null) return;
       open = true;
+      void reapStaleWorkerServers(host).catch(() => undefined);
       settleLostAcpWorkers(host);
       closeDrafts();
       tick();
@@ -915,6 +951,39 @@ export function createWorkerWatcher(host: WorkerHost, intervalMs = WATCH_INTERVA
       await closeAcpWorkers(host.db);
     },
   };
+}
+
+const WORKER_SOCKET_NAME = /^maru-w-[A-Za-z0-9._-]{1,120}$/;
+
+export async function reapStaleWorkerServers(host: { readonly db: DatabaseSync; readonly runEnv: NodeJS.ProcessEnv }): Promise<void> {
+  const configured = host.runEnv["TMUX_TMPDIR"]?.trim();
+  const base = configured === undefined || configured === "" ? "/tmp" : configured;
+  const uid = process.getuid?.();
+  const dir = join(base, uid === undefined ? "tmux-0" : `tmux-${String(uid)}`);
+  let names: string[];
+  try {
+    names = readdirSync(dir).filter((name) => isWorkerSession(name) && WORKER_SOCKET_NAME.test(name));
+  } catch {
+    return;
+  }
+  if (names.length === 0) return;
+  const active = new Set<string>();
+  const rememberTarget = (target: unknown): void => {
+    if (typeof target !== "string") return;
+    const parsed = parseWorkerTarget(target);
+    if (parsed !== null && isWorkerSession(parsed.target.session)) active.add(parsed.target.session);
+  };
+  for (const row of host.db.prepare("SELECT tmux_target FROM workers WHERE tmux_target IS NOT NULL").all()) {
+    rememberTarget(row["tmux_target"]);
+  }
+  for (const row of host.db.prepare("SELECT tmux FROM device_workers WHERE tmux IS NOT NULL").all()) {
+    rememberTarget(row["tmux"]);
+  }
+  const tmux = createTmux(host.runEnv);
+  for (const name of names) {
+    if (active.has(name)) continue;
+    await tmux(["-L", name, "kill-server"]);
+  }
 }
 
 export function parseWorkerTarget(tmux: string): { readonly target: TmuxTarget; readonly id: RunId } | null {
@@ -952,14 +1021,54 @@ function placeOf(worker: Worker): WorkerPlace | null {
   return { device: worker.device, folder: worker.folder };
 }
 
+interface RerunDecision {
+  readonly resume?: WorkerResume;
+  readonly prompt?: string;
+  readonly previous?: string;
+}
+
+async function rerunDecision(host: WorkerHost, worker: Worker): Promise<RerunDecision> {
+  const previous = worker.tmux;
+  if (previous === null) return {};
+  if (worker.device === null || isSdkWorkerEngine(worker.engine) || isAcpWorker(worker)) return {};
+  if (workerEngineName(worker.engine) !== "claude" && workerEngineName(worker.engine) !== "codex") return {};
+  if (joinedDeviceOf(host.db, worker) !== null) return { previous };
+  try {
+    const parsed = parseWorkerTarget(previous);
+    if (parsed === null) return {};
+    const device = requireWorkerDevice(host.db, worker.device);
+    if (device.kind !== "primary" && device.kind !== "ssh") return {};
+    const source = openSource(device, host.dataDir, host.runEnv).source;
+    const reading = await readSourceReading(source, parsed.id);
+    if (reading === null || reading.view.run !== "interrupted") return {};
+    const record = await source.find(parsed.id);
+    if (record === null) return { prompt: `${worker.prompt}${RESUME_MISSING_NOTE}` };
+    const run = { id: parsed.id, startedAt: record.summary.startedAt, dir: record.dir };
+    const session =
+      device.kind === "ssh"
+        ? await remoteRunSession(worker.engine, source.exec, run)
+        : await localRunSession(worker.engine, { ...host.runEnv, ...workerAccountEnv(worker) }, run);
+    if (session !== null) return { resume: { session, prompt: RESUME_CONTINUE_PROMPT } };
+    return { prompt: `${worker.prompt}${RESUME_MISSING_NOTE}` };
+  } catch {
+    return {};
+  }
+}
+
 function relaunch(host: WorkerHost, worker: Worker, place: WorkerPlace): Promise<Worker> {
   const active = relaunching.get(host.db) ?? new Map<string, Promise<Worker>>();
   relaunching.set(host.db, active);
   const pending = active.get(worker.id);
   if (pending !== undefined) return pending;
-  const next = dropWindow(host, worker)
-    .then(() => launchWorker(host, worker.id, place))
-    .finally(() => active.delete(worker.id));
+  const next = (async () => {
+    const decision = await rerunDecision(host, worker);
+    await dropWindow(host, worker);
+    return launchWorker(host, worker.id, place, {
+      ...(decision.resume === undefined ? {} : { resume: decision.resume }),
+      ...(decision.prompt === undefined ? {} : { prompt: decision.prompt }),
+      ...(decision.previous === undefined ? {} : { previous: decision.previous }),
+    });
+  })().finally(() => active.delete(worker.id));
   active.set(worker.id, next);
   return next;
 }
@@ -972,7 +1081,7 @@ async function dropWindow(host: WorkerHost, worker: Worker): Promise<void> {
       else await stopOnJoined(host.db, joined, worker.tmux);
     }
     const run = openRun(host, worker);
-    if (run !== null) await run.source.tmux(["kill-window", "-t", windowArg(run.target)]);
+    if (run !== null) await run.source.tmux(targetTmuxArgs(run.target, ["kill-window", "-t", windowArg(run.target)]));
   } catch {
     return;
   }
@@ -1087,14 +1196,14 @@ export async function readScreen(
   mayAnswer: boolean,
 ): Promise<ScreenReading | null> {
   const window = windowArg(target);
-  const shown = await source.tmux(["capture-pane", "-p", "-J", "-t", window]);
+  const shown = await source.tmux(targetTmuxArgs(target, ["capture-pane", "-p", "-J", "-t", window]));
   if (!shown.ok) return null;
   const screen = shown.stdout.split("\n").slice(-SCREEN_LINES).join("\n");
   const match = screenMatch(engine, screen);
   if (match === null) return { reason: null, answered: null, screen };
   if (answered === match || !mayAnswer) return { reason: match.reason, answered, screen };
   const keys = acceptKeys(match, screen);
-  if (keys !== null && (await source.tmux(["send-keys", "-t", window, ...keys])).ok) return { reason: null, answered: match, screen };
+  if (keys !== null && (await source.tmux(targetTmuxArgs(target, ["send-keys", "-t", window, ...keys]))).ok) return { reason: null, answered: match, screen };
   return { reason: match.reason, answered: null, screen };
 }
 
@@ -1149,9 +1258,9 @@ export async function stopRun(source: RunsSource, target: TmuxTarget, id: RunId)
   const record = await source.find(id);
   if (record === null || !record.summary.live) return null;
   await source.markStopped(record);
-  await source.tmux(["send-keys", "-t", windowArg(target), "C-c"]);
+  await source.tmux(targetTmuxArgs(target, ["send-keys", "-t", windowArg(target), "C-c"]));
   if (await windowClosed(source, target, STOP_GRACE_MS)) return null;
-  await source.tmux(["kill-window", "-t", windowArg(target)]);
+  await source.tmux(targetTmuxArgs(target, ["kill-window", "-t", windowArg(target)]));
   return (await isWindowAlive(source.tmux, target)) ? "Maru could not close the worker's terminal." : null;
 }
 
@@ -1179,9 +1288,9 @@ async function markFollowUp(run: OpenRun): Promise<void> {
 
 async function typeInto(run: OpenRun, text: string): Promise<boolean> {
   const window = windowArg(run.target);
-  const typed = await run.source.tmux(["send-keys", "-t", window, "-l", "--", tmuxLiteral(text)]);
+  const typed = await run.source.tmux(targetTmuxArgs(run.target, ["send-keys", "-t", window, "-l", "--", tmuxLiteral(text)]));
   if (!typed.ok) return false;
-  return (await run.source.tmux(["send-keys", "-t", window, "Enter"])).ok;
+  return (await run.source.tmux(targetTmuxArgs(run.target, ["send-keys", "-t", window, "Enter"]))).ok;
 }
 
 export function tmuxLiteral(text: string): string {

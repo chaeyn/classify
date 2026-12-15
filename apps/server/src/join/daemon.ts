@@ -57,6 +57,7 @@ import {
 } from "./worker-events.js";
 import { acpRequestHandlers, closeJoinedAcp, settleRestartedAcpWorkers } from "./acp-requests.js";
 import { workerRequestHandlers } from "./worker-requests.js";
+import { reapStaleWorkerServers } from "../workers/launch.js";
 import { deviceWorkHandlers } from "./work-requests.js";
 import { createMacICloud, icloudRequestHandlers } from "../icloud-mac/device.js";
 import { createIphoneDevice, iphoneRequestHandlers } from "../iphone/device.js";
@@ -366,11 +367,15 @@ export async function startJoinedDaemon(options: JoinOptions): Promise<JoinedDae
   };
   try {
     migrate(db);
+    const runEnv = runEnvOf(options.runEnv ?? process.env);
+    void reapStaleWorkerServers({ db, runEnv }).catch((error: unknown) => {
+      logger.write("error", "join-worker-reap", { message: error instanceof Error ? error.message : "worker reap failed" });
+    });
     settleRestartedAcpWorkers(db);
     watch = startWorkerWatch({
       db,
       dataDir: paths.root,
-      runEnv: runEnvOf(options.runEnv ?? process.env),
+      runEnv,
       fail: (message) => {
         logger.write("error", "join-workers", { message });
       },

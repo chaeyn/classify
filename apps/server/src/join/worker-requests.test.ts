@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import type { DatabaseSync } from "node:sqlite";
@@ -7,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { migrate, openDatabase } from "../db/database.js";
 import { runEnvOf } from "../daemon/run-env.js";
 import { MethodError } from "../protocol/errors.js";
-import { until } from "../workers/tmux-world.test-util.js";
+import { killTestTmux, tmuxWindows as windows, until } from "../workers/tmux-world.test-util.js";
 import { workerRequestHandlers } from "./worker-requests.js";
 import { systemPath } from "../test/system-path.test-util.js";
 
@@ -51,20 +50,6 @@ function store(dataDir: string): DatabaseSync {
   return db;
 }
 
-function windows(env: NodeJS.ProcessEnv): string[] {
-  try {
-    const stdout = execFileSync("tmux", ["-u", "list-windows", "-a", "-F", "#{session_name}:#{window_name}"], {
-      env,
-      encoding: "utf8",
-      timeout: 5_000,
-      stdio: ["ignore", "pipe", "ignore"],
-    });
-    return stdout.split("\n").filter((line) => line !== "");
-  } catch {
-    return [];
-  }
-}
-
 function filesUnder(dir: string): string[] {
   if (!existsSync(dir)) return [];
   const found: string[] = [];
@@ -78,16 +63,7 @@ function filesUnder(dir: string): string[] {
 
 afterEach(() => {
   for (const home of boxes.splice(0)) {
-    try {
-      execFileSync("tmux", ["-u", "kill-server"], {
-        env: runEnvOf({ ...process.env, HOME: home, TMUX_TMPDIR: join(home, "tmux") }),
-        timeout: 5_000,
-        stdio: "ignore",
-      });
-    } catch {
-      rmSync(home, { recursive: true, force: true });
-      continue;
-    }
+    killTestTmux(runEnvOf({ ...process.env, HOME: home, TMUX_TMPDIR: join(home, "tmux") }));
     rmSync(home, { recursive: true, force: true });
   }
 });
@@ -117,11 +93,11 @@ describe("worker requests on a joined device", () => {
       { signal: new AbortController().signal, part: () => undefined },
     );
     const tmux = started?.tmux ?? "";
-    expect(tmux).toMatch(/^maru-runs:/);
+    expect(tmux).toMatch(/^maru-w-wrk-1:/);
     expect(started?.problem).toBeNull();
     await until(() => windows(world.runEnv), (list) => list.includes(tmux), "the run window");
 
-    const runDir = join(world.dataDir, "runs", tmux.split(":")[1] ?? "");
+    const runDir = join(world.dataDir, "runs", tmux.slice(tmux.lastIndexOf(":") + 1));
     const seenFile = join(world.work, "seen_env.txt");
     await until(
       () => (existsSync(seenFile) ? readFileSync(seenFile, "utf8") : ""),

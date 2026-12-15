@@ -9,6 +9,7 @@ import {
   createSshExec,
   createTmux,
   ptyEnv,
+  socketOfTmuxTarget,
   sshPtyCommand,
   sshTmux,
   TMUX_UTF8,
@@ -109,6 +110,7 @@ export function attachTerminals(
   ): void => {
     const viewer = `${VIEWER_PREFIX}${randomBytes(8).toString("hex")}`;
     const source = grant.joined ? null : sourceOf(grant, services);
+    const tmuxSocket = grant.joined ? null : socketOfTmuxTarget(grant.tmuxTarget);
     const decoder = new StringDecoder("utf8");
     let size: TermSize = { cols: DEFAULT_COLS, rows: DEFAULT_ROWS };
     let pty: SessionPty | null = null;
@@ -136,13 +138,13 @@ export function attachTerminals(
       const run = async (): Promise<void> => {
         if (cancel) {
           await enqueueTmux(async () => {
-            await source.tmux([
+            await source.tmux(tmuxArgs(tmuxSocket, [
               "send-keys",
               "-t",
               `=${viewer}:`,
               "-X",
               "cancel",
-            ]);
+            ]));
           }).catch(() => undefined);
         }
         write();
@@ -193,7 +195,7 @@ export function attachTerminals(
       state?.close();
       void opened.then(async (started) => {
         if (started !== null && !exited) started.kill();
-        if (source !== null) await killViewer(source, viewer);
+        if (source !== null) await killViewer(source, viewer, tmuxSocket);
       });
     };
     socket.on("message", (data, isBinary) => {
@@ -215,7 +217,7 @@ export function attachTerminals(
         if (source !== null && pty !== null && !exited) {
           if (lines < 0) copyMode = true;
           void enqueueTmux(() =>
-            scrollViewer(source, viewer, lines),
+            scrollViewer(source, viewer, lines, tmuxSocket),
           ).catch(() => undefined);
         }
         return;
@@ -347,6 +349,7 @@ export async function openViewer(
 ): Promise<Pty> {
   const window = windowOf(target.tmuxTarget);
   if (window === null) throw new Error("the target has no tmux window");
+  const socket = socketOfTmuxTarget(target.tmuxTarget);
   const steps = [
     [
       "new-session",
@@ -369,16 +372,16 @@ export async function openViewer(
     ["set-option", "-t", `=${viewer}:`, "status", "off"],
   ];
   for (const args of steps) {
-    const result = await source.tmux(args);
+    const result = await source.tmux(tmuxArgs(socket, args));
     if (!result.ok) throw new Error(`tmux ${args[0] ?? ""} failed`);
   }
   const flags = target.mode === "watch" ? ["-r"] : [];
-  const [file, args] = source.ptyCommand([
+  const [file, args] = source.ptyCommand(tmuxArgs(socket, [
     "attach-session",
     ...flags,
     "-t",
     `=${viewer}`,
-  ]);
+  ]));
   const { cols, rows } = size();
   return spawnPty(file, args, {
     name: "xterm-256color",
@@ -392,12 +395,13 @@ export async function scrollViewer(
   source: Source,
   viewer: string,
   lines: number,
+  socket: string | null = null,
 ): Promise<void> {
   const pane = `=${viewer}:`;
   const count = String(Math.abs(lines));
   const up = lines < 0;
-  if (up) await source.tmux(["copy-mode", "-e", "-t", pane]);
-  await source.tmux([
+  if (up) await source.tmux(tmuxArgs(socket, ["copy-mode", "-e", "-t", pane]));
+  await source.tmux(tmuxArgs(socket, [
     "send-keys",
     "-t",
     pane,
@@ -405,16 +409,21 @@ export async function scrollViewer(
     "-N",
     count,
     up ? "scroll-up" : "scroll-down",
-  ]);
+  ]));
 }
 
 export async function killViewer(
   source: Source,
   viewer: string,
+  socket: string | null = null,
 ): Promise<void> {
   await source
-    .tmux(["kill-session", "-t", `=${viewer}`])
+    .tmux(tmuxArgs(socket, ["kill-session", "-t", `=${viewer}`]))
     .catch(() => undefined);
+}
+
+function tmuxArgs(socket: string | null, args: readonly string[]): readonly string[] {
+  return socket === null ? args : ["-L", socket, ...args];
 }
 
 function windowOf(tmuxTarget: string): string | null {

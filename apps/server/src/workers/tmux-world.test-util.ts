@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import type { SpawnPty } from "@chaeyn/maru-runner";
@@ -88,9 +88,24 @@ export async function closeTmuxWorlds(): Promise<void> {
   removeTempHomes();
 }
 
-export function tmuxWindows(env: NodeJS.ProcessEnv): string[] {
+function tmuxSocketDir(env: NodeJS.ProcessEnv): string {
+  const configured = env["TMUX_TMPDIR"]?.trim();
+  const base = configured === undefined || configured === "" ? "/tmp" : configured;
+  return join(base, `tmux-${String(process.getuid?.() ?? 0)}`);
+}
+
+export function tmuxWorkerSockets(env: NodeJS.ProcessEnv): string[] {
   try {
-    const stdout = execFileSync("tmux", ["-u", "list-windows", "-a", "-F", "#{session_name}:#{window_name}"], {
+    return readdirSync(tmuxSocketDir(env)).filter((name) => name.startsWith("maru-w-"));
+  } catch {
+    return [];
+  }
+}
+
+export function tmuxWindowsOn(env: NodeJS.ProcessEnv, socket: string | null = null): string[] {
+  try {
+    const args = ["-u", ...(socket === null ? [] : ["-L", socket]), "list-windows", "-a", "-F", "#{session_name}:#{window_name}"];
+    const stdout = execFileSync("tmux", args, {
       env,
       encoding: "utf8",
       timeout: 5_000,
@@ -102,9 +117,46 @@ export function tmuxWindows(env: NodeJS.ProcessEnv): string[] {
   }
 }
 
+export function tmuxSessions(env: NodeJS.ProcessEnv): string[] {
+  const sessions: string[] = [];
+  for (const socket of [null, ...tmuxWorkerSockets(env)]) {
+    try {
+      const stdout = execFileSync(
+        "tmux",
+        ["-u", ...(socket === null ? [] : ["-L", socket]), "list-sessions", "-F", "#{session_name}"],
+        { env, encoding: "utf8", timeout: 5_000, stdio: ["ignore", "pipe", "ignore"] },
+      );
+      sessions.push(...stdout.split("\n").filter((line) => line !== ""));
+    } catch {
+      continue;
+    }
+  }
+  return [...new Set(sessions)];
+}
+
+export function tmuxServerAlive(env: NodeJS.ProcessEnv, socket: string | null = null): boolean {
+  try {
+    execFileSync("tmux", ["-u", ...(socket === null ? [] : ["-L", socket]), "list-sessions"], {
+      env,
+      timeout: 5_000,
+      stdio: "ignore",
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function tmuxWindows(env: NodeJS.ProcessEnv): string[] {
+  const windows = tmuxWindowsOn(env);
+  for (const socket of tmuxWorkerSockets(env)) windows.push(...tmuxWindowsOn(env, socket));
+  return windows;
+}
+
 export function killWindow(env: NodeJS.ProcessEnv, target: string): void {
   const [session = "", window = ""] = target.split(":");
-  execFileSync("tmux", ["-u", "kill-window", "-t", `=${session}:=${window}`], { env, timeout: 5_000, stdio: "ignore" });
+  const args = ["-u", ...(session.startsWith("maru-w-") ? ["-L", session] : []), "kill-window", "-t", `=${session}:=${window}`];
+  execFileSync("tmux", args, { env, timeout: 5_000, stdio: "ignore" });
 }
 
 export async function until<T>(read: () => T | Promise<T>, done: (value: T) => boolean, what: string, timeoutMs = 20_000): Promise<T> {
@@ -148,9 +200,16 @@ async function serve(
 }
 
 function killTmux(env: NodeJS.ProcessEnv): void {
-  try {
-    execFileSync("tmux", ["-u", "kill-server"], { env, timeout: 5_000, stdio: "ignore" });
-  } catch {
-    return;
+  killTestTmux(env);
+}
+
+export function killTestTmux(env: NodeJS.ProcessEnv): void {
+  const sockets = tmuxWorkerSockets(env);
+  for (const args of [[], ...sockets.map((socket) => ["-L", socket])]) {
+    try {
+      execFileSync("tmux", ["-u", ...args, "kill-server"], { env, timeout: 5_000, stdio: "ignore" });
+    } catch {
+      continue;
+    }
   }
 }

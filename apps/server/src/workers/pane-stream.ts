@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { Worker } from "@chaeyn/maru-protocol";
-import { windowArg, type RunsSource, type TmuxTarget } from "@chaeyn/maru-runner";
+import { targetTmuxArgs, windowArg, type RunsSource, type TmuxTarget } from "@chaeyn/maru-runner";
 import { text } from "../db/rows.js";
 import type { LoopHost } from "../loop/engine.js";
 import { redactStoredText } from "../tools/redact.js";
@@ -52,7 +52,7 @@ async function readPane(host: LoopHost, id: string, open: (worker: Worker) => Pa
   if (worker === null || worker.tmux === null) return;
   const run = open(worker);
   if (run === null) return;
-  const shown = await run.source.tmux(["capture-pane", "-p", "-J", "-S", `-${String(HISTORY_LINES)}`, "-t", windowArg(run.target)]);
+  const shown = await run.source.tmux(targetTmuxArgs(run.target, ["capture-pane", "-p", "-J", "-S", `-${String(HISTORY_LINES)}`, "-t", windowArg(run.target)]));
   if (!shown.ok) return;
   const current = readWorker(host.db, id);
   if (current === null || current.tmux !== worker.tmux || current.status !== "running") return;

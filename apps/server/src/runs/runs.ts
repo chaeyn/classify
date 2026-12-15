@@ -14,8 +14,11 @@ import {
   launch,
   parseDiscovery,
   parseRunId,
+  parseTmuxTarget,
+  socketOfSession,
   sshOptions,
   toRunRecord,
+  windowKey,
   type Discovery,
   type RunFiles,
   type RunId,
@@ -163,7 +166,17 @@ export function readEventRun(db: DatabaseSync, ref: string, runs: RunsContext | 
     }
     const dir = join(runs.dataDir, "runs", id);
     if (!isDirectory(dir)) return null;
-    const record = toRunRecord(id, dir, readLocalRunFiles(dir), RUN_SESSION, liveWindowNames(runs.runEnv));
+    const files = readLocalRunFiles(dir);
+    const target = parseTmuxTarget(files.tmuxTarget, id, RUN_SESSION);
+    const socket = target === null ? null : socketOfSession(target.session);
+    const windows = liveWindowNames(runs.runEnv, socket);
+    const record = toRunRecord(
+      id,
+      dir,
+      files,
+      RUN_SESSION,
+      (candidate) => candidate !== null && windows.has(windowKey(candidate.session, candidate.window)),
+    );
     return record === null ? null : toRun(device.id, record);
   } catch {
     return null;
@@ -324,9 +337,10 @@ function isDirectory(path: string): boolean {
   }
 }
 
-function liveWindowNames(env: NodeJS.ProcessEnv): Set<string> {
+function liveWindowNames(env: NodeJS.ProcessEnv, socket: string | null = null): Set<string> {
   try {
-    const stdout = execFileSync("tmux", ["-u", "list-windows", "-a", "-F", "#{session_name}\t#{window_name}"], {
+    const args = ["-u", ...(socket === null ? [] : ["-L", socket]), "list-windows", "-a", "-F", "#{session_name}\t#{window_name}"];
+    const stdout = execFileSync("tmux", args, {
       encoding: "utf8",
       timeout: TMUX_TIMEOUT_MS,
       env,

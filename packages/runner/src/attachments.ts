@@ -1,7 +1,7 @@
 import { TERMINAL_SESSION, type ConnectionStatus, type RunControl, type SessionKey } from './model.js'
 import type { RunsAudit } from './audit.js'
 import type { RunsSource } from './source.js'
-import { isWindowAlive, windowArg, type TmuxTarget } from './tmux-target.js'
+import { isWindowAlive, targetTmuxArgs, windowArg, type TmuxTarget } from './tmux-target.js'
 
 export type Pty = {
   readonly pid: number
@@ -105,7 +105,7 @@ export function createAttachments(deps: AttachmentDeps) {
   }
 
   const killViewer = (att: Attachment, viewer: string) =>
-    att.source.tmux(['kill-session', '-t', `=${viewer}`])
+    att.source.tmux(targetTmuxArgs(att.target, ['kill-session', '-t', `=${viewer}`]))
 
   const stopMonitor = (att: Attachment) => {
     if (att.monitor !== null) clearInterval(att.monitor)
@@ -120,7 +120,7 @@ export function createAttachments(deps: AttachmentDeps) {
     att.monitor = setInterval(() => {
       if (att.phase !== phase) return
       void att.source
-        .tmux(['display-message', '-p', '-t', windowArg(att.target), '#{pane_dead}'])
+        .tmux(targetTmuxArgs(att.target, ['display-message', '-p', '-t', windowArg(att.target), '#{pane_dead}']))
         .then((result) => {
           if (att.phase !== phase) return
           if (result.ok && result.stdout.trim() === '1') close(att, 'disconnected')
@@ -143,20 +143,20 @@ export function createAttachments(deps: AttachmentDeps) {
     ]
     try {
       for (const args of steps) {
-        const result = await att.source.tmux(args)
+        const result = await att.source.tmux(targetTmuxArgs(att.target, args))
         if (!result.ok) {
           throw new Error(`tmux ${String(args[0])} failed: ${result.error ?? 'no detail'}`)
         }
       }
-      
+
       const flags = att.control === 'watching' ? 'ignore-size,read-only' : 'ignore-size'
-      const [file, args] = att.source.ptyCommand([
+      const [file, args] = att.source.ptyCommand(targetTmuxArgs(att.target, [
         'attach-session',
         '-f',
         flags,
         '-t',
         `=${viewer}`,
-      ])
+      ]))
       const pty = deps.spawnPty(file, args, {
         name: 'xterm-256color',
         cols: att.size.cols,
@@ -273,9 +273,9 @@ export function createAttachments(deps: AttachmentDeps) {
 
   async function redraw(att: Attachment, viewer: string): Promise<void> {
     const { tmux } = att.source
-    const clients = await tmux(['list-clients', '-t', `=${viewer}`, '-F', '#{client_tty}'])
+    const clients = await tmux(targetTmuxArgs(att.target, ['list-clients', '-t', `=${viewer}`, '-F', '#{client_tty}']))
     const tty = clients.ok ? clients.stdout.split('\n')[0] : undefined
-    if (tty) await tmux(['refresh-client', '-t', tty])
+    if (tty) await tmux(targetTmuxArgs(att.target, ['refresh-client', '-t', tty]))
   }
 
   function subscribe(att: Attachment, sink: RunSink): void {
@@ -383,7 +383,7 @@ export function createAttachments(deps: AttachmentDeps) {
       const run = async (): Promise<void> => {
         if (cancel) {
           await enqueueTmux(att, async () => {
-            await att.source.tmux(['send-keys', '-t', `=${phase.viewer}:`, '-X', 'cancel'])
+            await att.source.tmux(targetTmuxArgs(att.target, ['send-keys', '-t', `=${phase.viewer}:`, '-X', 'cancel']))
           }).catch(() => undefined)
         }
         write()
@@ -412,8 +412,8 @@ export function createAttachments(deps: AttachmentDeps) {
       const up = lines < 0
       if (up) live.att.copyMode = true
       await enqueueTmux(live.att, async () => {
-        if (up) await tmux(['copy-mode', '-e', '-t', pane])
-        await tmux(['send-keys', '-t', pane, '-X', '-N', count, up ? 'scroll-up' : 'scroll-down'])
+        if (up) await tmux(targetTmuxArgs(live.att.target, ['copy-mode', '-e', '-t', pane]))
+        await tmux(targetTmuxArgs(live.att.target, ['send-keys', '-t', pane, '-X', '-N', count, up ? 'scroll-up' : 'scroll-down']))
       })
     },
 

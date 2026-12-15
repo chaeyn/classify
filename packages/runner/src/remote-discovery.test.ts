@@ -39,9 +39,11 @@ async function runScript(script: string, windows: string | null, screen = ''): P
         '#!/bin/sh',
         
         `if [ "$1" = -u ]; then shift; out() { cat; }; else out() { tr '\\t' _; }; fi`,
+        "sock=''",
+        'if [ "$1" = -L ]; then sock=$2; shift 2; fi',
         'case "$1" in',
-        `list-windows) printf '%s' '${windows}' | out ;;`,
-        `capture-pane) [ "$5" = '=maru:=gateway-settings' ] && printf '%s' '${screen}' | out ;;`,
+        `list-windows) if [ -n "$sock" ]; then [ "$sock" = 'maru-w-wrk-1' ] && printf 'W\\tmaru-w-wrk-1\\tworker-run\\t0\\n'; else printf '%s' '${windows}' | out; fi ;;`,
+        `capture-pane) if [ -n "$sock" ]; then [ "$sock" = 'maru-w-wrk-1' ] && [ "$5" = '=maru-w-wrk-1:=worker-run' ] && printf 'WORKER-SCREEN\\n'; else [ "$5" = '=maru:=gateway-settings' ] && printf '%s' '${screen}' | out; fi ;;`,
         'esac',
         '',
       ].join('\n'),
@@ -134,6 +136,24 @@ describe('discovery over one shell script', () => {
       engine: 'cursor',
       resultFirstLine: 'Shipped the installer.',
       endedAt: Date.parse('2026-11-15T10:40:00Z'),
+    })
+  })
+
+  it('lists Worker runs from their own tmux server in the same shell round trip', async () => {
+    const root = join(home, 'dev', 'maru-runs')
+    await writeRun(root, 'worker-run', {
+      started_at: '2026-11-15T09:00:00Z',
+      tmux_target: 'maru-w-wrk-1:worker-run\n',
+    })
+
+    const output = await runScript(discoveryScript(config), '')
+    const { records, problem } = parseDiscovery(output, config)
+
+    expect(problem).toBeNull()
+    expect(records).toHaveLength(1)
+    expect(records[0]).toMatchObject({
+      target: { session: 'maru-w-wrk-1', window: 'worker-run' },
+      summary: { state: 'running', live: true, lastLine: 'WORKER-SCREEN' },
     })
   })
 

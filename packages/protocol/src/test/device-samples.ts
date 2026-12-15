@@ -41,6 +41,31 @@ export const DEVICE_REQUEST_SAMPLES: DeviceRequestSamples = {
       { tmux: null, problem: "Claude Code is not installed on test-box." },
     ],
   },
+  "worker.resume": {
+    params: [
+      {
+        worker: "wrk-1",
+        previous: "maru-w-wrk-1:20260102-0304-say-hello",
+        engine: "claude-code",
+        folder: "/work/test-box",
+        prompt: "say hello",
+        env: { MARU_TEST: "1" },
+      },
+      {
+        worker: "wrk-2",
+        previous: "maru-runs:20260102-0304-say-hello",
+        engine: "codex",
+        folder: "~",
+        prompt: "say hello",
+        env: {},
+      },
+    ],
+    part: [{}],
+    result: [
+      { tmux: "maru-w-wrk-1:20260102-0305-continue", problem: null },
+      { tmux: null, problem: "Codex is not installed on test-box." },
+    ],
+  },
   "worker.steer": {
     params: [{ tmux: "maru-runs:20260102-0304-say-hello", text: "keep going" }],
     part: [{}],
