@@ -2,7 +2,7 @@ import * as Collapsible from '@radix-ui/react-collapsible'
 import { useState } from 'react'
 import type { WorkerView } from '../../shared/jobs'
 import { AgentAvatar } from './Avatar'
-import { useAssistantState, useNow } from './context'
+import { useAssistantSelector, useNow } from './context'
 import { formatAgo, formatDuration } from './format'
 import { Icon } from './icons'
 import { SubagentDot } from './Subagents'
@@ -28,9 +28,8 @@ import {
 import './workers.css'
 
 function useWorkerModel(worker: WorkerView): string | null {
-  const state = useAssistantState()
   const key = workerSessionKey(worker)
-  return key ? (state.subagents[key]?.model ?? null) : null
+  return useAssistantSelector((state) => (key ? (state.subagents[key]?.model ?? null) : null))
 }
 
 export function WorkerDot({ worker }: { worker: WorkerView }) {
