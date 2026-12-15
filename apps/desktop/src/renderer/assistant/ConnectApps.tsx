@@ -21,6 +21,7 @@ import type { ConnectAppsTarget } from './connectAppsNav'
 import { CustomConnector } from './CustomConnectorForm'
 import { attentionLine } from './connectorView'
 import {
+  alternativeConnector,
   appConnectors,
   CONNECT_APP_CHIPS,
   capabilityText,
@@ -55,6 +56,22 @@ import { IconButton } from './ui'
 import { useServerConnectors } from './useServerConnectors'
 
 type Phase = 'idle' | 'connecting' | 'connected' | 'error'
+
+type Refusal = { connector: string; alternative: string | null }
+
+type ConnectorHelp = { href: string; link: MessageKey; note?: MessageKey }
+
+const CONNECTOR_HELP: Readonly<Record<string, ConnectorHelp>> = {
+  'figma-token': {
+    href: 'https://www.figma.com/settings',
+    link: 'connectors.apps.figmaTokenSettings',
+    note: 'connectors.apps.figmaTokenNote',
+  },
+}
+
+function lowerFirst(value: string): string {
+  return value.length === 0 ? value : `${value.charAt(0).toLowerCase()}${value.slice(1)}`
+}
 
 const GOOGLE_CLIENT_ID = 'google-client-id'
 const GOOGLE_CLIENT_SECRET = 'google-client-secret'
@@ -137,6 +154,8 @@ function ConnectAppsBody({
   )
   const [phase, setPhase] = useState<Phase>('idle')
   const [error, setError] = useState<string | null>(null)
+  const [preferred, setPreferred] = useState<string | null>(null)
+  const [refusal, setRefusal] = useState<Refusal | null>(null)
   const [fields, setFields] = useState<Record<string, string>>({})
   const [ownClient, setOwnClient] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
@@ -213,6 +232,7 @@ function ConnectAppsBody({
     plugin: ServerCatalogPlugin,
     values: Record<string, string>,
     chosen: ConnectWay = 'password',
+    preferredId?: string,
   ) => {
     if (!api) return
     const mac = chosen === 'mac' ? macConnector(plugin, thisMac) : null
@@ -246,7 +266,11 @@ function ConnectAppsBody({
       setError(t('connectors.google.gatewayNeeded'))
       return
     }
-    const connector = passwordConnector(plugin)
+    let connector = passwordConnector(plugin)
+    if (preferredId !== undefined) {
+      const chosenConnector = plugin.connectors.find((item) => item.id === preferredId)
+      if (chosenConnector !== undefined) connector = chosenConnector
+    }
     if (connector === null) {
       setPhase('error')
       setError(t('connectors.apps.noConnector'))
@@ -287,6 +311,13 @@ function ConnectAppsBody({
     const result = await api.connect(input)
     if (ticket.current !== current) return
     if (!result.ok) {
+      if (result.registrationRefused === true) {
+        const alternative = alternativeConnector(plugin, input.connector)
+        setRefusal({ connector: input.connector, alternative: alternative?.id ?? null })
+        setPhase('idle')
+        setError(null)
+        return
+      }
       const google =
         result.needsClient === true &&
         googleMcpEnabled() &&
@@ -296,6 +327,7 @@ function ConnectAppsBody({
       setError(google ? t('connectors.google.noDefault') : result.error)
       return
     }
+    setRefusal(null)
     setPhase('connected')
     setToast(t('connectors.apps.added', { name: plugin.title }))
   }
@@ -311,6 +343,8 @@ function ConnectAppsBody({
     setFocus(focusConnection)
     setPhase('idle')
     setError(null)
+    setPreferred(null)
+    setRefusal(null)
     setFields({})
     setOwnClient(false)
     setWay('mac')
@@ -345,6 +379,13 @@ function ConnectAppsBody({
         connectors={connectors}
         phase={phase}
         error={error}
+        preferred={preferred}
+        refusal={refusal}
+        onPreferred={(id) => {
+          setPreferred(id)
+          setPhase('idle')
+          setError(null)
+        }}
         fields={fields}
         gateway={gateway}
         onGateway={setGateway}
@@ -358,7 +399,7 @@ function ConnectAppsBody({
           setError(null)
         }}
         onField={(id, value) => setFields((current) => ({ ...current, [id]: value }))}
-        onConnect={() => void start(selected, fields, way)}
+        onConnect={() => void start(selected, fields, way, preferred ?? undefined)}
         api={api}
         focus={focus}
         offline={snapshot.state !== 'ready'}
@@ -594,6 +635,9 @@ function AppDetail({
   connectors,
   phase,
   error,
+  preferred,
+  refusal,
+  onPreferred,
   fields,
   gateway,
   onGateway,
@@ -612,6 +656,9 @@ function AppDetail({
   connectors: readonly ServerConnector[]
   phase: Phase
   error: string | null
+  preferred: string | null
+  refusal: Refusal | null
+  onPreferred(id: string): void
   fields: Record<string, string>
   gateway: string
   onGateway(value: string): void
@@ -650,8 +697,34 @@ function AppDetail({
   const viaGateway = onMac || hideConnect ? null : gatewayConnector(plugin)
   const gatewayShown = viaGateway !== null && !connected
   const gatewayTyped = viaGateway !== null && gateway.trim() !== ''
+  const preferredConnector =
+    preferred === null ? null : (plugin.connectors.find((item) => item.id === preferred) ?? null)
   const connector =
-    onMac || hideConnect ? null : gatewayTyped ? viaGateway : passwordConnector(plugin)
+    onMac || hideConnect
+      ? null
+      : gatewayTyped
+        ? viaGateway
+        : (preferredConnector ?? passwordConnector(plugin))
+  const refusedAlternative =
+    refusal?.alternative === null || refusal?.alternative === undefined
+      ? null
+      : (plugin.connectors.find((item) => item.id === refusal.alternative) ?? null)
+  const refusedLabel = refusedAlternative?.keyFields[0]?.label ?? refusedAlternative?.title ?? null
+  const refusedText =
+    refusal === null
+      ? null
+      : refusedAlternative !== null && refusedLabel !== null
+        ? t('connectors.apps.registrationRefused', {
+            name: plugin.title,
+            alternative: lowerFirst(refusedLabel),
+          })
+        : t('connectors.apps.registrationRefusedNoAlternative', { name: plugin.title })
+  const refusalShown = !connected && refusedText !== null
+  const refusedHere = refusal !== null && !connected && refusal.connector === connector?.id
+  const refusedHelp =
+    refusedAlternative === null ? null : (CONNECTOR_HELP[refusedAlternative.id] ?? null)
+  const tokenHelp = connector === null ? null : (CONNECTOR_HELP[connector.id] ?? null)
+  const tokenNote = tokenHelp?.note !== undefined && !refusalShown && !connected ? tokenHelp : null
   const fresh = onMac && phase === 'idle' && !connected
   const label = fresh && !iphone ? t('connectors.apps.allowOnMac') : actionLabel(phase, connected)
   const name = fresh
@@ -680,6 +753,14 @@ function AppDetail({
       ) : mac !== null ? (
         <p className="connect-apps-description connect-apps-way-note">
           {t('connectors.apps.passwordNote')}
+        </p>
+      ) : null}
+      {tokenNote?.note ? (
+        <p className="connect-apps-description connect-apps-way-note">
+          {t(tokenNote.note)}{' '}
+          <a className="connect-apps-link" href={tokenNote.href}>
+            {t(tokenNote.link)}
+          </a>
         </p>
       ) : null}
       {connector?.auth === 'key' ? (
@@ -775,7 +856,21 @@ function AppDetail({
       ) : null}
       {hideConnect && !choice ? null : (
         <div className="connect-apps-act">
-          {hideConnect ? null : (
+          {hideConnect ? null : refusedHere ? (
+            refusedAlternative === null ? null : (
+              <button
+                type="button"
+                className="text-button connect-apps-action"
+                data-variant="primary"
+                aria-label={t('connectors.apps.useAlternative', {
+                  name: refusedAlternative.title,
+                })}
+                onClick={() => onPreferred(refusedAlternative.id)}
+              >
+                {t('connectors.apps.useAlternative', { name: refusedAlternative.title })}
+              </button>
+            )
+          ) : (
             <>
               <button
                 type="button"
@@ -788,18 +883,30 @@ function AppDetail({
               >
                 {label}
               </button>
-              {error ? (
+              {error && !refusalShown ? (
                 <p className="connect-apps-error" role="alert">
                   {error}
                 </p>
               ) : null}
-              {access && !error ? (
+              {access && !error && !refusalShown ? (
                 <p className="connect-apps-description connect-apps-access" role="status">
                   {access}
                 </p>
               ) : null}
             </>
           )}
+          {refusalShown ? (
+            <>
+              <p className="connect-apps-error" role="alert">
+                {refusedText}
+              </p>
+              {refusedHelp ? (
+                <a className="connect-apps-link" href={refusedHelp.href}>
+                  {t(refusedHelp.link)}
+                </a>
+              ) : null}
+            </>
+          ) : null}
           {choice ? (
             <button
               type="button"

@@ -90,7 +90,8 @@ export type ServerConnectorsSnapshot =
   | { state: 'failed'; error: string }
 
 export type ServerConnectorResult =
-  { ok: true; message: string } | { ok: false; error: string; needsClient?: boolean }
+  | { ok: true; message: string }
+  | { ok: false; error: string; needsClient?: boolean; registrationRefused?: boolean }
 
 export type ServerCatalogResult =
   { ok: true; plugins: readonly ServerCatalogPlugin[] } | { ok: false; error: string }

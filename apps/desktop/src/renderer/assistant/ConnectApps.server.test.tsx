@@ -6,11 +6,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AssistantApi } from '../../shared/assistant'
 import type { ServerConnectorsApi } from '../../shared/server-connectors'
 import { maruServerAccountSource } from '../../main/server/accounts'
+import { desktopConnectorSignIn } from '../../main/server/connector-signin'
 import {
   createServerConnectorsService,
   type ConnectorSignIn,
   type ServerConnectorsService,
 } from '../../main/server/connectors'
+import { FakeOAuthProvider } from '../../main/server/fake-provider'
 import { FakeMaruServer, testCatalogPlugin, testConnector } from '../../main/server/fake-server'
 import { createMaruServerService } from '../../main/server/service'
 import { ConnectAppsDialog } from './ConnectApps'
@@ -457,6 +459,158 @@ describe('Connect apps dialog', () => {
     const field = await view.findByLabelText('Gateway URL')
     expect((field as HTMLInputElement).value).toBe('https://gateway.example.com')
     expect(view.getByRole('button', { name: 'Connect Gmail' })).toBeTruthy()
+    expect(server.connectionAdds).toEqual([])
+  })
+
+  it('leads a 403 registration refusal to the access-token form with an explanation', async () => {
+    const provider = await FakeOAuthProvider.start({ registration: true, registrationStatus: 403 })
+    cleanups.push(() => provider.close())
+    const server = await startServer()
+    const keyFields = [
+      {
+        id: 'token',
+        label: 'Personal access token',
+        where: 'env' as const,
+        name: 'FIGMA_TOKEN',
+        secret: true,
+      },
+    ]
+    server.setCatalog([
+      {
+        plugin: testCatalogPlugin('figma', {
+          title: 'Figma',
+          summary: 'Read design files and leave comments. No design edits.',
+          category: 'design-media',
+          developer: 'Maru',
+          website: 'https://www.figma.com',
+          description: 'Read design files and leave comments.',
+          recommended: true,
+          connectors: [
+            { id: 'figma', title: 'Figma', auth: 'oauth', keyFields: [] },
+            {
+              id: 'figma-token',
+              title: 'Figma (access token)',
+              auth: 'key',
+              keyFields: [{ id: 'token', label: 'Personal access token', secret: true }],
+            },
+          ],
+        }),
+        connectors: [
+          testConnector('figma', {
+            title: 'Figma',
+            target: { transport: 'http', url: provider.origin },
+            auth: 'oauth',
+          }),
+          testConnector('figma-token', {
+            title: 'Figma (access token)',
+            target: { transport: 'http', url: 'https://figma.example.com/mcp' },
+            auth: 'key',
+            keyFields,
+          }),
+        ],
+      },
+    ])
+    const api = apiOf(
+      await openClient(
+        server,
+        desktopConnectorSignIn({ open: (url) => provider.browser(url), env: {}, timeoutMs: 5000 }),
+      ),
+    )
+    const view = openWindow(
+      <ConnectAppsDialog api={api} open onOpenChange={() => undefined} />,
+      api,
+    )
+    const card = (await view.findByRole('button', { name: 'Figma' })).closest('article')
+    if (!(card instanceof HTMLElement)) throw new Error('no Figma card')
+    await click(within(card).getByRole('button', { name: 'Connect' }))
+    expect((await view.findByRole('alert')).textContent).toBe(
+      'Figma only allows approved apps to sign in this way. Use a personal access token instead.',
+    )
+    expect(view.queryByText(/Dynamic Client Registration/)).toBeNull()
+    expect(view.queryByRole('button', { name: 'Retry Figma' })).toBeNull()
+    expect(view.queryByRole('button', { name: 'Connect Figma' })).toBeNull()
+    expect(view.getByRole('link', { name: 'Open Figma token settings' }).getAttribute('href')).toBe(
+      'https://www.figma.com/settings',
+    )
+    await click(view.getByRole('button', { name: 'Use Figma (access token)' }))
+    fireEvent.change(await view.findByLabelText('Personal access token'), {
+      target: { value: 'synthetic-token' },
+    })
+    await click(view.getByRole('button', { name: 'Connect Figma' }))
+    await vi.waitFor(() => {
+      expect(server.connectionAdds.at(-1)).toMatchObject({
+        connector: 'figma-token',
+        label: 'primary',
+        fields: [{ field: 'token', value: 'synthetic-token' }],
+      })
+    })
+    expect(provider.counts).toEqual({ authorize: 0, register: 1, token: 0 })
+    expect(await view.findByRole('button', { name: 'Figma connected' })).toBeTruthy()
+  })
+
+  it('opens Figma from the catalog on the access-token form with the explanation', async () => {
+    const server = await startServer()
+    server.setCatalog([
+      {
+        plugin: testCatalogPlugin('figma', {
+          title: 'Figma',
+          summary: 'Read design files and leave comments. No design edits.',
+          category: 'design-media',
+          developer: 'Maru',
+          website: 'https://www.figma.com',
+          description: 'Read design files and leave comments.',
+          recommended: true,
+          connectors: [
+            {
+              id: 'figma-token',
+              title: 'Figma (access token)',
+              auth: 'key',
+              keyFields: [{ id: 'token', label: 'Personal access token', secret: true }],
+            },
+          ],
+        }),
+        connectors: [
+          testConnector('figma-token', {
+            title: 'Figma (access token)',
+            target: { transport: 'http', url: 'https://figma.example.com/mcp' },
+            auth: 'key',
+            keyFields: [
+              {
+                id: 'token',
+                label: 'Personal access token',
+                where: 'env',
+                name: 'FIGMA_TOKEN',
+                secret: true,
+              },
+            ],
+          }),
+        ],
+      },
+    ])
+    const api = apiOf(
+      await openClient(server, async () => {
+        throw new Error('no sign-in in this test')
+      }),
+    )
+    const view = openWindow(
+      <ConnectAppsDialog api={api} open onOpenChange={() => undefined} />,
+      api,
+    )
+    expect(
+      await view.findByText('Read design files and leave comments. No design edits.'),
+    ).toBeTruthy()
+    const card = view.getByRole('button', { name: 'Figma' }).closest('article')
+    if (!(card instanceof HTMLElement)) throw new Error('no Figma card')
+    await click(within(card).getByRole('button', { name: 'Connect' }))
+    expect(await view.findByLabelText('Personal access token')).toBeTruthy()
+    expect(
+      view.getByText(
+        /Figma only allows approved apps to sign in this way\. Use a personal access token instead\./,
+      ),
+    ).toBeTruthy()
+    expect(view.getByRole('link', { name: 'Open Figma token settings' }).getAttribute('href')).toBe(
+      'https://www.figma.com/settings',
+    )
     expect(server.connectionAdds).toEqual([])
   })
 

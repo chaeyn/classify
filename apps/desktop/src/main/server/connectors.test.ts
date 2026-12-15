@@ -309,6 +309,40 @@ describe('server connectors service', () => {
     expect(calls).toEqual([{}, { clientId: 'my-app', clientSecret: 'my-secret' }])
   })
 
+  it('records a 403 registration refusal per connector and still allows a typed client', async () => {
+    const server = await startServer()
+    server.setConnector(testConnector('figma'))
+    server.setConnector(testConnector('flow'))
+    const seen: { url: string; clientId?: string }[] = []
+    const client = openClient(async (input) => {
+      seen.push({
+        url: input.serverUrl,
+        ...(input.clientId === undefined ? {} : { clientId: input.clientId }),
+      })
+      if (input.serverUrl.includes('figma') && input.clientId === undefined) {
+        return { ok: false, reason: 'registration_refused', status: 403 }
+      }
+      return { ok: true, credential: { ...CREDENTIAL, resource: input.serverUrl } }
+    })
+    await pair(server, client)
+    const refused = {
+      ok: false,
+      registrationRefused: true,
+      error: 'Figma only allows approved apps to sign in this way.',
+    }
+    expect(await client.connectors.connect({ connector: 'figma', label: 'work' })).toEqual(refused)
+    expect(await client.connectors.connect({ connector: 'figma', label: 'work' })).toEqual(refused)
+    expect(seen.filter((item) => item.url.includes('figma'))).toHaveLength(1)
+    expect(
+      await client.connectors.connect({ connector: 'figma', label: 'work', clientId: 'my-app' }),
+    ).toEqual({ ok: true, message: 'Signed in to figma/work.' })
+    expect(seen.filter((item) => item.url.includes('figma'))).toHaveLength(2)
+    expect(await client.connectors.connect({ connector: 'flow', label: 'work' })).toEqual({
+      ok: true,
+      message: 'Signed in to flow/work.',
+    })
+  })
+
   it('signs in again with the stored client id and scopes, and cancels a waiting sign-in', async () => {
     const server = await startServer()
     server.setConnector(
@@ -416,6 +450,29 @@ describe('desktop connector sign-in', () => {
       testTool('search').name,
       'send_message',
     ])
+  })
+
+  it('reports a 403 registration refusal from the authorization server', async () => {
+    const provider = await FakeOAuthProvider.start({ registration: true, registrationStatus: 403 })
+    cleanups.push(() => provider.close())
+    const server = await startServer()
+    server.setConnector(
+      testConnector('figma', {
+        title: 'Figma',
+        target: { transport: 'http', url: provider.origin },
+      }),
+    )
+    const client = openClient(
+      desktopConnectorSignIn({ open: (url) => provider.browser(url), env: {}, timeoutMs: 5000 }),
+    )
+    await pair(server, client)
+    expect(await client.connectors.connect({ connector: 'figma', label: 'work' })).toEqual({
+      ok: false,
+      registrationRefused: true,
+      error: 'Figma only allows approved apps to sign in this way.',
+    })
+    expect(provider.counts).toEqual({ authorize: 0, register: 1, token: 0 })
+    expect(server.connectionAdds).toEqual([])
   })
 
   it('shows the connector result on the browser page and brings Maru back', async () => {

@@ -5,6 +5,7 @@ import type {
   ServerConnector,
 } from '../../shared/server-connectors'
 import {
+  alternativeConnector,
   attentionCount,
   connectedApps,
   firstAttention,
@@ -147,6 +148,26 @@ describe('connect apps store', () => {
   it('lists This Mac apps and local connectors', () => {
     const found = visibleApps([gmail, reminders], [localNotes], 'this-mac', '')
     expect(shown(found)).toEqual([['This Mac', ['Notes', 'Reminders']]])
+  })
+})
+
+describe('alternative connector', () => {
+  it('finds the key connector of an app with an OAuth connector', () => {
+    const app = plugin('figma', {
+      title: 'Figma',
+      category: 'design-media',
+      connectors: [
+        { id: 'figma', title: 'Figma', auth: 'oauth', keyFields: [] },
+        {
+          id: 'figma-token',
+          title: 'Figma (access token)',
+          auth: 'key',
+          keyFields: [{ id: 'token', label: 'Personal access token', secret: true }],
+        },
+      ],
+    })
+    expect(alternativeConnector(app, 'figma')?.id).toBe('figma-token')
+    expect(alternativeConnector(app, 'figma-token')).toBeNull()
   })
 })
 

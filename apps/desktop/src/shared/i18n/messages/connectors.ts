@@ -180,6 +180,14 @@ export const connectors = defineMessages(
     'connectors.apps.usePassword': 'Use an app-specific password instead',
     'connectors.apps.useMac': 'Use this Mac instead',
     'connectors.apps.howToGet': 'How do I get this?',
+    'connectors.apps.registrationRefused':
+      '{name} only allows approved apps to sign in this way. Use a {alternative} instead.',
+    'connectors.apps.registrationRefusedNoAlternative':
+      '{name} only allows approved apps to sign in this way.',
+    'connectors.apps.useAlternative': 'Use {name}',
+    'connectors.apps.figmaTokenNote':
+      'Figma only allows approved apps to sign in this way. Use a personal access token instead. It reads files and posts comments; it cannot edit a design.',
+    'connectors.apps.figmaTokenSettings': 'Open Figma token settings',
     'connectors.apps.help.icloudPassword':
       'Sign in at appleid.apple.com, open Sign-In and Security, then App-Specific Passwords, and make one for Maru. Never type your Apple ID password here.',
     'connectors.apps.macNote':
@@ -399,6 +407,14 @@ export const connectors = defineMessages(
     'connectors.apps.usePassword': '앱 암호로 연결하기',
     'connectors.apps.useMac': '이 Mac으로 연결하기',
     'connectors.apps.howToGet': '어디서 만드나요?',
+    'connectors.apps.registrationRefused':
+      '{name}은(는) 승인된 앱만 이런 방식으로 로그인할 수 있어요. 대신 {alternative}을(를) 사용하세요.',
+    'connectors.apps.registrationRefusedNoAlternative':
+      '{name}은(는) 승인된 앱만 이런 방식으로 로그인할 수 있어요.',
+    'connectors.apps.useAlternative': '{name} 사용',
+    'connectors.apps.figmaTokenNote':
+      'Figma는 승인된 앱만 이런 방식으로 로그인할 수 있어요. 대신 개인 액세스 토큰을 사용하세요. 파일과 댓글을 읽고 댓글을 남길 수 있지만 디자인은 편집할 수 없어요.',
+    'connectors.apps.figmaTokenSettings': 'Figma 토큰 설정 열기',
     'connectors.apps.help.icloudPassword':
       'appleid.apple.com에 로그인해 로그인 및 보안 > 앱 암호에서 Maru용 암호를 만드세요. Apple ID 암호는 여기에 입력하지 마세요.',
     'connectors.apps.macNote':
