@@ -1,9 +1,10 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { callMethod } from "../cli/client.js";
 import { readConversationPage } from "../conversations/messages.js";
 import type { RowChange } from "../engines/index.js";
 import {
   cancelWorkerStream,
+  closeFinishedWorkerStreamTurns,
   streamWorkerAssistant,
   streamWorkerDraft,
 } from "./stream.js";
@@ -90,6 +91,32 @@ describe("Worker transcript turns", () => {
     expect(
       readConversationPage(host.db, { conversation }).turns[0]?.state,
     ).toBe("done");
+  });
+
+  it("keeps a running Worker's draft turn open when the watcher sweep runs", async () => {
+    world = await bootTmuxWorld();
+    await startWorker();
+    const host = world.services;
+    streamWorkerDraft(host, "wrk-1", "Let me", "Let me examine");
+    expect(closeFinishedWorkerStreamTurns(host.db, host.now().toISOString())).toBe(0);
+    const states = host.db
+      .prepare("SELECT status FROM turns")
+      .all()
+      .map((row) => row.status);
+    expect(states).toEqual(["running"]);
+  });
+
+  it("clears pending draft timers when the daemon stops", async () => {
+    world = await bootTmuxWorld();
+    await startWorker();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      streamWorkerAssistant(world.services, "wrk-1", "Half written");
+      await world.daemon.close();
+      expect(() => vi.runAllTimers()).not.toThrow();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("uses worker-stream for transcript drafts and closes a parked draft when the next segment opens", async () => {

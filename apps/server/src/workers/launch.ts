@@ -66,7 +66,7 @@ import { watchWorkerPrs } from "./pr-watch.js";
 import { nextWorkerStatus, type RunFact } from "./status.js";
 import { syncJoinedStreamPull } from "./stream-pull.js";
 import { startPaneStream } from "./pane-stream.js";
-import { closeFinishedWorkerStreamTurns } from "./stream.js";
+import { closeFinishedWorkerStreamTurns, closeWorkerStreams } from "./stream.js";
 import {
   closeTranscriptFollows,
   followWorkerTranscript,
@@ -949,6 +949,7 @@ export function createWorkerWatcher(host: WorkerHost, intervalMs = WATCH_INTERVA
       await sweep;
       closeTranscriptFollows(host.db);
       await closeAcpWorkers(host.db);
+      closeWorkerStreams(host.db);
     },
   };
 }
