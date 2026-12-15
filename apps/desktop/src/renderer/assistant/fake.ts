@@ -1938,6 +1938,7 @@ type FakeAssistantOptions = {
   fileReply?: boolean
   soulChange?: boolean
   catchUp?: boolean
+  replySuggest?: boolean
   handoff?: FakeHandoffKind
   choiceAfterMessage?: boolean
   designCard?: boolean
@@ -2151,6 +2152,12 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
         readSeq: FAKE_CATCH_UP_READ_SEQ,
       }
     }
+  }
+  if (!empty && options.replySuggest === true) {
+    transcripts[LONG_THREAD_KEY] = [
+      msg('user', 'Which release should ship first?', at(0, 18, 1), { seq: 1 }),
+      msg('assistant', 'Both passed CI. Pick which one ships first.', at(0, 18, 2), { seq: 2 }),
+    ]
   }
   if (!empty && options.searchSuggestions === true) {
     transcripts[LONG_THREAD_KEY] = [

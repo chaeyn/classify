@@ -36,5 +36,7 @@ describe('account hand-off default', () => {
     })
     expect(parseDefaultsPatch({ handoff: 'off' })).toBeNull()
     expect(parseDefaultsPatch({ handoff: { default: 'auto' } })).toBeNull()
+    expect(parseDefaultsPatch({ replySuggest: false })).toEqual({ replySuggest: false })
+    expect(parseDefaultsPatch({ replySuggest: 'off' })).toBeNull()
   })
 })

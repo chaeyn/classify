@@ -13,11 +13,16 @@ import {
 import { resolveBotAppearance } from '../../shared/bot-appearance'
 import { botDisplayName, readableBotName } from '../../shared/botDisplayName'
 import { ApprovalDock } from '../approvals'
+import { approvalsSource } from '../approvals/approvalsSource'
+import { useApprovals } from '../approvals/useApprovals'
 import { mainSessionKey, userBubbleName, type Agent, type Message } from '../../shared/assistant'
 import { stripTeamPreamble, type TeamMemberName } from '../../shared/teamRouting'
 import type { MaruServerApi, MaruServerStatus } from '../../shared/connection'
 import { CatchUpCard } from './CatchUpCard'
 import { useCatchUp } from './catchUpClient'
+import { useReplySuggestion } from './replySuggestClient'
+import { suggestionAfter, suggestionSettingsOn } from './replySuggestTrigger'
+import { useServerSettings } from './useServerSettings'
 import { botAppearanceStore, useResolvedAppearance } from './botAppearance'
 import { Avatar } from './Avatar'
 import { ModelControls } from './ChatControls'
@@ -433,14 +438,26 @@ export function Conversation({
   visible?: boolean
 }) {
   const t = useT()
-  const { store, workers: workersApi, connection, subscriptions: subscriptionsApi } = useAssistant()
+  const {
+    store,
+    workers: workersApi,
+    connection,
+    subscriptions: subscriptionsApi,
+    serverSettings,
+  } = useAssistant()
   const state = useAssistantState()
   const serverView = useMaruServerView(connection?.maruServer)
+  const serverSettingsSnapshot = useServerSettings(serverSettings ?? null)
+  const approvals = useApprovals()
   const now = useNow(true, 60_000)
   const composer = useRef<ComposerHandle>(null)
   const conversationMainRef = useRef<HTMLDivElement>(null)
   const [dragging, setDragging] = useState(false)
   const [modelMenuOpen, setModelMenuOpen] = useState(false)
+  const [composerEmpty, setComposerEmpty] = useState<{ key: string | null; empty: boolean }>({
+    key: null,
+    empty: false,
+  })
   const view = state.view
   const agent = selectCurrentAgent(state)
   const agentName = useResolvedAppearance(agent?.id ?? '', agent?.name ?? '').displayName
@@ -722,6 +739,27 @@ export function Conversation({
     view?.session?.kind === 'existing'
       ? view.session.key
       : `new:${view?.kind === 'agent' ? view.agentId : view?.kind === 'group' ? view.groupId : ''}`
+
+  const approvalWaiting = (approvals?.pending ?? []).some(
+    (request) => request.sessionKey !== null && chatKeys.includes(request.sessionKey),
+  )
+  const approvalsLoading = approvalsSource() !== undefined && approvals === null
+  const suggestionSessionKey = view?.session?.kind === 'existing' ? view.session.key : null
+  const suggestionAfterSeq = suggestionAfter(messages, running)
+  const suggestionOn =
+    visible &&
+    connected &&
+    (serverSettings === null || suggestionSettingsOn(serverSettingsSnapshot)) &&
+    compose === null &&
+    composerEmpty.key === conversationId &&
+    composerEmpty.empty &&
+    !approvalsLoading &&
+    !approvalWaiting
+  const { suggestion, mark: markSuggestion } = useReplySuggestion({
+    sessionKey: suggestionSessionKey,
+    after: suggestionAfterSeq,
+    enabled: suggestionOn,
+  })
 
   useEffect(() => {
     if (!composer.current) return
@@ -1055,6 +1093,15 @@ export function Conversation({
               intent={composerIntent(compose)}
               onCancelIntent={() => store.dispatch({ type: 'compose', intent: null })}
               onEditLast={targets.editable ? editLast : undefined}
+              suggestion={suggestion}
+              onSuggestionMark={markSuggestion}
+              onEmptyChange={(empty) =>
+                setComposerEmpty((current) =>
+                  current.key === conversationId && current.empty === empty
+                    ? current
+                    : { key: conversationId, empty },
+                )
+              }
             />
           </div>
         )}

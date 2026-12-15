@@ -110,6 +110,8 @@ const NAVIGATION: { label: MessageKey; items: NavigationItem[] }[] = [
           'settings.transparency',
           'settings.appIcon',
           'system.defaults.title',
+          'system.defaults.replySuggest',
+          'system.defaults.replySuggestDescription',
           'system.discord.show',
         ],
       },

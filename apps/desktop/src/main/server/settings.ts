@@ -39,7 +39,14 @@ function errorText(error: unknown): string {
 
 type DefaultsSource = Pick<
   Settings,
-  'permission' | 'effort' | 'device' | 'resume' | 'soulApply' | 'handoff' | 'personName'
+  | 'permission'
+  | 'effort'
+  | 'device'
+  | 'resume'
+  | 'soulApply'
+  | 'handoff'
+  | 'personName'
+  | 'replySuggest'
 >
 
 function toDefaults(settings: DefaultsSource): ServerDefaults {
@@ -52,6 +59,7 @@ function toDefaults(settings: DefaultsSource): ServerDefaults {
     handoff: settings.handoff?.default ?? 'ask',
     handoffSeconds: settings.handoff?.afterSeconds ?? 30,
     ...(settings.personName === undefined ? {} : { personName: settings.personName }),
+    replySuggest: settings.replySuggest !== false,
   }
 }
 

@@ -256,6 +256,8 @@ test("every state has a unique id and a known scenario", () => {
         "soul",
         "catch-up",
         "catch-up-structure",
+        "suggestion",
+        "suggestion-long",
         "handoff-one",
         "handoff-two",
         "handoff-auto",

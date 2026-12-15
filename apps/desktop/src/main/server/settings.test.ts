@@ -82,6 +82,7 @@ describe('server settings service', () => {
         soulApply: 'auto',
         handoff: 'ask',
         handoffSeconds: 30,
+        replySuggest: true,
       },
     })
     expect(server.requests.some((request) => request.method === 'settings.get')).toBe(true)
@@ -109,10 +110,27 @@ describe('server settings service', () => {
           soulApply: 'auto',
           handoff: 'ask',
           handoffSeconds: 30,
+          replySuggest: true,
         },
       }),
     )
     expect(server.settings()).toMatchObject({ permission: 'workspace', effort: 'low' })
+  })
+
+  it('saves the reply suggestion switch on the server', async () => {
+    const server = await startServer()
+    const device = openDevice()
+    await pair(server, device)
+
+    expect(await device.settings.update({ replySuggest: false })).toEqual({ ok: true })
+
+    expect(server.settings().replySuggest).toBe(false)
+    await vi.waitFor(() =>
+      expect(device.settings.snapshot()).toMatchObject({
+        state: 'ready',
+        defaults: { replySuggest: false },
+      }),
+    )
   })
 
   it('shows a name saved on one device on a second device', async () => {
@@ -210,6 +228,7 @@ describe('server settings service', () => {
         soulApply: 'auto',
         handoff: 'ask',
         handoffSeconds: 30,
+        replySuggest: true,
       },
     })
   })
@@ -297,6 +316,7 @@ describe('server settings service', () => {
         soulApply: 'auto',
         handoff: 'ask',
         handoffSeconds: 30,
+        replySuggest: true,
       },
     })
     expect(await device.settings.update({ effort: 'low' })).toEqual({

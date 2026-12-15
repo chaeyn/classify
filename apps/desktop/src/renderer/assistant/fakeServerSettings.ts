@@ -14,6 +14,7 @@ export function createFakeServerSettings(): ServerSettingsApi {
     handoff: 'ask',
     handoffSeconds: 30,
     personName: null,
+    replySuggest: true,
   }
   const listeners = new Set<(snapshot: ServerSettingsSnapshot) => void>()
   const snapshot = (): ServerSettingsSnapshot => ({ state: 'ready', defaults })
