@@ -303,6 +303,39 @@ async function main() {
   const databasePath = path.join(dataDir, "maru.db");
   copyFileSync(seedPath, databasePath);
   const devices = addClientDevices(databasePath, SUBSCRIBERS);
+  const seeded = new DatabaseSync(databasePath);
+  const benchAt = "2026-01-01T00:00:00.000Z";
+  seeded
+    .prepare(
+      `INSERT INTO documents (id, kind, parent, position, title, body, props, "schema", views, ystate, update_seq, created, updated, updated_by, trashed_at, derived_at, conversation, name)
+       VALUES (?, 'page', NULL, 'a0', 'Bench', '', '{}', NULL, NULL, ?, 0, ?, ?, 'local', NULL, ?, NULL, NULL)`,
+    )
+    .run("bench-document", Buffer.alloc(0), benchAt, benchAt, benchAt);
+  seeded.close();
+  const mcpScript = path.join(home, "bench-mcp.mjs");
+  writeFileSync(
+    mcpScript,
+    `let buffer = "";
+const send = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
+process.stdin.setEncoding("utf8");
+process.stdin.on("data", (chunk) => {
+  buffer += chunk;
+  for (;;) {
+    const newline = buffer.indexOf("\\n");
+    if (newline === -1) break;
+    const line = buffer.slice(0, newline);
+    buffer = buffer.slice(newline + 1);
+    if (line.trim().length === 0) continue;
+    const message = JSON.parse(line);
+    if (message.id === undefined) continue;
+    if (message.method === "initialize") send({ jsonrpc: "2.0", id: message.id, result: { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "bench", version: "0.0.0" } } });
+    else if (message.method === "tools/list") send({ jsonrpc: "2.0", id: message.id, result: { tools: [{ name: "ping", description: "ping", inputSchema: { type: "object" } }] } });
+    else if (message.method === "ping") send({ jsonrpc: "2.0", id: message.id, result: {} });
+    else send({ jsonrpc: "2.0", id: message.id, error: { code: -32601, message: "unknown" } });
+  }
+});
+`,
+  );
   const env = {
     PATH: process.env.PATH ?? "",
     HOME: home,
@@ -377,6 +410,22 @@ async function main() {
           add(id, label, Number.NaN, "ms", error instanceof Error ? error.message.slice(0, 80) : "failed");
         }
       }
+
+      const docStarted = performance.now();
+      const synced = await rpc(socketPath, "document.sync", { documents: [{ id: "bench-document", stateVector: "" }] });
+      add("document-first", "first document read", performance.now() - docStarted, "ms", `documents ${String(synced.result.documents?.length ?? 0)}`);
+
+      await rpc(socketPath, "connector.add", {
+        id: "bench-connector",
+        title: "Bench",
+        auth: "none",
+        target: { transport: "stdio", command: process.execPath, args: [mcpScript], cwd: null },
+        toolRules: [{ name: "ping", effect: "read" }],
+      });
+      await rpc(socketPath, "connection.add", { id: "bench-connection", connector: "bench-connector", label: "main" });
+      const connectorStarted = performance.now();
+      const tested = await rpc(socketPath, "connection.test", { id: "bench-connection" });
+      add("connector-first", "first connector call", performance.now() - connectorStarted, "ms", `outcome ${tested.result.outcome}`);
 
       const marks = [];
       for (let run = 0; run < options.calls; run += 1) {
