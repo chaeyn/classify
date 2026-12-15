@@ -233,6 +233,32 @@ describe("WebRtcTransport", () => {
     expect(peer.remoteCandidates).toEqual([{ candidate: "c1", mid: "0" }]);
     transport.close();
   });
+
+  it("delivers a message that arrives before every channel is open", async () => {
+    const aPeer = new FakePeer();
+    const bPeer = new FakePeer();
+    aPeer.other = bPeer;
+    bPeer.other = aPeer;
+    const a = new WebRtcTransport({ peer: aPeer, sendSignal: () => undefined });
+    const b = new WebRtcTransport({ peer: bPeer, sendSignal: () => undefined });
+    const aStreams: ConnectStream[] = [];
+    const received: Uint8Array[] = [];
+    a.onstream = (stream) => aStreams.push(stream);
+    b.onstream = (stream) => {
+      stream.onmessage = (data) => received.push(data);
+    };
+    aPeer.openAll();
+    await waitFor(() => aStreams.length === 1);
+    const aStream = aStreams[0];
+    if (aStream === undefined) throw new Error("no stream");
+    bPeer.channels.get(0)?.open();
+    aStream.send(new Uint8Array([7, 8]));
+    expect(received).toEqual([]);
+    bPeer.openAll();
+    expect(received.map((data) => [...data])).toEqual([[7, 8]]);
+    a.close();
+    b.close();
+  });
 });
 
 describe("attachWebRtc", () => {
