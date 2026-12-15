@@ -124,6 +124,7 @@ type Entry = {
   peer: Peer;
   dir: string;
   imagesInPrompt: boolean;
+  acpMcp: boolean;
   idleMs: number;
   idle: ReturnType<typeof setTimeout> | undefined;
   generation: number;
@@ -150,8 +151,9 @@ type Live = {
   settings: Settings;
   sessionId: string;
   raw: unknown;
-  server: Server;
-  socket: string;
+  server: Server | undefined;
+  socket: string | undefined;
+  serverId: string;
   startedAt: number;
   startMs: number;
   lastUsed: number;
@@ -211,10 +213,12 @@ const gates = new Map<string, Promise<void>>();
 const lives = new Set<Live>();
 const parked = new Set<ParkedAgentSlot>();
 const bySession = new Map<string, Live>();
+const byMcpServer = new Map<string, Live>();
 const byConversation = new Map<string, Live>();
 const stoppedFor = new Map<string, string>();
 const connections = new WeakMap<Server, Set<Socket>>();
 let socketCount = 0;
+let mcpServerCount = 0;
 let useCount = 0;
 
 function nextUse(): number {
@@ -868,7 +872,8 @@ async function startEntry(
     notify: (method, params) => {
       onNotify(method, params);
     },
-    request: (method, params) => answerPermission(engine, method, params),
+    request: (method, params) =>
+      method === "mcp/message" ? answerMcpMessage(params) : answerPermission(engine, method, params),
   });
   const entry: Entry = {
     accountId,
@@ -878,6 +883,7 @@ async function startEntry(
     peer,
     dir,
     imagesInPrompt: false,
+    acpMcp: false,
     idleMs,
     idle: undefined,
     generation: 1,
@@ -931,6 +937,7 @@ async function startEntry(
     if (input.authMethod !== undefined) await Promise.race([authenticate(engine, peer, input.authMethod), asksSignIn]);
     entry.imagesInPrompt =
       field(initialized, "agentCapabilities", "promptCapabilities", "image") === true;
+    entry.acpMcp = field(initialized, "agentCapabilities", "mcpCapabilities", "acp") === true;
     if (entry.stopped)
       throw new AgentError("the agent start was abandoned", null, null);
     entries.set(entry.commandKey, entry);
@@ -965,39 +972,48 @@ async function openLive(
   reason: string,
 ): Promise<Live> {
   clearIdle(entry);
-  socketCount += 1;
-  const socket = join(entry.dir, `mcp-${String(socketCount)}.sock`);
+  const serverId = `maru-${String((mcpServerCount += 1))}`;
   const holder: { live: Live | undefined } = { live: undefined };
-  const open = new Set<Socket>();
-  const server = createServer((connection) => {
-    open.add(connection);
-    connection.on("error", () => {
-      connection.destroy();
+  let server: Server | undefined;
+  let socket: string | undefined;
+  if (!entry.acpMcp) {
+    socketCount += 1;
+    socket = join(entry.dir, `mcp-${String(socketCount)}.sock`);
+    const open = new Set<Socket>();
+    const created = createServer((connection) => {
+      open.add(connection);
+      connection.on("error", () => {
+        connection.destroy();
+      });
+      const mcp = new Peer(connection, connection, {
+        request: (method, params) => mcpRequest(holder.live, method, params),
+      });
+      connection.on("close", () => {
+        open.delete(connection);
+        mcp.fail(new Error("the mcp socket closed"));
+      });
     });
-    const mcp = new Peer(connection, connection, {
-      request: (method, params) => mcpRequest(holder.live, method, params),
-    });
-    connection.on("close", () => {
-      open.delete(connection);
-      mcp.fail(new Error("the mcp socket closed"));
-    });
-  });
-  connections.set(server, open);
-  await listen(server, socket);
+    connections.set(created, open);
+    await listen(created, socket);
+    server = created;
+  }
   const began = Date.now();
   let opened: { readonly sessionId: string; readonly raw: unknown };
   try {
-    await chmod(socket, SOCKET_MODE);
+    if (socket !== undefined) await chmod(socket, SOCKET_MODE);
+    const mcpServers = entry.acpMcp
+      ? [{ type: "acp", name: CLAUDE_ENGINE.mcpServerName, serverId }]
+      : [
+          {
+            name: CLAUDE_ENGINE.mcpServerName,
+            command: process.execPath,
+            args: [SEMI_SPACE_FLAG, scriptPath("mcp-stdio")],
+            env: [{ name: "MARU_MCP_SOCKET", value: socket ?? "" }],
+          },
+        ];
     const raw = await entry.peer.request("session/new", {
       cwd: input.cwd,
-      mcpServers: [
-        {
-          name: CLAUDE_ENGINE.mcpServerName,
-          command: process.execPath,
-          args: [SEMI_SPACE_FLAG, scriptPath("mcp-stdio")],
-          env: [{ name: "MARU_MCP_SOCKET", value: socket }],
-        },
-      ],
+      mcpServers,
       ...entry.engine.sessionFields(input.request?.cacheTtl),
     });
     const sessionId = text(field(raw, "sessionId"));
@@ -1005,7 +1021,7 @@ async function openLive(
       throw new AgentError("session/new returned no session", null, null);
     opened = { sessionId, raw };
   } catch (error) {
-    await closeServer(server);
+    if (server !== undefined) await closeServer(server);
     throw toAgentError(error);
   }
   const live: Live = {
@@ -1017,6 +1033,7 @@ async function openLive(
     raw: opened.raw,
     server,
     socket,
+    serverId,
     startedAt: began,
     startMs: 0,
     lastUsed: nextUse(),
@@ -1054,6 +1071,7 @@ async function openLive(
   lives.add(live);
   entry.lives.add(live);
   bySession.set(live.sessionId, live);
+  byMcpServer.set(live.serverId, live);
   try {
     await selectModel(live, input.request?.model ?? "", input.request?.effort ?? "");
   } catch (error) {
@@ -1140,7 +1158,7 @@ function closeLive(live: Live, reason: string): Promise<void> {
         KILL_AFTER_MS,
       );
     }
-    await closeServer(live.server);
+    if (live.server !== undefined) await closeServer(live.server);
   })();
   return live.closing;
 }
@@ -1150,6 +1168,7 @@ function dropLive(live: Live, reason: string): void {
   lives.delete(live);
   live.entry.lives.delete(live);
   if (bySession.get(live.sessionId) === live) bySession.delete(live.sessionId);
+  if (byMcpServer.get(live.serverId) === live) byMcpServer.delete(live.serverId);
   if (live.key !== null && byConversation.get(live.key) === live) {
     byConversation.delete(live.key);
     stoppedFor.set(live.key, `restart after ${reason}`);
@@ -1366,34 +1385,69 @@ function answerPermission(engine: ChatEngine, method: string, params: unknown): 
   return Promise.resolve(permissionAnswer(engine, title, options, permissionChoice(title, options, engine, mode)));
 }
 
-function mcpRequest(
+async function answerMcpMessage(params: unknown): Promise<unknown> {
+  const serverId = text(field(params, "serverId"));
+  const method = text(field(params, "method"));
+  const inner = field(params, "params");
+  const live = serverId === undefined ? undefined : byMcpServer.get(serverId);
+  if (live === undefined) return { error: { code: -32602, message: "unknown MCP server" } };
+  if (method === undefined) return { error: { code: -32602, message: "mcp/message needs a method" } };
+  try {
+    return { result: await mcpRequest(live, method, inner, true) };
+  } catch (error) {
+    if (error instanceof RpcError) {
+      return {
+        error: {
+          code: error.code,
+          message: error.message,
+          ...(error.data === undefined ? {} : { data: error.data }),
+        },
+      };
+    }
+    return { error: { code: -32603, message: error instanceof Error ? error.message : "the tool failed" } };
+  }
+}
+
+async function mcpRequest(
   live: Live | undefined,
   method: string,
   params: unknown,
+  modern = false,
 ): Promise<unknown> {
+  const modernResult = modern ? { resultType: "complete", ttlMs: 0, cacheScope: "private" } : {};
+  if (method === "server/discover") {
+    return {
+      ...modernResult,
+      supportedVersions: ["2026-07-28"],
+      capabilities: { tools: {} },
+    };
+  }
   if (method === "initialize") {
     const version = text(field(params, "protocolVersion")) ?? "2025-06-18";
-    return Promise.resolve({
+    return {
+      ...modernResult,
       protocolVersion: version,
       capabilities: { tools: {} },
       serverInfo: { name: "maru", version: "0.0.0" },
-    });
+    };
   }
   if (method === "tools/list") {
-    return Promise.resolve({
+    return {
+      ...modernResult,
       tools: MODEL_TOOLS.map((tool) => ({
         name: tool.name,
         description: tool.description,
         inputSchema: tool.parameters,
       })),
-    });
+    };
   }
-  if (method === "ping") return Promise.resolve({});
+  if (method === "ping") return modern ? { resultType: "complete" } : {};
   if (method === "tools/call") {
-    if (live === undefined) return Promise.reject(new RpcError(-32603, "the agent is not ready"));
-    return runningTool(live, () => callTool(live, params));
+    if (live === undefined) throw new RpcError(-32603, "the agent is not ready");
+    const result = await runningTool(live, () => callTool(live, params));
+    return modern && typeof result === "object" && result !== null ? { ...result, resultType: "complete" } : result;
   }
-  return Promise.reject(new RpcError(-32601, `no handler for ${method}`));
+  throw new RpcError(-32601, `no handler for ${method}`);
 }
 
 async function runningTool(live: Live, work: () => Promise<unknown>): Promise<unknown> {
@@ -1531,7 +1585,7 @@ async function stopEntry(entry: Entry, reason: string): Promise<void> {
     live.settle?.();
     if (live.closing !== undefined) continue;
     dropLive(live, reason);
-    live.closing = closeServer(live.server);
+    live.closing = live.server === undefined ? Promise.resolve() : closeServer(live.server);
   }
   entry.stopping = killAndRemove(entry, owned);
   await entry.stopping;

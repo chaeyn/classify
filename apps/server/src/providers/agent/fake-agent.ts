@@ -131,9 +131,13 @@ class Peer {
   }
 }
 
+type SessionMcp = {
+  request(method: string, params: unknown): Promise<unknown>;
+};
+
 type Session = {
-  mcp: Peer;
-  child: ChildProcess;
+  mcp: SessionMcp;
+  child: ChildProcess | undefined;
   cli: ChildProcess;
   abort: AbortController;
   stepLimits: { mode: "stop" | "rpc"; remaining: number } | null;
@@ -215,8 +219,10 @@ async function handle(method: string, params: unknown): Promise<unknown> {
         name: "@agentclientprotocol/claude-agent-acp",
         version: "0.108.1",
       },
-      agentCapabilities:
-        process.env.MARU_FAKE_IMAGES === "0" ? {} : { promptCapabilities: { image: true } },
+      agentCapabilities: {
+        ...(process.env.MARU_FAKE_IMAGES === "0" ? {} : { promptCapabilities: { image: true } }),
+        ...(process.env.MARU_FAKE_ACP_MCP === "1" ? { mcpCapabilities: { acp: true } } : {}),
+      },
       authMethods: [],
     };
   }
@@ -238,7 +244,7 @@ function closeSession(params: unknown): unknown {
   sessions.delete(sessionId);
   session.abort.abort();
   session.cli.kill("SIGKILL");
-  session.child.kill();
+  session.child?.kill();
   record("sessions.log", `close ${sessionId}\n`);
   return {};
 }
@@ -247,43 +253,78 @@ async function newSession(params: unknown): Promise<unknown> {
   const startMs = Number(process.env.MARU_FAKE_START_MS ?? "0");
   if (startMs > 0) await new Promise((resolve) => setTimeout(resolve, startMs));
   const server = readList(params, "mcpServers")[0];
-  const command = readText(server, "command");
-  if (command === undefined)
-    throw new RpcError(-32602, "the fake agent needs one stdio MCP server");
-  const args = readList(server, "args").map((arg) =>
-    typeof arg === "string" ? arg : "",
-  );
-  const env: Record<string, string> = {};
-  for (const entry of readList(server, "env")) {
-    const name = readText(entry, "name");
-    const value = readText(entry, "value");
-    if (name !== undefined) env[name] = value ?? "";
+  const kind = readText(server, "type");
+  const serverId = readText(server, "serverId");
+  let mcp: SessionMcp;
+  let child: ChildProcess | undefined;
+  if (kind === "acp" && serverId !== undefined) {
+    let nextRequest = 1;
+    mcp = {
+      async request(method, params: unknown): Promise<unknown> {
+        const response = await client.request("mcp/message", {
+          serverId,
+          requestId: `fake-mcp-${String(nextRequest++)}`,
+          method,
+          params,
+        });
+        if (isRecord(response)) {
+          if ("result" in response) return response["result"];
+          const error = response["error"];
+          if (isRecord(error)) {
+            throw new RpcError(
+              typeof error["code"] === "number" ? error["code"] : -32603,
+              readText(error, "message") ?? "the MCP call failed",
+            );
+          }
+        }
+        throw new RpcError(-32603, "the MCP response has no outcome");
+      },
+    };
+    recordJson("mcp.json", { type: kind, serverId });
+  } else {
+    const command = readText(server, "command");
+    if (command === undefined)
+      throw new RpcError(-32602, "the fake agent needs one stdio MCP server");
+    const args = readList(server, "args").map((arg) =>
+      typeof arg === "string" ? arg : "",
+    );
+    const env: Record<string, string> = {};
+    for (const entry of readList(server, "env")) {
+      const name = readText(entry, "name");
+      const value = readText(entry, "value");
+      if (name !== undefined) env[name] = value ?? "";
+    }
+    recordJson("mcp.json", { command, args });
+    const spawned = spawn(command, args, {
+      env: { ...process.env, ...env },
+      stdio: ["pipe", "pipe", "ignore"],
+    });
+    child = spawned;
+    children.push(spawned);
+    const stdin = spawned.stdin;
+    const stdout = spawned.stdout;
+    const peer = new Peer(
+      stdout,
+      stdin,
+      () => Promise.reject(new RpcError(-32601, "the fake does not serve mcp")),
+      () => undefined,
+    );
+    await peer.request("initialize", {
+      protocolVersion: "2025-06-18",
+      capabilities: {},
+      clientInfo: { name: "fake", version: "0" },
+    });
+    peer.notify("notifications/initialized", {});
+    mcp = peer;
   }
-  recordJson("mcp.json", { command, args });
-  const child = spawn(command, args, {
-    env: { ...process.env, ...env },
-    stdio: ["pipe", "pipe", "ignore"],
-  });
-  children.push(child);
-  const stdin = child.stdin;
-  const stdout = child.stdout;
-  const mcp = new Peer(
-    stdout,
-    stdin,
-    () => Promise.reject(new RpcError(-32601, "the fake does not serve mcp")),
-    () => undefined,
-  );
-  await mcp.request("initialize", {
-    protocolVersion: "2025-06-18",
-    capabilities: {},
-    clientInfo: { name: "fake", version: "0" },
-  });
-  mcp.notify("notifications/initialized", {});
   const sessionId = `synthetic-session-${String(nextSession)}`;
   nextSession += 1;
   const cli = spawn("sleep", ["100000"], { stdio: "ignore" });
   children.push(cli);
   sessions.set(sessionId, { mcp, child, cli, abort: new AbortController(), stepLimits: null, stubbornLimit: false });
+  if (kind === "acp" && serverId !== undefined) {
+    record("mcp-acp.jsonl", `${JSON.stringify({ sessionId, serverId })}\n`);
+  }
   const ttl = readText(params, "_meta", "claudeCode", "options", "env", "CLAUDE_CODE_PROMPT_CACHE_TTL") ?? "-";
   record("sessions.log", `open ${sessionId} ${String(cli.pid ?? 0)} ${ttl}\n`);
   return {
@@ -348,6 +389,24 @@ async function prompt(params: unknown): Promise<unknown> {
   record("prompts.jsonl", `${JSON.stringify({ sessionId, prompt: promptBlocks })}\n`);
   const said = promptBlocks.map((block) => readText(block, "text") ?? "").join("\n");
   const newest = readText(promptBlocks.at(-1), "text") ?? "";
+  const raw = jsonAfter(said, "MARU_FAKE_MCP_RAW");
+  if (raw !== undefined) {
+    const command = isRecord(raw) ? raw : {};
+    let outcome: unknown;
+    try {
+      outcome = await client.request("mcp/message", {
+        serverId: readText(command, "serverId") ?? "",
+        requestId: readText(command, "requestId") ?? "raw-1",
+        method: readText(command, "method") ?? "tools/call",
+        params: command["params"],
+      });
+    } catch (error) {
+      outcome = { rpcError: isRecord(error) ? { code: error["code"], message: error["message"] } : String(error) };
+    }
+    recordJson("mcp-raw.json", outcome);
+    say(sessionId, "raw");
+    return { stopReason: "end_turn", usage: { inputTokens: 1, outputTokens: 1 } };
+  }
   if (newest.includes("MARU_FAKE_CRASH")) {
     session.cli.kill("SIGKILL");
     sessions.delete(sessionId);
