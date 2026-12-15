@@ -266,6 +266,17 @@ describe("runTool", () => {
     expect(existsSync(join(fixture.folder, ".shell-output"))).toBe(false);
   });
 
+  it("hides the service credential directory from shell commands", async () => {
+    const fixture = openFixture("full");
+    vi.stubEnv("CREDENTIALS_DIRECTORY", "/run/credentials/maru.service");
+    try {
+      const result = await callTool(fixture, "shell", { command: "printf %s \"${CREDENTIALS_DIRECTORY:-absent}\"" });
+      expect(result.text).toBe("absent");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("does not run a command that contains maru-mail-send", async () => {
     const fixture = openFixture("full");
     const outcome = await callTool(fixture, "shell", { command: "maru-mail-send; touch ran" });
