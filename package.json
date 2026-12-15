@@ -36,6 +36,7 @@
     "notices:check": "node scripts/third-party-notices.mjs --check",
     "cleanup": "node scripts/maru-cleanup.mjs",
     "bench:desktop": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/bench-desktop.mjs",
+    "bench:desktop-panes": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning --experimental-transform-types scripts/bench-desktop-panes.mjs",
     "bench:document": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/bench-document.mjs",
     "bench:profile": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/bench-profile.mjs",
     "bench:bundle": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/bench-bundle.mjs",

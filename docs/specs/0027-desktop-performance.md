@@ -43,11 +43,12 @@ The Memory row also prints the resident memory of the app's whole process tree (
 
 The numbers depend on the machine. Compare runs on the same machine, before and after a change. `&fakeLong=<n>` on the fake-mode URL adds the long thread for manual checks.
 
-Three more scripts find the cause behind a number:
+Four more scripts cover the causes behind a number and the extra measurements:
 
 | Script                   | What it prints                                                                                                                                                                                                                                                                                                                                                                                                       |
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `npm run bench:profile`  | A CPU profile of one flow in fake mode (`--scenario stream`, `switch`, `scroll`, or `idle`; `--messages <n>`), mapped back to source files: self time by file and by function, and time in app functions with what they call. `--callers <name>` lists who calls a function. `--counts` prints how often each function ran instead, which shows what re-renders. `--out` and `--profile` save and re-read a profile. |
+| `npm run bench:desktop-panes` | A Maru Server bot paired to a fake server with one running Worker, a Worker transcript conversation and the long thread. Opens Settings, reads the Worker transcript while the Worker updates, idles with the Worker pane open, opens a document and two terminals, and records the process-tree RSS, renderer and main CPU, and request counts on the fake server. It also replays the redraw terminal fixture through `TerminalStateClient` and reports the time per frame. Options: `--runs`, `--messages`, `--transcript-rows`, `--worker-updates`, `--update-delay`, `--idle`, `--only settings,worker,panes,terminal`, `--json`. |
 | `npm run bench:bundle`   | The JS files `index.html` loads before first paint, and which packages and app files they hold, from a source-map build.                                                                                                                                                                                                                                                                                             |
 | `npm run bench:doc-text` | Office text extraction of generated DOCX and XLSX files, in the calling thread and in the built worker: total time and the longest stall of the calling thread.                                                                                                                                                                                                                                                      |
 
@@ -169,7 +170,7 @@ The issue #942 pass (November 2026) found and fixed a regression in streaming co
 - `startupImports.test.ts`: the renderer's static imports stay clear of code that loads on first use.
 - `shared/i18n/runtime.test.ts`: one date formatter per locale and options, rebuilt after a minute.
 - `scripts/bench-desktop.test.mjs`: option parsing, bundle accounting, the side-by-side rows, the fake server's seed, the streamed reply, and the process-tree memory sum.
-- `scripts/bench-profile.test.mjs`, `scripts/bench-bundle.test.mjs`, `scripts/bench-doc-text.test.mjs`: the arithmetic of each script on small made-up inputs.
+- `scripts/bench-profile.test.mjs`, `scripts/bench-bundle.test.mjs`, `scripts/bench-doc-text.test.mjs`, `scripts/bench-desktop-panes.test.mjs`: the arithmetic of each script on small made-up inputs.
 
 ## Open questions
 
