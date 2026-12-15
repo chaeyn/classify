@@ -21,7 +21,7 @@ interface Upload {
 
 const uploads = new Map<string, Upload>();
 
-export interface PulledChunk {
+interface PulledChunk {
   readonly bytes: Buffer;
   readonly size: number;
 }
