@@ -292,7 +292,7 @@ async function decide(host: LoopHost, held: Held): Promise<void> {
     },
   );
   const preparedCall = onReady
-    .then(afterTurn)
+    .then(yieldToIo)
     .then(() => prepareTurn(host, held.turnId, target))
     .catch(() => null);
   const route = await routeCall;
@@ -305,9 +305,9 @@ async function decide(host: LoopHost, held: Held): Promise<void> {
   applyRoute(host, held, route);
 }
 
-function afterTurn(): Promise<void> {
+function yieldToIo(): Promise<void> {
   return new Promise((resolve) => {
-    setImmediate(resolve);
+    setTimeout(resolve, 0);
   });
 }
 
