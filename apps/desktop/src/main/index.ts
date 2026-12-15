@@ -1,3 +1,4 @@
+import { isExternalWebUrl } from './external-link'
 import {
   app,
   BrowserWindow,
@@ -360,7 +361,7 @@ async function createMainWindow(): Promise<void> {
   })
 
   window.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith('https:')) void shell.openExternal(url)
+    if (isExternalWebUrl(url)) void shell.openExternal(url)
     return { action: 'deny' }
   })
   window.webContents.on('will-navigate', (event) => event.preventDefault())
