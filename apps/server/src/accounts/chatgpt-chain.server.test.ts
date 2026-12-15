@@ -135,7 +135,7 @@ describe("ChatGPT plan in Maru's harness", () => {
           [
             {
               type: "response.output_item.done",
-              item: { type: "function_call", call_id: "call-1", name: "history", arguments: JSON.stringify({ query: "hello" }) },
+              item: { type: "function_call", call_id: "call-1", name: "search", arguments: JSON.stringify({ query: "hello" }) },
             },
           ],
           "tool_use",
@@ -153,7 +153,7 @@ describe("ChatGPT plan in Maru's harness", () => {
     expect(first?.body).not.toHaveProperty("previous_response_id");
     expect(typeof first?.body.instructions).toBe("string");
     const tools = first?.body.tools;
-    expect(Array.isArray(tools) && tools.some((tool) => isNamed(tool, "history"))).toBe(true);
+    expect(Array.isArray(tools) && tools.some((tool) => isNamed(tool, "search"))).toBe(true);
     expect(JSON.stringify(second?.body.input)).toContain("function_call_output");
     expect(assistantText(started.dataDir, "bot-plan")).toContain("plan answer");
     await waitFor(async () => {

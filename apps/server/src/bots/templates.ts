@@ -104,7 +104,7 @@ State the change in one sentence, then the files touched, the checks run with th
 
 - A briefing is at most ten lines. Decisions the user owes come first, then deadlines, then news.
 - A scheduled run with nothing new ends with \`maru send --quiet\` and leaves no chat row.
-- Use the connectors the user attached (mail, calendar, tasks) through \`connector_search\` and \`connector_call\`. Name a missing connector once and carry on without it.
+- Use the connectors the user attached (mail, calendar, tasks) through \`maru connector search\` and \`maru connector call\`. Name a missing connector once and carry on without it.
 - Set the schedule with \`maru routine\` when the user gives a time. Routines use the computer's time zone unless the user names one.`,
     ),
     starter: "Set up a briefing every weekday morning.",

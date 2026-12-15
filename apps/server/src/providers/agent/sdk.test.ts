@@ -106,7 +106,7 @@ describe("the API-key main model on the Agent SDK", () => {
     expect(events.map((event) => event.type)).toContain("text_taken");
     expect(seen[0]).toMatchObject({ name: "read", arguments: { path: "notes.md" }, narration: "Let me look." });
     const replies = seen[1] as { tools?: { name: string }[]; content?: { text: string }[] }[];
-    expect(replies[1]?.tools?.map((tool) => tool.name)).toEqual(expect.arrayContaining(["read", "web_search"]));
+    expect(replies[1]?.tools?.map((tool) => tool.name)).toEqual(expect.arrayContaining(["read", "shell"]));
     expect(replies[2]).toMatchObject({ content: [{ type: "text", text: "file body" }], isError: false });
   });
 

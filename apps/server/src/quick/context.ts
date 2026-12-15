@@ -9,7 +9,7 @@ import type { ModelTool } from "../providers/index.js";
 export const QUICK_REFUSAL = "Quick chat is read-only. To change anything, continue in the main chat.";
 
 export const QUICK_COMMANDS_TEXT =
-  "maru doc text <file> prints the text of an HWP, HWPX, PDF, DOCX, XLSX, or PPTX file in your folder, such as a mail attachment a connector saved. It is the only maru command that runs here.";
+  "maru doc text <file> prints the text of an HWP, HWPX, PDF, DOCX, XLSX, or PPTX file in your folder, such as a mail attachment a connector saved. maru web search, maru history, maru connector search, and read-only maru connector call also run here. Other maru commands do not.";
 
 const QUICK_NOTE = [
   "# Quick chat",
@@ -31,7 +31,13 @@ const QUICK_TOOL_NAMES: ReadonlySet<string> = new Set([
 
 const RECAP_MESSAGES = 6;
 const RECAP_CLIP = 600;
-const DOC_TEXT_COMMAND = /^maru doc text ([\w./@+:=-]+)$/u;
+const QUICK_SHELL_COMMANDS: readonly RegExp[] = [
+  /^maru doc text [\w./@+:=-]+$/u,
+  /^maru history [^;&|<>`$()\n]+$/u,
+  /^maru web search [^;&|<>`$()\n]+$/u,
+  /^maru connector search [^;&|<>`$()\n]+$/u,
+  /^maru connector call [^;&|<>`$()\n]+$/u,
+];
 
 export function isQuickConversation(db: DatabaseSync, conversationId: string): boolean {
   const row = db.prepare("SELECT kind FROM conversations WHERE id = ?").get(conversationId);
@@ -46,7 +52,7 @@ export function quickToolRefused(name: string, args: Readonly<Record<string, unk
   if (!QUICK_TOOL_NAMES.has(name)) return true;
   if (name !== "shell") return false;
   const command = args["command"];
-  return typeof command !== "string" || !DOC_TEXT_COMMAND.test(command.trim());
+  return typeof command !== "string" || !QUICK_SHELL_COMMANDS.some((pattern) => pattern.test(command.trim()));
 }
 
 export function historyConversation(db: DatabaseSync, conversationId: string): string {

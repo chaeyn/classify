@@ -148,6 +148,10 @@ import type { PushSender } from "../push/sender.js";
 import { dropPushToken, registerPush } from "../push/tokens.js";
 import { writeExternal, writeTtsVoice } from "../voice/settings.js";
 import { MethodError } from "./errors.js";
+import { historyConversation, quickToolRefused, QUICK_REFUSAL } from "../quick/context.js";
+import { runWebSearch } from "../websearch/search.js";
+import { searchHistory } from "../tools/history.js";
+import { runConnectorTool } from "../tools/connector.js";
 import type { Hub, Subscriber } from "./hub.js";
 import type { QuietGc } from "../daemon/quiet-gc.js";
 
@@ -445,6 +449,19 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
   "websearch.set": (services, _caller, params) => setWebSearch(services, params),
   "websearch.remove": (services, _caller, params) => removeWebSearch(services, params.provider),
   "websearch.order": ({ db, now }, _caller, params) => orderWebSearch(db, params.providers, now()),
+  "web.search": async (services, caller, params) => {
+    if (caller.kind !== "bot") throw new MethodError("forbidden", "web.search runs inside a bot turn");
+    if (quickToolRefused("web_search", { query: params.query })) throw new MethodError("forbidden", QUICK_REFUSAL);
+    const outcome = await runWebSearch({ db: services.db, secrets: services.secrets, fetch: services.fetch, now: services.now }, params);
+    return { status: outcome.status === "failed" ? "failed" : "done", text: outcome.text };
+  },
+  "history.search": (services, caller, params) => {
+    if (caller.kind !== "bot") throw new MethodError("forbidden", "history.search runs inside a bot turn");
+    if (quickToolRefused("history", { query: params.query })) throw new MethodError("forbidden", QUICK_REFUSAL);
+    const conversation = historyConversation(services.db, caller.conversationId);
+    const outcome = searchHistory(services.db, conversation, params.query, params.limit ?? 5, services.dataDir);
+    return { status: outcome.status === "done" ? "done" : "failed", text: outcome.text };
+  },
   "typesafe.get": (services) => readTypesafe(services),
   "typesafe.set": (services, _caller, params) => setTypesafe(services, params.apiKey),
   "typesafe.test": (services) => testTypesafe(services),
@@ -669,6 +686,12 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
   "connector.remove": ({ db, secrets, mcp, now }, _caller, params) =>
     removeConnector(db, secrets, params.id, now().toISOString(), mcp),
   "connector.call": (services, caller, params) => callConnectorFromShell(services, caller, params),
+  "connector.search": async (services, caller, params) => {
+    if (caller.kind !== "bot") throw new MethodError("forbidden", "connector.search runs inside a bot turn");
+    if (quickToolRefused("connector_search", {})) throw new MethodError("forbidden", QUICK_REFUSAL);
+    const outcome = await runConnectorTool({ db: services.db }, "connector_search", params);
+    return { status: outcome.status === "done" ? "done" : "failed", text: outcome.text };
+  },
   "connector.propose": ({ db, now }, caller, params) => {
     if (caller.kind !== "bot") throw new MethodError("forbidden", "connector.propose runs inside a bot turn");
     return proposeConnectCard(db, caller, params.connector, params.label ?? null, now().toISOString());

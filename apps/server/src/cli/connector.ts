@@ -60,7 +60,8 @@ export type ConnectorArgs =
     }
   | { readonly action: "signout"; readonly connector: string; readonly label: string }
   | { readonly action: "test"; readonly connector: string; readonly label: string }
-  | { readonly action: "call"; readonly connection: string; readonly tool: string; readonly arguments: Readonly<Record<string, unknown>> };
+  | { readonly action: "call"; readonly connection: string; readonly tool: string; readonly arguments: Readonly<Record<string, unknown>> }
+  | { readonly action: "search"; readonly query: string; readonly connection?: string; readonly catalog?: true };
 
 export const CONNECTOR_USAGE = `  connector ls                         list connectors
   connector add <id> --title <title> (--url <url> | --command <cmd> [--arg <a>]... [--cwd <dir>])
@@ -82,6 +83,8 @@ export const CONNECTOR_USAGE = `  connector ls                         list conn
   connector call <connection> <tool> [--json <object>]
                                        call one connector tool from a bot turn and print its result;
                                        the same approvals as connector_call apply
+  connector search <query> [--connection <address>] [--catalog]
+                                       search connector tools from a bot turn
 `;
 
 const TEST_TIMEOUT_MS = 30_000;
@@ -101,12 +104,14 @@ export function parseConnectorArgs(argv: readonly string[]): ConnectorArgs {
   if (action === "test") return { action: "test", ...oneAddress(rest, "usage: maru connector test <connector>/<label>") };
   if (action === "propose") return parsePropose(rest);
   if (action === "call") return parseCall(rest);
-  throw new UsageError("usage: maru connector ls | add | set | rm | signin | signout | test | propose | call");
+  if (action === "search") return parseSearch(rest);
+  throw new UsageError("usage: maru connector ls | add | set | rm | signin | signout | test | propose | call | search");
 }
 
 export async function runConnector(args: ConnectorArgs, socketPath: string, options: RunOptions): Promise<CliResult> {
   if (args.action === "propose") return propose(args, socketPath, options);
   if (args.action === "call") return callTool(args, socketPath, options);
+  if (args.action === "search") return searchTools(args, socketPath, options);
   switch (args.action) {
     case "ls": {
       const { connectors } = await callMethod(socketPath, "connector.list", {}, undefined, options.env);
@@ -636,6 +641,65 @@ async function callTool(
   });
   if (result.status === "done") return { exitCode: 0, stdout: `${result.text}\n`, stderr: "" };
   return { exitCode: 1, stdout: "", stderr: `maru: ${result.status}: ${result.text}\n` };
+}
+
+async function searchTools(
+  args: Extract<ConnectorArgs, { action: "search" }>,
+  socketPath: string,
+  options: RunOptions,
+): Promise<CliResult> {
+  const env = options.env ?? {};
+  const token = env[TURN_TOKEN_ENV];
+  if (typeof token !== "string" || token.length === 0) {
+    return { exitCode: 1, stdout: "", stderr: "maru: maru connector search runs inside a bot turn\n" };
+  }
+  const result = await callMethod(
+    socketPath,
+    "connector.search",
+    {
+      query: args.query,
+      ...(args.connection === undefined ? {} : { connection: args.connection }),
+      ...(args.catalog === undefined ? {} : { catalog: true }),
+    },
+    undefined,
+    env,
+  ).catch((error: unknown) => {
+    if (error instanceof DaemonError && error.code === "unknown_method") {
+      throw new DaemonError(error.code, featureMissingText({ side: "server", feature: "connector.search" }));
+    }
+    throw error;
+  });
+  if (result.status === "done") return { exitCode: 0, stdout: `${result.text}\n`, stderr: "" };
+  return { exitCode: 1, stdout: "", stderr: `maru: ${result.status}: ${result.text}\n` };
+}
+
+const SEARCH_USAGE = "usage: maru connector search <query> [--connection <address>] [--catalog]";
+
+function parseSearch(argv: readonly string[]): ConnectorArgs {
+  const words: string[] = [];
+  let connection: string | undefined;
+  let catalog: true | undefined;
+  for (let index = 0; index < argv.length; index += 1) {
+    const token = argv[index];
+    if (token === undefined) break;
+    if (token === "--connection" || token.startsWith("--connection=")) {
+      if (connection !== undefined) throw new UsageError(SEARCH_USAGE);
+      const read = readOption(argv, index, "--connection");
+      connection = read.value;
+      index = read.index;
+      continue;
+    }
+    if (token === "--catalog") {
+      if (catalog !== undefined) throw new UsageError(SEARCH_USAGE);
+      catalog = true;
+      continue;
+    }
+    if (token.startsWith("-")) throw new UsageError(`unknown option ${token}`);
+    words.push(token);
+  }
+  const query = words.join(" ").trim();
+  if (query.length === 0) throw new UsageError(SEARCH_USAGE);
+  return { action: "search", query, ...(connection === undefined ? {} : { connection }), ...(catalog === undefined ? {} : { catalog }) };
 }
 
 const CALL_USAGE = "usage: maru connector call <connection> <tool> [--json <object>]";

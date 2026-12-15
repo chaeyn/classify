@@ -296,13 +296,11 @@ describe("request bodies", () => {
       expect(Object.fromEntries(sent.map(({ name, strict }) => [name, strict]))).toMatchObject({
         read: false,
         search: false,
-        history: false,
-        connector_search: false,
-        connector_call: false,
         write: true,
         edit: true,
         shell: true,
       });
+      expect(sent.map((tool) => tool.name).sort()).toEqual(["edit", "read", "search", "shell", "write"]);
       expect(sent.find((tool) => tool.name === "read")?.parameters.required).toEqual(["path"]);
     }
   });
