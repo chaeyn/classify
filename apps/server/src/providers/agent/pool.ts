@@ -139,7 +139,6 @@ type Settings = {
   readonly mcp: string;
   readonly model: string;
   readonly effort: string;
-  readonly cacheTtl: string;
   readonly cwd: string;
 };
 
@@ -155,6 +154,7 @@ type Live = {
   startedAt: number;
   startMs: number;
   lastUsed: number;
+  cacheTtlMs: number;
   busy: boolean;
   retire: string | null;
   failed: boolean;
@@ -657,7 +657,7 @@ async function afterTurn(live: Live, clean: boolean, agentFailed: boolean, input
   } else {
     live.failed = false;
   }
-  armLiveIdle(live, input.liveIdleMs ?? CACHE_TTL_MS[input.request.cacheTtl ?? "5m"]);
+  armLiveIdle(live, input.liveIdleMs ?? live.cacheTtlMs);
 }
 
 function brokenAfterFailure(live: Live, agentFailed: boolean, signal: AbortSignal | undefined): string | null {
@@ -725,7 +725,6 @@ function settingName(name: keyof Settings): string {
   if (name === "tools") return "tool list";
   if (name === "mcp") return "mcp config";
   if (name === "cwd") return "folder";
-  if (name === "cacheTtl") return "cache lifetime";
   return name;
 }
 
@@ -736,7 +735,6 @@ function settingsOf(cwd: string, request: ModelRequest | null): Settings {
     mcp: digest(JSON.stringify([scriptPath("mcp-stdio"), CLAUDE_SESSION_OPTIONS, MODEL_TOOLS.map((tool) => tool.name)])),
     model: request?.model ?? "",
     effort: request?.effort ?? "",
-    cacheTtl: request?.cacheTtl ?? "",
     cwd,
   };
 }
@@ -972,6 +970,7 @@ async function openLive(
     startedAt: began,
     startMs: 0,
     lastUsed: nextUse(),
+    cacheTtlMs: CACHE_TTL_MS[input.request?.cacheTtl ?? "5m"],
     busy: false,
     retire: null,
     failed: false,
@@ -1150,9 +1149,13 @@ function onNotify(method: string, params: unknown): void {
   if (live === undefined || !live.busy) return;
   const update = field(params, "update");
   const kind = text(field(update, "sessionUpdate"));
-  live.onActivity();
+  if (!elapsedToolHeartbeat(kind, update)) live.onActivity();
   noteUpdate(live, kind, update);
   live.settle?.();
+}
+
+function elapsedToolHeartbeat(kind: string | undefined, update: unknown): boolean {
+  return kind === "tool_call_update" && typeof field(update, "_meta", "claudeCode", "toolResponse", "elapsedTimeSeconds") === "number";
 }
 
 function noteUpdate(live: Live, kind: string | undefined, update: unknown): void {
@@ -1185,6 +1188,11 @@ function noteToolCall(live: Live, kind: string, update: unknown): void {
   const status = text(field(update, "status"));
   if (status === "completed" || status === "failed") {
     live.openCalls.delete(id);
+    live.writing.delete(id);
+    if (live.writing.size === 0) stopWriting(live);
+    return;
+  }
+  if (kind === "tool_call_update") {
     live.writing.delete(id);
     if (live.writing.size === 0) stopWriting(live);
     return;

@@ -403,6 +403,51 @@ async function prompt(params: unknown): Promise<unknown> {
     say(sessionId, " \n ");
     return { stopReason: "end_turn" };
   }
+  if (
+    said.includes("MARU_FAKE_LOST_TOOL") &&
+    (process.env.MARU_FAKE_LOST_ALWAYS === "1" ||
+      (fakeDir !== undefined && !existsSync(join(fakeDir, "lost-tool"))))
+  ) {
+    if (fakeDir !== undefined) writeFileSync(join(fakeDir, "lost-tool"), "once\n");
+    const toolCallId = "toolu-lost";
+    client.notify("session/update", {
+      sessionId,
+      update: {
+        sessionUpdate: "tool_call",
+        toolCallId,
+        title: "mcp__maru__shell",
+        status: "pending",
+        rawInput: {},
+      },
+    });
+    await session.mcp.request("tools/call", {
+      name: "shell",
+      arguments: { command: "echo lost" },
+    });
+    const heartbeatMs = Number(process.env.MARU_FAKE_TOOL_HEARTBEAT_MS ?? "30000");
+    const beat = setInterval(() => {
+      client.notify("session/update", {
+        sessionId,
+        update: {
+          sessionUpdate: "tool_call_update",
+          toolCallId,
+          status: "in_progress",
+          _meta: { claudeCode: { toolName: "mcp__maru__shell", toolResponse: { elapsedTimeSeconds: 30 } } },
+        },
+      });
+    }, Number.isFinite(heartbeatMs) && heartbeatMs > 0 ? heartbeatMs : 30000);
+    await new Promise<void>((resolve) => {
+      if (session.abort.signal.aborted) {
+        resolve();
+        return;
+      }
+      session.abort.signal.addEventListener("abort", () => {
+        resolve();
+      }, { once: true });
+    });
+    clearInterval(beat);
+    return { stopReason: "cancelled" };
+  }
   if (newest.includes("MARU_FAKE_WAIT")) {
     if (fakeDir !== undefined) await writeFile(join(fakeDir, "ready"), "ready");
     await new Promise<void>((resolve) => {

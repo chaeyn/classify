@@ -182,7 +182,7 @@ describe("one Claude Code process per conversation", () => {
     await waitFor(() => !processAlive(firstAdapter));
   });
 
-  it("runs turns with different cache lifetimes on one account in one process, each session with its own lifetime", async () => {
+  it("reuses a session when the next turn asks for another cache lifetime", async () => {
     const fixture = setup({});
     await turn(fixture.provider, "conv-1", [user("hello")], { cacheTtl: "1h" });
     const adapter = pidOf(fixture.fakeDir);
@@ -191,8 +191,20 @@ describe("one Claude Code process per conversation", () => {
     expect(opened(fixture.fakeDir).map((session) => session.ttl)).toEqual(["1h", "5m"]);
     await turn(fixture.provider, "conv-1", [user("hello"), assistant("ok"), user("check in")], { cacheTtl: "5m" });
     expect(pidOf(fixture.fakeDir)).toBe(adapter);
-    expect(opened(fixture.fakeDir).map((session) => session.ttl)).toEqual(["1h", "5m", "5m"]);
-    expect(logged.find((line) => line.event === "claude process stop")?.fields).toMatchObject({ conversation: "conv-1", reason: "cache lifetime changed" });
+    expect(opened(fixture.fakeDir).map((session) => session.ttl)).toEqual(["1h", "5m"]);
+    expect(logged.filter((line) => line.event === "claude process stop")).toEqual([]);
+  });
+
+  it("finishes a 1h turn with a Maru tool call after a 5m turn in the same session", async () => {
+    const fixture = setup({});
+    await turn(fixture.provider, "conv-1", [user("wake")], { cacheTtl: "5m" });
+    const second = await turn(fixture.provider, "conv-1", [user("wake"), assistant("ok"), user("MARU_FAKE_SHELL echo hi")], { cacheTtl: "1h" });
+    expect(second.text).toBe("workingdone");
+    expect(opened(fixture.fakeDir)).toHaveLength(1);
+    const prompts = promptsOf(fixture.fakeDir);
+    expect(prompts).toHaveLength(2);
+    expect(prompts[1]?.sessionId).toBe(prompts[0]?.sessionId);
+    expect(prompts[1]?.texts).toEqual(["MARU_FAKE_SHELL echo hi"]);
   });
 
   it("keeps the process when the bot ends its own turn, so the next turn resumes", async () => {

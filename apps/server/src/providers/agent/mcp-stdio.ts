@@ -10,6 +10,13 @@ if (socketPath === undefined || socketPath.length === 0) {
 const socket = createConnection(socketPath);
 let open = false;
 const waiting: string[] = [];
+let pendingWrites = 0;
+let exitCode: number | null = null;
+
+function exitWhenDrained(code: number): void {
+  exitCode = code;
+  if (pendingWrites === 0) process.exit(code);
+}
 
 socket.on("connect", () => {
   open = true;
@@ -17,10 +24,10 @@ socket.on("connect", () => {
   waiting.length = 0;
 });
 socket.on("error", () => {
-  process.exit(1);
+  exitWhenDrained(1);
 });
 socket.on("close", () => {
-  process.exit(0);
+  exitWhenDrained(0);
 });
 
 const inbound = createInterface({ input: process.stdin });
@@ -36,7 +43,11 @@ process.stdin.on("close", () => {
 const outbound = createInterface({ input: socket });
 outbound.on("line", (line) => {
   if (line.trim() === "") return;
-  process.stdout.write(`${line}\n`);
+  pendingWrites += 1;
+  process.stdout.write(`${line}\n`, () => {
+    pendingWrites -= 1;
+    if (pendingWrites === 0 && exitCode !== null) process.exit(exitCode);
+  });
 });
 
 function writeSocket(line: string): void {
