@@ -141,8 +141,10 @@ type Session = {
 };
 
 const fakeDir = process.env.MARU_FAKE_DIR;
-if (fakeDir !== undefined && fakeDir.length > 0)
+if (fakeDir !== undefined && fakeDir.length > 0) {
   writeFileSync(join(fakeDir, "pid"), String(process.pid));
+  writeFileSync(join(fakeDir, "exec-argv.json"), JSON.stringify(process.execArgv));
+}
 
 const sessions = new Map<string, Session>();
 const children: ChildProcess[] = [];
@@ -257,6 +259,7 @@ async function newSession(params: unknown): Promise<unknown> {
     const value = readText(entry, "value");
     if (name !== undefined) env[name] = value ?? "";
   }
+  recordJson("mcp.json", { command, args });
   const child = spawn(command, args, {
     env: { ...process.env, ...env },
     stdio: ["pipe", "pipe", "ignore"],

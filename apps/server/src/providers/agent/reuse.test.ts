@@ -246,6 +246,17 @@ describe("one Claude Code process per conversation", () => {
     expect(promptsOf(fixture.fakeDir)[1]?.texts).toEqual([SYSTEM, "hello", "ok", "again"]);
   });
 
+  it("runs the adapter and its mcp-stdio child with the smaller new space", async () => {
+    const fixture = setup({});
+    await turn(fixture.provider, "conv-1", [user("hello")]);
+    const adapter = JSON.parse(readFileSync(join(fixture.fakeDir, "exec-argv.json"), "utf8")) as string[];
+    expect(adapter).toEqual(["--max-semi-space-size=1"]);
+    const mcp = JSON.parse(readFileSync(join(fixture.fakeDir, "mcp.json"), "utf8")) as { command: string; args: string[] };
+    expect(mcp.command).toBe(process.execPath);
+    expect(mcp.args[0]).toBe("--max-semi-space-size=1");
+    expect(mcp.args[1]).toMatch(/mcp-stdio\.(ts|js)$/);
+  });
+
   it("closes a one-off session after its turn", async () => {
     const fixture = setup({});
     const call: ProviderCallOptions = {};

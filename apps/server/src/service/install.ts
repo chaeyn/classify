@@ -12,6 +12,7 @@ import { CREDENTIAL_NAME } from "../secrets/names.js";
 import { DESKTOP_BUNDLE_ID, HELPER_NAME, installHelperApp } from "./helper-app.js";
 import { servicePath, type PathCapture } from "./login-path.js";
 import { insideLaunchdJob, LAUNCHD_LABEL, SERVICE_MARKER } from "./marker.js";
+import { SEMI_SPACE_FLAG } from "../node-flags.js";
 
 export { LAUNCHD_LABEL, SERVICE_MARKER };
 
@@ -307,7 +308,7 @@ function systemdUnit(options: {
     "",
     "[Service]",
     "Type=simple",
-    `ExecStart=${systemdWord(options.execPath)} ${systemdWord(options.scriptPath)} ${serve}`,
+    `ExecStart=${systemdWord(options.execPath)} ${SEMI_SPACE_FLAG} ${systemdWord(options.scriptPath)} ${serve}`,
     `Environment=${systemdWord(`MARU_HOME=${options.dataDir}`)}`,
     `Environment=${systemdWord(`PATH=${options.path}`)}`,
     "Restart=on-failure",
@@ -333,6 +334,7 @@ function launchdPlist(options: InstallServiceOptions, path: string, executable: 
     `<key>ProgramArguments</key>`,
     `<array>`,
     `<string>${xml(executable)}</string>`,
+    `<string>${SEMI_SPACE_FLAG}</string>`,
     `<string>${xml(options.scriptPath)}</string>`,
     `<string>serve</string>`,
     ...(options.join === undefined ? [] : [`<string>--join</string>`, `<string>${xml(options.join)}</string>`]),

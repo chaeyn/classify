@@ -59,6 +59,7 @@ import { assertDataDirAllowed, dataPaths, resolveDataDir } from "../daemon/paths
 import type { Keychain } from "../secrets/keychain.js";
 import { SECRETS_FILENAME } from "../secrets/names.js";
 import type { CommandRunner } from "../secrets/command.js";
+import { SEMI_SPACE_FLAG, hasSemiSpaceFlag } from "../node-flags.js";
 
 export const COMMANDS = {
   serve: "daemon",
@@ -171,6 +172,8 @@ export interface RunOptions {
   readonly signInTimeoutMs?: number;
   readonly fetch?: typeof fetch;
   readonly now?: string;
+  readonly execve?: (file: string, args: readonly string[], env: NodeJS.ProcessEnv) => void;
+  readonly execArgv?: readonly string[];
 }
 
 type ServeArgs = {
@@ -324,6 +327,7 @@ export async function run(argv: readonly string[], options: RunOptions = {}): Pr
     if (parsed.command === "version") return { exitCode: 0, stdout: `${displayVersion(serverVersion())}\n`, stderr: "" };
     if (parsed.command === "doc") return await runDoc(parsed.doc, options.cwd ?? process.cwd());
     const env = options.env ?? process.env;
+    if (parsed.command === "serve") reexecServe(argv, options, env);
     const home = options.home ?? homedir();
     const dataDir = resolveDataDir(env, home);
     if (parsed.command === "status") return await statusCommand(dataDir);
@@ -535,6 +539,31 @@ export async function run(argv: readonly string[], options: RunOptions = {}): Pr
     }
     const message = error instanceof Error ? error.message : "unknown error";
     return { exitCode: 1, stdout: "", stderr: `maru: ${message}\n` };
+  }
+}
+
+export function semiSpaceReexecArgs(
+  argv: readonly string[],
+  program: { readonly execPath: string; readonly scriptPath: string },
+  execArgv: readonly string[],
+): readonly string[] | null {
+  if (hasSemiSpaceFlag(execArgv)) return null;
+  return [program.execPath, SEMI_SPACE_FLAG, ...execArgv, program.scriptPath, ...argv];
+}
+
+function reexecServe(argv: readonly string[], options: RunOptions, env: NodeJS.ProcessEnv): void {
+  if (options.execve === undefined) return;
+  const program = options.program ?? { execPath: process.execPath, scriptPath: process.argv[1] ?? "" };
+  if (program.scriptPath.length === 0) return;
+  const args = semiSpaceReexecArgs(argv, program, options.execArgv ?? process.execArgv);
+  if (args === null) return;
+  try {
+    options.execve(program.execPath, args, env);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const line = `maru: serve could not re-exec with ${SEMI_SPACE_FLAG}: ${message}\n`;
+    if (options.stderr !== undefined) options.stderr(line);
+    else process.stderr.write(line);
   }
 }
 

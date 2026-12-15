@@ -66,6 +66,11 @@ describe("the API-key main model on the Agent SDK", () => {
     expect(options.env["ANTHROPIC_API_KEY"]).toBe(KEY);
     expect(options.env["CLAUDE_CODE_OAUTH_TOKEN"]).toBeUndefined();
     expect(options.tools).toEqual([]);
+    expect(options.mcpServers?.["maru"]).toMatchObject({
+      type: "stdio",
+      command: process.execPath,
+      args: ["--max-semi-space-size=1", expect.stringMatching(/mcp-stdio\.(ts|js)$/)],
+    });
     expect(options.allowedTools).toEqual(["mcp__maru"]);
     expect(options.settingSources).toEqual([]);
     expect(options.strictMcpConfig).toBe(true);

@@ -34,6 +34,63 @@ describe("maru commands", () => {
     }
   });
 
+  it("re-execs serve with the semi-space flag once and passes argv and env through", async () => {
+    const { home, dataDir } = tempHome();
+    const env = { MARU_HOME: dataDir };
+    const program = { execPath: "/usr/bin/node", scriptPath: "/opt/maru/bin.js" };
+    const calls: { readonly file: string; readonly args: readonly string[]; readonly env: NodeJS.ProcessEnv }[] = [];
+    const execve = (file: string, args: readonly string[], passed: NodeJS.ProcessEnv): void => {
+      calls.push({ file, args, env: passed });
+    };
+    const first = await run(["serve", "--host", "192.0.2.10"], {
+      env,
+      home,
+      platform: "linux",
+      signal: AbortSignal.abort(),
+      program,
+      execArgv: [],
+      execve,
+    });
+    expect(first.exitCode).toBe(1);
+    expect(first.stderr).toMatch(/loopback/);
+    expect(calls).toEqual([
+      {
+        file: "/usr/bin/node",
+        args: ["/usr/bin/node", "--max-semi-space-size=1", "/opt/maru/bin.js", "serve", "--host", "192.0.2.10"],
+        env,
+      },
+    ]);
+
+    const second = await run(["serve", "--host", "192.0.2.10"], {
+      env,
+      home,
+      platform: "linux",
+      signal: AbortSignal.abort(),
+      program,
+      execArgv: ["--max-semi-space-size=1"],
+      execve,
+    });
+    expect(second.exitCode).toBe(1);
+    expect(calls).toHaveLength(1);
+
+    const logged: string[] = [];
+    const failed = await run(["serve", "--host", "192.0.2.10"], {
+      env,
+      home,
+      platform: "linux",
+      signal: AbortSignal.abort(),
+      program,
+      execArgv: [],
+      stderr: (line) => logged.push(line),
+      execve: () => {
+        throw new Error("execve unavailable");
+      },
+    });
+    expect(failed.exitCode).toBe(1);
+    expect(failed.stderr).toMatch(/loopback/);
+    expect(logged.join("")).toContain("--max-semi-space-size=1");
+  });
+
   it("parses serve flags and rejects a bad port", () => {
     expect(parseArgs(["serve", "--port", "8787", "--host=127.0.0.1"])).toEqual({
       command: "serve",

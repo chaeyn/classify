@@ -27,6 +27,7 @@ import { AgentError, STEP_LIMIT_FAILURE, isStepLimitStop, isStepLimitText, lastO
 import { field, list, Peer, RpcError, text } from "./jsonrpc.js";
 import { promptBlocks } from "./prompt.js";
 import { STEP_LIMIT_NOTE } from "../../loop/step-limit.js";
+import { SEMI_SPACE_FLAG, nodeArgs } from "../../node-flags.js";
 import { CLAUDE_RATE_LIMIT_META, claudeLimitFromRateLimit, claudeLimitMessage, claudeUsageFromRateLimit } from "./usage.js";
 
 const SOCKET_MODE = 0o600;
@@ -844,7 +845,7 @@ async function startEntry(
     throw new AgentError("empty agent command", null, null);
   const launch = await agentLaunch(engine, bin, childEnv(input.env));
   const dir = await mkdtemp(join(tmpdir(), "maru-agent-"));
-  const child = spawn(launch.path, command.slice(1), {
+  const child = spawn(launch.path, nodeArgs(launch.path, command.slice(1)), {
     env: launch.env,
     stdio: ["pipe", "pipe", "pipe"],
     detached: true,
@@ -993,7 +994,7 @@ async function openLive(
         {
           name: CLAUDE_ENGINE.mcpServerName,
           command: process.execPath,
-          args: [scriptPath("mcp-stdio")],
+          args: [SEMI_SPACE_FLAG, scriptPath("mcp-stdio")],
           env: [{ name: "MARU_MCP_SOCKET", value: socket }],
         },
       ],
