@@ -14,7 +14,9 @@ import {
   DelayLine,
   ProtocolClient,
   fileAskHandler,
+  measureAppVersionRpc,
   measureNetworkChange,
+  measureRpc,
 } from "./connect-bench.mjs";
 import { labArgs } from "./connect-bench-lab.mjs";
 import * as protocol from "../packages/protocol/dist/index.js";
@@ -296,6 +298,27 @@ test("the bench client reads binary push pieces before and after the ask", async
   await waitFor(() => harness.sentText.length === 1);
   assert.deepEqual(JSON.parse(harness.sentText[0]), { answer: 12, ok: true, result: { bytes: 105 } });
   assert.deepEqual(harness.sentBinary, []);
+});
+
+test("measureRpc probes with features.report and keeps app.version separate", async () => {
+  const calls = [];
+  const client = {
+    call: async (method, params) => {
+      calls.push([method, params]);
+      return {};
+    },
+  };
+  const rtt = await measureRpc({ rpcCalls: 3 }, client);
+  const version = await measureAppVersionRpc({ rpcCalls: 4 }, client);
+  assert.equal(rtt.runs, 3);
+  assert.equal(version.runs, 4);
+  assert.deepEqual(calls.slice(0, 3), Array.from({ length: 3 }, () => ["features.report", {}]));
+  assert.equal(
+    calls.slice(3, 7).every(
+      ([method, params]) => method === "app.version" && params.version === "0.1.0-beta.1" && params.minServer === "0.1.0-beta.1",
+    ),
+    true,
+  );
 });
 
 test("measureNetworkChange drops the direct path, restarts ICE, and probes traffic", async () => {
