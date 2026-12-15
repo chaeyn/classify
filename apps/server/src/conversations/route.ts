@@ -11,6 +11,7 @@ import {
   type HandoffRoute,
   type Params,
 } from "@chaeyn/maru-protocol";
+import { benchMark } from "../bench-marks.js";
 import { readBot } from "../bots/bots.js";
 import { readTurnSources } from "../bots/files.js";
 import { deliverBotMessage } from "../bots/message.js";
@@ -259,11 +260,13 @@ async function decide(host: LoopHost, held: Held): Promise<void> {
     launchHeld(host, held.turnId);
     return;
   }
+  benchMark("roster.start");
   const others = liveBots(host.db)
     .filter((bot) => bot.id !== held.botId)
     .slice(0, 30)
     .map((bot) => rosterBot(host, bot.id))
     .filter((bot): bot is RosterBot => bot !== null);
+  benchMark("roster.end");
   const route = await checkRoute(host, { conversation: held.conversationId, text: held.text, current, others, choices: pastChoices(host.db, held.botId), target });
   if (route.kind === "keep" || !stillHeld(host.db, held.turnId)) {
     launchHeld(host, held.turnId);

@@ -1,5 +1,6 @@
 import type { HandoffChoice } from "@chaeyn/maru-protocol";
 import { providerAccountFor } from "../accounts/accounts.js";
+import { benchMark } from "../bench-marks.js";
 import type { LoopHost } from "../loop/engine.js";
 import { meteredStream } from "../usage/model-usage.js";
 import { SELF } from "./route-state.js";
@@ -61,6 +62,7 @@ const ROUTE_SYSTEM = [
 ].join("\n");
 
 export async function checkRoute(host: LoopHost, input: RouteInput, timeoutMs = ROUTE_TIMEOUT_MS): Promise<Route> {
+  benchMark("route.start");
   const controller = new AbortController();
   const timer = setTimeout(() => {
     controller.abort();
@@ -69,6 +71,7 @@ export async function checkRoute(host: LoopHost, input: RouteInput, timeoutMs = 
   try {
     const load = host.loadProvider ?? ((db, secrets, account) => providerAccountFor(db, secrets, account, { fetch: host.fetch, now: host.now() }));
     const loaded = await load(host.db, host.secrets, input.target.account);
+    benchMark("route.load");
     let answer = "";
     for await (const event of meteredStream(
       { db: host.db, now: host.now, kind: "routing", bot: input.current.id, conversation: input.conversation },
@@ -88,12 +91,14 @@ export async function checkRoute(host: LoopHost, input: RouteInput, timeoutMs = 
       if (event.type === "text_taken") answer = "";
       if (event.type === "done" && event.stop !== "end" && event.stop !== "max_tokens") return KEEP;
     }
+    benchMark("route.done");
     if (controller.signal.aborted) return KEEP;
     return parseRoute(answer, input.text, new Set(input.others.map((bot) => bot.id)));
   } catch {
     return KEEP;
   } finally {
     clearTimeout(timer);
+    benchMark("route.end");
   }
 }
 

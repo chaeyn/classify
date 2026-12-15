@@ -87,6 +87,7 @@ import { redactStoredText } from "../tools/redact.js";
 import type { VaultHost } from "../vault/host.js";
 import { inBackground, proposeFromHistory } from "../bots/soul-fast.js";
 import { soulNoteText } from "../bots/soul.js";
+import { benchMark } from "../bench-marks.js";
 import { attachRecall } from "../memory/attach.js";
 import { compactTurn, readCompaction, type CompactRequest, type CompactTiming } from "./compact.js";
 import {
@@ -374,6 +375,7 @@ export function sendConversation(
   params: ConversationSend,
   decision?: TeamSendDecision,
 ): Result<"conversation.send"> {
+  benchMark("send");
   const created = withTransaction(host.db, () => {
     const conversation = requireConversation(host.db, params.conversation);
     const team = conversation.kind === "team";
@@ -1147,6 +1149,7 @@ function launch(host: LoopHost, turnId: string): void {
 }
 
 async function runTurn(host: LoopHost, turnId: string, signal: AbortSignal): Promise<void> {
+  benchMark("turn");
   try {
     if (isAborted(signal)) throw new Cancelled();
     const active = loadActive(host, turnId);
@@ -1326,9 +1329,11 @@ async function collect(
   const quick = isQuickConversation(host.db, active.conversationId);
   const tools = toolsFor(host, last, quick);
   const chain = active.entry;
+  benchMark("compact.start");
   if (chain !== null) {
     await compactTurn(compactionRequest(host, active, chain.account, chain.model, turnSignal, "near-window"));
   }
+  benchMark("compact.end");
   if (active.trigger === "user" && !quick) attachRecall(host.db, host.dataDir, active);
   const compaction = readCompaction(host.db, active.conversationId);
   const system = withSummary(systemFor(host, active.botId, active.conversationId, quick ? active.conversationId : undefined) ?? "", compaction.text);
@@ -1345,7 +1350,9 @@ async function collect(
   ]
     .filter((part) => part.length > 0)
     .join("\n\n");
+  benchMark("history.start");
   const rows = listStoredMessages(host.db, active.conversationId, compaction.throughSeq);
+  benchMark("history.end");
   const contextRows = replayPrompt ? rows.filter((row) => row.message.turn === active.id) : rows;
   const newest = rows.at(-1);
   if (!replayPrompt && newest !== undefined) noteTurnRead(host.db, active.conversationId, newest.message.seq);
@@ -1376,6 +1383,7 @@ async function collect(
   try {
     const agent = account.wire === "agent" && host.dataDir !== undefined ? agentCall(host, active, attempt.signal) : undefined;
     const permissionMode = readBot(host.db, active.botId)?.permission ?? "full";
+    benchMark("request");
     iterator = provider.stream(request, account, {
       fetch: host.fetch,
       ...(agent === undefined

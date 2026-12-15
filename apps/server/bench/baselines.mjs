@@ -22,14 +22,16 @@ const serverDir = path.resolve(here, "..");
 const bin = path.join(serverDir, "dist/cli/bin.js");
 const SUBSCRIBERS = 8;
 const STREAM_DELTAS = 300;
+const MARKS_SENDS = 20;
 
 export function parseArgs(argv) {
-  const options = { samples: 10, scale: 1, json: null };
+  const options = { samples: 10, scale: 1, json: null, marks: false };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === "--samples") options.samples = Number(argv[(index += 1)]);
     else if (arg === "--scale") options.scale = Number(argv[(index += 1)]);
     else if (arg === "--json") options.json = argv[(index += 1)] ?? "";
+    else if (arg === "--marks") options.marks = true;
     else throw new Error(`unknown argument ${arg}`);
   }
   if (!Number.isInteger(options.samples) || options.samples < 2) throw new Error("--samples needs a whole number of at least 2");
@@ -42,6 +44,117 @@ export function median(values) {
   const middle = Math.floor(sorted.length / 2);
   if (sorted.length % 2 === 1) return sorted[middle];
   return (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
+export function parseMarkLines(text) {
+  const marks = [];
+  for (const line of text.split("\n")) {
+    if (!line.includes('"bench-mark"')) continue;
+    let value;
+    try {
+      value = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (value.event === "bench-mark" && typeof value.label === "string" && typeof value.at === "number") {
+      marks.push({ label: value.label, at: value.at });
+    }
+  }
+  return marks;
+}
+
+export function markGroups(marks) {
+  const groups = [];
+  let current = null;
+  for (const mark of marks) {
+    if (mark.label === "send") {
+      current = [];
+      groups.push(current);
+    }
+    if (current !== null) current.push(mark);
+  }
+  return groups;
+}
+
+function span(group, label) {
+  return group.find((mark) => mark.label === label)?.at ?? null;
+}
+
+export function markSteps(group, arrivalAt = null, startedAt = null) {
+  const arrival = arrivalAt ?? span(group, "arrival");
+  if (arrival === null) throw new Error("mark group has no arrival mark");
+  const send = span(group, "send");
+  if (send === null) throw new Error("mark group has no send mark");
+  const request = span(group, "request");
+  if (request === null) throw new Error("mark group has no request mark");
+  const rosterStart = span(group, "roster.start");
+  const rosterEnd = span(group, "roster.end");
+  const routeStart = span(group, "route.start");
+  const routeLoad = span(group, "route.load");
+  const routeDone = span(group, "route.done") ?? span(group, "route.end");
+  const routeEnd = span(group, "route.end");
+  const compactStart = span(group, "compact.start");
+  const compactEnd = span(group, "compact.end");
+  const historySpans = [];
+  for (let index = 0; index < group.length; index += 1) {
+    if (group[index].label !== "history.start") continue;
+    const end = group.slice(index + 1).find((mark) => mark.label === "history.end");
+    if (end !== undefined) historySpans.push({ start: group[index].at, end: end.at });
+  }
+  const historyTotal = historySpans.reduce((sum, item) => sum + (item.end - item.start), 0);
+  const historyCollect = historySpans
+    .filter((item) => compactStart === null || compactEnd === null || item.start < compactStart || item.start >= compactEnd)
+    .reduce((sum, item) => sum + (item.end - item.start), 0);
+  const total = arrival - (startedAt ?? send);
+  const roster = rosterStart === null || rosterEnd === null ? 0 : rosterEnd - rosterStart;
+  const compact = compactStart === null || compactEnd === null ? 0 : compactEnd - compactStart;
+  const routeLoadMs = routeStart === null || routeLoad === null ? 0 : routeLoad - routeStart;
+  const routeModel = routeLoad === null || routeDone === null ? 0 : routeDone - routeLoad;
+  const routeRoutable = routeDone === null || routeEnd === null ? 0 : routeEnd - routeDone;
+  const routeTotal = routeStart === null || routeEnd === null ? 0 : routeEnd - routeStart;
+  const requestMs = arrival - request;
+  const rest = total - roster - compact - historyCollect - routeTotal - requestMs;
+  return {
+    total,
+    roster,
+    compact,
+    history: historyCollect,
+    historyTotal,
+    routeLoad: routeLoadMs,
+    routeModel,
+    routeRoutable,
+    routeTotal,
+    request: requestMs,
+    rest,
+  };
+}
+
+const MARK_ROWS = [
+  ["roster", "hand-off roster"],
+  ["compact", "compactTurn near-window check"],
+  ["history", "collect history read"],
+  ["routeLoad", "routing provider load"],
+  ["routeModel", "routing model call"],
+  ["routeRoutable", "routing parse and routable"],
+  ["request", "request serialized and sent to arrival"],
+  ["rest", "send RPC, runTurn, recall, system prompt, rest"],
+  ["historyTotal", "history steps total"],
+  ["total", "total: send to model request"],
+];
+
+export function summarizeMarkSamples(samples) {
+  return MARK_ROWS.map(([key, label]) => {
+    const values = samples.map((sample) => sample[key]);
+    return { key, label, median: median(values), min: Math.min(...values), max: Math.max(...values) };
+  });
+}
+
+export function renderMarkTable(rows, title) {
+  const widths = [42, 12, 20];
+  const line = (cells) => `| ${cells.map((cell, column) => String(cell).padEnd(widths[column])).join(" | ")} |`;
+  return `\n${title}\n\n${line(["step", "median ms", "range ms"])}\n${line(widths.map((width) => "-".repeat(width)))}\n${rows
+    .map((row) => line([row.label, row.median.toFixed(2), `${row.min.toFixed(2)} to ${row.max.toFixed(2)}`]))
+    .join("\n")}\n`;
 }
 
 function sleep(ms) {
@@ -244,6 +357,39 @@ async function measureBusy(socketPath, model, pid, conversation) {
   return { peakBytes: Math.max(peak, end.rssBytes), hwmBytes: end.hwmBytes, rssBytes: end.rssBytes };
 }
 
+async function measureMarks(serve, socketPath, model, conversation, sends) {
+  const samples = [];
+  let bytes = 0;
+  for (let sample = 0; sample <= sends; sample += 1) {
+    const before = model.requestCount();
+    const offset = serve.stderr.length;
+    const startedAt = performance.timeOrigin + performance.now();
+    const sent = await rpc(socketPath, "conversation.send", {
+      conversation: conversation.id,
+      id: `marks-send-${String(sample)}-${String(Date.now())}`,
+      text: "A short question with no attachments.",
+    });
+    const done = await waitTurnDone(socketPath, conversation.id, sent.turn);
+    if (done.state !== "done") throw new Error(`the turn ended ${String(done.state)}`);
+    const turnRequest = model
+      .requestsSince(before)
+      .reduce((largest, item) => (largest === null || item.bytes > largest.bytes ? item : largest), null);
+    if (turnRequest === null) throw new Error("the turn made no model request");
+    bytes = turnRequest.bytes;
+    const deadline = Date.now() + 1000;
+    let groups = markGroups(parseMarkLines(serve.stderr.slice(offset)));
+    while ((groups.length === 0 || !groups[groups.length - 1].some((mark) => mark.label === "request")) && Date.now() < deadline) {
+      await sleep(2);
+      groups = markGroups(parseMarkLines(serve.stderr.slice(offset)));
+    }
+    const group = groups[groups.length - 1];
+    if (group === undefined) throw new Error("the turn wrote no bench marks");
+    const arrivalAt = performance.timeOrigin + turnRequest.at;
+    if (sample > 0) samples.push(markSteps([...group, { label: "arrival", at: arrivalAt }], null, startedAt));
+  }
+  return { samples, bytes };
+}
+
 function printTable(title, rows) {
   const widths = [24, 12, 24];
   const line = (cells) => `| ${cells.map((cell, column) => String(cell).padEnd(widths[column])).join(" | ")} |`;
@@ -269,6 +415,7 @@ async function main() {
     TMUX_TMPDIR: home,
     LANG: process.env.LANG ?? "C.UTF-8",
     CREDENTIALS_DIRECTORY: credentials,
+    ...(options.marks ? { MARU_BENCH_MARKS: "1" } : {}),
   };
   const results = { node: process.version, platform: process.platform, rows: [] };
   const add = (id, label, value, unit, detail = "") => {
@@ -278,15 +425,17 @@ async function main() {
   let serve;
   try {
     await seedDatabase({ out: databasePath, scale: options.scale, force: true });
-    const devices = addClientDevices(databasePath, SUBSCRIBERS);
+    const devices = options.marks ? [] : addClientDevices(databasePath, SUBSCRIBERS);
     serve = await startServe(env);
     const port = await waitForListening(serve);
     const pid = serve.child.pid;
     const socketPath = path.join(dataDir, "server.sock");
-    await sleep(2000);
-    const idle = procMemory(pid);
-    add("idleRssMb", "daemon idle RSS", idle.rssBytes / 1048576, "MB");
-    add("idleHwmMb", "daemon idle peak RSS", idle.hwmBytes / 1048576, "MB");
+    if (!options.marks) {
+      await sleep(2000);
+      const idle = procMemory(pid);
+      add("idleRssMb", "daemon idle RSS", idle.rssBytes / 1048576, "MB");
+      add("idleHwmMb", "daemon idle peak RSS", idle.hwmBytes / 1048576, "MB");
+    }
 
     const listed = await rpc(socketPath, "bot.list", {});
     const huge = mainConversation(listed, HUGE_BOT);
@@ -301,6 +450,24 @@ async function main() {
     });
     for (const bot of [HUGE_BOT, MID_BOT]) {
       await rpc(socketPath, "bot.update", { id: bot, key: `bench-chain-${bot}`, chain: [{ account: "bench-account", model: "fake-model" }] });
+    }
+
+    if (options.marks) {
+      const measured = await measureMarks(serve, socketPath, model, huge, MARKS_SENDS);
+      const rows = summarizeMarkSamples(measured.samples);
+      process.stdout.write(
+        renderMarkTable(
+          rows,
+          `turn start marks (${results.platform}, node ${results.node}, seed scale ${String(options.scale)}, ${String(measured.samples.length)} sends, request ${String(Math.round(measured.bytes / 1024))} KB)`,
+        ),
+      );
+      if (options.json !== null) {
+        writeFileSync(
+          options.json,
+          `${JSON.stringify({ node: results.node, platform: results.platform, sends: measured.samples.length, rows }, null, 2)}\n`,
+        );
+      }
+      return;
     }
 
     const send = await measureSend(socketPath, model, huge, options.samples);
