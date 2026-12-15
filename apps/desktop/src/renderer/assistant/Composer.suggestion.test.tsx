@@ -1,10 +1,9 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReplySuggestion, SuggestionEvent } from '@chaeyn/maru-protocol'
 import type { TeamMemberName } from '../../shared/teamRouting'
 import { Composer, type ComposerIntent } from './Composer'
-import { recordSuggestionTabUse } from './composerSuggestion'
 import { UiProvider } from './ui'
 
 const suggestion = (overrides: Partial<ReplySuggestion> = {}): ReplySuggestion => ({
@@ -68,7 +67,7 @@ function ghostRest(): string | null {
 }
 
 function keycap(): Element | null {
-  return document.querySelector('.composer-ghost-keycap')
+  return document.querySelector('kbd')
 }
 
 beforeEach(() => {
@@ -94,7 +93,7 @@ describe('Composer reply suggestion', () => {
     expect(description?.className).toBe('sr-only')
     expect(description?.textContent).toBe('Suggested reply: Ship the beta. Press Tab to insert.')
     expect(input.closest('form')?.querySelector('[aria-live]')).toBeNull()
-    expect(keycap()).toBeTruthy()
+    expect(keycap()).toBeNull()
   })
 
   it('does not show the ghost text without a suggestion', () => {
@@ -282,40 +281,5 @@ describe('Composer reply suggestion', () => {
     expect(onMark.mock.calls.filter(([event]) => event === 'dismissed')).toHaveLength(1)
     fireEvent.keyDown(input, { key: 'Escape' })
     expect(onMark.mock.calls.filter(([event]) => event === 'dismissed')).toHaveLength(1)
-  })
-
-  it('hides the keycap after five uses on this device', async () => {
-    for (let use = 1; use <= 5; use += 1) {
-      const view = renderComposer({ suggestion: suggestion({ id: `sug-${String(use)}` }) })
-      await waitFor(() => expect(ghostRest()).toBe('Ship the beta'))
-      expect(keycap()).toBeTruthy()
-      fireEvent.keyDown(view.input, { key: 'Tab' })
-      view.view.unmount()
-    }
-    expect(window.localStorage.length).toBeGreaterThan(0)
-    const last = renderComposer({ suggestion: suggestion({ id: 'sug-6' }) })
-    await waitFor(() => expect(ghostRest()).toBe('Ship the beta'))
-    expect(keycap()).toBeNull()
-    last.view.unmount()
-  })
-
-  it('shows the keycap when storage cannot be read', async () => {
-    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
-      throw new Error('blocked')
-    })
-    const { input } = renderComposer()
-    await waitFor(() => expect(ghostRest()).toBe('Ship the beta'))
-    expect(keycap()).toBeTruthy()
-    expect(input.placeholder).toBe('')
-  })
-
-  it('records a use in storage on Tab', async () => {
-    const { input } = renderComposer()
-    await waitFor(() => expect(ghostRest()).toBe('Ship the beta'))
-    fireEvent.keyDown(input, { key: 'Tab' })
-    const stored = window.localStorage.getItem('maru.replySuggestionTabUses')
-    expect(stored).toBe('1')
-    expect(recordSuggestionTabUse()).toBe(2)
-    await act(async () => undefined)
   })
 })
