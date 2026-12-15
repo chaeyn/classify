@@ -7661,10 +7661,6 @@ button.library-row:hover {
 }
 
 @container (max-width: 460px) {
-  .worker-pane-name {
-    flex-shrink: 1;
-  }
-
   .worker-pane-bar {
     gap: var(--space-1);
     padding: 0 var(--space-1);
