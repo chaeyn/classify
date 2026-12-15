@@ -1,7 +1,18 @@
 import { resolve } from "node:path";
 import type { Client } from "@modelcontextprotocol/client";
 import type { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
-import { mcpClient, mcpClientStdio, type McpClientModule } from "../lazy/mcp.js";
+let clientModule: Promise<typeof import("@modelcontextprotocol/client")> | undefined;
+let clientStdioModule: Promise<typeof import("@modelcontextprotocol/client/stdio")> | undefined;
+
+function mcpClient(): Promise<typeof import("@modelcontextprotocol/client")> {
+  clientModule ??= import("@modelcontextprotocol/client");
+  return clientModule;
+}
+
+function mcpClientStdio(): Promise<typeof import("@modelcontextprotocol/client/stdio")> {
+  clientStdioModule ??= import("@modelcontextprotocol/client/stdio");
+  return clientStdioModule;
+}
 import type { ConnectorTarget } from "@chaeyn/maru-protocol";
 import type { CallToolOutcome, McpClient, McpToolList } from "./connectors.js";
 import type { DeclaredIcon } from "./icon.js";
@@ -305,7 +316,7 @@ export function createMcpClient(options?: {
     });
   }
 
-  function buildClient(ClientClass: McpClientModule["Client"], session: string | undefined): Client {
+  function buildClient(ClientClass: typeof import("@modelcontextprotocol/client").Client, session: string | undefined): Client {
     const notify = session !== undefined ? onToolsChanged : undefined;
     return new ClientClass(
       { name: "maru", version: "0.0.0" },
