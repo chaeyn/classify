@@ -158,6 +158,7 @@ function readProcStat(pid) {
 }
 
 function processFamily(rootPid) {
+  if (process.platform !== "linux") return null;
   const rows = [];
   for (const entry of readdirSync("/proc")) {
     if (!/^\d+$/.test(entry)) continue;
@@ -195,6 +196,8 @@ function clockTicks() {
 }
 
 function cpuSnapshot(rootPid) {
+  const family = processFamily(rootPid);
+  if (!family) return null;
   const snapshot = {
     mainTicks: 0,
     rendererTicks: 0,
@@ -203,7 +206,7 @@ function cpuSnapshot(rootPid) {
     processes: 0,
     renderers: 0,
   };
-  for (const row of processFamily(rootPid)) {
+  for (const row of family) {
     const role = roleOf(row.pid, rootPid);
     snapshot.totalTicks += row.ticks;
     snapshot.processes += 1;
@@ -214,6 +217,11 @@ function cpuSnapshot(rootPid) {
     } else snapshot.otherTicks += row.ticks;
   }
   return snapshot;
+}
+
+function cpuDeltaMs(before, after, key, hertz) {
+  if (!before || !after) return null;
+  return round(cpuMsFromTicks(after[key] - before[key], hertz));
 }
 
 function processRssMb(rootPid) {
@@ -253,27 +261,19 @@ async function measureIdleWindow(cdp, rootPid, windowMs, hertz) {
   const afterCpu = cpuSnapshot(rootPid);
   const afterMetrics = await cdp.metrics();
   const busyMs = busy(beforeMetrics, afterMetrics);
-  const rendererCpuMs = cpuMsFromTicks(
-    afterCpu.rendererTicks - beforeCpu.rendererTicks,
-    hertz,
-  );
-  const mainCpuMs = cpuMsFromTicks(
-    afterCpu.mainTicks - beforeCpu.mainTicks,
-    hertz,
-  );
-  const totalCpuMs = cpuMsFromTicks(
-    afterCpu.totalTicks - beforeCpu.totalTicks,
-    hertz,
-  );
+  const rendererCpuMs = cpuDeltaMs(beforeCpu, afterCpu, "rendererTicks", hertz);
+  const mainCpuMs = cpuDeltaMs(beforeCpu, afterCpu, "mainTicks", hertz);
+  const totalCpuMs = cpuDeltaMs(beforeCpu, afterCpu, "totalTicks", hertz);
   return {
     windowMs: round(elapsed, 0),
     ...busyMs,
     taskPct: round((busyMs.taskMs / elapsed) * 100, 2),
-    rendererCpuMs: round(rendererCpuMs),
-    rendererCpuPct: round((rendererCpuMs / elapsed) * 100, 2),
-    mainCpuMs: round(mainCpuMs),
-    totalCpuMs: round(totalCpuMs),
-    renderers: afterCpu.renderers,
+    rendererCpuMs,
+    rendererCpuPct:
+      rendererCpuMs === null ? null : round((rendererCpuMs / elapsed) * 100, 2),
+    mainCpuMs,
+    totalCpuMs,
+    renderers: afterCpu?.renderers ?? null,
   };
 }
 
@@ -671,17 +671,17 @@ async function measureAppRun(fakes, options) {
           2,
         ),
         ...busy(updatesBefore, updatesAfter),
-        rendererCpuMs: round(
-          cpuMsFromTicks(
-            updatesCpuAfter.rendererTicks - updatesCpuBefore.rendererTicks,
-            hertz,
-          ),
+        rendererCpuMs: cpuDeltaMs(
+          updatesCpuBefore,
+          updatesCpuAfter,
+          "rendererTicks",
+          hertz,
         ),
-        mainCpuMs: round(
-          cpuMsFromTicks(
-            updatesCpuAfter.mainTicks - updatesCpuBefore.mainTicks,
-            hertz,
-          ),
+        mainCpuMs: cpuDeltaMs(
+          updatesCpuBefore,
+          updatesCpuAfter,
+          "mainTicks",
+          hertz,
         ),
       };
 
@@ -813,6 +813,7 @@ async function measureTerminalDiffs(runs) {
 export function renderReport(result) {
   const lines = [];
   const stat = (summary, unit = "ms") => {
+    if (summary.median === null) return "n/a";
     const suffix = unit ? ` ${unit}` : "";
     return `${summary.median}${suffix} (n=${summary.n}, spread ${summary.spread}${suffix})`;
   };
