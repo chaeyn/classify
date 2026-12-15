@@ -22,6 +22,14 @@ import {
   SUGGEST_SYSTEM,
   type SuggestPromptRow,
 } from "./reply-suggest.js";
+import {
+  backoffFromHistory,
+  BASE_CONFIDENCE,
+  pruneReplySuggestionText,
+  thresholdFromHistory,
+  type LearningRow,
+  type SuggestionOutcome,
+} from "./reply-learning.js";
 import { buildStylePrompt, settleReplyStyleWork, STYLE_SYSTEM } from "./reply-style.js";
 import { createTeam, seatOf } from "./teams.js";
 
@@ -900,4 +908,446 @@ function seedFewOwnThenAnswer(world: World, answerText: string, own: number): nu
     .run(turnId, world.conversation, iso(world.clock), iso(world.clock));
   world.host.db.prepare("UPDATE messages SET turn_id = ? WHERE id = ?").run(turnId, answer.id);
   return answer.seq;
+}
+
+
+describe("learning from outcomes", () => {
+  it("derives each outcome from the facts and the next person message", () => {
+    const cases: readonly {
+      readonly name: string;
+      readonly text: string;
+      readonly cuts: readonly number[];
+      readonly facts: { readonly shown?: boolean; readonly used?: boolean; readonly dismissed?: boolean };
+      readonly message: string;
+      readonly outcome: SuggestionOutcome;
+    }[] = [
+      {
+        name: "accepted after Tab",
+        text: "베타 올려",
+        cuts: [5],
+        facts: { shown: true, used: true },
+        message: "베타 올려",
+        outcome: "accepted",
+      },
+      {
+        name: "accepted with spaces and a final period",
+        text: "베타 올려",
+        cuts: [5],
+        facts: { shown: true, used: true },
+        message: "  베타 올려.  ",
+        outcome: "accepted",
+      },
+      {
+        name: "accepted up to a prefix cut",
+        text: "Ship the beta now",
+        cuts: [13, 17],
+        facts: { shown: true, used: true },
+        message: "Ship the beta",
+        outcome: "accepted",
+      },
+      {
+        name: "edited after Tab",
+        text: "베타 올려",
+        cuts: [5],
+        facts: { shown: true, used: true },
+        message: "보류",
+        outcome: "edited",
+      },
+      {
+        name: "matched when typed by hand",
+        text: "Ship the beta now",
+        cuts: [13, 17],
+        facts: { shown: true },
+        message: "Ship the beta.",
+        outcome: "matched",
+      },
+      {
+        name: "ignored",
+        text: "베타 올려",
+        cuts: [5],
+        facts: { shown: true },
+        message: "다른 답",
+        outcome: "ignored",
+      },
+      {
+        name: "dismissed",
+        text: "베타 올려",
+        cuts: [5],
+        facts: { shown: true, dismissed: true },
+        message: "베타 올려",
+        outcome: "dismissed",
+      },
+      {
+        name: "unseen",
+        text: "베타 올려",
+        cuts: [5],
+        facts: {},
+        message: "베타 올려",
+        outcome: "unseen",
+      },
+    ];
+    for (const item of cases) {
+      const world = seed({ fast: false });
+      const at = iso(world.clock);
+      insertSuggestionRow(world, {
+        id: "rs-learn",
+        after_seq: 0,
+        text: item.text,
+        cuts: item.cuts,
+        shown_at: item.facts.shown === true ? at : null,
+        used_at: item.facts.used === true ? at : null,
+        dismissed_at: item.facts.dismissed === true ? at : null,
+      });
+      const sent = put(world, "user", item.message);
+      expect(
+        world.host.db.prepare("SELECT outcome, message_id FROM reply_suggestions WHERE id = 'rs-learn'").get(),
+        item.name,
+      ).toEqual({ outcome: item.outcome, message_id: sent.id });
+    }
+  });
+
+  it("resolves a team suggestion row from the team post and from a later seat answer", () => {
+    {
+      const world = seed({ fast: false });
+      createBot(world.host.db, { id: "bot-2", name: "Scout", chain: [{ account: "acct-1", model: "model-a" }] }, iso(START));
+      createTeam(world.host.db, { id: "team-1", title: "Launch", coordinator: "bot-1", members: ["bot-1", "bot-2"] }, iso(START));
+      insertSuggestionRow(world, {
+        id: "rs-team-post",
+        conversation: "team-1",
+        after_seq: 99,
+        text: "베타 올려",
+        cuts: [5],
+        shown_at: iso(START),
+      });
+      const sent = put(world, "user", "베타 올려", { conversation: "team-1" });
+      expect(world.host.db.prepare("SELECT outcome, message_id FROM reply_suggestions WHERE id = 'rs-team-post'").get()).toEqual({
+        outcome: "matched",
+        message_id: sent.id,
+      });
+    }
+    {
+      const world = seed({ fast: false });
+      createBot(world.host.db, { id: "bot-2", name: "Scout", chain: [{ account: "acct-1", model: "model-a" }] }, iso(START));
+      createTeam(world.host.db, { id: "team-1", title: "Launch", coordinator: "bot-1", members: ["bot-1", "bot-2"] }, iso(START));
+      const seat = seatOf(world.host.db, "team-1", "bot-2", iso(START));
+      insertSuggestionRow(world, {
+        id: "rs-team-seat",
+        conversation: "team-1",
+        after_seq: 99,
+        text: "베타 올려",
+        cuts: [5],
+        shown_at: iso(START),
+      });
+      put(world, "assistant", "New answer", { conversation: seat, authorBotId: "bot-2" });
+      expect(world.host.db.prepare("SELECT outcome, message_id FROM reply_suggestions WHERE id = 'rs-team-seat'").get()).toEqual({
+        outcome: "ignored",
+        message_id: null,
+      });
+    }
+  });
+
+  it("keeps the first person message and ends an open row on a new bot answer with no message", () => {
+    {
+      const world = seed({ fast: false });
+      insertSuggestionRow(world, {
+        id: "rs-first",
+        after_seq: 0,
+        text: "베타 올려",
+        cuts: [5],
+        shown_at: iso(START),
+        used_at: iso(START),
+      });
+      const first = put(world, "user", "베타 올려");
+      expect(world.host.db.prepare("SELECT outcome, message_id FROM reply_suggestions WHERE id = 'rs-first'").get()).toEqual({
+        outcome: "accepted",
+        message_id: first.id,
+      });
+      put(world, "user", "Later message");
+      expect(world.host.db.prepare("SELECT outcome, message_id FROM reply_suggestions WHERE id = 'rs-first'").get()).toEqual({
+        outcome: "accepted",
+        message_id: first.id,
+      });
+    }
+    const cases: readonly {
+      readonly facts: { readonly shown?: boolean; readonly used?: boolean; readonly dismissed?: boolean };
+      readonly outcome: SuggestionOutcome;
+    }[] = [
+      { facts: { shown: true, used: true }, outcome: "edited" },
+      { facts: { shown: true }, outcome: "ignored" },
+      { facts: { shown: true, dismissed: true }, outcome: "dismissed" },
+      { facts: {}, outcome: "unseen" },
+    ];
+    for (const item of cases) {
+      const world = seed({ fast: false });
+      const at = iso(world.clock);
+      insertSuggestionRow(world, {
+        id: "rs-bot",
+        after_seq: 0,
+        text: "베타 올려",
+        cuts: [5],
+        shown_at: item.facts.shown === true ? at : null,
+        used_at: item.facts.used === true ? at : null,
+        dismissed_at: item.facts.dismissed === true ? at : null,
+      });
+      put(world, "assistant", "New answer");
+      expect(world.host.db.prepare("SELECT outcome, message_id FROM reply_suggestions WHERE id = 'rs-bot'").get(), item.outcome).toEqual({
+        outcome: item.outcome,
+        message_id: null,
+      });
+    }
+  });
+});
+
+describe("suggestion thresholds", () => {
+  it("uses the base threshold for fewer than 10 rows", () => {
+    const history = learningHistory("go", Array<SuggestionOutcome>(9).fill("ignored"));
+    expect(thresholdFromHistory(history, "go", 0, new Date(START + 60_000))).toBe(BASE_CONFIDENCE);
+  });
+
+  it("applies each rate boundary from the spec", () => {
+    const now = new Date(START + 60_000);
+    const boundary = (outcomes: readonly SuggestionOutcome[]): number =>
+      thresholdFromHistory(learningHistory("go", outcomes), "go", 0, now);
+    expect(boundary(["accepted", ...Array<SuggestionOutcome>(9).fill("ignored")])).toBe(0.85);
+    expect(boundary([...Array<SuggestionOutcome>(2).fill("accepted"), ...Array<SuggestionOutcome>(8).fill("ignored")])).toBe(BASE_CONFIDENCE);
+    expect(boundary([...Array<SuggestionOutcome>(6).fill("accepted"), ...Array<SuggestionOutcome>(4).fill("ignored")])).toBe(BASE_CONFIDENCE);
+    expect(boundary([...Array<SuggestionOutcome>(7).fill("accepted"), ...Array<SuggestionOutcome>(3).fill("ignored")])).toBe(0.65);
+    expect(boundary([...Array<SuggestionOutcome>(2).fill("edited"), ...Array<SuggestionOutcome>(8).fill("ignored")])).toBe(0.85);
+    expect(boundary([...Array<SuggestionOutcome>(3).fill("matched"), ...Array<SuggestionOutcome>(7).fill("ignored")])).toBe(BASE_CONFIDENCE);
+  });
+
+  it("uses only the last 40 outcomes of that kind and ignores unseen rows", () => {
+    const now = new Date(START + 600_000);
+    const older = learningHistory("go", Array<SuggestionOutcome>(10).fill("accepted"), START);
+    const newer = learningHistory("go", Array<SuggestionOutcome>(40).fill("ignored"), START + 100_000);
+    expect(thresholdFromHistory([...newer, ...older], "go", 0, now)).toBe(Number.POSITIVE_INFINITY);
+    const choices = learningHistory("choice", Array<SuggestionOutcome>(10).fill("accepted"), START + 200_000);
+    const unseen = learningHistory("go", Array<SuggestionOutcome>(40).fill("unseen"), START + 300_000);
+    expect(thresholdFromHistory([...unseen, ...choices], "go", 0, now)).toBe(BASE_CONFIDENCE);
+  });
+
+  it("turns a kind off for 7 days and then probes 1 in 5 answers", () => {
+    const rows = learningHistory("go", Array<SuggestionOutcome>(10).fill("ignored"));
+    const newest = Date.parse(rows.at(-1)?.createdAt ?? "");
+    expect(thresholdFromHistory(rows, "go", 0, new Date(newest + 6 * 24 * 60 * 60 * 1000))).toBe(Number.POSITIVE_INFINITY);
+    const probeTime = new Date(newest + 7 * 24 * 60 * 60 * 1000);
+    const thresholds = [0, 1, 2, 3, 4].map((after) => thresholdFromHistory(rows, "go", after, probeTime));
+    expect(thresholds.filter((value) => value === BASE_CONFIDENCE)).toHaveLength(1);
+    expect(thresholds.filter((value) => value === Number.POSITIVE_INFINITY)).toHaveLength(4);
+  });
+
+  it("uses the learned threshold for the answer kind", async () => {
+    {
+      const world = seed({ fast: true });
+      const after = seedFiveOwnThenAnswer(world, "Pick one");
+      seedLearning(world, "choice", Array<SuggestionOutcome>(10).fill("ignored").map((outcome, index) => ({
+        kind: "choice",
+        outcome: index === 0 ? "accepted" : outcome,
+        createdAt: iso(START + index * 1000),
+      })));
+      world.answer = JSON.stringify({ reply: "go", cuts: [2], kind: "choice", confidence: 0.8 });
+      expect(await readReplySuggestion(world.host, { conversation: world.conversation, after })).toEqual({ suggestion: null });
+      expect(world.host.db.prepare("SELECT text, kind, confidence FROM reply_suggestions WHERE after_seq = ?").get(after)).toEqual({
+        text: null,
+        kind: "choice",
+        confidence: 0.8,
+      });
+    }
+    {
+      const world = seed({ fast: true });
+      const after = seedFiveOwnThenAnswer(world, "Ready?");
+      seedLearning(world, "go", Array<SuggestionOutcome>(10).fill("accepted").map((outcome, index) => ({
+        kind: "go",
+        outcome,
+        createdAt: iso(START + index * 1000),
+      })));
+      world.answer = JSON.stringify({ reply: "go", cuts: [2], kind: "go", confidence: 0.67 });
+      const result = await readReplySuggestion(world.host, { conversation: world.conversation, after });
+      expect(result.suggestion?.text).toBe("go");
+    }
+  });
+});
+
+describe("cost backoff", () => {
+  const rows = (outcomes: readonly SuggestionOutcome[]): LearningRow[] =>
+    outcomes.map((outcome, index) => ({ kind: "choice", outcome, createdAt: iso(START + index * 1000) }));
+
+  it("skips 3 of 4 answers when the last 20 shown suggestions have a rate under 0.05", () => {
+    const ignored = rows(Array<SuggestionOutcome>(20).fill("ignored"));
+    expect(backoffFromHistory(ignored, 6)).toBe(true);
+    expect(backoffFromHistory(ignored, 8)).toBe(false);
+    expect(backoffFromHistory(rows(Array<SuggestionOutcome>(19).fill("ignored")), 6)).toBe(false);
+    expect(backoffFromHistory(rows(["accepted", ...Array<SuggestionOutcome>(19).fill("ignored")]), 6)).toBe(false);
+    expect(backoffFromHistory(rows(["edited", ...Array<SuggestionOutcome>(19).fill("ignored")]), 6)).toBe(true);
+    const older = [
+      ...rows(Array<SuggestionOutcome>(5).fill("accepted")).map((row, index) => ({ ...row, createdAt: iso(START + index * 1000) })),
+      ...rows(Array<SuggestionOutcome>(20).fill("ignored")).map((row, index) => ({ ...row, createdAt: iso(START + 100_000 + index * 1000) })),
+    ];
+    expect(backoffFromHistory(older, 6)).toBe(true);
+  });
+
+  it("stores a null row without a call or usage, and asks on the 1-in-4 answer", async () => {
+    {
+      const world = seed({ fast: true });
+      seedLearning(world, "choice", rows(Array<SuggestionOutcome>(20).fill("ignored")));
+      const after = seedFiveOwnThenAnswer(world, "Ready?");
+      world.answer = GO_REPLY;
+      expect(await readReplySuggestion(world.host, { conversation: world.conversation, after })).toEqual({ suggestion: null });
+      expect(world.requests).toHaveLength(0);
+      expect(world.host.db.prepare("SELECT text, cuts, kind, confidence FROM reply_suggestions WHERE after_seq = ?").get(after)).toEqual({
+        text: null,
+        cuts: null,
+        kind: null,
+        confidence: null,
+      });
+      expect(world.host.db.prepare("SELECT count(*) AS n FROM model_usage").get()).toEqual({ n: 0 });
+    }
+    {
+      const world = seed({ fast: true });
+      seedLearning(world, "choice", rows(Array<SuggestionOutcome>(20).fill("ignored")));
+      const after = seedFewOwnThenAnswer(world, "Ready?", 7);
+      world.answer = GO_REPLY;
+      const result = await readReplySuggestion(world.host, { conversation: world.conversation, after });
+      expect(after % 4).toBe(0);
+      expect(world.requests).toHaveLength(1);
+      expect(result.suggestion?.text).toBe("베타 올려");
+    }
+    {
+      const world = seed({ fast: true });
+      seedLearning(world, "choice", rows(["accepted", ...Array<SuggestionOutcome>(19).fill("ignored")]));
+      const after = seedFiveOwnThenAnswer(world, "Ready?");
+      world.answer = GO_REPLY;
+      const result = await readReplySuggestion(world.host, { conversation: world.conversation, after });
+      expect(world.requests).toHaveLength(1);
+      expect(result.suggestion?.text).toBe("베타 올려");
+    }
+  });
+});
+
+describe("suggestion text pruning", () => {
+  it("clears text older than 30 days and keeps the learning counts", () => {
+    const world = seed({ fast: false });
+    const now = new Date(START + 40 * 24 * 60 * 60 * 1000);
+    for (let index = 0; index < 10; index += 1) {
+      insertSuggestionRow(world, {
+        id: `rs-old-${String(index)}`,
+        after_seq: 100 + index,
+        text: "Old text",
+        cuts: [8],
+        kind: "go",
+        confidence: 0.9,
+        outcome: "accepted",
+        shown_at: iso(START),
+        created_at: iso(START + index),
+      });
+    }
+    insertSuggestionRow(world, {
+      id: "rs-young",
+      after_seq: 200,
+      text: "New text",
+      cuts: [8],
+      kind: "go",
+      confidence: 0.8,
+      outcome: "accepted",
+      shown_at: iso(START + 20 * 24 * 60 * 60 * 1000),
+      created_at: iso(START + 20 * 24 * 60 * 60 * 1000),
+    });
+    expect(pruneReplySuggestionText(world.host.db, now)).toBe(10);
+    expect(
+      world.host.db.prepare("SELECT text, cuts, kind, confidence, outcome, created_at FROM reply_suggestions WHERE id = 'rs-old-0'").get(),
+    ).toEqual({
+      text: null,
+      cuts: null,
+      kind: "go",
+      confidence: 0.9,
+      outcome: "accepted",
+      created_at: iso(START),
+    });
+    expect(world.host.db.prepare("SELECT text, cuts FROM reply_suggestions WHERE id = 'rs-young'").get()).toEqual({
+      text: "New text",
+      cuts: "[8]",
+    });
+    expect(
+      thresholdFromHistory(
+        [
+          ...Array<SuggestionOutcome>(10).fill("accepted").map((outcome, index) => ({
+            kind: "go" as const,
+            outcome,
+            createdAt: iso(START + index),
+          })),
+        ],
+        "go",
+        0,
+        now,
+      ),
+    ).toBe(0.65);
+  });
+});
+
+function learningHistory(
+  kind: LearningRow["kind"],
+  outcomes: readonly SuggestionOutcome[],
+  start = START,
+): LearningRow[] {
+  return outcomes.map((outcome, index) => ({ kind, outcome, createdAt: iso(start + index * 1000) }));
+}
+
+function insertSuggestionRow(
+  world: World,
+  input: {
+    readonly id: string;
+    readonly conversation?: string;
+    readonly after_seq: number;
+    readonly text?: string | null;
+    readonly cuts?: readonly number[] | null;
+    readonly kind?: string | null;
+    readonly confidence?: number | null;
+    readonly shown_at?: string | null;
+    readonly used_at?: string | null;
+    readonly dismissed_at?: string | null;
+    readonly outcome?: string | null;
+    readonly message_id?: string | null;
+    readonly created_at?: string;
+  },
+): void {
+  world.host.db
+    .prepare(
+      `INSERT INTO reply_suggestions (
+        id, conversation_id, after_seq, bot_id, text, cuts, kind, confidence, shown_at, used_at, dismissed_at, outcome, message_id, created_at
+      ) VALUES (?, ?, ?, 'bot-1', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      input.id,
+      input.conversation ?? world.conversation,
+      input.after_seq,
+      input.text ?? null,
+      input.cuts === undefined || input.cuts === null ? null : JSON.stringify(input.cuts),
+      input.kind ?? "go",
+      input.confidence ?? 0.9,
+      input.shown_at ?? null,
+      input.used_at ?? null,
+      input.dismissed_at ?? null,
+      input.outcome ?? null,
+      input.message_id ?? null,
+      input.created_at ?? iso(world.clock),
+    );
+}
+
+function seedLearning(world: World, _kind: string, rowsToInsert: readonly LearningRow[]): void {
+  rowsToInsert.forEach((row, index) => {
+    const outcome = row.outcome;
+    insertSuggestionRow(world, {
+      id: `rs-seed-${String(index)}`,
+      after_seq: 1000 + index,
+      text: "seed",
+      cuts: [4],
+      kind: row.kind,
+      confidence: 0.9,
+      outcome,
+      ...(outcome === "unseen" ? {} : { shown_at: row.createdAt }),
+      ...(outcome === "accepted" || outcome === "edited" ? { used_at: row.createdAt } : {}),
+      ...(outcome === "dismissed" ? { dismissed_at: row.createdAt } : {}),
+      created_at: row.createdAt,
+    });
+  });
 }

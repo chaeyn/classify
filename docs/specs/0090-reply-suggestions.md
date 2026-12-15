@@ -209,7 +209,7 @@ else:                 threshold = base
 
 A cost backoff applies before the call: when the last 20 shown suggestions in all kinds have a rate under 0.05, only 1 in 4 finished answers asks the model. The skipped answers store a null row with no call and no usage.
 
-The base threshold and the kind list are set by `npm run eval:reply-suggest`, like `eval:team-route`. Its labelled set in `apps/server/src/conversations/reply-suggest-eval` is synthetic: invented chats and replies. The eval reports precision of shown suggestions and the share of answers that get one. A person can run the same eval on their own server against their own rows. That run prints numbers only and writes no text to the repo.
+The base threshold and the kind list are set by `npm run eval:reply-suggest`, like `eval:team-route`. Its labelled set in `apps/server/src/conversations/reply-suggest-eval` is synthetic: invented chats and replies. The eval reports precision of shown suggestions and the share of answers that get one. A person can run the same eval on their own server against their own rows with `REPLY_SUGGEST_EVAL_DB=<path> npm run eval:reply-suggest`. That run prints numbers only and writes no text to the repo.
 
 Rows keep `text` for 30 days. After that the text is cleared and the counts remain for learning.
 

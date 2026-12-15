@@ -47,6 +47,7 @@ import { liveCardText, livePartial } from "../loop/partials.js";
 import { recountUnread } from "./read.js";
 import { readTurnUsage } from "../usage/model-usage.js";
 import { redactTokenArgumentsJson, redactTokenText } from "../tools/token-args.js";
+import { deriveOnBotAnswer, deriveOnPersonMessage } from "./reply-learning.js";
 
 export const PAGE_LIMIT = 50;
 
@@ -120,6 +121,11 @@ export function insertMessage(db: DatabaseSync, input: NewMessage): Message {
     input.turnId,
     input.createdAt,
   );
+  if (input.kind === "user" && input.authorBotId === null) {
+    deriveOnPersonMessage(db, { id: input.id, conversationId: input.conversationId, seq, text: input.text });
+  } else if (input.kind === "assistant") {
+    deriveOnBotAnswer(db, { conversationId: input.conversationId, seq });
+  }
   if (input.unread) recountUnread(db, input.conversationId);
   if (input.kind !== "step") appendEvent(db, { type: "conversation", ref: input.conversationId, createdAt: input.createdAt });
   const stored = readProtocolMessage(db, input.id);

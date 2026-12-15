@@ -102,6 +102,7 @@ function fakeParts(memoryFails: boolean, calls: string[]): DailyParts {
     models: record("models"),
     documents: record("documents"),
     workspace: record("workspace"),
+    suggestions: record("suggestions"),
   };
 }
 
@@ -119,8 +120,8 @@ describe("runDailyJob", () => {
     const calls: string[] = [];
     const report = await runDailyJob(host(fixture), fakeParts(false, calls));
 
-    expect(report).toEqual({ memory: "ok", workers: "ok", media: "ok", models: "ok", documents: "ok", workspace: "ok" });
-    expect(calls).toEqual(["memory", "workers", "media", "models", "documents", "workspace"]);
+    expect(report).toEqual({ memory: "ok", workers: "ok", media: "ok", models: "ok", documents: "ok", workspace: "ok", suggestions: "ok" });
+    expect(calls).toEqual(["memory", "workers", "media", "models", "documents", "workspace", "suggestions"]);
   });
 
   it("cleans the bot folder, prunes old Workers and collects old media", async () => {
@@ -131,10 +132,28 @@ describe("runDailyJob", () => {
 
     const report = await runDailyJob(host(fixture));
 
-    expect(report).toEqual({ memory: "ok", workers: "ok", media: "ok", models: "ok", documents: "ok", workspace: "ok" });
+    expect(report).toEqual({ memory: "ok", workers: "ok", media: "ok", models: "ok", documents: "ok", workspace: "ok", suggestions: "ok" });
     expect(existsSync(old)).toBe(false);
     expect(existsSync(fresh)).toBe(true);
     expect(workerCount(fixture.db)).toBe(0);
+  });
+
+  it("clears old reply suggestion text and keeps the row counts", async () => {
+    const fixture = await open();
+    const insert = fixture.db.prepare(
+      `INSERT INTO reply_suggestions (
+        id, conversation_id, after_seq, text, cuts, kind, confidence, outcome, created_at
+      ) VALUES (?, 'conversation-1', ?, ?, '[4]', 'go', 0.9, 'accepted', ?)`,
+    );
+    insert.run("old-suggestion", 1, "Old text", at(31));
+    insert.run("young-suggestion", 2, "New text", at(5));
+
+    await runDailyJob(host(fixture));
+
+    expect(fixture.db.prepare("SELECT id, text, cuts, kind, outcome FROM reply_suggestions ORDER BY id").all()).toEqual([
+      { id: "old-suggestion", text: null, cuts: null, kind: "go", outcome: "accepted" },
+      { id: "young-suggestion", text: "New text", cuts: "[4]", kind: "go", outcome: "accepted" },
+    ]);
   });
 
   it("keeps the other parts running when memory fails", async () => {
@@ -146,8 +165,8 @@ describe("runDailyJob", () => {
       fakeParts(true, calls),
     );
 
-    expect(report).toEqual({ memory: "failed", workers: "ok", media: "ok", models: "ok", documents: "ok", workspace: "ok" });
-    expect(calls).toEqual(["memory", "workers", "media", "models", "documents", "workspace"]);
+    expect(report).toEqual({ memory: "failed", workers: "ok", media: "ok", models: "ok", documents: "ok", workspace: "ok", suggestions: "ok" });
+    expect(calls).toEqual(["memory", "workers", "media", "models", "documents", "workspace", "suggestions"]);
     expect(warnings).toHaveLength(1);
   });
 
