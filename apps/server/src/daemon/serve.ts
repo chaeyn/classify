@@ -130,6 +130,12 @@ import { setClaudeHomesRoot } from "../accounts/claude-homes.js";
 import { setAdapterRoot } from "../providers/agent/adapter.js";
 import type { DaemonStatus } from "./status.js";
 import { createQuietGc, type QuietGc } from "./quiet-gc.js";
+import { startMemoryLog, type MemoryCounts, type MemoryLog } from "./memory-log.js";
+import { openTerminalEmulators } from "../terminal/screen.js";
+import { openDocumentCount } from "../documents/store.js";
+import { storedMessageCacheCount } from "../conversations/messages.js";
+import { agentPoolEntries, liveAgentConversations } from "../providers/agent/pool.js";
+import { sdkSessionCount } from "../providers/agent/sdk-sessions.js";
 import { attachWebSocket, type WebSocketHub } from "./websocket.js";
 import { releaseFeedUrl, startReleaseCheck } from "../release/check.js";
 import { systemSelfUpdate } from "../release/update.js";
@@ -186,6 +192,7 @@ export interface ServeOptions {
   readonly deviceOf?: DeviceOf;
   readonly exitProcess?: boolean;
   readonly apns?: ApnsOrigins;
+  readonly memoryLogMs?: number;
 }
 
 export interface RunningDaemon extends DaemonStatus {
@@ -209,6 +216,7 @@ interface Started {
   readonly stopWorkers: () => Promise<void>;
   readonly relayHub: RelayHub;
   readonly quiet: QuietGc;
+  readonly memoryLog: MemoryLog;
 }
 
 export async function startDaemon(options: ServeOptions): Promise<RunningDaemon> {
@@ -238,6 +246,7 @@ export async function startDaemon(options: ServeOptions): Promise<RunningDaemon>
     closed = true;
     started.stopModels();
     started.quiet.stop();
+    started.memoryLog.stop();
     started.relayHub.close();
     await closeQuietly(() => started.stopWorkers());
     stopAdapters(started.db);
@@ -262,6 +271,26 @@ export async function startDaemon(options: ServeOptions): Promise<RunningDaemon>
   };
 
   return { ...started.state, secrets: started.secrets, close, dropClients: () => { started.sockets.dropClients(); } };
+}
+
+function memoryLogInterval(options: ServeOptions): number | undefined {
+  if (options.memoryLogMs !== undefined) return options.memoryLogMs;
+  const raw = (options.env ?? process.env)["MARU_MEMORY_LOG_MS"];
+  if (raw === undefined || !/^[0-9]+$/.test(raw)) return undefined;
+  const value = Number(raw);
+  return value > 0 ? value : undefined;
+}
+
+function memoryCounts(db: DatabaseSync, connectSessions: ConnectSessionRegistry): MemoryCounts {
+  return {
+    liveConversations: liveAgentConversations(),
+    terminalEmulators: openTerminalEmulators(),
+    connectSessions: connectSessions.size,
+    openDocuments: openDocumentCount(db),
+    poolEntries: agentPoolEntries(),
+    parseCacheEntries: storedMessageCacheCount(db),
+    sdkSessions: sdkSessionCount(),
+  };
 }
 
 async function openListeners(
@@ -517,6 +546,13 @@ async function openListeners(
   };
   holder.services = services;
   const connectSessions = new ConnectSessionRegistry();
+  const memoryInterval = memoryLogInterval(options);
+  const memoryLog = startMemoryLog({
+    log: logger,
+    counts: () => memoryCounts(db, connectSessions),
+    ...(memoryInterval === undefined ? {} : { intervalMs: memoryInterval }),
+  });
+  memoryLog.start();
   const relayHub = startRelayLinks({
     identity,
     readRelays: () => readRelays(paths.root),
@@ -702,6 +738,7 @@ async function openListeners(
       mcp,
       relayHub,
       quiet,
+      memoryLog,
       state: snapshot(state),
       stopModels: () => {
         engines.nano.stop();

@@ -38,6 +38,10 @@ export function documentStore(db: DatabaseSync, now: () => Date, hub: Hub): Docu
   return created;
 }
 
+export function openDocumentCount(db: DatabaseSync): number {
+  return stores.get(db)?.openDocuments() ?? 0;
+}
+
 export function closeDocumentStore(db: DatabaseSync): void {
   const store = stores.get(db);
   if (store === undefined) return;
@@ -79,6 +83,10 @@ class DocumentStore {
     for (const dirty of this.#dirty.values()) clearTimeout(dirty.timer);
     this.#dirty.clear();
     this.#docs.clear();
+  }
+
+  openDocuments(): number {
+    return this.#docs.size;
   }
 
   drop(connection: Subscriber): void {
