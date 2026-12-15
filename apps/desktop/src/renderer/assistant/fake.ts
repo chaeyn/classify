@@ -3180,7 +3180,23 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
       return controlsView(sessionKey)
     },
     async patchSession(sessionKey, patch) {
-      overrides.set(sessionKey, { ...(overrides.get(sessionKey) ?? NO_OVERRIDES), ...patch })
+      const { replySuggest, ...settings } = patch
+      if (replySuggest !== undefined) {
+        const position = sessions.findIndex((session) => session.key === sessionKey)
+        if (position >= 0) {
+          const current = sessions[position]
+          if (current) {
+            const next = { ...current }
+            if (replySuggest === false) next.replySuggest = false
+            else delete next.replySuggest
+            sessions[position] = next
+            emit({ type: 'index', index: index() })
+          }
+        }
+      }
+      if (Object.keys(settings).length > 0) {
+        overrides.set(sessionKey, { ...(overrides.get(sessionKey) ?? NO_OVERRIDES), ...settings })
+      }
       return { ok: true, view: controlsView(sessionKey) }
     },
     subscribe(listener) {

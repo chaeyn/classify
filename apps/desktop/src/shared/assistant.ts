@@ -70,6 +70,7 @@ export type Session = {
   unreadCount: number
   readThrough: number | null
   readSeq?: number
+  replySuggest?: false
   running: boolean
   briefing: boolean
 }

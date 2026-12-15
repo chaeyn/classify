@@ -38,7 +38,7 @@ const NEWEST_SHOWN = `FROM messages WHERE conversation_id = conversations.id AND
   ORDER BY seq DESC LIMIT 1`;
 
 const CONVERSATION_COLUMNS = `id, bot_id, kind, title, model_override, effort, permission_mode,
-  read_through_seq, unread_count, team_id,
+  read_through_seq, unread_count, team_id, reply_suggest,
   (SELECT coalesce(max(seq), 0) FROM messages WHERE conversation_id = conversations.id) AS last_seq,
   (SELECT created_at ${NEWEST_SHOWN}) AS last_at,
   (SELECT substr(coalesce(nullif(text, ''), json_extract(data, '$.attachments[0].name'), ''), 1, 1000) ${NEWEST_SHOWN}) AS preview`;
@@ -279,11 +279,17 @@ export function updateConversationSettings(
     const model = params.model === undefined ? current.model : params.model;
     if (model !== null && model.account !== undefined) assertAccount(db, model.account);
     const effort = params.effort === undefined ? current.effort : params.effort;
-    const same = sameJson(current.model, model) && current.effort === effort;
+    const replySuggestOff =
+      params.replySuggest === undefined ? current.replySuggest === false : params.replySuggest === false;
+    const same =
+      sameJson(current.model, model) &&
+      current.effort === effort &&
+      (current.replySuggest === false) === replySuggestOff;
     if (!same) {
-      db.prepare("UPDATE conversations SET model_override = ?, effort = ? WHERE id = ?").run(
+      db.prepare("UPDATE conversations SET model_override = ?, effort = ?, reply_suggest = ? WHERE id = ?").run(
         model === null ? null : JSON.stringify(model),
         effort,
+        replySuggestOff ? 0 : null,
         current.id,
       );
       appendEvent(db, { type: "conversation", ref: current.id, createdAt: now });
@@ -417,6 +423,7 @@ function toConversation(row: Row, members: readonly TeamMember[] | undefined, se
     unread: int(row, "unread_count"),
     lastAt: textOrNull(row, "last_at"),
     preview: previewOf(textOrNull(row, "preview")),
+    ...(intOrNull(row, "reply_suggest") === 0 ? { replySuggest: false as const } : {}),
   };
   if (kind === "seat") {
     const team = textOrNull(row, "team_id");

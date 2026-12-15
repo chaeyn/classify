@@ -99,6 +99,63 @@ describe("account defaults", () => {
     expect(eventCount(db)).toBe(2);
   });
 
+  it("stores the conversation reply suggestion switch and clears it to follow the account", () => {
+    const db = open();
+    createBot(db, { id: "bot-1", name: "Ada" }, NOW);
+    const conversation = listBots(db).conversations[0];
+    if (conversation === undefined) throw new Error("no conversation");
+    expect(conversation.replySuggest).toBeUndefined();
+    const conversationEvents = (): number => {
+      const row = db.prepare("SELECT count(*) AS n FROM events WHERE type = 'conversation' AND ref = ?").get(conversation.id);
+      if (row === undefined) throw new Error("no count");
+      return int(row, "n");
+    };
+    const before = conversationEvents();
+    const off = updateConversationSettings(db, {
+      conversation: conversation.id,
+      key: "k-conv-rs-off",
+      replySuggest: false,
+    }, NOW);
+    expect(off.replySuggest).toBe(false);
+    expect(listBots(db).conversations[0]?.replySuggest).toBe(false);
+    const same = updateConversationSettings(db, {
+      conversation: conversation.id,
+      key: "k-conv-rs-same",
+      replySuggest: false,
+    }, NOW);
+    expect(same.replySuggest).toBe(false);
+    expect(conversationEvents()).toBe(before + 1);
+    const on = updateConversationSettings(db, {
+      conversation: conversation.id,
+      key: "k-conv-rs-on",
+      replySuggest: null,
+    }, NOW);
+    expect(on.replySuggest).toBeUndefined();
+    expect(listBots(db).conversations[0]?.replySuggest).toBeUndefined();
+    expect(conversationEvents()).toBe(before + 2);
+  });
+
+  it("keeps the model and effort when changing only the conversation reply suggestion switch", () => {
+    const db = open();
+    createBot(db, { id: "bot-1", name: "Ada" }, NOW);
+    const conversation = listBots(db).conversations[0];
+    if (conversation === undefined) throw new Error("no conversation");
+    updateConversationSettings(db, {
+      conversation: conversation.id,
+      key: "k-conv-model",
+      model: { model: "model-a" },
+      effort: "high",
+    }, NOW);
+    const off = updateConversationSettings(db, {
+      conversation: conversation.id,
+      key: "k-conv-rs",
+      replySuggest: false,
+    }, NOW);
+    expect(off.replySuggest).toBe(false);
+    expect(off.model).toEqual({ model: "model-a" });
+    expect(off.effort).toBe("high");
+  });
+
   it("applies one key once and emits one event for a real change", () => {
     const db = open();
     updateSettings(db, { key: "k-1", permission: "read-only", effort: "high" }, NOW);

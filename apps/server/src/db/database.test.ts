@@ -205,8 +205,9 @@ describe("migrate from an empty file", () => {
         { version: 88, name: "reply_suggestions" },
         { version: 89, name: "model_usage_reply_style" },
         { version: 90, name: "reply_suggestion_learning" },
+        { version: 91, name: "conversation_reply_suggest" },
       ]);
-      expect(SCHEMA_VERSION).toBe(90);
+      expect(SCHEMA_VERSION).toBe(91);
       expect(tableNames(db).has("summary_chunks")).toBe(true);
       expect(tableNames(db).has("vault_notes")).toBe(true);
       expect(tableNames(db).has("vault_runs")).toBe(true);
@@ -482,6 +483,7 @@ describe("migrate from an empty file", () => {
         { version: 88, name: "reply_suggestions" },
         { version: 89, name: "model_usage_reply_style" },
         { version: 90, name: "reply_suggestion_learning" },
+        { version: 91, name: "conversation_reply_suggest" },
       ]);
       expect(tableNames(db).has("entry_skips")).toBe(true);
       expect(columnNames(db, "turns")).toEqual(expect.arrayContaining(["partial_text", "prompt", "routine_id"]));
@@ -897,6 +899,7 @@ describe("migrate from an empty file", () => {
         { version: 88, name: "reply_suggestions" },
         { version: 89, name: "model_usage_reply_style" },
         { version: 90, name: "reply_suggestion_learning" },
+        { version: 91, name: "conversation_reply_suggest" },
       ]);
       db.prepare(
         `INSERT INTO entry_skips (account_id, model_id, skip_until, error)

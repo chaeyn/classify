@@ -1094,8 +1094,10 @@ export const METHOD_SAMPLES: MethodSamples = {
     params: [
       { conversation: "conv-main", key: "k-8", model: { account: "acct-key", model: "model-a" } },
       { conversation: "conv-main", key: "k-9", model: null, effort: "low", permission: "full", confirm: "full-access" },
+      { conversation: "conv-main", key: "k-10", replySuggest: false },
+      { conversation: "conv-main", key: "k-11", replySuggest: null },
     ],
-    result: [sampleConversation],
+    result: [sampleConversation, { ...sampleConversation, replySuggest: false }],
   },
   "quick.open": {
     params: [{ bot: "bot-1" }],

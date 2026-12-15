@@ -244,6 +244,14 @@ const onlyTrue: Schema<true> = {
   },
 };
 
+const onlyFalse: Schema<false> = {
+  check: (value, path, issues) => {
+    if (value === false) return true;
+    issues.push({ path, message: "must be false" });
+    return false;
+  },
+};
+
 const mcpTokenSecret = string({
   min: 52,
   max: 52,
@@ -506,6 +514,7 @@ export const METHODS = {
         model: nullable(chainEntry),
         effort: nullable(effort),
         permission: nullable(permissionMode),
+        replySuggest: nullable(onlyFalse),
         confirm: fullAccessConfirmation,
       },
     ),

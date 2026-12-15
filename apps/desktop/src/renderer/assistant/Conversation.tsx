@@ -745,11 +745,17 @@ export function Conversation({
   )
   const approvalsLoading = approvalsSource() !== undefined && approvals === null
   const suggestionSessionKey = view?.session?.kind === 'existing' ? view.session.key : null
+  const suggestionConversation =
+    suggestionSessionKey === null
+      ? null
+      : (state.index.sessions.find((session) => session.key === suggestionSessionKey) ?? null)
   const suggestionAfterSeq = suggestionAfter(messages, running)
   const suggestionOn =
     visible &&
     connected &&
-    (serverSettings === null || suggestionSettingsOn(serverSettingsSnapshot)) &&
+    (serverSettings === null
+      ? suggestionConversation?.replySuggest !== false
+      : suggestionSettingsOn(serverSettingsSnapshot, suggestionConversation)) &&
     compose === null &&
     composerEmpty.key === conversationId &&
     composerEmpty.empty &&

@@ -104,9 +104,13 @@ function fakeApi(value: ReplySuggestion | null = suggestion) {
   } satisfies ReplySuggestApi
 }
 
-function stubApi(messages: Message[], runs: Run[] = []): AssistantApi {
+function stubApi(
+  messages: Message[],
+  runs: Run[] = [],
+  sessions: AssistantIndex['sessions'] = index.sessions,
+): AssistantApi {
   return {
-    snapshot: vi.fn(async () => ({ index, runs, subagents: [] })),
+    snapshot: vi.fn(async () => ({ index: { ...index, sessions }, runs, subagents: [] })),
     openSession: vi.fn(async () => messages),
     readSession: vi.fn(async () => ({ messages, hasMore: false })),
     send: vi.fn(async () => ({ ok: true as const, runId: 'run-2' })),
@@ -137,15 +141,17 @@ function conversationTree(environment: AssistantEnvironment, visible: boolean) {
 async function renderConversation({
   messages = history(),
   runs = [],
+  sessions = index.sessions,
   visible = true,
   serverSettings = null,
 }: {
   messages?: Message[]
   runs?: Run[]
+  sessions?: AssistantIndex['sessions']
   visible?: boolean
   serverSettings?: ServerSettingsApi | null
 } = {}) {
-  const api = stubApi(messages, runs)
+  const api = stubApi(messages, runs, sessions)
   const store = createAssistantStore(api)
   store.start()
   await vi.waitFor(() => expect(store.getState().index.agents).toHaveLength(1))
@@ -261,6 +267,16 @@ describe('Conversation reply suggestion', () => {
     const api = fakeApi()
     setReplySuggestApi(api)
     await renderConversation({ serverSettings: settings })
+    await settle()
+    expect(api.get).not.toHaveBeenCalled()
+  })
+
+  it('does not ask when reply suggestions are off in this conversation', async () => {
+    const api = fakeApi()
+    setReplySuggestApi(api)
+    await renderConversation({
+      sessions: index.sessions.map((session) => ({ ...session, replySuggest: false as const })),
+    })
     await settle()
     expect(api.get).not.toHaveBeenCalled()
   })

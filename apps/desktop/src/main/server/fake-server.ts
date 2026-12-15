@@ -817,6 +817,7 @@ export class FakeMaruServer {
 
   updateConversation(id: string, change: Partial<Conversation>): Conversation {
     const next = { ...this.conversation(id), ...change }
+    if (next.replySuggest === undefined) delete next.replySuggest
     this.#conversations.set(id, next)
     this.#store({ event: 'conversation', seq: 0, data: next })
     return next
@@ -2968,12 +2969,16 @@ export class FakeMaruServer {
         }
         return { ok: true, result: {} }
       case 'conversation.settings': {
-        const { conversation, key, confirm, model, effort, permission } = request.params
+        const { conversation, key, confirm, model, effort, permission, replySuggest } =
+          request.params
         const replay = this.#conversationKeys.get(key)
         if (replay) return { ok: true, result: replay }
         if (!this.#conversations.has(conversation)) return fail('not_found', 'no conversation')
         if (permission === 'full' && confirm !== 'full-access') {
           return fail('invalid_params', 'full access needs confirm: full-access')
+        }
+        if (replySuggest !== undefined && replySuggest !== null && replySuggest !== false) {
+          return fail('invalid_params', 'replySuggest must be false or null')
         }
         if (model) {
           if (model.account === undefined) {
@@ -2989,6 +2994,9 @@ export class FakeMaruServer {
           ...(model === undefined ? {} : { model }),
           ...(effort === undefined ? {} : { effort }),
           ...(permission === undefined ? {} : { permission }),
+          ...(replySuggest === undefined
+            ? {}
+            : { replySuggest: replySuggest === false ? (false as const) : undefined }),
         })
         this.#conversationKeys.set(key, updated)
         return { ok: true, result: updated }

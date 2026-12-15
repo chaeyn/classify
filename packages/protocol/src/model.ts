@@ -195,6 +195,7 @@ export const conversation = object(
     members: teamMembers,
     seats: teamSeats,
     team: id,
+    replySuggest: boolean,
   },
 );
 export type Conversation = Infer<typeof conversation>;

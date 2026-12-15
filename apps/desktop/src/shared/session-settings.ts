@@ -90,7 +90,7 @@ export type ControlsTarget = {
   advanced?: boolean
 }
 
-export type SettingsPatch = Partial<SessionSettings>
+export type SettingsPatch = Partial<SessionSettings> & { replySuggest?: false | null }
 
 export type PatchResult = { ok: true; view: ControlsView } | { ok: false; error: string }
 

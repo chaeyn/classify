@@ -145,6 +145,17 @@ describe('roster from Maru Server only', () => {
     expect(chat()?.updatedAt).toBeGreaterThan(Date.parse('2026-01-02T03:04:05.000Z'))
   })
 
+  it('carries the conversation reply suggestion switch into sessions', async () => {
+    const { server, service } = await pairedService()
+    server.createBot('helper', 'Helper')
+    await service.pair({ url: server.url, code: server.issueCode() })
+    await until(() => serverIndex(service.roster()).index.sessions.length === 1)
+    server.updateConversation('helper-main', { replySuggest: false })
+    await until(() => serverIndex(service.roster()).index.sessions[0]?.replySuggest === false)
+    server.updateConversation('helper-main', { replySuggest: undefined })
+    await until(() => serverIndex(service.roster()).index.sessions[0]?.replySuggest === undefined)
+  })
+
   it('updates the roster as server bots change and empties it on remove', async () => {
     const { server, service } = await pairedService()
     const rosters: string[][] = []

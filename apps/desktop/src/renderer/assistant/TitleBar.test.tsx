@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setCurrentLanguage } from '../../shared/i18n'
 import { resetBotTeamsCache, seedBotTeams } from './teams'
@@ -7,35 +7,57 @@ import { TitleBar } from './TitleBar'
 import { UiProvider } from './ui'
 
 const dispatch = vi.fn()
+const patchSession = vi.fn(async (_sessionKey: string, _patch: unknown) => ({
+  ok: true as const,
+  view: {} as never,
+}))
 let currentView: unknown = null
 let currentAgent: { id: string; name: string } | null = null
+let currentSessions: unknown[] = []
+const mainSession = {
+  key: 'agent:chief:main',
+  agentId: 'chief',
+  title: 'Chief',
+  preview: '',
+  updatedAt: 0,
+  unread: false,
+  unreadCount: 0,
+  readThrough: null,
+  running: false,
+  briefing: false,
+}
+const mainView = {
+  kind: 'agent',
+  agentId: 'chief',
+  session: { kind: 'existing', key: 'agent:chief:main' },
+}
 
 vi.mock('./context', async () => {
   const actual = await vi.importActual<typeof import('./context')>('./context')
   return {
     ...actual,
     useAssistant: () => ({
-      store: { dispatch, getState: () => ({}) },
+      store: { dispatch, getState: () => ({}), patchSession },
       platform: 'darwin',
     }),
     useAssistantState: () => ({
       view: currentView,
       runs: {},
       rail: { open: true, tab: 'workers' },
-      index: { agents: [], sessions: [], server: { kind: 'connected' } },
+      index: { agents: [], sessions: currentSessions, server: { kind: 'connected' } },
     }),
     useSteadyAssistantState: () => ({
       view: currentView,
       runs: {},
       rail: { open: true, tab: 'workers' },
-      index: { agents: [], sessions: [], server: { kind: 'connected' } },
+      index: { agents: [], sessions: currentSessions, server: { kind: 'connected' } },
     }),
     useAssistantSelector: (select: (state: unknown) => unknown) =>
       select({
         view: currentView,
         runs: {},
         rail: { open: true, tab: 'workers' },
-        index: { agents: [], sessions: [], server: { kind: 'connected' } },
+        index: { agents: [], sessions: currentSessions, server: { kind: 'connected' } },
       }),
     useNow: () => 0,
     usePortalContainer: () => document.body,
@@ -56,8 +78,11 @@ describe('TitleBar sidebar toggle', () => {
   afterEach(() => {
     cleanup()
     dispatch.mockReset()
+    patchSession.mockReset()
     currentView = null
     currentAgent = null
+    currentSessions = []
+    Reflect.deleteProperty(window, 'maru')
     window.localStorage.clear()
     resetBotTeamsCache()
   })
@@ -139,6 +164,93 @@ describe('TitleBar sidebar toggle', () => {
     })
     expect(await screen.findByRole('menuitem', { name: 'Export' })).toBeTruthy()
     expect(screen.getByRole('menuitem', { name: 'Library' })).toBeTruthy()
+  })
+
+  it('turns off reply suggestions for this conversation from the conversation menu', async () => {
+    currentView = mainView
+    currentSessions = [mainSession]
+    render(
+      <UiProvider container={document.body}>
+        <TitleBar
+          collapsed={false}
+          onToggleCollapsed={() => {}}
+          onSearch={() => {}}
+          onNewBot={() => {}}
+        />
+      </UiProvider>,
+    )
+    const menu = screen.getByRole('button', { name: 'Conversation menu' })
+    await act(async () => {
+      fireEvent.pointerDown(menu, { button: 0, ctrlKey: false, pointerType: 'mouse' })
+    })
+    fireEvent.click(
+      await screen.findByRole('menuitem', { name: 'Turn off reply suggestions here' }),
+    )
+    await waitFor(() =>
+      expect(patchSession).toHaveBeenCalledWith('agent:chief:main', { replySuggest: false }),
+    )
+  })
+
+  it('turns reply suggestions back on for this conversation from the conversation menu', async () => {
+    currentView = mainView
+    currentSessions = [{ ...mainSession, replySuggest: false }]
+    render(
+      <UiProvider container={document.body}>
+        <TitleBar
+          collapsed={false}
+          onToggleCollapsed={() => {}}
+          onSearch={() => {}}
+          onNewBot={() => {}}
+        />
+      </UiProvider>,
+    )
+    const menu = screen.getByRole('button', { name: 'Conversation menu' })
+    await act(async () => {
+      fireEvent.pointerDown(menu, { button: 0, ctrlKey: false, pointerType: 'mouse' })
+    })
+    const on = await screen.findByRole('menuitem', { name: 'Turn on reply suggestions here' })
+    expect(screen.queryByRole('menuitem', { name: 'Turn off reply suggestions here' })).toBeNull()
+    fireEvent.click(on)
+    await waitFor(() =>
+      expect(patchSession).toHaveBeenCalledWith('agent:chief:main', { replySuggest: null }),
+    )
+  })
+
+  it('hides the reply suggestion items on an old server', async () => {
+    currentView = mainView
+    currentSessions = [mainSession]
+    const view = {
+      reach: { kind: 'address', url: 'wss://maru.example.com' },
+      status: { kind: 'connected', features: ['hello'] },
+    }
+    Object.defineProperty(window, 'maru', {
+      value: {
+        runs: { onChanged: () => () => undefined, list: () => new Promise(() => undefined) },
+        connection: {
+          maruServer: { get: async () => view, onChange: () => () => undefined },
+        },
+      },
+      configurable: true,
+      writable: true,
+    })
+    render(
+      <UiProvider container={document.body}>
+        <TitleBar
+          collapsed={false}
+          onToggleCollapsed={() => {}}
+          onSearch={() => {}}
+          onNewBot={() => {}}
+        />
+      </UiProvider>,
+    )
+    const menu = screen.getByRole('button', { name: 'Conversation menu' })
+    await act(async () => {
+      fireEvent.pointerDown(menu, { button: 0, ctrlKey: false, pointerType: 'mouse' })
+    })
+    expect(await screen.findByRole('menuitem', { name: 'Export' })).toBeTruthy()
+    expect(
+      screen.queryByRole('menuitem', { name: /^Turn (off|on) reply suggestions here$/ }),
+    ).toBeNull()
   })
 
   it('uses glass only for the bot chip and toggles the bot info panel from it', () => {
