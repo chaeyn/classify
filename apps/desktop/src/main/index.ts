@@ -76,12 +76,7 @@ import { withServerBotAppearance } from './server/appearance'
 import { createServerSettingsService } from './server/settings'
 import { desktopChatGptSignIn, SIGN_IN_HOST_ID_FILE } from './server/chatgpt-signin'
 import { desktopConnectorSignIn } from './server/connector-signin'
-import {
-  createSignInReturn,
-  RETURN_SCHEME,
-  returnUrlInArgv,
-  SIGN_IN_RETURN_URLS,
-} from './sign-in-return'
+import { createSignInReturn, returnUrlInArgv, SIGN_IN_RETURN_URLS } from './sign-in-return'
 import { APP_MENU_CHANNELS } from '../shared/app-menu'
 import { currentLanguage } from '../shared/i18n'
 import { createServerConnectorsService } from './server/connectors'
@@ -95,7 +90,9 @@ import {
   serverPort,
 } from './mac-server/host'
 import { registerMacServerIpc } from './mac-server/ipc'
-import { createMacServerManager, macServerLink } from './mac-server/service'
+import { createMacServerManager, macServerLink, type MacServerManager } from './mac-server/service'
+import { MAC_SERVER_UNSUPPORTED } from '../shared/mac-server'
+import { benchMode, registerReturnScheme, startMacServer } from './bench-mode'
 import { registerServerConnectorsIpc } from './server/connectors-ipc'
 import { registerServerSettingsIpc } from './server/settings-ipc'
 import { createTaskModelsService } from './server/task-models'
@@ -165,6 +162,7 @@ import { createWindowLookStore, registerWindowMaterialIpc } from './window-mater
 import { registerWorkspaceLayoutIpc } from './workspace-layout/ipc'
 import { createWorkspaceLayoutStore, type WorkspaceLayoutStore } from './workspace-layout/store'
 import {
+  createDisabledUpdaterService,
   createUpdaterService,
   createUpdaterSettingsStore,
   loadElectronAutoUpdater,
@@ -182,6 +180,7 @@ app.setAboutPanelOptions({
 registerArtifactScheme(protocol)
 const mainReady = createMainReady(ipcMain)
 const OLD_MAIN_TIMEOUT_MS = 180_000
+const bench = benchMode(process.env)
 const userData = process.env['MARU_USER_DATA_DIR'] || userDataDir(app.getPath('appData'))
 app.setPath('userData', userData)
 
@@ -210,12 +209,14 @@ const log = createMainLog({ dir: join(userData, 'logs'), secrets: secretsInUse }
 process.on('unhandledRejection', (error) => log.error('app', 'unhandled rejection', error))
 
 let migration: Migration = { from: null, copied: [] }
-try {
-  migration = migrateUserData(app.getPath('appData'), userData)
-  if (migration.from)
-    log.info('app', `copied ${migration.copied.join(', ')} from ${migration.from}`)
-} catch (error) {
-  log.error('app', 'copying data from the old folder failed', error)
+if (!bench) {
+  try {
+    migration = migrateUserData(app.getPath('appData'), userData)
+    if (migration.from)
+      log.info('app', `copied ${migration.copied.join(', ')} from ${migration.from}`)
+  } catch (error) {
+    log.error('app', 'copying data from the old folder failed', error)
+  }
 }
 log.info(
   'app',
@@ -565,9 +566,7 @@ async function runApp(): Promise<void> {
       callback(allowsMicrophone(permission, details, rendererPage)),
   )
   await createMainWindow()
-  if (app.isPackaged && !app.isDefaultProtocolClient(RETURN_SCHEME)) {
-    app.setAsDefaultProtocolClient(RETURN_SCHEME)
-  }
+  registerReturnScheme(app, process.env)
   ipcMain.handle(APP_MENU_CHANNELS.takeInvite, () => signInReturn.takeInvite())
   const launchUrl = returnUrlInArgv(process.argv)
   if (launchUrl !== null) signInReturn.open(launchUrl)
@@ -764,36 +763,53 @@ async function runApp(): Promise<void> {
     resources: process.resourcesPath,
     fetch: (url, init) => net.fetch(url, init),
   })
-  const macServer = createMacServerManager({
-    supported: macServerSupported(process.platform, app.isPackaged, process.resourcesPath),
-    host: macHost,
-    prefs: settingsFile(join(userData, 'mac-server.json')),
-    link: macServerLink(maruServer),
-    cli: {
-      link: join(maruBinDir(process.env, home), 'maru'),
-      launcher: join(macHost.dir, 'bin', 'maru'),
-      home,
-      shell: process.env['SHELL'] || '/bin/zsh',
-      commandV: loginCommandV(process.env),
-    },
-    role: {
-      port: serverPort(process.env, home),
-      deviceName: DEVICE_NAME,
-      exec: createLocalExec({ ...process.env, MARU_SERVER_DIR: macHost.dir }, OLD_MAIN_TIMEOUT_MS),
-      computerName: computerName(process.env, hostname()),
-    },
-    joinRecord: readJoinRecord(process.env, home),
-    log: (message) => log.warn('mac-server', message),
-  })
+  const macServer = startMacServer(process.env, () =>
+    createMacServerManager({
+      supported: macServerSupported(process.platform, app.isPackaged, process.resourcesPath),
+      host: macHost,
+      prefs: settingsFile(join(userData, 'mac-server.json')),
+      link: macServerLink(maruServer),
+      cli: {
+        link: join(maruBinDir(process.env, home), 'maru'),
+        launcher: join(macHost.dir, 'bin', 'maru'),
+        home,
+        shell: process.env['SHELL'] || '/bin/zsh',
+        commandV: loginCommandV(process.env),
+      },
+      role: {
+        port: serverPort(process.env, home),
+        deviceName: DEVICE_NAME,
+        exec: createLocalExec(
+          { ...process.env, MARU_SERVER_DIR: macHost.dir },
+          OLD_MAIN_TIMEOUT_MS,
+        ),
+        computerName: computerName(process.env, hostname()),
+      },
+      joinRecord: readJoinRecord(process.env, home),
+      log: (message) => log.warn('mac-server', message),
+    }),
+  )
+  const disabledMacServer: MacServerManager = {
+    view: () => MAC_SERVER_UNSUPPORTED,
+    run: async () => undefined,
+    setRun: async () => ({ ok: false, error: 'Mac Server is off in bench mode.' }),
+    linkCli: async () => ({ ok: false, error: 'Mac Server is off in bench mode.' }),
+    addToPath: async () => ({ ok: false, error: 'Mac Server is off in bench mode.' }),
+    ownsServer: () => false,
+    ownDaemon: async () => null,
+    update: async () => ({ ok: false, message: 'Mac Server is off in bench mode.' }),
+    rejoin: async () => ({ ok: false, error: 'Mac Server is off in bench mode.' }),
+    onChange: () => () => undefined,
+    stop: () => undefined,
+  }
   const stopMacServerIpc = registerMacServerIpc({
     ipc: ipcMain,
-    manager: macServer,
+    manager: macServer ?? disabledMacServer,
     getWindow: () => mainWindow,
   })
-  void macServer.run()
   app.on('will-quit', () => {
     stopMacServerIpc()
-    macServer.stop()
+    macServer?.stop()
   })
   const linuxDesktop = createLinuxDesktopService({
     source: maruServerAccountSource(maruServer),
@@ -1025,32 +1041,36 @@ async function runApp(): Promise<void> {
   })
   app.on('will-quit', stopClipboardIpc)
   const updaterSettings = createUpdaterSettingsStore(join(userData, 'updater-settings.json'))
-  const updaterEligibility = readUpdateEligibility(app, process.platform)
-  const updater = createUpdaterService({
-    eligibility: updaterEligibility,
-    currentVersion: app.getVersion(),
-    settings: updaterSettings,
-    createAutoUpdater: loadElectronAutoUpdater,
-    readManifest: readSupportManifest,
-    peer: maruServerPeer(maruServer, app.getVersion()),
-    ownServer: {
-      owns: () => macServer.ownsServer(),
-      daemon: () => macServer.ownDaemon(),
-      update: () => macServer.update(),
-    },
-    onResume: (listener) => {
-      powerMonitor.on('resume', listener)
-      return () => powerMonitor.off('resume', listener)
-    },
-    onDeviceChange: (listener) =>
-      maruServer.onEvent((frame) => {
-        if (frame.event === 'device') listener()
-      }),
-    log: (message, error) => log.warn('updater', message, error),
-    beforeRestart: async () => {
-      session.defaultSession.flushStorageData()
-    },
-  })
+  const updaterEligibility = bench ? null : readUpdateEligibility(app, process.platform)
+  const updater =
+    updaterEligibility === null
+      ? createDisabledUpdaterService(app.getVersion())
+      : createUpdaterService({
+          eligibility: updaterEligibility,
+          currentVersion: app.getVersion(),
+          settings: updaterSettings,
+          createAutoUpdater: loadElectronAutoUpdater,
+          readManifest: readSupportManifest,
+          peer: maruServerPeer(maruServer, app.getVersion()),
+          ownServer: {
+            owns: () => macServer?.ownsServer() ?? false,
+            daemon: () => macServer?.ownDaemon() ?? Promise.resolve(null),
+            update: () =>
+              macServer?.update() ?? Promise.resolve({ ok: false, message: 'Mac Server is off.' }),
+          },
+          onResume: (listener) => {
+            powerMonitor.on('resume', listener)
+            return () => powerMonitor.off('resume', listener)
+          },
+          onDeviceChange: (listener) =>
+            maruServer.onEvent((frame) => {
+              if (frame.event === 'device') listener()
+            }),
+          log: (message, error) => log.warn('updater', message, error),
+          beforeRestart: async () => {
+            session.defaultSession.flushStorageData()
+          },
+        })
   const stopServerVersion = maruServer.onView((view) => {
     if (view.status.kind === 'connected') void updater.refreshServer()
   })
@@ -1099,16 +1119,18 @@ async function runApp(): Promise<void> {
     }),
   })
   app.on('will-quit', stopFeedbackIpc)
-  void updaterEligibility.then(() => {
-    const snap = updater.snapshot()
-    const detail =
-      snap.status.kind === 'disabled'
-        ? `disabled (${snap.status.reason})`
-        : snap.allowed
-          ? 'enabled'
-          : 'disabled'
-    log.info('updater', detail)
-  })
+  if (updaterEligibility !== null) {
+    void updaterEligibility.then(() => {
+      const snap = updater.snapshot()
+      const detail =
+        snap.status.kind === 'disabled'
+          ? `disabled (${snap.status.reason})`
+          : snap.allowed
+            ? 'enabled'
+            : 'disabled'
+      log.info('updater', detail)
+    })
+  }
   const installMenu = () =>
     installAppMenu({
       platform: process.platform,
