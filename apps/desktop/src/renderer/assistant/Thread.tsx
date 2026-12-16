@@ -58,7 +58,7 @@ import {
   PANE_SHOWN_EVENT,
   reduceStick,
   resumesFollowing,
-  trailingUserMessageId,
+  trailingUserSendId,
   type StickEvent,
   type StickState,
 } from './stickToBottom'
@@ -955,7 +955,7 @@ export function Thread({
 
   const tail = tailSignature(items)
   const tailRef = useRef(tail)
-  const userMessageId = trailingUserMessageId(items)
+  const userMessageId = trailingUserSendId(items)
   const placeOnShow = useCallback(
     (element: HTMLElement) => {
       cancelProgrammaticScroll(programmaticScroll.current)
@@ -964,7 +964,7 @@ export function Thread({
       if (pin) scrollToDivider(element, divider, programmaticScroll.current)
       else scrollToBottom(element, programmaticScroll.current)
       applyStick({ type: 'opened', pinToNewDivider: pin })
-      lastUserId.current = trailingUserMessageId(itemsRef.current)
+      lastUserId.current = trailingUserSendId(itemsRef.current)
       seenIds.current = new Set(incomingIds(itemsRef.current))
       lastTailRef.current = tailRef.current
       topEdge.current.first = rowsRef.current[0]?.key ?? null
@@ -1117,6 +1117,18 @@ export function Thread({
     performance.mark('maru:thread-ready')
   }, [])
 
+  useLayoutEffect(() => {
+    const thread = scroller.current?.querySelector<HTMLElement>('.thread')
+    if (!thread) return
+    let child = thread.firstElementChild
+    if (child?.classList.contains('history-older')) child = child.nextElementSibling
+    for (const item of rows) {
+      if (!(child instanceof HTMLElement)) break
+      if (child.dataset.threadKey !== item.key) child.dataset.threadKey = item.key
+      child = child.nextElementSibling
+    }
+  }, [rows])
+
   const hasRows = rows.length > 0
   useLayoutEffect(() => {
     if (!hasRows) {
@@ -1253,7 +1265,7 @@ export function Thread({
     const prepended =
       before.first !== null && first !== null && first !== before.first && last === before.last
     if (prepended) olderBurst.current = 0
-    if (prepended && !stickRef.current.following) holdReadingPosition(element, true)
+    if (!stickRef.current.following) holdReadingPosition(element, prepended)
     else rememberAnchor(element)
     topEdge.current.first = first
     topEdge.current.last = last
