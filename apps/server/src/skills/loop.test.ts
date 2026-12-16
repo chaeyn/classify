@@ -426,6 +426,19 @@ describe("skill reflection", () => {
     expect(body?.role === "user" ? body.text : "").toContain("request: summarise the week");
   });
 
+  it("sends a stable cache key and system prefix for repeated background reflections", async () => {
+    const f = fixture();
+    toolEvidence(f, turn(f, "summarise the week"), { tool: "shell", status: "failed" });
+    f.answers.push(proposals(), proposals());
+    await runSkillReflection(f.host, { trigger: "manual" });
+    await runSkillReflection(f.host, { trigger: "manual" });
+    expect(f.requests).toHaveLength(2);
+    expect(f.requests[0]?.system).toBeDefined();
+    expect(f.requests[1]?.system).toBe(f.requests[0]?.system);
+    expect(f.requests[0]?.cacheKey).toMatch(/^[0-9a-f]{32}$/);
+    expect(f.requests[1]?.cacheKey).toBe(f.requests[0]?.cacheKey);
+  });
+
   it("parses strictly", () => {
     expect(parseReflection("```json\n{\"proposals\": []}\n```")).toEqual([]);
     expect(parseReflection('{"proposals": [{"action": "delete", "skill": "x", "evidence": [], "reasoning": ""}]}')).toBeNull();

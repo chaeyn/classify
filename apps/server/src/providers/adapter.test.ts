@@ -285,8 +285,7 @@ describe("request bodies", () => {
     expect(input.filter((item) => item.type === "function_call")).toHaveLength(1);
     expect(input.at(-1)).toEqual({ type: "function_call_output", call_id: "call_synthetic0000000001", output: "clear" });
     const sent = built.body.tools as { name: string; strict?: boolean }[];
-    expect(sent.find((tool) => tool.name === "get_weather")?.strict).toBe(true);
-    expect(sent.find((tool) => tool.name === "get_time")?.strict).toBe(false);
+    expect(sent.map((tool) => tool.strict)).toEqual([false, false]);
   });
 
   it("preserves optional tool parameters in Responses requests", () => {
@@ -296,9 +295,9 @@ describe("request bodies", () => {
       expect(Object.fromEntries(sent.map(({ name, strict }) => [name, strict]))).toMatchObject({
         read: false,
         search: false,
-        write: true,
-        edit: true,
-        shell: true,
+        write: false,
+        edit: false,
+        shell: false,
       });
       expect(sent.map((tool) => tool.name).sort()).toEqual(["edit", "read", "search", "shell", "write"]);
       expect(sent.find((tool) => tool.name === "read")?.parameters.required).toEqual(["path"]);

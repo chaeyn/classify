@@ -66,6 +66,20 @@ describe("vaultTaskModel", () => {
     expect(db.prepare("SELECT kind, bot_id, input, output FROM model_usage").all()).toEqual([{ kind: "vault-tidy", bot_id: "bot-1", input: 120, output: 30 }]);
   });
 
+  it("sends a stable cache key and system prefix for the same background prompt", async () => {
+    const done: ModelEvent = { type: "done", stop: "end", rawStop: "end", refusal: "", output: [], error: undefined };
+    const { model, requests } = seed(true, [{ type: "text", text: "answer" }, done, { type: "text", text: "answer" }, done, { type: "text", text: "answer" }, done]);
+    await model?.("same system", "first prompt", "bot-1");
+    await model?.("same system", "second prompt", "bot-1");
+    await model?.("other system", "third prompt", "bot-1");
+    expect(requests).toHaveLength(3);
+    expect(requests[0]?.system).toBe("same system");
+    expect(requests[1]?.system).toBe("same system");
+    expect(requests[0]?.cacheKey).toMatch(/^[0-9a-f]{32}$/);
+    expect(requests[1]?.cacheKey).toBe(requests[0]?.cacheKey);
+    expect(requests[2]?.cacheKey).not.toBe(requests[0]?.cacheKey);
+  });
+
   it("throws when the model stops with an error, so the work stays for the next run", async () => {
     const { model } = seed(true, [{ type: "done", stop: "error", rawStop: undefined, refusal: "", output: [], error: { type: "overloaded", message: "overloaded" } }]);
     await expect(model?.("system", "prompt", null)).rejects.toThrow("overloaded");

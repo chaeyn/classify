@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildRequest } from "./request.js";
 import type { ModelContent, ModelRequest } from "./types.js";
 import type { Wire } from "./reduce.js";
+import { MODEL_TOOLS } from "../tools/catalog.js";
 
 const OLD_1 = "old-image-1";
 const OLD_2 = "old-image-2";
@@ -16,6 +17,37 @@ describe("prompt_cache_key", () => {
     expect(buildRequest("messages", keyed).body).not.toHaveProperty("prompt_cache_key");
     expect(buildRequest("chat-completions", keyed).body).not.toHaveProperty("prompt_cache_key");
     expect(buildRequest("responses", request([{ role: "user", text: "hi" }])).body).not.toHaveProperty("prompt_cache_key");
+  });
+});
+
+describe("responses tool strictness", () => {
+  it("gives every tool in one request the same strict setting", () => {
+    const tools = [
+      {
+        name: "closed",
+        description: "A closed tool.",
+        parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"], additionalProperties: false },
+      },
+      {
+        name: "open",
+        description: "A tool with an optional property.",
+        parameters: { type: "object", properties: { query: { type: "string" } }, additionalProperties: false },
+      },
+    ];
+    const sent = buildRequest("responses", { ...request([{ role: "user", text: "hi" }]), tools }).body.tools as { strict: boolean }[];
+    expect(sent.map((tool) => tool.strict)).toEqual([false, false]);
+    const catalog = buildRequest("responses", { ...request([{ role: "user", text: "hi" }]), tools: MODEL_TOOLS }).body.tools as { strict: boolean }[];
+    expect(catalog.every((tool) => !tool.strict)).toBe(true);
+  });
+
+  it("keeps strict mode when every tool is closed with all properties required", () => {
+    const tools = ["one", "two"].map((name) => ({
+      name,
+      description: "A closed tool.",
+      parameters: { type: "object", properties: { value: { type: "string" } }, required: ["value"], additionalProperties: false },
+    }));
+    const sent = buildRequest("responses", { ...request([{ role: "user", text: "hi" }]), tools }).body.tools as { strict: boolean }[];
+    expect(sent.map((tool) => tool.strict)).toEqual([true, true]);
   });
 });
 
