@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { migrate, openDatabase } from "../db/database.js";
 import { runEnvOf } from "../daemon/run-env.js";
 import { MethodError } from "../protocol/errors.js";
-import { killTestTmux, tmuxWindows as windows, until } from "../workers/tmux-world.test-util.js";
+import { killTestTmux, registerTestTmuxDir, tmuxWindows as windows, until } from "../workers/tmux-world.test-util.js";
 import { workerRequestHandlers } from "./worker-requests.js";
 import { systemPath } from "../test/system-path.test-util.js";
 
@@ -32,6 +32,7 @@ function box(): { readonly home: string; readonly dataDir: string; readonly work
   const bin = join(home, "bin");
   const tmuxDir = join(home, "tmux");
   for (const dir of [work, bin, tmuxDir]) mkdirSync(dir, { recursive: true });
+  registerTestTmuxDir(tmuxDir);
   writeFileSync(join(bin, "claude"), AGENT_SCRIPT);
   chmodSync(join(bin, "claude"), 0o755);
   const runEnv = runEnvOf({

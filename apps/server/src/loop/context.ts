@@ -2,6 +2,7 @@ import type { ModelContent, ToolCall } from "../providers/index.js";
 import type { Message } from "@chaeyn/maru-protocol";
 import type { StoredMessage } from "../conversations/messages.js";
 import { fitBudget, noteWithUnread } from "../bots/budget.js";
+import { cleanHandoff } from "../providers/handoff.js";
 import { activeText } from "../memory/items.js";
 import { sentResult } from "./sent-result.js";
 
@@ -281,7 +282,7 @@ export function contextFor(
   rows: readonly StoredMessage[],
   turn: { readonly id: string; readonly trigger: string; readonly inputMessageId?: string | null },
   routinePrompt: string | null,
-): ModelContent[] {
+): readonly ModelContent[] {
   const inputMessageId = turn.inputMessageId ?? null;
   if (
     (turn.trigger === "connect" ||
@@ -292,13 +293,16 @@ export function contextFor(
     routinePrompt !== null &&
     routinePrompt.length > 0
   ) {
-    return [...toContents(rows, turn.id, inputMessageId), { role: "user", text: routinePrompt }];
+    return cleanHandoff([
+      ...toContents(rows, turn.id, inputMessageId),
+      { role: "user", text: routinePrompt, turnStart: true },
+    ]);
   }
   const replayPrompt =
     turn.trigger === "routine" || (turn.trigger === "retry" && routinePrompt !== null && routinePrompt.length > 0);
-  if (!replayPrompt) return toContents(rows, turn.id, inputMessageId);
+  if (!replayPrompt) return cleanHandoff(toContents(rows, turn.id, inputMessageId));
   const own = rows.filter((row) => row.message.turn === turn.id);
-  return [{ role: "user", text: routinePrompt ?? "" }, ...toContents(own, turn.id, inputMessageId)];
+  return cleanHandoff([{ role: "user", text: routinePrompt ?? "" }, ...toContents(own, turn.id, inputMessageId)]);
 }
 
 const QUOTE_LIMIT = 1000;

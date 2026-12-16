@@ -37,7 +37,8 @@ import { mediaPath, storeStream } from "../../media/store.js";
 import { botFolder } from "../../permissions/paths.js";
 import { Hub } from "../../protocol/hub.js";
 import { updateSettings } from "../../settings/settings.js";
-import type { ModelEvent, Provider } from "../types.js";
+import { buildRequest } from "../request.js";
+import type { ModelEvent, ModelRequest, Provider } from "../types.js";
 import type { SecretStore } from "../../secrets/store.js";
 import { installToolRunner } from "../../tools/run.js";
 import { postConversation } from "../../approvals/post.js";
@@ -79,6 +80,86 @@ afterEach(async () => {
 });
 
 describe("agent wire", () => {
+  it("hands a clean history and a marked request to Antigravity after a model switch, and back to Claude", async () => {
+    const fixture = await harness({});
+    seedCutRoutineHistory(fixture.db, fixture.conversationId);
+    fixture.db
+      .prepare("UPDATE bots SET fallback_chain = ? WHERE id = 'bot-1'")
+      .run(JSON.stringify([{ account: "acct-antigravity", model: "gemini-4-hydrogen" }]));
+    const first = sendConversation(fixture.host, {
+      conversation: fixture.conversationId,
+      id: "msg-switch",
+      text: "What should I do today?",
+    });
+    expect(await settle(fixture.db, first.turn)).toBe("done");
+    const blocks = readJsonList(join(fixture.fakeDir, "prompt.json")).map(blockTextOf);
+    expect(blocks.some((text) => text.includes("check mail"))).toBe(false);
+    const summaryAt = blocks.findIndex((text) => text.includes("Earlier conversation history omitted"));
+    const markerAt = blocks.indexOf("New message from the user:");
+    const requestAt = blocks.lastIndexOf("What should I do today?");
+    expect(summaryAt).toBeGreaterThan(0);
+    expect(markerAt).toBeGreaterThan(summaryAt);
+    expect(requestAt).toBeGreaterThan(markerAt);
+    expect(blocks[requestAt + 1]).toBeUndefined();
+
+    fixture.db
+      .prepare("UPDATE bots SET fallback_chain = ? WHERE id = 'bot-1'")
+      .run(JSON.stringify([{ account: "acct-claude", model: "synthetic-claude" }]));
+    const second = sendConversation(fixture.host, {
+      conversation: fixture.conversationId,
+      id: "msg-back",
+      text: "And tomorrow?",
+    });
+    expect(await settle(fixture.db, second.turn)).toBe("done");
+    const back = readJsonList(join(fixture.fakeDir, "prompt.json")).map(blockTextOf);
+    expect(back.some((text) => text.startsWith("shell {"))).toBe(false);
+    expect(back.some((text) => text.includes("Earlier conversation history omitted"))).toBe(true);
+    expect(back).toContain("New message from the user:");
+    expect(back.at(-1)).toBe("And tomorrow?");
+  });
+
+  it("hands a clean history to a Codex model after a model switch, and back to Claude", async () => {
+    const codexRequests: ModelRequest[] = [];
+    const fixture = await harness({ codexRequests });
+    seedCutRoutineHistory(fixture.db, fixture.conversationId);
+    fixture.db
+      .prepare("UPDATE bots SET fallback_chain = ? WHERE id = 'bot-1'")
+      .run(JSON.stringify([{ account: "acct-codex", model: "gpt-5-codex" }]));
+    const first = sendConversation(fixture.host, {
+      conversation: fixture.conversationId,
+      id: "msg-codex",
+      text: "What should I do today?",
+    });
+    expect(await settle(fixture.db, first.turn)).toBe("done");
+    const request = codexRequests[0];
+    if (request === undefined) throw new Error("no codex request");
+    expect(request.messages[0]).toMatchObject({ role: "user" });
+    expect(request.messages[0]?.text).toContain("Earlier conversation history omitted");
+    expect(JSON.stringify(request.messages)).not.toContain("check mail");
+    expect(request.messages.at(-1)).toMatchObject({ role: "user", text: "What should I do today?" });
+    const input = buildRequest("responses", request).body["input"];
+    expect(Array.isArray(input) ? input[0] : null).toMatchObject({ role: "user" });
+    expect(Array.isArray(input) ? input.at(-1) : null).toMatchObject({
+      role: "user",
+      content: "What should I do today?",
+    });
+
+    fixture.db
+      .prepare("UPDATE bots SET fallback_chain = ? WHERE id = 'bot-1'")
+      .run(JSON.stringify([{ account: "acct-claude", model: "synthetic-claude" }]));
+    const second = sendConversation(fixture.host, {
+      conversation: fixture.conversationId,
+      id: "msg-claude-back",
+      text: "And tomorrow?",
+    });
+    expect(await settle(fixture.db, second.turn)).toBe("done");
+    const back = readJsonList(join(fixture.fakeDir, "prompt.json")).map(blockTextOf);
+    expect(back.some((text) => text.startsWith("shell {"))).toBe(false);
+    expect(back.some((text) => text.includes("Earlier conversation history omitted"))).toBe(true);
+    expect(back).toContain("New message from the user:");
+    expect(back.at(-1)).toBe("And tomorrow?");
+  });
+
   it("rejects a built-in tool and allows Maru's", () => {
     const options = [
       { optionId: "allow", kind: "allow_once" },
@@ -1033,6 +1114,60 @@ describe("agent wire", () => {
   });
 });
 
+function seedCutRoutineHistory(db: DatabaseSync, conversationId: string): void {
+  insertMessage(db, {
+    id: "old-user",
+    conversationId,
+    kind: "user",
+    authorBotId: null,
+    turnId: null,
+    text: "Earlier topic.",
+    data: { attachments: [] },
+    createdAt: NOW,
+    unread: false,
+  });
+  db.prepare("UPDATE conversations SET context_summary = ?, summarized_through_seq = 1 WHERE id = ?").run(
+    "Earlier summary.",
+    conversationId,
+  );
+  db.prepare(
+    `INSERT INTO turns (id, conversation_id, trigger, status, started_at, ended_at, attempts)
+     VALUES ('routine-turn-1', ?, 'routine', 'done', ?, ?, '[]')`,
+  ).run(conversationId, NOW, NOW);
+  const data = {
+    tool: "shell",
+    status: "done",
+    summary: "checked mail",
+    narration: null,
+    callId: "call-routine-1",
+    arguments: "{\"command\":\"check mail\"}",
+    batch: "batch-routine-1",
+    result: "nothing new",
+  };
+  insertMessage(db, {
+    id: "routine-step-1",
+    conversationId,
+    kind: "step",
+    authorBotId: "bot-1",
+    turnId: "routine-turn-1",
+    text: data.summary,
+    data,
+    createdAt: NOW,
+    unread: false,
+  });
+  insertMessage(db, {
+    id: "routine-event-1",
+    conversationId,
+    kind: "event",
+    authorBotId: "bot-1",
+    turnId: "routine-turn-1",
+    text: "Routine: nothing new",
+    data: { type: "routine-quiet", routine: "routine-1", routineName: "Check mail" },
+    createdAt: NOW,
+    unread: false,
+  });
+}
+
 async function harness(options: {
   readonly permission?: "read-only" | "guarded" | "workspace" | "full";
   readonly agentProvider?: "claude" | "antigravity";
@@ -1045,6 +1180,7 @@ async function harness(options: {
   readonly env?: Readonly<Record<string, string>>;
   readonly streamIdleMs?: number;
   readonly wait?: LoopHost["wait"];
+  readonly codexRequests?: ModelRequest[];
 }): Promise<{
   readonly db: DatabaseSync;
   readonly host: LoopHost;
@@ -1057,6 +1193,8 @@ async function harness(options: {
   const fakeDir = await mkdtemp(join(tmpdir(), "maru-fake-"));
   dirs.push(fakeDir);
   insertAccount(db, "acct-claude", "claude", "Claude");
+  insertAccount(db, "acct-antigravity", "antigravity", "Antigravity");
+  insertAccount(db, "acct-codex", "openai", "Codex", "api-key");
   insertAccount(db, "acct-backup", "anthropic", "Backup");
   const chain = options.chain ?? [
     { account: "acct-claude", model: "synthetic-claude" },
@@ -1084,6 +1222,9 @@ async function harness(options: {
     idleMs: options.idleMs ?? 60_000,
   });
   const backup = scriptedProvider();
+  const codex = scriptedProvider("responses", (request) => {
+    options.codexRequests?.push(request);
+  });
   const agentProvider = options.agentProvider ?? "claude";
   const host = baseHost(db, dataDir, {
     ...(options.now === undefined ? {} : { now: options.now }),
@@ -1092,10 +1233,26 @@ async function harness(options: {
       : { streamIdleMs: options.streamIdleMs }),
     ...(options.wait === undefined ? {} : { wait: options.wait }),
     loadProvider: (_database, _secrets, accountId) => {
-      if (accountId === "acct-claude") {
+      if (accountId === "acct-claude" || accountId === "acct-antigravity") {
         return Promise.resolve({
           provider,
-          account: { id: accountId, provider: agentProvider, wire: "agent" },
+          account: {
+            id: accountId,
+            provider: accountId === "acct-antigravity" ? "antigravity" : agentProvider,
+            wire: "agent",
+          },
+        });
+      }
+      if (accountId === "acct-codex") {
+        return Promise.resolve({
+          provider: codex,
+          account: {
+            id: accountId,
+            provider: "openai",
+            wire: "responses",
+            baseUrl: "https://example.test/v1",
+            apiKey: "test-key",
+          },
         });
       }
       return Promise.resolve({
@@ -1113,12 +1270,16 @@ async function harness(options: {
   return { db, host, dataDir, fakeDir, conversationId: conversationOf(db) };
 }
 
-function scriptedProvider(): Provider {
+function scriptedProvider(
+  wire: "messages" | "responses" = "messages",
+  onRequest?: (request: ModelRequest) => void,
+): Provider {
   return {
-    wire: "messages",
+    wire,
     models: () => Promise.resolve({ models: [], builtIn: false }),
-    stream: () =>
-      events([
+    stream: (request) => {
+      onRequest?.(request);
+      return events([
         { type: "text", text: "from the next model" },
         {
           type: "done",
@@ -1128,7 +1289,8 @@ function scriptedProvider(): Provider {
           output: [],
           error: undefined,
         },
-      ]),
+      ]);
+    },
     classify: () => ({
       failure: "network",
       action: "retry",
@@ -1225,8 +1387,8 @@ function insertAccount(
   id: string,
   provider: string,
   label: string,
+  kind = provider === "anthropic" ? "api-key" : "agent",
 ): void {
-  const kind = provider === "anthropic" ? "api-key" : "agent";
   db.prepare(
     `INSERT INTO accounts (
       id, provider, kind, label, base_url, status, skip_until, model_list_state, model_list_error, error
