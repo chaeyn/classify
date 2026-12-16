@@ -1255,6 +1255,91 @@ describe("team route rules", () => {
     expect((await teamPost(world, teamId, "p4")).createdAt > sentAlone).toBe(true);
     expect(assistantTexts(await read(world.a, teamId))).toHaveLength(4);
   });
+
+  it("closes a queued team post that the next seat turn answers", async () => {
+    let release = (): void => undefined;
+    const busy = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const script: Script = {
+      routes: {
+        "@ada first post": { answer: "ada" },
+        "@ada second post": { answer: "ada" },
+        "@ada third post": { answer: "ada" },
+      },
+      reader: "",
+      worker: "ok",
+      held: new Map([["@ada first post", busy]]),
+    };
+    const world = await boot(script);
+    const teamId = await launchTeam(world);
+    ok<"conversation.send">(await world.a.call("conversation.send", { conversation: teamId, id: "p1", text: "@ada first post" }));
+    await until(() => world.turnRequests.length >= 1, "ada did not start");
+    const adaSeat = await seatId(world.a, teamId, "ada");
+    ok<"conversation.send">(await world.a.call("conversation.send", { conversation: teamId, id: "p2", text: "@ada second post" }));
+    ok<"conversation.send">(await world.a.call("conversation.send", { conversation: teamId, id: "p3", text: "@ada third post" }));
+    const queuedTurns = (): number => {
+      const row = world.db.prepare("SELECT count(*) AS n FROM turns WHERE conversation_id = ? AND status = 'running' AND queued = 1").get(adaSeat);
+      return row === undefined ? 0 : int(row, "n");
+    };
+    expect(queuedTurns()).toBe(2);
+    release();
+    await untilIdle(world.db);
+    expect(world.turnRequests).toHaveLength(2);
+    const prompt = JSON.stringify(world.turnRequests[1]?.messages);
+    expect(prompt).toContain("@ada second post");
+    expect(prompt).toContain("@ada third post");
+    const rows = world.db.prepare("SELECT status, queued FROM turns WHERE conversation_id = ? ORDER BY rowid").all(adaSeat);
+    expect(rows.map((row) => [text(row, "status"), int(row, "queued")])).toEqual([
+      ["done", 0],
+      ["done", 0],
+      ["done", 0],
+    ]);
+    expect(ok<"conversation.queue.list">(await world.a.call("conversation.queue.list", { conversation: adaSeat })).items).toEqual([]);
+    expect(assistantTexts(await read(world.a, adaSeat))).toHaveLength(2);
+  });
+
+  it("closes a queued team post that the next leader turn answers", async () => {
+    let release = (): void => undefined;
+    const busy = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const script: Script = {
+      routes: {
+        "first post": { answer: "lead" },
+        "second post": { answer: "lead" },
+        "third post": { answer: "lead" },
+      },
+      reader: "",
+      worker: "ok",
+      held: new Map([["first post", busy]]),
+    };
+    const world = await boot(script);
+    const teamId = await launchTeam(world);
+    ok<"conversation.send">(await world.a.call("conversation.send", { conversation: teamId, id: "p1", text: "first post" }));
+    await until(() => world.turnRequests.length >= 1, "the leader did not start");
+    ok<"conversation.send">(await world.a.call("conversation.send", { conversation: teamId, id: "p2", text: "second post" }));
+    ok<"conversation.send">(await world.a.call("conversation.send", { conversation: teamId, id: "p3", text: "third post" }));
+    const queuedTurns = (): number => {
+      const row = world.db.prepare("SELECT count(*) AS n FROM turns WHERE conversation_id = ? AND status = 'running' AND queued = 1").get(teamId);
+      return row === undefined ? 0 : int(row, "n");
+    };
+    expect(queuedTurns()).toBe(2);
+    release();
+    await untilIdle(world.db);
+    expect(world.turnRequests).toHaveLength(2);
+    const prompt = JSON.stringify(world.turnRequests[1]?.messages);
+    expect(prompt).toContain("second post");
+    expect(prompt).toContain("third post");
+    const rows = world.db.prepare("SELECT status, queued FROM turns WHERE conversation_id = ? ORDER BY rowid").all(teamId);
+    expect(rows.map((row) => [text(row, "status"), int(row, "queued")])).toEqual([
+      ["done", 0],
+      ["done", 0],
+      ["done", 0],
+    ]);
+    expect(ok<"conversation.queue.list">(await world.a.call("conversation.queue.list", { conversation: teamId })).items).toEqual([]);
+    expect(assistantTexts(await read(world.a, teamId))).toHaveLength(2);
+  });
 });
 
 describe("team route log", () => {

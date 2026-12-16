@@ -11,6 +11,7 @@ import { callMethod } from "../cli/client.js";
 import { unavailableMcpClient } from "../connectors/connectors.js";
 import { insertMessage, readConversationPage } from "../conversations/messages.js";
 import { listStoredMessages } from "../conversations/messages.js";
+import { readQueue } from "../conversations/queue.js";
 import { migrate, openDatabase } from "../db/database.js";
 import { int, text, textOrNull } from "../db/rows.js";
 import { removeTempDirs, tempDatabaseFile } from "../db/temp-database.test-util.js";
@@ -50,6 +51,7 @@ import {
   startTurn,
   STEP_LIMIT,
   stopConversation,
+  sweepAnsweredQueuedTurns,
   unavailableTool,
   type LoopHost,
   type StoredToolCall,
@@ -808,6 +810,241 @@ describe("turn engine", () => {
     expect(two.createdAt > assistant.createdAt).toBe(true);
     secondHold.release();
     await settle(db, second.turn);
+  });
+
+  it("closes a queued message that the next turn answers", async () => {
+    const db = open();
+    const { conversationId } = seed(db);
+    const hold = gate();
+    const requests: ModelRequest[] = [];
+    const host = makeHost(db, providerOf({
+      wire: "messages",
+      stream: async function* (request) {
+        requests.push(request);
+        const users = request.messages.filter((message) => message.role === "user");
+        if (users.length === 1 && users[0]?.text === "one") {
+          await hold.promise;
+          if (request.signal?.aborted) throw new Cancelled();
+          yield* answer("first");
+          return;
+        }
+        yield* answer("both");
+      },
+    }));
+    const first = sendConversation(host, { conversation: conversationId, id: "msg-1", text: "one" });
+    await started(db, first.turn);
+    await until(() => requests.length >= 1, "the first stream did not start");
+    const second = sendConversation(host, { conversation: conversationId, id: "msg-2", text: "two" });
+    const third = sendConversation(host, { conversation: conversationId, id: "msg-3", text: "three" });
+    expect(turnState(db, second.turn)).toBe("queued");
+    expect(turnState(db, third.turn)).toBe("queued");
+    hold.release();
+    await settle(db, first.turn);
+    await settle(db, second.turn);
+    await settle(db, third.turn);
+    expect(requests).toHaveLength(2);
+    expect(requests[1]?.messages.some((message) => message.role === "user" && message.text === "three")).toBe(true);
+    const thirdRow = db.prepare("SELECT status, queued FROM turns WHERE id = ?").get(third.turn);
+    expect(thirdRow === undefined ? null : [text(thirdRow, "status"), int(thirdRow, "queued")]).toEqual(["done", 0]);
+    expect(readQueue(db, { conversation: conversationId }).items).toEqual([]);
+    const page = readConversationPage(db, { conversation: conversationId });
+    expect(page.messages.some((message) => message.kind === "user" && message.id === "msg-3")).toBe(true);
+  });
+
+  it("closes a post folded into a promoted wake turn and runs a queued wake beside a folded post", async () => {
+    const db = open();
+    const { conversationId } = seed(db);
+    const hold = gate();
+    const requests: ModelRequest[] = [];
+    const host = makeHost(db, providerOf({
+      wire: "messages",
+      stream: async function* (request) {
+        requests.push(request);
+        const users = request.messages.filter((message) => message.role === "user");
+        if (requests.length === 1) {
+          await hold.promise;
+          if (request.signal?.aborted) throw new Cancelled();
+          yield* answer("first");
+          return;
+        }
+        yield* answer(`answer ${String(users.length)}`);
+      },
+    }));
+    const first = sendConversation(host, { conversation: conversationId, id: "msg-1", text: "one" });
+    await started(db, first.turn);
+    await until(() => requests.length >= 1, "the first stream did not start");
+    const wake = startTurn(host, { conversationId, trigger: "wake", prompt: "check the calendar" });
+    expect(turnState(db, wake.turn)).toBe("queued");
+    const folded = sendConversation(host, { conversation: conversationId, id: "msg-2", text: "also this" });
+    expect(turnState(db, folded.turn)).toBe("queued");
+    hold.release();
+    await settle(db, first.turn);
+    await settle(db, wake.turn);
+    await settle(db, folded.turn);
+    expect(requests).toHaveLength(2);
+    expect(JSON.stringify(requests[1]?.messages)).toContain("also this");
+    expect(turnState(db, wake.turn)).toBe("done");
+    expect(turnState(db, folded.turn)).toBe("done");
+    expect(readQueue(db, { conversation: conversationId }).items).toEqual([]);
+
+    const holdSecond = gate();
+    const secondRequests: ModelRequest[] = [];
+    const host2 = makeHost(db, providerOf({
+      wire: "messages",
+      stream: async function* (request) {
+        secondRequests.push(request);
+        if (secondRequests.length === 1) {
+          await holdSecond.promise;
+          if (request.signal?.aborted) throw new Cancelled();
+        }
+        yield* answer("reply");
+      },
+    }));
+    const other = sendConversation(host2, { conversation: conversationId, id: "msg-3", text: "three" });
+    await started(db, other.turn);
+    await until(() => secondRequests.length >= 1, "the third stream did not start");
+    const post = sendConversation(host2, { conversation: conversationId, id: "msg-4", text: "four" });
+    const wakeAfter = startTurn(host2, { conversationId, trigger: "wake", prompt: "check the mail" });
+    expect(turnState(db, post.turn)).toBe("queued");
+    expect(turnState(db, wakeAfter.turn)).toBe("queued");
+    holdSecond.release();
+    await settle(db, other.turn);
+    await settle(db, post.turn);
+    await settle(db, wakeAfter.turn);
+    expect(secondRequests).toHaveLength(3);
+    expect(turnState(db, wakeAfter.turn)).toBe("done");
+    expect(readQueue(db, { conversation: conversationId }).items).toEqual([]);
+  });
+
+  it("does not fold a queued post when a routine turn ends beside it", async () => {
+    const db = open();
+    const { conversationId } = seed(db);
+    const hold = gate();
+    const requests: ModelRequest[] = [];
+    const host = makeHost(db, providerOf({
+      wire: "messages",
+      stream: async function* (request) {
+        requests.push(request);
+        if (requests.length === 1) {
+          await hold.promise;
+          if (request.signal?.aborted) throw new Cancelled();
+        }
+        yield* answer("reply");
+      },
+    }));
+    const first = sendConversation(host, { conversation: conversationId, id: "msg-1", text: "one" });
+    await started(db, first.turn);
+    await until(() => requests.length >= 1, "the first stream did not start");
+    const post = sendConversation(host, { conversation: conversationId, id: "msg-2", text: "two" });
+    expect(turnState(db, post.turn)).toBe("queued");
+    const routine = startTurn(host, { conversationId, trigger: "routine", routineId: "routine-1", prompt: "check the calendar" });
+    await settle(db, routine.turn);
+    expect(turnState(db, post.turn)).toBe("queued");
+    hold.release();
+    await settle(db, first.turn);
+    await settle(db, post.turn);
+    expect(requests).toHaveLength(3);
+    expect(turnState(db, post.turn)).toBe("done");
+    expect(readQueue(db, { conversation: conversationId }).items).toEqual([]);
+  });
+
+  it("sweeps answered queued turns at startup and leaves waiting ones alone", () => {
+    const db = open();
+    const { conversationId } = seed(db);
+    const queueTurn = (id: string, trigger: string, prompt: string | null = null, conversation = conversationId): void => {
+      db.prepare(
+        `INSERT INTO turns (id, conversation_id, trigger, status, started_at, attempts, queued, prompt)
+         VALUES (?, ?, ?, 'running', ?, '[]', 1, ?)`,
+      ).run(id, conversation, trigger, "2026-01-02T01:00:00.000Z", prompt);
+    };
+    const doneTurn = (id: string, startedAt: string, endedAt: string, conversation = conversationId): void => {
+      db.prepare(
+        `INSERT INTO turns (id, conversation_id, trigger, status, started_at, ended_at, attempts, queued)
+         VALUES (?, ?, 'user', 'done', ?, ?, '[]', 0)`,
+      ).run(id, conversation, startedAt, endedAt);
+    };
+    const queuedMessage = (id: string, turnId: string, createdAt: string, conversation = conversationId): void => {
+      insertMessage(db, {
+        id,
+        conversationId: conversation,
+        kind: "user",
+        authorBotId: null,
+        turnId,
+        text: id,
+        data: { attachments: [] },
+        createdAt,
+        unread: false,
+      });
+    };
+    const assistant = (id: string, turnId: string, text: string, conversation = conversationId): void => {
+      insertMessage(db, {
+        id,
+        conversationId: conversation,
+        kind: "assistant",
+        authorBotId: "bot-1",
+        turnId,
+        text,
+        data: { post: "reply", attachments: [] },
+        createdAt: "2026-01-02T02:05:00.000Z",
+        unread: false,
+      });
+    };
+
+    doneTurn("turn-answered", "2026-01-02T02:00:00.000Z", "2026-01-02T02:05:00.000Z");
+    assistant("msg-answer", "turn-answered", "answer both");
+    queueTurn("turn-folded", "user");
+    queuedMessage("msg-folded", "turn-folded", "2026-01-02T01:00:00.000Z");
+
+    queueTurn("turn-really", "user");
+    queuedMessage("msg-really", "turn-really", "2026-01-02T02:04:00.000Z");
+
+    doneTurn("turn-stepped", "2026-01-02T02:00:00.000Z", "2026-01-02T02:05:00.000Z");
+    insertMessage(db, {
+      id: "step-1",
+      conversationId,
+      kind: "step",
+      authorBotId: "bot-1",
+      turnId: "turn-stepped",
+      text: "",
+      data: { tool: "shell", status: "done", summary: "", narration: null, callId: "c1", arguments: "{}", batch: "b1" },
+      createdAt: "2026-01-02T02:03:00.000Z",
+      unread: false,
+    });
+    assistant("msg-step-answer", "turn-stepped", "stepped answer");
+    queueTurn("turn-after-step", "user");
+    queuedMessage("msg-after-step", "turn-after-step", "2026-01-02T02:02:00.000Z");
+
+    queueTurn("turn-wake", "wake", "check the calendar");
+
+    db.prepare("INSERT INTO conversations (id, bot_id, kind, title, created_at) VALUES ('team-1', 'bot-1', 'team', 'Team', ?)").run(NOW);
+    db.prepare("INSERT INTO conversations (id, bot_id, kind, team_id, created_at) VALUES ('seat-1', 'bot-1', 'seat', 'team-1', ?)").run(NOW);
+    doneTurn("turn-seat-done", "2026-01-02T02:00:00.000Z", "2026-01-02T02:05:00.000Z", "seat-1");
+    assistant("msg-seat-answer", "turn-seat-done", "seat answer", "seat-1");
+    queueTurn("turn-seat-queued", "user", null, "seat-1");
+    queuedMessage("msg-seat-queued", "turn-seat-queued", "2026-01-02T01:00:00.000Z", "seat-1");
+    queueTurn("turn-seat-plan", "user", null, "seat-1");
+    db.prepare("UPDATE turns SET plan_step = 'step-1' WHERE id = 'turn-seat-plan'").run();
+    queuedMessage("msg-seat-plan", "turn-seat-plan", "2026-01-02T01:00:00.000Z", "seat-1");
+    doneTurn("turn-team-done", "2026-01-02T02:00:00.000Z", "2026-01-02T02:05:00.000Z", "team-1");
+    assistant("msg-team-answer", "turn-team-done", "team answer", "team-1");
+    queueTurn("turn-team-queued", "user", null, "team-1");
+    queuedMessage("msg-team-queued", "turn-team-queued", "2026-01-02T01:00:00.000Z", "team-1");
+
+    const before = int(db.prepare("SELECT count(*) AS n FROM messages").get() ?? {}, "n");
+    const host = makeHost(db, null);
+    expect(sweepAnsweredQueuedTurns(host, NOW)).toBe(4);
+    expect(turnState(db, "turn-folded")).toBe("done");
+    expect(turnState(db, "turn-after-step")).toBe("done");
+    expect(turnState(db, "turn-seat-queued")).toBe("done");
+    expect(turnState(db, "turn-team-queued")).toBe("done");
+    expect(text(db.prepare("SELECT answer FROM turns WHERE id = 'turn-folded'").get() ?? {}, "answer")).toBe("answer both");
+    expect(text(db.prepare("SELECT answer FROM turns WHERE id = 'turn-seat-queued'").get() ?? {}, "answer")).toBe("seat answer");
+    expect(text(db.prepare("SELECT answer FROM turns WHERE id = 'turn-team-queued'").get() ?? {}, "answer")).toBe("team answer");
+    expect(turnState(db, "turn-really")).toBe("queued");
+    expect(turnState(db, "turn-wake")).toBe("queued");
+    expect(turnState(db, "turn-seat-plan")).toBe("queued");
+    expect(int(db.prepare("SELECT count(*) AS n FROM messages").get() ?? {}, "n")).toBe(before);
+    expect(sweepAnsweredQueuedTurns(host, NOW)).toBe(0);
   });
 
   it("makes the last model call of a turn with tools turned off and tells the bot why", async () => {
