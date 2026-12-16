@@ -389,7 +389,7 @@ describe("a turn woken by a Worker that ended", () => {
     await settleAll(db);
     expect(text(must(db.prepare("SELECT status FROM turns WHERE trigger = 'worker'").get()), "status")).toBe("done");
     expect(notes).toEqual([expect.stringContaining(WORKER_TURN_NOTE)]);
-    expect(countOf(db, "SELECT count(*) AS n FROM messages")).toBe(0);
+    expect(countOf(db, "SELECT count(*) AS n FROM messages WHERE COALESCE(json_extract(data, '$.turnPrompt'), 0) = 0")).toBe(0);
     expect(countOf(db, "SELECT count(*) AS n FROM events WHERE type = 'notice'")).toBe(0);
     expect(unreadOf(db, conversationId)).toBe(before);
   });
@@ -410,7 +410,11 @@ describe("greeting", () => {
     await settleAll(db);
     expect(prompts).toEqual([GREETING_PROMPT]);
     const first = must(
-      db.prepare("SELECT kind, text FROM messages WHERE conversation_id = ? ORDER BY seq LIMIT 1").get(conversationId),
+      db
+        .prepare(
+          "SELECT kind, text FROM messages WHERE conversation_id = ? AND COALESCE(json_extract(data, '$.turnPrompt'), 0) = 0 ORDER BY seq LIMIT 1",
+        )
+        .get(conversationId),
     );
     expect(text(first, "kind")).toBe("assistant");
     expect(text(first, "text")).toBe("Hello, I am Bot. What do you need?");

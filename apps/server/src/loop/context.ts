@@ -249,7 +249,6 @@ function headed(id: string, title: string, text: string): ContextSection {
 
 export function toContents(
   stored: readonly StoredMessage[],
-  runningTurn?: string,
   inputMessageId?: string | null,
 ): ModelContent[] {
   const rows = stored.filter((row) => row.message.kind !== "assistant" || row.message.post === "reply");
@@ -272,7 +271,7 @@ export function toContents(
       pushSteps(out, group, seen);
       continue;
     }
-    pushRow(out, row, byId, runningTurn, inputMessageId);
+    pushRow(out, row, byId, inputMessageId);
     index += 1;
   }
   return out;
@@ -284,25 +283,11 @@ export function contextFor(
   routinePrompt: string | null,
 ): readonly ModelContent[] {
   const inputMessageId = turn.inputMessageId ?? null;
-  if (
-    (turn.trigger === "connect" ||
-      turn.trigger === "worker" ||
-      turn.trigger === "bot" ||
-      turn.trigger === "wake" ||
-      turn.trigger === "resume") &&
-    routinePrompt !== null &&
-    routinePrompt.length > 0
-  ) {
-    return cleanHandoff([
-      ...toContents(rows, turn.id, inputMessageId),
-      { role: "user", text: routinePrompt, turnStart: true },
-    ]);
-  }
   const replayPrompt =
     turn.trigger === "routine" || (turn.trigger === "retry" && routinePrompt !== null && routinePrompt.length > 0);
-  if (!replayPrompt) return cleanHandoff(toContents(rows, turn.id, inputMessageId));
+  if (!replayPrompt) return cleanHandoff(toContents(rows, inputMessageId));
   const own = rows.filter((row) => row.message.turn === turn.id);
-  return cleanHandoff([{ role: "user", text: routinePrompt ?? "" }, ...toContents(own, turn.id, inputMessageId)]);
+  return cleanHandoff([{ role: "user", text: routinePrompt ?? "" }, ...toContents(own, inputMessageId)]);
 }
 
 const QUOTE_LIMIT = 1000;
@@ -311,13 +296,12 @@ function pushRow(
   out: ModelContent[],
   row: StoredMessage,
   byId: ReadonlyMap<string, Message>,
-  runningTurn?: string,
   inputMessageId?: string | null,
 ): void {
   const message = row.message;
   switch (message.kind) {
     case "user": {
-      const passiveRead = message.team?.role === "read" && message.turn !== runningTurn;
+      const passiveRead = message.team?.role === "read";
       const quoted = message.replyTo === undefined ? undefined : byId.get(message.replyTo);
       const body = passiveRead
         ? teamReadLine(row.teamAuthor ?? "person", message.text)
@@ -342,8 +326,10 @@ function pushRow(
     case "card":
       out.push(assistant(message.kind === "assistant" ? message.text : message.text, row.output, undefined));
       return;
-    case "step":
     case "event":
+      if (row.turnPrompt === true) out.push({ role: "user", text: message.text });
+      return;
+    case "step":
     case "connect":
       return;
     default: {

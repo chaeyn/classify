@@ -1,10 +1,17 @@
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { shippedSkillsRoot } from "../skills/skills.js";
-import type { StoredMessage } from "../conversations/messages.js";
+import { insertMessage, listStoredMessages, type StoredMessage } from "../conversations/messages.js";
+import { attachReactionLines } from "../conversations/reactions.js";
+import { removeTempDirs } from "../db/temp-database.test-util.js";
+import { attachRecall } from "../memory/attach.js";
+import { BOT, openWorld, type World } from "../memory/world.test-util.js";
+import { RECALL_HEADER } from "../memory/recall.js";
+import { deltaFrom, messagePrint } from "../providers/agent/delta.js";
 import { MODEL_TOOLS } from "../tools/catalog.js";
-import { composeSystem, connectionSection, instructionsSection, MARU_COMMANDS_TEXT, skillsSection, toContents, withSummary } from "./context.js";
+import { composeSystem, connectionSection, contextFor, instructionsSection, MARU_COMMANDS_TEXT, skillsSection, toContents, withSummary } from "./context.js";
 import { estimateTokens } from "./tokens.js";
 
 const INDEX_COMMANDS = [
@@ -260,5 +267,132 @@ describe("toContents tool results", () => {
   it("sends a result in full when its twin is no longer in the prompt", () => {
     const full = "line of the report\n".repeat(60);
     expect(texts([row("step-b", full)])).toEqual([full]);
+  });
+});
+
+describe("history across turns", () => {
+  const worlds: World[] = [];
+
+  afterEach(() => {
+    for (const made of worlds.splice(0)) made.db.close();
+    removeTempDirs();
+  });
+
+  async function world(): Promise<World> {
+    const made = await openWorld();
+    worlds.push(made);
+    return made;
+  }
+
+  function turn(made: World, conversationId: string, id: string, trigger = "user"): void {
+    made.db
+      .prepare(
+        `INSERT INTO turns (id, conversation_id, trigger, status, started_at, attempts)
+         VALUES (?, ?, ?, 'done', '2026-12-01T10:00:00.000Z', '[]')`,
+      )
+      .run(id, conversationId, trigger);
+  }
+
+  function message(
+    made: World,
+    conversationId: string,
+    input: {
+      readonly id?: string;
+      readonly kind: "user" | "assistant" | "event";
+      readonly text: string;
+      readonly turnId: string | null;
+      readonly data?: Record<string, unknown>;
+      readonly post?: "reply";
+    },
+  ): string {
+    const id = input.id ?? randomUUID();
+    insertMessage(made.db, {
+      id,
+      conversationId,
+      kind: input.kind,
+      authorBotId: input.kind === "assistant" ? BOT : null,
+      turnId: input.turnId,
+      text: input.text,
+      data: { attachments: [], ...(input.post === undefined ? {} : { post: input.post }), ...input.data },
+      createdAt: "2026-12-01T10:00:00.000Z",
+      unread: false,
+    });
+    return id;
+  }
+
+  function sentMessages(made: World, conversationId: string, turn: { id: string; trigger: string }, prompt: string | null = null): string[] {
+    return contextFor(listStoredMessages(made.db, conversationId), turn, prompt).map(messagePrint);
+  }
+
+  it("renders a passive read the same way on its own turn and later turns", async () => {
+    const made = await world();
+    turn(made, made.seat, "turn-1");
+    turn(made, made.seat, "turn-2");
+    message(made, made.seat, {
+      kind: "user",
+      text: "The launch review moved to Friday.\nBring the budget notes.",
+      turnId: "turn-1",
+      data: { team: { conversation: "team-1", post: "p1", role: "read" }, teamAuthor: "Test Person" },
+    });
+    const first = sentMessages(made, made.seat, { id: "turn-1", trigger: "user" });
+    expect(contextFor(listStoredMessages(made.db, made.seat), { id: "turn-1", trigger: "user" }, null)).toEqual([
+      { role: "user", text: "[team] Test Person: The launch review moved to Friday. Bring the budget notes." },
+    ]);
+    message(made, made.seat, { kind: "assistant", text: "Noted.", turnId: "turn-1", post: "reply" });
+    message(made, made.seat, { kind: "user", text: "What is next?", turnId: "turn-2" });
+    const second = contextFor(listStoredMessages(made.db, made.seat), { id: "turn-2", trigger: "user" }, null);
+    expect(deltaFrom(first, second)).not.toBeNull();
+  });
+
+  it("keeps a Worker report in the history on later turns", async () => {
+    const made = await world();
+    turn(made, made.seat, "turn-1");
+    turn(made, made.seat, "turn-worker", "worker");
+    turn(made, made.seat, "turn-2");
+    message(made, made.seat, { kind: "user", text: "Share the budget notes with the team.", turnId: "turn-1" });
+    message(made, made.seat, { kind: "assistant", text: "Done.", turnId: "turn-1", post: "reply" });
+    const report = "Worker worker-1 done. Draft the budget notes";
+    message(made, made.seat, {
+      kind: "event",
+      text: report,
+      turnId: "turn-worker",
+      data: { type: "turn-prompt", turnPrompt: true },
+    });
+    const workerContext = contextFor(listStoredMessages(made.db, made.seat), { id: "turn-worker", trigger: "worker" }, report);
+    expect(workerContext.filter((content) => content.role === "user" && content.text === report)).toHaveLength(1);
+    const first = workerContext.map(messagePrint);
+    message(made, made.seat, { kind: "assistant", text: "Draft is ready.", turnId: "turn-worker", post: "reply" });
+    message(made, made.seat, { kind: "user", text: "Please confirm the hiring plan.", turnId: "turn-2" });
+    const second = contextFor(listStoredMessages(made.db, made.seat), { id: "turn-2", trigger: "user" }, null);
+    expect(deltaFrom(first, second)).not.toBeNull();
+  });
+
+  it("does not change an old message when the user reacts to it", async () => {
+    const made = await world();
+    turn(made, made.main, "turn-1");
+    turn(made, made.main, "turn-2");
+    const old = message(made, made.main, { kind: "user", text: "We moved the launch to Friday.", turnId: "turn-1" });
+    const first = sentMessages(made, made.main, { id: "turn-1", trigger: "user" });
+    message(made, made.main, { kind: "assistant", text: "Noted.", turnId: "turn-1", post: "reply" });
+    message(made, made.main, { kind: "user", text: "What is next?", turnId: "turn-2" });
+    expect(attachReactionLines(made.db, "turn-2", [`The user reacted star to message ${old}.`])).toBe(true);
+    const second = contextFor(listStoredMessages(made.db, made.main), { id: "turn-2", trigger: "user" }, null);
+    expect(deltaFrom(first, second)).not.toBeNull();
+  });
+
+  it("does not change an old message when recall text is added for a turn", async () => {
+    const made = await world();
+    message(made, made.seat, { kind: "user", text: "The office wifi network is named Harbor-5.", turnId: null });
+    turn(made, made.main, "turn-1");
+    turn(made, made.main, "turn-2");
+    message(made, made.main, { kind: "user", text: "The launch moved to Friday.", turnId: "turn-1" });
+    const first = sentMessages(made, made.main, { id: "turn-1", trigger: "user" });
+    message(made, made.main, { kind: "assistant", text: "Noted.", turnId: "turn-1", post: "reply" });
+    const asked = message(made, made.main, { kind: "user", text: "What is the office wifi network called?", turnId: "turn-2" });
+    attachRecall(made.db, made.dataDir, { id: "turn-2", conversationId: made.main, botId: BOT });
+    const stored = listStoredMessages(made.db, made.main).find((row) => row.message.id === asked);
+    expect(stored?.recall).toContain(RECALL_HEADER);
+    const second = contextFor(listStoredMessages(made.db, made.main), { id: "turn-2", trigger: "user" }, null);
+    expect(deltaFrom(first, second)).not.toBeNull();
   });
 });

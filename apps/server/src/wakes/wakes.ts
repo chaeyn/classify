@@ -239,7 +239,11 @@ function fireCheckIn(host: LoopHost, row: Row, now: Date): void {
 
 function checkInFingerprint(db: DatabaseSync, botId: string, conversationId: string): string {
   const said = db
-    .prepare("SELECT CAST(max(seq) AS TEXT) AS seq FROM messages WHERE conversation_id = ? AND kind IN ('user', 'event')")
+    .prepare(
+      `SELECT CAST(max(seq) AS TEXT) AS seq FROM messages
+       WHERE conversation_id = ? AND kind IN ('user', 'event')
+         AND COALESCE(json_extract(data, '$.turnPrompt'), 0) = 0`,
+    )
     .get(conversationId);
   const workers = db
     .prepare("SELECT CAST(count(*) AS TEXT) AS n, max(updated_at) AS at FROM workers WHERE bot_id = ?")

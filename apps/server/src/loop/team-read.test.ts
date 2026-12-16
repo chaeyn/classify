@@ -19,8 +19,8 @@ function readRow(text: string, teamAuthor?: string, turn: string | null = null):
   return { message, output: null, step: null, ...(teamAuthor === undefined ? {} : { teamAuthor }) };
 }
 
-function userTexts(rows: readonly StoredMessage[], runningTurn?: string): string[] {
-  return toContents(rows, runningTurn).flatMap((content) => (content.role === "user" ? [content.text] : []));
+function userTexts(rows: readonly StoredMessage[]): string[] {
+  return toContents(rows).flatMap((content) => (content.role === "user" ? [content.text] : []));
 }
 
 describe("a passive team read row in context", () => {
@@ -47,8 +47,8 @@ describe("a passive team read row in context", () => {
     expect(userTexts([readRow("  \n ")])).toEqual(["[team] person: (no text)"]);
   });
 
-  it("keeps the full text on the read row of the turn it starts", () => {
+  it("renders the line on the read row of the turn it starts too", () => {
     const text = "first line\nsecond line";
-    expect(userTexts([readRow(text, "Test Person", "turn-1")], "turn-1")).toEqual([text]);
+    expect(userTexts([readRow(text, "Test Person", "turn-1")])).toEqual(["[team] Test Person: first line second line"]);
   });
 });

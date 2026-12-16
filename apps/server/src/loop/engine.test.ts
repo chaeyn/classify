@@ -38,6 +38,7 @@ import { setAgentLog } from "../providers/agent/pool.js";
 import { registerHandoffs } from "../conversations/handoff.js";
 import { storeStream } from "../media/store.js";
 import { RECALL_HEADER } from "../memory/recall.js";
+import { deltaFrom, messagePrint } from "../providers/agent/delta.js";
 import { buildRequest } from "../providers/request.js";
 import { PARTIAL_SAVE_MS } from "./partials.js";
 import {
@@ -202,6 +203,35 @@ describe("turn engine", () => {
     const asked = requests[0]?.messages.map((message) => ("text" in message ? message.text : "")).join("\n") ?? "";
     expect(asked).toContain(RECALL_HEADER);
     expect(asked).toContain("forty dollars");
+  });
+
+  it("keeps Worker report and wake prompts in the next turn's history and out of the conversation page", async () => {
+    const db = open();
+    const { conversationId } = seed(db);
+    const requests: ModelRequest[] = [];
+    const host = makeHost(db, providerOf({
+      wire: "responses",
+      stream: (request) => {
+        requests.push(request);
+        return answer(`reply ${String(requests.length)}`);
+      },
+    }));
+    const first = sendConversation(host, { conversation: conversationId, id: "msg-1", text: "We are planning the launch review." });
+    await settle(db, first.turn);
+    const report = "Worker worker-1 done. Draft the budget notes.";
+    const worker = startTurn(host, { conversationId, trigger: "worker", prompt: report });
+    await settle(db, worker.turn);
+    const wakePrompt = "Report the team plan.";
+    const wake = startTurn(host, { conversationId, trigger: "wake", prompt: wakePrompt });
+    await settle(db, wake.turn);
+    expect(requests).toHaveLength(3);
+    expect(requests[1]?.messages.some((message) => message.role === "user" && message.text === report)).toBe(true);
+    expect(requests[2]?.messages.some((message) => message.role === "user" && message.text === wakePrompt)).toBe(true);
+    expect(deltaFrom(requests[1]?.messages.map(messagePrint) ?? [], requests[2]?.messages ?? [])).not.toBeNull();
+    const page = readConversationPage(db, { conversation: conversationId });
+    const visible = page.messages.map((message) => (message.kind === "user" || message.kind === "assistant" ? message.text : ""));
+    expect(visible).not.toContain(report);
+    expect(visible).not.toContain(wakePrompt);
   });
 
   it("logs the time to the first token of each model call with its account and engine", async () => {
@@ -1657,6 +1687,7 @@ describe("resume after a restart", () => {
       "ship it",
       "Interrupted. Retry to run this turn again.",
       "Resumed after a server restart.",
+      body,
       "picked up",
     ]);
     expect(resumeAfterRestart(host, true)).toEqual([]);
