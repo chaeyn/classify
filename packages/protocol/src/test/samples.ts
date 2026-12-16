@@ -1304,6 +1304,10 @@ export const METHOD_SAMPLES: MethodSamples = {
     result: [sampleWake, { ...sampleWake, kind: "greeting", note: null, state: "fired", turn: "turn-wake" }],
   },
   "wake.cancel": { params: [{ id: "wake-1", key: "k-w1" }], result: [{}] },
+  "env.list": {
+    params: [{}, { bot: "bot-test" }],
+    result: [{ envs: [{ name: "TEST_TOKEN", updatedAt: at }] }],
+  },
   "worker.list": {
     params: [
       { bot: "bot-test" },

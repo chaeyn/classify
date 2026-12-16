@@ -265,6 +265,29 @@ describe("secret card", () => {
     expect(listed.stdout).not.toContain("OTHER_TOKEN");
   });
 
+  it("scopes env.list to a bot's own names, with no values and no other bot's names", async () => {
+    const world = await boot(["--secret", "Registry token", "--to", "env:TEST_TOKEN", "A Worker publishes with it"]);
+    const card = await askedCard(world);
+    ok<"secret.answer">(await world.a.call("secret.answer", { by: "save", message: card.id, key: randomUUID(), value: CANARY }));
+    await callMethod(world.daemon.socketPath, "bot.create", { id: "bot-2", name: "Other" });
+    await putEnvSetting(world.db, world.daemon.secrets, "OTHER_TOKEN", "bot-2", "other-canary-8b4c", new Date().toISOString());
+    const token = beginTurnToken({ turnId: "turn-env-list", botId: "bot-1", conversationId: world.conversation });
+    const botEnv = { MARU_HOME: world.dataDir, [TURN_TOKEN_ENV]: token };
+    const own = await callMethod(world.daemon.socketPath, "env.list", {}, undefined, botEnv);
+    expect(own.envs).toEqual([{ name: "TEST_TOKEN", updatedAt: expect.any(String) as unknown }]);
+    expect(JSON.stringify(own)).not.toContain(CANARY);
+    const person = await run(["env", "ls", "--bot", "bot-1"], { env: { MARU_HOME: world.dataDir }, home: world.home });
+    expect(person.exitCode).toBe(0);
+    expect(person.stdout).toBe("TEST_TOKEN\n");
+    await expect(callMethod(world.daemon.socketPath, "env.list", { bot: "bot-2" }, undefined, botEnv)).rejects.toMatchObject({
+      code: "forbidden",
+    });
+    await expect(callMethod(world.daemon.socketPath, "env.list", {})).rejects.toMatchObject({ code: "invalid_params" });
+    const other = await callMethod(world.daemon.socketPath, "env.list", { bot: "bot-2" });
+    expect(other.envs.map((item) => item.name)).toEqual(["OTHER_TOKEN"]);
+    expect(JSON.stringify(other)).not.toContain("other-canary-8b4c");
+  });
+
   it("keeps the env card open with an error when the sealed store is locked", async () => {
     const world = await boot(
       ["--secret", "Registry token", "--to", "env:TEST_TOKEN", "A Worker publishes with it"],

@@ -650,6 +650,10 @@ export const METHODS = {
     result: empty,
   },
 
+  "env.list": {
+    params: object({}, { bot: id }),
+    result: object({ envs: array(object({ name: envSettingName, updatedAt: timestamp }), { max: 256 }) }),
+  },
   "worker.list": {
     params: object({}, { bot: id, team: id, finishedBefore: timestamp }),
     result: object({ workers: array(worker) }),

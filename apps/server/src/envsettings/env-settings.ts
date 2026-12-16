@@ -46,6 +46,11 @@ function envSettingOwner(db: DatabaseSync, name: string): string | null {
   return row === undefined ? null : text(row, "bot_id");
 }
 
+export function listEnvSettings(db: DatabaseSync, botId: string): { envs: { name: string; updatedAt: string }[] } {
+  const rows = db.prepare("SELECT name, updated_at FROM env_settings WHERE bot_id = ? ORDER BY name ASC").all(botId);
+  return { envs: rows.map((row) => ({ name: text(row, "name"), updatedAt: text(row, "updated_at") })) };
+}
+
 export function assertLendable(db: DatabaseSync, names: readonly string[], asker: { readonly botId: string } | null): void {
   for (const name of names) {
     const owner = envSettingOwner(db, name);

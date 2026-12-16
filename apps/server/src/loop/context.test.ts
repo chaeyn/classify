@@ -16,6 +16,7 @@ const INDEX_COMMANDS = [
   "doc text",
   "bot message",
   "soul",
+  "env",
   "worker",
   "routine",
   "later",
