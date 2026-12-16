@@ -13,7 +13,7 @@ A bot posts a **secret card** instead. The person pastes the value into a masked
 
 ## User stories
 
-- My bot needs an Anthropic key. It posts a card titled "Anthropic API key" with the reason and "Stored in account:anthropic/work". I paste the key, press Save, and the card shows `••••` and the last four characters. A new API key account appears in Models, and the bot's next turn starts with "Saved: Anthropic API key is stored in account:anthropic/work."
+- My bot needs an Anthropic key. It posts a card titled "Anthropic API key" with the reason and "Saves to account:anthropic/work". I paste the key, press Save, and the card shows Saved, "Stored in account:anthropic/work", `••••`, and the last four characters. A new API key account appears in Models, and the bot's next turn starts with "Saved: Anthropic API key is stored in account:anthropic/work."
 - I do not want to give the key. I press Cancel. Nothing is stored, and the bot is told "Cancelled".
 - I come back an hour later. The card says Expired, and Save is gone.
 
@@ -43,14 +43,14 @@ secret: {
 }
 ```
 
-`last4` is the last four characters of a value of at least 12 characters, and empty for a shorter value. The row is stored with `post: "reply"`, and its `text` is a plain-text copy for clients and the model context of the next turn:
+`last4` is the last four characters of a value of at least 12 characters, and empty for a shorter value. The row is stored with `post: "reply"`, and its `text` is a plain-text copy for clients and the model context of the next turn. Before an answer it says where a value would go, so it never claims a secret is stored before the write. Once the card is answered, `storeOutcome` rewrites the text to `Stored in <target>` when saved, and `Not stored: <target>` when cancelled or expired:
 
 ```text
 Anthropic API key
 
 To answer with Claude
 
-Stored in account:anthropic/work
+Saves to account:anthropic/work
 ```
 
 ### Targets
@@ -63,7 +63,7 @@ Stored in account:anthropic/work
 | `account:apns/<TEAM ID>.<KEY ID>` | Stores the APNs `.p8` key for iPhone push ([spec 0082](0082-push-notifications.md)), not a model account. Both ids are 10 capital letters or digits. The text may be pasted as one line. The key is always checked with one APNs request first, `--check` is refused, and `last4` stays empty. It is sealed as one entry `apns` and nowhere else |
 | `connector:<connector>/<label>:<field>` | Seals that secret field of the connection with that label and keeps its other fields. When no such connection exists and the field is the connector's only secret field, it adds the connection |
 | `device:<device>:<path>` | Writes the value to that file on the device with mode 0600. `<device>` is a device id or a unique name, and `primary` is the primary. `<path>` starts with `~/` or `/`, has no `..` part, names a file, and must be inside the home folder of the account that runs Maru on that device. Its folder must exist. Nothing else is created |
-| `env:<NAME>` | Seals an env setting and binds it to the asking bot, so that bot's Workers can name it with `--env` (ADR [0022](../adr/0022-sealed-env-settings.md)) |
+| `env:<NAME>` | Seals an env setting and binds it to the asking bot, so that bot's Workers can name it with `--env` (ADR [0022](../adr/0022-sealed-env-settings.md)). `env.list { bot? }` returns `{ envs: [{ name, updatedAt }] }` for that bot, never a value; a bot caller may name only itself, and a person must pass `bot`. `maru env ls [--bot <id>]` prints one name per line |
 
 #### Device files
 
@@ -92,7 +92,7 @@ The server checks the target when the card is posted and again on Save, so a bot
 - A bot caller is refused. The bot gate refuses the method before it runs.
 - An answered card returns itself unchanged. A second Save does not write again.
 - A card past `expiresAt` is stored as `expired`, and the call fails with `conflict`.
-- Save runs the check when the card has one, then writes the value to the target. On failure the card stays open and the error goes back to the person. On success the card stores `saved` with `last4`, an audit row `secret.save` names the person, and the person's next message "Saved: <label> is stored in <target>." starts the bot's next turn.
+- Save runs the check when the card has one, then writes the value to the target. On failure the card stays open, keeps its "Saves to <target>" text, and the error goes back to the person; nothing is stored. On success the card stores `saved` with `last4`, the message text becomes "Stored in <target>", an audit row `secret.save` names the person, and the person's next message "Saved: <label> is stored in <target>." starts the bot's next turn.
 - Cancel stores `cancelled`, writes `secret.cancel`, and posts "Cancelled: <label>. Nothing was saved."
 
 `maru secret save <message>` reads the value from stdin (a masked prompt on a terminal), and `maru secret cancel <message>` cancels, so the method has a command like every other one.
@@ -101,7 +101,7 @@ The server checks the target when the card is posted and again on Save, so a bot
 
 The card is drawn in place of the bubble (DESIGN.md, Secret card). The label is the title, then the reason and the target. The field is a password input where paste works, with a show and hide toggle. Save and Cancel use the run card's buttons. A double click sends once. A refusal is shown on the card and Save works again. The field is cleared after Save. A saved card shows `••••` and the last four characters, and cancelled and expired cards show their state with no field.
 
-The card needs no new element for the new targets: the Stored in line shows the target, and a refusal from a check, an offline device, or a missing folder is the server message in the card's existing error line. `npm run ui:audit` states: `secret-card-open`, `secret-card-error`, `secret-card-saved`, `secret-card-cancelled`, `secret-card-expired`.
+The card needs no new element for the new targets: the target line says Saves to the target while open, Stored in once saved, and Target when cancelled or expired; a refusal from a check, an offline device, or a missing folder is the server message in the card's existing error line. `npm run ui:audit` states: `secret-card-open`, `secret-card-error`, `secret-card-saved`, `secret-card-cancelled`, `secret-card-expired`.
 
 ## Security & approvals
 
@@ -111,7 +111,7 @@ The value travels only in `secret.answer` from the person's client to the server
 
 - `apps/server/src/conversations/secret-card.test.ts`: `maru ask --secret` posts a card and ends the turn; Save adds an API key account; the value is in the sealed store and not in any database row, any file under the data directory, the daemon's stderr, the messages, or the model requests; a second client sees the saved card; an existing account key is replaced and a short value hides its last characters; a connection field is sealed and the other fields kept; Cancel stores nothing and tells the bot; an expired card is refused and stored as expired; an unknown target is refused before posting; a bot cannot answer.
 - `apps/server/src/devices/secret-file.test.ts`: the file is written with mode 0600 and no leftover; a loose existing file is tightened; a missing folder, a path outside home, a relative path, a `..` path, and a folder target are refused; the ssh script writes the same way, refuses a folder that leaves home through a link, and carries the value only on standard input; a joined device writes the file on its own disk and the primary holds the value nowhere; a device that does not list `device.secret` shows the update sentence; an offline device is named.
-- `apps/server/src/conversations/secret-card.test.ts` adds the main device target end to end, the env target, a reserved env name, and `--check` with a refusing and an accepting provider.
+- `apps/server/src/conversations/secret-card.test.ts` adds the main device target end to end, the env target, a reserved env name, a locked store that keeps the card open with its error and `Saves to` text, `env.list` and `maru env ls` scoped to a bot's own names without values, and `--check` with a refusing and an accepting provider.
 - `apps/server/src/workers/env-lend.test.ts`: a Worker with `--env` sees the value in its environment and the value is in no row or run file; a name that does not exist, a name bound to another bot, and a Worker that Maru does not launch are refused; a rerun after the setting was removed names it in the error.
 - `apps/server/src/workers/acp-workers.test.ts`, `acp-ssh.test.ts`, and `acp-joined.test.ts`: an ACP Worker with `--env` on the primary, on an ssh device, and on a joined device sees the value in its agent's environment, and the value is in no Worker row, transcript, log line, or file under either data folder or the ssh device's home. `sdk-workers.test.ts`: an Agent SDK Worker gets it in the SDK's environment.
 - `packages/protocol`: samples for `conversation.post` with `secret`, `secret.answer`, a message with a saved card, `device.secret`, and `worker.start` with `env`.

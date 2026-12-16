@@ -1447,7 +1447,8 @@ function secretCard(
     expiresAt,
     outcome,
   }
-  const text = `${secret.label}\n\n${secret.reason}\n\nStored in ${secret.target}`
+  const line = outcome === null ? 'Saves to' : outcome.by === 'saved' ? 'Stored in' : 'Not stored:'
+  const text = `${secret.label}\n\n${secret.reason}\n\n${line} ${secret.target}`
   return msg('assistant', text, timestamp, { id: `secret:fake-${name}`, secret })
 }
 

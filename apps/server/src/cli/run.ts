@@ -5,6 +5,7 @@ import { serverVersion } from "../release/version.js";
 import { join } from "node:path";
 import { ASK_USAGE, parseAskArgs, runAsk, type AskArgs } from "./ask.js";
 import { SECRET_USAGE, parseSecretArgs, runSecret, type SecretArgs } from "./secret.js";
+import { ENV_USAGE, parseEnvArgs, runEnv, type EnvArgs } from "./env.js";
 import { ACCOUNT_USAGE, parseAccountArgs, runAccount, type AccountArgs } from "./account.js";
 import { ARTIFACT_USAGE, parseArtifactArgs, runArtifact, type ArtifactArgs } from "./artifact.js";
 import { ADAPTER_USAGE, parseAdapterArgs, runAdapter, type AdapterArgs } from "./adapter.js";
@@ -106,6 +107,7 @@ export const COMMANDS = {
   skill: "client",
   approval: "client",
   secret: "client",
+  env: "client",
   conversation: "client",
   artifact: "client",
   unlock: "client",
@@ -142,7 +144,7 @@ ${USAGE_COMMAND_USAGE}${MEDIA_COMMAND_USAGE}  unlock                            
   import synthetic --label <label> [--kind notion|obsidian]
   import obsidian --label <label> --from <vault folder> [--dry-run]
   import notion --label <label> [--inventory <export.zip>] [--dry-run] [--forget]
-${DESIGNER_USAGE}${RELAY_USAGE}${ACCOUNT_USAGE}${ADAPTER_USAGE}${WEBSEARCH_USAGE}${WEB_USAGE}${HISTORY_USAGE}${TYPESAFE_USAGE}${CONNECTOR_USAGE}${PLUGIN_USAGE}${MODEL_USAGE}${DEVICE_USAGE}${AGENT_USAGE}${RUN_USAGE}${TERMINAL_USAGE}${TEAM_USAGE}${QUICK_USAGE}${SEND_USAGE}${ASK_USAGE}${REACT_USAGE}${ROUTINE_USAGE}${HOOK_USAGE}${LATER_USAGE}${SOUL_USAGE}${HANDOFF_USAGE}${WORKER_USAGE}${SETTINGS_USAGE}${PREFS_USAGE}${BOT_USAGE}${DESKTOP_USAGE}${COMPUTER_USAGE}${PROFILE_USAGE}${VAULT_USAGE}${MCP_USAGE}${COLLECTION_USAGE}${SKILL_USAGE}${APPROVAL_USAGE}${SECRET_USAGE}${CONVERSATION_USAGE}${ARTIFACT_USAGE}${PRIMARY_USAGE}${DOC_USAGE}
+${DESIGNER_USAGE}${RELAY_USAGE}${ACCOUNT_USAGE}${ADAPTER_USAGE}${WEBSEARCH_USAGE}${WEB_USAGE}${HISTORY_USAGE}${TYPESAFE_USAGE}${CONNECTOR_USAGE}${PLUGIN_USAGE}${MODEL_USAGE}${DEVICE_USAGE}${AGENT_USAGE}${RUN_USAGE}${TERMINAL_USAGE}${TEAM_USAGE}${QUICK_USAGE}${SEND_USAGE}${ASK_USAGE}${REACT_USAGE}${ROUTINE_USAGE}${HOOK_USAGE}${LATER_USAGE}${SOUL_USAGE}${HANDOFF_USAGE}${WORKER_USAGE}${SETTINGS_USAGE}${PREFS_USAGE}${BOT_USAGE}${DESKTOP_USAGE}${COMPUTER_USAGE}${PROFILE_USAGE}${VAULT_USAGE}${MCP_USAGE}${COLLECTION_USAGE}${SKILL_USAGE}${APPROVAL_USAGE}${SECRET_USAGE}${ENV_USAGE}${CONVERSATION_USAGE}${ARTIFACT_USAGE}${PRIMARY_USAGE}${DOC_USAGE}
 The data directory is ~/.maru, or MARU_HOME when that is set.
 The OpenClaw state directory is OPENCLAW_STATE_DIR, or ~/.openclaw. --from overrides both.
 Claude Code reads CLAUDE_CONFIG_DIR or ~/.claude, and Codex reads CODEX_HOME or ~/.codex. --from overrides both. Grok Bot asks for --from unless exactly one app-data folder qualifies.
@@ -231,6 +233,7 @@ type Parsed =
   | { readonly command: "skill"; readonly skill: SkillArgs }
   | { readonly command: "approval"; readonly approval: ApprovalArgs }
   | { readonly command: "secret"; readonly secret: SecretArgs }
+  | { readonly command: "env"; readonly env: EnvArgs }
   | { readonly command: "conversation"; readonly conversation: ConversationArgs }
   | { readonly command: "artifact"; readonly artifact: ArtifactArgs }
   | { readonly command: "doc"; readonly doc: DocArgs }
@@ -293,6 +296,7 @@ export function parseArgs(argv: readonly string[]): Parsed {
   if (command === "skill") return { command, skill: parseSkillArgs(argv.slice(1)) };
   if (command === "approval") return { command, approval: parseApprovalArgs(argv.slice(1)) };
   if (command === "secret") return { command, secret: parseSecretArgs(argv.slice(1)) };
+  if (command === "env") return { command, env: parseEnvArgs(argv.slice(1)) };
   if (command === "conversation") return { command, conversation: parseConversationArgs(argv.slice(1)) };
   if (command === "artifact") return { command, artifact: parseArtifactArgs(argv.slice(1)) };
   if (command === "doc") return { command, doc: parseDocArgs(argv.slice(1)) };
@@ -479,6 +483,9 @@ export async function run(argv: readonly string[], options: RunOptions = {}): Pr
     }
     if (parsed.command === "secret") {
       return await runSecret(parsed.secret, dataPaths(dataDir).socketPath, { ...options, env });
+    }
+    if (parsed.command === "env") {
+      return await runEnv(parsed.env, dataPaths(dataDir).socketPath, env);
     }
     if (parsed.command === "conversation") {
       const notice = parsed.conversation.action === "settings" ? permissionNotice(parsed.conversation.ignored) : "";

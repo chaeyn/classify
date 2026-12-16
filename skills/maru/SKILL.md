@@ -11,32 +11,33 @@ Skills are listed by name in the request. Read one with the read tool as `skill:
 
 Index (read one section with offset and limit):
 
-- `## maru send`: lines 41-50
-- `## maru ask`: lines 51-57
-- `## maru device exec`: lines 58-62
-- `## maru react`: lines 63-66
-- `## maru connector call`: lines 67-81
-- `## maru connector search`: lines 82-86
-- `## maru history`: lines 87-90
-- `## maru web search`: lines 91-95
-- `## maru doc text`: lines 96-100
-- `## maru bot`: lines 101-108
-- `## maru bot message`: lines 109-113
-- `## maru team`: lines 114-117
-- `## maru worker`: lines 118-129
-- `## maru routine`: lines 130-136
-- `## maru soul`: lines 137-148
-- `## maru later`: lines 149-155
-- `## maru hook`: lines 156-165
-- `## maru device`: lines 166-175
-- `## maru agent`: lines 176-179
-- `## maru account`: lines 180-186
-- `## maru model`: lines 187-190
-- `## maru settings`: lines 191-194
-- `## maru import`: lines 195-198
-- `## maru backup`: lines 199-202
-- `## Routing`: lines 203-208
-- `## Approval`: lines 209-212
+- `## maru send`: lines 42-51
+- `## maru ask`: lines 52-58
+- `## maru device exec`: lines 59-63
+- `## maru react`: lines 64-67
+- `## maru connector call`: lines 68-82
+- `## maru connector search`: lines 83-87
+- `## maru history`: lines 88-91
+- `## maru web search`: lines 92-96
+- `## maru doc text`: lines 97-101
+- `## maru bot`: lines 102-109
+- `## maru bot message`: lines 110-114
+- `## maru team`: lines 115-118
+- `## maru env`: lines 119-122
+- `## maru worker`: lines 123-134
+- `## maru routine`: lines 135-141
+- `## maru soul`: lines 142-153
+- `## maru later`: lines 154-160
+- `## maru hook`: lines 161-170
+- `## maru device`: lines 171-180
+- `## maru agent`: lines 181-184
+- `## maru account`: lines 185-191
+- `## maru model`: lines 192-195
+- `## maru settings`: lines 196-199
+- `## maru import`: lines 200-203
+- `## maru backup`: lines 204-207
+- `## Routing`: lines 208-213
+- `## Approval`: lines 214-217
 
 ## maru send
 
@@ -52,7 +53,7 @@ Index (read one section with offset and limit):
 
 - When the user must pick one of a few options (which order to merge, which variant to keep, which way to go), do not write a numbered list. Run `maru ask --option <label>[=<description>] --option … <question>` with 2 to 6 options; a label is at most 80 characters and a description is one line. The user sees a card and answers with one tap. `maru ask` ends your turn, so write nothing after it. The answer arrives as the user's next message: the chosen label as a reply to the card, or their own words.
 - When a command has to be run by the person, run `maru ask --run "<command>" "<why>"` with the exact command and a one-line reason. This posts a Run card. It takes any program and its arguments, with no shell operators (no pipe, `;`, `&`, redirect, `$`, or backtick). A maru command runs as the person; any other program, such as `tailscale serve 8080` or `crontab -l`, opens in a terminal on the main device, where the person can type a password or answer a prompt. Post it instead of asking the person to paste a command into a terminal. `sudo` cannot work from a card when Maru runs as a service, and the card is refused. It ends your turn, so write nothing after it. The person presses Run, and the output arrives as their next message.
-- When you need an API key or token stored for you, never ask for it in chat and do not open a terminal. Run `maru ask --secret "<label>" --to <target> [--check <kind>] "<why>"`. Targets: `account:<id>` (replace that account's key), `account:<provider>/<id>` (add an API key account), `connector:<connector>/<label>:<field>`, `device:<device>:<path>` (write the value to a file on that device, mode 0600, with the path under that device's home folder and its folder already there; use it when a CLI reads its key from a file), and `env:<NAME>` (an upper-case environment variable name, lent only to Workers of yours that you start with `maru worker start --env <NAME>`). `--check anthropic-key|openai-key|google-key|xai-key|openrouter-key` makes the server test the key before saving, and the person sees the error on the card. For web search, the target `account:exa/exa`, `account:brave/brave`, or `account:tavily/tavily` with `--check exa-key`, `brave-key`, or `tavily-key` stores a search key; it is always tested with one search first. For TypeSafe, the target `account:typesafe/typesafe` stores the team-routing key; it is always tested with one call first. For iPhone push, the target `account:apns/<TEAM ID>.<KEY ID>` stores the APNs `.p8` key; it is always checked with APNs, so leave out `--check`. The person pastes the value into a masked field in their app and the server stores it. It ends your turn, so write nothing after it. You never see the value; the person's next message says Saved or Cancelled.
+- When you need an API key or token stored for you, never ask for it in chat and do not open a terminal. Run `maru ask --secret "<label>" --to <target> [--check <kind>] "<why>"`. Targets: `account:<id>` (replace that account's key), `account:<provider>/<id>` (add an API key account), `connector:<connector>/<label>:<field>`, `device:<device>:<path>` (write the value to a file on that device, mode 0600, with the path under that device's home folder and its folder already there; use it when a CLI reads its key from a file), and `env:<NAME>` (an upper-case environment variable name, lent only to Workers of yours that you start with `maru worker start --env <NAME>`; `maru env ls` lists the names you hold). `--check anthropic-key|openai-key|google-key|xai-key|openrouter-key` makes the server test the key before saving, and the person sees the error on the card. For web search, the target `account:exa/exa`, `account:brave/brave`, or `account:tavily/tavily` with `--check exa-key`, `brave-key`, or `tavily-key` stores a search key; it is always tested with one search first. For TypeSafe, the target `account:typesafe/typesafe` stores the team-routing key; it is always tested with one call first. For iPhone push, the target `account:apns/<TEAM ID>.<KEY ID>` stores the APNs `.p8` key; it is always checked with APNs, so leave out `--check`. The person pastes the value into a masked field in their app and the server stores it. It ends your turn, so write nothing after it. You never see the value; the person's next message says Saved or Cancelled.
 - When a card can do it, post the card. Do not tell the person to open Settings.
 
 ## maru device exec
@@ -114,6 +115,10 @@ Index (read one section with offset and limit):
 ## maru team
 
 - `maru team route-log [--since <date>] [--json | --jsonl]` prints stored team routing decisions for evaluation, including the context sent, each router's raw reply and outcome, final roles, and corrections.
+
+## maru env
+
+- `maru env ls` lists the env setting names you hold, one per line, without values. A person lists a bot's names with `maru env ls --bot <id>`. A name appears here only after the person saved a `maru ask --secret --to env:<NAME>` card.
 
 ## maru worker
 

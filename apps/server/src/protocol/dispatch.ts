@@ -87,6 +87,7 @@ import {
 } from "../loop/engine.js";
 import { noteAccountAdded, refreshModels } from "../models/refresh.js";
 import { answerSecret } from "../conversations/secret-card.js";
+import { listEnvSettings } from "../envsettings/env-settings.js";
 import { orderWebSearch, readWebSearch, removeWebSearch, setWebSearch } from "../websearch/store.js";
 import { listModelAccounts } from "../models/store.js";
 import { Cancelled, safeMessage, type FetchLike } from "../providers/index.js";
@@ -616,6 +617,14 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
     cancelWake(db, caller, params);
     noteSchedule(db);
     return {};
+  },
+  "env.list": ({ db }, caller, params) => {
+    if (caller.kind === "bot" && params.bot !== undefined && params.bot !== caller.botId) {
+      throw new MethodError("forbidden", "a bot may list only its own env settings");
+    }
+    const bot = caller.kind === "bot" ? caller.botId : params.bot;
+    if (bot === undefined) throw new MethodError("invalid_params", "env.list needs a bot");
+    return listEnvSettings(db, bot);
   },
   "worker.list": ({ db }, caller, params) => listWorkersFor(db, caller, params.bot, params.finishedBefore, params.team),
   "worker.start": async (services, caller, params) => {

@@ -15,8 +15,10 @@ import { assertSecretTarget, parseSecretTarget, writeSecret } from "./secret-tar
 
 const saving = new Set<string>();
 
-function secretText(card: Pick<SecretCard, "label" | "reason" | "target">): string {
-  return [card.label, "", card.reason, "", `Stored in ${card.target}`].join("\n");
+function secretText(card: Pick<SecretCard, "label" | "reason" | "target">, outcome?: SecretOutcome): string {
+  const line =
+    outcome === undefined ? `Saves to ${card.target}` : outcome.by === "saved" ? `Stored in ${card.target}` : `Not stored: ${card.target}`;
+  return [card.label, "", card.reason, "", line].join("\n");
 }
 
 export function postSecret(
@@ -95,7 +97,9 @@ function storeOutcome(services: Services, messageId: string, outcome: SecretOutc
     const found = readSecret(services.db, messageId);
     if (found.card.outcome !== undefined) return found.card;
     const card = { ...found.card, outcome };
-    services.db.prepare("UPDATE messages SET data = ? WHERE id = ?").run(JSON.stringify({ ...found.data, secret: card }), messageId);
+    services.db
+      .prepare("UPDATE messages SET text = ?, data = ? WHERE id = ?")
+      .run(secretText(card, outcome), JSON.stringify({ ...found.data, secret: card }), messageId);
     appendEvent(services.db, { type: "message", ref: messageId, createdAt: now });
     return card;
   });
