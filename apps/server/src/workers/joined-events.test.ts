@@ -15,7 +15,7 @@ import { startJoinedDaemon, type JoinedDaemon } from "../join/daemon.js";
 import { readWorkerEvents } from "../join/worker-events.js";
 import { readWorker, settleWorker, startWorker } from "../workers/workers.js";
 import { devicesWithRunningWorker, pullWorkerEvents, readWorkerCursor } from "./joined-events.js";
-import { AGENT_SCRIPT, bootTmuxWorld, closeTmuxWorlds, killTestTmux, tmuxWindows, until, type TmuxWorld } from "./tmux-world.test-util.js";
+import { AGENT_SCRIPT, bootTmuxWorld, closeTmuxWorlds, killTestTmux, registerTestTmuxDir, tmuxWindows, until, type TmuxWorld } from "./tmux-world.test-util.js";
 import { roomyReading } from "../test/capacity.test-util.js";
 import { systemPath } from "../test/system-path.test-util.js";
 
@@ -51,6 +51,7 @@ async function pairJoined(world: TmuxWorld): Promise<Joined> {
   const bin = join(home, "bin");
   const tmuxDir = join(home, "tmux");
   for (const dir of [work, bin, tmuxDir]) mkdirSync(dir, { recursive: true });
+  registerTestTmuxDir(tmuxDir);
   writeFileSync(join(bin, "claude"), AGENT_SCRIPT);
   chmodSync(join(bin, "claude"), 0o755);
   const runEnv = runEnvOf({ ...process.env, HOME: home, PATH: `${bin}${delimiter}${systemPath()}`, TMUX_TMPDIR: tmuxDir });
