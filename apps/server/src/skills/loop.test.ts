@@ -854,7 +854,11 @@ describe("skill notice", () => {
       notice?.id,
     );
     await settled(f.db, String(notice?.id));
-    expect(f.db.prepare("SELECT kind FROM messages WHERE turn_id = ?").all(String(notice?.id))).toEqual([{ kind: "assistant" }]);
+    expect(
+      f.db
+        .prepare("SELECT kind FROM messages WHERE turn_id = ? AND COALESCE(json_extract(data, '$.turnPrompt'), 0) = 0")
+        .all(String(notice?.id)),
+    ).toEqual([{ kind: "assistant" }]);
     expect(f.db.prepare("SELECT count(*) AS n FROM messages WHERE turn_id = ? AND kind = 'user'").get(String(notice?.id))?.n).toBe(0);
 
     const load = toolEvidence(f, turn(f), { path: "skill:release-notes", status: "done" });

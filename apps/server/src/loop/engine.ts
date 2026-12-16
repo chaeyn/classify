@@ -1183,6 +1183,27 @@ function oneLine(value: string): string {
   return value.replace(/\s+/g, " ").trim();
 }
 
+const PROMPT_TURN_TRIGGERS = new Set(["connect", "worker", "bot", "wake", "resume"]);
+
+function recordTurnPrompt(host: LoopHost, active: ActiveTurn): void {
+  if (active.prompt === null || active.prompt.length === 0 || !PROMPT_TURN_TRIGGERS.has(active.trigger)) return;
+  const existing = host.db
+    .prepare("SELECT 1 FROM messages WHERE turn_id = ? AND json_extract(data, '$.turnPrompt') = 1 LIMIT 1")
+    .get(active.id);
+  if (existing !== undefined) return;
+  insertMessage(host.db, {
+    id: randomUUID(),
+    conversationId: active.conversationId,
+    kind: "event",
+    authorBotId: null,
+    turnId: active.id,
+    text: active.prompt,
+    data: { type: "turn-prompt", turnPrompt: true },
+    createdAt: nowIso(host),
+    unread: false,
+  });
+}
+
 function launch(host: LoopHost, turnId: string): void {
   const existing = controllerMap(host.db).get(turnId);
   if (existing !== undefined) return;
@@ -1201,6 +1222,7 @@ async function runTurn(host: LoopHost, turnId: string, signal: AbortSignal): Pro
     if (isAborted(signal)) throw new Cancelled();
     const active = loadActive(host, turnId);
     if (active === null) return;
+    recordTurnPrompt(host, active);
     const prepared = preparedTurns.get(host.db)?.get(turnId);
     if (prepared !== undefined) {
       if (prepared.recall !== null) writeRecall(host.db, prepared.recall);

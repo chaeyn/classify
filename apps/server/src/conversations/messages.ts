@@ -113,6 +113,7 @@ export interface StoredMessage {
   readonly reactions?: string;
   readonly teamAuthor?: string;
   readonly teamThread?: string;
+  readonly turnPrompt?: boolean;
 }
 
 export interface NewMessage {
@@ -280,14 +281,14 @@ export interface ReadPage {
 
 export const CONVERSATION_PAGE_NEWEST_SQL = `SELECT ${MESSAGE_FIELDS}, team FROM (
   SELECT ${MESSAGE_COLUMNS} FROM messages
-  WHERE conversation_id = ?${QUEUED_HIDDEN}
+  WHERE conversation_id = ? AND COALESCE(json_extract(data, '$.turnPrompt'), 0) = 0${QUEUED_HIDDEN}
   ORDER BY seq DESC
   LIMIT ?
 ) ORDER BY seq ASC`;
 
 export const CONVERSATION_PAGE_BEFORE_SQL = `SELECT ${MESSAGE_FIELDS}, team FROM (
   SELECT ${MESSAGE_COLUMNS} FROM messages
-  WHERE conversation_id = ? AND seq < ?${QUEUED_HIDDEN}
+  WHERE conversation_id = ? AND seq < ? AND COALESCE(json_extract(data, '$.turnPrompt'), 0) = 0${QUEUED_HIDDEN}
   ORDER BY seq DESC
   LIMIT ?
 ) ORDER BY seq ASC`;
@@ -365,7 +366,7 @@ function toStored(row: Row): StoredMessage {
     return { message: protocol, output: null, step: stepData(data) };
   }
   const output = protocol.kind === "assistant" ? arrayOrNull(data["output"]) : null;
-  if (protocol.kind !== "user") return { message: protocol, output, step: null };
+  if (protocol.kind !== "user") return { message: protocol, output, step: null, ...(data["turnPrompt"] === true ? { turnPrompt: true } : {}) };
   const storedMessage =
     data["leaderRead"] === true
       ? {
