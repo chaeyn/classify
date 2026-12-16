@@ -7,6 +7,7 @@ import { FakeSdk, success } from "../../engines/claude-sdk-fake.test-util.js";
 import { BotEndedTurn, type AgentAccount, type CacheTtl, type ModelContent, type ModelEvent, type ModelTool, type Provider, type ProviderCallOptions } from "../types.js";
 import { closeAgentConversations, closeAgentProcesses, createAgentProvider, setAgentLog } from "./index.js";
 import { liveAgentProcesses } from "./pool.js";
+import { NEW_MESSAGE_MARKER } from "../handoff.js";
 import { streamSdk, type SdkTurnAccount } from "./sdk.js";
 import { forgetSdkSessions } from "./sdk-sessions.js";
 
@@ -50,7 +51,7 @@ describe("one Claude Code process per conversation", () => {
     await waitFor(() => !processAlive(firstSession?.pid ?? 0));
     await turn(fixture.provider, "conv-1", [user("hello"), assistant("ok"), user("again")]);
     expect(opened(fixture.fakeDir)).toHaveLength(2);
-    expect(promptsOf(fixture.fakeDir)[1]?.texts).toEqual([SYSTEM, "hello", "ok", "again"]);
+    expect(promptsOf(fixture.fakeDir)[1]?.texts).toEqual([SYSTEM, "hello", "ok", NEW_MESSAGE_MARKER, "again"]);
     expect(logged.find((line) => line.event === "claude process stop")?.fields).toMatchObject({ reason: "idle" });
     expect(logged.at(-1)?.fields).toMatchObject({ reason: "restart after idle" });
   });
@@ -76,7 +77,7 @@ describe("one Claude Code process per conversation", () => {
     expect(opened(fixture.fakeDir)).toHaveLength(2);
     expect(closed(fixture.fakeDir)).toHaveLength(1);
     expect(logged.find((line) => line.event === "claude process stop")?.fields).toMatchObject({ reason: "tool list changed" });
-    expect(promptsOf(fixture.fakeDir)[1]?.texts).toEqual([SYSTEM, "hello", "ok", "again"]);
+    expect(promptsOf(fixture.fakeDir)[1]?.texts).toEqual([SYSTEM, "hello", "ok", NEW_MESSAGE_MARKER, "again"]);
   });
 
   it("restarts the process when the system prompt or the history changes", async () => {
@@ -243,7 +244,7 @@ describe("one Claude Code process per conversation", () => {
     expect(closed(fixture.fakeDir)).toHaveLength(1);
     expect(liveAgentProcesses()).toBe(0);
     await turn(fixture.provider, "conv-1", [user("hello"), assistant("ok"), user("again")]);
-    expect(promptsOf(fixture.fakeDir)[1]?.texts).toEqual([SYSTEM, "hello", "ok", "again"]);
+    expect(promptsOf(fixture.fakeDir)[1]?.texts).toEqual([SYSTEM, "hello", "ok", NEW_MESSAGE_MARKER, "again"]);
   });
 
   it("runs the adapter and its mcp-stdio child with the smaller new space", async () => {
