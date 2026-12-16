@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { CASES } from "../src/loop/bot-turn-eval/cases.js";
-import { EVAL_CASES, LIVE_SCENARIOS, MIXED, MODELS, PRICES, claudeLoginCopy, dollars, emptyUsage, equivalent, inputOf, kindOf, readUsage, requestSummary, runTotals, spread, sseFrames, summary } from "./cost-live.mjs";
+import { EVAL_CASES, LIVE_SCENARIOS, MIXED, MODELS, PRICES, claudeLoginCopy, dollars, emptyUsage, equivalent, inputOf, kindOf, parseArgs, readUsage, requestSummary, runTotals, spread, sseFrames, summary } from "./cost-live.mjs";
 import { SCENARIOS } from "./tokens.mjs";
 
 const sse = (frames) => frames.map((frame) => `event: ${frame.type}\ndata: ${JSON.stringify(frame)}\n\n`).join("");
@@ -58,6 +58,13 @@ describe("live cost bench", () => {
     const copy = claudeLoginCopy(JSON.stringify({ claudeAiOauth: { accessToken: "a", refreshToken: "r", refreshTokenExpiresAt: 2, expiresAt: 1, subscriptionType: "max" }, other: { secret: "s" } }));
     expect(copy).toEqual({ claudeAiOauth: { accessToken: "a", expiresAt: 1, subscriptionType: "max" } });
     expect(() => claudeLoginCopy("{}")).toThrow("no signed-in subscription");
+  });
+
+  it("turns the proxy off and the restarts on only when asked", () => {
+    const base = ["--model", "opus", "--json", "out.json"];
+    expect(parseArgs(base)).toMatchObject({ direct: false, restart: false, runs: 5, scenario: "chat,tools,memory" });
+    expect(parseArgs([...base, "--proxy", "off", "--restart", "on"])).toMatchObject({ direct: true, restart: true });
+    expect(() => parseArgs([...base, "--restart", "maybe"])).toThrow("--restart <on,off>");
   });
 
   it("uses the stored turn usage when the engine shows no requests", () => {

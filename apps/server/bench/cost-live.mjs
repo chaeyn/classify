@@ -327,7 +327,7 @@ export function requestSummary(entry, runs) {
 
 const USAGE = "Use --model <opus,sonnet,neon,hydrogen>, --scenario <chat,tools,memory,mixed>, --runs <n>, --json <file>, --dump <dir>, --eval <runs per case>, --proxy <on,off>, --restart <on,off>";
 
-function parseArgs(argv) {
+export function parseArgs(argv) {
   const options = { model: null, scenario: LIVE_SCENARIOS.join(","), runs: 5, json: null, dump: null, evalRuns: 0, direct: false, restart: false };
   for (let index = 0; index < argv.length; index += 2) {
     const value = argv[index + 1];
