@@ -2126,6 +2126,292 @@ describe('Thread stream scroll hold', () => {
   })
 })
 
+describe('Thread reading anchor', () => {
+  const LONG = 'x'.repeat(120)
+  type ChatKind = 'direct' | 'team'
+  type Layout = {
+    contentTop(id: string): number
+    rowTop(id: string): number
+    notify(target: HTMLElement): void
+    restore(): void
+  }
+
+  function installLayout(box: ScrollBox): Layout {
+    let notify: ResizeObserverCallback | null = null
+    class FakeResizeObserver {
+      constructor(callback: ResizeObserverCallback) {
+        notify = callback
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {
+        notify = null
+      }
+    }
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver)
+    const previous = {
+      offsetTop: Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetTop'),
+      offsetHeight: Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight'),
+      scrollTop: Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollTop'),
+      scrollHeight: Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight'),
+      elementsFromPoint: Object.getOwnPropertyDescriptor(document, 'elementsFromPoint'),
+    }
+    const rows = () => Array.from(box.querySelectorAll<HTMLElement>('.thread > *'))
+    const heightOf = (row: HTMLElement) =>
+      40 + 20 * Math.ceil((row.textContent ?? '').trim().length / 40)
+    const contentTopOf = (row: HTMLElement) => {
+      let top = 0
+      for (const candidate of rows()) {
+        if (candidate === row) return top
+        top += heightOf(candidate)
+      }
+      return 0
+    }
+    const contentHeight = () => rows().reduce((sum, row) => sum + heightOf(row), 0)
+    const maxTop = () => Math.max(0, contentHeight() - box.clientHeight)
+    const rowOf = (id: string) => {
+      const row = box.querySelector<HTMLElement>(`[data-message-id="${id}"]`)
+      if (!row) throw new Error(`missing row ${id}`)
+      return row
+    }
+    Object.defineProperty(HTMLElement.prototype, 'offsetTop', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.parentElement?.classList.contains('thread') ? contentTopOf(this) : 0
+      },
+    })
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.parentElement?.classList.contains('thread') ? heightOf(this) : 0
+      },
+    })
+    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+      configurable: true,
+      get(this: ScrollBox) {
+        if (this !== box) return this._scrollHeight ?? 2000
+        return Math.max(box.clientHeight, contentHeight())
+      },
+    })
+    Object.defineProperty(HTMLElement.prototype, 'scrollTop', {
+      configurable: true,
+      get(this: ScrollBox) {
+        if (this !== box) return this._scrollTop ?? 0
+        return Math.min(Math.max(0, this._scrollTop ?? 0), maxTop())
+      },
+      set(this: ScrollBox, value: number) {
+        if (this !== box) {
+          this._scrollTop = value
+          return
+        }
+        this._scrollTop = Math.min(Math.max(0, value), maxTop())
+      },
+    })
+    const bounds = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        if (this === box) return new DOMRect(0, 0, 420, box.clientHeight)
+        if (this.parentElement?.classList.contains('thread')) {
+          const top = contentTopOf(this) - box.scrollTop
+          return new DOMRect(0, top, 420, heightOf(this))
+        }
+        return new DOMRect(0, 0, 0, 0)
+      })
+    Object.defineProperty(document, 'elementsFromPoint', {
+      configurable: true,
+      value: (_x: number, y: number) => {
+        const contentY = box.scrollTop + y
+        const row = rows().find(
+          (candidate) =>
+            contentY >= contentTopOf(candidate) &&
+            contentY < contentTopOf(candidate) + heightOf(candidate),
+        )
+        return row ? [row] : []
+      },
+    })
+    return {
+      contentTop: (id) => contentTopOf(rowOf(id)),
+      rowTop: (id) => {
+        const rect = rowOf(id).getBoundingClientRect()
+        return rect.top - box.getBoundingClientRect().top
+      },
+      notify: (target) => {
+        act(() => {
+          notify?.([{ target } as unknown as ResizeObserverEntry], {} as ResizeObserver)
+        })
+      },
+      restore: () => {
+        bounds.mockRestore()
+        for (const [name, descriptor] of Object.entries(previous)) {
+          if (name === 'elementsFromPoint') {
+            if (descriptor) Object.defineProperty(document, name, descriptor)
+            else Reflect.deleteProperty(document, name)
+            continue
+          }
+          if (descriptor) Object.defineProperty(HTMLElement.prototype, name, descriptor)
+        }
+      },
+    }
+  }
+
+  function chatBubble(kind: ChatKind, id: string, role: Message['role'], text: string): ThreadItem {
+    const item = bubble(id, role, text)
+    return kind === 'team' && item.kind === 'bubble'
+      ? { ...item, speakerAgentId: role === 'assistant' ? 'research' : undefined }
+      : item
+  }
+
+  function startReading(
+    box: ScrollBox,
+    layout: Layout,
+    anchorId: string,
+    pointerY = 150,
+    top = 80,
+  ): number {
+    fireEvent.wheel(box, { deltaY: -40, clientY: pointerY })
+    box.scrollTop = layout.contentTop(anchorId) - top
+    fireEvent.scroll(box)
+    return layout.rowTop(anchorId)
+  }
+
+  it.each(['direct', 'team'] as const)(
+    'keeps the anchored message when a new message arrives above it while idle (%s)',
+    (kind) => {
+      const rows = Array.from({ length: 12 }, (_, index) =>
+        chatBubble(kind, `m${String(index)}`, index % 2 ? 'assistant' : 'user', LONG),
+      )
+      const view = renderThread(rows)
+      const layout = installLayout(view.box)
+      try {
+        const before = startReading(view.box, layout, 'm4')
+        const inserted = chatBubble(kind, 'm-new', 'assistant', LONG)
+        act(() => {
+          view.rerenderItems([...rows.slice(0, 2), inserted, ...rows.slice(2)])
+        })
+        layout.notify(document.querySelector('.thread') as HTMLElement)
+
+        expect(Math.abs(layout.rowTop('m4') - before)).toBeLessThanOrEqual(1)
+        expect(screen.getByRole('button', { name: /Scroll to bottom/ })).toBeTruthy()
+      } finally {
+        layout.restore()
+      }
+    },
+  )
+
+  it.each(['direct', 'team'] as const)(
+    'keeps the anchored message while a reply streams and a new row appears above it (%s)',
+    (kind) => {
+      const rows: ThreadItem[] = [
+        ...Array.from({ length: 10 }, (_, index) =>
+          chatBubble(kind, `m${String(index)}`, index % 2 ? 'assistant' : 'user', LONG),
+        ),
+        streaming('Hi'),
+      ]
+      const view = renderThread(rows)
+      const layout = installLayout(view.box)
+      try {
+        const before = startReading(view.box, layout, 'm4')
+        const inserted = chatBubble(kind, 'm-new', 'assistant', LONG)
+        act(() => {
+          view.rerenderItems([
+            ...rows.slice(0, 2),
+            inserted,
+            ...rows.slice(2, -1),
+            streaming('Hi there, a streaming reply grows below the reader'),
+          ])
+        })
+        layout.notify(document.querySelector('.thread') as HTMLElement)
+
+        expect(Math.abs(layout.rowTop('m4') - before)).toBeLessThanOrEqual(1)
+      } finally {
+        layout.restore()
+      }
+    },
+  )
+
+  it.each(['direct', 'team'] as const)(
+    'keeps the anchored message when the Workers card changes height and adds a work step above (%s)',
+    (kind) => {
+      const step = (id: string, title: string): RunStep => ({
+        id,
+        tool: 'shell',
+        title,
+        status: 'done',
+        startedAt: NOW,
+        endedAt: NOW + 1_000,
+        input: null,
+        output: null,
+      })
+      const workRow = (steps: RunStep[], note?: string): ThreadItem => ({
+        kind: 'work',
+        key: 'work-1',
+        work: {
+          state: 'running',
+          startedAt: NOW,
+          endedAt: null,
+          steps,
+          subagents: [],
+          ...(note ? { progressNotes: [{ id: 'note', at: NOW, text: note }] } : {}),
+        },
+      })
+      const rows: ThreadItem[] = [
+        chatBubble(kind, 'm0', 'user', LONG),
+        workRow([step('s1', 'First step')]),
+        ...Array.from({ length: 10 }, (_, index) =>
+          chatBubble(kind, `m${String(index + 1)}`, index % 2 ? 'assistant' : 'user', LONG),
+        ),
+      ]
+      const view = renderThread(rows, { compactWorkTrace: kind === 'direct' })
+      const layout = installLayout(view.box)
+      try {
+        const before = startReading(view.box, layout, 'm5')
+        const grown: ThreadItem[] = [
+          rows[0] as ThreadItem,
+          workRow(
+            [step('s1', 'First step'), step('s2', `Worker started ${'y'.repeat(200)}`)],
+            `Worker started ${'y'.repeat(160)}`,
+          ),
+          ...rows.slice(2),
+        ]
+        act(() => {
+          view.rerenderItems(grown, { compactWorkTrace: kind === 'direct' })
+        })
+        view.box._clientHeight = 320
+        layout.notify(document.querySelector('.thread') as HTMLElement)
+        layout.notify(view.box)
+
+        expect(Math.abs(layout.rowTop('m5') - before)).toBeLessThanOrEqual(1)
+        expect(view.box.scrollTop).not.toBe(view.box.scrollHeight - view.box.clientHeight)
+      } finally {
+        layout.restore()
+      }
+    },
+  )
+
+  it.each(['direct', 'team'] as const)(
+    'keeps the anchored message when the queue strip appears and disappears (%s)',
+    (kind) => {
+      const rows = Array.from({ length: 12 }, (_, index) =>
+        chatBubble(kind, `m${String(index)}`, index % 2 ? 'assistant' : 'user', LONG),
+      )
+      const view = renderThread(rows)
+      const layout = installLayout(view.box)
+      try {
+        const before = startReading(view.box, layout, 'm4')
+        view.box._clientHeight = 310
+        layout.notify(view.box)
+        expect(Math.abs(layout.rowTop('m4') - before)).toBeLessThanOrEqual(1)
+
+        view.box._clientHeight = 400
+        layout.notify(view.box)
+        expect(Math.abs(layout.rowTop('m4') - before)).toBeLessThanOrEqual(1)
+      } finally {
+        layout.restore()
+      }
+    },
+  )
+})
+
 describe('Thread turn end', () => {
   const step: RunStep = {
     id: 'read',
