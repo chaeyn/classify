@@ -15,6 +15,7 @@ interface WorkerRequestDeps {
   readonly dataDir: string;
   readonly runEnv: NodeJS.ProcessEnv;
   readonly now?: () => Date;
+  readonly log?: (level: "info" | "error", event: string, fields: Readonly<Record<string, string>>) => void;
 }
 
 interface OpenWorkerRun {
@@ -69,27 +70,34 @@ async function resumeWorker(
   }
   const parsed = parseWorkerTarget(params.previous);
   if (parsed === null) throw new MethodError("invalid_params", "the tmux target does not name a run");
+  const fallback = (reason: string): LaunchChoice => {
+    deps.log?.("info", "worker-rerun", { worker: params.worker, reason });
+    return { prompt: `${params.prompt}${RESUME_MISSING_NOTE}` };
+  };
   let choice: LaunchChoice = {};
   try {
     const source = openLocalSource(deps.dataDir, deps.runEnv).source;
-    const fact = await readSourceRunFact(source, parsed.id);
-    if (fact?.run === "interrupted") {
-      const record = await source.find(parsed.id);
-      const session =
-        record === null
-          ? null
-          : await localRunSession(params.engine, deps.runEnv, {
-              id: parsed.id,
-              startedAt: record.summary.startedAt,
-              dir: record.dir,
-            });
-      choice =
-        session === null
-          ? { prompt: `${params.prompt}${RESUME_MISSING_NOTE}` }
-          : { resume: { session, prompt: RESUME_CONTINUE_PROMPT } };
+    const record = await source.find(parsed.id);
+    if (record === null) {
+      choice = fallback("previous run is gone");
+    } else {
+      const fact = await readSourceRunFact(source, parsed.id);
+      if (fact === null) {
+        choice = fallback("previous run could not be read");
+      } else if (fact.run === "interrupted") {
+        const session = await localRunSession(params.engine, deps.runEnv, {
+          id: parsed.id,
+          startedAt: record.summary.startedAt,
+          dir: record.dir,
+        });
+        choice =
+          session === null
+            ? fallback("session not found")
+            : { resume: { session, prompt: RESUME_CONTINUE_PROMPT } };
+      }
     }
-  } catch {
-    choice = {};
+  } catch (error) {
+    choice = fallback(error instanceof Error ? error.message : "could not read the previous run");
   }
   return launchRequest(deps, params, now, choice);
 }

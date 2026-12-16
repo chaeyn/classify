@@ -360,11 +360,11 @@ describe("resuming an interrupted Worker", () => {
     const world = await bootTmuxWorld();
     writeEngine(world, "claude", CLAUDE_SCRIPT);
     const socket = world.daemon.socketPath;
-    await startLegacyWorker(world, "wrk-legacy");
+    const legacy = await startLegacyWorker(world, "wrk-legacy");
     await until(() => readLines(join(world.home, "claude-runs.log")), (lines) => lines.length === 1, "the legacy start");
     expect(readLines(join(world.home, "claude-runs.log"))).toEqual(["fresh"]);
 
-    killServer(world, "maru-runs:any");
+    killServer(world, legacy);
     const interrupted = await until(() => read(world, "wrk-legacy"), (worker) => worker.status === "done", "the interrupted legacy Worker");
     expect(interrupted.capabilities).toEqual(["rerun"]);
 

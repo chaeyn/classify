@@ -145,12 +145,33 @@ function applyLine(state: TranscriptState, line: string): TranscriptState {
   return applyAssistant(state, parsed);
 }
 
-export const followClaude: TranscriptFollower = (state, chunk) => {
+const COMMAND_USER_TAGS = new Set(["<command-message>", "<command-name>", "<command-args>"]);
+const SKIPPED_FIRST_USER_TAGS = SKIPPED_USER_TAGS.filter((tag) => !COMMAND_USER_TAGS.has(tag));
+
+function firstUserText(head: string): string | null {
+  for (const line of head.split("\n")) {
+    if (line.trim() === "") continue;
+    const parsed = parseLine(line);
+    if (parsed === null || parsed["type"] !== "user") continue;
+    const message = parsed["message"];
+    if (!isRecord(message)) continue;
+    const parts = userParts([], message["content"]);
+    if (parts === null || parts.text === "") continue;
+    if (SKIPPED_USER_TEXT.some((phrase) => parts.text === phrase)) continue;
+    if (SKIPPED_FIRST_USER_TAGS.some((tag) => parts.text.startsWith(tag))) continue;
+    return parts.text;
+  }
+  return null;
+}
+
+function follow(state: TranscriptState, chunk: string): TranscriptState {
   const { lines, rest } = splitLines(state.rest, chunk);
   let next: TranscriptState = { rows: state.rows, turnEnded: state.turnEnded, rest: "" };
   for (const line of lines) next = applyLine(next, line);
   return { rows: next.rows, turnEnded: next.turnEnded, rest };
-};
+}
+
+export const followClaude: TranscriptFollower = Object.assign(follow, { firstUserText });
 
 const API_ERROR_MARK = '"isApiErrorMessage":true';
 const ASSISTANT_MARK = '"type":"assistant"';
