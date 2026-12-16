@@ -25,7 +25,7 @@ export type ChatEngine = {
   readonly command: () => Promise<readonly string[]>;
   readonly env: Readonly<Record<string, string>>;
   readonly accountEnv: (accountId: string) => Readonly<Record<string, string>>;
-  readonly sessionFields: (cacheTtl: CacheTtl | undefined) => Readonly<Record<string, unknown>>;
+  readonly sessionFields: (cacheTtl: CacheTtl | undefined, persist?: boolean) => Readonly<Record<string, unknown>>;
   readonly signIn: "status" | "session";
   readonly signInHost: string | null;
   readonly maruTool: (title: string) => boolean;

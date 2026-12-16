@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import type { TurnUsage, UsageKind } from "@chaeyn/maru-protocol";
+import type { Conversation, TurnUsage, UsageKind } from "@chaeyn/maru-protocol";
 import { int } from "../db/rows.js";
 import type { TurnTrigger } from "../db/schema.js";
 import type { CacheTtl, ModelEvent, ModelRequest, Provider, ProviderAccount, ProviderCallOptions, Usage } from "../providers/types.js";
@@ -33,8 +33,12 @@ export function turnUsageKind(trigger: TurnTrigger): UsageKind {
   return "chat";
 }
 
-export function turnCacheTtl(trigger: TurnTrigger): CacheTtl {
-  return turnUsageKind(trigger) === "chat" ? "1h" : "5m";
+export type WakeOrigin = "check-in" | "greeting" | "team-report";
+
+export function turnCacheTtl(trigger: TurnTrigger, kind: Conversation["kind"], wake?: WakeOrigin): CacheTtl {
+  if (trigger === "routine") return "5m";
+  if (trigger === "wake" && wake !== "check-in") return "5m";
+  return kind === "main" || kind === "team" || kind === "seat" ? "1h" : "5m";
 }
 
 export function recordModelUsage(db: DatabaseSync, report: UsageReport, usage: ModelUsage): void {

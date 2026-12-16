@@ -315,9 +315,11 @@ describe("the engine session files of a scenario", () => {
       file(engineProjects, `${id("b")}.jsonl`, new Date(1_000_000));
       file(engineProjects, "notes.jsonl", new Date(2_000_000));
       file(path.join(home, ".claude", "projects", "-bot"), `${id("c")}.jsonl`, new Date(2_000_000));
+      file(path.join(dataDir, "claude-accounts", "acct-1", "projects", "-bot"), `${id("d")}.jsonl`, new Date(2_000_000));
+      file(path.join(home, "elsewhere", "projects", "-bot"), `${id("e")}.jsonl`, new Date(2_000_000));
       const found = sessionFiles(dataDir, 1_500_000);
-      expect(found.kept).toBe(1);
-      expect(found.elsewhere).toEqual([path.join(home, ".claude", "projects", "-bot", `${id("c")}.jsonl`)]);
+      expect(found.kept).toBe(3);
+      expect(found.elsewhere).toEqual([path.join(home, "elsewhere", "projects", "-bot", `${id("e")}.jsonl`)]);
     } finally {
       rmSync(home, { recursive: true, force: true });
     }

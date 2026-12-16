@@ -220,6 +220,27 @@ describe("one Claude Agent SDK session per conversation", () => {
     expect(query(sdk, 3).options.env["CLAUDE_CODE_PROMPT_CACHE_TTL"]).toBe("5m");
   });
 
+  it("keeps a session opened with a team wake's 1-hour lifetime live 30 minutes later", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-06T10:00:00.000Z"));
+    const sdk = engine();
+    await turn(sdk, { ...FIRST, cacheTtl: "1h" });
+    vi.setSystemTime(new Date("2026-12-06T10:30:00.000Z"));
+    await turn(sdk, { ...SECOND, cacheTtl: "1h" });
+    expect(query(sdk, 1).options.resume).toBe(query(sdk, 0).options.sessionId);
+    expect(query(sdk, 1).inputs).toEqual(["second question"]);
+  });
+
+  it("resumes the session after the agent processes stop instead of starting a new one", async () => {
+    const sdk = engine();
+    await turn(sdk, FIRST);
+    const first = query(sdk, 0).options.sessionId;
+    await closeAgentProcesses("daemon stop");
+    await turn(sdk, SECOND);
+    expect(query(sdk, 1).options.resume).toBe(first);
+    expect(query(sdk, 1).inputs).toEqual(["second question"]);
+  });
+
   it("forgets the session and deletes its file when the conversation is closed", async () => {
     const sdk = engine();
     await turn(sdk, FIRST);

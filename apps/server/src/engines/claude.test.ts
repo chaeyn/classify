@@ -18,6 +18,11 @@ describe("claude engine", () => {
     expect(claudeSessionFields()._meta.claudeCode.options.promptSuggestions).toBe(false);
   });
 
+  it("persists a conversation session so a closed one can be loaded, and leaves a one-off unpersisted", () => {
+    expect(claudeSessionFields("1h", true)._meta.claudeCode.options.persistSession).toBe(true);
+    expect(claudeSessionFields("1h", false)._meta.claudeCode.options.persistSession).toBe(false);
+  });
+
   it("drops the email from a sign-in payload", () => {
     const read = readClaudeSignIn({
       state: "authenticated",

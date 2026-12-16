@@ -127,6 +127,7 @@ type Entry = {
   dir: string;
   stderr: { tail: string };
   imagesInPrompt: boolean;
+  loadSession: boolean;
   idleMs: number;
   idle: ClockTimer | undefined;
   generation: number;
@@ -162,7 +163,9 @@ type Live = {
   startedAt: number;
   startMs: number;
   lastUsed: number;
+  lastTurnAt: number;
   cacheTtlMs: number;
+  resumed: boolean;
   busy: boolean;
   retire: string | null;
   failed: boolean;
@@ -193,6 +196,27 @@ type Live = {
   callsAfterLimit: number;
 };
 
+type ClosedSession = {
+  readonly sessionId: string;
+  readonly conversation: AgentConversation;
+  readonly accountId: string;
+  readonly engineName: ChatEngine["name"];
+  readonly settings: Settings;
+  readonly systemText: string;
+  readonly sent: readonly string[];
+  readonly cacheTtlMs: number;
+  readonly lastTurnAt: number;
+  readonly reason: string;
+};
+
+type ResumeTarget = {
+  readonly sessionId: string;
+  readonly sent: readonly string[];
+  readonly after: string;
+};
+
+const RESUMABLE_CLOSES = new Set(["idle", "process cap", "daemon stop", "agent command changed"]);
+
 type ParkedAgentSlot = {
   readonly accountId: string;
   readonly conversation?: AgentConversation;
@@ -219,6 +243,7 @@ const lives = new Set<Live>();
 const parked = new Set<ParkedAgentSlot>();
 const bySession = new Map<string, Live>();
 const byConversation = new Map<string, Live>();
+const closedSessions = new Map<string, ClosedSession>();
 const stoppedFor = new Map<string, string>();
 const connections = new WeakMap<Server, Set<Socket>>();
 let socketCount = 0;
@@ -250,12 +275,16 @@ export async function closeAgentProcess(accountId: string): Promise<void> {
   const owned = [...entries.values()].filter((entry) => entry.accountId === accountId);
   const parkedOwned = [...parked].filter((slot) => slot.accountId === accountId).map((slot) => closeParkedSlot(slot, "account changed"));
   await Promise.all([...owned.map((entry) => stopEntry(entry, "account changed")), ...parkedOwned]);
+  for (const [key, closed] of closedSessions) {
+    if (closed.accountId === accountId) closedSessions.delete(key);
+  }
 }
 
 export async function closeAgentProcesses(reason = "closed"): Promise<void> {
   const pending = [...entries.values()].map((entry) => stopEntry(entry, reason));
   const parkedPending = [...parked].map((slot) => closeParkedSlot(slot, reason));
   await Promise.all([...pending, ...parkedPending]);
+  if (!RESUMABLE_CLOSES.has(reason)) closedSessions.clear();
 }
 
 export async function reserveAgentProcess(cap: number): Promise<void> {
@@ -289,6 +318,11 @@ export async function closeAgentConversations(
     if (match.bot !== undefined && conversation.bot !== match.bot) continue;
     if (live.busy) live.retire = reason;
     else pending.push(closeLive(live, reason));
+  }
+  for (const [key, closed] of closedSessions) {
+    if (match.conversation !== undefined && closed.conversation.id !== match.conversation) continue;
+    if (match.bot !== undefined && closed.conversation.bot !== match.bot) continue;
+    closedSessions.delete(key);
   }
   await Promise.all(pending);
 }
@@ -725,6 +759,7 @@ function held(live: Live, rule: AfterReply): boolean {
 async function afterTurn(live: Live, clean: boolean, agentFailed: boolean, input: AgentSession): Promise<void> {
   live.busy = false;
   live.lastUsed = nextUse();
+  if (live.conversation !== null) live.lastTurnAt = now();
   if (live.conversation === null) {
     await closeLive(live, "one-off turn");
     return;
@@ -790,11 +825,54 @@ async function pickLive(
     detail = changed.detail;
     await closeLive(existing, reason);
   }
+  let from = 0;
+  let systemNote: string | null = null;
+  let resume: ResumeTarget | undefined;
+  const closed = existing === undefined ? closedSessions.get(key) : undefined;
+  if (existing === undefined && closed !== undefined) {
+    closedSessions.delete(key);
+    const check = resumeFromClosed(closed, entry, settings, input.request.system ?? "", input.request.messages);
+    if (check.from !== null) {
+      from = check.from;
+      systemNote = check.note;
+      resume = { sessionId: closed.sessionId, sent: closed.sent, after: closed.reason };
+    } else {
+      if (check.reason !== null) reason = check.reason;
+      detail = check.detail;
+    }
+  }
   await makeRoom(input.maxLive ?? MAX_LIVE);
-  const live = await openLive(entry, input, conversation, settings, reason, detail);
+  const live = await openLive(entry, input, conversation, settings, reason, detail, resume);
   stoppedFor.delete(key);
   byConversation.set(key, live);
-  return { live, from: 0, settings, systemNote: null };
+  if (!live.resumed) return { live, from: 0, settings, systemNote: null };
+  return { live, from, settings, systemNote };
+}
+
+function resumeFromClosed(
+  closed: ClosedSession,
+  entry: Entry,
+  settings: Settings,
+  system: string,
+  messages: readonly ModelContent[],
+):
+  | { readonly from: number; readonly note: string | null }
+  | { readonly from: null; readonly reason: string | null; readonly detail?: RestartDetail } {
+  if (closed.accountId !== entry.accountId) return { from: null, reason: "account changed" };
+  if (closed.engineName !== entry.engine.name) return { from: null, reason: "agent restarted" };
+  for (const name of Object.keys(settings) as (keyof Settings)[]) {
+    if (name === "system") continue;
+    if (closed.settings[name] !== settings[name]) return { from: null, reason: `${settingName(name)} changed` };
+  }
+  if (now() - closed.lastTurnAt > closed.cacheTtlMs) return { from: null, reason: null };
+  const from = deltaFrom(closed.sent, messages);
+  if (from === null) return { from: null, reason: "history changed", detail: firstDifference(closed.sent, messages) };
+  if (closed.settings.system !== settings.system) {
+    const note = changedSystemNote(closed.systemText, system);
+    if (note === null) return { from: null, reason: "system prompt changed" };
+    return { from, note };
+  }
+  return { from, note: null };
 }
 
 function whyRestart(
@@ -943,6 +1021,7 @@ async function startEntry(
     dir,
     stderr,
     imagesInPrompt: false,
+    loadSession: false,
     idleMs,
     idle: undefined,
     generation: 1,
@@ -996,6 +1075,7 @@ async function startEntry(
     if (input.authMethod !== undefined) await Promise.race([authenticate(engine, peer, input.authMethod), asksSignIn]);
     entry.imagesInPrompt =
       field(initialized, "agentCapabilities", "promptCapabilities", "image") === true;
+    entry.loadSession = field(initialized, "agentCapabilities", "loadSession") === true;
     if (entry.stopped)
       throw new AgentError("the agent start was abandoned", null, null);
     entries.set(entry.commandKey, entry);
@@ -1029,6 +1109,7 @@ async function openLive(
   settings: Settings,
   reason: string,
   detail?: RestartDetail,
+  resume?: ResumeTarget,
 ): Promise<Live> {
   clearIdle(entry);
   const holder: { live: Live | undefined } = { live: undefined };
@@ -1051,18 +1132,42 @@ async function openLive(
   connections.set(server, open);
   await listen(server, socket);
   const began = Date.now();
-  let opened: { readonly sessionId: string; readonly raw: unknown };
+  let opened: { readonly sessionId: string; readonly raw: unknown } | undefined;
+  let resumed = false;
   try {
     await chmod(socket, SOCKET_MODE);
-    const raw = await entry.peer.request("session/new", {
-      cwd: input.cwd,
-      mcpServers: [mcpStdioServer(socket)],
-      ...entry.engine.sessionFields(input.request?.cacheTtl),
-    });
-    const sessionId = text(field(raw, "sessionId"));
-    if (sessionId === undefined)
-      throw new AgentError("session/new returned no session", null, null);
-    opened = { sessionId, raw };
+    const fields = entry.engine.sessionFields(input.request?.cacheTtl, conversation !== null);
+    const mcpServers = [mcpStdioServer(socket)];
+    if (resume !== undefined) {
+      if (entry.loadSession) {
+        try {
+          const raw = await entry.peer.request("session/load", {
+            sessionId: resume.sessionId,
+            cwd: input.cwd,
+            mcpServers,
+            ...fields,
+          });
+          opened = { sessionId: text(field(raw, "sessionId")) ?? resume.sessionId, raw };
+          resumed = true;
+        } catch (error) {
+          logResumeFailed(entry, conversation, resume.sessionId, "load failed", error);
+        }
+      } else {
+        logResumeFailed(entry, conversation, resume.sessionId, "adapter cannot load sessions");
+      }
+    }
+    if (!resumed) {
+      const raw = await entry.peer.request("session/new", {
+        cwd: input.cwd,
+        mcpServers,
+        ...fields,
+      });
+      const sessionId = text(field(raw, "sessionId"));
+      if (sessionId === undefined)
+        throw new AgentError("session/new returned no session", null, null);
+      opened = { sessionId, raw };
+    }
+    if (opened === undefined) throw new AgentError("session/new returned no session", null, null);
   } catch (error) {
     await closeServer(server);
     throw toAgentError(error);
@@ -1081,11 +1186,13 @@ async function openLive(
     startedAt: now(),
     startMs: 0,
     lastUsed: nextUse(),
+    lastTurnAt: 0,
     cacheTtlMs: CACHE_TTL_MS[input.request?.cacheTtl ?? "5m"],
+    resumed,
     busy: false,
     retire: null,
     failed: false,
-    sent: [],
+    sent: resumed && resume !== undefined ? resume.sent : [],
     idle: undefined,
     closing: undefined,
     pendingText: "",
@@ -1128,13 +1235,31 @@ async function openLive(
       bot: conversation.bot,
       account: entry.accountId,
       session: live.sessionId,
-      reason,
+      reason: resumed && resume !== undefined ? `resume after ${resume.after}` : reason,
       ...(detail === undefined ? {} : { changedAt: detail.changedAt, of: detail.of, role: detail.role }),
       startMs: live.startMs,
       live: lives.size,
     });
   }
   return live;
+}
+
+function logResumeFailed(
+  entry: Entry,
+  conversation: AgentConversation | null,
+  session: string,
+  reason: string,
+  error?: unknown,
+): void {
+  if (conversation === null) return;
+  log("info", `${entry.engine.name} resume failed`, {
+    conversation: conversation.id,
+    bot: conversation.bot,
+    account: entry.accountId,
+    session,
+    reason,
+    ...(error instanceof RpcError ? { code: error.code } : {}),
+  });
 }
 
 function listen(server: Server, path: string): Promise<void> {
@@ -1215,6 +1340,22 @@ function dropLive(live: Live, reason: string): void {
   if (live.key !== null && byConversation.get(live.key) === live) {
     byConversation.delete(live.key);
     stoppedFor.set(live.key, `restart after ${reason}`);
+    if (live.conversation !== null && RESUMABLE_CLOSES.has(reason) && live.lastTurnAt > 0) {
+      closedSessions.set(live.key, {
+        sessionId: live.sessionId,
+        conversation: live.conversation,
+        accountId: live.entry.accountId,
+        engineName: live.entry.engine.name,
+        settings: live.settings,
+        systemText: live.systemText,
+        sent: live.sent,
+        cacheTtlMs: live.cacheTtlMs,
+        lastTurnAt: live.lastTurnAt,
+        reason,
+      });
+    } else {
+      closedSessions.delete(live.key);
+    }
   }
   if (live.conversation === null) return;
   log("info", `${live.entry.engine.name} process stop`, {
