@@ -80,7 +80,7 @@ import {
   type ToolCall,
 } from "../providers/index.js";
 import type { SecretStore } from "../secrets/store.js";
-import { meteredStream, recordModelUsage, turnCacheTtl, turnUsageKind } from "../usage/model-usage.js";
+import { meteredStream, recordModelUsage, turnCacheTtl, turnUsageKind, type WakeOrigin } from "../usage/model-usage.js";
 import { MODEL_TOOLS } from "../tools/catalog.js";
 import { sessionSources } from "./facts-snapshot.js";
 import { isQuickConversation, QUICK_COMMANDS_TEXT, quickSystemExtra, quickTools } from "../quick/context.js";
@@ -223,6 +223,7 @@ interface ActiveTurn {
   readonly conversationKind: Conversation["kind"];
   readonly botId: string;
   readonly trigger: TurnTrigger;
+  readonly wakeOrigin: WakeOrigin | undefined;
   readonly routineId: string | null;
   readonly prompt: string | null;
   readonly inputMessageId: string | null;
@@ -1511,7 +1512,7 @@ async function composeRequest(
       dataDir: host.dataDir,
     }),
     cacheKey: promptCacheKey(active.conversationId, active.botId),
-    cacheTtl: turnCacheTtl(active.trigger, active.conversationKind),
+    cacheTtl: turnCacheTtl(active.trigger, active.conversationKind, active.wakeOrigin),
     ...(system.length === 0 ? {} : { system }),
     ...(note.length === 0 ? {} : { note }),
     ...(tools === undefined ? {} : { tools }),
@@ -2494,17 +2495,19 @@ function claimNext(host: LoopHost, conversationId: string): void {
 
 function loadActive(host: LoopHost, turnId: string): ActiveTurn | null {
   const row = host.db
-    .prepare("SELECT conversation_id, trigger, status, queued, routine_id, prompt, input_message_id FROM turns WHERE id = ?")
+    .prepare("SELECT conversation_id, trigger, status, queued, routine_id, prompt, input_message_id, team_post_id FROM turns WHERE id = ?")
     .get(turnId);
   if (row === undefined || text(row, "status") !== "running" || int(row, "queued") === 1) return null;
   const conversationId = text(row, "conversation_id");
   const conversation = requireConversation(host.db, conversationId);
+  const trigger = triggerFrom(text(row, "trigger"));
   return {
     id: turnId,
     conversationId,
     conversationKind: conversation.kind,
     botId: conversation.botId,
-    trigger: triggerFrom(text(row, "trigger")),
+    trigger,
+    wakeOrigin: trigger === "wake" ? wakeOriginOf(host.db, turnId, textOrNull(row, "team_post_id")) : undefined,
     routineId: textOrNull(row, "routine_id"),
     prompt: hookTurnPrompt(host.db, turnId, textOrNull(row, "prompt")),
     inputMessageId: textOrNull(row, "input_message_id"),
@@ -2512,6 +2515,12 @@ function loadActive(host: LoopHost, turnId: string): ActiveTurn | null {
     accountLabel: null,
     backgroundTarget: carriedTargets.get(host.db)?.get(turnId),
   };
+}
+
+function wakeOriginOf(db: DatabaseSync, turnId: string, teamPostId: string | null): WakeOrigin {
+  if (teamPostId !== null) return "team-report";
+  const wake = db.prepare("SELECT kind FROM wakes WHERE turn_id = ?").get(turnId);
+  return wake !== undefined && text(wake, "kind") === "greeting" ? "greeting" : "check-in";
 }
 
 function insertTurn(

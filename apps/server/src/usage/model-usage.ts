@@ -33,8 +33,11 @@ export function turnUsageKind(trigger: TurnTrigger): UsageKind {
   return "chat";
 }
 
-export function turnCacheTtl(trigger: TurnTrigger, kind: Conversation["kind"]): CacheTtl {
+export type WakeOrigin = "check-in" | "greeting" | "team-report";
+
+export function turnCacheTtl(trigger: TurnTrigger, kind: Conversation["kind"], wake?: WakeOrigin): CacheTtl {
   if (trigger === "routine") return "5m";
+  if (trigger === "wake" && wake !== "check-in") return "5m";
   return kind === "main" || kind === "team" || kind === "seat" ? "1h" : "5m";
 }
 

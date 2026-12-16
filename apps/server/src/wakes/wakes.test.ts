@@ -68,6 +68,7 @@ describe("follow-ups", () => {
     expect(textOrNull(fired, "turn_id")).toBe(wakeTurn);
     const request = requests[1];
     if (request === undefined) throw new Error("no wake request");
+    expect(request.cacheTtl).toBe("1h");
     expect(request.messages.some((message) => message.role === "user" && message.text === "check the build")).toBe(true);
     const last = request.messages.at(-1);
     expect(last?.role).toBe("user");
@@ -171,9 +172,11 @@ describe("check-ins", () => {
     const { conversationId } = seed(db);
     const clock = mutableClock(Date.parse(NOW));
     const prompts: string[] = [];
+    const ttls: (string | undefined)[] = [];
     const host = hostAt(db, clock, (request) => {
       const last = request.messages.at(-1);
       prompts.push(last?.role === "user" ? last.text : "");
+      ttls.push(request.cacheTtl);
       return answer("Your Worker finished");
     });
     const timer = fakeLater();
@@ -197,6 +200,7 @@ describe("check-ins", () => {
     expect(countOf(db, "SELECT count(*) AS n FROM turns WHERE trigger = 'wake'")).toBe(1);
     expect(countOf(db, "SELECT count(*) AS n FROM wakes WHERE kind = 'check-in' AND state = 'fired'")).toBe(1);
     expect(prompts).toEqual([CHECK_IN_PROMPT]);
+    expect(ttls).toEqual(["1h"]);
     expect(nextCheckIn(db)).toBe(iso(Date.parse(NOW) + 91 * MINUTE));
 
     updateBot(db, { id: "bot-1", key: "k-2", checkIn: null }, clock.now().toISOString());
@@ -400,15 +404,18 @@ describe("greeting", () => {
     const db = open();
     const { conversationId } = seed(db);
     const prompts: string[] = [];
+    const ttls: (string | undefined)[] = [];
     const host = hostAt(db, mutableClock(Date.parse(NOW)), (request) => {
       const last = request.messages.at(-1);
       prompts.push(last?.role === "user" ? last.text : "");
+      ttls.push(request.cacheTtl);
       return answer("Hello, I am Bot. What do you need?");
     });
     greetNewBot(host, "bot-1");
     greetNewBot(host, "bot-1");
     await settleAll(db);
     expect(prompts).toEqual([GREETING_PROMPT]);
+    expect(ttls).toEqual(["5m"]);
     const first = must(
       db.prepare("SELECT kind, text FROM messages WHERE conversation_id = ? ORDER BY seq LIMIT 1").get(conversationId),
     );

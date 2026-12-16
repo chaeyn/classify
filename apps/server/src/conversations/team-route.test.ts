@@ -733,6 +733,7 @@ describe("team plans", () => {
 
     const reportRequest = world.turnRequests.find((request) => userTexts(request).some((text) => text.includes("Results from the team")));
     expect(reportRequest).toBeDefined();
+    expect(reportRequest?.cacheTtl).toBe("5m");
     const reportInput = userTexts(reportRequest).join("\n");
     expect(reportInput).toContain("Ada: ok");
     expect(reportInput).toContain("Scout: ok");
