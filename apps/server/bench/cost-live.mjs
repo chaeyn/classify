@@ -315,10 +315,16 @@ export function summary(entry, runs) {
   return Object.fromEntries(Object.keys(totals[0]).map((key) => [key, spread(totals.map((total) => total[key]))]));
 }
 
-const USAGE = "Use --model <opus,sonnet,neon,hydrogen>, --scenario <chat,tools,memory,mixed>, --runs <n>, --json <file>, --dump <dir>, --eval <runs per case>";
+export function requestSummary(entry, runs) {
+  const main = runs.flatMap((run) => [...run.turns.flatMap((turn) => turn.requests), ...run.late]).filter((request) => request.status === 200 && request.kind === "turn");
+  const rows = main.map((request) => ({ input: inputOf(request.usage), ...request.usage, equivalent: equivalent(entry.model, request.usage), firstToken: request.firstToken }));
+  return { count: rows.length, ...Object.fromEntries(Object.keys(rows[0] ?? {}).map((key) => [key, spread(rows.map((row) => row[key]))])) };
+}
+
+const USAGE = "Use --model <opus,sonnet,neon,hydrogen>, --scenario <chat,tools,memory,mixed>, --runs <n>, --json <file>, --dump <dir>, --eval <runs per case>, --proxy <on,off>";
 
 function parseArgs(argv) {
-  const options = { model: null, scenario: LIVE_SCENARIOS.join(","), runs: 5, json: null, dump: null, evalRuns: 0 };
+  const options = { model: null, scenario: LIVE_SCENARIOS.join(","), runs: 5, json: null, dump: null, evalRuns: 0, direct: false };
   for (let index = 0; index < argv.length; index += 2) {
     const value = argv[index + 1];
     if (value === undefined) throw new Error(USAGE);
@@ -328,6 +334,7 @@ function parseArgs(argv) {
     else if (argv[index] === "--json") options.json = value;
     else if (argv[index] === "--eval") options.evalRuns = Number(value);
     else if (argv[index] === "--dump") options.dump = value;
+    else if (argv[index] === "--proxy" && ["on", "off"].includes(value)) options.direct = value === "off";
     else throw new Error(USAGE);
   }
   if (options.model === null || options.json === null || !Number.isSafeInteger(options.runs) || options.runs < 1) throw new Error(USAGE);
@@ -341,6 +348,23 @@ function copyAntigravityLogin(home) {
   for (const name of ANTIGRAVITY_FILES) {
     if (existsSync(path.join(from, name))) writeFileSync(path.join(to, name), readFileSync(path.join(from, name)), { mode: 0o600 });
   }
+}
+
+export function claudeLoginCopy(text) {
+  const { claudeAiOauth } = JSON.parse(text);
+  if (typeof claudeAiOauth?.accessToken !== "string") throw new Error("the Claude folder has no signed-in subscription");
+  const { refreshToken: _refreshToken, refreshTokenExpiresAt: _refreshTokenExpiresAt, ...login } = claudeAiOauth;
+  void _refreshToken;
+  void _refreshTokenExpiresAt;
+  return { claudeAiOauth: login };
+}
+
+function copyClaudeLogin(from, home) {
+  const login = claudeLoginCopy(readFileSync(path.join(from, ".credentials.json"), "utf8"));
+  const to = path.join(home, ".claude");
+  mkdirSync(to, { recursive: true, mode: 0o700 });
+  writeFileSync(path.join(to, ".credentials.json"), JSON.stringify(login), { mode: 0o600 });
+  return login.claudeAiOauth.expiresAt;
 }
 
 async function main() {
@@ -370,8 +394,13 @@ async function main() {
   };
   if (entries.some((entry) => entry.engine === "claude")) {
     const token = process.env.MARU_LIVE_CLAUDE_TOKEN;
-    if (token === undefined || token === "") throw new Error("set MARU_LIVE_CLAUDE_TOKEN to a Claude access token");
-    Object.assign(env, { ANTHROPIC_BASE_URL: proxy.url, CLAUDE_CODE_OAUTH_TOKEN: token });
+    const folder = process.env.MARU_LIVE_CLAUDE_HOME;
+    if (folder) {
+      const expires = copyClaudeLogin(folder, home);
+      process.stderr.write(`claude login copied without its refresh token, valid until ${new Date(expires).toISOString()}\n`);
+    } else if (token) env.CLAUDE_CODE_OAUTH_TOKEN = token;
+    else throw new Error("set MARU_LIVE_CLAUDE_HOME to a signed-in Claude folder, or MARU_LIVE_CLAUDE_TOKEN to an access token");
+    if (!options.direct) env.ANTHROPIC_BASE_URL = proxy.url;
   }
   if (entries.some((entry) => entry.engine === "antigravity")) copyAntigravityLogin(home);
   const report = { models: [] };
@@ -401,6 +430,7 @@ async function main() {
         for (let run = 0; run < options.runs; run += 1) {
           runs.push(await runLive(context, entry, scenario, run));
           row.summary = summary(entry, runs);
+          row.perRequest = requestSummary(entry, runs);
           save();
           process.stderr.write(`${entry.id} ${scenario.id} ${String(run + 1)}/${String(options.runs)} ${JSON.stringify(runTotals(entry, runs.at(-1)))}\n`);
         }

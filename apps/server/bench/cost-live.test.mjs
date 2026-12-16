@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { CASES } from "../src/loop/bot-turn-eval/cases.js";
-import { EVAL_CASES, LIVE_SCENARIOS, MIXED, MODELS, PRICES, dollars, emptyUsage, equivalent, inputOf, kindOf, readUsage, runTotals, spread, sseFrames, summary } from "./cost-live.mjs";
+import { EVAL_CASES, LIVE_SCENARIOS, MIXED, MODELS, PRICES, claudeLoginCopy, dollars, emptyUsage, equivalent, inputOf, kindOf, readUsage, requestSummary, runTotals, spread, sseFrames, summary } from "./cost-live.mjs";
 import { SCENARIOS } from "./tokens.mjs";
 
 const sse = (frames) => frames.map((frame) => `event: ${frame.type}\ndata: ${JSON.stringify(frame)}\n\n`).join("");
@@ -43,6 +43,21 @@ describe("live cost bench", () => {
     };
     expect(runTotals(opus, run)).toMatchObject({ requests: 1, input: 1000, dollars: 0.004, extraRequests: 1, extraDollars: 0.004, failed: 1, steps: 2, firstToken: 10 });
     expect(summary(opus, [run, run]).input).toEqual({ median: 1000, min: 1000, max: 1000 });
+  });
+
+  it("spreads the turn requests of every run and leaves helpers out", () => {
+    const request = (kind, uncached, firstToken) => ({ status: 200, kind, model: opus.model, firstToken, usage: { ...emptyUsage(), uncached, write1h: 10 } });
+    const run = { turns: [{ requests: [request("turn", 10, 100), request("helper", 9000, 1)] }, { requests: [request("turn", 30, 300)] }], late: [request("turn", 20, 200)] };
+    const found = requestSummary(opus, [run]);
+    expect(found).toMatchObject({ count: 3, input: { median: 30, min: 20, max: 40 }, write1h: { median: 10 }, firstToken: { median: 200, min: 100, max: 300 } });
+    expect(found.equivalent.median).toBe(40);
+    expect(requestSummary(opus, [])).toEqual({ count: 0 });
+  });
+
+  it("copies a Claude login without the refresh token", () => {
+    const copy = claudeLoginCopy(JSON.stringify({ claudeAiOauth: { accessToken: "a", refreshToken: "r", refreshTokenExpiresAt: 2, expiresAt: 1, subscriptionType: "max" }, other: { secret: "s" } }));
+    expect(copy).toEqual({ claudeAiOauth: { accessToken: "a", expiresAt: 1, subscriptionType: "max" } });
+    expect(() => claudeLoginCopy("{}")).toThrow("no signed-in subscription");
   });
 
   it("uses the stored turn usage when the engine shows no requests", () => {
