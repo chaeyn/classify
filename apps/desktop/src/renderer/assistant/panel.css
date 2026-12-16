@@ -4839,6 +4839,10 @@ html:lang(ko) .composer-input {
   max-width: var(--column-width);
 }
 
+.thread > .starter-tasks {
+  margin-top: var(--space-4);
+}
+
 .starter-tasks-needs {
   color: var(--text-quaternary);
   font-size: var(--text-sm);

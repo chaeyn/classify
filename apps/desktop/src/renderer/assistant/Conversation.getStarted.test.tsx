@@ -86,6 +86,13 @@ const ASSISTANT_MESSAGE: Message = {
   tool: null,
 }
 
+const SECOND_ASSISTANT_MESSAGE: Message = {
+  ...ASSISTANT_MESSAGE,
+  id: 'assistant-2',
+  text: 'Second bot message.',
+  timestamp: 3,
+}
+
 function stubApi(index: AssistantIndex): AssistantApi {
   return {
     snapshot: vi.fn(async () => ({ index, runs: [], subagents: [] })),
@@ -227,6 +234,76 @@ describe('Conversation with Get started', () => {
     expect(suggested.textContent).toContain('today.md')
     expect(document.querySelectorAll('.starter-task[data-suggested="true"]')).toHaveLength(1)
     expect(setup.closeGetStarted).not.toHaveBeenCalled()
+  })
+
+  it('shows starter tasks in a chat that holds only the bot greeting, inside the thread after it', async () => {
+    stubSetup(closedGetStarted('dismissed', 3))
+    const api: AssistantApi = {
+      ...stubApi(READY),
+      openSession: vi.fn(async () => [ASSISTANT_MESSAGE]),
+    }
+    renderConversation(READY, stubSubscriptions([KEY_ACCOUNT]), api)
+
+    const row = await waitFor(() => {
+      const element = document.querySelector('[data-message-id="assistant-1"]')
+      expect(element).not.toBeNull()
+      return element as HTMLElement
+    })
+    const thread = document.querySelector('.thread')
+    const starter = document.querySelector('.starter-tasks')
+    expect(thread).not.toBeNull()
+    expect(starter).not.toBeNull()
+    expect(document.querySelectorAll('.starter-task')).toHaveLength(4)
+    expect(thread?.contains(starter as Node)).toBe(true)
+    expect(thread?.lastElementChild).toBe(starter)
+    expect(starter?.previousElementSibling).toBe(row)
+  })
+
+  it('hides starter tasks in a bot chat with more than its greeting', async () => {
+    stubSetup(closedGetStarted('dismissed', 3))
+    const api: AssistantApi = {
+      ...stubApi(READY),
+      openSession: vi.fn(async () => [ASSISTANT_MESSAGE, SECOND_ASSISTANT_MESSAGE]),
+    }
+    renderConversation(READY, stubSubscriptions([KEY_ACCOUNT]), api)
+
+    await waitFor(() =>
+      expect(document.querySelector('[data-message-id="assistant-2"]')).not.toBeNull(),
+    )
+    expect(document.querySelector('[data-message-id="assistant-1"]')).not.toBeNull()
+    expect(document.querySelector('.starter-tasks')).toBeNull()
+    expect(screen.queryByRole('button', { name: /today\.md/ })).toBeNull()
+  })
+
+  it.each([
+    ['a routine result', { ...ASSISTANT_MESSAGE, routineLabel: 'Morning briefing' }],
+    [
+      'a card',
+      {
+        ...ASSISTANT_MESSAGE,
+        card: { routine: null, name: 'Morning briefing', error: false, steps: [] },
+      },
+    ],
+    [
+      'a file',
+      {
+        ...ASSISTANT_MESSAGE,
+        text: 'Report ready.',
+        attachments: [{ name: 'report.pdf', mimeType: 'application/pdf', size: 1024 }],
+      },
+    ],
+  ])('hides starter tasks when the chat holds %s', async (_label, message) => {
+    stubSetup(closedGetStarted('dismissed', 3))
+    const api: AssistantApi = {
+      ...stubApi(READY),
+      openSession: vi.fn(async () => [message]),
+    }
+    renderConversation(READY, stubSubscriptions([KEY_ACCOUNT]), api)
+
+    await waitFor(() =>
+      expect(document.querySelector(`[data-message-id="${message.id}"]`)).not.toBeNull(),
+    )
+    expect(document.querySelector('.starter-tasks')).toBeNull()
   })
 
   it('closes as completed at the first reply when there is nothing optional to offer', async () => {
