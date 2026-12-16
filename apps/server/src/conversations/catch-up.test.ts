@@ -122,6 +122,14 @@ describe("catch-up without a model", () => {
 });
 
 describe("catch-up with a model", () => {
+  it("gives the catch-up helper a 5-minute cache lifetime", async () => {
+    const world = seed({ fast: true });
+    const after = three(world);
+    world.answer = JSON.stringify({ done: [], decide: [] });
+    await readCatchUp(world.host, { conversation: world.conversation, after, awayMinutes: 75 });
+    expect(world.requests[0]?.cacheTtl).toBe("5m");
+  });
+
   it("asks the fast model once per read position and keeps its lines", async () => {
     const world = seed({ fast: true });
     const after = put(world, "assistant", "read", {});

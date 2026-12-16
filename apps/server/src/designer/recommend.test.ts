@@ -451,6 +451,7 @@ describe("designer.recommend model wording", () => {
       );
       expect(result.status).toBe("card");
       expect(requests).toHaveLength(1);
+      expect(requests[0]?.cacheTtl).toBe("5m");
       const body = requests[0]?.messages[0]?.text ?? "";
       expect(
         Object.keys(JSON.parse(body) as Record<string, unknown>).sort(),

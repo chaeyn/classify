@@ -386,6 +386,7 @@ async function streamSummary(
       system: SUMMARY_SYSTEM,
       messages: [{ role: "user", text: source }],
       maxTokens,
+      cacheTtl: "5m",
       signal,
       ...(request.effort === undefined || request.effort === null || request.effort.length === 0
         ? {}

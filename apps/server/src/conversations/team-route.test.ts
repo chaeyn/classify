@@ -275,6 +275,29 @@ describe("team routing", () => {
     });
   }
 
+  it("gives the leader route helper a 5-minute cache lifetime", async () => {
+    const script: Script = { routes: { "build the launch page": { answer: "ada" } }, reader: "", worker: "ok" };
+    const world = await boot(script);
+    const teamId = await launchTeam(world);
+    await post(world, teamId, "p1", "build the launch page");
+    const route = world.routerRequests.find((request) => request.tools?.some((tool) => tool.name === "team_route") === true);
+    expect(route?.cacheTtl).toBe("5m");
+  });
+
+  it("gives the leader plan helper a 5-minute cache lifetime", async () => {
+    const script: Script = {
+      routes: { "build the launch page": { answer: "lead", work: ["ada"] } },
+      reader: "",
+      worker: "ok",
+      plans: { "build the launch page": [{ bot: "ada", task: "work", after: [] }] },
+    };
+    const world = await boot(script);
+    const teamId = await launchTeam(world);
+    await post(world, teamId, "p1", "build the launch page");
+    const plan = world.routerRequests.find((request) => request.tools?.some((tool) => tool.name === "team_plan") === true);
+    expect(plan?.cacheTtl).toBe("5m");
+  });
+
   for (const backend of ["jev", "leader"] as const) {
     it(`does not split work that is inside the answerer's scope (${backend})`, async () => {
       const script: Script = {
@@ -1554,6 +1577,7 @@ interface World {
   readonly db: DatabaseSync;
   readonly a: TestClient;
   readonly routerPrompts: string[];
+  readonly routerRequests: ModelRequest[];
   readonly systems: string[];
   readonly turnRequests: ModelRequest[];
 }
@@ -1612,6 +1636,7 @@ function fakeJev(script: Script, seen: TeamRouteInput[] | object[]): JevClient {
 async function boot(script: Script): Promise<World> {
   const { home, dataDir } = tempHome();
   const routerPrompts: string[] = [];
+  const routerRequests: ModelRequest[] = [];
   const systems: string[] = [];
   const turnRequests: ModelRequest[] = [];
   const daemon = await startDaemon({
@@ -1621,7 +1646,7 @@ async function boot(script: Script): Promise<World> {
     env: {},
     platform: "linux",
     stderr: () => undefined,
-    loadProvider: () => Promise.resolve({ provider: provider(script, routerPrompts, systems, turnRequests), account: account() }),
+    loadProvider: () => Promise.resolve({ provider: provider(script, routerPrompts, routerRequests, systems, turnRequests), account: account() }),
   });
   running.push(daemon);
   const db = openDatabase(join(dataDir, DATABASE_FILENAME));
@@ -1638,10 +1663,16 @@ async function boot(script: Script): Promise<World> {
   clients.push(a);
   const paired = await pair(daemon, home, dataDir);
   expect((await a.hello(paired.id, paired.key, null)).ok).toBe(true);
-  return { daemon, home, dataDir, db, a, routerPrompts, systems, turnRequests };
+  return { daemon, home, dataDir, db, a, routerPrompts, routerRequests, systems, turnRequests };
 }
 
-function provider(script: Script, routerPrompts: string[], systems: string[], turnRequests: ModelRequest[]): Provider {
+function provider(
+  script: Script,
+  routerPrompts: string[],
+  routerRequests: ModelRequest[],
+  systems: string[],
+  turnRequests: ModelRequest[],
+): Provider {
   return {
     wire: "messages",
     models: () => Promise.resolve({ models: [], builtIn: false }),
@@ -1650,6 +1681,7 @@ function provider(script: Script, routerPrompts: string[], systems: string[], tu
       if (request.tools?.some((tool) => tool.name === "team_route") === true) {
         const prompt = request.messages[0]?.role === "user" ? request.messages[0].text : "";
         routerPrompts.push(prompt);
+        routerRequests.push(request);
         const latest = prompt.slice(prompt.lastIndexOf("Latest post:\n") + "Latest post:\n".length);
         const pick = script.routes[latest];
         if (pick === undefined || pick === "fail") return events(reply("no route"));
@@ -1669,6 +1701,7 @@ function provider(script: Script, routerPrompts: string[], systems: string[], tu
       if (request.tools?.some((tool) => tool.name === "team_plan") === true) {
         const prompt = request.messages[0]?.role === "user" ? request.messages[0].text : "";
         routerPrompts.push(prompt);
+        routerRequests.push(request);
         const latest = prompt.slice(prompt.lastIndexOf("Latest post:\n") + "Latest post:\n".length);
         const steps = script.plans?.[latest];
         if (steps === undefined || steps === "fail") return events(reply("no plan"));

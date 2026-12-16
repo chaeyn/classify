@@ -83,6 +83,23 @@ describe("first SOUL draft", () => {
   });
 });
 
+describe("helper cache lifetime", () => {
+  it("gives the SOUL draft helper a 5-minute cache lifetime", async () => {
+    const world = await seed({ fast: true, instructions: "Review pull requests." });
+    world.answer = JSON.stringify({ proposals: [{ section: "role", text: "Reviews pull requests." }] });
+    await draftSoul(world.host, world.botId);
+    expect(world.requests[0]?.cacheTtl).toBe("5m");
+  });
+
+  it("gives the SOUL compaction helper a 5-minute cache lifetime", async () => {
+    const world = await seed({ fast: true, instructions: "Review pull requests." });
+    world.answer = JSON.stringify({ proposals: [] });
+    const fold = history(world, [{ kind: "user", author: null, text: "Reports are too long, keep them to five lines." }]);
+    await proposeFromHistory(world.host, world.botId, fold);
+    expect(world.requests[0]?.cacheTtl).toBe("5m");
+  });
+});
+
 describe("SOUL proposals from compaction", () => {
   it("applies a proposal from the person's messages and the bot's replies, never tool results", async () => {
     const world = await seed({ fast: true, instructions: "Review pull requests." });

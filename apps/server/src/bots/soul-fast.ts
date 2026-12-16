@@ -192,6 +192,7 @@ export async function askFast(
         system,
         messages: [{ role: "user", text: prompt }],
         maxTokens: options.maxTokens ?? MAX_TOKENS,
+        cacheTtl: "5m",
         signal: controller.signal,
         ...(target.effort === null || target.effort.length === 0 ? {} : { effort: target.effort }),
       },

@@ -87,6 +87,7 @@ export async function checkRoute(
         system: ROUTE_SYSTEM,
         messages: [{ role: "user", text: routePrompt(input) }],
         maxTokens: ROUTE_MAX_TOKENS,
+        cacheTtl: "5m",
         signal: controller.signal,
         ...(input.target.effort === null || input.target.effort.length === 0 ? {} : { effort: input.target.effort }),
       },
