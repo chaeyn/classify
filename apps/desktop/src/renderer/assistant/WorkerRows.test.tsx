@@ -3,15 +3,21 @@ import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WorkerView } from '../../shared/jobs'
 import { AssistantContext, type AssistantEnvironment } from './context'
-import type { AssistantStore } from './store'
+import { initialState, type AssistantState, type AssistantStore } from './store'
 import { WorkerList } from './WorkerRows'
 
-const state = { subagents: {} }
-const store = {
-  getState: () => state,
-  subscribe: () => () => undefined,
-} as unknown as AssistantStore
-const environment = { store } as unknown as AssistantEnvironment
+const engineCalls = vi.hoisted(() => ({ count: 0 }))
+
+vi.mock('./workerView', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./workerView')>()
+  return {
+    ...actual,
+    workerEngineLabel: (...args: Parameters<typeof actual.workerEngineLabel>) => {
+      engineCalls.count += 1
+      return actual.workerEngineLabel(...args)
+    },
+  }
+})
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -40,8 +46,12 @@ describe('WorkerList elapsed label', () => {
         return 'Fix login'
       },
     } as unknown as WorkerView
+    const store = {
+      getState: () => ({ subagents: {} }),
+      subscribe: () => () => undefined,
+    } as unknown as AssistantStore
     const { container } = render(
-      <AssistantContext.Provider value={environment}>
+      <AssistantContext.Provider value={{ store } as unknown as AssistantEnvironment}>
         <WorkerList agentId="chief" workers={[worker]} label="Workers" time="elapsed" />
       </AssistantContext.Provider>,
     )
@@ -52,5 +62,101 @@ describe('WorkerList elapsed label', () => {
     })
     expect(container.textContent).toContain('11s')
     expect(titleReads).toBe(0)
+  })
+})
+
+const SESSION = 'worker:job-1'
+
+function fakeStore(state: AssistantState) {
+  let current = state
+  const listeners = new Set<() => void>()
+  const store = {
+    getState: () => current,
+    subscribe: (listener: () => void) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+  } as unknown as AssistantStore
+  return {
+    store,
+    set(next: AssistantState) {
+      current = next
+      act(() => {
+        for (const listener of listeners) listener()
+      })
+    },
+  }
+}
+
+describe('WorkerList', () => {
+  it('does not render a row for another chat token', () => {
+    const worker = {
+      version: 1,
+      id: 'job-1',
+      title: 'Fix login test',
+      kind: 'local-agent',
+      where: { kind: 'node', label: 'this computer' },
+      status: 'running',
+      startedAt: new Date(Date.now() - 55_000).toISOString(),
+      updatedAt: new Date(Date.now() - 1_000).toISOString(),
+      source: 'record',
+      stale: false,
+      capabilities: [],
+      agentId: 'chief',
+      engine: 'claude',
+      control: { kind: 'session', sessionKey: SESSION },
+    } as WorkerView
+    const state: AssistantState = {
+      ...initialState,
+      subagents: {
+        [SESSION]: {
+          sessionKey: SESSION,
+          parentSessionKey: 'agent:chief:main',
+          label: 'Worker',
+          model: 'Model A',
+          activity: null,
+          state: 'running',
+          startedAt: 1,
+          endedAt: null,
+        },
+      },
+    }
+    const fake = fakeStore(state)
+    render(
+      <AssistantContext.Provider value={{ store: fake.store } as AssistantEnvironment}>
+        <WorkerList agentId="chief" workers={[worker]} label="Workers" />
+      </AssistantContext.Provider>,
+    )
+    expect(engineCalls.count).toBeGreaterThan(0)
+    engineCalls.count = 0
+
+    fake.set({
+      ...state,
+      runs: {
+        'other-run': {
+          runId: 'other-run',
+          sessionKey: 'agent:other:main',
+          agentId: 'other',
+          state: 'running',
+          startedAt: 1,
+          endedAt: null,
+          progress: null,
+          draft: 'A token from another chat',
+          error: null,
+          steps: [],
+        },
+      },
+    })
+    expect(engineCalls.count).toBe(0)
+
+    const subagent = state.subagents[SESSION]
+    if (!subagent) throw new Error('missing subagent')
+    fake.set({
+      ...state,
+      subagents: {
+        [SESSION]: { ...subagent, model: 'Model B' },
+      },
+    })
+    expect(engineCalls.count).toBeGreaterThan(0)
   })
 })

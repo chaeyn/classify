@@ -17,7 +17,10 @@ export interface TranscriptState {
 
 export const EMPTY_TRANSCRIPT: TranscriptState = { rows: [], turnEnded: false, rest: "" };
 
-export type TranscriptFollower = (state: TranscriptState, chunk: string) => TranscriptState;
+export interface TranscriptFollower {
+  (state: TranscriptState, chunk: string): TranscriptState;
+  readonly firstUserText: (head: string) => string | null;
+}
 
 export function splitLines(rest: string, chunk: string): { readonly lines: readonly string[]; readonly rest: string } {
   const parts = `${rest}${chunk}`.split("\n");

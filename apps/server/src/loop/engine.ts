@@ -110,6 +110,7 @@ import { quietAnswer } from "./quiet-answer.js";
 import { dropPartial, holdPartial, livePartial } from "./partials.js";
 import { estimateTokens } from "./tokens.js";
 import { STEP_LIMIT_NOTE } from "./step-limit.js";
+import { RAW_TOOL_CALL_ERROR, hasRawToolCallMarkup } from "./tool-markup.js";
 import { writeTurnNotice } from "./notice.js";
 import {
   chainFor,
@@ -1340,6 +1341,18 @@ async function pursueOnce(
       const failure = loaded.provider.classify(collected.done);
       if (failure.failure === "cancelled") return { kind: "cancelled" };
       return planFailure(failure, planToken);
+    }
+    if (hasRawToolCallMarkup(collected.text)) {
+      return {
+        kind: "failed",
+        failure: {
+          failure: "invalid_request",
+          action: "stop",
+          retryAfterSeconds: null,
+          message: RAW_TOOL_CALL_ERROR,
+          skip: "none",
+        },
+      };
     }
     if (!last && collected.calls.length > 0) {
       await runTools(host, bound, collected, turnSignal, loaded.account.wire, (request) =>

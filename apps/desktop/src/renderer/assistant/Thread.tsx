@@ -58,7 +58,7 @@ import {
   PANE_SHOWN_EVENT,
   reduceStick,
   resumesFollowing,
-  trailingUserMessageId,
+  trailingUserSendId,
   type StickEvent,
   type StickState,
 } from './stickToBottom'
@@ -105,7 +105,7 @@ function StreamingRun({ run, statusInWork }: { run: Run; statusInWork?: true }) 
   const { mentionMembers, mentionTeams } = useContext(ThreadContext)
   const marks = mentionMembers.length > 0 || mentionTeams.length > 0
   const hasDraft = run.draft.trim() !== ''
-  const draft = usePacedText(run.draft)
+  const draft = usePacedText({ runId: run.runId, fallback: run.draft })
   return (
     <div className="message" data-role="assistant">
       {!statusInWork && !hasDraft && (
@@ -442,6 +442,55 @@ const Item = memo(function Item({
     case 'exchange':
       return <ExchangeRow item={item} />
   }
+})
+
+function isLiveThreadItem(item: ThreadItem): boolean {
+  if (item.kind === 'streaming-run') return true
+  if (item.kind === 'typing' || item.kind === 'typing-group') return true
+  if (item.kind === 'work') {
+    return (
+      item.work.state === 'running' ||
+      item.work.subagents.some((subagent) => subagent.state === 'running')
+    )
+  }
+  return false
+}
+
+type FinishedRowsProps = {
+  rows: ThreadItem[]
+  latestReply: ThreadItem | undefined
+  activeKey: string | null
+  recentKeys: ReadonlySet<string>
+  onActivate(id: string): void
+  onExpandWork(header: HTMLButtonElement, automatic?: boolean): void
+  compactWorkTrace: boolean
+}
+
+const FinishedRows = memo(function FinishedRows({
+  rows,
+  latestReply,
+  activeKey,
+  recentKeys,
+  onActivate,
+  onExpandWork,
+  compactWorkTrace,
+}: FinishedRowsProps) {
+  return (
+    <>
+      {rows.map((item) => (
+        <Item
+          key={item.key}
+          item={item}
+          persistentActions={item === latestReply}
+          active={focusableId(item) === activeKey}
+          recent={recentKeys.has(item.key)}
+          onActivate={onActivate}
+          onExpandWork={onExpandWork}
+          compactWorkTrace={compactWorkTrace}
+        />
+      ))}
+    </>
+  )
 })
 
 function ModelChangeText({ change }: { change: ModelChange }) {
@@ -953,9 +1002,16 @@ export function Thread({
     onLoadOlderRef.current()
   }, [])
 
+  const liveAt = rows.findIndex(isLiveThreadItem)
+  const finishedRows = useStable(
+    useMemo(() => (liveAt === -1 ? rows : rows.slice(0, liveAt)), [rows, liveAt]),
+    reuseList,
+  )
+  const liveRows = liveAt === -1 ? [] : rows.slice(liveAt)
+
   const tail = tailSignature(items)
   const tailRef = useRef(tail)
-  const userMessageId = trailingUserMessageId(items)
+  const userMessageId = trailingUserSendId(items)
   const placeOnShow = useCallback(
     (element: HTMLElement) => {
       cancelProgrammaticScroll(programmaticScroll.current)
@@ -964,7 +1020,7 @@ export function Thread({
       if (pin) scrollToDivider(element, divider, programmaticScroll.current)
       else scrollToBottom(element, programmaticScroll.current)
       applyStick({ type: 'opened', pinToNewDivider: pin })
-      lastUserId.current = trailingUserMessageId(itemsRef.current)
+      lastUserId.current = trailingUserSendId(itemsRef.current)
       seenIds.current = new Set(incomingIds(itemsRef.current))
       lastTailRef.current = tailRef.current
       topEdge.current.first = rowsRef.current[0]?.key ?? null
@@ -1117,6 +1173,18 @@ export function Thread({
     performance.mark('maru:thread-ready')
   }, [])
 
+  useLayoutEffect(() => {
+    const thread = scroller.current?.querySelector<HTMLElement>('.thread')
+    if (!thread) return
+    let child = thread.firstElementChild
+    if (child?.classList.contains('history-older')) child = child.nextElementSibling
+    for (const item of rows) {
+      if (!(child instanceof HTMLElement)) break
+      if (child.dataset.threadKey !== item.key) child.dataset.threadKey = item.key
+      child = child.nextElementSibling
+    }
+  }, [rows])
+
   const hasRows = rows.length > 0
   useLayoutEffect(() => {
     if (!hasRows) {
@@ -1253,7 +1321,7 @@ export function Thread({
     const prepended =
       before.first !== null && first !== null && first !== before.first && last === before.last
     if (prepended) olderBurst.current = 0
-    if (prepended && !stickRef.current.following) holdReadingPosition(element, true)
+    if (!stickRef.current.following) holdReadingPosition(element, prepended)
     else rememberAnchor(element)
     topEdge.current.first = first
     topEdge.current.last = last
@@ -1453,7 +1521,18 @@ export function Thread({
                   {t('chat.thread.loadingOlder')}
                 </p>
               )}
-              {rows.map((item) => (
+              {finishedRows.length > 0 && (
+                <FinishedRows
+                  rows={finishedRows}
+                  latestReply={latestReply}
+                  activeKey={tabStop}
+                  recentKeys={recentKeys}
+                  onActivate={setActiveId}
+                  onExpandWork={holdWorkExpansion}
+                  compactWorkTrace={compactWorkTrace}
+                />
+              )}
+              {liveRows.map((item) => (
                 <Item
                   key={item.key}
                   item={item}

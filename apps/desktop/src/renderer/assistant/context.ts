@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import type { Run } from '../../shared/assistant'
 import type { MaruBridge } from '../../shared/bridge'
 import type { ConnectionApi } from '../../shared/connection'
 import type { WorkersApi } from '../../shared/jobs'
@@ -8,6 +9,7 @@ import type { ServerSettingsApi } from '../../shared/server-settings'
 import type { SubscriptionsApi } from '../../shared/subscriptions'
 import type { WorkspaceLayoutApi } from '../../shared/workspace-layout'
 import type { AssistantState, AssistantStore, SteadyAssistantState } from './store'
+import { sameValue } from './stableItems'
 
 export type AssistantEnvironment = {
   store: AssistantStore
@@ -49,6 +51,48 @@ export function useSteadyAssistantState(): SteadyAssistantState {
   return useSyncExternalStore(store.subscribe, () => {
     const next = store.getState()
     if (held.current && sameBesidesRuns(held.current, next)) return held.current
+    held.current = next
+    return next
+  })
+}
+
+function sameRunWithoutDraftGrowth(a: Run, b: Run): boolean {
+  if (a === b) return true
+  for (const key of Object.keys(b) as (keyof Run)[]) {
+    if (key === 'draft') continue
+    if (key === 'steps') {
+      if (!sameValue(a.steps, b.steps)) return false
+      continue
+    }
+    if (a[key] !== b[key]) return false
+  }
+  const aHasDraft = a.draft.trim() !== ''
+  const bHasDraft = b.draft.trim() !== ''
+  if (aHasDraft !== bHasDraft) return false
+  return !aHasDraft || b.draft.startsWith(a.draft)
+}
+
+function sameBesidesDraftGrowth(a: AssistantState, b: AssistantState): boolean {
+  for (const key of Object.keys(b) as (keyof AssistantState)[]) {
+    if (key === 'runs') continue
+    if (a[key] !== b[key]) return false
+  }
+  const aRuns = Object.keys(a.runs)
+  if (aRuns.length !== Object.keys(b.runs).length) return false
+  for (const runId of aRuns) {
+    const current = a.runs[runId]
+    const next = b.runs[runId]
+    if (!current || !next || !sameRunWithoutDraftGrowth(current, next)) return false
+  }
+  return true
+}
+
+export function useDraftAssistantState(): AssistantState {
+  const { store } = useAssistant()
+  const held = useRef<AssistantState | null>(null)
+  return useSyncExternalStore(store.subscribe, () => {
+    const next = store.getState()
+    if (held.current && sameBesidesDraftGrowth(held.current, next)) return held.current
     held.current = next
     return next
   })

@@ -194,6 +194,30 @@ describe("maru service install", () => {
     expect(loadCredential(unit).path.startsWith(xdg)).toBe(true);
   });
 
+  it("rewrites a systemd unit on update only when its template changed", async () => {
+    const { home, dataDir } = tempHome();
+    const unitDir = join(home, ".config", "systemd", "user");
+    const credentialPath = join(unitDir, `${CREDENTIAL_NAME}.cred`);
+    await mkdir(unitDir, { recursive: true });
+    await writeFile(credentialPath, "already-encrypted-credential", { mode: 0o600 });
+    const unitPath = join(unitDir, SYSTEMD_UNIT);
+    await writeFile(unitPath, "[Unit]\nDescription=Maru Server\n\n[Service]\nRestart=on-failure\n", { mode: 0o644 });
+
+    const calls: Call[] = [];
+    const rewritten = await installService({ ...options(home, dataDir, recordingRunner(calls)), update: true });
+    const unit = await readFile(unitPath, "utf8");
+    expect(unit).toContain("KillMode=process");
+    expect(rewritten.summary).toContain("rewritten");
+    expect(calls.map((call) => [call.command, ...call.args])).toEqual([["systemctl", "--user", "daemon-reload"]]);
+    expect(calls.some((call) => call.command === "systemd-creds")).toBe(false);
+    expect(await readFile(credentialPath, "utf8")).toBe("already-encrypted-credential");
+
+    const again: Call[] = [];
+    const unchanged = await installService({ ...options(home, dataDir, recordingRunner(again)), update: true });
+    expect(unchanged.summary).toContain("unchanged");
+    expect(again).toEqual([]);
+  });
+
   it("writes a LaunchAgent and does not put a key in the plist", async () => {
     const { home } = tempHome();
     const calls: Call[] = [];
@@ -261,6 +285,26 @@ describe("maru service install", () => {
     const same = await installService(await mac(home, dataDir, recordingRunner(again)));
     expect(same.summary).not.toContain("macOS may ask");
     expect(again.map((call) => call.command)).toEqual(["launchctl", "launchctl", "launchctl"]);
+  });
+
+  it("rewrites a launchd plist on update only when its template changed and leaves launchd alone", async () => {
+    const { home, dataDir } = tempHome();
+    const firstCalls: Call[] = [];
+    const first = await installService(await mac(home, dataDir, recordingRunner(firstCalls)));
+    const template = await readFile(first.unitPath, "utf8");
+    await writeFile(first.unitPath, template.replace("<key>AbandonProcessGroup</key>\n<true/>\n", ""));
+
+    const calls: Call[] = [];
+    const rewritten = await installService({ ...(await mac(home, dataDir, recordingRunner(calls))), update: true });
+    const plist = await readFile(first.unitPath, "utf8");
+    expect(plist).toContain("<key>AbandonProcessGroup</key>\n<true/>");
+    expect(rewritten.summary).toContain("rewritten");
+    expect(calls).toEqual([]);
+
+    const again: Call[] = [];
+    const unchanged = await installService({ ...(await mac(home, dataDir, recordingRunner(again))), update: true });
+    expect(unchanged.summary).toContain("unchanged");
+    expect(again).toEqual([]);
   });
 
   it("refuses to start the LaunchAgent when the helper app cannot be signed", async () => {
@@ -361,6 +405,22 @@ describe("maru service install", () => {
     expect(result.stderr).toBe("");
     expect(calls.some((call) => call.command === "systemd-creds")).toBe(true);
     expect(calls.filter((call) => call.command === "systemctl").every((call) => call.args[0] === "--user")).toBe(true);
+
+    const unitPath = join(home, ".config", "systemd", "user", SYSTEMD_UNIT);
+    await writeFile(unitPath, "[Unit]\nDescription=Maru Server\n", { mode: 0o644 });
+    const updateCalls: Call[] = [];
+    const updated = await run(["service", "install", "--update"], {
+      env: { MARU_HOME: dataDir },
+      home,
+      platform: "linux",
+      uid: 1000,
+      runCommand: recordingRunner(updateCalls),
+      program: { execPath: EXEC, scriptPath: SCRIPT },
+    });
+    expect(updated.exitCode).toBe(0);
+    expect(updated.stdout).toContain("update: rewritten");
+    expect(await readFile(unitPath, "utf8")).toContain("KillMode=process");
+    expect(updateCalls.map((call) => [call.command, ...call.args])).toEqual([["systemctl", "--user", "daemon-reload"]]);
 
     const missing: Call[] = [];
     const refused = await run(["service", "install"], {

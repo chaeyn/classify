@@ -51,6 +51,7 @@ function deps(
     service: "systemd",
     port: () => 7420,
     runInstaller: () => Promise.resolve({ code: 0, output: "done\n" }),
+    syncService: () => Promise.resolve(),
     launch: (_service, script) => {
       launched.push(script);
     },
@@ -101,6 +102,49 @@ describe("createSelfUpdate", () => {
       MARU_CHANNEL: "beta",
     });
     expect(fake.launched[0]).toContain(`'"version":"0.1.0-beta.5"'`);
+  });
+
+  it("syncs the service unit from the new build before starting the restart helper", async () => {
+    const order: string[] = [];
+    const fake = {
+      ...deps(),
+      runInstaller: () => {
+        order.push("install");
+        return Promise.resolve({ code: 0, output: "done\n" });
+      },
+      syncService: (app: string) => {
+        order.push(`sync ${app}`);
+        return Promise.resolve();
+      },
+      launch: () => {
+        order.push("launch");
+      },
+    };
+    await expect(createSelfUpdate(fake)("0.2.0")).resolves.toEqual({
+      from: "0.1.0",
+      to: "0.2.0",
+    });
+    expect(order).toEqual(["install", "sync /srv/maru-server/app", "launch"]);
+  });
+
+  it("restores the previous build and does not restart when the service unit cannot be rewritten", async () => {
+    const root = mkdtempSync(join(tmpdir(), "maru-update-sync-"));
+    dirs.push(root);
+    const app = join(root, "app");
+    mkdirSync(app);
+    mkdirSync(`${app}.previous`);
+    writeFileSync(join(app, "build"), "new\n");
+    writeFileSync(join(`${app}.previous`, "build"), "old\n");
+    const fake = deps({
+      current: () => "0.1.0",
+      install: { by: "install.sh", dir: root },
+      syncService: () => Promise.reject(new Error("service unit: daemon-reload failed")),
+    });
+    await expect(createSelfUpdate(fake)("0.2.0")).rejects.toThrow(
+      "The server update failed: service unit: daemon-reload failed. Maru Server keeps running 0.1.0.",
+    );
+    expect(readFileSync(join(app, "build"), "utf8")).toBe("old\n");
+    expect(fake.launched).toEqual([]);
   });
 
   it("does nothing when the server is already on the version", async () => {
@@ -279,10 +323,19 @@ describe("restartScript", () => {
     expect(readFileSync(fake.restarts, "utf8")).toBe("restart\nrestart\n");
   });
 
-  it("restarts the launchd job on macOS", () => {
-    expect(restartCommand("launchd")).toBe(
-      `launchctl kickstart -k "gui/$(id -u)/com.maru.server"`,
+  it("reloads systemd units before restarting", () => {
+    expect(restartCommand("systemd")).toBe(
+      "systemctl --user daemon-reload\nsystemctl --user restart maru.service",
     );
+  });
+
+  it("reloads a changed launchd plist when restarting the job on macOS", () => {
+    const command = restartCommand("launchd");
+    expect(command).toContain(`launchctl bootout "gui/$(id -u)/com.maru.server"`);
+    expect(command).toContain(
+      `launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/com.maru.server.plist"`,
+    );
+    expect(command).toContain(`launchctl enable "gui/$(id -u)/com.maru.server"`);
   });
 });
 

@@ -68,8 +68,8 @@ export function transcriptMarker(runId: string): string {
 }
 
 export function ownsTranscript(follower: TranscriptFollower, head: string, marker: string): boolean {
-  const first = follower(EMPTY_TRANSCRIPT, head).rows.find((row) => row.kind === "user");
-  return first !== undefined && first.text.includes(marker);
+  const text = follower.firstUserText(head);
+  return text !== null && text.includes(marker);
 }
 
 export function wholeLines(buffer: Buffer, full: boolean): Buffer {

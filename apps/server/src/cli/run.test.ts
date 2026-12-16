@@ -177,6 +177,7 @@ describe("maru commands", () => {
     expect(parseArgs(["--help"])).toEqual({ command: "help" });
     expect(parseArgs(["unlock"])).toEqual({ command: "unlock" });
     expect(parseArgs(["service", "install"])).toEqual({ command: "service-install" });
+    expect(parseArgs(["service", "install", "--update"])).toEqual({ command: "service-install", update: true });
     expect(parseArgs(["account", "ls"])).toEqual({ command: "account", account: { action: "ls" } });
     expect(parseArgs(["model", "ls"])).toEqual({ command: "model", model: { action: "ls" } });
     expect(parseArgs(["model", "refresh", "work"])).toEqual({ command: "model", model: { action: "refresh", account: "work" } });
