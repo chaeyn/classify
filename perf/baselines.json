@@ -14,13 +14,29 @@
         "chat": { "inputTotal": 20531, "billedTotal": 5091 },
         "tools": { "inputTotal": 71429, "billedTotal": 15915 },
         "long": { "inputTotal": 150818, "billedTotal": 23801 },
-        "memory": { "inputTotal": 18101, "billedTotal": 6070 }
+        "memory": { "inputTotal": 18101, "billedTotal": 6070 },
+        "team": { "costTotal": 7554 },
+        "return": { "costTotal": 9127 }
       },
       "chat": {
         "chat": { "inputTotal": 18035, "billedTotal": 3900 },
         "tools": { "inputTotal": 67196, "billedTotal": 13211 },
         "long": { "inputTotal": 141458, "billedTotal": 20689 },
-        "memory": { "inputTotal": 16536, "billedTotal": 4706 }
+        "memory": { "inputTotal": 16536, "billedTotal": 4706 },
+        "team": { "costTotal": 3717 },
+        "return": { "costTotal": 9411 }
+      },
+      "responses": {
+        "team": { "costTotal": 5999 },
+        "return": { "costTotal": 9461 }
+      },
+      "subscription": {
+        "team": { "costTotal": 16505 },
+        "return": { "costTotal": 18294 }
+      },
+      "antigravity": {
+        "team": { "costTotal": 4599 },
+        "return": { "costTotal": 7083 }
       }
     }
   }

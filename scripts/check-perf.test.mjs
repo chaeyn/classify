@@ -48,19 +48,27 @@ test("the committed baselines are well formed", () => {
       assert.ok(row.billedTotal > 0, `${wire}.${scenario}.billedTotal`);
     }
   }
+  for (const wire of ["agent", "chat", "responses", "subscription", "antigravity"]) {
+    for (const scenario of ["team", "return"]) {
+      const row = tokens.wires[wire]?.[scenario];
+      assert.ok(row !== undefined, `${wire}.${scenario}`);
+      assert.ok(row.costTotal > 0, `${wire}.${scenario}.costTotal`);
+    }
+  }
 });
 
 test("token baselines flatten to wire, scenario, and measure", () => {
   const tokens = {
     marginPct: 1,
     wires: {
-      agent: { chat: { inputTotal: 20531, billedTotal: 5091 } },
+      agent: { chat: { inputTotal: 20531, billedTotal: 5091 }, team: { costTotal: 7554 } },
       chat: { chat: { inputTotal: 18035, billedTotal: 3900 } },
     },
   };
   assert.deepEqual(tokenBaselines(tokens), {
     "agent.chat.inputTotal": { value: 20531, marginPct: 1 },
     "agent.chat.billedTotal": { value: 5091, marginPct: 1 },
+    "agent.team.costTotal": { value: 7554, marginPct: 1 },
     "chat.chat.inputTotal": { value: 18035, marginPct: 1 },
     "chat.chat.billedTotal": { value: 3900, marginPct: 1 },
   });
@@ -71,6 +79,7 @@ test("a token bench report becomes the measured map", () => {
     wires: [
       { id: "agent", scenarios: [{ id: "chat", result: { inputTotal: 20531, billedTotal: 5091 } }] },
       { id: "chat", scenarios: [{ id: "long", result: { inputTotal: 141458, billedTotal: 20689 } }] },
+      { id: "agent", scenarios: [{ id: "team", result: { inputTotal: 19152, billedTotal: 5840, costTotal: 7554 } }] },
     ],
   };
   assert.deepEqual(tokensToMeasured(report), {
@@ -78,7 +87,16 @@ test("a token bench report becomes the measured map", () => {
     "agent.chat.billedTotal": 5091,
     "chat.long.inputTotal": 141458,
     "chat.long.billedTotal": 20689,
+    "agent.team.inputTotal": 19152,
+    "agent.team.billedTotal": 5840,
+    "agent.team.costTotal": 7554,
   });
+});
+
+test("a cost above the margin fails with the limit", () => {
+  const cost = tokenBaselines({ marginPct: 1, wires: { agent: { team: { costTotal: 7554 } } } });
+  assert.equal(regressions(cost, { "agent.team.costTotal": 7640 })[0].limit, 7629.54);
+  assert.deepEqual(regressions(cost, { "agent.team.costTotal": 7554 }), []);
 });
 
 test("a failed token bench reports every row as not measured", () => {
