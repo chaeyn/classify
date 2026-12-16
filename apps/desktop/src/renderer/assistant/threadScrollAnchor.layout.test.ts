@@ -441,7 +441,9 @@ describe.skipIf(electronLibraries !== null)('thread scroll anchor layout', () =>
     const result = await probe()
     expect(result.workerHidden.workerDock).toBeNull()
     expect(result.workerFinished.workerDock).not.toBeNull()
-    expect(result.initial.workerDock - (result.workerFinished.workerDock ?? 0)).toBeGreaterThan(20)
+    expect(
+      (result.initial.workerDock ?? 0) - (result.workerFinished.workerDock ?? 0),
+    ).toBeGreaterThan(20)
     expect(result.queueShown.dock - result.initial.dock).toBeGreaterThan(30)
     held(result.initial, result.workerFinished)
     held(result.initial, result.workerHidden)
