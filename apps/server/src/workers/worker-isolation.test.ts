@@ -47,8 +47,18 @@ if [ -n "$resume" ]; then
 else
   file="$config/projects/$slug/session-${SESSION}.jsonl"
 fi
+body="$prompt"
+case "$prompt" in
+  /*)
+    command="\${prompt%% *}"
+    args="\${prompt#* }"
+    body="<command-message>\${command#/}</command-message>
+<command-name>\${command}</command-name>
+<command-args>\${args}</command-args>"
+    ;;
+esac
 if [ "\${MARU_TEST_NO_SESSION-}" = "" ]; then
-  [ -f "$file" ] || ${JSON.stringify(process.execPath)} -e 'const fs=require("fs");fs.writeFileSync(process.argv[1],JSON.stringify({type:"user",message:{role:"user",content:process.argv[2]}})+"\\n")' "$file" "$prompt"
+  [ -f "$file" ] || ${JSON.stringify(process.execPath)} -e 'const fs=require("fs");fs.writeFileSync(process.argv[1],JSON.stringify({type:"user",message:{role:"user",content:process.argv[2]}})+"\\n")' "$file" "$body"
 fi
 printf 'ready\\n'
 while IFS= read -r line; do
@@ -127,7 +137,39 @@ function startParams(folder: string, id: string, engine: string) {
 
 function killServer(world: TmuxWorld, target: string): void {
   const session = target.slice(0, target.indexOf(":"));
-  execFileSync("tmux", ["-u", "-L", session, "kill-server"], { env: world.runEnv, timeout: 5_000, stdio: "ignore" });
+  const args = session.startsWith("maru-w-") ? ["-u", "-L", session] : ["-u"];
+  execFileSync("tmux", [...args, "kill-server"], { env: world.runEnv, timeout: 5_000, stdio: "ignore" });
+}
+
+async function startLegacyWorker(world: TmuxWorld, id: string, prompt = "Say hello"): Promise<string> {
+  const socket = world.daemon.socketPath;
+  await callMethod(socket, "worker.start", {
+    id,
+    title: "Old",
+    kind: "local-agent",
+    prompt,
+    bot: "bot-1",
+    engine: "claude",
+    status: "queued",
+  });
+  const { run } = await callMethod(socket, "run.start", {
+    device: world.primary,
+    folder: world.work,
+    prompt,
+    engine: "claude-code",
+    key: `k-run-${id}`,
+  });
+  const target = `maru-runs:${run.id}`;
+  expect(tmuxWindows(world.runEnv)).toContain(target);
+  world.services.db
+    .prepare("UPDATE workers SET device_id = ?, folder = ?, status = 'running', tmux_target = ?, capabilities = ? WHERE id = ?")
+    .run(world.primary, world.work, target, JSON.stringify(LIVE), id);
+  await ready(world, target);
+  return target;
+}
+
+function logLine(world: TmuxWorld, id: string, text: string): boolean {
+  return world.logs.some((line) => line.includes('"event":"worker-rerun"') && line.includes(`"worker":"${id}"`) && line.includes(text));
 }
 
 async function read(world: TmuxWorld, id: string): Promise<Worker> {
@@ -314,6 +356,75 @@ describe("resuming an interrupted Worker", () => {
     expect(readFileSync(join(world.dataDir, "runs", runId(rerun.tmux), "prompt.txt"), "utf8")).toContain("Continue the task where you left off");
   }, 60_000);
 
+  it("reruns an interrupted legacy Worker on maru-runs when its tmux server is gone", async () => {
+    const world = await bootTmuxWorld();
+    writeEngine(world, "claude", CLAUDE_SCRIPT);
+    const socket = world.daemon.socketPath;
+    const legacy = await startLegacyWorker(world, "wrk-legacy");
+    await until(() => readLines(join(world.home, "claude-runs.log")), (lines) => lines.length === 1, "the legacy start");
+    expect(readLines(join(world.home, "claude-runs.log"))).toEqual(["fresh"]);
+
+    killServer(world, legacy);
+    const interrupted = await until(() => read(world, "wrk-legacy"), (worker) => worker.status === "done", "the interrupted legacy Worker");
+    expect(interrupted.capabilities).toEqual(["rerun"]);
+
+    const rerun = await callMethod(socket, "worker.rerun", { id: "wrk-legacy", key: "k-rerun-legacy" });
+    expect(rerun).toMatchObject({ status: "running", capabilities: LIVE });
+    if (rerun.tmux === null) throw new Error("no tmux target");
+    await ready(world, rerun.tmux);
+    await until(() => readLines(join(world.home, "claude-runs.log")), (lines) => lines.length === 2, "the legacy resume");
+    expect(readLines(join(world.home, "claude-runs.log"))).toEqual(["fresh", `resume session-${SESSION}`]);
+    expect(readFileSync(join(world.dataDir, "runs", runId(rerun.tmux), "prompt.txt"), "utf8")).toContain("Continue the task where you left off");
+  }, 60_000);
+
+  it("resumes an interrupted Worker whose prompt starts with a Claude slash command", async () => {
+    const world = await bootTmuxWorld();
+    writeEngine(world, "claude", CLAUDE_SCRIPT);
+    const socket = world.daemon.socketPath;
+    const started = await callMethod(socket, "worker.start", {
+      ...startParams(world.work, "wrk-slash", "claude"),
+      prompt: "/pstack:poteto-mode Say hello",
+    });
+    if (started.tmux === null) throw new Error("no tmux target");
+    await ready(world, started.tmux);
+    await until(() => readLines(join(world.home, "claude-runs.log")), (lines) => lines.length === 1, "the first Claude start");
+    expect(readLines(join(world.home, "claude-runs.log"))).toEqual(["fresh"]);
+
+    killServer(world, started.tmux);
+    await until(() => read(world, "wrk-slash"), (worker) => worker.status === "done", "the interrupted Worker");
+
+    const rerun = await callMethod(socket, "worker.rerun", { id: "wrk-slash", key: "k-rerun-slash" });
+    expect(rerun).toMatchObject({ status: "running", capabilities: LIVE });
+    if (rerun.tmux === null) throw new Error("no tmux target");
+    await ready(world, rerun.tmux);
+    await until(() => readLines(join(world.home, "claude-runs.log")), (lines) => lines.length === 2, "the slash resume");
+    expect(readLines(join(world.home, "claude-runs.log"))).toEqual(["fresh", `resume session-${SESSION}`]);
+  }, 60_000);
+
+  it("adds the missing-session note and logs why when the previous run folder is gone", async () => {
+    const world = await bootTmuxWorld();
+    writeEngine(world, "claude", CLAUDE_SCRIPT);
+    const socket = world.daemon.socketPath;
+    const started = await callMethod(socket, "worker.start", startParams(world.work, "wrk-gone-run", "claude"));
+    if (started.tmux === null) throw new Error("no tmux target");
+    await ready(world, started.tmux);
+    await until(() => readLines(join(world.home, "claude-runs.log")), (lines) => lines.length === 1, "the first Claude start");
+
+    killServer(world, started.tmux);
+    await until(() => read(world, "wrk-gone-run"), (worker) => worker.status === "done", "the interrupted Worker");
+    rmSync(join(world.dataDir, "runs", runId(started.tmux)), { recursive: true, force: true });
+
+    const rerun = await callMethod(socket, "worker.rerun", { id: "wrk-gone-run", key: "k-rerun-gone" });
+    if (rerun.tmux === null) throw new Error("no tmux target");
+    await ready(world, rerun.tmux);
+    await until(() => readLines(join(world.home, "claude-runs.log")), (lines) => lines.length === 2, "the fallback start");
+    expect(readLines(join(world.home, "claude-runs.log"))).toEqual(["fresh", "fresh"]);
+    const prompt = readFileSync(join(world.dataDir, "runs", runId(rerun.tmux), "prompt.txt"), "utf8");
+    expect(prompt).toContain("Say hello");
+    expect(prompt).toMatch(/uncommitted/i);
+    expect(logLine(world, "wrk-gone-run", "gone")).toBe(true);
+  }, 60_000);
+
   it("falls back to a fresh run with the original prompt and an uncommitted-work note when the session is missing", async () => {
     const world = await bootTmuxWorld();
     writeEngine(world, "claude", CLAUDE_SCRIPT);
@@ -340,6 +451,7 @@ describe("resuming an interrupted Worker", () => {
     const prompt = readFileSync(join(world.dataDir, "runs", runId(rerun.tmux), "prompt.txt"), "utf8");
     expect(prompt).toContain("Say hello");
     expect(prompt).toMatch(/uncommitted/i);
+    expect(logLine(world, "wrk-missing", "session not found")).toBe(true);
   }, 60_000);
 
   it("starts fresh on a rerun after a normal cancellation", async () => {

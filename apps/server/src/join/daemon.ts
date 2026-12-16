@@ -154,7 +154,14 @@ export async function startJoinedDaemon(options: JoinOptions): Promise<JoinedDae
     "device.update": async (params) =>
       selfUpdate(params.version),
     "import.files": importFilesHandler(runEnvOf(options.runEnv ?? process.env)),
-    ...workerRequestHandlers({ db, dataDir: paths.root, runEnv: runEnvOf(options.runEnv ?? process.env) }),
+    ...workerRequestHandlers({
+      db,
+      dataDir: paths.root,
+      runEnv: runEnvOf(options.runEnv ?? process.env),
+      log: (level, event, fields) => {
+        logger.write(level, event, fields);
+      },
+    }),
     ...acpRequestHandlers({ db, runEnv: runEnvOf(options.runEnv ?? process.env) }),
     ...workerEventHandlers({ db, dataDir: paths.root, runEnv: runEnvOf(options.runEnv ?? process.env) }),
     ...terminalRequestHandlers({

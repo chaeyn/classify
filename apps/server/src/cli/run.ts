@@ -235,7 +235,7 @@ type Parsed =
   | { readonly command: "artifact"; readonly artifact: ArtifactArgs }
   | { readonly command: "doc"; readonly doc: DocArgs }
   | { readonly command: "unlock" }
-  | { readonly command: "service-install" }
+  | { readonly command: "service-install"; readonly update?: true }
   | { readonly command: "join"; readonly join: JoinArgs }
   | BackupCommand
   | UsageCommand
@@ -318,10 +318,11 @@ export function parseArgs(argv: readonly string[]): Parsed {
   return parseServe(argv.slice(1));
 }
 
-function parseService(argv: readonly string[]): { readonly command: "service-install" } {
+function parseService(argv: readonly string[]): { readonly command: "service-install"; readonly update?: true } {
   if (argv[0] !== "install") throw new UsageError("usage: maru service install");
-  if (argv.length > 1) throw new UsageError("service install takes no arguments");
-  return { command: "service-install" };
+  if (argv.length === 1) return { command: "service-install" };
+  if (argv.length === 2 && argv[1] === "--update") return { command: "service-install", update: true };
+  throw new UsageError("service install takes no arguments");
 }
 
 function isCommand(command: string): command is keyof typeof COMMANDS {
@@ -487,7 +488,7 @@ export async function run(argv: readonly string[], options: RunOptions = {}): Pr
       return await runArtifact(parsed.artifact, dataPaths(dataDir).socketPath, { ...options, env });
     }
     if (parsed.command === "unlock") return await unlockCommand(dataDir, options);
-    if (parsed.command === "service-install") return await serviceInstallCommand(dataDir, home, env, options);
+    if (parsed.command === "service-install") return await serviceInstallCommand(dataDir, home, env, options, parsed.update === true);
     if (parsed.command === "join") return await joinCommand(parsed.join, dataDir, home, options);
     if (parsed.command === "relay") {
       const { runRelay } = await import("./relay.js");
@@ -631,6 +632,7 @@ async function serviceInstallCommand(
   home: string,
   env: NodeJS.ProcessEnv,
   options: RunOptions,
+  update = false,
 ): Promise<CliResult & { readonly warnings: readonly string[] }> {
   const program = options.program ?? { execPath: process.execPath, scriptPath: process.argv[1] ?? "" };
   if (program.scriptPath.length === 0) {
@@ -650,6 +652,7 @@ async function serviceInstallCommand(
     ...(joined === null ? {} : { join: joined.primary }),
     ...(options.uid === undefined ? {} : { uid: options.uid }),
     ...(options.runCommand === undefined ? {} : { run: options.runCommand }),
+    ...(update ? { update: true } : {}),
   });
   return { exitCode: 0, stdout: `${installed.summary}\n`, stderr: "", warnings: installed.warnings };
 }

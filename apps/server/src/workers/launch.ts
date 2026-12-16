@@ -1037,6 +1037,11 @@ interface RerunDecision {
   readonly previous?: string;
 }
 
+function fallbackRerun(host: WorkerHost, worker: Worker, reason: string): RerunDecision {
+  host.log?.("info", "worker-rerun", { worker: worker.id, reason });
+  return { prompt: `${worker.prompt}${RESUME_MISSING_NOTE}` };
+}
+
 async function rerunDecision(host: WorkerHost, worker: Worker): Promise<RerunDecision> {
   const previous = worker.tmux;
   if (previous === null) return {};
@@ -1045,23 +1050,25 @@ async function rerunDecision(host: WorkerHost, worker: Worker): Promise<RerunDec
   if (joinedDeviceOf(host.db, worker) !== null) return { previous };
   try {
     const parsed = parseWorkerTarget(previous);
-    if (parsed === null) return {};
+    if (parsed === null) return fallbackRerun(host, worker, "previous tmux target is invalid");
     const device = requireWorkerDevice(host.db, worker.device);
-    if (device.kind !== "primary" && device.kind !== "ssh") return {};
+    if (device.kind !== "primary" && device.kind !== "ssh") return fallbackRerun(host, worker, "the device cannot read the previous run");
     const source = openSource(device, host.dataDir, host.runEnv).source;
-    const reading = await readSourceReading(source, parsed.id);
-    if (reading === null || reading.view.run !== "interrupted") return {};
     const record = await source.find(parsed.id);
-    if (record === null) return { prompt: `${worker.prompt}${RESUME_MISSING_NOTE}` };
+    if (record === null) return fallbackRerun(host, worker, "previous run is gone");
+    const reading = await readSourceReading(source, parsed.id);
+    if (reading === null) return fallbackRerun(host, worker, "previous run could not be read");
+    if (reading.view.run !== "interrupted") return {};
     const run = { id: parsed.id, startedAt: record.summary.startedAt, dir: record.dir };
     const session =
       device.kind === "ssh"
         ? await remoteRunSession(worker.engine, source.exec, run)
         : await localRunSession(worker.engine, { ...host.runEnv, ...workerAccountEnv(worker) }, run);
     if (session !== null) return { resume: { session, prompt: RESUME_CONTINUE_PROMPT } };
-    return { prompt: `${worker.prompt}${RESUME_MISSING_NOTE}` };
-  } catch {
-    return {};
+    return fallbackRerun(host, worker, "session not found");
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : "could not read the previous run";
+    return fallbackRerun(host, worker, reason);
   }
 }
 

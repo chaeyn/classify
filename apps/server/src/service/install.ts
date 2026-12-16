@@ -39,6 +39,7 @@ export interface InstallServiceOptions {
   readonly shippedHelpers?: readonly string[];
   readonly detach?: DetachedRun;
   readonly wait?: (ms: number) => Promise<void>;
+  readonly update?: boolean;
 }
 
 interface InstallResult {
@@ -80,8 +81,29 @@ async function installSystemd(
   await chmod(unitDir, DIRECTORY_MODE);
 
   const primary = options.join;
+  const text = primary !== undefined
+    ? systemdUnit({ ...options, join: primary, path })
+    : systemdUnit({
+        execPath: options.execPath,
+        scriptPath: options.scriptPath,
+        dataDir: options.dataDir,
+        credentialPath,
+        path,
+      });
+  if (options.update === true) {
+    if ((await existingText(unitPath)) === text) {
+      return { unitPath, warnings: [], summary: [`user service: ${unitPath}`, "update: unchanged"].join("\n") };
+    }
+    await writeFile(unitPath, text, { mode: 0o644 });
+    await chmod(unitPath, 0o644);
+    const reload = await run("systemctl", ["--user", "daemon-reload"]);
+    if (reload.status !== 0) {
+      throw new DaemonError("refused", failed("systemctl --user daemon-reload", reload.stderr));
+    }
+    return { unitPath, warnings: [], summary: [`user service: ${unitPath}`, "update: rewritten"].join("\n") };
+  }
   if (primary !== undefined) {
-    await writeFile(unitPath, systemdUnit({ ...options, join: primary, path }), { mode: 0o644 });
+    await writeFile(unitPath, text, { mode: 0o644 });
     await chmod(unitPath, 0o644);
     await enableSystemd(run);
     const warnings = await ensureLinger(run, options.user ?? userInfo().username);
@@ -108,13 +130,6 @@ async function installSystemd(
   }
   if (existing === "missing") await encryptKey(run, credentialPath);
 
-  const text = systemdUnit({
-    execPath: options.execPath,
-    scriptPath: options.scriptPath,
-    dataDir: options.dataDir,
-    credentialPath,
-    path,
-  });
   await writeFile(unitPath, text, { mode: 0o644 });
   await chmod(unitPath, 0o644);
 
@@ -180,7 +195,16 @@ async function installLaunchd(
     run,
     ...(options.shippedHelpers === undefined ? {} : { shipped: options.shippedHelpers }),
   });
-  await writeFile(unitPath, launchdPlist(options, path, helper.executable), { mode: 0o644 });
+  const text = launchdPlist(options, path, helper.executable);
+  if (options.update === true) {
+    if ((await existingText(unitPath)) === text) {
+      return { unitPath, warnings: [], summary: [`user agent: ${unitPath}`, "update: unchanged"].join("\n") };
+    }
+    await writeFile(unitPath, text, { mode: 0o644 });
+    await chmod(unitPath, 0o644);
+    return { unitPath, warnings: [], summary: [`user agent: ${unitPath}`, "update: rewritten"].join("\n") };
+  }
+  await writeFile(unitPath, text, { mode: 0o644 });
   await chmod(unitPath, 0o644);
 
   const domain = `gui/${String(uid)}`;
@@ -364,6 +388,15 @@ function launchdPlist(options: InstallServiceOptions, path: string, executable: 
     `</plist>`,
     "",
   ].join("\n");
+}
+
+async function existingText(path: string): Promise<string | null> {
+  try {
+    return await readFile(path, "utf8");
+  } catch (error) {
+    if (errorCode(error) === "ENOENT") return null;
+    throw error;
+  }
 }
 
 async function runsPlainNode(unitPath: string): Promise<boolean> {
