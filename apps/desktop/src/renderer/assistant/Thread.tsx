@@ -77,6 +77,7 @@ import {
   chunkWaitMs,
   correctionFor,
   measureRow,
+  remeasureAnchor,
   type RowAnchor,
 } from './scrollAnchor'
 import { NEAR_TOP_PX, type OlderStatus } from './olderHistory'
@@ -830,6 +831,7 @@ export function Thread({
     scrollTop: 0,
   })
   const anchorRef = useRef<RowAnchor | null>(null)
+  const holdGeneration = useRef<number | null>(null)
   const pointerY = useRef<number | null>(null)
   const lastUserScroll = useRef(0)
   const olderLock = useRef(false)
@@ -871,11 +873,22 @@ export function Thread({
       const generation = ++programmaticScroll.current.generation
       programmaticScroll.current.ignore = true
       const next = correctionFor(element, topEdge.current, anchorRef.current, allowGrowthFallback)
+      holdGeneration.current = next !== null ? generation : null
       if (next !== null) element.scrollTop = next
-      rememberAnchor(element)
+      const anchor = anchorRef.current
+      const kept = anchor ? remeasureAnchor(element, anchor) : null
+      if (kept) {
+        anchorRef.current = kept
+        anchorStale.current = false
+      } else {
+        rememberAnchor(element)
+      }
+      topEdge.current.scrollTop = element.scrollTop
+      topEdge.current.scrollHeight = element.scrollHeight
       requestAnimationFrame(() => {
         if (programmaticScroll.current.generation === generation) {
           programmaticScroll.current.ignore = false
+          if (holdGeneration.current === generation) holdGeneration.current = null
         }
       })
     },
@@ -1253,8 +1266,8 @@ export function Thread({
     const prepended =
       before.first !== null && first !== null && first !== before.first && last === before.last
     if (prepended) olderBurst.current = 0
-    if (prepended && !stickRef.current.following) holdReadingPosition(element, true)
-    else rememberAnchor(element)
+    if (stickRef.current.following) rememberAnchor(element)
+    else holdReadingPosition(element, prepended)
     topEdge.current.first = first
     topEdge.current.last = last
   }, [holdReadingPosition, rememberAnchor, rows])
@@ -1380,7 +1393,7 @@ export function Thread({
     if (!element) return
     updateThreadEdgeFades(element)
     if (programmaticScroll.current.ignore) {
-      rememberAnchor(element)
+      if (holdGeneration.current !== programmaticScroll.current.generation) rememberAnchor(element)
       noteJumpDistance(element)
       return
     }

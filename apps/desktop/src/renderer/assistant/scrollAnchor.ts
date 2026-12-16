@@ -126,6 +126,13 @@ function anchorOffsetTop(scroller: HTMLElement, key: string): number | null {
   return rowForKey(scroller, key)?.offsetTop ?? null
 }
 
+export function remeasureAnchor(scroller: HTMLElement, anchor: RowAnchor): RowAnchor | null {
+  const row = rowForKey(scroller, anchor.key)
+  if (!row) return null
+  const offsetTop = row.offsetTop
+  return { key: anchor.key, viewportOffset: offsetTop - scroller.scrollTop, offsetTop }
+}
+
 export function correctionFor(
   scroller: HTMLElement,
   before: { scrollTop: number; scrollHeight: number },
