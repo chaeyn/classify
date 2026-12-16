@@ -126,6 +126,39 @@ describe("worker requests on a joined device", () => {
     expect(statSync(runDir).isDirectory()).toBe(true);
   });
 
+  it("adds the missing-session note and logs why when a joined resume cannot find its run or session", async () => {
+    const world = box();
+    const older = "20260102-0304-old";
+    const dir = join(world.dataDir, "runs", older);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "started_at"), "2026-01-02T03:04:00Z\n");
+    writeFileSync(join(dir, "tmux_target"), `maru-runs:${older}\n`);
+    const logs: string[] = [];
+    const handlers = workerRequestHandlers({
+      db: store(world.dataDir),
+      dataDir: world.dataDir,
+      runEnv: world.runEnv,
+      log: (_level, event, fields) => logs.push(JSON.stringify({ event, ...fields })),
+    });
+    const context = { signal: new AbortController().signal, part: () => undefined };
+
+    const gone = await handlers["worker.resume"]?.(
+      { worker: "wrk-gone", engine: "claude-code", folder: world.work, prompt: "say hello", env: {}, previous: "maru-runs:20260102-0305-gone" },
+      context,
+    );
+    expect(gone?.tmux).not.toBeNull();
+    expect(logs.some((line) => line.includes('"event":"worker-rerun"') && line.includes('"worker":"wrk-gone"') && line.includes("gone"))).toBe(true);
+    if (gone?.tmux === null || gone?.tmux === undefined) throw new Error("no tmux target");
+    expect(readFileSync(join(world.dataDir, "runs", gone.tmux.slice(gone.tmux.lastIndexOf(":") + 1), "prompt.txt"), "utf8")).toContain("could not be found");
+
+    const missing = await handlers["worker.resume"]?.(
+      { worker: "wrk-nosession", engine: "claude-code", folder: world.work, prompt: "say hello", env: {}, previous: `maru-runs:${older}` },
+      context,
+    );
+    expect(missing?.tmux).not.toBeNull();
+    expect(logs.some((line) => line.includes('"event":"worker-rerun"') && line.includes('"worker":"wrk-nosession"') && line.includes("session not found"))).toBe(true);
+  });
+
   it("refuses a tmux target that names no run and a bad env name, and answers a launch that cannot start with its problem", async () => {
     const world = box();
     const handlers = workerRequestHandlers({ db: store(world.dataDir), dataDir: world.dataDir, runEnv: world.runEnv });
