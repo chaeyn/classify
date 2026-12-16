@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import type { TurnUsage, UsageKind } from "@chaeyn/maru-protocol";
 import { int } from "../db/rows.js";
@@ -69,11 +70,18 @@ export async function* meteredStream(
   options: ProviderCallOptions,
 ): AsyncGenerator<ModelEvent> {
   const { db, now, ...call } = meter;
+  const keyed: ModelRequest = request.cacheKey === undefined
+    ? { ...request, cacheKey: backgroundCacheKey(call.kind, request.system) }
+    : request;
   const report = { ...call, account: loaded.account.id, model: request.model, wire: loaded.account.wire };
-  for await (const event of loaded.provider.stream(request, loaded.account, options)) {
+  for await (const event of loaded.provider.stream(keyed, loaded.account, options)) {
     if (event.type === "usage") recordModelUsage(db, { ...report, at: now().toISOString() }, event);
     yield event;
   }
+}
+
+function backgroundCacheKey(kind: UsageKind, system: string | undefined): string {
+  return createHash("sha256").update(`background\0${kind}\0${system ?? ""}`).digest("hex").slice(0, 32);
 }
 
 function whole(value: number): number {
