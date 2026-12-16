@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -44,6 +44,7 @@ export type SelfUpdateDeps = {
   readonly service: ServiceKind | null;
   readonly port: () => number;
   readonly runInstaller: InstallerRun;
+  readonly syncService?: (appDir: string) => Promise<void>;
   /** Starts the restart helper apart from this process, so it outlives the restart. */
   readonly launch: (service: ServiceKind, script: string) => void;
   /** Runs `launch` after the answer is sent. */
@@ -119,8 +120,21 @@ export function createSelfUpdate(deps: SelfUpdateDeps): SelfUpdate {
         );
       }
       const service = deps.service;
+      const app = join(install.dir, "app");
+      if (deps.syncService !== undefined) {
+        try {
+          await deps.syncService(app);
+        } catch (error) {
+          restorePreviousApp(app);
+          const reason = error instanceof Error ? error.message : "the service unit could not be updated";
+          throw new MethodError(
+            "unavailable",
+            `The server update failed: ${reason}. Maru Server keeps running ${displayVersion(from)}.`,
+          );
+        }
+      }
       const script = restartScript({
-        app: join(install.dir, "app"),
+        app,
         port: deps.port(),
         target: version,
         restart: restartCommand(service),
@@ -158,9 +172,33 @@ function lastLine(output: string): string {
   return last.replace(/^install\.sh:\s*(error:\s*)?/i, "").slice(0, 300);
 }
 
+function restorePreviousApp(app: string): void {
+  const previous = `${app}.previous`;
+  const failed = `${app}.failed`;
+  try {
+    if (!existsSync(previous)) return;
+    rmSync(failed, { recursive: true, force: true });
+    renameSync(app, failed);
+    renameSync(previous, app);
+  } catch {
+    return;
+  }
+}
+
 export function restartCommand(service: ServiceKind): string {
-  if (service === "systemd") return `systemctl --user restart ${SYSTEMD_UNIT}`;
-  return `launchctl kickstart -k "gui/$(id -u)/${LAUNCHD_LABEL}"`;
+  if (service === "systemd") return `systemctl --user daemon-reload\nsystemctl --user restart ${SYSTEMD_UNIT}`;
+  const job = `"gui/$(id -u)/${LAUNCHD_LABEL}"`;
+  const plist = `"$HOME/Library/LaunchAgents/${LAUNCHD_LABEL}.plist"`;
+  return [
+    `launchctl bootout ${job} 2>/dev/null || true`,
+    "tries=0",
+    `until launchctl bootstrap "gui/$(id -u)" ${plist}; do`,
+    "  tries=$((tries + 1))",
+    '  if [ "$tries" -ge 10 ]; then exit 1; fi',
+    "  sleep 1",
+    "done",
+    `launchctl enable ${job}`,
+  ].join("\n");
 }
 
 /**
@@ -255,9 +293,32 @@ export function systemSelfUpdate(options: {
     ...(options.workers === undefined ? {} : { workers: options.workers }),
     runInstaller: (installer, env) =>
       runInstaller(installer, { ...options.env, ...env }),
+    syncService: (appDir) => syncServiceUnit(appDir, options.env),
     launch: (service, script) => {
       launchHelper(service, script, options.env);
     },
+  });
+}
+
+function syncServiceUnit(appDir: string, env: NodeJS.ProcessEnv): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    const child = spawn(process.execPath, [join(appDir, "apps", "server", "dist", "cli", "bin.js"), "service", "install", "--update"], {
+      env,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let output = "";
+    const keep = (chunk: Buffer) => {
+      output = (output + chunk.toString("utf8")).slice(-8000);
+    };
+    child.stdout.on("data", keep);
+    child.stderr.on("data", keep);
+    child.on("error", (error) => {
+      reject(new Error(`service unit: ${error.message}`));
+    });
+    child.on("close", (code) => {
+      if (code === 0) resolve();
+      else reject(new Error(`service unit: ${lastLine(output)}`));
+    });
   });
 }
 

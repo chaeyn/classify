@@ -406,6 +406,22 @@ describe("maru service install", () => {
     expect(calls.some((call) => call.command === "systemd-creds")).toBe(true);
     expect(calls.filter((call) => call.command === "systemctl").every((call) => call.args[0] === "--user")).toBe(true);
 
+    const unitPath = join(home, ".config", "systemd", "user", SYSTEMD_UNIT);
+    await writeFile(unitPath, "[Unit]\nDescription=Maru Server\n", { mode: 0o644 });
+    const updateCalls: Call[] = [];
+    const updated = await run(["service", "install", "--update"], {
+      env: { MARU_HOME: dataDir },
+      home,
+      platform: "linux",
+      uid: 1000,
+      runCommand: recordingRunner(updateCalls),
+      program: { execPath: EXEC, scriptPath: SCRIPT },
+    });
+    expect(updated.exitCode).toBe(0);
+    expect(updated.stdout).toContain("update: rewritten");
+    expect(await readFile(unitPath, "utf8")).toContain("KillMode=process");
+    expect(updateCalls.map((call) => [call.command, ...call.args])).toEqual([["systemctl", "--user", "daemon-reload"]]);
+
     const missing: Call[] = [];
     const refused = await run(["service", "install"], {
       env: { MARU_HOME: dataDir },
