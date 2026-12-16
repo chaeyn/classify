@@ -14,7 +14,7 @@ const now = Date.now()
 const message = (extra: Partial<Message> = {}): Message => ({
   id: 'secret-1',
   role: 'assistant',
-  text: `${LABEL}\n\nTo answer with Claude\n\nStored in account:anthropic/work`,
+  text: `${LABEL}\n\nTo answer with Claude\n\nSaves to account:anthropic/work`,
   timestamp: now - 60_000,
   attachments: [],
   error: false,

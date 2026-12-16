@@ -18,6 +18,12 @@ const STATE_LABEL: Record<Exclude<Shown, 'open'>, MessageKey> = {
   expired: 'chat.secret.expired',
 }
 
+const TARGET_LABEL = {
+  open: 'chat.secret.savesTo',
+  saved: 'chat.secret.storedIn',
+  other: 'chat.secret.target',
+} as const satisfies Record<string, MessageKey>
+
 function secretsApi() {
   return (window as { maru?: Partial<MaruBridge> }).maru?.secrets
 }
@@ -91,7 +97,7 @@ export function SecretCard({ message, card }: { message: Message; card: SecretCa
       </header>
       <p className="secret-card-reason">{card.reason}</p>
       <p className="secret-card-target">
-        <span>{t('chat.secret.storedIn')}</span>
+        <span>{t(TARGET_LABEL[shown === 'saved' ? 'saved' : shown === 'open' ? 'open' : 'other'])}</span>
         <code>{card.target}</code>
       </p>
       {open ? (

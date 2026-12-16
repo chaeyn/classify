@@ -13,7 +13,7 @@ A bot posts a **secret card** instead. The person pastes the value into a masked
 
 ## User stories
 
-- My bot needs an Anthropic key. It posts a card titled "Anthropic API key" with the reason and "Stored in account:anthropic/work". I paste the key, press Save, and the card shows `••••` and the last four characters. A new API key account appears in Models, and the bot's next turn starts with "Saved: Anthropic API key is stored in account:anthropic/work."
+- My bot needs an Anthropic key. It posts a card titled "Anthropic API key" with the reason and "Saves to account:anthropic/work". I paste the key, press Save, and the card shows Saved, "Stored in account:anthropic/work", `••••`, and the last four characters. A new API key account appears in Models, and the bot's next turn starts with "Saved: Anthropic API key is stored in account:anthropic/work."
 - I do not want to give the key. I press Cancel. Nothing is stored, and the bot is told "Cancelled".
 - I come back an hour later. The card says Expired, and Save is gone.
 
@@ -43,14 +43,14 @@ secret: {
 }
 ```
 
-`last4` is the last four characters of a value of at least 12 characters, and empty for a shorter value. The row is stored with `post: "reply"`, and its `text` is a plain-text copy for clients and the model context of the next turn:
+`last4` is the last four characters of a value of at least 12 characters, and empty for a shorter value. The row is stored with `post: "reply"`, and its `text` is a plain-text copy for clients and the model context of the next turn. Before an answer it says where a value would go, so it never claims a secret is stored before the write. Once the card is answered, `storeOutcome` rewrites the text to `Stored in <target>` when saved, and `Not stored: <target>` when cancelled or expired:
 
 ```text
 Anthropic API key
 
 To answer with Claude
 
-Stored in account:anthropic/work
+Saves to account:anthropic/work
 ```
 
 ### Targets
@@ -92,7 +92,7 @@ The server checks the target when the card is posted and again on Save, so a bot
 - A bot caller is refused. The bot gate refuses the method before it runs.
 - An answered card returns itself unchanged. A second Save does not write again.
 - A card past `expiresAt` is stored as `expired`, and the call fails with `conflict`.
-- Save runs the check when the card has one, then writes the value to the target. On failure the card stays open and the error goes back to the person. On success the card stores `saved` with `last4`, an audit row `secret.save` names the person, and the person's next message "Saved: <label> is stored in <target>." starts the bot's next turn.
+- Save runs the check when the card has one, then writes the value to the target. On failure the card stays open, keeps its "Saves to <target>" text, and the error goes back to the person; nothing is stored. On success the card stores `saved` with `last4`, the message text becomes "Stored in <target>", an audit row `secret.save` names the person, and the person's next message "Saved: <label> is stored in <target>." starts the bot's next turn.
 - Cancel stores `cancelled`, writes `secret.cancel`, and posts "Cancelled: <label>. Nothing was saved."
 
 `maru secret save <message>` reads the value from stdin (a masked prompt on a terminal), and `maru secret cancel <message>` cancels, so the method has a command like every other one.
@@ -101,7 +101,7 @@ The server checks the target when the card is posted and again on Save, so a bot
 
 The card is drawn in place of the bubble (DESIGN.md, Secret card). The label is the title, then the reason and the target. The field is a password input where paste works, with a show and hide toggle. Save and Cancel use the run card's buttons. A double click sends once. A refusal is shown on the card and Save works again. The field is cleared after Save. A saved card shows `••••` and the last four characters, and cancelled and expired cards show their state with no field.
 
-The card needs no new element for the new targets: the Stored in line shows the target, and a refusal from a check, an offline device, or a missing folder is the server message in the card's existing error line. `npm run ui:audit` states: `secret-card-open`, `secret-card-error`, `secret-card-saved`, `secret-card-cancelled`, `secret-card-expired`.
+The card needs no new element for the new targets: the target line says Saves to the target while open, Stored in once saved, and Target when cancelled or expired; a refusal from a check, an offline device, or a missing folder is the server message in the card's existing error line. `npm run ui:audit` states: `secret-card-open`, `secret-card-error`, `secret-card-saved`, `secret-card-cancelled`, `secret-card-expired`.
 
 ## Security & approvals
 

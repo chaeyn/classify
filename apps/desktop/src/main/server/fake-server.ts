@@ -941,7 +941,7 @@ export class FakeMaruServer {
       id: input.id,
       conversation: input.conversation,
       turn: null,
-      text: `${input.label}\n\n${input.reason}\n\nStored in ${input.target}`,
+      text: `${input.label}\n\n${input.reason}\n\nSaves to ${input.target}`,
       post: 'reply',
       attachments: [],
       model: null,
@@ -3117,7 +3117,12 @@ export class FakeMaruServer {
               ? { by: 'saved', last4: answer.value.length >= 12 ? answer.value.slice(-4) : '' }
               : { by: 'cancelled' },
         }
-        this.updateRow(row.id, { secret: card })
+        this.updateRow(row.id, {
+          text: `${row.secret.label}\n\n${row.secret.reason}\n\n${
+            card.outcome?.by === 'saved' ? 'Stored in' : card.outcome === undefined ? 'Saves to' : 'Not stored:'
+          } ${row.secret.target}`,
+          secret: card,
+        })
         return { ok: true, result: card }
       }
       case 'worker.list': {
