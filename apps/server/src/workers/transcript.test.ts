@@ -85,6 +85,15 @@ describe("findTranscript", () => {
     expect(await recentTranscripts(root, 2, 0)).toEqual([join(root, "two", "nested", "deep.jsonl")]);
   });
 
+  it("matches a Claude Code first user message wrapped by a slash command", () => {
+    const marker = transcriptMarker("20260101-0000-say-hello");
+    const wrapped = claudeUser(
+      `<command-message>pstack:poteto-mode</command-message>\n<command-name>/pstack:poteto-mode</command-name>\n<command-args>Say hello\nwrite to /runs${marker}</command-args>`,
+    );
+    const meta = line({ type: "user", isMeta: true, message: { role: "user", content: [{ type: "text", text: "skill text" }] } });
+    expect(ownsTranscript(followClaude, wrapped + meta, marker)).toBe(true);
+  });
+
   it("finds a codex rollout under its dated folders", async () => {
     const root = box();
     const day = join(root, "2026", "01", "01");
