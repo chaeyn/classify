@@ -1,7 +1,7 @@
 import { safeMessage } from "../classify.js";
 import { resetFromEpochSeconds } from "../usage.js";
 import { Cancelled, type Failure, type FailureAction, type FailureClass } from "../types.js";
-import { AgentError, isStepLimitStop, isStepLimitText, stepLimitMessage } from "./error.js";
+import { AgentError, McpStartError, isStepLimitStop, isStepLimitText, stepLimitMessage } from "./error.js";
 import { apiStatusOf } from "./api-status.js";
 import { RpcError, field } from "./jsonrpc.js";
 import { claudeLimitFromRateLimit, claudeLimitMessage, isClaudeLimitText, type ClaudeLimit } from "./usage.js";
@@ -30,6 +30,9 @@ type Stop = (typeof STOPS)[number];
 export function classifyAgent(error: unknown): FailureClass {
   if (error instanceof Cancelled || (error instanceof Error && error.name === "AbortError")) {
     return failure("cancelled", "cancelled", null);
+  }
+  if (error instanceof McpStartError) {
+    return { failure: "invalid_request", action: "stop", retryAfterSeconds: null, message: error.message, skip: "none" };
   }
   const stop = readStop(error);
   if (stop === "end" || stop === "tool_use" || stop === "max_tokens") {
