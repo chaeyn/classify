@@ -825,6 +825,7 @@ export function Thread({
   onLoadOlder,
   visible = true,
   header = null,
+  footer = null,
   reveal = null,
   onRevealed,
 }: {
@@ -842,6 +843,7 @@ export function Thread({
   onLoadOlder?(): void
   visible?: boolean
   header?: ReactNode
+  footer?: ReactNode
   reveal?: string | null
   onRevealed?(id: string): void
 }) {
@@ -1544,6 +1546,7 @@ export function Thread({
                   compactWorkTrace={compactWorkTrace}
                 />
               ))}
+              {footer}
             </div>
             <p className="sr-only" role="status">
               {announcement}

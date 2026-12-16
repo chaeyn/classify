@@ -107,7 +107,7 @@ import {
 } from '../../shared/get-started'
 import { macServerActive } from '../../shared/mac-server'
 import { MovedBanner } from './MovedBanner'
-import { Thread } from './Thread'
+import { Thread, type ThreadItem } from './Thread'
 import { useJobs } from './useJobs'
 import { subagentCountLabel } from './work'
 import { t, useLanguage, useT } from '../i18n'
@@ -326,6 +326,26 @@ function ChatComposer({
   )
 }
 
+function isBotGreeting(item: ThreadItem): boolean {
+  if (item.kind !== 'bubble') return false
+  const { message } = item
+  return (
+    message.role === 'assistant' &&
+    !message.progressNote &&
+    !message.failure &&
+    !message.error &&
+    message.text.trim() !== '' &&
+    message.attachments.length === 0 &&
+    message.routineLabel === undefined
+  )
+}
+
+function starterTasksVisible(items: readonly ThreadItem[]): boolean {
+  const rows = items.filter((item) => item.kind !== 'day-stamp' && item.kind !== 'new-divider')
+  if (rows.length === 0) return true
+  return rows.length === 1 && rows[0] !== undefined && isBotGreeting(rows[0])
+}
+
 function StarterTasks({
   disabled,
   onPick,
@@ -458,6 +478,7 @@ function ConversationThread({
   onFollowingChange,
   visible,
   header,
+  starterTasks,
 }: {
   agent: Agent | null
   isGroup: boolean
@@ -480,6 +501,7 @@ function ConversationThread({
   onFollowingChange: (following: boolean) => void
   visible: boolean
   header: ReactNode
+  starterTasks?: ReactNode
 }) {
   const t = useT()
   const state = useDraftAssistantState()
@@ -488,6 +510,7 @@ function ConversationThread({
     return placeWorkerStarts(timeline, workers, openKey, teamWorkerScope)
     // eslint-disable-next-line react-hooks/exhaustive-deps, react/memo-dependencies
   }, [state, now, workers, openKey, teamWorkerScope, t])
+  const starter = starterTasks && starterTasksVisible(items) ? starterTasks : null
   if (items.length === 0) {
     if (isGroup) {
       return (
@@ -500,7 +523,12 @@ function ConversationThread({
         </div>
       )
     }
-    return <EmptyConversation agent={agent} />
+    return (
+      <>
+        <EmptyConversation agent={agent} />
+        {starter}
+      </>
+    )
   }
   return (
     <Thread
@@ -521,6 +549,7 @@ function ConversationThread({
       onFollowingChange={onFollowingChange}
       visible={visible}
       header={header}
+      footer={starter}
     />
   )
 }
@@ -1016,8 +1045,17 @@ export function Conversation({
     (transcript?.status === 'ready' &&
       transcript.messages.some((message) => message.role === 'user')) ||
     Boolean(openKey && state.outbox[openKey]?.length)
-  const showStarterTasks =
-    view?.kind === 'agent' && (!view.session || transcript?.status === 'ready') && !hasUserMessage
+  const starterTasks =
+    view?.kind === 'agent' && !hasUserMessage ? (
+      <StarterTasks
+        disabled={!connected}
+        suggested={showSuggestedFirst}
+        onPick={(text) => {
+          markDockSeen()
+          void store.send(text, [], undefined, sendOptions(compose))
+        }}
+      />
+    ) : null
   let body
   if (!view && getStartedOpen && !stepsDone) {
     body = (
@@ -1094,7 +1132,10 @@ export function Conversation({
         </p>
       </div>
     ) : (
-      <EmptyConversation agent={agent} />
+      <>
+        <EmptyConversation agent={agent} />
+        {starterTasks}
+      </>
     )
   } else if (transcript?.status === 'ready') {
     body = (
@@ -1123,6 +1164,7 @@ export function Conversation({
         header={
           catchUp.view ? <CatchUpCard view={catchUp.view} onDismiss={catchUp.dismiss} /> : null
         }
+        starterTasks={starterTasks}
       />
     )
   } else if (transcript?.status === 'failed') {
@@ -1185,16 +1227,6 @@ export function Conversation({
             />
           </Suspense>
         ) : null}
-        {showStarterTasks && (
-          <StarterTasks
-            disabled={!connected}
-            suggested={showSuggestedFirst}
-            onPick={(text) => {
-              markDockSeen()
-              void store.send(text, [], undefined, sendOptions(compose))
-            }}
-          />
-        )}
         {showComposer && (
           <div className="composer-dock">
             {openKey && (
