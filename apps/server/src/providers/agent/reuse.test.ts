@@ -257,6 +257,48 @@ describe("one Claude Code process per conversation", () => {
     expect(mcp.args[1]).toMatch(/mcp-stdio\.(ts|js)$/);
   });
 
+  it("serves the maru MCP server over stdio even when the adapter offers MCP over ACP", async () => {
+    const fixture = setup({ env: { MARU_FAKE_ACP_MCP: "1" } });
+    const reply = await turn(fixture.provider, "conv-1", [user("hello")]);
+    expect(reply.text).toBe("ok");
+    const mcp = JSON.parse(readFileSync(join(fixture.fakeDir, "mcp.json"), "utf8")) as {
+      command?: string;
+      args?: string[];
+      type?: string;
+    };
+    expect(mcp.type).toBeUndefined();
+    expect(mcp.command).toBe(process.execPath);
+    expect(existsSync(mcp.args?.[1] ?? "")).toBe(true);
+  });
+
+  it("retries once with a fresh process when the maru MCP server fails to start, then fails the turn", async () => {
+    const fixture = setup({ env: { MARU_FAKE_MCP_FAIL: "1" } });
+    await expect(turn(fixture.provider, "conv-1", [user("hello")])).rejects.toThrow(
+      "Maru tools could not start: Its tools are unavailable in this session. Synthetic MCP error.",
+    );
+    const sessions = opened(fixture.fakeDir);
+    expect(sessions).toHaveLength(2);
+    expect(closed(fixture.fakeDir)).toEqual(sessions.map((session) => session.sessionId));
+    const failure = logged.find((line) => line.event === "mcp server failed to start");
+    expect(failure?.fields).toMatchObject({
+      conversation: "conv-1",
+      bot: "bot-1",
+      server: "maru",
+      reason: "Its tools are unavailable in this session. Synthetic MCP error.",
+    });
+    expect(String(failure?.fields["stderr"] ?? "")).toContain("synthetic start failure");
+  });
+
+  it("continues the turn when the maru MCP server starts on the retry process", async () => {
+    const fixture = setup({ env: { MARU_FAKE_MCP_FAIL_ONCE: "1" } });
+    const reply = await turn(fixture.provider, "conv-1", [user("hello")]);
+    expect(reply.text).toBe("ok");
+    const sessions = opened(fixture.fakeDir);
+    expect(sessions).toHaveLength(2);
+    expect(closed(fixture.fakeDir)).toEqual([sessions[0]?.sessionId]);
+    expect(logged.filter((line) => line.event === "mcp server failed to start")).toHaveLength(1);
+  });
+
   it("closes a one-off session after its turn", async () => {
     const fixture = setup({});
     const call: ProviderCallOptions = {};
@@ -295,7 +337,7 @@ describe("one Claude Code process per conversation", () => {
   });
 });
 
-function setup(options: { readonly liveIdleMs?: number; readonly maxLive?: number }): { readonly provider: Provider; readonly fakeDir: string } {
+function setup(options: { readonly liveIdleMs?: number; readonly maxLive?: number; readonly env?: Readonly<Record<string, string>> }): { readonly provider: Provider; readonly fakeDir: string } {
   const fakeDir = mkdtempSync(join(tmpdir(), "maru-fake-"));
   dirs.push(fakeDir);
   setAgentLog((_level, event, fields) => {
@@ -303,7 +345,7 @@ function setup(options: { readonly liveIdleMs?: number; readonly maxLive?: numbe
   });
   const provider = createAgentProvider({
     command: [process.execPath, FAKE],
-    env: { MARU_FAKE_DIR: fakeDir },
+    env: { MARU_FAKE_DIR: fakeDir, ...options.env },
     idleMs: 60_000,
     liveIdleMs: options.liveIdleMs ?? 60_000,
     maxLive: options.maxLive ?? 6,

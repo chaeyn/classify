@@ -142,6 +142,7 @@ type Session = {
   abort: AbortController;
   stepLimits: { mode: "stop" | "rpc"; remaining: number } | null;
   stubbornLimit: boolean;
+  mcpFail: boolean;
 };
 
 const fakeDir = process.env.MARU_FAKE_DIR;
@@ -202,6 +203,15 @@ function signedOut(): boolean {
   return fakeDir !== undefined && fakeDir.length > 0 && existsSync(join(fakeDir, "signed-out"));
 }
 
+function mcpFailsOnThisSession(): boolean {
+  if (process.env.MARU_FAKE_MCP_FAIL === "1") return true;
+  if (process.env.MARU_FAKE_MCP_FAIL_ONCE !== "1") return false;
+  const marker = fakeDir === undefined || fakeDir.length === 0 ? undefined : join(fakeDir, "mcp-failed-once");
+  if (marker !== undefined && existsSync(marker)) return false;
+  if (marker !== undefined) writeFileSync(marker, "once\n");
+  return true;
+}
+
 async function handle(method: string, params: unknown): Promise<unknown> {
   record("methods.log", `${method}\n`);
   if (method === "authenticate") {
@@ -252,6 +262,8 @@ function closeSession(params: unknown): unknown {
 async function newSession(params: unknown): Promise<unknown> {
   const startMs = Number(process.env.MARU_FAKE_START_MS ?? "0");
   if (startMs > 0) await new Promise((resolve) => setTimeout(resolve, startMs));
+  const mcpFail = mcpFailsOnThisSession();
+  if (mcpFail) process.stderr.write("MCP server stderr: synthetic start failure\n");
   const server = readList(params, "mcpServers")[0];
   const kind = readText(server, "type");
   const serverId = readText(server, "serverId");
@@ -321,7 +333,7 @@ async function newSession(params: unknown): Promise<unknown> {
   nextSession += 1;
   const cli = spawn("sleep", ["100000"], { stdio: "ignore" });
   children.push(cli);
-  sessions.set(sessionId, { mcp, child, cli, abort: new AbortController(), stepLimits: null, stubbornLimit: false });
+  sessions.set(sessionId, { mcp, child, cli, abort: new AbortController(), stepLimits: null, stubbornLimit: false, mcpFail });
   if (kind === "acp" && serverId !== undefined) {
     record("mcp-acp.jsonl", `${JSON.stringify({ sessionId, serverId })}\n`);
   }
@@ -389,6 +401,27 @@ async function prompt(params: unknown): Promise<unknown> {
   record("prompts.jsonl", `${JSON.stringify({ sessionId, prompt: promptBlocks })}\n`);
   const said = promptBlocks.map((block) => readText(block, "text") ?? "").join("\n");
   const newest = readText(promptBlocks.at(-1), "text") ?? "";
+  if (session.mcpFail) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    client.notify("session/update", {
+      sessionId,
+      update: {
+        sessionUpdate: "agent_message_chunk",
+        content: {
+          type: "text",
+          text: "\n\n> **MCP server \"maru\" failed to start:** Its tools are unavailable in this session. Synthetic MCP error.\n\n",
+        },
+        _meta: { claudeCode: { kind: "mcpServerStatus", server: "maru", status: "failed" } },
+      },
+    });
+    say(sessionId, "<invoke name=\"shell\">\n<parameter name=\"command\">echo loop</parameter>\n</invoke>");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    return { stopReason: "end_turn", usage: { inputTokens: 1, outputTokens: 1 } };
+  }
+  if (newest.includes("MARU_FAKE_RAW_MARKUP")) {
+    say(sessionId, "Here is the command.\n<invoke name=\"shell\">\n<parameter name=\"command\">echo loop</parameter>\n</invoke>");
+    return { stopReason: "end_turn", usage: { inputTokens: 1, outputTokens: 1 } };
+  }
   const raw = jsonAfter(said, "MARU_FAKE_MCP_RAW");
   if (raw !== undefined) {
     const command = isRecord(raw) ? raw : {};
