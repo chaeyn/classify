@@ -59,6 +59,7 @@ export async function applyModelWording(
       system: WORDING_SYSTEM,
       messages: [{ role: "user", text: JSON.stringify(view) }],
       maxTokens: WORDING_TOKENS,
+      cacheTtl: "5m",
     };
     const load = services.loadProvider ?? defaultLoader(services);
     const loaded = await load(services.db, services.secrets, fast.account);

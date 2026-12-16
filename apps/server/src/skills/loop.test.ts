@@ -319,6 +319,17 @@ describe("skill evidence", () => {
 });
 
 describe("skill reflection", () => {
+  it("gives the reflection and judge helpers a 5-minute cache lifetime", async () => {
+    const f = fixture();
+    const a = toolEvidence(f, turn(f), { tool: "shell", status: "failed" });
+    const b = toolEvidence(f, turn(f), { tool: "shell", status: "failed" });
+    f.answers.push(proposals(create("release-notes", [a, b])), "cleared\nThe evidence supports it.");
+    const run = await runSkillReflection(f.host, { trigger: "manual" });
+    expect(run.status).toBe("done");
+    expect(f.requests).toHaveLength(2);
+    expect(f.requests.map((request) => request.cacheTtl)).toEqual(["5m", "5m"]);
+  });
+
   it("is on by default and applies a judged create from two occurrences with no approval", async () => {
     const f = fixture();
     expect(readLoop(f.db).enabled).toBe(true);

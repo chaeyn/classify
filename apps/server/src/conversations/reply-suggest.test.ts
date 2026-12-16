@@ -304,6 +304,14 @@ describe("example selection", () => {
 });
 
 describe("suggestion calls", () => {
+  it("gives the reply-suggest helper a 5-minute cache lifetime", async () => {
+    const world = seed({ fast: true });
+    const after = seedFiveOwnThenAnswer(world, "Should I ship the beta?");
+    world.answer = GO_REPLY;
+    await readReplySuggestion(world.host, { conversation: world.conversation, after });
+    expect(world.requests[0]?.cacheTtl).toBe("5m");
+  });
+
   it("makes one call for two concurrent requests and stores the row once", async () => {
     const world = seed({ fast: true });
     const after = seedFiveOwnThenAnswer(world, "Which beta?");
@@ -436,6 +444,18 @@ describe("suggestion calls", () => {
 });
 
 describe("style summary", () => {
+  it("gives the reply-style helper a 5-minute cache lifetime", async () => {
+    const world = seed({ fast: true });
+    world.clock = START + 3_600_000;
+    seedVoice(world, 20, START);
+    const after = answerTurn(world, "Should we ship the beta?");
+    world.answers = [GO_REPLY, "Short casual Korean."];
+    await readReplySuggestion(world.host, { conversation: world.conversation, after });
+    await settleReplyStyleWork();
+    const styleRequest = world.requests.find((request) => request.system === STYLE_SYSTEM);
+    expect(styleRequest?.cacheTtl).toBe("5m");
+  });
+
   it("builds and stores the style summary in the background after a suggestion request and uses it next time", async () => {
     const world = seed({ fast: true });
     world.clock = START + 3_600_000;

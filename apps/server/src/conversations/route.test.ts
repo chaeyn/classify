@@ -33,6 +33,15 @@ afterEach(async () => {
 const HOMEWORK = "Can you check my essay on the French revolution for the history class?";
 
 describe("out-of-scope hand-off", () => {
+  it("gives the routing helper a 5-minute cache lifetime", async () => {
+    const world = await boot();
+    const sent = await send(world, "msg-cache", "Quick question about the parser.");
+    await settleRouting();
+    await untilDone(world.db, sent.turn);
+    const routing = world.captured.find((request) => request.model === "fast-model");
+    expect(routing?.cacheTtl).toBe("5m");
+  });
+
   it("asks first, hands the person's own words over, and keeps them out of the sender's context", async () => {
     const world = await boot();
     world.answer = split([{ bot: "school", text: HOMEWORK, topic: "history essay", reason: "school work" }]);

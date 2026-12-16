@@ -413,7 +413,7 @@ function reflectRequest(db: DatabaseSync, catalog: readonly CatalogEntry[], evid
     }
   }
   if (evidence.length === 0) lines.push("(none)");
-  return { model: "", system: REFLECT_SYSTEM, messages: [{ role: "user", text: lines.join("\n") }], maxTokens: REFLECT_TOKENS };
+  return { model: "", system: REFLECT_SYSTEM, messages: [{ role: "user", text: lines.join("\n") }], maxTokens: REFLECT_TOKENS, cacheTtl: "5m" };
 }
 
 async function complete(
@@ -606,6 +606,7 @@ async function judgeProposal(
       system: JUDGE_SYSTEM,
       messages: [{ role: "user", text: lines.join("\n") }],
       maxTokens: JUDGE_TOKENS,
+      cacheTtl: "5m",
     });
     if (answer === null) return { verdict: "not-cleared", reason: "the judge did not answer" };
     return parseReview(answer);

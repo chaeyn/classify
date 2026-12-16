@@ -41,6 +41,7 @@ export function vaultTaskModel(host: TaskModelHost, limits: TaskModelLimits = TI
         system,
         messages: [{ role: "user", text: prompt }],
         maxTokens: limits.maxTokens,
+        cacheTtl: "5m",
         signal,
         ...(target.effort === null || target.effort.length === 0 ? {} : { effort: target.effort }),
       },

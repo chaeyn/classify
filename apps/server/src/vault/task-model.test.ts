@@ -66,6 +66,15 @@ describe("vaultTaskModel", () => {
     expect(db.prepare("SELECT kind, bot_id, input, output FROM model_usage").all()).toEqual([{ kind: "vault-tidy", bot_id: "bot-1", input: 120, output: 30 }]);
   });
 
+  it("gives the vault helper call a 5-minute cache lifetime", async () => {
+    const { model, requests } = seed(true, [
+      { type: "text", text: "answer" },
+      { type: "done", stop: "end", rawStop: "end", refusal: "", output: [], error: undefined },
+    ]);
+    await model?.("system", "prompt", "bot-1");
+    expect(requests[0]?.cacheTtl).toBe("5m");
+  });
+
   it("sends a stable cache key and system prefix for the same background prompt", async () => {
     const done: ModelEvent = { type: "done", stop: "end", rawStop: "end", refusal: "", output: [], error: undefined };
     const { model, requests } = seed(true, [{ type: "text", text: "answer" }, done, { type: "text", text: "answer" }, done, { type: "text", text: "answer" }, done]);

@@ -68,6 +68,20 @@ describe("compaction", () => {
     });
   });
 
+  it("gives the compaction summary a 5-minute cache lifetime", async () => {
+    const db = open();
+    const { conversationId } = seedOne(db);
+    insertWindow(db);
+    insertOld(db, conversationId);
+    const requests: ModelRequest[] = [];
+    const summaries = { n: 0 };
+    const host = makeHost(db, pongs(requests, summaries));
+    const sent = sendConversation(host, { conversation: conversationId, id: "msg-cache", text: ASK });
+    await settle(db, sent.turn);
+    const summary = requests.find(isSummary);
+    expect(summary?.cacheTtl).toBe("5m");
+  });
+
   it("reads the history again after a near-window fold leaves folded rows out of the request", async () => {
     const db = open();
     const { conversationId } = seedOne(db);
