@@ -4,6 +4,7 @@ import { createServer, type Server, type Socket } from "node:net";
 import type { Readable } from "node:stream";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { now, scheduleTimer, type ClockTimer } from "../../clock.js";
 import { acpPromptUsage } from "../../engines/acp.js";
 import { acpEffortLevel } from "../../engines/acp-model.js";
 import {
@@ -20,7 +21,7 @@ import type { PermissionMode, UsageWindow } from "@chaeyn/maru-protocol";
 import { MODEL_TOOLS } from "../../tools/catalog.js";
 import { CACHE_TTL_MS, endedByBot, type AgentToolCall, type AgentToolResult, type ContentBlock, type ModelContent, type ModelRequest, type OwnToolApproval, type OwnToolRequest, type Usage } from "../types.js";
 import { AUTH_REQUIRED, isAgentAuthError } from "./classify.js";
-import { deltaFrom, digest, messagePrint } from "./delta.js";
+import { deltaFrom, digest, firstDifference, messagePrint, type HistoryChange } from "./delta.js";
 import { CHAT_ENGINES, type AfterReply, type ChatEngine } from "./engines.js";
 import { AgentError, McpStartError, STEP_LIMIT_FAILURE, isStepLimitStop, isStepLimitText, lastOutputLine, stepLimitExceededError } from "./error.js";
 import { field, list, Peer, RpcError, text } from "./jsonrpc.js";
@@ -127,7 +128,7 @@ type Entry = {
   stderr: { tail: string };
   imagesInPrompt: boolean;
   idleMs: number;
-  idle: ReturnType<typeof setTimeout> | undefined;
+  idle: ClockTimer | undefined;
   generation: number;
   stopped: boolean;
   retired: boolean;
@@ -135,6 +136,8 @@ type Entry = {
   lives: Set<Live>;
   busy: number;
 };
+
+type RestartDetail = HistoryChange;
 
 type Settings = {
   readonly system: string;
@@ -164,7 +167,7 @@ type Live = {
   retire: string | null;
   failed: boolean;
   sent: readonly string[];
-  idle: ReturnType<typeof setTimeout> | undefined;
+  idle: ClockTimer | undefined;
   closing: Promise<void> | undefined;
   pendingText: string;
   usage: Usage | null;
@@ -770,6 +773,7 @@ async function pickLive(
   const key = conversationKey(conversation);
   const existing = byConversation.get(key);
   let reason = stoppedFor.get(key) ?? "first turn";
+  let detail: RestartDetail | undefined;
   if (existing !== undefined) {
     const changed = whyRestart(existing, entry, settings, input.request.system ?? "", input.request.messages);
     if (changed.from !== null) {
@@ -778,15 +782,16 @@ async function pickLive(
         bot: conversation.bot,
         session: existing.sessionId,
         savedMs: existing.startMs,
-        ageMs: Date.now() - existing.startedAt,
+        ageMs: now() - existing.startedAt,
       });
       return { live: existing, from: changed.from, settings, systemNote: changed.note };
     }
     reason = changed.reason;
+    detail = changed.detail;
     await closeLive(existing, reason);
   }
   await makeRoom(input.maxLive ?? MAX_LIVE);
-  const live = await openLive(entry, input, conversation, settings, reason);
+  const live = await openLive(entry, input, conversation, settings, reason, detail);
   stoppedFor.delete(key);
   byConversation.set(key, live);
   return { live, from: 0, settings, systemNote: null };
@@ -798,7 +803,7 @@ function whyRestart(
   settings: Settings,
   system: string,
   messages: readonly ModelContent[],
-): { readonly from: number; readonly note: string | null } | { readonly from: null; readonly reason: string } {
+): { readonly from: number; readonly note: string | null } | { readonly from: null; readonly reason: string; readonly detail?: RestartDetail } {
   if (live.entry.accountId !== entry.accountId) return { from: null, reason: "account changed" };
   if (live.entry !== entry) return { from: null, reason: "agent restarted" };
   if (live.closing !== undefined || !bySession.has(live.sessionId)) return { from: null, reason: "process stopped" };
@@ -807,7 +812,7 @@ function whyRestart(
     if (live.settings[name] !== settings[name]) return { from: null, reason: `${settingName(name)} changed` };
   }
   const from = deltaFrom(live.sent, messages);
-  if (from === null) return { from: null, reason: "history changed" };
+  if (from === null) return { from: null, reason: "history changed", detail: firstDifference(live.sent, messages) };
   if (live.settings.system !== settings.system) {
     const note = changedSystemNote(live.systemText, system);
     if (note === null) return { from: null, reason: "system prompt changed" };
@@ -1023,6 +1028,7 @@ async function openLive(
   conversation: AgentConversation | null,
   settings: Settings,
   reason: string,
+  detail?: RestartDetail,
 ): Promise<Live> {
   clearIdle(entry);
   const holder: { live: Live | undefined } = { live: undefined };
@@ -1072,7 +1078,7 @@ async function openLive(
     server,
     socket,
     mcpStartFailure: null,
-    startedAt: began,
+    startedAt: now(),
     startMs: 0,
     lastUsed: nextUse(),
     cacheTtlMs: CACHE_TTL_MS[input.request?.cacheTtl ?? "5m"],
@@ -1123,6 +1129,7 @@ async function openLive(
       account: entry.accountId,
       session: live.sessionId,
       reason,
+      ...(detail === undefined ? {} : { changedAt: detail.changedAt, of: detail.of, role: detail.role }),
       startMs: live.startMs,
       live: lives.size,
     });
@@ -1215,7 +1222,7 @@ function dropLive(live: Live, reason: string): void {
     bot: live.conversation.bot,
     session: live.sessionId,
     reason,
-    ageMs: Date.now() - live.startedAt,
+    ageMs: now() - live.startedAt,
     live: lives.size,
   });
 }
@@ -1232,17 +1239,15 @@ function withTimeout(work: Promise<unknown>, ms: number): Promise<void> {
 
 function armLiveIdle(live: Live, ms: number): void {
   clearLiveIdle(live);
-  const timer = setTimeout(() => {
+  live.idle = scheduleTimer(() => {
     live.idle = undefined;
     if (!live.busy) void closeLive(live, "idle");
   }, ms);
-  timer.unref();
-  live.idle = timer;
 }
 
 function clearLiveIdle(live: Live): void {
   if (live.idle === undefined) return;
-  clearTimeout(live.idle);
+  live.idle.clear();
   live.idle = undefined;
 }
 
@@ -1606,17 +1611,15 @@ async function finish(entry: Entry): Promise<void> {
 function armIdle(entry: Entry): void {
   clearIdle(entry);
   const generation = entry.generation;
-  const timer = setTimeout(() => {
+  entry.idle = scheduleTimer(() => {
     if (entry.generation !== generation || entry.stopped || entry.busy > 0) return;
     void stopEntry(entry, "idle");
   }, entry.idleMs);
-  timer.unref();
-  entry.idle = timer;
 }
 
 function clearIdle(entry: Entry): void {
   if (entry.idle === undefined) return;
-  clearTimeout(entry.idle);
+  entry.idle.clear();
   entry.idle = undefined;
 }
 

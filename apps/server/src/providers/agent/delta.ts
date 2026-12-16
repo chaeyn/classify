@@ -12,6 +12,24 @@ export function deltaFrom(sent: readonly string[], messages: readonly ModelConte
   return from < messages.length ? from : null;
 }
 
+export type HistoryChange = {
+  readonly changedAt: number;
+  readonly of: number;
+  readonly role: string;
+};
+
+export function firstDifference(sent: readonly string[], messages: readonly ModelContent[]): HistoryChange {
+  const count = Math.min(sent.length, messages.length);
+  for (let index = 0; index < count; index += 1) {
+    const message = messages[index];
+    if (message === undefined || messagePrint(message) !== sent[index]) {
+      return { changedAt: index, of: sent.length, role: message?.role ?? "none" };
+    }
+  }
+  if (messages.length < sent.length) return { changedAt: messages.length, of: sent.length, role: "none" };
+  return { changedAt: messages.length, of: sent.length, role: "none" };
+}
+
 export function messagePrint(message: ModelContent): string {
   return digest(JSON.stringify(message));
 }

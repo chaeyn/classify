@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { assertOutsideUserData, createCache, findStep, isPromptSuggestion, mismatchText, OPENAI_CACHE_STEP, pickById, renderCompare, reportedSummary, SCENARIOS, sessionFiles, summarize } from "./tokens.mjs";
+import { assertOutsideUserData, createCache, findStep, isPromptSuggestion, mismatchText, OPENAI_CACHE_STEP, pickById, PROVIDER_CACHE, renderCompare, reportedSummary, SCENARIOS, sessionFiles, summarize } from "./tokens.mjs";
 
 const SPEC_0063_SCENARIOS = "c905bfd40cb14ab4623a12dfc8774e0f1398c3133303d788fda5304ee1091c7b";
 const SPEC_0064_SCENARIOS = "d9df9239b3fa09bbc9ce0b3263971620368fad7bc272f6ae88841836c3055d13";
@@ -155,7 +155,7 @@ describe("the scenarios", () => {
 describe("the scenarios of issue #1640", () => {
   it("grow a 1:1 chat past 160,000 tokens of history, and repeat the team chat pattern", () => {
     const [long, team] = pickById(SCENARIOS, "chat-long,team-pattern", "scenario");
-    expect(SCENARIOS.slice(-2)).toEqual([long, team]);
+    expect(SCENARIOS.slice(8, 10)).toEqual([long, team]);
     const history = (scenario) =>
       scenario.turns.reduce((total, turn) => total + turn.text.length + (turn.steps ?? []).reduce((sum, step) => sum + step.text.length, 0), 0) / 4;
     expect(long?.turns).toHaveLength(40);
@@ -332,5 +332,88 @@ describe("a live Claude Code session's prompt suggestion", () => {
     expect(isPromptSuggestion(body([{ role: "user", content: "hi" }, { role: "assistant", content: "Answer 1" }, { role: "user", content: [{ type: "text", text: suggestion }] }]))).toBe(true);
     expect(isPromptSuggestion(body([{ role: "user", content: "hi" }]))).toBe(false);
     expect(isPromptSuggestion(body([{ role: "user", content: suggestion }, { role: "assistant", content: "ok" }, { role: "user", content: "next" }]))).toBe(false);
+  });
+});
+
+describe("the fake cache lifetime", () => {
+  const marked = (ttl) => ({
+    model: "claude-sonnet-5-5",
+    system: [{ type: "text", text: "s".repeat(8000), cache_control: { type: "ephemeral", ttl } }],
+    messages: [{ role: "user", content: [{ type: "text", text: "a".repeat(400), cache_control: { type: "ephemeral", ttl } }] }],
+  });
+
+  it("expires a 5-minute entry after its lifetime and counts the write by lifetime", () => {
+    let at = 1_000_000;
+    const cache = createCache({ now: () => at });
+    const first = cache.account(marked("5m"));
+    expect(first.write).toBeGreaterThan(0);
+    expect(first.write5m).toBe(first.write);
+    expect(first.write1h).toBe(0);
+    at += 5 * 60_000 - 1;
+    const hit = cache.account(marked("5m"));
+    expect(hit.read).toBe(first.write + first.fresh);
+    expect(hit.write).toBe(0);
+    at += 5 * 60_000 + 2;
+    const expired = cache.account(marked("5m"));
+    expect(expired.read).toBe(0);
+    expect(expired.write).toBeGreaterThan(0);
+  });
+
+  it("keeps a 1-hour entry past 5 minutes and expires it after an hour", () => {
+    let at = 1_000_000;
+    const cache = createCache({ now: () => at });
+    const first = cache.account(marked("1h"));
+    expect(first.write1h).toBe(first.write);
+    expect(first.write5m).toBe(0);
+    at += 30 * 60_000;
+    const hit = cache.account(marked("1h"));
+    expect(hit.read).toBe(first.write + first.fresh);
+    expect(hit.write).toBe(0);
+    at += 60 * 60_000 + 1;
+    const expired = cache.account(marked("1h"));
+    expect(expired.read).toBe(0);
+    expect(expired.write1h).toBe(expired.write);
+  });
+});
+
+describe("the cost column", () => {
+  const marked = (ttl) => ({
+    model: "claude-sonnet-5-5",
+    system: [{ type: "text", text: "s".repeat(8000), cache_control: { type: "ephemeral", ttl } }],
+    messages: [{ role: "user", content: [{ type: "text", text: "a".repeat(400), cache_control: { type: "ephemeral", ttl } }] }],
+  });
+
+  it("adds one 5-minute write, cache reads, uncached input and output at the spec's prices", () => {
+    const cache = createCache({ now: () => 0 });
+    const first = marked("5m");
+    const second = marked("5m");
+    const counted = [cache.account(first), cache.account(second)];
+    const result = summarize(
+      counted.map((value, index) => ({ body: index === 0 ? first : second, counted: value, output: 10 })),
+      false,
+    );
+    const expected = (entry) =>
+      Math.round(
+        entry.counted.fresh + entry.counted.read * 0.05 + entry.counted.write5m * 1.25 + entry.counted.write1h * 2 + 10 * 5,
+      );
+    expect(result.costTotal).toBe(expected({ counted: counted[0] }) + expected({ counted: counted[1] }));
+  });
+
+  it("names each wire's cache rule", () => {
+    expect(PROVIDER_CACHE.responses).toMatchObject({ step: OPENAI_CACHE_STEP, write: false });
+    expect(PROVIDER_CACHE.antigravity).toMatchObject({ minTokens: 1024, write: false });
+    expect(PROVIDER_CACHE.subscription).toMatchObject({ marks: true, write: true });
+  });
+});
+
+describe("the cost scenarios", () => {
+  it("put team and return after the existing scenarios with the steps from spec 0100", () => {
+    const [team, back] = pickById(SCENARIOS, "team,return", "scenario");
+    expect(team?.team).toBe(true);
+    expect(team?.turns.map((step) => step.kind)).toEqual(["teamPost", "teamPost", "workerReport", "teamPost", "teamPost", "workerReport"]);
+    expect(team?.turns[3]?.plan).toHaveLength(1);
+    expect(back?.turns.filter((step) => step.wake === true)).toHaveLength(1);
+    expect(back?.turns.filter((step) => step.idle !== undefined).map((step) => step.idle)).toEqual([10, 40, 70]);
+    expect(back?.turns.filter((step) => step.text !== undefined && step.wake !== true)).toHaveLength(4);
   });
 });

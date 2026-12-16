@@ -1,8 +1,8 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeSdk, success } from "../../engines/claude-sdk-fake.test-util.js";
 import { BotEndedTurn, type AgentAccount, type CacheTtl, type ModelContent, type ModelEvent, type ModelTool, type Provider, type ProviderCallOptions } from "../types.js";
 import { closeAgentConversations, closeAgentProcesses, createAgentProvider, setAgentLog } from "./index.js";
@@ -19,6 +19,7 @@ const dirs: string[] = [];
 const logged: { event: string; fields: Readonly<Record<string, string | number>> }[] = [];
 
 afterEach(async () => {
+  vi.unstubAllEnvs();
   setAgentLog(null);
   logged.length = 0;
   await closeAgentProcesses();
@@ -87,6 +88,31 @@ describe("one Claude Code process per conversation", () => {
     expect(opened(fixture.fakeDir)).toHaveLength(2);
     expect(closed(fixture.fakeDir)).toHaveLength(1);
     expect(logged.find((line) => line.event === "claude process stop")?.fields).toMatchObject({ reason: "history changed" });
+  });
+
+  it("restarts the process when the history changes and says which message changed", async () => {
+    const fixture = setup({});
+    await turn(fixture.provider, "conv-1", [user("hello")]);
+    await turn(fixture.provider, "conv-1", [user("edited"), assistant("ok"), user("again")]);
+    const start = logged.filter((line) => line.event === "claude process start").at(-1);
+    expect(start?.fields).toMatchObject({ reason: "history changed", changedAt: 0, of: 1, role: "user" });
+    expect(JSON.stringify(start?.fields)).not.toContain("hello");
+    expect(JSON.stringify(start?.fields)).not.toContain("edited");
+  });
+
+  it("moves the live idle timer with the test clock offset", async () => {
+    const file = join(mkdtempSync(join(tmpdir(), "maru-clock-")), "clock");
+    dirs.push(file.slice(0, file.lastIndexOf("/")));
+    writeFileSync(file, "0");
+    vi.stubEnv("MARU_TEST_CLOCK_FILE", file);
+    const fixture = setup({ liveIdleMs: 30_000 });
+    await turn(fixture.provider, "conv-1", [user("hello")]);
+    writeFileSync(file, String(30_001));
+    await waitFor(() => closed(fixture.fakeDir).length === 1);
+    await turn(fixture.provider, "conv-1", [user("hello"), assistant("ok"), user("again")]);
+    expect(opened(fixture.fakeDir)).toHaveLength(2);
+    expect(logged.find((line) => line.event === "claude process stop")?.fields).toMatchObject({ reason: "idle" });
+    expect(logged.filter((line) => line.event === "claude process start").at(-1)?.fields).toMatchObject({ reason: "restart after idle" });
   });
 
   it("restarts the process when the model changes", async () => {
