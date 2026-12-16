@@ -34,13 +34,13 @@ While an assistant reply streams, the conversation follows the growing tail only
 
 ## Scope
 
-| In                                                                                      | Out                                                                     |
-| --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Stick / pause state machine driven by user scroll intent + near-bottom                  | Changing transcript / run streaming APIs                                |
+| In                                                                     | Out                                                               |
+| ---------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Stick / pause state machine driven by user scroll intent + near-bottom | Changing transcript / run streaming APIs                          |
 | One scroll-to-bottom button; the unseen count is a corner badge and the accessible name | A separate Jump to latest control, a text label, or a new-messages pill |
-| Resume follow after the user sends (new trailing user bubble)                           | Rail / subagent thread scroll (separate surfaces)                       |
-| Pure helpers + Thread component tests                                                   | Electron GUI walkthrough on every agent run                             |
-| Older pages prepended above the loaded rows                                             | `conversation.read` `before` paging (spec 0027 §2.4 specifies it)       |
+| Resume follow after the user sends (new trailing user bubble)          | Rail / subagent thread scroll (separate surfaces)                 |
+| Pure helpers + Thread component tests                                  | Electron GUI walkthrough on every agent run                       |
+| Older pages prepended above the loaded rows                          | `conversation.read` `before` paging (spec 0027 §2.4 specifies it)  |
 
 ## Design
 
