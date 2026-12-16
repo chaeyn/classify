@@ -265,12 +265,14 @@ async function handle(method: string, params: unknown): Promise<unknown> {
       agentCapabilities: {
         ...(process.env.MARU_FAKE_IMAGES === "0" ? {} : { promptCapabilities: { image: true } }),
         ...(process.env.MARU_FAKE_ACP_MCP === "1" ? { mcpCapabilities: { acp: true } } : {}),
+        ...(loadable() ? { loadSession: true } : {}),
       },
       authMethods: [],
     };
   }
   if (method === "auth/status") return authStatus();
   if (method === "session/new") return newSession(params);
+  if (method === "session/load") return loadSession(params);
   if (method === "session/set_config_option") {
     record("config.log", `${readText(params, "configId") ?? ""}=${readText(params, "value") ?? ""}\n`);
     return {};
@@ -297,7 +299,45 @@ function closeSession(params: unknown): unknown {
   return {};
 }
 
+function loadable(): boolean {
+  return process.env.MARU_FAKE_NO_LOAD !== "1" && process.env.MARU_FAKE_ANTIGRAVITY !== "1";
+}
+
 async function newSession(params: unknown): Promise<unknown> {
+  const sessionId = `synthetic-session-${String(process.pid)}-${String(nextSession)}`;
+  nextSession += 1;
+  return openSession(sessionId, params, "open");
+}
+
+async function loadSession(params: unknown): Promise<unknown> {
+  const sessionId = readText(params, "sessionId");
+  if (sessionId === undefined) throw new RpcError(-32602, "session/load needs a sessionId");
+  if (process.env.MARU_FAKE_LOAD_FAIL === "1" || !knownSession(sessionId)) {
+    throw new RpcError(-32002, `No conversation found with session ID: ${sessionId}`);
+  }
+  const existing = sessions.get(sessionId);
+  if (existing !== undefined) {
+    sessions.delete(sessionId);
+    existing.abort.abort();
+    existing.cli.kill("SIGKILL");
+    existing.child.kill();
+  }
+  return openSession(sessionId, params, "load");
+}
+
+function knownSession(sessionId: string): boolean {
+  if (fakeDir === undefined || fakeDir.length === 0) return false;
+  const file = join(fakeDir, "sessions.log");
+  if (!existsSync(file)) return false;
+  return readFileSync(file, "utf8")
+    .split("\n")
+    .some((line) => {
+      const parts = line.split(" ");
+      return (parts[0] === "open" || parts[0] === "load") && parts[1] === sessionId;
+    });
+}
+
+async function openSession(sessionId: string, params: unknown, action: "open" | "load"): Promise<unknown> {
   const startMs = Number(process.env.MARU_FAKE_START_MS ?? "0");
   if (startMs > 0) await new Promise((resolve) => setTimeout(resolve, startMs));
   const mcpFail = mcpFailsOnThisSession();
@@ -335,13 +375,11 @@ async function newSession(params: unknown): Promise<unknown> {
     clientInfo: { name: "fake", version: "0" },
   });
   mcp.notify("notifications/initialized", {});
-  const sessionId = `synthetic-session-${String(nextSession)}`;
-  nextSession += 1;
   const cli = spawn("sleep", ["100000"], { stdio: "ignore" });
   children.push(cli);
   sessions.set(sessionId, { mcp, child, cli, abort: new AbortController(), stepLimits: null, stubbornLimit: false, mcpFail });
   const ttl = readText(params, "_meta", "claudeCode", "options", "env", "CLAUDE_CODE_PROMPT_CACHE_TTL") ?? "-";
-  record("sessions.log", `open ${sessionId} ${String(cli.pid ?? 0)} ${ttl}\n`);
+  record("sessions.log", `${action} ${sessionId} ${String(cli.pid ?? 0)} ${ttl}\n`);
   return {
     sessionId,
     configOptions: [

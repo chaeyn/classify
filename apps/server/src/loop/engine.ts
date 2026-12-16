@@ -4,6 +4,7 @@ import type {
   Attempt,
   Attachment,
   ConcreteChainEntry,
+  Conversation,
   Params,
   Result,
   TeamPlan,
@@ -12,7 +13,7 @@ import type {
   TeamRouteBackend,
   TeamTag,
 } from "@chaeyn/maru-protocol";
-import { id, parse } from "@chaeyn/maru-protocol";
+import { CONVERSATION_KINDS, id, parse } from "@chaeyn/maru-protocol";
 import { providerAccountFor, renewRejectedChatGpt } from "../accounts/accounts.js";
 import { recordAccountUsage } from "../accounts/usage.js";
 import { denyAllPending, requestApproval } from "../approvals/store.js";
@@ -219,6 +220,7 @@ export interface LoopHost {
 interface ActiveTurn {
   readonly id: string;
   readonly conversationId: string;
+  readonly conversationKind: Conversation["kind"];
   readonly botId: string;
   readonly trigger: TurnTrigger;
   readonly routineId: string | null;
@@ -1509,7 +1511,7 @@ async function composeRequest(
       dataDir: host.dataDir,
     }),
     cacheKey: promptCacheKey(active.conversationId, active.botId),
-    cacheTtl: turnCacheTtl(active.trigger),
+    cacheTtl: turnCacheTtl(active.trigger, active.conversationKind),
     ...(system.length === 0 ? {} : { system }),
     ...(note.length === 0 ? {} : { note }),
     ...(tools === undefined ? {} : { tools }),
@@ -2500,6 +2502,7 @@ function loadActive(host: LoopHost, turnId: string): ActiveTurn | null {
   return {
     id: turnId,
     conversationId,
+    conversationKind: conversation.kind,
     botId: conversation.botId,
     trigger: triggerFrom(text(row, "trigger")),
     routineId: textOrNull(row, "routine_id"),
@@ -2678,10 +2681,13 @@ function accountLabel(db: DatabaseSync, accountId: string): string {
   return clipped.length > 0 ? clipped : "account";
 }
 
-function requireConversation(db: DatabaseSync, id: string): { readonly botId: string; readonly kind: string } {
+function requireConversation(db: DatabaseSync, id: string): { readonly botId: string; readonly kind: Conversation["kind"] } {
   const row = db.prepare("SELECT bot_id, kind FROM conversations WHERE id = ?").get(id);
   if (row === undefined) throw new MethodError("not_found", `no conversation ${id}`);
-  return { botId: text(row, "bot_id"), kind: text(row, "kind") };
+  const kind = text(row, "kind");
+  const known = CONVERSATION_KINDS.find((item) => item === kind);
+  if (known === undefined) throw new MethodError("internal", `unknown conversation kind ${kind}`);
+  return { botId: text(row, "bot_id"), kind: known };
 }
 
 function botOf(db: DatabaseSync, conversationId: string): string | null {

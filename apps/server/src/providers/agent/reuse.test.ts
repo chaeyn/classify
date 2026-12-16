@@ -44,17 +44,18 @@ describe("one Claude Code process per conversation", () => {
     expect(typeof logged[1]?.fields["savedMs"]).toBe("number");
   });
 
-  it("stops an idle process and sends the whole context to the next one", async () => {
+  it("stops an idle process and loads its session for the next turn", async () => {
     const fixture = setup({ liveIdleMs: 100 });
     await turn(fixture.provider, "conv-1", [user("hello")]);
     const [firstSession] = opened(fixture.fakeDir);
     await waitFor(() => closed(fixture.fakeDir).length === 1);
     await waitFor(() => !processAlive(firstSession?.pid ?? 0));
     await turn(fixture.provider, "conv-1", [user("hello"), assistant("ok"), user("again")]);
-    expect(opened(fixture.fakeDir)).toHaveLength(2);
-    expect(promptsOf(fixture.fakeDir)[1]?.texts).toEqual([SYSTEM, "hello", "ok", NEW_MESSAGE_MARKER, "again"]);
+    expect(opened(fixture.fakeDir)).toHaveLength(1);
+    expect(loaded(fixture.fakeDir).map((item) => item.sessionId)).toEqual([firstSession?.sessionId]);
+    expect(promptsOf(fixture.fakeDir)[1]?.texts).toEqual(["again"]);
     expect(logged.find((line) => line.event === "claude process stop")?.fields).toMatchObject({ reason: "idle" });
-    expect(logged.at(-1)?.fields).toMatchObject({ reason: "restart after idle" });
+    expect(logged.at(-1)?.fields).toMatchObject({ reason: "resume after idle" });
   });
 
   it("does not stop the process while a tool call of the turn is still running", async () => {
@@ -110,9 +111,103 @@ describe("one Claude Code process per conversation", () => {
     writeFileSync(file, String(30_001));
     await waitFor(() => closed(fixture.fakeDir).length === 1);
     await turn(fixture.provider, "conv-1", [user("hello"), assistant("ok"), user("again")]);
-    expect(opened(fixture.fakeDir)).toHaveLength(2);
+    expect(opened(fixture.fakeDir)).toHaveLength(1);
+    expect(loaded(fixture.fakeDir)).toHaveLength(1);
     expect(logged.find((line) => line.event === "claude process stop")?.fields).toMatchObject({ reason: "idle" });
+    expect(logged.filter((line) => line.event === "claude process start").at(-1)?.fields).toMatchObject({ reason: "resume after idle" });
+  });
+
+  it("keeps a session opened for an hour live 30 minutes later", async () => {
+    const clock = testClock();
+    const fixture = setup({ liveIdleMs: null, idleMs: 2 * 60 * 60_000 });
+    await turn(fixture.provider, "conv-1", [user("hello")], { cacheTtl: "1h" });
+    clock.advance(30 * 60_000);
+    await turn(fixture.provider, "conv-1", [user("hello"), assistant("ok"), user("again")], { cacheTtl: "1h" });
+    expect(opened(fixture.fakeDir)).toHaveLength(1);
+    expect(closed(fixture.fakeDir)).toHaveLength(0);
+    expect(loaded(fixture.fakeDir)).toHaveLength(0);
+    expect(promptsOf(fixture.fakeDir).at(-1)?.texts).toEqual(["again"]);
+  });
+
+  it("loads a session closed for idle inside its cache lifetime instead of creating one", async () => {
+    const clock = testClock();
+    const fixture = setup({ liveIdleMs: 30_000 });
+    await turn(fixture.provider, "conv-1", [user("hello")], { cacheTtl: "1h" });
+    const [first] = opened(fixture.fakeDir);
+    clock.advance(30_001);
+    await waitFor(() => closed(fixture.fakeDir).length === 1);
+    await turn(fixture.provider, "conv-1", [user("hello"), assistant("ok"), user("again")], { cacheTtl: "1h" });
+    expect(opened(fixture.fakeDir)).toHaveLength(1);
+    expect(loaded(fixture.fakeDir).map((item) => item.sessionId)).toEqual([first?.sessionId]);
+    expect(promptsOf(fixture.fakeDir).at(-1)?.texts).toEqual(["again"]);
+    expect(logged.filter((line) => line.event === "claude process start").at(-1)?.fields).toMatchObject({ reason: "resume after idle" });
+    expect(logged.some((line) => line.event.includes("resume failed"))).toBe(false);
+  });
+
+  it("starts a new session when the adapter does not offer loadSession", async () => {
+    const clock = testClock();
+    const fixture = setup({ liveIdleMs: 30_000, env: { MARU_FAKE_NO_LOAD: "1" } });
+    await turn(fixture.provider, "conv-1", [user("hello")], { cacheTtl: "1h" });
+    clock.advance(30_001);
+    await waitFor(() => closed(fixture.fakeDir).length === 1);
+    await turn(fixture.provider, "conv-1", [user("hello"), assistant("ok"), user("again")], { cacheTtl: "1h" });
+    expect(opened(fixture.fakeDir)).toHaveLength(2);
+    expect(loaded(fixture.fakeDir)).toHaveLength(0);
+    expect(lines(fixture.fakeDir, "methods.log")).not.toContain("session/load");
+    expect(promptsOf(fixture.fakeDir).at(-1)?.texts).toEqual([SYSTEM, "hello", "ok", NEW_MESSAGE_MARKER, "again"]);
+    expect(logged.some((line) => line.event.includes("resume failed"))).toBe(true);
+  });
+
+  it("starts a new session when loading a closed session fails", async () => {
+    const clock = testClock();
+    const fixture = setup({ liveIdleMs: 30_000, env: { MARU_FAKE_LOAD_FAIL: "1" } });
+    await turn(fixture.provider, "conv-1", [user("hello")], { cacheTtl: "1h" });
+    clock.advance(30_001);
+    await waitFor(() => closed(fixture.fakeDir).length === 1);
+    await turn(fixture.provider, "conv-1", [user("hello"), assistant("ok"), user("again")], { cacheTtl: "1h" });
+    expect(opened(fixture.fakeDir)).toHaveLength(2);
+    expect(loaded(fixture.fakeDir)).toHaveLength(0);
+    expect(lines(fixture.fakeDir, "methods.log")).toContain("session/load");
+    expect(promptsOf(fixture.fakeDir).at(-1)?.texts).toEqual([SYSTEM, "hello", "ok", NEW_MESSAGE_MARKER, "again"]);
+    expect(logged.some((line) => line.event.includes("resume failed"))).toBe(true);
+  });
+
+  it("does not load a closed session after its cache lifetime", async () => {
+    const clock = testClock();
+    const fixture = setup({ liveIdleMs: 30_000 });
+    await turn(fixture.provider, "conv-1", [user("hello")], { cacheTtl: "1h" });
+    clock.advance(30_001);
+    await waitFor(() => closed(fixture.fakeDir).length === 1);
+    clock.advance(60 * 60_000 + 1);
+    await turn(fixture.provider, "conv-1", [user("hello"), assistant("ok"), user("again")], { cacheTtl: "1h" });
+    expect(opened(fixture.fakeDir)).toHaveLength(2);
+    expect(loaded(fixture.fakeDir)).toHaveLength(0);
+    expect(promptsOf(fixture.fakeDir).at(-1)?.texts).toEqual([SYSTEM, "hello", "ok", NEW_MESSAGE_MARKER, "again"]);
     expect(logged.filter((line) => line.event === "claude process start").at(-1)?.fields).toMatchObject({ reason: "restart after idle" });
+  });
+
+  it("loads a session closed at the process cap inside its cache lifetime", async () => {
+    const fixture = setup({ maxLive: 1 });
+    await turn(fixture.provider, "conv-1", [user("hello")], { cacheTtl: "1h" });
+    const [first] = opened(fixture.fakeDir);
+    await turn(fixture.provider, "conv-2", [user("other")], { cacheTtl: "1h" });
+    expect(closed(fixture.fakeDir)).toHaveLength(1);
+    await turn(fixture.provider, "conv-1", [user("hello"), assistant("ok"), user("again")], { cacheTtl: "1h" });
+    expect(opened(fixture.fakeDir)).toHaveLength(2);
+    expect(loaded(fixture.fakeDir).map((item) => item.sessionId)).toEqual([first?.sessionId]);
+    expect(promptsOf(fixture.fakeDir).at(-1)?.texts).toEqual(["again"]);
+  });
+
+  it("loads a session closed by daemon stop inside its cache lifetime", async () => {
+    const fixture = setup({});
+    await turn(fixture.provider, "conv-1", [user("hello")], { cacheTtl: "1h" });
+    const [first] = opened(fixture.fakeDir);
+    await closeAgentProcesses("daemon stop");
+    expect(liveAgentProcesses()).toBe(0);
+    await turn(fixture.provider, "conv-1", [user("hello"), assistant("ok"), user("again")], { cacheTtl: "1h" });
+    expect(opened(fixture.fakeDir)).toHaveLength(1);
+    expect(loaded(fixture.fakeDir).map((item) => item.sessionId)).toEqual([first?.sessionId]);
+    expect(promptsOf(fixture.fakeDir).at(-1)?.texts).toEqual(["again"]);
   });
 
   it("restarts the process when the model changes", async () => {
@@ -402,7 +497,12 @@ describe("one Claude Code process per conversation", () => {
   });
 });
 
-function setup(options: { readonly liveIdleMs?: number; readonly maxLive?: number; readonly env?: Readonly<Record<string, string>> }): { readonly provider: Provider; readonly fakeDir: string } {
+function setup(options: {
+  readonly liveIdleMs?: number | null;
+  readonly idleMs?: number;
+  readonly maxLive?: number;
+  readonly env?: Readonly<Record<string, string>>;
+}): { readonly provider: Provider; readonly fakeDir: string } {
   const fakeDir = mkdtempSync(join(tmpdir(), "maru-fake-"));
   dirs.push(fakeDir);
   setAgentLog((_level, event, fields) => {
@@ -411,11 +511,26 @@ function setup(options: { readonly liveIdleMs?: number; readonly maxLive?: numbe
   const provider = createAgentProvider({
     command: [process.execPath, FAKE],
     env: { MARU_FAKE_DIR: fakeDir, ...options.env },
-    idleMs: 60_000,
-    liveIdleMs: options.liveIdleMs ?? 60_000,
+    idleMs: options.idleMs ?? 60_000,
+    ...(options.liveIdleMs === null ? {} : { liveIdleMs: options.liveIdleMs ?? 60_000 }),
     maxLive: options.maxLive ?? 6,
   });
   return { provider, fakeDir };
+}
+
+function testClock(): { readonly advance: (ms: number) => void } {
+  const dir = mkdtempSync(join(tmpdir(), "maru-clock-"));
+  dirs.push(dir);
+  const file = join(dir, "clock");
+  writeFileSync(file, "0");
+  vi.stubEnv("MARU_TEST_CLOCK_FILE", file);
+  let offset = 0;
+  return {
+    advance: (ms) => {
+      offset += ms;
+      writeFileSync(file, String(offset));
+    },
+  };
 }
 
 function turn(
@@ -486,6 +601,13 @@ function closed(fakeDir: string): string[] {
     .map((line) => line.split(" "))
     .filter((parts) => parts[0] === "close")
     .map((parts) => parts[1] ?? "");
+}
+
+function loaded(fakeDir: string): { readonly sessionId: string; readonly pid: number; readonly ttl: string }[] {
+  return lines(fakeDir, "sessions.log")
+    .map((line) => line.split(" "))
+    .filter((parts) => parts[0] === "load")
+    .map((parts) => ({ sessionId: parts[1] ?? "", pid: Number(parts[2]), ttl: parts[3] ?? "" }));
 }
 
 function promptsOf(fakeDir: string): { readonly sessionId: string; readonly texts: readonly string[] }[] {

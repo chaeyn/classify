@@ -129,18 +129,20 @@ The bench cannot show the routing gain: its one fake cache never splits a conver
 
 ### Cache lifetime (#1663)
 
-One table decides how long a turn asks the provider to keep its cache, by what started the turn (`turnCacheTtl`):
+One table decides how long a turn asks the provider to keep its cache, by the conversation kind and what started the turn (`turnCacheTtl`):
 
-| Turn | Lifetime |
+| Conversation and turn | Lifetime |
 | --- | --- |
-| A person's turn, a retry, a bot-to-bot turn, a Worker's report, a connect, a resume | 1 hour |
-| A routine, a check-in (a `wake` turn) | 5 minutes |
+| A `main`, `team` or `seat` conversation: any turn, a check-in (a `wake` turn) included | 1 hour |
+| Any conversation: a routine turn | 5 minutes |
+| A `worker`, `quick` or `briefing` conversation | 5 minutes |
 | A call with no turn (compaction, routing, and the other background calls) | 5 minutes |
 
 The engine sets `cacheTtl` on the request of each turn. It does three things:
 
 - A Claude Agent SDK turn passes it to the engine as `CLAUDE_CODE_PROMPT_CACHE_TTL`. Without it the engine picks 1 hour for a Claude subscription and 5 minutes for an API key, whatever started the turn.
 - A live Claude session passes it the same way when its process starts, and closes the process after it has been idle for its session's lifetime. The cap of 6 live sessions is unchanged and still closes the least recently used one first. The lifetime goes in the session options (`_meta.claudeCode.options.env`), not in the environment of the account's ACP adapter, so turns with different lifetimes share one adapter. A turn whose lifetime differs from its session's reuses the session without a restart (#1820, #1988).
+- A live Claude session closed for `idle`, the process cap, `daemon stop` or an agent command change resumes within its session's cache lifetime: the next turn calls `session/load` with the stored session id and sends only the new messages. If the adapter does not offer `loadSession` at `initialize` or the load fails, it starts a new session as before and logs `resume failed`. Conversation sessions are persisted (`persistSession: true`) so the CLI keeps a transcript to load; a call with no conversation stays unpersisted.
 - A session that the SDK path keeps is resumed within the lifetime of the turn that last wrote to it. A person's turn after a routine resumes a routine's 5-minute session only within 5 minutes.
 
 The HTTP `messages` wire sends no `cache_control`, and the responses wire sends no `prompt_cache_retention` (above), so neither has a lifetime to set.
@@ -186,7 +188,8 @@ After each turn, a live Claude session asks the model for a guess of the person'
 - Unit (#1660): a fold of about 100,000 tokens reads a fact in its first row and one in its last, both reach the summary, the summary has the template's sections in order, no call goes over a chunk or the summary cap, and each summary call adds a `turn_usage` row to the turn.
 - Unit (#1727): on a 300,000-token history the reply starts while summary calls are still running, at most 3 run at once, and the summary still holds a fact from the first folded row. A stopped turn's fold finishes, and the next turn makes no new call. After a failed chunk call the next turn calls only that chunk and the merge. A hung call ends at its time limit. A too-long chat replies from the short summary, which the full one later replaces.
 - `npm run bench:tokens`, median of 3 runs, before and after, every wire and scenario (including `middle`), in the report, the issue, and the pull requests. The stored counts equal the bench's counts, and the needed line reaches the model before its reply in every run.
-- Unit (#1663): `turnCacheTtl` gives 1 hour to a person's turn and 5 minutes to a routine and a check-in. An SDK session resumes at 60 minutes and starts again after 60 minutes and 1 second with a 1-hour turn, and starts again after 5 minutes and 1 second with a 5-minute turn, and the engine's environment names the lifetime. `cache-gaps` puts a gap into its bucket, measures within a conversation, and reads `turn_usage` when `model_usage` is missing.
+- Unit (#1663): `turnCacheTtl` gives 1 hour to a `main`, `team` or `seat` conversation's turns, a check-in included, and 5 minutes to a routine turn and a `worker`, `quick` or `briefing` conversation. An SDK session resumes at 60 minutes and starts again after 60 minutes and 1 second with a 1-hour turn, and starts again after 5 minutes and 1 second with a 5-minute turn, and the engine's environment names the lifetime. `cache-gaps` puts a gap into its bucket, measures within a conversation, and reads `turn_usage` when `model_usage` is missing.
+- Unit (#2086, Phase 2): a live Claude session closed for idle within its cache lifetime is loaded, not re-created; a failed or unsupported load starts a new session and logs `resume failed`; a session closed by the process cap or `daemon stop` loads the same session; an SDK session survives 30 minutes of its 1-hour lifetime and resumes after the agent processes stop.
 - `npm run check`.
 
 ## Open questions

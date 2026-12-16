@@ -79,10 +79,18 @@ describe("metered model calls", () => {
     expect(turnUsageKind("wake")).toBe("check-in");
   });
 
-  it("keeps the cache 1 hour for a person's chat and 5 minutes for a turn the bot or a schedule starts", () => {
-    for (const trigger of ["user", "retry", "bot", "worker", "connect", "resume"] as const) expect(turnCacheTtl(trigger)).toBe("1h");
-    expect(turnCacheTtl("routine")).toBe("5m");
-    expect(turnCacheTtl("wake")).toBe("5m");
+  it("keeps the cache 1 hour by conversation kind and 5 minutes for a routine or a worker transcript", () => {
+    for (const kind of ["main", "team", "seat"] as const) {
+      for (const trigger of ["user", "retry", "bot", "worker", "connect", "resume", "wake"] as const) {
+        expect(turnCacheTtl(trigger, kind)).toBe("1h");
+      }
+      expect(turnCacheTtl("routine", kind)).toBe("5m");
+    }
+    for (const kind of ["worker", "quick", "briefing"] as const) {
+      for (const trigger of ["user", "retry", "bot", "worker", "connect", "resume", "wake"] as const) {
+        expect(turnCacheTtl(trigger, kind)).toBe("5m");
+      }
+    }
   });
 
   it("is the only way the server calls a model outside a turn", () => {

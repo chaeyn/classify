@@ -1480,19 +1480,22 @@ const SETTLE_MS = 1000;
 const SESSION_FILE = /[/\\]projects[/\\][^/\\]+[/\\][0-9a-f-]{36}\.jsonl$/;
 
 export function sessionFiles(dataDir, since) {
+  const home = path.dirname(dataDir);
   const engineHome = `${path.join(dataDir, "engines", "claude-sdk-home")}${path.sep}`;
+  const claudeHome = `${path.join(home, ".claude")}${path.sep}`;
+  const accountsHome = `${path.join(dataDir, "claude-accounts")}${path.sep}`;
   const found = { kept: 0, elsewhere: [] };
   const walk = (folder) => {
     for (const entry of readdirSync(folder, { withFileTypes: true })) {
       const full = path.join(folder, entry.name);
       if (entry.isDirectory() && entry.name !== "node_modules") walk(full);
       else if (entry.isFile() && SESSION_FILE.test(full)) {
-        if (!full.startsWith(engineHome)) found.elsewhere.push(full);
+        if (!full.startsWith(engineHome) && !full.startsWith(claudeHome) && !full.startsWith(accountsHome)) found.elsewhere.push(full);
         else if (statSync(full).mtimeMs >= since) found.kept += 1;
       }
     }
   };
-  walk(path.dirname(dataDir));
+  walk(home);
   return found;
 }
 
@@ -1781,7 +1784,7 @@ export function renderMarkdown(report) {
     "",
     "Provider-reported rows sum the usage that the server stored for each turn, read back through `conversation.read`. The fake model fills the usage fields of each wire from its own cache model, so they equal the bench's count when every report reaches the database unchanged. The Claude Agent SDK and a live Claude session report once per turn and the HTTP wires once per request. Chat completions and responses have no cache write field, and a responses cache read is rounded down to a multiple of 128 tokens, as OpenAI reports it. A live Claude Code session also asks the model for a suggestion of the person's next message after a turn; those requests are not part of the turn, the adapter leaves them out of the turn's usage, and they get rows of their own (counted as cache reads only, with nothing stored). † The first turn makes more than one request and a turn's stored usage is a sum, so this hit is from the 2nd turn on; the bench's own count for the same turns is the same.",
     "",
-    "Engine session files are Claude Code session files (`projects/<folder>/<id>.jsonl`) anywhere in the bench's temporary home folder. The data folder row counts those in an account's `engines/claude-sdk-home/<account>/projects/` that the scenario wrote and that are still there when it ends. A file anywhere else fails the run.",
+    "Engine session files are Claude Code session files (`projects/<folder>/<id>.jsonl`) anywhere in the bench's temporary home folder. The data folder row counts those in an account's `engines/claude-sdk-home/<account>/projects/`, the subscription account's `.claude/projects/`, or `claude-accounts/<account>/projects/` that the scenario wrote and that are still there when it ends. A file anywhere else fails the run.",
     ...(report.wires.some((wire) => wire.scenarios.some((scenario) => scenario.result.found !== null && scenario.result.found !== undefined))
       ? [
           "",
