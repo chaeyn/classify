@@ -93,6 +93,80 @@ describe("turn engine", () => {
     expect(texts(db, conversationId)).toEqual(["hi", "Hello"]);
   });
 
+  it("starts a handoff history at a whole user message after routine steps on the responses wire", async () => {
+    const db = open();
+    const { conversationId } = seed(db);
+    insertMessage(db, {
+      id: "old-topic",
+      conversationId,
+      kind: "user",
+      authorBotId: null,
+      turnId: null,
+      text: "Earlier topic.",
+      data: { attachments: [] },
+      createdAt: NOW,
+      unread: false,
+    });
+    db.prepare("UPDATE conversations SET context_summary = ?, summarized_through_seq = 1 WHERE id = ?").run(
+      "Earlier summary.",
+      conversationId,
+    );
+    db.prepare(
+      `INSERT INTO turns (id, conversation_id, trigger, status, started_at, ended_at, attempts)
+       VALUES ('routine-turn', ?, 'routine', 'done', ?, ?, '[]')`,
+    ).run(conversationId, NOW, NOW);
+    insertMessage(db, {
+      id: "routine-step",
+      conversationId,
+      kind: "step",
+      authorBotId: "bot-1",
+      turnId: "routine-turn",
+      text: "checked mail",
+      data: {
+        tool: "shell",
+        status: "done",
+        summary: "checked mail",
+        narration: null,
+        callId: "call-routine",
+        arguments: "{\"command\":\"check mail\"}",
+        batch: "batch-routine",
+        result: "nothing new",
+      },
+      createdAt: NOW,
+      unread: false,
+    });
+    insertMessage(db, {
+      id: "routine-event",
+      conversationId,
+      kind: "event",
+      authorBotId: "bot-1",
+      turnId: "routine-turn",
+      text: "Routine: nothing new",
+      data: { type: "routine-quiet", routine: "routine-1", routineName: "Check mail" },
+      createdAt: NOW,
+      unread: false,
+    });
+    const requests: ModelRequest[] = [];
+    const host = makeHost(db, providerOf({
+      wire: "responses",
+      stream: (request) => {
+        requests.push(request);
+        return answer("ok");
+      },
+    }));
+    const sent = sendConversation(host, { conversation: conversationId, id: "msg-next", text: "What next?" });
+    await settle(db, sent.turn);
+    const request = requests[0];
+    if (request === undefined) throw new Error("no request");
+    expect(request.messages[0]).toMatchObject({ role: "user" });
+    expect(request.messages[0]?.text).toContain("Earlier conversation history omitted");
+    expect(request.messages[0]?.text).toContain("shell");
+    expect(request.messages.at(-1)).toMatchObject({ role: "user", text: "What next?" });
+    expect(JSON.stringify(request.messages)).not.toContain("check mail");
+    const input = buildRequest("responses", request).body["input"];
+    expect(Array.isArray(input) ? input[0] : null).toMatchObject({ role: "user" });
+  });
+
   it("includes the recall note attached to the turn in its model request", async () => {
     const db = open();
     const { conversationId } = seed(db);
