@@ -4,10 +4,19 @@ export function newTurnFrom(messages: readonly ModelContent[]): number {
   const marked = lastIndex(messages, (message) => message.role === "user" && message.turnStart === true);
   if (marked !== -1) return marked;
   const assistant = lastIndex(messages, (message) => message.role === "assistant");
-  if (assistant === -1) return 0;
+  if (assistant === -1) return lastUserIndex(messages);
   const pictured = picturedUserFrom(messages, assistant + 1);
   if (pictured !== -1) return pictured;
-  return lastIndex(messages, (message) => message.role === "assistant" && (message.toolCalls?.length ?? 0) === 0) + 1;
+  const reply = lastIndex(messages, (message) => message.role === "assistant" && (message.toolCalls?.length ?? 0) === 0);
+  if (reply === -1) return lastUserIndex(messages);
+  if (reply + 1 >= messages.length) return reply + 1;
+  if (messages[reply + 1]?.role === "user") return reply + 1;
+  return lastUserIndex(messages);
+}
+
+function lastUserIndex(messages: readonly ModelContent[]): number {
+  const index = lastIndex(messages, (message) => message.role === "user");
+  return Math.max(0, index);
 }
 
 function picturedUserFrom(messages: readonly ModelContent[], from: number): number {

@@ -5,6 +5,7 @@ import type { EventFrame, MethodName, QueuedItem, ResponseFrame, Result } from "
 import { TURN_TOKEN_ENV, tokenForTurn } from "../approvals/token.js";
 import { callMethod } from "../cli/client.js";
 import { run } from "../cli/run.js";
+import { insertMessage } from "../conversations/messages.js";
 import { DATABASE_FILENAME } from "../daemon/paths.js";
 import { startDaemon, type RunningDaemon } from "../daemon/serve.js";
 import { removeTempHomes, tempHome } from "../daemon/temp-home.test-util.js";
@@ -125,9 +126,11 @@ describe("conversation queue", () => {
     expect(await list(world.a, world.conversation)).toEqual([]);
     expect(await lastQueue(world.b, world.conversation, 5)).toEqual([]);
     const sent = world.model.requests.map((request) => JSON.stringify(request.messages));
-    expect(sent).toHaveLength(3);
+    expect(sent).toHaveLength(2);
     expect(sent[1]).toContain("delta");
+    expect(sent[1]).toContain("charlie");
     expect(sent.some((body) => body.includes("bravo"))).toBe(false);
+    expect(queuedFlag(world.db, third.turn)).toBe(0);
 
     const finished = await world.a.call("conversation.queue.edit", {
       conversation: world.conversation,
@@ -200,14 +203,20 @@ describe("conversation queue", () => {
   it("places a queued message below the running turn's reply once its turn starts", async () => {
     const world = await boot();
     const hold = world.model.hold(0);
+    const holdSecond = world.model.hold(1);
     const first = await send(world.a, world.conversation, "msg-1", "alpha");
     await world.model.called(1);
     const second = await send(world.a, world.conversation, "msg-2", "bravo");
-    const third = await send(world.b, world.conversation, "msg-3", "charlie");
 
     expect(transcript(await readPage(world.b, world.conversation))).toEqual(["msg-1"]);
 
     hold.release();
+    await world.model.called(2);
+    await untilState(world.db, first.turn, "done");
+    expect(stateOf(world.db, second.turn)).toBe("running");
+    const third = await send(world.b, world.conversation, "msg-3", "charlie");
+    expect(queuedFlag(world.db, third.turn)).toBe(1);
+    holdSecond.release();
     await untilState(world.db, third.turn, "done");
     const page = await readPage(world.b, world.conversation);
     const rows = page.messages.filter((message) => !message.replaced);
@@ -315,9 +324,11 @@ describe("conversation queue", () => {
     holdFirst.release();
     holdSecond.release();
     await untilState(world.db, echo.turn, "done");
-    expect(world.model.requests).toHaveLength(5);
-    expect(startOrder(world.a.events)).toEqual([first.turn, delta.turn, charlie.turn, bravo.turn, echo.turn]);
+    await until(() => startOrder(world.a.events).includes(charlie.turn), "the reordered turn did not start");
+    expect(world.model.requests).toHaveLength(3);
+    expect(startOrder(world.a.events)).toEqual([first.turn, delta.turn, charlie.turn]);
     expect([bravo, charlie, delta, echo].map((sent) => stateOf(world.db, sent.turn))).toEqual(["done", "done", "done", "done"]);
+    expect([bravo, echo].map((sent) => queuedFlag(world.db, sent.turn))).toEqual([0, 0]);
   });
 
   it("does not interrupt a routine run when a waiting turn is sent now", async () => {
@@ -550,6 +561,49 @@ describe("conversation queue", () => {
     const resumed = await connect(restarted.port);
     expect((await resumed.hello(world.second.id, world.second.key, lastSeq)).ok).toBe(true);
     expect(await list(resumed, world.conversation)).toEqual([]);
+  });
+
+  it("closes a stuck answered queued turn on startup without losing its message", async () => {
+    const world = await boot();
+    world.db.prepare(
+      `INSERT INTO turns (id, conversation_id, trigger, status, started_at, ended_at, attempts, queued, answer)
+       VALUES ('turn-answered', ?, 'user', 'done', '2026-01-01T00:02:00.000Z', '2026-01-01T00:05:00.000Z', '[]', 0, 'answer both')`,
+    ).run(world.conversation);
+    world.db.prepare(
+      `INSERT INTO turns (id, conversation_id, trigger, status, started_at, attempts, queued)
+       VALUES ('turn-stuck', ?, 'user', 'running', '2026-01-01T00:01:00.000Z', '[]', 1)`,
+    ).run(world.conversation);
+    insertMessage(world.db, {
+      id: "msg-stuck",
+      conversationId: world.conversation,
+      kind: "user",
+      authorBotId: null,
+      turnId: "turn-stuck",
+      text: "one",
+      data: { attachments: [] },
+      createdAt: "2026-01-01T00:01:00.000Z",
+      unread: false,
+    });
+
+    await world.daemon.close();
+    const restarted = await startDaemon({
+      dataDir: world.dataDir,
+      home: world.home,
+      port: 0,
+      platform: "linux",
+      stderr: () => undefined,
+      loadProvider: () => Promise.resolve({ provider: world.model.provider(), account: account() }),
+    });
+    running.push(restarted);
+    const row = world.db.prepare("SELECT status, queued, answer FROM turns WHERE id = 'turn-stuck'").get();
+    expect(row === undefined ? null : [text(row, "status"), int(row, "queued"), text(row, "answer")]).toEqual([
+      "done",
+      0,
+      "answer both",
+    ]);
+    const message = world.db.prepare("SELECT count(*) AS n FROM messages WHERE id = 'msg-stuck' AND replaced_by IS NULL").get();
+    expect(int(message ?? {}, "n")).toBe(1);
+    expect(world.model.requests).toHaveLength(0);
   });
 
   it("runs the queue commands", async () => {

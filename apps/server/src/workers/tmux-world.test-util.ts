@@ -53,6 +53,7 @@ export async function bootTmuxWorld(
   const bin = join(box, "bin");
   const tmuxDir = join(box, "tmux");
   for (const dir of [work, bin, tmuxDir]) mkdirSync(dir, { recursive: true });
+  registerTestTmuxDir(tmuxDir);
   for (const engine of engines) {
     writeFileSync(join(bin, engine), AGENT_SCRIPT, { mode: 0o755 });
     chmodSync(join(bin, engine), 0o755);
@@ -86,6 +87,12 @@ export async function closeTmuxWorlds(): Promise<void> {
   }
   for (const box of boxes.splice(0)) rmSync(box, { recursive: true, force: true });
   removeTempHomes();
+}
+
+const testTmuxDirs = new Set<string>();
+
+export function registerTestTmuxDir(base: string): void {
+  testTmuxDirs.add(tmuxSocketDir({ TMUX_TMPDIR: base }));
 }
 
 function tmuxSocketDir(env: NodeJS.ProcessEnv): string {
@@ -204,6 +211,7 @@ function killTmux(env: NodeJS.ProcessEnv): void {
 }
 
 export function killTestTmux(env: NodeJS.ProcessEnv): void {
+  if (!testTmuxDirs.has(tmuxSocketDir(env))) return;
   const sockets = tmuxWorkerSockets(env);
   for (const args of [[], ...sockets.map((socket) => ["-L", socket])]) {
     try {
