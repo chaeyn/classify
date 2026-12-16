@@ -37,6 +37,31 @@ describe("metered model calls", () => {
     ]);
   });
 
+  it("gives background calls a stable cache key by call kind and system prefix", async () => {
+    const db = open();
+    const seen: { system?: string; cacheKey?: string }[] = [];
+    const provider: Provider = {
+      wire: "messages",
+      models: () => Promise.resolve({ models: [], builtIn: false }),
+      async *stream(request) {
+        await Promise.resolve();
+        seen.push(request);
+        yield { type: "done", stop: "end", rawStop: "end", refusal: "", output: [], error: undefined } satisfies ModelEvent;
+      },
+      classify: () => ({ failure: "invalid_request", action: "stop", retryAfterSeconds: null, message: "failed" }),
+    };
+    const account: ProviderAccount = { id: "acct-1", provider: "anthropic", wire: "messages", baseUrl: "https://example.test/v1", apiKey: "test-not-a-key" };
+    const meter = { db, now: () => new Date(NOW), kind: "skill-loop" as const, bot: "bot-1", conversation: null };
+    for (const system of ["same prefix", "same prefix", "other prefix"]) {
+      for await (const event of meteredStream(meter, { provider, account }, { model: "model-a", system, messages: [] }, {})) void event;
+    }
+    expect(seen[0]?.system).toBe("same prefix");
+    expect(seen[1]?.system).toBe(seen[0]?.system);
+    expect(seen[0]?.cacheKey).toMatch(/^[0-9a-f]{32}$/);
+    expect(seen[1]?.cacheKey).toBe(seen[0]?.cacheKey);
+    expect(seen[2]?.cacheKey).not.toBe(seen[0]?.cacheKey);
+  });
+
   it("keeps the counts of a turn that is already gone, without the link", () => {
     const db = open();
     const report = { kind: "chat" as const, bot: "bot-1", conversation: "conv-1", turn: "turn-gone", account: "acct-1", model: "model-a", wire: "messages", at: NOW };

@@ -44,8 +44,7 @@ export function buildRequest(wire: Wire, request: ModelRequest): BuiltRequest {
     input: [...responsesOf(request.messages), ...noteOf(request)],
   };
   if (request.system !== undefined && request.system.length > 0) body.instructions = request.system;
-  const tools = request.tools?.map(responseTool);
-  if (tools !== undefined && tools.length > 0) body.tools = tools;
+  if (request.tools !== undefined && request.tools.length > 0) body.tools = responseTools(request.tools);
   const effort = effortOf(request);
   if (effort !== null) body.reasoning = { effort };
   if (request.cacheKey !== undefined) body.prompt_cache_key = request.cacheKey;
@@ -132,19 +131,23 @@ function messageTool(tool: ModelTool): Readonly<Record<string, unknown>> {
   return { name: tool.name, description: tool.description, input_schema: tool.parameters };
 }
 
-function responseTool(tool: ModelTool): Readonly<Record<string, unknown>> {
-  const { additionalProperties, properties, required } = tool.parameters;
-  const strict = additionalProperties === false
-    && isPlainObject(properties)
-    && Array.isArray(required)
-    && Object.keys(properties).every((property) => required.includes(property));
-  return {
+function responseTools(tools: readonly ModelTool[]): Readonly<Record<string, unknown>>[] {
+  const strict = tools.every(isStrictTool);
+  return tools.map((tool) => ({
     type: "function",
     name: tool.name,
     description: tool.description,
     parameters: tool.parameters,
     strict,
-  };
+  }));
+}
+
+function isStrictTool(tool: ModelTool): boolean {
+  const { additionalProperties, properties, required } = tool.parameters;
+  return additionalProperties === false
+    && isPlainObject(properties)
+    && Array.isArray(required)
+    && Object.keys(properties).every((property) => required.includes(property));
 }
 
 function messagesOf(messages: readonly ModelContent[]): unknown[] {
