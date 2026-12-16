@@ -118,7 +118,7 @@ A ChatGPT plan account cannot be pointed at the fake model, since its address is
 **`prompt_cache_key`.** OpenAI routes a request to a cache machine by a hash of its first tokens and by `prompt_cache_key`. The key keeps one conversation's requests together, so the hit is steadier under load. Rules:
 
 - The key is the first 32 hex digits of SHA-256 over the conversation id and the bot id. It holds no personal data and is the same for every request of a bot in a conversation, so a team conversation gives each bot, with its own system prompt, its own key.
-- The loop sets it on every request of a turn (`ModelRequest.cacheKey`). Compaction, quick checks, and other one-off calls send none.
+- The loop sets it on every request of a turn (`ModelRequest.cacheKey`). Every call outside a turn sends a stable key for its call kind and system prompt, so calls that share a prefix share one key and calls with different instructions use different keys.
 - Only the `responses` wire sends it. The chat completions wire reaches many providers through `openai-compatible`, and some refuse a field they do not know.
 - A ChatGPT plan request sends it too. OpenAI's [preview limitations](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) list the fields that route refuses, and `prompt_cache_key` is not one of them. This was read on 2026-12-07 and not yet run against a live plan account.
 - The fake model puts the key into its prefix hash, so a key that changed between the turns of a conversation would show as a lost hit in the bench.
