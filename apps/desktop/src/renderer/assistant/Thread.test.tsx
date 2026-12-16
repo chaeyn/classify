@@ -67,12 +67,17 @@ function run(draft: string): Run {
   }
 }
 
-function bubble(id: string, role: Message['role'], text: string): ThreadItem {
+function bubble(
+  id: string,
+  role: Message['role'],
+  text: string,
+  delivery: Extract<ThreadItem, { kind: 'bubble' }>['delivery'] = { state: 'delivered' },
+): ThreadItem {
   return {
     kind: 'bubble',
     key: id,
     message: message(id, role, text),
-    delivery: { state: 'delivered' },
+    delivery,
   }
 }
 
@@ -1140,7 +1145,7 @@ describe('Thread stick-to-bottom', () => {
       rerenderItems([
         bubble('u1', 'user', 'Hello'),
         bubble('a1', 'assistant', 'First reply'),
-        bubble('u2', 'user', 'And another thing'),
+        bubble('u2', 'user', 'And another thing', { state: 'sending' }),
         streaming(''),
       ])
     })
@@ -2085,6 +2090,90 @@ describe('Thread stream scroll hold', () => {
     expect(anchor.offsetTop - box.scrollTop).toBe(heldGap)
   })
 
+  it('keeps a scrolled-up position when a delivered user message arrives', () => {
+    const start = [bubble('u1', 'user', 'Hello'), bubble('a0', 'assistant', 'Earlier reply')]
+    const { box, rerenderItems } = renderThread(start)
+    fireEvent.wheel(box, { deltaY: -40 })
+    box._scrollTop = 100
+    fireEvent.scroll(box)
+
+    act(() => {
+      rerenderItems([...start, bubble('u2', 'user', 'Queued follow-up')])
+    })
+
+    expect(box.scrollTop).toBe(100)
+  })
+
+  it('keeps the anchor when rows change height above it while paused', () => {
+    let notify: ResizeObserverCallback | null = null
+    class FakeResizeObserver {
+      constructor(callback: ResizeObserverCallback) {
+        notify = callback
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {
+        notify = null
+      }
+    }
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver)
+    const start = [
+      bubble('u1', 'user', 'Hello'),
+      bubble('a0', 'assistant', 'Earlier reply'),
+      streaming('Hi'),
+    ]
+    const { box, rerenderItems } = renderThread(start)
+    const anchor = document.querySelector<HTMLElement>('[data-message-id="a0"]')
+    if (!anchor) throw new Error('missing anchor row')
+    let offsetTop = 480
+    Object.defineProperty(anchor, 'offsetTop', { configurable: true, get: () => offsetTop })
+    fireEvent.wheel(box, { deltaY: -40 })
+    box._scrollTop = 100
+    fireEvent.scroll(box)
+    const heldGap = anchor.offsetTop - box.scrollTop
+
+    offsetTop = 520
+    box._scrollHeight = 2600
+    act(() => {
+      rerenderItems([...start, bubble('a1', 'assistant', 'A new reply')])
+    })
+    act(() => {
+      notify?.([], {} as ResizeObserver)
+    })
+
+    expect(box.scrollTop).toBe(140)
+    expect(anchor.offsetTop - box.scrollTop).toBe(heldGap)
+    expect(box.scrollTop).not.toBe(box.scrollHeight - box.clientHeight)
+  })
+
+  it('anchors the streaming row while reading it above the bottom', () => {
+    const start = [
+      bubble('u1', 'user', 'Hello'),
+      bubble('a0', 'assistant', 'Earlier reply'),
+      streaming('Hi'),
+    ]
+    const { box, rerenderItems } = renderThread(start)
+    const stream = Array.from(document.querySelectorAll<HTMLElement>('.thread > *')).find(
+      (row) => row.textContent === 'Hi',
+    )
+    if (!stream) throw new Error('missing streaming row')
+    let offsetTop = 480
+    Object.defineProperty(stream, 'offsetTop', { configurable: true, get: () => offsetTop })
+    fireEvent.wheel(box, { deltaY: -40, clientY: 300 })
+    box._scrollTop = 100
+    fireEvent.scroll(box)
+    const heldGap = stream.offsetTop - box.scrollTop
+
+    offsetTop = 520
+    box._scrollHeight = 2600
+    act(() => {
+      rerenderItems([...start, bubble('a1', 'assistant', 'A new reply')])
+    })
+
+    expect(box.scrollTop).toBe(140)
+    expect(stream.offsetTop - box.scrollTop).toBe(heldGap)
+  })
+
   it('does not scroll toward the bottom when a paused thread resizes below the anchor', () => {
     let notify: ResizeObserverCallback | null = null
     class FakeResizeObserver {
@@ -2351,7 +2440,7 @@ describe('Thread new-messages count', () => {
       rerenderItems([
         ...start,
         bubble('a1', 'assistant', 'One'),
-        bubble('u2', 'user', 'Thanks'),
+        bubble('u2', 'user', 'Thanks', { state: 'sending' }),
         streaming(''),
       ])
     })
