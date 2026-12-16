@@ -12,7 +12,7 @@ import type { Services } from "../protocol/dispatch.js";
 import { newKey, pairOver, TestClient } from "../protocol/test-client.test-util.js";
 import { roomyProbe } from "./capacity.test-util.js";
 import { systemPath } from "./system-path.test-util.js";
-import { killTestTmux, tmuxSessions as sessionsIn } from "../workers/tmux-world.test-util.js";
+import { killTestTmux, registerTestTmuxDir, tmuxSessions as sessionsIn } from "../workers/tmux-world.test-util.js";
 
 export const SSH_HOST = "test-box";
 
@@ -77,6 +77,8 @@ export async function bootPhase2World(options: Partial<ServeOptions> = {}): Prom
   const remoteWork = join(box, "remote", "work");
   const remoteTmux = join(box, "remote", "tmux");
   for (const dir of [work, bin, tmuxDir, remoteHome, remoteWork, remoteTmux]) mkdirSync(dir, { recursive: true });
+  registerTestTmuxDir(tmuxDir);
+  registerTestTmuxDir(remoteTmux);
   writeFileSync(join(bin, "codex"), CODEX_SCRIPT, { mode: 0o755 });
   writeFileSync(join(bin, "ssh"), sshScript(remoteHome, remoteTmux), { mode: 0o755 });
   const runEnv = runEnvOf({

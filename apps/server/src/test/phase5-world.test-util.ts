@@ -8,7 +8,7 @@ import { tempHome } from "../daemon/temp-home.test-util.js";
 import { applyReport, sweepCapacity } from "../devices/capacity.js";
 import { deviceAsks } from "../join/ask.js";
 import { startJoinedDaemon, type JoinedDaemon } from "../join/daemon.js";
-import { AGENT_SCRIPT, bootTmuxWorld, closeTmuxWorlds, killTestTmux, until, type TmuxWorld } from "../workers/tmux-world.test-util.js";
+import { AGENT_SCRIPT, bootTmuxWorld, closeTmuxWorlds, killTestTmux, registerTestTmuxDir, until, type TmuxWorld } from "../workers/tmux-world.test-util.js";
 import { systemPath } from "./system-path.test-util.js";
 
 export const WORK_FOLDER = "~/work";
@@ -145,6 +145,7 @@ async function joinDevice(tmux: TmuxWorld, name: JoinedName, label: string): Pro
   const bin = join(home, "bin");
   const tmuxDir = join(home, "tmux");
   for (const dir of [work, bin, tmuxDir]) mkdirSync(dir, { recursive: true });
+  registerTestTmuxDir(tmuxDir);
   writeFileSync(join(bin, "claude"), AGENT_SCRIPT);
   chmodSync(join(bin, "claude"), 0o755);
   const runEnv = runEnvOf({
