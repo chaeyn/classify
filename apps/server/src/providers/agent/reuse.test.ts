@@ -80,14 +80,52 @@ describe("one Claude Code process per conversation", () => {
     expect(promptsOf(fixture.fakeDir)[1]?.texts).toEqual([SYSTEM, "hello", "ok", NEW_MESSAGE_MARKER, "again"]);
   });
 
-  it("restarts the process when the system prompt or the history changes", async () => {
+  it("restarts the process when the history changes", async () => {
     const fixture = setup({});
     await turn(fixture.provider, "conv-1", [user("hello")]);
     await turn(fixture.provider, "conv-1", [user("edited"), assistant("ok"), user("again")]);
-    await turn(fixture.provider, "conv-1", [user("edited"), assistant("ok"), user("again"), assistant("ok"), user("more")], {}, TOOLS, "Another prompt.");
-    expect(opened(fixture.fakeDir)).toHaveLength(3);
-    const reasons = logged.filter((line) => line.event === "claude process stop").map((line) => line.fields["reason"]);
-    expect(reasons).toEqual(["history changed", "system prompt changed"]);
+    expect(opened(fixture.fakeDir)).toHaveLength(2);
+    expect(closed(fixture.fakeDir)).toHaveLength(1);
+    expect(logged.find((line) => line.event === "claude process stop")?.fields).toMatchObject({ reason: "history changed" });
+  });
+
+  it("restarts the process when the model changes", async () => {
+    const fixture = setup({});
+    await turn(fixture.provider, "conv-1", [user("hello")]);
+    await turn(fixture.provider, "conv-1", [user("hello"), assistant("ok"), user("again")], { model: "synthetic-other" });
+    expect(opened(fixture.fakeDir)).toHaveLength(2);
+    expect(closed(fixture.fakeDir)).toHaveLength(1);
+    expect(logged.find((line) => line.event === "claude process stop")?.fields).toMatchObject({ reason: "model changed" });
+  });
+
+  it("keeps the process when only the system prompt changes and sends the changed section as a note", async () => {
+    const fixture = setup({});
+    const first = `${SYSTEM}\n\n# Facts\n- The sky is blue.`;
+    const next = `${SYSTEM}\n\n# Facts\n- The sky is green.`;
+    await turn(fixture.provider, "conv-1", [user("hello")], {}, TOOLS, first);
+    const second = await turn(
+      fixture.provider,
+      "conv-1",
+      [user("hello"), assistant("ok"), user("again")],
+      {},
+      TOOLS,
+      next,
+      "Ongoing work: review.",
+    );
+    expect(second.text).toBe("ok");
+    expect(opened(fixture.fakeDir)).toHaveLength(1);
+    expect(closed(fixture.fakeDir)).toHaveLength(0);
+    const prompts = promptsOf(fixture.fakeDir);
+    expect(prompts).toHaveLength(2);
+    expect(prompts[0]?.texts).toEqual([first, "hello"]);
+    expect(prompts[1]?.texts).toHaveLength(2);
+    expect(prompts[1]?.texts[0]).toContain("# Facts\n- The sky is green.");
+    expect(prompts[1]?.texts[0]).not.toContain("The sky is blue.");
+    expect(prompts[1]?.texts[0]).toContain("Ongoing work: review.");
+    expect(prompts[1]?.texts[1]).toBe("again");
+    await turn(fixture.provider, "conv-1", [user("hello"), assistant("ok"), user("again"), assistant("ok"), user("more")], {}, TOOLS, next);
+    expect(opened(fixture.fakeDir)).toHaveLength(1);
+    expect(promptsOf(fixture.fakeDir)[2]?.texts).toEqual(["more"]);
   });
 
   it("stops the least recently used idle process at the cap", async () => {
@@ -358,7 +396,7 @@ function turn(
   provider: Provider,
   conversation: string,
   messages: readonly ModelContent[],
-  extra: { readonly signal?: AbortSignal; readonly runTool?: ProviderCallOptions["runTool"]; readonly cacheTtl?: CacheTtl } = {},
+  extra: { readonly signal?: AbortSignal; readonly runTool?: ProviderCallOptions["runTool"]; readonly cacheTtl?: CacheTtl; readonly model?: string } = {},
   tools: readonly ModelTool[] = TOOLS,
   system = SYSTEM,
   note?: string,
@@ -370,7 +408,7 @@ function turn(
   return collect(
     provider.stream(
       {
-        model: "synthetic-claude",
+        model: extra.model ?? "synthetic-claude",
         system,
         messages,
         ...(tools.length === 0 ? {} : { tools }),

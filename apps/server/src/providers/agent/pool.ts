@@ -26,6 +26,7 @@ import { AgentError, McpStartError, STEP_LIMIT_FAILURE, isStepLimitStop, isStepL
 import { field, list, Peer, RpcError, text } from "./jsonrpc.js";
 import { mcpStdioScriptPath, mcpStdioServer } from "./mcp-config.js";
 import { promptBlocks } from "./prompt.js";
+import { changedSystemNote } from "./system-note.js";
 import { STEP_LIMIT_NOTE } from "../../loop/step-limit.js";
 import { nodeArgs } from "../../node-flags.js";
 import { CLAUDE_RATE_LIMIT_META, claudeLimitFromRateLimit, claudeLimitMessage, claudeUsageFromRateLimit } from "./usage.js";
@@ -149,6 +150,7 @@ type Live = {
   conversation: AgentConversation | null;
   key: string | null;
   settings: Settings;
+  systemText: string;
   sessionId: string;
   raw: unknown;
   server: Server;
@@ -482,7 +484,7 @@ async function runTurnAttempt(entry: Entry, input: AgentSession): Promise<AgentT
     const unlisten = watchAbort(current, input.signal);
     const hitLimit = (): boolean => current.limited;
     try {
-      let prompt = promptBlocks(input.request, entry.imagesInPrompt, picked.from);
+      let prompt = promptBlocks(withSystemNote(input.request, picked.systemNote), entry.imagesInPrompt, picked.from);
       let totalUsage: Usage | null = null;
       let continues = 0;
       let limitWrapUp = false;
@@ -561,6 +563,8 @@ async function runTurnAttempt(entry: Entry, input: AgentSession): Promise<AgentT
         const reply = current.pendingText;
         current.pendingText = "";
         current.sent = input.request.messages.map(messagePrint);
+        current.settings = picked.settings;
+        current.systemText = input.request.system ?? "";
         clean = !hitLimit() && !isAborted(input.signal) && stopReason !== "cancelled" && stopReason !== "canceled";
         return { stopReason, text: reply, usage, limited: hitLimit() };
       }
@@ -756,18 +760,18 @@ function brokenAfterFailure(live: Live, agentFailed: boolean, signal: AbortSigna
 async function pickLive(
   entry: Entry,
   input: AgentSession,
-): Promise<{ readonly live: Live; readonly from: number }> {
+): Promise<{ readonly live: Live; readonly from: number; readonly settings: Settings; readonly systemNote: string | null }> {
   const conversation = input.conversation ?? null;
   const settings = settingsOf(input.cwd, input.request);
   if (conversation === null) {
     await makeRoom(input.maxLive ?? MAX_LIVE);
-    return { live: await openLive(entry, input, null, settings, "one-off turn"), from: 0 };
+    return { live: await openLive(entry, input, null, settings, "one-off turn"), from: 0, settings, systemNote: null };
   }
   const key = conversationKey(conversation);
   const existing = byConversation.get(key);
   let reason = stoppedFor.get(key) ?? "first turn";
   if (existing !== undefined) {
-    const changed = whyRestart(existing, entry, settings, input.request.messages);
+    const changed = whyRestart(existing, entry, settings, input.request.system ?? "", input.request.messages);
     if (changed.from !== null) {
       log("info", `${entry.engine.name} process reuse`, {
         conversation: conversation.id,
@@ -776,7 +780,7 @@ async function pickLive(
         savedMs: existing.startMs,
         ageMs: Date.now() - existing.startedAt,
       });
-      return { live: existing, from: changed.from };
+      return { live: existing, from: changed.from, settings, systemNote: changed.note };
     }
     reason = changed.reason;
     await closeLive(existing, reason);
@@ -785,24 +789,37 @@ async function pickLive(
   const live = await openLive(entry, input, conversation, settings, reason);
   stoppedFor.delete(key);
   byConversation.set(key, live);
-  return { live, from: 0 };
+  return { live, from: 0, settings, systemNote: null };
 }
 
 function whyRestart(
   live: Live,
   entry: Entry,
   settings: Settings,
+  system: string,
   messages: readonly ModelContent[],
-): { readonly from: number; readonly reason: "" } | { readonly from: null; readonly reason: string } {
+): { readonly from: number; readonly note: string | null } | { readonly from: null; readonly reason: string } {
   if (live.entry.accountId !== entry.accountId) return { from: null, reason: "account changed" };
   if (live.entry !== entry) return { from: null, reason: "agent restarted" };
   if (live.closing !== undefined || !bySession.has(live.sessionId)) return { from: null, reason: "process stopped" };
   for (const name of Object.keys(settings) as (keyof Settings)[]) {
+    if (name === "system") continue;
     if (live.settings[name] !== settings[name]) return { from: null, reason: `${settingName(name)} changed` };
   }
   const from = deltaFrom(live.sent, messages);
   if (from === null) return { from: null, reason: "history changed" };
-  return { from, reason: "" };
+  if (live.settings.system !== settings.system) {
+    const note = changedSystemNote(live.systemText, system);
+    if (note === null) return { from: null, reason: "system prompt changed" };
+    return { from, note };
+  }
+  return { from, note: null };
+}
+
+function withSystemNote(request: ModelRequest, systemNote: string | null): ModelRequest {
+  if (systemNote === null) return request;
+  const note = request.note === undefined || request.note.length === 0 ? systemNote : `${systemNote}\n\n${request.note}`;
+  return { ...request, note };
 }
 
 function settingName(name: keyof Settings): string {
@@ -1049,6 +1066,7 @@ async function openLive(
     conversation,
     key: conversation === null ? null : conversationKey(conversation),
     settings,
+    systemText: input.request?.system ?? "",
     sessionId: opened.sessionId,
     raw: opened.raw,
     server,
