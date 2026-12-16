@@ -38,6 +38,7 @@ The agent prompt also flattens roles into text blocks, so the newest user messag
 ## Test plan
 
 - `providers/agent/agent.test.ts`: a conversation with a fold summary and a quiet routine's steps switched from Claude to Antigravity and back to Claude receives no routine tool text, a dropped-history note, the request marker, and the newest user message last.
+- `providers/agent/agent.test.ts`: the same conversation switched from Claude to a Codex model on the `responses` wire and back to Claude receives the same clean history and request marker.
 - `loop/engine.test.ts`: the `responses` wire request starts with the dropped-history note, omits the dropped tool text, and ends with the newest user request.
 - `providers/handoff.test.ts`: `cleanHandoff` drops leading tool turns and orphan tool results, keeps clean history unchanged, and notes what was dropped.
 - `npm run eval:bot-turn` keeps its score.
