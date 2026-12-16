@@ -225,14 +225,18 @@ async function settledTurn(socketPath, conversation, turn) {
 }
 
 async function runLive(context, entry, scenario, run) {
-  const { socketPath, proxy, serve } = context;
+  const { socketPath, proxy } = context;
   const { bot, conversation } = await newBot(context, entry, `${scenario.id}-${String(run)}`, scenario);
   proxy.drain();
   const turns = [];
   let lastReply = null;
   for (const [index, turn] of scenario.turns.entries()) {
+    if (context.restart && index > 0) {
+      await stopServe(context.serve);
+      context.serve = await startServe(context.env);
+    }
     if (turn.react === true && lastReply !== null) await rpc(socketPath, "message.react", { message: lastReply, emoji: "👍", key: `react-${bot}-${String(index)}` });
-    const from = serve.stderr.length;
+    const from = context.serve.stderr.length;
     const started =
       turn.worker === undefined
         ? (await rpc(socketPath, "conversation.send", { conversation, id: `${bot}-turn-${String(index)}`, text: turn.text })).turn
@@ -245,7 +249,7 @@ async function runLive(context, entry, scenario, run) {
       state: row.state,
       errors: (row.attempts ?? []).map((attempt) => attempt.error).filter((error) => typeof error === "string"),
       steps: page.messages.filter((message) => message.turn === started && message.kind === "step").length,
-      firstToken: firstTokens(serve, conversation, from)[0] ?? null,
+      firstToken: firstTokens(context.serve, conversation, from)[0] ?? null,
       stored,
       requests: proxy.drain(),
     });
@@ -321,10 +325,10 @@ export function requestSummary(entry, runs) {
   return { count: rows.length, ...Object.fromEntries(Object.keys(rows[0] ?? {}).map((key) => [key, spread(rows.map((row) => row[key]))])) };
 }
 
-const USAGE = "Use --model <opus,sonnet,neon,hydrogen>, --scenario <chat,tools,memory,mixed>, --runs <n>, --json <file>, --dump <dir>, --eval <runs per case>, --proxy <on,off>";
+const USAGE = "Use --model <opus,sonnet,neon,hydrogen>, --scenario <chat,tools,memory,mixed>, --runs <n>, --json <file>, --dump <dir>, --eval <runs per case>, --proxy <on,off>, --restart <on,off>";
 
 function parseArgs(argv) {
-  const options = { model: null, scenario: LIVE_SCENARIOS.join(","), runs: 5, json: null, dump: null, evalRuns: 0, direct: false };
+  const options = { model: null, scenario: LIVE_SCENARIOS.join(","), runs: 5, json: null, dump: null, evalRuns: 0, direct: false, restart: false };
   for (let index = 0; index < argv.length; index += 2) {
     const value = argv[index + 1];
     if (value === undefined) throw new Error(USAGE);
@@ -335,6 +339,7 @@ function parseArgs(argv) {
     else if (argv[index] === "--eval") options.evalRuns = Number(value);
     else if (argv[index] === "--dump") options.dump = value;
     else if (argv[index] === "--proxy" && ["on", "off"].includes(value)) options.direct = value === "off";
+    else if (argv[index] === "--restart" && ["on", "off"].includes(value)) options.restart = value === "on";
     else throw new Error(USAGE);
   }
   if (options.model === null || options.json === null || !Number.isSafeInteger(options.runs) || options.runs < 1) throw new Error(USAGE);
@@ -404,20 +409,19 @@ async function main() {
   }
   if (entries.some((entry) => entry.engine === "antigravity")) copyAntigravityLogin(home);
   const report = { models: [] };
-  let serve;
+  let context;
   const save = () => {
     report.quota = proxy.quota;
     writeFileSync(options.json, `${JSON.stringify(report, null, 2)}\n`);
   };
   try {
-    serve = await startServe(env);
     const socketPath = path.join(dataDir, "server.sock");
+    context = { socketPath, dataDir, proxy, env, restart: options.restart, serve: await startServe(env) };
     seedSkills(dataDir);
     for (const engine of new Set(entries.map((entry) => entry.engine))) {
       const added = await rpc(socketPath, "account.add", { kind: "subscription", engine, id: accountId(engine), label: `Live ${engine}` });
       if (added.status !== "signed-in") throw new Error(`the ${engine} account is ${String(added.status)}`);
     }
-    const context = { socketPath, dataDir, proxy, serve };
     for (const entry of entries) await runLive(context, entry, { id: "warm-up", facts: 20, turns: [{ text: "Hello." }, { text: "Thanks." }] }, 0);
     report.usageBefore = await rpc(socketPath, "usage.list", {}).catch((error) => String(error));
     for (const entry of entries) {
@@ -444,8 +448,8 @@ async function main() {
     report.usageAfter = await rpc(socketPath, "usage.list", {}).catch((error) => String(error));
     save();
   } finally {
-    if (serve !== undefined) await stopServe(serve);
-    if (serve !== undefined && options.dump !== null) writeFileSync(path.join(options.dump, "server.log"), serve.stderr);
+    if (context !== undefined) await stopServe(context.serve);
+    if (context !== undefined && options.dump !== null) writeFileSync(path.join(options.dump, "server.log"), context.serve.stderr);
     await proxy.close();
     rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
