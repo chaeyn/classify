@@ -83,7 +83,8 @@ describe("secret card", () => {
       (event) => event.event === "message" && event.data.id === card.id && event.data.kind === "assistant" && event.data.secret?.outcome !== undefined,
     );
     expect(JSON.stringify(seen)).not.toContain(CANARY);
-    expect((await readMessages(world)).find((message) => message.id === card.id)?.text).toBe(
+    const updated = (await readMessages(world)).find((message) => message.id === card.id);
+    expect(updated?.kind === "assistant" ? updated.text : null).toBe(
       "Anthropic API key\n\nTo answer with Claude\n\nStored in account:anthropic/acct-2",
     );
 
@@ -302,7 +303,7 @@ describe("secret card", () => {
     expect(refused.ok ? null : refused.error.code).toBe("no_key_source");
     const still = (await readMessages(world)).find((message) => message.id === card.id);
     expect(still?.kind === "assistant" ? still.secret?.outcome : "missing").toBeUndefined();
-    expect(still?.text).toBe("Registry token\n\nA Worker publishes with it\n\nSaves to env:TEST_TOKEN");
+    expect(still?.kind === "assistant" ? still.text : null).toBe("Registry token\n\nA Worker publishes with it\n\nSaves to env:TEST_TOKEN");
     expect(world.db.prepare("SELECT name FROM env_settings").all()).toEqual([]);
     expect(dumpDatabase(world.db)).not.toContain(CANARY);
   });
