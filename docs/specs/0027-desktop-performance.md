@@ -57,7 +57,7 @@ Four more scripts cover the causes behind a number and the extra measurements:
 
 ## Baselines and regressions
 
-`perf/baselines.json` holds the committed numbers and the margin each may grow by. `npm run check:perf` (run by the `build` job of `PR checks` after the build) compares the built startup JS size with its baseline and runs `apps/server/bench/baselines.mjs` against the seeded large database for the server's idle RSS, busy RSS, and turn start to model request. It fails past a margin. To raise a baseline on purpose, edit the file in the same PR and say why.
+`perf/baselines.json` holds the committed numbers and the margin each may grow by. `npm run check:perf` (run by the `build` job of `PR checks` after the build) compares the built startup JS, startup CSS and total JS sizes with their baselines and runs `apps/server/bench/baselines.mjs` against the seeded large database for the server's idle RSS, busy RSS, and turn start to model request. It fails past a margin. To raise a baseline on purpose, edit the file in the same PR and say why. Desktop timings are not guarded because CI has no Electron or display; they are measured with the commands in [docs/perf/2027-01-desktop-2.md](../perf/2027-01-desktop-2.md).
 
 The `desktop-build` workflow runs `bench:desktop --startup-only` on a `macos-15` runner for each release and attaches `startup-mac.json` to the release, so the macOS startup number is recorded per release. The update eligibility check (`codesign --verify`) runs asynchronously, so the first window does not wait for it.
 
@@ -99,6 +99,22 @@ The `desktop-build` workflow runs `bench:desktop --startup-only` on a `macos-15`
 ### The main process does not parse documents
 
 - The main thread serves every window, IPC reply, and terminal. Work that can take longer than a frame on a file the user did not write (office text extraction) runs in a worker thread (spec [0061](0061-file-pane.md)).
+
+### No uncomposited infinite animation outside its own layer
+
+- A label whose shimmer animates `background-position` sets `will-change: transform; contain: paint` in the same rule that starts the animation, so only running labels hold a layer. Stop the sweep once the reply text is already moving, and do not mount a hidden animation: the jump-to-latest dots exist only while their button is visible (`motion.test.ts`, `Thread.test.tsx`, `WorkTrace.test.tsx`).
+
+### No clock above the text it changes
+
+- A one-second clock lives in the element whose label it updates, not above a list or transcript, and a countdown runs only while its approval is pending. A connection round-trip time publishes on its own channel and is read only where it is shown, so a ping does not push the assistant index (`ApprovalDock.test.tsx`, `link.test.ts`, `pageVisible.test.tsx`, `WorkerRows.test.tsx`).
+
+### No per-row popup root before hover
+
+- A message row mounts its context menu, reaction menu, and toolbar only when it is one of the newest 24 rows, the active row, hovered or focused, or right-clicked. The mounted parts stay, and the empty `.message-actions` box keeps its height. Failed and unsent messages always show their actions (`MessageActions.test.tsx`, `messageActions.layout.test.tsx`).
+
+### No `Suspense` for a dialog opened by a click
+
+- A dialog opened by a click (Settings, the command palette, new bot, feedback, shortcuts, what's new) keeps its imported module in state and renders nothing until it arrives instead of rendering `lazy` under `Suspense`. A failed import shows the existing error toast and the next click tries again (`useDialogModule.test.tsx`, `AssistantPanel.dialogs.test.tsx`).
 
 ## Measurements
 

@@ -1,6 +1,8 @@
 {
   "bundle": {
-    "startupJsKb": { "value": 1707, "marginPct": 5 }
+    "startupJsKb": { "value": 1707, "marginPct": 5 },
+    "startupCssKb": { "value": 306.4, "marginPct": 5 },
+    "totalJsKb": { "value": 15116.7, "marginPct": 5 }
   },
   "server": {
     "idleRssMb": { "value": 160.5, "marginPct": 25 },

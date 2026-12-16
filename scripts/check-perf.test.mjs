@@ -33,8 +33,10 @@ test("rows become a measurement map keyed by id", () => {
 test("the committed baselines are well formed", () => {
   const file = new URL("../perf/baselines.json", import.meta.url);
   const { bundle, server, tokens } = JSON.parse(readFileSync(file, "utf8"));
-  assert.ok(bundle.startupJsKb.value > 0);
-  assert.ok(bundle.startupJsKb.marginPct > 0);
+  for (const name of ["startupJsKb", "startupCssKb", "totalJsKb"]) {
+    assert.ok(bundle[name].value > 0, `${name} value`);
+    assert.ok(bundle[name].marginPct > 0, `${name} margin`);
+  }
   for (const name of ["idleRssMb", "busyRssMb", "turnStartMs"]) {
     assert.ok(server[name].value > 0, `${name} value`);
     assert.ok(server[name].marginPct > 0, `${name} margin`);
