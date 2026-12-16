@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 import { act, cleanup, render } from '@testing-library/react'
+import { Profiler } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { AssistantContext, type AssistantEnvironment } from './context'
+import type { AssistantStore } from './store'
 import { nextShown, REVEAL_CATCH_UP_MS, usePacedText } from './usePacedText'
 
 afterEach(() => {
@@ -57,6 +60,53 @@ describe('paced reveal', () => {
     expect(partly.length).toBeLessThan(200)
     wait(REVEAL_CATCH_UP_MS * 5)
     expect(view.container.textContent).toBe(`Here is ${'a long reply '.repeat(20)}`)
+  })
+
+  it('reads a run draft from the store and renders nothing for a token between paced updates', () => {
+    vi.useFakeTimers()
+    let draft = 'Here is'
+    const listeners = new Set<() => void>()
+    const store = {
+      getState: () => ({ runs: { 'run-1': { draft } } }),
+      subscribe: (listener: () => void) => {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
+    } as unknown as AssistantStore
+    const setDraft = (next: string) => {
+      draft = next
+      act(() => {
+        for (const listener of listeners) listener()
+      })
+    }
+    const counter = { renders: 0 }
+    function Probe() {
+      return <p>{usePacedText({ runId: 'run-1', fallback: '' })}</p>
+    }
+    const view = render(
+      <AssistantContext.Provider value={{ store } as AssistantEnvironment}>
+        <Profiler id="paced" onRender={() => (counter.renders += 1)}>
+          <Probe />
+        </Profiler>
+      </AssistantContext.Provider>,
+    )
+    expect(view.container.textContent).toBe('Here is')
+    const before = counter.renders
+
+    const full = 'Here is more words for streaming'
+    setDraft(full)
+    expect(counter.renders).toBe(before)
+    expect(view.container.textContent).toBe('Here is')
+
+    act(() => {
+      vi.advanceTimersByTime(33)
+    })
+    expect(counter.renders).toBe(before + 1)
+    expect(view.container.textContent?.length).toBeGreaterThan('Here is'.length)
+    expect(view.container.textContent?.length).toBeLessThan(full.length)
+
+    wait(2_000)
+    expect(view.container.textContent).toBe(full)
   })
 
   it('shows text as it arrives under reduced motion', () => {

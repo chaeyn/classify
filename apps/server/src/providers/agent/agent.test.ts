@@ -215,6 +215,44 @@ describe("agent wire", () => {
     expect(text(row, "error")).toContain("Only Full access");
   });
 
+  it("ends the turn with a visible error and no assistant text when maru tools fail to start", async () => {
+    const fixture = await harness({ env: { MARU_FAKE_MCP_FAIL: "1" } });
+    const sent = sendConversation(fixture.host, {
+      conversation: fixture.conversationId,
+      id: "msg-mcp-fail",
+      text: "hello",
+    });
+    expect(await settle(fixture.db, sent.turn)).toBe("error");
+    const row = fixture.db.prepare("SELECT error FROM turns WHERE id = ?").get(sent.turn);
+    if (row === undefined) throw new Error("no turn");
+    expect(text(row, "error")).toBe(
+      "Maru tools could not start: Its tools are unavailable in this session. Synthetic MCP error.",
+    );
+    const messages = listStoredMessages(fixture.db, fixture.conversationId).map((item) => item.message);
+    expect(messages.filter((message) => message.kind === "assistant")).toEqual([]);
+    expect(JSON.stringify(messages)).not.toContain("<invoke");
+    const sessions = readFileSync(join(fixture.fakeDir, "sessions.log"), "utf8")
+      .split("\n")
+      .filter((line) => line.startsWith("open "));
+    expect(sessions).toHaveLength(2);
+  });
+
+  it("never posts a reply that contains raw tool-call markup", async () => {
+    const fixture = await harness({});
+    const sent = sendConversation(fixture.host, {
+      conversation: fixture.conversationId,
+      id: "msg-raw-markup",
+      text: "MARU_FAKE_RAW_MARKUP",
+    });
+    expect(await settle(fixture.db, sent.turn)).toBe("error");
+    const row = fixture.db.prepare("SELECT error FROM turns WHERE id = ?").get(sent.turn);
+    if (row === undefined) throw new Error("no turn");
+    expect(text(row, "error")).toContain("wrote a tool call as text");
+    const messages = listStoredMessages(fixture.db, fixture.conversationId).map((item) => item.message);
+    expect(messages.filter((message) => message.kind === "assistant")).toEqual([]);
+    expect(JSON.stringify(messages)).not.toContain("<invoke");
+  });
+
   it("routes a guarded Antigravity own tool through Maru's approval", async () => {
     const fixture = await harness({ permission: "guarded", agentProvider: "antigravity", now: () => new Date() });
     const sent = sendConversation(fixture.host, {

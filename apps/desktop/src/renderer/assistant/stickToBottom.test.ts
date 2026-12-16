@@ -10,7 +10,7 @@ import {
   resumesFollowing,
   STICK_THRESHOLD_PX,
   touchScrollsAway,
-  trailingUserMessageId,
+  trailingUserSendId,
   wheelScrollsAway,
   type StickMetrics,
   type StickState,
@@ -126,15 +126,32 @@ describe('reduceStick', () => {
   })
 })
 
-describe('trailingUserMessageId', () => {
+describe('trailingUserSendId', () => {
   it('returns the latest user bubble id, skipping later assistant / system items', () => {
     expect(
-      trailingUserMessageId([
-        { kind: 'bubble', message: { id: 'u1', role: 'user' } },
-        { kind: 'bubble', message: { id: 'a1', role: 'assistant' } },
+      trailingUserSendId([
+        { kind: 'bubble', message: { id: 'u1', role: 'user' }, delivery: { state: 'sending' } },
+        {
+          kind: 'bubble',
+          message: { id: 'a1', role: 'assistant' },
+          delivery: { state: 'delivered' },
+        },
         { kind: 'streaming-run' },
       ]),
     ).toBe('u1')
-    expect(trailingUserMessageId([{ kind: 'day-stamp' }, { kind: 'streaming-run' }])).toBeNull()
+    expect(trailingUserSendId([{ kind: 'day-stamp' }, { kind: 'streaming-run' }])).toBeNull()
+  })
+
+  it('ignores a delivered user bubble that arrives from a queue or another client', () => {
+    expect(
+      trailingUserSendId([
+        { kind: 'bubble', message: { id: 'u1', role: 'user' }, delivery: { state: 'delivered' } },
+        {
+          kind: 'bubble',
+          message: { id: 'a1', role: 'assistant' },
+          delivery: { state: 'delivered' },
+        },
+      ]),
+    ).toBeNull()
   })
 })

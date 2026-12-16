@@ -1436,7 +1436,10 @@ export function selectSubagents(state: SteadyAssistantState, parentKey: string |
     .sort((a, b) => a.startedAt - b.startedAt)
 }
 
-export function selectRecentSubagents(state: AssistantState, agentId: string | null): Subagent[] {
+export function selectRecentSubagents(
+  state: Pick<AssistantState, 'subagents'>,
+  agentId: string | null,
+): Subagent[] {
   return Object.values(state.subagents)
     .filter((subagent) => agentId === null || agentIdFromKey(subagent.parentSessionKey) === agentId)
     .sort(

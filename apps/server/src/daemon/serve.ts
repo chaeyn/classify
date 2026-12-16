@@ -22,6 +22,7 @@ import {
   interruptRunningTurns,
   resumeAfterRestart,
   setToolRunner,
+  sweepAnsweredQueuedTurns,
   unavailableTool,
   type ProviderSource,
   type StoredToolCall,
@@ -655,6 +656,7 @@ async function openListeners(
     await importArrival(services, logger);
     options.ready?.(services);
     finishHandOver(services, logger);
+    sweepAnsweredQueuedTurns(services, services.now().toISOString());
     resumeAfterRestart(services, readSettings(db).resume !== false);
     void syncAdapters(services).catch(() => undefined);
     const maintenance = startModelMaintenance(services);

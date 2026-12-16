@@ -15,7 +15,13 @@ import { useRuns } from '../runs/useRuns'
 import { AgentAvatar } from './Avatar'
 import { botComputerStore } from './botComputerModel'
 import { Composer } from './Composer'
-import { useAssistant, useAssistantState, useNow, usePortalContainer } from './context'
+import {
+  useAssistant,
+  useAssistantSelector,
+  useDraftAssistantState,
+  useNow,
+  usePortalContainer,
+} from './context'
 import { formatDuration } from './format'
 import { Icon } from './icons'
 import { SignInStrip } from './SignInStrip'
@@ -413,15 +419,15 @@ function TerminalHint({ worker, id }: { worker: WorkerView; id: string }) {
 function SessionTranscript({ worker, sessionKey }: { worker: WorkerView; sessionKey: string }) {
   const t = useT()
   const { store } = useAssistant()
-  const state = useAssistantState()
+  const timelineState = useDraftAssistantState()
+  const transcript = useAssistantSelector((state) => state.transcripts[sessionKey])
+  const older = useAssistantSelector((state) => state.historyPaging[sessionKey]?.older ?? 'hidden')
   const now = useNow(isLiveWorker(worker), 60_000)
   useEffect(() => store.loadTranscript(sessionKey), [store, sessionKey])
-  const transcript = state.transcripts[sessionKey]
-  const older = state.historyPaging[sessionKey]?.older ?? 'hidden'
   const onLoadOlder = useCallback(() => store.loadOlder(sessionKey), [store, sessionKey])
   const items = useMemo(
-    () => selectSessionTimeline(state, sessionKey, now),
-    [state, sessionKey, now],
+    () => selectSessionTimeline(timelineState, sessionKey, now),
+    [timelineState, sessionKey, now],
   )
   if (transcript?.status === 'ready' && items.length > 0) {
     return (
@@ -756,9 +762,10 @@ function RecentSubagents({
   memberIds?: readonly string[]
 }) {
   const t = useT()
-  const state = useAssistantState()
+  const subagentMap = useAssistantSelector((state) => state.subagents)
   const now = useNow(true, 60_000)
   const subagents = useMemo(() => {
+    const state = { subagents: subagentMap }
     if (!memberIds || memberIds.length === 0) {
       return selectRecentSubagents(state, agentId).slice(0, RECENT_SUBAGENTS)
     }
@@ -776,7 +783,7 @@ function RecentSubagents({
           b.startedAt - a.startedAt,
       )
       .slice(0, RECENT_SUBAGENTS)
-  }, [state, agentId, memberIds])
+  }, [subagentMap, agentId, memberIds])
   if (subagents.length === 0) return null
   return (
     <section className="worker-pane-subagents" aria-label={t('work.pane.subagents')}>
@@ -900,7 +907,6 @@ export function WorkerPane({
 }) {
   const t = useT()
   const { workers: api } = useAssistant()
-  const state = useAssistantState()
   const now = useNow(true, 60_000)
   const [starting, setStarting] = useState(false)
   const [memberFilter, setMemberFilter] = useState<string | null>(null)
@@ -932,10 +938,10 @@ export function WorkerPane({
   }, [allSections, activeFilter, agentId])
   const totalVisible = allSections.running.length + allSections.finished.length
   const startAgentId = activeFilter ?? agentId
-  const startAgentName =
-    team?.memberNames[startAgentId] ??
-    selectAgents(state).find((candidate) => candidate.id === startAgentId)?.name ??
-    startAgentId
+  const storedStartName = useAssistantSelector(
+    (state) => selectAgents(state).find((candidate) => candidate.id === startAgentId)?.name,
+  )
+  const startAgentName = team?.memberNames[startAgentId] ?? storedStartName ?? startAgentId
   const startMembers = useMemo(
     () =>
       team

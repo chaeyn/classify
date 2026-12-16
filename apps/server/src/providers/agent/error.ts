@@ -19,6 +19,16 @@ export class AgentError extends Error {
   }
 }
 
+export class McpStartError extends AgentError {
+  readonly reason: string;
+
+  constructor(reason: string, engine: string) {
+    super(`Maru tools could not start: ${reason}`, null, null, undefined, engine);
+    this.name = "McpStartError";
+    this.reason = reason;
+  }
+}
+
 export function isStepLimitStop(stopReason: string): boolean {
   return stopReason === STEP_LIMIT_STOP || stopReason === "max_steps" || stopReason === "step_limit";
 }

@@ -81,12 +81,17 @@ export function reduceStick(state: StickState, event: StickEvent): StickState {
   }
 }
 
-export function trailingUserMessageId(
-  items: ReadonlyArray<{ kind: string; message?: { id: string; role: string } }>,
+export function trailingUserSendId(
+  items: ReadonlyArray<{
+    kind: string
+    message?: { id: string; role: string }
+    delivery?: { state: string }
+  }>,
 ): string | null {
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const item = items[index]
-    if (item?.kind === 'bubble' && item.message?.role === 'user') return item.message.id
+    if (item?.kind !== 'bubble' || item.message?.role !== 'user') continue
+    return item.delivery === undefined || item.delivery.state === 'sending' ? item.message.id : null
   }
   return null
 }
