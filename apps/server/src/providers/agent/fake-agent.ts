@@ -149,8 +149,45 @@ if (fakeDir !== undefined && fakeDir.length > 0) {
 
 const sessions = new Map<string, Session>();
 const children: ChildProcess[] = [];
+const agyText = new Map<string, string>();
+const agyTokens = new Map<string, number>();
 let nextSession = 1;
 let authenticated = false;
+
+function estimateTokens(text: string): number {
+  let ascii = 0;
+  let other = 0;
+  for (const char of text) {
+    if (char.charCodeAt(0) < 128) ascii += 1;
+    else other += 1;
+  }
+  return Math.ceil(ascii / 4) + other;
+}
+
+function antigravityPrompt(sessionId: string, blocks: readonly unknown[]): unknown {
+  const chunk = blocks
+    .map((block) => readText(block, "text") ?? "")
+    .filter((text) => text.length > 0)
+    .join("\n");
+  const history = `${agyText.get(sessionId) ?? ""}${chunk}`;
+  agyText.set(sessionId, history);
+  const total = estimateTokens(history);
+  const previous = agyTokens.get(sessionId) ?? 0;
+  const minimum = Number(process.env.MARU_FAKE_CACHE_MIN_TOKENS ?? "1024");
+  const cached = previous >= minimum && previous <= total ? previous : 0;
+  const inputTokens = total - cached;
+  const reply = "Done.";
+  const outputTokens = estimateTokens(reply) + 1;
+  agyTokens.set(sessionId, total);
+  const usage = { inputTokens, outputTokens, cachedReadTokens: cached };
+  const usageFile = process.env.MARU_FAKE_USAGE_FILE;
+  if (usageFile !== undefined && usageFile.length > 0) {
+    appendFileSync(usageFile, `${JSON.stringify({ sessionId, inputTokens, cachedReadTokens: cached, outputTokens })}\n`);
+  }
+  say(sessionId, reply);
+  client.notify("session/update", { sessionId, update: { sessionUpdate: "usage_update", usage } });
+  return { stopReason: "end_turn", usage };
+}
 
 const client = new Peer(
   process.stdin,
@@ -239,7 +276,12 @@ async function handle(method: string, params: unknown): Promise<unknown> {
     return {};
   }
   if (method === "session/prompt") return answerPrompt(params);
-  if (method === "session/close") return closeSession(params);
+  if (method === "session/close") {
+    const closed = closeSession(params);
+    agyText.delete(readText(params, "sessionId") ?? "");
+    agyTokens.delete(readText(params, "sessionId") ?? "");
+    return closed;
+  }
   throw new RpcError(-32601, `fake agent has no ${method}`);
 }
 
@@ -358,6 +400,7 @@ async function prompt(params: unknown): Promise<unknown> {
   if (session === undefined) throw new RpcError(-32602, "unknown session");
   session.abort = new AbortController();
   const promptBlocks = readList(params, "prompt");
+  if (process.env.MARU_FAKE_ANTIGRAVITY === "1") return antigravityPrompt(sessionId, promptBlocks);
   recordJson("prompt.json", promptBlocks);
   record("prompts.jsonl", `${JSON.stringify({ sessionId, prompt: promptBlocks })}\n`);
   const said = promptBlocks.map((block) => readText(block, "text") ?? "").join("\n");

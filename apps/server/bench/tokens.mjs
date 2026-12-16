@@ -20,6 +20,20 @@ export const OPENAI_CACHE_STEP = 128;
 export const CACHE_LOOKBACK_BLOCKS = 20;
 export const CACHE_WRITE_PRICE = 1.25;
 export const CACHE_READ_PRICE = 0.1;
+export const WRITE_5M_COST = 1.25;
+export const WRITE_1H_COST = 2;
+export const CACHE_READ_COST = 0.05;
+export const OUTPUT_COST = 5;
+export const TTL_MS = { "5m": 5 * 60_000, "1h": 60 * 60_000 };
+
+export const PROVIDER_CACHE = {
+  agent: { kind: "anthropic", marks: true, minTokens: 1024, lookbackBlocks: 20, step: 1, write: true, defaultTtl: "5m" },
+  subscription: { kind: "anthropic", marks: true, minTokens: 1024, lookbackBlocks: 20, step: 1, write: true, defaultTtl: "5m" },
+  responses: { kind: "openai", marks: false, minTokens: 1024, lookbackBlocks: 20, step: 128, write: false, defaultTtl: "5m" },
+  chat: { kind: "openai-compatible", marks: false, minTokens: 1024, lookbackBlocks: 20, step: 1, write: false, defaultTtl: "5m" },
+  antigravity: { kind: "gemini-implicit", marks: false, minTokens: 1024, lookbackBlocks: 20, step: 1, write: false, defaultTtl: "5m" },
+  codex: { kind: "openai", marks: false, minTokens: 1024, lookbackBlocks: 20, step: 128, write: false, defaultTtl: "5m" },
+};
 
 const SYSTEM_TITLES = {
   "Earlier conversation": "summary",
@@ -94,6 +108,11 @@ function marked(block) {
   return block !== null && typeof block === "object" && !Array.isArray(block) && block.cache_control !== undefined;
 }
 
+function ttlOf(block, fallback = "5m") {
+  const ttl = block !== null && typeof block === "object" && !Array.isArray(block) ? block.cache_control?.ttl : undefined;
+  return ttl === "1h" || ttl === "5m" ? ttl : fallback;
+}
+
 function resultText(content) {
   return typeof content === "string" ? content : JSON.stringify(content ?? "");
 }
@@ -102,14 +121,14 @@ function responsesMessages(input) {
   const messages = [];
   for (const item of input) {
     if (item.type === "function_call") {
-      messages.push({ role: "assistant", blocks: [{ kind: "tool_use", text: `${item.name ?? ""} ${item.arguments ?? ""}`, mark: false }] });
+      messages.push({ role: "assistant", blocks: [{ kind: "tool_use", text: `${item.name ?? ""} ${item.arguments ?? ""}`, mark: false, ttl: "5m" }] });
     } else if (item.type === "function_call_output") {
-      messages.push({ role: "user", blocks: [{ kind: "tool_result", text: resultText(item.output), mark: false }] });
+      messages.push({ role: "user", blocks: [{ kind: "tool_result", text: resultText(item.output), mark: false, ttl: "5m" }] });
     } else if (item.type === "reasoning") {
-      messages.push({ role: "assistant", blocks: [{ kind: "text", text: JSON.stringify(item), mark: false }] });
+      messages.push({ role: "assistant", blocks: [{ kind: "text", text: JSON.stringify(item), mark: false, ttl: "5m" }] });
     } else {
       const content = typeof item.content === "string" ? [{ text: item.content }] : (item.content ?? []);
-      const blocks = content.map((block) => ({ kind: "text", text: block.text ?? JSON.stringify(block), mark: false }));
+      const blocks = content.map((block) => ({ kind: "text", text: block.text ?? JSON.stringify(block), mark: false, ttl: "5m" }));
       messages.push({ role: item.role ?? "user", blocks });
     }
   }
@@ -122,41 +141,44 @@ export function normalize(body) {
     const system = typeof body.instructions === "string" && body.instructions.length > 0 ? [{ text: body.instructions, mark: false }] : [];
     return { model: String(body.model ?? ""), tools, system, messages: responsesMessages(body.input) };
   }
-  const tools = (body.tools ?? []).map((tool) => ({ text: JSON.stringify(withoutCacheControl(tool)), mark: marked(tool) }));
+  const tools = (body.tools ?? []).map((tool) => ({ text: JSON.stringify(withoutCacheControl(tool)), mark: marked(tool), ttl: ttlOf(tool) }));
   const system = [];
   const messages = [];
-  if (typeof body.system === "string" && body.system.length > 0) system.push({ text: body.system, mark: false });
+  if (typeof body.system === "string" && body.system.length > 0) system.push({ text: body.system, mark: false, ttl: "5m" });
   if (Array.isArray(body.system)) {
     for (const block of body.system) {
       const text = block.text ?? "";
-      if (!text.startsWith(ENGINE_BILLING_LINE)) system.push({ text, mark: marked(block) });
+      if (!text.startsWith(ENGINE_BILLING_LINE)) system.push({ text, mark: marked(block), ttl: ttlOf(block) });
     }
   }
   for (const message of body.messages ?? []) {
     if (message.role === "system" && messages.length === 0) {
-      system.push({ text: resultText(message.content), mark: false });
+      system.push({ text: resultText(message.content), mark: false, ttl: "5m" });
       continue;
     }
     const blocks = [];
     const content = typeof message.content === "string" ? [{ type: "text", text: message.content }] : (message.content ?? []);
     for (const block of content) {
-      if (block.type === "tool_result") blocks.push({ kind: "tool_result", text: resultText(block.content), mark: marked(block) });
-      else if (block.type === "tool_use") blocks.push({ kind: "tool_use", text: `${block.name ?? ""} ${JSON.stringify(block.input ?? {})}`, mark: marked(block) });
-      else if (block.type === "text") blocks.push({ kind: "text", text: block.text ?? "", mark: marked(block) });
-      else blocks.push({ kind: "text", text: JSON.stringify(withoutCacheControl(block)), mark: marked(block) });
+      if (block.type === "tool_result") blocks.push({ kind: "tool_result", text: resultText(block.content), mark: marked(block), ttl: ttlOf(block) });
+      else if (block.type === "tool_use") blocks.push({ kind: "tool_use", text: `${block.name ?? ""} ${JSON.stringify(block.input ?? {})}`, mark: marked(block), ttl: ttlOf(block) });
+      else if (block.type === "text") blocks.push({ kind: "text", text: block.text ?? "", mark: marked(block), ttl: ttlOf(block) });
+      else blocks.push({ kind: "text", text: JSON.stringify(withoutCacheControl(block)), mark: marked(block), ttl: ttlOf(block) });
     }
     for (const call of message.tool_calls ?? []) {
-      blocks.push({ kind: "tool_use", text: `${call.function?.name ?? ""} ${call.function?.arguments ?? ""}`, mark: false });
+      blocks.push({ kind: "tool_use", text: `${call.function?.name ?? ""} ${call.function?.arguments ?? ""}`, mark: false, ttl: "5m" });
     }
     if (message.role === "tool") {
-      messages.push({ role: "user", blocks: [{ kind: "tool_result", text: resultText(message.content), mark: false }] });
+      messages.push({ role: "user", blocks: [{ kind: "tool_result", text: resultText(message.content), mark: false, ttl: "5m" }] });
       continue;
     }
     messages.push({ role: message.role, blocks });
   }
   if (body.cache_control !== undefined) {
     const last = messages.at(-1)?.blocks.at(-1) ?? system.at(-1) ?? tools.at(-1);
-    if (last !== undefined) last.mark = true;
+    if (last !== undefined) {
+      last.mark = true;
+      last.ttl = ttlOf(body);
+    }
   }
   return { model: String(body.model ?? ""), tools, system, messages };
 }
@@ -164,16 +186,19 @@ export function normalize(body) {
 export function requestBlocks(body) {
   const request = normalize(body);
   const blocks = [];
-  for (const tool of request.tools) blocks.push({ part: "tools", text: tool.text, mark: tool.mark });
-  for (const block of request.system) blocks.push({ part: "system", text: block.text, mark: block.mark });
+  for (const tool of request.tools) blocks.push({ part: "tools", text: tool.text, mark: tool.mark, ttl: tool.ttl });
+  for (const block of request.system) blocks.push({ part: "system", text: block.text, mark: block.mark, ttl: block.ttl });
   for (const message of request.messages) {
-    for (const block of message.blocks) blocks.push({ part: `${message.role}:${block.kind}`, text: block.text, mark: block.mark });
+    for (const block of message.blocks) blocks.push({ part: `${message.role}:${block.kind}`, text: block.text, mark: block.mark, ttl: block.ttl });
   }
   return blocks;
 }
 
-export function createCache() {
-  const stored = new Set();
+export function createCache(options = {}) {
+  const current = options.now ?? Date.now;
+  const minTokens = options.minTokens ?? CACHE_MIN_TOKENS;
+  const lookback = options.lookbackBlocks ?? CACHE_LOOKBACK_BLOCKS;
+  const stored = new Map();
   return {
     account(body, store = true, step = 1) {
       const blocks = requestBlocks(body);
@@ -191,25 +216,34 @@ export function createCache() {
         sums.push(running);
       }
       const total = running;
+      const at = current();
       let lastMark = -1;
       let hit = -1;
       blocks.forEach((block, index) => {
         if (marks && !block.mark) return;
         if (marks) lastMark = index;
-        for (let back = index; back >= 0 && (!marks || back > index - CACHE_LOOKBACK_BLOCKS); back -= 1) {
-          if (stored.has(prefixes[back])) {
-            if (back > hit) hit = back;
-            break;
+        for (let back = index; back >= 0 && (!marks || back > index - lookback); back -= 1) {
+          const expiry = stored.get(prefixes[back]);
+          if (expiry === undefined) continue;
+          if (expiry <= at) {
+            stored.delete(prefixes[back]);
+            continue;
           }
+          if (back > hit) hit = back;
+          break;
         }
       });
-      const read = hit >= 0 && sums[hit] >= CACHE_MIN_TOKENS ? Math.floor(sums[hit] / step) * step : 0;
+      const read = hit >= 0 && sums[hit] >= minTokens ? Math.floor(sums[hit] / step) * step : 0;
       const through = lastMark >= 0 ? sums[lastMark] : 0;
-      const write = marks && through > read && through >= CACHE_MIN_TOKENS ? through - read : 0;
+      const write = marks && through > read && through >= minTokens ? through - read : 0;
+      const writeTtl = lastMark >= 0 ? blocks[lastMark]?.ttl ?? "5m" : "5m";
+      const write1h = writeTtl === "1h" ? write : 0;
+      const write5m = writeTtl === "1h" ? 0 : write;
       blocks.forEach((block, index) => {
-        if (store && (block.mark || !marks) && sums[index] >= CACHE_MIN_TOKENS) stored.add(prefixes[index]);
+        if (!store || !(block.mark || !marks) || sums[index] < minTokens) return;
+        stored.set(prefixes[index], at + (TTL_MS[block.ttl ?? "5m"] ?? TTL_MS["5m"]));
       });
-      return { total, read, write, fresh: total - read - write, prefixes, sums, marks };
+      return { total, read, write, write5m, write1h, fresh: total - read - write, prefixes, sums, marks };
     },
   };
 }
@@ -473,14 +507,17 @@ export function findStep(body, planned) {
   return { text: "", calls: [{ name: "read", input: { path: file, offset: next, limit: Number(fit) } }] };
 }
 
-export async function startRecordingModel(dumpDir = null) {
+export async function startRecordingModel(dumpDir = null, options = {}) {
+  const clock = options.now ?? Date.now;
   const turnRequests = [];
   const suggestions = [];
   let lastRequestAt = Date.now();
   let background = 0;
   const backgroundRequests = [];
   let plan = [];
-  let cache = createCache();
+  let routes = [];
+  let teamPlans = [];
+  let cache = createCache({ now: clock });
   let serial = 0;
   const server = createHttpServer((req, res) => {
     const url = req.url ?? "";
@@ -500,6 +537,18 @@ export async function startRecordingModel(dumpDir = null) {
         const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
         serial += 1;
         lastRequestAt = Date.now();
+        const toolNames = (body.tools ?? []).map((tool) => tool.name ?? tool.function?.name ?? "");
+        if (toolNames.includes("team_route") || toolNames.includes("team_plan")) {
+          const routing = toolNames.includes("team_route");
+          const pick = routing
+            ? (routes.shift() ?? { answer: null, answererInScope: false, work: [], read: [], alert: [] })
+            : { steps: (teamPlans.shift() ?? []) };
+          const step = { text: "", calls: [{ name: routing ? "team_route" : "team_plan", input: pick }] };
+          const usage = { total: 1, read: 0, write: 0, write5m: 0, write1h: 0, fresh: 1 };
+          res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
+          res.end(chat ? chatReply(body, step, usage, serial) : responses ? responsesReply(body, step, usage, serial) : messagesReply(body, step, usage, serial));
+          return;
+        }
         const hasTools = Array.isArray(body.tools) && body.tools.length > 0;
         const kind = !hasTools ? "background" : isPromptSuggestion(body) ? "suggestion" : "turn";
         let step = { text: "Noted." };
@@ -542,6 +591,12 @@ export async function startRecordingModel(dumpDir = null) {
     plan: (steps) => {
       plan = [...steps];
     },
+    route: (pick) => {
+      routes.push(pick);
+    },
+    teamPlan: (steps) => {
+      teamPlans.push(steps);
+    },
     planLeft: () => plan.length,
     drain: () => turnRequests.splice(0, turnRequests.length),
     drainSuggestions: () => suggestions.splice(0, suggestions.length),
@@ -554,7 +609,10 @@ export async function startRecordingModel(dumpDir = null) {
       turnRequests.splice(0, turnRequests.length);
       suggestions.splice(0, suggestions.length);
       backgroundRequests.splice(0, backgroundRequests.length);
-      cache = createCache();
+      plan = [];
+      routes = [];
+      teamPlans = [];
+      cache = createCache({ now: clock });
     },
     backgroundCount: () => background,
     close: () =>
@@ -911,6 +969,40 @@ export const SCENARIOS = [
       steps: index % 4 === 3 ? [{ text: "", calls: [ask(`Ship the ${TOPICS[index % TOPICS.length]} plan?`)] }] : [{ text: longReply(index) }],
     })),
   },
+  {
+    id: "team",
+    label: "one team conversation with two bots: person posts, a passive read, two Worker reports and a plan report wake turn",
+    facts: 20,
+    team: true,
+    turns: [
+      { kind: "teamPost", text: "We are planning the launch review this week.", route: { answer: "b" } },
+      { kind: "teamPost", text: "Share the budget notes with the team.", route: { answer: "b", read: ["a"] } },
+      { kind: "workerReport", bot: "b", title: "Draft the budget notes" },
+      {
+        kind: "teamPost",
+        text: "Write one launch note for the plan.",
+        route: { answer: "b", work: ["a"] },
+        plan: [{ bot: "a", task: "Write the launch note", after: [] }],
+      },
+      { kind: "teamPost", text: "Please confirm the hiring plan.", route: { answer: "b" } },
+      { kind: "workerReport", bot: "b", title: "Review the hiring notes" },
+    ],
+  },
+  {
+    id: "return",
+    label: "one person conversation: a wake turn, then person turns after 10, 40 and 70 idle minutes",
+    facts: 20,
+    turns: [
+      { wake: true, text: "Review what is open and send one short note." },
+      { text: "What did we decide about the launch review?" },
+      { idle: 10 },
+      { text: "Who owns the budget notes?" },
+      { idle: 40 },
+      { text: "Summarize that in one line." },
+      { idle: 70 },
+      { text: "Thanks. That is all." },
+    ],
+  },
 ];
 
 export async function turnDone(socketPath, conversation, turn, timeout = 30_000) {
@@ -992,14 +1084,33 @@ export const WIRES = [
     model: "claude-sonnet-5-5",
     account: { kind: "subscription", engine: "claude" },
   },
-];
+  {
+    id: "antigravity",
+    label: "Antigravity (Gemini, the ACP engine)",
+    flattened: false,
+    reports: "turn",
+    cacheWrite: false,
+    model: "gemini-4-neon",
+    accountId: "engine:antigravity",
+    account: { kind: "subscription", engine: "antigravity" },
+  },
+  {
+    id: "codex",
+    label: "Codex Worker (the CLI against the responses wire)",
+    flattened: false,
+    reports: "request",
+    cacheWrite: false,
+    model: "fake-model",
+    account: { kind: "api-key", provider: "openai" },
+  },
+].map((wire) => ({ ...wire, cache: PROVIDER_CACHE[wire.id] }));
 
 function subscriptionEnv(baseUrl) {
   return { ANTHROPIC_BASE_URL: baseUrl.replace(/\/v1\/?$/, ""), CLAUDE_CODE_OAUTH_TOKEN: "bench-not-a-token" };
 }
 
 async function addAccount(socketPath, wire, baseUrl) {
-  const named = { ...wire.account, id: `bench-${wire.id}`, label: `Bench ${wire.id}` };
+  const named = { ...wire.account, id: wire.accountId ?? `bench-${wire.id}`, label: `Bench ${wire.id}` };
   if (wire.account.kind !== "subscription") {
     await rpc(socketPath, "account.add", { ...named, apiKey: "bench-not-a-key", baseUrl });
     return;
@@ -1010,50 +1121,263 @@ async function addAccount(socketPath, wire, baseUrl) {
   }
 }
 
-async function runScenario(context, wire, scenario, run) {
-  const { socketPath, dataDir, model } = context;
-  const bot = `bench-${wire.id}-${scenario.id}-${String(run)}`;
-  await rpc(socketPath, "bot.create", { id: bot, name: "Bench Bot", chain: [{ account: `bench-${wire.id}`, model: wire.model }] });
-  await rpc(socketPath, "bot.update", { id: bot, key: `bench-handoff-${bot}`, handoff: "off" });
-  seedBot(dataDir, bot, scenario);
+export function testClock(file) {
+  const offset = () => {
+    try {
+      const parsed = Number(readFileSync(file, "utf8").trim());
+      return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+    } catch {
+      return 0;
+    }
+  };
+  return {
+    offset,
+    now: () => Date.now() + offset(),
+    advance: (minutes) => {
+      const next = offset() + Math.round(minutes * 60_000);
+      writeFileSync(file, String(next));
+      return next;
+    },
+  };
+}
+
+function usageLines(file) {
+  try {
+    return readFileSync(file, "utf8")
+      .split("\n")
+      .filter((line) => line.length > 0)
+      .map((line) => JSON.parse(line));
+  } catch {
+    return [];
+  }
+}
+
+function usageRequest(line) {
+  return {
+    body: { model: "gemini-4-neon", messages: [] },
+    counted: {
+      total: line.inputTokens + line.cachedReadTokens,
+      fresh: line.inputTokens,
+      read: line.cachedReadTokens,
+      write: 0,
+      write5m: 0,
+      write1h: 0,
+      prefixes: [],
+      sums: [],
+      marks: [],
+    },
+    output: line.outputTokens,
+  };
+}
+
+function drainRequests(context, wire, seen) {
+  if (wire.id === "antigravity") {
+    const lines = usageLines(context.usageFile);
+    const fresh = lines.slice(seen.count);
+    seen.count = lines.length;
+    return fresh.map(usageRequest);
+  }
+  return context.model.drain();
+}
+
+function processStarts(text) {
+  const summary = { total: 0, historyChanged: 0, restartAfterIdle: 0, reuse: 0, reasons: {} };
+  for (const line of text.split("\n")) {
+    let row;
+    try {
+      row = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    const event = typeof row.event === "string" ? row.event : "";
+    if (event === "claude sdk session") {
+      if (row.resumeFrom !== undefined) {
+        summary.reuse += 1;
+        continue;
+      }
+      summary.total += 1;
+      const reason = typeof row.fresh === "string" ? row.fresh : "";
+      summary.reasons[reason] = (summary.reasons[reason] ?? 0) + 1;
+      if (reason === "history changed") summary.historyChanged += 1;
+      if (reason === "idle") summary.restartAfterIdle += 1;
+      continue;
+    }
+    if (!/ process (start|reuse)$/.test(event)) continue;
+    if (event.endsWith("reuse")) {
+      summary.reuse += 1;
+      continue;
+    }
+    summary.total += 1;
+    const reason = typeof row.reason === "string" ? row.reason : "";
+        summary.reasons[reason] = (summary.reasons[reason] ?? 0) + 1;
+    if (reason === "history changed") summary.historyChanged += 1;
+    if (reason === "restart after idle") summary.restartAfterIdle += 1;
+  }
+  return summary;
+}
+
+async function waitGreeting(socketPath, conversation) {
+  const deadline = Date.now() + 30_000;
+  while (Date.now() < deadline) {
+    const page = await rpc(socketPath, "conversation.read", { conversation });
+    const row = page.turns.find((turn) => turn.trigger === "wake" && turn.state !== "running" && turn.state !== "queued");
+    if (row !== undefined) {
+      if (row.state !== "done") {
+        const errors = (row.attempts ?? []).map((attempt) => attempt.error).filter((error) => typeof error === "string");
+        throw new Error(`the wake turn ended ${String(row.state)}${errors.length > 0 ? `: ${errors.join("; ")}` : ""}`);
+      }
+      return { row, page };
+    }
+    await sleep(20);
+  }
+  throw new Error("the wake turn did not finish");
+}
+
+async function idleGap(context, minutes) {
+  context.clock.advance(minutes);
+  await sleep(200);
+}
+
+async function teamSeats(socketPath, teamId) {
   const listed = await rpc(socketPath, "bot.list", {});
-  const conversation = listed.conversations.find((item) => item.bot === bot)?.id;
-  if (conversation === undefined) throw new Error(`no conversation for ${bot}`);
+  const team = listed.conversations.find((item) => item.id === teamId);
+  return new Map((team?.seats ?? []).map((seat) => [seat.bot, seat.conversation]));
+}
+
+async function turnIds(socketPath, conversations) {
+  const ids = new Set();
+  for (const conversation of conversations) {
+    const page = await rpc(socketPath, "conversation.read", { conversation, limit: 500 });
+    for (const turn of page.turns) ids.add(turn.id);
+  }
+  return ids;
+}
+
+async function waitNewTurn(socketPath, conversation, known, predicate, what) {
+  const deadline = Date.now() + 15_000;
+  while (Date.now() < deadline) {
+    const page = await rpc(socketPath, "conversation.read", { conversation, limit: 500 });
+    const found = page.turns.filter((turn) => !known.has(turn.id) && predicate(turn));
+    if (found.length > 0) {
+      const row = found.at(-1);
+      if (row.state !== "running" && row.state !== "queued") {
+        if (row.state !== "done") {
+          const errors = (row.attempts ?? []).map((attempt) => attempt.error).filter((error) => typeof error === "string");
+          throw new Error(`${what} ended ${String(row.state)}${errors.length > 0 ? `: ${errors.join("; ")}` : ""}`);
+        }
+        return { row, page };
+      }
+    }
+    await sleep(20);
+  }
+  throw new Error(`${what} did not finish`);
+}
+
+async function runTeamScenario(context, wire, scenario, run) {
+  const { socketPath, dataDir, model } = context;
+  const base = `bench-${wire.id}-team-${String(run)}`;
+  const botA = `${base}-a`;
+  const botB = `${base}-b`;
+  const teamId = `${base}-team`;
+  const account = wire.accountId ?? `bench-${wire.id}`;
+  const mapBot = (value) => (value === "a" ? botA : value === "b" ? botB : value);
   model.reset();
+  writeFileSync(context.usageFile, "");
   const startedAt = Date.now();
+  const logFrom = context.serve?.stderr.length ?? 0;
+  for (const [id, name] of [
+    [botA, "Bench Bot A"],
+    [botB, "Bench Bot B"],
+  ]) {
+    await rpc(socketPath, "bot.create", { id, name, chain: [{ account, model: wire.model }] });
+    await rpc(socketPath, "bot.update", { id, key: `bench-handoff-${id}`, handoff: "off" });
+    seedBot(dataDir, id, scenario);
+  }
+  await rpc(socketPath, "team.create", { id: teamId, title: "Bench Team", coordinator: botA, members: [botA, botB] });
+  await rpc(socketPath, "conversation.settings", {
+    conversation: teamId,
+    key: `bench-team-model-${teamId}`,
+    model: { account: "bench-router", model: "fake-model" },
+  });
+  const seen = { count: 0 };
   const turns = [];
-  let lastReply = null;
-  for (const [index, turn] of scenario.turns.entries()) {
-    if (turn.react === true) {
-      if (lastReply === null) throw new Error(`${scenario.id} turn ${String(index + 1)} has no reply to react to`);
-      await rpc(socketPath, "message.react", { message: lastReply, emoji: "👍", key: `react-${bot}-${String(index)}` });
-      await sleep(20);
+  for (const [index, step] of scenario.turns.entries()) {
+    if (step.kind === "teamPost") {
+      const seats = await teamSeats(socketPath, teamId);
+      const before = await turnIds(socketPath, [teamId, ...seats.values()]);
+      const route = {
+        answer: mapBot(step.route?.answer ?? "b"),
+        answererInScope: false,
+        work: (step.route?.work ?? []).map(mapBot),
+        read: (step.route?.read ?? []).map(mapBot),
+        alert: (step.route?.alert ?? []).map(mapBot),
+      };
+      model.route(route);
+      if (step.plan !== undefined) model.teamPlan(step.plan.map((item) => ({ bot: mapBot(item.bot), task: item.task, after: item.after })));
+      const sent = await rpc(socketPath, "conversation.send", {
+        conversation: teamId,
+        id: `${base}-post-${String(index)}`,
+        text: step.text,
+      });
+      const seatsAfter = await teamSeats(socketPath, teamId);
+      const answerConv = seatsAfter.get(route.answer);
+      if (answerConv === undefined) throw new Error(`no seat for ${route.answer}`);
+      if (step.plan !== undefined && step.plan.length > 0) {
+        const workBot = mapBot(step.plan[0].bot);
+        const workConv = seatsAfter.get(workBot);
+        if (workConv === undefined) throw new Error(`no seat for ${workBot}`);
+        const workDone = await turnDone(socketPath, workConv, sent.turn);
+        if (workDone.row.state !== "done") throw new Error(`the work turn ended ${String(workDone.row.state)}`);
+        const wake = await waitNewTurn(socketPath, answerConv, new Set([...before, sent.turn]), (turn) => turn.trigger === "wake", "the wake turn");
+        const both = drainRequests(context, wire, seen);
+        const workRequests = both.length >= 2 ? [both[0]] : [];
+        const wakeRequests = both.length >= 2 ? both.slice(1) : both;
+        turns.push({ id: sent.turn, requests: workRequests });
+        turns.push({ id: wake.row.id, requests: wakeRequests });
+      } else {
+        const done = await turnDone(socketPath, answerConv, sent.turn);
+        if (done.row.state !== "done") {
+          const errors = (done.row.attempts ?? []).map((attempt) => attempt.error).filter((error) => typeof error === "string");
+          throw new Error(`team post ${String(index + 1)} ended ${String(done.row.state)}${errors.length > 0 ? `: ${errors.join("; ")}` : ""}`);
+        }
+        turns.push({ id: sent.turn, requests: drainRequests(context, wire, seen) });
+      }
+    } else if (step.kind === "workerReport") {
+      const bot = mapBot(step.bot);
+      const seats = await teamSeats(socketPath, teamId);
+      const conversation = seats.get(bot);
+      if (conversation === undefined) throw new Error(`no seat for ${bot}`);
+      const before = await turnIds(socketPath, [conversation]);
+      await rpc(socketPath, "worker.start", {
+        id: `${base}-worker-${String(index)}`,
+        title: step.title,
+        kind: "other",
+        prompt: `Run ${step.title}.`,
+        bot,
+        conversation,
+        status: "done",
+      });
+      const found = await waitNewTurn(socketPath, conversation, before, (turn) => turn.trigger === "worker", "the Worker report");
+      turns.push({ id: found.row.id, requests: drainRequests(context, wire, seen) });
     }
-    if (turn.soul !== undefined) writeFileSync(path.join(dataDir, "bots", bot, "memory", "SOUL.md"), `${SOUL}\n\n## Ongoing work\n${turn.soul}\n`);
-    const steps = turn.steps ?? [{ text: `Answer ${String(index + 1)}: the item is in the report, as noted.` }];
-    model.plan(steps);
-    const sent = await rpc(socketPath, "conversation.send", { conversation, id: `${bot}-turn-${String(index)}`, text: turn.text });
-    const done = await turnDone(socketPath, conversation, sent.turn);
-    if (done.row.state !== "done") {
-      const errors = (done.row.attempts ?? []).map((attempt) => attempt.error).filter((error) => typeof error === "string");
-      throw new Error(`${scenario.id} turn ${String(index + 1)} ended ${String(done.row.state)}${errors.length > 0 ? `: ${errors.join("; ")}` : ""}`);
-    }
-    if (model.planLeft() !== 0) throw new Error(`${scenario.id} turn ${String(index + 1)} left ${String(model.planLeft())} planned steps unused`);
-    turns.push({ id: sent.turn, requests: model.drain() });
-    const replies = done.page.messages.filter((message) => message.kind === "assistant");
-    lastReply = replies.at(-1)?.id ?? lastReply;
   }
   await model.quiet(SETTLE_MS);
-  const suggestions = model.drainSuggestions();
-  const background = model.drainBackground();
-  const stored = await storedUsage(socketPath, conversation);
+  const suggestions = wire.id === "antigravity" ? [] : model.drainSuggestions();
+  const background = wire.id === "antigravity" ? [] : model.drainBackground();
+  const seats = await teamSeats(socketPath, teamId);
+  const conversations = [teamId, ...seats.values()];
+  const stored = new Map();
+  for (const conversation of conversations) {
+    const usage = await storedUsage(socketPath, conversation);
+    for (const [id, value] of usage) stored.set(id, value);
+  }
   const requests = turns.flatMap((turn) => turn.requests);
   const own = summarize(requests, wire.flattened);
-  const finds = requests.filter((request) => request.reached !== undefined);
+  const starts = processStarts(context.serve?.stderr.slice(logFrom) ?? "");
   return {
     ...own,
-    found: finds.length === 0 ? null : finds.every((request) => request.reached),
-    turns: scenario.turns.length,
+    found: null,
+    turns: turns.length,
     background: { requests: background.length, input: background.reduce((total, request) => total + request.counted.total, 0) },
     suggestions: {
       requests: suggestions.length,
@@ -1062,6 +1386,92 @@ async function runScenario(context, wire, scenario, run) {
     },
     reported: reportedSummary(turns.map((turn) => ({ requests: turn.requests, stored: stored.get(turn.id) ?? null })), wire),
     sessionFiles: sessionFiles(dataDir, startedAt),
+    historyChangedStarts: starts.historyChanged,
+    restartAfterIdleStarts: starts.restartAfterIdle,
+    reusedStarts: starts.reuse,
+    processStarts: starts.total,
+    processReasons: starts.reasons,
+  };
+}
+
+async function runScenario(context, wire, scenario, run) {
+  if (scenario.team === true) return runTeamScenario(context, wire, scenario, run);
+  const { socketPath, dataDir, model } = context;
+  const bot = `bench-${wire.id}-${scenario.id}-${String(run)}`;
+  model.reset();
+  writeFileSync(context.usageFile, "");
+  const startedAt = Date.now();
+  const logFrom = context.serve?.stderr.length ?? 0;
+  const greet = scenario.turns[0]?.wake === true;
+  await rpc(socketPath, "bot.create", { id: bot, name: "Bench Bot", chain: [{ account: wire.accountId ?? `bench-${wire.id}`, model: wire.model }] });
+  await rpc(socketPath, "bot.update", { id: bot, key: `bench-handoff-${bot}`, handoff: "off" });
+  seedBot(dataDir, bot, scenario);
+  const listed = await rpc(socketPath, "bot.list", {});
+  const conversation = listed.conversations.find((item) => item.bot === bot)?.id;
+  if (conversation === undefined) throw new Error(`no conversation for ${bot}`);
+  const seen = { count: 0 };
+  const turns = [];
+  let lastReply = null;
+  if (greet) {
+    if (wire.id !== "antigravity") model.plan([{ text: "Greeting." }]);
+    await rpc(socketPath, "bot.create", { id: bot, name: "Bench Bot", greet: true });
+    const done = await waitGreeting(socketPath, conversation);
+    if (wire.id !== "antigravity" && model.planLeft() !== 0) throw new Error(`${scenario.id} wake turn left ${String(model.planLeft())} planned steps unused`);
+    turns.push({ id: done.row.id, requests: drainRequests(context, wire, seen) });
+    lastReply = done.page.messages.filter((message) => message.kind === "assistant").at(-1)?.id ?? lastReply;
+  }
+  for (const [index, turn] of scenario.turns.entries()) {
+    if (turn.idle !== undefined) {
+      await idleGap(context, turn.idle);
+      continue;
+    }
+    if (turn.wake === true) continue;
+    if (turn.react === true) {
+      if (lastReply === null) throw new Error(`${scenario.id} turn ${String(index + 1)} has no reply to react to`);
+      await rpc(socketPath, "message.react", { message: lastReply, emoji: "👍", key: `react-${bot}-${String(index)}` });
+      await sleep(20);
+    }
+    if (turn.soul !== undefined) writeFileSync(path.join(dataDir, "bots", bot, "memory", "SOUL.md"), `${SOUL}\n\n## Ongoing work\n${turn.soul}\n`);
+    const steps = turn.steps ?? [{ text: `Answer ${String(index + 1)}: the item is in the report, as noted.` }];
+    if (wire.id !== "antigravity") model.plan(steps);
+    const sent = await rpc(socketPath, "conversation.send", { conversation, id: `${bot}-turn-${String(index)}`, text: turn.text });
+    const done = await turnDone(socketPath, conversation, sent.turn);
+    if (done.row.state !== "done") {
+      const errors = (done.row.attempts ?? []).map((attempt) => attempt.error).filter((error) => typeof error === "string");
+      throw new Error(`${scenario.id} turn ${String(index + 1)} ended ${String(done.row.state)}${errors.length > 0 ? `: ${errors.join("; ")}` : ""}`);
+    }
+    if (wire.id !== "antigravity" && model.planLeft() !== 0) {
+      throw new Error(`${scenario.id} turn ${String(index + 1)} left ${String(model.planLeft())} planned steps unused`);
+    }
+    turns.push({ id: sent.turn, requests: drainRequests(context, wire, seen) });
+    const replies = done.page.messages.filter((message) => message.kind === "assistant");
+    lastReply = replies.at(-1)?.id ?? lastReply;
+  }
+  await model.quiet(SETTLE_MS);
+  const suggestions = wire.id === "antigravity" ? [] : model.drainSuggestions();
+  const background = wire.id === "antigravity" ? [] : model.drainBackground();
+  const stored = await storedUsage(socketPath, conversation);
+  const requests = turns.flatMap((turn) => turn.requests);
+  const own = summarize(requests, wire.flattened);
+  const finds = requests.filter((request) => request.reached !== undefined);
+  const starts = processStarts(context.serve?.stderr.slice(logFrom) ?? "");
+  return {
+    ...own,
+    found: finds.length === 0 ? null : finds.every((request) => request.reached),
+    turns: scenario.turns.filter((turn) => turn.idle === undefined && turn.wake !== true).length,
+    background: { requests: background.length, input: background.reduce((total, request) => total + request.counted.total, 0) },
+    suggestions: {
+      requests: suggestions.length,
+      input: suggestions.reduce((total, request) => total + request.counted.total, 0),
+      read: suggestions.reduce((total, request) => total + request.counted.read, 0),
+    },
+    reported: reportedSummary(turns.map((turn) => ({ requests: turn.requests, stored: stored.get(turn.id) ?? null })), wire),
+    sessionFiles: sessionFiles(dataDir, startedAt),
+    historyChangedStarts: starts.historyChanged,
+    restartAfterIdleStarts: starts.restartAfterIdle,
+    reusedStarts: starts.reuse,
+    processStarts: starts.total,
+    processReasons: starts.reasons,
   };
 }
 
@@ -1151,13 +1561,20 @@ export function summarize(requests, flattened) {
     const system = JSON.stringify(normalize(body).system.map((block) => block.text));
     if (previousSystem !== null && previousSystem !== system) systemChanges += 1;
     previousSystem = system;
+    const write5m = counted.write5m ?? 0;
+    const write1h = counted.write1h ?? 0;
+    const output = entry.output ?? 0;
     rows.push({
       input: counted.total,
       read: counted.read,
       write: counted.write,
+      write5m,
+      write1h,
       fresh: counted.fresh,
+      output,
       repeated: repeatedTokens(previous, counted),
       billed: counted.fresh + counted.write * CACHE_WRITE_PRICE + counted.read * CACHE_READ_PRICE,
+      cost: counted.fresh + counted.read * CACHE_READ_COST + write5m * WRITE_5M_COST + write1h * WRITE_1H_COST + output * OUTPUT_COST,
       parts: composition(body, flattened),
     });
     previous = counted;
@@ -1174,6 +1591,10 @@ export function summarize(requests, flattened) {
     inputLast: rows.at(-1)?.input ?? 0,
     billedTotal: Math.round(sum("billed")),
     billedMedian: Math.round(median(rows.map((row) => row.billed))),
+    costTotal: Math.round(sum("cost")),
+    costMedian: Math.round(median(rows.map((row) => row.cost))),
+    write5mTotal: Math.round(sum("write5m")),
+    write1hTotal: Math.round(sum("write1h")),
     cacheHit: input === 0 ? 0 : sum("read") / input,
     cacheHitMedian: median(rows.map((row) => (row.input === 0 ? 0 : row.read / row.input))),
     repeated: input === 0 ? 0 : sum("repeated") / input,
@@ -1187,6 +1608,10 @@ export function summarize(requests, flattened) {
 
 function medianOf(results) {
   const pick = (read) => median(results.map(read));
+  const range = (read) => {
+    const values = results.map(read);
+    return { min: Math.min(...values), max: Math.max(...values) };
+  };
   const partsOf = (name) => Object.fromEntries(PARTS.map(([key]) => [key, Math.round(pick((result) => result[name][key] ?? 0))]));
   return {
     requests: pick((result) => result.requests),
@@ -1195,6 +1620,24 @@ function medianOf(results) {
     inputLast: Math.round(pick((result) => result.inputLast)),
     billedTotal: Math.round(pick((result) => result.billedTotal)),
     billedMedian: Math.round(pick((result) => result.billedMedian)),
+    costTotal: Math.round(pick((result) => result.costTotal)),
+    costMedian: Math.round(pick((result) => result.costMedian)),
+    write5mTotal: Math.round(pick((result) => result.write5mTotal)),
+    write1hTotal: Math.round(pick((result) => result.write1hTotal)),
+    ranges: {
+      requests: range((result) => result.requests),
+      inputTotal: range((result) => result.inputTotal),
+      inputMedian: range((result) => result.inputMedian),
+      inputLast: range((result) => result.inputLast),
+      billedTotal: range((result) => result.billedTotal),
+      billedMedian: range((result) => result.billedMedian),
+      costTotal: range((result) => result.costTotal),
+      costMedian: range((result) => result.costMedian),
+      cacheReadTotal: range((result) => result.reported.counted.cacheRead),
+      cacheWriteTotal: range((result) => result.reported.counted.cacheWrite ?? 0),
+      write5mTotal: range((result) => result.write5mTotal),
+      write1hTotal: range((result) => result.write1hTotal),
+    },
     cacheHit: pick((result) => result.cacheHit),
     cacheHitMedian: pick((result) => result.cacheHitMedian),
     repeated: pick((result) => result.repeated),
@@ -1204,6 +1647,10 @@ function medianOf(results) {
     found: results.some((result) => result.found === null) ? null : results.every((result) => result.found),
     cacheReadTotal: Math.round(pick((result) => result.reported.counted.cacheRead)),
     cacheWriteTotal: Math.round(pick((result) => result.reported.counted.cacheWrite ?? 0)),
+    historyChangedStarts: Math.round(pick((result) => result.historyChangedStarts ?? 0)),
+    restartAfterIdleStarts: Math.round(pick((result) => result.restartAfterIdleStarts ?? 0)),
+    reusedStarts: Math.round(pick((result) => result.reusedStarts ?? 0)),
+    processStarts: Math.round(pick((result) => result.processStarts ?? 0)),
     turns: pick((result) => result.turns ?? 0),
     background: {
       requests: pick((result) => result.background?.requests ?? 0),
@@ -1249,6 +1696,11 @@ const perTurn = (value, result) => (result.turns > 0 ? value / result.turns : 0)
 const perRequest = (value, result) => (result.requests > 0 ? value / result.requests : 0);
 const percent = (value) => `${(value * 100).toFixed(1)}%`;
 const count = (value) => String(Math.round(value)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+const withRange = (result, key, format) => {
+  const range = result.ranges?.[key];
+  if (range === undefined) return format(result[key]);
+  return `${format(result[key])} [${format(range.min)} to ${format(range.max)}]`;
+};
 const reportedCount = (value) => (value === null ? "not reported" : count(value));
 const foundText = (found) => (found === null || found === undefined ? "" : found ? "yes" : "no");
 
@@ -1263,23 +1715,31 @@ function renderWire(wire, runs) {
     `Median of ${String(runs)} runs.`,
     "",
     ...head("Per scenario"),
-    row("Model requests", (result) => count(result.requests)),
-    row("Input tokens, all requests", (result) => count(result.inputTotal)),
-    row("Input tokens, median request", (result) => count(result.inputMedian)),
-    row("Input tokens, last request", (result) => count(result.inputLast)),
+    row("Model requests", (result) => withRange(result, "requests", count)),
+    row("Input tokens, all requests", (result) => withRange(result, "inputTotal", count)),
+    row("Input tokens, median request", (result) => withRange(result, "inputMedian", count)),
+    row("Input tokens, last request", (result) => withRange(result, "inputLast", count)),
     row("Cache hit (read / input)", (result) => percent(result.cacheHit)),
     row("Cache hit, median request", (result) => percent(result.cacheHitMedian)),
     row("Same as the request before", (result) => percent(result.repeated)),
     row("Cache hit from the 2nd request on", (result) => percent(result.hitFromSecond)),
     row("Ceiling from the 2nd request on", (result) => percent(result.ceilingFromSecond)),
-    row("Billed input, all requests", (result) => count(result.billedTotal)),
-    row("Billed input, median request", (result) => count(result.billedMedian)),
+    row("Billed input, all requests", (result) => withRange(result, "billedTotal", count)),
+    row("Billed input, median request", (result) => withRange(result, "billedMedian", count)),
+    row("Cost (input-token equivalent), all requests", (result) => withRange(result, "costTotal", count)),
+    row("Cost, median request", (result) => withRange(result, "costMedian", count)),
+    row("Cache write tokens, 5 minutes", (result) => withRange(result, "write5mTotal", count)),
+    row("Cache write tokens, 1 hour", (result) => withRange(result, "write1hTotal", count)),
     row("System prompt changes", (result) => count(result.systemChanges)),
+    row("Engine process starts", (result) => count(result.processStarts ?? 0)),
+    row("Process starts with history changed", (result) => count(result.historyChangedStarts ?? 0)),
+    row("Process starts after idle", (result) => count(result.restartAfterIdleStarts ?? 0)),
+    row("Process reuses (session kept)", (result) => count(result.reusedStarts ?? 0)),
     ...(wire.scenarios.some((scenario) => scenario.result.found !== null)
       ? [row("Needed line reached the model before the reply, every run", (result) => foundText(result.found))]
       : []),
-    row("Cache read tokens, all requests", (result) => count(result.cacheReadTotal)),
-    row("Cache write tokens, all requests", (result) => count(result.cacheWriteTotal)),
+    row("Cache read tokens, all requests", (result) => withRange(result, "cacheReadTotal", count)),
+    row("Cache write tokens, all requests", (result) => withRange(result, "cacheWriteTotal", count)),
     row("Input tokens per turn", (result) => count(perTurn(result.inputTotal, result))),
     row("Cache write tokens per turn", (result) => count(perTurn(result.cacheWriteTotal, result))),
     row("Input tokens per request", (result) => count(perRequest(result.inputTotal, result))),
@@ -1317,7 +1777,7 @@ export function renderMarkdown(report) {
     ),
     "",
     ...report.wires.flatMap((wire) => renderWire(wire, report.runs)),
-    `Billed input counts a cache write as ${String(CACHE_WRITE_PRICE)} and a cache read as ${String(CACHE_READ_PRICE)} of an input token. The fake model keeps a cache by the provider's rules. With \`cache_control\` marks in the request, a prefix is stored at each mark when it has ${String(CACHE_MIN_TOKENS)} tokens or more, and a request reads the longest stored prefix that ends within ${String(CACHE_LOOKBACK_BLOCKS)} blocks before one of its marks. With no marks, the longest prefix of ${String(CACHE_MIN_TOKENS)} tokens or more that an earlier request also began with is read, and nothing is charged for a write. No entry expires during a run.`,
+    `Billed input counts a cache write as ${String(CACHE_WRITE_PRICE)} and a cache read as ${String(CACHE_READ_PRICE)} of an input token. The fake model keeps a cache by the provider's rules. With \`cache_control\` marks in the request, a prefix is stored at each mark when it has ${String(CACHE_MIN_TOKENS)} tokens or more, and a request reads the longest stored prefix that ends within ${String(CACHE_LOOKBACK_BLOCKS)} blocks before one of its marks. With no marks, the longest prefix of ${String(CACHE_MIN_TOKENS)} tokens or more that an earlier request also began with is read, and nothing is charged for a write. An entry expires once its lifetime passes: 5 minutes by default, or the \`cache_control.ttl\` the request asks for. A hit refreshes its lifetime. The fake model reads the clock through \`MARU_TEST_CLOCK_FILE\`, so an idle step moves the server and the model clock together.`,
     "",
     "Provider-reported rows sum the usage that the server stored for each turn, read back through `conversation.read`. The fake model fills the usage fields of each wire from its own cache model, so they equal the bench's count when every report reaches the database unchanged. The Claude Agent SDK and a live Claude session report once per turn and the HTTP wires once per request. Chat completions and responses have no cache write field, and a responses cache read is rounded down to a multiple of 128 tokens, as OpenAI reports it. A live Claude Code session also asks the model for a suggestion of the person's next message after a turn; those requests are not part of the turn, the adapter leaves them out of the turn's usage, and they get rows of their own (counted as cache reads only, with nothing stored). † The first turn makes more than one request and a turn's stored usage is a sum, so this hit is from the 2nd turn on; the bench's own count for the same turns is the same.",
     "",
@@ -1354,6 +1814,7 @@ export function renderCompare(before, after) {
       add("Input tokens, last request", (result) => result.inputLast, count);
       add("Billed input, all requests", (result) => result.billedTotal, count);
       add("Billed input, median request", (result) => result.billedMedian, count);
+      add("Cost (input-token equivalent), all requests", (result) => result.costTotal, count);
       add("Cache hit (read / input)", (result) => result.cacheHit, percent);
       add("Cache hit from the 2nd request on", (result) => result.hitFromSecond, percent);
       add("Ceiling from the 2nd request on", (result) => result.ceilingFromSecond, percent);
@@ -1371,6 +1832,15 @@ export function renderCompare(before, after) {
 }
 
 const USAGE = "Use --runs <n>, --json <file>, --scenario <id,...>, --wire <agent,chat,responses,subscription>, --dump <dir>, --compare <before.json>";
+
+function onPath(name) {
+  for (const dir of (process.env.PATH ?? "").split(path.delimiter)) {
+    if (dir.length === 0) continue;
+    const file = path.join(dir, name);
+    if (existsSync(file)) return true;
+  }
+  return false;
+}
 
 function parseArgs(argv) {
   const options = { runs: 3, json: null, scenario: null, wire: null, dump: null, compare: null };
@@ -1414,31 +1884,60 @@ async function main() {
   assertOutsideUserData(dataDir);
   mkdirSync(dataDir, { recursive: true });
   writeFileSync(path.join(credentials, "maru-sealing-key"), Buffer.alloc(32, 7));
+  const binDir = path.join(home, "bin");
+  const tmuxDir = path.join(home, "tmux");
+  mkdirSync(binDir, { recursive: true });
+  mkdirSync(tmuxDir, { recursive: true });
+  const fakeAgent = path.resolve(here, "../src/providers/agent/fake-agent.ts");
+  writeFileSync(path.join(binDir, "agy"), `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(fakeAgent)} "$@"\n`, { mode: 0o755 });
+  const clockFile = path.join(home, "test-clock");
+  writeFileSync(clockFile, "0");
+  const usageFile = path.join(home, "antigravity-usage.jsonl");
+  writeFileSync(usageFile, "");
   const env = {
-    PATH: process.env.PATH ?? "",
+    PATH: `${binDir}${path.delimiter}${process.env.PATH ?? ""}`,
     HOME: home,
     MARU_HOME: dataDir,
     TMPDIR: process.env.TMPDIR ?? "/tmp",
+    TMUX_TMPDIR: tmuxDir,
     LANG: process.env.LANG ?? "C.UTF-8",
     CREDENTIALS_DIRECTORY: credentials,
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
     DISABLE_TELEMETRY: "1",
+    MARU_TEST_CLOCK_FILE: clockFile,
+    MARU_FAKE_ANTIGRAVITY: "1",
+    MARU_FAKE_AUTH: "oauth-personal",
+    MARU_FAKE_USAGE_FILE: usageFile,
+    MARU_FAKE_CACHE_MIN_TOKENS: String(PROVIDER_CACHE.antigravity.minTokens),
   };
-  const model = await startRecordingModel(options.dump);
-  if (wires.some((wire) => wire.account.kind === "subscription")) Object.assign(env, subscriptionEnv(model.baseUrl));
+  const clock = testClock(clockFile);
+  const model = await startRecordingModel(options.dump, { now: clock.now });
+  if (wires.some((wire) => wire.account.kind === "subscription" && wire.account.engine === "claude")) Object.assign(env, subscriptionEnv(model.baseUrl));
   let serve;
   try {
     serve = await startServe(env);
     const socketPath = path.join(dataDir, "server.sock");
     seedSkills(dataDir);
+    await rpc(socketPath, "account.add", {
+      kind: "api-key",
+      id: "bench-router",
+      label: "Bench router",
+      provider: "openai-compatible",
+      apiKey: "bench-not-a-key",
+      baseUrl: model.baseUrl,
+    });
     const report = { runs: options.runs, wires: [] };
     for (const wire of wires) {
+      if (wire.id === "codex" && !onPath("codex")) {
+        process.stderr.write("bench:tokens: skipping wire codex: no codex binary on PATH\n");
+        continue;
+      }
       await addAccount(socketPath, wire, model.baseUrl);
       const measured = { id: wire.id, label: wire.label, scenarios: [] };
       for (const scenario of scenarios) {
         const results = [];
         for (let run = 0; run < options.runs; run += 1) {
-          results.push(await runScenario({ socketPath, dataDir, model }, wire, scenario, run));
+          results.push(await runScenario({ socketPath, dataDir, model, serve, clock, usageFile }, wire, scenario, run));
         }
         measured.scenarios.push({ id: scenario.id, label: scenario.label, result: medianOf(results), runs: results });
       }

@@ -3,7 +3,7 @@ import { readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { sdkHomeRoot, type SdkWarmQuery } from "../../engines/claude-sdk.js";
 import { CACHE_TTL_MS, type AgentToolCall, type AgentToolResult, type CacheTtl, type ModelContent, type ModelRequest } from "../types.js";
-import { deltaFrom, digest, messagePrint } from "./delta.js";
+import { deltaFrom, digest, firstDifference, messagePrint, type HistoryChange } from "./delta.js";
 import type { AgentConversation } from "./pool.js";
 
 const TURN_SESSION_SUFFIX = "6d6172757475";
@@ -49,7 +49,7 @@ export type SdkSession = {
 
 export type SessionPlan =
   | { readonly kind: "resume"; readonly session: SdkSession; readonly from: number }
-  | { readonly kind: "fresh"; readonly id: string; readonly reason: string };
+  | { readonly kind: "fresh"; readonly id: string; readonly reason: string; readonly detail?: HistoryChange };
 
 const sessions = new Map<string, SdkSession>();
 const running = new Map<string, Promise<void>>();
@@ -89,7 +89,8 @@ export async function claimSession(turn: SdkTurn, now: number): Promise<SessionP
   const decision = resumeFrom(known, turn, now);
   if (known !== undefined && decision.from !== null) return { kind: "resume", session: known, from: decision.from };
   if (known !== undefined) await disposeSession(known);
-  return { kind: "fresh", id: newSessionId(), reason: decision.reason };
+  const detail = decision.from === null ? decision.detail : undefined;
+  return { kind: "fresh", id: newSessionId(), reason: decision.reason, ...(detail === undefined ? {} : { detail }) };
 }
 
 export function freshPlan(reason: string): SessionPlan {
@@ -180,7 +181,7 @@ function resumeFrom(
   known: SdkSession | undefined,
   turn: SdkTurn,
   now: number,
-): { readonly from: number; readonly reason: "" } | { readonly from: null; readonly reason: string } {
+): { readonly from: number; readonly reason: "" } | { readonly from: null; readonly reason: string; readonly detail?: HistoryChange } {
   if (known === undefined) return { from: null, reason: "first turn" };
   if (known.account !== turn.account) return { from: null, reason: "account changed" };
   if (known.cwd !== turn.cwd) return { from: null, reason: "folder changed" };
@@ -188,7 +189,7 @@ function resumeFrom(
   if (known.system !== turn.system) return { from: null, reason: "system prompt changed" };
   if (now - known.lastUsedAt > CACHE_TTL_MS[known.ttl]) return { from: null, reason: "idle" };
   const from = deltaFrom(known.sent, turn.messages);
-  if (from === null) return { from: null, reason: "history changed" };
+  if (from === null) return { from: null, reason: "history changed", detail: firstDifference(known.sent, turn.messages) };
   return { from, reason: "" };
 }
 

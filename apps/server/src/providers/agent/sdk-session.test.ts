@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeSdk, apiError, assistantText, callMcpServer, executionError, success, tick, type FakeQuery } from "../../engines/claude-sdk-fake.test-util.js";
 import { BotEndedTurn, type AgentToolCall, type ModelEvent, type ModelRequest, type ProviderCallOptions } from "../types.js";
 import { setAdapterRoot } from "./adapter.js";
-import { closeAgentConversations, closeAgentProcesses } from "./index.js";
+import { closeAgentConversations, closeAgentProcesses, setAgentLog } from "./index.js";
 import { streamSdk, type SdkTurnAccount } from "./sdk.js";
 import { forgetSdkSessions, removeStaleSdkSessions } from "./sdk-sessions.js";
 
@@ -25,6 +25,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  setAgentLog(null);
   vi.useRealTimers();
   await forgetSdkSessions({});
   setAdapterRoot(null);
@@ -124,6 +125,20 @@ describe("one Claude Agent SDK session per conversation", () => {
     expect(sdk.warms).toHaveLength(2);
     expect(sdk.warms[1]?.options.resume).toBe(first.options.sessionId);
     expect(query(sdk, 1).options).toBe(warm?.options);
+  });
+
+  it("logs which message changed when the history changes, without message text", async () => {
+    const logged: { event: string; fields: Readonly<Record<string, string | number>> }[] = [];
+    setAgentLog((_level, event, fields) => {
+      logged.push({ event, fields });
+    });
+    const sdk = engine();
+    await turn(sdk, FIRST);
+    await turn(sdk, { ...SECOND, messages: [{ role: "user", text: "first question, edited" }, ...SECOND.messages.slice(1)] });
+    const line = logged.filter((entry) => entry.event === "claude sdk session").at(-1);
+    expect(line?.fields).toMatchObject({ fresh: "history changed", changedAt: 0, of: 1, role: "user" });
+    expect(JSON.stringify(line?.fields)).not.toContain("first question");
+    expect(JSON.stringify(line?.fields)).not.toContain("edited");
   });
 
   it("closes the parked process and starts cold when the cache TTL changes", async () => {

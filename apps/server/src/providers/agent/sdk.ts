@@ -1,4 +1,5 @@
 import { tmpdir } from "node:os";
+import { now, scheduleTimer } from "../../clock.js";
 import { loadSdk, sdkConfigDir, sdkRunEnv, type SdkApi, type SdkContentBlock, type SdkMcpServer, type SdkMcpToolResult, type SdkOptions, type SdkQuery, type SdkUserInput, type SdkWarmQuery } from "../../engines/claude-sdk.js";
 import { costDelta } from "../../accounts/spend.js";
 import { outcomeOf, scrubSecrets, type SdkMessage, type SdkUsage } from "../../engines/claude-sdk-events.js";
@@ -80,13 +81,13 @@ async function parkProcess(input: ParkInput): Promise<SdkParked | undefined> {
   let warm: SdkWarmQuery | undefined;
   let closed = false;
   let busy = false;
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let timer: ReturnType<typeof scheduleTimer> | undefined;
   let closing: Promise<void> | undefined;
   const dispose = (): Promise<void> => {
     if (closing !== undefined) return closing;
     closed = true;
     if (timer !== undefined) {
-      clearTimeout(timer);
+      timer.clear();
       timer = undefined;
     }
     try {
@@ -112,10 +113,9 @@ async function parkProcess(input: ParkInput): Promise<SdkParked | undefined> {
     close: () => dispose(),
   });
   const close = (reason: string): Promise<void> => registration.close(reason);
-  timer = setTimeout(() => {
+  timer = scheduleTimer(() => {
     void close("idle").catch(() => undefined);
   }, CACHE_TTL_MS[input.ttl]);
-  timer.unref();
   return {
     warm: parkedWarm,
     get closed() {
@@ -176,7 +176,7 @@ export async function* streamSdk(
   const conversation = callOptions?.conversation;
   const sessionTtl: CacheTtl = request.cacheTtl ?? "5m";
   const turn = conversation === undefined ? null : sdkTurn(conversation, account.id, cwd, request);
-  let plan = turn === null ? null : await claimSession(turn, Date.now());
+  let plan = turn === null ? null : await claimSession(turn, now());
   let release: () => void = () => undefined;
   const released = new Promise<void>((resolve) => {
     release = resolve;
@@ -208,7 +208,12 @@ export async function* streamSdk(
       conversation: conversation.id,
       bot: conversation.bot,
       session: planSessionId(current),
-      ...(current.kind === "resume" ? { resumeFrom: current.from } : { fresh: current.reason }),
+      ...(current.kind === "resume"
+        ? { resumeFrom: current.from }
+        : {
+            fresh: current.reason,
+            ...(current.detail === undefined ? {} : { changedAt: current.detail.changedAt, of: current.detail.of, role: current.detail.role }),
+          }),
     });
   };
   const openCold = (): SdkMcpServer => {
@@ -370,7 +375,7 @@ export async function* streamSdk(
       await claimed.close("turn ended");
       claimed = undefined;
     }
-    if (turn !== null && plan !== null) await settleSession(turn, plan, turnEnd(run, signal), run.cost, Date.now(), parkNext);
+    if (turn !== null && plan !== null) await settleSession(turn, plan, turnEnd(run, signal), run.cost, now(), parkNext);
   }
   if (aborted()) return;
   if (failure instanceof Error) throw failure;

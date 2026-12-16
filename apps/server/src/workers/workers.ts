@@ -18,6 +18,7 @@ import { int, json, jsonOrNull, text, textOrNull, type Row } from "../db/rows.js
 import { startTurn, type LoopHost } from "../loop/engine.js";
 import type { Caller } from "../protocol/dispatch.js";
 import { MethodError } from "../protocol/errors.js";
+import { reportWorkerUsage } from "./worker-usage.js";
 
 const KEY_LIMIT = 256;
 const updateKeys = new WeakMap<DatabaseSync, Map<string, string>>();
@@ -120,11 +121,18 @@ export function finishWorker(host: LoopHost, caller: Caller, params: Params<"wor
 }
 
 export function settleWorker(host: LoopHost, id: string, patch: WorkerPatch): Worker {
-  const begun = withTransaction(host.db, () => {
+  const { begun, before } = withTransaction(host.db, () => {
     const current = readWorker(host.db, id);
     if (current === null) throw new MethodError("not_found", `no worker ${id}`);
-    return patchWorker(host.db, current, patch, host.now().toISOString());
+    return { begun: patchWorker(host.db, current, patch, host.now().toISOString()), before: current };
   });
+  if (
+    begun.worker.status !== before.status &&
+    FINISHED_WORKER_STATUSES.has(begun.worker.status) &&
+    !FINISHED_WORKER_STATUSES.has(before.status)
+  ) {
+    reportWorkerUsage(host, begun.worker);
+  }
   beginWorkerTurn(host, begun.start);
   return begun.worker;
 }

@@ -27,6 +27,7 @@ import { claimStreamedAssistant, clearParkedClaims, finishClaimedTurn } from "./
 import { armTranscriptWatch, closeTranscriptWatch, serializeFollow } from "./transcript-watch.js";
 import { workerAccountEnv } from "./worker-account.js";
 import { readWorker } from "./workers.js";
+import { rememberTranscriptPath } from "./transcript-paths.js";
 
 const HEAD_BYTES = 1024 * 1024;
 const TICK_BYTES = 4 * 1024 * 1024;
@@ -252,6 +253,7 @@ export function moveTranscript(db: DatabaseSync, workerId: string, run: string, 
 
 export function forgetTranscript(db: DatabaseSync, workerId: string): void {
   follows.get(db)?.delete(workerId);
+  rememberTranscriptPath(db, workerId, null);
   closeTranscriptWatch(db, workerId);
   closeRemoteTail(db, workerId);
 }
@@ -291,6 +293,7 @@ function remember(db: DatabaseSync, workerId: string, follow: Follow): void {
   const known = follows.get(db) ?? new Map<string, Follow>();
   follows.set(db, known);
   known.set(workerId, follow);
+  rememberTranscriptPath(db, workerId, follow.path);
 }
 
 function storedIds(db: DatabaseSync, conversationId: string | null, run: string): readonly string[] {
