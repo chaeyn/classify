@@ -566,7 +566,7 @@ export async function startRecordingModel(dumpDir = null) {
   };
 }
 
-function rpc(socketPath, method, params) {
+export function rpc(socketPath, method, params) {
   const body = JSON.stringify({ id: 1, method, params });
   return new Promise((resolve, reject) => {
     const call = request({ socketPath, path: "/rpc", method: "POST", headers: { "content-type": "application/json" } }, (response) => {
@@ -607,7 +607,7 @@ function freePort() {
   });
 }
 
-async function startServe(env) {
+export async function startServe(env) {
   const port = await freePort();
   const child = spawn(process.execPath, [bin, "serve", "--port", String(port)], { env, stdio: ["ignore", "pipe", "pipe"] });
   const state = { stderr: "", port: null, child };
@@ -626,7 +626,7 @@ async function startServe(env) {
   return state;
 }
 
-async function stopServe(state) {
+export async function stopServe(state) {
   if (state.child.exitCode !== null) return;
   const exited = new Promise((resolve) => {
     state.child.once("exit", resolve);
@@ -639,7 +639,7 @@ async function stopServe(state) {
   clearTimeout(killer);
 }
 
-function sleep(ms) {
+export function sleep(ms) {
   return new Promise((resolve) => {
     setTimeout(resolve, ms);
   });
@@ -913,8 +913,8 @@ export const SCENARIOS = [
   },
 ];
 
-async function turnDone(socketPath, conversation, turn) {
-  const deadline = Date.now() + 30_000;
+export async function turnDone(socketPath, conversation, turn, timeout = 30_000) {
+  const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {
     const page = await rpc(socketPath, "conversation.read", { conversation });
     const row = page.turns.find((item) => item.id === turn);
@@ -924,7 +924,7 @@ async function turnDone(socketPath, conversation, turn) {
   throw new Error(`turn ${turn} did not finish`);
 }
 
-function seedBot(dataDir, bot, scenario) {
+export function seedBot(dataDir, bot, scenario) {
   const root = path.join(dataDir, "bots", bot);
   if (!existsSync(root)) throw new Error(`no bot folder at ${root}`);
   mkdirSync(path.join(root, "memory"), { recursive: true });
@@ -939,7 +939,7 @@ function seedBot(dataDir, bot, scenario) {
 
 export const EXTRA_SKILLS = 24;
 
-function seedSkills(dataDir) {
+export function seedSkills(dataDir) {
   for (let index = 0; index < EXTRA_SKILLS; index += 1) {
     const topic = TOPICS[index % TOPICS.length];
     const name = `bench-${topic}-${String(index + 1)}`;
@@ -1086,7 +1086,7 @@ export function sessionFiles(dataDir, since) {
   return found;
 }
 
-async function storedUsage(socketPath, conversation) {
+export async function storedUsage(socketPath, conversation) {
   const usage = new Map();
   let before;
   for (;;) {
