@@ -34,29 +34,38 @@ export function rowsToMeasured(rows) {
   return Object.fromEntries(rows.map((row) => [row.id, row.value]));
 }
 
+const TOKEN_MEASURES = ["inputTotal", "billedTotal", "costTotal"];
+
+const TOKEN_BENCHES = [
+  { scenarios: "chat,tools,long,memory", wires: "agent,chat" },
+  { scenarios: "team,return", wires: "agent,chat,responses,subscription,antigravity" },
+];
+
 /**
- * @param {{ marginPct: number, wires: Record<string, Record<string, { inputTotal: number, billedTotal: number }>> }} tokens
+ * @param {{ marginPct: number, wires: Record<string, Record<string, Record<string, number>>> }} tokens
  */
 export function tokenBaselines(tokens) {
   const baseline = {};
   for (const [wire, scenarios] of Object.entries(tokens.wires)) {
     for (const [scenario, measures] of Object.entries(scenarios)) {
-      baseline[`${wire}.${scenario}.inputTotal`] = { value: measures.inputTotal, marginPct: tokens.marginPct };
-      baseline[`${wire}.${scenario}.billedTotal`] = { value: measures.billedTotal, marginPct: tokens.marginPct };
+      for (const [measure, value] of Object.entries(measures)) {
+        baseline[`${wire}.${scenario}.${measure}`] = { value, marginPct: tokens.marginPct };
+      }
     }
   }
   return baseline;
 }
 
 /**
- * @param {{ wires: readonly { id: string, scenarios: readonly { id: string, result: { inputTotal: number, billedTotal: number } }[] }[] }} report
+ * @param {{ wires: readonly { id: string, scenarios: readonly { id: string, result: Record<string, number> }[] }[] }} report
  */
 export function tokensToMeasured(report) {
   const measured = {};
   for (const wire of report.wires) {
     for (const scenario of wire.scenarios) {
-      measured[`${wire.id}.${scenario.id}.inputTotal`] = scenario.result.inputTotal;
-      measured[`${wire.id}.${scenario.id}.billedTotal`] = scenario.result.billedTotal;
+      for (const measure of TOKEN_MEASURES) {
+        if (typeof scenario.result[measure] === "number") measured[`${wire.id}.${scenario.id}.${measure}`] = scenario.result[measure];
+      }
     }
   }
   return measured;
@@ -67,37 +76,41 @@ export function tokensToMeasured(report) {
  * @param {NodeJS.ProcessEnv} env
  */
 export function tokensMeasured(rootDir, env = process.env) {
-  const dir = mkdtempSync(path.join(tmpdir(), "maru-check-perf-"));
-  const file = path.join(dir, "tokens.json");
-  try {
-    const result = spawnSync(
-      process.execPath,
-      [
-        path.join(rootDir, "apps", "server", "bench", "tokens.mjs"),
-        "--runs",
-        "1",
-        "--scenario",
-        "chat,tools,long,memory",
-        "--wire",
-        "agent,chat",
-        "--json",
-        file,
-      ],
-      {
-        cwd: rootDir,
-        env,
-        encoding: "utf8",
-        timeout: 480_000,
-        maxBuffer: 10 * 1024 * 1024,
-      },
-    );
-    if (result.error !== undefined || result.status !== 0) return {};
-    return tokensToMeasured(JSON.parse(readFileSync(file, "utf8")));
-  } catch {
-    return {};
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
+  const measured = {};
+  for (const bench of TOKEN_BENCHES) {
+    const dir = mkdtempSync(path.join(tmpdir(), "maru-check-perf-"));
+    const file = path.join(dir, "tokens.json");
+    try {
+      const result = spawnSync(
+        process.execPath,
+        [
+          path.join(rootDir, "apps", "server", "bench", "tokens.mjs"),
+          "--runs",
+          "1",
+          "--scenario",
+          bench.scenarios,
+          "--wire",
+          bench.wires,
+          "--json",
+          file,
+        ],
+        {
+          cwd: rootDir,
+          env,
+          encoding: "utf8",
+          timeout: 480_000,
+          maxBuffer: 10 * 1024 * 1024,
+        },
+      );
+      if (result.error !== undefined || result.status !== 0) return {};
+      Object.assign(measured, tokensToMeasured(JSON.parse(readFileSync(file, "utf8"))));
+    } catch {
+      return {};
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   }
+  return measured;
 }
 
 /**
