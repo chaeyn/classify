@@ -1,9 +1,11 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Worker } from "@chaeyn/maru-protocol";
 import { callMethod } from "../cli/client.js";
+import { DATABASE_FILENAME } from "../daemon/paths.js";
 import {
   bootTmuxWorld,
   closeTmuxWorlds,
@@ -176,17 +178,27 @@ describe("one tmux server per Worker", () => {
     expect(tmuxWindows(world.runEnv)).toEqual([]);
   }, 60_000);
 
-  it("keeps a running Worker across a daemon restart and reaps stale Worker servers", async () => {
+  it("keeps a running Worker across a daemon restart and reaps only its own ended Worker servers", async () => {
     const world = await bootTmuxWorld();
     const socket = world.daemon.socketPath;
     const started = await callMethod(socket, "worker.start", startParams(world.work, "wrk-keep", "claude"));
     if (started.tmux === null) throw new Error("no tmux target");
     await ready(world, started.tmux);
-    execFileSync("tmux", ["-u", "-L", "maru-w-stale", "new-session", "-d", "-s", "maru-w-stale", "-n", "old", "sleep", "600"], {
+    const old = await callMethod(socket, "worker.start", startParams(world.work, "wrk-old", "claude"));
+    if (old.tmux === null) throw new Error("no tmux target");
+    await ready(world, old.tmux);
+    // Another Maru home or a test on the same host: never ours to reap.
+    execFileSync("tmux", ["-u", "-L", "maru-w-foreign", "new-session", "-d", "-s", "maru-w-foreign", "-n", "old", "sleep", "600"], {
       env: world.runEnv,
       timeout: 5_000,
       stdio: "ignore",
     });
+    const db = new DatabaseSync(join(world.dataDir, DATABASE_FILENAME));
+    try {
+      db.prepare("UPDATE workers SET status = 'done' WHERE id = 'wrk-old'").run();
+    } finally {
+      db.close();
+    }
     execFileSync("tmux", ["-u", "new-session", "-d", "-s", "maru-runs", "-n", "keep", "sleep", "600"], {
       env: world.runEnv,
       timeout: 5_000,
@@ -194,10 +206,11 @@ describe("one tmux server per Worker", () => {
     });
 
     await restartDaemon(world);
-    await until(() => tmuxServerAlive(world.runEnv, "maru-w-stale"), (alive) => !alive, "the stale server to be reaped");
+    await until(() => tmuxServerAlive(world.runEnv, "maru-w-wrk-old"), (alive) => !alive, "the ended Worker server to be reaped");
     expect(tmuxServerAlive(world.runEnv, "maru-w-wrk-keep")).toBe(true);
+    expect(tmuxServerAlive(world.runEnv, "maru-w-foreign")).toBe(true);
     expect(tmuxWindowsOn(world.runEnv)).toContain("maru-runs:keep");
-    expect(tmuxWindowsOn(world.runEnv, "maru-w-stale")).toEqual([]);
+    execFileSync("tmux", ["-u", "-L", "maru-w-foreign", "kill-server"], { env: world.runEnv, timeout: 5_000, stdio: "ignore" });
     expect(await read(world, "wrk-keep")).toMatchObject({ status: "running", tmux: started.tmux, capabilities: LIVE });
 
     await callMethod(socket, "worker.steer", { id: "wrk-keep", key: "k-steer", text: "after restart" });

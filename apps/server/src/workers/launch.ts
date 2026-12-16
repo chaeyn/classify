@@ -955,6 +955,7 @@ export function createWorkerWatcher(host: WorkerHost, intervalMs = WATCH_INTERVA
 }
 
 const WORKER_SOCKET_NAME = /^maru-w-[A-Za-z0-9._-]{1,120}$/;
+const ENDED_WORKER_STATUSES = new Set(["done", "failed", "cancelled", "stale"]);
 
 export async function reapStaleWorkerServers(host: { readonly db: DatabaseSync; readonly runEnv: NodeJS.ProcessEnv }): Promise<void> {
   const configured = host.runEnv["TMUX_TMPDIR"]?.trim();
@@ -968,21 +969,29 @@ export async function reapStaleWorkerServers(host: { readonly db: DatabaseSync; 
     return;
   }
   if (names.length === 0) return;
+  // Only reap servers this home owns: a socket recorded for one of our Workers that has ended.
+  // A socket we do not know may belong to another Maru home or a test on the same host
+  // (they share /tmp/tmux-<uid>), so it is never touched.
   const active = new Set<string>();
-  const rememberTarget = (target: unknown): void => {
-    if (typeof target !== "string") return;
+  const ended = new Set<string>();
+  const sessionOf = (target: unknown): string | null => {
+    if (typeof target !== "string") return null;
     const parsed = parseWorkerTarget(target);
-    if (parsed !== null && isWorkerSession(parsed.target.session)) active.add(parsed.target.session);
+    return parsed !== null && isWorkerSession(parsed.target.session) ? parsed.target.session : null;
   };
-  for (const row of host.db.prepare("SELECT tmux_target FROM workers WHERE tmux_target IS NOT NULL").all()) {
-    rememberTarget(row["tmux_target"]);
+  for (const row of host.db.prepare("SELECT tmux_target, status FROM workers WHERE tmux_target IS NOT NULL").all()) {
+    const session = sessionOf(row["tmux_target"]);
+    if (session === null) continue;
+    if (ENDED_WORKER_STATUSES.has(String(row["status"]))) ended.add(session);
+    else active.add(session);
   }
   for (const row of host.db.prepare("SELECT tmux FROM device_workers WHERE tmux IS NOT NULL").all()) {
-    rememberTarget(row["tmux"]);
+    const session = sessionOf(row["tmux"]);
+    if (session !== null) active.add(session);
   }
   const tmux = createTmux(host.runEnv);
   for (const name of names) {
-    if (active.has(name)) continue;
+    if (active.has(name) || !ended.has(name)) continue;
     await tmux(["-L", name, "kill-server"]);
   }
 }
