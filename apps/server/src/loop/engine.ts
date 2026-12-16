@@ -362,6 +362,8 @@ export function onTurnFinished(next: TurnFinishedListener): void {
 }
 
 const controllers = new WeakMap<DatabaseSync, Map<string, AbortController>>();
+const turnReads = new WeakMap<DatabaseSync, Map<string, number>>();
+const promotedTurns = new WeakMap<DatabaseSync, Set<string>>();
 const stopKeys = new WeakMap<DatabaseSync, Set<string>>();
 const retryKeys = new WeakMap<DatabaseSync, Map<string, string>>();
 const editKeys = new WeakMap<DatabaseSync, Map<string, string>>();
@@ -1202,7 +1204,10 @@ async function runTurn(host: LoopHost, turnId: string, signal: AbortSignal): Pro
     const prepared = preparedTurns.get(host.db)?.get(turnId);
     if (prepared !== undefined) {
       if (prepared.recall !== null) writeRecall(host.db, prepared.recall);
-      if (prepared.readSeq !== null) noteTurnRead(host.db, active.conversationId, prepared.readSeq);
+      if (prepared.readSeq !== null) {
+        noteTurnRead(host.db, active.conversationId, prepared.readSeq);
+        noteTurnReadSeq(host.db, active.id, prepared.readSeq);
+      }
     }
     beginTurnToken({ turnId: active.id, botId: active.botId, conversationId: active.conversationId });
     const noted = reactionLines(host, active);
@@ -1557,7 +1562,10 @@ async function collect(
         : listStoredMessages(host.db, active.conversationId, compaction.throughSeq);
     benchMark("history.end");
     const composed = await composeRequest(host, active, chain?.model ?? "", quick, last, lines, rows, compaction.text, baseSystem);
-    if (composed.readSeq !== null) noteTurnRead(host.db, active.conversationId, composed.readSeq);
+    if (composed.readSeq !== null) {
+      noteTurnRead(host.db, active.conversationId, composed.readSeq);
+      noteTurnReadSeq(host.db, active.id, composed.readSeq);
+    }
     request = { ...composed.request, signal: attempt.signal };
   }
   let iterator: AsyncIterator<ModelEvent> | undefined;
@@ -1962,13 +1970,18 @@ function endTurn(host: LoopHost, turnId: string, options: EndOptions, claim = tr
   try {
     turnEndListeners.get(host.db)?.(turnId, ended.conversationId);
   } catch {} // oxlint-disable-line no-empty
+  notifyTurnFinished(host, turnId, ended.conversationId, options.state);
+  for (const foldedId of ended.folded) notifyTurnFinished(host, foldedId, ended.conversationId, "done");
+}
+
+function notifyTurnFinished(host: LoopHost, turnId: string, conversationId: string, state: FinishedTurn["state"]): void {
   const finished = host.db.prepare("SELECT team_post_id, plan_step, needs_input FROM turns WHERE id = ?").get(turnId);
   if (finished === undefined) return;
   try {
     turnFinishedListener?.(host, {
       id: turnId,
-      conversationId: ended.conversationId,
-      state: options.state,
+      conversationId,
+      state,
       teamPostId: textOrNull(finished, "team_post_id"),
       planStep: textOrNull(finished, "plan_step"),
       needsInput: int(finished, "needs_input") === 1,
@@ -2003,10 +2016,10 @@ function endTurnRow(
   turnId: string,
   options: EndOptions,
   now: string,
-): { readonly conversationId: string; readonly trigger: TurnTrigger } | null {
+): { readonly conversationId: string; readonly trigger: TurnTrigger; readonly folded: readonly string[] } | null {
   const row = db
     .prepare(
-      "SELECT conversation_id, trigger, status, queued, attempts, routine_id, partial_message_id, partial_text FROM turns WHERE id = ?",
+      "SELECT conversation_id, trigger, status, queued, attempts, routine_id, partial_message_id, partial_text, team_post_id FROM turns WHERE id = ?",
     )
     .get(turnId);
   const held = livePartial(turnId);
@@ -2041,9 +2054,197 @@ function endTurnRow(
   writeEndRow(db, conversationId, turnId, trigger, routineId, options, kept, now);
   if (options.state === "done" && planStepOf(db, turnId) === null) noteTeamDone(db, turnId, conversationId, now);
   appendEvent(db, { type: "turn", ref: turnId, createdAt: now });
+  const readSeq = turnReadSeq(db, turnId);
+  const answer = options.state === "done" ? turnAnswerText(db, turnId) : null;
+  const folded =
+    options.state === "done" &&
+    options.hush !== true &&
+    options.needsInput !== true &&
+    planStepOf(db, turnId) === null &&
+    !(trigger === "wake" && textOrNull(row, "team_post_id") !== null) &&
+    foldsQueuedTurns(teamRoleOf(db, turnId)) &&
+    promoted(db, turnId) &&
+    readSeq !== null &&
+    answer !== null &&
+    answer.length > 0
+      ? closeFoldedQueuedTurns(db, turnId, conversationId, readSeq, answer, now)
+      : [];
   if (int(row, "queued") === 0 && trigger !== "routine") clearTurnRead(db, conversationId);
-  if (int(row, "queued") === 1) noteQueueMoved(db, conversationId, now);
-  return { conversationId, trigger };
+  clearTurnReadSeq(db, turnId);
+  clearPromoted(db, turnId);
+  if (int(row, "queued") === 1 && folded.length === 0) noteQueueMoved(db, conversationId, now);
+  return { conversationId, trigger, folded };
+}
+
+function foldsQueuedTurns(role: string | null): boolean {
+  return role === null || role === "answer";
+}
+
+function markPromoted(db: DatabaseSync, turnId: string): void {
+  let set = promotedTurns.get(db);
+  if (set === undefined) {
+    set = new Set();
+    promotedTurns.set(db, set);
+  }
+  set.add(turnId);
+}
+
+function promoted(db: DatabaseSync, turnId: string): boolean {
+  return promotedTurns.get(db)?.has(turnId) === true;
+}
+
+function clearPromoted(db: DatabaseSync, turnId: string): void {
+  promotedTurns.get(db)?.delete(turnId);
+}
+
+function noteTurnReadSeq(db: DatabaseSync, turnId: string, seq: number): void {
+  let reads = turnReads.get(db);
+  if (reads === undefined) {
+    reads = new Map();
+    turnReads.set(db, reads);
+  }
+  reads.set(turnId, Math.max(seq, reads.get(turnId) ?? seq));
+}
+
+function turnReadSeq(db: DatabaseSync, turnId: string): number | null {
+  return turnReads.get(db)?.get(turnId) ?? null;
+}
+
+function clearTurnReadSeq(db: DatabaseSync, turnId: string): void {
+  turnReads.get(db)?.delete(turnId);
+}
+
+function turnAnswerText(db: DatabaseSync, turnId: string): string | null {
+  const row = db.prepare("SELECT answer FROM turns WHERE id = ?").get(turnId);
+  const answer = row === undefined ? null : textOrNull(row, "answer");
+  if (answer !== null && answer.length > 0) return answer;
+  const message = db
+    .prepare("SELECT text FROM messages WHERE turn_id = ? AND kind = 'assistant' ORDER BY rowid DESC LIMIT 1")
+    .get(turnId);
+  if (message !== undefined) return textOrNull(message, "text");
+  return answer;
+}
+
+function userMessageIds(db: DatabaseSync, turnId: string): string[] {
+  return db
+    .prepare("SELECT id FROM messages WHERE turn_id = ? AND kind = 'user' AND replaced_by IS NULL ORDER BY seq ASC")
+    .all(turnId)
+    .map((row) => text(row, "id"));
+}
+
+function closeQueuedTurnAsAnswered(
+  db: DatabaseSync,
+  turnId: string,
+  messageIds: readonly string[],
+  answer: string | null,
+  now: string,
+): boolean {
+  const updated = db
+    .prepare(
+      `UPDATE turns
+       SET status = 'done', queued = 0, ended_at = ?, status_text = NULL,
+           partial_message_id = NULL, partial_text = NULL, interrupt_reason = NULL, answer = COALESCE(answer, ?)
+       WHERE id = ? AND status = 'running' AND queued = 1`,
+    )
+    .run(now, answer, turnId);
+  if (Number(updated.changes) === 0) return false;
+  for (const messageId of messageIds) appendEvent(db, { type: "message", ref: messageId, createdAt: now });
+  appendEvent(db, { type: "turn", ref: turnId, createdAt: now });
+  return true;
+}
+
+function closeFoldedQueuedTurns(
+  db: DatabaseSync,
+  turnId: string,
+  conversationId: string,
+  readSeq: number,
+  answer: string | null,
+  now: string,
+): string[] {
+  const rows = db
+    .prepare(
+      `SELECT turns.id AS id FROM turns
+       WHERE turns.conversation_id = ? AND turns.id <> ? AND turns.status = 'running' AND turns.queued = 1
+         AND turns.trigger = 'user' AND turns.plan_step IS NULL
+         AND (json_extract(turns.team, '$.role') IS NULL OR json_extract(turns.team, '$.role') = 'answer')
+         AND EXISTS (SELECT 1 FROM messages m WHERE m.turn_id = turns.id AND m.kind = 'user' AND m.replaced_by IS NULL)
+         AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.turn_id = turns.id AND m.kind = 'user'
+           AND m.replaced_by IS NULL AND m.seq > ?)
+       ORDER BY ${QUEUE_ORDER}`,
+    )
+    .all(conversationId, turnId, readSeq);
+  const closed: string[] = [];
+  for (const row of rows) {
+    const id = text(row, "id");
+    if (closeQueuedTurnAsAnswered(db, id, userMessageIds(db, id), answer, now)) closed.push(id);
+  }
+  if (closed.length > 0) {
+    appendEvent(db, { type: "queue", ref: conversationId, createdAt: now });
+    noteQueueMoved(db, conversationId, now);
+  }
+  return closed;
+}
+
+export function sweepAnsweredQueuedTurns(host: LoopHost, now: string): number {
+  const closed: { readonly id: string; readonly conversationId: string }[] = [];
+  withTransaction(host.db, () => {
+    const queued = host.db
+      .prepare(
+        `SELECT turns.id AS id, turns.conversation_id AS conversation_id,
+                max(messages.created_at) AS newest
+         FROM turns
+         JOIN messages ON messages.turn_id = turns.id AND messages.kind = 'user' AND messages.replaced_by IS NULL
+         WHERE turns.status = 'running' AND turns.queued = 1 AND turns.trigger = 'user'
+           AND turns.plan_step IS NULL
+           AND (json_extract(turns.team, '$.role') IS NULL OR json_extract(turns.team, '$.role') = 'answer')
+         GROUP BY turns.id
+         ORDER BY turns.rowid`,
+      )
+      .all();
+    const touched = new Set<string>();
+    for (const row of queued) {
+      const id = text(row, "id");
+      const conversationId = text(row, "conversation_id");
+      const newest = text(row, "newest");
+      const candidates = host.db
+        .prepare(
+          `SELECT t.id AS id FROM turns t
+           WHERE t.conversation_id = ? AND t.id <> ? AND t.status = 'done' AND t.ended_at IS NOT NULL
+             AND t.ended_at >= ?
+             AND t.trigger <> 'routine'
+             AND NOT (t.trigger = 'retry' AND t.prompt IS NOT NULL AND length(t.prompt) > 0)
+             AND NOT (t.trigger = 'wake' AND t.team_post_id IS NOT NULL)
+             AND t.plan_step IS NULL
+             AND (json_extract(t.team, '$.role') IS NULL OR json_extract(t.team, '$.role') = 'answer')
+             AND (
+               t.started_at >= ?
+               OR EXISTS (SELECT 1 FROM messages step WHERE step.turn_id = t.id AND step.kind = 'step' AND step.created_at >= ?)
+             )
+           ORDER BY t.ended_at DESC`,
+        )
+        .all(conversationId, id, newest, newest, newest);
+      let answer: string | null = null;
+      for (const candidate of candidates) {
+        const textValue = turnAnswerText(host.db, text(candidate, "id"));
+        if (textValue !== null && textValue.length > 0) {
+          answer = textValue;
+          break;
+        }
+      }
+      if (answer === null) continue;
+      if (!closeQueuedTurnAsAnswered(host.db, id, userMessageIds(host.db, id), answer, now)) continue;
+      closed.push({ id, conversationId });
+      touched.add(conversationId);
+    }
+    for (const conversationId of touched) {
+      appendEvent(host.db, { type: "queue", ref: conversationId, createdAt: now });
+      noteQueueMoved(host.db, conversationId, now);
+    }
+  });
+  if (closed.length === 0) return 0;
+  host.hub.flush();
+  for (const item of closed) notifyTurnFinished(host, item.id, item.conversationId, "done");
+  return closed.length;
 }
 
 interface KeptPartial {
@@ -2275,6 +2476,7 @@ function claimNext(host: LoopHost, conversationId: string): void {
       .prepare("UPDATE turns SET queued = 0, started_at = ? WHERE id = ? AND status = 'running' AND queued = 1")
       .run(nowIso(host), id);
     if (Number(updated.changes) === 0) return null;
+    markPromoted(host.db, id);
     placeQueuedMessage(host.db, id, nowIso(host));
     appendEvent(host.db, { type: "turn", ref: id, createdAt: nowIso(host) });
     noteQueueMoved(host.db, conversationId, nowIso(host));
