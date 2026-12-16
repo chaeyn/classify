@@ -9,6 +9,7 @@ const ACTIVITY = ['keydown', 'pointerdown', 'pointermove', 'wheel', 'focus'] as 
 type AwayClock = {
   active(): void
   awayMinutes(): number
+  onReturn(listener: (minutes: number) => void): () => void
 }
 
 export function createAwayClock({
@@ -23,18 +24,31 @@ export function createAwayClock({
   let last = load()
   let savedAt = Number.NEGATIVE_INFINITY
   let away: { minutes: number; at: number } | null = null
+  const listeners = new Set<(minutes: number) => void>()
   return {
     active() {
       const at = now()
-      if (last !== null && at - last >= AWAY_MS)
-        away = { minutes: Math.floor((at - last) / MINUTE), at }
+      let returned: number | null = null
+      if (last !== null && at - last >= AWAY_MS) {
+        const minutes = Math.floor((at - last) / MINUTE)
+        away = { minutes, at }
+        returned = minutes
+      }
       last = at
-      if (at - savedAt < SAVE_EVERY_MS) return
-      savedAt = at
-      save(at)
+      if (at - savedAt >= SAVE_EVERY_MS) {
+        savedAt = at
+        save(at)
+      }
+      if (returned !== null) for (const listener of [...listeners]) listener(returned)
     },
     awayMinutes() {
       return away !== null && now() - away.at < AWAY_MS ? away.minutes : 0
+    },
+    onReturn(listener) {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
     },
   }
 }

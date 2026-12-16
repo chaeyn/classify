@@ -160,6 +160,44 @@ describe('Maru Server unread on two clients', () => {
     await vi.waitFor(() => expect(one.session()?.unreadCount).toBe(0))
   })
 
+  it('leaves rows that arrive while the window is unfocused unread until it is focused', async () => {
+    const { server, one } = await setup()
+    await one.open()
+    one.unread.reading(KEY, true)
+    replies(server)
+    await vi.waitFor(() => expect(one.session()?.readSeq).toBe(3))
+    const markReads = (past: number) =>
+      requests(server, 'conversation.markRead')
+        .map((request) => (request.params as { seq?: number }).seq ?? 0)
+        .filter((seq) => seq > past)
+
+    one.state.focused = false
+    for (const id of ['away-1', 'away-2', 'away-3'])
+      server.addRow({
+        kind: 'assistant',
+        id,
+        conversation: CONVERSATION,
+        turn: null,
+        text: id,
+        post: 'reply',
+        attachments: [],
+        model: null,
+      })
+    await vi.waitFor(() => expect(one.session()?.unreadCount).toBe(3))
+    expect(one.session()?.readSeq).toBe(3)
+    expect(markReads(3)).toEqual([])
+
+    one.state.focused = true
+    one.unread.focused()
+    await vi.waitFor(() => expect(one.session()?.unreadCount).toBe(0))
+    expect(one.session()?.readSeq).toBe(6)
+    expect(requests(server, 'conversation.markRead').at(-1)?.params).toEqual({
+      conversation: CONVERSATION,
+      seq: 6,
+    })
+    expect(markReads(6)).toEqual([])
+  })
+
   it('marks a reply read as it lands in the chat being read', async () => {
     const { server, one, two } = await setup()
     await one.open()

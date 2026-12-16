@@ -29,9 +29,9 @@ When the person comes back after an hour or more and three or more new messages 
 
 The rule lives on the server, in `catchUpDue(awayMinutes, count)`: a catch-up is due when `awayMinutes` is at least 60 (`CATCH_UP_AWAY_MINUTES`) and `count` is at least 3 (`CATCH_UP_MIN_MESSAGES`).
 
-- **Away.** The renderer starts the clock when it loads and keeps the time of the last input in the window (a key or pointer press, or pointer movement and wheel while the window has focus, or the window gaining focus) in `localStorage` (`maru.lastActiveAt`, written at most every 30 seconds). Input that comes 60 minutes or more after the last one is a return, and its gap is the away time. Opening the app counts the gap since the last saved input, so a closed app counts as away. A return counts for chats opened during the next hour.
+- **Away.** The renderer starts the clock when it loads and keeps the time of the last input in the window (a key or pointer press, or pointer movement and wheel while the window has focus, or the window gaining focus) in `localStorage` (`maru.lastActiveAt`, written at most every 30 seconds). Input that comes 60 minutes or more after the last one is a return, and its gap is the away time. Opening the app counts the gap since the last saved input, so a closed app counts as away. A return counts for chats opened, or already open, during the next hour. The clock notifies subscribers with the away minutes when a return happens.
 - **Count.** The rows after the read position that the unread count counts (spec 0024: assistant, card, and file rows, sent progress, no exchange rows). In a team chat the count also takes the seat rows written after the read position's time.
-- **Read position.** The `readSeq` the app captured when it opened the chat, before the open marks it read. It is the key for the cache and the dismissal.
+- **Read position.** The `readSeq` the app captured when it opened the chat, before the open marks it read. For a chat that stays open, it is the `readSeq` before the return marks it read, taken from the window blur or the latest read position while focused. It is the key for the cache and the dismissal.
 
 ## Protocol
 
@@ -68,12 +68,12 @@ The model's lines are stored in `catch_ups` (migration 67) under the conversatio
 
 ## Desktop
 
-- `useCatchUp(sessionKey, readSeq)` asks when a chat opens at a new read position when the server lists `conversation.catchUp` (`useServerFeature`) and the away time is at least an hour. A card for an earlier read position is dropped when the chat opens at a new one. A server without the method shows nothing: the person did not ask for the view, so it shows no update notice.
+- `useCatchUp(sessionKey, readSeq)` asks when a chat opens at a new read position, and again when the person returns to the open chat (window focus or first input after an hour), when the server lists `conversation.catchUp` (`useServerFeature`) and the away time is at least an hour. The return check uses the read position captured before the return marks the chat read. Rows that arrive while the window is not focused or the app is hidden stay unread, so the check sees them (spec 0024). A card for an earlier read position is dropped when the chat opens at a new one. A server without the method shows nothing: the person did not ask for the view, so it shows no update notice.
 - The main process maps the session key to the conversation (`main/server/catch-up.ts`) over the `catch-up:get` and `catch-up:dismiss` channels.
 - The card sits above the thread, inside the conversation column, and stays when the chat is marked read. It is described in DESIGN.md (Catch-up card).
 
 ## Test plan
 
 - Server (`apps/server/src/conversations/catch-up.test.ts`): the trigger rule at its edges; rows that do not count; the structural lists with an open choice card, a pending run card, a failed routine card, a sent file, a finished and a failed Worker, an answered card and an old Worker left out; the fallback is not stored; one model call per read position, refs mapped to rows, unknown refs dropped, structural decisions kept first; the prompt cap keeps the newest rows; a non-JSON answer falls back; dismissal per read position; seat rows in a team; callers (paired app and CLI allowed, bot and joined computer refused).
-- Desktop: the main service maps the session key and reports an old server's `FeatureMissingError` as `outdated`; the IPC refuses bad arguments; the away clock; the card's lists, jump, dismiss, and empty state; the open chat shows the card above the thread, jumps, dismisses with the read position, and asks nothing when the person was away less than an hour.
+- Desktop: the main service maps the session key and reports an old server's `FeatureMissingError` as `outdated`; the IPC refuses bad arguments; the away clock reports a return with its minutes; the card's lists, jump, dismiss, and empty state; the open chat shows the card above the thread, jumps, dismisses with the read position, and asks nothing when the person was away less than an hour; coming back to an already open chat asks with the read position before the away rows and shows the card, and rows that arrive while the window is unfocused stay unread until it is focused.
 - UI audit: `chat-catch-up` (model lines) and `chat-catch-up-structure` (no model).

@@ -62,6 +62,23 @@ describe('away clock', () => {
     expect(away.awayMinutes()).toBe(180)
   })
 
+  it('signals a return with the away minutes when the person comes back after an hour', () => {
+    const { away, advance } = clock()
+    const returns: number[] = []
+    let inside = 0
+    away.onReturn((minutes) => {
+      returns.push(minutes)
+      inside = away.awayMinutes()
+    })
+    away.active()
+    advance(95 * MINUTE)
+    away.active()
+    advance(5 * MINUTE)
+    away.active()
+    expect(returns).toEqual([95])
+    expect(inside).toBe(95)
+  })
+
   it('saves the activity at most every 30 seconds', () => {
     const { away, advance, saved, now } = clock()
     away.active()
