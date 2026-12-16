@@ -104,6 +104,35 @@ describe("lending an env setting to a Worker", () => {
       message: expect.stringContaining("TEST_TOKEN") as unknown,
     });
   }, 60_000);
+
+  it("stores the env setting from a card answer and lends it to a Worker started with --env", async () => {
+    const world = await unlockedWorld();
+    const bot = await botCaller(world);
+    const listed = await callMethod(world.daemon.socketPath, "bot.list", {});
+    const conversation = listed.conversations.find((item) => item.bot === "bot-1")?.id;
+    if (conversation === undefined) throw new Error("no conversation");
+    await callMethod(
+      world.daemon.socketPath,
+      "conversation.post",
+      { id: "card-1", text: "", key: "k-card-1", post: "secret", secret: { label: "Test token", reason: "Needed", target: "env:TEST_TOKEN" } },
+      undefined,
+      bot,
+    );
+    const saved = await callMethod(world.daemon.socketPath, "secret.answer", { by: "save", message: "card-1", key: "k-save-1", value: VALUE });
+    expect(saved.outcome).toEqual({ by: "saved", last4: "alue" });
+    expect(world.services.db.prepare("SELECT name, bot_id FROM env_settings").all()).toEqual([{ name: "TEST_TOKEN", bot_id: "bot-1" }]);
+    const started = await callMethod(
+      world.daemon.socketPath,
+      "worker.start",
+      { ...BARE, id: "wrk-card", folder: world.work, env: ["TEST_TOKEN"] },
+      undefined,
+      bot,
+    );
+    expect(started.status).toBe("running");
+    const seen = join(world.home, "seen-token");
+    await until(() => existsSync(seen), Boolean, "the agent to read its environment");
+    expect(readFileSync(seen, "utf8")).toBe(VALUE);
+  }, 60_000);
 });
 
 async function botCaller(world: TmuxWorld): Promise<NodeJS.ProcessEnv> {

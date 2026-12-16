@@ -59,11 +59,13 @@ function paste(value: string) {
 }
 
 describe('secret card', () => {
-  it('asks for the value in a masked field and says where it is saved', () => {
+  it('asks for the value in a masked field and says where it will be saved', () => {
     const article = renderCard(card(null))
     expect(article.getAttribute('data-state')).toBe('open')
     expect(field().type).toBe('password')
     expect(article.textContent).toContain('To answer with Claude')
+    expect(article.querySelector('.secret-card-target')?.textContent).toBe('Saves toaccount:anthropic/work')
+    expect(article.textContent).not.toContain('Stored in')
     expect(article.querySelector('code')?.textContent).toBe('account:anthropic/work')
     expect(save().disabled).toBe(true)
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy()
@@ -108,6 +110,7 @@ describe('secret card', () => {
     expect(input.value).toBe('')
     const article = screen.getByRole('article', { name: LABEL })
     expect(article.getAttribute('data-state')).toBe('saved')
+    expect(article.querySelector('.secret-card-target')?.textContent).toBe('Stored inaccount:anthropic/work')
     expect(article.querySelector('input')).toBeNull()
   })
 
@@ -140,6 +143,8 @@ describe('secret card', () => {
       fireEvent.click(save())
     })
     expect(screen.getByRole('alert').textContent).toBe('That is not an Anthropic key.')
+    expect(article.querySelector('.secret-card-target')?.textContent).toBe('Saves toaccount:anthropic/work')
+    expect(article.textContent).not.toContain('Stored in')
     expect(field().getAttribute('aria-invalid')).toBe('true')
     expect(field().value).toBe(KEY)
     expect(save().disabled).toBe(false)
@@ -155,6 +160,7 @@ describe('secret card', () => {
     const article = renderCard(card({ by: 'saved', last4: 'abcd' }))
     expect(article.getAttribute('data-state')).toBe('saved')
     expect(article.querySelector('.secret-card-saved')?.textContent).toBe('••••abcd')
+    expect(article.querySelector('.secret-card-target')?.textContent).toBe('Stored inaccount:anthropic/work')
     expect(article.textContent).not.toContain(KEY)
     expect(screen.getByText('Saved')).toBeTruthy()
     expect(article.querySelector('input')).toBeNull()
@@ -164,6 +170,8 @@ describe('secret card', () => {
   it('locks an open card whose deadline has passed as expired', () => {
     const article = renderCard(card(null, now - 1000))
     expect(article.getAttribute('data-state')).toBe('expired')
+    expect(article.querySelector('.secret-card-target')?.textContent).toBe('Targetaccount:anthropic/work')
+    expect(article.textContent).not.toContain('Stored in')
     expect(screen.getByText('Expired before an answer. Nothing was saved.')).toBeTruthy()
     expect(article.querySelector('input')).toBeNull()
     expect(screen.queryByRole('button')).toBeNull()
