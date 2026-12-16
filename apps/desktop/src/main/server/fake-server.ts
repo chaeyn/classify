@@ -3119,7 +3119,11 @@ export class FakeMaruServer {
         }
         this.updateRow(row.id, {
           text: `${row.secret.label}\n\n${row.secret.reason}\n\n${
-            card.outcome?.by === 'saved' ? 'Stored in' : card.outcome === undefined ? 'Saves to' : 'Not stored:'
+            card.outcome?.by === 'saved'
+              ? 'Stored in'
+              : card.outcome === undefined
+                ? 'Saves to'
+                : 'Not stored:'
           } ${row.secret.target}`,
           secret: card,
         })

@@ -97,7 +97,9 @@ export function SecretCard({ message, card }: { message: Message; card: SecretCa
       </header>
       <p className="secret-card-reason">{card.reason}</p>
       <p className="secret-card-target">
-        <span>{t(TARGET_LABEL[shown === 'saved' ? 'saved' : shown === 'open' ? 'open' : 'other'])}</span>
+        <span>
+          {t(TARGET_LABEL[shown === 'saved' ? 'saved' : shown === 'open' ? 'open' : 'other'])}
+        </span>
         <code>{card.target}</code>
       </p>
       {open ? (
