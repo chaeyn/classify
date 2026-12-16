@@ -46,6 +46,7 @@ function threadRows(scroller: HTMLElement): HTMLElement[] {
 }
 
 function rowAnchorKey(element: HTMLElement): string | null {
+  if (element.dataset.threadKey) return element.dataset.threadKey
   if (element.dataset.messageId) return element.dataset.messageId
   if (element.dataset.workKey) return `work:${element.dataset.workKey}`
   if (element.dataset.divider) return `divider:${element.dataset.divider}`
@@ -105,6 +106,8 @@ export function captureAnchor(
 function rowForKey(scroller: HTMLElement, key: string): HTMLElement | null {
   const thread = scroller.querySelector('.thread')
   if (!thread) return null
+  const keyed = thread.querySelector<HTMLElement>(`[data-thread-key="${CSS.escape(key)}"]`)
+  if (keyed) return keyed
   if (key.startsWith('divider:')) {
     const name = CSS.escape(key.slice('divider:'.length))
     return thread.querySelector<HTMLElement>(`[data-divider="${name}"]`)
