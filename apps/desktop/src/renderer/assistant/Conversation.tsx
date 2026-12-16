@@ -44,7 +44,7 @@ import {
 import {
   useAssistant,
   useAssistantSelector,
-  useAssistantState,
+  useDraftAssistantState,
   useNow,
   useSteadyAssistantState,
 } from './context'
@@ -482,7 +482,7 @@ function ConversationThread({
   header: ReactNode
 }) {
   const t = useT()
-  const state = useAssistantState()
+  const state = useDraftAssistantState()
   const items = useMemo(() => {
     const timeline = selectTimeline(state, now)
     return placeWorkerStarts(timeline, workers, openKey, teamWorkerScope)
@@ -539,7 +539,7 @@ function ConversationComputer({
   messages: Message[] | null
 }) {
   const t = useT()
-  const state = useAssistantState()
+  const state = useDraftAssistantState()
   const computer = useMemo(
     () =>
       computerAgent

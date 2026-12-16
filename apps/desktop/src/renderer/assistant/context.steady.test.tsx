@@ -5,6 +5,7 @@ import type { Run } from '../../shared/assistant'
 import {
   AssistantContext,
   useAssistantState,
+  useDraftAssistantState,
   useSteadyAssistantState,
   type AssistantEnvironment,
 } from './context'
@@ -45,6 +46,85 @@ function streamed(draft: string): Run {
     steps: [],
   }
 }
+
+describe('useDraftAssistantState', () => {
+  it('keeps its value while only a draft grows but changes at the empty edges and on run updates', () => {
+    const { store, set, get } = fakeStore()
+    let seen: AssistantState | null = null
+    let renders = 0
+    function Drafted() {
+      renders += 1
+      seen = useDraftAssistantState()
+      return null
+    }
+    render(
+      <AssistantContext.Provider value={{ store } as AssistantEnvironment}>
+        <Drafted />
+      </AssistantContext.Provider>,
+    )
+    expect(renders).toBe(1)
+    const initial = seen
+
+    const started = { ...get(), runs: { 'run-1': streamed('') } }
+    set(started)
+    expect(seen).toBe(started)
+    expect(seen).not.toBe(initial)
+
+    const firstToken = { ...get(), runs: { 'run-1': streamed('H') } }
+    set(firstToken)
+    expect(seen).toBe(firstToken)
+
+    const grows = { ...get(), runs: { 'run-1': streamed('Hello') } }
+    set(grows)
+    expect(seen).toBe(firstToken)
+    expect(renders).toBe(3)
+
+    const progress = { ...get(), runs: { 'run-1': { ...streamed('Hello'), progress: 'Working' } } }
+    set(progress)
+    expect(seen).toBe(progress)
+
+    const step = {
+      ...get(),
+      runs: {
+        'run-1': {
+          ...streamed('Hello'),
+          steps: [
+            {
+              id: 'step-1',
+              tool: 'read',
+              title: 'Read plan',
+              status: 'running' as const,
+              startedAt: 1,
+              endedAt: null,
+              input: null,
+              output: null,
+            },
+          ],
+        },
+      },
+    }
+    set(step)
+    expect(seen).toBe(step)
+
+    const status = {
+      ...get(),
+      runs: { 'run-1': { ...streamed('Hello'), progress: 'Working', statusLine: true as const } },
+    }
+    set(status)
+    expect(seen).toBe(status)
+
+    const final = {
+      ...get(),
+      runs: { 'run-1': { ...streamed('Hello'), progress: 'Working', state: 'done' as const } },
+    }
+    set(final)
+    expect(seen).toBe(final)
+
+    const emptied = { ...get(), runs: { 'run-1': streamed('') } }
+    set(emptied)
+    expect(seen).toBe(emptied)
+  })
+})
 
 describe('useSteadyAssistantState', () => {
   it('keeps its value while only a run changes and follows every other change', () => {
