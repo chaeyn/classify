@@ -643,14 +643,33 @@ export const TEAM_ROUTE_ATTEMPT_OUTCOMES = ["used", "unsure", "failed", "timed o
 export type TeamRouteAttemptOutcome = (typeof TEAM_ROUTE_ATTEMPT_OUTCOMES)[number];
 export const MAX_TEAM_ROUTE_LOG_ROWS = 10_000;
 
-export const teamRouteLogContext = object({
-  post: text,
-  leader: id,
-  members: array(object({ id, name: label, scope: text }), { max: 6 }),
-  named: array(id, { max: 6 }),
-  quotedAuthor: nullable(id),
-  recent: array(object({ author: string({ min: 1, max: 300 }), text: string({ max: 1000 }) }), { max: 20 }),
+export const teamRouteRoutingRule = object({
+  about: string({ min: 1, max: 80 }),
+  bot: id,
 });
+export type TeamRouteRoutingRule = Infer<typeof teamRouteRoutingRule>;
+export const teamRouteRoutingCorrection = object(
+  { post: string({ min: 1, max: 80 }), bot: id },
+  { from: array(id, { max: 6 }) },
+);
+export type TeamRouteRoutingCorrection = Infer<typeof teamRouteRoutingCorrection>;
+export const teamRouteRouting = object({
+  rules: array(teamRouteRoutingRule, { max: 20 }),
+  corrections: array(teamRouteRoutingCorrection, { max: 5 }),
+});
+export type TeamRouteRouting = Infer<typeof teamRouteRouting>;
+
+export const teamRouteLogContext = object(
+  {
+    post: text,
+    leader: id,
+    members: array(object({ id, name: label, scope: text }), { max: 6 }),
+    named: array(id, { max: 6 }),
+    quotedAuthor: nullable(id),
+    recent: array(object({ author: string({ min: 1, max: 300 }), text: string({ max: 1000 }) }), { max: 20 }),
+  },
+  { routing: teamRouteRouting },
+);
 export type TeamRouteLogContext = Infer<typeof teamRouteLogContext>;
 
 export const teamRouteLogAttempt = object({
