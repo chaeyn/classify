@@ -347,7 +347,9 @@ describe("attachWebRtc", () => {
     const peer = peers[0];
     if (peer === undefined) throw new Error("no peer");
     client.close();
-    expect(() => peer.emitCandidate("c1", "0")).not.toThrow();
+    expect(() => {
+      peer.emitCandidate("c1", "0");
+    }).not.toThrow();
     link.close();
     server.close();
   });
@@ -371,7 +373,9 @@ describe("attachWebRtc", () => {
     const path = client.path;
     if (path === null) throw new Error("no path");
     client.dropPath(path.id, 1006, "lost");
-    expect(() => peer.emitCandidate("c1", "0")).not.toThrow();
+    expect(() => {
+      peer.emitCandidate("c1", "0");
+    }).not.toThrow();
     link.close();
     client.close();
     server.close();
