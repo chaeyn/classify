@@ -79,6 +79,7 @@ export function ModelsProviders({ onOpenConnection }: { onOpenConnection?(): voi
                 key={group.key}
                 group={group}
                 title={name.title}
+                mark={name.mark}
                 kindLine={name.kindLine}
                 providerKey={name.providerKey}
                 fresh={!loading}
@@ -124,6 +125,7 @@ export function ModelsProviders({ onOpenConnection }: { onOpenConnection?(): voi
 function ProviderRow({
   group,
   title,
+  mark,
   kindLine,
   providerKey,
   fresh,
@@ -133,6 +135,7 @@ function ProviderRow({
 }: {
   group: SubscriptionAccountGroup
   title: string
+  mark: string
   kindLine: string
   providerKey: string
   fresh: boolean
@@ -156,7 +159,7 @@ function ProviderRow({
     : group.devices.find((device) => device.notice?.tone === 'error')?.notice
   return (
     <li className="models-row" data-provider={providerKey} data-meter={meter.kind}>
-      <ProviderMark id={providerMarkId(providerKey.replace(/^api:/, ''))} />
+      <ProviderMark id={providerMarkId(mark)} />
       <div>
         <div className="models-name">{title}</div>
         <div className="models-kind" title={kindLine}>

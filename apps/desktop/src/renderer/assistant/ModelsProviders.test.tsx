@@ -117,8 +117,8 @@ describe('Models providers', () => {
     expect(screen.getByText('Subscription · alex@example.com')).toBeTruthy()
     expect(screen.getByText('Subscription · team@example.com')).toBeTruthy()
     expect(screen.getByText('API key')).toBeTruthy()
-    expect(screen.queryByText('Anthropic backup')).toBeNull()
-    expect(within(row('API key')).getByText('Anthropic')).toBeTruthy()
+    expect(screen.getByText('Anthropic backup')).toBeTruthy()
+    expect(within(row('API key')).getByText('Anthropic backup')).toBeTruthy()
     expect(within(row('Subscription · Claude Pro')).getByText('Claude')).toBeTruthy()
     expect(
       within(row('Subscription · Claude Max')).queryByRole('img', { name: 'No usage reported' }),

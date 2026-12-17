@@ -239,7 +239,7 @@ describe("task model resolution", () => {
     expect(readTaskModels(db).default.chain).toEqual([fallback]);
     expect(resolveTurn(db, bot(db)).chain).toEqual([primary, { account, model: "sonnet" }]);
     expect(() => updateSettings(db, {
-      key: "bad", task: { tier: "default", chain: [{ account, model: "claude-haiku-5-5" }] },
+      key: "bad", task: { tier: "default", chain: [{ account, model: "claude-unlisted-9-9" }] },
     }, NOW)).toThrow("is not in the model list");
     expect(readTaskModels(db).default.chain).toEqual([fallback]);
   });

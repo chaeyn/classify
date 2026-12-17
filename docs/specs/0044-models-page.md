@@ -32,7 +32,7 @@ Replace Settings → Account with a Models page. Providers is one card: each con
 
 One `.settings-card`. One row per grouped account (same identity on two devices is one row).
 
-The row shows a monochrome mark in `currentColor` at one size, the short provider name, and `Subscription` or `API key`. When that provider key appears more than once, the kind line adds the email (from `account.identity` or the label), or the plan when the label is not an email and is not the provider name. A single account does not show a stored label such as "Anthropic backup". A signed-in Claude or Antigravity account with a known identity shows "Signed in as <email>" when no usage percentage replaces the status label.
+The row shows a monochrome mark in `currentColor` at one size, a title, and `Subscription` or `API key`. A subscription row is titled by its short provider name and keeps a single account plain, without a stored plan label such as "Claude Pro". An API-key row is titled by its account display name (`OpenGateway`, or the stored label) and uses a neutral mark instead of the wire vendor's mark. When that provider key appears more than once, the kind line adds the email (from `account.identity` or the label), or the plan when the label is not an email and is not the provider name. A signed-in Claude or Antigravity account with a known identity shows "Signed in as <email>" when no usage percentage replaces the status label.
 
 The right side is a status label in a fixed column, so labels of different lengths share one edge and a long label stays on one line. A usage ring sits in a fixed slot beside that label only when a fraction is known, and the label is the percent. An API key or a plan with no reported usage shows the status label and no ring. `needs-sign-in`, `signed-out`, `unusable`, and `plan-sharing-not-granted` show the status and no ring. An error with no usage shows the error. `usage-limit-reached` can still show the ring when a fraction is known.
 
@@ -48,7 +48,7 @@ The last control is `+ Connect`.
 
 ### Available models
 
-Under the providers card, Available models lists each model from `model.list` once, by manifest name and grouped by provider/engine, even when several accounts serve it. The model id is a tooltip. Current models are shown, newest of each family first. Legacy models stay behind **More models** until that row is opened. A legacy model selected for a task tier stays visible while the row is collapsed. A model with `isNew` shows a New badge. In the fake desktop audit the list comes from the demo controls, because the page is not talking to a server.
+Under the providers card, Available models lists each model from `model.list` once, by manifest name, grouped by provider/engine for subscriptions and by account display name for API-key accounts with a neutral mark, even when several accounts serve it. The server offers every current manifest model for a provider even when its fetched list omits it; gateway accounts keep only the models their own list returns (spec 0086). The model id is a tooltip. Current models are shown, newest of each family first. Legacy models stay behind **More models** until that row is opened. A legacy model selected for a task tier stays visible while the row is collapsed. A model with `isNew` shows a New badge. In the fake desktop audit the list comes from the demo controls, because the page is not talking to a server.
 
 ### Chat model
 

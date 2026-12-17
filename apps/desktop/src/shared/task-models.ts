@@ -90,8 +90,6 @@ export function taskProviderIcon(account: Account): TaskProviderIcon {
     if (account.engine === 'codex') return 'providerChatgpt'
     return 'providerApiKey'
   }
-  if (account.provider === 'anthropic') return 'providerClaude'
-  if (account.provider === 'openai') return 'providerChatgpt'
   return 'providerApiKey'
 }
 

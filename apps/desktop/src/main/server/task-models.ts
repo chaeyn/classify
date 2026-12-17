@@ -8,8 +8,8 @@ import type {
   TaskPatch,
 } from '@chaeyn/maru-protocol'
 import { displayModelName } from '../../shared/chat-default'
-import { shortProviderName } from '../../shared/provider-rows'
-import { accountKindOrder, providerOfAccount } from '../../shared/subscriptions'
+import { pickerGroupOf } from '../../shared/provider-rows'
+import { accountKindOrder } from '../../shared/subscriptions'
 import {
   emptyTaskModels,
   taskProviderIcon,
@@ -89,7 +89,7 @@ function choicesOf(cache: Cache): TaskModelChoice[] {
     if (!USABLE.has(account.status)) continue
     const list = cache.lists.get(account.id)
     if (!list) continue
-    const group = shortProviderName(providerOfAccount(account))
+    const group = pickerGroupOf(account)
     for (const model of list.models) {
       const existing = byModel.get(model.id)
       if (existing) {
@@ -108,7 +108,7 @@ function choicesOf(cache: Cache): TaskModelChoice[] {
         efforts: [...model.efforts],
         images: model.images,
         icon: taskProviderIcon(account),
-        accountLabel: group,
+        accountLabel: group.title,
         ...(model.status === undefined ? {} : { status: model.status }),
         ...(model.isNew === true ? { isNew: true } : {}),
       })
