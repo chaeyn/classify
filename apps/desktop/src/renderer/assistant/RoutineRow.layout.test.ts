@@ -177,6 +177,7 @@ app.whenReady().then(async () => {
   })
   try {
     await win.loadFile(process.env.ROUTINE_ROW_HTML)
+    win.setContentSize(1200, 600)
     const metrics = await win.webContents.executeJavaScript('measure()')
     process.stdout.write('ROUTINE_ROW_LAYOUT ' + JSON.stringify(metrics) + '\\n')
     app.exit(0)
@@ -238,8 +239,10 @@ describe('routine row rail layout', () => {
         )
         expect(Math.abs(row.run.top - row.remove.top), `${row.key} run/delete top`).toBeLessThan(1)
         expect(
-          Math.abs(row.toggle.top - row.remove.top),
-          `${row.key} switch/delete top`,
+          Math.abs(
+            row.toggle.top + row.toggle.height / 2 - (row.remove.top + row.remove.height / 2),
+          ),
+          `${row.key} switch/delete center`,
         ).toBeLessThan(1)
         expect(row.edit.left, `${row.key} edit before run`).toBeLessThan(row.run.left)
         expect(row.run.left, `${row.key} run before delete`).toBeLessThan(row.remove.left)
