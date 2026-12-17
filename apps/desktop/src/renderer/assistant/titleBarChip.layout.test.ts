@@ -290,6 +290,7 @@ function probePoint(button, label, x, y, inPill) {
     top.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: x, clientY: y }))
   }
   const opened = assistant.dataset.rail === 'open'
+  assistant.dataset.rail = 'closed'
   return {
     label,
     x: +x.toFixed(2),
