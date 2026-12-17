@@ -68,6 +68,7 @@ export async function startFakeModel() {
   const openResponses = new Set();
   let deltas = 1;
   let deltaIntervalMs = 0;
+  let responseDelayMs = 0;
   const server = createServer((req, res) => {
     if (req.method === "POST") {
       openResponses.add(res);
@@ -102,29 +103,38 @@ export async function startFakeModel() {
         const small = typeof maxTokens === "number" && maxTokens <= 1000;
         const count = streaming && !small ? deltas : 1;
         const interval = streaming && !small ? deltaIntervalMs : 0;
-        res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
-        const frames = chat ? chatFrames(count) : sseFrames(count);
-        if (interval <= 0) {
-          res.end(frames.join(""));
-          return;
-        }
-        let index = 0;
         let timer = null;
-        const writeNext = () => {
+        const respond = () => {
           if (res.writableEnded || res.destroyed) return;
-          if (index >= frames.length) {
-            res.end();
+          res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
+          const frames = chat ? chatFrames(count) : sseFrames(count);
+          if (interval <= 0) {
+            res.end(frames.join(""));
             return;
           }
-          res.write(frames[index]);
-          index += 1;
-          timer = setTimeout(writeNext, interval);
-          timer.unref?.();
+          let index = 0;
+          const writeNext = () => {
+            if (res.writableEnded || res.destroyed) return;
+            if (index >= frames.length) {
+              res.end();
+              return;
+            }
+            res.write(frames[index]);
+            index += 1;
+            timer = setTimeout(writeNext, interval);
+            timer.unref?.();
+          };
+          writeNext();
         };
         res.on("close", () => {
           if (timer !== null) clearTimeout(timer);
         });
-        writeNext();
+        if (responseDelayMs > 0) {
+          timer = setTimeout(respond, responseDelayMs);
+          timer.unref?.();
+        } else {
+          respond();
+        }
       });
       return;
     }
@@ -147,6 +157,9 @@ export async function startFakeModel() {
     },
     setDeltaIntervalMs: (ms) => {
       deltaIntervalMs = ms;
+    },
+    setResponseDelayMs: (ms) => {
+      responseDelayMs = ms;
     },
     close: () =>
       new Promise((resolve) => {
