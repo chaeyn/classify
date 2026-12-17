@@ -1,6 +1,6 @@
 import type { MainLog } from './log'
 
-export type NativeErrorLog = Pick<MainLog, 'error'>
+type NativeErrorLog = Pick<MainLog, 'error'>
 export type NativeErrorReporter = (label: string, error: unknown) => void
 
 export function errorStack(error: unknown): string {

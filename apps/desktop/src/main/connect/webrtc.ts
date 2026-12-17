@@ -75,7 +75,7 @@ class NativeWebRtcChannel implements WebRtcChannel {
   }
 }
 
-export interface WebRtcPeerOptions {
+interface WebRtcPeerOptions {
   readonly native?: NativeDataChannelModule
   readonly report?: NativeErrorReporter
 }
