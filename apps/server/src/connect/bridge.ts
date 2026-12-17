@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import type { ConnectSession } from "@chaeyn/maru-protocol/connect";
+import { ConnectMux, type ConnectSession } from "@chaeyn/maru-protocol/connect";
 import { WebSocketServer, type RawData, type WebSocket } from "ws";
 
 export interface LocalBridge {
@@ -35,6 +35,7 @@ export async function startLocalBridge(session: ConnectSession): Promise<LocalBr
   });
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
+  const mux = new ConnectMux(session);
   let current: WebSocket | null = null;
   let pending: Pending[] = [];
 
@@ -48,10 +49,10 @@ export async function startLocalBridge(session: ConnectSession): Promise<LocalBr
     for (const item of pending.splice(0)) flush(socket, item);
     socket.on("message", (data, isBinary) => {
       if (isBinary) {
-        session.send(3, bytes(data));
+        mux.send(3, bytes(data));
         return;
       }
-      session.send(0, encoder.encode(text(data)));
+      mux.send(0, encoder.encode(text(data)));
     });
     socket.on("close", () => {
       if (current === socket) current = null;

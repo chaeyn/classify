@@ -124,6 +124,26 @@ describe("ConnectMux", () => {
     serverSession.close();
   });
 
+  it("keeps messages queued before a mux is created", async () => {
+    const { clientSession, serverSession } = await muxPair();
+    serverSession.send(0, frame(1, 7));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const mux = new ConnectMux(clientSession);
+    const received: number[] = [];
+    clientSession.subscribe(0, (data) => received.push(data[4] ?? -1));
+    expect(received).toEqual([7]);
+    const next = new ConnectMux(clientSession);
+    const viaHandler: number[] = [];
+    next.onmessage = (channel, data) => {
+      if (channel === 0) viaHandler.push(data[4] ?? -1);
+    };
+    serverSession.send(0, frame(1, 8));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(viaHandler).toEqual([8]);
+    mux.close();
+    serverSession.close();
+  });
+
   it("keeps a streamed chat responsive during a 100 MB pull on channel 3", async () => {
     const { client, server, clientSession, serverSession } = await muxPair({ ackIntervalMs: 5 });
     const total = 100 * 1024 * 1024;

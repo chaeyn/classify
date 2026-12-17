@@ -2,6 +2,8 @@ import { createPublicKey, generateKeyPairSync, sign } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   connectInfo,
+  DEVICE_CHUNK_BYTES,
+  DEVICE_FILES_FEATURE,
   helloSignedText,
   parse,
   PROTOCOL_VERSION,
@@ -214,6 +216,50 @@ describe("connect sessions", () => {
     });
     expect(info.ok).toBe(true);
     expect(services.connect?.identity.serverId).toBe(identity.serverId);
+  });
+
+  it("sends a control event before queued file pieces", async () => {
+    const { services, identity } = await serve();
+    const clientIdentity = makeClientIdentity();
+    const pending = services.pairing.issue("test-box", "joined", "test-key");
+    const device = pairDeviceForTest(services, clientIdentity, pending.code);
+    const streams = memoryStreamPair();
+    const accepted = acceptConnect(services, streams.b, identity, () => undefined, new ConnectSessionRegistry());
+    const client = await connectClient(streams.a, clientIdentity, identity);
+    const messages: string[] = [];
+    const order: string[] = [];
+    client.subscribe(0, (data) => {
+      const text = new TextDecoder().decode(data);
+      messages.push(text);
+      order.push(text.includes("account.signIn") ? "control:event" : "control");
+    });
+    client.subscribe(3, (data) => order.push(`file:${String(data.length)}`));
+    await accepted;
+    await waitFor(() => messages.some((message) => message.includes("challenge")));
+    const challenge = JSON.parse(messages.find((message) => message.includes("challenge")) ?? "{}") as {
+      data: { nonce: string };
+    };
+    hello(client, device, clientIdentity, challenge.data.nonce);
+    await waitFor(() => messages.some((message) => message.includes('"id":1')));
+    deviceAsks(services.db).advertise(device, ["device.push", DEVICE_FILES_FEATURE]);
+    const pushing = deviceAsks(services.db)
+      .ask(device, "device.push", {
+        path: "~/out.bin",
+        transfer: "transfer-1",
+        offset: 0,
+        data: Buffer.alloc(DEVICE_CHUNK_BYTES).toString("base64"),
+        end: "last",
+      })
+      .catch(() => undefined);
+    services.hub.pass({
+      event: "account.signIn",
+      seq: 0,
+      data: { signIn: "sgn-test-1", account: "acct-claude", engine: "claude", phase: "done" },
+    });
+    await waitFor(() => order.includes("control:event") && order.some((entry) => entry.startsWith("file:")));
+    expect(order.indexOf("control:event")).toBeLessThan(order.findIndex((entry) => entry.startsWith("file:")));
+    client.close();
+    await pushing;
   });
 });
 
