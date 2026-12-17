@@ -28,6 +28,7 @@ describe('bot exchange mapping', () => {
     expect(drawn.text).toBe('Can you check the draft length?')
     expect(drawn.exchange).toEqual({ id: 'ex-1', bots: ['research', 'writing'] })
     expect(drawn.provenance?.sourceSessionKey).toBe('agent:research:main')
+    expect(drawn.senderId).toBe('research')
 
     const reply: ServerMessage = {
       kind: 'assistant',

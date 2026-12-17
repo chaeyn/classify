@@ -601,6 +601,13 @@ export const STATES = [
     enter: ["team-answered"],
     reveal: ".day-stamp:has(+ [data-team-answer])",
   },
+  {
+    id: "team-answered-for-line",
+    scenario: "team-origin",
+    enter: ["team-answered-for"],
+    reveal: ".day-stamp:has(+ [data-team-answer])",
+  },
+  { id: "team-bot-answer-thread", scenario: "team-origin", enter: ["team-bot-answer"] },
   { id: "chat-scrolled", scenario: "long", enter: ["scroll-up"] },
   { id: "sidebar-team-and-personal-unread", scenario: "team", enter: null },
   { id: "sidebar-pins", scenario: "default", enter: ["roster"] },
@@ -1686,6 +1693,7 @@ export const SCENARIOS = {
   older: { messages: 300, query: { fakeOlder: "1" } },
   "long-routines": { messages: 0, query: { fakeLongRoutines: "1" } },
   team: { messages: 0, query: { fakeTeam: "1" } },
+  "team-origin": { messages: 0, query: { fakeTeam: "1", fakeTeamOrigin: "1" } },
   "team-workers": { messages: 0, query: { fakeTeam: "1", fakeTeamWorkers: "1" } },
   "team-crowd": { messages: 0, query: { fakeTeam: "crowd" } },
   "team-queue": { messages: 0, query: { fakeTeam: "1", fakeQueue: "1" } },
@@ -2689,6 +2697,42 @@ export async function enterState(action, arg, mac) {
         ? true
         : null;
     }, "answered-in-team line");
+  }
+  if (action === "team-answered-for") {
+    const button = await wait(
+      () => document.querySelector(".sidebar button[aria-label^='Projects']"),
+      "Projects bot",
+    );
+    button.click();
+    return wait(() => {
+      const thread = document.querySelector(".thread-scroll");
+      if (!thread) return null;
+      const text = thread.textContent || "";
+      return thread.querySelectorAll("[data-team-answer]").length === 1 &&
+        text.includes("Answered for Launch desk") &&
+        !text.includes("Projects pulled the launch chart.")
+        ? true
+        : null;
+    }, "answered-for-team line");
+  }
+  if (action === "team-bot-answer") {
+    const button = await wait(
+      () => document.querySelector("button[aria-label='Launch desk, 2 bots']"),
+      "Launch desk team",
+    );
+    button.click();
+    return wait(() => {
+      const thread = document.querySelector(".thread-scroll");
+      if (!thread) return null;
+      const text = thread.textContent || "";
+      const speakers = [...thread.querySelectorAll(".message[data-role='assistant'] .message-speaker-name")].map(
+        (node) => node.textContent?.trim(),
+      );
+      return text.split("Projects pulled the launch chart.").length === 2 &&
+        speakers.includes("Projects")
+        ? true
+        : null;
+    }, "team thread bot answer");
   }
   if (action === "palette") {
     const search = document.querySelector(

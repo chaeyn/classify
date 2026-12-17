@@ -170,6 +170,44 @@ describe('mergeTeamThread', () => {
       ['s4', 'scout', 'p1'],
     ])
   })
+
+  it('shows an outside bot answer relayed into a seat once, attributed to that bot and the post', () => {
+    const tag = { conversation: 'desk', post: 'p1', turn: 'turn-bot' }
+    const thread = mergeTeamThread({
+      team,
+      members: ROSTER,
+      teamMessages: [row('p1', 'user', 'ask Portfolio', 1000)],
+      memberMessages: {
+        scout: [
+          {
+            ...row('b1', 'user', 'Portfolio found the chart.', 2000),
+            team: tag,
+            senderName: 'Portfolio',
+            senderId: 'portfolio',
+            provenance: {
+              kind: 'inter_session',
+              sourceTool: 'bot.message',
+              sourceSessionKey: 'agent:portfolio:main',
+            },
+          },
+          { ...row('s2', 'assistant', 'Portfolio found the chart.', 3000), team: tag },
+        ],
+      },
+      memberKeys: { scout: 'agent:scout:seat-desk' },
+    })
+    expect(
+      thread.map((entry) => [
+        entry.message.id,
+        entry.speakerAgentId,
+        entry.postId,
+        entry.message.role,
+      ]),
+    ).toEqual([
+      ['p1', null, undefined, 'user'],
+      ['b1', 'portfolio', 'p1', 'assistant'],
+      ['s2', 'scout', 'p1', 'assistant'],
+    ])
+  })
 })
 
 describe('withoutTeamTurns', () => {
@@ -187,6 +225,33 @@ describe('withoutTeamTurns', () => {
       messages[3],
     ])
     expect([...teamTurnIds(messages)]).toEqual(['turn-1'])
+  })
+
+  it('marks a team answer line that came from a bot message as answered for the team', () => {
+    const tag = { conversation: 'desk', post: 'p1', turn: 'turn-bot' }
+    const messages: Message[] = [
+      row('m1', 'assistant', 'hello', 1000),
+      {
+        ...row('in', 'user', 'Portfolio found the chart.', 2000),
+        team: tag,
+        senderName: 'Portfolio',
+        senderId: 'portfolio',
+        provenance: {
+          kind: 'inter_session',
+          sourceTool: 'bot.message',
+          sourceSessionKey: 'agent:portfolio:main',
+        },
+      },
+      { ...row('ans', 'assistant', 'Portfolio found the chart.', 3000), team: tag },
+    ]
+    expect(withoutTeamTurns(messages)).toEqual([
+      messages[0],
+      {
+        ...row('team-answer:p1', 'system', '', 2000),
+        teamAnswer: { conversation: 'desk', post: 'p1', turn: 'turn-bot' },
+        teamAnswerFor: true,
+      },
+    ])
   })
 
   it('leaves rows from an older server alone', () => {

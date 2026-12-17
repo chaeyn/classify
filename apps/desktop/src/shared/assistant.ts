@@ -397,6 +397,7 @@ export type Message = {
   exchange?: BotExchange
   team?: TeamPostRef
   teamAnswer?: TeamPostRef
+  teamAnswerFor?: boolean
   handoff?: { bot: string; name: string; brief: string; conversation: string }
   handoffReply?: { bot: string; name: string; conversation: string }
   handoffInbound?: boolean

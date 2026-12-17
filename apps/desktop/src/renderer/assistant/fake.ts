@@ -956,7 +956,7 @@ function releaseDeskFixture(): {
   }
 }
 
-function launchDeskFixture(): {
+function launchDeskFixture(withOrigin = false): {
   team: ServerTeam
   session: SessionSeed
   transcripts: Record<string, Message[]>
@@ -985,38 +985,71 @@ function launchDeskFixture(): {
   })
   const tag = { conversation: id, post: post.id, turn: 'turn-launch-format' }
   const answer = 'Lead with a 30-second vertical explainer. It grew fastest three weeks in a row.'
+  const transcripts: Record<string, Message[]> = {
+    [team.sessionKey]: [
+      msg('user', 'Kickoff is Friday. What is still open?', at(0, 9, 50), {
+        teamRoute: {
+          backend: 'leader',
+          roles: [{ bot: 'chief', role: 'answer' }],
+          done: ['chief'],
+        },
+      }),
+      msg('assistant', 'The launch note is drafted. The lead format is still open.', at(0, 9, 51)),
+      post,
+    ],
+    'agent:trends:main': [
+      msg('user', '@Trends what moved in short-form video last week?', at(2, 15, 0)),
+      msg(
+        'assistant',
+        'Vertical explainers under 40 seconds grew fastest. Live replays slowed down.',
+        at(2, 15, 1),
+      ),
+      msg('user', question, at(0, 10, 0), { team: tag }),
+      msg('assistant', answer, at(0, 10, 2), { team: tag }),
+      msg('user', 'Move my Monday digest to 8 AM.', at(0, 11, 30)),
+      msg('assistant', 'Done. The digest now arrives on Mondays at **8:00**.', at(0, 11, 31)),
+    ],
+  }
+  if (withOrigin) {
+    const originTag = { conversation: id, post: 'post-portfolio', turn: 'turn-portfolio' }
+    const portfolioAnswer = 'Projects pulled the launch chart.'
+    transcripts[team.sessionKey] = [
+      ...(transcripts[team.sessionKey] ?? []),
+      msg('user', '@Trends ask Projects for the launch chart.', at(0, 10, 1)),
+    ]
+    transcripts['agent:trends:main'] = [
+      ...(transcripts['agent:trends:main'] ?? []),
+      msg('user', portfolioAnswer, at(0, 10, 4), {
+        id: 'fake-origin-relay',
+        team: originTag,
+        senderName: 'Projects',
+        senderId: 'projects',
+        provenance: {
+          kind: 'inter_session',
+          sourceTool: 'bot.message',
+          sourceSessionKey: 'agent:projects:main',
+        },
+      }),
+    ]
+    transcripts['agent:projects:main'] = [
+      msg('user', 'Find the launch chart.', at(0, 10, 2), {
+        id: 'fake-origin-ask',
+        team: originTag,
+        senderName: 'Trends',
+        senderId: 'trends',
+        provenance: {
+          kind: 'inter_session',
+          sourceTool: 'bot.message',
+          sourceSessionKey: 'agent:trends:main',
+        },
+      }),
+      msg('assistant', portfolioAnswer, at(0, 10, 2), { team: originTag }),
+    ]
+  }
   return {
     team,
     session: [team.sessionKey, team.name, answer, at(0, 10, 2)],
-    transcripts: {
-      [team.sessionKey]: [
-        msg('user', 'Kickoff is Friday. What is still open?', at(0, 9, 50), {
-          teamRoute: {
-            backend: 'leader',
-            roles: [{ bot: 'chief', role: 'answer' }],
-            done: ['chief'],
-          },
-        }),
-        msg(
-          'assistant',
-          'The launch note is drafted. The lead format is still open.',
-          at(0, 9, 51),
-        ),
-        post,
-      ],
-      'agent:trends:main': [
-        msg('user', '@Trends what moved in short-form video last week?', at(2, 15, 0)),
-        msg(
-          'assistant',
-          'Vertical explainers under 40 seconds grew fastest. Live replays slowed down.',
-          at(2, 15, 1),
-        ),
-        msg('user', question, at(0, 10, 0), { team: tag }),
-        msg('assistant', answer, at(0, 10, 2), { team: tag }),
-        msg('user', 'Move my Monday digest to 8 AM.', at(0, 11, 30)),
-        msg('assistant', 'Done. The digest now arrives on Mondays at **8:00**.', at(0, 11, 31)),
-      ],
-    },
+    transcripts,
   }
 }
 
@@ -1936,6 +1969,7 @@ type FakeAssistantOptions = {
   teamThread?: boolean
   teamMemoryRow?: boolean
   teamCrowd?: boolean
+  teamOrigin?: boolean
   teamImages?: boolean
   teamImageBase?: string
   teamImageDir?: string
@@ -2549,7 +2583,7 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
       })
       runs.push(member('research', ''), member('writing', 'Here is a first pass at the copy.'))
     }
-    const launchDesk = launchDeskFixture()
+    const launchDesk = launchDeskFixture(options.teamOrigin === true)
     serverTeams.push(launchDesk.team)
     sessions.push({ ...toSession(launchDesk.session, true), unreadCount: 2 })
     Object.assign(transcripts, launchDesk.transcripts)

@@ -150,6 +150,7 @@ export async function resolveEnvironment(): Promise<ResolvedEnvironment> {
       teamThread: query.get('fakeTeam') === '1' || query.get('fakeTeam') === 'crowd',
       teamMemoryRow: query.get('fakeTeamMemoryRow') === '1',
       teamCrowd: query.get('fakeTeam') === 'crowd',
+      teamOrigin: query.get('fakeTeamOrigin') === '1',
       teamImages: query.get('fakeTeam') === 'images',
       teamImageBase: query.get('fakeImageBase') ?? undefined,
       teamImageDir: query.get('fakeImageDir') ?? undefined,
