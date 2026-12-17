@@ -49,6 +49,7 @@ const SYSTEM_TITLES = {
   Routing: "routing",
   Connectors: "connectors",
   Reactions: "reactions",
+  "Team memory": "teamMemory",
 };
 
 export const PARTS = [
@@ -63,6 +64,7 @@ export const PARTS = [
   ["routing", "System: routing"],
   ["connectors", "System: connectors"],
   ["reactions", "System: reactions"],
+  ["teamMemory", "System: team memory"],
   ["summary", "System: earlier-conversation summary"],
   ["systemOther", "System: engine text and other notes"],
   ["flat", "History as one text block (agent wire)"],
@@ -725,6 +727,16 @@ function factLines(count) {
   return lines.join("\n");
 }
 
+export function teamRuleLines(count) {
+  const lines = [];
+  for (let index = 0; index < count; index += 1) {
+    const topic = TOPICS[index % TOPICS.length];
+    const day = String((index % 27) + 1).padStart(2, "0");
+    lines.push(`- Keep the ${topic} notes at most five lines and add dates to them (as of 2026-12-${day})`);
+  }
+  return lines.join("\n");
+}
+
 function reportText(lines) {
   const out = ["# Quarterly report", ""];
   for (let index = 0; index < lines; index += 1) {
@@ -751,6 +763,10 @@ const INSTRUCTIONS = [
   "Use the files in your folder before the web. Say what you checked.",
   "When a request is unclear, ask one question before working.",
 ].join("\n");
+
+export function instructionsFor(name) {
+  return INSTRUCTIONS.replace("You are Bench Bot,", `You are ${name},`);
+}
 
 const SOUL = [
   "## Role",
@@ -974,6 +990,7 @@ export const SCENARIOS = [
     label: "one team conversation with two bots: person posts, a passive read, two Worker reports and a plan report wake turn",
     facts: 20,
     team: true,
+    teamMemory: 8,
     turns: [
       { kind: "teamPost", text: "We are planning the launch review this week.", route: { answer: "b" } },
       { kind: "teamPost", text: "Share the budget notes with the team.", route: { answer: "b", read: ["a"] } },
@@ -1016,12 +1033,12 @@ export async function turnDone(socketPath, conversation, turn, timeout = 30_000)
   throw new Error(`turn ${turn} did not finish`);
 }
 
-export function seedBot(dataDir, bot, scenario) {
+export function seedBot(dataDir, bot, scenario, instructions = INSTRUCTIONS) {
   const root = path.join(dataDir, "bots", bot);
   if (!existsSync(root)) throw new Error(`no bot folder at ${root}`);
   mkdirSync(path.join(root, "memory"), { recursive: true });
   mkdirSync(path.join(root, "notes"), { recursive: true });
-  writeFileSync(path.join(root, "instructions.md"), `${INSTRUCTIONS}\n`);
+  writeFileSync(path.join(root, "instructions.md"), `${instructions}\n`);
   writeFileSync(path.join(root, "memory", "SOUL.md"), `${SOUL}\n`);
   writeFileSync(path.join(root, "memory", "facts.md"), `${factLines(scenario.facts)}\n`);
   writeFileSync(path.join(root, "report.md"), `${reportText(600)}\n`);
@@ -1291,9 +1308,14 @@ async function runTeamScenario(context, wire, scenario, run) {
   ]) {
     await rpc(socketPath, "bot.create", { id, name, chain: [{ account, model: wire.model }] });
     await rpc(socketPath, "bot.update", { id, key: `bench-handoff-${id}`, handoff: "off" });
-    seedBot(dataDir, id, scenario);
+    seedBot(dataDir, id, scenario, instructionsFor(name));
   }
   await rpc(socketPath, "team.create", { id: teamId, title: "Bench Team", coordinator: botA, members: [botA, botB] });
+  if ((scenario.teamMemory ?? 0) > 0) {
+    const teamMemoryDir = path.join(dataDir, "teams", teamId, "memory");
+    mkdirSync(teamMemoryDir, { recursive: true });
+    writeFileSync(path.join(teamMemoryDir, "facts.md"), `${teamRuleLines(scenario.teamMemory)}\n`);
+  }
   await rpc(socketPath, "conversation.settings", {
     conversation: teamId,
     key: `bench-team-model-${teamId}`,
@@ -1834,7 +1856,7 @@ export function renderCompare(before, after) {
   return `${lines.join("\n")}\n`;
 }
 
-const USAGE = "Use --runs <n>, --json <file>, --scenario <id,...>, --wire <agent,chat,responses,subscription>, --dump <dir>, --compare <before.json>";
+const USAGE = "Use --runs <n>, --json <file>, --scenario <id,...>, --wire <agent,chat,responses,subscription>, --dump <dir>, --compare <before.json>, --team-rules <n>";
 
 function onPath(name) {
   for (const dir of (process.env.PATH ?? "").split(path.delimiter)) {
@@ -1845,8 +1867,8 @@ function onPath(name) {
   return false;
 }
 
-function parseArgs(argv) {
-  const options = { runs: 3, json: null, scenario: null, wire: null, dump: null, compare: null };
+export function parseArgs(argv) {
+  const options = { runs: 3, json: null, scenario: null, wire: null, dump: null, compare: null, teamRules: null };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     const value = () => {
@@ -1861,7 +1883,11 @@ function parseArgs(argv) {
     else if (arg === "--wire") options.wire = value();
     else if (arg === "--dump") options.dump = value();
     else if (arg === "--compare") options.compare = value();
-    else throw new Error(`unknown option ${arg}. ${USAGE}`);
+    else if (arg === "--team-rules") {
+      const raw = Number(value());
+      if (!Number.isInteger(raw) || raw < 0) throw new Error(`--team-rules needs a whole number of at least 0. ${USAGE}`);
+      options.teamRules = raw;
+    } else throw new Error(`unknown option ${arg}. ${USAGE}`);
   }
   return options;
 }
@@ -1877,7 +1903,9 @@ export function pickById(items, wanted, noun) {
 async function main() {
   const options = parseArgs(process.argv.slice(2));
   if (!existsSync(bin)) throw new Error(`missing ${bin}. Run: npm run build -w @chaeyn/maru-server`);
-  const scenarios = pickById(SCENARIOS, options.scenario, "scenario");
+  const scenarios = pickById(SCENARIOS, options.scenario, "scenario").map((scenario) =>
+    options.teamRules !== null && scenario.team === true ? { ...scenario, teamMemory: options.teamRules } : scenario,
+  );
   const wires = pickById(WIRES, options.wire, "wire");
   const before = options.compare === null ? null : JSON.parse(readFileSync(options.compare, "utf8"));
   if (options.dump !== null) mkdirSync(options.dump, { recursive: true });

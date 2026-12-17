@@ -12,6 +12,7 @@ const SECTION_TITLES = new Set([
   "Routing",
   "Connectors",
   "Reactions",
+  "Team memory",
 ]);
 
 export const SYSTEM_NOTE_HEADER =

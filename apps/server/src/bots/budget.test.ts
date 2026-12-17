@@ -160,4 +160,23 @@ describe("fitBudget", () => {
     expect(note).toBe("[cut] facts: kept 9400 of more than 15000 characters");
     expect(noteWithUnread("", [{ kind: "facts", kept: 20 }])).toBe("[cut] facts: kept 20 of more than 20 characters");
   });
+
+  it("counts the team memory section in the turn budget, trims facts first, and never trims it", () => {
+    const teamMemory = "t".repeat(3000);
+    const base = {
+      instructions: "i".repeat(12_000),
+      profile: "",
+      facts: "f".repeat(15_000),
+      brief: "",
+      decisions: "",
+      commands: "",
+    };
+    const without = fitBudget(base);
+    const withTeam = fitBudget({ ...base, teamMemory });
+    expect(without.facts.length).toBe(5800);
+    expect(withTeam.teamMemory).toBe(teamMemory);
+    expect(withTeam.facts.length).toBeLessThan(without.facts.length);
+    expect(withTeam.instructions).toBe(base.instructions);
+    expect(withTeam.note).toContain("facts: kept 4400 of 15000 characters");
+  });
 });

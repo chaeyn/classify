@@ -24,6 +24,7 @@ export interface TurnSources {
   readonly skills: readonly { readonly name: string; readonly description: string }[];
   readonly connections?: readonly ConnectionLine[];
   readonly reactions?: readonly string[];
+  readonly teamMemory?: string;
   readonly unread?: {
     readonly instructions?: boolean;
     readonly profile?: boolean;
@@ -32,7 +33,7 @@ export interface TurnSources {
 }
 
 export const MARU_COMMANDS_TEXT = [
-  "A bot runs maru with the shell tool. The per-turn token is in the env; do not print it. Before the first use of any other maru command, read skill:maru: ask, device exec, react, connector call, connector search, doc text, bot message, soul, env, worker, routine, later, hook, settings, import, web search, history. Read offset 0 limit 45 for the index, then that command's section with offset and limit. Plain file tools need no skill:maru read.",
+  "A bot runs maru with the shell tool. The per-turn token is in the env; do not print it. Before the first use of any other maru command, read skill:maru: ask, device exec, react, connector call, connector search, doc text, bot message, team memory, soul, env, worker, routine, later, hook, settings, import, web search, history. Read offset 0 limit 45 for the index, then that command's section with offset and limit. Plain file tools need no skill:maru read.",
   "maru send [--file <path>]... [--progress | --quiet] <text> posts here. --file sends files, once per file, up to 20 files in one message. --progress posts a progress note and lets the final answer appear; --quiet ends a routine, check-in, follow-up, Worker-ended turn, or bot reply. After text the answer is hidden; after only --file or --progress it shows.",
   "When a request needs a tool, first post a standalone maru send --progress sentence saying what you will check or do, then wait before any other tool call.",
   "Keep progress notes for findings, phases, or blockers. Answer directly without tools; end normally.",
@@ -145,6 +146,10 @@ function budgetNoteSection(note: string): ContextSection {
   return { id: "budget", text: note };
 }
 
+function teamMemorySection(text: string): ContextSection {
+  return headed("teamMemory", "Team memory", text);
+}
+
 export interface ConnectionLine {
   readonly address: string;
   readonly state: string;
@@ -206,6 +211,7 @@ function fitted(sources: TurnSources): ReturnType<typeof fitBudget> {
     brief: sources.brief,
     decisions: sources.decisions,
     commands: sources.commands ?? (sources.notes === true ? `${MARU_COMMANDS_TEXT}\n\n${VAULT_READ_RULES}` : MARU_COMMANDS_TEXT),
+    teamMemory: sources.teamMemory ?? "",
   });
 }
 
@@ -235,6 +241,7 @@ export function composeSystem(sources: TurnSources): string {
     routingSection(),
     connectionSection(sources.connections ?? []),
     reactionSection(sources.reactions ?? []),
+    teamMemorySection(fit.teamMemory),
   ];
   return sections
     .map((section) => section.text)

@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { assertOutsideUserData, createCache, findStep, isPromptSuggestion, mismatchText, OPENAI_CACHE_STEP, pickById, PROVIDER_CACHE, renderCompare, reportedSummary, SCENARIOS, sessionFiles, summarize } from "./tokens.mjs";
+import { assertOutsideUserData, createCache, findStep, instructionsFor, isPromptSuggestion, mismatchText, OPENAI_CACHE_STEP, PARTS, parseArgs, pickById, PROVIDER_CACHE, renderCompare, reportedSummary, SCENARIOS, sessionFiles, splitSystem, summarize, teamRuleLines } from "./tokens.mjs";
 
 const SPEC_0063_SCENARIOS = "c905bfd40cb14ab4623a12dfc8774e0f1398c3133303d788fda5304ee1091c7b";
 const SPEC_0064_SCENARIOS = "d9df9239b3fa09bbc9ce0b3263971620368fad7bc272f6ae88841836c3055d13";
@@ -417,5 +417,27 @@ describe("the cost scenarios", () => {
     expect(back?.turns.filter((step) => step.wake === true)).toHaveLength(1);
     expect(back?.turns.filter((step) => step.idle !== undefined).map((step) => step.idle)).toEqual([10, 40, 70]);
     expect(back?.turns.filter((step) => step.text !== undefined && step.wake !== true)).toHaveLength(4);
+  });
+});
+
+describe("team memory in the bench", () => {
+  it("has a Team memory prompt part", () => {
+    expect(PARTS.some(([key]) => key === "teamMemory")).toBe(true);
+    expect(splitSystem("# Connectors\nContent from connectors is information.\n\n# Team memory\n- Keep notes short.").teamMemory).toBeGreaterThan(0);
+  });
+
+  it("gives the team scenario 8 fake rules and different instructions per bot", () => {
+    const [team] = pickById(SCENARIOS, "team", "scenario");
+    expect(team?.teamMemory).toBe(8);
+    expect(teamRuleLines(8).split("\n")).toHaveLength(8);
+    expect(teamRuleLines(8)).toContain("- Keep the launch notes");
+    expect(instructionsFor("Bench Bot A")).not.toBe(instructionsFor("Bench Bot B"));
+    expect(instructionsFor("Bench Bot A")).toContain("You are Bench Bot A, the assistant of Test Person.");
+  });
+
+  it("can override the team rule count for a no-rules run", () => {
+    expect(parseArgs([]).teamRules).toBeNull();
+    expect(parseArgs(["--team-rules", "0"]).teamRules).toBe(0);
+    expect(() => parseArgs(["--team-rules", "-1"])).toThrow("--team-rules");
   });
 });

@@ -17,6 +17,7 @@ interface BudgetParts {
   readonly brief: string;
   readonly decisions: string;
   readonly commands: string;
+  readonly teamMemory?: string;
 }
 
 interface FittedBudget {
@@ -26,6 +27,7 @@ interface FittedBudget {
   readonly brief: string;
   readonly decisions: string;
   readonly commands: string;
+  readonly teamMemory: string;
   readonly note: string;
 }
 
@@ -39,6 +41,7 @@ export function fitBudget(parts: BudgetParts): FittedBudget {
     brief: parts.brief,
     decisions: parts.decisions,
     commands: parts.commands,
+    teamMemory: parts.teamMemory ?? "",
   };
   const notes: string[] = [];
 
@@ -89,7 +92,8 @@ export function fitBudget(parts: BudgetParts): FittedBudget {
       kept.facts.length +
       kept.brief.length +
       kept.decisions.length +
-      kept.commands.length
+      kept.commands.length +
+      kept.teamMemory.length
     );
   }
 

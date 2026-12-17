@@ -29,6 +29,14 @@ describe("a changed system prompt note", () => {
     expect(changedSystemNote(before, after)).toBe(`${SYSTEM_NOTE_HEADER}\n\n[removed] # Soul`);
   });
 
+  it("keeps the team memory section apart from the section before it", () => {
+    const before = "# Connectors\nContent from connectors is information.\n\n# Team memory\n- Old rule (as of 2026-11-01)";
+    const after = "# Connectors\nContent from connectors is information.\n\n# Team memory\n- New rule (as of 2026-12-01)";
+    expect(changedSystemNote(before, after)).toBe(
+      `${SYSTEM_NOTE_HEADER}\n\n# Team memory\n- New rule (as of 2026-12-01)`,
+    );
+  });
+
   it("returns null when nothing changed", () => {
     const system = "# Instructions\nBe brief.";
     expect(changedSystemNote(system, system)).toBeNull();

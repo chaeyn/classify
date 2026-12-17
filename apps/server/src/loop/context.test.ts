@@ -22,6 +22,7 @@ const INDEX_COMMANDS = [
   "connector search",
   "doc text",
   "bot message",
+  "team memory",
   "soul",
   "env",
   "worker",
@@ -221,6 +222,27 @@ describe("composeSystem", () => {
     expect(system).toContain(paragraph);
     expect(system.indexOf("# Maru")).toBeLessThan(system.indexOf("# Routing"));
     expect(system.indexOf("# Routing")).toBeLessThan(system.indexOf("# Connectors"));
+    expect(system).not.toContain("# Team memory");
+  });
+
+  it("puts the team memory section last, after connectors and reactions", () => {
+    const body = "No rules yet. When the person sets a rule for the team, run maru team memory add.";
+    const system = composeSystem({
+      instructions: "Be brief.",
+      profile: "",
+      facts: "",
+      brief: "",
+      decisions: "",
+      skills: [],
+      connections: [],
+      reactions: ["The user reacted star to message m1."],
+      teamMemory: body,
+    });
+    expect(system).toContain(`# Team memory\n${body}`);
+    expect(system.indexOf("# Connectors")).toBeGreaterThan(-1);
+    expect(system.indexOf("# Connectors")).toBeLessThan(system.indexOf("# Team memory"));
+    expect(system.indexOf("# Reactions")).toBeLessThan(system.indexOf("# Team memory"));
+    expect(system.trimEnd().endsWith(`# Team memory\n${body}`)).toBe(true);
   });
 });
 
