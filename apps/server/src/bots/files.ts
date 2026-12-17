@@ -156,7 +156,7 @@ export function readTurnSources(dataDir: string, botId: string, person: string |
   const root = botFolder(dataDir, botId);
   const instructions = readCapped(join(root, "instructions.md"), root);
   const profile = readCapped(join(dataDir, "profile.md"), dataDir);
-  const facts = readCapped(join(root, "memory", "facts.md"), memoryRoot(root));
+  const facts = readCapped(join(root, "memory", "facts.md"), memoryRoot(join(root, "memory")));
   return {
     instructions: instructions.text,
     soul: soulPromptText(dataDir, botId),
