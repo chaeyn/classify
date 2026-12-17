@@ -394,6 +394,24 @@ describe('BrowserView', () => {
     expect(reload).toHaveBeenCalled()
   })
 
+  it('clears the progress reset timer when the pane unmounts', () => {
+    vi.useFakeTimers()
+    try {
+      const { container, unmount } = renderView(
+        <BrowserView paneId="pane-stop-timer" src="https://example.com/" />,
+      )
+      const guest = container.querySelector('.browser-view-guest') as HTMLElement
+      act(() => {
+        fireEvent(guest, new Event('did-stop-loading'))
+      })
+      expect(vi.getTimerCount()).toBe(1)
+      unmount()
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('shows the reason a page failed to load', () => {
     const { container } = renderView(
       <BrowserView paneId="pane-fail-reason" src="https://example.com/" />,
