@@ -25,6 +25,8 @@ type PointResult = {
   hit: string | null
   inside: boolean
   opened: boolean
+  dragRegion: 'drag' | 'no-drag' | null
+  dragBy: string | null
 }
 
 type ChildBox = { cls: string; rect: Rect; inside: boolean }
@@ -61,6 +63,10 @@ type ScenarioResult = {
     workspaceBefore: string
     blankHit: string | null
     blankRegion: string | null
+    blankEffective: 'drag' | 'no-drag' | null
+    blankEffectiveBy: string | null
+    gapEffective: 'drag' | 'no-drag' | null
+    gapEffectiveBy: string | null
   }
   overflow: { scrollWidth: number; clientWidth: number }
 }
@@ -165,6 +171,17 @@ const SCENARIOS: Record<string, Scenario> = {
     rail: 'closed',
     kind: 'bot',
     name: LONG_TEAM,
+    members: 1,
+    actions: 4,
+  },
+  'bot-mac-expanded': {
+    width: 1280,
+    height: 800,
+    platform: 'darwin',
+    sidebar: 'expanded',
+    rail: 'closed',
+    kind: 'bot',
+    name: 'Chief of Staff',
     members: 1,
     actions: 4,
   },
@@ -289,7 +306,82 @@ function insidePill(rect, x, y) {
   return dx * dx + dy * dy <= Math.max(0, radius - 1.5) ** 2
 }
 
-function probePoint(button, label, x, y, inPill) {
+function elementLabel(el) {
+  return el.tagName.toLowerCase() + (el.getAttribute('class') ? '.' + el.getAttribute('class').trim().split(/\\s+/).slice(0, 2).join('.') : '')
+}
+
+function pseudoRegionBox(el, pseudo) {
+  const style = getComputedStyle(el, pseudo)
+  if (style.content === 'none' || style.display === 'none' || style.visibility !== 'visible') return null
+  if (style.position !== 'absolute' && style.position !== 'fixed') return null
+  const region = style.getPropertyValue('-webkit-app-region').trim()
+  if (region !== 'drag' && region !== 'no-drag') return null
+  let container = document.documentElement
+  if (style.position === 'absolute') {
+    let parent = el.parentElement
+    while (parent && parent !== document.documentElement && getComputedStyle(parent).position === 'static') {
+      parent = parent.parentElement
+    }
+    container = parent || document.documentElement
+  }
+  const frame = container.getBoundingClientRect()
+  const left = parseFloat(style.left)
+  const top = parseFloat(style.top)
+  const right = parseFloat(style.right)
+  const bottom = parseFloat(style.bottom)
+  if (![left, top, right, bottom].every(Number.isFinite)) return null
+  return {
+    label: elementLabel(el) + pseudo,
+    draggable: region === 'drag',
+    rect: { left: frame.left + left, top: frame.top + top, right: frame.right - right, bottom: frame.bottom - bottom },
+  }
+}
+
+function draggableRegionBoxes() {
+  const boxes = []
+  const visit = (el) => {
+    const style = getComputedStyle(el)
+    if (style.display === 'none') return
+    const region = style.getPropertyValue('-webkit-app-region').trim()
+    if (
+      (region === 'drag' || region === 'no-drag') &&
+      style.visibility === 'visible' &&
+      style.display !== 'inline' &&
+      style.display !== 'contents'
+    ) {
+      const rect = el.getBoundingClientRect()
+      if (rect.width > 0 && rect.height > 0) {
+        boxes.push({
+          label: elementLabel(el),
+          draggable: region === 'drag',
+          rect: { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom },
+        })
+      }
+    }
+    const before = pseudoRegionBox(el, '::before')
+    if (before) boxes.push(before)
+    for (const child of el.children) visit(child)
+    const after = pseudoRegionBox(el, '::after')
+    if (after) boxes.push(after)
+  }
+  visit(document.documentElement)
+  return boxes
+}
+
+function effectiveRegionAt(boxes, x, y) {
+  let last = null
+  for (const box of boxes) {
+    if (x >= box.rect.left && x < box.rect.right && y >= box.rect.top && y < box.rect.bottom) {
+      last = box
+    }
+  }
+  return {
+    dragRegion: last ? (last.draggable ? 'drag' : 'no-drag') : null,
+    dragBy: last ? last.label : null,
+  }
+}
+
+function probePoint(button, boxes, label, x, y, inPill) {
   const assistant = document.querySelector('.assistant')
   const initialRail = assistant.__initialRail || 'closed'
   assistant.dataset.rail = initialRail
@@ -300,6 +392,7 @@ function probePoint(button, label, x, y, inPill) {
   }
   const opened = assistant.dataset.rail !== initialRail
   assistant.dataset.rail = initialRail
+  const region = effectiveRegionAt(boxes, x, y)
   return {
     label,
     x: +x.toFixed(2),
@@ -307,6 +400,8 @@ function probePoint(button, label, x, y, inPill) {
     hit: top ? top.tagName.toLowerCase() + (top.getAttribute('class') ? '.' + top.getAttribute('class').split(/\\s+/).slice(0, 2).join('.') : '') : null,
     inside,
     opened,
+    dragRegion: region.dragRegion,
+    dragBy: region.dragBy,
   }
 }
 
@@ -335,9 +430,10 @@ window.run = async (spec) => {
     }
   })
 
+  const boxes = draggableRegionBoxes()
   const points = []
   const add = (label, x, y, inPill) => {
-    points.push(probePoint(button, label, x, y, inPill))
+    points.push(probePoint(button, boxes, label, x, y, inPill))
   }
   const cy = rect.top + rect.height / 2
   const cx = rect.left + rect.width / 2
@@ -367,7 +463,7 @@ window.run = async (spec) => {
       const x = rect.left + 2 + ((rect.width - 4) * (i + 0.5)) / nx
       const y = rect.top + 2 + ((rect.height - 4) * (j + 0.5)) / ny
       if (!insidePill(rect, x, y)) continue
-      grid.push(probePoint(button, 'grid-' + i + '-' + j, x, y, true))
+      grid.push(probePoint(button, boxes, 'grid-' + i + '-' + j, x, y, true))
     }
   }
 
@@ -375,6 +471,10 @@ window.run = async (spec) => {
   const blankY = titlebar.getBoundingClientRect().top + titlebar.getBoundingClientRect().height / 2
   const blank = document.elementFromPoint(blankX, blankY)
   const blankRegion = blank ? getComputedStyle(blank).getPropertyValue('-webkit-app-region') : null
+  const blankEffective = effectiveRegionAt(boxes, blankX, blankY)
+  const titlebarRect = titlebar.getBoundingClientRect()
+  const gapX = (rect.right + titlebarRect.right) / 2
+  const gapEffective = effectiveRegionAt(boxes, gapX, titlebarRect.top + titlebarRect.height / 2)
   const firstChild = button.querySelector('*')
 
   return {
@@ -409,6 +509,10 @@ window.run = async (spec) => {
       workspaceBefore: getComputedStyle(workspace, '::before').getPropertyValue('-webkit-app-region'),
       blankHit: blank ? blank.tagName.toLowerCase() + (blank.getAttribute('class') ? '.' + blank.getAttribute('class').split(/\\s+/).slice(0, 2).join('.') : '') : null,
       blankRegion,
+      blankEffective: blankEffective.dragRegion,
+      blankEffectiveBy: blankEffective.dragBy,
+      gapEffective: gapEffective.dragRegion,
+      gapEffectiveBy: gapEffective.dragBy,
     },
     overflow: { scrollWidth: button.scrollWidth, clientWidth: button.clientWidth },
   }
@@ -529,6 +633,10 @@ function expectAllPointsOnChip(result: ScenarioResult, context: string) {
       point.opened,
       `${context} ${point.label} at ${point.x},${point.y} did not open the rail`,
     ).toBe(true)
+    expect(
+      point.dragRegion,
+      `${context} ${point.label} at ${point.x},${point.y} is in a draggable region from ${String(point.dragBy)}`,
+    ).not.toBe('drag')
   }
 }
 
