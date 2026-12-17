@@ -603,6 +603,32 @@ export const teamMemoryEvent = object({
 });
 export type TeamMemoryEvent = Infer<typeof teamMemoryEvent>;
 
+export const TEAM_ROUTING_OPS = ["learn", "add", "edit", "remove", "clear"] as const;
+export type TeamRoutingOp = (typeof TEAM_ROUTING_OPS)[number];
+export const teamRoutingRuleRef = object({
+  about: string({ min: 1, max: 80 }),
+  bot: id,
+  learned: boolean,
+});
+export type TeamRoutingRuleRef = Infer<typeof teamRoutingRuleRef>;
+export const teamRoutingEvent = object({
+  team: id,
+  op: oneOf(TEAM_ROUTING_OPS),
+  before: array(teamRoutingRuleRef, { max: 1000 }),
+  after: array(teamRoutingRuleRef, { max: 1000 }),
+  undone: boolean,
+});
+export type TeamRoutingEvent = Infer<typeof teamRoutingEvent>;
+export const teamRoutingRule = object({
+  text: text,
+  about: nullable(string({ min: 1, max: 2000 })),
+  bot: nullable(id),
+  learned: boolean,
+  active: boolean,
+  date: nullable(teamRuleDate),
+});
+export type TeamRoutingRule = Infer<typeof teamRoutingRule>;
+
 export const teamRoute = object(
   {
     backend: oneOf(TEAM_ROUTE_BACKENDS),
@@ -921,7 +947,7 @@ export const message = tagged("kind", {
   ),
   event: object(
     { ...messageCommon, type: label, text },
-    { exchange, team: teamTag, handoff: handoffBrief, forUser: boolean, soul: soulEvent, route: handoffRoute, routine: id, routineName: label, teamMemory: teamMemoryEvent },
+    { exchange, team: teamTag, handoff: handoffBrief, forUser: boolean, soul: soulEvent, route: handoffRoute, routine: id, routineName: label, teamMemory: teamMemoryEvent, teamRouting: teamRoutingEvent },
   ),
   card: object(
     { ...messageCommon, text, routine: nullable(id) },
