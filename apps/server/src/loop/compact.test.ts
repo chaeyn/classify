@@ -10,7 +10,8 @@ import { readTurnUsage } from "../usage/model-usage.js";
 import { migrate, openDatabase } from "../db/database.js";
 import { removeTempDirs, tempDatabaseFile } from "../db/temp-database.test-util.js";
 import { Hub } from "../protocol/hub.js";
-import type { FailureClass, ModelEvent, ModelRequest, Provider, ProviderAccount, Stop } from "../providers/index.js";
+import type { FailureClass, ModelContent, ModelEvent, ModelRequest, Provider, ProviderAccount, Stop } from "../providers/index.js";
+import { estimateTokens } from "./tokens.js";
 import type { SecretStore } from "../secrets/store.js";
 import { searchHistory } from "../tools/history.js";
 import { provisionBotFolder } from "../bots/files.js";
@@ -282,6 +283,46 @@ describe("compaction", () => {
       expect(summaries.n > 0).toBe(folds);
       expect((summaryRow(db, conversationId) as { context_summary: string | null }).context_summary !== null).toBe(folds);
     }
+  });
+
+  it("counts tool call arguments toward the history budget", async () => {
+    const db = open();
+    const { conversationId } = seedOne(db);
+    updateSettings(db, { key: "budget-tools", historyTokens: 10_000 }, NOW);
+    insertUser(db, conversationId, "Earlier note.");
+    for (let index = 0; index < 3; index += 1) {
+      insertMessage(db, {
+        id: `old-tool-${String(index)}`,
+        conversationId,
+        kind: "step",
+        authorBotId: "bot-1",
+        turnId: null,
+        text: "ran",
+        data: {
+          tool: "shell",
+          status: "done",
+          summary: "ran",
+          narration: null,
+          callId: `call-${String(index)}`,
+          arguments: `{"command":"echo ${"a".repeat(16_000)}"}`,
+          batch: `batch-${String(index)}`,
+          result: "ok",
+        },
+        createdAt: NOW,
+        unread: false,
+      });
+    }
+    const requests: ModelRequest[] = [];
+    const summaries = { n: 0 };
+    const sent = sendConversation(makeHost(db, pongs(requests, summaries)), { conversation: conversationId, id: "msg-tools", text: ASK });
+    await settle(db, sent.turn);
+
+    expect(summaries.n).toBeGreaterThan(0);
+    const chat = requests.filter((request) => !isSummary(request)).at(-1);
+    expect(chat).toBeDefined();
+    expect(estimateTokens(chat?.system ?? "") + contentTokens(chat?.messages ?? [])).toBeLessThanOrEqual(10_000);
+    expect(chat?.messages.at(-1)).toEqual({ role: "user", text: ASK });
+    expect(JSON.stringify(chat)).not.toContain("Earlier note.");
   });
 
   it("reads every folded message in chunks and merges them into the fixed template", async () => {
@@ -840,6 +881,17 @@ function memorySecrets(): SecretStore {
     unlock: () => Promise.resolve(),
     close: () => Promise.resolve(),
   };
+}
+
+function contentTokens(messages: readonly ModelContent[]): number {
+  let total = 0;
+  for (const message of messages) {
+    total += estimateTokens(message.text);
+    for (const call of message.role === "assistant" ? message.toolCalls ?? [] : []) {
+      total += estimateTokens(`${call.name} ${call.arguments}`);
+    }
+  }
+  return total;
 }
 
 function summaryRow(db: DatabaseSync, conversationId: string): unknown {
