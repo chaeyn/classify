@@ -8,6 +8,7 @@ import type { Agent, AssistantApi, AssistantIndex, Message } from '../../shared/
 import { avatarColor } from '../../shared/bot-appearance'
 import { parseTeamMentions, routeTeamPost, type TeamMemberName } from '../../shared/teamRouting'
 import { botAppearanceStore } from './botAppearance'
+import { composerDrafts } from './composerDrafts'
 import { Composer, type ComposerIntent } from './Composer'
 import { Conversation } from './Conversation'
 import { AssistantContext, type AssistantEnvironment } from './context'
@@ -29,13 +30,26 @@ const GROUP = {
   memberIds: MEMBERS.map((member) => member.id),
 }
 
+const TEAMS: TeamMemberName[] = [
+  { id: 'team-launch', name: 'Launch Crew', displayName: 'Launch Crew' },
+]
+
+const PICKER_TEAMS: TeamMemberName[] = [
+  ...TEAMS,
+  { id: 'team-desk', name: 'Research desk', displayName: 'Research desk' },
+  { id: 'team-plan', name: '기획 팀', displayName: '기획 팀' },
+]
+
 function typeInto(input: HTMLTextAreaElement, value: string, cursor = value.length) {
   fireEvent.change(input, { target: { value } })
   input.setSelectionRange(cursor, cursor)
   fireEvent.select(input)
 }
 
-function renderGroupComposer(mentionMembers?: readonly TeamMemberName[]) {
+function renderGroupComposer(
+  mentionMembers?: readonly TeamMemberName[],
+  mentionTeams?: readonly TeamMemberName[],
+) {
   const onSend = vi.fn()
   const onCancelIntent = vi.fn()
   render(
@@ -44,6 +58,7 @@ function renderGroupComposer(mentionMembers?: readonly TeamMemberName[]) {
       running={false}
       disabled={false}
       mentionMembers={mentionMembers}
+      mentionTeams={mentionTeams}
       onSend={onSend}
       onAbort={vi.fn()}
       onCancelIntent={onCancelIntent}
@@ -61,6 +76,7 @@ beforeEach(() => {
 afterEach(async () => {
   cleanup()
   window.localStorage.clear()
+  composerDrafts.reset()
   resetBotTeamsCache()
   vi.restoreAllMocks()
   await botAppearanceStore.set('research', null)
@@ -225,6 +241,143 @@ describe('Composer @mention picker', () => {
     typeInto(input, '@')
     expect(screen.queryByRole('listbox')).toBeNull()
     expect(input.getAttribute('aria-haspopup')).toBeNull()
+  })
+})
+
+describe('Composer #team picker', () => {
+  const teamNames = (listbox: HTMLElement) =>
+    within(listbox)
+      .getAllByRole('option')
+      .map((option) => option.querySelector('.mention-option-name')?.textContent)
+
+  it('opens on #, lists teams, filters, and tracks aria-activedescendant', () => {
+    const { input } = renderGroupComposer(MEMBERS, PICKER_TEAMS)
+    input.focus()
+    typeInto(input, '#')
+
+    const listbox = screen.getByRole('listbox', { name: 'Mention a team' })
+    expect(teamNames(listbox)).toEqual(['Launch Crew', 'Research desk', '기획 팀'])
+    expect(input.getAttribute('aria-controls')).toBe(listbox.id)
+    const options = within(listbox).getAllByRole('option')
+    expect(input.getAttribute('aria-activedescendant')).toBe(options[0]?.id)
+    expect(options[0]?.getAttribute('aria-selected')).toBe('true')
+    expect(document.activeElement).toBe(input)
+
+    typeInto(input, '#r')
+    expect(teamNames(listbox)).toEqual(['Research desk'])
+    expect(input.getAttribute('aria-activedescendant')).toBe(
+      within(listbox).getAllByRole('option')[0]?.id,
+    )
+
+    typeInto(input, '#')
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    const second = within(listbox).getAllByRole('option')[1]
+    expect(second?.textContent).toContain('Research desk')
+    expect(input.getAttribute('aria-activedescendant')).toBe(second?.id)
+    expect(second?.getAttribute('aria-selected')).toBe('true')
+    fireEvent.keyDown(input, { key: 'ArrowUp' })
+    expect(input.getAttribute('aria-activedescendant')).toBe(options[0]?.id)
+  })
+
+  it('picks a team on Enter or Tab, inserts the token and space, and does not send', () => {
+    const { input, onSend } = renderGroupComposer(MEMBERS, PICKER_TEAMS)
+    input.focus()
+
+    typeInto(input, '#')
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onSend).not.toHaveBeenCalled()
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(input.value).toBe('#Launch Crew ')
+    expect(document.activeElement).toBe(input)
+
+    typeInto(input, `${input.value}and #기`)
+    expect(screen.getByRole('listbox', { name: 'Mention a team' })).toBeTruthy()
+    fireEvent.keyDown(input, { key: 'Tab' })
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(input.value).toBe('#Launch Crew and #기획 팀 ')
+    expect(onSend).not.toHaveBeenCalled()
+  })
+
+  it('picks a team on mouse click without stealing focus', () => {
+    const { input } = renderGroupComposer(MEMBERS, PICKER_TEAMS)
+    input.focus()
+    typeInto(input, 'Hey #desk')
+
+    const option = screen.getByRole('option', { name: /Research desk/ })
+    expect(fireEvent.mouseDown(option)).toBe(false)
+    fireEvent.click(option)
+
+    expect(input.value).toBe('Hey #Research desk ')
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(document.activeElement).toBe(input)
+  })
+
+  it('closes on Escape and stays closed for that # until a new # is typed', () => {
+    const { input } = renderGroupComposer(MEMBERS, PICKER_TEAMS)
+    input.focus()
+    typeInto(input, '#La')
+    expect(screen.getByRole('listbox')).toBeTruthy()
+
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(input.getAttribute('aria-activedescendant')).toBeNull()
+    expect(document.activeElement).toBe(input)
+
+    typeInto(input, '#Lau')
+    expect(screen.queryByRole('listbox')).toBeNull()
+
+    typeInto(input, '#Lau #R')
+    expect(screen.getByRole('listbox', { name: 'Mention a team' })).toBeTruthy()
+  })
+
+  it('switches between @ members and # teams as the nearest marker', () => {
+    const { input } = renderGroupComposer(MEMBERS, PICKER_TEAMS)
+    input.focus()
+    typeInto(input, '@s')
+    expect(screen.getByRole('listbox', { name: 'Mention a team member' })).toBeTruthy()
+    typeInto(input, '@s #La')
+    expect(screen.getByRole('listbox', { name: 'Mention a team' })).toBeTruthy()
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(input.value).toBe('@s #Launch Crew ')
+  })
+
+  it('highlights a picked team token and keeps the highlight layer through Korean IME composition', () => {
+    const { input, onSend } = renderGroupComposer(MEMBERS, PICKER_TEAMS)
+    input.focus()
+    const highlight = document.querySelector<HTMLElement>('.composer-highlight')
+    expect(highlight).toBeTruthy()
+    expect(input.classList.contains('is-mention-colored')).toBe(true)
+
+    typeInto(input, '#')
+    fireEvent.compositionStart(input, { data: '기' })
+    typeInto(input, '#기')
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
+    expect(onSend).not.toHaveBeenCalled()
+    expect(input.value).toBe('#기')
+    expect(screen.getByRole('listbox', { name: 'Mention a team' })).toBeTruthy()
+
+    fireEvent.compositionEnd(input, { data: '기' })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(input.value).toBe('#기획 팀 ')
+    expect(document.querySelector('.composer-highlight')).toBe(highlight)
+    const mark = document.querySelector<HTMLElement>('.composer-highlight .mention-ink')
+    expect(mark?.textContent).toBe('#기획 팀')
+    expect(mark?.style.getPropertyValue('--mention-color')).toBe('')
+    expect(input.classList.contains('is-mention-colored')).toBe(true)
+
+    typeInto(input, '#기획 팀 확인해줘')
+    expect(document.querySelector('.composer-highlight')).toBe(highlight)
+    expect(document.querySelector('.composer-highlight')?.textContent).toBe('#기획 팀 확인해줘')
+    expect(highlight?.querySelector('.mention-ink')?.textContent).toBe('#기획 팀')
+  })
+
+  it('does not open a team picker without mentionTeams and keeps @ working', () => {
+    const { input } = renderGroupComposer(MEMBERS)
+    input.focus()
+    typeInto(input, '#')
+    expect(screen.queryByRole('listbox')).toBeNull()
+    typeInto(input, '@')
+    expect(screen.getByRole('listbox', { name: 'Mention a team member' })).toBeTruthy()
   })
 })
 
@@ -443,6 +596,15 @@ describe('Composer mention deletion', () => {
     })
   })
 
+  it('removes a #team mention and its space with one Backspace', () => {
+    const { input } = renderGroupComposer(ROSTER, PICKER_TEAMS)
+    input.focus()
+    typeInto(input, 'hi #Launch Crew there')
+    input.setSelectionRange(10, 10)
+    fireEvent.keyDown(input, { key: 'Backspace' })
+    expect(input.value).toBe('hi there')
+  })
+
   it('removes the whole mention in the edit-message composer', () => {
     const input = renderEditComposer('@Maru PM fix this')
     input.setSelectionRange(9, 9)
@@ -476,10 +638,6 @@ describe('UUID mention insertion', () => {
     expect(input.value).not.toContain(uuid)
   })
 })
-
-const TEAMS: TeamMemberName[] = [
-  { id: 'team-launch', name: 'Launch Crew', displayName: 'Launch Crew' },
-]
 
 function renderThread(
   items: ThreadItem[],
@@ -616,6 +774,22 @@ describe('Sent message mentions', () => {
     expect(onOpenMention).toHaveBeenCalledTimes(3)
   })
 
+  it('renders #team mentions as team chips and opens the team on click', () => {
+    const onOpenMention = vi.fn()
+    const { container } = renderThread(
+      [bubble('m1', 'user', '#Launch Crew 회의, #2207, @Scout')],
+      { mentionMembers: MEMBERS, mentionTeams: TEAMS, onOpenMention },
+    )
+    const team = screen.getByRole('button', { name: '#Launch Crew' })
+    expect(team.getAttribute('data-team-id')).toBe('team-launch')
+    expect(team.className).toBe('mention-chip')
+    const sent = container.querySelector('[data-message-id="m1"] .bubble')
+    expect(sent?.textContent).toBe('#Launch Crew 회의, #2207, @Scout')
+    expect(screen.queryByRole('button', { name: '#2207' })).toBeNull()
+    fireEvent.click(team)
+    expect(onOpenMention).toHaveBeenLastCalledWith({ kind: 'team', id: 'team-launch' })
+  })
+
   it('marks mentions without making them buttons when nothing can open them', () => {
     const { container } = renderThread([bubble('m1', 'user', '@Scout hi')])
     const chip = container.querySelector('.mention-chip')
@@ -657,7 +831,7 @@ describe('Sent message mentions', () => {
     expect(panelCss).not.toContain('.mention-sent')
 
     const composerRule = cssBlock(panelCss, '.mention-ink')
-    expect(composerRule).toContain('color: var(--mention-color)')
+    expect(composerRule).toContain('color: var(--mention-color, var(--accent-text))')
   })
 })
 
@@ -747,6 +921,27 @@ describe('Conversation group vs 1:1 mention wiring', () => {
       deleteAgent: vi.fn(async () => ({ ok: true as const })),
       subscribe: vi.fn(() => () => undefined),
     }
+  }
+
+  function renderConversation(store: AssistantStore) {
+    return render(
+      <AssistantContext.Provider
+        value={{
+          store,
+          platform: 'linux',
+          versions: null,
+          hasApprovals: false,
+          connection: null,
+          memory: null,
+          workers: null,
+          workspaceLayout: null,
+        }}
+      >
+        <UiProvider container={null}>
+          <Conversation onOpenConnection={vi.fn()} />
+        </UiProvider>
+      </AssistantContext.Provider>,
+    )
   }
 
   it('offers the other bots in a direct chat and every member in a group chat', async () => {
@@ -863,5 +1058,173 @@ describe('Conversation group vs 1:1 mention wiring', () => {
     await vi.waitFor(() =>
       expect(store.getState().view).toMatchObject({ kind: 'group', groupId: group.id }),
     )
+  })
+
+  it('routes a #team mention from a 1:1 chat to that team and opens the team chat', async () => {
+    const group = seedGroup({
+      name: 'Launch',
+      coordinatorId: 'chief',
+      memberIds: ['chief', 'research', 'writer'],
+    })
+    if (!group) throw new Error('expected created group')
+    const api = stubApi(makeIndex())
+    const store = createAssistantStore(api)
+    store.start()
+    await vi.waitFor(() => expect(store.getState().view?.session?.key).toBe('agent:chief:main'))
+    renderConversation(store)
+
+    const input = screen.getByRole<HTMLTextAreaElement>('textbox')
+    typeInto(input, '#')
+    const listbox = screen.getByRole('listbox', { name: 'Mention a team' })
+    const options = within(listbox).getAllByRole('option')
+    expect(options.map((option) => option.querySelector('.mention-option-name')?.textContent)).toEqual([
+      'Launch',
+    ])
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(input.value).toBe('#Launch ')
+    typeInto(input, '#Launch plan the launch')
+    fireEvent.keyDown(input, { key: 'Enter' })
+
+    await vi.waitFor(() => expect(api.send).toHaveBeenCalledTimes(1))
+    expect(api.send).toHaveBeenCalledWith(
+      expect.objectContaining({ sessionKey: group.sessionKey, text: '#Launch plan the launch' }),
+    )
+    await vi.waitFor(() =>
+      expect(store.getState().view).toMatchObject({
+        kind: 'group',
+        groupId: group.id,
+        session: { kind: 'existing', key: group.sessionKey },
+      }),
+    )
+  })
+
+  it('routes a #team mention from a team chat to another team', async () => {
+    const launch = seedGroup({
+      name: 'Launch',
+      coordinatorId: 'chief',
+      memberIds: ['chief', 'research', 'writer'],
+    })
+    const desk = seedGroup({
+      name: 'Desk',
+      coordinatorId: 'chief',
+      memberIds: ['chief', 'research', 'writer'],
+    })
+    if (!launch || !desk) throw new Error('expected created groups')
+    const index = makeIndex()
+    index.sessions = [
+      ...index.sessions,
+      {
+        key: desk.sessionKey,
+        agentId: 'chief',
+        title: 'Desk',
+        preview: '',
+        updatedAt: 3,
+        unread: false,
+        unreadCount: 0,
+        readThrough: null,
+        running: false,
+        briefing: false,
+      },
+    ]
+    const api = stubApi(index)
+    const store = createAssistantStore(api)
+    store.start()
+    await vi.waitFor(() => expect(store.getState().view?.session?.key).toBe('agent:chief:main'))
+    store.dispatch({
+      type: 'select-group',
+      groupId: launch.id,
+      coordinatorId: launch.coordinatorId,
+      sessionKey: launch.sessionKey,
+    })
+    await vi.waitFor(() => expect(store.getState().view?.kind).toBe('group'))
+    renderConversation(store)
+
+    const input = screen.getByRole<HTMLTextAreaElement>('textbox')
+    typeInto(input, '#Desk')
+    expect(screen.getByRole('listbox', { name: 'Mention a team' })).toBeTruthy()
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(input.value).toBe('#Desk ')
+    typeInto(input, '#Desk check this')
+    fireEvent.keyDown(input, { key: 'Enter' })
+
+    await vi.waitFor(() => expect(api.send).toHaveBeenCalledTimes(1))
+    expect(api.send).toHaveBeenCalledWith(
+      expect.objectContaining({ sessionKey: desk.sessionKey, text: '#Desk check this' }),
+    )
+    await vi.waitFor(() =>
+      expect(store.getState().view).toMatchObject({
+        kind: 'group',
+        groupId: desk.id,
+        session: { kind: 'existing', key: desk.sessionKey },
+      }),
+    )
+  })
+
+  it('keeps a #team token in an edited message in the current chat', async () => {
+    const group = seedGroup({
+      name: 'Launch',
+      coordinatorId: 'chief',
+      memberIds: ['chief', 'research', 'writer'],
+    })
+    if (!group) throw new Error('expected created group')
+    const api = stubApi(makeIndex())
+    api.openSession = vi.fn(async (key: string | null) =>
+      key === 'agent:chief:main' ? [makeMessage('u1', 'user', 'hello')] : [],
+    )
+    const store = createAssistantStore(api)
+    store.start()
+    await vi.waitFor(() => expect(store.getState().view?.session?.key).toBe('agent:chief:main'))
+    renderConversation(store)
+    await screen.findByText('hello')
+
+    const input = screen.getByRole<HTMLTextAreaElement>('textbox')
+    fireEvent.keyDown(input, { key: 'ArrowUp' })
+    await vi.waitFor(() => expect(input.value).toBe('hello'))
+    typeInto(input, '#Launch hello edited')
+    fireEvent.keyDown(input, { key: 'Enter' })
+
+    await vi.waitFor(() => expect(api.send).toHaveBeenCalledTimes(1))
+    expect(api.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sessionKey: 'agent:chief:main',
+        text: '#Launch hello edited',
+        replaceId: 'u1',
+      }),
+    )
+    expect(store.getState().view?.kind).toBe('agent')
+  })
+
+  it('drops the reply link when a reply is routed to another team', async () => {
+    const group = seedGroup({
+      name: 'Launch',
+      coordinatorId: 'chief',
+      memberIds: ['chief', 'research', 'writer'],
+    })
+    if (!group) throw new Error('expected created group')
+    const api = stubApi(makeIndex())
+    const store = createAssistantStore(api)
+    store.start()
+    await vi.waitFor(() => expect(store.getState().view?.session?.key).toBe('agent:chief:main'))
+    store.dispatch({
+      type: 'compose',
+      intent: {
+        kind: 'reply',
+        sessionKey: 'agent:chief:main',
+        reply: { id: 'a1', sender: 'Chief', text: 'hi' },
+      },
+    })
+    renderConversation(store)
+
+    const input = screen.getByRole<HTMLTextAreaElement>('textbox')
+    typeInto(input, '#Launch reply text')
+    fireEvent.keyDown(input, { key: 'Enter' })
+
+    await vi.waitFor(() => expect(api.send).toHaveBeenCalledTimes(1))
+    const inputArg = vi.mocked(api.send).mock.calls[0]?.[0]
+    expect(inputArg).toMatchObject({
+      sessionKey: group.sessionKey,
+      text: '#Launch reply text',
+    })
+    expect(inputArg?.replyToId).toBeUndefined()
   })
 })

@@ -1,6 +1,7 @@
 import { testDevice } from './test-device'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AssistantPush } from '../../shared/assistant'
+import { findTeamMention } from '../../shared/teamRouting'
 import { teamSessionKey } from '../../shared/teams'
 import { createServerAssistant, type ServerAssistant } from './assistant'
 import { connectMaruServer, type MaruServerClient } from './client'
@@ -125,6 +126,24 @@ describe('Maru Server teams: posts', () => {
       ['user', 'What is new?'],
       ['assistant', 'Leader here.'],
     ])
+  })
+
+  it('delivers a #team mention to that team conversation on the server', async () => {
+    const h = await setup()
+    const { index } = serverIndex(h.client.roster())
+    const teams = index.serverTeams ?? []
+    const mentionTeams = teams.map((team) => ({
+      id: team.id,
+      name: team.name,
+      displayName: team.name,
+    }))
+    const text = '#Research desk check this'
+    const target = findTeamMention(text, mentionTeams)
+    expect(target?.id).toBe(TEAM)
+    const sessionKey = teams.find((team) => team.id === target?.id)?.sessionKey ?? ''
+    const sent = await h.chat.send({ sessionKey, text, attachments: [] })
+    expect(sent).toEqual({ ok: true, runId: 'turn-id-1' })
+    expect(h.sends()).toEqual([{ conversation: TEAM, id: 'id-1', text }])
   })
 
   it('runs a named member in its own main with the user text and no preamble', async () => {

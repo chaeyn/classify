@@ -4,6 +4,7 @@ import {
   filterMentionMembers,
   findMentionTrigger,
   formatMentionToken,
+  formatTeamMentionToken,
   mentionCaretStep,
   mentionDeletion,
   mentionRanges,
@@ -27,20 +28,31 @@ const group = {
 }
 
 describe('findMentionTrigger', () => {
+  const agent = (start: number, end: number, query: string) => ({
+    start,
+    end,
+    query,
+    marker: '@',
+    target: 'agent',
+  })
+  const team = (start: number, end: number, query: string) => ({
+    start,
+    end,
+    query,
+    marker: '#',
+    target: 'team',
+  })
+
   it('opens at the start of input, after whitespace, and after punctuation', () => {
-    expect(findMentionTrigger('@', 1)).toEqual({ start: 0, end: 1, query: '' })
-    expect(findMentionTrigger('hey @sc', 7)).toEqual({ start: 4, end: 7, query: 'sc' })
-    expect(findMentionTrigger('(@wr', 4)).toEqual({ start: 1, end: 4, query: 'wr' })
-    expect(findMentionTrigger('line 1\n@ch', 10)).toEqual({ start: 7, end: 10, query: 'ch' })
+    expect(findMentionTrigger('@', 1)).toEqual(agent(0, 1, ''))
+    expect(findMentionTrigger('hey @sc', 7)).toEqual(agent(4, 7, 'sc'))
+    expect(findMentionTrigger('(@wr', 4)).toEqual(agent(1, 4, 'wr'))
+    expect(findMentionTrigger('line 1\n@ch', 10)).toEqual(agent(7, 10, 'ch'))
   })
 
   it('supports multi-word display name queries and multiple mentions on one line', () => {
-    expect(findMentionTrigger('@Copy D', 7)).toEqual({ start: 0, end: 7, query: 'Copy D' })
-    expect(findMentionTrigger('@Scout and @wr', 14)).toEqual({
-      start: 11,
-      end: 14,
-      query: 'wr',
-    })
+    expect(findMentionTrigger('@Copy D', 7)).toEqual(agent(0, 7, 'Copy D'))
+    expect(findMentionTrigger('@Scout and @wr', 14)).toEqual(agent(11, 14, 'wr'))
   })
 
   it('ignores email addresses, mid-word @, leading space after @, active ranges, and quoted lines', () => {
@@ -49,6 +61,27 @@ describe('findMentionTrigger', () => {
     expect(findMentionTrigger('@ 3pm', 5)).toBeNull()
     expect(findMentionTrigger('> @sc', 5)).toBeNull()
     expect(findMentionTrigger('@sc', 1, 3)).toBeNull()
+  })
+
+  it('opens a team trigger at # at a word boundary and after punctuation', () => {
+    expect(findMentionTrigger('#', 1)).toEqual(team(0, 1, ''))
+    expect(findMentionTrigger('hey #la', 7)).toEqual(team(4, 7, 'la'))
+    expect(findMentionTrigger('(#Launch', 8)).toEqual(team(1, 8, 'Launch'))
+    expect(findMentionTrigger('line 1\n#team', 11)).toEqual(team(7, 11, 'team'))
+    expect(findMentionTrigger('#Research d', 11)).toEqual(team(0, 11, 'Research d'))
+  })
+
+  it('uses whichever marker is nearest to the caret', () => {
+    expect(findMentionTrigger('#Launch @sc', 11)).toEqual(agent(8, 11, 'sc'))
+    expect(findMentionTrigger('@Scout #la', 10)).toEqual(team(7, 10, 'la'))
+  })
+
+  it('ignores mid-word #, a heading space, quotes, and active ranges for #', () => {
+    expect(findMentionTrigger('C#', 2)).toBeNull()
+    expect(findMentionTrigger('foo#bar', 7)).toBeNull()
+    expect(findMentionTrigger('# heading', 9)).toBeNull()
+    expect(findMentionTrigger('> #team', 7)).toBeNull()
+    expect(findMentionTrigger('#team', 1, 3)).toBeNull()
   })
 })
 
@@ -136,6 +169,59 @@ describe('formatMentionToken', () => {
     expect(formatMentionToken(left, colliding)).toBe('@Helper')
     expect(formatMentionToken(right, colliding)).toBe('@Helper')
     expect(formatMentionToken(left, colliding)).not.toContain(first)
+  })
+})
+
+describe('formatTeamMentionToken', () => {
+  const teams: TeamMemberName[] = [
+    { id: 'launch', name: 'Launch Crew', displayName: 'Launch Crew' },
+    { id: 'f4b979ba-4c21-4b6e-8a10-111111111111', name: 'Field Notes', displayName: 'Field Notes' },
+  ]
+
+  it('inserts a #token that tokenizes back to the exact team', () => {
+    for (const team of teams) {
+      const token = formatTeamMentionToken(team, teams)
+      expect(token.startsWith('#')).toBe(true)
+      expect(tokenizeTeamMentions(`${token} please`, [], teams)).toEqual([
+        {
+          kind: 'mention',
+          text: token,
+          agentId: team.id,
+          displayName: team.displayName,
+          target: 'team',
+        },
+        { kind: 'text', text: ' please' },
+      ])
+    }
+    expect(formatTeamMentionToken(teams[0]!, teams)).toBe('#Launch Crew')
+    expect(formatTeamMentionToken(teams[1]!, teams)).toBe('#Field Notes')
+  })
+
+  it('falls back to #id when two slug teams share a display name', () => {
+    const colliding: TeamMemberName[] = [
+      { id: 'helper-a', name: 'Helper', displayName: 'Helper' },
+      { id: 'helper-b', name: 'Helper', displayName: 'Helper' },
+    ]
+    for (const team of colliding) {
+      const token = formatTeamMentionToken(team, colliding)
+      expect(token).toBe(`#${team.id}`)
+      expect(
+        tokenizeTeamMentions(`${token} hi`, [], colliding).map((segment) =>
+          segment.kind === 'mention' ? segment.agentId : null,
+        ),
+      ).toEqual([team.id])
+    }
+  })
+
+  it('keeps the display name when two UUID teams share it and never inserts a UUID', () => {
+    const first = 'f4b979ba-4c21-4b6e-8a10-111111111111'
+    const second = 'a1b2c3d4-4c21-4b6e-8a10-222222222222'
+    const colliding: TeamMemberName[] = [
+      { id: first, name: 'Helper', displayName: 'Helper' },
+      { id: second, name: 'Helper', displayName: 'Helper' },
+    ]
+    expect(formatTeamMentionToken(colliding[0]!, colliding)).toBe('#Helper')
+    expect(formatTeamMentionToken(colliding[0]!, colliding)).not.toContain(first)
   })
 })
 
@@ -289,6 +375,51 @@ describe('tokenizeTeamMentions', () => {
     ])
     expect(tokenizeTeamMentions('@Launch Crew', [], teams)).toHaveLength(1)
   })
+
+  it('marks #Team as a team mention even when a bot shares the name', () => {
+    const teams: TeamMemberName[] = [
+      { id: 'team-1', name: 'Launch Crew', displayName: 'Launch Crew' },
+      { id: 'team-2', name: 'Scout', displayName: 'Scout' },
+    ]
+    expect(tokenizeTeamMentions('#Launch Crew 회의, #Scout', members, teams)).toEqual([
+      {
+        kind: 'mention',
+        text: '#Launch Crew',
+        agentId: 'team-1',
+        displayName: 'Launch Crew',
+        target: 'team',
+      },
+      { kind: 'text', text: ' 회의, ' },
+      {
+        kind: 'mention',
+        text: '#Scout',
+        agentId: 'team-2',
+        displayName: 'Scout',
+        target: 'team',
+      },
+    ])
+  })
+
+  it('keeps unknown #words, issue numbers, headings, quotes, and partial words plain', () => {
+    const teams: TeamMemberName[] = [
+      { id: 'team-1', name: 'Launch Crew', displayName: 'Launch Crew' },
+    ]
+    expect(
+      tokenizeTeamMentions(
+        '#nobody fixed #2207\n# Heading\n> #Launch Crew\nfoo#Launch Crew #Launch Crews',
+        [],
+        teams,
+      ),
+    ).toEqual([
+      {
+        kind: 'text',
+        text: '#nobody fixed #2207\n# Heading\n> #Launch Crew\nfoo#Launch Crew #Launch Crews',
+      },
+    ])
+    expect(tokenizeTeamMentions('#Launch Crew가 봐줘', [], teams)).toEqual([
+      { kind: 'text', text: '#Launch Crew가 봐줘' },
+    ])
+  })
 })
 
 describe('mention deletion and caret', () => {
@@ -307,6 +438,17 @@ describe('mention deletion and caret', () => {
     const edit = mentionDeletion(text, rangesOf(text), key, start, end)
     return edit ? text.slice(0, edit.start) + text.slice(edit.end) : null
   }
+
+  it('treats #team tokens as one editing unit', () => {
+    const teams: TeamMemberName[] = [{ id: 'launch', name: 'Launch Crew', displayName: 'Launch Crew' }]
+    const text = 'ask #Launch Crew 회의'
+    const ranges = mentionRanges(tokenizeTeamMentions(text, [], teams))
+    expect(ranges).toEqual([{ start: 4, end: 16 }])
+    expect(mentionDeletion(text, ranges, 'Backspace', 17)).toEqual({ start: 4, end: 17, text: '' })
+    expect(mentionCaretStep(ranges, 'ArrowLeft', 16)).toBe(4)
+    expect(mentionCaretStep(ranges, 'ArrowRight', 4)).toBe(16)
+    expect(snapCaretOutOfMention(ranges, 5)).toBe(4)
+  })
 
   it('finds the offsets of each mention', () => {
     expect(rangesOf('hi @Maru PM and @Scout')).toEqual([
