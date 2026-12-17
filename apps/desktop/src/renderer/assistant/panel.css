@@ -226,22 +226,18 @@ html:lang(ko)
   --titlebar-team-label-offset: calc(
     10px + max(0px, var(--titlebar-start-controls-end) - var(--sidebar-track-width))
   );
-  --titlebar-chip-left-limit: calc(
-    2 *
-      (
-        var(--titlebar-chip-center) - var(--sidebar-track-width) - var(--space-3) -
-          var(--titlebar-team-label-offset) - 10ch
-      )
-  );
 }
 
 .titlebar-team-label {
-  grid-area: 1 / 1;
-  justify-self: start;
-  margin-inline-start: var(--titlebar-team-label-offset);
-  padding-inline-end: var(--space-2);
+  position: absolute;
+  top: 50%;
+  left: calc(var(--sidebar-track-width) + var(--space-3) + var(--titlebar-team-label-offset));
+  right: calc(anchor(--titlebar-chip left) + var(--space-2));
+  overflow: hidden;
   color: var(--text-secondary);
   font-weight: var(--weight-medium);
+  text-overflow: ellipsis;
+  transform: translateY(-50%);
   white-space: nowrap;
 }
 
@@ -254,7 +250,7 @@ html:lang(ko)
     0px,
     min(
       calc(2 * (100% - var(--titlebar-chip-center) - var(--titlebar-side-space) - var(--space-3))),
-      var(--titlebar-chip-left-limit, 100%)
+      100%
     )
   );
   justify-content: center;
@@ -1736,6 +1732,10 @@ html:lang(ko)
 .context-chip[data-team] {
   --avatar-stack-ring: var(--bg-hover);
 
+  anchor-name: --titlebar-chip;
+}
+
+.context-chip[data-team]:not(.glass-chip) {
   padding: var(--space-1) var(--space-2);
   background-color: var(--bg-hover);
   background-image: linear-gradient(
