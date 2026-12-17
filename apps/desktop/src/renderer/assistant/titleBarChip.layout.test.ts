@@ -250,8 +250,8 @@ function render(spec) {
       '<header class="titlebar" ' + (team ? 'data-team-chat="" ' : '') + 'data-theme="light" data-material="solid" aria-label="Toolbar">' +
         '<div class="titlebar-section titlebar-start">' + iconButtons(3) + '</div>' +
         '<div class="titlebar-workspace"' + gaze + '>' +
-          label +
           '<div class="titlebar-section titlebar-center">' + chip + '</div>' +
+          label +
           '<div class="titlebar-section titlebar-end">' + iconButtons(spec.actions) + '</div>' +
         '</div>' +
       '</header>' +
