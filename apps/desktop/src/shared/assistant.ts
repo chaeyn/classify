@@ -14,6 +14,7 @@ import type {
   SignalProject,
   SoulEvent,
   TeamMemoryEvent,
+  TeamRoutingEvent,
   TeamPlan,
   TeamRoute,
   WebSearchSuggestions,
@@ -403,6 +404,7 @@ export type Message = {
   queuePosition?: number
   soul?: SoulEvent
   teamMemory?: TeamMemoryEvent
+  teamRouting?: TeamRoutingEvent
   route?: HandoffRoute
   teamRoute?: TeamRoute
   teamPlan?: TeamPlan

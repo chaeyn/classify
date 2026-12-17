@@ -114,6 +114,7 @@ import { TYPESAFE_CHANNELS, type TypesafeApi } from '../shared/typesafe'
 import { VOICE_CHANNELS, type VoiceApi, type VoicePartial } from '../shared/voice'
 import { HANDOFF_CHANNELS, type HandoffApi } from '../shared/handoff'
 import { TEAM_MEMORY_CHANNELS, type TeamMemoryApi } from '../shared/teamMemory'
+import { TEAM_ROUTING_CHANNELS, type TeamRoutingApi } from '../shared/teamRoutingAdmin'
 import { QUICK_CHANNELS, type QuickApi, type QuickEvent } from '../shared/quick'
 import {
   IMPORT_CHANNELS,
@@ -367,6 +368,11 @@ const soul: SoulApi = {
 const teamMemory: TeamMemoryApi = {
   read: (team) => ipcRenderer.invoke(TEAM_MEMORY_CHANNELS.read, team),
   change: (team, change) => ipcRenderer.invoke(TEAM_MEMORY_CHANNELS.change, team, change),
+}
+
+const teamRouting: TeamRoutingApi = {
+  read: (team) => ipcRenderer.invoke(TEAM_ROUTING_CHANNELS.read, team),
+  change: (team, change) => ipcRenderer.invoke(TEAM_ROUTING_CHANNELS.change, team, change),
 }
 
 const catchUp: CatchUpApi = {
@@ -789,6 +795,7 @@ const bridge: MaruBridge = {
   vault,
   soul,
   teamMemory,
+  teamRouting,
   catchUp,
   replySuggest,
   websearch,

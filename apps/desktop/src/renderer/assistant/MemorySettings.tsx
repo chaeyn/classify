@@ -14,7 +14,9 @@ import {
 import { selectCurrentAgent } from './store'
 import { loadBotTeams, subscribeBotTeams } from './teams'
 import { TeamMemoryPanel } from './TeamMemoryPanel'
+import { TeamRoutingPanel } from './TeamRoutingPanel'
 import { getTeamMemoryApi } from './teamMemoryClient'
+import { getTeamRoutingApi } from './teamRoutingClient'
 import { Group, Row } from './ui'
 
 const KIND_LABEL: Record<MemoryFileKind, MessageKey> = {
@@ -84,6 +86,7 @@ export function MemorySettings({ initialAgentId }: { initialAgentId?: string | u
   const [busy, setBusy] = useState(false)
   const [confirm, setConfirm] = useState<Confirm | null>(null)
   const teamApi = getTeamMemoryApi()
+  const routingApi = getTeamRoutingApi()
 
   const targets = useMemo<MemoryTarget[]>(
     () => [
@@ -173,7 +176,7 @@ export function MemorySettings({ initialAgentId }: { initialAgentId?: string | u
     }
   }, [reload, selectedTarget])
 
-  if (!memory && !teamApi) {
+  if (!memory && !teamApi && !routingApi) {
     return <p className="settings-row-description">{t('memory.needsServer')}</p>
   }
   if (targets.length === 0 || !selectedTarget) {
@@ -459,12 +462,19 @@ export function MemorySettings({ initialAgentId }: { initialAgentId?: string | u
         </>
       )}
       {selectedTarget.kind === 'team' && (
-        <TeamMemoryPanel
-          key={selectedTarget.id}
-          teamId={selectedTarget.id}
-          teamName={selectedTarget.label}
-          variant="settings"
-        />
+        <>
+          <TeamMemoryPanel
+            key={`memory:${selectedTarget.id}`}
+            teamId={selectedTarget.id}
+            teamName={selectedTarget.label}
+            variant="settings"
+          />
+          <TeamRoutingPanel
+            key={`routing:${selectedTarget.id}`}
+            teamId={selectedTarget.id}
+            teamName={selectedTarget.label}
+          />
+        </>
       )}
       {confirm?.kind === 'fact' && (
         <ConfirmDelete

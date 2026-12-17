@@ -42,6 +42,7 @@ import { Bubble } from './MessageBubble'
 import { SystemEvent } from './SystemEvent'
 import { SoulChangeRow } from './SoulChangeRow'
 import { TeamMemoryRow } from './TeamMemoryRow'
+import { TeamRoutingRow } from './TeamRoutingRow'
 import { TeamAnswerRow } from './TeamAnswerRow'
 import { HandoffRouteRow } from './HandoffRouteRow'
 import {
@@ -370,6 +371,14 @@ const Item = memo(function Item({
             id={item.message.id}
             text={item.message.text}
             event={item.message.teamMemory}
+          />
+        )
+      if (item.message.teamRouting)
+        return (
+          <TeamRoutingRow
+            id={item.message.id}
+            text={item.message.text}
+            event={item.message.teamRouting}
           />
         )
       if (item.message.teamAnswer) return <TeamAnswerRow team={item.message.teamAnswer} />

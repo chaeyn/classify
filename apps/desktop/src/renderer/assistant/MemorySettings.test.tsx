@@ -6,6 +6,7 @@ import type { MaruServerApi, MaruServerView } from '../../shared/connection'
 import type { MemoryApi } from '../../shared/memory'
 import { NO_OVERRIDES } from '../../shared/session-settings'
 import type { TeamMemoryApi, TeamMemoryView } from '../../shared/teamMemory'
+import type { TeamRoutingApi, TeamRoutingView } from '../../shared/teamRoutingAdmin'
 import type { BotTeam } from '../../shared/teamModel'
 import { AssistantContext } from './context'
 import { createFakeMemory } from './fakeMemory'
@@ -13,6 +14,7 @@ import { MemorySettings } from './MemorySettings'
 import { createAssistantStore } from './store'
 import { resetBotTeamsCache, seedBotTeams } from './teams'
 import { setTeamMemoryApi } from './teamMemoryClient'
+import { setTeamRoutingApi } from './teamRoutingClient'
 import { UiProvider } from './ui'
 
 const TEAM: BotTeam = {
@@ -32,6 +34,38 @@ const TEAM_VIEW: TeamMemoryView = {
   ],
   tokens: 120,
   cap: 600,
+}
+
+const ROUTING_VIEW: TeamRoutingView = {
+  rules: [
+    {
+      text: 'Posts like "upload a beta" are answered by Maru Release',
+      about: 'upload a beta',
+      bot: 'maru-release',
+      learned: true,
+      active: true,
+      date: '2030-01-02',
+    },
+    {
+      text: 'Posts like "invoice questions" are answered by Ada',
+      about: 'invoice questions',
+      bot: 'ada',
+      learned: false,
+      active: true,
+      date: '2030-01-03',
+    },
+    {
+      text: 'Posts like "old bot reports" are answered by Retired bot',
+      about: 'old bot reports',
+      bot: 'retired-bot',
+      learned: false,
+      active: false,
+      date: '2030-01-04',
+    },
+  ],
+  tokens: 84,
+  cap: 600,
+  max: 20,
 }
 
 function connectedTo(features: readonly string[]) {
@@ -76,6 +110,32 @@ function teamApi(
   return api
 }
 
+function routingApi(
+  initial: TeamRoutingView = ROUTING_VIEW,
+  change?: TeamRoutingApi['change'],
+): TeamRoutingApi {
+  let view = structuredClone(initial)
+  const api = {
+    read: vi.fn(async () => ({ ok: true as const, value: structuredClone(view) })),
+    change: vi.fn(
+      change ??
+        (async (_team, input) => {
+          if (input.op === 'remove') {
+            view = {
+              ...view,
+              rules: view.rules.filter((rule) => rule.text !== input.old),
+              tokens: 56,
+            }
+          }
+          if (input.op === 'clear') view = { ...view, rules: [], tokens: 0 }
+          return { ok: true as const, value: { ...view, message: 'msg-team-routing-1' } }
+        }),
+    ),
+  } satisfies TeamRoutingApi
+  setTeamRoutingApi(api)
+  return api
+}
+
 async function openTeam(value: string) {
   const picker = await screen.findByRole('button', { name: /^Bot or team:/ })
   fireEvent.pointerDown(picker, { button: 0, ctrlKey: false, pointerType: 'mouse' })
@@ -87,6 +147,7 @@ afterEach(() => {
   window.localStorage.clear()
   resetBotTeamsCache()
   setTeamMemoryApi(null)
+  setTeamRoutingApi(null)
   Reflect.deleteProperty(window, 'maru')
 })
 
@@ -299,6 +360,7 @@ describe('MemorySettings', () => {
   it('lists bots and teams in the picker and shows team memory instead of bot cards', async () => {
     seedBotTeams([TEAM])
     teamApi()
+    routingApi()
     await renderMemorySettings()
     fireEvent.pointerDown(screen.getByRole('button', { name: /^Bot or team:/ }), {
       button: 0,
@@ -324,6 +386,7 @@ describe('MemorySettings', () => {
   it('deletes one team rule after typed confirmation', async () => {
     seedBotTeams([TEAM])
     const api = teamApi()
+    routingApi()
     await renderMemorySettings()
     fireEvent.click(await openTeam('Design review, Teams'))
     const card = await screen.findByRole('region', { name: 'Team memory' })
@@ -346,6 +409,7 @@ describe('MemorySettings', () => {
   it('deletes all team rules after typed confirmation', async () => {
     seedBotTeams([TEAM])
     const api = teamApi()
+    routingApi()
     await renderMemorySettings()
     fireEvent.click(await openTeam('Design review, Teams'))
     const card = await screen.findByRole('region', { name: 'Team memory' })
@@ -364,6 +428,7 @@ describe('MemorySettings', () => {
   it('warns when team memory is over the token cap', async () => {
     seedBotTeams([TEAM])
     teamApi({ rules: TEAM_VIEW.rules, tokens: 676, cap: 600 })
+    routingApi()
     await renderMemorySettings()
     fireEvent.click(await openTeam('Design review, Teams'))
     const card = await screen.findByRole('region', { name: 'Team memory' })
@@ -377,14 +442,21 @@ describe('MemorySettings', () => {
     connectedTo([])
     seedBotTeams([TEAM])
     const api = teamApi()
+    const routing = routingApi()
     await renderMemorySettings()
     fireEvent.click(await openTeam('Design review, Teams'))
+    const card = document.querySelector('.memory-team-group') as HTMLElement
     expect(
-      await screen.findByText('This needs a newer Maru Server. Update Maru Server.'),
+      await within(card).findByText('This needs a newer Maru Server. Update Maru Server.'),
     ).toBeTruthy()
-    const card = document.querySelector('.memory-team-group')
-    expect(card?.querySelector('.update-needed')).toBeTruthy()
+    expect(card.querySelector('.update-needed')).toBeTruthy()
     expect(api.read).not.toHaveBeenCalled()
+    const routingCard = document.querySelector('.memory-routing-group') as HTMLElement
+    expect(
+      within(routingCard).getByText('This needs a newer Maru Server. Update Maru Server.'),
+    ).toBeTruthy()
+    expect(routingCard.querySelector('.update-needed')).toBeTruthy()
+    expect(routing.read).not.toHaveBeenCalled()
   })
 
   it('reports a failed team rule change and keeps the rule', async () => {
@@ -394,6 +466,7 @@ describe('MemorySettings', () => {
       code: 'conflict',
       error: 'This rule changed since.',
     }))
+    routingApi()
     await renderMemorySettings()
     fireEvent.click(await openTeam('Design review, Teams'))
     const card = await screen.findByRole('region', { name: 'Team memory' })
@@ -409,5 +482,137 @@ describe('MemorySettings', () => {
       await within(card).findByText("Couldn't change team memory: This rule changed since."),
     ).toBeTruthy()
     expect(within(card).getByText('Workers commit once per step.')).toBeTruthy()
+  })
+
+  it('shows the routing rules card after team memory with dates and labels', async () => {
+    seedBotTeams([TEAM])
+    teamApi()
+    routingApi()
+    await renderMemorySettings()
+    fireEvent.click(await openTeam('Design review, Teams'))
+    const memoryCard = await screen.findByRole('region', { name: 'Team memory' })
+    const routingCard = await screen.findByRole('region', { name: 'Routing rules' })
+    expect(
+      memoryCard.compareDocumentPosition(routingCard) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(
+      within(routingCard).getByText(
+        'Rules that decide which bot answers a similar post in Design review.',
+      ),
+    ).toBeTruthy()
+    expect(
+      within(routingCard).getByText('Posts like "upload a beta" are answered by Maru Release'),
+    ).toBeTruthy()
+    expect(within(routingCard).getByText('As of 2030-01-02 · Learned')).toBeTruthy()
+    expect(
+      within(routingCard).getByText('Posts like "invoice questions" are answered by Ada'),
+    ).toBeTruthy()
+    expect(within(routingCard).getByText('As of 2030-01-03')).toBeTruthy()
+    expect(
+      within(routingCard).getByText('Posts like "old bot reports" are answered by Retired bot'),
+    ).toBeTruthy()
+    expect(within(routingCard).getByText('As of 2030-01-04 · Not used')).toBeTruthy()
+    expect(within(routingCard).getByText('3 rules')).toBeTruthy()
+    expect(within(routingCard).getByText('84 of 600 tokens')).toBeTruthy()
+  })
+
+  it('deletes one routing rule after typed confirmation', async () => {
+    seedBotTeams([TEAM])
+    teamApi()
+    const api = routingApi()
+    await renderMemorySettings()
+    fireEvent.click(await openTeam('Design review, Teams'))
+    const card = await screen.findByRole('region', { name: 'Routing rules' })
+    const row = (
+      await within(card).findByText('Posts like "upload a beta" are answered by Maru Release')
+    ).closest('li') as HTMLElement
+    fireEvent.click(within(row).getByRole('button', { name: 'Delete' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText('Delete this routing rule?')).toBeTruthy()
+    const { button } = await confirmDialog('Delete')
+    await act(async () => {
+      fireEvent.click(button)
+    })
+    expect(api.change).toHaveBeenCalledWith('design-review', {
+      op: 'remove',
+      old: 'Posts like "upload a beta" are answered by Maru Release',
+    })
+    expect(
+      within(card).queryByText('Posts like "upload a beta" are answered by Maru Release'),
+    ).toBeNull()
+    expect(
+      within(card).getByText('Posts like "invoice questions" are answered by Ada'),
+    ).toBeTruthy()
+  })
+
+  it('deletes all routing rules after typed confirmation', async () => {
+    seedBotTeams([TEAM])
+    teamApi()
+    const api = routingApi()
+    await renderMemorySettings()
+    fireEvent.click(await openTeam('Design review, Teams'))
+    const card = await screen.findByRole('region', { name: 'Routing rules' })
+    fireEvent.click(within(card).getByRole('button', { name: 'Delete all' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText('Delete all routing rules?')).toBeTruthy()
+    const { button } = await confirmDialog('Routing rules')
+    await act(async () => {
+      fireEvent.click(button)
+    })
+    expect(api.change).toHaveBeenCalledWith('design-review', { op: 'clear' })
+    expect(
+      await within(card).findByText(
+        'No routing rules yet. Maru adds one when you let another bot answer.',
+      ),
+    ).toBeTruthy()
+    expect(
+      (within(card).getByRole('button', { name: 'Delete all' }) as HTMLButtonElement).disabled,
+    ).toBe(true)
+  })
+
+  it('shows the routing empty state with zero of the token cap', async () => {
+    seedBotTeams([TEAM])
+    teamApi()
+    routingApi({ ...ROUTING_VIEW, rules: [], tokens: 0 })
+    await renderMemorySettings()
+    fireEvent.click(await openTeam('Design review, Teams'))
+    const card = await screen.findByRole('region', { name: 'Routing rules' })
+    expect(
+      within(card).getByText(
+        'No routing rules yet. Maru adds one when you let another bot answer.',
+      ),
+    ).toBeTruthy()
+    expect(within(card).getByText('0 rules')).toBeTruthy()
+    expect(within(card).getByText('0 of 600 tokens')).toBeTruthy()
+    expect(
+      (within(card).getByRole('button', { name: 'Delete all' }) as HTMLButtonElement).disabled,
+    ).toBe(true)
+  })
+
+  it('reports a failed routing rule change and keeps the rule', async () => {
+    seedBotTeams([TEAM])
+    teamApi()
+    routingApi(ROUTING_VIEW, async () => ({
+      ok: false,
+      code: 'conflict',
+      error: 'This rule changed since.',
+    }))
+    await renderMemorySettings()
+    fireEvent.click(await openTeam('Design review, Teams'))
+    const card = await screen.findByRole('region', { name: 'Routing rules' })
+    const row = (
+      await within(card).findByText('Posts like "upload a beta" are answered by Maru Release')
+    ).closest('li') as HTMLElement
+    fireEvent.click(within(row).getByRole('button', { name: 'Delete' }))
+    const { button } = await confirmDialog('Delete')
+    await act(async () => {
+      fireEvent.click(button)
+    })
+    expect(
+      await within(card).findByText("Couldn't change routing rules: This rule changed since."),
+    ).toBeTruthy()
+    expect(
+      within(card).getByText('Posts like "upload a beta" are answered by Maru Release'),
+    ).toBeTruthy()
   })
 })

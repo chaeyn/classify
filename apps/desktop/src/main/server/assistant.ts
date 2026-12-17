@@ -263,6 +263,7 @@ export function toMessage(
         ...(row.type === 'model-switched' ? { modelFallback: true } : {}),
         ...(row.soul ? { soul: row.soul } : {}),
         ...(row.teamMemory ? { teamMemory: row.teamMemory } : {}),
+        ...(row.teamRouting ? { teamRouting: row.teamRouting } : {}),
         ...(row.route ? { route: row.route } : {}),
         ...(row.type === 'turn-stopped'
           ? { display: false, ...(row.turn === null ? {} : { serverTurnId: row.turn }) }

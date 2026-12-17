@@ -754,6 +754,41 @@ describe('Maru Server chat: send, queue, interrupt, stop', () => {
     expect(toMessage(plain)?.teamMemory).toBeUndefined()
   })
 
+  it('keeps a team routing event on a team thread row', () => {
+    const row = {
+      id: 'msg-team-routing',
+      conversation: CONVERSATION,
+      seq: 7,
+      turn: null,
+      createdAt: '2026-12-06T10:00:00Z',
+      replaced: false,
+      kind: 'event' as const,
+      type: 'team-routing',
+      text: 'Learned a routing rule: Posts like "upload a beta" are answered by Maru Release',
+      teamRouting: {
+        team: 'design-review',
+        op: 'learn' as const,
+        before: [],
+        after: [{ about: 'upload a beta', bot: 'maru-release', learned: true }],
+        undone: false,
+      },
+    }
+    expect(toMessage(row)).toMatchObject({
+      role: 'system',
+      text: 'Learned a routing rule: Posts like "upload a beta" are answered by Maru Release',
+      teamRouting: {
+        team: 'design-review',
+        op: 'learn',
+        before: [],
+        after: [{ about: 'upload a beta', bot: 'maru-release', learned: true }],
+        undone: false,
+      },
+    })
+    const plain = { ...row, kind: 'event' as const, type: 'notice' }
+    delete (plain as { teamRouting?: unknown }).teamRouting
+    expect(toMessage(plain)?.teamRouting).toBeUndefined()
+  })
+
   it('keeps a design card on an assistant row', () => {
     const design = {
       origin: 'onboarding' as const,
