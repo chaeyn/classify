@@ -501,7 +501,7 @@ export class ConnectSession {
   dropPath(id: number, code = 1000, reason = "dropped"): void {
     const path = this.#paths.get(id);
     if (path === undefined) return;
-    this.#removePath(path, code, reason, true);
+    if (this.#removePath(path, code, reason, true)) this.#resend();
   }
 
   unackedFrames(channel: ChannelId): number {
@@ -554,7 +554,8 @@ export class ConnectSession {
       } catch (error) {
         if (this.#paths.get(target.id) !== target) throw error;
         const active = this.#activePathId === target.id;
-        this.#removePath(target, 1006, "write failed", true);
+        const switched = this.#removePath(target, 1006, "write failed", true);
+        if (active && switched) this.#resend();
         const next = active ? this.#activePath() : null;
         if (next === null) throw error;
         target = next;
@@ -613,8 +614,9 @@ export class ConnectSession {
     if (opened.channel !== 0 || opened.counter !== 0n || !isInternal(opened.plaintext, INTERNAL_ATTACH)) return false;
     const path = this.#addPath(stream, options.rank ?? PATH_RANK.relay, options.kind ?? "relay", false);
     this.#activatePath(path.id);
-    this.#sendInternal(INTERNAL_ATTACHED);
     this.#resend();
+    if (this.#paths.get(path.id) !== path) return false;
+    this.#sendInternal(INTERNAL_ATTACHED);
     for (const data of pending) this.#onFrame(data);
     return true;
   }
@@ -705,8 +707,8 @@ export class ConnectSession {
     return best;
   }
 
-  #removePath(path: Path, code: number, reason: string, notify: boolean): void {
-    if (this.#paths.get(path.id) !== path) return;
+  #removePath(path: Path, code: number, reason: string, notify: boolean): boolean {
+    if (this.#paths.get(path.id) !== path) return false;
     this.#paths.delete(path.id);
     path.stream.onmessage = null;
     path.stream.onclose = null;
@@ -715,11 +717,14 @@ export class ConnectSession {
       this.#attachWaiter.reject(new Error("connect: the path closed while attaching"));
       this.#attachWaiter = null;
     }
+    let switched = false;
     if (this.#activePathId === path.id) {
       this.#activePathId = null;
       const next = this.#bestPath();
-      if (next !== null) this.#activatePath(next.id);
-      else {
+      if (next !== null) {
+        this.#activatePath(next.id);
+        switched = true;
+      } else {
         this.#clearAckTimer();
         this.#readyReject?.(new Error("connect: the path closed before the session was ready"));
         this.#readyReject = null;
@@ -727,10 +732,11 @@ export class ConnectSession {
       }
     }
     this.#emitPathChange();
+    return switched;
   }
 
   #handlePathClose(path: Path, code: number, reason: string): void {
-    this.#removePath(path, code, reason, true);
+    if (this.#removePath(path, code, reason, true)) this.#resend();
   }
 
   #write(frame: Uint8Array, path: Path | null = this.#activePath()): void {
@@ -875,10 +881,21 @@ export class ConnectSession {
   }
 
   #resend(): void {
-    for (const channel of [0, 4, 1, 3] as const) {
-      for (const entry of this.#unacked[channel] ?? []) {
-        this.#totalFrames += 1;
-        this.#write(entry.frame);
+    for (;;) {
+      const path = this.#activePath();
+      if (path === null) return;
+      try {
+        for (const channel of [0, 4, 1, 3] as const) {
+          for (const entry of this.#unacked[channel] ?? []) {
+            this.#totalFrames += 1;
+            this.#write(entry.frame, path);
+          }
+        }
+        return;
+      } catch {
+        if (this.#paths.get(path.id) === path) this.#removePath(path, 1006, "write failed", true);
+        else if (this.#activePathId === path.id) this.#activePathId = null;
+        if (this.#activePathId === null) return;
       }
     }
   }
