@@ -919,16 +919,30 @@ export function createWorkerWatcher(host: WorkerHost, intervalMs = WATCH_INTERVA
   let stopPull: (() => void) | null = null;
   let stopPanes: (() => Promise<void>) | null = null;
   let open = false;
+  const logError = (event: string, error: unknown): void => {
+    host.log?.("error", event, { problem: error instanceof Error ? error.message : String(error) });
+  };
   const closeDrafts = (): void => {
-    if (closeFinishedWorkerStreamTurns(host.db, host.now().toISOString()) > 0) host.hub.flush();
+    try {
+      if (closeFinishedWorkerStreamTurns(host.db, host.now().toISOString()) > 0) host.hub.flush();
+    } catch (error) {
+      logError("worker-draft-close", error);
+    }
+  };
+  const sweepOnce = async (): Promise<void> => {
+    await watchAll(host).catch(() => undefined);
+    closeDrafts();
+    if (!open) return;
+    try {
+      stopPull = syncJoinedStreamPull(host, stopPull);
+    } catch (error) {
+      logError("worker-stream-pull", error);
+    }
   };
   const tick = (): void => {
     if (sweep !== null) return;
-    sweep = watchAll(host).finally(() => {
-      closeDrafts();
+    sweep = sweepOnce().finally(() => {
       sweep = null;
-      if (!open) return;
-      stopPull = syncJoinedStreamPull(host, stopPull);
     });
   };
   return {
@@ -949,12 +963,16 @@ export function createWorkerWatcher(host: WorkerHost, intervalMs = WATCH_INTERVA
       timer = null;
       stopPull?.();
       stopPull = null;
-      await stopPanes?.();
-      stopPanes = null;
-      await sweep;
-      closeTranscriptFollows(host.db);
-      await closeAcpWorkers(host.db);
-      closeWorkerStreams(host.db);
+      try {
+        await stopPanes?.();
+        stopPanes = null;
+        await sweep;
+        closeTranscriptFollows(host.db);
+        await closeAcpWorkers(host.db);
+      } finally {
+        stopPanes = null;
+        closeWorkerStreams(host.db);
+      }
     },
   };
 }
