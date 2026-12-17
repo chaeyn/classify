@@ -13,8 +13,10 @@ import {
 import {
   loadNodeDataChannel,
   type NativeDataChannel,
+  type NativeDataChannelModule,
   type NativePeerConnection,
 } from './datachannel'
+import { guardNativeCallback, type NativeErrorReporter } from '../nativeCallback'
 
 const CONNECT_ICE_SERVERS = [
   'stun:stun.cloudflare.com:3478',
@@ -23,9 +25,11 @@ const CONNECT_ICE_SERVERS = [
 
 class NativeWebRtcChannel implements WebRtcChannel {
   readonly #channel: NativeDataChannel
+  readonly #report: NativeErrorReporter
 
-  constructor(channel: NativeDataChannel) {
+  constructor(channel: NativeDataChannel, report: NativeErrorReporter) {
     this.#channel = channel
+    this.#report = report
   }
 
   send(data: Uint8Array): void {
@@ -47,41 +51,66 @@ class NativeWebRtcChannel implements WebRtcChannel {
   }
 
   onOpen(listener: () => void): void {
-    this.#channel.onOpen(listener)
+    this.#channel.onOpen(guardNativeCallback('webrtc channel open', listener, this.#report))
   }
 
   onClosed(listener: () => void): void {
-    this.#channel.onClosed(listener)
+    this.#channel.onClosed(guardNativeCallback('webrtc channel closed', listener, this.#report))
   }
 
   onError(listener: (error: string) => void): void {
-    this.#channel.onError(listener)
+    this.#channel.onError(guardNativeCallback('webrtc channel error', listener, this.#report))
   }
 
   onMessage(listener: (data: Uint8Array) => void): void {
-    this.#channel.onMessage((data) => {
-      listener(typeof data === 'string' ? new TextEncoder().encode(data) : new Uint8Array(data))
-    })
+    this.#channel.onMessage(
+      guardNativeCallback(
+        'webrtc channel message',
+        (data: string | Buffer) => {
+          listener(typeof data === 'string' ? new TextEncoder().encode(data) : new Uint8Array(data))
+        },
+        this.#report,
+      ),
+    )
   }
+}
+
+interface WebRtcPeerOptions {
+  readonly native?: NativeDataChannelModule
+  readonly report?: NativeErrorReporter
 }
 
 class NativeWebRtcPeer implements WebRtcPeer {
   readonly #pc: NativePeerConnection
+  readonly #report: NativeErrorReporter
   #candidate: ((candidate: string, mid: string) => void) | null = null
   #state: ((state: string) => void) | null = null
 
-  constructor(label: string, iceServers: readonly string[]) {
-    const native = loadNodeDataChannel()
+  constructor(label: string, iceServers: readonly string[], options: WebRtcPeerOptions = {}) {
+    const native = options.native ?? loadNodeDataChannel()
+    this.#report = options.report ?? (() => undefined)
     this.#pc = new native.PeerConnection(label, {
       iceServers: [...iceServers],
       disableAutoNegotiation: true,
     })
-    this.#pc.onLocalCandidate((candidate, mid) => {
-      this.#candidate?.(candidate, mid)
-    })
-    this.#pc.onStateChange((state) => {
-      this.#state?.(state)
-    })
+    this.#pc.onLocalCandidate(
+      guardNativeCallback(
+        'webrtc local candidate',
+        (candidate: string, mid: string) => {
+          this.#candidate?.(candidate, mid)
+        },
+        this.#report,
+      ),
+    )
+    this.#pc.onStateChange(
+      guardNativeCallback(
+        'webrtc state change',
+        (state: string) => {
+          this.#state?.(state)
+        },
+        this.#report,
+      ),
+    )
   }
 
   createDataChannel(id: number, label: string, init: WebRtcChannelInit): WebRtcChannel {
@@ -92,6 +121,7 @@ class NativeWebRtcPeer implements WebRtcPeer {
         unordered: !init.ordered,
         ...(init.maxRetransmits === undefined ? {} : { maxRetransmits: init.maxRetransmits }),
       }),
+      this.#report,
     )
   }
 
@@ -101,11 +131,17 @@ class NativeWebRtcPeer implements WebRtcPeer {
       const timer = setTimeout(() => {
         reject(new Error('connect: the WebRTC offer timed out'))
       }, 15_000)
-      pc.onLocalDescription((sdp, type) => {
-        if (type !== 'offer') return
-        clearTimeout(timer)
-        resolve(sdp)
-      })
+      pc.onLocalDescription(
+        guardNativeCallback(
+          'webrtc local description',
+          (sdp: string, type: string) => {
+            if (type !== 'offer') return
+            clearTimeout(timer)
+            resolve(sdp)
+          },
+          this.#report,
+        ),
+      )
       pc.setLocalDescription('offer')
     })
   }
@@ -116,11 +152,17 @@ class NativeWebRtcPeer implements WebRtcPeer {
       const timer = setTimeout(() => {
         reject(new Error('connect: the WebRTC answer timed out'))
       }, 15_000)
-      pc.onLocalDescription((localSdp, type) => {
-        if (type !== 'answer') return
-        clearTimeout(timer)
-        resolve(localSdp)
-      })
+      pc.onLocalDescription(
+        guardNativeCallback(
+          'webrtc local description',
+          (localSdp: string, type: string) => {
+            if (type !== 'answer') return
+            clearTimeout(timer)
+            resolve(localSdp)
+          },
+          this.#report,
+        ),
+      )
     })
     pc.setRemoteDescription(sdp, 'offer')
     pc.setLocalDescription('answer')
@@ -151,8 +193,9 @@ class NativeWebRtcPeer implements WebRtcPeer {
 export function createWebRtcPeer(
   label: string,
   iceServers: readonly string[] = CONNECT_ICE_SERVERS,
+  options: WebRtcPeerOptions = {},
 ): WebRtcPeer {
-  return new NativeWebRtcPeer(label, iceServers)
+  return new NativeWebRtcPeer(label, iceServers, options)
 }
 
 function networkSignature(): string {
@@ -184,6 +227,7 @@ interface DirectPathOptions {
   readonly iceServers?: readonly string[]
   readonly onPath?: (path: ConnectPathInfo | null) => void
   readonly networkPollMs?: number
+  readonly report?: NativeErrorReporter
 }
 
 export interface DirectPath extends WebRtcLink {
@@ -201,6 +245,7 @@ export function startDirectPath(
       createWebRtcPeer(
         options.label ?? `maru-${session.id ?? 'client'}`,
         options.iceServers ?? CONNECT_ICE_SERVERS,
+        options.report ? { report: options.report } : {},
       ),
     onStream: async (stream) => {
       const id = await attachPath(session, stream, {

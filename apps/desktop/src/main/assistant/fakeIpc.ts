@@ -9,6 +9,7 @@ export function ipcPair() {
     id: 1,
     isDestroyed: () => false,
     once: () => undefined,
+    removeListener: () => undefined,
     send: (channel: string, ...args: unknown[]) => {
       for (const listener of rendererListeners.get(channel) ?? []) {
         listener({}, ...structuredClone(args))

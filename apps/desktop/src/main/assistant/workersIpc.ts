@@ -148,13 +148,17 @@ export function registerWorkersIpc(ipc: Pick<IpcMain, 'handle' | 'on'>, workers:
       },
       send,
     )
+    let onDestroyed: () => void = () => undefined
     const stop = () => {
+      if (stopped) return
       stopped = true
       unwatch()
       watches.delete(key)
+      if (!webContents.isDestroyed()) webContents.removeListener('destroyed', onDestroyed)
     }
+    onDestroyed = () => stop()
     watches.set(key, stop)
-    webContents.once('destroyed', stop)
+    webContents.once('destroyed', onDestroyed)
     return { ok: true as const }
   })
   ipc.on(WORKERS_CHANNELS.watchStop, (event, watchId: unknown) => {

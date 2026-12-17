@@ -27,6 +27,11 @@ export function createWorkersApi(
   const statusListeners = new Map<string, Set<(status: WorkerTerminalStatus) => void>>()
   const pendingData = new Map<string, string[]>()
   const pendingStatus = new Map<string, WorkerTerminalStatus[]>()
+  const watchers = new Map<string, (snapshot: WorkersSnapshot) => void>()
+
+  ipcRenderer.on(WORKERS_CHANNELS.watchPush, (_event: IpcRendererEvent, push: WorkersWatchPush) => {
+    watchers.get(push.watchId)?.(push.snapshot)
+  })
 
   ipcRenderer.on(
     WORKERS_CHANNELS.terminalData,
@@ -60,13 +65,10 @@ export function createWorkersApi(
     list: (input: WorkersListInput) => ipcRenderer.invoke(WORKERS_CHANNELS.list, input),
     watch: (input: WorkersListInput, callback: (snapshot: WorkersSnapshot) => void) => {
       const watchId = `watch-${String((nextWatch += 1))}`
-      const forward = (_event: IpcRendererEvent, push: WorkersWatchPush) => {
-        if (push.watchId === watchId) callback(push.snapshot)
-      }
-      ipcRenderer.on(WORKERS_CHANNELS.watchPush, forward)
+      watchers.set(watchId, callback)
       void ipcRenderer.invoke(WORKERS_CHANNELS.watch, { ...input, watchId })
       return () => {
-        ipcRenderer.removeListener(WORKERS_CHANNELS.watchPush, forward)
+        if (!watchers.delete(watchId)) return
         ipcRenderer.send(WORKERS_CHANNELS.watchStop, watchId)
       }
     },

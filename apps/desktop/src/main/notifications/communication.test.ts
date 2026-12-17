@@ -131,6 +131,17 @@ describe('createNativeNotifier', () => {
     addon.click('n2')
     expect(clicks).toEqual(['n1'])
   })
+
+  it('reports a click listener that throws instead of letting it escape the native callback', () => {
+    const addon = fakeAddon()
+    const report = vi.fn()
+    const notifier = createNativeNotifier(addon, report)
+    notifier.onClick(() => {
+      throw new Error('window closed')
+    })
+    expect(() => addon.click('n1')).not.toThrow()
+    expect(report).toHaveBeenCalledWith('notifications click', expect.any(Error))
+  })
 })
 
 describe('createDesktopNotificationFactory', () => {

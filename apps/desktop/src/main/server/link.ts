@@ -5,6 +5,7 @@ import {
   type NoiseKeypair,
 } from '@chaeyn/maru-protocol/connect'
 import { randomBytes, type KeyObject } from 'node:crypto'
+import { errorStack } from '../nativeCallback'
 import { startLocalBridge, type LocalBridge } from '../connect/bridge'
 import { dialKeyReach } from '../connect/dial'
 import { startDirectPath, type DirectPath } from '../connect/webrtc'
@@ -36,6 +37,7 @@ export type ReachLinkOptions = {
   sign: (text: string) => string
   headers: (url: string) => Record<string, string> | undefined
   log: (message: string) => void
+  logError?: (message: string) => void
   client?: Pick<MaruServerClientOptions, 'delay' | 'silenceMs' | 'appVersion' | 'minServer'>
   forward?: (options: SshForwardOptions) => SshForward
   privateKey?: KeyObject
@@ -80,6 +82,7 @@ function errorReason(error: unknown): string {
 }
 
 export function openReachLink(options: ReachLinkOptions): ReachLink {
+  const logError = options.logError ?? options.log
   let sink: LinkSink | null = null
   let client: MaruServerClient | null = null
   let clientUrl: string | null = null
@@ -221,6 +224,7 @@ export function openReachLink(options: ReachLinkOptions): ReachLink {
           keyBridge = bridge
           direct = startDirectPath(session, {
             label: `maru-desktop-${options.device}`,
+            report: (label, error) => logError(`${label} callback failed: ${errorStack(error)}`),
             onPath: (path) => {
               keyPath = path
               if (path !== null) keyRtt = path.rtt

@@ -1,0 +1,53 @@
+import type { IpcMain } from 'electron'
+import { describe, expect, it, vi } from 'vitest'
+import { WORKERS_CHANNELS } from '../../shared/jobs'
+import type { ServerWorkers } from '../server/workers'
+import { registerWorkersIpc } from './workersIpc'
+
+type Handler = (event: unknown, ...args: unknown[]) => unknown
+
+function setup() {
+  const handlers = new Map<string, Handler>()
+  const destroyed = new Set<() => void>()
+  const sender = {
+    id: 1,
+    isDestroyed: () => false,
+    once: (event: string, listener: () => void) => {
+      if (event === 'destroyed') destroyed.add(listener)
+    },
+    removeListener: (event: string, listener: () => void) => {
+      if (event === 'destroyed') destroyed.delete(listener)
+    },
+    send: () => undefined,
+  }
+  const unwatch = vi.fn()
+  const workers = {
+    watch: vi.fn(() => unwatch),
+  } as unknown as ServerWorkers
+  const ipc = {
+    handle: (channel: string, handler: Handler) => handlers.set(channel, handler),
+    on: (channel: string, handler: Handler) => handlers.set(channel, handler),
+  } as unknown as Pick<IpcMain, 'handle' | 'on'>
+  registerWorkersIpc(ipc, workers)
+  const invoke = (channel: string, payload: unknown) => handlers.get(channel)?.({ sender }, payload)
+  return { invoke, destroyed, unwatch }
+}
+
+describe('registerWorkersIpc watches', () => {
+  it('removes the destroyed listener when a watch stops', () => {
+    const h = setup()
+    h.invoke(WORKERS_CHANNELS.watch, { agentId: 'chief', watchId: 'w1' })
+    expect(h.destroyed.size).toBe(1)
+    h.invoke(WORKERS_CHANNELS.watchStop, 'w1')
+    expect(h.unwatch).toHaveBeenCalledTimes(1)
+    expect(h.destroyed.size).toBe(0)
+  })
+
+  it('replaces the destroyed listener when the same watch id starts again', () => {
+    const h = setup()
+    h.invoke(WORKERS_CHANNELS.watch, { agentId: 'chief', watchId: 'w1' })
+    h.invoke(WORKERS_CHANNELS.watch, { agentId: 'chief', watchId: 'w1' })
+    expect(h.unwatch).toHaveBeenCalledTimes(1)
+    expect(h.destroyed.size).toBe(1)
+  })
+})

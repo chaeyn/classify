@@ -18,21 +18,23 @@ import {
   type WorkspacesStore,
 } from '@chaeyn/maru-runner'
 import { registerCandidatesIpc, spawnSsh } from './candidates-ipc'
+import { guardPty } from './guardedPty'
 import { registerRunsIpc } from './ipc'
 import { TERMINAL_UPLOAD_TIMEOUT_MS } from './terminalDrop'
+import { nativeErrorReporter } from '../nativeCallback'
 
 interface RunsHost {
   readonly settings?: WorkspacesStore
-  readonly log?: Pick<MainLog, 'warn' | 'info'>
-}
-
-const spawnPty: SpawnPty = (file, args, options) => {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const pty = require('node-pty') as typeof import('node-pty')
-  return pty.spawn(file, args, options)
+  readonly log?: Pick<MainLog, 'warn' | 'info' | 'error'>
 }
 
 export function registerRuns(window: BrowserWindow, host: RunsHost): () => void {
+  const report = host.log ? nativeErrorReporter(host.log) : () => undefined
+  const spawnPty: SpawnPty = (file, args, options) => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const pty = require('node-pty') as typeof import('node-pty')
+    return guardPty(pty.spawn(file, args, options), report)
+  }
   const userData = app.getPath('userData')
   const socketDir = join(userData, 'ssh')
   mkdirSync(socketDir, { recursive: true, mode: 0o700 })

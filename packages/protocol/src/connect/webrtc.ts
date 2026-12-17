@@ -95,6 +95,7 @@ export class WebRtcTransport {
     this.#peer = options.peer;
     this.#sendSignal = options.sendSignal;
     this.#peer.onLocalCandidate((candidate, mid) => {
+      if (this.#closed) return;
       this.#sendSignal({ v: 1, type: "candidate", candidate, mid });
     });
     this.#peer.onStateChange((state) => {
@@ -260,10 +261,16 @@ export function attachWebRtc(options: AttachWebRtcOptions): WebRtcLink {
   let transport: WebRtcTransport | null = null;
   let closed = false;
   const sendSignal = (signal: ConnectSignal): void => {
+    if (closed) return;
     const data = encodeSignal(signal);
-    const relay = options.session.pathIdFor("relay");
-    if (relay !== null) options.session.sendOnPath(relay, 4, data);
-    else options.session.send(4, data);
+    try {
+      const relay = options.session.pathIdFor("relay");
+      if (relay !== null) options.session.sendOnPath(relay, 4, data);
+      else options.session.send(4, data);
+    } catch (error) {
+      if (signal.type === "candidate") return;
+      throw error;
+    }
   };
   const make = (): WebRtcTransport => {
     const next = new WebRtcTransport({ peer: options.createPeer(), sendSignal });

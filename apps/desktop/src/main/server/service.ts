@@ -209,6 +209,7 @@ type MaruServerServiceDeps = {
   fetch: PairInput['fetch']
   deviceName: string
   log: (message: string) => void
+  logError?: (message: string) => void
   client?: Pick<MaruServerClientOptions, 'delay' | 'silenceMs' | 'appVersion' | 'minServer'>
   appVersion?: string
   forward?: ReachLinkOptions['forward']
@@ -285,6 +286,7 @@ export function createMaruServerService(deps: MaruServerServiceDeps): MaruServer
       sign: deps.identity.sign,
       headers: deps.headers,
       log: deps.log,
+      logError: deps.logError ?? deps.log,
       ...(deps.identity.privateKey ? { privateKey: deps.identity.privateKey } : {}),
       ...(deps.identity.noise ? { noise: deps.identity.noise } : {}),
       ...(Object.keys(client).length > 0 ? { client } : {}),

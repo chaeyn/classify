@@ -259,6 +259,15 @@ describe("WebRtcTransport", () => {
     a.close();
     b.close();
   });
+
+  it("ignores a candidate that arrives after the transport closed", () => {
+    const peer = new FakePeer();
+    const signals: ConnectSignal[] = [];
+    const transport = new WebRtcTransport({ peer, sendSignal: (signal) => signals.push(signal) });
+    transport.close();
+    peer.emitCandidate("c1", "0");
+    expect(signals).toEqual([]);
+  });
 });
 
 describe("attachWebRtc", () => {
@@ -317,6 +326,57 @@ describe("attachWebRtc", () => {
     expect(clientLink.transport()).not.toBeNull();
     clientLink.close();
     serverLink.close();
+    client.close();
+    server.close();
+  });
+
+  it("ignores a candidate from an old peer after the session closes", async () => {
+    const { client, server } = await sessionPair();
+    const peers: FakePeer[] = [];
+    const link = attachWebRtc({
+      session: client,
+      role: "offerer",
+      createPeer: () => {
+        const peer = new FakePeer();
+        peers.push(peer);
+        return peer;
+      },
+      onStream: () => undefined,
+    });
+    await link.start();
+    const peer = peers[0];
+    if (peer === undefined) throw new Error("no peer");
+    client.close();
+    expect(() => {
+      peer.emitCandidate("c1", "0");
+    }).not.toThrow();
+    link.close();
+    server.close();
+  });
+
+  it("drops a candidate when the session has no path left", async () => {
+    const { client, server } = await sessionPair();
+    const peers: FakePeer[] = [];
+    const link = attachWebRtc({
+      session: client,
+      role: "offerer",
+      createPeer: () => {
+        const peer = new FakePeer();
+        peers.push(peer);
+        return peer;
+      },
+      onStream: () => undefined,
+    });
+    await link.start();
+    const peer = peers[0];
+    if (peer === undefined) throw new Error("no peer");
+    const path = client.path;
+    if (path === null) throw new Error("no path");
+    client.dropPath(path.id, 1006, "lost");
+    expect(() => {
+      peer.emitCandidate("c1", "0");
+    }).not.toThrow();
+    link.close();
     client.close();
     server.close();
   });
