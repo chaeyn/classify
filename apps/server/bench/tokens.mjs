@@ -1413,10 +1413,6 @@ async function runTeamScenario(context, wire, scenario, run) {
       read: suggestions.reduce((total, request) => total + request.counted.read, 0),
     },
     reported: reportedSummary(turns.map((turn) => ({ requests: turn.requests, stored: stored.get(turn.id) ?? null })), wire),
-    routing: summarizeRouting(
-      routing,
-      scenario.turns.filter((turn) => turn.kind === "teamPost").length,
-    ),
     sessionFiles: sessionFiles(dataDir, startedAt),
     historyChangedStarts: starts.historyChanged,
     restartAfterIdleStarts: starts.restartAfterIdle,
