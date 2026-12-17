@@ -18,6 +18,7 @@ export type SdkParkedWork = {
 
 export type SdkParked = {
   readonly warm: SdkWarmQuery;
+  readonly token: string;
   readonly closed: boolean;
   readonly bind: (work: SdkParkedWork | undefined) => void;
   readonly setBusy: (busy: boolean) => void;

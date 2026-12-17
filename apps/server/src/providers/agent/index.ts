@@ -160,6 +160,7 @@ async function* streamAgent(
     ...(provider.liveIdleMs === undefined ? {} : { liveIdleMs: provider.liveIdleMs }),
     maxLive: provider.maxLive,
     request,
+    ...(callOptions?.turnId === undefined ? {} : { turnId: callOptions.turnId }),
     ...(callOptions?.conversation === undefined ? {} : { conversation: callOptions.conversation }),
     ...(signal === undefined ? {} : { signal }),
     ...(callOptions?.runTool === undefined ? {} : { runTool: callOptions.runTool }),

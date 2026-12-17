@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,7 +12,7 @@ import { startDaemon, type RunningDaemon } from "../../daemon/serve.js";
 import { removeTempHomes, tempHome } from "../../daemon/temp-home.test-util.js";
 import { openDatabase } from "../../db/database.js";
 import { text } from "../../db/rows.js";
-import { TURN_TOKEN_ENV, tokenForTurn } from "../../approvals/token.js";
+import { sessionTokensForTurn, TURN_TOKEN_ENV, tokenForTurn } from "../../approvals/token.js";
 import { FakeSdk, success } from "../../engines/claude-sdk-fake.test-util.js";
 import { setSdkLoader } from "../../engines/claude-sdk.js";
 import { closeAgentProcesses, createAgentProvider, setAgentLog } from "./index.js";
@@ -66,13 +66,62 @@ describe.each([
     })}`;
     const turnId = await send(world, prompt);
     expect(await waitTurn(world.db, turnId)).toBe("done");
-    const during = await waitJson(world.fakeDir, "during.json");
+    const during = (await waitJson(world.fakeDir, "during.json")) as ShellResult;
     writeFileSync(join(world.fakeDir, "gate"), "go\n");
-    const after = await waitJson(world.fakeDir, "after.json");
-    expect(during).toMatchObject({ code: 0 });
-    expect(after).toMatchObject({ code: expect.any(Number) });
-    expect((after as { code: number }).code).not.toBe(0);
-    expect((after as { stderr: string }).stderr).toContain("the turn token is not valid");
+    const after = (await waitJson(world.fakeDir, "after.json")) as ShellResult;
+    expect(during.code).toBe(0);
+    expect(typeof after.code).toBe("number");
+    expect(after.code).not.toBe(0);
+    expect(after.stderr).toContain("the turn token is not valid");
+  });
+});
+
+describe("the engine session token", () => {
+  it("is bound while the turn is live, refused after it, and absent from argv, files, logs, transcripts, and settings", async () => {
+    const world = await startWorld({
+      account: { id: "acct-antigravity", provider: "antigravity", wire: "agent" },
+      accountRow: { provider: "antigravity", kind: "agent", status: "signed-in" },
+      providerFor: (_dataDir, fakeDir) =>
+        createAgentProvider({
+          command: [process.execPath, FAKE],
+          env: { MARU_FAKE_DIR: fakeDir, MARU_FAKE_USAGE_UPDATE: "1" },
+          idleMs: 60_000,
+        }),
+      model: "synthetic-claude",
+    });
+    const prompt = `MARU_FAKE_OWN_SHELL ${JSON.stringify({
+      cmd: "maru send --progress during",
+      out: "during.json",
+      ready: "ready",
+      gate: "go",
+    })}`;
+    const turnId = await send(world, prompt);
+    await waitForFile(world.fakeDir, "ready");
+    const token = await waitForValue(() => sessionTokensForTurn(turnId)[0]);
+    writeFileSync(join(world.fakeDir, "go"), "go\n");
+    expect(await waitJson(world.fakeDir, "during.json")).toMatchObject({ code: 0 });
+    expect(await waitTurn(world.db, turnId)).toBe("done");
+    await waitForValue(() => (sessionTokensForTurn(turnId).length === 0 ? true : undefined));
+    const stale = await runMaru(["send", "--progress", "stale"], {
+      ...process.env,
+      MARU_HOME: world.dataDir,
+      [TURN_TOKEN_ENV]: token,
+    });
+    expect(stale.code).not.toBe(0);
+    expect(stale.stderr).toContain("the turn token is not valid");
+    expect(logged.join("\n")).not.toContain(token);
+    const messages = world.db.prepare("SELECT text, data FROM messages").all();
+    expect(JSON.stringify(messages)).not.toContain(token);
+    const settings = world.db.prepare("SELECT key, value FROM settings").all();
+    expect(JSON.stringify(settings)).not.toContain(token);
+    expect(readFileSync(join(world.fakeDir, "argv.json"), "utf8")).not.toContain(token);
+    expect(readFileSync(join(world.fakeDir, "exec-argv.json"), "utf8")).not.toContain(token);
+    for (const file of filesUnder(world.fakeDir)) {
+      expect(readFileSync(file).includes(Buffer.from(token)), file).toBe(false);
+    }
+    for (const file of filesUnder(world.dataDir)) {
+      expect(readFileSync(file).includes(Buffer.from(token)), file).toBe(false);
+    }
   });
 });
 
@@ -81,12 +130,17 @@ describe("the Claude Agent SDK engine's own shell", () => {
     const sdk = new FakeSdk();
     const environments: NodeJS.ProcessEnv[] = [];
     const results: { code: number; stderr: string }[] = [];
+    const staleDuringSecond: { code: number; stderr: string }[] = [];
     sdk.onQuery = (query) => {
       const env = { ...(query.options.env as NodeJS.ProcessEnv) };
       environments.push(env);
       void (async () => {
         const result = await runMaru(["send", "--progress", "sdk"], env);
         results.push(result);
+        const earlier = environments[0];
+        if (environments.length > 1 && earlier !== undefined) {
+          staleDuringSecond.push(await runMaru(["send", "--progress", "old"], earlier));
+        }
         query.push(success("ok"));
       })();
     };
@@ -109,6 +163,9 @@ describe("the Claude Agent SDK engine's own shell", () => {
     const second = await send(world, "second");
     expect(await waitTurn(world.db, second)).toBe("done");
     expect(results[1]).toMatchObject({ code: 0 });
+    expect(staleDuringSecond).toHaveLength(1);
+    expect(staleDuringSecond[0]?.code).not.toBe(0);
+    expect(staleDuringSecond[0]?.stderr).toContain("the turn token is not valid");
     const staleAgain = await runMaru(["send", "--progress", "stale again"], firstEnv);
     expect(staleAgain.code).not.toBe(0);
     expect(staleAgain.stderr).toContain("the turn token is not valid");
@@ -176,6 +233,12 @@ describe("Maru's own loop shell tool", () => {
     expect(stale.stderr).toContain("the turn token is not valid");
   });
 });
+
+interface ShellResult {
+  readonly code: number;
+  readonly stdout: string;
+  readonly stderr: string;
+}
 
 interface World {
   readonly daemon: RunningDaemon;
@@ -260,6 +323,15 @@ async function waitTurn(db: DatabaseSync, turnId: string): Promise<string> {
   throw new Error(`turn ${turnId} did not finish`);
 }
 
+async function waitForFile(fakeDir: string, name: string): Promise<void> {
+  const deadline = Date.now() + 10_000;
+  while (Date.now() < deadline) {
+    if (existsSync(join(fakeDir, name))) return;
+    await sleep(10);
+  }
+  throw new Error(`${name} was not written`);
+}
+
 async function waitJson(fakeDir: string, name: string): Promise<unknown> {
   const deadline = Date.now() + 15_000;
   while (Date.now() < deadline) {
@@ -304,6 +376,16 @@ function runMaru(args: readonly string[], env: NodeJS.ProcessEnv): Promise<{ cod
       resolve({ code: code ?? 1, stdout, stderr });
     });
   });
+}
+
+function filesUnder(root: string): string[] {
+  const found: string[] = [];
+  for (const entry of readdirSync(root, { withFileTypes: true })) {
+    const path = join(root, entry.name);
+    if (entry.isDirectory()) found.push(...filesUnder(path));
+    else if (entry.isFile()) found.push(path);
+  }
+  return found;
 }
 
 function sleep(ms: number): Promise<void> {

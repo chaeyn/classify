@@ -1605,6 +1605,7 @@ async function collect(
     benchMark("request");
     iterator = provider.stream(request, account, {
       fetch: host.fetch,
+      turnId: active.id,
       ...(agent === undefined
         ? {}
         : {

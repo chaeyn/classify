@@ -16,6 +16,9 @@ interface TurnGrant {
 const byToken = new Map<string, TurnGrant>();
 const byTurn = new Map<string, string>();
 const turnEnds = new Map<string, Set<() => void>>();
+type SessionBinding = { readonly grant: TurnGrant; count: number };
+const sessionTokens = new Map<string, SessionBinding>();
+const sessionTokensByTurn = new Map<string, Set<string>>();
 
 export function beginTurnToken(input: {
   readonly turnId: string;
@@ -42,6 +45,14 @@ export function endTurnToken(turnId: string): void {
     byTurn.delete(turnId);
     byToken.delete(token);
   }
+  const bound = sessionTokensByTurn.get(turnId);
+  if (bound !== undefined) {
+    sessionTokensByTurn.delete(turnId);
+    for (const sessionToken of bound) {
+      const binding = sessionTokens.get(sessionToken);
+      if (binding !== undefined && binding.grant.turnId === turnId) sessionTokens.delete(sessionToken);
+    }
+  }
   const hooks = turnEnds.get(turnId);
   turnEnds.delete(turnId);
   if (hooks === undefined) return;
@@ -52,8 +63,52 @@ export function tokenForTurn(turnId: string): string | null {
   return byTurn.get(turnId) ?? null;
 }
 
+export function issueSessionToken(): string {
+  for (;;) {
+    const token = randomBytes(32).toString("base64url");
+    if (!byToken.has(token) && !sessionTokens.has(token)) return token;
+  }
+}
+
+export function bindSessionToken(
+  token: string,
+  input: { readonly turnId: string; readonly botId: string; readonly conversationId: string },
+): () => void {
+  const existing = sessionTokens.get(token);
+  if (existing !== undefined && existing.grant.turnId !== input.turnId) {
+    throw new Error("the engine session token is already bound to another turn");
+  }
+  if (existing === undefined) sessionTokens.set(token, { grant: { token, ...input }, count: 1 });
+  else existing.count += 1;
+  let tokens = sessionTokensByTurn.get(input.turnId);
+  if (tokens === undefined) {
+    tokens = new Set();
+    sessionTokensByTurn.set(input.turnId, tokens);
+  }
+  tokens.add(token);
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    const current = sessionTokens.get(token);
+    if (current === undefined || current.grant.turnId !== input.turnId) return;
+    current.count -= 1;
+    if (current.count > 0) return;
+    sessionTokens.delete(token);
+    const set = sessionTokensByTurn.get(input.turnId);
+    if (set !== undefined) {
+      set.delete(token);
+      if (set.size === 0) sessionTokensByTurn.delete(input.turnId);
+    }
+  };
+}
+
+export function sessionTokensForTurn(turnId: string): readonly string[] {
+  return [...(sessionTokensByTurn.get(turnId) ?? [])];
+}
+
 function grantForToken(token: string): TurnGrant | null {
-  return byToken.get(token) ?? null;
+  return byToken.get(token) ?? sessionTokens.get(token)?.grant ?? null;
 }
 
 export function listenTurnEnd(turnId: string, fn: () => void): () => void {

@@ -144,6 +144,7 @@ type Session = {
 const fakeDir = process.env.MARU_FAKE_DIR;
 if (fakeDir !== undefined && fakeDir.length > 0) {
   writeFileSync(join(fakeDir, "pid"), String(process.pid));
+  writeFileSync(join(fakeDir, "argv.json"), JSON.stringify(process.argv));
   writeFileSync(join(fakeDir, "exec-argv.json"), JSON.stringify(process.execArgv));
 }
 
@@ -806,7 +807,7 @@ async function prompt(params: unknown): Promise<unknown> {
 
 function ownShellRun(cmd: string): { code: number; stdout: string; stderr: string } {
   const result = spawnSync("/bin/sh", ["-c", cmd], { env: process.env, encoding: "utf8" });
-  return { code: result.status ?? 1, stdout: result.stdout ?? "", stderr: result.stderr ?? "" };
+  return { code: result.status ?? 1, stdout: result.stdout, stderr: result.stderr };
 }
 
 const AFTER_SHELL_SCRIPT = String.raw`
