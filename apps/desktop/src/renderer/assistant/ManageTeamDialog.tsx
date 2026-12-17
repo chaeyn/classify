@@ -17,6 +17,7 @@ type Props = {
   mode: Mode
   onClose(): void
   onChanged(): void
+  onDelete?(): void
   onDeleted(): void
 }
 
@@ -53,7 +54,15 @@ function MemberToggle({
   )
 }
 
-export function ManageTeamDialog({ group, agents, mode, onClose, onChanged, onDeleted }: Props) {
+export function ManageTeamDialog({
+  group,
+  agents,
+  mode,
+  onClose,
+  onChanged,
+  onDelete,
+  onDeleted,
+}: Props) {
   const t = useT()
   const { store } = useAssistant()
   const container = usePortalContainer()
@@ -204,6 +213,17 @@ export function ManageTeamDialog({ group, agents, mode, onClose, onChanged, onDe
               </p>
             )}
             <div className="memory-dialog-actions">
+              {onDelete && (
+                <button
+                  type="button"
+                  className="text-button memory-dialog-delete"
+                  data-variant="danger"
+                  disabled={busy}
+                  onClick={onDelete}
+                >
+                  {t('sidebar.deleteTeam')}
+                </button>
+              )}
               <Dialog.Close asChild>
                 <button type="button" className="text-button" disabled={busy}>
                   {t('common.cancel')}

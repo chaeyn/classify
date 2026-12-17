@@ -12,12 +12,7 @@ import type { BotConnection } from './connection'
 import { AssistantContext } from './context'
 import { createAssistantStore } from './store'
 import { TeamInfoRail } from './TeamInfoRail'
-import {
-  followServerTeams,
-  loadBotTeams,
-  resetBotTeamsCache,
-  subscribeBotTeams,
-} from './teams'
+import { followServerTeams, loadBotTeams, resetBotTeamsCache, subscribeBotTeams } from './teams'
 import { setTeamMemoryApi } from './teamMemoryClient'
 import { UiProvider } from './ui'
 
@@ -395,9 +390,9 @@ describe('TeamInfoRail', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: 'Memory' }))
     expect(await screen.findByText('No team rules yet.')).toBeTruthy()
-    expect(
-      (screen.getByRole('button', { name: 'Delete all' }) as HTMLButtonElement).disabled,
-    ).toBe(true)
+    expect((screen.getByRole('button', { name: 'Delete all' }) as HTMLButtonElement).disabled).toBe(
+      true,
+    )
   })
 
   it('shows UpdateNeeded in the Memory tab without reading on an old server', async () => {
