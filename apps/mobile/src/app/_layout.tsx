@@ -12,7 +12,11 @@ const badge = (s: State): number | null => {
   if (!s.booted) return null;
   if (!s.pairing) return 0;
   if (s.connection?.kind !== 'connected') return null;
-  const unread = Object.values(s.conversations).reduce((n, c) => n + c.unread, 0);
+  const hidden = new Set(s.hidden);
+  const unread = Object.values(s.conversations).reduce(
+    (n, c) => (c.kind === 'main' && hidden.has(c.bot) ? n : n + c.unread),
+    0,
+  );
   return unread + Object.values(s.approvals).filter((a) => a.state === 'pending').length;
 };
 

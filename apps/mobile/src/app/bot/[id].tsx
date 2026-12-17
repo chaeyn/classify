@@ -59,8 +59,12 @@ export default function BotSettings() {
 
   const look = resolveAvatar(bot.id, bot.appearance);
   const primary = bot.chain[0];
+  const modelAccount = primary
+    ? (primary.account ??
+      models.data?.accounts.find((a) => a.models.some((m) => m.id === primary.model))?.account)
+    : undefined;
   const modelInfo = primary
-    ? models.data?.accounts.find((a) => a.account === primary.account)?.models.find((m) => m.id === primary.model)
+    ? models.data?.accounts.find((a) => a.account === modelAccount)?.models.find((m) => m.id === primary.model)
     : undefined;
   const efforts = modelInfo?.efforts ?? [];
 
@@ -214,7 +218,7 @@ export default function BotSettings() {
         <Card title={tr('bot.model')}>
           <Row
             label={modelInfo?.label ?? modelInfo?.name ?? primary?.model ?? tr('bot.modelDefault')}
-            detail={[primary ? (accounts.data?.accounts.find((a) => a.id === primary.account)?.label ?? primary.account) : null, bot.chain.length > 1 ? tr('bot.fallbacks', { count: bot.chain.length - 1 }) : null].filter(Boolean).join(' · ') || null}
+            detail={[primary ? (accounts.data?.accounts.find((a) => a.id === modelAccount)?.label ?? modelAccount) : null, bot.chain.length > 1 ? tr('bot.fallbacks', { count: bot.chain.length - 1 }) : null].filter(Boolean).join(' · ') || null}
             onPress={() => router.push({ pathname: '/bot/model', params: { id: bot.id } })}
           />
         </Card>
