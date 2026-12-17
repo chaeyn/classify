@@ -1,4 +1,4 @@
-import { useEffect, useState, type Dispatch, type SetStateAction, useContext } from 'react'
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction, useContext } from 'react'
 import type { AttachmentInfo } from '../../shared/assistant'
 import {
   ARTIFACT_MARKDOWN_PATH,
@@ -10,12 +10,7 @@ import {
   isArtifactFile,
 } from '../../shared/artifacts'
 import { isHttpUrl } from '../../shared/browser'
-import {
-  isRemoteMedia,
-  MESSAGE_IMAGE_MAX_EDGE,
-  parseServerMediaRef,
-  PREVIEW_MAX_EDGE,
-} from '../../shared/local-files'
+import { isRemoteMedia, parseServerMediaRef, PREVIEW_MAX_EDGE } from '../../shared/local-files'
 import { openDocumentTab } from '../artifacts/commands'
 import { openArtifactVersion, openUrlInPane } from '../workspace/workspaceStore'
 import { recordArtifactOrigin, useArtifactOriginKey } from './artifactOrigins'
@@ -30,6 +25,8 @@ import {
   fileKindOf,
   isPreviewable,
   localPathOf,
+  messageImageEdge,
+  scaledSize,
   toPreviewImage,
   uploadPercent,
   type PreviewImage,
@@ -353,9 +350,11 @@ function ImageThumb({
   }
   const sourceKey = preview?.src ?? null
   const resolveKey = `${sourceKey ?? ''}|${localPath ?? ''}`
-  const edge = actions ? MESSAGE_IMAGE_MAX_EDGE : thumbSourceEdge(THUMB_DISPLAY_EDGE[size])
+  const edge = actions ? messageImageEdge() : thumbSourceEdge(THUMB_DISPLAY_EDGE[size])
   const fit = actions ? 'contain' : 'cover'
   const requestEdge = actions ? edge : Math.min(PREVIEW_MAX_EDGE, edge * THUMB_COVER_SOURCE_FACTOR)
+  const thumbRef = useRef<HTMLLIElement>(null)
+  const [inView, setInView] = useState(() => typeof IntersectionObserver !== 'function')
   const [brokenSrc, setBrokenSrc] = useState<string | null>(null)
   const [displaySrc, setDisplaySrc] = useState<string | null>(() => sourceKey)
   const [localFailed, setLocalFailed] = useState(false)
@@ -374,6 +373,24 @@ function ImageThumb({
   const unresolved = !displaySrc && !localPath
 
   useEffect(() => {
+    if (inView) return
+    const element = thumbRef.current
+    if (!element) return
+    const root = element.closest<HTMLElement>('.thread-scroll')
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return
+        setInView(true)
+        observer.disconnect()
+      },
+      { root, rootMargin: '300px 0px' },
+    )
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [inView])
+
+  useEffect(() => {
+    if (!inView) return
     let cancelled = false
     let created: string | null = null
 
@@ -387,7 +404,15 @@ function ImageThumb({
           setLocalFailed(true)
           return
         }
-        source = result.url
+        const url = result.url
+        if (scaledSize(result.width, result.height, edge, fit) === null) {
+          setDisplaySrc(url)
+          setResolved((current) =>
+            current[attachmentIndex] === url ? current : { ...current, [attachmentIndex]: url },
+          )
+          return
+        }
+        source = url
       }
       if (!source) {
         if (!cancelled) {
@@ -413,7 +438,7 @@ function ImageThumb({
       cancelled = true
       if (created) URL.revokeObjectURL(created)
     }
-  }, [sourceKey, localPath, attachmentIndex, edge, fit, requestEdge, setResolved])
+  }, [inView, sourceKey, localPath, attachmentIndex, edge, fit, requestEdge, setResolved])
 
   if (loadFailed || unresolved || localFailed) {
     return (
@@ -446,6 +471,7 @@ function ImageThumb({
 
   return (
     <li
+      ref={thumbRef}
       className="attachment-thumb"
       data-size={size}
       data-upload={uploading ? 'uploading' : undefined}
