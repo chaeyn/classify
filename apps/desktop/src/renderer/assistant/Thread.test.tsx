@@ -1395,8 +1395,12 @@ describe('Thread scroll-to-bottom distance', () => {
     })
 
     const top = last.getBoundingClientRect().top - box.getBoundingClientRect().top
+    const paddingBottom = box.scrollHeight - 1940 - last.getBoundingClientRect().height
     expect(top).toBeGreaterThanOrEqual(0)
-    expect(top + last.getBoundingClientRect().height).toBeLessThanOrEqual(box.clientHeight)
+    expect(box.clientHeight - (top + last.getBoundingClientRect().height)).toBeCloseTo(
+      paddingBottom,
+      0,
+    )
   })
 
   it('keeps a running work row header visible when the composer grows', () => {
