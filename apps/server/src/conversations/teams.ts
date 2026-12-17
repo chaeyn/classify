@@ -183,10 +183,32 @@ export function seatOf(db: DatabaseSync, teamId: string, botId: string, now: str
   const row = db.prepare("SELECT id FROM conversations WHERE kind = 'seat' AND team_id = ? AND bot_id = ?").get(teamId, botId);
   if (row !== undefined) return text(row, "id");
   if (readBot(db, botId) === null) throw new MethodError("not_found", `no conversation for ${botId}`);
-  const id = randomUUID();
-  db.prepare("INSERT INTO conversations (id, bot_id, kind, team_id, created_at) VALUES (?, ?, 'seat', ?, ?)").run(id, botId, teamId, now);
+  const id = insertSeat(db, teamId, botId, now);
   appendEvent(db, { type: "conversation", ref: teamId, createdAt: now });
   return id;
+}
+
+function insertSeat(db: DatabaseSync, teamId: string, botId: string, now: string): string {
+  const id = randomUUID();
+  db.prepare("INSERT INTO conversations (id, bot_id, kind, team_id, created_at) VALUES (?, ?, 'seat', ?, ?)").run(id, botId, teamId, now);
+  return id;
+}
+
+function ensureSeats(db: DatabaseSync, teamId: string, memberIds: readonly string[], now: string): boolean {
+  const existing = new Set(
+    db
+      .prepare("SELECT bot_id FROM conversations WHERE kind = 'seat' AND team_id = ?")
+      .all(teamId)
+      .map((row) => text(row, "bot_id")),
+  );
+  let added = false;
+  for (const botId of memberIds) {
+    if (existing.has(botId)) continue;
+    insertSeat(db, teamId, botId, now);
+    existing.add(botId);
+    added = true;
+  }
+  return added;
 }
 
 export function teamOfSeat(db: DatabaseSync, conversationId: string): string | null {
@@ -265,6 +287,7 @@ export function createTeam(db: DatabaseSync, params: Params<"team.create">, now:
       now,
     );
     writeMembers(db, params.id, params.coordinator, memberIds);
+    ensureSeats(db, params.id, memberIds, now);
     appendEvent(db, { type: "conversation", ref: params.id, createdAt: now });
     const conversation = readConversation(db, params.id);
     if (conversation === null) throw new Error("team insert did not return a row");
@@ -292,9 +315,13 @@ export function updateTeam(db: DatabaseSync, params: Params<"team.update">, now:
     const sameTitle = current.title === title;
     const sameOwner = current.bot === coordinator;
     const sameMembers = sameMembership(current.members ?? [], nextMembers);
-    if (!sameTitle || !sameOwner || !sameMembers) {
+    const membersChanged = !sameOwner || !sameMembers;
+    const changed = !sameTitle || membersChanged;
+    if (changed) {
       db.prepare("UPDATE conversations SET title = ?, bot_id = ? WHERE id = ?").run(title, coordinator, current.id);
-      if (!sameOwner || !sameMembers) writeMembers(db, current.id, coordinator, memberIds);
+      if (membersChanged) writeMembers(db, current.id, coordinator, memberIds);
+    }
+    if (ensureSeats(db, current.id, memberIds, now) || changed) {
       appendEvent(db, { type: "conversation", ref: current.id, createdAt: now });
     }
     const stored = readConversation(db, current.id);
