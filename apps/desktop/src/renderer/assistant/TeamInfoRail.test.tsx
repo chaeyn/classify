@@ -217,8 +217,12 @@ async function openEdit() {
   return screen.findByRole('dialog', { name: 'Edit team' })
 }
 
+function selectTab(name: string) {
+  fireEvent.mouseDown(screen.getByRole('tab', { name }))
+}
+
 async function openMemoryTab() {
-  fireEvent.click(screen.getByRole('tab', { name: 'Memory' }))
+  selectTab('Memory')
   return screen.findByRole('region', { name: 'Team memory' })
 }
 
@@ -388,7 +392,7 @@ describe('TeamInfoRail', () => {
     setup()
     await act(async () => undefined)
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Memory' }))
+    selectTab('Memory')
     expect(await screen.findByText('No team rules yet.')).toBeTruthy()
     expect((screen.getByRole('button', { name: 'Delete all' }) as HTMLButtonElement).disabled).toBe(
       true,
@@ -401,7 +405,7 @@ describe('TeamInfoRail', () => {
     setup()
     await act(async () => undefined)
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Memory' }))
+    selectTab('Memory')
     expect(
       await screen.findByText('This needs a newer Maru Server. Update Maru Server.'),
     ).toBeTruthy()
@@ -485,7 +489,7 @@ describe('TeamInfoRail', () => {
     expect(screen.getByRole('tab', { name: '메모리' })).toBeTruthy()
     expect(screen.getByRole('button', { name: '팀 편집' })).toBeTruthy()
 
-    fireEvent.click(screen.getByRole('tab', { name: '메모리' }))
+    selectTab('메모리')
     expect(await screen.findByText('아직 팀 규칙이 없어요.')).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: '팀 편집' }))
