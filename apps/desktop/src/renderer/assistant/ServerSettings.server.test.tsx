@@ -119,10 +119,12 @@ describe('Settings → General on Maru Server', () => {
     await act(async () => {
       fireEvent.click(toggle)
     })
-    expect(server.settings()).toMatchObject({ replySuggest: false })
-    expect(
-      (await view.findByRole('switch', { name: 'Reply suggestions' })).getAttribute('aria-checked'),
-    ).toBe('false')
+    await vi.waitFor(() => {
+      expect(server.settings()).toMatchObject({ replySuggest: false })
+      expect(
+        view.getByRole('switch', { name: 'Reply suggestions' }).getAttribute('aria-checked'),
+      ).toBe('false')
+    })
   })
 
   it('shows the update notice in place of the reply suggestions switch on an old server', async () => {
