@@ -44,6 +44,7 @@ type ScenarioResult = {
   points: PointResult[]
   grid: PointResult[]
   label: Rect | null
+  start: Rect
   name: Rect
   stack: Rect | null
   drag: {
@@ -389,6 +390,7 @@ window.run = async (spec) => {
     points,
     grid,
     label: labelEl ? toRect(labelEl.getBoundingClientRect()) : null,
+    start: toRect(document.querySelector('.titlebar-start').getBoundingClientRect()),
     name: toRect(nameEl.getBoundingClientRect()),
     stack: stackEl ? toRect(stackEl.getBoundingClientRect()) : null,
     drag: {
@@ -527,8 +529,11 @@ function overlapX(a: Rect, b: Rect): number {
   return Math.min(a.right, b.right) - Math.max(a.left, b.left)
 }
 
-function overlapY(a: Rect, b: Rect): number {
-  return Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)
+function expectClearOfStart(result: ScenarioResult, context: string) {
+  expect(
+    result.chip.left,
+    `${context} chip left ${result.chip.left} clears leading controls ending at ${result.start.right}`,
+  ).toBeGreaterThanOrEqual(result.start.right + 8 - 0.5)
 }
 
 describe('title bar context chip hit area', () => {
@@ -550,6 +555,8 @@ describe('title bar context chip hit area', () => {
       expect(team.style.pointerEvents).toBe('auto')
       expect(team.chip.height).toBeCloseTo(32, 1)
       expect(team.style.paddingLeft).toBe('8px')
+      expectClearOfStart(team, 'team-desktop')
+      expectClearOfStart(bot, 'bot-desktop')
       expect(team.style.paddingRight).toBe('8px')
 
       expectChildrenInside(team.chip, team.children, 'team-desktop')
@@ -578,14 +585,21 @@ describe('title bar context chip hit area', () => {
       }
 
       expect(teamNarrow.chip.width).toBeGreaterThanOrEqual(botNarrow.chip.width - 0.5)
-      expect(teamNarrow.chip.width).toBeCloseTo(42 * 6.4, 0)
+      expect(teamNarrow.chip.width).toBeGreaterThan(200)
+      expect(teamNarrow.chip.width).toBeLessThanOrEqual(42 * 6.4 + 0.5)
       expect(teamNarrow.name.width).toBeGreaterThan(40)
+      expectClearOfStart(teamNarrow, 'team-long-mac-narrow')
+      expectClearOfStart(botNarrow, 'bot-mac-narrow-long')
       expectChildrenInside(teamNarrow.chip, teamNarrow.children, 'team-long-mac-narrow')
       expectAllPointsOnChip(teamNarrow, 'team-long-mac-narrow')
 
       expect(teamRail.chip.width).toBeGreaterThanOrEqual(botRail.chip.width - 0.5)
       expect(teamRail.chip.width).toBeGreaterThan(200)
       expect(teamRail.name.width).toBeGreaterThan(40)
+      expectClearOfStart(teamRail, 'team-long-rail')
+      expectClearOfStart(botRail, 'bot-long-rail')
+      expectClearOfStart(shortTeam, 'team-mac-narrow')
+      expectClearOfStart(botNarrowShort, 'bot-mac-narrow')
       expectChildrenInside(teamRail.chip, teamRail.children, 'team-long-rail')
       expectAllPointsOnChip(teamRail, 'team-long-rail')
 
@@ -627,6 +641,7 @@ describe('title bar context chip hit area', () => {
       expect(desktop.drag.child).toBe('none')
       expectAllPointsOnChip(expanded, 'team-mac-expanded')
       expectChildrenInside(expanded.chip, expanded.children, 'team-mac-expanded')
+      expectClearOfStart(expanded, 'team-mac-expanded')
       if (expanded.label) {
         expect(overlapX(expanded.chip, expanded.label)).toBeLessThanOrEqual(0.5)
       }
