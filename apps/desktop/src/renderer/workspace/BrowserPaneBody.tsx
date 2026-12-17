@@ -17,12 +17,12 @@ import { usePaneActivity } from './usePaneActivity'
 import { paneShortcutLabels } from './workspaceKeys'
 import { useT } from '../i18n'
 import {
-  getPaneZoom,
   openUrlInPane,
   requestPopOut,
   setPaneZoom,
   toggleMaximize,
   updateBrowserPaneUrl,
+  usePaneZoom,
 } from './workspaceStore'
 
 function resolvePaneUrl(ref: string | null): string {
@@ -60,12 +60,7 @@ export function BrowserPaneBody({
   const activity = usePaneActivity({ focused, concealed, element: hostEl })
   const [downloads, setDownloads] = useState<readonly BrowserDownloadRow[]>([])
   const [guestId, setGuestId] = useState<number | null>(null)
-  const [zoom, setZoom] = useState(() => getPaneZoom(pane.id))
-  const [zoomPaneId, setZoomPaneId] = useState(pane.id)
-  if (pane.id !== zoomPaneId) {
-    setZoomPaneId(pane.id)
-    setZoom(getPaneZoom(pane.id))
-  }
+  const zoom = usePaneZoom(pane.id)
 
   useEffect(() => {
     const api = window.maru?.browser
@@ -113,7 +108,6 @@ export function BrowserPaneBody({
 
   const onZoomChange = useCallback(
     (next: number) => {
-      setZoom(next)
       setPaneZoom(pane.id, next)
     },
     [pane.id],

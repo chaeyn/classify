@@ -10,7 +10,7 @@ import {
   paneAriaKeyshortcuts,
   type PaneKeyAction,
 } from './workspaceKeys'
-import { applyZoom, matchZoomKey, restoreWindowZoom } from './zoom'
+import { applyZoom, matchZoomKey, pointerPaneId, restoreWindowZoom } from './zoom'
 import {
   closeTabOrPane,
   cycleTab,
@@ -121,9 +121,13 @@ export function useWorkspaceKeyboard(): string {
   useEffect(() => {
     resetPaneActionDedupe()
     restoreWindowZoom()
+    let lastPointerPane: string | null = null
+    const onPointerDown = (event: Event) => {
+      lastPointerPane = pointerPaneId(event.target)
+    }
     const onKeyDown = (event: KeyboardEvent) => {
       const zoom = matchZoomKey(event, platform)
-      if (zoom && applyZoom(zoom, document.activeElement)) {
+      if (zoom && applyZoom(zoom, document.activeElement, lastPointerPane)) {
         event.preventDefault()
         event.stopPropagation()
         return
@@ -136,6 +140,7 @@ export function useWorkspaceKeyboard(): string {
       runPaneAction(action)
     }
 
+    window.addEventListener('pointerdown', onPointerDown, true)
     window.addEventListener('keydown', onKeyDown)
     const stopBrowser = window.maru?.browser?.onAppShortcut((shortcut) => {
       const action = paneActionFromBrowserShortcut(shortcut)
@@ -147,6 +152,8 @@ export function useWorkspaceKeyboard(): string {
     })
 
     return () => {
+      lastPointerPane = null
+      window.removeEventListener('pointerdown', onPointerDown, true)
       window.removeEventListener('keydown', onKeyDown)
       stopBrowser?.()
       stopMenu?.()
