@@ -8,6 +8,7 @@ import {
   isRemoteMedia,
   parseLocalFilePath,
   parseServerMediaRef,
+  MESSAGE_IMAGE_MAX_EDGE,
   PREVIEW_MAX_EDGE,
   THUMB_MAX_EDGE,
 } from '../../shared/local-files'
@@ -262,12 +263,18 @@ type ImageFit = 'contain' | 'cover'
 
 export const THUMB_DISPLAY_EDGE = { sm: 56, md: 72 } as const
 
+const MESSAGE_IMAGE_DISPLAY_EDGE = 200
+
 export const THUMB_COVER_SOURCE_FACTOR = 3
 
 export function thumbSourceEdge(displayEdge: number, pixelRatio?: number): number {
   const raw = pixelRatio ?? (typeof window === 'undefined' ? 1 : window.devicePixelRatio)
   const ratio = typeof raw === 'number' && Number.isFinite(raw) && raw > 0 ? raw : 1
   return Math.min(PREVIEW_MAX_EDGE, Math.ceil(displayEdge * 2 * Math.max(1, ratio)))
+}
+
+export function messageImageEdge(pixelRatio?: number): number {
+  return Math.min(MESSAGE_IMAGE_MAX_EDGE, thumbSourceEdge(MESSAGE_IMAGE_DISPLAY_EDGE, pixelRatio))
 }
 
 export function scaledSize(

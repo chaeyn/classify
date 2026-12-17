@@ -1925,6 +1925,10 @@ type FakeAssistantOptions = {
   olderPaging?: boolean
   teamThread?: boolean
   teamCrowd?: boolean
+  teamImages?: boolean
+  teamImageBase?: string
+  teamImageDir?: string
+  teamImageCount?: number
   serverBot?: boolean
   server?: MaruServerStatus
   workSteps?: boolean
@@ -1965,6 +1969,7 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
   const pagedCut = new Map<string, number>()
   const longThread = empty ? 0 : Math.max(0, Math.floor(options.longThread ?? 0))
   const teamThread = !empty && options.teamThread === true
+  const teamImages = !empty && options.teamImages === true
   const serverTeams: ServerTeam[] = []
   const serverBot = !empty && options.serverBot === true
   const seedQueue = !empty && options.queued === true
@@ -2528,6 +2533,99 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
     serverTeams.push(releaseDesk.team)
     sessions.push(toSession(releaseDesk.session, true))
     Object.assign(transcripts, releaseDesk.transcripts)
+  }
+  if (teamImages) {
+    const id = 'media-desk'
+    const sessionKey = buildTeamSessionKey('chief', id)
+    const memberIds = ['chief', 'research', 'writing', 'study', 'projects', 'trends']
+    const startedAt = Date.now() - 70 * MINUTE
+    const group = {
+      id,
+      name: 'Media desk',
+      coordinatorId: 'chief',
+      memberIds,
+      sessionKey,
+      createdAt: startedAt - 2 * HOUR,
+      updatedAt: startedAt + 45 * MINUTE,
+    }
+    seedBotTeams([group])
+    sessions.unshift(
+      toSession(
+        [sessionKey, 'Media desk', 'The latest captures from every bot.', startedAt + 45 * MINUTE],
+        false,
+      ),
+    )
+    const base = options.teamImageBase?.replace(/\/+$/, '') ?? null
+    const dir = options.teamImageDir?.replace(/\/+$/, '') ?? null
+    const imageLimit =
+      options.teamImageCount === undefined
+        ? Number.POSITIVE_INFINITY
+        : Math.max(0, Math.floor(options.teamImageCount))
+    let imageCount = 0
+    const imageAttachment = (): AttachmentInfo => {
+      imageCount += 1
+      const name = `capture-${String(imageCount).padStart(2, '0')}.png`
+      const [bg, card, accent, ink] =
+        FAKE_GROUP_PALETTES[imageCount % FAKE_GROUP_PALETTES.length] ?? FAKE_GROUP_PALETTES[0]
+      const alt = `Synthetic capture ${String(imageCount)}`
+      if (base) {
+        return {
+          name,
+          mimeType: 'image/png',
+          size: 1_600_000 + imageCount * 12_000,
+          url: `${base}/${name}`,
+          alt,
+        }
+      }
+      if (dir) {
+        return {
+          name,
+          mimeType: 'image/png',
+          size: 1_600_000 + imageCount * 12_000,
+          localPath: `${dir}/${name}`,
+          alt,
+        }
+      }
+      return {
+        name,
+        mimeType: 'image/svg+xml',
+        size: 30_000 + imageCount * 2_400,
+        url: syntheticPreviewSvg(800, 520, bg, card, accent, ink, name),
+        alt,
+      }
+    }
+    const takeImages = (count: number): AttachmentInfo[] => {
+      const take = Math.max(0, Math.min(count, imageLimit - imageCount))
+      return Array.from({ length: take }, () => imageAttachment())
+    }
+    const groupMessages: Message[] = [
+      msg('user', 'Share the latest captures from every bot in this thread.', startedAt),
+      msg('assistant', 'Starting with the shared review board.', startedAt + 2 * SECOND, {
+        attachments: takeImages(2),
+      }),
+      msg('user', 'Add the per-bot captures as they come in.', startedAt + 20 * SECOND),
+      msg('assistant', 'Here is the second board from the review.', startedAt + 24 * SECOND, {
+        attachments: takeImages(1),
+      }),
+    ]
+    transcripts[sessionKey] = groupMessages
+    const memberMessages: Record<string, string[]> = {
+      research: ['Especially the light theme numbers.', 'And the empty state.'],
+      writing: ['Here is the copy pass.', 'One more shot from the outline.'],
+      study: ['The contrast table is ready.', 'Added the dark row.'],
+      projects: ['Three boards from the backlog.', 'The fourth board finishes the set.'],
+      trends: ['The trend chart is refreshed.', 'And the weekly summary view.'],
+    }
+    let atSeconds = 6
+    for (const [agentId, entries] of Object.entries(memberMessages)) {
+      const memberKey = `agent:${agentId}:main`
+      transcripts[memberKey] = entries.map((text, index) => {
+        atSeconds += 4
+        return msg('assistant', text, startedAt + atSeconds * SECOND, {
+          attachments: takeImages(index === 0 ? 2 : 1),
+        })
+      })
+    }
   }
   if (!empty && options.workSteps === true) {
     const fixture = workStepsFixture(Date.now())

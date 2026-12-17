@@ -38,6 +38,25 @@ describe('imageActions', () => {
     expect(imageOpenTarget({ ...sent, ref: 'media://outbound/hidden---1.png' })).toBeNull()
   })
 
+  it('saves a local image through main instead of the downscaled preview', () => {
+    const save = vi.fn(async () => ({ ok: true as const }))
+    Object.defineProperty(window, 'maru', {
+      configurable: true,
+      value: { localFiles: { save } },
+    })
+
+    saveImageAs({
+      src: 'data:image/png;base64,aa',
+      name: 'desk.png',
+      size: 2,
+      mimeType: 'image/png',
+      alt: 'desk.png',
+      localPath: '/tmp/desk.png',
+    })
+
+    expect(save).toHaveBeenCalledWith('/tmp/desk.png', 'desk.png')
+  })
+
   it('triggers Save as… through a temporary download anchor', () => {
     const click = vi.fn()
     const remove = vi.fn()

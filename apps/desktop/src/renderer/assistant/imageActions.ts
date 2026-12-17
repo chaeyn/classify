@@ -1,7 +1,6 @@
 import type { AttachmentInfo } from '../../shared/assistant'
 import { isHttpUrl } from '../../shared/browser'
 import { writeClipboardImage, writeClipboardText } from '../clipboard'
-import { isRemoteMedia } from '../../shared/local-files'
 import { t } from '../i18n'
 import { openFile } from './openFile'
 import { localPathOf, type PreviewImage } from './attachmentModel'
@@ -59,7 +58,7 @@ export async function copyImageToClipboard(image: PreviewImage): Promise<ImageCo
 }
 
 export function saveImageAs(image: PreviewImage): void {
-  if (isRemoteMedia(image.localPath) && window.maru?.localFiles?.save) {
+  if (image.localPath && window.maru?.localFiles?.save) {
     void window.maru.localFiles.save(image.localPath, image.name)
     return
   }
