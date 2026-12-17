@@ -30,6 +30,7 @@ export type ChatEngine = {
   readonly signInHost: string | null;
   readonly maruTool: (title: string) => boolean;
   readonly allowOwnTools: boolean;
+  readonly ownShell: boolean;
   readonly afterReply: AfterReply | null;
   readonly omitsCachedReads: boolean;
   readonly continueOnStepLimit: boolean;
@@ -59,6 +60,7 @@ function acpChatEngine(
     signInHost: ACP_SIGN_IN_HOST,
     maruTool: (title) => maruTool.test(title),
     allowOwnTools,
+    ownShell: true,
     afterReply: waits
       ? { usage: entry.replyEndsWithUsage === true, background: entry.deferWhileBackground === true, quiet: entry.continueAfterSettle === true }
       : null,
@@ -83,6 +85,7 @@ export const CHAT_ENGINES: Readonly<Record<ChatEngineName, ChatEngine>> = {
     signInHost: null,
     maruTool: (title) => title.startsWith(CLAUDE_ENGINE.toolPrefix),
     allowOwnTools: false,
+    ownShell: false,
     afterReply: null,
     omitsCachedReads: false,
     continueOnStepLimit: false,
