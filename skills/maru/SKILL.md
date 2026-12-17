@@ -118,7 +118,7 @@ Index (read one section with offset and limit):
 
 ## maru env
 
-- `maru env ls` lists the env setting names you hold, one per line, without values. A person lists a bot's names with `maru env ls --bot <id>`. A name appears here only after the person saved a `maru ask --secret --to env:<NAME>` card.
+- `maru env ls` lists the env setting names you hold, one per line, without values. A person lists a bot's names with `maru env ls --bot <id>`. A name appears here only after the person saved a `maru ask --secret --to env:<NAME>` card. If `maru worker start --env` says the card for a name is still open, wait for the person's Saved message instead of asking again.
 
 ## maru worker
 

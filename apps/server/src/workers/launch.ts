@@ -226,7 +226,7 @@ export async function startWorkerNow(host: WorkerHost, caller: Caller, asked: Pa
     throw new MethodError("not_found", `no device ${params.device}`);
   }
   if (fresh && params.model !== undefined) assertTakesModel(params.engine);
-  if (fresh && params.env !== undefined && params.env.length > 0) assertTakesEnv(host.db, caller, params);
+  if (fresh && params.env !== undefined && params.env.length > 0) assertTakesEnv(host.db, caller, params, host.now().toISOString());
   if (fresh && params.account !== undefined) assertTakesAccount(host.db, params, launching);
   const start = launching && fresh ? await placeStart(host, caller, params) : null;
   const worker = startWorker(host, caller, params);
@@ -283,11 +283,16 @@ function engineOf(engine: string | null | undefined): WorkerEngine | null {
   return name === null ? null : ENGINES[name];
 }
 
-function assertTakesEnv(db: DatabaseSync, caller: Caller, params: Params<"worker.start">): void {
+function assertTakesEnv(db: DatabaseSync, caller: Caller, params: Params<"worker.start">, now: string): void {
   if (!launchesOnStart(params)) {
     throw new MethodError("invalid_params", "--env goes only to a terminal or local-agent Worker that Maru launches");
   }
-  assertLendable(db, params.env ?? [], caller.kind === "bot" ? { botId: caller.botId } : null);
+  assertLendable(
+    db,
+    params.env ?? [],
+    caller.kind === "bot" ? { botId: caller.botId, conversationId: caller.conversationId } : null,
+    now,
+  );
 }
 
 function assertTakesAccount(db: DatabaseSync, params: Params<"worker.start">, launching: boolean): void {

@@ -51,10 +51,54 @@ export function listEnvSettings(db: DatabaseSync, botId: string): { envs: { name
   return { envs: rows.map((row) => ({ name: text(row, "name"), updatedAt: text(row, "updated_at") })) };
 }
 
-export function assertLendable(db: DatabaseSync, names: readonly string[], asker: { readonly botId: string } | null): void {
+function openEnvCard(
+  db: DatabaseSync,
+  name: string,
+  asker: { readonly botId: string; readonly conversationId: string },
+  now: string,
+): "waiting" | "expired" | null {
+  const rows = db
+    .prepare(
+      `SELECT json_extract(data, '$.secret.expiresAt') AS expires_at
+       FROM messages
+       WHERE conversation_id = ? AND kind = 'assistant' AND author_bot_id = ?
+         AND json_extract(data, '$.secret.target') = ? AND json_extract(data, '$.secret.outcome') IS NULL`,
+    )
+    .all(asker.conversationId, asker.botId, secretIdOf(name));
+  let expired = false;
+  for (const row of rows) {
+    const expiresAt = textOrNull(row, "expires_at");
+    if (expiresAt === null) continue;
+    if (Date.parse(expiresAt) > Date.parse(now)) return "waiting";
+    expired = true;
+  }
+  return expired ? "expired" : null;
+}
+
+export function assertLendable(
+  db: DatabaseSync,
+  names: readonly string[],
+  asker: { readonly botId: string; readonly conversationId: string } | null,
+  now: string,
+): void {
   for (const name of names) {
     const owner = envSettingOwner(db, name);
-    if (owner === null) throw new MethodError("not_found", `no env setting ${name}; ask for it with maru ask --secret --to env:${name}`);
+    if (owner === null) {
+      const card = asker === null ? null : openEnvCard(db, name, asker, now);
+      if (card === "waiting") {
+        throw new MethodError(
+          "not_found",
+          `no env setting ${name} yet; the secret card asking for it is still open, so wait for the person to save it instead of asking again`,
+        );
+      }
+      if (card === "expired") {
+        throw new MethodError(
+          "not_found",
+          `no env setting ${name}; the secret card asking for it expired before an answer; ask again with maru ask --secret --to env:${name}`,
+        );
+      }
+      throw new MethodError("not_found", `no env setting ${name}; ask for it with maru ask --secret --to env:${name}`);
+    }
     if (asker !== null && asker.botId !== owner) {
       throw new MethodError("forbidden", `the env setting ${name} belongs to another bot`);
     }
