@@ -148,6 +148,7 @@ export async function resolveEnvironment(): Promise<ResolvedEnvironment> {
       longRoutines: query.get('fakeLongRoutines') === '1',
       olderPaging: query.get('fakeOlder') === '1',
       teamThread: query.get('fakeTeam') === '1' || query.get('fakeTeam') === 'crowd',
+      teamMemoryRow: query.get('fakeTeamMemoryRow') === '1',
       teamCrowd: query.get('fakeTeam') === 'crowd',
       teamImages: query.get('fakeTeam') === 'images',
       teamImageBase: query.get('fakeImageBase') ?? undefined,

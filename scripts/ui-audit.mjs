@@ -437,6 +437,30 @@ export const STATES = [
   { id: "memory-many", scenario: "memory-many", enter: ["memory", "files"], reveal: ".memory-files-group" },
   { id: "memory-korean", scenario: "memory-korean", enter: ["memory"] },
   { id: "memory-from-bot-info", scenario: "server", enter: ["memory-from-bot-info"] },
+  {
+    id: "memory-team-empty",
+    scenario: "memory-team-empty",
+    enter: ["memory-team", "Design review"],
+    reveal: ".memory-team-group",
+  },
+  {
+    id: "memory-team-eight",
+    scenario: "memory-team-eight",
+    enter: ["memory-team", "Design review"],
+    reveal: ".memory-team-group",
+  },
+  {
+    id: "memory-team-full",
+    scenario: "memory-team-full",
+    enter: ["memory-team", "Design review"],
+    reveal: ".memory-team-group",
+  },
+  {
+    id: "team-memory-row",
+    scenario: "team-memory-row",
+    enter: ["team", "button[aria-label='Design review, 3 bots']"],
+    reveal: ".system-line-team-memory",
+  },
   { id: "chat-long", scenario: "long", enter: null },
   { id: "chat-history-loaded", scenario: "older", enter: ["history-loaded"] },
   {
@@ -1652,6 +1676,22 @@ export const SCENARIOS = {
   "memory-empty": { messages: 0, query: { fakeMemory: "empty" } },
   "memory-many": { messages: 0, query: { fakeMemory: "many" } },
   "memory-korean": { messages: 0, query: { fakeMemory: "korean" } },
+  "memory-team-empty": {
+    messages: 0,
+    query: { fakeTeam: "1", fakeTeamMemory: "empty" },
+  },
+  "memory-team-eight": {
+    messages: 0,
+    query: { fakeTeam: "1", fakeTeamMemory: "eight" },
+  },
+  "memory-team-full": {
+    messages: 0,
+    query: { fakeTeam: "1", fakeTeamMemory: "full" },
+  },
+  "team-memory-row": {
+    messages: 0,
+    query: { fakeTeam: "1", fakeTeamMemory: "eight", fakeTeamMemoryRow: "1" },
+  },
   refused: { messages: 0, query: { fakeConnection: "refused" } },
   moved: { messages: 0, query: { fakeConnection: "moved" } },
   "moved-ssh": { messages: 0, query: { fakeConnection: "moved-ssh" } },
@@ -5844,6 +5884,40 @@ export async function enterState(action, arg, mac) {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     return true;
   }
+  if (action === "memory-team") {
+    await enterState("settings", "Memory", mac);
+    const picker = await wait(
+      () => document.querySelector(".memory-settings button[aria-label^='Bot or team:']"),
+      "memory target picker",
+    );
+    picker.focus();
+    picker.dispatchEvent(
+      new PointerEvent("pointerdown", {
+        bubbles: true,
+        cancelable: true,
+        button: 0,
+        pointerType: "mouse",
+      }),
+    );
+    const option = await wait(
+      () =>
+        [...document.querySelectorAll("[role='menuitemradio']")].find(
+          (item) =>
+            (item.textContent || "").includes(arg) &&
+            (item.getAttribute("aria-label") || "").includes("Teams"),
+        ),
+      `team ${arg} option`,
+    );
+    option.click();
+    await wait(
+      () =>
+        document.querySelector(".memory-team-group .memory-settings-list") &&
+        !(document.querySelector(".memory-settings")?.textContent || "").includes("Loading…"),
+      "team memory card",
+    );
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    return true;
+  }
   if (action === "memory" || action === "memory-from-bot-info") {
     const buttonIn = (root, label) =>
       [...root.querySelectorAll("button")].find((el) => (el.textContent || "").trim() === label);
@@ -5856,7 +5930,7 @@ export async function enterState(action, arg, mac) {
       open.click();
       await wait(
         () =>
-          document.querySelector(".memory-settings button[aria-label='Bot: Operations']") &&
+          document.querySelector(".memory-settings button[aria-label='Bot or team: Operations']") &&
           document.querySelector(".memory-facts-group .memory-settings-list"),
         "Memory settings for Operations",
       );

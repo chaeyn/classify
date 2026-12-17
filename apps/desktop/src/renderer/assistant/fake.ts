@@ -1924,6 +1924,7 @@ type FakeAssistantOptions = {
   longRoutines?: boolean
   olderPaging?: boolean
   teamThread?: boolean
+  teamMemoryRow?: boolean
   teamCrowd?: boolean
   teamImages?: boolean
   teamImageBase?: string
@@ -2471,7 +2472,20 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
         },
       ),
     ]
-    transcripts[sessionKey] = arrivalOrder
+    transcripts[sessionKey] = options.teamMemoryRow
+      ? [
+          ...arrivalOrder,
+          msg('system', 'Research added a team rule: Workers commit once per step.', at(0, 9, 49), {
+            teamMemory: {
+              team: designGroup.id,
+              op: 'add',
+              before: null,
+              after: 'Workers commit once per step.',
+              undone: false,
+            },
+          }),
+        ]
+      : arrivalOrder
     transcripts['agent:research:main'] = [
       msg(
         'user',
