@@ -5485,24 +5485,6 @@ html:lang(ko) .composer-input {
   cursor: default;
 }
 
-.routine-row-break {
-  display: none;
-}
-
-.bot-info-rail .routine-row-actions {
-  row-gap: 0;
-}
-
-.bot-info-rail .routine-row-break {
-  display: block;
-  flex-basis: 100%;
-  height: 0;
-}
-
-.bot-info-rail .routine-delete-button {
-  margin-top: var(--space-2);
-}
-
 .routine-row-error {
   margin: 0;
   color: var(--text-danger-primary);

@@ -87,6 +87,18 @@ describe('RoutineRow delete', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
+  it('keeps the delete confirmation inside the scrim and deletes when confirmed', async () => {
+    renderRow()
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Morning digest' }))
+    const dialog = screen.getByRole('dialog')
+    const scrim = document.querySelector('.scrim')
+    expect(scrim).not.toBeNull()
+    expect(scrim?.contains(dialog)).toBe(true)
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(store.deleteRoutine).toHaveBeenCalledWith('r1'))
+  })
+
   it('shows the server refusal and keeps the routine when deletion fails', async () => {
     store.deleteRoutine.mockResolvedValueOnce({
       ok: false as const,

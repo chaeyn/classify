@@ -46,6 +46,7 @@ export function replyCandidates(db: DatabaseSync, now: Date): ReplyCandidate[] {
     )
     .all(SUGGESTION_TEXT_MAX, since);
   const candidates: ReplyCandidate[] = [];
+  const timelines = new Map<string, readonly TimelineEntry[]>();
   for (const row of rows) {
     const conversationId = text(row, "conversation_id");
     const conversationKind = text(row, "conversation_kind");
@@ -53,7 +54,7 @@ export function replyCandidates(db: DatabaseSync, now: Date): ReplyCandidate[] {
     const replyId = text(row, "id");
     const predecessor =
       conversationKind === "team"
-        ? teamPredecessor(db, conversationId, replyAt, replyId)
+        ? teamPredecessor(db, timelineOf(db, timelines, conversationId), replyAt, replyId)
         : conversationPredecessor(db, conversationId, int(row, "seq"));
     if (predecessor === undefined) continue;
     if (predecessor.kind !== "assistant" && predecessor.kind !== "card" && predecessor.kind !== "file") continue;
@@ -104,29 +105,56 @@ function conversationPredecessor(db: DatabaseSync, conversationId: string, seq: 
   return row === undefined ? undefined : predecessorOf(row);
 }
 
-function teamPredecessor(
+interface TimelineEntry {
+  readonly id: string;
+  readonly createdAt: string;
+}
+
+function timelineOf(
   db: DatabaseSync,
+  timelines: Map<string, readonly TimelineEntry[]>,
   teamId: string,
-  replyAt: string,
-  replyId: string,
-): Predecessor | undefined {
-  const row = db
+): readonly TimelineEntry[] {
+  const known = timelines.get(teamId);
+  if (known !== undefined) return known;
+  const timeline = db
     .prepare(
-      `SELECT id, kind, author_bot_id, text, data, created_at FROM (
-         SELECT m.id AS id, m.seq AS seq, m.kind AS kind, m.author_bot_id AS author_bot_id, m.text AS text, m.data AS data, m.created_at AS created_at
+      `SELECT id, created_at FROM (
+         SELECT m.id AS id, m.seq AS seq, m.created_at AS created_at
          FROM messages m
          WHERE m.conversation_id = ? AND m.replaced_by IS NULL AND m.kind IN ('user', 'assistant')
          UNION ALL
-         SELECT m.id AS id, m.seq AS seq, m.kind AS kind, m.author_bot_id AS author_bot_id, m.text AS text, m.data AS data, m.created_at AS created_at
+         SELECT m.id AS id, m.seq AS seq, m.created_at AS created_at
          FROM messages m
          JOIN conversations c ON c.id = m.conversation_id
          WHERE c.kind = 'seat' AND c.team_id = ? AND m.replaced_by IS NULL AND m.kind = 'assistant'
-       ) t
-       WHERE t.created_at <= ? AND t.id <> ?
-       ORDER BY julianday(t.created_at) DESC, t.seq DESC
-       LIMIT 1`,
+       )
+       ORDER BY created_at, seq`,
     )
-    .get(teamId, teamId, replyAt, replyId);
+    .all(teamId, teamId)
+    .map((row) => ({ id: text(row, "id"), createdAt: text(row, "created_at") }));
+  timelines.set(teamId, timeline);
+  return timeline;
+}
+
+function teamPredecessor(
+  db: DatabaseSync,
+  timeline: readonly TimelineEntry[],
+  replyAt: string,
+  replyId: string,
+): Predecessor | undefined {
+  let low = 0;
+  let high = timeline.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if ((timeline[middle]?.createdAt ?? "") <= replyAt) low = middle + 1;
+    else high = middle;
+  }
+  let at = low - 1;
+  if (timeline[at]?.id === replyId) at -= 1;
+  const entry = timeline[at];
+  if (entry === undefined) return undefined;
+  const row = db.prepare("SELECT id, kind, author_bot_id, text, data, created_at FROM messages WHERE id = ?").get(entry.id);
   return row === undefined ? undefined : predecessorOf(row);
 }
 

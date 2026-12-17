@@ -154,16 +154,6 @@ export function RoutineRow({ routine, now }: { routine: Routine; now: number }) 
               </Dialog.Content>
             </Dialog.Portal>
           </Dialog.Root>
-          <Switch.Root
-            className="switch"
-            checked={enabled}
-            disabled={pending}
-            onCheckedChange={toggle}
-            aria-label={t('work.routine.enabled', { name: routine.name })}
-          >
-            <Switch.Thumb className="switch-thumb" />
-          </Switch.Root>
-          <span className="routine-row-break" aria-hidden="true" />
           <Dialog.Root
             open={confirming === 'delete'}
             onOpenChange={(open) => setConfirming(open ? 'delete' : null)}
@@ -178,33 +168,43 @@ export function RoutineRow({ routine, now }: { routine: Routine; now: number }) 
               </button>
             </Dialog.Trigger>
             <Dialog.Portal container={container}>
-              <Dialog.Overlay className="scrim" data-align="center" />
-              <Dialog.Content className="memory-dialog">
-                <Dialog.Title className="memory-dialog-title">
-                  {t('work.routine.deleteTitle', { name: routine.name })}
-                </Dialog.Title>
-                <Dialog.Description className="memory-dialog-description">
-                  {t('work.routine.deleteDescription')}
-                </Dialog.Description>
-                <div className="memory-dialog-actions">
-                  <Dialog.Close asChild>
-                    <button type="button" className="text-button" disabled={deleting}>
-                      {t('common.cancel')}
+              <Dialog.Overlay className="scrim" data-align="center">
+                <Dialog.Content className="memory-dialog">
+                  <Dialog.Title className="memory-dialog-title">
+                    {t('work.routine.deleteTitle', { name: routine.name })}
+                  </Dialog.Title>
+                  <Dialog.Description className="memory-dialog-description">
+                    {t('work.routine.deleteDescription')}
+                  </Dialog.Description>
+                  <div className="memory-dialog-actions">
+                    <Dialog.Close asChild>
+                      <button type="button" className="text-button" disabled={deleting}>
+                        {t('common.cancel')}
+                      </button>
+                    </Dialog.Close>
+                    <button
+                      type="button"
+                      className="text-button"
+                      data-variant="danger"
+                      disabled={deleting}
+                      onClick={remove}
+                    >
+                      {t('common.delete')}
                     </button>
-                  </Dialog.Close>
-                  <button
-                    type="button"
-                    className="text-button"
-                    data-variant="danger"
-                    disabled={deleting}
-                    onClick={remove}
-                  >
-                    {t('common.delete')}
-                  </button>
-                </div>
-              </Dialog.Content>
+                  </div>
+                </Dialog.Content>
+              </Dialog.Overlay>
             </Dialog.Portal>
           </Dialog.Root>
+          <Switch.Root
+            className="switch"
+            checked={enabled}
+            disabled={pending}
+            onCheckedChange={toggle}
+            aria-label={t('work.routine.enabled', { name: routine.name })}
+          >
+            <Switch.Thumb className="switch-thumb" />
+          </Switch.Root>
         </div>
       </div>
       {error && (

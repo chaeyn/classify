@@ -115,7 +115,11 @@ function Harness({
   )
 }
 
-function setup(group: ServerTeam = team, agentList: readonly Agent[] = agents) {
+function setup(
+  group: ServerTeam = team,
+  controlsView: ControlsView = VIEW,
+  agentList: readonly Agent[] = agents,
+) {
   const updateTeam = vi.fn(
     async (input: {
       id: string
@@ -128,10 +132,10 @@ function setup(group: ServerTeam = team, agentList: readonly Agent[] = agents) {
     },
   )
   const stub = {
-    controls: vi.fn(async () => VIEW),
+    controls: vi.fn(async () => controlsView),
     patchSession: vi.fn(async (_sessionKey: string, patch: Record<string, unknown>) => ({
       ok: true as const,
-      view: { ...VIEW, settings: { ...VIEW.settings, ...patch } },
+      view: { ...controlsView, settings: { ...controlsView.settings, ...patch } },
     })),
     updateTeam,
     deleteTeam: vi.fn(async () => ({ ok: true as const })),
@@ -140,7 +144,7 @@ function setup(group: ServerTeam = team, agentList: readonly Agent[] = agents) {
   followServerTeams([group])
   const onClose = vi.fn()
   const onDeleted = vi.fn()
-  const view = render(
+  const rendered = render(
     <AssistantContext.Provider
       value={{
         store,
@@ -164,7 +168,7 @@ function setup(group: ServerTeam = team, agentList: readonly Agent[] = agents) {
       </UiProvider>
     </AssistantContext.Provider>,
   )
-  return { stub, onClose, onDeleted, container: view.container }
+  return { stub, onClose, onDeleted, container: rendered.container }
 }
 
 function setMemory(initial: TeamMemoryView = TEAM_MEMORY) {
@@ -270,6 +274,37 @@ describe('TeamInfoRail', () => {
     expect(within(list).getByText('Scout')).toBeTruthy()
     expect(screen.getByRole('group', { name: 'Model for Lead' })).toBeTruthy()
     expect(screen.getByRole('group', { name: 'Model for Scout' })).toBeTruthy()
+  })
+
+  it('shows the current Claude model in each saved member picker', async () => {
+    const claudeView: ControlsView = {
+      ...VIEW,
+      models: [
+        {
+          ref: '@auto/claude-opus-5-5',
+          name: 'Claude Opus 5.5',
+          group: 'Claude',
+          provider: 'claude',
+          account: 'Claude',
+          short: 'Claude Opus 5.5',
+          unavailable: null,
+          thinkingLevels: LEVELS,
+          thinkingDefault: null,
+        },
+        ...VIEW.models,
+      ],
+    }
+    setup(team, claudeView)
+    await act(async () => undefined)
+    for (const name of ['Model for Lead', 'Model for Scout']) {
+      const picker = screen.getByRole('group', { name })
+      const button = await within(picker).findByRole('button', { name: /^Model and effort:/ })
+      fireEvent.keyDown(button, { key: 'Enter' })
+      await act(async () => undefined)
+      expect(screen.getByRole('menuitemradio', { name: 'Claude Opus 5.5, Claude' })).toBeTruthy()
+      fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+      await act(async () => undefined)
+    }
   })
 
   it('lets the leader and a member pick their own models directly', async () => {
@@ -505,7 +540,7 @@ describe('TeamInfoRail', () => {
       agent(id, id === 'lead' ? 'Lead' : `Member ${id.slice(1)}`),
     )
     const many: ServerTeam = { ...team, memberIds: manyIds, seatKeys: {} }
-    const { container } = setup(many, manyAgents)
+    const { container } = setup(many, VIEW, manyAgents)
 
     const header = container.querySelector('.bot-info-rail-header')
     expect(header).toBeTruthy()
