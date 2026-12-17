@@ -751,6 +751,19 @@ describe('Thread team activity row', () => {
     expect(button.querySelector('.avatar-character[data-animated]')).toBeTruthy()
   })
 
+  it('shows Classifying on the leader row while the team routes a post', () => {
+    renderThread(
+      [
+        bubble('u1', 'user', 'Who should check the plan?'),
+        { kind: 'typing', key: 'typing-lead', agentId: 'lead', classifying: true } as ThreadItem,
+      ],
+      [{ id: 'lead', name: 'Lead' }],
+    )
+    const button = screen.getByRole('button', { name: 'Lead: Classifying...' })
+    expect(button.querySelector('.typing-row-label')?.textContent).toBe('Classifying...')
+    expect(button.hasAttribute('disabled')).toBe(true)
+  })
+
   it('shows Thinking once and exposes a distinct progress message when it arrives', () => {
     const userBubble = bubble('u1', 'user', 'Please review the layout.')
     const pending = { kind: 'typing', key: 'typing-research', agentId: 'research' } as const

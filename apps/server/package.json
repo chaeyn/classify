@@ -42,6 +42,7 @@
     "bench:cost-causes": "node bench/cost-causes.mjs",
     "bench:cost-live": "node bench/cost-live.mjs",
     "bench:ttft": "node bench/ttft.mjs",
+    "bench:team-status": "node bench/team-status.mjs",
     "bench:vault": "tsc -p tsconfig.build.json && node bench/vault.mjs",
     "proof:wire": "node proofs/wire/run.ts",
     "proof:connectors": "node proofs/connectors/run.ts",

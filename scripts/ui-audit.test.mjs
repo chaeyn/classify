@@ -138,6 +138,7 @@ test("every state has a unique id and a known scenario", () => {
     "team-answered-line",
     "team-answered-for-line",
     "team-bot-answer-thread",
+    "team-classifying",
     "team-activity-pair",
     "team-activity-pair-open",
     "team-activity-mixed",
@@ -164,6 +165,7 @@ test("every state has a unique id and a known scenario", () => {
         "team",
         "team-origin",
         "team-crowd",
+        "team-classify",
         "team-workers",
         "team-queue",
         "demo",
@@ -349,6 +351,10 @@ test("every state has a unique id and a known scenario", () => {
   const reply = STATES.find((state) => state.id === "team-live-reply");
   assert.equal(reply?.scenario, "team");
   assert.deepEqual(reply?.enter, ["team-live-reply"]);
+  const classifying = STATES.find((state) => state.id === "team-classifying");
+  assert.equal(classifying?.scenario, "team-classify");
+  assert.deepEqual(classifying?.enter, ["team-classifying"]);
+  assert.equal(SCENARIOS["team-classify"]?.query?.fakeTeamClassify, "1");
   for (const [id, action] of [
     ["team-tagged-thread", "team-tagged"],
     ["team-reroute-menu", "team-reroute-menu"],

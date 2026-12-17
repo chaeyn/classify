@@ -41,6 +41,7 @@ import {
   type SendResult,
   type SessionHistory,
   type TeamRerouteResult,
+  type TeamRoutingStatus,
 } from '../../shared/assistant'
 import { workerEndNotice } from '../assistant/notices'
 import { serverMediaRef } from '../../shared/local-files'
@@ -102,6 +103,7 @@ export type ServerAssistant = {
   updateTeam(input: SaveTeamInput): Promise<TeamResult>
   deleteTeam(id: string): Promise<TeamResult>
   rerouteTeamPost(post: string, bot: string): Promise<TeamRerouteResult>
+  routing(): TeamRoutingStatus[]
 }
 
 type Live = { turn: Turn; run: Run; partial: string | null }
@@ -413,7 +415,9 @@ export function createServerAssistant(deps: ServerAssistantDeps): ServerAssistan
   const waitingRows = new Map<string, ServerMessage>()
   const failedCards = new Set<string>()
   const drafts = new Map<string, DraftApproval>()
+  const routing = new Map<string, TeamRoutingStatus>()
   const cardKey = (conversation: string, seq: number) => `${conversation}:${String(seq)}`
+  const emitRouting = () => deps.emit({ type: 'team-routing', routing: [...routing.values()] })
 
   const noteTurn = (turn: Turn) => {
     attempts.set(turn.id, turn.attempts)
@@ -713,6 +717,17 @@ export function createServerAssistant(deps: ServerAssistantDeps): ServerAssistan
     return toDraftMessage(approval)
   }
 
+  const applyClassifying = (data: Extract<EventFrame, { event: 'team.classifying' }>['data']) => {
+    if (data.bot === null) {
+      if (routing.delete(data.post)) emitRouting()
+      return
+    }
+    const sessionKey = sessionKeyOf(data.conversation)
+    if (!sessionKey) return
+    routing.set(data.post, { sessionKey, post: data.post, bot: data.bot })
+    emitRouting()
+  }
+
   const applyApproval = (approval: Approval) => {
     const message = noteDraft(approval)
     const sessionKey = approval.conversation ? sessionKeyOf(approval.conversation) : null
@@ -962,7 +977,14 @@ export function createServerAssistant(deps: ServerAssistantDeps): ServerAssistan
         case 'conversation.queue':
           emitQueue(frame.data.conversation, frame.data.items)
           return
+        case 'team.classifying':
+          applyClassifying(frame.data)
+          return
         case 'reset':
+          if (routing.size > 0) {
+            routing.clear()
+            emitRouting()
+          }
           for (const conversationId of loaded.keys()) refresh(conversationId)
           return
         default:
@@ -970,6 +992,10 @@ export function createServerAssistant(deps: ServerAssistantDeps): ServerAssistan
       }
     },
     resume() {
+      if (routing.size > 0) {
+        routing.clear()
+        emitRouting()
+      }
       checkUnconfirmed()
       const conversations = new Set([...live.values()].map((entry) => entry.turn.conversation))
       for (const conversation of conversations) {
@@ -1216,5 +1242,6 @@ export function createServerAssistant(deps: ServerAssistantDeps): ServerAssistan
         return { ok: false, error: errorText(error) }
       }
     },
+    routing: () => [...routing.values()],
   }
 }

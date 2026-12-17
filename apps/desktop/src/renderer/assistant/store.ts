@@ -47,6 +47,7 @@ import {
   type SessionHistory,
   type Subagent,
   type TeamRerouteResult,
+  type TeamRoutingStatus,
 } from '../../shared/assistant'
 import { asSessionHistory, prependOlderMessages } from './olderHistory'
 import {
@@ -181,6 +182,7 @@ export type PendingQueueItem = QueuedMessage & {
 export type AssistantState = {
   index: AssistantIndex
   runs: Record<string, Run>
+  teamRouting: TeamRoutingStatus[]
   streaming: Record<string, string>
   stopping: Record<string, string | true>
   subagents: Record<string, Subagent>
@@ -207,7 +209,13 @@ export type AssistantState = {
 export type SteadyAssistantState = Omit<AssistantState, 'runs'>
 
 export type LocalEvent =
-  | { type: 'snapshot'; index: AssistantIndex; runs: Run[]; subagents?: Subagent[] }
+  | {
+      type: 'snapshot'
+      index: AssistantIndex
+      runs: Run[]
+      subagents?: Subagent[]
+      routing?: TeamRoutingStatus[]
+    }
   | { type: 'select-agent'; agentId: string }
   | { type: 'select-group'; groupId: string; coordinatorId: string; sessionKey: string }
   | { type: 'select-session'; sessionKey: string }
@@ -270,6 +278,7 @@ const LIVE_DUPLICATE_WINDOW_MS = 10_000
 export const initialState: AssistantState = {
   index: { agents: [], sessions: [], routines: [] },
   runs: {},
+  teamRouting: [],
   streaming: {},
   stopping: {},
   subagents: {},
@@ -851,10 +860,24 @@ export function applyPush(state: AssistantState, event: StoreEvent): AssistantSt
       const stopping = Object.fromEntries(
         Object.entries(applied.stopping).filter(([sessionKey]) => activeRuns.has(sessionKey)),
       )
-      return { ...applied, stopping }
+      return { ...applied, stopping, teamRouting: event.routing ?? [] }
     }
     case 'run':
       return applyRun(state, event.run)
+    case 'team-routing': {
+      const same =
+        state.teamRouting.length === event.routing.length &&
+        state.teamRouting.every((item, index) => {
+          const next = event.routing[index]
+          return (
+            next !== undefined &&
+            item.sessionKey === next.sessionKey &&
+            item.post === next.post &&
+            item.bot === next.bot
+          )
+        })
+      return same ? state : { ...state, teamRouting: event.routing }
+    }
     case 'draft': {
       const run = state.runs[event.runId]
       if (run?.state !== 'running') return state
@@ -1588,6 +1611,9 @@ function groupTimelineFor(
     runs: runsForGroup(state, sessionKey, storedGroup),
     draft: selectActiveRun(state, sessionKey),
     subagents: subagentsForGroup(state, sessionKey, storedGroup),
+    routing: state.teamRouting
+      .filter((item) => item.sessionKey === sessionKey)
+      .map((item) => ({ post: item.post, bot: item.bot })),
     now,
     group: thread,
   })
@@ -2240,8 +2266,14 @@ export function createAssistantStore(
         if (openGroupId(state)) refreshTeamMembers(true)
       })
       api.snapshot().then(
-        ({ index, runs, subagents }) =>
-          dispatch({ type: 'snapshot', index: pushedIndex ? state.index : index, runs, subagents }),
+        ({ index, runs, subagents, routing }) =>
+          dispatch({
+            type: 'snapshot',
+            index: pushedIndex ? state.index : index,
+            runs,
+            subagents,
+            routing: routing ?? [],
+          }),
         (error: unknown) => showToast(t('chat.store.loadBotsFailed', { error: errorText(error) })),
       )
       return () => {

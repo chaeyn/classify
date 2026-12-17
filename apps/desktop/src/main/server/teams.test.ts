@@ -171,6 +171,48 @@ describe('Maru Server teams: posts', () => {
   })
 })
 
+describe('Maru Server teams: classifying', () => {
+  it('pushes the classifying status on the team session and clears it', async () => {
+    const h = await setup()
+    const lastRouting = () => h.pushes.findLast((push) => push.type === 'team-routing')
+    h.server.emitTeamClassifying({ conversation: TEAM, post: 'post-1', bot: 'lead' })
+    await vi.waitFor(() =>
+      expect(lastRouting()).toEqual({
+        type: 'team-routing',
+        routing: [{ sessionKey: TEAM_KEY, post: 'post-1', bot: 'lead' }],
+      }),
+    )
+    expect(h.chat.routing()).toEqual([{ sessionKey: TEAM_KEY, post: 'post-1', bot: 'lead' }])
+    h.server.emitTeamClassifying({ conversation: TEAM, post: 'post-1', bot: 'scout' })
+    await vi.waitFor(() =>
+      expect(lastRouting()).toEqual({
+        type: 'team-routing',
+        routing: [{ sessionKey: TEAM_KEY, post: 'post-1', bot: 'scout' }],
+      }),
+    )
+    h.server.emitTeamClassifying({ conversation: TEAM, post: 'post-1', bot: null })
+    await vi.waitFor(() =>
+      expect(lastRouting()).toEqual({
+        type: 'team-routing',
+        routing: [],
+      }),
+    )
+    expect(h.chat.routing()).toEqual([])
+  })
+
+  it('clears an active classifying status when the connection resumes', async () => {
+    const h = await setup()
+    h.server.emitTeamClassifying({ conversation: TEAM, post: 'post-1', bot: 'lead' })
+    await vi.waitFor(() => expect(h.chat.routing()).toHaveLength(1))
+    h.chat.resume()
+    expect(h.chat.routing()).toEqual([])
+    expect(h.pushes.findLast((push) => push.type === 'team-routing')).toEqual({
+      type: 'team-routing',
+      routing: [],
+    })
+  })
+})
+
 describe('Maru Server bot-to-bot', () => {
   it('draws a bot-message event row as a message from the sending bot', async () => {
     const h = await setup()

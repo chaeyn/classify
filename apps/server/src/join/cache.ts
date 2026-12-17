@@ -459,6 +459,7 @@ function applyFrame(db: DatabaseSync, frame: EventFrame, marks: Marks): void {
     case "challenge":
     case "reset":
     case "message.delta":
+    case "team.classifying":
     case "account.signIn":
     case "import":
     case "document":

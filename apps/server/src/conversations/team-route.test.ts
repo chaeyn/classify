@@ -4,7 +4,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
 import { AuthenticationError } from "@typesafe-ai/sdk";
 import { afterEach, describe, expect, it } from "vitest";
-import type { Message, MethodName, ResponseFrame, Result, TeamRoute } from "@chaeyn/maru-protocol";
+import type { EventFrame, Message, MethodName, ResponseFrame, Result, TeamRoute } from "@chaeyn/maru-protocol";
 import { beginTurnToken, endTurnToken, TURN_TOKEN_ENV } from "../approvals/token.js";
 import { callMethod } from "../cli/client.js";
 import { run } from "../cli/run.js";
@@ -707,6 +707,53 @@ describe("team routing", () => {
       { bot: "scout", at: expect.any(String) as string },
       { bot: "lead", at: expect.any(String) as string },
     ]);
+  });
+});
+
+describe("team classifying status", () => {
+  type ClassifyingFrame = Extract<EventFrame, { event: "team.classifying" }>;
+  const classifyingEvents = (client: TestClient): ClassifyingFrame[] =>
+    client.events.filter((frame): frame is ClassifyingFrame => frame.event === "team.classifying");
+
+  it("shows the leader while the router decides, moves to the chosen member, and clears", async () => {
+    const world = await boot({ routes: {}, reader: "", worker: "ok" });
+    const teamId = await launchTeam(world);
+    let release = (): void => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    setTeamRouters({
+      leader: async () => {
+        await gate;
+        return { picked: { answer: "ada", work: [], read: [] }, model: "test-model", response: null };
+      },
+    });
+    const pending = world.a.call("conversation.send", { conversation: teamId, id: "p1", text: "check the plan" });
+    await until(() => classifyingEvents(world.a).length >= 1, "no classifying event while routing");
+    expect(classifyingEvents(world.a)[0]?.data).toEqual({ conversation: teamId, post: "p1", bot: "lead" });
+    release();
+    ok<"conversation.send">(await pending);
+    await until(() => classifyingEvents(world.a).some((frame) => frame.data.bot === null), "no classifying clear");
+    expect(classifyingEvents(world.a).map((frame) => frame.data.bot)).toEqual(["lead", "ada", null]);
+    await untilIdle(world.db);
+  });
+
+  it("keeps the leader row and emits no move when the leader answers", async () => {
+    const world = await boot({ routes: { "say hello": { answer: "lead" } }, reader: "", worker: "ok" });
+    const teamId = await launchTeam(world);
+    await post(world, teamId, "p1", "say hello");
+    expect(classifyingEvents(world.a).map((frame) => frame.data.bot)).toEqual(["lead", null]);
+  });
+
+  it("clears the classifying row when storing the post fails", async () => {
+    const world = await boot({ routes: {}, reader: "", worker: "ok" });
+    const teamId = await launchTeam(world);
+    world.db.exec(
+      "CREATE TRIGGER post_fail BEFORE INSERT ON messages WHEN NEW.id = 'p-fail' BEGIN SELECT RAISE(ABORT, 'store down'); END;",
+    );
+    const response = await world.a.call("conversation.send", { conversation: teamId, id: "p-fail", text: "check the plan" });
+    expect(response.ok).toBe(false);
+    expect(classifyingEvents(world.a).map((frame) => frame.data.bot)).toEqual(["lead", null]);
   });
 });
 

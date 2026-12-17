@@ -1143,6 +1143,10 @@ export class FakeMaruServer {
     for (const live of this.#live) live.socket.send(JSON.stringify(frame))
   }
 
+  emitTeamClassifying(data: Extract<EventFrame, { event: 'team.classifying' }>['data']): void {
+    this.#store({ event: 'team.classifying', seq: 0, data })
+  }
+
   move(): Move | null {
     return this.#move
   }

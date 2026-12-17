@@ -738,6 +738,7 @@ export const STATES = [
   },
   { id: "team-live", scenario: "team", enter: ["team-live"] },
   { id: "team-live-reply", scenario: "team", enter: ["team-live-reply"] },
+  { id: "team-classifying", scenario: "team-classify", enter: ["team-classifying"] },
   { id: "team-activity-pair", scenario: "team-crowd", enter: ["team-activity", "Desk, 2 bots"] },
   {
     id: "team-activity-pair-open",
@@ -1734,6 +1735,7 @@ export const SCENARIOS = {
   "team-origin": { messages: 0, query: { fakeTeam: "1", fakeTeamOrigin: "1" } },
   "team-workers": { messages: 0, query: { fakeTeam: "1", fakeTeamWorkers: "1" } },
   "team-crowd": { messages: 0, query: { fakeTeam: "crowd" } },
+  "team-classify": { messages: 0, query: { fakeTeam: "1", fakeTeamClassify: "1" } },
   "team-queue": { messages: 0, query: { fakeTeam: "1", fakeQueue: "1" } },
   demo: { messages: 0, query: { fake: "demo" } },
   server: { messages: 0, query: { fakeServer: "1" } },
@@ -2988,6 +2990,24 @@ export async function enterState(action, arg, mac) {
         () => true,
       );
     });
+  }
+  if (action === "team-classifying") {
+    const button = await wait(
+      () => document.querySelector("button[aria-label='Launch desk, 2 bots']"),
+      "Launch desk team",
+    );
+    button.click();
+    await wait(() => {
+      const row = document.querySelector(".thread-scroll .typing-row button.typing-row-toggle");
+      if (!row) return null;
+      return row.getAttribute("aria-label") === "Chief of Staff: Classifying..." &&
+        (row.textContent || "").trim() === "Classifying..." &&
+        row.hasAttribute("disabled")
+        ? true
+        : null;
+    }, "classifying team row");
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    return true;
   }
   if (action === "team-activity" || action === "team-activity-open") {
     const team = await wait(
