@@ -2,7 +2,9 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AssistantApi, AssistantIndex } from '../../shared/assistant'
+import type { AppMenuAction } from '../../shared/app-menu'
 import { AssistantApp } from './AssistantPanel'
+import { createFakeConnectors } from './fakeConnectors'
 import { resetToasts } from './toasts'
 
 vi.mock('./SettingsModal', () => ({
@@ -95,5 +97,44 @@ describe('loaded dialogs', () => {
     })
     expect(vi.isFakeTimers()).toBe(true)
     expect(screen.getByText('Settings ready')).toBeTruthy()
+  })
+
+  it('opens Connect apps when a connector sign-in returns', async () => {
+    let listener: ((action: AppMenuAction) => void) | null = null
+    ;(window as { maru?: unknown }).maru = {
+      platform: 'linux',
+      runs: {
+        list: async () => ({ locations: [], runs: [], terminals: [] }),
+        onChanged: () => () => undefined,
+      },
+      appMenu: {
+        onAction: (next: (action: AppMenuAction) => void) => {
+          listener = next
+          return () => undefined
+        },
+        onInvite: () => () => undefined,
+        takeInvite: async () => null,
+      },
+    }
+    try {
+      render(
+        <AssistantApp
+          api={stubApi()}
+          platform="linux"
+          versions={null}
+          hasApprovals={false}
+          connection={null}
+          serverConnectors={createFakeConnectors()}
+        />,
+      )
+      await screen.findByLabelText('Chief', { selector: '.context-chip' })
+      await act(async () => {
+        listener?.('sign-in-connectors')
+      })
+      expect(await screen.findByRole('dialog', { name: 'Connected' })).toBeTruthy()
+      expect(screen.queryByText('Settings ready')).toBeNull()
+    } finally {
+      delete (window as { maru?: unknown }).maru
+    }
   })
 })

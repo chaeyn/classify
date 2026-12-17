@@ -25,8 +25,6 @@ import { DevicesSettings } from './DevicesSettings'
 import { ImportSettings } from './ImportSettings'
 import { importApi } from './fakeImport'
 import { useServerDevices } from './useServerDevices'
-import { requestOpenConnectApps } from './connectAppsNav'
-import { useServerConnectors, useServerConnectorsApi } from './useServerConnectors'
 import { UpdateSettings } from './UpdateSettings'
 import { Group, IconButton, Row } from './ui'
 import { UsageSettings } from '../usage/UsageSettings'
@@ -119,10 +117,7 @@ const NAVIGATION: { label: MessageKey; items: NavigationItem[] }[] = [
   },
   {
     label: 'settings.group.connections',
-    items: [
-      { id: 'devices', label: 'settings.section.devices', icon: 'computer' },
-      { id: 'connectors', label: 'settings.section.connectors', icon: 'share' },
-    ],
+    items: [{ id: 'devices', label: 'settings.section.devices', icon: 'computer' }],
   },
   {
     label: ADVANCED_LABEL,
@@ -237,8 +232,6 @@ export function SettingsModal({
   const advancedToggleRef = useRef<HTMLButtonElement>(null)
   const devices = useServerDevices()
   const serverPaired = devices.state !== 'off'
-  const connectorsApi = useServerConnectorsApi()
-  const connectorsShown = useServerConnectors(connectorsApi).state !== 'off'
   const agents = useAssistantState().index.agents
   const { store } = useAssistant()
   const [query, setQuery] = useState('')
@@ -249,7 +242,6 @@ export function SettingsModal({
     items: items.filter(({ id }) => {
       if (id === 'computer') return window.maru?.platform === 'darwin'
       if (id === 'devices' || id === 'import') return serverPaired
-      if (id === 'connectors') return connectorsShown
       return true
     }),
   }))
@@ -486,26 +478,6 @@ export function SettingsModal({
                           },
                         }}
                       />
-                    )}
-                    {candidate.id === 'connectors' && (
-                      <div className="settings-card">
-                        <Row
-                          label={t('settings.section.connectors')}
-                          description={t('settings.connectors.description')}
-                        >
-                          <button
-                            type="button"
-                            className="text-button"
-                            data-variant="primary"
-                            onClick={() => {
-                              onClose()
-                              requestOpenConnectApps({ view: 'connected' })
-                            }}
-                          >
-                            {t('settings.connectors.open')}
-                          </button>
-                        </Row>
-                      </div>
                     )}
                     {candidate.id === 'computer' && <MacComputerSettings />}
                     {candidate.id === 'cleanup' && (
