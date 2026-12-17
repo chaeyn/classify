@@ -1,16 +1,22 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { generateKeyPairSync } from "node:crypto";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { open as openFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import {
+  CLIENT_ERROR_MARKER,
+  TRANSFER_MARKER,
+  clientErrorMarker,
   normalizeRelay,
   parseArgs,
+  postClientErrorMarker,
   quantile,
   round,
   summarize,
+  waitForClientMarker,
   DelayLine,
   ProtocolClient,
   fileAskHandler,
@@ -397,4 +403,214 @@ test("the bench client reports binary file support only on Connect links", async
       binary !== undefined,
     );
   }
+});
+
+test("the split client exits within 5 s, writes its error, and signals the server when direct never attaches", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "bench-split-fail-"));
+  const markerFile = path.join(dir, "marker.txt");
+  const clientJson = path.join(dir, "client.json");
+  const sessionFile = path.join(dir, "session.json");
+  const harnessFile = path.join(dir, "client-harness.mjs");
+  let childPid = null;
+  try {
+    const { privateKey } = generateKeyPairSync("ed25519");
+    const noise = connect.generateNoiseKeypair();
+    const noiseJwk = noise.privateKey.export({ format: "jwk" });
+    writeFileSync(
+      sessionFile,
+      JSON.stringify({
+        version: 1,
+        path: "direct",
+        ice: "stun",
+        keyReach: { server: "test-server", publicKey: "test-key", relays: ["http://relay.example.com"] },
+        addressUrl: null,
+        device: "test-box",
+        devicePrivateKey: privateKey.export({ format: "pem", type: "pkcs8" }),
+        noisePrivateKey: noiseJwk.d,
+        conversations: [{ id: "bench-token-0", conversation: "conv-0" }],
+        baselineConversation: "conv-base",
+        transferConversation: "conv-transfer",
+        transferBytes: 1024,
+        runs: 1,
+        rpcCalls: 1,
+        tokenRuns: 1,
+        networkRuns: 0,
+        skipTransfer: true,
+        skipChat: true,
+      }),
+    );
+    writeFileSync(
+      harnessFile,
+      `import { writeFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+const [benchUrl, protocolUrl, connectUrl, sessionFile, jsonFile, markerFile] = process.argv.slice(2);
+const { parseArgs, runClientPeer } = await import(pathToFileURL(benchUrl).href);
+const protocol = await import(pathToFileURL(protocolUrl).href);
+const connect = await import(pathToFileURL(connectUrl).href);
+const live = [];
+const startLive = () => {
+  const timer = setInterval(() => {}, 50);
+  let stopped = false;
+  return () => {
+    if (stopped) return;
+    stopped = true;
+    clearInterval(timer);
+  };
+};
+const dialKeySession = async () => {
+  const stopSession = startLive();
+  const stopSocket = startLive();
+  const session = {
+    path: { id: 1, kind: "relay", rank: 0, rtt: null },
+    pathIdFor: () => null,
+    addPathListener: () => () => {},
+    addCloseListener: () => () => {},
+    subscribe: () => () => {},
+    send: () => {},
+    sendOnPath: () => {},
+    close: stopSession,
+  };
+  const ws = {
+    close: stopSocket,
+    terminate: stopSocket,
+  };
+  return { session, ws, stream: {}, counter: { sent: 0, received: 0 }, relay: "http://relay.example.com" };
+};
+const attachWebRtc = () => {
+  const stopLink = startLive();
+  return { async start() {}, async restart() {}, close: stopLink };
+};
+const options = parseArgs(["--client-session", sessionFile, "--json", jsonFile, "--runs", "1", "--skip-transfer", "--skip-token", "--skip-chat"]);
+options.directTimeoutMs = 50;
+try {
+  await runClientPeer(options, {
+    loadCore: async () => ({ protocol, connect }),
+    dialKeySession,
+    attachWebRtc,
+    postErrorMarker: async (text) => writeFileSync(markerFile, text),
+    markerTimeoutMs: 100,
+  });
+  process.exitCode = 2;
+} catch (error) {
+  process.stderr.write(String(error?.message ?? error) + "\\\\n");
+  process.exitCode = 1;
+}
+`,
+    );
+    const serverMarker = waitForClientMarker(async () => {
+      if (!existsSync(markerFile)) return { messages: [] };
+      return { messages: [{ text: readFileSync(markerFile, "utf8") }] };
+    }, 4000).catch((error) => ({ timeout: true, error: error.message }));
+    const spawned = spawn(
+      process.execPath,
+      [
+        harnessFile,
+        path.resolve("scripts/connect-bench.mjs"),
+        path.resolve("packages/protocol/dist/index.js"),
+        path.resolve("packages/protocol/dist/connect/index.js"),
+        sessionFile,
+        clientJson,
+        markerFile,
+      ],
+      { cwd: process.cwd(), stdio: ["ignore", "ignore", "pipe"] },
+    );
+    childPid = spawned.pid ?? null;
+    let stderr = "";
+    spawned.stderr.on("data", (chunk) => {
+      stderr += chunk.toString();
+    });
+    const started = Date.now();
+    const exited = await new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        spawned.kill("SIGKILL");
+        resolve({ timedOut: true });
+      }, 5000);
+      spawned.once("exit", (code, signal) => {
+        clearTimeout(timer);
+        resolve({ code, signal });
+      });
+    });
+    const elapsed = Date.now() - started;
+    assert.equal(exited.timedOut, undefined, `the client did not exit within 5 s: ${stderr}`);
+    assert.notEqual(exited.code, 0);
+    assert.ok(elapsed < 5000);
+    const marker = await serverMarker;
+    assert.equal(marker.kind, "error");
+    assert.match(marker.error, /the direct path did not attach/);
+    const result = JSON.parse(readFileSync(clientJson, "utf8"));
+    assert.equal(result.results.direct.attempts, 1);
+    assert.equal(result.results.direct.failed, 1);
+    assert.match(result.error, /the direct path did not attach/);
+  } finally {
+    if (childPid !== null) {
+      try {
+        process.kill(childPid, "SIGKILL");
+      } catch {}
+    }
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the split client posts the error marker over the relay and closes that connection", async () => {
+  const calls = [];
+  const opened = [];
+  let closed = false;
+  await postClientErrorMarker(
+    clientErrorMarker("the direct path did not attach"),
+    {
+      options: { json: null, netem: null },
+      session: {
+        path: "direct",
+        keyReach: { server: "test-server", publicKey: "test-key", relays: ["http://relay.example.com"] },
+        addressUrl: null,
+        device: "test-box",
+        transferConversation: "conv-transfer",
+      },
+      identity: {},
+      onAsk: undefined,
+      protocol: {},
+      connect: {},
+      deps: {},
+    },
+    async (options) => {
+      opened.push(options.path);
+      return {
+        client: {
+          call: async (method, params) => {
+            calls.push({ method, params });
+            return {};
+          },
+          waitClosed: async () => {},
+        },
+        close: () => {
+          closed = true;
+        },
+      };
+    },
+  );
+  assert.deepEqual(opened, ["relay"]);
+  assert.equal(closed, true);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].method, "conversation.send");
+  assert.equal(calls[0].params.conversation, "conv-transfer");
+  assert.equal(calls[0].params.text, clientErrorMarker("the direct path did not attach"));
+});
+
+test("the split server finishes on either the transfer marker or an error marker", async () => {
+  let reads = 0;
+  const pages = [[{ text: "hello" }], [{ text: TRANSFER_MARKER }]];
+  const transfer = await waitForClientMarker(async () => {
+    const messages = pages[Math.min(reads, pages.length - 1)];
+    reads += 1;
+    return { messages };
+  }, 1000);
+  assert.deepEqual(transfer, { kind: "transfer", error: null });
+  let attempts = 0;
+  const error = await waitForClientMarker(async () => {
+    attempts += 1;
+    if (attempts === 1) throw new Error("the daemon is not ready");
+    return { messages: [{ text: clientErrorMarker("the direct path did not attach") }] };
+  }, 1000);
+  assert.deepEqual(error, { kind: "error", error: "the direct path did not attach" });
+  assert.equal(CLIENT_ERROR_MARKER, "BENCH_TRANSFER_ERROR");
 });
