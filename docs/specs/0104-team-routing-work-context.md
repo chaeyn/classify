@@ -51,7 +51,7 @@ A team post that follows up on what a member is doing or just said goes to that 
 
 `jevState` copies the optional fields onto each member entry. `jevQuestions` appends this sentence to the `answerer` instructions when any member has activity: `" Use currentWork and lastMessage to pick the member whose work or last message a post continues; named members, a quoted reply and routing rules win in that order."`
 
-`leaderPrompt` keeps the member line and indented scope, then appends `  Current work: <currentWork>` and `  Last message (<ago>): <text>` when present. `LEADER_SYSTEM` adds the follow-up wording and a precedence sentence without shifting the existing routing-rules line.
+`leaderPrompt` keeps the member line and indented scope, then appends an indented `Current work: <currentWork>` line and a `Last message (<ago>): <text>` line when present. `LEADER_SYSTEM` adds the follow-up wording and a precedence sentence without shifting the existing routing-rules line.
 
 `soul.ts` gets an optional `includeOngoing` argument on `soulScope` (default true). `team-route.ts` passes false and reads `ongoing-work` through the current-work helper.
 
