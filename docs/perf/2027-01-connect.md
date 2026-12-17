@@ -214,6 +214,17 @@ The Mac was on a phone's LTE hotspot over Wi-Fi (WPA2) with the Tailscale exit n
 
 All three paths connected 5 of 5 with 0 failures; direct did not fall back to the relay. With Tailscale active the selected pair was `host->host/UDP`, so direct likely ran over the Tailscale interface (a tunnel inside a tunnel), as on the first school Wi-Fi run. Rule 2 does not hold on this run: direct RPC p50 is 8.41 ms above Tailscale (allowance 4.24 ms) and p95 is 22.7% above (allowance 20%). A run with Tailscale off on the Mac is needed to tell whether a server-reflexive LTE path meets Rule 2.
 
+### Without Tailscale on the Mac (LTE, 2026-12-17)
+
+The same LTE hotspot with Tailscale off on the Mac only. Split runs, 5 runs each, `--skip-transfer`.
+
+| Path | Connect p50 | Connect p95 | Reconnect p50 | Reconnect p95 | RPC p50 | RPC p95 | `app.version` p50 | First token p50 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Public relay | 1678.52 ms | 2210.08 ms | 1720.83 ms | 1871.38 ms | 375.14 ms | 415.95 ms | 384.95 ms | 422.04 ms |
+| Direct WebRTC, STUN | failed | | | | | | | |
+
+The relay connected 5 of 5 with 0 failures. Direct STUN did not attach on its first run (`the direct path did not attach` after 20 s), so no direct rows exist: on this LTE network a server-reflexive pair does not form without Tailscale (likely carrier NAT), and only the relay carries the session. After the error the split client process did not exit and had to be stopped by hand (#2186).
+
 ## Rule 2 profile (RPC RTT probe)
 
 `app.version` returns 224 method names and 35 event names: a 94-byte request gets a 4,332-byte response. On Wi-Fi that payload dominates the RTT measurement. The follow-up profiled the listed causes on the same Mac on home Wi-Fi (100 pings per raw echo run) and changed the bench RPC probe to `features.report` with empty params, which returns an empty object and writes nothing. The old measurement is kept in the bench result as `appVersionRpc`.
@@ -353,7 +364,7 @@ Recovery p95 is 1372.22 ms, under the 2 s Rule 3 target in this lab path-drop mo
 
 ## Not run yet
 
-The LTE hotspot rows (connect, RPC, first token) are in [LTE hotspot client](#lte-hotspot-client-mac-on-a-phone-hotspot-to-linux-home-server-2026-12-17); its 100 MB pull and a run with Tailscale off are not run yet. The school Wi-Fi rows above are not a substitute for the LTE hotspot. When the Mac is on the LTE hotspot, update the client bundle in `~/connect-bench` with the current `scripts/connect-bench.mjs` and `packages/protocol/dist`, then run the server side on the Linux home server, copy the session, and run the client on the Mac for each path:
+The LTE hotspot rows (connect, RPC, first token) are in [LTE hotspot client](#lte-hotspot-client-mac-on-a-phone-hotspot-to-linux-home-server-2026-12-17); with Tailscale off on the Mac, direct did not attach and the relay carried the session; the 100 MB pull is not run yet. The school Wi-Fi rows above are not a substitute for the LTE hotspot. When the Mac is on the LTE hotspot, update the client bundle in `~/connect-bench` with the current `scripts/connect-bench.mjs` and `packages/protocol/dist`, then run the server side on the Linux home server, copy the session, and run the client on the Mac for each path:
 
 ```sh
 # On the Linux home server, for each path:
