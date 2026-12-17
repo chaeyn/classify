@@ -3,24 +3,26 @@ import { botDisplayName } from '../../shared/botDisplayName'
 import type { TeamMemberName } from '../../shared/teamRouting'
 import { useT } from '../i18n'
 import { AgentAvatar } from './Avatar'
-import { mentionOptionId } from './teamMentions'
+import { mentionOptionId, type MentionTargetKind } from './teamMentions'
 
 export function MentionPicker({
   id,
-  members,
+  target,
+  options,
   activeIndex,
   onHover,
   onSelect,
 }: {
   id: string
-  members: readonly TeamMemberName[]
+  target: MentionTargetKind
+  options: readonly TeamMemberName[]
   activeIndex: number
   onHover(index: number): void
   onSelect(member: TeamMemberName): void
 }) {
   const t = useT()
   const listRef = useRef<HTMLDivElement>(null)
-  const activeMember = members[activeIndex]
+  const activeMember = options[activeIndex]
 
   useEffect(() => {
     if (!activeMember) return
@@ -30,7 +32,7 @@ export function MentionPicker({
     option?.scrollIntoView?.({ block: 'nearest' })
   }, [activeMember, id])
 
-  if (members.length === 0) return null
+  if (options.length === 0) return null
 
   return (
     <div
@@ -38,9 +40,9 @@ export function MentionPicker({
       id={id}
       className="mention-picker"
       role="listbox"
-      aria-label={t('composer.mentionMember')}
+      aria-label={target === 'team' ? t('composer.mentionTeam') : t('composer.mentionMember')}
     >
-      {members.map((member, index) => {
+      {options.map((member, index) => {
         const selected = index === activeIndex
         const visible = botDisplayName(member.displayName, member.name)
         return (
@@ -56,7 +58,13 @@ export function MentionPicker({
             onPointerMove={() => onHover(index)}
             onClick={() => onSelect(member)}
           >
-            <AgentAvatar id={member.id} name={visible} size="sm" />
+            {target === 'team' ? (
+              <span className="mention-option-mark" aria-hidden="true">
+                #
+              </span>
+            ) : (
+              <AgentAvatar id={member.id} name={visible} size="sm" />
+            )}
             <span className="mention-option-name">{visible}</span>
           </div>
         )

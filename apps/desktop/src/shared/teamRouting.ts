@@ -1,4 +1,5 @@
 import { isSilentAssistantText, mainSessionKey, type Message } from './assistant'
+import { readableBotName } from './botDisplayName'
 import type { BotTeam } from './teamModel'
 
 export type TeamMemberName = {
@@ -68,6 +69,85 @@ export function parseTeamMentions(text: string, members: readonly TeamMemberName
     if (row) add({ agentId: row.agentId, index: at, via: row.via })
   }
   return found.sort((a, b) => a.index - b.index)
+}
+
+type TeamMentionSpelling<T extends TeamMemberName = TeamMemberName> = {
+  team: T
+  displayName: string
+  spelling: string
+  lower: string
+}
+
+function teamDisplayName(team: TeamMemberName): string {
+  return readableBotName(team.displayName) ?? readableBotName(team.name) ?? team.id.trim()
+}
+
+export function teamMentionSpellings<T extends TeamMemberName>(
+  teams: readonly T[],
+): TeamMentionSpelling<T>[] {
+  const rows: TeamMentionSpelling<T>[] = []
+  for (const team of teams) {
+    const displayName = teamDisplayName(team)
+    for (const value of [team.id, team.displayName, team.name]) {
+      const spelling = value.trim()
+      if (!spelling) continue
+      rows.push({
+        team,
+        displayName,
+        spelling,
+        lower: spelling.toLocaleLowerCase(),
+      })
+    }
+  }
+  return rows.sort((a, b) => b.spelling.length - a.spelling.length)
+}
+
+function matchTeamMentionAt<T extends TeamMemberName>(
+  text: string,
+  start: number,
+  lineEnd: number,
+  rows: readonly TeamMentionSpelling<T>[],
+): TeamMentionSpelling<T> | null {
+  for (const row of rows) {
+    const end = start + row.spelling.length
+    if (end > lineEnd) continue
+    if (text.slice(start, end).toLocaleLowerCase() !== row.lower) continue
+    return endsAt(text, end) ? row : null
+  }
+  return null
+}
+
+export function findTeamMention<T extends TeamMemberName>(
+  text: string,
+  teams: readonly T[],
+): T | null {
+  if (teams.length === 0 || !text.includes('#')) return null
+  const rows = teamMentionSpellings(teams)
+  if (rows.length === 0) return null
+  let cursor = 0
+  while (cursor < text.length) {
+    const newline = text.indexOf('\n', cursor)
+    const lineEnd = newline < 0 ? text.length : newline + 1
+    if (text[cursor] === '>') {
+      cursor = lineEnd
+      continue
+    }
+    let pos = cursor
+    while (pos < lineEnd) {
+      const at = text.indexOf('#', pos)
+      if (at < 0 || at >= lineEnd) break
+      const before = at > cursor ? text[at - 1] : undefined
+      if (before !== undefined && NAME_CHAR.test(before)) {
+        pos = at + 1
+        continue
+      }
+      const matched = matchTeamMentionAt(text, at + 1, lineEnd, rows)
+      if (matched) return matched.team
+      pos = at + 1
+    }
+    cursor = lineEnd
+  }
+  return null
 }
 
 export function routeTeamPost(

@@ -17,7 +17,7 @@ import { ApprovalDock } from '../approvals'
 import { approvalsSource } from '../approvals/approvalsSource'
 import { useApprovals } from '../approvals/useApprovals'
 import { mainSessionKey, userBubbleName, type Agent, type Message } from '../../shared/assistant'
-import { stripTeamPreamble, type TeamMemberName } from '../../shared/teamRouting'
+import { findTeamMention, stripTeamPreamble, type TeamMemberName } from '../../shared/teamRouting'
 import type { OlderStatus } from './olderHistory'
 import type { MaruServerApi, MaruServerStatus } from '../../shared/connection'
 import { CatchUpCard } from './CatchUpCard'
@@ -815,6 +815,25 @@ export function Conversation({
       botComputerStore.markWorkersSeen(ownerId, keys)
     }
   }
+  const sendMessage = (text: string, files: UploadedFile[]) => {
+    markDockSeen()
+    const options = sendOptions(compose)
+    const editing = compose?.kind === 'edit'
+    const mentioned = editing ? null : findTeamMention(text, mentionTeams)
+    const target = mentioned ? groups.find((group) => group.id === mentioned.id) : undefined
+    if (!target || target.sessionKey === openKey) {
+      void store.send(text, files, undefined, options)
+      return
+    }
+    store.dispatch({
+      type: 'select-group',
+      groupId: target.id,
+      coordinatorId: target.coordinatorId,
+      sessionKey: target.sessionKey,
+    })
+    const { replyTo: _replyTo, ...rest } = options
+    void store.send(text, files, target.sessionKey, rest)
+  }
   const dockListsSubagents =
     dock.kind === 'live' && dock.running.some((worker) => worker.kind === 'subagent')
   const computerView = teamId
@@ -1294,14 +1313,12 @@ export function Conversation({
                 draftKey={`chat:${conversationId}`}
                 agent={agent}
                 mentionMembers={mentionMembers}
+                mentionTeams={mentionTeams}
                 running={running}
                 stopping={stopping}
                 disabled={!connected}
                 uploads={store}
-                onSend={(text, files) => {
-                  markDockSeen()
-                  void store.send(text, files, undefined, sendOptions(compose))
-                }}
+                onSend={sendMessage}
                 onAbort={stopChat}
                 intent={composerIntent(compose)}
                 onCancelIntent={() => store.dispatch({ type: 'compose', intent: null })}
@@ -1327,14 +1344,12 @@ export function Conversation({
                 modelMenuOpen={modelMenuOpen}
                 onModelMenuOpenChange={setModelMenuOpen}
                 mentionMembers={mentionMembers}
+                mentionTeams={mentionTeams}
                 running={running}
                 stopping={stopping}
                 disabled={!connected}
                 uploads={store}
-                onSend={(text, files) => {
-                  markDockSeen()
-                  void store.send(text, files, undefined, sendOptions(compose))
-                }}
+                onSend={sendMessage}
                 onAbort={stopChat}
                 intent={composerIntent(compose)}
                 onCancelIntent={() => store.dispatch({ type: 'compose', intent: null })}

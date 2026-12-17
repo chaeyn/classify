@@ -6,6 +6,7 @@ import {
   parseTeamMentions,
   readDirectTeamMarker,
   readDirectTeamName,
+  findTeamMention,
   routeTeamPost,
   stripTeamPreamble,
   withDirectTeamPreamble,
@@ -95,6 +96,41 @@ describe('routeTeamPost', () => {
       kind: 'direct',
       targets: [{ agentId: 'chief', sessionKey: 'agent:chief:main' }],
     })
+  })
+})
+
+describe('findTeamMention', () => {
+  const teams: TeamMemberName[] = [
+    { id: 'launch', name: 'Launch Crew', displayName: 'Launch Crew' },
+    { id: 'desk', name: 'Research desk', displayName: 'Research desk' },
+    { id: 'f4b979ba-4c21-4b6e-8a10-111111111111', name: 'Field Notes', displayName: 'Field Notes' },
+  ]
+
+  it('finds a team named with # by display name or name, in any case', () => {
+    expect(findTeamMention('#Launch Crew 회의', teams)?.id).toBe('launch')
+    expect(findTeamMention('ask #research DESK now', teams)?.id).toBe('desk')
+    expect(findTeamMention('#Field Notes please', teams)?.id).toBe(
+      'f4b979ba-4c21-4b6e-8a10-111111111111',
+    )
+  })
+
+  it('returns the first # team mention and ignores other spellings', () => {
+    expect(findTeamMention('#Research desk then #Launch Crew', teams)?.id).toBe('desk')
+    expect(findTeamMention('@Launch Crew only', teams)).toBeNull()
+  })
+
+  it('ignores unknown names, issue numbers, headings, quotes, and partial words', () => {
+    expect(findTeamMention('#nobody help', teams)).toBeNull()
+    expect(findTeamMention('fixed in #2207', teams)).toBeNull()
+    expect(findTeamMention('# Heading', teams)).toBeNull()
+    expect(findTeamMention('> #Launch Crew said so', teams)).toBeNull()
+    expect(findTeamMention('foo#Launch Crew', teams)).toBeNull()
+    expect(findTeamMention('#Launch Crews', teams)).toBeNull()
+    expect(findTeamMention('#Launch Crew가 봐줘', teams)).toBeNull()
+  })
+
+  it('reads a mention on a later line after a quoted line', () => {
+    expect(findTeamMention('> #Launch Crew said so\n#Research desk go', teams)?.id).toBe('desk')
   })
 })
 

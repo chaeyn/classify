@@ -33,8 +33,9 @@ describe('MentionPicker', () => {
     render(
       <MentionPicker
         id="mentions"
+        target="agent"
         activeIndex={0}
-        members={[
+        options={[
           { id: UUID, name: 'Field Notes', displayName: 'Field Notes' },
           { id: 'brief', name: 'Morning brief', displayName: 'Morning brief' },
           { id: 'dgsw', name: 'Dgsw', displayName: 'Dgsw' },
@@ -61,14 +62,60 @@ describe('MentionPicker', () => {
     render(
       <MentionPicker
         id="mentions"
+        target="agent"
         activeIndex={0}
-        members={[member]}
+        options={[member]}
         onHover={() => undefined}
         onSelect={onSelect}
       />,
     )
     screen.getByRole('option').click()
     expect(onSelect).toHaveBeenCalledWith(member)
+  })
+
+  it('shows a # mark and only names for teams, with no id or handle', () => {
+    render(
+      <MentionPicker
+        id="teams"
+        target="team"
+        activeIndex={0}
+        options={[
+          { id: 'launch', name: 'Launch Crew', displayName: 'Launch Crew' },
+          { id: UUID, name: 'Research desk', displayName: 'Research desk' },
+        ]}
+        onHover={() => undefined}
+        onSelect={() => undefined}
+      />,
+    )
+    const listbox = screen.getByRole('listbox', { name: 'Mention a team' })
+    expect(listbox.id).toBe('teams')
+    const options = screen.getAllByRole('option')
+    expect(
+      options.map((option) => option.querySelector('.mention-option-name')?.textContent),
+    ).toEqual(['Launch Crew', 'Research desk'])
+    expect(
+      options.map((option) => option.querySelector('.mention-option-mark')?.textContent),
+    ).toEqual(['#', '#'])
+    expect(document.body.textContent).not.toContain(UUID)
+    expect(document.body.textContent).not.toContain('@')
+    expect(document.querySelector('.mention-option-id')).toBeNull()
+  })
+
+  it('keeps team rows on one line and styles the # mark with tokens', () => {
+    render(
+      <MentionPicker
+        id="teams"
+        target="team"
+        activeIndex={0}
+        options={[{ id: 'launch', name: 'Launch Crew', displayName: 'Launch Crew' }]}
+        onHover={() => undefined}
+        onSelect={() => undefined}
+      />,
+    )
+    const mark = cssBlock(panelCss, '.mention-option-mark')
+    expect(mark).toContain('--size-avatar-sm')
+    expect(mark).toContain('--accent-text')
+    expect(mark).toContain('--radius-full')
   })
 
   it('keeps each row on one line and ellipsizes the name', () => {

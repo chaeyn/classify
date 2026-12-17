@@ -4,7 +4,11 @@ import {
   isHumanSlug,
   readableBotName,
 } from '../../shared/botDisplayName'
-import { parseTeamMentions, type TeamMemberName } from '../../shared/teamRouting'
+import {
+  parseTeamMentions,
+  teamMentionSpellings,
+  type TeamMemberName,
+} from '../../shared/teamRouting'
 
 const NAME_CHAR = /[\p{L}\p{N}_-]/u
 
@@ -12,6 +16,8 @@ type MentionTrigger = {
   start: number
   end: number
   query: string
+  marker: '@' | '#'
+  target: MentionTargetKind
 }
 
 export function mentionOptionId(listboxId: string, agentId: string): string {
@@ -47,12 +53,19 @@ export function findMentionTrigger(
   if (text[lineStart] === '>') return null
 
   for (let at = selectionStart - 1; at >= lineStart; at -= 1) {
-    if (text[at] !== '@') continue
+    const marker = text[at]
+    if (marker !== '@' && marker !== '#') continue
     const before = at > 0 ? text[at - 1] : undefined
     if (before !== undefined && NAME_CHAR.test(before)) return null
     const query = text.slice(at + 1, selectionStart)
     if (/^\s/.test(query) || query.includes('\t')) return null
-    return { start: at, end: selectionStart, query }
+    return {
+      start: at,
+      end: selectionStart,
+      query,
+      marker,
+      target: marker === '#' ? 'team' : 'agent',
+    }
   }
   return null
 }
@@ -108,12 +121,46 @@ export function formatMentionToken(
   return `@${ANOTHER_BOT}`
 }
 
+export function formatTeamMentionToken(
+  team: TeamMemberName,
+  teams: readonly TeamMemberName[],
+): string {
+  const display = readableBotName(team.displayName) ?? readableBotName(team.name) ?? ''
+  const usable = display.length > 0 && !/[\r\n]/.test(display)
+  if (usable) {
+    const lower = display.toLocaleLowerCase()
+    const collides = teams.some(
+      (other) =>
+        other.id !== team.id &&
+        (other.id.toLocaleLowerCase() === lower ||
+          other.name.trim().toLocaleLowerCase() === lower ||
+          other.displayName.trim().toLocaleLowerCase() === lower),
+    )
+    if (!collides) {
+      const token = `#${display}`
+      const parsed = tokenizeTeamMentions(token, [], teams)
+      if (
+        parsed.length === 1 &&
+        parsed[0]?.kind === 'mention' &&
+        parsed[0].agentId === team.id &&
+        parsed[0].text === token
+      ) {
+        return token
+      }
+    }
+  }
+  if (isHumanSlug(team.id)) return `#${team.id}`
+  if (usable) return `#${display}`
+  return `#${team.id}`
+}
+
 type SpellingRow = {
   agentId: string
   target: MentionTargetKind
   displayName: string
   spelling: string
   lower: string
+  marker: '@' | '#'
 }
 
 function buildSpellings(
@@ -129,6 +176,7 @@ function buildSpellings(
       displayName,
       spelling: member.id,
       lower: member.id.toLocaleLowerCase(),
+      marker: '@',
     })
     for (const value of [member.displayName, member.name]) {
       const spelling = value.trim()
@@ -139,37 +187,50 @@ function buildSpellings(
           displayName,
           spelling,
           lower: spelling.toLocaleLowerCase(),
+          marker: '@',
         })
       }
     }
   }
-  for (const team of teams) {
-    const spelling = team.displayName.trim() || team.name.trim()
-    if (!spelling) continue
-    rows.push({
-      agentId: team.id,
-      target: 'team',
-      displayName: spelling,
-      spelling,
-      lower: spelling.toLocaleLowerCase(),
-    })
+  for (const row of teamMentionSpellings(teams)) {
+    for (const marker of ['@', '#'] as const) {
+      rows.push({
+        agentId: row.team.id,
+        target: 'team',
+        displayName: row.displayName,
+        spelling: row.spelling,
+        lower: row.lower,
+        marker,
+      })
+    }
   }
   return rows.sort((a, b) => b.spelling.length - a.spelling.length)
 }
 
 function matchSpellingAt(
   text: string,
+  marker: '@' | '#',
   at: number,
   rows: readonly SpellingRow[],
 ): SpellingRow | null {
   for (const row of rows) {
+    if (row.marker !== marker) continue
     const end = at + row.spelling.length
     if (end > text.length) continue
-    if (text.slice(at, end).toLocaleLowerCase() === row.lower && endsAt(text, end)) {
-      return row
-    }
+    if (text.slice(at, end).toLocaleLowerCase() !== row.lower) continue
+    return endsAt(text, end) ? row : null
   }
   return null
+}
+
+function nextMentionMarker(text: string, pos: number, lineEnd: number): number {
+  let next = -1
+  for (const marker of ['@', '#']) {
+    const at = text.indexOf(marker, pos)
+    if (at < 0 || at >= lineEnd) continue
+    if (next < 0 || at < next) next = at
+  }
+  return next
 }
 
 export function tokenizeTeamMentions(
@@ -201,8 +262,8 @@ export function tokenizeTeamMentions(
 
     let pos = cursor
     while (pos < lineEnd) {
-      const at = text.indexOf('@', pos)
-      if (at < 0 || at >= lineEnd) {
+      const at = nextMentionMarker(text, pos, lineEnd)
+      if (at < 0) {
         pushText(text.slice(pos, lineEnd))
         break
       }
@@ -212,7 +273,8 @@ export function tokenizeTeamMentions(
         pos = at + 1
         continue
       }
-      const row = matchSpellingAt(text, at + 1, rows)
+      const marker = text[at] as '@' | '#'
+      const row = matchSpellingAt(text, marker, at + 1, rows)
       if (!row || at + 1 + row.spelling.length > lineEnd) {
         pushText(text.slice(pos, at + 1))
         pos = at + 1

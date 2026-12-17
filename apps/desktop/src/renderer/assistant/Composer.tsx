@@ -34,6 +34,7 @@ import {
   filterMentionMembers,
   findMentionTrigger,
   formatMentionToken,
+  formatTeamMentionToken,
   mentionCaretStep,
   mentionDeletion,
   mentionOptionId,
@@ -88,11 +89,14 @@ type Props = {
   onEditLast?(): void
   draftKey?: string | null
   mentionMembers?: readonly TeamMemberName[]
+  mentionTeams?: readonly TeamMemberName[]
   voice?: VoiceInputDeps | null
   suggestion?: ReplySuggestion | null
   onSuggestionMark?(event: SuggestionEvent, suggestion: ReplySuggestion): void
   onEmptyChange?(empty: boolean): void
 }
+
+const NO_MENTIONS: readonly TeamMemberName[] = []
 
 function isWordModifier(event: KeyboardEvent<HTMLTextAreaElement>): boolean {
   if (event.metaKey) return false
@@ -121,6 +125,7 @@ export function Composer({
   onEditLast,
   draftKey = null,
   mentionMembers,
+  mentionTeams,
   voice = null,
   suggestion = null,
   onSuggestionMark,
@@ -136,7 +141,7 @@ export function Composer({
     draftKey ? composerAttachments.get(draftKey) : [],
   )
   const [selection, setSelection] = useState<{ start: number; end: number } | null>(null)
-  const [dismissedAt, setDismissedAt] = useState<number | null>(null)
+  const [dismissedKey, setDismissedKey] = useState<string | null>(null)
   const [fill, setFill] = useState(0)
   const [seenMentionKey, setSeenMentionKey] = useState<string | null>(null)
   const [activeMention, setActiveMention] = useState(0)
@@ -159,7 +164,7 @@ export function Composer({
     setLocalText(storedDraft())
     setPending(draftKey ? composerAttachments.get(draftKey) : [])
     setSelection(null)
-    setDismissedAt(null)
+    setDismissedKey(null)
     setSeenMentionKey(null)
     setActiveMention(0)
     setComposing(false)
@@ -188,19 +193,32 @@ export function Composer({
     onEmptyChangeRef.current = onEmptyChange
   }, [onEmptyChange])
 
-  const hasMentionPicker = Boolean(mentionMembers && mentionMembers.length > 0)
-  const mentionTrigger =
+  const hasMemberPicker = Boolean(mentionMembers && mentionMembers.length > 0)
+  const hasTeamPicker = Boolean(mentionTeams && mentionTeams.length > 0)
+  const hasMentionPicker = hasMemberPicker || hasTeamPicker
+  const rawMentionTrigger =
     hasMentionPicker && selection ? findMentionTrigger(text, selection.start, selection.end) : null
-  if (dismissedAt !== null && mentionTrigger?.start !== dismissedAt) {
-    setDismissedAt(null)
-  }
+  const mentionTrigger =
+    rawMentionTrigger && (rawMentionTrigger.target === 'agent' ? hasMemberPicker : hasTeamPicker)
+      ? rawMentionTrigger
+      : null
+  const mentionDismissKey = mentionTrigger
+    ? `${mentionTrigger.marker}:${String(mentionTrigger.start)}`
+    : null
+  const dismissed = mentionDismissKey !== null && dismissedKey === mentionDismissKey
+  if (dismissedKey !== null && !dismissed) setDismissedKey(null)
+  const mentionOptions = mentionTrigger
+    ? mentionTrigger.target === 'team'
+      ? mentionTeams
+      : mentionMembers
+    : undefined
   const mentionCandidates =
-    mentionTrigger && dismissedAt !== mentionTrigger.start && mentionMembers
-      ? filterMentionMembers(mentionMembers, mentionTrigger.query)
+    mentionTrigger && !dismissed && mentionOptions
+      ? filterMentionMembers(mentionOptions, mentionTrigger.query)
       : []
   const mentionOpen = mentionCandidates.length > 0
   const mentionTriggerKey = mentionTrigger
-    ? `${String(mentionTrigger.start)}:${mentionTrigger.query}`
+    ? `${mentionTrigger.marker}:${String(mentionTrigger.start)}:${mentionTrigger.query}`
     : null
   if (mentionTriggerKey !== seenMentionKey) {
     setSeenMentionKey(mentionTriggerKey)
@@ -212,6 +230,8 @@ export function Composer({
     ? mentionOptionId(mentionListId, activeMentionMember.id)
     : undefined
   const showMentionColor = hasMentionPicker
+  const members = mentionMembers ?? NO_MENTIONS
+  const teams = mentionTeams ?? NO_MENTIONS
 
   const syncHighlight = () => {
     const element = input.current
@@ -227,7 +247,7 @@ export function Composer({
   }, [text, showMentionColor])
 
   const rangesIn = (value: string) =>
-    mentionMembers ? mentionRanges(tokenizeTeamMentions(value, mentionMembers)) : []
+    hasMentionPicker ? mentionRanges(tokenizeTeamMentions(value, members, teams)) : []
 
   const syncSelection = (element: HTMLTextAreaElement) => {
     let start = element.selectionStart ?? element.value.length
@@ -371,8 +391,11 @@ export function Composer({
   }, [composerEmpty])
 
   const pickMention = (member: TeamMemberName) => {
-    if (!mentionTrigger || !mentionMembers) return
-    const token = formatMentionToken(member, mentionMembers)
+    if (!mentionTrigger) return
+    const token =
+      mentionTrigger.target === 'team'
+        ? formatTeamMentionToken(member, teams)
+        : formatMentionToken(member, members)
     const inserted = `${token} `
     const edit = { start: mentionTrigger.start, end: mentionTrigger.end, text: inserted }
     const element = input.current
@@ -387,7 +410,7 @@ export function Composer({
       setText(text.slice(0, edit.start) + inserted + text.slice(edit.end))
     }
     setSelection({ start: nextCursor, end: nextCursor })
-    setDismissedAt(mentionTrigger.start)
+    setDismissedKey(`${mentionTrigger.marker}:${String(mentionTrigger.start)}`)
     setActiveMention(0)
   }
 
@@ -569,7 +592,7 @@ export function Composer({
     if (editing) setLocalText(storedDraft())
     else setText('')
     setSelection(null)
-    setDismissedAt(null)
+    setDismissedKey(null)
     setActiveMention(0)
     clearPending()
     setError(null)
@@ -634,7 +657,9 @@ export function Composer({
       if (hasBlockingOverlay(event.currentTarget.ownerDocument)) return
       if (mentionOpen) {
         event.preventDefault()
-        if (mentionTrigger) setDismissedAt(mentionTrigger.start)
+        if (mentionTrigger) {
+          setDismissedKey(`${mentionTrigger.marker}:${String(mentionTrigger.start)}`)
+        }
         return
       }
       if (ghostVisible) {
@@ -756,10 +781,11 @@ export function Composer({
         </p>
       )}
       <div className="composer-bar">
-        {mentionOpen && (
+        {mentionOpen && mentionTrigger && (
           <MentionPicker
             id={mentionListId}
-            members={mentionCandidates}
+            target={mentionTrigger.target}
+            options={mentionCandidates}
             activeIndex={activeMentionIndex}
             onHover={setActiveMention}
             onSelect={pickMention}
@@ -809,7 +835,7 @@ export function Composer({
           />
         )}
         <div className="composer-field">
-          {(ghostVisible || (showMentionColor && mentionMembers)) && (
+          {(ghostVisible || showMentionColor) && (
             <div
               ref={highlightRef}
               className={ghostVisible ? 'composer-highlight composer-ghost' : 'composer-highlight'}
@@ -821,10 +847,9 @@ export function Composer({
                   <span className="composer-ghost-rest">{ghostRest}</span>
                 </>
               ) : (
-                showMentionColor &&
-                mentionMembers && (
+                showMentionColor && (
                   <>
-                    <MentionText text={text} members={mentionMembers} plain />
+                    <MentionText text={text} members={members} teams={teams} plain />
                     {text.endsWith('\n') ? <br /> : null}
                   </>
                 )
