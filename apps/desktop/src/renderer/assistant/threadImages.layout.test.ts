@@ -349,7 +349,7 @@ app.whenReady().then(async () => {
         alt: null,
       })
       const list = (n) =>
-        Array.from({ length: n }, (_, index) => '- Point ' + index + ' with \x60a file name\x60').join('\n')
+        Array.from({ length: n }, (_, index) => '- Point ' + index + ' with \x60a file name\x60').join('\\n')
       const reply = (id, text, attachments = []) => ({
         ...bubble(id, text, attachments),
         message: message(id, 'assistant', text, attachments),
@@ -399,6 +399,7 @@ app.whenReady().then(async () => {
           visibleLoaded: visible.filter((card) => card.querySelector('img')).length,
         }
       }
+      await enter([reply('warm', list(1))])
       const entries = {
         first: await enter(mediaTeam),
         other: await enter(teamItems(false)),
@@ -432,7 +433,7 @@ function spawnDetail(result: SpawnSyncReturns<string>): string {
     `error: ${result.error ? result.error.message : 'none'}`,
     `stderr: ${result.stderr || '(empty)'}`,
     `stdout: ${result.stdout || '(empty)'}`,
-  ].join('\n')
+  ].join('\\n')
 }
 
 async function measureProbe(): Promise<Probe> {
