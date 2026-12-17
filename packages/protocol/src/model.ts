@@ -659,11 +659,19 @@ export const teamRouteRouting = object({
 });
 export type TeamRouteRouting = Infer<typeof teamRouteRouting>;
 
+const teamRouteLogMember = object(
+  { id, name: label, scope: text },
+  {
+    currentWork: text,
+    lastMessage: object({ text, ago: text }),
+  },
+);
+
 export const teamRouteLogContext = object(
   {
     post: text,
     leader: id,
-    members: array(object({ id, name: label, scope: text }), { max: 6 }),
+    members: array(teamRouteLogMember, { max: 6 }),
     named: array(id, { max: 6 }),
     quotedAuthor: nullable(id),
     recent: array(object({ author: string({ min: 1, max: 300 }), text: string({ max: 1000 }) }), { max: 20 }),

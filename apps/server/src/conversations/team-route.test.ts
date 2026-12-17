@@ -1874,6 +1874,8 @@ describe("routing rules input", () => {
     " routingRules are this team's rules: a post like postsLike goes to answeredBy, even when another member's scope fits or another member spoke last, unless the post only continues the current exchange.";
   const CORRECTIONS_SENTENCE =
     " corrections are recent posts that went to the wrong member, routedTo, and should have gone to shouldBe. Treat a similar post the same way.";
+  const ACTIVITY_SENTENCE =
+    " Use currentWork and lastMessage to pick the member whose work or last message a post continues; named members, a quoted reply and routing rules win in that order.";
   const LEADER_RULE_LINE =
     "When routing rules are listed, a post like a rule goes to that rule's member, even when another member's scope fits or another member spoke last, unless the post only continues the current exchange. Treat a post like a past correction the same way.";
 
@@ -2080,7 +2082,7 @@ describe("routing rules input", () => {
       { post: "upload a beta", routedTo: "Lead", shouldBe: "Ada" },
     ]);
     const answerer = capture.questions?.["answerer"];
-    expect(answerer?.instructions).toBe(`${BASE_ANSWER_QUESTION}${CORRECTIONS_SENTENCE}`);
+    expect(answerer?.instructions).toBe(`${BASE_ANSWER_QUESTION}${CORRECTIONS_SENTENCE}${ACTIVITY_SENTENCE}`);
     const prompt = world.routerPrompts.at(-1) ?? "";
     expect(prompt).not.toContain("Routing rules of this team:");
     expect(prompt).toContain(
@@ -2125,7 +2127,7 @@ describe("routing rules input", () => {
     expect(corrections[0]).not.toHaveProperty("routedTo");
     const answerer = capture.questions?.["answerer"];
     expect(answerer?.instructions).toBe(
-      `${BASE_ANSWER_QUESTION}${RULES_SENTENCE}${CORRECTIONS_SENTENCE}`,
+      `${BASE_ANSWER_QUESTION}${RULES_SENTENCE}${CORRECTIONS_SENTENCE}${ACTIVITY_SENTENCE}`,
     );
     const prompt = world.routerPrompts.at(-1) ?? "";
     expect(prompt).toContain(
@@ -2198,12 +2200,12 @@ describe("team routing member work context", () => {
       }
       const member = members.at(-1);
       if (member === undefined) continue;
-      const work = /^  Current work: (.*)$/.exec(line);
+      const work = /^ {2}Current work: (.*)$/.exec(line);
       if (work !== null) {
         member.currentWork = work[1] ?? "";
         continue;
       }
-      const last = /^  Last message \(([^)]+)\): (.*)$/.exec(line);
+      const last = /^ {2}Last message \(([^)]+)\): (.*)$/.exec(line);
       if (last !== null) member.lastMessage = { ago: last[1] ?? "", text: last[2] ?? "" };
     }
     return members;
@@ -2251,14 +2253,14 @@ describe("team routing member work context", () => {
   function activityJev(
     script: Script,
     seen: object[],
-    questions: Record<string, { instructions?: unknown }>[],
+    questions: Record<string, { instructions?: string | null }>[],
   ): JevClient {
     const inner = fakeJev(script, []);
     return {
-      ask(state, asked) {
+      ask(state, asked, signal) {
         seen.push(state);
-        questions.push(asked as Record<string, { instructions?: unknown }>);
-        return inner.ask(state, asked);
+        questions.push(asked as unknown as Record<string, { instructions?: string | null }>);
+        return inner.ask(state, asked, signal);
       },
     };
   }
@@ -2281,7 +2283,7 @@ describe("team routing member work context", () => {
       script.replies = { Ada: "The budget notes draft is half done." };
       const world = await boot(script);
       const seen: object[] = [];
-      const questions: Record<string, { instructions?: unknown }>[] = [];
+      const questions: Record<string, { instructions?: string | null }>[] = [];
       if (backend === "jev") {
         await storeKey(world);
         setTeamRouters({ jev: () => activityJev(script, seen, questions) });
@@ -2300,6 +2302,12 @@ describe("team routing member work context", () => {
         text: "The budget notes draft is half done.",
         ago: "10m ago",
       });
+      const logRow = ok<"team.routeLog">(await world.a.call("team.routeLog", {})).rows.find((row) => row.post === "p2");
+      expect(logRow?.context.members.find((member) => member.id === "ada")?.lastMessage).toEqual({
+        text: "The budget notes draft is half done.",
+        ago: "10m ago",
+      });
+      expect(logRow?.context.members.find((member) => member.id === "scout")).not.toHaveProperty("lastMessage");
       const scout = members.find((member) => member.name === "Scout");
       expect(scout).toBeDefined();
       expect(scout?.currentWork).toBeUndefined();
@@ -2309,7 +2317,7 @@ describe("team routing member work context", () => {
           (member) => member["name"] === "Scout",
         );
         expect(Object.keys(rawScout ?? {}).sort()).toEqual(["key", "name", "scope"]);
-        const instructions = String(questions.at(-1)?.["answerer"]?.instructions ?? "");
+        const instructions = questions.at(-1)?.["answerer"]?.instructions ?? "";
         expect(instructions).toContain("currentWork and lastMessage");
         expect(instructions).toContain("named members, a quoted reply and routing rules win in that order");
       } else {
@@ -2324,7 +2332,7 @@ describe("team routing member work context", () => {
       const script = activityScript(target);
       const world = await boot(script);
       const seen: object[] = [];
-      const questions: Record<string, { instructions?: unknown }>[] = [];
+      const questions: Record<string, { instructions?: string | null }>[] = [];
       if (backend === "jev") {
         await storeKey(world);
         setTeamRouters({ jev: () => activityJev(script, seen, questions) });
@@ -2348,11 +2356,14 @@ describe("team routing member work context", () => {
         key: "k-budget-worker",
         progress: "Editing budget-notes.md",
       });
+      const mainRow = world.db.prepare("SELECT id FROM conversations WHERE bot_id = 'ada' AND kind = 'main'").get();
+      if (mainRow === undefined) throw new Error("no main conversation for ada");
+      const adaMain = text(mainRow, "id");
       world.db
         .prepare(
           "INSERT INTO turns (id, conversation_id, trigger, status, started_at, queued, status_text) VALUES ('t-budget', ?, 'user', 'running', ?, 0, ?)",
         )
-        .run(adaSeat, new Date().toISOString(), "Checking the budget numbers");
+        .run(adaMain, new Date().toISOString(), "Checking the budget numbers");
       ok<"conversation.send">(await world.a.call("conversation.send", { conversation: teamId, id: "p-work", text: target }));
       world.db.prepare("DELETE FROM turns WHERE id = 't-budget'").run();
       await untilIdle(world.db);
@@ -2363,6 +2374,8 @@ describe("team routing member work context", () => {
       const members = capturedMembers(backend, world, seen);
       const ada = members.find((member) => member.name === "Ada");
       expect(ada?.currentWork).toContain("Finish the budget notes draft.");
+      const workLog = ok<"team.routeLog">(await world.a.call("team.routeLog", {})).rows.find((row) => row.post === "p-work");
+      expect(workLog?.context.members.find((member) => member.id === "ada")?.currentWork).toContain("Checking the budget numbers");
       expect(ada?.currentWork).toContain('Worker "Draft the budget notes"');
       expect(ada?.currentWork).toContain("running");
       expect(ada?.currentWork).toContain("Editing budget-notes.md");
@@ -2387,7 +2400,7 @@ describe("team routing member work context", () => {
       };
       const world = await boot(script);
       const seen: object[] = [];
-      const questions: Record<string, { instructions?: unknown }>[] = [];
+      const questions: Record<string, { instructions?: string | null }>[] = [];
       if (backend === "jev") {
         await storeKey(world);
         setTeamRouters({ jev: () => activityJev(script, seen, questions) });
@@ -2440,7 +2453,7 @@ describe("team routing member work context", () => {
       script.replies = { Ada: `${"A".repeat(260)} TAIL-MARKER` };
       const world = await boot(script);
       const seen: object[] = [];
-      const questions: Record<string, { instructions?: unknown }>[] = [];
+      const questions: Record<string, { instructions?: string | null }>[] = [];
       if (backend === "jev") {
         await storeKey(world);
         setTeamRouters({ jev: () => activityJev(script, seen, questions) });
@@ -2467,13 +2480,16 @@ describe("team routing member work context", () => {
         key: "k-secret-worker",
         progress: "api_key=worker-secret",
       });
-      const nextSeq = world.db.prepare("SELECT COALESCE(MAX(seq), 0) + 1 AS seq FROM messages WHERE conversation_id = ?").get(adaSeat);
+      const seqRow = world.db
+        .prepare("SELECT COALESCE(MAX(seq), 0) + 1 AS seq FROM messages WHERE conversation_id = ?")
+        .get(adaSeat);
+      if (seqRow === undefined) throw new Error("no seq for ada seat");
       world.db
         .prepare(
           `INSERT INTO messages (id, conversation_id, seq, kind, author_bot_id, text, data, turn_id, created_at)
            VALUES ('step-tool', ?, ?, 'step', NULL, 'TOOL-OUTPUT-MARKER', ?, NULL, ?)`,
         )
-        .run(adaSeat, int(nextSeq, "seq"), JSON.stringify({ tool: "test" }), new Date().toISOString());
+        .run(adaSeat, int(seqRow, "seq"), JSON.stringify({ tool: "test" }), new Date().toISOString());
       await post(world, teamId, "p1", "@ada start the budget notes");
       await post(world, teamId, "p2", target);
       const members = capturedMembers(backend, world, seen);

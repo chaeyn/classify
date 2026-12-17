@@ -75,6 +75,9 @@ describe("SOUL file", () => {
     expect(soulScope(dataDir, botId, "Dev", "Writes code for the app.")).toBe(
       "Role: Writes code.\nOngoing work: - Fix login\nOut of scope: - School work",
     );
+    expect(soulScope(dataDir, botId, "Dev", "Writes code for the app.", false)).toBe(
+      "Role: Writes code.\nOut of scope: - School work",
+    );
   });
 });
 
