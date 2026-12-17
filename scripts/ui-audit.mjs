@@ -762,6 +762,14 @@ export const STATES = [
     enter: ["sent-mention", "button[aria-label='Design review, 3 bots']"],
     reveal: ".message[data-role='user']:has(button.mention-chip[data-team-id])",
   },
+  { id: "team-hash-mention", scenario: "team", enter: ["hash-mention", "team"] },
+  { id: "chat-hash-mention", scenario: "team", enter: ["hash-mention", "direct"] },
+  {
+    id: "sent-hash-mention",
+    scenario: "team",
+    enter: ["sent-hash-mention"],
+    reveal: ".message[data-role='user']:has(button.mention-chip[data-team-id])",
+  },
   { id: "mention-uuid", scenario: "uuid-bots", enter: ["mention-uuid"] },
   {
     id: "chat-image-single",
@@ -3373,6 +3381,98 @@ export async function enterState(action, arg, mac) {
           ".message[data-role='user'] button.mention-chip[data-team-id]",
         ),
       "sent team mention",
+    );
+    composer.blur();
+    return Boolean(chip);
+  }
+  if (action === "hash-mention") {
+    const setReactValue = (el, value) => {
+      const proto =
+        el instanceof HTMLTextAreaElement
+          ? HTMLTextAreaElement.prototype
+          : HTMLInputElement.prototype;
+      const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+      if (setter) setter.call(el, value);
+      else el.value = value;
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    const frame = () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      );
+    if (arg === "direct") {
+      await enterState("bot", 1, mac);
+    } else {
+      const groupButton = await wait(
+        () =>
+          [...document.querySelectorAll(".sidebar button")].find((button) =>
+            (button.getAttribute("aria-label") || "").startsWith("Design review,"),
+          ),
+        "Design review team",
+      );
+      groupButton.click();
+      await wait(
+        () =>
+          (document.querySelector(".titlebar")?.textContent || "").includes(
+            "Design review",
+          ),
+        "Design review team open",
+      );
+    }
+    const composer = await wait(
+      () => document.querySelector("textarea.composer-input"),
+      "composer",
+    );
+    composer.focus();
+    setReactValue(composer, "#");
+    await frame();
+    composer.setSelectionRange(1, 1);
+    composer.dispatchEvent(new Event("select", { bubbles: true }));
+    const picker = await wait(
+      () => document.querySelector(".mention-picker[role='listbox']"),
+      "team mention picker",
+    );
+    if (picker.getAttribute("aria-label") !== "Mention a team") {
+      throw new Error(`picker label is ${picker.getAttribute("aria-label")}`);
+    }
+    return true;
+  }
+  if (action === "sent-hash-mention") {
+    await enterState("team", "button[aria-label='Design review, 3 bots']", mac);
+    const setter = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value",
+    )?.set;
+    const composer = await wait(
+      () => document.querySelector("textarea.composer-input"),
+      "team composer",
+    );
+    composer.focus();
+    setter?.call(composer, "#Design review check the spacing");
+    composer.dispatchEvent(new Event("input", { bubbles: true }));
+    const send = await wait(
+      () =>
+        document.querySelector("button.send-button[type='submit']:not(:disabled)"),
+      "enabled send button",
+    );
+    send.click();
+    const sendNow = await wait(
+      () =>
+        [...document.querySelectorAll("button")].find(
+          (button) => button.textContent.trim() === "Send now",
+        ) ??
+        document.querySelector(
+          ".message[data-role='user'] button.mention-chip[data-team-id]",
+        ),
+      "queued hash team post",
+    );
+    if (sendNow.textContent.trim() === "Send now") sendNow.click();
+    const chip = await wait(
+      () =>
+        document.querySelector(
+          ".message[data-role='user'] button.mention-chip[data-team-id]",
+        ),
+      "sent hash team mention",
     );
     composer.blur();
     return Boolean(chip);
