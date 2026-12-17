@@ -11,7 +11,7 @@ import { jsonOrNull, text, textOrNull } from "../db/rows.js";
 import { chainFor, entrySkipReason } from "../loop/fallback.js";
 import { deliverTeamAnswer, launchHeld, sendConversation, type LoopHost, type TeamSendDecision } from "../loop/engine.js";
 import { contentWords, routingTerms, similarity, stripped } from "../memory/routing-match.js";
-import { learnAfterCorrection } from "../memory/team-routing.js";
+import { learnFromCorrection } from "../memory/team-routing.js";
 import type { Caller } from "../protocol/dispatch.js";
 import { MethodError } from "../protocol/errors.js";
 import type { AgentToolResult, ModelTool } from "../providers/index.js";
@@ -998,7 +998,7 @@ function moveTeamPost(
   });
   for (const turnId of result.launches) launchHeld(host, turnId);
   host.hub.flush();
-  if (result.recorded) learnAfterCorrection(host, result.teamId, input.post);
+  if (result.recorded) void learnFromCorrection(host, result.teamId, input.post);
   return result.route;
 }
 
@@ -1070,7 +1070,7 @@ function recordReMention(host: LoopHost, params: Params<"conversation.send">, fa
     from,
     post: params.id,
   });
-  if (recorded) learnAfterCorrection(host, row.conversation, row.post);
+  if (recorded) void learnFromCorrection(host, row.conversation, row.post);
 }
 
 function previousRouteLog(

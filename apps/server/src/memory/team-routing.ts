@@ -780,11 +780,11 @@ function dataRecord(row: Row): Record<string, unknown> {
   }
 }
 
-export function learnAfterCorrection(host: RoutingLearningHost, teamId: string, postId: string): void {
+export function learnFromCorrection(host: RoutingLearningHost, teamId: string, postId: string): Promise<void> {
   const work = Promise.resolve()
     .then(() =>
       serial(teamId, () => {
-        learnFromCorrection(host, teamId, postId);
+        learnLocked(host, teamId, postId);
       }),
     )
     .then(
@@ -811,7 +811,9 @@ export function learnAfterCorrection(host: RoutingLearningHost, teamId: string, 
       else pendingByPath.delete(path);
     }
   });
+  return work;
 }
+
 
 export async function routingLearned(db: DatabaseSync): Promise<void> {
   const path = databasePath(db);
@@ -836,7 +838,7 @@ function databasePath(db: DatabaseSync): string | null {
   return null;
 }
 
-function learnFromCorrection(host: RoutingLearningHost, teamId: string, postId: string): void {
+function learnLocked(host: RoutingLearningHost, teamId: string, postId: string): void {
   if (host.dataDir === undefined) return;
   const team = host.db.prepare("SELECT id FROM conversations WHERE id = ? AND kind = 'team'").get(teamId);
   if (team === undefined) return;
