@@ -5457,6 +5457,34 @@ html:lang(ko) .composer-input {
   cursor: default;
 }
 
+.routine-delete-button {
+  min-width: var(--size-control-sm);
+  min-height: var(--size-control-sm);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-danger-primary);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.routine-delete-button:is(:hover, :focus-visible):not(:disabled) {
+  background: var(--bg-danger-secondary);
+}
+
+.routine-delete-button:focus-visible {
+  color: var(--text-danger-primary);
+  outline: var(--focus-ring-width) solid var(--border-focus-primary);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.routine-delete-button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
 .routine-row-error {
   margin: 0;
   color: var(--text-danger-primary);

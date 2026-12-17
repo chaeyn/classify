@@ -120,6 +120,7 @@ export const STATES = [
     hover: ".titlebar button.context-chip",
   },
   { id: "bot-info", scenario: "server", enter: ["bot-info"] },
+  { id: "routine-delete-confirm", scenario: "server", enter: ["routine-delete-confirm"] },
   { id: "bot-info-rail", scenario: "default", enter: ["bot-info-rail"] },
   { id: "title-chip-info-closed", scenario: "default", enter: ["bot-info-rail", "closed"] },
   { id: "bot-menu", scenario: "default", enter: ["bot-menu", "Study"] },
@@ -3822,6 +3823,25 @@ export async function enterState(action, arg, mac) {
       () => document.querySelector(".bot-info [aria-label='Routines']"),
       "bot info routines",
     );
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    return true;
+  }
+  if (action === "routine-delete-confirm") {
+    const bot = await wait(
+      () =>
+        [...document.querySelectorAll(".sidebar button")].find((button) =>
+          (button.getAttribute("aria-label") || "").startsWith("Operations"),
+        ),
+      "Operations server bot",
+    );
+    bot.click();
+    await openBotInfoDialog("Operations");
+    const remove = await wait(
+      () => document.querySelector(".bot-info .routine-row .routine-delete-button"),
+      "routine delete button",
+    );
+    remove.click();
+    await wait(() => document.querySelector(".memory-dialog"), "routine delete confirm");
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     return true;
   }
