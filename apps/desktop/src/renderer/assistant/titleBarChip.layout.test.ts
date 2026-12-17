@@ -282,10 +282,10 @@ function insidePill(rect, x, y) {
 }
 
 function probePoint(button, label, x, y, inPill) {
-  const top = document.elementFromPoint(x, y)
-  const inside = !!(top && (top === button || button.contains(top)))
   const assistant = document.querySelector('.assistant')
   assistant.dataset.rail = 'closed'
+  const top = document.elementFromPoint(x, y)
+  const inside = !!(top && (top === button || button.contains(top)))
   if (top) {
     top.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: x, clientY: y }))
   }
