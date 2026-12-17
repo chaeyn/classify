@@ -4,10 +4,12 @@ import {
   extractAccountEmail,
   isAgentStorageEngine,
   isSubscriptionEngine,
+  providerOfAccount,
   subscriptionEngineSpec,
   statusPresentation,
   type HttpProvider,
   type ServerAccountEntry,
+  type SubscriptionAccount,
   type SubscriptionAccountGroup,
   type SubscriptionActionInput,
   type SubscriptionDeviceState,
@@ -50,6 +52,7 @@ type ProviderKind = 'subscription' | 'api-key'
 type ProviderRowName = {
   readonly providerKey: string
   readonly title: string
+  readonly mark: string
   readonly qualifier: string | null
   readonly kind: ProviderKind
   readonly kindLabel: string
@@ -79,13 +82,37 @@ export function derivedAccountLabel(provider: string): string {
   return SHORT_NAMES[provider] ?? 'Account'
 }
 
+const NEUTRAL_MARK = 'openai-compatible'
+
+function apiKeyDisplayName(label: string, provider: string): string {
+  return label.trim() || derivedAccountLabel(provider)
+}
+
+export function pickerGroupOf(account: SubscriptionAccount): {
+  readonly title: string
+  readonly provider: string
+} {
+  if (account.kind === 'api-key') {
+    return {
+      title: apiKeyDisplayName(account.label, account.provider),
+      provider: NEUTRAL_MARK,
+    }
+  }
+  const provider = providerOfAccount(account)
+  return { title: shortProviderName(provider), provider }
+}
+
 export function providerRowNames(groups: readonly SubscriptionAccountGroup[]): ProviderRowName[] {
   const keys = groups.map(providerKeyOf)
   const counts = new Map<string, number>()
   for (const key of keys) counts.set(key, (counts.get(key) ?? 0) + 1)
   return groups.map((group, index) => {
     const providerKey = keys[index] ?? providerKeyOf(group)
-    const title = shortProviderName(nameKeyOf(group))
+    const title =
+      group.kind === 'api-key'
+        ? apiKeyDisplayName(group.label, nameKeyOf(group))
+        : shortProviderName(nameKeyOf(group))
+    const mark = group.kind === 'api-key' ? NEUTRAL_MARK : nameKeyOf(group)
     const qualifier = (counts.get(providerKey) ?? 0) > 1 ? qualifierOf(group, title) : null
     const kind: ProviderKind = group.kind === 'api-key' ? 'api-key' : 'subscription'
     const kindLabel = t(kind === 'api-key' ? 'models.kind.apiKey' : 'models.kind.subscription')
@@ -93,6 +120,7 @@ export function providerRowNames(groups: readonly SubscriptionAccountGroup[]): P
     return {
       providerKey,
       title,
+      mark,
       qualifier,
       kind,
       kindLabel,

@@ -30,7 +30,7 @@ import type {
   SessionSettings,
   SettingsPatch,
 } from '../../shared/session-settings'
-import { shortProviderName } from '../../shared/provider-rows'
+import { pickerGroupOf } from '../../shared/provider-rows'
 import {
   accountKindLabel,
   accountKindOrder,
@@ -126,8 +126,9 @@ function dedupedModels(ordered: readonly OrderedList[]): ModelOption[] {
   const groups: string[] = []
   const byModel = new Map<string, Aggregate>()
   for (const { list, account } of ordered) {
-    const provider = providerOfAccount(account)
-    const group = shortProviderName(provider)
+    const groupInfo = pickerGroupOf(account)
+    const provider = groupInfo.provider
+    const group = groupInfo.title
     if (!groups.includes(group)) groups.push(group)
     const reason = unavailable(account)
     const catalog = account.kind === 'chatgpt' ? list.models.toReversed() : list.models
@@ -149,7 +150,7 @@ function dedupedModels(ordered: readonly OrderedList[]): ModelOption[] {
         name: readable,
         provider,
         group,
-        accountLabel: account.label,
+        accountLabel: account.kind === 'api-key' ? group : account.label,
         efforts: levels(model.efforts),
         unavailable: reason,
         available: reason === null,
