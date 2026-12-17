@@ -213,8 +213,9 @@ describe('team info rail member model cards layout', () => {
         expect(Math.max(...widths) - Math.min(...widths), `card widths at ${width}px`).toBeLessThan(
           1,
         )
+        const firstWidth = widths[0] ?? 0
         expect(
-          Math.abs(widths[0]! - sample.listWidth),
+          Math.abs(firstWidth - sample.listWidth),
           `card width fills list at ${width}px`,
         ).toBeLessThan(1)
         expect(
