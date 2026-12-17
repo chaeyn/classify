@@ -244,8 +244,9 @@ describe("migrate from an empty file", () => {
         { version: 93, name: "turn_input_message" },
         { version: 94, name: "worker_stream_turns" },
         { version: 95, name: "team_route_log" },
+        { version: 96, name: "team_member_seats" },
       ]);
-      expect(SCHEMA_VERSION).toBe(95);
+      expect(SCHEMA_VERSION).toBe(96);
       expect(tableNames(db).has("summary_chunks")).toBe(true);
       expect(tableNames(db).has("vault_notes")).toBe(true);
       expect(tableNames(db).has("vault_runs")).toBe(true);
@@ -526,6 +527,7 @@ describe("migrate from an empty file", () => {
         { version: 93, name: "turn_input_message" },
         { version: 94, name: "worker_stream_turns" },
         { version: 95, name: "team_route_log" },
+        { version: 96, name: "team_member_seats" },
       ]);
       expect(tableNames(db).has("entry_skips")).toBe(true);
       expect(columnNames(db, "turns")).toEqual(expect.arrayContaining(["partial_text", "prompt", "routine_id"]));
@@ -693,6 +695,42 @@ describe("migrate from an empty file", () => {
       expect(indexes.map((row) => row["name"])).toEqual(
         expect.arrayContaining(["turns_plan_step", "turns_team_post"]),
       );
+    } finally {
+      db.close();
+    }
+  });
+
+  it("adds a seat for every team member that lacks one (migration 96)", () => {
+    const db = openDatabase(tempDatabaseFile());
+    try {
+      migrate(
+        db,
+        MIGRATIONS.filter((migration) => migration.version <= 95),
+      );
+      const at = "2026-03-01T00:00:00.000Z";
+      db.prepare(
+        `INSERT INTO bots (id, name, appearance, fallback_chain, allowlist, created_at)
+         VALUES ('lead', 'Lead', '{}', '[]', '[]', ?), ('scout', 'Scout', '{}', '[]', '[]', ?)`,
+      ).run(at, at);
+      db.prepare(
+        "INSERT INTO conversations (id, bot_id, kind, title, created_at) VALUES ('team-1', 'lead', 'team', 'Launch', ?)",
+      ).run(at);
+      db.prepare(
+        "INSERT INTO team_members (conversation_id, bot_id, role) VALUES ('team-1', 'lead', 'leader'), ('team-1', 'scout', 'member')",
+      ).run();
+      db.prepare(
+        "INSERT INTO conversations (id, bot_id, kind, team_id, created_at) VALUES ('seat-lead', 'lead', 'seat', 'team-1', ?)",
+      ).run(at);
+      migrate(db);
+      const seats = db
+        .prepare("SELECT id, bot_id, team_id, kind FROM conversations WHERE kind = 'seat' ORDER BY bot_id")
+        .all() as { id: string; bot_id: string; team_id: string; kind: string }[];
+      expect(seats.map((seat) => [seat.bot_id, seat.team_id, seat.kind])).toEqual([
+        ["lead", "team-1", "seat"],
+        ["scout", "team-1", "seat"],
+      ]);
+      expect(seats[0]?.id).toBe("seat-lead");
+      expect(seats[1]?.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     } finally {
       db.close();
     }
@@ -946,6 +984,7 @@ describe("migrate from an empty file", () => {
         { version: 93, name: "turn_input_message" },
         { version: 94, name: "worker_stream_turns" },
         { version: 95, name: "team_route_log" },
+        { version: 96, name: "team_member_seats" },
       ]);
       db.prepare(
         `INSERT INTO entry_skips (account_id, model_id, skip_until, error)

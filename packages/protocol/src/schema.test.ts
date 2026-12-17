@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { METHODS, pairRequest, pairResponse } from "./methods.js";
-import { account, chain, connectionTool, connector, conversation, effort, filePath, id, isBackgroundUsage, MAX_CHAIN_ENTRIES, MAX_USAGE_WINDOWS, message, permissionMode, slug, timestamp } from "./model.js";
+import { account, chain, connectionTool, connector, conversation, effort, filePath, id, isBackgroundUsage, MAX_CHAIN_ENTRIES, MAX_USAGE_WINDOWS, message, permissionMode, slug, teamSeat, timestamp } from "./model.js";
 import { array, jsonValue, jsonValueOf, nullable, object, parse, string, tagged } from "./schema.js";
 
 describe("field rules", () => {
@@ -266,6 +266,14 @@ describe("field rules", () => {
     };
     expect(parse(conversation, empty).ok).toBe(true);
     expect(parse(conversation, { ...empty, preview: "x".repeat(201) }).ok).toBe(false);
+  });
+
+  it("lets a team seat carry a model and effort and still accepts seats without them", () => {
+    const seat = { bot: "bot-test", conversation: "conv-seat" };
+    expect(parse(teamSeat, seat).ok).toBe(true);
+    expect(parse(teamSeat, { ...seat, model: { account: "acct-1", model: "model-a" }, effort: "high" }).ok).toBe(true);
+    expect(parse(teamSeat, { ...seat, model: { model: "model-a" }, effort: null }).ok).toBe(true);
+    expect(parse(teamSeat, { ...seat, model: null, extra: 1 }).ok).toBe(false);
   });
 
   it("accepts a finite JSON value and refuses a non-finite number or 21 nested arrays", () => {
