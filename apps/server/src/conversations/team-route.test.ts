@@ -4,7 +4,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
 import { AuthenticationError } from "@typesafe-ai/sdk";
 import { afterEach, describe, expect, it } from "vitest";
-import type { Message, MethodName, ResponseFrame, Result, TeamRoute } from "@chaeyn/maru-protocol";
+import type { EventFrame, Message, MethodName, ResponseFrame, Result, TeamRoute } from "@chaeyn/maru-protocol";
 import { beginTurnToken, endTurnToken, TURN_TOKEN_ENV } from "../approvals/token.js";
 import { callMethod } from "../cli/client.js";
 import { run } from "../cli/run.js";
@@ -711,13 +711,9 @@ describe("team routing", () => {
 });
 
 describe("team classifying status", () => {
-  type ClassifyingFrame = {
-    readonly event: "team.classifying";
-    readonly seq: number;
-    readonly data: { readonly conversation: string; readonly post: string; readonly bot: string | null };
-  };
+  type ClassifyingFrame = Extract<EventFrame, { event: "team.classifying" }>;
   const classifyingEvents = (client: TestClient): ClassifyingFrame[] =>
-    client.events.filter((frame) => String(frame.event) === "team.classifying") as unknown as ClassifyingFrame[];
+    client.events.filter((frame): frame is ClassifyingFrame => frame.event === "team.classifying");
 
   it("shows the leader while the router decides, moves to the chosen member, and clears", async () => {
     const world = await boot({ routes: {}, reader: "", worker: "ok" });

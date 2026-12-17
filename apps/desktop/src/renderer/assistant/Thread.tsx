@@ -158,7 +158,12 @@ function rowActivity({ work, classifying }: Pick<TypingRow, 'work' | 'classifyin
   return { steps, hasWorkBody, thinking, live, label }
 }
 
-function TeamActivityRow({ agentId, work, progress, classifying }: Omit<TypingRow, 'kind' | 'key'>) {
+function TeamActivityRow({
+  agentId,
+  work,
+  progress,
+  classifying,
+}: Omit<TypingRow, 'kind' | 'key'>) {
   const t = useT()
   const agents = useAssistantSelector((state) => state.index.agents)
   const agent = agents.find((candidate) => candidate.id === agentId)

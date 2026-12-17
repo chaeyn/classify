@@ -1377,7 +1377,12 @@ function buildGroupTimeline(input: {
   }
 
   items.push(
-    ...typingRows(runsForTyping(input.runs, input.draft), input.subagents ?? [], input.group, input.routing),
+    ...typingRows(
+      runsForTyping(input.runs, input.draft),
+      input.subagents ?? [],
+      input.group,
+      input.routing,
+    ),
   )
   return items
 }

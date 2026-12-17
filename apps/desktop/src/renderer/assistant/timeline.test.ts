@@ -492,7 +492,9 @@ describe('group timeline', () => {
     const group = { coordinatorId: 'chief', coordinatorSessionKey: 'agent:chief:group-desk' }
     const timeline = (routing: { post: string; bot: string }[], runs: Run[] = []) =>
       buildTimeline({
-        entries: [{ message: message('u1', 'user', at(15, 10, 0)), delivery: { state: 'delivered' } }],
+        entries: [
+          { message: message('u1', 'user', at(15, 10, 0)), delivery: { state: 'delivered' } },
+        ],
         firstUnreadId: null,
         runs,
         draft: null,
@@ -502,18 +504,26 @@ describe('group timeline', () => {
         routing,
       } as Parameters<typeof buildTimeline>[0])
     const typing = (items: TimelineItem[]) =>
-      items.flatMap((item) =>
-        (item.kind === 'typing'
-          ? [item]
-          : item.kind === 'typing-group'
-            ? [...item.rows]
-            : []) as (typeof item & { classifying?: true; agentId?: string })[],
-      ).filter((row): row is typeof row & { agentId: string } => row.agentId !== undefined)
+      items
+        .flatMap(
+          (item) =>
+            (item.kind === 'typing'
+              ? [item]
+              : item.kind === 'typing-group'
+                ? [...item.rows]
+                : []) as (typeof item & { classifying?: true; agentId?: string })[],
+        )
+        .filter((row): row is typeof row & { agentId: string } => row.agentId !== undefined)
 
     it('shows the leader as classifying while routing decides', () => {
       const rows = typing(timeline([{ post: 'p1', bot: 'lead' }]))
       expect(rows).toHaveLength(1)
-      expect(rows[0]).toMatchObject({ kind: 'typing', key: 'typing-lead', agentId: 'lead', classifying: true })
+      expect(rows[0]).toMatchObject({
+        kind: 'typing',
+        key: 'typing-lead',
+        agentId: 'lead',
+        classifying: true,
+      })
     })
 
     it('moves the classifying row to the chosen member', () => {
@@ -522,7 +532,10 @@ describe('group timeline', () => {
     })
 
     it('replaces the classifying row when the member has a running row', () => {
-      const live = run('r-ada', at(15, 10, 1), { agentId: 'ada', sessionKey: 'agent:ada:seat-desk' })
+      const live = run('r-ada', at(15, 10, 1), {
+        agentId: 'ada',
+        sessionKey: 'agent:ada:seat-desk',
+      })
       const rows = typing(timeline([{ post: 'p1', bot: 'ada' }], [live]))
       expect(rows).toHaveLength(1)
       expect(rows[0]).toMatchObject({ kind: 'typing', key: 'typing-ada', agentId: 'ada' })

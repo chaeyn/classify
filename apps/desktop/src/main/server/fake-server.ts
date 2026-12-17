@@ -1147,7 +1147,6 @@ export class FakeMaruServer {
     this.#store({ event: 'team.classifying', seq: 0, data })
   }
 
-
   move(): Move | null {
     return this.#move
   }

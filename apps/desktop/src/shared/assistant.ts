@@ -578,7 +578,12 @@ export type DesignBotsResult = { ok: true; agentId: string } | { ok: false; erro
 export type DeleteAgentResult = { ok: true } | { ok: false; error: string }
 
 export interface AssistantApi extends Partial<MediaUploadApi> {
-  snapshot(): Promise<{ index: AssistantIndex; runs: Run[]; subagents?: Subagent[]; routing?: TeamRoutingStatus[] }>
+  snapshot(): Promise<{
+    index: AssistantIndex
+    runs: Run[]
+    subagents?: Subagent[]
+    routing?: TeamRoutingStatus[]
+  }>
   openSession(sessionKey: string | null): Promise<Message[] | SessionHistory>
   readSession(sessionKey: string): Promise<Message[] | SessionHistory>
   loadOlder?(sessionKey: string): Promise<SessionHistory>
