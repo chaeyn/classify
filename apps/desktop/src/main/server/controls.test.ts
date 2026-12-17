@@ -218,9 +218,7 @@ describe('Maru Server chat controls', () => {
       fetchedAt: '2026-01-02T03:04:05.000Z',
     })
     const view = await h.controls.controls({ agentId: null, sessionKey: null })
-    expect(
-      view.models.find((option) => option.short === 'DeepSeek V4.1 Flash Eco'),
-    ).toMatchObject({
+    expect(view.models.find((option) => option.short === 'DeepSeek V4.1 Flash Eco')).toMatchObject({
       ref: '@auto/deepseek/deepseek-v4.1-flash-eco',
       group: 'OpenGateway',
       provider: 'openai-compatible',
