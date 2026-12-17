@@ -134,7 +134,7 @@ describe("maru connector call", () => {
     const world = await boot();
     const result = await run(["connector", "call", "mail", "read_message"], { env: { MARU_HOME: world.dataDir } });
     expect(result.exitCode).toBe(1);
-    expect(result.stderr).toBe("maru: maru connector call runs inside a bot turn\n");
+    expect(result.stderr).toBe("maru: maru connector call needs a bot turn token. Run it through the maru MCP shell tool (the shell tool in the maru MCP server) instead.\n");
     await expect(
       callMethod(world.daemon.socketPath, "connector.call", { connection: "mail", tool: "read_message", arguments: {} }),
     ).rejects.toThrow("connector.call runs inside a bot turn");

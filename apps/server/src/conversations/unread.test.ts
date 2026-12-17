@@ -156,7 +156,7 @@ describe("unread, reactions, and edit", () => {
     const captured: ModelRequest[] = [];
     const world = await boot(captured, (index) => (index === 2 ? toolCall() : reply(`answer-${String(index)}`)));
     const missing = await run(["react", "msg-1", "star"], { env: { MARU_HOME: world.dataDir }, home: world.home });
-    expect(missing).toEqual({ exitCode: 1, stdout: "", stderr: "maru: maru react runs inside a bot turn\n" });
+    expect(missing).toEqual({ exitCode: 1, stdout: "", stderr: "maru: maru react needs a bot turn token. Run it through the maru MCP shell tool (the shell tool in the maru MCP server) instead.\n" });
     const bad = await run(["react"], { env: { MARU_HOME: world.dataDir }, home: world.home });
     expect(bad.exitCode).toBe(2);
     expect(bad.stderr).toContain("usage: maru react <message> <emoji>");

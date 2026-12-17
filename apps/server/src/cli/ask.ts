@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { CHOICE_LABEL_MAX, type ChoiceRequest, type RunRequest, type SecretRequest } from "@chaeyn/maru-protocol";
-import { TURN_TOKEN_ENV } from "../approvals/constants.js";
 import { UsageError } from "../daemon/errors.js";
 import { isRunRequest, parseRunAsk, runAskRun } from "./ask-run.js";
 import { callMethod } from "./client.js";
+import { missingTurnToken } from "./turn-token.js";
 import type { CliResult } from "./run.js";
 import { parseSecretAsk, runSecretAsk } from "./secret.js";
 
@@ -78,10 +78,8 @@ function optionOf(value: string): ChoiceRequest["options"][number] {
 export async function runAsk(args: AskArgs, socketPath: string, env: NodeJS.ProcessEnv): Promise<CliResult> {
   if (isSecretRequest(args)) return runSecretAsk(args, socketPath, env);
   if (isRunRequest(args)) return runAskRun(args, socketPath, env);
-  const token = env[TURN_TOKEN_ENV];
-  if (typeof token !== "string" || token.length === 0) {
-    return { exitCode: 1, stdout: "", stderr: "maru: maru ask runs inside a bot turn\n" };
-  }
+  const missing = missingTurnToken(env, "maru ask");
+  if (missing !== null) return missing;
   await callMethod(
     socketPath,
     "conversation.post",

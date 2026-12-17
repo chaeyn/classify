@@ -1,7 +1,7 @@
 import { featureMissingText } from "@chaeyn/maru-protocol";
-import { TURN_TOKEN_ENV } from "../approvals/constants.js";
 import { DaemonError, UsageError } from "../daemon/errors.js";
 import { callMethod } from "./client.js";
+import { missingTurnToken } from "./turn-token.js";
 import type { CliResult, RunOptions } from "./run.js";
 
 export type WebArgs = {
@@ -67,10 +67,8 @@ export function parseWebArgs(argv: readonly string[]): WebArgs {
 
 export async function runWeb(args: WebArgs, socketPath: string, options: RunOptions): Promise<CliResult> {
   const env = options.env ?? {};
-  const token = env[TURN_TOKEN_ENV];
-  if (typeof token !== "string" || token.length === 0) {
-    return { exitCode: 1, stdout: "", stderr: "maru: maru web search runs inside a bot turn\n" };
-  }
+  const missing = missingTurnToken(env, "maru web search");
+  if (missing !== null) return missing;
   const params = {
     query: args.query,
     ...(args.count === undefined ? {} : { count: args.count }),

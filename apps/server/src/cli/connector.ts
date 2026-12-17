@@ -10,11 +10,11 @@ import {
   type SettingValue,
   type ToolRule,
 } from "@chaeyn/maru-protocol";
-import { TURN_TOKEN_ENV } from "../approvals/constants.js";
 import { DaemonError, UsageError } from "../daemon/errors.js";
 import { promptPassphrase, readStdin } from "../secrets/passphrase.js";
 import { openBrowser, readRedirectLine } from "./account.js";
 import { callMethod } from "./client.js";
+import { missingTurnToken } from "./turn-token.js";
 import type { CliResult, RunOptions } from "./run.js";
 
 export type ConnectorArgs =
@@ -600,10 +600,8 @@ async function propose(
   options: RunOptions,
 ): Promise<CliResult> {
   const env = options.env ?? {};
-  const token = env[TURN_TOKEN_ENV];
-  if (typeof token !== "string" || token.length === 0) {
-    return { exitCode: 1, stdout: "", stderr: "maru: maru connector propose runs inside a bot turn\n" };
-  }
+  const missing = missingTurnToken(env, "maru connector propose");
+  if (missing !== null) return missing;
   const message = await callMethod(
     socketPath,
     "connector.propose",
@@ -623,10 +621,8 @@ async function callTool(
   options: RunOptions,
 ): Promise<CliResult> {
   const env = options.env ?? {};
-  const token = env[TURN_TOKEN_ENV];
-  if (typeof token !== "string" || token.length === 0) {
-    return { exitCode: 1, stdout: "", stderr: "maru: maru connector call runs inside a bot turn\n" };
-  }
+  const missing = missingTurnToken(env, "maru connector call");
+  if (missing !== null) return missing;
   const result = await callMethod(
     socketPath,
     "connector.call",
@@ -649,10 +645,8 @@ async function searchTools(
   options: RunOptions,
 ): Promise<CliResult> {
   const env = options.env ?? {};
-  const token = env[TURN_TOKEN_ENV];
-  if (typeof token !== "string" || token.length === 0) {
-    return { exitCode: 1, stdout: "", stderr: "maru: maru connector search runs inside a bot turn\n" };
-  }
+  const missing = missingTurnToken(env, "maru connector search");
+  if (missing !== null) return missing;
   const result = await callMethod(
     socketPath,
     "connector.search",
