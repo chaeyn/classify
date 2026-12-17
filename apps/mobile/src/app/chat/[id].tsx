@@ -63,6 +63,7 @@ import {
   type LocalFile,
 } from "../../lib/store";
 import { useViewing } from "../../lib/push";
+import { mergeTeamThread } from "../../lib/teams";
 
 type Row =
   | { key: string; kind: "message"; message: Message; speaker?: Bot }
@@ -72,10 +73,14 @@ type Row =
   | { key: string; kind: "working"; label: string; speaker?: Bot }
   | { key: string; kind: "approval"; approval: Approval };
 
-type Hold = {
+type HeldChat = {
   seq: number;
   draft: ChatState["draft"];
   turns: ChatState["turns"];
+};
+
+type Hold = {
+  chats: Record<string, HeldChat>;
   approvals: ReadonlySet<string>;
 };
 
@@ -117,12 +122,13 @@ export default function Chat() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const conversation = useMaru((s) => s.conversations[id]);
   const bots = useMaru((s) => s.bots);
-  const conversations = useMaru((s) => s.conversations);
   const approvals = useMaru((s) => s.approvals);
-  const chat = useMaru((s) => s.chats[id]);
+  const chats = useMaru((s) => s.chats);
+  const chat = chats[id];
   const connected = useMaru((s) => s.connection?.kind === "connected");
   const bot = conversation ? bots[conversation.bot] : undefined;
   const isTeam = conversation?.kind === "team";
+  const seats = conversation?.seats;
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [composerHeight, setComposerHeight] = useState(72);
@@ -136,16 +142,24 @@ export default function Chat() {
   const follow = (on: boolean) => {
     if (following.current === on) return;
     following.current = on;
-    setHold(
-      on || !chat
-        ? null
-        : {
-            seq: Math.max(0, ...Object.values(chat.messages).map((m) => m.seq)),
-            draft: chat.draft,
-            turns: chat.turns,
-            approvals: new Set(Object.keys(approvals)),
-          },
-    );
+    if (on || !conversation) {
+      setHold(null);
+      return;
+    }
+    const ids = isTeam
+      ? [id, ...(seats ?? []).map((seat) => seat.conversation)]
+      : [id];
+    const snapshot: Record<string, HeldChat> = {};
+    for (const conversationId of ids) {
+      const current = chats[conversationId];
+      if (!current) continue;
+      snapshot[conversationId] = {
+        seq: Math.max(0, ...Object.values(current.messages).map((m) => m.seq)),
+        draft: current.draft,
+        turns: current.turns,
+      };
+    }
+    setHold({ chats: snapshot, approvals: new Set(Object.keys(approvals)) });
   };
 
   useViewing(id);
@@ -153,52 +167,77 @@ export default function Chat() {
     void openChat(id);
   }, [id]);
   useEffect(() => {
+    if (!isTeam) return;
+    for (const seat of seats ?? []) void openChat(seat.conversation);
+  }, [id, isTeam, seats]);
+  useEffect(() => {
     void markRead(id);
   }, [id, conversation?.lastSeq]);
 
-  const speakerOf = useMemo(() => {
-    const seats = new Map(
-      (conversation?.seats ?? []).map((s) => [s.conversation, s.bot]),
-    );
-    return (message: Message): Bot | undefined => {
-      if (!isTeam) return undefined;
-      const tag = "team" in message ? message.team : undefined;
-      const botId = tag
-        ? (seats.get(tag.conversation) ?? conversations[tag.conversation]?.bot)
-        : conversation?.bot;
-      return botId ? bots[botId] : undefined;
-    };
-  }, [conversation, conversations, bots, isTeam]);
-
   const rows = useMemo<Row[]>(() => {
-    if (!chat) return [];
-    const draft = hold ? hold.draft : chat.draft;
-    const turns = hold ? hold.turns : chat.turns;
-    const ordered = Object.values(chat.messages)
-      .filter((m) => !m.replaced && (!hold || m.seq <= hold.seq))
-      .sort((a, b) => a.seq - b.seq);
+    const botOf = (conversationId: string): Bot | undefined => {
+      if (!isTeam || !conversation) return undefined;
+      if (conversationId === id) return bots[conversation.bot];
+      const seat = (seats ?? []).find(
+        (item) => item.conversation === conversationId,
+      );
+      return seat ? bots[seat.bot] : undefined;
+    };
+    const entries: { message: Message; speakerId: string | null }[] = [];
+    if (isTeam) {
+      if (!conversation) return [];
+      const teamChat = chats[id];
+      const memberMessages: Record<string, Message[]> = {};
+      for (const seat of seats ?? []) {
+        const seatChat = chats[seat.conversation];
+        if (seatChat) memberMessages[seat.bot] = Object.values(seatChat.messages);
+      }
+      const teamMessages: Message[] = teamChat
+        ? Object.values(teamChat.messages)
+        : [];
+      const merged = mergeTeamThread({
+        team: conversation,
+        bots,
+        teamMessages,
+        memberMessages,
+      });
+      for (const entry of merged) {
+        const held = hold?.chats[entry.message.conversation];
+        if (held && entry.message.seq > held.seq) continue;
+        entries.push({ message: entry.message, speakerId: entry.speakerId });
+      }
+    } else {
+      const current = chats[id];
+      if (!current) return [];
+      const held = hold?.chats[id];
+      const ordered = Object.values(current.messages)
+        .filter((m) => !m.replaced && (!held || m.seq <= held.seq))
+        .sort((a, b) => a.seq - b.seq);
+      for (const message of ordered)
+        entries.push({ message, speakerId: null });
+    }
     const list: Row[] = [];
     let last = 0;
     let lastSpeaker: string | undefined;
-    for (const m of ordered) {
+    for (const { message: m, speakerId } of entries) {
       const at = Date.parse(m.createdAt);
       if (at - last > GAP_MS) {
         list.push({ key: `t-${m.id}`, kind: "time", at: m.createdAt });
         lastSpeaker = undefined;
       }
       last = at;
-      const speaker = m.kind === "assistant" ? speakerOf(m) : undefined;
-
-      const showSpeaker =
-        speaker && speaker.id !== lastSpeaker ? speaker : undefined;
-      if (m.kind === "assistant") lastSpeaker = speaker?.id;
-      if (m.kind === "user") lastSpeaker = undefined;
       if (m.kind === "step") {
         const prev = list[list.length - 1];
         if (prev?.kind === "steps") prev.steps.push(m);
         else list.push({ key: `s-${m.id}`, kind: "steps", steps: [m] });
         continue;
       }
+      const speaker =
+        m.kind === "assistant" && speakerId ? bots[speakerId] : undefined;
+      const showSpeaker =
+        speaker && speaker.id !== lastSpeaker ? speaker : undefined;
+      if (m.kind === "assistant") lastSpeaker = speaker?.id;
+      if (m.kind === "user") lastSpeaker = undefined;
       list.push({
         key: m.id,
         kind: "message",
@@ -206,59 +245,92 @@ export default function Chat() {
         speaker: showSpeaker,
       });
     }
-    const stored = draft && chat.messages[draft.message];
-    if (draft && !(stored && (!hold || stored.seq <= hold.seq))) {
-      list.push({
-        key: `d-${draft.turn}`,
-        kind: "draft",
-        text: draft.text,
-        speaker: isTeam ? bot : undefined,
-      });
+    const chatIds = isTeam
+      ? [id, ...(seats ?? []).map((seat) => seat.conversation)]
+      : [id];
+    for (const conversationId of chatIds) {
+      const current = chats[conversationId];
+      if (!current) continue;
+      const held = hold?.chats[conversationId];
+      const draft: ChatState["draft"] = hold ? (held?.draft ?? null) : current.draft;
+      const turns: ChatState["turns"] = hold ? (held?.turns ?? {}) : current.turns;
+      const speaker = botOf(conversationId);
+      const stored = draft && current.messages[draft.message];
+      if (draft && !(stored && (!held || stored.seq <= held.seq))) {
+        list.push({
+          key: `d-${draft.turn}`,
+          kind: "draft",
+          text: draft.text,
+          speaker,
+        });
+      }
+      const active = Object.values(turns)
+        .filter((turn) => turn.state === "running" || turn.state === "queued")
+        .sort((a, b) =>
+          a.state === b.state
+            ? b.startedAt.localeCompare(a.startedAt)
+            : a.state === "running"
+              ? -1
+              : 1,
+        )[0];
+      if (
+        active &&
+        draft?.turn !== active.id &&
+        !Object.values(current.messages).some(
+          (m) =>
+            m.turn === active.id &&
+            (m.kind === "assistant" || m.kind === "step"),
+        )
+      ) {
+        list.push({
+          key: `w-${active.id}`,
+          kind: "working",
+          label: active.status ?? tr("chat.thinking"),
+          speaker,
+        });
+      }
     }
-    const active = Object.values(turns)
-      .filter((turn) => turn.state === "running" || turn.state === "queued")
-      .sort((a, b) =>
-        a.state === b.state
-          ? b.startedAt.localeCompare(a.startedAt)
-          : a.state === "running"
-            ? -1
-            : 1,
-      )[0];
-    if (
-      active &&
-      draft?.turn !== active.id &&
-      !ordered.some(
-        (m) =>
-          m.turn === active.id && (m.kind === "assistant" || m.kind === "step"),
-      )
-    ) {
-      list.push({
-        key: `w-${active.id}`,
-        kind: "working",
-        label: active.status ?? tr("chat.thinking"),
-        speaker: isTeam ? bot : undefined,
-      });
-    }
+    const seatConversations = new Set(
+      (seats ?? []).map((seat) => seat.conversation),
+    );
     for (const a of Object.values(approvals)) {
       if (hold && !hold.approvals.has(a.id)) continue;
-      if (a.state === "pending" && a.conversation === id)
+      if (
+        a.state === "pending" &&
+        (a.conversation === id ||
+          (isTeam && seatConversations.has(a.conversation)))
+      )
         list.push({ key: `a-${a.id}`, kind: "approval", approval: a });
     }
     return list.reverse();
-  }, [chat, approvals, hold, id, speakerOf, isTeam, bot, tr]);
+  }, [
+    chats,
+    conversation,
+    approvals,
+    hold,
+    id,
+    isTeam,
+    seats,
+    bots,
+    tr,
+  ]);
 
   useEffect(() => {
     if (following.current)
       thread.current?.scrollToOffset({ offset: 0, animated: false });
   }, [rows, keyboard]);
 
-  const running = useMemo(
-    () =>
-      chat
-        ? Object.values(chat.turns).some((turn) => turn.state === "running")
-        : false,
-    [chat],
-  );
+  const running = useMemo(() => {
+    const ids =
+      isTeam && conversation
+        ? [id, ...(seats ?? []).map((seat) => seat.conversation)]
+        : [id];
+    return ids.some((conversationId) =>
+      Object.values(chats[conversationId]?.turns ?? {}).some(
+        (turn) => turn.state === "running",
+      ),
+    );
+  }, [chats, conversation, id, isTeam, seats]);
 
   const uploading = picks.some((p) => p.state === "uploading");
   const ready = picks.flatMap((p) =>

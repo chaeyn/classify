@@ -46,6 +46,7 @@ export type State = {
   approvals: Record<string, Approval>;
 
   pins: readonly string[];
+  hidden: readonly string[];
   chats: Record<string, ChatState>;
 };
 
@@ -57,6 +58,7 @@ let state: State = {
   conversations: {},
   approvals: {},
   pins: [],
+  hidden: [],
   chats: {},
 };
 const listeners = new Set<() => void>();
@@ -98,6 +100,7 @@ export async function boot(): Promise<void> {
       conversations: Object.fromEntries(demoConversations.map((c) => [c.id, c])),
       approvals: Object.fromEntries(demoApprovals.map((a) => [a.id, a])),
       pins: demoPins,
+      hidden: [],
     }));
     return;
   }
@@ -148,7 +151,7 @@ export async function unpair(): Promise<void> {
   client = null;
   await clearPairing();
   await clearIdentity();
-  set((s) => ({ ...s, pairing: null, connection: null, bots: {}, conversations: {}, approvals: {}, pins: [], chats: {} }));
+  set((s) => ({ ...s, pairing: null, connection: null, bots: {}, conversations: {}, approvals: {}, pins: [], hidden: [], chats: {} }));
 }
 
 export async function changeAddress(url: string): Promise<string | null> {
@@ -208,7 +211,7 @@ async function reloadAll(): Promise<void> {
 
   try {
     const prefs = await c.request('prefs.get', {});
-    set((s) => ({ ...s, pins: prefs.pins }));
+    set((s) => ({ ...s, pins: prefs.pins, hidden: prefs.hidden ?? [] }));
   } catch (error) {
     if (__DEV__) console.warn('maru: prefs failed', error);
   }
@@ -248,6 +251,17 @@ export async function createTeam(input: { title: string; coordinator: string; me
     ? blankConversation(id, input.coordinator, 'team', {
         title: input.title,
         members: members.map((bot) => ({ bot, role: bot === input.coordinator ? 'leader' : 'member' })),
+        seats: members.map((bot) => {
+          const current = state.bots[bot];
+          const model = current?.chain[0];
+          const effort = current?.effort ?? null;
+          return {
+            bot,
+            conversation: newId('seat'),
+            ...(model ? { model } : {}),
+            ...(effort ? { effort } : {}),
+          };
+        }),
       } as Partial<Conversation>)
     : await getClient().request('team.create', { id, title: input.title, coordinator: input.coordinator, members });
   addConversation(conv);
@@ -357,8 +371,21 @@ export async function openChat(conversation: string, force = false): Promise<voi
   }
   if (!state.chats[conversation]) set((s) => ({ ...s, chats: { ...s.chats, [conversation]: emptyChat() } }));
   if (!client?.connected) return;
+  await loadChatPage(conversation);
+  if (state.conversations[conversation]?.kind === 'team') await openTeamSeats(conversation);
+}
+
+async function openTeamSeats(teamId: string): Promise<void> {
+  const conversation = state.conversations[teamId];
+  if (!conversation || conversation.kind !== 'team') return;
+  await Promise.all((conversation.seats ?? []).map((seat) => openChat(seat.conversation)));
+}
+
+async function loadChatPage(conversation: string): Promise<void> {
+  const c = client;
+  if (!c?.connected) return;
   try {
-    const page = await client.request('conversation.read', { conversation, limit: 50 });
+    const page = await c.request('conversation.read', { conversation, limit: 50 });
     updateChat(conversation, (chat) => {
       const messages = { ...chat.messages };
       for (const m of page.messages) messages[m.id] = m;
@@ -375,6 +402,16 @@ export async function openChat(conversation: string, force = false): Promise<voi
 }
 
 export async function loadOlder(conversation: string): Promise<void> {
+  const conversationRow = state.conversations[conversation];
+  if (conversationRow?.kind === 'team') {
+    const seats = (conversationRow.seats ?? []).map((seat) => seat.conversation);
+    await Promise.all([loadOlderPage(conversation), ...seats.map((seat) => loadOlderPage(seat))]);
+    return;
+  }
+  await loadOlderPage(conversation);
+}
+
+async function loadOlderPage(conversation: string): Promise<void> {
   const chat = state.chats[conversation];
   if (!chat || !chat.more || chat.loading || !client?.connected) return;
   const oldest = Object.values(chat.messages).reduce<number | null>(
@@ -465,6 +502,61 @@ export async function stopTurn(conversation: string): Promise<void> {
   await getClient().request('conversation.stop', { conversation, key: newId('k') });
 }
 
+export type TeamRuleKind = 'memory' | 'routing';
+
+function patchMessage(id: string, patch: (message: Message) => Message): void {
+  set((s) => {
+    let changed = false;
+    const chats = { ...s.chats };
+    for (const [conversation, chat] of Object.entries(chats)) {
+      const current = chat.messages[id];
+      if (!current) continue;
+      const next = patch(current);
+      if (next === current) continue;
+      chats[conversation] = { ...chat, messages: { ...chat.messages, [id]: next } };
+      changed = true;
+    }
+    return changed ? { ...s, chats } : s;
+  });
+}
+
+export async function undoTeamRule(kind: TeamRuleKind, message: Message): Promise<void> {
+  if (message.kind !== 'event') return;
+  if (kind === 'memory') {
+    const event = message.teamMemory;
+    if (!event) return;
+    if (!DEMO) {
+      await getClient().request('team.memory.change', {
+        op: 'undo',
+        team: event.team,
+        key: newId('k'),
+        message: message.id,
+      });
+    }
+  } else {
+    const event = message.teamRouting;
+    if (!event) return;
+    if (!DEMO) {
+      await getClient().request('team.routing.change', {
+        op: 'undo',
+        team: event.team,
+        key: newId('k'),
+        message: message.id,
+      });
+    }
+  }
+  patchMessage(message.id, (current) => {
+    if (current.kind !== 'event') return current;
+    if (kind === 'memory' && current.teamMemory) {
+      return { ...current, teamMemory: { ...current.teamMemory, undone: true } };
+    }
+    if (kind === 'routing' && current.teamRouting) {
+      return { ...current, teamRouting: { ...current.teamRouting, undone: true } };
+    }
+    return current;
+  });
+}
+
 export async function markRead(conversation: string): Promise<void> {
   const conv = state.conversations[conversation];
   if (!conv || conv.unread === 0 || !client?.connected) return;
@@ -540,6 +632,7 @@ function applyEvent(frame: EventFrame): void {
     case 'prefs': {
       const data = frame.data;
       if (data.change === 'pins') set((s) => ({ ...s, pins: data.pins }));
+      else if (data.change === 'hidden') set((s) => ({ ...s, hidden: data.hidden }));
       return;
     }
     case 'approval': {

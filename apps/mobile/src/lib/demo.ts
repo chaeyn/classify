@@ -37,6 +37,11 @@ export const demoConversations: Conversation[] = [
   conv('c-team', 'chief', 'team', '', 20, 0, {
     title: '런칭 주간',
     members: [{ bot: 'chief', role: 'leader' }, { bot: 'research', role: 'member' }, { bot: 'design', role: 'member' }],
+    seats: [
+      { bot: 'chief', conversation: 'c-team-seat-chief', model: { account: 'acc-claude', model: 'claude-opus-5-5' }, effort: 'high' },
+      { bot: 'research', conversation: 'c-team-seat-research', model: { account: 'acc-claude', model: 'claude-sonnet-5-5' } },
+      { bot: 'design', conversation: 'c-team-seat-design' },
+    ],
   } as Partial<Conversation>),
   conv('c-quick', 'research', 'quick', '오늘 환율 기준으로 계산하면 약 41만 원이에요.', 130),
 ];
@@ -214,6 +219,12 @@ export function demoCall(method: string, params: unknown): unknown {
           { id: 'developer', name: 'Developer', role: 'Engineering', description: 'Reads code, fixes bugs, and runs tests on your computers.', instructions: '', starter: 'Which repo are we working in?' },
         ],
       };
+    case 'team.memory.change':
+      return { rules: [], tokens: 0, cap: 600, message: p.message ?? 'msg-team-memory' };
+    case 'team.routing.change':
+      return { rules: [], tokens: 0, cap: 600, max: 20, message: p.message ?? 'msg-team-routing' };
+    case 'prefs.hidden.set':
+      return { hidden: p.hidden ?? [] };
     case 'connector.list':
       return {
         connectors: [
