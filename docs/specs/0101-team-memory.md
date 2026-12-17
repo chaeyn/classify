@@ -2,7 +2,7 @@
 
 - Status: proposed
 - Issue: #2143
-- Related: specs [0004](0004-memory-and-profile.md) (memory layers), [0062](0062-long-term-memory.md) (items), [0074](0074-second-brain.md) §4.4 (Facts snapshot), [0084](0084-team-plans.md) (plans), [0091](0091-settings-trim.md) (Memory page), [0095](0095-token-half-2043.md) (token budget), [ADR 0057](../adr/0057-team-memory-files.md)
+- Related: specs [0004](0004-memory-and-profile.md) (memory layers), [0062](0062-long-term-memory.md) (items), [0074](0074-second-brain.md) §4.4 (Facts snapshot), [0084](0084-team-plans.md) (plans), [0091](0091-settings-trim.md) (Memory page), [0095](0095-token-half-2043.md) (token budget), [0102](0102-team-routing-corrections.md) (team routing corrections), [ADR 0057](../adr/0057-team-memory-files.md), [ADR 0058](../adr/0058-routing-rules-own-file.md)
 
 ## Goal
 
@@ -39,7 +39,7 @@ Today the rule goes into one bot's `memory/facts.md` or SOUL. Members share only
 
 ### a. Storage
 
-`facts.md` holds one rule per line: `- <rule> (as of YYYY-MM-DD)`. Editing or removing a rule moves the old line to `superseded.md` with `retireItem`. `readMemoryText` and `writeMemoryText` (`bots/files.ts`) take a bot id today. They change to take a memory folder, so bots and teams share one implementation.
+`facts.md` holds one rule per line: `- <rule> (as of YYYY-MM-DD)`. Editing or removing a rule moves the old line to `superseded.md` with `retireItem`. `readMemoryText` and `writeMemoryText` (`bots/files.ts`) take a bot id today. They change to take a memory folder, so bots and teams share one implementation. Routing rules use a second file, `teams/<team id>/memory/routing.md`, in the same item format with their own cap, lock, methods, and `superseded.md` lines (ADR 0058, spec 0102).
 
 Alternatives: a database table, a copy in each member's `facts.md`, or a field on the conversation row. ADR 0057 says why each was rejected.
 
