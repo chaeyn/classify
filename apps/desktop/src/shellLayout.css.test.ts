@@ -54,7 +54,7 @@ describe('shell layout CSS contracts', () => {
 
   it('makes the whole bot chip one click target by keeping its children out of hit testing', () => {
     expect(squash(panelCss)).toContain(
-      '.titlebar .context-chip.lg-button > * { pointer-events: none; }',
+      '.titlebar .context-chip.glass-chip > * { pointer-events: none; }',
     )
   })
 

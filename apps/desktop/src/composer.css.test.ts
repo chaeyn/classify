@@ -77,3 +77,14 @@ describe('composer CSS contracts', () => {
     expect(hasDecl(highlight, 'pointer-events', 'none')).toBe(true)
   })
 })
+
+describe('composer paint containment', () => {
+  it('scopes the composer stacking context and gives the composer bar its own layer', () => {
+    const field = blockBody(panelCss, '.composer-field')
+    const bar = blockBody(panelCss, '.composer-bar')
+    const highlight = blockBody(panelCss, '.composer-highlight')
+    expect(hasDecl(field, 'isolation', 'isolate')).toBe(true)
+    expect(hasDecl(bar, 'will-change', 'transform')).toBe(true)
+    expect(hasDecl(highlight, 'z-index', '2')).toBe(true)
+  })
+})
