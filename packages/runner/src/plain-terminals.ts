@@ -11,6 +11,7 @@ interface PlainTerminal {
   readonly pty: Pty
   replay: string
   readonly sinks: Map<number, RunSink>
+  detachPty: () => void
 }
 
 export function createPlainTerminals(deps: {
@@ -24,7 +25,10 @@ export function createPlainTerminals(deps: {
     const terminal = terminals.get(key)
     if (!terminal) return
     terminals.delete(key)
-    for (const sink of terminal.sinks.values()) sink.status(key, 'disconnected')
+    terminal.detachPty()
+    const sinks = [...terminal.sinks.values()]
+    terminal.sinks.clear()
+    for (const sink of sinks) sink.status(key, 'disconnected')
   }
 
   return {
@@ -61,15 +65,25 @@ export function createPlainTerminals(deps: {
         cwd: shown,
         persistent: false,
       }
-      const terminal: PlainTerminal = { summary, pty, replay: '', sinks: new Map() }
+      const terminal: PlainTerminal = {
+        summary,
+        pty,
+        replay: '',
+        sinks: new Map(),
+        detachPty: () => undefined,
+      }
       terminals.set(key, terminal)
-      pty.onData((data) => {
-        terminal.replay = (terminal.replay + data).slice(-REPLAY_MAX_CHARS)
-        for (const sink of terminal.sinks.values()) sink.data(key, data)
+      const data = pty.onData((chunk) => {
+        terminal.replay = (terminal.replay + chunk).slice(-REPLAY_MAX_CHARS)
+        for (const sink of terminal.sinks.values()) sink.data(key, chunk)
       })
-      pty.onExit(() => {
+      const exit = pty.onExit(() => {
         end(key)
       })
+      terminal.detachPty = () => {
+        data.dispose()
+        exit.dispose()
+      }
       return summary
     },
 
@@ -106,7 +120,10 @@ export function createPlainTerminals(deps: {
     },
 
     dispose(): void {
-      for (const terminal of terminals.values()) terminal.pty.kill()
+      for (const terminal of terminals.values()) {
+        terminal.detachPty()
+        terminal.pty.kill()
+      }
       terminals.clear()
     },
   }
