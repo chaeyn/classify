@@ -458,6 +458,7 @@ export const STATES = [
   },
   { id: "get-started-offers", scenario: "get-started-offers", enter: null, reveal: ".get-started-offers" },
   { id: "sidebar-account-chip", scenario: "server-settings", enter: null, reveal: ".user-chip-row" },
+  { id: "sidebar-account-menu", scenario: "server-settings", enter: ["account-menu"] },
   { id: "memory-empty", scenario: "memory-empty", enter: ["memory"] },
   { id: "memory-few", scenario: "default", enter: ["memory"], reveal: ".memory-facts-group" },
   { id: "memory-files", scenario: "default", enter: ["memory", "files"], reveal: ".memory-files-group" },
@@ -2518,6 +2519,14 @@ export async function enterState(action, arg, mac) {
       button.click();
       return settleDialog();
     });
+  }
+  if (action === "account-menu") {
+    const trigger = await wait(() => document.querySelector(".user-chip"), "account chip");
+    trigger.dispatchEvent(
+      new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, pointerType: "mouse" }),
+    );
+    await wait(() => document.querySelector(".sidebar-account-menu"), "account menu");
+    return true;
   }
   if (action === "demo-approval") {
     await wait(() => document.querySelector(".thread-scroll .draft-card"), "approval card");
