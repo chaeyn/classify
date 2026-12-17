@@ -40,6 +40,7 @@ const EditBotDialog = lazy(() =>
   import('./EditBotDialog').then((mod) => ({ default: mod.EditBotDialog })),
 )
 import { loadBotTeams, loadPendingBotTeams, subscribeBotTeams } from './teams'
+import { revealChatPane } from '../workspace/workspaceStore'
 import {
   hideBot,
   loadHiddenBots,
@@ -1092,7 +1093,10 @@ export function Sidebar({
     },
   }
 
-  const selectAgent = (agentId: string) => store.dispatch({ type: 'select-agent', agentId })
+  const selectAgent = (agentId: string) => {
+    store.dispatch({ type: 'select-agent', agentId })
+    revealChatPane()
+  }
   const appearance = useAppearance()
   const resolvedTheme = resolveTheme(appearance.theme)
   const sidebarBg = sidebarSurfaceColor(resolvedTheme)
@@ -1252,14 +1256,15 @@ export function Sidebar({
                   selected={view?.kind === 'group' && view.groupId === group.id}
                   unread={teamUnread(sessions, group.sessionKey, view?.session?.key ?? null)}
                   layout={layout}
-                  onSelect={() =>
+                  onSelect={() => {
                     store.dispatch({
                       type: 'select-group',
                       groupId: group.id,
                       coordinatorId: group.coordinatorId,
                       sessionKey: group.sessionKey,
                     })
-                  }
+                    revealChatPane()
+                  }}
                   onEdit={() => setManagingGroup({ group, mode: 'edit' })}
                   onDelete={() => setManagingGroup({ group, mode: 'delete' })}
                 />
