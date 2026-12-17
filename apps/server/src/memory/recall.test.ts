@@ -158,6 +158,18 @@ describe("history across the bot's chats and memory", () => {
     expect(found).not.toContain("secret plan");
   });
 
+  it("finds active team rules for a member and never for a bot outside the team", async () => {
+    const made = await world();
+    writeTeamRules(
+      made,
+      "- Workers commit once per step. (as of 2026-11-20)\n- Workers commit twice per step. (as of 2026-01-01) (superseded 2026-02-01)\n",
+    );
+    const found = searchHistory(made.db, made.main, "Workers commit per step", 10, made.dataDir).text;
+    expect(found).toContain("[team Alpha rule, as of 2026-11-20] Workers commit once per step.");
+    expect(found).not.toContain("Workers commit twice");
+    expect(searchHistory(made.db, made.otherMain, "Workers commit per step", 10, made.dataDir).text).toBe("No matches.");
+  });
+
   it("finds Korean text with a particle on the word", async () => {
     const made = await world();
     say(made, made.main, "person", "신제품 출시일은 4월 17일로 옮겼어.");

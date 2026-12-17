@@ -8,8 +8,9 @@ export type EvalChat = "main" | "seat";
 
 export interface EvalCase {
   readonly id: string;
-  readonly group: "control" | "cross-chat" | "folded" | "over-cap" | "superseded" | "negative";
+  readonly group: "control" | "cross-chat" | "folded" | "over-cap" | "superseded" | "team" | "negative";
   readonly facts?: string;
+  readonly teamRules?: string;
   readonly main?: readonly EvalLine[];
   readonly seat?: readonly EvalLine[];
   readonly fold?: {
@@ -193,6 +194,22 @@ export const CASES: readonly EvalCase[] = [
     ask: { chat: "main", text: "Which currency do we invoice in?", keywords: "invoice currency" },
     expect: "Swiss francs",
     stale: "euros",
+  },
+  {
+    id: "team-rule-in-1to1",
+    group: "team",
+    teamRules: "- Workers commit once per finished step. (as of 2026-11-20)\n",
+    main: chatter,
+    ask: { chat: "main", text: "What is the rule for workers commit per step?", keywords: "workers commit step" },
+    expect: "Workers commit once per finished step",
+  },
+  {
+    id: "negative-team-rule-unrelated",
+    group: "negative",
+    teamRules: "- Workers commit once per finished step. (as of 2026-11-20)\n",
+    main: chatter,
+    ask: { chat: "main", text: "Can you write a haiku about autumn rain?", keywords: "haiku autumn rain" },
+    expect: null,
   },
   {
     id: "negative-unrelated",
