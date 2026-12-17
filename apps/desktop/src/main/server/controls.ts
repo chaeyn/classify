@@ -118,21 +118,66 @@ type Aggregate = {
   efforts: Choice[]
   unavailable: string | null
   available: boolean
+  order: number
   status?: 'current' | 'legacy'
   isNew?: boolean
 }
 
+type GroupOwner = {
+  readonly group: string
+  readonly provider: string
+  readonly accountLabel: string
+}
+
+function nativeProvidersOf(id: string): readonly string[] {
+  if (id.startsWith('claude-')) return ['claude']
+  if (id.startsWith('gemini-')) return ['antigravity']
+  if (id.startsWith('grok-')) return ['grok']
+  if (id.startsWith('composer-') || id.startsWith('cursor-')) return ['cursor']
+  if (id.startsWith('gpt-') || /^o[134](?:-|$)/.test(id)) return ['chatgpt', 'codex']
+  return []
+}
+
+function groupOwners(ordered: readonly OrderedList[]): Map<string, GroupOwner> {
+  const owners = new Map<string, GroupOwner>()
+  for (const { account } of ordered) {
+    if (account.kind === 'api-key') continue
+    const provider = providerOfAccount(account)
+    if (owners.has(provider)) continue
+    const groupInfo = pickerGroupOf(account)
+    owners.set(provider, {
+      group: groupInfo.title,
+      provider: groupInfo.provider,
+      accountLabel: account.label,
+    })
+  }
+  return owners
+}
+
+function ownerOf(id: string, owners: ReadonlyMap<string, GroupOwner>): GroupOwner | undefined {
+  return nativeProvidersOf(id)
+    .map((provider) => owners.get(provider))
+    .find((owner) => owner !== undefined)
+}
+
 function dedupedModels(ordered: readonly OrderedList[]): ModelOption[] {
   const groups: string[] = []
+  const owners = groupOwners(ordered)
   const byModel = new Map<string, Aggregate>()
+  let seq = 0
   for (const { list, account } of ordered) {
-    const groupInfo = pickerGroupOf(account)
-    const provider = groupInfo.provider
-    const group = groupInfo.title
-    if (!groups.includes(group)) groups.push(group)
+    const accountGroup = pickerGroupOf(account)
+    if (!groups.includes(accountGroup.title)) groups.push(accountGroup.title)
     const reason = unavailable(account)
     const catalog = account.kind === 'chatgpt' ? list.models.toReversed() : list.models
     for (const model of catalog) {
+      const order = seq
+      seq += 1
+      const owner = ownerOf(model.id, owners)
+      const group = owner?.group ?? accountGroup.title
+      const provider = owner?.provider ?? accountGroup.provider
+      const accountLabel =
+        owner?.accountLabel ?? (account.kind === 'api-key' ? group : account.label)
       const readable = displayModelName(model.name ?? model.label ?? model.id)
       const existing = byModel.get(model.id)
       if (existing) {
@@ -142,7 +187,15 @@ function dedupedModels(ordered: readonly OrderedList[]): ModelOption[] {
           existing.efforts.push({ id: effort, label: effort })
         }
         if (reason === null) existing.available = true
-        if (model.isNew === true) existing.isNew = true
+        if (group === accountGroup.title) {
+          existing.order = order
+          existing.name = readable
+          existing.unavailable = reason
+          if (model.status === undefined) delete existing.status
+          else existing.status = model.status
+          if (model.isNew === true) existing.isNew = true
+          else delete existing.isNew
+        }
         continue
       }
       byModel.set(model.id, {
@@ -150,10 +203,11 @@ function dedupedModels(ordered: readonly OrderedList[]): ModelOption[] {
         name: readable,
         provider,
         group,
-        accountLabel: account.kind === 'api-key' ? group : account.label,
+        accountLabel,
         efforts: levels(model.efforts),
         unavailable: reason,
         available: reason === null,
+        order,
         ...(model.status === undefined ? {} : { status: model.status }),
         ...(model.isNew === true ? { isNew: true } : {}),
       })
@@ -162,6 +216,7 @@ function dedupedModels(ordered: readonly OrderedList[]): ModelOption[] {
   return groups.flatMap((group) =>
     [...byModel.values()]
       .filter((model) => model.group === group)
+      .sort((left, right) => left.order - right.order)
       .map((model) => ({
         ref: modelOnlyRef(model.id),
         name: model.name,
