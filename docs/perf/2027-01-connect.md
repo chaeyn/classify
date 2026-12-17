@@ -1,15 +1,15 @@
 # Connect path measurements, January 2027
 
-Issues #1830, #1828, and #1829, spec [0088](../specs/0088-connect.md), [ADR 0052](../adr/0052-connect-key-reach.md). This report covers spec 0088 phase 9: the four paths (LAN direct, Tailscale or another legacy `address` reach, direct WebRTC, and the relay), the lab subset at 150 ms delay and 5% loss, and the cut-over rules in "Measurement plan (#1830)". Follow-up measurements from [#2004](https://github.com/chaeyn/maru/issues/2004) add channel 3 binary file pieces in the bench client, the network-change recovery scenario, and the Rule 2 RPC RTT profile.
+Issues #1830, #1828, and #1829, spec [0088](../specs/0088-connect.md), [ADR 0052](../adr/0052-connect-key-reach.md). This report covers spec 0088 phase 9: the four paths (LAN direct, Tailscale or another legacy `address` reach, direct WebRTC, and the relay), the lab subset at 150 ms delay and 5% loss, and the cut-over rules in "Measurement plan (#1830)". Follow-up measurements from [#2004](https://github.com/chaeyn/maru/issues/2004) add channel 3 binary file pieces in the bench client, the network-change recovery scenario, the Rule 2 RPC RTT profile, and the school Wi-Fi rows.
 
 ## Decision before running
 
 The cut-over moves joined devices and files to the `key` reach by default only when all five cut-over rules hold. They do not hold:
 
-1. **Rule 1 (connect on all three networks):** not run yet for the LTE hotspot and the UDP-blocking school Wi-Fi. The relay and a direct WebRTC path connect on the measured networks, including the remote WPA2-Enterprise Wi-Fi and the home 2.4 GHz WPA2 Wi-Fi. Direct attached 5 of 5 on both the remote WPA2-Enterprise network and the home Wi-Fi.
-2. **Rule 2 (direct RPC RTT near Tailscale):** passes on the measured home Wi-Fi with the small `features.report` RPC probe: direct p50 4.86 ms against Tailscale 5.49 ms (difference -0.63 ms; allowance 2 ms), and p95 8.12 ms against 22.68 ms. The earlier failure on the remote WPA2-Enterprise network (direct 15.27 ms against Tailscale 10.29 ms) used `app.version`, whose response is 4,332 bytes of feature and event names. Interleaved 5-run pairs on home Wi-Fi with `app.version` also stay inside the allowance: direct p50 8.56 ms against 7.73 ms (+0.83 ms), p95 13.33 ms against 12.29 ms (+8.5%). The remote WPA2-Enterprise network and the school Wi-Fi were not repeated with the new probe, so Rule 2 is not verified on all networks.
+1. **Rule 1 (connect on all three networks):** not run yet for the LTE hotspot. The relay and a direct WebRTC path connect on the measured networks, including the remote WPA2-Enterprise Wi-Fi, the home 2.4 GHz WPA2 Wi-Fi, and the UDP-blocking school Wi-Fi. On the school Wi-Fi, the Tailscale address and public relay paths connected 5 of 5, and direct attached 5 of 5 on both host and STUN ICE (`host->host/UDP`) with both machines' Tailscale active; direct did not fall back to the relay. Direct attached 5 of 5 on the remote WPA2-Enterprise network and the home Wi-Fi.
+2. **Rule 2 (direct RPC RTT near Tailscale):** passes on the measured home Wi-Fi with the small `features.report` RPC probe: direct p50 4.86 ms against Tailscale 5.49 ms (difference -0.63 ms; allowance 2 ms), and p95 8.12 ms against 22.68 ms. The earlier failure on the remote WPA2-Enterprise network (direct 15.27 ms against Tailscale 10.29 ms) used `app.version`, whose response is 4,332 bytes of feature and event names. Interleaved 5-run pairs on home Wi-Fi with `app.version` also stay inside the allowance: direct p50 8.56 ms against 7.73 ms (+0.83 ms), p95 13.33 ms against 12.29 ms (+8.5%). On the school Wi-Fi, the 5-run `features.report` medians also pass: direct host p50 8.17 ms against Tailscale 7.83 ms (+0.34 ms), p95 27.40 ms against 33.70 ms; direct STUN p50 8.12 ms against 7.83 ms (+0.29 ms), p95 18.06 ms against 33.70 ms. The remote WPA2-Enterprise network was not repeated with the new probe, so Rule 2 is not verified on all networks.
 3. **Rule 3 (Wi-Fi to LTE recovery):** the harness now has a network-change scenario that drops the active direct path, starts an ICE restart, and waits for traffic. In the lab (150 ms each way, 5% loss, local relay, 5 runs) recovery p95 is 1372.22 ms (p50 1224.70 ms, spread 402.09 ms; reattach p50 871.74 ms). The lab keeps the relay session up and does not model the one-second interface watch or a relay reconnect, so the real Wi-Fi to LTE switch is not run yet.
-4. **Rule 4 (direct 100 MB throughput and chat gap growth):** direct 100 MB throughput is now measured with channel 3 binary pieces. On home Wi-Fi (5 runs), direct throughput p50 is 3.62 MiB/s (spread 0.12) against Tailscale 3.73 MiB/s (spread 0.62), 97.1% of Tailscale, which passes the 80% threshold. Direct chat token gap p95 grew 93.8% during the transfer (13.04 ms to 25.27 ms), over the 20% allowance, and Tailscale grew 324.1% (15.00 ms to 63.62 ms). In loopback with a local relay, direct host throughput is 74.8% of address (59.23 against 79.15 MiB/s); in the 10 MB lab run it is 75.4% (0.49 against 0.65 MiB/s). Rule 4 still fails on chat gap growth and on some throughput comparisons. On the earlier remote WPA2-Enterprise network, chat gap p95 during a 10 MB Tailscale pull grew by 54.6% (24.18 ms to 37.38 ms).
+4. **Rule 4 (direct 100 MB throughput and chat gap growth):** direct 100 MB throughput is now measured with channel 3 binary pieces. On home Wi-Fi (5 runs), direct throughput p50 is 3.62 MiB/s (spread 0.12) against Tailscale 3.73 MiB/s (spread 0.62), 97.1% of Tailscale, which passes the 80% threshold. Direct chat token gap p95 grew 93.8% during the transfer (13.04 ms to 25.27 ms), over the 20% allowance, and Tailscale grew 324.1% (15.00 ms to 63.62 ms). In loopback with a local relay, direct host throughput is 74.8% of address (59.23 against 79.15 MiB/s); in the 10 MB lab run it is 75.4% (0.49 against 0.65 MiB/s). Rule 4 still fails on chat gap growth and on some throughput comparisons. On the earlier remote WPA2-Enterprise network, chat gap p95 during a 10 MB Tailscale pull grew by 54.6% (24.18 ms to 37.38 ms). On the school Wi-Fi (5 runs), direct host throughput is 4.59 MiB/s against Tailscale 4.50 MiB/s (102.0%) and direct STUN is 4.34 MiB/s (96.4%); direct STUN chat gap p95 grew 46.0% (15.98 ms to 23.33 ms), over the 20% allowance, and direct host p95 fell from a bursty 34.02 ms baseline to 19.49 ms.
 5. **Rule 5 (a heavy relay day under 50% of a self-deployed relay's limits):** passes the measured 60 s relay window: 110,842 messages per hour at 20 streamed deltas/s. Scaling that window to 8 hours gives 886,736 messages, 44,337 Durable Object requests (44.3% of the 100,000 daily limit), and 3,600 GB-s of awake duration (27.7% of the 13,000 GB-s daily limit). This is a single 60 s window and does not by itself pass the other four rules.
 
 The cut-over therefore does not apply. `PATH_CUTOVER.joinedLinks` is `false` in `packages/protocol/src/connect/session.ts`, so a joined device that has both a legacy reach and a `key` reach keeps the legacy reach first. A device paired by link has only the `key` reach and connects by server key. Files ride the active link: over a Connect session, `device.pull` and `device.push` pieces travel on channel 3 in 64 KiB binary frames when both peers support it; on the legacy path they stay base64 JSON on channel 0. The headless bench client now answers with the same channel 3 pieces on Connect links.
@@ -20,9 +20,9 @@ The open gaps are tracked in [#2004](https://github.com/chaeyn/maru/issues/2004)
 
 - **Harness.** `scripts/connect-bench.mjs` starts a built Maru Server, pairs a synthetic `test-box` device with a fresh Ed25519 and X25519 key, and drives a headless client over `--path address`, `--path relay`, or `--path direct` (`--ice host` or `--ice stun`). It prints JSON. `--local-relay` starts `wrangler dev --local`; the default relay is the public `https://relay.maru.chaeyn.com`. `--serve-session` and `--client-session` split the server and client across machines. On Connect links the headless client advertises `device.files.binary` and answers `device.pull` and `device.push` with 64 KiB channel 3 frames; the address path keeps base64 JSON on channel 0. `--network-runs N` (direct path only) drops the active direct path, starts an ICE restart, and reports reattach, recovery, and probe times.
 - **Metrics.** First connect and reconnect (ms), RPC RTT (`features.report` with empty params and an empty result), `app.version` RPC RTT (4,332-byte response) as a separate value, time from `conversation.send` to the first `message.delta` from `apps/server/bench/fake-model.mjs`, bytes per full TUI redraw from `packages/protocol/fixtures/terminal-state/redraw.json`, 100 MB file throughput through `device.pull`, chat token gaps during the transfer, direct candidate pairs, and relay messages. Run count (`n`), p50, p95, and spread (`max - min`) are in every row. Chat-gap rows count gaps, not runs.
-- **Machine.** Linux x64, 24 cores, Node v24.24.0. The first-pass rows ran with load average about 0.4 to 1.0; the follow-up #2004 loopback and lab runs ran on the same shared host with load average 6.6 to 35.6, noted in the rows. The same host runs the server and the headless client for the loopback, lab, and public-relay rows. The remote rows use this Linux host as the server and a Mac as the client, both with Tailscale connected. The first-pass remote rows ran with the Mac on WPA2-Enterprise 802.11ax Wi-Fi (5 GHz, channel 100); the new home Wi-Fi rows use the same Mac (MacBook Pro Mac16,1, Apple M4, 10 cores, macOS 26.7.1, Node v24.19.0) on 2.4 GHz 802.11n Wi-Fi (channel 6, 20 MHz, WPA2 Personal, signal -61 dBm) on the same LAN as the Linux home server. Names in the report are the synthetic `test-box`.
+- **Machine.** Linux x64, 24 cores, Node v24.24.0. The first-pass rows ran with load average about 0.4 to 1.0; the follow-up #2004 loopback and lab runs ran on the same shared host with load average 6.6 to 35.6, noted in the rows. The same host runs the server and the headless client for the loopback, lab, and public-relay rows. The remote rows use this Linux host as the server and a Mac as the client, both with Tailscale connected. The first-pass remote rows ran with the Mac on WPA2-Enterprise 802.11ax Wi-Fi (5 GHz, channel 100); the new home Wi-Fi rows use the same Mac (MacBook Pro Mac16,1, Apple M4, 10 cores, macOS 26.7.1, Node v24.19.0) on 2.4 GHz 802.11n Wi-Fi (channel 6, 20 MHz, WPA2 Personal, signal -61 dBm) on the same LAN as the Linux home server. The school Wi-Fi rows use the same Mac and Linux host with the Mac on the UDP-blocking school Wi-Fi (5 GHz 802.11ax, channel 149, 80 MHz, WPA2 Enterprise, signal -67 dBm, transmit rate 286); both machines had Tailscale active, and Mac load average was 2.47 to 3.94 for the five-run path rows. Names in the report are the synthetic `test-box`.
 - **Lab subset.** The spec asks for Linux network namespaces with `tc netem` at 150 ms delay and 5% loss. `unshare -rn` fails here with `write failed /proc/self/uid_map: Operation not permitted`, and `tc netem` needs `CAP_NET_ADMIN`, so the lab subset uses the harness's unprivileged frame-level netem: 150 ms delay each direction, 5% frame loss, and a 200 ms retransmit stall on reliable frames, preserving order. Loss and bursts are modelled at the frame level, not packet level, and no unordered screen frames are sent. `scripts/connect-bench-lab.mjs` adds these defaults and says why it fell back. The lab network-change runs pass `--local-relay` so signaling uses the same frame-level netem.
-- **Commands.** Loopback rows: `node scripts/connect-bench.mjs --path <path> [--local-relay] --ice <host|stun> --runs 20 --rpc-calls 20 --token-runs 20 --transfer-runs 5 [--network-runs 5] --json <file>`. Lab rows: `node scripts/connect-bench-lab.mjs ...` with the same options and `--json <file>`, using `--transfer-bytes 10485760` for the 10 MB lab pull and `--local-relay` for direct network-change runs. Remote rows: `node scripts/connect-bench.mjs --serve-session <session> --server-out <server-result> ...`, then `maru device push`, then on the Mac `node ~/connect-bench/scripts/connect-bench.mjs --client-session ~/connect-bench/session.json --json ~/connect-bench/client.json`.
+- **Commands.** Loopback rows: `node scripts/connect-bench.mjs --path <path> [--local-relay] --ice <host|stun> --runs 20 --rpc-calls 20 --token-runs 20 --transfer-runs 5 [--network-runs 5] --json <file>`. Lab rows: `node scripts/connect-bench-lab.mjs ...` with the same options and `--json <file>`, using `--transfer-bytes 10485760` for the 10 MB lab pull and `--local-relay` for direct network-change runs. Remote rows: `node scripts/connect-bench.mjs --serve-session <session> --server-out <server-result> ...`, then `maru device push`, then on the Mac `node ~/connect-bench/scripts/connect-bench.mjs --client-session ~/connect-bench/session.json --json ~/connect-bench/client.json`. The school rows used the same split commands; only the public relay path used `--transfer-bytes 10485760`, and the other three paths used the default 100 MB.
 - **Missing metrics.** Keystroke-to-screen latency is not measured by this harness yet. The real Wi-Fi to LTE switch needs the Mac on the LTE hotspot and a relay reconnect that the lab scenario does not model.
 
 ## Same-host loopback (Linux)
@@ -145,6 +145,52 @@ The RPC and first token columns in this table used `app.version` before the smal
 
 Direct attached 5 of 5 (`host->host/UDP`) with 0 failures. Direct throughput meets the 80% Rule 4 threshold at 97.1% of Tailscale. Chat gap p95 during the transfer grows 93.8% on direct and 324.1% on Tailscale, over the 20% allowance. The Tailscale row has a bursty gap distribution (p50 0.01 ms, p95 63.62 ms) and the direct row has p50 9.41 ms. Baseline gap p50 was 10.07 ms (spread 29.25 ms) on Tailscale and 10.22 ms (spread 12.42 ms) on direct. Per-run transfer chat samples were 13169 on Tailscale and 13599 on direct; pull asks were 1000 on each path.
 
+## School Wi-Fi client (Mac on 5 GHz WPA2-Enterprise school Wi-Fi to Linux home server)
+
+The Mac was on the UDP-blocking school Wi-Fi named in #2004 (5 GHz 802.11ax, channel 149, 80 MHz, WPA2 Enterprise, signal -67 dBm, transmit rate 286) and the Linux home server was on Ethernet. Machine: MacBook Pro Mac16,1, Apple M4, 10 cores, macOS 26.7.1, Node v24.19.0; Mac load average 2.47 to 3.94 for the five-run path rows. Both machines had Tailscale active. The rows used the channel 3 binary bench client on the direct paths, the base64 bench client on the Tailscale address reach, and the `features.report` RPC probe; 5 runs each. The Tailscale address, direct host, and direct STUN pulls were 100 MB; the public relay pull was 10 MB, the same size as the earlier relay rows, to keep the run on the Mac short.
+
+### Connect, reconnect, RPC, and first token
+
+| Path | Connect n | Connect p50 | Connect p95 | Connect spread | Reconnect n | Reconnect p50 | Reconnect p95 | Reconnect spread | RPC n | RPC p50 | RPC p95 | RPC spread | First token n | First token p50 | First token p95 | First token spread | Limited by |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Tailscale address | 5 | 15.87 ms | 18.99 ms | 5.60 ms | 5 | 44.72 ms | 55.27 ms | 13.84 ms | 20 | 8.36 ms | 22.14 ms | 36.25 ms | 5 | 42.81 ms | 55.63 ms | 21.94 ms | School Wi-Fi path and Tailscale tunnel |
+| Public relay | 5 | 1572.02 ms | 1633.70 ms | 138.69 ms | 5 | 1611.33 ms | 1624.62 ms | 108.90 ms | 20 | 351.88 ms | 370.19 ms | 34.43 ms | 5 | 401.61 ms | 472.48 ms | 108.70 ms | Public relay RTT |
+| Direct WebRTC, host | 5 | 1767.33 ms | 1896.70 ms | 188.16 ms | 5 | 1758.07 ms | 1803.24 ms | 116.02 ms | 20 | 8.68 ms | 25.26 ms | 22.34 ms | 5 | 47.55 ms | 61.45 ms | 29.22 ms | Relay signaling plus ICE and DTLS; selected `host->host/UDP` 5 of 5 |
+| Direct WebRTC, STUN | 5 | 1615.62 ms | 1656.80 ms | 63.61 ms | 5 | 1624.25 ms | 1637.36 ms | 37.51 ms | 20 | 8.08 ms | 20.69 ms | 16.13 ms | 5 | 46.96 ms | 59.65 ms | 23.48 ms | Relay signaling plus ICE and DTLS; selected `host->host/UDP` 5 of 5 |
+
+Direct WebRTC attached 5 of 5 on host ICE and 5 of 5 on STUN ICE (`host->host/UDP` in all 10 runs), with 0 failures. Direct did not fall back to the relay on this network. The public relay path connected 5 of 5. Both machines had Tailscale active, and Tailscale reported a direct link between them, so the selected host candidate pair does not show a server-reflexive NAT hole punch through the school network.
+
+### 100 MB pull and chat gap
+
+| Path | Transfer n | Elapsed p50 | Throughput p50 | Throughput p95 | Throughput spread | Chat gaps n | Gap p50 | Gap p95 | Gap spread | Baseline gap p95 (n) | Limited by |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Tailscale address | 5 | 22241.35 ms | 4.50 MiB/s | 4.82 MiB/s | 0.47 MiB/s | 10914 | 9.98 ms | 24.11 ms | 114.27 ms | 16.91 ms (399) | School Wi-Fi and Tailscale path plus one 512 KiB base64 ask per round trip; p95 grows 42.6% |
+| Direct WebRTC, host | 5 | 21768.95 ms | 4.59 MiB/s | 4.87 MiB/s | 0.51 MiB/s | 10772 | 9.79 ms | 19.49 ms | 149.63 ms | 34.02 ms (399) | Channel 3 binary pieces; p95 falls 42.7% from a bursty baseline (p50 0.15 ms, spread 170.88 ms); throughput is 102.0% of Tailscale |
+| Direct WebRTC, STUN | 5 | 23050.87 ms | 4.34 MiB/s | 4.58 MiB/s | 0.49 MiB/s | 11446 | 9.63 ms | 23.33 ms | 109.91 ms | 15.98 ms (399) | Channel 3 binary pieces; p95 grows 46.0%; throughput is 96.4% of Tailscale |
+
+Elapsed p50/p95/spread for 100 MB was 22241.35/22744.98/2223.34 ms on Tailscale, 21768.95/22570.45/2354.45 ms on direct host, and 23050.87/24103.88/2559.94 ms on direct STUN. Baseline gap p50 was 9.60 ms (spread 56.21 ms) on Tailscale, 0.15 ms (spread 170.88 ms) on direct host, and 10.02 ms (spread 98.10 ms) on direct STUN. During-transfer chat samples were 10915 on Tailscale, 10773 on direct host, and 11447 on direct STUN; pull asks were 1000 on each path. Direct host throughput is 102.0% of Tailscale and direct STUN is 96.4%, both above the 80% Rule 4 threshold. Direct STUN chat gap p95 grows 46.0%, over the 20% allowance; direct host p95 does not grow against its bursty baseline.
+
+### Public relay 10 MB pull and chat gap
+
+| Path | Transfer n | Elapsed p50 | Throughput p50 | Throughput p95 | Throughput spread | Chat gaps n | Gap p50 | Gap p95 | Gap spread | Baseline gap p95 (n) | Limited by |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Public relay | 5 | 17334.10 ms | 0.58 MiB/s | 0.62 MiB/s | 0.11 MiB/s | 8661 | 8.70 ms | 22.63 ms | 291.18 ms | 20.37 ms (399) | Public relay RTT and 512 KiB asks; p95 grows 11.1%; max gap 291.22 ms vs 41.21 ms baseline |
+
+Elapsed p50/p95/spread for 10 MB was 17334.10/19219.83/3518.18 ms. Baseline gap p50 was 9.80 ms (spread 41.16 ms); during-transfer chat samples were 8662; pull asks were 100.
+
+### RPC RTT (5 runs of 20 calls)
+
+Five runs of 20 `features.report` calls each, interleaved address, direct host, direct STUN, then public relay in each round; Mac load average at run start was 2.47 to 9.11 across these runs. Median and spread (max - min) of the per-run p50 and p95:
+
+| Path | Runs | RPC calls per run | p50 | Spread | p95 | Spread | Result |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Tailscale address | 5 | 20 | 7.83 ms | 1.19 ms | 33.70 ms | 30.60 ms | Baseline |
+| Direct host | 5 | 20 | 8.17 ms | 1.42 ms | 27.40 ms | 27.74 ms | +0.34 ms p50; p95 -18.7%; passes Rule 2 |
+| Direct STUN | 5 | 20 | 8.12 ms | 0.89 ms | 18.06 ms | 42.16 ms | +0.29 ms p50; p95 -46.4%; passes Rule 2 |
+| Public relay | 5 | 20 | 348.68 ms | 71.96 ms | 355.79 ms | 52.67 ms | Public relay RTT |
+
+The Rule 2 p50 allowance is max(2 ms, 10% of 7.83 ms = 0.78 ms) = 2 ms; the p95 allowance is +20%. Direct host and direct STUN both pass on the 5-run medians. The single 20-call RPC row in the connect table also passes: direct host p50 8.68 ms against Tailscale 8.36 ms (+0.32 ms), p95 25.26 ms against 22.14 ms (+14.1%); direct STUN p50 8.08 ms against 8.36 ms (-0.28 ms), p95 20.69 ms against 22.14 ms (-6.5%). The same profile recorded `app.version` p50/p95 medians of 9.31/32.52 ms on Tailscale, 10.14/21.15 ms on direct host, 10.28/29.26 ms on direct STUN, and 353.11/366.01 ms on the public relay.
+
 ## Rule 2 profile (RPC RTT probe)
 
 `app.version` returns 224 method names and 35 event names: a 94-byte request gets a 4,332-byte response. On Wi-Fi that payload dominates the RTT measurement. The follow-up profiled the listed causes on the same Mac on home Wi-Fi (100 pings per raw echo run) and changed the bench RPC probe to `features.report` with empty params, which returns an empty object and writes nothing. The old measurement is kept in the bench result as `appVersionRpc`.
@@ -158,7 +204,7 @@ Direct attached 5 of 5 (`host->host/UDP`) with 0 failures. Direct throughput mee
 
 The p50 across the 64 B runs was 5.0 to 5.7 ms on both transports; the 4,400 B runs were 8.5 to 10.0 ms. `delayedSackTime` changed the 64 B p50 by at most 0.17 ms (5.12 ms default, 4.95 ms at 5, 5.07 ms at 0). Channel 0 is reliable and ordered as the protocol requires. RPC calls are sequential, one request and one response, so batching does not apply. Sealing one frame with ChaCha20-Poly1305 took 0.0147 ms on the Mac; JSON encoding and frame overhead are below 0.2 ms on loopback. The bytes in the response, not JSON versus binary framing, set the Wi-Fi time.
 
-Five runs of 20 RPC calls each, interleaved address then direct, median (spread) of the per-run p50 and p95:
+Five runs of 20 RPC calls each, interleaved address then direct (the school runs interleaved address, direct host, direct STUN, then public relay), median (spread) of the per-run p50 and p95:
 
 | Network | Probe | Path | p50 | Spread | p95 | Spread | Result |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -168,6 +214,14 @@ Five runs of 20 RPC calls each, interleaved address then direct, median (spread)
 | Home Wi-Fi, after | `app.version` | Direct STUN | 8.56 ms | 0.49 ms | 13.33 ms | 4.07 ms | +0.83 ms p50 (+10.7%), +8.5% p95; inside both allowances |
 | Home Wi-Fi, after | `features.report` | Tailscale address | 5.49 ms | 2.24 ms | 22.68 ms | 27.03 ms | RTT probe |
 | Home Wi-Fi, after | `features.report` | Direct STUN | 4.86 ms | 1.69 ms | 8.12 ms | 15.70 ms | -0.63 ms p50; passes Rule 2 |
+| School Wi-Fi, after | `app.version` | Tailscale address | 9.31 ms | 1.28 ms | 32.52 ms | 24.18 ms | Still measured as `appVersionRpc` |
+| School Wi-Fi, after | `app.version` | Direct host | 10.14 ms | 2.07 ms | 21.15 ms | 19.03 ms | +0.83 ms p50 (+8.9%), -35.0% p95 |
+| School Wi-Fi, after | `app.version` | Direct STUN | 10.28 ms | 1.28 ms | 29.26 ms | 23.59 ms | +0.97 ms p50 (+10.4%), -10.0% p95 |
+| School Wi-Fi, after | `app.version` | Public relay | 353.11 ms | 67.58 ms | 366.01 ms | 63.34 ms | Public relay RTT |
+| School Wi-Fi, after | `features.report` | Tailscale address | 7.83 ms | 1.19 ms | 33.70 ms | 30.60 ms | RTT probe |
+| School Wi-Fi, after | `features.report` | Direct host | 8.17 ms | 1.42 ms | 27.40 ms | 27.74 ms | +0.34 ms p50; p95 -18.7%; passes Rule 2 |
+| School Wi-Fi, after | `features.report` | Direct STUN | 8.12 ms | 0.89 ms | 18.06 ms | 42.16 ms | +0.29 ms p50; p95 -46.4%; passes Rule 2 |
+| School Wi-Fi, after | `features.report` | Public relay | 348.68 ms | 71.96 ms | 355.79 ms | 52.67 ms | Public relay RTT |
 | Loopback, after | `features.report` | Address | 0.06 ms | 0.10 ms | 0.34 ms | 0.53 ms | Local scheduling |
 | Loopback, after | `features.report` | Direct host, local relay | 0.14 ms | 0.05 ms | 0.39 ms | 0.13 ms | Local scheduling |
 | Loopback, after | `app.version` | Address | 0.07 ms | 0.10 ms | 0.16 ms | 0.04 ms | Local scheduling |
@@ -177,7 +231,7 @@ Five runs of 20 RPC calls each, interleaved address then direct, median (spread)
 | Lab netem, after | `app.version` | Address | 301.21 ms | 0.81 ms | 311.78 ms | 199.87 ms | Same |
 | Lab netem, after | `app.version` | Direct host, local relay | 302.40 ms | 1.09 ms | 501.98 ms | 198.04 ms | Same; p50 difference +1.19 ms passes |
 
-The single-run before values on loopback (n=20 calls) were 0.07 ms on address and 0.33 ms on direct host for `app.version`; the lab values were 301.26 ms and 302.35 ms. On home Wi-Fi the pre-fix direct p50 was equal to Tailscale within noise, so the earlier WPA2-Enterprise gap did not reproduce on this network. The small probe removes the payload limiter and keeps the full `app.version` path visible for payload comparisons. No protocol or server transport change was needed.
+The single-run before values on loopback (n=20 calls) were 0.07 ms on address and 0.33 ms on direct host for `app.version`; the lab values were 301.26 ms and 302.35 ms. On home Wi-Fi the pre-fix direct p50 was equal to Tailscale within noise, so the earlier WPA2-Enterprise gap did not reproduce on this network. On the school Wi-Fi the small probe passes Rule 2 on both direct host and direct STUN; the relay path measures the public relay RTT. The five-run profile runs started at Mac load average 2.47 to 9.11. The small probe removes the payload limiter and keeps the full `app.version` path visible for payload comparisons. No protocol or server transport change was needed.
 
 ## Lab subset (userspace netem, 150 ms each way, 5% frame loss)
 
@@ -242,18 +296,18 @@ Recovery p95 is 1372.22 ms, under the 2 s Rule 3 target in this lab path-drop mo
 
 | Rule | Result | Evidence |
 | --- | --- | --- |
-| 1. Key reach connects on all three networks; UDP-blocking network uses relay | Not met yet | Relay and direct connect on loopback, lab, public relay, remote WPA2-Enterprise Wi-Fi, and home Wi-Fi (direct attached 5 of 5 on both remote networks); LTE hotspot and UDP-blocking school Wi-Fi are not run yet |
-| 2. Direct RPC RTT p50 within 2 ms or 10% of Tailscale; p95 within 20% | Passes measured networks; not rerun on remote WPA2-Enterprise or school Wi-Fi | Home Wi-Fi, 5 runs: small probe direct p50 4.86 vs 5.49 ms, p95 8.12 vs 22.68 ms; `app.version` direct p50 8.56 vs 7.73 ms (+0.83 ms), p95 13.33 vs 12.29 ms (+8.5%). Loopback and lab pass. The earlier WPA2-Enterprise failure (15.27 vs 10.29 ms) used `app.version` and was not repeated |
+| 1. Key reach connects on all three networks; UDP-blocking network uses relay | Not met yet | Relay and direct connect on loopback, lab, public relay, remote WPA2-Enterprise Wi-Fi, home Wi-Fi, and school Wi-Fi. School Wi-Fi, 5 runs each: Tailscale address 5/5, public relay 5/5, direct host 5/5 and direct STUN 5/5 attached (`host->host/UDP`) with Tailscale active; direct did not fall back to the relay. LTE hotspot is not run yet |
+| 2. Direct RPC RTT p50 within 2 ms or 10% of Tailscale; p95 within 20% | Passes measured networks; remote WPA2-Enterprise not rerun | Home Wi-Fi, 5 runs: small probe direct p50 4.86 vs 5.49 ms, p95 8.12 vs 22.68 ms; `app.version` direct p50 8.56 vs 7.73 ms (+0.83 ms), p95 13.33 vs 12.29 ms (+8.5%). School Wi-Fi, 5 runs: small probe direct host p50 8.17 vs 7.83 ms (+0.34 ms), p95 27.40 vs 33.70 ms; direct STUN p50 8.12 vs 7.83 ms (+0.29 ms), p95 18.06 vs 33.70 ms. Loopback and lab pass. The earlier remote WPA2-Enterprise failure (15.27 vs 10.29 ms) used `app.version` and was not repeated |
 | 3. Wi-Fi to LTE recovery p95 at most 2 s | Lab passes; real switch not run | Lab path drop and ICE restart, 5 runs: recovery p50 1224.70 ms, p95 1372.22 ms, spread 402.09 ms (reattach p50 871.74 ms). Relay session stayed up; the Mac Wi-Fi to LTE switch is not run yet |
-| 4. Direct 100 MB throughput at least 80% of Tailscale; chat gap p95 grows at most 20% | Fails | Home Wi-Fi, 100 MB, 5 runs: direct throughput 3.62 vs 3.73 MiB/s (97.1%, passes 80%), but chat gap p95 grew 93.8% (13.04 to 25.27 ms); Tailscale grew 324.1% (15.00 to 63.62 ms). Loopback local relay direct host throughput 59.23 vs 79.15 MiB/s (74.8%); lab 10 MB 0.49 vs 0.65 MiB/s (75.4%) |
+| 4. Direct 100 MB throughput at least 80% of Tailscale; chat gap p95 grows at most 20% | Fails | Home Wi-Fi, 100 MB, 5 runs: direct throughput 3.62 vs 3.73 MiB/s (97.1%, passes 80%), but chat gap p95 grew 93.8% (13.04 to 25.27 ms); Tailscale grew 324.1% (15.00 to 63.62 ms). School Wi-Fi, 100 MB, 5 runs: direct host throughput 4.59 vs 4.50 MiB/s (102.0%), p95 19.49 vs 34.02 ms (baseline bursty); direct STUN throughput 4.34 vs 4.50 MiB/s (96.4%), chat gap p95 grew 46.0% (15.98 to 23.33 ms). Loopback local relay direct host throughput 59.23 vs 79.15 MiB/s (74.8%); lab 10 MB 0.49 vs 0.65 MiB/s (75.4%) |
 | 5. 8 hours of heavy relay use under 50% of self-deployed limits | Passes measured window | 110,842 messages/hour in 60.44 s; 8 h -> 886,736 messages, 44.3% of Durable Object request limit and 27.7% of duration limit |
 
 ## Not run yet
 
-The LTE hotspot and the UDP-blocking school Wi-Fi are not available on this host or the Mac right now, so no numbers for them appear in this report. The home Wi-Fi rows above are not a substitute for those networks. When the Mac is on the LTE hotspot or the UDP-blocking school Wi-Fi, update the client bundle in `~/connect-bench` with the current `scripts/connect-bench.mjs` and `packages/protocol/dist`, then run the server side on the Linux home server, copy the session, and run the client on the Mac for each path:
+The LTE hotspot is not available on this host or the Mac right now, so no LTE numbers appear in this report. The school Wi-Fi rows above are not a substitute for the LTE hotspot. When the Mac is on the LTE hotspot, update the client bundle in `~/connect-bench` with the current `scripts/connect-bench.mjs` and `packages/protocol/dist`, then run the server side on the Linux home server, copy the session, and run the client on the Mac for each path:
 
 ```sh
-# On the Linux home server, for each network and path:
+# On the Linux home server, for each path:
 #   Tailscale:   --path address --proxy-bind "$(tailscale ip -4)"
 #   Relay:       --path relay
 #   Direct:      --path direct --ice stun
@@ -263,16 +317,18 @@ maru device push <mac-device> /tmp/connect-session.json '~/connect-bench/session
 ```
 
 ```sh
-# On the Mac, connected to the LTE hotspot (then repeat on the school Wi-Fi):
+# On the Mac, connected to the LTE hotspot:
 node ~/connect-bench/scripts/connect-bench.mjs --client-session ~/connect-bench/session.json --json ~/connect-bench/client.json
 ```
 
-Use the address command with `--proxy-bind "$(tailscale ip -4)"`, the relay command for the public relay, and the direct command with `--ice stun` for direct WebRTC. Each path needs its own server process, session copy, and client run. On the UDP-blocking school Wi-Fi, run the relay path to confirm the key reach connects through the relay. The split direct mode in `scripts/connect-bench.mjs` expects direct to attach and times out when UDP is blocked, so it is not the school Wi-Fi connect check.
+Use the address command with `--proxy-bind "$(tailscale ip -4)"`, the relay command for the public relay, and the direct command with `--ice stun` for direct WebRTC. Each path needs its own server process, session copy, and client run. On the school Wi-Fi above, direct attached 5 of 5 on both ICE modes; the relay path separately connected 5 of 5. On a network where direct does not attach, the split direct mode in `scripts/connect-bench.mjs` expects direct to attach and rejects after 20 s, so the relay path is the connect check.
 
 The Wi-Fi to LTE switch is still not measured on real networks. The lab scenario drops the direct path inside the harness and does not observe an OS interface change or reconnect the relay. The Mac can run the same synthetic scenario with `--network-runs 5` added to the direct server command, but a real switch still needs an interface-change trigger and relay reconnect in the client; this is left open in #2004.
 
 ## Left open
 
 - The real Wi-Fi to LTE switch and keystroke-to-screen time are not measured by the harness yet (#2004).
-- The remote WPA2-Enterprise network and the school Wi-Fi have not been rerun with the small `features.report` RPC probe (#2004).
+- The LTE hotspot rows are still not run (#2004).
+- The remote WPA2-Enterprise network (channel 100) has not been rerun with the small `features.report` RPC probe (#2004).
+- Direct WebRTC on the school Wi-Fi attached on `host->host/UDP` with both machines' Tailscale active; raw UDP hole punching through the school network is not shown.
 - Lab netem is a userspace frame model because this host does not allow unprivileged network namespaces. A root CI runner can use `tc netem` for packet-level loss and delay.
