@@ -5,7 +5,7 @@ export const TEAM_MEMORY_CHANNELS = {
   change: 'team-memory:change',
 } as const
 
-export const TEAM_MEMORY_TEXT_MAX = 240
+const TEAM_MEMORY_TEXT_MAX = 240
 
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/
 
