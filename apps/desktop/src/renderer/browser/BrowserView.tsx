@@ -257,6 +257,7 @@ export function BrowserView({
     }
 
     let stopped = false
+    let progressTimer: number | undefined
     const onStart = () => {
       pageErrorLog.clear()
       syncErrors()
@@ -266,7 +267,8 @@ export function BrowserView({
     }
     const onStop = () => {
       setProgress(100)
-      window.setTimeout(() => setProgress(0), 160)
+      window.clearTimeout(progressTimer)
+      progressTimer = window.setTimeout(() => setProgress(0), 160)
       if (loadStateRef.current !== 'crashed') setLoadState('idle')
       syncNav()
       if (!artifactRef.current || typeof guest.executeJavaScript !== 'function') return
@@ -360,6 +362,7 @@ export function BrowserView({
 
     return () => {
       stopped = true
+      window.clearTimeout(progressTimer)
       guest.removeEventListener('did-start-loading', onStart)
       guest.removeEventListener('did-stop-loading', onStop)
       guest.removeEventListener('did-fail-load', onFail)
