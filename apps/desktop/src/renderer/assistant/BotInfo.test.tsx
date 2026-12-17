@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Agent, Routine } from '../../shared/assistant'
 import type { MemoryTypeList } from '../../shared/memory'
 import type { MemoryType } from '../../shared/memory-layout'
+import { botAppearanceStore } from './botAppearance'
 import { BotInfo } from './BotInfo'
 import { loadPinnedBots, resetPinnedBotsCache } from './pinnedBots'
 import { UiProvider } from './ui'
@@ -73,10 +74,6 @@ vi.mock('./context', async () => {
   }
 })
 
-vi.mock('./botAppearance', () => ({
-  useResolvedAppearance: () => ({ avatarId: 'ball', colorSlot: 1, displayName: 'Test Bot' }),
-}))
-
 const agent: Agent = {
   id: 'test-bot',
   name: 'Test Bot',
@@ -99,11 +96,12 @@ function renderInfo() {
   return { onClose, onOpenSettings }
 }
 
-afterEach(() => {
+afterEach(async () => {
   cleanup()
   dispatch.mockReset()
   localStorage.clear()
   resetPinnedBotsCache()
+  await botAppearanceStore.set('test-bot', null)
 })
 
 describe('BotInfo', () => {
@@ -114,6 +112,24 @@ describe('BotInfo', () => {
     const routines = screen.getByRole('region', { name: 'Routines' })
     expect(within(routines).getByText('Morning digest')).toBeTruthy()
     expect(within(routines).queryByText('Other routine')).toBeNull()
+    expect(within(routines).getByRole('button', { name: 'Delete Morning digest' })).toBeTruthy()
+  })
+
+  it('puts the edit button beside the bot name and updates the name after saving', async () => {
+    renderInfo()
+    const name = screen.getByText('Test Bot')
+    const edit = screen.getByRole('button', { name: 'Edit bot' })
+    expect(name.parentElement?.contains(edit)).toBe(true)
+
+    fireEvent.click(edit)
+    expect(screen.getByRole('heading', { name: 'Edit bot' })).toBeTruthy()
+    fireEvent.change(screen.getByRole('textbox', { name: 'Display name' }), {
+      target: { value: 'Brief desk' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(screen.getByText('Brief desk')).toBeTruthy())
+    expect(screen.queryByRole('heading', { name: 'Edit bot' })).toBeNull()
   })
 
   it('lists the bot’s work files by folder', async () => {

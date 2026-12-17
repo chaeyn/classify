@@ -161,8 +161,16 @@
   min-width: 0;
 }
 
+.bot-info-name-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
 .bot-info-name {
   font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
 }
 
 .bot-info-title,
@@ -261,8 +269,18 @@
   border-radius: var(--radius-full);
 }
 
+.bot-info-rail-names {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  min-width: 0;
+}
+
 .bot-info-rail-header h2 {
   margin: 0;
+  min-width: 0;
   font-size: var(--text-lg);
   font-weight: var(--weight-semibold);
   overflow-wrap: anywhere;

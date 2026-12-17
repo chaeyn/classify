@@ -82,6 +82,10 @@ export const work = defineMessages(
     'work.routine.confirmDelete': 'Delete {name}? Its past cards stay.',
     'work.routine.keep': 'Keep',
     'work.routine.delete': 'Delete routine',
+    'work.routine.deleteLabel': 'Delete {name}',
+    'work.routine.deleteTitle': 'Delete {name}?',
+    'work.routine.deleteDescription':
+      'This removes the routine from Maru Server. Its past cards stay in the chat.',
     'work.routine.create': 'Create routine',
     'work.routine.lastOk': 'Last run ok',
     'work.routine.lastError': 'Last run failed',
@@ -344,6 +348,10 @@ export const work = defineMessages(
     'work.routine.confirmDelete': '{name} Routine을 삭제할까요? 지난 카드는 그대로 남아요.',
     'work.routine.keep': '유지',
     'work.routine.delete': 'Routine 삭제',
+    'work.routine.deleteLabel': '{name} 삭제',
+    'work.routine.deleteTitle': '{name} Routine을 삭제할까요?',
+    'work.routine.deleteDescription':
+      'Maru Server에서 이 Routine을 지워요. 지난 카드는 채팅에 그대로 남아요.',
     'work.routine.create': 'Routine 만들기',
     'work.routine.lastOk': '최근 실행 성공',
     'work.routine.lastError': '최근 실행 실패',

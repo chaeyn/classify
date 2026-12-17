@@ -20,7 +20,8 @@ export function RoutineRow({ routine, now }: { routine: Routine; now: number }) 
   const { store } = useAssistant()
   const state = useAssistantState()
   const container = usePortalContainer()
-  const [confirmOpen, setConfirmOpen] = useState(false)
+  const [confirming, setConfirming] = useState<'run' | 'delete' | null>(null)
+  const [deleting, setDeleting] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const pending = selectRoutinePending(state, routine.id)
@@ -47,9 +48,20 @@ export function RoutineRow({ routine, now }: { routine: Routine; now: number }) 
   }
 
   const runNow = () => {
-    setConfirmOpen(false)
+    setConfirming(null)
     setError(null)
     void store.runRoutine(routine.id).then((result) => {
+      if (!result.ok) setError(result.error)
+    })
+  }
+
+  const remove = () => {
+    if (deleting) return
+    setDeleting(true)
+    setError(null)
+    void store.deleteRoutine(routine.id).then((result) => {
+      setDeleting(false)
+      setConfirming(null)
       if (!result.ok) setError(result.error)
     })
   }
@@ -102,7 +114,10 @@ export function RoutineRow({ routine, now }: { routine: Routine; now: number }) 
               onClose={() => setEditOpen(false)}
             />
           )}
-          <Dialog.Root open={confirmOpen} onOpenChange={setConfirmOpen}>
+          <Dialog.Root
+            open={confirming === 'run'}
+            onOpenChange={(open) => setConfirming(open ? 'run' : null)}
+          >
             <Dialog.Trigger asChild>
               <button
                 type="button"
@@ -148,6 +163,48 @@ export function RoutineRow({ routine, now }: { routine: Routine; now: number }) 
           >
             <Switch.Thumb className="switch-thumb" />
           </Switch.Root>
+          <span className="routine-row-break" aria-hidden="true" />
+          <Dialog.Root
+            open={confirming === 'delete'}
+            onOpenChange={(open) => setConfirming(open ? 'delete' : null)}
+          >
+            <Dialog.Trigger asChild>
+              <button
+                type="button"
+                className="routine-delete-button"
+                aria-label={t('work.routine.deleteLabel', { name: routine.name })}
+              >
+                {t('common.delete')}
+              </button>
+            </Dialog.Trigger>
+            <Dialog.Portal container={container}>
+              <Dialog.Overlay className="scrim" data-align="center" />
+              <Dialog.Content className="memory-dialog">
+                <Dialog.Title className="memory-dialog-title">
+                  {t('work.routine.deleteTitle', { name: routine.name })}
+                </Dialog.Title>
+                <Dialog.Description className="memory-dialog-description">
+                  {t('work.routine.deleteDescription')}
+                </Dialog.Description>
+                <div className="memory-dialog-actions">
+                  <Dialog.Close asChild>
+                    <button type="button" className="text-button" disabled={deleting}>
+                      {t('common.cancel')}
+                    </button>
+                  </Dialog.Close>
+                  <button
+                    type="button"
+                    className="text-button"
+                    data-variant="danger"
+                    disabled={deleting}
+                    onClick={remove}
+                  >
+                    {t('common.delete')}
+                  </button>
+                </div>
+              </Dialog.Content>
+            </Dialog.Portal>
+          </Dialog.Root>
         </div>
       </div>
       {error && (
