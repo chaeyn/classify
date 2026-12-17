@@ -93,4 +93,46 @@ describe('composerUsage', () => {
       composerUsage(list(anti), 'antigravity', undefined)?.windows.map((window) => window.name),
     ).toEqual(['Gemini', 'Claude and GPT'])
   })
+
+  it('shows the Antigravity Gemini window first and keeps the other families as detail', () => {
+    const anti = row({
+      agent: 'antigravity',
+      limits: [
+        { name: 'Claude and GPT', usedPercent: 96, resetsAt: null, window: 300 },
+        { name: 'Gemini', usedPercent: 13, resetsAt: null, window: 300 },
+        { name: 'Claude and GPT', usedPercent: 70, resetsAt: null, window: 10_080 },
+        { name: 'Gemini', usedPercent: 22, resetsAt: null, window: 10_080 },
+      ],
+    })
+    expect(composerUsage(list(anti), 'antigravity', undefined)).toEqual({
+      used: 22,
+      tone: 'normal',
+      windows: [
+        { name: 'Gemini', span: 'fiveHour', usedPercent: 13, resetsAt: null },
+        { name: 'Gemini', span: 'week', usedPercent: 22, resetsAt: null },
+        { name: 'Claude and GPT', span: 'fiveHour', usedPercent: 96, resetsAt: null },
+        { name: 'Claude and GPT', span: 'week', usedPercent: 70, resetsAt: null },
+      ],
+      checkedAt: AT,
+      refreshing: false,
+    })
+  })
+
+  it('keeps Claude and Codex bots on their own windows', () => {
+    const claude = row({})
+    const codex = row({
+      agent: 'codex',
+      limits: [
+        { name: 'Codex', usedPercent: 51, resetsAt: null, window: 10_080 },
+        { name: 'Codex', usedPercent: 93, resetsAt: null, window: 300 },
+      ],
+    })
+    const anti = row({
+      agent: 'antigravity',
+      limits: [{ name: 'Gemini', usedPercent: 13, resetsAt: null, window: 300 }],
+    })
+    expect(composerUsage(list(anti, claude, codex), 'claude', undefined)?.used).toBe(42)
+    expect(composerUsage(list(anti, claude, codex), 'chatgpt', undefined)?.used).toBe(93)
+    expect(composerUsage(list(anti, claude, codex), 'antigravity', undefined)?.used).toBe(13)
+  })
 })

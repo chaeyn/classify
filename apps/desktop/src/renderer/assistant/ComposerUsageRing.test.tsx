@@ -37,12 +37,83 @@ function usage(fiveHour: number): UsageListView {
   }
 }
 
+function mixedUsage(): UsageListView {
+  const at = '2026-03-10T08:57:00.000Z'
+  return {
+    checkedAt: at,
+    agents: [
+      {
+        agent: 'antigravity',
+        device: 'Test box',
+        plan: null,
+        unknown: null,
+        checkedAt: at,
+        limits: [
+          { name: 'Claude and GPT', usedPercent: 96, resetsAt: null, window: 300 },
+          { name: 'Gemini', usedPercent: 13, resetsAt: '2026-03-10T14:30:00.000Z', window: 300 },
+          { name: 'Claude and GPT', usedPercent: 70, resetsAt: null, window: 10_080 },
+          {
+            name: 'Gemini',
+            usedPercent: 22,
+            resetsAt: '2026-12-04T10:00:00.000Z',
+            window: 10_080,
+          },
+        ],
+      },
+      {
+        agent: 'claude',
+        device: 'Test box',
+        plan: 'Max',
+        unknown: null,
+        checkedAt: at,
+        limits: [
+          {
+            name: 'All models',
+            usedPercent: 42,
+            resetsAt: '2026-03-10T14:30:00.000Z',
+            window: 300,
+          },
+          {
+            name: 'All models',
+            usedPercent: 18,
+            resetsAt: '2026-12-04T10:00:00.000Z',
+            window: 10_080,
+          },
+        ],
+      },
+      {
+        agent: 'codex',
+        device: 'Test box',
+        plan: 'Pro',
+        unknown: null,
+        checkedAt: at,
+        limits: [
+          {
+            name: 'Codex',
+            usedPercent: 51,
+            resetsAt: '2026-03-10T14:30:00.000Z',
+            window: 300,
+          },
+          {
+            name: 'Codex',
+            usedPercent: 7,
+            resetsAt: '2026-12-04T10:00:00.000Z',
+            window: 10_080,
+          },
+        ],
+      },
+    ],
+  }
+}
+
+let initial: UsageListView
 let push: ((list: UsageListView) => void) | null = null
 
 beforeEach(() => {
+  initial = usage(42)
   const bridge = {
     usage: {
-      list: vi.fn(async () => ({ ok: true as const, list: usage(42) })),
+      list: vi.fn(async () => ({ ok: true as const, list: initial })),
       onList: (listener: (list: UsageListView) => void) => {
         push = listener
         return () => {
@@ -100,5 +171,43 @@ describe('ComposerUsageRing', () => {
     renderRing('anthropic')
     await act(async () => undefined)
     expect(screen.queryByRole('button', { name: /^Usage/ })).toBeNull()
+  })
+
+  it('shows the Gemini window first for an Antigravity conversation', async () => {
+    initial = mixedUsage()
+    renderRing('antigravity')
+    const ring = await screen.findByRole('button', { name: 'Usage 22%. Open usage settings' })
+    expect(ring.getAttribute('data-tone')).toBe('normal')
+    fireEvent.focus(ring)
+    await screen.findByText(/^Gemini 5h 13%, resets \d{2}:\d{2}$/)
+    const lines = [...document.querySelectorAll('.composer-usage-line')].map(
+      (line) => line.textContent,
+    )
+    expect(lines.slice(0, 2)).toEqual([
+      expect.stringMatching(/^Gemini 5h 13%, resets \d{2}:\d{2}$/),
+      'Gemini Week 22%, resets Dec 4',
+    ])
+    expect(lines.slice(2)).toEqual(['Claude and GPT 5h 96%', 'Claude and GPT Week 70%'])
+  })
+
+  it('keeps Claude and Codex bots on their own windows', async () => {
+    initial = mixedUsage()
+    const first = renderRing('claude')
+    const claude = await screen.findByRole('button', { name: 'Usage 42%. Open usage settings' })
+    expect(claude.getAttribute('data-tone')).toBe('normal')
+    fireEvent.focus(claude)
+    await screen.findByText(/^5h 42%, resets \d{2}:\d{2}$/)
+    expect(
+      [...document.querySelectorAll('.composer-usage-line')].map((line) => line.textContent),
+    ).toEqual([expect.stringMatching(/^5h 42%, resets \d{2}:\d{2}$/), 'Week 18%, resets Dec 4'])
+    first.unmount()
+    renderRing('codex')
+    const codex = await screen.findByRole('button', { name: 'Usage 51%. Open usage settings' })
+    expect(codex.getAttribute('data-tone')).toBe('normal')
+    fireEvent.focus(codex)
+    await screen.findByText(/^5h 51%, resets \d{2}:\d{2}$/)
+    expect(
+      [...document.querySelectorAll('.composer-usage-line')].map((line) => line.textContent),
+    ).toEqual([expect.stringMatching(/^5h 51%, resets \d{2}:\d{2}$/), 'Week 7%, resets Dec 4'])
   })
 })
