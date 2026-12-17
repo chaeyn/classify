@@ -22,8 +22,8 @@ async function world(): Promise<World> {
   return made;
 }
 
-function scope(made: World, conversationId: string) {
-  return { db: made.db, dataDir: made.dataDir, botId: BOT, conversationId };
+function scope(made: World, conversationId: string, botId = BOT) {
+  return { db: made.db, dataDir: made.dataDir, botId, conversationId };
 }
 
 describe("recall note", () => {
