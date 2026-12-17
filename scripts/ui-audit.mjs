@@ -135,6 +135,26 @@ export const STATES = [
     enter: ["team-rename", "Design review, 3 bots"],
   },
   { id: "team-info-rail", scenario: "team", enter: ["team-info-rail"] },
+  {
+    id: "team-info-rail-memory",
+    scenario: "memory-team-eight",
+    enter: ["team-info-rail", "memory"],
+  },
+  {
+    id: "team-info-rail-memory-empty",
+    scenario: "memory-team-empty",
+    enter: ["team-info-rail", "memory"],
+  },
+  {
+    id: "team-info-rail-memory-full",
+    scenario: "memory-team-full",
+    enter: ["team-info-rail", "memory"],
+  },
+  {
+    id: "team-info-rail-edit",
+    scenario: "team",
+    enter: ["team-info-rail", "edit"],
+  },
   { id: "bot-info-rail-library", scenario: "default", enter: ["bot-info-rail", "library"] },
   { id: "bot-info-rail-soul", scenario: "default", enter: ["bot-info-rail", "soul"], reveal: ".bot-info-soul-history" },
   { id: "chat-soul-change", scenario: "soul", enter: null, reveal: ".system-line-soul" },
@@ -2477,14 +2497,38 @@ export async function enterState(action, arg, mac) {
       "team settings chip",
     );
     chip.click();
-    return wait(() => {
+    const rail = await wait(() => {
       const rail = document.querySelector("#team-info-rail");
       if (!rail) return null;
       const name = rail.querySelector("#team-info-rail-name")?.textContent?.trim();
-      return name === "Release desk" && rail.querySelector("[role='group'] .composer-model")
-        ? true
-        : null;
+      return name === "Release desk" ? rail : null;
     }, "team settings rail");
+    if (arg === "memory") {
+      const tab = rail.querySelectorAll('[role="tab"]')[1];
+      tab.focus();
+      await wait(
+        () =>
+          tab.getAttribute("aria-selected") === "true" &&
+          rail.querySelector("[role='tabpanel']:not([hidden]) .settings-card"),
+        "team memory tab",
+      );
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      return true;
+    }
+    if (arg === "edit") {
+      const edit = await wait(
+        () => rail.querySelector("header button[aria-label='Edit team']"),
+        "team edit button",
+      );
+      edit.click();
+      await wait(() => document.querySelector(".team-dialog"), "team edit dialog");
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      return true;
+    }
+    return wait(
+      () => (rail.querySelector("[role='group'] .composer-model") ? true : null),
+      "team settings rail",
+    );
   }
   if (action === "team-queue") {
     const button = await wait(() => document.querySelector("button[aria-label='Desk, 2 bots']"), "Desk team");
