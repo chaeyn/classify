@@ -118,6 +118,41 @@ describe("lending an env setting to a Worker", () => {
       undefined,
       bot,
     );
+    expect((await callMethod(world.daemon.socketPath, "env.list", {}, undefined, bot)).envs).toEqual([]);
+    expect(
+      await refusal(() =>
+        callMethod(
+          world.daemon.socketPath,
+          "worker.start",
+          { ...BARE, id: "wrk-card-early", folder: world.work, env: ["TEST_TOKEN"] },
+          undefined,
+          bot,
+        ),
+      ),
+    ).toMatchObject({
+      code: "not_found",
+      message: expect.stringContaining("still open") as unknown,
+    });
+    world.services.db
+      .prepare("UPDATE messages SET data = json_set(data, '$.secret.expiresAt', ?) WHERE id = 'card-1'")
+      .run(new Date(Date.now() - 1_000).toISOString());
+    expect(
+      await refusal(() =>
+        callMethod(
+          world.daemon.socketPath,
+          "worker.start",
+          { ...BARE, id: "wrk-card-expired", folder: world.work, env: ["TEST_TOKEN"] },
+          undefined,
+          bot,
+        ),
+      ),
+    ).toMatchObject({
+      code: "not_found",
+      message: expect.stringContaining("expired before an answer") as unknown,
+    });
+    world.services.db
+      .prepare("UPDATE messages SET data = json_set(data, '$.secret.expiresAt', ?) WHERE id = 'card-1'")
+      .run(new Date(Date.now() + 60_000).toISOString());
     const saved = await callMethod(world.daemon.socketPath, "secret.answer", { by: "save", message: "card-1", key: "k-save-1", value: VALUE });
     expect(saved.outcome).toEqual({ by: "saved", last4: "alue" });
     expect(world.services.db.prepare("SELECT name, bot_id FROM env_settings").all()).toEqual([{ name: "TEST_TOKEN", bot_id: "bot-1" }]);
