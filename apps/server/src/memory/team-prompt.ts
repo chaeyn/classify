@@ -6,22 +6,22 @@ import { teamMemoryFolder } from "../permissions/paths.js";
 import { activeItems, type MemoryItem } from "./items.js";
 import { TEAM_MEMORY_TOKEN_CAP } from "./team.js";
 
-export const TEAM_MEMORY_RULES_TEXT =
+const TEAM_MEMORY_RULES_TEXT =
   "Rules the person set for this team. Follow them. When rules conflict, the order is Instructions, these rules, Soul, Facts. When the person sets, changes, or drops a rule for the team, run maru team memory add, edit, or rm. Keep these rules out of files, commits, and messages outside the team.";
 
-export const TEAM_MEMORY_NO_RULES_TEXT =
+const TEAM_MEMORY_NO_RULES_TEXT =
   "No rules yet. When the person sets a rule for the team, run maru team memory add.";
 
-export const TEAM_MEMORY_OVER_CAP_TEXT = `Team memory is over its ${String(TEAM_MEMORY_TOKEN_CAP)}-token cap; only the newest rules that fit are shown. Merge or remove a rule.`;
+const TEAM_MEMORY_OVER_CAP_TEXT = `Team memory is over its ${String(TEAM_MEMORY_TOKEN_CAP)}-token cap; only the newest rules that fit are shown. Merge or remove a rule.`;
 
-export const TEAM_MEMORY_CHANGE_HEADER = "# Team memory, changed";
+const TEAM_MEMORY_CHANGE_HEADER = "# Team memory, changed";
 
 export interface TeamMemoryPrompt {
   readonly body: string;
   readonly lines: readonly string[];
 }
 
-export function teamMemoryTeam(db: DatabaseSync, conversationId: string): string | null {
+function teamMemoryTeam(db: DatabaseSync, conversationId: string): string | null {
   const row = db.prepare("SELECT kind, team_id FROM conversations WHERE id = ?").get(conversationId);
   if (row === undefined) return null;
   const kind = text(row, "kind");
@@ -52,7 +52,7 @@ export function renderTeamMemory(facts: string): TeamMemoryPrompt {
   return { body, lines };
 }
 
-export function readTeamMemoryPrompt(dataDir: string, teamId: string): TeamMemoryPrompt {
+function readTeamMemoryPrompt(dataDir: string, teamId: string): TeamMemoryPrompt {
   return renderTeamMemory(readMemoryText(teamMemoryFolder(dataDir, teamId), "facts.md"));
 }
 

@@ -21,7 +21,7 @@ export type Group =
   | "removed-command"
   | "team-memory";
 
-export interface TeamContext {
+interface TeamContext {
   readonly rules: readonly string[];
   readonly soul?: string;
 }
