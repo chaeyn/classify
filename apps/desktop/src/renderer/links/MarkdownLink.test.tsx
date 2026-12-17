@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { UiProvider } from '../assistant/ui'
-import { listPanes } from '../workspace/splitTree'
+import { findTabGroup, listPanes } from '../workspace/splitTree'
 import { getWorkspaceState, resetWorkspaceState } from '../workspace/workspaceStore'
 import { MarkdownLink } from './MarkdownLink'
 import { resetAsideLabelCache } from './useAsideLabel'
@@ -47,17 +47,35 @@ function renderLink(href: string, label = 'Docs') {
 }
 
 describe('MarkdownLink', () => {
-  it('opens http(s) links in a browser pane on click', () => {
+  it('opens http(s) links in a browser tab on click', () => {
     renderLink('https://example.com/docs')
     fireEvent.click(screen.getByRole('link', { name: 'Docs' }))
     const browser = listPanes(getWorkspaceState().tree).find((pane) => pane.kind === 'browser')
-    expect(browser?.ref).toBe('https://example.com/docs')
+    if (!browser) throw new Error('expected browser')
+    expect(browser.ref).toBe('https://example.com/docs')
+    expect(findTabGroup(getWorkspaceState().tree, browser.id)?.tabs.map((tab) => tab.ref)).toEqual([
+      'https://example.com/docs',
+    ])
   })
 
   it('opens Aside on shift-click', () => {
     renderLink('https://example.com/docs')
     fireEvent.click(screen.getByRole('link', { name: 'Docs' }), { shiftKey: true })
     expect(openExternal).toHaveBeenCalledWith('https://example.com/docs')
+  })
+
+  it('opens the system default browser on Cmd-click', () => {
+    renderLink('https://example.com/docs')
+    fireEvent.click(screen.getByRole('link', { name: 'Docs' }), { metaKey: true })
+    expect(openExternal).toHaveBeenCalledWith('https://example.com/docs')
+    expect(listPanes(getWorkspaceState().tree).some((pane) => pane.kind === 'browser')).toBe(false)
+  })
+
+  it('opens the system default browser on Ctrl-click', () => {
+    renderLink('https://example.com/docs')
+    fireEvent.click(screen.getByRole('link', { name: 'Docs' }), { ctrlKey: true })
+    expect(openExternal).toHaveBeenCalledWith('https://example.com/docs')
+    expect(listPanes(getWorkspaceState().tree).some((pane) => pane.kind === 'browser')).toBe(false)
   })
 
   it('shows the link menu on context menu', async () => {

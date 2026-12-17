@@ -14,9 +14,11 @@ vi.mock('../workspace/focusPaneContent', () => ({
 }))
 
 describe('linkOpenTarget', () => {
-  it('opens chat links in the pane, Aside on shift', () => {
-    expect(linkOpenTarget({ shiftKey: false })).toBe('pane')
-    expect(linkOpenTarget({ shiftKey: true })).toBe('aside')
+  it('opens chat links in the pane, Aside on shift or Cmd/Ctrl', () => {
+    expect(linkOpenTarget({ shiftKey: false, metaKey: false, ctrlKey: false })).toBe('pane')
+    expect(linkOpenTarget({ shiftKey: true, metaKey: false, ctrlKey: false })).toBe('aside')
+    expect(linkOpenTarget({ shiftKey: false, metaKey: true, ctrlKey: false })).toBe('aside')
+    expect(linkOpenTarget({ shiftKey: false, metaKey: false, ctrlKey: true })).toBe('aside')
   })
 })
 
@@ -75,7 +77,25 @@ describe('openLinkInBrowserPane / openLinkInAside', () => {
   })
 
   it('routes shift-click gestures to Aside', () => {
-    openLinkFromGesture('https://example.com/', { shiftKey: true })
+    openLinkFromGesture('https://example.com/', { shiftKey: true, metaKey: false, ctrlKey: false })
     expect(openExternal).toHaveBeenCalledWith('https://example.com/')
+  })
+
+  it('routes Cmd-click and Ctrl-click gestures to Aside without opening a browser pane', () => {
+    openLinkFromGesture('https://example.com/cmd', {
+      shiftKey: false,
+      metaKey: true,
+      ctrlKey: false,
+    })
+    openLinkFromGesture('https://example.com/ctrl', {
+      shiftKey: false,
+      metaKey: false,
+      ctrlKey: true,
+    })
+    expect(openExternal.mock.calls).toEqual([
+      ['https://example.com/cmd'],
+      ['https://example.com/ctrl'],
+    ])
+    expect(listPanes(getWorkspaceState().tree).some((pane) => pane.kind === 'browser')).toBe(false)
   })
 })
