@@ -26,7 +26,7 @@ In `providers/agent/pool.ts`, `runTurn` loops over `session/prompt` calls on the
 
 1. **Engine step-limit stop (`max_turn_requests` / `max_steps` / `step_limit`, or a step-limit `RpcError` while Maru's own tool cap was not reached).**
    - Do not wait for a trailing `usage_update` (which may not arrive on a step-limit stop), wait for any in-flight MCP tool calls to finish, accumulate usage, reset per-prompt reply flags, emit activity, and send a follow-up `session/prompt` on the same `current.sessionId` with `"Continue where you left off and finish your reply."`.
-   - Allow up to `STEP_LIMIT_CONTINUES = 3` continuations (four `session/prompt` calls in total). Maru's per-turn `STEP_LIMIT` (50 tool calls) still bounds the whole turn across continuations.
+   - Allow up to `STEP_LIMIT_CONTINUES = 3` continuations (four `session/prompt` calls in total). Maru's per-turn `STEP_LIMIT` (100 tool calls since 2026-12-17) still bounds the whole turn across continuations.
    - If a continuation finishes normally (`end_turn`, etc.), the session stays open and reusable (`clean = true`), streamed text is preserved, and usage is summed across the calls.
    - If the step limit is still hit after `STEP_LIMIT_CONTINUES` continuations (or the process/session is no longer alive), fail with `AgentError("Antigravity stopped after too many steps in one turn", null, "max_turn_requests", undefined, "antigravity")`.
 2. **Maru's tool-call cap (`live.limited`) on a `continueOnStepLimit` engine.**

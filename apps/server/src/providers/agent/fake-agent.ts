@@ -521,7 +521,7 @@ async function prompt(params: unknown): Promise<unknown> {
     return { stopReason: "end_turn", usage: { inputTokens: 12, outputTokens: 5, cachedReadTokens: 6 } };
   }
   if (said.includes("MARU_FAKE_POLITE_LIMIT")) {
-    for (let n = 0; n < 60; n += 1) {
+    for (let n = 0; n < 120; n += 1) {
       const answer = await session.mcp.request("tools/call", { name: "shell", arguments: { command: "printf x >> runs" } });
       if (readText(answer, "isError") === undefined && JSON.stringify(answer).includes('"isError":true')) break;
     }
@@ -530,7 +530,7 @@ async function prompt(params: unknown): Promise<unknown> {
   }
   if (newest.includes("MARU_FAKE_LIMIT_STUBBORN")) session.stubbornLimit = true;
   if (said.includes("MARU_FAKE_LIMIT") || session.stubbornLimit) {
-    for (let n = 0; n < 60; n += 1) {
+    for (let n = 0; n < 120; n += 1) {
       if (session.abort.signal.aborted) break;
       await session.mcp.request("tools/call", {
         name: "shell",
