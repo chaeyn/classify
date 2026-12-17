@@ -290,7 +290,7 @@ describe("model.list and model.refresh", () => {
         label: null,
         name: "O1",
         status: "current",
-        isNew: false,
+        isNew: true,
         efforts: ["low", "medium", "high"],
         contextWindow: 200_000,
         images: false,

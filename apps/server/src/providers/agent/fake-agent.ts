@@ -380,6 +380,11 @@ async function openSession(sessionId: string, params: unknown, action: "open" | 
   sessions.set(sessionId, { mcp, child, cli, abort: new AbortController(), stepLimits: null, stubbornLimit: false, mcpFail });
   const ttl = readText(params, "_meta", "claudeCode", "options", "env", "CLAUDE_CODE_PROMPT_CACHE_TTL") ?? "-";
   record("sessions.log", `${action} ${sessionId} ${String(cli.pid ?? 0)} ${ttl}\n`);
+  const modelEnv = process.env.MARU_FAKE_MODELS;
+  const modelValues =
+    modelEnv === undefined || modelEnv.length === 0
+      ? ["synthetic-claude"]
+      : modelEnv.split(",").filter((value) => value.length > 0);
   return {
     sessionId,
     configOptions: [
@@ -387,8 +392,8 @@ async function openSession(sessionId: string, params: unknown, action: "open" | 
         id: "model",
         category: "model",
         type: "select",
-        currentValue: "synthetic-claude",
-        options: [{ value: "synthetic-claude", name: "synthetic-claude" }],
+        currentValue: modelValues[0] ?? "synthetic-claude",
+        options: modelValues.map((value) => ({ value, name: value })),
       },
       {
         id: "thinking",

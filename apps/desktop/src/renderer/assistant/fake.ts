@@ -1773,14 +1773,24 @@ const MODELS: ModelOption[] = [
 
 const SERVER_MODELS: ModelOption[] = (
   [
+    ['@auto/gpt-6.2-sol', 'GPT-6.2 Sol', 'ChatGPT', 'chatgpt', null, 'current', true],
     ['@auto/gpt-5-mini', 'GPT-5 mini', 'ChatGPT', 'chatgpt', null, 'current', false],
-    ['@auto/gpt-5', 'GPT-5', 'ChatGPT', 'chatgpt', null, 'current', true],
+    ['@auto/gpt-5', 'GPT-5', 'ChatGPT', 'chatgpt', null, 'current', false],
     ['@auto/gpt-4o', 'GPT-4o', 'ChatGPT', 'chatgpt', null, 'legacy', false],
     ['@auto/claude-opus', 'Claude Opus', 'Claude', 'claude', null, 'current', false],
     ['@auto/claude-sonnet', 'Claude Sonnet', 'Claude', 'claude', null, 'current', false],
     [
       '@auto/gemini-4-neon-high',
       'Gemini 4 Neon (High)',
+      'Antigravity',
+      'antigravity',
+      null,
+      'current',
+      false,
+    ],
+    [
+      '@auto/gemini-4-hydrogen',
+      'Gemini 4 Hydrogen',
       'Antigravity',
       'antigravity',
       null,

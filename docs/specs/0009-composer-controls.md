@@ -97,7 +97,7 @@ When a model offers `max`, the composer displays it as **Ultra** in the effort m
 
 ### Model names
 
-The composer model menu shows each model once, by its manifest name, grouped by provider/engine for subscriptions and by account display name for API-key accounts. The account is not picked here; the server builds the account chain at turn time (spec 0086). A provider mark appears beside subscription headings, and a neutral mark beside API-key account headings. The model id is a tooltip on that name. Current models are listed first, newest of each family first. Legacy models sit under a collapsed **More models** row, and a selected legacy model stays visible while the row is collapsed. A model released within the last 7 days shows a New badge. Task-model menus and Settings → Models use the same names and the same fold (spec 0043, spec 0044).
+The composer model menu shows each model once, by its readable name, grouped by provider/engine for subscriptions and by account display name for API-key accounts. The account is not picked here; the server builds the account chain at turn time (spec 0086). A provider mark appears beside subscription headings, and a neutral mark beside API-key account headings. The model id is a tooltip on that name. Current models are listed first, newest of each family first. Legacy models sit under a collapsed **More models** row, and a selected legacy model stays visible while the row is collapsed. A model released within the last 7 days, or a provider-reported model the manifest does not know, shows a New badge. Task-model menus and Settings → Models use the same names and the same fold (spec 0043, spec 0044).
 
 ## Security and approvals
 

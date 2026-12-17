@@ -120,7 +120,7 @@ describe("resolveAccountModels", () => {
     expect(alone[0]).toMatchObject({
       name: "Claude Foo 6.1",
       status: "current",
-      isNew: false,
+      isNew: true,
       id: "claude-foo-6-1",
     });
     const pair = resolveAccountModels(
@@ -162,14 +162,30 @@ describe("resolveAccountModels", () => {
   it("keeps dotted ids the catalog does not know, in the order they were given", () => {
     const resolved = resolveAccountModels(
       "openai",
-      [row("gpt-6.2-sol"), row("gpt-6.1-sol")],
+      [row("gpt-9.2-sol"), row("gpt-9.1-sol")],
       manifest,
       NOW,
     );
     expect(resolved.map((model) => [model.id, model.status])).toEqual([
-      ["gpt-6.2-sol", "current"],
-      ["gpt-6.1-sol", "current"],
+      ["gpt-9.2-sol", "current"],
+      ["gpt-9.1-sol", "current"],
     ]);
+  });
+
+  it("keeps version dots in a readable name for a model the catalog does not know", () => {
+    expect(displayName("acme-v4.1-pro")).toBe("Acme V4.1 Pro");
+    const resolved = resolveAccountModels(
+      "openai-compatible",
+      [row("acme-v4.1-pro")],
+      manifest,
+      NOW,
+    );
+    expect(resolved[0]).toMatchObject({
+      id: "acme-v4.1-pro",
+      name: "Acme V4.1 Pro",
+      status: "current",
+      isNew: true,
+    });
   });
 
   it("lists current Claude models first and folds aliases", () => {
@@ -209,7 +225,7 @@ describe("resolveAccountModels", () => {
     ).toBe("legacy");
   });
 
-  it("offers every current manifest model for an account of that provider", () => {
+  it("does not offer a manifest current model the provider did not report", () => {
     const sample: ModelManifest = {
       version: 1,
       updatedAt: "2026-11-25T00:00:00.000Z",
@@ -239,19 +255,62 @@ describe("resolveAccountModels", () => {
       sample,
       NOW,
     );
-    expect(resolved.map((model) => model.id)).toEqual([
-      "claude-opus-5-5",
-      "claude-sonnet-5-5",
-      "claude-fable-5-2",
-    ]);
+    expect(resolved.map((model) => model.id)).toEqual(["claude-fable-5-2"]);
     expect(resolved[0]).toMatchObject({
-      name: "Claude Opus 5.5",
+      name: "Claude Fable 5.2",
       status: "current",
-      sourceIds: [],
+      isNew: true,
+      sourceIds: ["claude-fable-5-2"],
     });
+    expect(
+      resolveAccountModels("claude", [row("opus")], sample, NOW).map(
+        (model) => [model.id, model.name],
+      ),
+    ).toEqual([["claude-opus-5-5", "Claude Opus 5.5"]]);
     expect(
       resolveAccountModels("claude", [], sample, NOW),
     ).toEqual([]);
+  });
+
+  it("offers the manifest current models a subscription account omits", () => {
+    const sample: ModelManifest = {
+      version: 1,
+      updatedAt: "2026-11-25T00:00:00.000Z",
+      currentModels: {
+        claude: ["claude-opus-5-5", "claude-sonnet-5-5"],
+      },
+      providers: {
+        claude: [
+          {
+            slug: "claude-opus-5-5",
+            name: "Claude Opus 5.5",
+            aliases: ["opus"],
+            status: "current",
+          },
+          {
+            slug: "claude-sonnet-5-5",
+            name: "Claude Sonnet 5.5",
+            aliases: ["sonnet"],
+            status: "current",
+          },
+        ],
+      },
+    };
+    const resolved = resolveAccountModels(
+      "claude",
+      [row("claude-fable-5-2")],
+      sample,
+      NOW,
+      { subscription: true },
+    );
+    expect(resolved.map((model) => [model.id, model.name, model.status])).toEqual([
+      ["claude-opus-5-5", "Claude Opus 5.5", "current"],
+      ["claude-sonnet-5-5", "Claude Sonnet 5.5", "current"],
+      ["claude-fable-5-2", "Claude Fable 5.2", "current"],
+    ]);
+    expect(resolved.find((model) => model.id === "claude-fable-5-2")?.isNew).toBe(true);
+    expect(resolved.find((model) => model.id === "claude-opus-5-5")?.isNew).toBe(false);
+    expect(resolveAccountModels("claude", [], sample, NOW, { subscription: true })).toEqual([]);
   });
 
   it("does not invent manifest models for a gateway account", () => {
@@ -297,7 +356,8 @@ describe("resolveAccountModels", () => {
       { gateway: true },
     );
     expect(resolved[0]).toMatchObject({
-      id: "anthropic/claude-fable-5-1",
+      id: "claude-fable-5-1",
+      sourceIds: ["anthropic/claude-fable-5-1"],
       name: "Claude Fable 5.1",
       status: "legacy",
     });
@@ -393,6 +453,7 @@ describe("resolveAccountModels", () => {
       sourceIds: ["deepseek/deepseek-v4.1-flash-eco"],
       label: "DeepSeek V4.1 Flash Eco",
       name: "DeepSeek V4.1 Flash Eco",
+      isNew: true,
     });
   });
 
@@ -418,7 +479,7 @@ describe("resolveAccountModels", () => {
       sourceIds: ["z-ai/glm-5.2"],
       name: "Z.ai GLM 5.2",
       status: "current",
-      isNew: false,
+      isNew: true,
     });
   });
 
@@ -482,7 +543,7 @@ describe("resolveAccountModels", () => {
 describe("refreshManifest", () => {
   it("fetches, caches, and falls back when the network fails", async () => {
     const dir = tempDir();
-    const remote = extraManifest(bundledManifest(), "2026-11-26T00:00:00.000Z");
+    const remote = extraManifest(bundledManifest(), "2026-12-18T00:00:00.000Z");
     const ok = fetchOf(remote);
     const first = await refreshManifest({
       dataDir: dir,
