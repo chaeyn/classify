@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Issue: #2024
-- Related: spec [0064](0064-team-chat-routing.md) (team routing), spec [0083](0083-team-routing-skip-by-default.md), spec [0092](0092-team-answerer-scope.md)
+- Related: spec [0064](0064-team-chat-routing.md) (team routing), spec [0083](0083-team-routing-skip-by-default.md), spec [0092](0092-team-answerer-scope.md), spec [0102](0102-team-routing-corrections.md) (team routing corrections)
 
 ## Goal
 
@@ -21,7 +21,7 @@ One row holds one routing decision:
 - `attempts`: the backends tried in order. Each attempt has `backend` (`jev`, `leader`, or `rules`), `model` (such as `typesafe/jev-1.14.0` or `anthropic/claude-sonnet-5-5`; null when unknown), `response` (Jev's raw answers with choices, probabilities, and scores, or the leader's raw `team_route` arguments; null on failure or for rules), `latencyMs`, `outcome` (`used`, `unsure`, `failed`, or `timed out`), and `at`.
 - `backend`: the backend that decided the final roles.
 - `roles`: the final roles at decision time.
-- `corrections`: the `team.reroute` corrections linked to this post, each `{ bot, at }`, appended in order up to 50.
+- `corrections`: the corrections linked to this post, appended in order up to 50. Each has `{ bot, at }` and optional fields: `source` (`handoff`, `reroute`, or `re-mention`), `from` (the answerers just before the correction, at most 6), `post` (the later post for a `re-mention`), and `dropped: true` (the person removed what this correction taught). Older rows and older servers have only `bot` and `at`.
 - `created_at` and `updated_at`: decision time and the time of the last correction.
 
 Outcomes:
@@ -36,7 +36,7 @@ When no TypeSafe key is set, Jev is not tried and has no attempt. When the leade
 
 ## Logging only
 
-The decision path is unchanged. Logging runs after a backend produces its result, and `recordTeamRouteLog` and `recordTeamRouteCorrection` catch their own errors and return, so a missing table, a failed insert, or a failed update never fails a post or a correction. A `team.reroute` correction updates the row only when the post has one; an older post without a row still reroutes.
+The decision path is unchanged. Logging runs after a backend produces its result, and `recordTeamRouteLog` and `recordTeamRouteCorrection` catch their own errors and return, so a missing table, a failed insert, or a failed update never fails a post or a correction. A `team.reroute` or `team.handoff` correction updates the row only when the post has one; an older post without a row still reroutes. The re-mention check runs after the post is stored and skips a correction when the last entry names the same bot.
 
 ## Privacy
 
@@ -50,7 +50,7 @@ Method `team.routeLog` takes `{ since?: timestamp }` and returns `{ rows }`, old
 maru team route-log [--since <date>] [--json|--jsonl]
 ```
 
-- Default prints one line per row: `createdAt`, post id, conversation id, backend, roles as `bot:role`, and corrections as `corrections=bot`.
+- Default prints one line per row: `createdAt`, post id, conversation id, backend, roles as `bot:role`, and corrections as `corrections=<source>:<bot>`, or `corrections=bot` for an older entry without a source.
 - `--json` prints the rows as a pretty JSON array.
 - `--jsonl` prints one JSON row per line.
 - `--since` accepts `YYYY-MM-DD` (the start of that day in local time) or an ISO 8601 date and time.
@@ -61,12 +61,13 @@ maru team route-log [--since <date>] [--json|--jsonl]
 - A Jev-decided post records context (post, leader, members and scopes, named, quoted author, recent thread), one `used` Jev attempt with its raw response and model, latency, final roles, and timestamps; the TypeSafe key appears in no stored row.
 - A Jev-unsure post records the Jev `unsure` attempt and the leader `used` attempt with its raw tool arguments and model, and the leader's final roles.
 - A rules fallback records failed Jev and leader attempts and the `used` rules attempt.
-- A reroute appends its correction to the same row and updates `updated_at`; deleting the team deletes the rows.
-- A failing trigger on the route-log insert leaves the post routed with the same roles.
+- A reroute or handoff appends its correction to the same row with its source and earlier answerers and updates `updated_at`; a re-mention appends its correction to the earlier post, once for the same bot; deleting the team deletes the rows.
+- A failing trigger on the route-log insert leaves the post routed with the same roles, and a failing update leaves reroutes, handoffs, and re-mentions working.
 - `team.routeLog` filters by `since`, a bot can call it, and the CLI prints text, JSON, JSONL, and `--since` output.
 
 ## Out of scope
 
 - Tuning thresholds from logged corrections.
+- Routing rules learned from corrections: they live in team memory (spec [0102](0102-team-routing-corrections.md)), not in the route log.
 - Storing plan command posts that make no routing decision.
 - Exporting the full post text: the row keeps the clipped context sent to the router and references the post id.
