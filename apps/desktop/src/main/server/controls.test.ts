@@ -192,6 +192,213 @@ describe('Maru Server chat controls', () => {
     })
   })
 
+  const info = (id: string, name: string, efforts = ['low', 'medium', 'high', 'xhigh', 'max']) => ({
+    ...SONNET,
+    id,
+    label: name,
+    name,
+    efforts,
+  })
+  const freshList = (account: string, models: ReturnType<typeof info>[]) => ({
+    state: 'fresh' as const,
+    account,
+    models,
+    builtIn: false,
+    fetchedAt: '2026-01-02T03:04:05.000Z',
+  })
+  function addClaudeAccounts(
+    h: Awaited<ReturnType<typeof setup>>,
+    models: ReturnType<typeof info>[],
+  ) {
+    for (const id of ['claude', 'claude-2', 'claude-3']) {
+      h.server.setAccount({
+        kind: 'subscription',
+        id,
+        label: 'Claude',
+        engine: 'claude',
+        status: 'signed-in',
+        skipUntil: null,
+        error: null,
+      })
+      h.server.setModelList(freshList(id, models))
+    }
+  }
+  function addOtherAccounts(h: Awaited<ReturnType<typeof setup>>) {
+    h.server.setAccount({
+      kind: 'subscription',
+      id: 'engine:antigravity',
+      label: 'Antigravity',
+      engine: 'antigravity',
+      status: 'signed-in',
+      skipUntil: null,
+      error: null,
+    })
+    h.server.setModelList(
+      freshList('engine:antigravity', [
+        info('gemini-3-pro', 'Gemini 3 Pro'),
+        info('claude-opus-5-5', 'Claude Opus 5.5'),
+        info('claude-sonnet-5-5', 'Claude Sonnet 5.5'),
+        info('gemini-3-flash', 'Gemini 3 Flash'),
+        info('gemini-4-neon', 'Gemini 4 Neon'),
+      ]),
+    )
+    h.server.setAccount({
+      kind: 'api-key',
+      id: 'opengateway',
+      label: 'OpenGateway',
+      provider: 'anthropic',
+      baseUrl: 'https://gateway.example.com',
+      status: 'ok',
+      skipUntil: null,
+      error: null,
+    })
+    h.server.setModelList(
+      freshList('opengateway', [
+        info('claude-opus-5-5', 'Claude Opus 5.5'),
+        info('deepseek/deepseek-v4.1-flash-eco', 'DeepSeek V4.1 Flash Eco', []),
+      ]),
+    )
+  }
+  const claudeFleet = [
+    info('claude-fable-5-2', 'Claude Fable 5.2'),
+    info('claude-opus-5-5', 'Claude Opus 5.5'),
+    info('claude-sonnet-5-5', 'Claude Sonnet 5.5'),
+    info('claude-haiku-5-5', 'Claude Haiku 5.5'),
+    info('claude-opus-5', 'Claude Opus 5'),
+    info('claude-sonnet-5', 'Claude Sonnet 5'),
+    info('default', 'Default'),
+  ]
+  const rawClaudeModels = ['claude-fable-5', 'claude-opus-5', 'claude-sonnet-5', 'default'].map(
+    (id) => info(id, id),
+  )
+  async function addTwoBots(h: Awaited<ReturnType<typeof setup>>) {
+    h.server.createBot('problem', 'InnoLive PM')
+    h.server.createBot('normal', 'Normal')
+    h.server.updateBot('problem', {
+      chain: [{ account: 'claude', model: 'claude-opus-5-5' }],
+      effort: null,
+    })
+    h.server.updateBot('normal', {
+      chain: [
+        { account: 'claude-2', model: 'claude-opus-5-5' },
+        { account: 'claude-3', model: 'claude-opus-5-5' },
+        { account: 'claude', model: 'claude-opus-5-5' },
+      ],
+      effort: 'medium',
+    })
+    await vi.waitFor(() => expect(h.client.roster().bots).toHaveLength(3))
+  }
+
+  it('keeps a model in its provider group when an earlier account group also reports it', async () => {
+    const h = await setup()
+    addOtherAccounts(h)
+    addClaudeAccounts(h, claudeFleet)
+    const view = await h.controls.controls({ agentId: null, sessionKey: null })
+    const opus = view.models.filter((option) => option.ref === '@auto/claude-opus-5-5')
+    expect(opus).toHaveLength(1)
+    expect(opus[0]).toMatchObject({
+      group: 'Claude',
+      provider: 'claude',
+      account: 'Claude',
+      unavailable: null,
+    })
+    expect(
+      view.models.filter((option) => option.group === 'Claude').map((option) => option.short),
+    ).toEqual([
+      'Claude Fable 5.2',
+      'Claude Opus 5.5',
+      'Claude Sonnet 5.5',
+      'Claude Haiku 5.5',
+      'Claude Opus 5',
+      'Claude Sonnet 5',
+      'Default',
+    ])
+    expect(
+      view.models.filter((option) => option.group === 'Antigravity').map((option) => option.short),
+    ).toEqual(['Gemini 3 Pro', 'Gemini 3 Flash', 'Gemini 4 Neon'])
+    expect(
+      view.models.filter((option) => option.group === 'OpenGateway').map((option) => option.short),
+    ).toEqual(['DeepSeek V4.1 Flash Eco'])
+  })
+
+  it('shows Opus 5.5 in both bot chain shapes, including a null effort', async () => {
+    const h = await setup()
+    addOtherAccounts(h)
+    addClaudeAccounts(h, rawClaudeModels)
+    await addTwoBots(h)
+    const problem = await h.controls.controls({
+      agentId: 'problem',
+      sessionKey: 'agent:problem:main',
+    })
+    const normal = await h.controls.controls({
+      agentId: 'normal',
+      sessionKey: 'agent:normal:main',
+    })
+    for (const view of [problem, normal]) {
+      expect(view.models.find((option) => option.ref === '@auto/claude-opus-5-5')).toMatchObject({
+        group: 'Claude',
+        provider: 'claude',
+        name: 'Claude Opus 5.5',
+        unavailable: null,
+      })
+    }
+    expect(problem.models).toEqual(normal.models)
+    expect(problem.settings).toEqual({ model: null, thinkingLevel: null, permissionMode: null })
+    expect(problem.defaults.model).toBe('@auto/claude-opus-5-5')
+    expect(problem.defaults.thinkingLevel).toBeNull()
+    expect(normal.defaults.thinkingLevel).toBe('medium')
+  })
+
+  it('offers the current model, effort levels, and pinned ref when no account list has it', async () => {
+    const h = await setup()
+    addClaudeAccounts(h, rawClaudeModels)
+    await addTwoBots(h)
+    const problem = await h.controls.controls({
+      agentId: 'problem',
+      sessionKey: 'agent:problem:main',
+    })
+    const option = problem.models.find((item) => item.ref === '@auto/claude-opus-5-5')
+    expect(option).toMatchObject({
+      group: 'Claude',
+      provider: 'claude',
+      account: 'Claude',
+      name: 'Claude Opus 5.5',
+      unavailable: null,
+    })
+    expect(option?.thinkingLevels.map((level) => level.id)).toEqual([
+      'low',
+      'medium',
+      'high',
+      'xhigh',
+      'max',
+    ])
+    expect(problem.defaults.model).toBe('@auto/claude-opus-5-5')
+    expect(problem.defaults.thinkingLevels.map((level) => level.id)).toEqual([
+      'low',
+      'medium',
+      'high',
+      'xhigh',
+      'max',
+    ])
+    const advanced = await h.controls.controls({
+      agentId: 'problem',
+      sessionKey: 'agent:problem:main',
+      advanced: true,
+    })
+    expect(advanced.models.find((item) => item.ref === 'claude/claude-opus-5-5')).toMatchObject({
+      group: 'Claude',
+      name: 'Claude Opus 5.5',
+    })
+    h.server.createBot('auto', 'Auto')
+    h.server.updateBot('auto', { chain: [{ model: 'claude-opus-5-5' }], effort: null })
+    await vi.waitFor(() => expect(h.client.roster().bots).toHaveLength(4))
+    const auto = await h.controls.controls({ agentId: 'auto', sessionKey: 'agent:auto:main' })
+    expect(auto.models.find((item) => item.ref === '@auto/claude-opus-5-5')).toMatchObject({
+      name: 'Claude Opus 5.5',
+      unavailable: null,
+    })
+  })
+
   it('titles an API-key gateway account by its name with a neutral mark', async () => {
     const h = await setup()
     h.server.setAccount({
