@@ -583,6 +583,11 @@ export const STATES = [
     enter: null,
   },
   {
+    id: "composer-multiline",
+    scenario: "default",
+    enter: ["composer-lines", 8],
+  },
+  {
     id: "composer-images",
     scenario: "default",
     enter: ["composer-images", 4],
@@ -3306,6 +3311,26 @@ export async function enterState(action, arg, mac) {
         );
       }
     }
+    composer.blur();
+    return true;
+  }
+  if (action === "composer-lines") {
+    const setter = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value",
+    )?.set;
+    const composer = await wait(
+      () => document.querySelector("textarea.composer-input"),
+      "composer",
+    );
+    const lines = Math.max(1, Number(arg) || 8);
+    const text = Array.from({ length: lines }, (_, index) => `Line ${index + 1}`).join("\n");
+    composer.focus();
+    setter?.call(composer, text);
+    composer.dispatchEvent(new Event("input", { bubbles: true }));
+    await new Promise((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(resolve)),
+    );
     composer.blur();
     return true;
   }

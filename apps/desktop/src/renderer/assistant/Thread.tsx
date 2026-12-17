@@ -784,10 +784,11 @@ function keepLatestRowVisible(element: HTMLElement, programmatic: ProgrammaticSc
   const top = measured ? rect.top - scrollerBox.top + element.scrollTop : last.offsetTop
   const bottom = top + height
   const current = element.scrollTop
-  const minForBottom = bottom - element.clientHeight
-  let target = Math.max(current, minForBottom)
+  const max = maxScrollTop(element)
+  let target = Math.max(current, bottom - element.clientHeight)
   if (top >= current) target = Math.min(target, top)
-  target = Math.min(target, maxScrollTop(element))
+  if (top >= max) target = Math.max(target, max)
+  target = Math.min(target, max)
 
   const generation = ++programmatic.generation
   programmatic.ignore = true
