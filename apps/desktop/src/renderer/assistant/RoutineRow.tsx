@@ -178,31 +178,32 @@ export function RoutineRow({ routine, now }: { routine: Routine; now: number }) 
               </button>
             </Dialog.Trigger>
             <Dialog.Portal container={container}>
-              <Dialog.Overlay className="scrim" data-align="center" />
-              <Dialog.Content className="memory-dialog">
-                <Dialog.Title className="memory-dialog-title">
-                  {t('work.routine.deleteTitle', { name: routine.name })}
-                </Dialog.Title>
-                <Dialog.Description className="memory-dialog-description">
-                  {t('work.routine.deleteDescription')}
-                </Dialog.Description>
-                <div className="memory-dialog-actions">
-                  <Dialog.Close asChild>
-                    <button type="button" className="text-button" disabled={deleting}>
-                      {t('common.cancel')}
+              <Dialog.Overlay className="scrim" data-align="center">
+                <Dialog.Content className="memory-dialog">
+                  <Dialog.Title className="memory-dialog-title">
+                    {t('work.routine.deleteTitle', { name: routine.name })}
+                  </Dialog.Title>
+                  <Dialog.Description className="memory-dialog-description">
+                    {t('work.routine.deleteDescription')}
+                  </Dialog.Description>
+                  <div className="memory-dialog-actions">
+                    <Dialog.Close asChild>
+                      <button type="button" className="text-button" disabled={deleting}>
+                        {t('common.cancel')}
+                      </button>
+                    </Dialog.Close>
+                    <button
+                      type="button"
+                      className="text-button"
+                      data-variant="danger"
+                      disabled={deleting}
+                      onClick={remove}
+                    >
+                      {t('common.delete')}
                     </button>
-                  </Dialog.Close>
-                  <button
-                    type="button"
-                    className="text-button"
-                    data-variant="danger"
-                    disabled={deleting}
-                    onClick={remove}
-                  >
-                    {t('common.delete')}
-                  </button>
-                </div>
-              </Dialog.Content>
+                  </div>
+                </Dialog.Content>
+              </Dialog.Overlay>
             </Dialog.Portal>
           </Dialog.Root>
         </div>
