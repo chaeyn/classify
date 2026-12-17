@@ -68,7 +68,7 @@ export function teamThreadBlock(lines: readonly TeamThreadLine[], botId: string)
   return `Recent team messages:\n${others.map((line) => `${line.author}: ${line.text}`).join("\n")}`;
 }
 
-export interface MemberMention {
+interface MemberMention {
   readonly botId: string;
   readonly start: number;
   readonly end: number;
