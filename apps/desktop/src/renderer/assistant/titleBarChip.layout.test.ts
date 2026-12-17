@@ -196,6 +196,17 @@ const SCENARIOS: Record<string, Scenario> = {
     members: 6,
     actions: 2,
   },
+  'team-long-mac-expanded-narrow': {
+    width: 640,
+    height: 400,
+    platform: 'darwin',
+    sidebar: 'expanded',
+    rail: 'closed',
+    kind: 'team',
+    name: LONG_TEAM,
+    members: 6,
+    actions: 2,
+  },
   'team-mac-collapsed-drag': {
     width: 1200,
     height: 800,
