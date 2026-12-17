@@ -21,11 +21,15 @@ function ContextChip({
   agent,
   railOpen,
   onToggleRail,
+  teamRailOpen,
+  onToggleTeamRail,
 }: {
   state: SteadyAssistantState
   agent: Agent | null
   railOpen: boolean
   onToggleRail?: () => void
+  teamRailOpen: boolean
+  onToggleTeamRail?: () => void
 }) {
   const t = useT()
   const appearance = useResolvedAppearance(agent?.id ?? '', agent?.name ?? '')
@@ -40,14 +44,33 @@ function ContextChip({
       id,
       name: state.index.agents.find((candidate) => candidate.id === id)?.name ?? id,
     }))
+    const body = (
+      <>
+        <AvatarStack members={members} size="xs" max={4} />
+        <span className="context-chip-name">{name}</span>
+      </>
+    )
+    if (onToggleTeamRail) {
+      return (
+        <GlassButton
+          className="context-chip"
+          data-team=""
+          aria-label={t('sidebar.titlebar.teamLabel', { name })}
+          aria-controls="team-info-rail"
+          aria-pressed={teamRailOpen}
+          onClick={onToggleTeamRail}
+        >
+          {body}
+        </GlassButton>
+      )
+    }
     return (
       <div
         className="context-chip"
         data-team=""
         aria-label={t('sidebar.titlebar.teamLabel', { name })}
       >
-        <AvatarStack members={members} size="xs" max={4} />
-        <span className="context-chip-name">{name}</span>
+        {body}
       </div>
     )
   }
@@ -101,6 +124,8 @@ type Props = {
   onNewBot?(): void
   botRailOpen?: boolean
   onToggleBotRail?(): void
+  teamRailOpen?: boolean
+  onToggleTeamRail?(): void
   quickChatOpen?: boolean
   onToggleQuickChat?(): void
 }
@@ -112,6 +137,8 @@ export function TitleBar({
   onNewBot,
   botRailOpen = false,
   onToggleBotRail,
+  teamRailOpen = false,
+  onToggleTeamRail,
   quickChatOpen = false,
   onToggleQuickChat,
 }: Props) {
@@ -214,6 +241,8 @@ export function TitleBar({
             agent={agent}
             railOpen={botRailOpen}
             onToggleRail={onToggleBotRail}
+            teamRailOpen={teamRailOpen}
+            onToggleTeamRail={onToggleTeamRail}
           />
         </div>
         <div className="titlebar-section titlebar-end">

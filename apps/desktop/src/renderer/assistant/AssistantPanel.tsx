@@ -1,4 +1,12 @@
-import { createElement, lazy, Suspense, useEffect, useState, type CSSProperties } from 'react'
+import {
+  createElement,
+  lazy,
+  Suspense,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+} from 'react'
 import { useFreshFileOpener } from '../artifacts/files/freshFiles'
 import type { AssistantApi } from '../../shared/assistant'
 import type { MaruBridge } from '../../shared/bridge'
@@ -50,6 +58,7 @@ import { botConnection, useMaruServerView, useRelayLimitNotice } from './connect
 import { useLegacyTeamsMigration } from './legacyTeams'
 import { useLegacyQueueFlush } from './legacyQueue'
 import { createAssistantStore, selectAgents, selectCurrentAgent } from './store'
+import { loadBotTeams, subscribeBotTeams } from './teams'
 import { showToast } from './toasts'
 import { TitleBar } from './TitleBar'
 import { ToastHost } from './ToastHost'
@@ -73,6 +82,9 @@ const loadWhatsNewDialog = () => import('./HelpDialogs').then((mod) => mod.Whats
 const loadNewBotDialog = () => import('./NewBotDialog').then((mod) => mod.NewBotDialog)
 const BotInfo = lazy(() => import('./BotInfo').then((mod) => ({ default: mod.BotInfo })))
 const BotInfoRail = lazy(() => import('./BotInfo').then((mod) => ({ default: mod.BotInfoRail })))
+const TeamInfoRail = lazy(() =>
+  import('./TeamInfoRail').then((mod) => ({ default: mod.TeamInfoRail })),
+)
 const QuickChatPane = lazy(() =>
   import('./QuickChatPane').then((mod) => ({ default: mod.QuickChatPane })),
 )
@@ -91,6 +103,7 @@ function Panel() {
   const { store, platform, connection, workspaceLayout } = useAssistant()
   const state = useSteadyAssistantState()
   const serverView = useMaruServerView(connection?.maruServer)
+  const link = botConnection(state.index, serverView)
   useRelayLimitNotice(serverView)
   const [collapsed, setCollapsed] = useState(false)
   const [resizing, setResizing] = useState(false)
@@ -125,11 +138,18 @@ function Panel() {
   const appearance = useAppearance()
   const resolvedTheme = resolveTheme(appearance.theme)
   const workspace = useWorkspaceState()
+  const teams = useSyncExternalStore(subscribeBotTeams, loadBotTeams, loadBotTeams)
   const currentAgent = selectCurrentAgent(state)
+  const agents = selectAgents(state)
   useBotAccent(state.view?.kind === 'agent' ? currentAgent : null)
   const focusedPane = findPane(workspace.tree, workspace.maximizedPaneId ?? workspace.focusedPaneId)
   const railAgent =
     focusedPane?.kind === 'chat' && state.view?.kind === 'agent' ? currentAgent : null
+  const viewGroupId = state.view?.kind === 'group' ? state.view.groupId : null
+  const railTeam =
+    focusedPane?.kind === 'chat' && viewGroupId !== null
+      ? (teams.find((team) => team.id === viewGroupId) ?? null)
+      : null
   const [wideWindow, setWideWindow] = useState(
     () => window.matchMedia?.('(min-width: 900px)').matches ?? false,
   )
@@ -137,11 +157,9 @@ function Panel() {
   const [botRailPreference, setBotRailPreference] = useState(false)
   const [quickChatBotId, setQuickChatBotId] = useState<string | null>(null)
   const quickChatAgent =
-    quickChatBotId !== null
-      ? (selectAgents(state).find((agent) => agent.id === quickChatBotId) ?? null)
-      : null
+    quickChatBotId !== null ? (agents.find((agent) => agent.id === quickChatBotId) ?? null) : null
   const quickChatOpen = quickChatAgent !== null
-  const railOpen = botRailPreference && railAgent !== null && !quickChatOpen
+  const railOpen = botRailPreference && (railAgent !== null || railTeam !== null) && !quickChatOpen
 
   useEffect(() => {
     const query = window.matchMedia?.('(min-width: 900px)')
@@ -186,8 +204,8 @@ function Panel() {
   }
 
   useEffect(() => store.start(), [store])
-  useLegacyQueueFlush(store, botConnection(state.index, serverView).connected)
-  useLegacyTeamsMigration(store, botConnection(state.index, serverView).connected)
+  useLegacyQueueFlush(store, link.connected)
+  useLegacyTeamsMigration(store, link.connected)
   useEffect(() => notificationSettingsStore.start(), [])
   useBotAppearanceSync()
   useNoticeAvatars(state.index.agents)
@@ -342,6 +360,12 @@ function Panel() {
         setBotRailPreference(!railOpen)
       }
     : undefined
+  const toggleTeamRail = railTeam
+    ? () => {
+        setQuickChatBotId(null)
+        setBotRailPreference(!railOpen)
+      }
+    : undefined
   const botInfoAgent =
     overlay.kind === 'bot-info'
       ? selectAgents(state).find((agent) => agent.id === overlay.agentId)
@@ -387,6 +411,8 @@ function Panel() {
           onNewBot={openNewBot}
           botRailOpen={railOpen}
           onToggleBotRail={toggleBotRail}
+          teamRailOpen={railOpen}
+          onToggleTeamRail={toggleTeamRail}
           quickChatOpen={quickChatOpen}
           onToggleQuickChat={toggleCurrentQuickChat}
         />
@@ -422,6 +448,25 @@ function Panel() {
                 agent={railAgent}
                 onClose={() => setBotRailPreference(false)}
                 onOpenMemory={() => openSettings('memory', railAgent.id)}
+              />
+            </Suspense>
+          )}
+          {railOpen && railTeam && (
+            <Suspense fallback={null}>
+              <TeamInfoRail
+                key={railTeam.id}
+                group={railTeam}
+                agents={agents}
+                link={link}
+                onClose={() => setBotRailPreference(false)}
+                onDeleted={() => {
+                  setBotRailPreference(false)
+                  const current = store.getState().view
+                  if (current?.kind === 'group' && current.groupId === railTeam.id) {
+                    const fallback = agents.find((agent) => agent.isDefault) ?? agents[0]
+                    if (fallback) store.dispatch({ type: 'select-agent', agentId: fallback.id })
+                  }
+                }}
               />
             </Suspense>
           )}

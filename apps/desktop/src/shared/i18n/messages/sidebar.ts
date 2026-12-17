@@ -98,6 +98,10 @@ export const sidebar = defineMessages(
     'sidebar.team.saveFailed': "Couldn't save {name}",
     'sidebar.team.deleteFailed': "Couldn't delete {name}",
     'sidebar.team.coordinator': 'Coordinator',
+    'sidebar.team.close': 'Close team settings',
+    'sidebar.team.memberModel': 'Model for {name}',
+    'sidebar.team.memberModels': 'Member models',
+    'sidebar.team.modelUnavailable': "You can set this member's model on Maru Server.",
     'sidebar.team.needsBots': {
       one: 'A team needs at least {count} bot. Create another bot first.',
       other: 'A team needs at least {count} bots. Create another bot first.',
@@ -465,6 +469,10 @@ export const sidebar = defineMessages(
     'sidebar.team.saveFailed': '{name}을(를) 저장하지 못했어요',
     'sidebar.team.deleteFailed': '{name}을(를) 삭제하지 못했어요',
     'sidebar.team.coordinator': '코디네이터',
+    'sidebar.team.close': '팀 설정 닫기',
+    'sidebar.team.memberModel': '{name}의 모델',
+    'sidebar.team.memberModels': '멤버 모델',
+    'sidebar.team.modelUnavailable': '이 멤버의 모델은 Maru Server에서 설정할 수 있어요.',
     'sidebar.team.needsBots': '팀에는 봇이 {count}개 이상 있어야 해요. 먼저 봇을 하나 더 만드세요.',
     'sidebar.team.newDescription':
       '봇을 지목하지 않은 글에는 리더가 답해요. 봇을 모두 {min}~{max}개 고르세요.',
