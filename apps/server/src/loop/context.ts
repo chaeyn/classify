@@ -108,8 +108,7 @@ export const TEAM_WORK_NOTE = [
   "Do not post in the team thread. When the work is done or blocked, end with one short report of what changed or what blocks it; the answerer reports to the person.",
 ].join(" ");
 
-export const TEAM_ANSWER_NOTE =
-  "If another member should have answered this post, run maru team handoff <bot> before you start the work, then end with one line that says who has it. For a question, or for one part of the work, use maru bot message.";
+export const TEAM_ANSWER_NOTE = "Wrong bot? Run maru team handoff <bot>.";
 
 export const TEAM_FLAG = /^\s*\[(conflict|blocker)\]/i;
 
