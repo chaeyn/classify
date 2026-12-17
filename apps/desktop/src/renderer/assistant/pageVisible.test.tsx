@@ -111,6 +111,19 @@ describe('Workers polling and window visibility', () => {
     expect(list).not.toHaveBeenCalled()
   })
 
+  it('keeps the same roster subtitle watches when the agent ids arrive in a new array', () => {
+    const { watch, wrapper } = setup()
+    const { rerender } = renderHook(
+      ({ ids }: { ids: string[] }) => useJobSubtitles(ids),
+      { wrapper, initialProps: { ids: ['chief', 'research'] } },
+    )
+    expect(watch).toHaveBeenCalledTimes(2)
+    rerender({ ids: ['chief', 'research'] })
+    expect(watch).toHaveBeenCalledTimes(2)
+    rerender({ ids: ['chief'] })
+    expect(watch).toHaveBeenCalledTimes(3)
+  })
+
   it('keeps the same Map when a watched line does not change', () => {
     const { callbacks, wrapper } = setup()
     const agentIds = ['chief']
