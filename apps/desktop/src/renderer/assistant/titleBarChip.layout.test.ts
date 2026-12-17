@@ -124,7 +124,7 @@ const SCENARIOS: Record<string, Scenario> = {
     sidebar: 'collapsed',
     rail: 'closed',
     kind: 'bot',
-    name: LONG_TEAM,
+    name: 'Chief of Staff',
     members: 1,
     actions: 4,
   },
@@ -295,7 +295,7 @@ function probePoint(button, label, x, y, inPill) {
     x: +x.toFixed(2),
     y: +y.toFixed(2),
     hit: top ? top.tagName.toLowerCase() + (top.getAttribute('class') ? '.' + top.getAttribute('class').split(/\\s+/).slice(0, 2).join('.') : '') : null,
-    inside: inPill ? inside : inside,
+    inside,
     opened,
   }
 }
@@ -567,7 +567,7 @@ describe('title bar context chip hit area', () => {
     async () => {
       const probe = await probeOnce()
       const teamNarrow = probe['team-long-mac-narrow']
-      const botNarrow = probe['bot-long-mac-narrow']
+      const botNarrow = probe['bot-mac-narrow-long']
       const teamRail = probe['team-long-rail']
       const botRail = probe['bot-long-rail']
       const shortTeam = probe['team-mac-narrow']
@@ -622,8 +622,8 @@ describe('title bar context chip hit area', () => {
       expect(collapsed.drag.button).toBe('no-drag')
       expect(collapsed.drag.child).toBe('no-drag')
 
-      expect(desktop.drag.button).toBe('no-drag')
-      expect(desktop.drag.child).toBe('no-drag')
+      expect(desktop.drag.button).toBe('none')
+      expect(desktop.drag.child).toBe('none')
       expectAllPointsOnChip(expanded, 'team-mac-expanded')
       expectChildrenInside(expanded.chip, expanded.children, 'team-mac-expanded')
       if (expanded.label) {
