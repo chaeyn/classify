@@ -298,7 +298,8 @@ function planUndo(host: TeamMemoryHost, teamId: string, state: RuleFiles, messag
   const undo: UndoRow = row;
   if (event.op === "add") {
     const after = event.after;
-    const item = after === null ? undefined : activeItems(state.facts).find((candidate) => candidate.text === after);
+    if (after === null) throw new MethodError("not_found", `no team rule change ${messageId}`);
+    const item = activeItems(state.facts).find((candidate) => candidate.text === after);
     if (item === undefined) throw new MethodError("conflict", "This rule changed since.");
     const moved = retireItem(state.facts, item.index, date, "undo");
     if (moved === null) throw new MethodError("conflict", "This rule changed since.");

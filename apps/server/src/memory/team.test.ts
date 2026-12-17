@@ -159,7 +159,9 @@ describe("team memory store and methods", () => {
       key: "k-add",
       text: "Commit once per step.",
     });
-    expect(added.rules).toEqual([{ text: "Commit once per step.", date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }]);
+    expect(added.rules).toHaveLength(1);
+    expect(added.rules[0]?.text).toBe("Commit once per step.");
+    expect(added.rules[0]?.date ?? "").toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(added.tokens).toBeGreaterThan(0);
     expect(added.cap).toBe(TEAM_MEMORY_TOKEN_CAP);
     expect(readFileSync(factsFile(world), "utf8")).toContain("- Commit once per step. (as of ");
