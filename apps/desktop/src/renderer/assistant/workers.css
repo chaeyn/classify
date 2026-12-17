@@ -274,7 +274,7 @@
 
 .worker-pane .thread {
   max-width: none;
-  margin: 0;
+  margin: auto 0 0;
   padding: var(--space-3) var(--space-3) var(--space-4);
 }
 
