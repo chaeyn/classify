@@ -1,10 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import type { FeatureMissing, TeamMemoryRule } from '@chaeyn/maru-protocol'
 import { MEMORY_TARGET, type MemoryFile, type MemoryItemSummary } from '../../shared/memory'
 import { deleteFactItem, listActiveFactItems, type ActiveFactItem } from '../../shared/memory-items'
-import type { TeamMemoryView } from '../../shared/teamMemory'
-import { UpdateNeeded } from '../update/UpdateNeeded'
-import { useServerFeature } from '../update/useServerFeature'
 import { useT, type MessageKey } from '../i18n'
 import { useAssistant, useAssistantState } from './context'
 import { ChoiceMenu } from './ChatControls'
@@ -17,6 +13,7 @@ import {
 } from './memorySettingsText'
 import { selectCurrentAgent } from './store'
 import { loadBotTeams, subscribeBotTeams } from './teams'
+import { TeamMemoryPanel } from './TeamMemoryPanel'
 import { getTeamMemoryApi } from './teamMemoryClient'
 import { Group, Row } from './ui'
 
@@ -63,28 +60,13 @@ type BotLoaded = {
   readonly files: readonly MemoryFileRow[]
 }
 
-type TeamLoaded = {
-  readonly kind: 'team'
-  readonly targetKey: string
-  readonly teamId: string
-  readonly view: TeamMemoryView
-}
-
-type OutdatedLoaded = {
-  readonly kind: 'outdated'
-  readonly targetKey: string
-  readonly missing: FeatureMissing
-}
-
-type Loaded = BotLoaded | TeamLoaded | OutdatedLoaded
+type Loaded = BotLoaded
 
 type Confirm =
   | { readonly kind: 'fact'; readonly item: ActiveFactItem }
   | { readonly kind: 'file'; readonly row: MemoryFileRow }
   | { readonly kind: 'all-facts' }
   | { readonly kind: 'all-files' }
-  | { readonly kind: 'team-rule'; readonly rule: TeamMemoryRule }
-  | { readonly kind: 'all-team' }
 
 type Status = { readonly text: string; readonly failed: boolean }
 
@@ -92,7 +74,6 @@ export function MemorySettings({ initialAgentId }: { initialAgentId?: string | u
   const t = useT()
   const { memory } = useAssistant()
   const state = useAssistantState()
-  const teamFeature = useServerFeature('team.memory.read')
   const agents = state.index.agents
   const currentAgentId = selectCurrentAgent(state)?.id
   const teams = useSyncExternalStore(subscribeBotTeams, loadBotTeams, loadBotTeams)
@@ -133,26 +114,9 @@ export function MemorySettings({ initialAgentId }: { initialAgentId?: string | u
 
   const selectedKey = selectedTarget?.key ?? ''
   const loaded = loadedState?.targetKey === selectedKey ? loadedState : null
-  const teamBlocked = selectedTarget?.kind === 'team' && teamFeature.kind !== 'ready'
 
   const reload = useCallback(async (): Promise<Loaded | { error: string }> => {
-    if (!selectedTarget) return { error: t('memory.noTargets') }
-    if (selectedTarget.kind === 'team') {
-      if (!teamApi) return { error: t('memory.needsServer') }
-      const result = await teamApi.read(selectedTarget.id)
-      if (!result.ok) {
-        if (result.code === 'outdated') {
-          return { kind: 'outdated', targetKey: selectedTarget.key, missing: result.missing }
-        }
-        return { error: result.error }
-      }
-      return {
-        kind: 'team',
-        targetKey: selectedTarget.key,
-        teamId: selectedTarget.id,
-        view: result.value,
-      }
-    }
+    if (!selectedTarget || selectedTarget.kind !== 'bot') return { error: t('memory.noTargets') }
     if (!memory) return { error: t('memory.needsServer') }
     const snapshot = await memory.load(selectedTarget.id)
     if ('error' in snapshot) return { error: snapshot.error }
@@ -187,10 +151,10 @@ export function MemorySettings({ initialAgentId }: { initialAgentId?: string | u
       facts: listActiveFactItems(factsFile.content).items,
       files,
     }
-  }, [memory, selectedTarget, t, teamApi])
+  }, [memory, selectedTarget, t])
 
   useEffect(() => {
-    if (!selectedTarget || teamBlocked) return
+    if (!selectedTarget || selectedTarget.kind !== 'bot') return
     let cancelled = false
     void reload().then((next) => {
       if (cancelled) return
@@ -207,7 +171,7 @@ export function MemorySettings({ initialAgentId }: { initialAgentId?: string | u
     return () => {
       cancelled = true
     }
-  }, [reload, selectedTarget, teamBlocked])
+  }, [reload, selectedTarget])
 
   if (!memory && !teamApi) {
     return <p className="settings-row-description">{t('memory.needsServer')}</p>
@@ -229,7 +193,7 @@ export function MemorySettings({ initialAgentId }: { initialAgentId?: string | u
   }
 
   const deleteFact = async (item: ActiveFactItem) => {
-    if (!loaded || loaded.kind !== 'bot' || !memory || busy) return
+    if (!loaded || !memory || busy) return
     setConfirm(null)
     setBusy(true)
     setStatus(null)
@@ -266,7 +230,7 @@ export function MemorySettings({ initialAgentId }: { initialAgentId?: string | u
   }
 
   const deleteFile = async (row: MemoryFileRow) => {
-    if (!loaded || loaded.kind !== 'bot' || !memory || busy) return
+    if (!loaded || !memory || busy) return
     setConfirm(null)
     setBusy(true)
     setStatus(null)
@@ -287,7 +251,7 @@ export function MemorySettings({ initialAgentId }: { initialAgentId?: string | u
   }
 
   const deleteAllFacts = async () => {
-    if (!loaded || loaded.kind !== 'bot' || !memory || busy) return
+    if (!loaded || !memory || busy) return
     setConfirm(null)
     setBusy(true)
     setStatus({ text: t('memory.clearing'), failed: false })
@@ -301,7 +265,7 @@ export function MemorySettings({ initialAgentId }: { initialAgentId?: string | u
   }
 
   const deleteAllFiles = async () => {
-    if (!loaded || loaded.kind !== 'bot' || !memory || busy) return
+    if (!loaded || !memory || busy) return
     setConfirm(null)
     setBusy(true)
     setStatus({ text: t('memory.clearing'), failed: false })
@@ -324,58 +288,11 @@ export function MemorySettings({ initialAgentId }: { initialAgentId?: string | u
     )
   }
 
-  const deleteTeamRule = async (rule: TeamMemoryRule) => {
-    if (!loaded || loaded.kind !== 'team' || !teamApi || busy) return
-    setConfirm(null)
-    setBusy(true)
-    setStatus(null)
-    const result = await teamApi.change(loaded.teamId, { op: 'remove', old: rule.text })
-    setBusy(false)
-    if (!result.ok) {
-      if (result.code === 'outdated') {
-        setLoadedState({ kind: 'outdated', targetKey: loaded.targetKey, missing: result.missing })
-        return
-      }
-      setStatus({
-        text: t('memory.teamChangeFailed', { reason: result.error }),
-        failed: true,
-      })
-      return
-    }
-    setLoadedState({ ...loaded, view: result.value })
-    setStatus({ text: t('memory.deleted'), failed: false })
-  }
-
-  const deleteAllTeam = async () => {
-    if (!loaded || loaded.kind !== 'team' || !teamApi || busy) return
-    setConfirm(null)
-    setBusy(true)
-    setStatus(null)
-    const result = await teamApi.change(loaded.teamId, { op: 'clear' })
-    setBusy(false)
-    if (!result.ok) {
-      if (result.code === 'outdated') {
-        setLoadedState({ kind: 'outdated', targetKey: loaded.targetKey, missing: result.missing })
-        return
-      }
-      setStatus({
-        text: t('memory.teamChangeFailed', { reason: result.error }),
-        failed: true,
-      })
-      return
-    }
-    setLoadedState({ ...loaded, view: result.value })
-    setStatus({ text: t('memory.deleted'), failed: false })
-  }
-
   const pickerItems = targets.map((target) => ({
     id: target.key,
     label: target.label,
     group: t(target.kind === 'bot' ? 'memory.groupBots' : 'memory.groupTeams'),
   }))
-  const featureMissing =
-    selectedTarget.kind === 'team' && teamFeature.kind === 'missing' ? teamFeature.missing : null
-
   return (
     <section className="memory-settings" aria-label={t('memory.title')}>
       <Group title={t('memory.show')}>
@@ -390,23 +307,22 @@ export function MemorySettings({ initialAgentId }: { initialAgentId?: string | u
             side="bottom"
             onSelect={(key) => {
               setChosen(key)
+              setError(null)
               setStatus(null)
               setConfirm(null)
             }}
           />
         </Row>
       </Group>
-      {error && (
+      {error && selectedTarget.kind === 'bot' && (
         <p className="settings-card-note" role="alert">
           {error}
         </p>
       )}
-      {featureMissing && <TeamOutdated missing={featureMissing} />}
-      {!featureMissing && !loaded && !error && (
+      {selectedTarget.kind === 'bot' && !loaded && !error && (
         <p className="settings-row-description">{t('common.loading')}</p>
       )}
-      {loaded?.kind === 'outdated' && <TeamOutdated missing={loaded.missing} />}
-      {loaded?.kind === 'bot' && (
+      {loaded && selectedTarget.kind === 'bot' && (
         <>
           <section
             className="settings-group memory-facts-group"
@@ -542,14 +458,12 @@ export function MemorySettings({ initialAgentId }: { initialAgentId?: string | u
           </section>
         </>
       )}
-      {loaded?.kind === 'team' && selectedTarget.kind === 'team' && (
-        <TeamMemoryCard
+      {selectedTarget.kind === 'team' && (
+        <TeamMemoryPanel
+          key={selectedTarget.id}
+          teamId={selectedTarget.id}
           teamName={selectedTarget.label}
-          view={loaded.view}
-          busy={busy}
-          status={status}
-          onDelete={(rule) => setConfirm({ kind: 'team-rule', rule })}
-          onDeleteAll={() => setConfirm({ kind: 'all-team' })}
+          variant="settings"
         />
       )}
       {confirm?.kind === 'fact' && (
@@ -593,131 +507,6 @@ export function MemorySettings({ initialAgentId }: { initialAgentId?: string | u
           onConfirm={() => void deleteAllFiles()}
         />
       )}
-      {confirm?.kind === 'team-rule' && (
-        <ConfirmDelete
-          title={t('memory.confirm.deleteTeamRule')}
-          path={confirm.rule.text}
-          confirmWord={t('common.delete')}
-          typeText={t('memory.confirm.teamType')}
-          busy={busy}
-          onCancel={() => setConfirm(null)}
-          onConfirm={() => void deleteTeamRule(confirm.rule)}
-        />
-      )}
-      {confirm?.kind === 'all-team' && (
-        <ConfirmDelete
-          title={t('memory.confirm.deleteAllTeam')}
-          confirmWord={t('memory.teamTitle')}
-          typeText={t('memory.confirm.teamType')}
-          busy={busy}
-          onCancel={() => setConfirm(null)}
-          onConfirm={() => void deleteAllTeam()}
-        />
-      )}
-    </section>
-  )
-}
-
-function TeamOutdated({ missing }: { missing: FeatureMissing }) {
-  const t = useT()
-  return (
-    <section className="settings-group memory-team-group" aria-label={t('memory.teamTitle')}>
-      <h4 className="settings-group-title">{t('memory.teamTitle')}</h4>
-      <div className="settings-card">
-        <div className="settings-row">
-          <UpdateNeeded missing={missing} />
-        </div>
-      </div>
-    </section>
-  )
-}
-
-function TeamMemoryCard({
-  teamName,
-  view,
-  busy,
-  status,
-  onDelete,
-  onDeleteAll,
-}: {
-  teamName: string
-  view: TeamMemoryView
-  busy: boolean
-  status: Status | null
-  onDelete(rule: TeamMemoryRule): void
-  onDeleteAll(): void
-}) {
-  const t = useT()
-  const over = view.tokens > view.cap
-  return (
-    <section className="settings-group memory-team-group" aria-label={t('memory.teamTitle')}>
-      <h4 className="settings-group-title">{t('memory.teamTitle')}</h4>
-      <p className="settings-lede">{t('memory.teamDescription', { team: teamName })}</p>
-      <div className="settings-card">
-        <div className="settings-row memory-settings-summary">
-          <div className="settings-row-text">
-            <span className="settings-row-label">
-              {t('memory.teamRuleCount', { count: view.rules.length })}
-            </span>
-            <span className="settings-row-description">
-              {t('memory.teamUsage', { tokens: view.tokens, cap: view.cap })}
-            </span>
-          </div>
-          <div className="settings-row-actions">
-            <button
-              type="button"
-              className="text-button"
-              data-variant="danger"
-              disabled={view.rules.length === 0 || busy}
-              onClick={onDeleteAll}
-            >
-              {t('memory.deleteAll')}
-            </button>
-          </div>
-        </div>
-        {over && (
-          <p className="settings-card-note" data-tone="warning">
-            {t('memory.teamOverCap', { cap: view.cap })}
-          </p>
-        )}
-        {status && (
-          <p
-            className="settings-card-note"
-            data-tone={status.failed ? 'danger' : undefined}
-            role={status.failed ? 'alert' : 'status'}
-          >
-            {status.text}
-          </p>
-        )}
-        <ul className="memory-settings-list">
-          {view.rules.map((rule) => (
-            <li key={rule.text} className="settings-row memory-settings-item">
-              <div className="settings-row-text">
-                <span className="settings-row-label">{rule.text}</span>
-                {rule.date !== null && (
-                  <span className="settings-row-description">
-                    {t('memory.factAsOf', { date: rule.date })}
-                  </span>
-                )}
-              </div>
-              <div className="settings-row-actions">
-                <button
-                  type="button"
-                  className="text-button"
-                  data-variant="danger"
-                  disabled={busy}
-                  onClick={() => onDelete(rule)}
-                >
-                  {t('common.delete')}
-                </button>
-              </div>
-            </li>
-          ))}
-          {view.rules.length === 0 && (
-            <li className="settings-row memory-settings-empty">{t('memory.teamEmpty')}</li>
-          )}
-        </ul>
-      </div>
     </section>
   )
 }

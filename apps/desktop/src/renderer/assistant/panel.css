@@ -7425,6 +7425,10 @@ button.library-row:hover {
   gap: var(--space-2);
 }
 
+.memory-dialog-delete {
+  margin-right: auto;
+}
+
 .text-button {
   min-height: var(--size-button);
   padding: var(--button-pad-y) var(--button-pad-x);
