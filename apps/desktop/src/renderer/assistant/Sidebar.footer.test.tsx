@@ -154,11 +154,13 @@ describe('sidebar footer', () => {
     await act(async () => {
       fireEvent.keyDown(account, { key: 'ArrowDown' })
     })
-    expect(await screen.findByRole('menuitem', { name: 'Connection' })).toBeTruthy()
-    const settings = screen.getByRole('menuitem', { name: 'Settings' })
+    const settings = await screen.findByRole('menuitem', { name: 'Settings' })
+    expect(screen.getAllByRole('menuitem')).toHaveLength(1)
+    expect(screen.queryByRole('menuitem', { name: 'Usage' })).toBeNull()
+    expect(screen.queryByRole('menuitem', { name: 'Connection' })).toBeNull()
     expect(settings.getAttribute('aria-keyshortcuts')).toBe('Control+,')
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Usage' }))
-    expect(onOpenSettings).toHaveBeenCalledWith('usage')
+    fireEvent.click(settings)
+    expect(onOpenSettings).toHaveBeenCalledWith('general')
   })
 
   describe('account chip name', () => {
