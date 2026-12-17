@@ -324,7 +324,7 @@ describe('Maru Server chat controls', () => {
   it('shows Opus 5.5 in both bot chain shapes, including a null effort', async () => {
     const h = await setup()
     addOtherAccounts(h)
-    addClaudeAccounts(h, rawClaudeModels)
+    addClaudeAccounts(h, claudeFleet)
     await addTwoBots(h)
     const problem = await h.controls.controls({
       agentId: 'problem',

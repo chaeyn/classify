@@ -119,14 +119,9 @@ type Aggregate = {
   unavailable: string | null
   available: boolean
   order: number
+  rank: number
   status?: 'current' | 'legacy'
   isNew?: boolean
-}
-
-type GroupOwner = {
-  readonly group: string
-  readonly provider: string
-  readonly accountLabel: string
 }
 
 function nativeProvidersOf(id: string): readonly string[] {
@@ -138,31 +133,14 @@ function nativeProvidersOf(id: string): readonly string[] {
   return []
 }
 
-function groupOwners(ordered: readonly OrderedList[]): Map<string, GroupOwner> {
-  const owners = new Map<string, GroupOwner>()
-  for (const { account } of ordered) {
-    if (account.kind === 'api-key') continue
-    const provider = providerOfAccount(account)
-    if (owners.has(provider)) continue
-    const groupInfo = pickerGroupOf(account)
-    owners.set(provider, {
-      group: groupInfo.title,
-      provider: groupInfo.provider,
-      accountLabel: account.label,
-    })
-  }
-  return owners
-}
-
-function ownerOf(id: string, owners: ReadonlyMap<string, GroupOwner>): GroupOwner | undefined {
-  return nativeProvidersOf(id)
-    .map((provider) => owners.get(provider))
-    .find((owner) => owner !== undefined)
+function nativeRank(account: Account, id: string): number {
+  if (account.kind === 'api-key') return Number.POSITIVE_INFINITY
+  const rank = nativeProvidersOf(id).indexOf(providerOfAccount(account))
+  return rank < 0 ? Number.POSITIVE_INFINITY : rank
 }
 
 function dedupedModels(ordered: readonly OrderedList[]): ModelOption[] {
   const groups: string[] = []
-  const owners = groupOwners(ordered)
   const byModel = new Map<string, Aggregate>()
   let seq = 0
   for (const { list, account } of ordered) {
@@ -173,11 +151,10 @@ function dedupedModels(ordered: readonly OrderedList[]): ModelOption[] {
     for (const model of catalog) {
       const order = seq
       seq += 1
-      const owner = ownerOf(model.id, owners)
-      const group = owner?.group ?? accountGroup.title
-      const provider = owner?.provider ?? accountGroup.provider
-      const accountLabel =
-        owner?.accountLabel ?? (account.kind === 'api-key' ? group : account.label)
+      const rank = nativeRank(account, model.id)
+      const group = accountGroup.title
+      const provider = accountGroup.provider
+      const accountLabel = account.kind === 'api-key' ? group : account.label
       const readable = displayModelName(model.name ?? model.label ?? model.id)
       const existing = byModel.get(model.id)
       if (existing) {
@@ -187,7 +164,11 @@ function dedupedModels(ordered: readonly OrderedList[]): ModelOption[] {
           existing.efforts.push({ id: effort, label: effort })
         }
         if (reason === null) existing.available = true
-        if (group === accountGroup.title) {
+        if (rank < existing.rank) {
+          existing.rank = rank
+          existing.group = group
+          existing.provider = provider
+          existing.accountLabel = accountLabel
           existing.order = order
           existing.name = readable
           existing.unavailable = reason
@@ -195,6 +176,9 @@ function dedupedModels(ordered: readonly OrderedList[]): ModelOption[] {
           else existing.status = model.status
           if (model.isNew === true) existing.isNew = true
           else delete existing.isNew
+        } else if (existing.group === group) {
+          existing.order = order
+          existing.name = readable
         }
         continue
       }
@@ -208,6 +192,7 @@ function dedupedModels(ordered: readonly OrderedList[]): ModelOption[] {
         unavailable: reason,
         available: reason === null,
         order,
+        rank,
         ...(model.status === undefined ? {} : { status: model.status }),
         ...(model.isNew === true ? { isNew: true } : {}),
       })
