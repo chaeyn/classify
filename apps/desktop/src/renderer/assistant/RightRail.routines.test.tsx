@@ -1,10 +1,20 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { AssistantApi, AssistantIndex, Message, Routine } from '../../shared/assistant'
+import type {
+  AssistantApi,
+  AssistantIndex,
+  AssistantPush,
+  Message,
+  Routine,
+} from '../../shared/assistant'
 import { AssistantApp } from './AssistantPanel'
+import { botAppearanceStore } from './botAppearance'
 
-afterEach(cleanup)
+afterEach(async () => {
+  cleanup()
+  await botAppearanceStore.set('briefing', null)
+})
 
 const MAIN = 'agent:briefing:main'
 const CRON = 'agent:briefing:cron:morning-today'
@@ -162,6 +172,65 @@ describe('Upcoming routines', () => {
     await waitFor(() => expect(runRoutine).toHaveBeenCalledWith('r-morning'))
   })
 
+  it('edits the bot from its name in the rail header and shows the new name', async () => {
+    await renderPanel()
+    const rail = document.querySelector('#bot-info-rail') as HTMLElement
+    const name = within(rail).getByRole('heading', { name: 'Briefing' })
+    const edit = within(rail).getByRole('button', { name: 'Edit bot' })
+    expect(name.parentElement?.contains(edit)).toBe(true)
+
+    fireEvent.click(edit)
+    expect(screen.getByRole('heading', { name: 'Edit bot' })).toBeTruthy()
+    fireEvent.change(screen.getByRole('textbox', { name: 'Display name' }), {
+      target: { value: 'Brief desk' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() =>
+      expect(within(rail).getByRole('heading', { name: 'Brief desk' })).toBeTruthy(),
+    )
+    expect(screen.queryByRole('heading', { name: 'Edit bot' })).toBeNull()
+  })
+
+  it('deletes only the confirmed routine and leaves the other routine and its switch', async () => {
+    const listeners = new Set<(push: AssistantPush) => void>()
+    let current: AssistantIndex = { ...index, routines: [...routines] }
+    const deleteRoutine = vi.fn(async (id: string) => {
+      current = {
+        ...current,
+        routines: current.routines.filter((routine) => routine.id !== id),
+      }
+      for (const listener of listeners) listener({ type: 'index', index: current })
+      return { ok: true as const }
+    })
+    const api = stubApi({
+      deleteRoutine,
+      subscribe: (listener) => {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
+    })
+    await renderPanel(api)
+    const list = within(screen.getByRole('region', { name: 'Routines' }) as HTMLElement)
+    expect(list.getByRole('switch', { name: 'Inbox triage enabled' }).getAttribute('data-state')).toBe(
+      'unchecked',
+    )
+
+    fireEvent.click(list.getByRole('button', { name: 'Delete Morning briefing' }))
+    expect(deleteRoutine).not.toHaveBeenCalled()
+    expect(list.getByText('Morning briefing')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Delete Morning briefing?' })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(deleteRoutine).toHaveBeenCalledWith('r-morning'))
+    await waitFor(() => expect(list.queryByText('Morning briefing')).toBeNull())
+    expect(list.getByText('Inbox triage')).toBeTruthy()
+    expect(list.getByRole('switch', { name: 'Inbox triage enabled' }).getAttribute('data-state')).toBe(
+      'unchecked',
+    )
+    expect(list.getByRole('button', { name: 'Run Inbox triage now' })).toBeTruthy()
+  })
+
   it('opens the bot main conversation for a routine row (spec 0018)', async () => {
     const openRoutineSession = vi.fn(async () => ({ ok: true as const, sessionKey: CRON }))
     const openSession = vi.fn(async () => [] as Message[])
@@ -239,6 +308,16 @@ describe('Upcoming routines for a Maru Server bot', () => {
       deleteRoutine: vi.fn(async () => ({ ok: true as const })),
       ...overrides,
     })
+
+  it('shows no delete buttons when the bot has no routines', async () => {
+    await renderPanel(serverApi([]))
+    const rail = document.querySelector('#bot-info-rail') as HTMLElement
+    expect(within(rail).getByRole('button', { name: 'Edit bot' })).toBeTruthy()
+    const section = within(screen.getByRole('region', { name: 'Routines' }) as HTMLElement)
+    expect(section.getByText('No routines for this bot.')).toBeTruthy()
+    expect(section.queryAllByRole('button', { name: /Delete/ })).toHaveLength(0)
+    expect(section.getByRole('button', { name: 'New routine' })).toBeTruthy()
+  })
 
   it('offers New routine with no routines yet and creates one on the server', async () => {
     const api = serverApi([])

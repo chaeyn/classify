@@ -18,6 +18,18 @@ const RENDERER_CSS = [
   './renderer/assistant/task-models.css',
   './renderer/runs/runs.css',
 ] as const
+const panelCss = read('./renderer/assistant/panel.css').replace(/\s+/g, ' ')
+const botCss = read('./renderer/assistant/bot-computer.css').replace(/\s+/g, ' ')
+
+function cssBlock(source: string, selector: string): string {
+  const pattern = new RegExp(
+    `(?:^|[}])\\s*${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{`,
+  )
+  const match = pattern.exec(source)
+  if (!match) throw new Error(`missing selector ${selector}`)
+  const from = match.index + match[0].length
+  return source.slice(from, source.indexOf('}', from))
+}
 
 type Tokens = Record<string, string>
 
@@ -220,6 +232,41 @@ describe('DESIGN.md', () => {
       expect(ratioOn('dark', background)).toBeGreaterThanOrEqual(4.5)
       expect(ratioOn('light', background)).toBeGreaterThanOrEqual(3)
     }
+  })
+
+  it('paints the routine delete button with the danger token at 4.5:1', () => {
+    const rule = cssBlock(panelCss, '.routine-delete-button')
+    expect(rule).toContain('color: var(--text-danger-primary)')
+    expect(rule).toContain('background: transparent')
+    expect(rule).toContain('border: 0')
+    expect(rule).toContain('min-height: var(--size-control-sm)')
+    expect(rule).toContain('min-width: var(--size-control-sm)')
+    expect(Number.parseFloat(css.shared['--size-control-sm'] ?? '0')).toBeGreaterThanOrEqual(24)
+    for (const theme of ['dark', 'light'] as const) {
+      const tokens = css[theme]
+      const color = (name: string) => parseColor(`var(${name})`, tokens, css.shared)
+      const page = color('--bg')
+      for (const background of ['--bg-elevated', '--bg-pane'] as const) {
+        const surface = over(color(background), page)
+        expect(
+          contrast(over(color('--text-danger-primary'), surface), surface),
+          `${theme} ${background}`,
+        ).toBeGreaterThanOrEqual(4.5)
+        const hover = over(color('--bg-danger-secondary'), surface)
+        expect(
+          contrast(over(color('--text-danger-primary'), hover), hover),
+          `${theme} ${background} hover`,
+        ).toBeGreaterThanOrEqual(4.5)
+      }
+    }
+  })
+
+  it('gives the routine delete button a token focus ring and places the edit button beside the name', () => {
+    const focus = cssBlock(panelCss, '.routine-delete-button:focus-visible')
+    expect(focus).toContain('outline: var(--focus-ring-width) solid var(--border-focus-primary)')
+    expect(focus).toContain('color: var(--text-danger-primary)')
+    expect(cssBlock(botCss, '.bot-info-name-row')).toContain('display: flex')
+    expect(cssBlock(botCss, '.bot-info-rail-names')).toContain('display: flex')
   })
 
   it('keeps renderer CSS free of text-transform: uppercase', () => {
