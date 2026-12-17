@@ -9,7 +9,7 @@ Connect apps reach iCloud Mail, Calendar, Reminders, and Contacts with one Apple
 
 ## User stories
 
-- In Settings, then Connectors, then iCloud, I enter an Apple ID email and an app-specific password. The page links to [appleid.apple.com](https://appleid.apple.com) and says to open Sign-In and Security, then App-Specific Passwords.
+- In Connect apps, then iCloud, I enter an Apple ID email and an app-specific password. The page links to [appleid.apple.com](https://appleid.apple.com) and says to open Sign-In and Security, then App-Specific Passwords.
 - A connection test signs in to Mail (lists INBOX), Calendar and Reminders (finds the calendar home), and Contacts (finds the address book home). When one fails, the error names it. A wrong app-specific password says so and tells me where to create one. It does not print the password.
 - A bot can list mailboxes, list recent messages (since a date, unread only), and read one message as text plus attachment names. Reading does not mark mail read.
 - A bot can mark a message read or unread and flag it, move it to another mailbox such as Archive, and save a draft, without asking. It can reply to or forward a message, which sets `In-Reply-To` and `References` from the original.

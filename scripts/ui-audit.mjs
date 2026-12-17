@@ -1088,7 +1088,6 @@ export const STATES = [
     scenario: "devices",
     enter: ["devices", "done"],
   },
-  { id: "settings-connectors", scenario: "server", enter: ["connectors", "list"] },
   { id: "connect-apps", scenario: "server", enter: ["connect-apps", "marks"] },
   { id: "connect-apps-open", scenario: "server", enter: ["connect-apps", "open"] },
   {
@@ -1554,7 +1553,7 @@ export const STATES = [
   },
   { id: "demo-models", scenario: "demo", enter: ["models-page"] },
   { id: "demo-connect-apps", scenario: "demo", enter: ["connect-apps"] },
-  { id: "demo-connect-accounts", scenario: "demo", enter: ["connectors", "list"] },
+  { id: "demo-connect-accounts", scenario: "demo", enter: ["connect-apps", "accounts"] },
   {
     id: "chat-failure-toast",
     scenario: "usage-limit",
@@ -4705,28 +4704,6 @@ export async function enterState(action, arg, mac) {
         throw new Error("custom connector image should fit without stretching");
       }
     }
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    return true;
-  }
-  if (action === "connectors") {
-    chord(",", "Comma");
-    const tab = await wait(
-      () =>
-        [...document.querySelectorAll(".modal [role='tab']")].find(
-          (item) => item.textContent.trim() === "Connectors",
-        ),
-      "settings tab Connectors",
-    );
-    tab.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
-    tab.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
-    tab.click();
-    await wait(
-      () =>
-        [...document.querySelectorAll(".modal button")].find(
-          (item) => item.textContent.trim() === "Open Connect apps",
-        ),
-      "Open Connect apps",
-    );
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     return true;
   }

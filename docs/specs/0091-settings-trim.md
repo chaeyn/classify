@@ -6,20 +6,19 @@
 
 ## Goal
 
-Settings has 19 sections and mixes decisions a person makes every week with account defaults that rarely change. The app keeps the nine decisions a person makes (General, Notifications, Models, Connectors, Devices, Usage, Memory, Keys, Updates) and puts the few device or path settings a person sometimes changes in Advanced. Every other account setting stays a fixed default that `maru settings get` prints and `maru settings set` changes. The Memory page shows one bot's facts and files in plain words, with delete one or delete all.
+Settings has 19 sections and mixes decisions a person makes every week with account defaults that rarely change. The app keeps the eight decisions a person makes (General, Notifications, Models, Devices, Usage, Memory, Keys, Updates) and puts the few device or path settings a person sometimes changes in Advanced. Every other account setting stays a fixed default that `maru settings get` prints and `maru settings set` changes. The Memory page shows one bot's facts and files in plain words, with delete one or delete all.
 
 ## Visible sections
 
 1. General: language, theme, reply suggestions switch.
 2. Notifications: desktop alerts on/off, sound, per-bot mute, wait before sending to the phone.
 3. Models: connect accounts, sign in, account usage.
-4. Connectors: open Connect apps to connect or disconnect apps.
-5. Devices: pair, rename, remove, and computer access.
-6. Usage: tokens and cost.
-7. Memory: pick a bot, see facts and files in plain words, delete one item or all.
-8. Keys: web search providers and the TypeSafe key in one section.
-9. Updates: installed version and the stable or beta channel.
-10. Advanced: Connection, Workspaces, Import, Cleanup, and Computer use (macOS).
+4. Devices: pair, rename, remove, and computer access.
+5. Usage: tokens and cost.
+6. Memory: pick a bot, see facts and files in plain words, delete one item or all.
+7. Keys: web search providers and the TypeSafe key in one section.
+8. Updates: installed version and the stable or beta channel.
+9. Advanced: Connection, Workspaces, Import, Cleanup, and Computer use (macOS).
 
 Device-only preferences that are not settings stay on this computer with their current values when their control leaves the page: window transparency, app icon, Discord presence, notification previews, automatic update checks, and read-replies-aloud. They keep their fixed defaults (`solid`, `color`, as stored, preview on, automatic checks on, read aloud off).
 
@@ -73,7 +72,7 @@ Every removed account setting is readable with `maru settings get` and settable 
 | Voice engine | Voice → Engine, external URL and key, install | CLI-only | `--voice-external <url>\|off`, `--voice-key`, `--no-voice-key`, `--voice-install`; `get` prints voice |
 | Server address | Connection | Advanced | app setting |
 | Devices and computer access | Devices | Kept in Devices | app setting |
-| Connectors | Connectors | Kept in Connectors | Open Connect apps |
+| Connectors | Connections → Connectors | Removed; the sidebar Connect apps button and connector sign-in open Connect apps | — |
 | Workspace locations | Workspaces | Advanced | app setting |
 | Import | Import | Advanced | app setting |
 | Computer use | Computer use | Advanced (macOS) | app setting |
@@ -95,4 +94,4 @@ The Memory page has one bot picker. Below it, a **Facts** card lists each active
 
 - Server: `settings.test.ts` covers the cleanup policy, 300-second default, and explicit values; `database.test.ts` covers migration 92; `daily.test.ts` checks the daily job uses the stored policy; `route.test.ts` checks the 5-minute countdown.
 - CLI: `cli/settings.test.ts` parses every new key; `settings.daemon.test.ts` round-trips cleanup, hand-off seconds, designer weekly, and reply-style reset through `maru settings`.
-- Desktop: SettingsModal and each kept section test the new navigation and removed controls; MemorySettings tests the simplified facts and files page.
+- Desktop: SettingsModal and each kept section test the new navigation and removed controls; a requested `connectors` section falls back to General, settings search finds no connector setting, and a connector sign-in return opens Connect apps; MemorySettings tests the simplified facts and files page.

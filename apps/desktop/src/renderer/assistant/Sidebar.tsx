@@ -80,7 +80,6 @@ export type SettingsSection =
   | 'workspaces'
   | 'devices'
   | 'import'
-  | 'connectors'
   | 'computer'
   | 'cleanup'
   | 'usage'

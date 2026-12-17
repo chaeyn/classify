@@ -29,10 +29,6 @@ export const settings = defineMessages(
     'settings.section.workspaces': 'Workspaces',
     'settings.section.devices': 'Devices',
     'settings.section.import': 'Import',
-    'settings.section.connectors': 'Connectors',
-    'settings.connectors.description':
-      'Connect apps, add accounts, fix a sign-in, and set permissions all in Connect apps.',
-    'settings.connectors.open': 'Open Connect apps',
     'settings.section.setup': 'Setup check',
     'settings.section.cleanup': 'Cleanup',
     'settings.section.usage': 'Usage',
@@ -94,10 +90,6 @@ export const settings = defineMessages(
     'settings.section.workspaces': '작업 공간',
     'settings.section.devices': '기기',
     'settings.section.import': '가져오기',
-    'settings.section.connectors': 'Connectors',
-    'settings.connectors.description':
-      '앱 연결, 계정 추가, 로그인 문제 해결, 권한 설정을 모두 앱 연결에서 해요.',
-    'settings.connectors.open': '앱 연결 열기',
     'settings.section.setup': '설치 점검',
     'settings.section.cleanup': '정리',
     'settings.section.usage': '사용량',
