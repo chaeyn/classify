@@ -61,7 +61,7 @@ Checks, in this order:
 1. The caller is a bot. For any other caller: `forbidden`, "Use maru team reroute."
 2. The caller's turn has `trigger = 'user'`, a `team_post_id`, no `plan_step`, and a team role that is missing or `answer`. Else: `forbidden`, "Only the bot that answers a team post can hand it over."
 3. `bot` is a live member of that team and is not the caller. Else: `invalid_params`.
-4. `bot` has no turn with the same `team_post_id`. Else: `conflict`, "<name> already had this post." This stops two bots from handing a post back and forth.
+4. `bot` has no turn with the same `team_post_id`. Else: `conflict`, `<name> already had this post.` This stops two bots from handing a post back and forth.
 
 A repeated `key` returns the first result before any check, as `team.update` does.
 
@@ -156,7 +156,7 @@ The **effective correction** of a row is its last entry, when that entry is not 
 
 ## 3. Comparing posts
 
-One new pure module, `apps/server/src/memory/routing-match.ts`, holds every text comparison of this spec. It has no database and no file access.
+One new pure module, `apps/server/src/memory/routing-match.ts`, holds every text comparison of this spec. It has no database and no file access. The roster for a logged post is its `context.members`. The roster for P2 is `facts.roster`.
 
 - **`stripped(text, roster)`**: drop the lines that start with `>`. Remove each member name that `namedMembers` would match, with its `@`, or with its `,` or `:` at the start. Join the lines, collapse whitespace, and trim. `namedMembers` and this function must share one matcher in `teams.ts`.
 - **`contentWords(text)`**: split the lowercased text into words of letters and digits. Drop the words in `FOLLOW_UP_WORDS`. Pass the rest through `informative` from `memory/rank.ts`, which drops stop words and Korean particles. Return the distinct words. Export `informative`. Do not use `words` or `terms`, because they return every word when nothing informative is left.
@@ -240,7 +240,7 @@ The **same rule** for an `about` is the active rule with the highest `similarity
 | Yes | Another | Learned | Replace it with the new rule. The newest correction wins |
 | Yes | Another | Written by the person | Nothing. The person's rule wins |
 
-When a row's last correction points back to a first answerer, the person took the correction back. Remove the learned rule that is the same rule for that post, if it names one of the row's earlier corrected bots. The thread row has op `remove` and the text "Removed a learned routing rule: <rule>".
+When a row's last correction points back to a first answerer, the person took the correction back. Remove the learned rule that is the same rule for that post, if it names one of the row's earlier corrected bots. The thread row has op `remove` and the text `Removed a learned routing rule: <rule>`.
 
 Learning is idempotent. A second run for the same correction finds its own rule and changes only the date.
 
@@ -266,7 +266,17 @@ teamRouting: {
 }
 ```
 
-The texts are: "Learned a routing rule: <rule>", "<actor> added a routing rule: <rule>", "<actor> changed a routing rule: <old> -> <new>", "<actor> removed a routing rule: <rule>", and "<actor> cleared all routing rules". `<rule>` is the line without marker and date. A retired rule that made room for a learned one is in `before`, and the text does not mention it.
+The texts are:
+
+```text
+Learned a routing rule: <rule>
+<actor> added a routing rule: <rule>
+<actor> changed a routing rule: <old rule> -> <new rule>
+<actor> removed a routing rule: <rule>
+<actor> cleared all routing rules
+```
+
+`<rule>` is the line without marker and date. A retired rule that made room for a learned one is in `before`, and the text does not mention it.
 
 **Undo** removes every rule in `after` and adds every rule in `before`. It is refused with "This rule changed since." when a rule in `after` is gone or changed, or when a rule in `before` now has the same rule as another bot's. It sets `undone`.
 
@@ -282,7 +292,7 @@ The texts are: "Learned a routing rule: <rule>", "<actor> added a routing rule: 
 | Op | Params | Effect |
 | --- | --- | --- |
 | `add` | `about`, `bot` | Adds a person's rule. When the same rule is learned, it replaces it. When the person wrote it: `conflict`, "That rule already exists." |
-| `edit` | `old`, and `about`, `bot`, or both | Changes the rule and removes its learned mark. With neither: `invalid_params` |
+| `edit` | `old`, and `about`, `bot`, or both | Changes the rule and removes its learned mark. With neither: `invalid_params`. When the result is the same rule as another one: `conflict`, as for `add` |
 | `remove` | `old` | Removes one rule |
 | `clear` | | Removes every rule |
 | `undo` | `message` | Undoes one thread row |
