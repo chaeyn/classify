@@ -668,7 +668,7 @@ describe("team routing", () => {
       { bot: "ada", role: "read" },
       { bot: "lead", role: "read" },
     ]);
-    expect(route.corrections).toEqual([{ bot: "scout", at: expect.any(String) }]);
+    expect(route.corrections).toEqual([{ bot: "scout", at: expect.any(String) as string }]);
     await untilIdle(world.db);
     const scoutSeat = await seatId(world.a, teamId, "scout");
     const scoutRows = (await read(world.a, scoutSeat)).messages;
@@ -678,7 +678,7 @@ describe("team routing", () => {
     expect(assistantTexts(await read(world.a, scoutSeat))).toEqual(["answer from Scout"]);
     expect(routeOf(await teamPost(world, teamId, "p1")).done).toContain("scout");
     expect(routeOf(await teamPost(world, teamId, "p1")).corrections).toEqual([
-      { bot: "scout", at: expect.any(String) },
+      { bot: "scout", at: expect.any(String) as string },
     ]);
 
     const again = ok<"team.reroute">(await world.a.call("team.reroute", { post: "p1", bot: "scout", key: "k-2" }));
@@ -686,7 +686,7 @@ describe("team routing", () => {
     expect(codeOf(await world.a.call("team.reroute", { post: "p1", bot: "nobody", key: "k-3" }))).toBe("invalid_params");
     const firstLog = ok<"team.routeLog">(await world.a.call("team.routeLog", {})).rows;
     expect(firstLog[0]?.corrections).toEqual([
-      { bot: "scout", at: expect.any(String), source: "reroute", from: ["ada"] },
+      { bot: "scout", at: expect.any(String) as string, source: "reroute", from: ["ada"] },
     ]);
 
     const cli = await run(["team", "reroute", "p1", "lead"], { env: { MARU_HOME: world.dataDir }, home: world.home });
@@ -694,12 +694,12 @@ describe("team routing", () => {
     await untilIdle(world.db);
     const secondLog = ok<"team.routeLog">(await world.a.call("team.routeLog", {})).rows;
     expect(secondLog[0]?.corrections).toEqual([
-      { bot: "scout", at: expect.any(String), source: "reroute", from: ["ada"] },
-      { bot: "lead", at: expect.any(String), source: "reroute", from: ["scout"] },
+      { bot: "scout", at: expect.any(String) as string, source: "reroute", from: ["ada"] },
+      { bot: "lead", at: expect.any(String) as string, source: "reroute", from: ["scout"] },
     ]);
     expect(routeOf(await teamPost(world, teamId, "p1")).corrections).toEqual([
-      { bot: "scout", at: expect.any(String) },
-      { bot: "lead", at: expect.any(String) },
+      { bot: "scout", at: expect.any(String) as string },
+      { bot: "lead", at: expect.any(String) as string },
     ]);
   });
 });
@@ -1648,7 +1648,7 @@ describe("routing corrections", () => {
       if (leadAnswer === undefined) throw new Error("no answer to p1");
       replyTo = leadAnswer.id;
     }
-    const attachments = item.attachment === true ? [await screenshot(world, teamId)] : undefined;
+    const attachments = item.attachment === true ? [screenshot(world, teamId)] : undefined;
     ok<"conversation.send">(
       await world.a.call("conversation.send", {
         conversation: teamId,
@@ -1663,7 +1663,7 @@ describe("routing corrections", () => {
     if (row === undefined) throw new Error("no route log row for p1");
     if (item.expected) {
       expect(row.corrections).toEqual([
-        { bot: "ada", at: expect.any(String), source: "re-mention", from: ["lead"], post: "p2" },
+        { bot: "ada", at: expect.any(String) as string, source: "re-mention", from: ["lead"], post: "p2" },
       ]);
     } else {
       expect(row.corrections).toEqual([]);
@@ -1680,7 +1680,7 @@ describe("routing corrections", () => {
     await untilIdle(world.db);
     const rows = ok<"team.routeLog">(await world.a.call("team.routeLog", {})).rows;
     expect(rows.find((entry) => entry.post === "p1")?.corrections).toEqual([
-      { bot: "ada", at: expect.any(String), source: "re-mention", from: ["lead"], post: "p2" },
+      { bot: "ada", at: expect.any(String) as string, source: "re-mention", from: ["lead"], post: "p2" },
     ]);
   });
 
@@ -1702,11 +1702,11 @@ describe("routing corrections", () => {
       { bot: "scout", role: "answer" },
       { bot: "lead", role: "read" },
     ]);
-    expect(route.corrections).toEqual([{ bot: "scout", at: expect.any(String) }]);
+    expect(route.corrections).toEqual([{ bot: "scout", at: expect.any(String) as string }]);
     expect(world.db.prepare("SELECT status FROM turns WHERE id = ?").get(leadTurn.id)).toEqual({ status: "running" });
     const rows = ok<"team.routeLog">(await world.a.call("team.routeLog", {})).rows;
     expect(rows.find((entry) => entry.post === "p1")?.corrections).toEqual([
-      { bot: "scout", at: expect.any(String), source: "handoff", from: ["lead"] },
+      { bot: "scout", at: expect.any(String) as string, source: "handoff", from: ["lead"] },
     ]);
     const repeated = ok<"team.handoff">(
       await world.a.call("team.handoff", { bot: "nobody", key: "k-1" }),
@@ -1723,7 +1723,7 @@ describe("routing corrections", () => {
       { bot: "scout", role: "answer" },
       { bot: "lead", role: "read" },
     ]);
-    expect(stored.corrections).toEqual([{ bot: "scout", at: expect.any(String) }]);
+    expect(stored.corrections).toEqual([{ bot: "scout", at: expect.any(String) as string }]);
     expect(ok<"team.routeLog">(await world.a.call("team.routeLog", {})).rows.find((entry) => entry.post === "p1")?.corrections).toHaveLength(1);
   });
 
@@ -1839,7 +1839,7 @@ function agePost(world: World, post: string, ageMs: number): void {
   world.db.prepare("UPDATE messages SET created_at = ? WHERE id = ?").run(at, post);
 }
 
-async function screenshot(world: World, teamId: string): Promise<{ media: string; name: string; type: string; size: number }> {
+function screenshot(world: World, teamId: string): { media: string; name: string; type: string; size: number } {
   const media = `shot-${teamId}`;
   world.db
     .prepare("INSERT INTO media (id, name, type, size, conversation_id, created_at) VALUES (?, 'shot.png', 'image/png', 5, NULL, ?)")
