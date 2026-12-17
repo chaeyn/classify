@@ -256,6 +256,16 @@ export const STATES = [
     enter: ["terminal-maximized"],
   },
   {
+    id: "terminal-ended",
+    scenario: "default",
+    enter: ["terminal-ended"],
+  },
+  {
+    id: "terminal-ended-maximized",
+    scenario: "default",
+    enter: ["terminal-ended-maximized"],
+  },
+  {
     id: "workspace-pane-zoomed",
     scenario: "default",
     enter: ["pane-zoomed"],
@@ -2401,6 +2411,46 @@ export async function enterState(action, arg, mac) {
         Boolean(document.querySelector(".pane-header-merged")) &&
         chatHasNoHeader(),
       "single terminal tab with tab strip and no chat header",
+    );
+  }
+  if (action === "terminal-ended" || action === "terminal-ended-maximized") {
+    const before = await window.maru.runs.list();
+    const existing = new Set(before.terminals.map((terminal) => terminal.key));
+    await enterState("terminal-tab", undefined, mac);
+    if (action === "terminal-ended-maximized") {
+      const maximize = await wait(
+        () =>
+          document.querySelector(
+            ".workspace-tabs .pane-header-merged button[aria-label^='Maximize pane']",
+          ),
+        "a terminal tab with Maximize pane",
+      );
+      maximize.click();
+      await wait(
+        () => document.querySelector(".workspace-tabs[data-maximized]"),
+        "the maximized terminal group",
+      );
+    }
+    await wait(
+      () => {
+        const state = document.querySelector(".workspace-tabs .pane-header-state");
+        return state && state.textContent === "Live";
+      },
+      "a live terminal",
+    );
+    const listing = await window.maru.runs.list();
+    const terminal = listing.terminals.find((candidate) => !existing.has(candidate.key));
+    if (!terminal) throw new Error("the new terminal was not listed");
+    const command =
+      "i=1; while [ $i -le 220 ]; do if [ $i -eq 210 ]; then printf 'long %0500d\\n' 0; else printf '%04d\\n' \"$i\"; fi; i=$((i+1)); done; exit";
+    window.maru.runs.input(terminal.key, command + "\r");
+    return wait(
+      () => {
+        const output = document.querySelector(".pane-terminal-output");
+        return Boolean(output && output.textContent.includes("0220"));
+      },
+      "the ended terminal with its last output",
+      10000,
     );
   }
   if (action === "update-restart") {

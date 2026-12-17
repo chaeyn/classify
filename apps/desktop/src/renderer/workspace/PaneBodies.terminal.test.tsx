@@ -111,10 +111,10 @@ beforeEach(() => {
   }
 })
 
-function setEnded() {
+function setEnded(ended: { code: number | null; output: string } = { code: 3, output: 'bye now' }) {
   const terminal = LISTING.terminals[0]
   if (!terminal) throw new Error('expected a terminal')
-  Object.assign(terminal, { ended: { code: 3, output: 'bye now' } })
+  Object.assign(terminal, { ended })
 }
 
 afterEach(() => {
@@ -170,6 +170,44 @@ describe('an ended terminal pane', () => {
     })
     expect(closeTerminal).toHaveBeenCalledWith(KEY)
     expect(closePane).toHaveBeenCalledTimes(1)
+  })
+
+  it('says when the shell exited without a code', () => {
+    setEnded({ code: null, output: '' })
+    renderTerminalPane()
+    expect(screen.getByText('The shell exited.')).toBeTruthy()
+    expect(screen.queryByText('Last output')).toBeNull()
+    expect(document.querySelector('.pane-terminal-output')).toBeNull()
+  })
+
+  it('shows no last output block when only whitespace was printed', () => {
+    setEnded({ code: 0, output: ' \n\t ' })
+    renderTerminalPane()
+    expect(screen.getByText('The shell exited with code 0.')).toBeTruthy()
+    expect(screen.queryByText('Last output')).toBeNull()
+    expect(document.querySelector('.pane-terminal-output')).toBeNull()
+  })
+
+  it('keeps every line of a long last output in the scroll block', () => {
+    const output = Array.from({ length: 220 }, (_, index) => `line ${String(index + 1)}`).join('\n')
+    setEnded({ code: 0, output })
+    renderTerminalPane()
+    expect(document.querySelector('.pane-terminal-output')?.textContent).toBe(output)
+  })
+
+  it('shows why Restart shell failed and keeps the ended output', async () => {
+    setEnded({ code: 0, output: 'bye now' })
+    openTerminal.mockResolvedValue({
+      ok: false,
+      reason: 'Could not start a shell on this computer.',
+    })
+    renderTerminalPane()
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Restart shell' }))
+    })
+    expect(screen.getByRole('alert').textContent).toBe('Could not start a shell on this computer.')
+    expect(screen.getByText('bye now')).toBeTruthy()
+    expect(closeTerminal).not.toHaveBeenCalled()
   })
 })
 
