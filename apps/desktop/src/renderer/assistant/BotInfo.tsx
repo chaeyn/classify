@@ -260,6 +260,7 @@ export function BotInfoRail({
   const computerActive = isComputerActive(agent, Object.values(state.runs), workers[agent.id] ?? [])
   const previewOpen = view?.agentId === agent.id
   const computerStatus = t(computerActive ? 'work.computer.inUse' : 'sidebar.info.computerIdle')
+  const [editing, setEditing] = useState(false)
 
   return (
     <aside
@@ -271,7 +272,16 @@ export function BotInfoRail({
       <header className="bot-info-rail-header">
         <IconButton label={t('sidebar.info.close')} icon="close" iconSize={14} onClick={onClose} />
         <Avatar appearance={appearance} size="xl" variant="animated-character" />
-        <h2 id="bot-info-rail-name">{appearance.displayName}</h2>
+        <div className="bot-info-rail-names">
+          <h2 id="bot-info-rail-name">{appearance.displayName}</h2>
+          <IconButton
+            label={t('sidebar.editBot')}
+            icon="edit"
+            iconSize={14}
+            size="sm"
+            onClick={() => setEditing(true)}
+          />
+        </div>
         {agent.title && <p className="bot-info-title">{agent.title}</p>}
       </header>
       <Tabs.Root className="rail-tabs" defaultValue="activity">
@@ -323,6 +333,7 @@ export function BotInfoRail({
           </Section>
         </Tabs.Content>
       </Tabs.Root>
+      {editing && <EditBotDialog agent={agent} onClose={() => setEditing(false)} />}
     </aside>
   )
 }
@@ -365,12 +376,18 @@ export function BotInfo({
                   <AgentAvatar id={agent.id} name={agent.name} size="lg" />
                 </span>
                 <div className="bot-info-names">
-                  <span className="bot-info-name">{appearance.displayName}</span>
+                  <span className="bot-info-name-row">
+                    <span className="bot-info-name">{appearance.displayName}</span>
+                    <IconButton
+                      label={t('sidebar.editBot')}
+                      icon="edit"
+                      iconSize={14}
+                      size="sm"
+                      onClick={() => setEditing(true)}
+                    />
+                  </span>
                   {agent.title ? <span className="bot-info-title">{agent.title}</span> : null}
                 </div>
-                <button type="button" className="link-button" onClick={() => setEditing(true)}>
-                  {t('common.edit')}
-                </button>
               </div>
               <div className="bot-info-pin">
                 <span>{t('sidebar.info.pinned')}</span>
