@@ -101,100 +101,152 @@ export function TeamMemoryPanel({
   }
 
   const title = t('memory.teamTitle')
+  const rail = variant === 'rail'
+  const noteClass = rail ? 'bot-info-note' : 'settings-row-description'
+  const errorClass = rail ? 'bot-info-note' : 'settings-card-note'
   let body: ReactNode
   if (feature.kind === 'checking') {
-    body = <p className="settings-row-description">{t('common.loading')}</p>
+    body = <p className={noteClass}>{t('common.loading')}</p>
   } else if (feature.kind === 'missing') {
-    body = <TeamOutdated missing={feature.missing} />
+    body = rail ? (
+      <UpdateNeeded missing={feature.missing} />
+    ) : (
+      <TeamOutdated missing={feature.missing} />
+    )
   } else if (!api) {
     body = (
-      <p className="settings-card-note" role="alert">
+      <p className={errorClass} role="alert">
         {t('memory.needsServer')}
       </p>
     )
   } else if (loaded.kind === 'loading') {
-    body = <p className="settings-row-description">{t('common.loading')}</p>
+    body = <p className={noteClass}>{t('common.loading')}</p>
   } else if (loaded.kind === 'outdated') {
-    body = <TeamOutdated missing={loaded.missing} />
+    body = rail ? <UpdateNeeded missing={loaded.missing} /> : <TeamOutdated missing={loaded.missing} />
   } else if (loaded.kind === 'error') {
     body = (
-      <p className="settings-card-note" role="alert">
+      <p className={errorClass} data-tone={rail ? 'danger' : undefined} role="alert">
         {loaded.message}
       </p>
     )
   } else {
     const view = loaded.view
     const over = view.tokens > view.cap
-    body = (
-      <>
-        <p className="settings-lede">{t('memory.teamDescription', { team: teamName })}</p>
-        <div className="settings-card">
-          <div className="settings-row memory-settings-summary">
-            <div className="settings-row-text">
-              <span className="settings-row-label">
-                {t('memory.teamRuleCount', { count: view.rules.length })}
-              </span>
-              <span className="settings-row-description">
-                {t('memory.teamUsage', { tokens: view.tokens, cap: view.cap })}
-              </span>
-            </div>
-            <div className="settings-row-actions">
-              <button
-                type="button"
-                className="text-button"
-                data-variant="danger"
-                disabled={view.rules.length === 0 || busy}
-                onClick={() => setConfirm({ kind: 'all' })}
-              >
-                {t('memory.deleteAll')}
-              </button>
-            </div>
-          </div>
-          {over && (
-            <p className="settings-card-note" data-tone="warning">
-              {t('memory.teamOverCap', { cap: view.cap })}
-            </p>
-          )}
-          {status && (
-            <p
-              className="settings-card-note"
-              data-tone={status.failed ? 'danger' : undefined}
-              role={status.failed ? 'alert' : 'status'}
-            >
-              {status.text}
-            </p>
-          )}
-          <ul className="memory-settings-list">
+    const summary = (
+      <div className={rail ? 'team-memory-summary' : 'settings-row memory-settings-summary'}>
+        <div className={rail ? 'team-memory-summary-text' : 'settings-row-text'}>
+          <span className={rail ? 'team-memory-count' : 'settings-row-label'}>
+            {t('memory.teamRuleCount', { count: view.rules.length })}
+          </span>
+          <span className={rail ? 'bot-info-note' : 'settings-row-description'}>
+            {t('memory.teamUsage', { tokens: view.tokens, cap: view.cap })}
+          </span>
+        </div>
+        <div className={rail ? 'team-memory-actions' : 'settings-row-actions'}>
+          <button
+            type="button"
+            className="text-button"
+            data-variant="danger"
+            disabled={view.rules.length === 0 || busy}
+            onClick={() => setConfirm({ kind: 'all' })}
+          >
+            {t('memory.deleteAll')}
+          </button>
+        </div>
+      </div>
+    )
+    const overNote = over && (
+      <p
+        className={rail ? 'bot-info-note' : 'settings-card-note'}
+        data-tone={rail ? undefined : 'warning'}
+        data-over={rail ? 'true' : undefined}
+      >
+        {t('memory.teamOverCap', { cap: view.cap })}
+      </p>
+    )
+    const statusNote = status && (
+      <p
+        className={rail ? 'bot-info-note' : 'settings-card-note'}
+        data-tone={status.failed ? 'danger' : undefined}
+        role={status.failed ? 'alert' : 'status'}
+      >
+        {status.text}
+      </p>
+    )
+    const description = t('memory.teamDescription', { team: teamName })
+    if (rail) {
+      body = (
+        <div className="team-memory">
+          <p className="bot-info-note">{description}</p>
+          {summary}
+          {overNote}
+          {statusNote}
+          <ul className="team-memory-list">
             {view.rules.map((rule) => (
-              <li key={rule.text} className="settings-row memory-settings-item">
-                <div className="settings-row-text">
-                  <span className="settings-row-label">{rule.text}</span>
+              <li key={rule.text}>
+                <div className="team-memory-rule">
+                  <span>{rule.text}</span>
                   {rule.date !== null && (
-                    <span className="settings-row-description">
+                    <span className="bot-info-note">
                       {t('memory.factAsOf', { date: rule.date })}
                     </span>
                   )}
                 </div>
-                <div className="settings-row-actions">
-                  <button
-                    type="button"
-                    className="text-button"
-                    data-variant="danger"
-                    disabled={busy}
-                    onClick={() => setConfirm({ kind: 'rule', rule })}
-                  >
-                    {t('common.delete')}
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  className="text-button"
+                  data-variant="danger"
+                  disabled={busy}
+                  onClick={() => setConfirm({ kind: 'rule', rule })}
+                >
+                  {t('common.delete')}
+                </button>
               </li>
             ))}
-            {view.rules.length === 0 && (
-              <li className="settings-row memory-settings-empty">{t('memory.teamEmpty')}</li>
-            )}
+            {view.rules.length === 0 && <li className="bot-info-note">{t('memory.teamEmpty')}</li>}
           </ul>
         </div>
-      </>
-    )
+      )
+    } else {
+      body = (
+        <>
+          <p className="settings-lede">{description}</p>
+          <div className="settings-card">
+            {summary}
+            {overNote}
+            {statusNote}
+            <ul className="memory-settings-list">
+              {view.rules.map((rule) => (
+                <li key={rule.text} className="settings-row memory-settings-item">
+                  <div className="settings-row-text">
+                    <span className="settings-row-label">{rule.text}</span>
+                    {rule.date !== null && (
+                      <span className="settings-row-description">
+                        {t('memory.factAsOf', { date: rule.date })}
+                      </span>
+                    )}
+                  </div>
+                  <div className="settings-row-actions">
+                    <button
+                      type="button"
+                      className="text-button"
+                      data-variant="danger"
+                      disabled={busy}
+                      onClick={() => setConfirm({ kind: 'rule', rule })}
+                    >
+                      {t('common.delete')}
+                    </button>
+                  </div>
+                </li>
+              ))}
+              {view.rules.length === 0 && (
+                <li className="settings-row memory-settings-empty">{t('memory.teamEmpty')}</li>
+              )}
+            </ul>
+          </div>
+        </>
+      )
+    }
   }
 
   const dialogs = (
@@ -223,7 +275,7 @@ export function TeamMemoryPanel({
     </>
   )
 
-  if (variant === 'rail') {
+  if (rail) {
     return (
       <>
         <section className="bot-info-section" aria-label={title}>
