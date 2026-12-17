@@ -258,6 +258,7 @@ function render(spec) {
       '<div class="assistant-body"><div class="workspace"></div></div>' +
     '</div>'
   const button = document.querySelector('.titlebar .context-chip')
+  document.querySelector('.assistant').__initialRail = spec.rail
   button.addEventListener('click', () => {
     const assistant = document.querySelector('.assistant')
     assistant.dataset.rail = assistant.dataset.rail === 'open' ? 'closed' : 'open'
@@ -284,14 +285,15 @@ function insidePill(rect, x, y) {
 
 function probePoint(button, label, x, y, inPill) {
   const assistant = document.querySelector('.assistant')
-  assistant.dataset.rail = 'closed'
+  const initialRail = assistant.__initialRail || 'closed'
+  assistant.dataset.rail = initialRail
   const top = document.elementFromPoint(x, y)
   const inside = !!(top && (top === button || button.contains(top)))
   if (top) {
     top.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: x, clientY: y }))
   }
-  const opened = assistant.dataset.rail === 'open'
-  assistant.dataset.rail = 'closed'
+  const opened = assistant.dataset.rail !== initialRail
+  assistant.dataset.rail = initialRail
   return {
     label,
     x: +x.toFixed(2),
