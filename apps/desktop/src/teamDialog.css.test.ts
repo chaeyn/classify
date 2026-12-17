@@ -44,6 +44,30 @@ describe('team dialog scrolling CSS contracts', () => {
   })
 })
 
+describe('team dialog and team row typography CSS contracts', () => {
+  it('uses the 14px team title and status step on team rows and dialog rows', () => {
+    for (const selector of [
+      '.team-row-name',
+      '.team-row-count',
+      '.team-member-name',
+      '.team-member-title, .team-member-note',
+    ]) {
+      const body = blockBody(panelCss, selector)
+      expect(hasDecl(body, 'font-size', 'var(--tab-pane-team-header)'), selector).toBe(true)
+    }
+    expect(squash(tokensCss)).toContain('--tab-pane-team-header: var(--text-base)')
+    expect(squash(tokensCss)).toContain('--text-base: var(--font-size-md)')
+    expect(squash(tokensCss)).toContain('--font-size-md: 14px')
+  })
+
+  it('clamps a long team member title to two lines', () => {
+    const title = blockBody(panelCss, '.team-member-title')
+    expect(hasDecl(title, 'display', '-webkit-box')).toBe(true)
+    expect(hasDecl(title, '-webkit-line-clamp', '2')).toBe(true)
+    expect(hasDecl(title, 'overflow-wrap', 'anywhere')).toBe(true)
+  })
+})
+
 describe('team dialog name field CSS contracts', () => {
   it('fills the dialog content width inside .team-dialog while keeping the label stacked above it', () => {
     const field = blockBody(panelCss, '.team-dialog .team-field')

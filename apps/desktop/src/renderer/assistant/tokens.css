@@ -41,6 +41,10 @@
   --text-xl: var(--font-size-2xl);
   --text-2xl: 24px;
   --text-xxxl: var(--font-size-xxxl);
+  --tab-pane-row-step: 13.5px;
+  --tab-pane-team-header: var(--text-base);
+  --chat-row-size: 14.5px;
+  --chat-row-line: 20px;
   --leading-tight: 1.3;
   --leading: 1.55;
   --weight-regular: 400;

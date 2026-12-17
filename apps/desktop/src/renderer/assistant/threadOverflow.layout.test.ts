@@ -46,6 +46,8 @@ type Probe = {
   tableOwner: string
   linkPast: boolean
   selectedScroll: number
+  fontSize: number
+  lineHeight: number
   top: string[]
 }
 
@@ -131,6 +133,7 @@ function fixtureHtml(bodies: Record<string, string>): string {
       const pane = root.querySelector('.workspace-pane')
       const scroller = root.querySelector('.thread-scroll')
       const bubble = root.querySelector('.bubble')
+      const bubbleStyle = getComputedStyle(bubble)
       const pre = root.querySelector('.markdown pre')
       const code = pre && pre.querySelector('code')
       const table = root.querySelector('.markdown table')
@@ -190,6 +193,8 @@ function fixtureHtml(bodies: Record<string, string>): string {
         tableOwner,
         linkPast: link ? link.getBoundingClientRect().right > bubbleRight + 1 : false,
         selectedScroll,
+        fontSize: parseFloat(bubbleStyle.fontSize),
+        lineHeight: parseFloat(bubbleStyle.lineHeight),
         top: offenders.slice(0, 3).map((item) => item.label + ' +' + item.extra + ' ' + item.display + ' ' + item.whiteSpace),
       }
     }
@@ -275,6 +280,7 @@ function explain(row: Row): string {
         `${row.id} ${id}: pane ${probe.pane} scroll ${probe.scroll} blown ${probe.blown} doc ${probe.doc} overflow-x ${probe.overflowX}`,
         `  pre ${probe.pre} code ${probe.codeDisplay} table ${probe.table} wrap ${probe.wrap} owner ${probe.tableOwner} linkPast ${String(probe.linkPast)}`,
         `  selected scroll ${probe.selectedScroll}`,
+        `  text ${probe.fontSize}px/${probe.lineHeight}px`,
         `  ${probe.top.join(' | ')}`,
       ].join('\n')
     })
@@ -295,6 +301,8 @@ describe('wide reply layout', () => {
           expect(probe.doc, explain(row)).toBeLessThanOrEqual(1)
           expect(probe.linkPast, explain(row)).toBe(false)
           expect(probe.selectedScroll, explain(row)).toBeLessThanOrEqual(1)
+          expect(probe.fontSize, explain(row)).toBeCloseTo(14.5, 1)
+          expect(probe.lineHeight, explain(row)).toBeCloseTo(20, 1)
         }
         for (const id of ['reply', 'list', 'quote'] as const) {
           const probe = row[id]
