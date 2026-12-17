@@ -74,6 +74,8 @@ The server offers every model in the manifest's `currentModels` for a provider w
 `controls.controls` (composer, chat model settings, New bot) returns one option per model id:
 
 - Subscription and ChatGPT accounts group by provider/engine (`Claude`, `ChatGPT`, `Antigravity`, …). API-key accounts group by their account display name (for example `OpenGateway`), with a neutral mark instead of the wire vendor's mark.
+- When several accounts report the same model id, the model stays in the group of an account whose provider owns that model family (`claude-opus-5-5` reported by Antigravity and Claude stays under `Claude`). When no reporting account owns the family, the first account's group wins.
+- The bot's primary chain entry and the chat's current model always appear in the picker, even when no account list reports them; the row is built from the chain entry and the account group, with the manifest default effort levels for the default chat model.
 - `name` is the manifest name without an account suffix.
 - `unavailable` is null when at least one account can serve the model. The reason shown is from the first account only when every account is unavailable.
 - Efforts are the union across accounts.

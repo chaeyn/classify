@@ -69,12 +69,12 @@ const agent = (id: string, name: string): Agent => ({
 
 const agents = [agent('lead', 'Lead'), agent('scout', 'Scout'), agent('writer', 'Writer')]
 
-function setup(group: ServerTeam = team) {
+function setup(group: ServerTeam = team, view: ControlsView = VIEW) {
   const stub = {
-    controls: vi.fn(async () => VIEW),
+    controls: vi.fn(async () => view),
     patchSession: vi.fn(async (_sessionKey: string, patch: Record<string, unknown>) => ({
       ok: true as const,
-      view: { ...VIEW, settings: { ...VIEW.settings, ...patch } },
+      view: { ...view, settings: { ...view.settings, ...patch } },
     })),
     updateTeam: vi.fn(async () => ({ ok: true as const })),
     deleteTeam: vi.fn(async () => ({ ok: true as const })),
@@ -143,6 +143,37 @@ describe('TeamInfoRail', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Close team settings' }))
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows the current Claude model in each saved member picker', async () => {
+    const claudeView: ControlsView = {
+      ...VIEW,
+      models: [
+        {
+          ref: '@auto/claude-opus-5-5',
+          name: 'Claude Opus 5.5',
+          group: 'Claude',
+          provider: 'claude',
+          account: 'Claude',
+          short: 'Claude Opus 5.5',
+          unavailable: null,
+          thinkingLevels: LEVELS,
+          thinkingDefault: null,
+        },
+        ...VIEW.models,
+      ],
+    }
+    setup(team, claudeView)
+    await act(async () => undefined)
+    for (const name of ['Model for Lead', 'Model for Scout']) {
+      const picker = screen.getByRole('group', { name })
+      const button = await within(picker).findByRole('button', { name: /^Model and effort:/ })
+      fireEvent.keyDown(button, { key: 'Enter' })
+      await act(async () => undefined)
+      expect(screen.getByRole('menuitemradio', { name: 'Claude Opus 5.5, Claude' })).toBeTruthy()
+      fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+      await act(async () => undefined)
+    }
   })
 
   it('says a member model is set on Maru Server when there is no seat', async () => {

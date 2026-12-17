@@ -10,7 +10,7 @@ import type {
   Result,
 } from '@chaeyn/maru-protocol'
 import { mainSessionKey } from '../../shared/assistant'
-import { displayModelName } from '../../shared/chat-default'
+import { displayModelName, MANIFEST_DEFAULT_CHAT, modelIdName } from '../../shared/chat-default'
 import {
   NO_NEW_BOT_MODELS,
   formatModelRef,
@@ -118,21 +118,43 @@ type Aggregate = {
   efforts: Choice[]
   unavailable: string | null
   available: boolean
+  order: number
+  rank: number
   status?: 'current' | 'legacy'
   isNew?: boolean
+}
+
+function nativeProvidersOf(id: string): readonly string[] {
+  if (id.startsWith('claude-')) return ['claude']
+  if (id.startsWith('gemini-')) return ['antigravity']
+  if (id.startsWith('grok-')) return ['grok']
+  if (id.startsWith('composer-') || id.startsWith('cursor-')) return ['cursor']
+  if (id.startsWith('gpt-') || /^o[134](?:-|$)/.test(id)) return ['chatgpt', 'codex']
+  return []
+}
+
+function nativeRank(account: Account, id: string): number {
+  if (account.kind === 'api-key') return Number.POSITIVE_INFINITY
+  const rank = nativeProvidersOf(id).indexOf(providerOfAccount(account))
+  return rank < 0 ? Number.POSITIVE_INFINITY : rank
 }
 
 function dedupedModels(ordered: readonly OrderedList[]): ModelOption[] {
   const groups: string[] = []
   const byModel = new Map<string, Aggregate>()
+  let seq = 0
   for (const { list, account } of ordered) {
-    const groupInfo = pickerGroupOf(account)
-    const provider = groupInfo.provider
-    const group = groupInfo.title
-    if (!groups.includes(group)) groups.push(group)
+    const accountGroup = pickerGroupOf(account)
+    if (!groups.includes(accountGroup.title)) groups.push(accountGroup.title)
     const reason = unavailable(account)
     const catalog = account.kind === 'chatgpt' ? list.models.toReversed() : list.models
     for (const model of catalog) {
+      const order = seq
+      seq += 1
+      const rank = nativeRank(account, model.id)
+      const group = accountGroup.title
+      const provider = accountGroup.provider
+      const accountLabel = account.kind === 'api-key' ? group : account.label
       const readable = displayModelName(model.name ?? model.label ?? model.id)
       const existing = byModel.get(model.id)
       if (existing) {
@@ -142,7 +164,22 @@ function dedupedModels(ordered: readonly OrderedList[]): ModelOption[] {
           existing.efforts.push({ id: effort, label: effort })
         }
         if (reason === null) existing.available = true
-        if (model.isNew === true) existing.isNew = true
+        if (rank < existing.rank) {
+          existing.rank = rank
+          existing.group = group
+          existing.provider = provider
+          existing.accountLabel = accountLabel
+          existing.order = order
+          existing.name = readable
+          existing.unavailable = reason
+          if (model.status === undefined) delete existing.status
+          else existing.status = model.status
+          if (model.isNew === true) existing.isNew = true
+          else delete existing.isNew
+        } else if (existing.group === group) {
+          existing.order = order
+          existing.name = readable
+        }
         continue
       }
       byModel.set(model.id, {
@@ -150,10 +187,12 @@ function dedupedModels(ordered: readonly OrderedList[]): ModelOption[] {
         name: readable,
         provider,
         group,
-        accountLabel: account.kind === 'api-key' ? group : account.label,
+        accountLabel,
         efforts: levels(model.efforts),
         unavailable: reason,
         available: reason === null,
+        order,
+        rank,
         ...(model.status === undefined ? {} : { status: model.status }),
         ...(model.isNew === true ? { isNew: true } : {}),
       })
@@ -162,6 +201,7 @@ function dedupedModels(ordered: readonly OrderedList[]): ModelOption[] {
   return groups.flatMap((group) =>
     [...byModel.values()]
       .filter((model) => model.group === group)
+      .sort((left, right) => left.order - right.order)
       .map((model) => ({
         ref: modelOnlyRef(model.id),
         name: model.name,
@@ -178,13 +218,16 @@ function dedupedModels(ordered: readonly OrderedList[]): ModelOption[] {
   )
 }
 
+function advancedGroupTitle(account: Account): string {
+  return account.label !== providerLabelOf(account)
+    ? `${accountKindLabel(account)} · ${account.label}`
+    : account.label
+}
+
 function advancedModels(ordered: readonly OrderedList[]): ModelOption[] {
   const named = ordered.filter(({ list }) => list.models.length > 0).length > 1
   return ordered.flatMap(({ list, account }) => {
-    const group =
-      account.label !== providerLabelOf(account)
-        ? `${accountKindLabel(account)} · ${account.label}`
-        : account.label
+    const group = advancedGroupTitle(account)
     const provider = providerOfAccount(account)
     const catalog = account.kind === 'chatgpt' ? list.models.toReversed() : list.models
     return catalog.map((model) => {
@@ -206,6 +249,56 @@ function advancedModels(ordered: readonly OrderedList[]): ModelOption[] {
   })
 }
 
+function currentModelOption(input: {
+  entry: ChainEntry
+  ref: string
+  account: Account | undefined
+  advanced: boolean
+}): ModelOption {
+  const { entry, ref, account, advanced } = input
+  const name = displayModelName(modelIdName(entry.model))
+  const groupInfo = account ? pickerGroupOf(account) : null
+  const group = account
+    ? advanced
+      ? advancedGroupTitle(account)
+      : (groupInfo?.title ?? account.label)
+    : undefined
+  const provider = account
+    ? advanced
+      ? providerOfAccount(account)
+      : groupInfo?.provider
+    : undefined
+  const label = account
+    ? advanced
+      ? account.label
+      : account.kind === 'api-key'
+        ? (groupInfo?.title ?? account.label)
+        : account.label
+    : undefined
+  const efforts: Choice[] =
+    entry.model === MANIFEST_DEFAULT_CHAT.slug
+      ? MANIFEST_DEFAULT_CHAT.efforts.map((id) => ({ id, label: id }))
+      : []
+  return {
+    ref,
+    name,
+    unavailable: entry.account === undefined ? null : unavailable(account),
+    thinkingLevels: efforts,
+    thinkingDefault: null,
+    ...(group === undefined ? {} : { group }),
+    ...(provider === undefined ? {} : { provider }),
+    ...(label === undefined ? {} : { account: label }),
+    short: name,
+  }
+}
+
+function withCurrentModel(models: ModelOption[], option: ModelOption): ModelOption[] {
+  if (option.group === undefined) return [...models, option]
+  const last = models.findLastIndex((candidate) => candidate.group === option.group)
+  if (last < 0) return [...models, option]
+  return [...models.slice(0, last + 1), option, ...models.slice(last + 1)]
+}
+
 function serverControlsView(input: {
   bot: Bot
   conversation: Conversation | null
@@ -219,12 +312,21 @@ function serverControlsView(input: {
     .map((list, index) => ({ list, index, account: accounts.get(list.account) as Account }))
     .sort((a, b) => accountKindOrder(a.account) - accountKindOrder(b.account) || a.index - b.index)
   const advanced = input.advanced === true
-  const models = advanced ? advancedModels(ordered) : dedupedModels(ordered)
   const primary = modelRef(input.bot.chain[0] ?? null, !advanced)
   const settings: SessionSettings = {
     model: modelRef(input.conversation?.model ?? null, !advanced),
     thinkingLevel: input.conversation?.effort ?? null,
     permissionMode: input.conversation?.permission ?? null,
+  }
+  const current: [ChainEntry | null, string | null][] = [
+    [input.bot.chain[0] ?? null, primary],
+    [input.conversation?.model ?? null, settings.model],
+  ]
+  let models = advanced ? advancedModels(ordered) : dedupedModels(ordered)
+  for (const [entry, ref] of current) {
+    if (!entry || !ref || models.some((option) => option.ref === ref)) continue
+    const account = entry.account === undefined ? undefined : accounts.get(entry.account)
+    models = withCurrentModel(models, currentModelOption({ entry, ref, account, advanced }))
   }
   return {
     models,
