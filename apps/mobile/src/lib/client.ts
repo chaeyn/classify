@@ -52,6 +52,7 @@ export class MaruClient {
   private stopped = true;
   private attempt = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private probing = false;
   lastSeq: number | null = null;
 
   constructor(
@@ -75,14 +76,46 @@ export class MaruClient {
     this.failPending('offline', t('client.disconnected'));
   }
 
+  // A socket that iOS or Android suspended in the background can look open
+  // after the server already dropped it. Probe it once on foreground and
+  // reconnect when nothing answers.
   kick(): void {
-    if (this.stopped || this.ready) return;
+    if (this.stopped) return;
+    if (this.ready) {
+      this.probe();
+      return;
+    }
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
     this.attempt = 0;
     this.socket?.close();
     this.socket = null;
     this.open();
+  }
+
+  private probe(): void {
+    const socket = this.socket;
+    if (!socket || this.probing) return;
+    this.probing = true;
+    let settled = false;
+    const done = (alive: boolean) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      this.probing = false;
+      if (alive || this.socket !== socket) return;
+      this.socket = null;
+      this.ready = false;
+      socket.close();
+      this.failPending('offline', t('client.disconnected'));
+      this.attempt = 0;
+      this.open();
+    };
+    const timer = setTimeout(() => done(false), PROBE_MS);
+    this.send('prefs.get', {}).then(
+      () => done(true),
+      (error: unknown) => done(error instanceof RequestError && error.code !== 'offline'),
+    );
   }
 
   get connected(): boolean {
@@ -236,6 +269,7 @@ export class MaruClient {
 }
 
 const CHECK_MS = 15_000;
+const PROBE_MS = 4_000;
 
 export function checkAddress(pairing: Pairing, identity: Identity): Promise<string | null> {
   return new Promise((resolve) => {
