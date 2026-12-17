@@ -15,6 +15,7 @@ import { SECRETS_FILENAME } from "../secrets/names.js";
 const MESSAGE = "backup-message-text";
 const BOT_FILE = "bot-folder-fact";
 const PLUGIN_FILE = "{\"name\":\"demo\"}\n";
+const TEAM_RULE = "Test rule for backup.";
 const running: RunningDaemon[] = [];
 
 const WRITER_SOURCE = `
@@ -79,6 +80,7 @@ describe("maru backup and restore", () => {
     expect(listing).not.toContain("maru.db-wal");
     expect(listing).not.toContain("maru.db-shm");
     expect(listing).toContain("bots/");
+    expect(listing).toContain("teams/");
     expect(listing).toContain("plugins/");
     expect(listing).toContain("plugins/blank/");
     const extracted = join(seeded.home, "extracted");
@@ -93,6 +95,7 @@ describe("maru backup and restore", () => {
     expect(messageText(restored, "msg-1")).toBe(MESSAGE);
     expect(conversationId(restored, seeded.conversationId)).toBe(seeded.conversationId);
     expect(readFileSync(join(restored, "bots", "bot-1", "memory", "facts.md"), "utf8")).toBe(BOT_FILE);
+    expect(readFileSync(join(restored, "teams", "team-1", "memory", "facts.md"), "utf8")).toContain(`- ${TEAM_RULE} (as of `);
     expect(readFileSync(join(restored, "plugins", "demo", "plugin.json"), "utf8")).toBe(PLUGIN_FILE);
     expect(existsSync(join(restored, "plugins", "blank"))).toBe(true);
     expect(lstatSync(join(restored, "plugins", "blank")).isDirectory()).toBe(true);
@@ -258,6 +261,19 @@ async function seed(): Promise<Seed> {
   const daemon = await startDaemon({ dataDir, home, port: 0, platform: "linux", stderr: () => undefined });
   running.push(daemon);
   await callMethod(daemon.socketPath, "bot.create", { id: "bot-1", name: "Bot" });
+  await callMethod(daemon.socketPath, "bot.create", { id: "bot-2", name: "Other" });
+  await callMethod(daemon.socketPath, "team.create", {
+    id: "team-1",
+    title: "Alpha",
+    coordinator: "bot-1",
+    members: ["bot-1", "bot-2"],
+  });
+  await callMethod(daemon.socketPath, "team.memory.change", {
+    op: "add",
+    team: "team-1",
+    key: "k-team-rule",
+    text: TEAM_RULE,
+  });
   await callMethod(daemon.socketPath, "bot.files.write", {
     bot: "bot-1",
     path: "memory/facts.md",
