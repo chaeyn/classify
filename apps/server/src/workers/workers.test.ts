@@ -490,11 +490,8 @@ describe("workers", () => {
     );
     expect(filtered.workers.map((worker) => worker.id).sort()).toEqual(["wrk-lead", "wrk-m3"]);
 
-    const seatId = "seat-bot-2";
-    const nowIso = new Date().toISOString();
-    world.db
-      .prepare("INSERT INTO conversations (id, bot_id, kind, team_id, created_at) VALUES (?, 'bot-2', 'seat', ?, ?)")
-      .run(seatId, team.id, nowIso);
+    const seatId = team.seats?.find((seat) => seat.bot === "bot-2")?.conversation;
+    if (seatId === undefined) throw new Error("no seat for bot-2");
     ok<"worker.start">(
       await world.a.call("worker.start", {
         id: "wrk-seat",
