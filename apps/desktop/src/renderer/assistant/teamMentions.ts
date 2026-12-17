@@ -12,7 +12,7 @@ import {
 
 const NAME_CHAR = /[\p{L}\p{N}_-]/u
 
-export type MentionTrigger = {
+type MentionTrigger = {
   start: number
   end: number
   query: string
