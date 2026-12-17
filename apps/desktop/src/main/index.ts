@@ -143,6 +143,7 @@ import { APP_NAME, migrateUserData, userDataDir, type Migration } from './identi
 import { createMainReady } from './mainReady'
 import { CONNECTION_FILE, DEVICE_FILE, migrateSettingsFileNames } from './connection/settings-files'
 import { createMainLog } from './log'
+import { createUncaughtExceptionHandler } from './nativeCallback'
 import { registerClipboardIpc } from './clipboard'
 import { registerNotificationsIpc } from './notifications/ipc'
 import { registerDocumentsIpc } from './documents/ipc'
@@ -207,6 +208,7 @@ const secretsInUse = () => [identity?.access?.clientId, identity?.access?.client
 
 const log = createMainLog({ dir: join(userData, 'logs'), secrets: secretsInUse })
 process.on('unhandledRejection', (error) => log.error('app', 'unhandled rejection', error))
+process.on('uncaughtException', createUncaughtExceptionHandler(log))
 
 let migration: Migration = { from: null, copied: [] }
 if (!bench) {
@@ -472,6 +474,7 @@ function openMaruServer({ devices, access }: Identity): MaruServerService {
     deviceName: DEVICE_NAME,
     appVersion: app.getVersion(),
     log: (message) => log.info('maru-server', message),
+    logError: (message) => log.error('maru-server', message),
   })
 }
 

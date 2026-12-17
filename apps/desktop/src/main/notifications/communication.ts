@@ -1,4 +1,9 @@
 import type { OsNotification, OsNotificationOptions } from '../assistant/osNotices'
+import {
+  errorStack,
+  guardNativeCallback,
+  type NativeErrorReporter,
+} from '../nativeCallback'
 
 export type CommunicationPayload = {
   id: string
@@ -53,11 +58,20 @@ function isNativeAddon(value: unknown): value is NativeAddon {
   )
 }
 
-export function createNativeNotifier(addon: NativeAddon): NativeNotifier {
+export function createNativeNotifier(
+  addon: NativeAddon,
+  report: NativeErrorReporter = () => undefined,
+): NativeNotifier {
   const listeners = new Set<(id: string) => void>()
-  addon.setClickHandler((id) => {
-    for (const listener of [...listeners]) listener(id)
-  })
+  addon.setClickHandler(
+    guardNativeCallback(
+      'notifications click',
+      (id: string) => {
+        for (const listener of [...listeners]) listener(id)
+      },
+      report,
+    ),
+  )
   return {
     post: (payload) => {
       try {
@@ -115,7 +129,9 @@ export function loadNativeNotifier({
     return null
   }
   try {
-    return createNativeNotifier(addon)
+    return createNativeNotifier(addon, (label, error) => {
+      log(`${label} callback failed: ${errorStack(error)}`)
+    })
   } catch (error) {
     log(
       `communication notifications addon failed to start: ${
