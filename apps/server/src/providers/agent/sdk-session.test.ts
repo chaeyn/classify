@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeSdk, apiError, assistantText, callMcpServer, executionError, success, tick, type FakeQuery } from "../../engines/claude-sdk-fake.test-util.js";
+import { TURN_TOKEN_ENV } from "../../approvals/token.js";
 import { BotEndedTurn, type AgentToolCall, type ModelEvent, type ModelRequest, type ProviderCallOptions } from "../types.js";
 import { setAdapterRoot } from "./adapter.js";
 import { closeAgentConversations, closeAgentProcesses, setAgentLog } from "./index.js";
@@ -110,7 +111,9 @@ describe("one Claude Agent SDK session per conversation", () => {
     expect(warm?.options.persistSession).toBe(true);
     expect(warm?.options.resume).toBe(first.options.sessionId);
     expect(warm?.options.sessionId).toBeUndefined();
-    expect(warm?.options.env).toEqual(first.options.env);
+    const warmEnv = Object.fromEntries(Object.entries(warm?.options.env ?? {}).filter(([name]) => name !== TURN_TOKEN_ENV));
+    expect(warmEnv).toEqual(first.options.env);
+    expect(typeof warm?.options.env[TURN_TOKEN_ENV]).toBe("string");
     const parkedServer = warm?.options.mcpServers?.["maru"];
     const firstServer = first.options.mcpServers?.["maru"];
     expect(parkedServer).toBeDefined();

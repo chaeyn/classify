@@ -19,6 +19,7 @@ import {
 } from "../../engines/resolve.js";
 import type { PermissionMode, UsageWindow } from "@chaeyn/maru-protocol";
 import { MODEL_TOOLS } from "../../tools/catalog.js";
+import { bindSessionToken, issueSessionToken, TURN_TOKEN_ENV } from "../../approvals/token.js";
 import { CACHE_TTL_MS, endedByBot, type AgentToolCall, type AgentToolResult, type ContentBlock, type ModelContent, type ModelRequest, type OwnToolApproval, type OwnToolRequest, type Usage } from "../types.js";
 import { AUTH_REQUIRED, isAgentAuthError } from "./classify.js";
 import { deltaFrom, digest, firstDifference, messagePrint, type HistoryChange } from "./delta.js";
@@ -106,6 +107,7 @@ export type AgentCommand = {
 
 export type AgentSession = AgentCommand & {
   readonly request: ModelRequest;
+  readonly turnId?: string;
   readonly conversation?: AgentConversation;
   readonly runTool?: (call: AgentToolCall) => Promise<AgentToolResult>;
   readonly permissionMode?: PermissionMode;
@@ -122,6 +124,7 @@ type Entry = {
   accountId: string;
   engine: ChatEngine;
   commandKey: string;
+  sessionToken: string;
   child: ChildProcess;
   peer: Peer;
   dir: string;
@@ -473,13 +476,21 @@ async function sessionOpens(input: AgentCommand, expired: AbortSignal): Promise<
 export function runAgentSession(input: AgentSession): Promise<AgentTurn> {
   const conversation = input.conversation;
   const gate = conversation === undefined ? input.accountId : conversationKey(conversation);
-  return enqueue(gate, () => runTurn(input));
+  return enqueue(`process\0${commandKey(input)}`, () => enqueue(gate, () => runTurn(input)));
 }
 
 async function runTurn(input: AgentSession): Promise<AgentTurn> {
   if (input.signal?.aborted === true)
     throw new AgentError("cancelled", null, "cancelled");
   const entry = await getEntry(input);
+  const release =
+    input.turnId === undefined || input.conversation === undefined
+      ? () => undefined
+      : bindSessionToken(entry.sessionToken, {
+          turnId: input.turnId,
+          botId: input.conversation.bot,
+          conversationId: input.conversation.id,
+        });
   entry.busy += 1;
   try {
     let retried = false;
@@ -500,6 +511,7 @@ async function runTurn(input: AgentSession): Promise<AgentTurn> {
       }
     }
   } finally {
+    release();
     entry.busy -= 1;
     await finish(entry);
   }
@@ -985,7 +997,10 @@ async function startEntry(
   const bin = command[0];
   if (bin === undefined)
     throw new AgentError("empty agent command", null, null);
-  const launch = await agentLaunch(engine, bin, childEnv(input.env));
+  const sessionToken = issueSessionToken();
+  const env = childEnv(input.env);
+  env[TURN_TOKEN_ENV] = sessionToken;
+  const launch = await agentLaunch(engine, bin, env);
   const dir = await mkdtemp(join(tmpdir(), "maru-agent-"));
   const child = spawn(launch.path, nodeArgs(launch.path, command.slice(1)), {
     env: launch.env,
@@ -1016,6 +1031,7 @@ async function startEntry(
     accountId,
     engine,
     commandKey: commandKey(input),
+    sessionToken,
     child,
     peer,
     dir,
@@ -1853,6 +1869,7 @@ function commandKey(input: AgentCommand): string {
 function childEnv(extra: Readonly<Record<string, string>>): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const [key, value] of Object.entries(process.env)) {
+    if (key === TURN_TOKEN_ENV) continue;
     if (typeof value === "string") env[key] = value;
   }
   for (const [key, value] of Object.entries(extra)) env[key] = value;

@@ -180,7 +180,7 @@ describe("maru search commands", () => {
     expect(result.stdout).toBe(`${tool.text}\n`);
     const denied = await run(["history", "lighthouse-token"], { env: { MARU_HOME: world.dataDir } });
     expect(denied.exitCode).toBe(1);
-    expect(denied.stderr).toBe("maru: maru history runs inside a bot turn\n");
+    expect(denied.stderr).toBe("maru: maru history needs a bot turn token. Run it through the maru MCP shell tool (the shell tool in the maru MCP server) instead.\n");
   });
 
   it("tells the user to update the server when an older server does not know a new method", async () => {

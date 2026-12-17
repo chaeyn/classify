@@ -63,7 +63,7 @@ describe("run command", () => {
 describe("maru ask --run", () => {
   it("takes any program, and refuses shell operators before posting", async () => {
     const any = await run(["ask", "--run", "crontab -l", "Show the scheduled jobs"], { env: {} });
-    expect(any.stderr).toBe("maru: maru ask runs inside a bot turn\n");
+    expect(any.stderr).toBe("maru: maru ask needs a bot turn token. Run it through the maru MCP shell tool (the shell tool in the maru MCP server) instead.\n");
 
     const shell = await run(["ask", "--run", "maru profile write --text hi; rm", "tidy"], { env: {} });
     expect(shell.exitCode).toBe(2);

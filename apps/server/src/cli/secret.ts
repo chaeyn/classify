@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { SECRET_CHECKS, SECRET_VALUE_MAX, type SecretCheck, type SecretRequest } from "@chaeyn/maru-protocol";
-import { TURN_TOKEN_ENV } from "../approvals/constants.js";
 import { UsageError } from "../daemon/errors.js";
 import { passphraseFromText, promptPassphrase, readStdin } from "../secrets/passphrase.js";
 import { callMethod } from "./client.js";
+import { missingTurnToken } from "./turn-token.js";
 import type { CliResult, RunOptions } from "./run.js";
 
 export const SECRET_USAGE = `  secret save <message>                read a value from stdin and answer that secret request
@@ -82,10 +82,8 @@ export function parseSecretAsk(argv: readonly string[]): SecretRequest {
 }
 
 export async function runSecretAsk(request: SecretRequest, socketPath: string, env: NodeJS.ProcessEnv): Promise<CliResult> {
-  const token = env[TURN_TOKEN_ENV];
-  if (typeof token !== "string" || token.length === 0) {
-    return { exitCode: 1, stdout: "", stderr: "maru: maru ask runs inside a bot turn\n" };
-  }
+  const missing = missingTurnToken(env, "maru ask");
+  if (missing !== null) return missing;
   await callMethod(
     socketPath,
     "conversation.post",

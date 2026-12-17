@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { MESSAGE_ATTACHMENTS_MAX } from "@chaeyn/maru-protocol";
-import { TURN_TOKEN_ENV } from "../approvals/constants.js";
 import { DaemonError, UsageError } from "../daemon/errors.js";
 import { callMethod } from "./client.js";
+import { missingTurnToken } from "./turn-token.js";
 import type { CliResult } from "./run.js";
 
 export type SendArgs =
@@ -65,10 +65,8 @@ export async function runSend(
   env: NodeJS.ProcessEnv,
   cwd: string,
 ): Promise<CliResult> {
-  const token = env[TURN_TOKEN_ENV];
-  if (typeof token !== "string" || token.length === 0) {
-    return { exitCode: 1, stdout: "", stderr: "maru: maru send runs inside a bot turn\n" };
-  }
+  const missing = missingTurnToken(env, "maru send");
+  if (missing !== null) return missing;
   const paths = args.post === "file" ? args.files.map((file) => resolve(cwd, file)) : [];
   const [only, ...more] = paths;
   const result = await callMethod(

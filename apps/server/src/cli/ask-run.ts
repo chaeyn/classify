@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type { RunRequest } from "@chaeyn/maru-protocol";
-import { TURN_TOKEN_ENV } from "../approvals/constants.js";
 import { NEEDS_RUN, RunCommandError, prepareRun } from "../conversations/run-command.js";
 import { UsageError } from "../daemon/errors.js";
 import { callMethod } from "./client.js";
+import { missingTurnToken } from "./turn-token.js";
 import { deviceIdFor } from "./device-ref.js";
 import type { CliResult } from "./run.js";
 
@@ -58,10 +58,8 @@ async function runOf(args: RunRequest, socketPath: string, env: NodeJS.ProcessEn
 }
 
 export async function runAskRun(args: RunRequest, socketPath: string, env: NodeJS.ProcessEnv): Promise<CliResult> {
-  const token = env[TURN_TOKEN_ENV];
-  if (typeof token !== "string" || token.length === 0) {
-    return { exitCode: 1, stdout: "", stderr: "maru: maru ask runs inside a bot turn\n" };
-  }
+  const missing = missingTurnToken(env, "maru ask");
+  if (missing !== null) return missing;
   await callMethod(
     socketPath,
     "conversation.post",

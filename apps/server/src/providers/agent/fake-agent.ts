@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { createInterface } from "node:readline";
@@ -144,6 +144,7 @@ type Session = {
 const fakeDir = process.env.MARU_FAKE_DIR;
 if (fakeDir !== undefined && fakeDir.length > 0) {
   writeFileSync(join(fakeDir, "pid"), String(process.pid));
+  writeFileSync(join(fakeDir, "argv.json"), JSON.stringify(process.argv));
   writeFileSync(join(fakeDir, "exec-argv.json"), JSON.stringify(process.execArgv));
 }
 
@@ -465,6 +466,31 @@ async function prompt(params: unknown): Promise<unknown> {
     await new Promise((resolve) => setTimeout(resolve, 20));
     return { stopReason: "end_turn", usage: { inputTokens: 1, outputTokens: 1 } };
   }
+  const ownShell = jsonAfter(said, "MARU_FAKE_OWN_SHELL");
+  if (ownShell !== undefined && isRecord(ownShell)) {
+    const cmd = typeof ownShell["cmd"] === "string" ? ownShell["cmd"] : "";
+    const outName = typeof ownShell["out"] === "string" ? ownShell["out"] : "own-shell.json";
+    const readyName = typeof ownShell["ready"] === "string" ? ownShell["ready"] : undefined;
+    const gateName = typeof ownShell["gate"] === "string" ? ownShell["gate"] : undefined;
+    if (readyName !== undefined && fakeDir !== undefined) writeFileSync(join(fakeDir, readyName), "ready\n");
+    if (gateName !== undefined && fakeDir !== undefined) {
+      const gate = join(fakeDir, gateName);
+      while (!existsSync(gate)) await pause();
+    }
+    const result = ownShellRun(cmd);
+    recordJson(outName, result);
+    const afterGate = typeof ownShell["afterGate"] === "string" ? ownShell["afterGate"] : undefined;
+    const afterOut = typeof ownShell["afterOut"] === "string" ? ownShell["afterOut"] : undefined;
+    if (afterGate !== undefined && afterOut !== undefined && fakeDir !== undefined) {
+      spawn(process.execPath, ["-e", AFTER_SHELL_SCRIPT, join(fakeDir, afterGate), cmd, join(fakeDir, afterOut)], {
+        env: { ...process.env },
+        detached: true,
+        stdio: "ignore",
+      }).unref();
+    }
+    say(sessionId, "done");
+    return { stopReason: "end_turn", usage: { inputTokens: 1, outputTokens: 1 } };
+  }
   if (newest.includes("MARU_FAKE_RAW_MARKUP")) {
     say(sessionId, "Here is the command.\n<invoke name=\"shell\">\n<parameter name=\"command\">echo loop</parameter>\n</invoke>");
     return { stopReason: "end_turn", usage: { inputTokens: 1, outputTokens: 1 } };
@@ -783,6 +809,31 @@ async function prompt(params: unknown): Promise<unknown> {
   say(sessionId, jobs.length === 0 ? "ok" : "done");
   return { stopReason: "end_turn", usage: { inputTokens: 4, outputTokens: 1 } };
 }
+
+function ownShellRun(cmd: string): { code: number; stdout: string; stderr: string } {
+  const result = spawnSync("/bin/sh", ["-c", cmd], { env: process.env, encoding: "utf8" });
+  return { code: result.status ?? 1, stdout: result.stdout, stderr: result.stderr };
+}
+
+const AFTER_SHELL_SCRIPT = String.raw`
+const { existsSync, writeFileSync } = require("node:fs");
+const { spawnSync } = require("node:child_process");
+const [gate, cmd, out] = process.argv.slice(1);
+const deadline = Date.now() + 60000;
+const run = () => {
+  if (!existsSync(gate)) {
+    if (Date.now() > deadline) {
+      writeFileSync(out, JSON.stringify({ code: 1, stdout: "", stderr: "timed out waiting for the gate" }));
+      return;
+    }
+    setTimeout(run, 20);
+    return;
+  }
+  const result = spawnSync("/bin/sh", ["-c", cmd], { env: process.env, encoding: "utf8" });
+  writeFileSync(out, JSON.stringify({ code: result.status === null ? 1 : result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? "" }));
+};
+run();
+`;
 
 function recordJson(name: string, value: unknown): void {
   if (fakeDir === undefined || fakeDir.length === 0) return;

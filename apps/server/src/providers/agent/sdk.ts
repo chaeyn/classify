@@ -12,6 +12,7 @@ import { AgentError, STEP_LIMIT_FAILURE } from "./error.js";
 import { field, text } from "./jsonrpc.js";
 import { MAX_LIVE, agentLog, reserveAgentProcess, trackParkedAgentProcess } from "./pool.js";
 import { promptBlocks } from "./prompt.js";
+import { bindSessionToken, issueSessionToken, TURN_TOKEN_ENV } from "../../approvals/token.js";
 import { claimSession, freshPlan, planSessionId, sdkTurn, settledWithin, settleSession, type SessionPlan, type SdkParked, type SdkParkedWork, type TurnEnd } from "./sdk-sessions.js";
 
 const CALLS_AFTER_LIMIT = 2;
@@ -26,11 +27,21 @@ export function isSdkAccount(account: AgentAccount): account is SdkTurnAccount {
   return account.sdk !== undefined;
 }
 
-function sdkTurnEnv(account: SdkTurnAccount, base: NodeJS.ProcessEnv, ttl: CacheTtl = "5m"): Record<string, string> {
+function sdkTurnEnv(
+  account: SdkTurnAccount,
+  base: NodeJS.ProcessEnv,
+  ttl: CacheTtl = "5m",
+  sessionToken?: string,
+): Record<string, string> {
   const config = sdkConfigDir(account.id);
   const extra: Record<string, string> = { ...CLAUDE_ENGINE.env, CLAUDE_CODE_PROMPT_CACHE_TTL: ttl, ...(config === null ? {} : { CLAUDE_CONFIG_DIR: config }) };
+  if (sessionToken !== undefined) extra[TURN_TOKEN_ENV] = sessionToken;
   if (account.sdk.baseUrl !== undefined) extra["ANTHROPIC_BASE_URL"] = account.sdk.baseUrl.replace(/\/v1\/?$/, "");
-  const env = sdkRunEnv(base, account.sdk, extra);
+  const baseEnv: NodeJS.ProcessEnv = {};
+  for (const [name, value] of Object.entries(base)) {
+    if (name !== TURN_TOKEN_ENV && value !== undefined) baseEnv[name] = value;
+  }
+  const env = sdkRunEnv(baseEnv, account.sdk, extra);
   if (account.sdk.baseUrl === undefined) delete env["ANTHROPIC_BASE_URL"];
   return env;
 }
@@ -71,7 +82,7 @@ type ParkInput = {
   readonly sessionId: string;
   readonly ttl: CacheTtl;
   readonly maxLive: number;
-  readonly options: (server: SdkMcpServer) => SdkOptions;
+  readonly options: (server: SdkMcpServer, token: string) => SdkOptions;
 };
 
 async function parkProcess(input: ParkInput): Promise<SdkParked | undefined> {
@@ -98,9 +109,10 @@ async function parkProcess(input: ParkInput): Promise<SdkParked | undefined> {
     closing = Promise.resolve();
     return closing;
   };
+  const token = issueSessionToken();
   try {
     await reserveAgentProcess(input.maxLive);
-    warm = await startup({ options: input.options(channel.server) });
+    warm = await startup({ options: input.options(channel.server, token) });
   } catch (error) {
     void error;
     return undefined;
@@ -118,6 +130,7 @@ async function parkProcess(input: ParkInput): Promise<SdkParked | undefined> {
   }, CACHE_TTL_MS[input.ttl]);
   return {
     warm: parkedWarm,
+    token,
     get closed() {
       return closed;
     },
@@ -185,9 +198,9 @@ export async function* streamSdk(
   let claimed: SdkParked | undefined;
   let queryParked = false;
   const maxLive = runtime.maxLive ?? MAX_LIVE;
-  const baseOptions = (server: SdkMcpServer): SdkOptions => ({
+  const baseOptions = (server: SdkMcpServer, sessionToken: string | undefined): SdkOptions => ({
     cwd,
-    env: sdkTurnEnv(account, runtime.env ?? process.env, request.cacheTtl),
+    env: sdkTurnEnv(account, runtime.env ?? process.env, request.cacheTtl, sessionToken),
     ...(request.model.length === 0 ? {} : { model: request.model }),
     permissionMode: "default",
     mcpServers: { [CLAUDE_ENGINE.mcpServerName]: server },
@@ -198,8 +211,8 @@ export async function* streamSdk(
     includePartialMessages: false,
     ...(request.system === undefined || request.system.length === 0 ? {} : { systemPrompt: request.system }),
   });
-  const optionsFor = (current: SessionPlan | null, server: SdkMcpServer): SdkOptions => ({
-    ...baseOptions(server),
+  const optionsFor = (current: SessionPlan | null, server: SdkMcpServer, sessionToken: string | undefined): SdkOptions => ({
+    ...baseOptions(server, sessionToken),
     ...sessionOptions(current),
   });
   const logStart = (current: SessionPlan | null): void => {
@@ -222,11 +235,24 @@ export async function* streamSdk(
     channel = opened;
     return opened.server;
   };
+  const releaseTurns: (() => void)[] = [];
+  const bindTurn = (token: string): () => void => {
+    if (callOptions?.turnId === undefined || callOptions.conversation === undefined) return () => undefined;
+    const release = bindSessionToken(token, {
+      turnId: callOptions.turnId,
+      botId: callOptions.conversation.bot,
+      conversationId: callOptions.conversation.id,
+    });
+    releaseTurns.push(release);
+    return release;
+  };
   const start = (current: SessionPlan | null, server: SdkMcpServer): SdkQuery => {
+    const sessionToken = callOptions?.turnId === undefined ? undefined : issueSessionToken();
+    if (sessionToken !== undefined) bindTurn(sessionToken);
     logStart(current);
     return sdk.query({
       prompt: promptInput(request, released, current?.kind === "resume" ? current.from : 0),
-      options: optionsFor(current, server),
+      options: optionsFor(current, server, sessionToken),
     });
   };
   const releaseParked = async (reason: string): Promise<void> => {
@@ -247,8 +273,8 @@ export async function* streamSdk(
       sessionId,
       ttl: sessionTtl,
       maxLive,
-      options: (server) => ({
-        ...baseOptions(server),
+      options: (server, token) => ({
+        ...baseOptions(server, token),
         persistSession: true,
         resume: sessionId,
       }),
@@ -280,12 +306,14 @@ export async function* streamSdk(
     if (claimed !== undefined) {
       claimed.bind(work);
       claimed.setBusy(true);
+      const releaseClaimed = bindTurn(claimed.token);
       logStart(plan);
       try {
         state.query = claimed.warm.query(promptInput(request, released, plan?.kind === "resume" ? plan.from : 0));
         queryParked = true;
       } catch (error) {
         void error;
+        releaseClaimed();
         await releaseParked("parked process died");
         state.query = start(plan, openCold());
       }
@@ -369,6 +397,7 @@ export async function* streamSdk(
     if (endedByBot(signal)) await settledWithin(interrupted, INTERRUPT_WAIT_MS);
     state.query?.close();
     if (task !== undefined) await task;
+    for (const releaseTurn of releaseTurns.splice(0)) releaseTurn();
     if (claimed !== undefined) {
       claimed.bind(undefined);
       claimed.setBusy(false);
