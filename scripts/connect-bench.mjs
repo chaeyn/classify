@@ -762,7 +762,7 @@ class BenchPeer {
   }
 }
 
-function connectTransport(session) {
+function connectTransport(session, mux = null) {
   const transport = createTransport({
     kind: "connect",
     session,
@@ -770,7 +770,8 @@ function connectTransport(session) {
     received: 0,
     send(data) {
       transport.sent += 1;
-      session.send(0, data);
+      if (mux !== null) mux.send(0, data);
+      else session.send(0, data);
     },
     close(code = 1000, reason = "") {
       session.close(code, reason);
@@ -1146,9 +1147,10 @@ async function createKeyClient(keyReach, identity, device, options, onAsk, proto
     }
     directMs = performance.now() - started;
   }
-  const transport = connectTransport(session);
+  const mux = new connect.ConnectMux(session);
+  const transport = connectTransport(session, mux);
   const binary = {
-    send: (data) => session.send(3, data),
+    send: (data) => mux.send(3, data),
     subscribe: (listener) => session.subscribe(3, listener),
   };
   const client = new ProtocolClient(

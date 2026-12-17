@@ -11,11 +11,12 @@ export function screenStreamKey(data: Uint8Array): string {
 
 export class ConnectMux {
   readonly session: ConnectSession;
-  onmessage: ((channel: ChannelId, data: Uint8Array) => void) | null = null;
   onclose: ((code: number, reason: string) => void) | null = null;
 
   readonly #queues: Uint8Array[][] = [[], [], [], [], []];
   readonly #screen = new Map<string, Uint8Array>();
+  #messageHandler: ((channel: ChannelId, data: Uint8Array) => void) | null = null;
+  #receiveWired = false;
   #scheduled = false;
   #fileScheduled = false;
   #waitingForSendable = false;
@@ -24,9 +25,6 @@ export class ConnectMux {
 
   constructor(session: ConnectSession) {
     this.session = session;
-    session.onmessage = (channel, data) => {
-      this.onmessage?.(channel, data);
-    };
     session.onclose = (code, reason) => {
       this.#closed = true;
       this.onclose?.(code, reason);
@@ -38,8 +36,21 @@ export class ConnectMux {
     });
   }
 
+  get onmessage(): ((channel: ChannelId, data: Uint8Array) => void) | null {
+    return this.#messageHandler;
+  }
+
+  set onmessage(handler: ((channel: ChannelId, data: Uint8Array) => void) | null) {
+    this.#messageHandler = handler;
+    if (handler === null || this.#receiveWired) return;
+    this.#receiveWired = true;
+    this.session.onmessage = (channel, data) => {
+      this.#messageHandler?.(channel, data);
+    };
+  }
+
   get closed(): boolean {
-    return this.#closed;
+    return this.#closed || this.session.closed;
   }
 
   get pendingFrames(): number {
@@ -49,7 +60,7 @@ export class ConnectMux {
   }
 
   send(channel: ChannelId, data: Uint8Array): void {
-    if (this.#closed) throw new Error("connect: the mux is closed");
+    if (this.closed) throw new Error("connect: the mux is closed");
     if (channel === 2) this.#screen.set(screenStreamKey(data), data);
     else this.#queues[channel]?.push(data);
     this.#schedule();
@@ -57,7 +68,7 @@ export class ConnectMux {
 
   flush(): void {
     this.#scheduled = false;
-    if (this.#flushing || this.#closed) return;
+    if (this.#flushing || this.closed) return;
     this.#flushing = true;
     try {
       this.#drain();
@@ -72,7 +83,7 @@ export class ConnectMux {
   }
 
   close(code = 1000, reason = ""): void {
-    if (this.#closed) return;
+    if (this.closed) return;
     this.#closed = true;
     for (const queue of this.#queues) queue.length = 0;
     this.#screen.clear();
@@ -129,7 +140,7 @@ export class ConnectMux {
   }
 
   #scheduleFile(): void {
-    if (this.#fileScheduled || this.#closed) return;
+    if (this.#fileScheduled || this.closed) return;
     this.#fileScheduled = true;
     const run = (): void => {
       this.#fileScheduled = false;

@@ -9,6 +9,7 @@ import {
 import {
   attachWebRtc,
   base64url,
+  ConnectMux,
   ConnectSession,
   fromBase64url,
   PATH_RANK,
@@ -28,15 +29,15 @@ type ConnectLog = (
   fields: Record<string, string | number>,
 ) => void;
 
-function controlStream(session: ConnectSession): ConnectStream {
+function controlStream(session: ConnectSession, mux: ConnectMux): ConnectStream {
   const stream: ConnectStream = {
     onmessage: null,
     onclose: null,
     send(data) {
-      session.send(0, data);
+      mux.send(0, data);
     },
     close(code, reason) {
-      session.close(code, reason);
+      mux.close(code, reason);
     },
   };
   session.subscribe(0, (data) => {
@@ -104,6 +105,7 @@ export async function acceptConnect(
     },
   });
   sessions.add(session);
+  const mux = new ConnectMux(session);
   const webrtc = attachWebRtc({
     session,
     role: "answerer",
@@ -122,7 +124,7 @@ export async function acceptConnect(
   const peerKey = base64url(session.peer.ed25519PublicKey);
   const known = findDeviceByPublicKey(services.db, peerKey);
   log("info", "connect-peer", { known: known === null ? 0 : 1, revoked: known?.revoked === true ? 1 : 0 });
-  const control = controlStream(session);
+  const control = controlStream(session, mux);
   session.onpathlost = (code, reason) => {
     control.close(code, reason);
   };
@@ -131,7 +133,7 @@ export async function acceptConnect(
     protocol?.deviceFile(data);
   });
   const sendFile = (data: Uint8Array): void => {
-    session.send(3, data);
+    mux.send(3, data);
   };
   if (known !== null && !known.revoked) {
     protocol = startProtocol(services, control, log, sendFile);

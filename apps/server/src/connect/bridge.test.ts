@@ -94,4 +94,45 @@ describe("local bridge", () => {
     expect([...channel3[0] ?? []]).toEqual([4, 5, 6]);
     socket.close();
   });
+
+  it("sends control text before a queued file burst", async () => {
+    const serverIdentity = makeIdentity();
+    const clientIdentity = makeIdentity();
+    const streams = memoryStreamPair();
+    const [server, client] = await Promise.all([
+      ConnectSession.accept(streams.b, {
+        identity: serverIdentity,
+        serverId: SERVER_ID,
+      }),
+      ConnectSession.connect(streams.a, {
+        identity: clientIdentity,
+        serverId: SERVER_ID,
+        expectedPeerKey: serverIdentity.ed25519PublicKey,
+      }),
+    ]);
+    cleanups.push(() => {
+      server.close();
+    });
+    const bridge: LocalBridge = await startLocalBridge(client);
+    cleanups.push(() => bridge.close());
+    const socket = new WebSocket(bridge.url);
+    cleanups.push(() => {
+      socket.terminate();
+    });
+    await new Promise<void>((resolve, reject) => {
+      socket.once("open", () => {
+        resolve();
+      });
+      socket.once("error", reject);
+    });
+    const order: string[] = [];
+    server.subscribe(0, (data) => order.push(`text:${new TextDecoder().decode(data)}`));
+    server.subscribe(3, (data) => order.push(`file:${String(data.length)}`));
+    const piece = new Uint8Array(64 * 1024).fill(1);
+    for (let index = 0; index < 8; index += 1) socket.send(piece);
+    socket.send("chat");
+    await waitFor(() => order.length === 9);
+    expect(order.at(-1)).not.toBe("text:chat");
+    socket.close();
+  });
 });
