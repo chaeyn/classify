@@ -637,6 +637,26 @@ export const teamRouteLogAttempt = object({
 });
 export type TeamRouteLogAttempt = Infer<typeof teamRouteLogAttempt>;
 
+export const TEAM_ROUTE_CORRECTION_SOURCES = ["handoff", "reroute", "re-mention"] as const;
+export type TeamRouteCorrectionSource = (typeof TEAM_ROUTE_CORRECTION_SOURCES)[number];
+const onlyTrue: Schema<true> = {
+  check: (value, path, issues) => {
+    if (value === true) return true;
+    issues.push({ path, message: "must be true" });
+    return false;
+  },
+};
+export const teamRouteLogCorrection = object(
+  { bot: id, at: timestamp },
+  {
+    source: oneOf(TEAM_ROUTE_CORRECTION_SOURCES),
+    from: array(id, { max: 6 }),
+    post: id,
+    dropped: onlyTrue,
+  },
+);
+export type TeamRouteLogCorrection = Infer<typeof teamRouteLogCorrection>;
+
 export const teamRouteLogRow = object({
   id,
   post: id,
@@ -647,7 +667,7 @@ export const teamRouteLogRow = object({
   attempts: array(teamRouteLogAttempt, { max: 20 }),
   backend: oneOf(TEAM_ROUTE_BACKENDS),
   roles: array(object({ bot: id, role: oneOf(TEAM_POST_ROLES) }), { max: 6 }),
-  corrections: array(object({ bot: id, at: timestamp }), { max: 50 }),
+  corrections: array(teamRouteLogCorrection, { max: 50 }),
 });
 export type TeamRouteLogRow = Infer<typeof teamRouteLogRow>;
 

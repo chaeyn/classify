@@ -1183,6 +1183,20 @@ export const METHOD_SAMPLES: MethodSamples = {
       },
     ],
   },
+  "team.handoff": {
+    params: [{ bot: "scout", key: "k-handoff" }],
+    result: [
+      {
+        backend: "jev",
+        roles: [
+          { bot: "scout", role: "answer" },
+          { bot: "lead", role: "read" },
+        ],
+        done: ["lead"],
+        corrections: [{ bot: "scout", at: "2026-12-06T10:00:00.000Z" }],
+      },
+    ],
+  },
   "team.memory.read": {
     params: [{}, { team: "conv-team" }],
     result: [
@@ -1235,7 +1249,12 @@ export const METHOD_SAMPLES: MethodSamples = {
             ],
             backend: "jev",
             roles: [{ bot: "scout", role: "answer" }],
-            corrections: [{ bot: "ada", at: "2026-12-15T00:00:01.000Z" }],
+            corrections: [
+              { bot: "ada", at: "2026-12-15T00:00:01.000Z" },
+              { bot: "ada", at: "2026-12-15T00:00:02.000Z", source: "handoff", from: ["lead"] },
+              { bot: "scout", at: "2026-12-15T00:00:03.000Z", source: "re-mention", from: ["lead"], post: "msg-2" },
+              { bot: "scout", at: "2026-12-15T00:00:04.000Z", dropped: true },
+            ],
           },
         ],
       },
