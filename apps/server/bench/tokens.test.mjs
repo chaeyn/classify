@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { assertOutsideUserData, createCache, findStep, instructionsFor, isPromptSuggestion, mismatchText, OPENAI_CACHE_STEP, PARTS, parseArgs, pickById, PROVIDER_CACHE, renderCompare, reportedSummary, SCENARIOS, sessionFiles, splitSystem, summarize, teamRuleLines } from "./tokens.mjs";
+import { assertOutsideUserData, createCache, findStep, instructionsFor, isPromptSuggestion, mismatchText, OPENAI_CACHE_STEP, PARTS, parseArgs, pickById, PROVIDER_CACHE, renderCompare, reportedSummary, SCENARIOS, sessionFiles, splitSystem, summarize, summarizeRouting, teamRuleLines } from "./tokens.mjs";
 
 const SPEC_0063_SCENARIOS = "c905bfd40cb14ab4623a12dfc8774e0f1398c3133303d788fda5304ee1091c7b";
 const SPEC_0064_SCENARIOS = "d9df9239b3fa09bbc9ce0b3263971620368fad7bc272f6ae88841836c3055d13";
@@ -439,5 +439,13 @@ describe("team memory in the bench", () => {
     expect(parseArgs([]).teamRules).toBeNull();
     expect(parseArgs(["--team-rules", "0"]).teamRules).toBe(0);
     expect(() => parseArgs(["--team-rules", "-1"])).toThrow("--team-rules");
+  });
+});
+
+describe("team routing call measurement", () => {
+  it("sums routing call input tokens and reports the median and per-post average", () => {
+    expect(
+      summarizeRouting([{ counted: { total: 100 } }, { counted: { total: 140 } }], 2),
+    ).toEqual({ requests: 2, posts: 2, inputTotal: 240, inputMedian: 120, inputPerPost: 120 });
   });
 });

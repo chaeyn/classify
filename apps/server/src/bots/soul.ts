@@ -127,9 +127,16 @@ export function soulNoteText(dataDir: string, botId: string): string {
   return blocks.length === 0 ? "" : `# Soul, current work\n${blocks.join("\n\n")}`;
 }
 
-export function soulScope(dataDir: string, botId: string, name: string, instructions: string): string {
+export function soulScope(
+  dataDir: string,
+  botId: string,
+  name: string,
+  instructions: string,
+  includeOngoing = true,
+): string {
   const parsed = parseSoul(readSoulText(dataDir, botId, PROMPT_READ_CAP));
   const parts = (["role", "in-scope", "ongoing-work", "out-of-scope"] as const)
+    .filter((section) => includeOngoing || section !== "ongoing-work")
     .filter((section) => parsed.sections[section].length > 0)
     .map((section) => `${SOUL_HEADINGS[section]}: ${parsed.sections[section]}`);
   if (parts.length > 0) return parts.join("\n");

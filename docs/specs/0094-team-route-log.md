@@ -2,7 +2,8 @@
 
 - Status: accepted
 - Issue: #2024
-- Related: spec [0064](0064-team-chat-routing.md) (team routing), spec [0083](0083-team-routing-skip-by-default.md), spec [0092](0092-team-answerer-scope.md), spec [0102](0102-team-routing-corrections.md) (team routing corrections)
+- Related: spec [0064](0064-team-chat-routing.md) (team routing), spec [0083](0083-team-routing-skip-by-default.md), spec [0092](0092-team-answerer-scope.md), spec [0102](0102-team-routing-corrections.md) (team routing corrections), spec [0105](0105-team-routing-work-context.md) (member current work and last message)
+- Updated by: spec [0105](0105-team-routing-work-context.md) (optional currentWork and lastMessage on context members)
 
 ## Goal
 

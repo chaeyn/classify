@@ -5,7 +5,7 @@ import type { TeamPlanSeed, TeamPlanStepSeed } from "../loop/engine.js";
 import { parse, teamRoute } from "@chaeyn/maru-protocol";
 import { providerAccountFor, type AccountLog } from "../accounts/accounts.js";
 import { readTurnSources } from "../bots/files.js";
-import { soulScope } from "../bots/soul.js";
+import { readSoulSnapshot, soulScope } from "../bots/soul.js";
 import { appendEvent, withTransaction } from "../db/database.js";
 import { jsonOrNull, text, textOrNull } from "../db/rows.js";
 import { chainFor, entrySkipReason } from "../loop/fallback.js";
@@ -14,6 +14,7 @@ import { contentWords, routingTerms, ruleMatchScore, similarity, stripped } from
 import { learnFromCorrection, readRoutingForRouter } from "../memory/team-routing.js";
 import type { Caller } from "../protocol/dispatch.js";
 import { MethodError } from "../protocol/errors.js";
+import { redactStoredText } from "../tools/redact.js";
 import type { AgentToolResult, ModelTool } from "../providers/index.js";
 import { meteredStream, recordModelUsage } from "../usage/model-usage.js";
 import {
@@ -67,6 +68,12 @@ const RECENT_LIMIT = TEAM_THREAD_LIMIT;
 const LINE_LIMIT = TEAM_THREAD_LINE_LIMIT;
 const POST_LIMIT = 2000;
 const SCOPE_LIMIT = 600;
+const ONGOING_LIMIT = 200;
+const RUN_TITLE_LIMIT = 60;
+const RUN_STATUS_LIMIT = 100;
+const RUN_LIMIT = 2;
+const WORK_LIMIT = 480;
+const LAST_MESSAGE_LIMIT = 200;
 const NONE = "none";
 const RE_MENTION_WINDOW_MS = 5 * 60 * 1000;
 const RE_MENTION_REPLY_WINDOW_MS = 30 * 60 * 1000;
@@ -75,10 +82,17 @@ const HANDOFF_KEY_LIMIT = 256;
 
 type RouteHost = LoopHost & { readonly log?: AccountLog };
 
+interface RouteLastMessage {
+  readonly text: string;
+  readonly ago: string;
+}
+
 export interface RouteMember {
   readonly id: string;
   readonly name: string;
   readonly scope: string;
+  readonly currentWork?: string;
+  readonly lastMessage?: RouteLastMessage;
 }
 
 export interface RouteLine {
@@ -535,7 +549,15 @@ function jevState(input: TeamRouteInput): JevState {
     thread: input.recent.map((line) => ({ author: line.author, text: line.text })),
     named: input.named.map((bot) => nameOf(input, bot)),
     quoted: input.quotedAuthor === null ? null : nameOf(input, input.quotedAuthor),
-    members: input.members.map((member, index) => ({ key: `m${String(index)}`, name: member.name, scope: member.scope })),
+    members: input.members.map((member, index) => ({
+      key: `m${String(index)}`,
+      name: member.name,
+      scope: member.scope,
+      ...(member.currentWork === undefined ? {} : { currentWork: member.currentWork }),
+      ...(member.lastMessage === undefined
+        ? {}
+        : { lastMessage: { text: member.lastMessage.text, ago: member.lastMessage.ago } }),
+    })),
   };
   if (input.routing === undefined) return base;
   return {
@@ -558,6 +580,8 @@ const JEV_RULES_TEXT =
   " routingRules are this team's rules: a post like postsLike goes to answeredBy, even when another member's scope fits or another member spoke last, unless the post only continues the current exchange.";
 const JEV_CORRECTIONS_TEXT =
   " corrections are recent posts that went to the wrong member, routedTo, and should have gone to shouldBe. Treat a similar post the same way.";
+const JEV_ACTIVITY_TEXT =
+  " Use currentWork and lastMessage to pick the member whose work or last message a post continues; named members, a quoted reply and routing rules win in that order.";
 
 function jevQuestions(input: TeamRouteInput): Questions {
   const leader = nameOf(input, input.leader);
@@ -570,9 +594,12 @@ function jevQuestions(input: TeamRouteInput): Questions {
   const corrections = input.routing?.corrections ?? [];
   const routingText =
     (rules.length === 0 ? "" : JEV_RULES_TEXT) + (corrections.length === 0 ? "" : JEV_CORRECTIONS_TEXT);
+  const activityText = input.members.some((member) => member.currentWork !== undefined || member.lastMessage !== undefined)
+    ? JEV_ACTIVITY_TEXT
+    : "";
   const questions: Questions = {
     answerer: choice(
-      `Which member should answer this post in the thread? A follow-up goes to the member the person has been talking to. A post about one member's area goes to that member. Small talk, greetings and general questions go to the leader, ${leader}. The member who answers also does the work when the task is inside its SOUL In scope; only split work to another member when the task is outside the answerer's scope.${routingText}`,
+      `Which member should answer this post in the thread? A follow-up goes to the member the person has been talking to. A post about one member's area goes to that member. Small talk, greetings and general questions go to the leader, ${leader}. The member who answers also does the work when the task is inside its SOUL In scope; only split work to another member when the task is outside the answerer's scope.${routingText}${activityText}`,
       options,
     ),
   };
@@ -702,8 +729,9 @@ const TEAM_ROUTE_TOOL: ModelTool = {
 
 const LEADER_SYSTEM = [
   "You lead a team of bots in a group chat with one person. Decide who handles the person's latest post.",
-  "A follow-up goes to the member the person has been talking to, even when the post names nobody. A post about one member's area goes to that member. Small talk, greetings, and general questions go to the leader.",
+  "A follow-up goes to the member whose current work or last message it continues, even when the post names nobody. A post about one member's area goes to that member. Small talk, greetings, and general questions go to the leader.",
   "When routing rules are listed, a post like a rule goes to that rule's member, even when another member's scope fits or another member spoke last, unless the post only continues the current exchange. Treat a post like a past correction the same way.",
+  "Named members and a quoted reply decide first, then routing rules, then current work and last message.",
   "When the post names members, only the named members answer. Else, when it replies to a member's message, only that member answers. In both cases no other member works or gets an alert; others may only read if the post affects their ongoing work.",
   "Usually one member answers. If the answerer's own SOUL In scope covers the requested task, the answerer also does the work: set answererInScope true and leave work empty. Add a member to work only when the task is outside the answerer's scope (or the post names that member) and that member has the scope for it.",
   "Most posts have no reader. Small talk has no reader and no worker. Add a member to read only when the post changes, contradicts, or blocks a task that member is working on right now, most affected first, at most two.",
@@ -712,7 +740,14 @@ const LEADER_SYSTEM = [
 ].join("\n");
 
 function leaderPrompt(input: TeamRouteInput): string {
-  const members = input.members.map((member) => `- ${member.name} (id ${member.id})${member.id === input.leader ? " — leader" : ""}\n${indent(member.scope)}`);
+  const members = input.members.map((member) => {
+    const head = `- ${member.name} (id ${member.id})${member.id === input.leader ? " — leader" : ""}\n${indent(member.scope)}`;
+    const activity = [
+      ...(member.currentWork === undefined ? [] : [`  Current work: ${member.currentWork}`]),
+      ...(member.lastMessage === undefined ? [] : [`  Last message (${member.lastMessage.ago}): ${member.lastMessage.text}`]),
+    ];
+    return [head, ...activity].join("\n");
+  });
   const thread = input.recent.map((line) => `${line.author}: ${line.text}`);
   const routingBlocks: string[] = [];
   const rules = input.routing?.rules ?? [];
@@ -973,10 +1008,16 @@ function parsePicked(raw: string): PickedRoles | null {
 
 function routeInput(host: LoopHost, teamId: string, facts: TeamPostFacts, post: string): TeamRouteInput {
   const routing = readRoutingForRouter(host, teamId);
+  const now = host.now();
   return {
     post: clip(post, POST_LIMIT),
     leader: facts.leader,
-    members: facts.roster.map((member) => ({ id: member.id, name: member.name, scope: scopeOf(host, member.id, member.name) })),
+    members: facts.roster.map((member) => ({
+      id: member.id,
+      name: member.name,
+      scope: scopeOf(host, member.id, member.name),
+      ...memberActivity(host, teamId, member.id, now),
+    })),
     named: facts.named,
     quotedAuthor: facts.author?.botId ?? null,
     recent: recentTeamLines(host.db, teamId, { limit: RECENT_LIMIT, lineLimit: LINE_LIMIT }).map((line) => ({
@@ -990,7 +1031,99 @@ function routeInput(host: LoopHost, teamId: string, facts: TeamPostFacts, post: 
 function scopeOf(host: LoopHost, botId: string, name: string): string {
   if (host.dataDir === undefined) return name;
   const instructions = readTurnSources(host.dataDir, botId).instructions;
-  return clip(soulScope(host.dataDir, botId, name, instructions), SCOPE_LIMIT);
+  return clip(soulScope(host.dataDir, botId, name, instructions, false), SCOPE_LIMIT);
+}
+
+function memberActivity(
+  host: LoopHost,
+  teamId: string,
+  botId: string,
+  now: Date,
+): Pick<RouteMember, "currentWork" | "lastMessage"> {
+  const activity: { currentWork?: string; lastMessage?: RouteLastMessage } = {};
+  const currentWork = currentWorkOf(host, botId);
+  if (currentWork !== null) activity.currentWork = currentWork;
+  const lastMessage = lastMessageOf(host.db, teamId, botId, now);
+  if (lastMessage !== null) activity.lastMessage = lastMessage;
+  return activity;
+}
+
+function currentWorkOf(host: LoopHost, botId: string): string | null {
+  const lines: string[] = [];
+  if (host.dataDir !== undefined) {
+    const ongoing = oneLine(redactStoredText(readSoulSnapshot(host.dataDir, botId)["ongoing-work"]));
+    if (ongoing.length > 0) lines.push(`Ongoing work: ${clipCap(ongoing, ONGOING_LIMIT)}`);
+  }
+  for (const run of activeRuns(host.db, botId).slice(0, RUN_LIMIT)) lines.push(run);
+  return lines.length === 0 ? null : clipCap(lines.join("; "), WORK_LIMIT);
+}
+
+function activeRuns(db: DatabaseSync, botId: string): string[] {
+  const workers = db
+    .prepare(
+      `SELECT title, status, progress, activity FROM workers
+       WHERE bot_id = ? AND status IN ('queued', 'running', 'waiting', 'blocked', 'needs-input')
+       ORDER BY updated_at DESC, id ASC LIMIT ?`,
+    )
+    .all(botId, RUN_LIMIT);
+  const turns = db
+    .prepare(
+      `SELECT turns.trigger AS trigger, turns.status_text AS status_text
+       FROM turns JOIN conversations ON conversations.id = turns.conversation_id
+       WHERE conversations.bot_id = ? AND turns.status = 'running' AND turns.queued = 0
+       ORDER BY turns.started_at DESC, turns.rowid DESC LIMIT ?`,
+    )
+    .all(botId, RUN_LIMIT);
+  const runs: string[] = [];
+  for (const row of workers) {
+    const title = clipCap(oneLine(redactStoredText(text(row, "title"))), RUN_TITLE_LIMIT);
+    const detail = oneLine(redactStoredText(textOrNull(row, "activity") ?? textOrNull(row, "progress") ?? ""));
+    const status = clipCap(`${text(row, "status")}${detail.length === 0 ? "" : `: ${detail}`}`, RUN_STATUS_LIMIT);
+    runs.push(`Worker "${title}" (${status})`);
+  }
+  for (const row of turns) {
+    const trigger = text(row, "trigger");
+    const statusText = oneLine(redactStoredText(textOrNull(row, "status_text") ?? "running"));
+    runs.push(`Running ${trigger} turn: ${clipCap(statusText, RUN_STATUS_LIMIT)}`);
+  }
+  return runs;
+}
+
+function lastMessageOf(
+  db: DatabaseSync,
+  teamId: string,
+  botId: string,
+  now: Date,
+): RouteLastMessage | null {
+  const row = db
+    .prepare(
+      `SELECT messages.text AS text, messages.created_at AS created_at
+       FROM messages JOIN conversations ON conversations.id = messages.conversation_id
+       WHERE messages.author_bot_id = ?
+         AND messages.kind = 'assistant'
+         AND messages.replaced_by IS NULL
+         AND messages.text IS NOT NULL
+         AND (messages.conversation_id = ? OR (conversations.kind = 'seat' AND conversations.team_id = ?))
+       ORDER BY messages.created_at DESC, messages.seq DESC
+       LIMIT 1`,
+    )
+    .get(botId, teamId, teamId);
+  if (row === undefined) return null;
+  const clean = oneLine(redactStoredText(text(row, "text")));
+  if (clean.length === 0) return null;
+  return { text: tailCap(clean, LAST_MESSAGE_LIMIT), ago: agoOf(now, text(row, "created_at")) };
+}
+
+function agoOf(now: Date, at: string): string {
+  const time = Date.parse(at);
+  if (!Number.isFinite(time)) return "recently";
+  const seconds = Math.max(0, Math.floor((now.getTime() - time) / 1000));
+  if (seconds < 60) return "just now";
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${String(minutes)}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${String(hours)}h ago`;
+  return `${String(Math.floor(hours / 24))}d ago`;
 }
 
 export function rerouteTeamPost(host: LoopHost, params: Params<"team.reroute">): TeamRoute {
@@ -1316,6 +1449,19 @@ function nameOf(input: TeamRouteInput, botId: string): string {
 
 function clip(value: string, limit: number): string {
   return value.length <= limit ? value : `${value.slice(0, limit)}…`;
+}
+
+function clipCap(value: string, limit: number): string {
+  return value.length <= limit ? value : `${value.slice(0, Math.max(0, limit - 1))}…`;
+}
+
+function tailCap(value: string, limit: number): string {
+  if (value.length <= limit) return value;
+  return `…${value.slice(-Math.max(0, limit - 1))}`;
+}
+
+function oneLine(value: string): string {
+  return value.replace(/\s+/g, " ").trim();
 }
 
 function indent(value: string): string {
