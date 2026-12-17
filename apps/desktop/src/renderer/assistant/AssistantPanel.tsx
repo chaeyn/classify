@@ -89,6 +89,10 @@ const QuickChatPane = lazy(() =>
   import('./QuickChatPane').then((mod) => ({ default: mod.QuickChatPane })),
 )
 
+function RailLoading() {
+  return <div className="right-rail bot-info-rail" aria-hidden="true" />
+}
+
 type Overlay =
   | { kind: 'none' }
   | { kind: 'palette' }
@@ -442,7 +446,7 @@ function Panel() {
             overlaySecondary={overlaySecondary}
           />
           {railOpen && railAgent && (
-            <Suspense fallback={null}>
+            <Suspense fallback={<RailLoading />}>
               <BotInfoRail
                 key={railAgent.id}
                 agent={railAgent}
@@ -452,7 +456,7 @@ function Panel() {
             </Suspense>
           )}
           {railOpen && railTeam && (
-            <Suspense fallback={null}>
+            <Suspense fallback={<RailLoading />}>
               <TeamInfoRail
                 key={railTeam.id}
                 group={railTeam}
