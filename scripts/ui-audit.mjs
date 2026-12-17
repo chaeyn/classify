@@ -6434,6 +6434,15 @@ function inspect() {
       const menuOne = one.el.closest("[role='menu']");
       const menuTwo = two.el.closest("[role='menu']");
       if ((menuOne && !menuTwo) || (!menuOne && menuTwo)) continue;
+      const overlayRail = (el) => {
+        const rail = el.closest(".right-rail");
+        return rail && /^(absolute|fixed)$/.test(getComputedStyle(rail).position)
+          ? rail
+          : null;
+      };
+      const railOne = overlayRail(one.el);
+      const railTwo = overlayRail(two.el);
+      if ((railOne && !railTwo) || (!railOne && railTwo)) continue;
       const w =
         Math.min(one.rect.right, two.rect.right) -
         Math.max(one.rect.left, two.rect.left);
