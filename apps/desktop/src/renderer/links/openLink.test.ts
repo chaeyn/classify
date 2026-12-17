@@ -82,8 +82,16 @@ describe('openLinkInBrowserPane / openLinkInAside', () => {
   })
 
   it('routes Cmd-click and Ctrl-click gestures to Aside without opening a browser pane', () => {
-    openLinkFromGesture('https://example.com/cmd', { shiftKey: false, metaKey: true, ctrlKey: false })
-    openLinkFromGesture('https://example.com/ctrl', { shiftKey: false, metaKey: false, ctrlKey: true })
+    openLinkFromGesture('https://example.com/cmd', {
+      shiftKey: false,
+      metaKey: true,
+      ctrlKey: false,
+    })
+    openLinkFromGesture('https://example.com/ctrl', {
+      shiftKey: false,
+      metaKey: false,
+      ctrlKey: true,
+    })
     expect(openExternal.mock.calls).toEqual([
       ['https://example.com/cmd'],
       ['https://example.com/ctrl'],
