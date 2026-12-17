@@ -524,8 +524,7 @@ function contextWindow(db: DatabaseSync, account: string, model: string): number
 
 function countedTokens(summary: string, rows: readonly StoredMessage[]): number {
   let total = estimateTokens(summary);
-  const forms = sentForms(rows);
-  for (const row of rows) total += rowTokens(row, forms);
+  for (const content of toContents(rows)) total += estimateTokens(renderContent(content));
   return total;
 }
 
@@ -564,16 +563,17 @@ function countRowTokens(row: StoredMessage, form: string): number {
     case "user":
       return estimateTokens(message.text) + estimateTokens(row.recall ?? "") + estimateTokens(row.reactions ?? "");
     case "assistant":
+      return message.post === "reply" ? estimateTokens(message.text) : 0;
     case "event":
+      return row.turnPrompt === true ? estimateTokens(message.text) : 0;
     case "card":
-    case "connect":
       return estimateTokens(message.text);
+    case "connect":
+      return 0;
     case "step": {
-      return (
-        estimateTokens(message.summary) +
-        estimateTokens(row.step?.narration ?? "") +
-        estimateTokens(form)
-      );
+      const step = row.step;
+      if (step === null) return 0;
+      return estimateTokens(`${step.tool} ${step.arguments}`) + estimateTokens(step.narration ?? "") + estimateTokens(form);
     }
     default: {
       const unreachable: never = message;
