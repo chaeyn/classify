@@ -28,7 +28,7 @@ With three Claude subscriptions the bot model and task model pickers listed `Cla
 | --- | --- |
 | Model-only `chainEntry` (`account` optional) | Removing account ids from stored explicit chains |
 | Server-side account chain expansion at turn time | Changing provider calls or credentials |
-| Deduplicated model pickers grouped by provider/engine | A new model catalog format |
+| Deduplicated model pickers grouped by provider/engine or account display name | A new model catalog format |
 | Advanced account pinning in Model fallbacks and task model options | Per-person account permissions |
 | Feature advertisement for older servers | A new protocol method |
 
@@ -63,11 +63,17 @@ Automatic task tiers store model-only primaries and fallbacks. A tier's primary 
 
 `backgroundTarget`, `resolveWorkerModel`, and the skill/vault helpers resolve a model-only tier to the roomiest account before they need an account id.
 
+### Model offerings
+
+The server offers every model in the manifest's `currentModels` for a provider whose catalog matches the account provider (`claude`, `codex`, `grok`, `cursor`, `antigravity`), even when the account's fetched list omits it. An account with no reported models stays empty. Gateway accounts offer only the models their own list returns, because the gateway routes that list; the server does not invent gateway ids.
+
+`model.list` keeps a gateway model's source id for turns and shows the manifest name when the id without its creator prefix matches. Other gateway ids keep version dots and use the same name as the provider group: `anthropic/claude-fable-5-1` reads `Claude Fable 5.1` and sorts with the Claude family as legacy.
+
 ### Pickers
 
 `controls.controls` (composer, chat model settings, New bot) returns one option per model id:
 
-- Grouped by provider/engine (`Claude`, `ChatGPT`, `Anthropic`, …), not by account label.
+- Subscription and ChatGPT accounts group by provider/engine (`Claude`, `ChatGPT`, `Antigravity`, …). API-key accounts group by their account display name (for example `OpenGateway`), with a neutral mark instead of the wire vendor's mark.
 - `name` is the manifest name without an account suffix.
 - `unavailable` is null when at least one account can serve the model. The reason shown is from the first account only when every account is unavailable.
 - Efforts are the union across accounts.
@@ -85,7 +91,7 @@ Legacy models stay under **More models**. Known families sort alphabetically, an
 
 ### Settings → Models
 
-Account rows keep their derived name. When several accounts share a provider, the kind line adds the renamed label, email, or plan, and falls back to the account id. Three accounts labelled `Claude` with no identity therefore read `Subscription · claude`, `Subscription · claude-2`, and `Subscription · claude-3`.
+Subscription rows keep their provider name. An API-key row is titled by its account display name and uses the neutral mark; when several accounts share a provider, the kind line adds the email or plan and falls back to the account id. Three Claude subscription accounts labelled `Claude` with no identity therefore read `Subscription · claude`, `Subscription · claude-2`, and `Subscription · claude-3`.
 
 ## Security and approvals
 
@@ -97,7 +103,9 @@ Selections store account ids and model ids only. No secret, token, or usage cred
 - `task-models.test.ts` (desktop): three Claude accounts produce one task choice; a server without the feature keeps account choices.
 - `tasks.test.ts`: a model-only pick expands to accounts with room first, then an account with no usage read, then the account at its limit; an explicit pinned chain is unchanged.
 - `fallback.test.ts`: a turn on a model-only pick skips the account at its limit and answers on the next account.
-- `manifest.test.ts`: legacy models group by family with the newest version first.
+- `manifest.test.ts`: legacy models group by family with the newest version first; current manifest models are offered when an account's list omits them; a gateway account keeps only its own models; gateway Claude ids keep version dots and the Claude group name.
+- `controls.test.ts`: an API-key gateway account groups under its display name with a neutral mark in the composer and New bot.
+- `provider-rows.test.ts`: API-key rows use the account display name and neutral mark in Settings → Models.
 - Existing protocol tests cover the optional `account` field and old explicit entries.
 
 ## Open questions
