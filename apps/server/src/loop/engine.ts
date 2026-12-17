@@ -286,6 +286,14 @@ export function onBotTurnEnded(next: BotTurnEnded): void {
   botTurnEnded = next;
 }
 
+type BotTurnFailed = (host: LoopHost, turnId: string, message: string) => void;
+
+let botTurnFailed: BotTurnFailed | null = null;
+
+export function onBotTurnFailed(next: BotTurnFailed): void {
+  botTurnFailed = next;
+}
+
 type TurnSettled = (host: LoopHost, turnId: string) => void;
 
 let turnSettled: TurnSettled | null = null;
@@ -2000,6 +2008,11 @@ function endTurn(host: LoopHost, turnId: string, options: EndOptions, claim = tr
   } catch {} // oxlint-disable-line no-empty
   notifyTurnFinished(host, turnId, ended.conversationId, options.state);
   for (const foldedId of ended.folded) notifyTurnFinished(host, foldedId, ended.conversationId, "done");
+  if (options.state === "error" && ended.trigger === "bot") {
+    try {
+      botTurnFailed?.(host, turnId, options.message ?? "the turn failed");
+    } catch {} // oxlint-disable-line no-empty
+  }
 }
 
 function notifyTurnFinished(host: LoopHost, turnId: string, conversationId: string, state: FinishedTurn["state"]): void {

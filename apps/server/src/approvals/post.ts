@@ -6,7 +6,7 @@ import { choiceText } from "../conversations/choice.js";
 import { insertMessage } from "../conversations/messages.js";
 import { postSecret } from "../conversations/secret-card.js";
 import { appendEvent, withTransaction } from "../db/database.js";
-import { text } from "../db/rows.js";
+import { text, textOrNull } from "../db/rows.js";
 import { botFolder, contained } from "../permissions/paths.js";
 import { MethodError } from "../protocol/errors.js";
 import type { Caller, Services } from "../protocol/dispatch.js";
@@ -133,9 +133,17 @@ function triggerOf(services: Services, turnId: string): string | null {
 }
 
 function quietTeamTurn(db: Services["db"], turnId: string): boolean {
-  const row = db.prepare("SELECT json_extract(team, '$.role') AS role FROM turns WHERE id = ?").get(turnId);
-  const role = row === undefined ? undefined : row["role"];
-  return role === "work" || role === "read";
+  const row = db
+    .prepare(
+      `SELECT json_extract(turns.team, '$.role') AS role, turns.team AS team, conversations.kind AS kind
+       FROM turns JOIN conversations ON conversations.id = turns.conversation_id
+       WHERE turns.id = ?`,
+    )
+    .get(turnId);
+  if (row === undefined) return false;
+  const role = textOrNull(row, "role");
+  if (role === "work" || role === "read") return true;
+  return textOrNull(row, "team") !== null && text(row, "kind") === "main";
 }
 
 function progressLine(

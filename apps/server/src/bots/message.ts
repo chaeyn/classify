@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import type { Result } from "@chaeyn/maru-protocol";
+import { parse, teamTag, type Result, type TeamTag } from "@chaeyn/maru-protocol";
 import type { AccountLog } from "../accounts/accounts.js";
 import { botMessageName } from "./bot-name.js";
 import { readBot } from "../bots/bots.js";
@@ -15,7 +15,7 @@ import {
 import { insertMessage, queuePlace } from "../conversations/messages.js";
 import { appendEvent, withTransaction } from "../db/database.js";
 import { text, textOrNull } from "../db/rows.js";
-import { onBotTurnEnded, startTurn, type LoopHost } from "../loop/engine.js";
+import { onBotTurnEnded, onBotTurnFailed, startTurn, type LoopHost } from "../loop/engine.js";
 import { MethodError } from "../protocol/errors.js";
 import type { Caller } from "../protocol/dispatch.js";
 
@@ -34,6 +34,12 @@ type HandoffDelivery = {
   readonly source: string;
 };
 
+type TeamOrigin = {
+  readonly team: string;
+  readonly post: string;
+  readonly sender: string;
+};
+
 type ResolvedBotMessage = {
   readonly senderId: string;
   readonly bot: string;
@@ -41,6 +47,7 @@ type ResolvedBotMessage = {
   readonly key: string;
   readonly handoff?: HandoffDelivery;
   readonly urgent?: boolean;
+  readonly origin?: TeamOrigin;
 };
 
 type BotMessageInput = BotMessageRequest | ResolvedBotMessage;
@@ -63,14 +70,38 @@ export function deliverBotMessage(host: DeliveryHost, input: BotMessageInput): B
 
 function deliverBotAnswer(host: LoopHost, turnId: string, text: string): void {
   if (handoffAnswer?.(host, turnId, text) === true) return;
-  const from = botMessageFrom(host.db, turnId);
-  if (from === null) return;
+  const inbound = botMessageOnTurn(host.db, turnId);
+  if (inbound === null) return;
+  if (inbound.origin === undefined && inbound.teamTagged) return;
   const senderId = botIdForTurn(host.db, turnId);
-  if (senderId === null || readBot(host.db, senderId) === null || readBot(host.db, from) === null) return;
-  deliverBotMessage(host, { senderId, bot: from, text, key: `reply:${turnId}` });
+  if (senderId === null || readBot(host.db, senderId) === null || readBot(host.db, inbound.from) === null) return;
+  deliverBotMessage(host, {
+    senderId,
+    bot: inbound.from,
+    text,
+    key: `reply:${turnId}`,
+    ...(inbound.origin === undefined ? {} : { origin: inbound.origin }),
+  });
+}
+
+function deliverBotFailure(host: LoopHost, turnId: string, message: string): void {
+  const inbound = botMessageOnTurn(host.db, turnId);
+  if (inbound === null || inbound.origin === undefined) return;
+  const senderId = botIdForTurn(host.db, turnId);
+  if (senderId === null || readBot(host.db, senderId) === null || readBot(host.db, inbound.from) === null) return;
+  const row = host.db.prepare("SELECT error FROM turns WHERE id = ?").get(turnId);
+  const detail = row === undefined ? message : (textOrNull(row, "error") ?? message);
+  deliverBotMessage(host, {
+    senderId,
+    bot: inbound.from,
+    text: `Could not answer: ${detail}`,
+    key: `reply:${turnId}`,
+    origin: inbound.origin,
+  });
 }
 
 onBotTurnEnded(deliverBotAnswer);
+onBotTurnFailed(deliverBotFailure);
 
 function deliverOnce(host: DeliveryHost, input: BotMessageInput): {
   readonly result: BotMessageResult;
@@ -91,7 +122,12 @@ function deliverOnce(host: DeliveryHost, input: BotMessageInput): {
   if (recipient.id === sender.id) throw new MethodError("invalid_params", "a bot cannot message itself");
   const existing = messageForKey(host.db, input.key);
   if (existing !== null) return { result: existing, skippedExchange: null };
-  const conversationId = mainConversation(host.db, recipient.id);
+  const origin = "senderId" in input ? input.origin : originForCaller(host.db, input);
+  const reply = input.key.startsWith("reply:");
+  const team = origin === undefined ? undefined : { conversation: origin.team, post: origin.post };
+  const conversationId = reply && origin !== undefined ? origin.sender : mainConversation(host.db, recipient.id);
+  const target = host.db.prepare("SELECT 1 FROM conversations WHERE id = ?").get(conversationId);
+  if (target === undefined) throw new MethodError("not_found", `no conversation ${conversationId}`);
   const messageId = randomUUID();
   const relay = "handoff" in input ? input.handoff : undefined;
   const body = messageText(sender.name, relay === undefined ? input.text : `For the user\n${input.text}`);
@@ -110,6 +146,8 @@ function deliverOnce(host: DeliveryHost, input: BotMessageInput): {
       from: sender.id,
       key: input.key,
       exchange: marked,
+      ...(team === undefined ? {} : { team }),
+      ...(origin === undefined || reply ? {} : { teamOrigin: origin }),
       ...(relay === undefined ? {} : { forUser: true, handoff: { source: relay.source, reply: null } }),
       ...(input.urgent === true ? { urgent: true } : {}),
     },
@@ -118,7 +156,13 @@ function deliverOnce(host: DeliveryHost, input: BotMessageInput): {
   });
   let turn: string | null = null;
   if (count < EXCHANGE_CAP) {
-    turn = startTurn(host, { conversationId, trigger: "bot", prompt: body, interrupt: input.urgent === true }).turn;
+    turn = startTurn(host, {
+      conversationId,
+      trigger: "bot",
+      prompt: body,
+      interrupt: input.urgent === true,
+      ...(team === undefined || origin === undefined ? {} : { team, teamPostId: origin.post }),
+    }).turn;
     host.db.prepare("UPDATE messages SET turn_id = ? WHERE id = ?").run(turn, messageId);
   } else {
     insertExchangeLimit(host.db, conversationId, createdAt);
@@ -201,15 +245,57 @@ function recordOrNull(value: unknown): Record<string, unknown> | null {
   return value as Record<string, unknown>;
 }
 
-function botMessageFrom(db: DatabaseSync, turnId: string): string | null {
+function botMessageOnTurn(
+  db: DatabaseSync,
+  turnId: string,
+): { readonly from: string; readonly origin: TeamOrigin | undefined; readonly teamTagged: boolean } | null {
   const rows = db.prepare("SELECT data FROM messages WHERE turn_id = ? AND kind = 'event'").all(turnId);
   for (const row of rows) {
     const data = recordOf(text(row, "data"));
     if (data["type"] !== "bot-message") continue;
     const from = data["from"];
-    if (typeof from === "string" && from.length > 0) return from;
+    if (typeof from !== "string" || from.length === 0) continue;
+    return { from, origin: readTeamOrigin(data["teamOrigin"]), teamTagged: data["team"] !== undefined };
   }
   return null;
+}
+
+function originForCaller(db: DatabaseSync, input: BotMessageInput): TeamOrigin | undefined {
+  if ("senderId" in input || input.caller.kind !== "bot") return undefined;
+  const row = db
+    .prepare(
+      `SELECT turns.conversation_id AS conversation_id, turns.team AS team, turns.team_post_id AS team_post_id,
+              conversations.kind AS kind, conversations.team_id AS team_id
+       FROM turns JOIN conversations ON conversations.id = turns.conversation_id
+       WHERE turns.id = ?`,
+    )
+    .get(input.caller.turnId);
+  if (row === undefined) return undefined;
+  const kind = text(row, "kind");
+  const sender = text(row, "conversation_id");
+  const tag = parseTeamTag(textOrNull(row, "team"));
+  const team = kind === "seat" ? textOrNull(row, "team_id") : (tag?.conversation ?? (kind === "team" ? sender : null));
+  const post = textOrNull(row, "team_post_id") ?? tag?.post ?? null;
+  if (team === null || post === null) return undefined;
+  return { team, post, sender };
+}
+
+function parseTeamTag(value: string | null): TeamTag | null {
+  if (value === null) return null;
+  const parsed = parse(teamTag, JSON.parse(value));
+  return parsed.ok ? parsed.value : null;
+}
+
+function readTeamOrigin(value: unknown): TeamOrigin | undefined {
+  const record = recordOrNull(value);
+  if (record === null) return undefined;
+  const team = record["team"];
+  const post = record["post"];
+  const sender = record["sender"];
+  if (typeof team !== "string" || team.length === 0) return undefined;
+  if (typeof post !== "string" || post.length === 0) return undefined;
+  if (typeof sender !== "string" || sender.length === 0) return undefined;
+  return { team, post, sender };
 }
 
 function recordOf(value: string): Record<string, unknown> {
