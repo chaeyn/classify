@@ -139,9 +139,7 @@ describe('TeamInfoRail', () => {
     expect(stub.patchSession).toHaveBeenNthCalledWith(2, seatSessionKey('scout', 'desk'), {
       model: 'acme/b',
     })
-    expect(
-      stub.patchSession.mock.calls.some(([key]) => String(key).endsWith(':main')),
-    ).toBe(false)
+    expect(stub.patchSession.mock.calls.some(([key]) => String(key).endsWith(':main'))).toBe(false)
 
     fireEvent.click(screen.getByRole('button', { name: 'Close team settings' }))
     expect(onClose).toHaveBeenCalledTimes(1)
@@ -152,9 +150,7 @@ describe('TeamInfoRail', () => {
     setup(older)
     await act(async () => undefined)
     const member = screen.getByRole('group', { name: 'Model for Scout' })
-    expect(
-      within(member).getByText("You can set this member's model on Maru Server."),
-    ).toBeTruthy()
+    expect(within(member).getByText("You can set this member's model on Maru Server.")).toBeTruthy()
   })
 
   it('renames the team, changes its members, and saves with updateTeam', async () => {

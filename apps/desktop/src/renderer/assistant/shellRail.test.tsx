@@ -271,7 +271,9 @@ describe('shell rail', () => {
     expect(screen.getByRole('group', { name: 'Model for Research' })).toBeTruthy()
     expect(root?.getAttribute('data-rail')).toBe('open')
     expect(
-      within(toolbar).getByRole('button', { name: 'Research desk, team' }).getAttribute('aria-pressed'),
+      within(toolbar)
+        .getByRole('button', { name: 'Research desk, team' })
+        .getAttribute('aria-pressed'),
     ).toBe('true')
 
     fireEvent.click(screen.getByRole('button', { name: 'Close team settings' }))
