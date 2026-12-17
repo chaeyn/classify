@@ -4,6 +4,7 @@ import { contentWords, routingTerms, similarity, stripped } from "./routing-matc
 const roster = [
   { id: "lead", name: "Lead" },
   { id: "ada", name: "Ada" },
+  { id: "scout", name: "Scout" },
   { id: "reviewer", name: "Code Reviewer" },
 ];
 
