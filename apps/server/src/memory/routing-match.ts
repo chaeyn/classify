@@ -69,6 +69,50 @@ export function similarity(a: Iterable<string>, b: Iterable<string>): number {
   return shared / (left.size + right.size - shared);
 }
 
+const RULE_COVERAGE = 0.6;
+const RULE_POST_SHARE = 0.2;
+
+export interface RuleMatchScore {
+  readonly ratio: number;
+  readonly shared: number;
+}
+
+export function ruleMatchScore(
+  about: string,
+  post: string,
+  roster: readonly TeamRosterMember[],
+): RuleMatchScore | null {
+  const aboutTerms = routingTerms(about);
+  if (aboutTerms.length === 0) return null;
+  const postTerms = routingTerms(stripped(post, roster));
+  if (postTerms.length === 0) return null;
+  const postSet = new Set(postTerms);
+  const shared = aboutTerms.filter((term) => postSet.has(term)).length;
+  if (shared === 0) return null;
+  const ratio = shared / aboutTerms.length;
+  if (ratio < RULE_COVERAGE) return null;
+  if (shared / postTerms.length < RULE_POST_SHARE) return null;
+  const words = contentWords(about);
+  const needed = words.length === 1 ? 1 : 2;
+  let covered = 0;
+  for (const word of words) {
+    if (wordTerms(word).some((term) => postSet.has(term))) covered += 1;
+  }
+  if (covered < needed) return null;
+  return { ratio, shared };
+}
+
+export function ruleMatches(about: string, post: string, roster: readonly TeamRosterMember[]): boolean {
+  return ruleMatchScore(about, post, roster) !== null;
+}
+
+function wordTerms(word: string): string[] {
+  if (!CJK.test(word) || word.length <= 2) return [word];
+  const out: string[] = [];
+  for (let index = 0; index + 2 <= word.length; index += 1) out.push(word.slice(index, index + 2));
+  return out;
+}
+
 const ABOUT_CAP = 80;
 const ABOUT_SPACE_MIN = 40;
 
