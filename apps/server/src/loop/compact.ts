@@ -154,23 +154,28 @@ export async function compactTurn(request: CompactRequest): Promise<CompactResul
   try {
     const finished = await waitForFold(job, request.signal);
     if (finished === true || request.reason === "near-window") {
-      return { folded: finished === true, rows: finished === true ? null : live };
+      return { folded: finished === true, rows: finished === true ? null : withoutFold(live, job.covered) };
     }
     const summary = await summarizeTail(request, stored.text, fold, timing.callMs);
     if (isAborted(request.signal)) throw new Cancelled();
-    if (summary === null) return { folded: false, rows: live };
+    if (summary === null) return { folded: false, rows: withoutFold(live, job.covered) };
     const covered = newestSeq(fold);
     if (writeSummary(request.db, request.conversationId, summary, covered, false) === "advanced") request.onFolded?.(fold);
     const folded = (readCompaction(request.db, request.conversationId).throughSeq ?? 0) >= covered;
-    return { folded, rows: folded ? null : live };
+    return { folded, rows: folded ? null : withoutFold(live, job.covered) };
   } finally {
     request.onFolding?.(false);
   }
 }
 
+function withoutFold(live: readonly StoredMessage[], covered: number): readonly StoredMessage[] {
+  return live.filter((row) => row.message.seq > covered);
+}
+
 interface FoldJob {
   readonly deadline: number;
   readonly done: Promise<boolean>;
+  readonly covered: number;
 }
 
 const foldJobs = new WeakMap<DatabaseSync, Map<string, FoldJob>>();
@@ -193,7 +198,7 @@ function startFold(request: CompactRequest, previous: string, fold: readonly Sto
   const done = summarizeFold(request, sourceParts(previous, fold), timing.callMs)
     .then((summary) => (summary === null ? false : storeFold(request, summary, fold)))
     .catch(() => false);
-  const job: FoldJob = { deadline: Date.now() + timing.waitMs, done };
+  const job: FoldJob = { deadline: Date.now() + timing.waitMs, done, covered: newestSeq(fold) };
   jobs.set(request.conversationId, job);
   void done.then(() => {
     if (jobs.get(request.conversationId) === job) jobs.delete(request.conversationId);
