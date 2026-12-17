@@ -1,5 +1,10 @@
 import { afterAll, describe, expect, it, vi } from 'vitest'
-import { loadNodeDataChannel, type NativeDataChannel, type NativeDataChannelModule, type NativePeerConnection } from './datachannel'
+import {
+  loadNodeDataChannel,
+  type NativeDataChannel,
+  type NativeDataChannelModule,
+  type NativePeerConnection,
+} from './datachannel'
 import { createWebRtcPeer } from './webrtc'
 
 const native = loadNodeDataChannel()

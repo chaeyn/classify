@@ -29,8 +29,7 @@ function setup() {
     on: (channel: string, handler: Handler) => handlers.set(channel, handler),
   } as unknown as Pick<IpcMain, 'handle' | 'on'>
   registerWorkersIpc(ipc, workers)
-  const invoke = (channel: string, payload: unknown) =>
-    handlers.get(channel)?.({ sender }, payload)
+  const invoke = (channel: string, payload: unknown) => handlers.get(channel)?.({ sender }, payload)
   return { invoke, destroyed, unwatch }
 }
 

@@ -16,10 +16,7 @@ import {
   type NativeDataChannelModule,
   type NativePeerConnection,
 } from './datachannel'
-import {
-  guardNativeCallback,
-  type NativeErrorReporter,
-} from '../nativeCallback'
+import { guardNativeCallback, type NativeErrorReporter } from '../nativeCallback'
 
 const CONNECT_ICE_SERVERS = [
   'stun:stun.cloudflare.com:3478',

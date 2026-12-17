@@ -1,11 +1,7 @@
 import { EventEmitter } from 'node:events'
 import type { IpcRenderer } from 'electron'
 import { describe, expect, it } from 'vitest'
-import {
-  WORKERS_CHANNELS,
-  type WorkersSnapshot,
-  type WorkersWatchPush,
-} from '../shared/jobs'
+import { WORKERS_CHANNELS, type WorkersSnapshot, type WorkersWatchPush } from '../shared/jobs'
 import { createWorkersApi } from './workersApi'
 
 function fakeIpc() {
@@ -35,7 +31,10 @@ function fakeIpc() {
     invoked,
     sent,
     push: (watchId: string, snapshot: WorkersSnapshot) =>
-      emitter.emit(WORKERS_CHANNELS.watchPush, {}, { watchId, snapshot } satisfies WorkersWatchPush),
+      emitter.emit(WORKERS_CHANNELS.watchPush, {}, {
+        watchId,
+        snapshot,
+      } satisfies WorkersWatchPush),
   }
 }
 

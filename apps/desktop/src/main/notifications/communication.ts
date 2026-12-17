@@ -1,9 +1,5 @@
 import type { OsNotification, OsNotificationOptions } from '../assistant/osNotices'
-import {
-  errorStack,
-  guardNativeCallback,
-  type NativeErrorReporter,
-} from '../nativeCallback'
+import { errorStack, guardNativeCallback, type NativeErrorReporter } from '../nativeCallback'
 
 export type CommunicationPayload = {
   id: string

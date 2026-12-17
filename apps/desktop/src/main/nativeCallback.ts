@@ -28,9 +28,7 @@ export function guardNativeCallback<Args extends unknown[]>(
   }
 }
 
-export function createUncaughtExceptionHandler(
-  log: NativeErrorLog,
-): (error: unknown) => void {
+export function createUncaughtExceptionHandler(log: NativeErrorLog): (error: unknown) => void {
   return (error) => {
     log.error('app', `uncaught exception: ${errorStack(error)}`)
   }

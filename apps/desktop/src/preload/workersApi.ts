@@ -29,12 +29,9 @@ export function createWorkersApi(
   const pendingStatus = new Map<string, WorkerTerminalStatus[]>()
   const watchers = new Map<string, (snapshot: WorkersSnapshot) => void>()
 
-  ipcRenderer.on(
-    WORKERS_CHANNELS.watchPush,
-    (_event: IpcRendererEvent, push: WorkersWatchPush) => {
-      watchers.get(push.watchId)?.(push.snapshot)
-    },
-  )
+  ipcRenderer.on(WORKERS_CHANNELS.watchPush, (_event: IpcRendererEvent, push: WorkersWatchPush) => {
+    watchers.get(push.watchId)?.(push.snapshot)
+  })
 
   ipcRenderer.on(
     WORKERS_CHANNELS.terminalData,

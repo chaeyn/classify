@@ -113,10 +113,10 @@ describe('Workers polling and window visibility', () => {
 
   it('keeps the same roster subtitle watches when the agent ids arrive in a new array', () => {
     const { watch, wrapper } = setup()
-    const { rerender } = renderHook(
-      ({ ids }: { ids: string[] }) => useJobSubtitles(ids),
-      { wrapper, initialProps: { ids: ['chief', 'research'] } },
-    )
+    const { rerender } = renderHook(({ ids }: { ids: string[] }) => useJobSubtitles(ids), {
+      wrapper,
+      initialProps: { ids: ['chief', 'research'] },
+    })
     expect(watch).toHaveBeenCalledTimes(2)
     rerender({ ids: ['chief', 'research'] })
     expect(watch).toHaveBeenCalledTimes(2)
