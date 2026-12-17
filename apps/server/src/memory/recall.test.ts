@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { editMessage } from "../conversations/edit.js";
 import { listStoredMessages } from "../conversations/messages.js";
+import { createTeam } from "../conversations/teams.js";
 import { removeTempDirs } from "../db/temp-database.test-util.js";
 import { toContents } from "../loop/context.js";
 import { searchHistory } from "../tools/history.js";
 import { attachRecall } from "./attach.js";
 import { RECALL_CHARS, RECALL_HEADER, recallNote } from "./recall.js";
-import { ask, BOT, openWorld, say, writeFacts, type World } from "./world.test-util.js";
+import { ask, BOT, openWorld, say, WORLD_NOW, writeFacts, writeTeamRules, type World } from "./world.test-util.js";
 
 const worlds: World[] = [];
 
@@ -21,8 +22,8 @@ async function world(): Promise<World> {
   return made;
 }
 
-function scope(made: World, conversationId: string) {
-  return { db: made.db, dataDir: made.dataDir, botId: BOT, conversationId };
+function scope(made: World, conversationId: string, botId = BOT) {
+  return { db: made.db, dataDir: made.dataDir, botId, conversationId };
 }
 
 describe("recall note", () => {
@@ -63,6 +64,29 @@ describe("recall note", () => {
       "(memory, as of 2025-12-01) The door code rotates every 45 days",
     );
     expect(recallNote(scope(made, made.main), "How often does the door code rotate?", "- The door code rotates every 45 days (as of 2025-12-01)")).toBe("");
+  });
+
+  it("recalls a team rule in a member's 1:1 chat with the team label and not in its seat", async () => {
+    const made = await world();
+    writeTeamRules(made, "- Workers commit once per step. (as of 2026-11-20)\n");
+    expect(recallNote(scope(made, made.main), "What is the workers commit step rule?", "")).toBe(
+      `${RECALL_HEADER}\n- (team Alpha rule, as of 2026-11-20) Workers commit once per step.`,
+    );
+    expect(recallNote(scope(made, made.seat), "What is the workers commit step rule?", "")).toBe("");
+  });
+
+  it("recalls team rules only for teams the bot is in now", async () => {
+    const made = await world();
+    writeTeamRules(made, "- Workers commit once per step. (as of 2026-11-20)\n");
+    createTeam(made.db, { id: "team-2", title: "Beta", coordinator: "lead", members: ["lead", "other"] }, WORLD_NOW);
+    writeTeamRules(made, "- Reports stay under five lines. (as of 2026-11-25)\n", "team-2");
+    expect(recallNote(scope(made, made.otherMain, "other"), "What is the workers commit step rule?", "")).toBe("");
+    expect(recallNote(scope(made, made.main), "What is the reports stay rule?", "")).toBe("");
+    expect(recallNote(scope(made, made.otherMain, "other"), "What is the reports stay rule?", "")).toBe(
+      `${RECALL_HEADER}\n- (team Beta rule, as of 2026-11-25) Reports stay under five lines.`,
+    );
+    made.db.prepare("DELETE FROM team_members WHERE conversation_id = 'team-1' AND bot_id = ?").run(BOT);
+    expect(recallNote(scope(made, made.main), "What is the workers commit step rule?", "")).toBe("");
   });
 
   it("stays within three lines and the character cap and redacts a secret", async () => {
@@ -132,6 +156,18 @@ describe("history across the bot's chats and memory", () => {
     expect(found).toContain("[memory] Lily launch date is June 6");
     expect(found).toContain("[superseded] The launch date for Lily is May 5");
     expect(found).not.toContain("secret plan");
+  });
+
+  it("finds active team rules for a member and never for a bot outside the team", async () => {
+    const made = await world();
+    writeTeamRules(
+      made,
+      "- Workers commit once per step. (as of 2026-11-20)\n- Workers commit twice per step. (as of 2026-01-01) (superseded 2026-02-01)\n",
+    );
+    const found = searchHistory(made.db, made.main, "Workers commit per step", 10, made.dataDir).text;
+    expect(found).toContain("[team Alpha rule, as of 2026-11-20] Workers commit once per step.");
+    expect(found).not.toContain("Workers commit twice");
+    expect(searchHistory(made.db, made.otherMain, "Workers commit per step", 10, made.dataDir).text).toBe("No matches.");
   });
 
   it("finds Korean text with a particle on the word", async () => {

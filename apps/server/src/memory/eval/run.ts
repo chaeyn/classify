@@ -7,7 +7,7 @@ import { MARU_COMMANDS_TEXT, shownFacts, toContents } from "../../loop/context.j
 import { searchHistory } from "../../tools/history.js";
 import { attachRecall } from "../attach.js";
 import { relatedItems, storeMemories } from "../capture.js";
-import { ask, BOT, openWorld, say, WORLD_NOW, writeFacts, type World } from "../world.test-util.js";
+import { ask, BOT, openWorld, say, WORLD_NOW, writeFacts, writeTeamRules, type World } from "../world.test-util.js";
 import type { EvalCase } from "./cases.js";
 
 export interface Outcome {
@@ -38,6 +38,7 @@ const OLD_SEARCH = `
 export async function runCase(item: EvalCase): Promise<CaseResult> {
   const world = await openWorld();
   try {
+    if (item.teamRules !== undefined) writeTeamRules(world, item.teamRules);
     if (item.facts !== undefined) writeFacts(world, item.facts);
     const mainIds = (item.main ?? []).map((line) => say(world, world.main, line.who, line.text, line.day));
     for (const line of item.seat ?? []) say(world, world.seat, line.who, line.text, line.day);

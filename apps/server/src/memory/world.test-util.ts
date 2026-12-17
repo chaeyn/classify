@@ -3,7 +3,7 @@ import { dirname } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { createBot, listBots } from "../bots/bots.js";
 import { provisionBotFolder, writeMemoryText } from "../bots/files.js";
-import { botMemoryFolder } from "../permissions/paths.js";
+import { botMemoryFolder, teamMemoryFolder } from "../permissions/paths.js";
 import { insertMessage } from "../conversations/messages.js";
 import { createTeam, seatOf } from "../conversations/teams.js";
 import { migrate, openDatabase } from "../db/database.js";
@@ -43,6 +43,10 @@ export async function openWorld(): Promise<World> {
 
 export function writeFacts(world: World, text: string): void {
   if (!writeMemoryText(botMemoryFolder(world.dataDir, BOT), "facts.md", text)) throw new Error("facts not written");
+}
+
+export function writeTeamRules(world: World, text: string, teamId = "team-1"): void {
+  if (!writeMemoryText(teamMemoryFolder(world.dataDir, teamId), "facts.md", text)) throw new Error("team rules not written");
 }
 
 export function say(

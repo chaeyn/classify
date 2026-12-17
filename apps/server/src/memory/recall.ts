@@ -1,13 +1,13 @@
 import type { DatabaseSync } from "node:sqlite";
 import { RECALL_ROOM } from "../bots/budget.js";
 import { readMemoryText } from "../bots/files.js";
-import { botMemoryFolder } from "../permissions/paths.js";
+import { botMemoryFolder, teamMemoryFolder } from "../permissions/paths.js";
 import { int, text, textOrNull, type Row } from "../db/rows.js";
 import { redactStoredText } from "../tools/redact.js";
 import { activeItems, itemKey, parseItems, type MemoryItem } from "./items.js";
 import { ftsQuery, rank, type RankDoc, type Ranked } from "./rank.js";
 
-export type HitSource = "here" | "chat" | "memory" | "superseded";
+export type HitSource = "here" | "chat" | "memory" | "superseded" | "team";
 
 export interface MemoryHit {
   readonly source: HitSource;
@@ -78,12 +78,21 @@ const OWN_CHATS_SQL = `
   WHERE c.bot_id = ? AND c.kind IN ('main', 'seat', 'team')
 `;
 
+const BOT_TEAMS_SQL = `
+  SELECT team.id AS id, team.title AS title
+  FROM team_members
+  JOIN conversations AS team ON team.id = team_members.conversation_id AND team.kind = 'team'
+  WHERE team_members.bot_id = ?
+  ORDER BY team.created_at, team.id
+`;
+
 export function searchMemory(scope: MemoryScope, query: string, limit: number): MemoryHit[] {
   const clipped = query.slice(0, QUERY_CAP);
   const docs = [
     ...hereDocs(scope, clipped),
     ...elsewhereDocs(scope, clipped),
     ...itemDocs(scope, clipped, { superseded: true, leftOnly: null }),
+    ...teamRuleDocs(scope, clipped),
   ];
   return distinct(rank(clipped, docs)).slice(0, limit).map((entry) => entry.value);
 }
@@ -93,6 +102,7 @@ function candidates(scope: MemoryScope, query: string, shownFacts: string): Rank
     ...foldedDocs(scope, query),
     ...elsewhereDocs(scope, query),
     ...itemDocs(scope, query, { superseded: false, leftOnly: shownFacts }),
+    ...(isMainConversation(scope) ? teamRuleDocs(scope, query) : []),
   ];
   return distinct(rank(query, docs));
 }
@@ -123,6 +133,7 @@ function noteLine(hit: MemoryHit): string {
   const flat = hit.text.replace(/\s+/g, " ").trim();
   const body = flat.length <= RECALL_LINE_CHARS ? flat : `${flat.slice(0, RECALL_LINE_CHARS)}…`;
   if (hit.source === "memory") return `- (memory${day.length === 0 ? "" : `, as of ${day}`}) ${body}`;
+  if (hit.source === "team") return `- (${hit.label}${day.length === 0 ? "" : `, as of ${day}`}) ${body}`;
   const who = hit.speaker === "bot" ? "You" : "Person";
   return `- (${hit.label}${day.length === 0 ? "" : `, ${day}`}) ${who}: ${body}`;
 }
@@ -212,13 +223,30 @@ function itemDocs(
   return [...docs, ...retired.map((item) => itemDoc(item, "superseded"))];
 }
 
-function itemDoc(item: MemoryItem, source: "memory" | "superseded"): RankDoc<MemoryHit> {
+function itemDoc(item: MemoryItem, source: "memory" | "superseded" | "team", label: string = source): RankDoc<MemoryHit> {
   const time = item.date ?? "";
   return {
     text: item.text,
     time,
-    value: { source, label: source, text: item.text, time, seq: null, kind: null, speaker: null },
+    value: { source, label, text: item.text, time, seq: null, kind: null, speaker: null },
   };
+}
+
+function isMainConversation(scope: MemoryScope): boolean {
+  const row = scope.db.prepare("SELECT kind FROM conversations WHERE id = ?").get(scope.conversationId);
+  return row !== undefined && text(row, "kind") === "main";
+}
+
+function teamRuleDocs(scope: MemoryScope, query: string): RankDoc<MemoryHit>[] {
+  if (scope.dataDir === undefined || query.length === 0) return [];
+  const docs: RankDoc<MemoryHit>[] = [];
+  for (const row of all(scope.db, BOT_TEAMS_SQL, [scope.botId])) {
+    const title = (textOrNull(row, "title") ?? "").replace(/\s+/g, " ").trim().slice(0, 40);
+    const label = `team ${title.length === 0 ? text(row, "id") : title} rule`;
+    const facts = readMemoryText(teamMemoryFolder(scope.dataDir, text(row, "id")), "facts.md");
+    for (const item of activeItems(facts)) docs.push(itemDoc(item, "team", label));
+  }
+  return docs;
 }
 
 function all(db: DatabaseSync, sql: string, params: readonly (string | number)[]): readonly Row[] {
