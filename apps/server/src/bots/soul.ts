@@ -356,7 +356,7 @@ function fold(value: string): string {
   return value.toLowerCase().replace(/\s+/gu, " ").trim();
 }
 
-function untrustedText(db: DatabaseSync, botId: string, turnId: string): string[] {
+export function untrustedText(db: DatabaseSync, botId: string, turnId: string): string[] {
   const rows = db
     .prepare(
       `SELECT kind, text, data FROM messages

@@ -6,7 +6,7 @@ import { serverVersion } from "../release/version.js";
 import type { SelfUpdate } from "../release/update.js";
 import { addAccount, listAccounts, removeAccount, renameAccount, testAccount, type AccountLog } from "../accounts/accounts.js";
 import { installAgent, signIn, signInCancel, signInCode, signInWait, signInWithKey } from "../accounts/sign-in-methods.js";
-import { createBot, deleteBot, deletedWithKey, listBots, readBot, updateBot, updateConversationSettings } from "../bots/bots.js";
+import { createBot, deleteBot, deletedWithKey, listBots, readBot, readConversation, updateBot, updateConversationSettings } from "../bots/bots.js";
 import { deliverBotMessage } from "../bots/message.js";
 import { declineHandoff, findBot, handOff, registerHandoffs } from "../conversations/handoff.js";
 import { BOT_TEMPLATES, botStart } from "../bots/templates.js";
@@ -56,6 +56,7 @@ import { rerouteTeamPost, sendPost } from "../conversations/team-route.js";
 import { readTeamRouteLog } from "../conversations/team-route-log.js";
 import { readTypesafe, removeTypesafe, setTypesafe, testTypesafe } from "../conversations/typesafe.js";
 import { createTeam, deleteTeam, updateTeam } from "../conversations/teams.js";
+import { changeTeamMemory, readTeamMemory, removeTeamFolder } from "../memory/team.js";
 import { reactToMessage } from "../conversations/reactions.js";
 import { editQueued, moveQueued, readQueue, removeQueued } from "../conversations/queue.js";
 import { markRead } from "../conversations/read.js";
@@ -268,10 +269,11 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
     if (deletedWithKey(db, params.key, params.id)) return {};
     const forgetHookSecrets = botHookSecrets({ db, secrets }, params.id);
     await stopBotWorkers(services, caller, params.id);
-    deleteBot(db, params.id, now().toISOString(), params.key);
+    const droppedTeams = deleteBot(db, params.id, now().toISOString(), params.key);
     await closeAgentConversations({ bot: params.id }, "bot deleted");
     await forgetHookSecrets();
     await removeBotFolder(dataDir, params.id);
+    await Promise.all(droppedTeams.map((teamId) => removeTeamFolder(dataDir, teamId)));
     return {};
   },
   "bot.message": (services, caller, params) => {
@@ -582,15 +584,21 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
     refuseUnlessPerson(db, caller, "reset reply suggestions");
     return resetReplySuggestions(db, params, now().toISOString());
   },
-  "team.create": ({ db, now }, _caller, params) => createTeam(db, params, now().toISOString()),
+  "team.create": async ({ db, now, dataDir }, _caller, params) => {
+    if (readConversation(db, params.id) === null) await removeTeamFolder(dataDir, params.id);
+    return createTeam(db, params, now().toISOString());
+  },
   "team.update": ({ db, now }, _caller, params) => updateTeam(db, params, now().toISOString()),
-  "team.delete": ({ db }, _caller, params) => {
+  "team.delete": async ({ db, dataDir }, _caller, params) => {
     deleteTeam(db, params);
     void closeAgentConversations({ conversation: params.id }, "conversation deleted");
+    await removeTeamFolder(dataDir, params.id);
     return {};
   },
   "team.reroute": (services, _caller, params) => rerouteTeamPost(services, params),
   "team.routeLog": ({ db }, _caller, params) => ({ rows: readTeamRouteLog(db, params.since) }),
+  "team.memory.read": (services, caller, params) => readTeamMemory(services, caller, params),
+  "team.memory.change": (services, caller, params) => changeTeamMemory(services, caller, params),
   "message.react": ({ db, now }, caller, params) => reactToMessage(db, caller, params, now().toISOString()),
   "routine.list": ({ db }, caller, params) => listRoutinesFor(db, caller, params.bot),
   "routine.create": ({ db, now }, caller, params) => createRoutine(db, caller, params, now()),

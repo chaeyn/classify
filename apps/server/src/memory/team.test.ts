@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Approval, Message, Result } from "@chaeyn/maru-protocol";
+
+type EventMessage = Extract<Message, { kind: "event" }> & { readonly teamMemory: NonNullable<Extract<Message, { kind: "event" }>["teamMemory"]> };
 import { beginTurnToken, endTurnToken, TURN_TOKEN_ENV } from "../approvals/token.js";
 import { callMethod } from "../cli/client.js";
 import { run } from "../cli/run.js";
@@ -115,9 +117,11 @@ async function rules(
   return callMethod(world.daemon.socketPath, "team.memory.read", { team });
 }
 
-async function eventRows(world: World): Promise<Message[]> {
+async function eventRows(world: World): Promise<EventMessage[]> {
   const page = await callMethod(world.daemon.socketPath, "conversation.read", { conversation: world.teamId });
-  return page.messages.filter((message) => message.kind === "event" && message.teamMemory !== undefined);
+  return page.messages.filter(
+    (message): message is EventMessage => message.kind === "event" && message.teamMemory !== undefined,
+  );
 }
 
 function factsFile(world: World, team = world.teamId): string {
