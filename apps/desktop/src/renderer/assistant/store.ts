@@ -532,6 +532,27 @@ function reconcilePendingQueues(
   return next
 }
 
+function reconcilePendingTeamPosts(
+  pendingQueues: AssistantState['pendingQueues'],
+  sessionKey: string,
+  messages: readonly Message[],
+): AssistantState['pendingQueues'] {
+  const pending = pendingQueues[sessionKey]
+  if (!pending?.length) return pendingQueues
+  const stored = new Set(
+    messages.flatMap((message) =>
+      message.team !== undefined && message.team.post === message.id && message.team.turn === null
+        ? [message.id]
+        : [],
+    ),
+  )
+  if (stored.size === 0) return pendingQueues
+  const remaining = pending.filter((item) => !stored.has(item.messageId))
+  return remaining.length === pending.length
+    ? pendingQueues
+    : setPendingQueue(pendingQueues, sessionKey, remaining)
+}
+
 function dropPendingForRun(
   pendingQueues: AssistantState['pendingQueues'],
   run: Run,
@@ -860,6 +881,9 @@ export function applyPush(state: AssistantState, event: StoreEvent): AssistantSt
       return {
         ...withLiveRows(noted, event.sessionKey, [event.message]),
         transcripts,
+        pendingQueues: reconcilePendingTeamPosts(state.pendingQueues, event.sessionKey, [
+          event.message,
+        ]),
         outbox: reconcileOutbox(noted.outbox, event.sessionKey, [event.message], {
           crossSession: transcript?.status === 'ready',
         }),
@@ -887,6 +911,11 @@ export function applyPush(state: AssistantState, event: StoreEvent): AssistantSt
             ...state.transcripts,
             [event.sessionKey]: { status: 'ready', messages },
           },
+          pendingQueues: reconcilePendingTeamPosts(
+            state.pendingQueues,
+            event.sessionKey,
+            event.messages,
+          ),
           outbox: reconcileOutbox(state.outbox, event.sessionKey, event.messages, { previousIds }),
         },
         event.sessionKey,
@@ -1034,7 +1063,15 @@ export function applyPush(state: AssistantState, event: StoreEvent): AssistantSt
         transcript.status === 'ready'
           ? reconcileOutbox(state.outbox, event.sessionKey, transcript.messages, { previousIds })
           : state.outbox
-      return withOlderPage({ ...state, transcripts, view, outbox }, event.sessionKey, event.hasMore)
+      const pendingQueues =
+        transcript.status === 'ready'
+          ? reconcilePendingTeamPosts(state.pendingQueues, event.sessionKey, transcript.messages)
+          : state.pendingQueues
+      return withOlderPage(
+        { ...state, transcripts, view, pendingQueues, outbox },
+        event.sessionKey,
+        event.hasMore,
+      )
     }
     case 'queue':
       return {
