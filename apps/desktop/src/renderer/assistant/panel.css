@@ -114,6 +114,10 @@ html:lang(ko)
   --titlebar-start-controls-end: calc(
     var(--titlebar-start-inset) + var(--titlebar-start-controls-width)
   );
+  --titlebar-chip-left-bound: max(
+    var(--sidebar-track-width),
+    calc(var(--titlebar-start-controls-end) + var(--space-3))
+  );
   --titlebar-docked-width: 0px;
   --titlebar-chip-center: calc(
     var(--sidebar-track-width) +
@@ -250,6 +254,12 @@ html:lang(ko)
     0px,
     min(
       calc(2 * (100% - var(--titlebar-chip-center) - var(--titlebar-side-space) - var(--space-3))),
+      calc(
+        2 *
+          (
+            var(--titlebar-chip-center) - var(--titlebar-chip-left-bound) - var(--space-2)
+          )
+      ),
       100%
     )
   );
