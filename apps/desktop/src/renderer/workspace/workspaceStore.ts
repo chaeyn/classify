@@ -750,16 +750,23 @@ export function bindChatPane(sessionKey: string | null): void {
     const chat = createPane('chat', sessionKey)
     const focus = findPane(state.tree, state.focusedPaneId)
     if (!focus) {
-      setState({ ...state, tree: chat, focusedPaneId: chat.id })
+      setState({ ...state, tree: chat, focusedPaneId: chat.id, maximizedPaneId: null })
       return
     }
     const tree = splitPane(state.tree, focus.id, 'row', chat, 'before')
-    setState({ ...state, tree, focusedPaneId: chat.id })
+    setState({ ...state, tree, focusedPaneId: chat.id, maximizedPaneId: null })
     return
   }
   if (target.ref === sessionKey) return
   const tree = updatePane(state.tree, target.id, { ref: sessionKey })
-  setState({ ...state, tree, focusedPaneId: target.id })
+  setState({ ...state, tree, focusedPaneId: target.id, maximizedPaneId: null })
+}
+
+export function revealChatPane(): void {
+  const chat = chatPaneOf(state.tree)
+  if (!chat) return
+  if (state.focusedPaneId === chat.id && state.maximizedPaneId === null) return
+  setState({ ...state, focusedPaneId: chat.id, maximizedPaneId: null })
 }
 
 export function focusedChatPane(tree: LayoutNode, focusedPaneId: string): PaneNode | null {

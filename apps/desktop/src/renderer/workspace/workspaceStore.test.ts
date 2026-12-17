@@ -40,6 +40,7 @@ import {
   resetLayout,
   resizeWorkspaceSplit,
   resetWorkspaceState,
+  revealChatPane,
   splitFocusedPane,
   startPaneWindows,
   startWorkspacePersistence,
@@ -533,6 +534,27 @@ describe('bindChatPane with a side pane', () => {
       expect(findPane(state.tree, 'chat-1')?.ref).toBe(key)
       expect(findPane(state.tree, 'doc-1')).toBeTruthy()
     }
+  })
+
+  it('reveals the chat pane when the selected team is chosen again', () => {
+    const chat = createPane('chat', designReview, 'chat-1')
+    const side = createPane('artifact', 'doc:plan', 'doc-1')
+    const tree = splitPane(chat, 'chat-1', 'row', side, 'after')
+    hydrateWorkspace(
+      {
+        ...createDefaultWorkspaceLayout(tree),
+        focusedPaneId: 'doc-1',
+        maximizedPaneId: 'doc-1',
+      },
+      null,
+      { collapseSidePanes: false },
+    )
+    revealChatPane()
+    const state = getWorkspaceState()
+    expect(state.focusedPaneId).toBe('chat-1')
+    expect(state.maximizedPaneId).toBeNull()
+    expect(findPane(state.tree, 'chat-1')?.ref).toBe(designReview)
+    expect(findPane(state.tree, 'doc-1')).toBeTruthy()
   })
 
   it('keeps a maximized tab group when entering a team', () => {
