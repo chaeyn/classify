@@ -153,7 +153,7 @@ describe("agent wire", () => {
     expect(firstPrompt?.at(-1)).toBe("first question");
     await waitFor(() => {
       const row = fixture.db.prepare("SELECT context_summary FROM conversations WHERE id = ?").get(fixture.conversationId);
-      return row !== undefined && text(row, "context_summary") !== null;
+      return row !== undefined && row["context_summary"] !== null;
     });
     const second = sendConversation(fixture.host, {
       conversation: fixture.conversationId,
