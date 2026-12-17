@@ -9,7 +9,14 @@ const here = dirname(fileURLToPath(import.meta.url))
 const desktopRoot = join(here, '../../..')
 const nodeRequire = createRequire(join(desktopRoot, 'package.json'))
 
-type Rect = { left: number; top: number; right: number; bottom: number; width: number; height: number }
+type Rect = {
+  left: number
+  top: number
+  right: number
+  bottom: number
+  width: number
+  height: number
+}
 
 type PointResult = {
   label: string
@@ -493,7 +500,9 @@ function measureScenarios(): Record<string, ScenarioResult> {
     if (result.status !== 0) {
       throw new Error(`title bar chip layout render failed\n${spawnDetail(result)}`)
     }
-    const line = result.stdout.split('\n').find((entry) => entry.startsWith('TITLEBAR_CHIP_LAYOUT '))
+    const line = result.stdout
+      .split('\n')
+      .find((entry) => entry.startsWith('TITLEBAR_CHIP_LAYOUT '))
     if (!line) {
       throw new Error(`title bar chip layout render returned no probe\n${spawnDetail(result)}`)
     }
@@ -512,8 +521,14 @@ function probeOnce(): Promise<Record<string, ScenarioResult>> {
 
 function expectAllPointsOnChip(result: ScenarioResult, context: string) {
   for (const point of [...result.points, ...result.grid]) {
-    expect(point.inside, `${context} ${point.label} at ${point.x},${point.y} hit ${String(point.hit)}`).toBe(true)
-    expect(point.opened, `${context} ${point.label} at ${point.x},${point.y} did not open the rail`).toBe(true)
+    expect(
+      point.inside,
+      `${context} ${point.label} at ${point.x},${point.y} hit ${String(point.hit)}`,
+    ).toBe(true)
+    expect(
+      point.opened,
+      `${context} ${point.label} at ${point.x},${point.y} did not open the rail`,
+    ).toBe(true)
   }
 }
 
@@ -547,10 +562,22 @@ describe('title bar context chip hit area', () => {
       if (!bot || !team) throw new Error('missing desktop chip scenarios')
 
       expect(team.chip.height).toBeCloseTo(bot.chip.height, 1)
-      for (const side of ['paddingLeft', 'paddingRight', 'paddingTop', 'paddingBottom', 'height'] as const) {
+      for (const side of [
+        'paddingLeft',
+        'paddingRight',
+        'paddingTop',
+        'paddingBottom',
+        'height',
+      ] as const) {
         expect(team.style[side], `team ${side} matches bot ${side}`).toBe(bot.style[side])
       }
-      for (const look of ['backgroundImage', 'backgroundColor', 'boxShadow', 'backdropFilter', 'borderRadius'] as const) {
+      for (const look of [
+        'backgroundImage',
+        'backgroundColor',
+        'boxShadow',
+        'backdropFilter',
+        'borderRadius',
+      ] as const) {
         expect(team.style[look], `team ${look} matches bot ${look}`).toBe(bot.style[look])
       }
       expect(team.style.pointerEvents).toBe('auto')

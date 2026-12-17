@@ -254,12 +254,7 @@ html:lang(ko)
     0px,
     min(
       calc(2 * (100% - var(--titlebar-chip-center) - var(--titlebar-side-space) - var(--space-3))),
-      calc(
-        2 *
-          (
-            var(--titlebar-chip-center) - var(--titlebar-chip-left-bound) - var(--space-2)
-          )
-      ),
+      calc(2 * (var(--titlebar-chip-center) - var(--titlebar-chip-left-bound) - var(--space-2))),
       100%
     )
   );
