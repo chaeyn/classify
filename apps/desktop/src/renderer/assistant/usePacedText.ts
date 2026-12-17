@@ -20,7 +20,7 @@ function reducedMotion(): boolean {
   return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
 }
 
-export function usePacedText(source: PacedText): string {
+export function usePacedText(source: PacedText, paused = false): string {
   const environment = useContext(AssistantContext)
   const store = typeof source === 'string' ? null : (environment?.store ?? null)
   const runId = typeof source === 'string' ? null : source.runId
@@ -37,7 +37,7 @@ export function usePacedText(source: PacedText): string {
     pacedRef.current = paced
   }, [paced])
   let current = paced
-  if (text !== null && paced.text !== text) {
+  if (!paused && text !== null && paced.text !== text) {
     current = {
       text,
       shown: text.startsWith(paced.text.slice(0, paced.shown)) ? paced.shown : 0,
@@ -45,10 +45,10 @@ export function usePacedText(source: PacedText): string {
     setPaced(current)
   }
   const instant = reducedMotion()
-  const behind = text !== null && !instant && current.shown < text.length
+  const behind = !paused && text !== null && !instant && current.shown < text.length
   const gap = text !== null ? streamGapMs(text.length) : 0
   useEffect(() => {
-    if (text === null || !behind) return
+    if (paused || text === null || !behind) return
     const timer = setTimeout(() => {
       setPaced((state) => {
         const next = { ...state, shown: nextShown(state.shown, state.text, gap) }
@@ -57,9 +57,9 @@ export function usePacedText(source: PacedText): string {
       })
     }, gap)
     return () => clearTimeout(timer)
-  }, [behind, current.shown, gap, text])
+  }, [paused, behind, current.shown, gap, text])
   useEffect(() => {
-    if (text !== null || !store || runId === null) return
+    if (paused || text !== null || !store || runId === null) return
     let cancelled = false
     let timer = 0
     const read = () => store.getState().runs?.[runId]?.draft ?? ''
@@ -120,7 +120,8 @@ export function usePacedText(source: PacedText): string {
       unsubscribe()
       window.clearTimeout(timer)
     }
-  }, [store, runId, text])
+  }, [paused, store, runId, text])
+  if (paused) return current.text.slice(0, current.shown)
   if (text !== null) return instant ? text : current.text.slice(0, current.shown)
   return paced.text.slice(0, paced.shown)
 }

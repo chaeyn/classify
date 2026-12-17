@@ -2028,6 +2028,40 @@ describe('Thread stream scroll hold', () => {
     expect(box.scrollTop).toBe(box.scrollHeight - box.clientHeight)
   })
 
+  it('holds incoming rows out of the thread while a pointer drag selects text', () => {
+    const { rerenderItems } = renderThread([
+      bubble('u1', 'user', 'Hello'),
+      bubble('a1', 'assistant', 'Original reply text'),
+    ])
+    const target = screen.getByText('Original reply text')
+    fireEvent.pointerDown(target, { button: 0, clientX: 20, clientY: 20 })
+    act(() => {
+      rerenderItems([
+        bubble('u1', 'user', 'Hello'),
+        bubble('a1', 'assistant', 'Original reply text'),
+        {
+          kind: 'bubble',
+          key: 'p1',
+          message: { ...message('p1', 'assistant', 'Progress note'), progressNote: true },
+          delivery: { state: 'delivered' },
+        },
+      ])
+    })
+    expect(screen.queryByText('Progress note')).toBeNull()
+
+    fireEvent.pointerUp(window, { button: 0, clientX: 40, clientY: 20 })
+    expect(screen.getByText('Progress note')).toBeTruthy()
+  })
+
+  it('keeps a click from holding updates when the pointer does not drag', () => {
+    const { rerenderItems } = renderThread([bubble('u1', 'user', 'Hello')])
+    const target = screen.getByText('Hello')
+    fireEvent.pointerDown(target, { button: 0, clientX: 20, clientY: 20 })
+    fireEvent.pointerUp(window, { button: 0, clientX: 20, clientY: 20 })
+    rerenderItems([bubble('u1', 'user', 'Hello'), bubble('a1', 'assistant', 'Later reply')])
+    expect(screen.getByText('Later reply')).toBeTruthy()
+  })
+
   it('does not leave the button up after a scrollbar press that stays at the bottom', () => {
     const { box } = renderThread([bubble('u1', 'user', 'Hello'), streaming('Hi')])
     paintScrollbar(box)
