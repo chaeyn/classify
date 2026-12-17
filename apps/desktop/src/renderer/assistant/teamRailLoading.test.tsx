@@ -7,16 +7,10 @@ import { resetWorkspaceState } from '../workspace/workspaceStore'
 import { AssistantApp } from './AssistantPanel'
 import { resetBotTeamsCache } from './teams'
 
-const gate = vi.hoisted(() => {
-  let open = () => undefined as void
-  const ready = new Promise<void>((resolve) => {
-    open = () => resolve()
-  })
-  return { ready, open: () => open() }
-})
+const gate = vi.hoisted(() => Promise.withResolvers<null>())
 
 vi.mock('./TeamInfoRail', async (original) => {
-  await gate.ready
+  await gate.promise
   return original()
 })
 
@@ -116,7 +110,7 @@ it('keeps the rail column while the first team rail loads', async () => {
   expect(screen.queryByRole('complementary', { name: 'Research desk' })).toBeNull()
   expect(container.querySelectorAll('.right-rail.bot-info-rail')).toHaveLength(1)
 
-  await act(async () => gate.open())
+  await act(async () => gate.resolve(null))
   expect(await screen.findByRole('complementary', { name: 'Research desk' })).toBeTruthy()
   expect(container.querySelectorAll('.right-rail.bot-info-rail')).toHaveLength(1)
 })
