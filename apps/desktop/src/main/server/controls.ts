@@ -10,7 +10,7 @@ import type {
   Result,
 } from '@chaeyn/maru-protocol'
 import { mainSessionKey } from '../../shared/assistant'
-import { displayModelName } from '../../shared/chat-default'
+import { displayModelName, MANIFEST_DEFAULT_CHAT, modelIdName } from '../../shared/chat-default'
 import {
   NO_NEW_BOT_MODELS,
   formatModelRef,
@@ -218,13 +218,16 @@ function dedupedModels(ordered: readonly OrderedList[]): ModelOption[] {
   )
 }
 
+function advancedGroupTitle(account: Account): string {
+  return account.label !== providerLabelOf(account)
+    ? `${accountKindLabel(account)} · ${account.label}`
+    : account.label
+}
+
 function advancedModels(ordered: readonly OrderedList[]): ModelOption[] {
   const named = ordered.filter(({ list }) => list.models.length > 0).length > 1
   return ordered.flatMap(({ list, account }) => {
-    const group =
-      account.label !== providerLabelOf(account)
-        ? `${accountKindLabel(account)} · ${account.label}`
-        : account.label
+    const group = advancedGroupTitle(account)
     const provider = providerOfAccount(account)
     const catalog = account.kind === 'chatgpt' ? list.models.toReversed() : list.models
     return catalog.map((model) => {
@@ -246,6 +249,56 @@ function advancedModels(ordered: readonly OrderedList[]): ModelOption[] {
   })
 }
 
+function currentModelOption(input: {
+  entry: ChainEntry
+  ref: string
+  account: Account | undefined
+  advanced: boolean
+}): ModelOption {
+  const { entry, ref, account, advanced } = input
+  const name = displayModelName(modelIdName(entry.model))
+  const groupInfo = account ? pickerGroupOf(account) : null
+  const group = account
+    ? advanced
+      ? advancedGroupTitle(account)
+      : (groupInfo?.title ?? account.label)
+    : undefined
+  const provider = account
+    ? advanced
+      ? providerOfAccount(account)
+      : groupInfo?.provider
+    : undefined
+  const label = account
+    ? advanced
+      ? account.label
+      : account.kind === 'api-key'
+        ? (groupInfo?.title ?? account.label)
+        : account.label
+    : undefined
+  const efforts: Choice[] =
+    entry.model === MANIFEST_DEFAULT_CHAT.slug
+      ? MANIFEST_DEFAULT_CHAT.efforts.map((id) => ({ id, label: id }))
+      : []
+  return {
+    ref,
+    name,
+    unavailable: entry.account === undefined ? null : unavailable(account),
+    thinkingLevels: efforts,
+    thinkingDefault: null,
+    ...(group === undefined ? {} : { group }),
+    ...(provider === undefined ? {} : { provider }),
+    ...(label === undefined ? {} : { account: label }),
+    short: name,
+  }
+}
+
+function withCurrentModel(models: ModelOption[], option: ModelOption): ModelOption[] {
+  if (option.group === undefined) return [...models, option]
+  const last = models.findLastIndex((candidate) => candidate.group === option.group)
+  if (last < 0) return [...models, option]
+  return [...models.slice(0, last + 1), option, ...models.slice(last + 1)]
+}
+
 function serverControlsView(input: {
   bot: Bot
   conversation: Conversation | null
@@ -259,12 +312,21 @@ function serverControlsView(input: {
     .map((list, index) => ({ list, index, account: accounts.get(list.account) as Account }))
     .sort((a, b) => accountKindOrder(a.account) - accountKindOrder(b.account) || a.index - b.index)
   const advanced = input.advanced === true
-  const models = advanced ? advancedModels(ordered) : dedupedModels(ordered)
   const primary = modelRef(input.bot.chain[0] ?? null, !advanced)
   const settings: SessionSettings = {
     model: modelRef(input.conversation?.model ?? null, !advanced),
     thinkingLevel: input.conversation?.effort ?? null,
     permissionMode: input.conversation?.permission ?? null,
+  }
+  const current: [ChainEntry | null, string | null][] = [
+    [input.bot.chain[0] ?? null, primary],
+    [input.conversation?.model ?? null, settings.model],
+  ]
+  let models = advanced ? advancedModels(ordered) : dedupedModels(ordered)
+  for (const [entry, ref] of current) {
+    if (!entry || !ref || models.some((option) => option.ref === ref)) continue
+    const account = entry.account === undefined ? undefined : accounts.get(entry.account)
+    models = withCurrentModel(models, currentModelOption({ entry, ref, account, advanced }))
   }
   return {
     models,
