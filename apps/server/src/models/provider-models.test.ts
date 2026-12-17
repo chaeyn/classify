@@ -138,6 +138,39 @@ describe("provider model lists", () => {
     });
   });
 
+  it("also offers the manifest current models a Claude subscription list omits", async () => {
+    const fakeDir = mkdtempSync(join(tmpdir(), "maru-provider-models-"));
+    dirs.push(fakeDir);
+    setAgentRuntime({
+      command: [process.execPath, FAKE_AGENT],
+      env: {
+        MARU_FAKE_DIR: fakeDir,
+        MARU_FAKE_MODELS: "claude-fable-5-2,claude-opus-4-8,claude-synthetic-6.0",
+      },
+      idleMs: 60_000,
+    });
+    const world = await boot(() => Promise.reject(new Error("offline")));
+    await callMethod(world.daemon.socketPath, "account.add", {
+      kind: "subscription",
+      id: "claude",
+      label: "Claude",
+      engine: "claude",
+    });
+    const list = await waitFresh(world.daemon.socketPath, "claude");
+    const ids = list.models.map((model) => model.id);
+    expect(ids).toContain("claude-opus-5-5");
+    expect(ids).toContain("claude-sonnet-5-5");
+    expect(list.models.find((model) => model.id === "claude-opus-5-5")).toMatchObject({
+      name: "Claude Opus 5.5",
+      status: "current",
+    });
+    expect(list.models.find((model) => model.id === "claude-synthetic-6.0")).toMatchObject({
+      name: "Claude Synthetic 6.0",
+      status: "current",
+      isNew: true,
+    });
+  });
+
   it("offers only the models an Antigravity adapter reports, without manifest-only models", async () => {
     const fakeDir = mkdtempSync(join(tmpdir(), "maru-provider-models-"));
     dirs.push(fakeDir);
