@@ -4150,6 +4150,20 @@ button.mention-chip:focus-visible {
   white-space: nowrap;
 }
 
+.mention-option-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--size-avatar-sm);
+  height: var(--size-avatar-sm);
+  border-radius: var(--radius-full);
+  background: var(--bg-hover);
+  color: var(--accent-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  line-height: 1;
+}
+
 .composer-bar:focus-within {
   background: var(--bg-elevated-hover);
 }
@@ -4398,7 +4412,7 @@ html:lang(ko) .composer-input {
 }
 
 .mention-ink {
-  color: var(--mention-color);
+  color: var(--mention-color, var(--accent-text));
 }
 
 .composer-input {

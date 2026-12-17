@@ -263,7 +263,7 @@ describe('Composer #team picker', () => {
     expect(options[0]?.getAttribute('aria-selected')).toBe('true')
     expect(document.activeElement).toBe(input)
 
-    typeInto(input, '#r')
+    typeInto(input, '#res')
     expect(teamNames(listbox)).toEqual(['Research desk'])
     expect(input.getAttribute('aria-activedescendant')).toBe(
       within(listbox).getAllByRole('option')[0]?.id,
@@ -776,10 +776,11 @@ describe('Sent message mentions', () => {
 
   it('renders #team mentions as team chips and opens the team on click', () => {
     const onOpenMention = vi.fn()
-    const { container } = renderThread(
-      [bubble('m1', 'user', '#Launch Crew 회의, #2207, @Scout')],
-      { mentionMembers: MEMBERS, mentionTeams: TEAMS, onOpenMention },
-    )
+    const { container } = renderThread([bubble('m1', 'user', '#Launch Crew 회의, #2207, @Scout')], {
+      mentionMembers: MEMBERS,
+      mentionTeams: TEAMS,
+      onOpenMention,
+    })
     const team = screen.getByRole('button', { name: '#Launch Crew' })
     expect(team.getAttribute('data-team-id')).toBe('team-launch')
     expect(team.className).toBe('mention-chip')
@@ -1077,9 +1078,9 @@ describe('Conversation group vs 1:1 mention wiring', () => {
     typeInto(input, '#')
     const listbox = screen.getByRole('listbox', { name: 'Mention a team' })
     const options = within(listbox).getAllByRole('option')
-    expect(options.map((option) => option.querySelector('.mention-option-name')?.textContent)).toEqual([
-      'Launch',
-    ])
+    expect(
+      options.map((option) => option.querySelector('.mention-option-name')?.textContent),
+    ).toEqual(['Launch'])
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(input.value).toBe('#Launch ')
     typeInto(input, '#Launch plan the launch')

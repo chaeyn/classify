@@ -90,14 +90,12 @@ describe('MentionPicker', () => {
     const listbox = screen.getByRole('listbox', { name: 'Mention a team' })
     expect(listbox.id).toBe('teams')
     const options = screen.getAllByRole('option')
-    expect(options.map((option) => option.querySelector('.mention-option-name')?.textContent)).toEqual([
-      'Launch Crew',
-      'Research desk',
-    ])
-    expect(options.map((option) => option.querySelector('.mention-option-mark')?.textContent)).toEqual([
-      '#',
-      '#',
-    ])
+    expect(
+      options.map((option) => option.querySelector('.mention-option-name')?.textContent),
+    ).toEqual(['Launch Crew', 'Research desk'])
+    expect(
+      options.map((option) => option.querySelector('.mention-option-mark')?.textContent),
+    ).toEqual(['#', '#'])
     expect(document.body.textContent).not.toContain(UUID)
     expect(document.body.textContent).not.toContain('@')
     expect(document.querySelector('.mention-option-id')).toBeNull()

@@ -109,7 +109,9 @@ describe('findTeamMention', () => {
   it('finds a team named with # by display name or name, in any case', () => {
     expect(findTeamMention('#Launch Crew 회의', teams)?.id).toBe('launch')
     expect(findTeamMention('ask #research DESK now', teams)?.id).toBe('desk')
-    expect(findTeamMention('#Field Notes please', teams)?.id).toBe('f4b979ba-4c21-4b6e-8a10-111111111111')
+    expect(findTeamMention('#Field Notes please', teams)?.id).toBe(
+      'f4b979ba-4c21-4b6e-8a10-111111111111',
+    )
   })
 
   it('returns the first # team mention and ignores other spellings', () => {

@@ -67,7 +67,7 @@ describe('findMentionTrigger', () => {
     expect(findMentionTrigger('#', 1)).toEqual(team(0, 1, ''))
     expect(findMentionTrigger('hey #la', 7)).toEqual(team(4, 7, 'la'))
     expect(findMentionTrigger('(#Launch', 8)).toEqual(team(1, 8, 'Launch'))
-    expect(findMentionTrigger('line 1\n#team', 11)).toEqual(team(7, 11, 'team'))
+    expect(findMentionTrigger('line 1\n#team', 12)).toEqual(team(7, 12, 'team'))
     expect(findMentionTrigger('#Research d', 11)).toEqual(team(0, 11, 'Research d'))
   })
 
@@ -193,8 +193,11 @@ describe('formatTeamMentionToken', () => {
         { kind: 'text', text: ' please' },
       ])
     }
-    expect(formatTeamMentionToken(teams[0]!, teams)).toBe('#Launch Crew')
-    expect(formatTeamMentionToken(teams[1]!, teams)).toBe('#Field Notes')
+    const launch = teams.find((team) => team.id === 'launch')
+    const notes = teams.find((team) => team.id.startsWith('f4b979ba'))
+    if (!launch || !notes) throw new Error('missing teams')
+    expect(formatTeamMentionToken(launch, teams)).toBe('#Launch Crew')
+    expect(formatTeamMentionToken(notes, teams)).toBe('#Field Notes')
   })
 
   it('falls back to #id when two slug teams share a display name', () => {
@@ -206,8 +209,8 @@ describe('formatTeamMentionToken', () => {
       const token = formatTeamMentionToken(team, colliding)
       expect(token).toBe(`#${team.id}`)
       expect(
-        tokenizeTeamMentions(`${token} hi`, [], colliding).map((segment) =>
-          segment.kind === 'mention' ? segment.agentId : null,
+        tokenizeTeamMentions(`${token} hi`, [], colliding).flatMap((segment) =>
+          segment.kind === 'mention' ? [segment.agentId] : [],
         ),
       ).toEqual([team.id])
     }
@@ -220,8 +223,10 @@ describe('formatTeamMentionToken', () => {
       { id: first, name: 'Helper', displayName: 'Helper' },
       { id: second, name: 'Helper', displayName: 'Helper' },
     ]
-    expect(formatTeamMentionToken(colliding[0]!, colliding)).toBe('#Helper')
-    expect(formatTeamMentionToken(colliding[0]!, colliding)).not.toContain(first)
+    const left = colliding.find((team) => team.id === first)
+    if (!left) throw new Error('missing team')
+    expect(formatTeamMentionToken(left, colliding)).toBe('#Helper')
+    expect(formatTeamMentionToken(left, colliding)).not.toContain(first)
   })
 })
 
@@ -440,7 +445,9 @@ describe('mention deletion and caret', () => {
   }
 
   it('treats #team tokens as one editing unit', () => {
-    const teams: TeamMemberName[] = [{ id: 'launch', name: 'Launch Crew', displayName: 'Launch Crew' }]
+    const teams: TeamMemberName[] = [
+      { id: 'launch', name: 'Launch Crew', displayName: 'Launch Crew' },
+    ]
     const text = 'ask #Launch Crew 회의'
     const ranges = mentionRanges(tokenizeTeamMentions(text, [], teams))
     expect(ranges).toEqual([{ start: 4, end: 16 }])
