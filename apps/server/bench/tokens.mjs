@@ -519,6 +519,7 @@ export async function startRecordingModel(dumpDir = null, options = {}) {
   let plan = [];
   let routes = [];
   let teamPlans = [];
+  const routingRequests = [];
   let cache = createCache({ now: clock });
   let serial = 0;
   const server = createHttpServer((req, res) => {
@@ -546,6 +547,7 @@ export async function startRecordingModel(dumpDir = null, options = {}) {
             ? (routes.shift() ?? { answer: null, answererInScope: false, work: [], read: [], alert: [] })
             : { steps: (teamPlans.shift() ?? []) };
           const step = { text: "", calls: [{ name: routing ? "team_route" : "team_plan", input: pick }] };
+          if (routing) routingRequests.push({ counted: createCache().account(body, false) });
           const usage = { total: 1, read: 0, write: 0, write5m: 0, write1h: 0, fresh: 1 };
           res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
           res.end(chat ? chatReply(body, step, usage, serial) : responses ? responsesReply(body, step, usage, serial) : messagesReply(body, step, usage, serial));
@@ -603,6 +605,7 @@ export async function startRecordingModel(dumpDir = null, options = {}) {
     drain: () => turnRequests.splice(0, turnRequests.length),
     drainSuggestions: () => suggestions.splice(0, suggestions.length),
     drainBackground: () => backgroundRequests.splice(0, backgroundRequests.length),
+    drainRouting: () => routingRequests.splice(0, routingRequests.length),
     quiet: async (ms, longest = 10_000) => {
       const deadline = Date.now() + longest;
       while (Date.now() - lastRequestAt < ms && Date.now() < deadline) await sleep(50);
@@ -614,6 +617,7 @@ export async function startRecordingModel(dumpDir = null, options = {}) {
       plan = [];
       routes = [];
       teamPlans = [];
+      routingRequests.splice(0, routingRequests.length);
       cache = createCache({ now: clock });
     },
     backgroundCount: () => background,
@@ -1323,6 +1327,7 @@ async function runTeamScenario(context, wire, scenario, run) {
   });
   const seen = { count: 0 };
   const turns = [];
+  const routing = [];
   for (const [index, step] of scenario.turns.entries()) {
     if (step.kind === "teamPost") {
       const seats = await teamSeats(socketPath, teamId);
@@ -1364,6 +1369,7 @@ async function runTeamScenario(context, wire, scenario, run) {
         }
         turns.push({ id: sent.turn, requests: drainRequests(context, wire, seen) });
       }
+      routing.push(...model.drainRouting());
     } else if (step.kind === "workerReport") {
       const bot = mapBot(step.bot);
       const seats = await teamSeats(socketPath, teamId);
@@ -1407,6 +1413,10 @@ async function runTeamScenario(context, wire, scenario, run) {
       read: suggestions.reduce((total, request) => total + request.counted.read, 0),
     },
     reported: reportedSummary(turns.map((turn) => ({ requests: turn.requests, stored: stored.get(turn.id) ?? null })), wire),
+    routing: summarizeRouting(
+      routing,
+      scenario.turns.filter((turn) => turn.kind === "teamPost").length,
+    ),
     sessionFiles: sessionFiles(dataDir, startedAt),
     historyChangedStarts: starts.historyChanged,
     restartAfterIdleStarts: starts.restartAfterIdle,
@@ -1488,6 +1498,10 @@ async function runScenario(context, wire, scenario, run) {
       read: suggestions.reduce((total, request) => total + request.counted.read, 0),
     },
     reported: reportedSummary(turns.map((turn) => ({ requests: turn.requests, stored: stored.get(turn.id) ?? null })), wire),
+    routing: summarizeRouting(
+      routing,
+      scenario.turns.filter((turn) => turn.kind === "teamPost").length,
+    ),
     sessionFiles: sessionFiles(dataDir, startedAt),
     historyChangedStarts: starts.historyChanged,
     restartAfterIdleStarts: starts.restartAfterIdle,
@@ -1631,6 +1645,18 @@ export function summarize(requests, flattened) {
   };
 }
 
+export function summarizeRouting(requests, posts) {
+  const inputs = requests.map((entry) => entry.counted.total);
+  const inputTotal = inputs.reduce((total, value) => total + value, 0);
+  return {
+    requests: requests.length,
+    posts,
+    inputTotal,
+    inputMedian: median(inputs),
+    inputPerPost: posts > 0 ? Math.round(inputTotal / posts) : 0,
+  };
+}
+
 function medianOf(results) {
   const pick = (read) => median(results.map(read));
   const range = (read) => {
@@ -1638,7 +1664,21 @@ function medianOf(results) {
     return { min: Math.min(...values), max: Math.max(...values) };
   };
   const partsOf = (name) => Object.fromEntries(PARTS.map(([key]) => [key, Math.round(pick((result) => result[name][key] ?? 0))]));
+  const routing = results.some((result) => result.routing !== undefined)
+    ? {
+        requests: Math.round(pick((result) => result.routing?.requests ?? 0)),
+        inputTotal: Math.round(pick((result) => result.routing?.inputTotal ?? 0)),
+        inputMedian: Math.round(pick((result) => result.routing?.inputMedian ?? 0)),
+        inputPerPost: Math.round(pick((result) => result.routing?.inputPerPost ?? 0)),
+        ranges: {
+          requests: range((result) => result.routing?.requests ?? 0),
+          inputTotal: range((result) => result.routing?.inputTotal ?? 0),
+          inputMedian: range((result) => result.routing?.inputMedian ?? 0),
+        },
+      }
+    : undefined;
   return {
+    ...(routing === undefined ? {} : { routing }),
     requests: pick((result) => result.requests),
     inputTotal: Math.round(pick((result) => result.inputTotal)),
     inputMedian: Math.round(pick((result) => result.inputMedian)),
@@ -1728,6 +1768,12 @@ const withRange = (result, key, format) => {
 };
 const reportedCount = (value) => (value === null ? "not reported" : count(value));
 const foundText = (found) => (found === null || found === undefined ? "" : found ? "yes" : "no");
+const routingCell = (result, key) => {
+  const routing = result.routing;
+  if (routing === undefined) return "n/a";
+  const range = routing.ranges?.[key];
+  return range === undefined ? count(routing[key]) : `${count(routing[key])} [${count(range.min)} to ${count(range.max)}]`;
+};
 
 function renderWire(wire, runs) {
   const ids = wire.scenarios.map((scenario) => scenario.id);
@@ -1741,6 +1787,14 @@ function renderWire(wire, runs) {
     "",
     ...head("Per scenario"),
     row("Model requests", (result) => withRange(result, "requests", count)),
+    ...(wire.scenarios.some((scenario) => scenario.result.routing !== undefined)
+      ? [
+          row("Routing calls", (result) => routingCell(result, "requests")),
+          row("Routing call input tokens, all calls", (result) => routingCell(result, "inputTotal")),
+          row("Routing call input tokens, median call", (result) => routingCell(result, "inputMedian")),
+          row("Routing call input tokens per post", (result) => routingCell(result, "inputPerPost")),
+        ]
+      : []),
     row("Input tokens, all requests", (result) => withRange(result, "inputTotal", count)),
     row("Input tokens, median request", (result) => withRange(result, "inputMedian", count)),
     row("Input tokens, last request", (result) => withRange(result, "inputLast", count)),
@@ -1851,6 +1905,15 @@ export function renderCompare(before, after) {
       add("Cache write tokens per request", (result) => perRequest(result.cacheWriteTotal, result), count);
       add("Background input tokens (summaries)", (result) => result.background?.input, count);
       if (now.found !== null && now.found !== undefined) add("Needed line reached the model before the reply", (result) => result.found ?? undefined, foundText);
+      if (was.routing !== undefined && now.routing !== undefined) {
+        const routeAdd = (label, read) =>
+          lines.push(
+            `| ${wire.id} | ${scenario.id} | ${label} | ${count(read(was.routing))} | ${count(read(now.routing))} | ${change(read(was.routing), read(now.routing))} |`,
+          );
+        routeAdd("Routing call input tokens, all calls", (routing) => routing.inputTotal);
+        routeAdd("Routing call input tokens, median call", (routing) => routing.inputMedian);
+        routeAdd("Routing call input tokens per post", (routing) => routing.inputPerPost);
+      }
     }
   }
   return `${lines.join("\n")}\n`;
