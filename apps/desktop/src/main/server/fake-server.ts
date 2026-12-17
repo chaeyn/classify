@@ -71,6 +71,7 @@ import {
   type Schedule,
   type SecretCard,
   type Settings,
+  type TeamSeat,
   type VoiceEngineState,
   type VoiceTtsVoice,
   type Turn,
@@ -327,6 +328,15 @@ type NewRow = Message extends infer M
     ? Omit<M, 'seq' | 'createdAt' | 'replaced'>
     : never
   : never
+
+function teamSeatOf(conversation: Conversation): TeamSeat {
+  return {
+    bot: conversation.bot,
+    conversation: conversation.id,
+    ...(conversation.model ? { model: conversation.model } : {}),
+    ...(conversation.effort ? { effort: conversation.effort } : {}),
+  }
+}
 
 const TERMINAL = new Set<Turn['state']>(['done', 'error', 'stopped', 'interrupted'])
 
@@ -826,8 +836,27 @@ export class FakeMaruServer {
     const next = { ...this.conversation(id), ...change }
     if (next.replySuggest === undefined) delete next.replySuggest
     this.#conversations.set(id, next)
-    this.#store({ event: 'conversation', seq: 0, data: next })
+    if (next.kind === 'seat' && next.team) {
+      this.#syncTeamSeat(next)
+    } else {
+      this.#store({ event: 'conversation', seq: 0, data: next })
+    }
     return next
+  }
+
+  #syncTeamSeat(seat: Conversation): void {
+    const teamId = seat.team
+    if (!teamId) return
+    const team = this.#conversations.get(teamId)
+    if (!team || team.kind !== 'team') return
+    const seats = team.seats ?? []
+    const meta = teamSeatOf(seat)
+    const nextSeats = seats.some((entry) => entry.conversation === seat.id)
+      ? seats.map((entry) => (entry.conversation === seat.id ? meta : entry))
+      : [...seats, meta]
+    const next = { ...team, seats: nextSeats }
+    this.#conversations.set(teamId, next)
+    this.#store({ event: 'conversation', seq: 0, data: next })
   }
 
   react(message: string, emoji: string, bot: string | null, removed = false): void {
@@ -1325,7 +1354,8 @@ export class FakeMaruServer {
         unread: this.#unreadAfter(conversation.id, conversation.readSeq),
       }
       this.#conversations.set(next.id, next)
-      this.#store({ event: 'conversation', seq: 0, data: next })
+      if (next.kind === 'seat' && next.team) this.#syncTeamSeat(next)
+      else this.#store({ event: 'conversation', seq: 0, data: next })
     }
     this.#store({ event: 'message', seq: 0, data: stored })
     return stored
@@ -2121,7 +2151,12 @@ export class FakeMaruServer {
       case 'bot.list':
         return {
           ok: true,
-          result: { bots: this.bots(), conversations: [...this.#conversations.values()] },
+          result: {
+            bots: this.bots(),
+            conversations: [...this.#conversations.values()].filter(
+              (conversation) => conversation.kind !== 'seat',
+            ),
+          },
         }
       case 'bot.create': {
         const { id, name, appearance, conversation } = request.params
@@ -3446,12 +3481,31 @@ export class FakeMaruServer {
     members: readonly string[],
   ): Conversation {
     const ids = [coordinator, ...members.filter((member) => member !== coordinator)]
+    const previous = this.#conversations.get(id)
+    const seats = new Map<string, TeamSeat>()
+    for (const seat of previous?.kind === 'team' ? (previous.seats ?? []) : []) {
+      const conversation = this.#conversations.get(seat.conversation)
+      seats.set(seat.bot, conversation ? teamSeatOf(conversation) : seat)
+    }
+    for (const bot of ids) {
+      if (seats.has(bot)) continue
+      const conversationId = randomUUID()
+      const seat: Conversation = {
+        ...testBot(bot).conversation,
+        id: conversationId,
+        kind: 'seat',
+        team: id,
+      }
+      this.#conversations.set(conversationId, seat)
+      seats.set(bot, teamSeatOf(seat))
+    }
     const team: Conversation = {
       ...testBot(coordinator).conversation,
       id,
       kind: 'team',
       title,
       members: ids.map((bot) => ({ bot, role: bot === coordinator ? 'leader' : 'member' })),
+      seats: [...seats.values()].sort((a, b) => a.bot.localeCompare(b.bot)),
     }
     this.#conversations.set(id, team)
     this.#store({ event: 'conversation', seq: 0, data: team })
@@ -3478,6 +3532,15 @@ export class FakeMaruServer {
   }
 
   deleteTeam(id: string): void {
+    const team = this.#conversations.get(id)
+    const seatIds = new Set((team?.seats ?? []).map((seat) => seat.conversation))
+    for (const conversation of this.#conversations.values()) {
+      if (conversation.kind === 'seat' && conversation.team === id) seatIds.add(conversation.id)
+    }
+    for (const seatId of seatIds) {
+      this.#conversations.delete(seatId)
+      this.#messages.delete(seatId)
+    }
     this.#conversations.delete(id)
     this.#messages.delete(id)
   }

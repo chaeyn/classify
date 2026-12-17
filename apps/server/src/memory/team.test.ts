@@ -14,6 +14,7 @@ import { DATABASE_FILENAME } from "../daemon/paths.js";
 import { startDaemon, type RunningDaemon } from "../daemon/serve.js";
 import { removeTempHomes, tempHome } from "../daemon/temp-home.test-util.js";
 import { openDatabase } from "../db/database.js";
+import { text } from "../db/rows.js";
 import { QUICK_REFUSAL } from "../quick/context.js";
 import { TEAM_MEMORY_TOKEN_CAP } from "./team.js";
 
@@ -612,6 +613,27 @@ describe("team memory store and methods", () => {
     await callMethod(world.daemon.socketPath, "bot.delete", { id: "other", key: "k-del-other" });
     expect(existsSync(teamFolder(world, trio))).toBe(true);
     expect((await rules(world, trio)).rules.map((item) => item.text)).toEqual(["Trio rule."]);
+  });
+
+  it("removes the team folder and every seat when deleting the team coordinator", async () => {
+    const world = await boot();
+    await callMethod(world.daemon.socketPath, "team.memory.change", { op: "add", team: world.teamId, key: "k-lead", text: "Lead rule." });
+    expect(existsSync(teamFolder(world))).toBe(true);
+    const seats = world.db
+      .prepare("SELECT id FROM conversations WHERE kind = 'seat' AND team_id = ?")
+      .all(world.teamId)
+      .map((row) => text(row, "id"));
+    expect(seats).toHaveLength(2);
+    await callMethod(world.daemon.socketPath, "bot.delete", { id: "lead", key: "k-del-lead" });
+    expect(existsSync(teamFolder(world))).toBe(false);
+    expect(world.db.prepare("SELECT id FROM conversations WHERE id = ?").get(world.teamId)).toBeUndefined();
+    expect(
+      world.db.prepare("SELECT count(*) AS n FROM conversations WHERE kind = 'seat' AND team_id = ?").get(world.teamId),
+    ).toEqual({ n: 0 });
+    for (const seat of seats) {
+      expect(world.db.prepare("SELECT id FROM conversations WHERE id = ?").get(seat)).toBeUndefined();
+    }
+    expect(mainOf(world.db, "scout")).toBeTruthy();
   });
 
   it("runs the CLI commands and prints the rules on an ambiguous --old", async () => {

@@ -277,16 +277,36 @@ function ServerEmptyState({
   )
 }
 
-type ChatComposerProps = Omit<
+type ComposerChromeProps = Omit<
   ComponentProps<typeof Composer>,
   'placeholder' | 'leading' | 'trailing' | 'notice' | 'onSend'
 > & {
   agent: Agent | null
+  onSend(text: string, files: UploadedFile[]): void
+}
+
+type ChatComposerProps = ComposerChromeProps & {
   sessionKey: string | null
   link: BotConnection
   modelMenuOpen: boolean
   onModelMenuOpenChange(open: boolean): void
-  onSend(text: string, files: UploadedFile[]): void
+}
+
+function TeamChatComposer({ agent, onSend, ...props }: ComposerChromeProps) {
+  const t = useT()
+  const [voice] = useState(voiceInputDeps)
+  return (
+    <Composer
+      {...props}
+      voice={voice}
+      placeholder={
+        agent
+          ? t('chat.composer.placeholder', { name: agent.name })
+          : t('chat.composer.placeholderNoBot')
+      }
+      onSend={onSend}
+    />
+  )
 }
 
 function ChatComposer({
@@ -873,10 +893,10 @@ export function Conversation({
       resend: (message) => void store.resend(openKey, message.id),
       retryFailed: (failure) =>
         void (failure.turnId ? store.retryTurn(failure.turnId) : store.retryLastTurn()),
-      changeModel: () => setModelMenuOpen(true),
+      ...(isGroup ? {} : { changeModel: () => setModelMenuOpen(true) }),
       react: (message, emoji) => void store.react(message.id, emoji, rowKeys?.get(message.id)),
     }
-  }, [openKey, agentName, targets, sessionReactions, store, rowKeys])
+  }, [openKey, agentName, isGroup, targets, sessionReactions, store, rowKeys])
 
   const editLast = () => {
     const message = messages?.find((candidate) => candidate.id === targets.editable)
@@ -1267,38 +1287,69 @@ export function Conversation({
                 }}
               />
             )}
-            <ChatComposer
-              key={conversationId}
-              ref={composer}
-              draftKey={`chat:${conversationId}`}
-              agent={agent}
-              sessionKey={view.session?.kind === 'existing' ? view.session.key : null}
-              link={link}
-              modelMenuOpen={modelMenuOpen}
-              onModelMenuOpenChange={setModelMenuOpen}
-              mentionMembers={mentionMembers}
-              running={running}
-              stopping={stopping}
-              disabled={!connected}
-              uploads={store}
-              onSend={(text, files) => {
-                markDockSeen()
-                void store.send(text, files, undefined, sendOptions(compose))
-              }}
-              onAbort={stopChat}
-              intent={composerIntent(compose)}
-              onCancelIntent={() => store.dispatch({ type: 'compose', intent: null })}
-              onEditLast={targets.editable ? editLast : undefined}
-              suggestion={suggestion}
-              onSuggestionMark={markSuggestion}
-              onEmptyChange={(empty) =>
-                setComposerEmpty((current) =>
-                  current.key === conversationId && current.empty === empty
-                    ? current
-                    : { key: conversationId, empty },
-                )
-              }
-            />
+            {isGroup ? (
+              <TeamChatComposer
+                key={conversationId}
+                ref={composer}
+                draftKey={`chat:${conversationId}`}
+                agent={agent}
+                mentionMembers={mentionMembers}
+                running={running}
+                stopping={stopping}
+                disabled={!connected}
+                uploads={store}
+                onSend={(text, files) => {
+                  markDockSeen()
+                  void store.send(text, files, undefined, sendOptions(compose))
+                }}
+                onAbort={stopChat}
+                intent={composerIntent(compose)}
+                onCancelIntent={() => store.dispatch({ type: 'compose', intent: null })}
+                onEditLast={targets.editable ? editLast : undefined}
+                suggestion={suggestion}
+                onSuggestionMark={markSuggestion}
+                onEmptyChange={(empty) =>
+                  setComposerEmpty((current) =>
+                    current.key === conversationId && current.empty === empty
+                      ? current
+                      : { key: conversationId, empty },
+                  )
+                }
+              />
+            ) : (
+              <ChatComposer
+                key={conversationId}
+                ref={composer}
+                draftKey={`chat:${conversationId}`}
+                agent={agent}
+                sessionKey={view.session?.kind === 'existing' ? view.session.key : null}
+                link={link}
+                modelMenuOpen={modelMenuOpen}
+                onModelMenuOpenChange={setModelMenuOpen}
+                mentionMembers={mentionMembers}
+                running={running}
+                stopping={stopping}
+                disabled={!connected}
+                uploads={store}
+                onSend={(text, files) => {
+                  markDockSeen()
+                  void store.send(text, files, undefined, sendOptions(compose))
+                }}
+                onAbort={stopChat}
+                intent={composerIntent(compose)}
+                onCancelIntent={() => store.dispatch({ type: 'compose', intent: null })}
+                onEditLast={targets.editable ? editLast : undefined}
+                suggestion={suggestion}
+                onSuggestionMark={markSuggestion}
+                onEmptyChange={(empty) =>
+                  setComposerEmpty((current) =>
+                    current.key === conversationId && current.empty === empty
+                      ? current
+                      : { key: conversationId, empty },
+                  )
+                }
+              />
+            )}
           </div>
         )}
         {dragging && (

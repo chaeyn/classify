@@ -432,6 +432,79 @@ describe("teams", () => {
     expect(row?.team).toBeUndefined();
     expect(team.turns.at(-1)?.conversation).toBe(teamId);
   });
+
+  it("creates a seat for every member when a team is created or gains a member", async () => {
+    const world = await boot([]);
+    const created = ok<"team.create">(
+      await world.a.call("team.create", {
+        id: "team-1",
+        title: "Launch",
+        coordinator: "lead",
+        members: ["lead", "scout"],
+      }),
+    );
+    expect(created.seats?.map((seat) => seat.bot).sort()).toEqual(["lead", "scout"]);
+    const seatIds = new Map((created.seats ?? []).map((seat) => [seat.bot, seat.conversation]));
+    expect(seatIds.size).toBe(2);
+
+    const updated = ok<"team.update">(
+      await world.a.call("team.update", {
+        id: "team-1",
+        key: "add-ada",
+        members: ["lead", "scout", "ada"],
+      }),
+    );
+    expect(updated.seats?.map((seat) => seat.bot).sort()).toEqual(["ada", "lead", "scout"]);
+    for (const [bot, conversation] of seatIds) {
+      expect(updated.seats?.find((seat) => seat.bot === bot)?.conversation).toBe(conversation);
+    }
+    expect(conversationEvents(world.db, "team-1")).toBe(2);
+  });
+
+  it("sets the model and effort of the team, a member seat, and a member main separately", async () => {
+    const captured: ModelRequest[] = [];
+    const world = await boot(captured);
+    const teamId = await launchTeam(world);
+    const adaSeat = await seatId(world.a, teamId, "ada");
+    ok<"conversation.settings">(
+      await world.a.call("conversation.settings", {
+        conversation: teamId,
+        key: "team-model",
+        model: { account: "acct-1", model: "model-team" },
+        effort: "low",
+      }),
+    );
+    ok<"conversation.settings">(
+      await world.a.call("conversation.settings", {
+        conversation: adaSeat,
+        key: "seat-model",
+        model: { account: "acct-1", model: "model-seat" },
+        effort: "high",
+      }),
+    );
+
+    const team = conversationOf(await listed(world.a), teamId);
+    expect(team.model).toEqual({ account: "acct-1", model: "model-team" });
+    expect(team.effort).toBe("low");
+    expect(team.seats?.find((seat) => seat.bot === "ada")).toMatchObject({
+      conversation: adaSeat,
+      model: { account: "acct-1", model: "model-seat" },
+      effort: "high",
+    });
+
+    const teamTurn = await sendOne(world, captured, teamId, "msg-team", "status please");
+    expect(teamTurn.request.model).toBe("model-team");
+    expect(teamTurn.request.effort).toBe("low");
+
+    const seatTurn = await sendOne(world, captured, teamId, "msg-seat", "@ada check the plan");
+    expect(seatTurn.request.model).toBe("model-seat");
+    expect(seatTurn.request.effort).toBe("high");
+
+    const adaMain = mainId(await listed(world.a), "ada");
+    const mainTurn = await sendOne(world, captured, adaMain, "msg-main", "private question");
+    expect(mainTurn.request.model).toBe("model-a");
+    expect(mainTurn.request.effort).toBeUndefined();
+  });
 });
 
 interface World {

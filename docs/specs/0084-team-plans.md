@@ -70,6 +70,12 @@ teamPlan: {
 
 `teamRoute` stays the routing record. `done` also gains each step's bot when its step ends, so older clients still see who worked.
 
+### Seats and models
+
+`team.create` and `team.update` create a seat conversation (`kind = 'seat'`, `team_id`) for every member immediately, including newly added members and teams that predate seats. Migration 96 backfills seats for existing team members. `seatOf` still creates a seat lazily when one is missing. Edits to a team append one conversation event even when seats are added.
+
+`conversation.settings` on the team conversation sets the leader's team-turn model and effort; on a member's seat conversation it sets that member's seat-turn model and effort. The member's 1:1 main conversation keeps its own settings. Turns resolve their model with `resolveTurn` from the conversation they run in: a leader team turn runs on the team conversation, and a member seat turn runs on the seat conversation. `bot.list` exposes each seat's stored `model` and `effort` on its `TeamSeat` so the desktop can read and edit them.
+
 ### Running a plan
 
 `sendConversation` stores the post with `teamPlan` and starts the root steps (no `after`). It does not start an answer turn for a plan: the answerer reports later. Passive reads and reader turns still run for members that are not steps.
@@ -109,6 +115,7 @@ A step reads its own seat plus the post and the explicit results of its dependen
 - Server: a cycle, a low-confidence `after_i`, or more than 3 workers falls back to `team_plan`; a leader plan can use one bot twice and up to 6 steps. An invalid plan falls back to parallel steps.
 - Server: a failed step pauses the plan and the leader asks once. The person's next post resumes the same step with the answer, and the plan finishes with one report.
 - Server: `stop` and `use <bot> instead of <bot>` change the active plan.
+- Server: `team.create` and `team.update` create seats for every member, migration 96 backfills missing seats, and the team, seat, and member main turns resolve models from their own conversations.
 - Server: `turns.plan_step`, `turns.needs_input`, and migration 82.
 - Desktop: the plan card renders waiting, running, done, and blocked, opens a step's seat, and `mergeTeamThread` hides `planStep` replies.
 - `npm run check`.

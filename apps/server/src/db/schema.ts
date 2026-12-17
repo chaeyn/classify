@@ -2299,6 +2299,25 @@ CREATE INDEX team_route_log_conversation ON team_route_log (conversation_id, cre
 CREATE INDEX team_route_log_created ON team_route_log (created_at);
 `,
   },
+  {
+    version: 96,
+    name: "team_member_seats",
+    sql: `
+INSERT INTO conversations (id, bot_id, kind, team_id, created_at)
+SELECT
+  lower(
+    hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' || substr(hex(randomblob(2)), 2) || '-' ||
+    substr('89ab', 1 + abs(random() % 4), 1) || substr(hex(randomblob(2)), 2) || '-' || hex(randomblob(6))
+  ),
+  team_members.bot_id, 'seat', team_members.conversation_id, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+FROM team_members
+JOIN conversations AS team ON team.id = team_members.conversation_id AND team.kind = 'team'
+WHERE NOT EXISTS (
+  SELECT 1 FROM conversations AS seat
+  WHERE seat.kind = 'seat' AND seat.team_id = team_members.conversation_id AND seat.bot_id = team_members.bot_id
+);
+`,
+  },
 ];
 
 const latestMigration = MIGRATIONS.at(-1);

@@ -134,6 +134,7 @@ export const STATES = [
     scenario: "team",
     enter: ["team-rename", "Design review, 3 bots"],
   },
+  { id: "team-info-rail", scenario: "team", enter: ["team-info-rail"] },
   { id: "bot-info-rail-library", scenario: "default", enter: ["bot-info-rail", "library"] },
   { id: "bot-info-rail-soul", scenario: "default", enter: ["bot-info-rail", "soul"], reveal: ".bot-info-soul-history" },
   { id: "chat-soul-change", scenario: "soul", enter: null, reveal: ".system-line-soul" },
@@ -2424,6 +2425,26 @@ export async function enterState(action, arg, mac) {
           : null;
       }, "team transcript");
     });
+  }
+  if (action === "team-info-rail") {
+    const row = await wait(
+      () => document.querySelector("button[aria-label='Release desk, 2 bots']"),
+      "Release desk team",
+    );
+    row.click();
+    const chip = await wait(
+      () => document.querySelector(".titlebar button.context-chip[aria-controls='team-info-rail']"),
+      "team settings chip",
+    );
+    chip.click();
+    return wait(() => {
+      const rail = document.querySelector("#team-info-rail");
+      if (!rail) return null;
+      const name = rail.querySelector("#team-info-rail-name")?.textContent?.trim();
+      return name === "Release desk" && rail.querySelector("[role='group'] .composer-model")
+        ? true
+        : null;
+    }, "team settings rail");
   }
   if (action === "team-queue") {
     const button = await wait(() => document.querySelector("button[aria-label='Desk, 2 bots']"), "Desk team");

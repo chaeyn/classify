@@ -154,6 +154,16 @@ export function deleteBot(db: DatabaseSync, id: string, now: string, key?: strin
     for (const conversationId of depleted) {
       if (!conversations.includes(conversationId)) conversations.push(conversationId);
     }
+    if (conversations.length > 0) {
+      const marks = conversations.map(() => "?").join(", ");
+      const childSeats = db
+        .prepare(`SELECT id FROM conversations WHERE kind = 'seat' AND team_id IN (${marks})`)
+        .all(...conversations)
+        .map((row) => text(row, "id"));
+      for (const seatId of childSeats) {
+        if (!conversations.includes(seatId)) conversations.push(seatId);
+      }
+    }
     droppedTeams = [...new Set([...ownedTeams, ...depleted])];
     db.prepare("DELETE FROM workers WHERE bot_id = ?").run(id);
     db.prepare("DELETE FROM wakes WHERE bot_id = ?").run(id);
@@ -182,7 +192,20 @@ export function deleteBot(db: DatabaseSync, id: string, now: string, key?: strin
       db.prepare(`DELETE FROM approvals WHERE conversation_id IN (${marks}) OR bot_id = ?`).run(...conversations, id);
       db.prepare(`UPDATE media SET conversation_id = NULL WHERE conversation_id IN (${marks})`).run(...conversations);
       db.prepare(`DELETE FROM team_members WHERE conversation_id IN (${marks})`).run(...conversations);
-      db.prepare(`DELETE FROM conversations WHERE id IN (${marks})`).run(...conversations);
+      const seats = db
+        .prepare(`SELECT id FROM conversations WHERE kind = 'seat' AND id IN (${marks})`)
+        .all(...conversations)
+        .map((row) => text(row, "id"));
+      const seatSet = new Set(seats);
+      if (seats.length > 0) {
+        const seatMarks = seats.map(() => "?").join(", ");
+        db.prepare(`DELETE FROM conversations WHERE id IN (${seatMarks})`).run(...seats);
+      }
+      const rest = conversations.filter((conversationId) => !seatSet.has(conversationId));
+      if (rest.length > 0) {
+        const restMarks = rest.map(() => "?").join(", ");
+        db.prepare(`DELETE FROM conversations WHERE id IN (${restMarks})`).run(...rest);
+      }
     }
     db.prepare("DELETE FROM approvals WHERE bot_id = ?").run(id);
     db.prepare("DELETE FROM routines WHERE bot_id = ?").run(id);
@@ -387,7 +410,8 @@ function teamMembers(db: DatabaseSync, conversationId?: string): Map<string, Tea
   return members;
 }
 
-const TEAM_SEAT_SQL = `SELECT conversations.team_id AS team_id, conversations.bot_id AS bot_id, conversations.id AS id
+const TEAM_SEAT_SQL = `SELECT conversations.team_id AS team_id, conversations.bot_id AS bot_id, conversations.id AS id,
+    conversations.model_override AS model_override, conversations.effort AS effort
   FROM conversations
   JOIN bots ON bots.id = conversations.bot_id
   WHERE conversations.kind = 'seat' AND bots.archived_at IS NULL AND bots.built_in IS NULL`;
@@ -400,8 +424,15 @@ function teamSeats(db: DatabaseSync, conversationId?: string): Map<string, TeamS
   const seats = new Map<string, TeamSeat[]>();
   for (const row of rows) {
     const team = text(row, "team_id");
+    const model = modelOverride(row);
+    const effort = textOrNull(row, "effort");
     const list = seats.get(team) ?? [];
-    list.push({ bot: text(row, "bot_id"), conversation: text(row, "id") });
+    list.push({
+      bot: text(row, "bot_id"),
+      conversation: text(row, "id"),
+      ...(model === null ? {} : { model }),
+      ...(effort === null ? {} : { effort }),
+    });
     seats.set(team, list);
   }
   return seats;
@@ -412,13 +443,12 @@ function toConversation(row: Row, members: readonly TeamMember[] | undefined, se
   if (kind !== "main" && kind !== "briefing" && kind !== "team" && kind !== "worker" && kind !== "quick" && kind !== "seat") {
     throw new Error(`unknown conversation kind ${kind}`);
   }
-  const model = jsonOrNull(row, "model_override");
   const conversation: Conversation = {
     id: text(row, "id"),
     bot: text(row, "bot_id"),
     kind,
     title: textOrNull(row, "title"),
-    model: model === null ? null : stored(chainEntry, model, "model_override"),
+    model: modelOverride(row),
     effort: textOrNull(row, "effort"),
     permission: "full",
     lastSeq: int(row, "last_seq"),
@@ -434,6 +464,11 @@ function toConversation(row: Row, members: readonly TeamMember[] | undefined, se
   }
   if (kind !== "team") return conversation;
   return { ...conversation, members: members ?? [], seats: [...(seats ?? [])] };
+}
+
+function modelOverride(row: Row): ChainEntry | null {
+  const model = jsonOrNull(row, "model_override");
+  return model === null ? null : stored(chainEntry, model, "model_override");
 }
 
 function previewOf(value: string | null): string | null {

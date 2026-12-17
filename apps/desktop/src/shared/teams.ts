@@ -47,6 +47,16 @@ export function teamMemberKeys(team: BotTeam | null | undefined): string[] {
   })
 }
 
+export function teamMemberModelKey(
+  team: BotTeam | null | undefined,
+  agentId: string,
+): string | null {
+  if (!isServerTeam(team)) return null
+  if (agentId === team.coordinatorId) return team.sessionKey
+  if (!hasSeats(team)) return null
+  return team.seatKeys[agentId] ?? null
+}
+
 export function teamChatKeys(team: BotTeam | null | undefined): string[] {
   if (!team) return []
   if (!hasSeats(team)) return [team.sessionKey]

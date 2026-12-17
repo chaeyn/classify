@@ -2,6 +2,7 @@ import { testDevice } from './test-device'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { connectMaruServer } from './client'
 import { createServerControls, newBotModels, parseModelRef } from './controls'
+import { seatSessionKey, teamSessionKey } from '../../shared/teams'
 import { FakeMaruServer, SONNET, testApiAccount as apiAccount } from './fake-server'
 
 const KEY = 'agent:scout:main'
@@ -381,6 +382,81 @@ describe('Maru Server chat controls', () => {
       conversation: 'scout-main',
       key: 'key-2',
       model: null,
+    })
+  })
+
+  it('reads and patches a team member seat and the team conversation through their own settings', async () => {
+    const h = await setup()
+    h.server.createBot('helper', 'Helper')
+    h.server.createTeam('desk', 'Desk', 'scout', ['helper'])
+    await vi.waitFor(() =>
+      expect(h.client.roster().conversations.find((row) => row.id === 'desk')?.seats).toHaveLength(
+        2,
+      ),
+    )
+    const team = h.client.roster().conversations.find((row) => row.id === 'desk')
+    const helperSeat = team?.seats?.find((seat) => seat.bot === 'helper')?.conversation
+    if (!helperSeat) throw new Error('no helper seat')
+    const seatKey = seatSessionKey('helper', 'desk')
+    const before = await h.controls.controls({ agentId: 'helper', sessionKey: seatKey })
+    expect(before.settings).toEqual({ model: null, thinkingLevel: null, permissionMode: null })
+
+    const patchedSeat = await h.controls.patch(seatKey, {
+      model: '@auto/claude-sonnet',
+      thinkingLevel: 'high',
+    })
+    expect(patchedSeat.ok).toBe(true)
+    expect(h.sent('conversation.settings')).toEqual([
+      {
+        conversation: helperSeat,
+        key: 'key-1',
+        model: { model: 'claude-sonnet' },
+        effort: 'high',
+      },
+    ])
+    expect(h.server.conversation(helperSeat).model).toEqual({ model: 'claude-sonnet' })
+    expect(h.server.conversation('helper-main').model).toBeNull()
+    await vi.waitFor(async () => {
+      const after = await h.controls.controls({ agentId: 'helper', sessionKey: seatKey })
+      expect(after.settings).toEqual({
+        model: '@auto/claude-sonnet',
+        thinkingLevel: 'high',
+        permissionMode: null,
+      })
+    })
+    await vi.waitFor(() =>
+      expect(
+        h.client
+          .roster()
+          .conversations.find((row) => row.id === 'desk')
+          ?.seats?.find((seat) => seat.bot === 'helper'),
+      ).toMatchObject({ model: { model: 'claude-sonnet' }, effort: 'high' }),
+    )
+    const main = await h.controls.controls({
+      agentId: 'helper',
+      sessionKey: 'agent:helper:main',
+    })
+    expect(main.settings).toEqual({ model: null, thinkingLevel: null, permissionMode: null })
+
+    const teamKey = teamSessionKey('scout', 'desk')
+    const patchedTeam = await h.controls.patch(teamKey, {
+      model: '@auto/claude-sonnet',
+      thinkingLevel: 'low',
+    })
+    expect(patchedTeam.ok).toBe(true)
+    expect(h.sent('conversation.settings').at(-1)).toEqual({
+      conversation: 'desk',
+      key: 'key-2',
+      model: { model: 'claude-sonnet' },
+      effort: 'low',
+    })
+    await vi.waitFor(async () => {
+      const after = await h.controls.controls({ agentId: 'scout', sessionKey: teamKey })
+      expect(after.settings).toEqual({
+        model: '@auto/claude-sonnet',
+        thinkingLevel: 'low',
+        permissionMode: null,
+      })
     })
   })
 

@@ -79,6 +79,10 @@ A stored explicit entry still shows its model in these pickers. Choosing that mo
 
 Legacy models stay under **More models**. Known families sort alphabetically, and versions within a family sort newest first, so `claude-opus-4-6` precedes `claude-opus-4-5`.
 
+### Team member models
+
+The team settings rail uses the same model-only pickers for each saved member. The leader's picker reads and writes the team conversation through `conversation.settings`; each member's picker reads and writes that member's seat conversation, never its 1:1 main chat. A protocol `teamSeat` carries optional `model` and `effort` so the desktop can show the stored values. When a member has no seat, such as on an older server without seat keys, the rail says the model is set on Maru Server instead of offering a control.
+
 ### Older servers
 
 `app.version.features` includes `model-only-chain`. When a server does not list it, the desktop uses account-specific picker options (`advanced` behavior) and sends explicit `{ account, model }` entries, which the older server accepts.
@@ -93,7 +97,8 @@ Selections store account ids and model ids only. No secret, token, or usage cred
 
 ## Test plan
 
-- `controls.test.ts`: three Claude accounts serving one model produce one picker row; a server without `model-only-chain` keeps account-specific rows.
+- `controls.test.ts`: three Claude accounts serving one model produce one picker row; a server without `model-only-chain` keeps account-specific rows. Member model picks patch the team conversation or the member seat, not a member main.
+- `TeamInfoRail.test.tsx` and `shellRail.test.tsx`: the team chip opens the rail, the leader's picker patches the team session key, a member's picker patches its seat session key, and the team composer has no model control.
 - `task-models.test.ts` (desktop): three Claude accounts produce one task choice; a server without the feature keeps account choices.
 - `tasks.test.ts`: a model-only pick expands to accounts with room first, then an account with no usage read, then the account at its limit; an explicit pinned chain is unchanged.
 - `fallback.test.ts`: a turn on a model-only pick skips the account at its limit and answers on the next account.

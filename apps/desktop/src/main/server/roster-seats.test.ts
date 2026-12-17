@@ -44,7 +44,14 @@ const team: Conversation = {
     { bot: 'lead', role: 'leader' },
     { bot: 'ada', role: 'member' },
   ],
-  seats: [{ bot: 'ada', conversation: 'seat-ada' }],
+  seats: [
+    {
+      bot: 'ada',
+      conversation: 'seat-ada',
+      model: { account: 'work', model: 'model-a' },
+      effort: 'high',
+    },
+  ],
 }
 
 describe('team seats in the roster', () => {
@@ -57,7 +64,13 @@ describe('team seats in the roster', () => {
 
   it('adds each seat as a conversation with its own key, apart from the member main', () => {
     const seat = conversations.find((item) => item.id === 'seat-ada')
-    expect(seat).toMatchObject({ kind: 'seat', bot: 'ada', team: 'desk' })
+    expect(seat).toMatchObject({
+      kind: 'seat',
+      bot: 'ada',
+      team: 'desk',
+      model: { account: 'work', model: 'model-a' },
+      effort: 'high',
+    })
     if (!seat) throw new Error('no seat')
     expect(conversationSessionKey(seat)).toBe('agent:ada:seat-desk')
     expect(assistantKey(seat)).toBe('agent:ada:seat-desk')
