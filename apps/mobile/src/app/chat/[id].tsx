@@ -433,7 +433,10 @@ export default function Chat() {
   const stop = async () => {
     tap();
     try {
-      await stopTurn(id);
+      const ids = isTeam
+        ? [id, ...(seats ?? []).map((seat) => seat.conversation)]
+        : [id];
+      await Promise.all(ids.map((conversationId) => stopTurn(conversationId)));
     } catch (e) {
       setError(errorText(e));
     }

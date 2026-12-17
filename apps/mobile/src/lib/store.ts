@@ -314,7 +314,13 @@ export async function deleteConversation(conv: Conversation): Promise<void> {
   set((s) => {
     const conversations = { ...s.conversations };
     delete conversations[conv.id];
-    return { ...s, conversations };
+    const seatIds = new Set((conv.seats ?? []).map((seat) => seat.conversation));
+    const chats = Object.fromEntries(
+      Object.entries(s.chats).filter(
+        ([conversation]) => conversation !== conv.id && !seatIds.has(conversation),
+      ),
+    );
+    return { ...s, conversations, chats };
   });
 }
 
