@@ -187,14 +187,42 @@ describe('task models service', () => {
     })
     expect(snapshot.view.choices.map((choice) => choice.name)).toEqual(['Sonnet', 'GPT-4o'])
     expect(snapshot.view.choices.map((choice) => choice.icon)).toEqual([
-      'providerClaude',
-      'providerChatgpt',
+      'providerApiKey',
+      'providerApiKey',
     ])
     expect(source.calls.map((call) => call.method)).toEqual([
       'settings.get',
       'model.list',
       'account.list',
     ])
+  })
+
+  it('titles an API-key gateway choice by its account name with a neutral mark', async () => {
+    const account: Account = {
+      kind: 'api-key',
+      id: 'og',
+      label: 'OpenGateway',
+      skipUntil: null,
+      error: null,
+      status: 'ok',
+      provider: 'anthropic',
+      baseUrl: 'https://gateway.example.com',
+    }
+    const source = fakeSource(tasks(), {
+      accounts: [account],
+      lists: [listed('og', 'claude-opus-5-5', 'Claude Opus 5.5')],
+    })
+    const service = createTaskModelsService({ source })
+    cleanups.push(() => service.stop())
+    await vi.waitFor(() => expect(service.snapshot().state).toBe('ready'))
+    const snapshot = service.snapshot()
+    expect(snapshot.state).toBe('ready')
+    if (snapshot.state !== 'ready') return
+    expect(snapshot.view.choices[0]).toMatchObject({
+      model: 'claude-opus-5-5',
+      accountLabel: 'OpenGateway',
+      icon: 'providerApiKey',
+    })
   })
 
   it('shows one choice per model when three Claude accounts serve it', async () => {

@@ -54,7 +54,7 @@ describe('task model patches', () => {
 })
 
 describe('task provider icons', () => {
-  it('uses the provider mark for Claude, ChatGPT, and other keys', () => {
+  it('uses a neutral key mark for API-key accounts and provider marks for subscriptions', () => {
     expect(
       taskProviderIcon({
         kind: 'api-key',
@@ -66,7 +66,7 @@ describe('task provider icons', () => {
         provider: 'anthropic',
         baseUrl: null,
       }),
-    ).toBe('providerClaude')
+    ).toBe('providerApiKey')
     expect(
       taskProviderIcon({
         kind: 'chatgpt',

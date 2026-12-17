@@ -5,6 +5,7 @@ import {
   deviceActionInput,
   filterConnectItems,
   nextAccountId,
+  pickerGroupOf,
   providerRowNames,
   rowMeter,
   signInTarget,
@@ -40,19 +41,70 @@ function must<T>(value: T | undefined, label: string): T {
 }
 
 describe('provider row names', () => {
-  it('shows only the provider name for a single account', () => {
-    const groups = groupsOf([
-      entry('backup', {
+  it('titles an API-key account by its name and a subscription by its provider', () => {
+    const backup = entry('backup', {
+      kind: 'api-key',
+      id: 'backup',
+      label: 'Anthropic backup',
+      provider: 'anthropic',
+      baseUrl: null,
+      status: 'unknown',
+      skipUntil: null,
+      error: null,
+    })
+    const gateway = entry('og', {
+      kind: 'api-key',
+      id: 'og',
+      label: 'OpenGateway',
+      provider: 'anthropic',
+      baseUrl: 'https://gateway.example.com',
+      status: 'ok',
+      skipUntil: null,
+      error: null,
+    })
+    const claude = entry('claude', {
+      kind: 'subscription',
+      id: 'claude',
+      label: 'Claude Pro',
+      engine: 'claude',
+      status: 'signed-in',
+      skipUntil: null,
+      error: null,
+    })
+    const backupNames = providerRowNames(groupsOf([backup, claude]))
+    expect(backupNames.find((row) => row.providerKey === 'api:anthropic')).toMatchObject({
+      title: 'Anthropic backup',
+      mark: 'openai-compatible',
+      qualifier: null,
+      kindLine: 'API key',
+    })
+    expect(backupNames.find((row) => row.title === 'Claude')).toMatchObject({
+      mark: 'claude',
+      qualifier: null,
+      kindLine: 'Subscription',
+    })
+    expect(backupNames.some((row) => row.kindLine.includes('Claude Pro'))).toBe(false)
+    const gatewayNames = providerRowNames(groupsOf([gateway, claude]))
+    expect(gatewayNames.find((row) => row.providerKey === 'api:anthropic')).toMatchObject({
+      title: 'OpenGateway',
+      mark: 'openai-compatible',
+      qualifier: null,
+      kindLine: 'API key',
+    })
+    expect(
+      pickerGroupOf({
         kind: 'api-key',
-        id: 'backup',
-        label: 'Anthropic backup',
+        id: 'og',
+        label: 'OpenGateway',
         provider: 'anthropic',
-        baseUrl: null,
-        status: 'unknown',
+        baseUrl: 'https://gateway.example.com',
+        status: 'ok',
         skipUntil: null,
         error: null,
       }),
-      entry('claude', {
+    ).toEqual({ title: 'OpenGateway', provider: 'openai-compatible' })
+    expect(
+      pickerGroupOf({
         kind: 'subscription',
         id: 'claude',
         label: 'Claude Pro',
@@ -61,14 +113,7 @@ describe('provider row names', () => {
         skipUntil: null,
         error: null,
       }),
-    ])
-    const names = providerRowNames(groups)
-    const anthropic = names.find((row) => row.title === 'Anthropic')
-    const claude = names.find((row) => row.title === 'Claude')
-    expect(anthropic).toMatchObject({ qualifier: null, kindLine: 'API key' })
-    expect(claude).toMatchObject({ qualifier: null, kindLine: 'Subscription' })
-    expect(names.some((row) => row.kindLine.includes('Anthropic backup'))).toBe(false)
-    expect(names.some((row) => row.kindLine.includes('Claude Pro'))).toBe(false)
+    ).toEqual({ title: 'Claude', provider: 'claude' })
   })
 
   it('adds the plan or email when two accounts share a provider', () => {

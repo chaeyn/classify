@@ -99,7 +99,7 @@ describe('models for a new bot', () => {
         {
           ref: '@auto/claude-sonnet',
           name: 'Claude Sonnet',
-          group: 'Anthropic',
+          group: 'Work key',
           unavailable: null,
         },
       ],
@@ -140,8 +140,8 @@ describe('Maru Server chat controls', () => {
           { id: 'high', label: 'high' },
         ],
         thinkingDefault: null,
-        group: 'Anthropic',
-        provider: 'anthropic',
+        group: 'Work key',
+        provider: 'openai-compatible',
         account: 'Work key',
         short: 'Claude Sonnet',
       },
@@ -189,6 +189,48 @@ describe('Maru Server chat controls', () => {
       group: 'Claude',
       unavailable: null,
     })
+  })
+
+  it('titles an API-key gateway account by its name with a neutral mark', async () => {
+    const h = await setup()
+    h.server.setAccount({
+      kind: 'api-key',
+      id: 'og',
+      label: 'OpenGateway',
+      provider: 'anthropic',
+      baseUrl: 'https://gateway.example.com',
+      status: 'ok',
+      skipUntil: null,
+      error: null,
+    })
+    h.server.setModelList({
+      state: 'fresh',
+      account: 'og',
+      models: [
+        {
+          ...SONNET,
+          id: 'deepseek/deepseek-v4.1-flash-eco',
+          label: 'DeepSeek V4.1 Flash Eco',
+          efforts: [],
+        },
+      ],
+      builtIn: false,
+      fetchedAt: '2026-01-02T03:04:05.000Z',
+    })
+    const view = await h.controls.controls({ agentId: null, sessionKey: null })
+    expect(
+      view.models.find((option) => option.short === 'DeepSeek V4.1 Flash Eco'),
+    ).toMatchObject({
+      ref: '@auto/deepseek/deepseek-v4.1-flash-eco',
+      group: 'OpenGateway',
+      provider: 'openai-compatible',
+      account: 'OpenGateway',
+      unavailable: null,
+    })
+    const newBot = await h.controls.newBotModels()
+    expect(
+      newBot.options.find((option) => option.ref === '@auto/deepseek/deepseek-v4.1-flash-eco'),
+    ).toMatchObject({ group: 'OpenGateway' })
   })
 
   it('keeps account-specific picks for a server without model-only chains', async () => {
@@ -239,7 +281,7 @@ describe('Maru Server chat controls', () => {
       ['ChatGPT', 'GPT-5', null],
       ['Claude', 'Claude Opus', 'Claude Pro: needs sign-in'],
       ['Claude', 'Claude Haiku', 'Claude Pro: needs sign-in'],
-      ['Anthropic', 'Claude Sonnet', null],
+      ['Work key', 'Claude Sonnet', null],
     ])
     expect(view.models.find((option) => option.short === 'GPT-5')?.account).toBe('Personal')
   })
