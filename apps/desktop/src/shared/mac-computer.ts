@@ -6,7 +6,7 @@ export const MAC_COMPUTER_CHANNELS = {
 
 export type MacBackend = 'cua-driver' | 'aside'
 
-export type MacPermissionState = 'granted' | 'denied' | 'not_required' | 'unknown'
+type MacPermissionState = 'granted' | 'denied' | 'not_required' | 'unknown'
 
 export type MacComputerReady = {
   ok: true
