@@ -143,21 +143,13 @@ export function resolveAccountModels(
     group.sourceIds.push(model.id);
     mergeModel(group, model, canonicalId(model.id, id, gatewayModel));
   }
-  if (models.length > 0 && catalog !== undefined && provider === catalog) {
-    for (const slug of manifest.currentModels[catalog] ?? []) {
-      const entry = lookupEntry(index, catalog, slug, false);
-      const id = entry?.model.slug ?? slug;
-      if (groups.has(id)) continue;
-      const group = emptyGroup(id, entry);
-      orderOf.set(id, orderOf.size);
-      groups.set(id, group);
-    }
-  }
   const lines = knownLines(manifest, catalog, [...groups.keys()]);
   const resolved: ResolvedModel[] = [];
   for (const group of groups.values()) {
     const status = group.entry?.model.status ?? unknownStatus(group.id, lines);
-    const releasedAt = group.entry?.model.releasedAt;
+    const known = knownEntry(index, group.id, group.gateway);
+    const releasedAt =
+      group.entry?.model.releasedAt ?? known?.model.releasedAt;
     resolved.push({
       id: group.id,
       sourceIds: group.sourceIds,
@@ -169,7 +161,9 @@ export function resolveAccountModels(
         (group.gateway ? group.label : null) ??
         displayName(group.id),
       status,
-      isNew: isNewRelease(status, releasedAt, now),
+      isNew:
+        isNewRelease(status, releasedAt, now) ||
+        (known === null && status === "current"),
     });
   }
   resolved.sort((left, right) =>
@@ -287,9 +281,8 @@ const TOKEN_BRANDS: Readonly<Record<string, string>> = {
 export function displayName(id: string): string {
   const creator = creatorOf(id);
   if (creator !== null) return gatewayName(creator, id.slice(creator.length + 1));
-  const parts = normalizeKey(id)
-    .split("-")
-    .filter((part) => part.length > 0);
+  const key = id.trim().toLowerCase().replace(/-\d{8}$/, "");
+  const parts = key.split("-").filter((part) => part.length > 0);
   return joinVersionParts(parts).map(presentToken).join(" ");
 }
 
@@ -569,6 +562,17 @@ function lookupEntry(
   gateway: boolean,
 ): IndexedModel | null {
   const direct = lookup(index, catalog, id);
+  if (direct !== null || !gateway) return direct;
+  const stripped = stripCreator(id);
+  return stripped === null ? null : lookup(index, undefined, stripped);
+}
+
+function knownEntry(
+  index: Map<string, IndexedModel>,
+  id: string,
+  gateway: boolean,
+): IndexedModel | null {
+  const direct = lookup(index, undefined, id);
   if (direct !== null || !gateway) return direct;
   const stripped = stripCreator(id);
   return stripped === null ? null : lookup(index, undefined, stripped);
