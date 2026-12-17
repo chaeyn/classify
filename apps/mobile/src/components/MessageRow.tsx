@@ -3,8 +3,9 @@ import { Check, ChevronDown, ChevronRight, CircleAlert, LoaderCircle, Paperclip 
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { BotAvatar } from '../avatar/BotAvatar';
+import { undoTeamRule } from '../lib/store';
 import { stamp } from '../lib/time';
-import type { Bot, Message } from '../protocol';
+import { featureMissingText, type Bot, type Message } from '../protocol';
 import { Markdown } from './Markdown';
 import { Text } from './Text';
 import { radius, useTheme } from './theme';
@@ -39,6 +40,13 @@ export function MessageRow({ message, speaker }: { message: Message; speaker?: B
         </View>
       );
     case 'event':
+      if (message.teamMemory || message.teamRouting)
+        return <TeamRuleEvent message={message} />;
+      return message.text ? (
+        <Text variant="footnote" tone="tertiary" style={styles.event} numberOfLines={4}>
+          {message.text}
+        </Text>
+      ) : null;
     case 'card':
     case 'connect':
       return message.text ? (
@@ -49,6 +57,76 @@ export function MessageRow({ message, speaker }: { message: Message; speaker?: B
     default:
       return null;
   }
+}
+
+type EventMessage = Extract<Message, { kind: 'event' }>;
+
+function TeamRuleEvent({ message }: { message: EventMessage }) {
+  const { t: tr } = useT();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const memory = message.teamMemory;
+  const routing = message.teamRouting;
+  if (!memory && !routing) return null;
+  const kind = memory ? 'memory' : 'routing';
+  const undone = memory ? memory.undone : routing ? routing.undone : false;
+  const undo = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await undoTeamRule(kind, message);
+    } catch (e) {
+      const code = (e as { code?: unknown } | null)?.code;
+      if (code === 'unknown_method') {
+        setError(
+          featureMissingText({
+            side: 'server',
+            feature: kind === 'memory' ? 'team.memory.change' : 'team.routing.change',
+          }),
+        );
+      } else {
+        const reason = e instanceof Error ? e.message : String(e);
+        setError(
+          tr(kind === 'memory' ? 'chat.teamMemory.couldnt' : 'chat.teamRouting.couldnt', {
+            error: reason,
+          }),
+        );
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <View style={styles.ruleEvent}>
+      <Text variant="footnote" tone="tertiary" style={styles.ruleText}>
+        {message.text}
+      </Text>
+      <View style={styles.ruleActions}>
+        {undone ? (
+          <Text variant="footnote" tone="tertiary">
+            {tr(kind === 'memory' ? 'chat.teamMemory.undone' : 'chat.teamRouting.undone')}
+          </Text>
+        ) : (
+          <Pressable
+            onPress={() => void undo()}
+            disabled={busy}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={tr(kind === 'memory' ? 'chat.teamMemory.undo' : 'chat.teamRouting.undo')}
+          >
+            <Text variant="footnote" weight="semibold" tone={busy ? 'tertiary' : 'secondary'}>
+              {tr(kind === 'memory' ? 'chat.teamMemory.undo' : 'chat.teamRouting.undo')}
+            </Text>
+          </Pressable>
+        )}
+      </View>
+      {error ? (
+        <Text variant="footnote" tone="danger">
+          {error}
+        </Text>
+      ) : null}
+    </View>
+  );
 }
 
 function Speaker({ bot }: { bot: Bot }) {
@@ -178,6 +256,9 @@ const styles = StyleSheet.create({
   stepHead: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', maxWidth: '100%' },
   stepList: { marginTop: 8, marginLeft: 6, paddingLeft: 12, borderLeftWidth: 2, gap: 10 },
   event: { marginVertical: 8, textAlign: 'center', paddingHorizontal: 24 },
+  ruleEvent: { marginVertical: 8, alignItems: 'center', gap: 4, paddingHorizontal: 24 },
+  ruleText: { textAlign: 'center' },
+  ruleActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   time: { textAlign: 'center', marginTop: 22, marginBottom: 4 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: radius.sm, paddingHorizontal: 9, paddingVertical: 5, maxWidth: 260 },
