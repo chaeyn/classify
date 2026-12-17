@@ -178,7 +178,10 @@ async function openedTeam() {
       subagents: [],
     })),
     openSession: vi.fn(async () => [queueMessage('m1', 'Earlier message')]),
-    readSession: vi.fn(async () => ({ messages: [queueMessage('m1', 'Earlier message')], hasMore: false })),
+    readSession: vi.fn(async () => ({
+      messages: [queueMessage('m1', 'Earlier message')],
+      hasMore: false,
+    })),
     send: vi.fn((input: SendInput) => {
       sent = input
       reply = deferred<SendResult>()
