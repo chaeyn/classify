@@ -1,6 +1,7 @@
 import PdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?worker'
 
 export type PdfViewerHandle = {
+  getScale(): number
   setScale(scale: number): void
   fitWidth(): void
   setPage(page: number): void
@@ -117,6 +118,9 @@ export function loadPdfjs(): Promise<Loaded> {
       linkService.setDocument(document, null)
 
       return {
+        getScale() {
+          return viewer.currentScale
+        },
         setScale(scale) {
           fitted = false
           viewer.currentScale = scale

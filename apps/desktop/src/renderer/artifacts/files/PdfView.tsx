@@ -93,9 +93,9 @@ export function PdfView({
     }
   }, [bytes, onError])
 
-  const zoomTo = useCallback((next: number) => {
+  const zoomBy = useCallback((factor: number) => {
     const handle = handleRef.current
-    if (handle) handle.setScale(clampScale(next))
+    if (handle) handle.setScale(clampScale(handle.getScale() * factor))
   }, [])
 
   const goTo = useCallback(
@@ -112,21 +112,17 @@ export function PdfView({
     if (!text) setMatches(null)
   }, [])
 
-  const scaleRef = useRef(scale)
-  useEffect(() => {
-    scaleRef.current = scale
-  }, [scale])
   useEffect(() => {
     const container = containerRef.current
     if (!container) return
     const onWheel = (event: globalThis.WheelEvent) => {
       if (!event.ctrlKey && !event.metaKey) return
       event.preventDefault()
-      zoomTo(scaleRef.current * Math.exp(-event.deltaY / 300))
+      zoomBy(Math.exp(-event.deltaY / 300))
     }
     container.addEventListener('wheel', onWheel, { passive: false })
     return () => container.removeEventListener('wheel', onWheel)
-  }, [zoomTo])
+  }, [zoomBy])
 
   const rootRef = useRef<HTMLDivElement | null>(null)
   const printRef = useRef(print)
@@ -139,28 +135,46 @@ export function PdfView({
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
       const mod = event.metaKey || event.ctrlKey
       if (!mod) return
+      if (
+        event.target instanceof Element &&
+        event.target.closest('[role="dialog"], [role="alertdialog"]')
+      ) {
+        return
+      }
+      const pane = root.closest<HTMLElement>('.workspace-pane')
+      if (pane) {
+        const active = document.activeElement
+        const activePane = active instanceof Element ? active.closest('.workspace-pane') : null
+        if (activePane && activePane !== pane) return
+        if (pane.dataset['focused'] === undefined && !pane.contains(active)) return
+      }
       const key = event.key.toLowerCase()
       if (key === 'f') {
         event.preventDefault()
+        event.stopImmediatePropagation()
         findRef.current?.focus()
         findRef.current?.select()
       } else if (key === '=' || key === '+') {
         event.preventDefault()
-        zoomTo(scaleRef.current * STEP)
+        event.stopImmediatePropagation()
+        zoomBy(STEP)
       } else if (key === '-') {
         event.preventDefault()
-        zoomTo(scaleRef.current / STEP)
+        event.stopImmediatePropagation()
+        zoomBy(1 / STEP)
       } else if (key === '0') {
         event.preventDefault()
+        event.stopImmediatePropagation()
         handleRef.current?.fitWidth()
       } else if (key === 'p') {
         event.preventDefault()
+        event.stopImmediatePropagation()
         printRef.current()
       }
     }
-    root.addEventListener('keydown', onKeyDown)
-    return () => root.removeEventListener('keydown', onKeyDown)
-  }, [zoomTo])
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [zoomBy])
 
   const matchText = !query
     ? ''
@@ -214,7 +228,7 @@ export function PdfView({
             iconSize={14}
             className="icon-button file-bar-button"
             disabled={scale <= MIN_SCALE}
-            onClick={() => zoomTo(scale / STEP)}
+            onClick={() => zoomBy(1 / STEP)}
           />
           <button
             type="button"
@@ -230,7 +244,7 @@ export function PdfView({
             iconSize={14}
             className="icon-button file-bar-button"
             disabled={scale >= MAX_SCALE}
-            onClick={() => zoomTo(scale * STEP)}
+            onClick={() => zoomBy(STEP)}
           />
         </div>
         <div className="file-pdf-group file-pdf-find">
