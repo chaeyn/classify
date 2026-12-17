@@ -97,11 +97,12 @@ With `?fake=1`, the pane reads fixed bytes from `renderer/artifacts/files/fixtur
 - `main/artifactIpc.test.ts`: `read-bytes` returns bytes, refuses a file above the limit before reading it, refuses other ids and webviews, passes on media store errors; `read-doc-text` returns the server extractor's text for the DOCX fixture, explains an unreadable file, refuses a file above 32 MiB before reading, and refuses other ids and webviews. `main/docTextRunner.test.ts`: the worker gets its own copy of the bytes, the reply carries the text or the extractor's reason, and a crash or an early exit rejects.
 - `renderer/artifacts/files/FilePane.test.tsx`: text, table, JSON, office text with its note and an empty or failed extraction, audio and video from a revoked `blob:` URL and the card when playback fails, image, file card, too large, read error, toolbar actions.
 - `renderer/artifacts/files/freshFiles.test.ts`: a file sent now opens; history, own uploads, old messages, cards, artifacts, and other conversations do not.
+- `renderer/artifacts/files/PdfView.test.tsx` and `pdfjs.test.ts`: zoom buttons, Cmd+ shortcuts, and pinch bursts accumulate to the target scale and update the percent label; shortcuts only act on the focused PDF pane; zoom stays within 25% to 500%; fit width resets; resizing keeps a zoomed scale and only follows the width while fitted.
 - `renderer/artifacts/files/pdfLinks.test.ts` and `pdfPrint.test.ts`: which links leave the document; printing shows only the pages and cleans up, also after an error.
 - `renderer/assistant/ChatLibraryMenu.test.tsx` and `openAttachment.test.ts`: a Library row opens the pane like a chat attachment.
 - `renderer-csp.test.ts`: `media-src` is only `blob:`, `script-src` and `default-src` are unchanged.
 - `renderer/assistant/Attachments.test.tsx`: a server PDF opens a pane instead of the default app.
-- `npm run ui:audit --only file-pane-…` in light and dark: the PDF renders its text layer and find highlights matches; office text, image, audio, video, and the Library path render.
+- `npm run ui:audit --only file-pane-…` in light and dark: the PDF renders its text layer, zooms from Cmd+ and pinch bursts, keeps the visible text on screen, and finds matches; office text, image, audio, video, and the Library path render.
 
 ## Open questions
 
