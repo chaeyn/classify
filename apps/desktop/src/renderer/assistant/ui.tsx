@@ -1,5 +1,4 @@
 import * as Tooltip from '@radix-ui/react-tooltip'
-import { Button as GlisseButton } from 'glisse'
 import {
   useEffect,
   type ComponentProps,
@@ -182,32 +181,15 @@ export function Hint({
   )
 }
 
-type GlassButtonProps = ComponentProps<'button'> & { icon?: ReactNode }
+type GlassButtonProps = ComponentProps<'button'>
 
-export function GlassButton({
-  icon,
-  className,
-  children,
-  type = 'button',
-  ...props
-}: GlassButtonProps) {
-  if (typeof ResizeObserver !== 'function' || typeof globalThis.matchMedia !== 'function') {
-    return (
-      <button
-        {...props}
-        type={type}
-        className={className ? `lg-glass lg-button ${className}` : 'lg-glass lg-button'}
-        data-icon={icon == null ? undefined : children == null ? 'only' : ''}
-      >
-        {icon}
-        {children}
-      </button>
-    )
-  }
+export function GlassButton({ className, type = 'button', ...props }: GlassButtonProps) {
   return (
-    <GlisseButton {...props} type={type} className={className} icon={icon}>
-      {children}
-    </GlisseButton>
+    <button
+      {...props}
+      type={type}
+      className={className ? `glass-chip ${className}` : 'glass-chip'}
+    />
   )
 }
 

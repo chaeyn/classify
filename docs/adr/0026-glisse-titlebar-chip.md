@@ -1,6 +1,6 @@
 # 0026. Glisse for the title bar context chip
 
-- Status: accepted
+- Status: superseded by [0056](0056-titlebar-chip-own-css.md)
 - Date: 2026-12-03
 - Related: [ADR 0004](0004-assistant-panel-renderer-dependencies.md), [spec 0009](../specs/0009-unified-titlebar.md)
 

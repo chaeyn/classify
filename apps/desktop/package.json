@@ -44,7 +44,6 @@
     "codemirror": "^6.0.2",
     "electron-updater": "^6.8.11",
     "ghostty-web": "0.4.0",
-    "glisse": "1.0.2",
     "hast-util-to-jsx-runtime": "^2.3.7",
     "html-url-attributes": "^3.0.1",
     "katex": "^0.19.1",

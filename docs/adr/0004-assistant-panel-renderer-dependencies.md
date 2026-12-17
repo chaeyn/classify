@@ -9,7 +9,7 @@ The M1 assistant panel (spec 0001) renders agent replies as Markdown with syntax
 
 ## Decision
 
-1. **Component base: Radix Primitives.** Interactive parts use unstyled Radix packages: Dialog, DropdownMenu, Tabs, Collapsible, Tooltip, Switch, and RadioGroup, each as its own `@radix-ui/react-*` package added when a component needs it. Maru's own CSS styles components from its design tokens. [ADR 0026](0026-glisse-titlebar-chip.md) records the scoped dependency for the title bar bot chip.
+1. **Component base: Radix Primitives.** Interactive parts use unstyled Radix packages: Dialog, DropdownMenu, Tabs, Collapsible, Tooltip, Switch, and RadioGroup, each as its own `@radix-ui/react-*` package added when a component needs it. Maru's own CSS styles components from its design tokens, including the title bar bot chip (ADR [0056](0056-titlebar-chip-own-css.md)).
 2. **DESIGN.md is the source of truth** for the panel's look and behavior. `tokens.css` implements its tokens, and a Vitest test fails when the two differ or when a text color drops below 4.5:1 on a panel surface.
 3. **Copy policy.** Maru builds its own components on Radix. Copying proven MIT or Apache-2.0 code, such as shadcn/ui or Vercel AI Elements, is allowed when it saves work. Each copy is recorded in `docs/PROVENANCE.md` and in `THIRD_PARTY_NOTICES.md` section (b) with its license notice. A new dependency is added only for a proven part that is hard to build well.
 4. **Markdown:** `react-markdown` with `remark-gfm` for tables, task lists, and strikethrough. Raw HTML stays escaped: the panel never adds `rehype-raw`, and links render as plain anchors that the main process opens externally.
