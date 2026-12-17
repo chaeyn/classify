@@ -33,6 +33,16 @@ type Probe = {
     lastImageLoaded: boolean
   }
   anchored: { before: number; after: number; lastCardHeight: number }
+  entries: Record<'first' | 'other' | 'again' | 'short', EntryTrace>
+}
+
+type EntryTrace = {
+  lastChangeMs: number
+  heights: number[]
+  gaps: number[]
+  rowTops: number[]
+  visibleCards: number
+  visibleLoaded: number
 }
 
 function electronBinary(): string {
@@ -331,7 +341,73 @@ app.whenReady().then(async () => {
         lastCardHeight: anchoredLastCard ? Math.round(anchoredLastCard.getBoundingClientRect().height) : 0,
       }
 
+      const chip = (name) => ({
+        name,
+        mimeType: 'video/mp4',
+        size: 27000000,
+        localPath: '/tmp/' + name,
+        alt: null,
+      })
+      const list = (n) =>
+        Array.from({ length: n }, (_, index) => '- Point ' + index + ' with \x60a file name\x60').join('\n')
+      const reply = (id, text, attachments = []) => ({
+        ...bubble(id, text, attachments),
+        message: message(id, 'assistant', text, attachments),
+      })
+      const mediaTeam = [
+        bubble('e1', 'Please cut two clips'),
+        reply('e2', list(14), [chip('clip-a.mp4'), attachment(21), attachment(22), attachment(23)]),
+        bubble('e3', 'Where are they?'),
+        bubble('e4', 'Copy them over'),
+        reply('e5', list(8), [attachment(21), attachment(22), attachment(23)]),
+        reply('e6', list(9), [chip('clip-a.mp4'), attachment(21), chip('clip-b.mp4')]),
+        reply('e7', list(7)),
+      ]
+      const enter = async (items) => {
+        window.__setItems([])
+        await frames(4)
+        window.__resetThumb()
+        window.__setItems(items)
+        const started = performance.now()
+        const heights = new Set()
+        const gaps = new Set()
+        const rowTops = new Set()
+        let last = ''
+        let lastChangeMs = 0
+        let visible = []
+        while (performance.now() - started < 1500) {
+          await frames(1)
+          const box = scroller()
+          visible = visibleCards()
+          const gap = Math.round(box.scrollHeight - box.scrollTop - box.clientHeight)
+          const top = Math.round(document.querySelector('.thread').lastElementChild.getBoundingClientRect().top)
+          heights.add(box.scrollHeight)
+          gaps.add(gap)
+          rowTops.add(top)
+          const state = [box.scrollHeight, gap, top, visible.filter((card) => card.querySelector('img')).length].join()
+          if (state !== last) {
+            last = state
+            lastChangeMs = performance.now() - started
+          }
+        }
+        return {
+          lastChangeMs: Math.round(lastChangeMs),
+          heights: [...heights],
+          gaps: [...gaps],
+          rowTops: [...rowTops],
+          visibleCards: visible.length,
+          visibleLoaded: visible.filter((card) => card.querySelector('img')).length,
+        }
+      }
+      const entries = {
+        first: await enter(mediaTeam),
+        other: await enter(teamItems(false)),
+        again: await enter(mediaTeam),
+        short: await enter([bubble('s1', 'Hello'), reply('s2', 'Hi')]),
+      }
+
       return {
+        entries,
         empty: { mount: emptyMount, settled: emptySettled },
         images: { mount: imagesMount, settled: imagesSettled, settleMs: Math.round(settleMs) },
         appended,
@@ -496,6 +572,25 @@ describe('thread image cards', () => {
       expect(probe.appended.lastImageLoaded).toBe(true)
       expect(probe.anchored.lastCardHeight).toBe(200)
       expect(Math.abs(probe.anchored.after - probe.anchored.before)).toBeLessThanOrEqual(1)
+    },
+    120_000,
+  )
+
+  it.skipIf(electronLibraries !== null)(
+    'stays still at the bottom on entry, and the same on a return visit',
+    async () => {
+      const { entries } = await probeOnce()
+      for (const entry of Object.values(entries)) {
+        expect(entry.heights).toHaveLength(1)
+        expect(entry.gaps).toEqual([0])
+        expect(entry.rowTops).toHaveLength(1)
+        expect(entry.visibleLoaded).toBe(entry.visibleCards)
+        expect(entry.lastChangeMs).toBeLessThan(1000)
+      }
+      expect(entries.first.visibleCards).toBeGreaterThan(0)
+      expect(entries.again.heights).toEqual(entries.first.heights)
+      expect(entries.again.rowTops).toEqual(entries.first.rowTops)
+      expect(entries.again.visibleCards).toBe(entries.first.visibleCards)
     },
     120_000,
   )
