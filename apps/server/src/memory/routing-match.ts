@@ -12,7 +12,7 @@ const FOLLOW_UP_WORDS = new Set(
     .split(" "),
 );
 
-const CJK = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
+const CJK = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7a3]/;
 
 export function stripped(text: string, roster: readonly TeamRosterMember[]): string {
   const lines = text.split("\n").filter((line) => !line.trimStart().startsWith(">"));
@@ -58,7 +58,7 @@ export function routingTerms(text: string): string[] {
   return out;
 }
 
-export function similarity(a: readonly string[], b: readonly string[]): number {
+export function similarity(a: Iterable<string>, b: Iterable<string>): number {
   const left = new Set(a);
   const right = new Set(b);
   if (left.size === 0 || right.size === 0) return 0;
