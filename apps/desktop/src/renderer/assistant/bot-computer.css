@@ -342,6 +342,19 @@
   list-style: none;
 }
 
+.team-info-members > .team-member-row:hover {
+  background: transparent;
+}
+
+.team-info-rail .bot-info-section > .settings-lede,
+.team-info-rail .bot-info-section > .settings-card {
+  align-self: stretch;
+}
+
+.team-info-rail .bot-info-section > .settings-lede {
+  margin-inline-start: 0;
+}
+
 .team-info-models {
   display: flex;
   flex-direction: column;
