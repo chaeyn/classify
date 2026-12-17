@@ -181,7 +181,7 @@ Shortcuts use ⌘ on macOS. On Linux and Windows most letter chords use Ctrl+Shi
 | Close the current tab or focused pane (docks back in a popped-out window) | ⌘W | Ctrl+Shift+W |
 | Reopen the last closed tab | ⌘⇧T | Ctrl+Shift+T |
 | Browser: address, reload, back, forward | ⌘L, ⌘R, ⌘[, ⌘] | Ctrl+Shift+L / R / [ / ] |
-| Zoom in, out, reset: the focused pane, or the whole window when no pane has the focus | ⌘+, ⌘−, ⌘0 | Ctrl+Shift+= / − / 0 |
+| Zoom in, out, reset: the focused pane (tab controls count as their tab, and a click inside a pane counts when focus is on the page body), or the whole window when no pane has the focus | ⌘+, ⌘−, ⌘0 | Ctrl+Shift+= / − / 0 |
 | Focus sidebar / workspace / rail | F6 cycles regions | F6 |
 | Next window | ⌘\` (system) | system |
 
