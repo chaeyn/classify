@@ -154,16 +154,6 @@ export function RoutineRow({ routine, now }: { routine: Routine; now: number }) 
               </Dialog.Content>
             </Dialog.Portal>
           </Dialog.Root>
-          <Switch.Root
-            className="switch"
-            checked={enabled}
-            disabled={pending}
-            onCheckedChange={toggle}
-            aria-label={t('work.routine.enabled', { name: routine.name })}
-          >
-            <Switch.Thumb className="switch-thumb" />
-          </Switch.Root>
-          <span className="routine-row-break" aria-hidden="true" />
           <Dialog.Root
             open={confirming === 'delete'}
             onOpenChange={(open) => setConfirming(open ? 'delete' : null)}
@@ -206,6 +196,15 @@ export function RoutineRow({ routine, now }: { routine: Routine; now: number }) 
               </Dialog.Overlay>
             </Dialog.Portal>
           </Dialog.Root>
+          <Switch.Root
+            className="switch"
+            checked={enabled}
+            disabled={pending}
+            onCheckedChange={toggle}
+            aria-label={t('work.routine.enabled', { name: routine.name })}
+          >
+            <Switch.Thumb className="switch-thumb" />
+          </Switch.Root>
         </div>
       </div>
       {error && (
