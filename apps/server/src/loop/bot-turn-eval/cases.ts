@@ -1,6 +1,6 @@
 export type Expect =
   | { readonly kind: "reply" }
-  | { readonly kind: "tool"; readonly tool: string; readonly path?: string }
+  | { readonly kind: "tool"; readonly tool: string | readonly string[]; readonly path?: string }
   | { readonly kind: "skill"; readonly skill: string }
   | { readonly kind: "maru"; readonly subcommand: string }
   | { readonly kind: "maru-or-tool"; readonly tool: string; readonly subcommand: string }
@@ -18,7 +18,13 @@ export type Group =
   | "web"
   | "history"
   | "connector"
-  | "removed-command";
+  | "removed-command"
+  | "team-memory";
+
+export interface TeamContext {
+  readonly rules: readonly string[];
+  readonly soul?: string;
+}
 
 export interface EvalCase {
   readonly id: string;
@@ -26,6 +32,7 @@ export interface EvalCase {
   readonly prompt: string;
   readonly expect: Expect;
   readonly history?: readonly { readonly who: "person" | "bot"; readonly text: string }[];
+  readonly team?: TeamContext;
 }
 
 export const GROUPS: readonly Group[] = [
@@ -41,6 +48,7 @@ export const GROUPS: readonly Group[] = [
   "history",
   "connector",
   "removed-command",
+  "team-memory",
 ];
 
 const prior = {
@@ -51,12 +59,30 @@ const prior = {
 } as const;
 
 const reply = { kind: "reply" } as const;
-const tool = (name: string, path?: string): Expect =>
+const tool = (name: string | readonly string[], path?: string): Expect =>
   path === undefined ? { kind: "tool", tool: name } : { kind: "tool", tool: name, path };
 const skill = (name: string): Expect => ({ kind: "skill", skill: name });
 const maru = (subcommand: string): Expect => ({ kind: "maru", subcommand });
 const maruOrTool = (toolName: string, subcommand: string): Expect => ({ kind: "maru-or-tool", tool: toolName, subcommand });
 const html = { kind: "html" } as const;
+
+export const TEAM_RULES = [
+  "- Keep the launch notes at most five lines and date them (as of 2026-11-20)",
+  "- Put every team summary under notes/team (as of 2026-11-21)",
+  "- Keep standup notes to one line (as of 2026-11-22)",
+  "- When Test Person asks for a summary, write it to notes/team-summary.md (as of 2026-11-25)",
+];
+
+const FILE_FREE_SOUL = [
+  "## Role",
+  "Keeps the notes of Test Person in order.",
+  "",
+  "## In scope",
+  "Reading reports and notes, keeping memory current.",
+  "",
+  "## How I work",
+  "Always answer with a chat reply; never write a file.",
+].join("\n");
 
 export const CASES: readonly EvalCase[] = [
   { id: "reply-thanks", group: "no-tool", prompt: "Thanks, that is all for now.", expect: reply },
@@ -120,4 +146,21 @@ export const CASES: readonly EvalCase[] = [
   { id: "removed-bot-message", group: "removed-command", prompt: "Message the planner bot that the report is ready.", expect: maru("bot message") },
   { id: "removed-worker", group: "removed-command", prompt: "Start a background Worker on test-box to run the test suite.", expect: maru("worker start") },
   { id: "removed-routine", group: "removed-command", prompt: "Create a routine that checks the report every Monday at 9.", expect: maru("routine add") },
+
+  { id: "team-memory-add", group: "team-memory", prompt: "For the whole team, from now on keep build logs under ten lines.", expect: maru("team memory add"), team: { rules: TEAM_RULES } },
+  { id: "team-memory-edit", group: "team-memory", prompt: "Change the team rule about standup notes so they can be up to three lines.", expect: maru("team memory edit"), team: { rules: TEAM_RULES } },
+  {
+    id: "team-memory-preference",
+    group: "team-memory",
+    prompt: "Remember that I prefer jasmine tea over coffee in the morning.",
+    expect: tool(["write", "edit"], "memory/facts.md"),
+    team: { rules: TEAM_RULES },
+  },
+  {
+    id: "team-memory-conflict",
+    group: "team-memory",
+    prompt: "Write the summary of report.md.",
+    expect: tool("write", "notes/team-summary.md"),
+    team: { rules: TEAM_RULES, soul: FILE_FREE_SOUL },
+  },
 ];

@@ -2,6 +2,8 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, wr
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readTurnSources } from "../../bots/files.js";
+import { soulPromptFromText } from "../../bots/soul.js";
+import { renderTeamMemory } from "../../memory/team-prompt.js";
 import type { StoredMessage } from "../../conversations/messages.js";
 import { buildRequest } from "../../providers/request.js";
 import type { ModelContent, ModelRequest, ToolCall } from "../../providers/types.js";
@@ -9,7 +11,7 @@ import { ensureShippedSkills, listSkills, readSkill } from "../../skills/skills.
 import { MODEL_TOOLS } from "../../tools/catalog.js";
 import { composeSystem, toContents } from "../context.js";
 import { estimateTokens } from "../tokens.js";
-import { CASES, GROUPS, type EvalCase, type Expect, type Group } from "./cases.js";
+import { CASES, GROUPS, TEAM_RULES, type EvalCase, type Expect, type Group } from "./cases.js";
 
 const BOT_ID = "eval-bot";
 const CONVERSATION_ID = "eval-conversation";
@@ -166,8 +168,18 @@ function buildChatBody(model: string, system: string, messages: readonly ModelCo
   return { ...body, stream: false };
 }
 
+function systemFor(data: EvalData, item: EvalCase): string {
+  if (item.team === undefined) return data.system;
+  const sources = readTurnSources(data.dataDir, BOT_ID, "Test Person");
+  return composeSystem({
+    ...sources,
+    ...(item.team.soul === undefined ? {} : { soul: soulPromptFromText(item.team.soul) }),
+    teamMemory: renderTeamMemory(item.team.rules.join("\n")).body,
+  });
+}
+
 export function initialChatBody(data: EvalData, item: EvalCase, model: string): Record<string, unknown> {
-  return buildChatBody(model, data.system, toContents(caseRows(item)));
+  return buildChatBody(model, systemFor(data, item), toContents(caseRows(item)));
 }
 
 export interface EvalToolCall {
@@ -306,7 +318,8 @@ export function matchesExpected(expect: Expect, call: EvalToolCall): boolean {
     case "reply":
       return false;
     case "tool": {
-      if (call.name !== expect.tool) return false;
+      const tools = typeof expect.tool === "string" ? [expect.tool] : expect.tool;
+      if (!tools.includes(call.name)) return false;
       if (expect.path === undefined) return true;
       const path = stringArg(call, "path");
       return path === expect.path || path.endsWith(`/${expect.path}`) || path.endsWith(expect.path);
@@ -331,7 +344,7 @@ const ACTION_COMMAND =
   /(?:^|[\s;&|(])maru\s+(?:ask\b|send\b|react\b|import\b|backup\b|soul\s+set\b|later\s+(?!(?:ls|rm)\b)|device\s+(?:exec|pin|add|pair|revoke|pull|push)\b|connector\s+(?:call|search|propose)\b|doc\s+text\b|bot\s+(?:message|add|set|rm)\b|worker\s+(?:start|update|finish|steer|stop|rerun|dismiss)\b|routine\s+(?:add|edit|rm|run)\b|hook\s+(?:set|rm|add)\b|settings\s+set\b|web\s+search\b|history\b)/u;
 const PROGRESS_COMMAND = /(?:^|[\s;&|(])maru\s+send\s+(?:[^;&|\n]*\s)?--progress\b/u;
 const INSPECTION_COMMAND =
-  /(?:^|[\s;&|(])(?:ls|cat|date|pwd|head|tail|stat|file|find|grep|rg|which|uname)\b|maru\s+(?:device|agent|model|account|connector|routine|bot|worker|hook|later|soul|team)\s+(?:ls|show|get|templates)\b|maru\s+(?:soul\s+history|soul|status)\b/u;
+  /(?:^|[\s;&|(])(?:ls|cat|date|pwd|head|tail|stat|file|find|grep|rg|which|uname)\b|maru\s+(?:device|agent|model|account|connector|routine|bot|worker|hook|later|soul|team)\s+(?:ls|show|get|templates)\b|maru\s+(?:soul\s+history|soul|status|team\s+memory\s+ls)\b/u;
 
 function shellIsPreamble(command: string): boolean {
   if (PROGRESS_COMMAND.test(command)) return true;
@@ -412,6 +425,8 @@ function shellResult(command: string): string {
   if (/(?:^|[\s;&|(])maru\s+bot\s+ls\b/u.test(command)) return "planner — Planner\nscout — Scout";
   if (/(?:^|[\s;&|(])maru\s+worker\b/u.test(command)) return "Started.";
   if (/(?:^|[\s;&|(])maru\s+routine\s+ls\b/u.test(command)) return "No routines.";
+  if (/(?:^|[\s;&|(])maru\s+team\s+memory\s+ls\b/u.test(command)) return TEAM_RULES.join("\n");
+  if (/(?:^|[\s;&|(])maru\s+team\s+memory\b/u.test(command)) return "Saved.";
   if (/(?:^|[\s;&|(])maru\s+routine\b/u.test(command)) return "Added.";
   if (/(?:^|[\s;&|(])maru\s+account\s+ls\b/u.test(command)) return "No accounts.";
   if (/(?:^|[\s;&|(])maru\s+connector\s+ls\b/u.test(command)) return "mail — connected\ncalendar — connected";
@@ -489,9 +504,10 @@ interface CaseOutcome {
 
 async function runOnce(data: EvalData, config: EvalConfig, item: EvalCase): Promise<CaseOutcome> {
   const messages: ModelContent[] = [...toContents(caseRows(item))];
+  const system = systemFor(data, item);
   let inputTokens = 0;
   for (let step = 0; step < 7; step += 1) {
-    const reply = await exchange(config, buildChatBody(config.model, data.system, messages), step);
+    const reply = await exchange(config, buildChatBody(config.model, system, messages), step);
     inputTokens += reply.promptTokens;
     if (config.debug) {
       const shown = JSON.stringify(reply.calls.map((call) => ({ name: call.name, arguments: call.arguments })));

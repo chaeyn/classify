@@ -108,7 +108,10 @@ export function readSoulSnapshot(dataDir: string, botId: string): SoulSections {
 }
 
 export function soulPromptText(dataDir: string, botId: string): string {
-  const stored = readSoulText(dataDir, botId, PROMPT_READ_CAP);
+  return soulPromptFromText(readSoulText(dataDir, botId, PROMPT_READ_CAP));
+}
+
+export function soulPromptFromText(stored: string): string {
   const parsed = parseSoul(stored);
   const empty = SOUL_SECTIONS.every((section) => parsed.sections[section].length === 0);
   const body = renderSoul(parsed, STANDING_SECTIONS).trimEnd();

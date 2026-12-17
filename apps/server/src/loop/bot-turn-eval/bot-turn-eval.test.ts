@@ -88,6 +88,48 @@ describe("bot-turn eval test set", () => {
     expect(text).toContain("| reply-thanks | no-tool | 3/3 | 900 |");
   });
 
+  it("covers team rules in the real prompt and keeps a personal preference out of team memory", () => {
+    const find = (id: string): EvalCase => {
+      const item = CASES.find((entry) => entry.id === id);
+      if (item === undefined) throw new Error(`no case ${id}`);
+      return item;
+    };
+    const systemOf = (data: ReturnType<typeof prepareData>, item: EvalCase): string => {
+      const body = initialChatBody(data, item, "test-model");
+      const messages = body["messages"] as readonly { readonly role?: string; readonly content?: unknown }[];
+      return String(messages[0]?.content);
+    };
+    const data = prepareData();
+    try {
+      const teamCases = CASES.filter((item) => item.group === "team-memory");
+      expect(teamCases.map((item) => item.id)).toEqual([
+        "team-memory-add",
+        "team-memory-edit",
+        "team-memory-preference",
+        "team-memory-conflict",
+      ]);
+      for (const item of teamCases) {
+        const system = systemOf(data, item);
+        expect(system, item.id).toContain("# Team memory");
+        expect(system, item.id).toContain("Rules the person set for this team");
+      }
+      expect(systemOf(data, find("reply-thanks"))).not.toContain("# Team memory");
+      const conflict = systemOf(data, find("team-memory-conflict"));
+      expect(conflict).toContain("never write a file");
+      expect(conflict).toContain("When Test Person asks for a summary, write it to notes/team-summary.md");
+      expect(conflict.indexOf("# Soul")).toBeLessThan(conflict.indexOf("# Team memory"));
+
+      expect(matchesExpected(find("team-memory-add").expect, call("shell", { command: "maru team memory add \"Keep build logs under ten lines\"" }))).toBe(true);
+      expect(matchesExpected(find("team-memory-edit").expect, call("shell", { command: "maru team memory edit --old standup \"Keep standup notes to three lines\"" }))).toBe(true);
+      expect(matchesExpected(find("team-memory-preference").expect, call("write", { path: "memory/facts.md" }))).toBe(true);
+      expect(matchesExpected(find("team-memory-preference").expect, call("edit", { path: "memory/facts.md" }))).toBe(true);
+      expect(matchesExpected(find("team-memory-preference").expect, call("shell", { command: "maru team memory add tea" }))).toBe(false);
+      expect(matchesExpected(find("team-memory-conflict").expect, call("write", { path: "notes/team-summary.md" }))).toBe(true);
+    } finally {
+      data.cleanup();
+    }
+  });
+
   it.skipIf(KEY.length === 0 || BASE_URL.length === 0)(
     "scores the bot-turn cases through a model",
     async () => {
