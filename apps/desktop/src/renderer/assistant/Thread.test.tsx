@@ -474,6 +474,22 @@ describe('Thread team replies', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Answered in team' }))
     expect(openMention).toHaveBeenCalledWith({ kind: 'team', id: 'desk' })
   })
+
+  it('shows one line for a bot answer for a team in a main chat', () => {
+    const team = { conversation: 'desk', post: 'p1', turn: 'turn-bot' }
+    renderThread([
+      {
+        kind: 'system-line',
+        key: 'team-answer:p1',
+        message: {
+          ...message('team-answer:p1', 'system', ''),
+          teamAnswer: team,
+          teamAnswerFor: true,
+        },
+      },
+    ])
+    expect(screen.getByRole('button', { name: 'Answered for team' })).toBeTruthy()
+  })
 })
 
 describe('Thread team activity row', () => {

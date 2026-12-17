@@ -136,6 +136,8 @@ test("every state has a unique id and a known scenario", () => {
     "team-tagged-thread",
     "team-reroute-menu",
     "team-answered-line",
+    "team-answered-for-line",
+    "team-bot-answer-thread",
     "team-activity-pair",
     "team-activity-pair-open",
     "team-activity-mixed",
@@ -160,6 +162,7 @@ test("every state has a unique id and a known scenario", () => {
         "older",
         "long-routines",
         "team",
+        "team-origin",
         "team-crowd",
         "team-workers",
         "team-queue",
@@ -353,6 +356,14 @@ test("every state has a unique id and a known scenario", () => {
   ]) {
     const state = STATES.find((entry) => entry.id === id);
     assert.equal(state?.scenario, "team", id);
+    assert.deepEqual(state?.enter, [action], id);
+  }
+  for (const [id, action] of [
+    ["team-answered-for-line", "team-answered-for"],
+    ["team-bot-answer-thread", "team-bot-answer"],
+  ]) {
+    const state = STATES.find((entry) => entry.id === id);
+    assert.equal(state?.scenario, "team-origin", id);
     assert.deepEqual(state?.enter, [action], id);
   }
   const pins = STATES.find((state) => state.id === "sidebar-pins");

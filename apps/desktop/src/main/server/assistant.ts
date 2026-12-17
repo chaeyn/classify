@@ -319,7 +319,7 @@ export function fromBot(message: Message, row: ServerMessage, bots: readonly Bot
           senderIsOwner: false,
           handoffInbound: true,
         }
-      : { senderName: resolved }),
+      : { senderName: resolved, ...(sender ? { senderId: sender.id } : {}) }),
     provenance: {
       kind: 'inter_session',
       sourceTool: 'bot.message',

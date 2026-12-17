@@ -381,7 +381,8 @@ const Item = memo(function Item({
             event={item.message.teamRouting}
           />
         )
-      if (item.message.teamAnswer) return <TeamAnswerRow team={item.message.teamAnswer} />
+      if (item.message.teamAnswer)
+        return <TeamAnswerRow team={item.message.teamAnswer} forTeam={item.message.teamAnswerFor} />
       if (item.message.route)
         return <HandoffRouteRow id={item.message.id} route={item.message.route} />
       return item.modelChange ? (

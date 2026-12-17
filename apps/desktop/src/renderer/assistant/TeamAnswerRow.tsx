@@ -5,7 +5,7 @@ import { loadBotTeams, subscribeBotTeams } from './teams'
 import { ThreadContext } from './thread-context'
 import { useT } from '../i18n'
 
-export function TeamAnswerRow({ team }: { team: TeamPostRef }) {
+export function TeamAnswerRow({ team, forTeam }: { team: TeamPostRef; forTeam?: boolean }) {
   const t = useT()
   const { openMention } = useContext(ThreadContext)
   const teams = useSyncExternalStore(subscribeBotTeams, loadBotTeams, loadBotTeams)
@@ -19,7 +19,9 @@ export function TeamAnswerRow({ team }: { team: TeamPostRef }) {
         onClick={() => openMention?.({ kind: 'team', id: team.conversation })}
       >
         <Icon name="chat" size={14} />
-        <span className="system-event-label">{t('chat.event.answeredInTeam', { name })}</span>
+        <span className="system-event-label">
+          {t(forTeam ? 'chat.event.answeredForTeam' : 'chat.event.answeredInTeam', { name })}
+        </span>
       </button>
     </div>
   )

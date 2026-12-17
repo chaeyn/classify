@@ -154,11 +154,14 @@ export function mergeTeamThread(input: {
   let seq = 0
   for (const message of input.teamMessages) {
     if (message.planInput) continue
+    const botReply =
+      message.team?.conversation === team.id && message.provenance?.sourceTool === 'bot.message'
     rows.push({
       message,
       speakerAgentId: message.role === 'assistant' ? team.coordinatorId : null,
       source: 'group',
       sessionKey: team.sessionKey,
+      ...(botReply && message.team ? { postId: message.team.post } : {}),
       rank: 0,
       seq: seq++,
     })
@@ -171,6 +174,26 @@ export function mergeTeamThread(input: {
     for (const message of input.memberMessages[agentId] ?? []) {
       if (message.planStep || message.planInput) continue
       if (message.team?.role === 'work' || message.team?.role === 'read') continue
+      if (
+        message.team &&
+        message.team.conversation === team.id &&
+        message.role === 'user' &&
+        message.provenance?.sourceTool === 'bot.message'
+      ) {
+        rows.push({
+          message: { ...message, role: 'assistant', provenance: undefined },
+          speakerAgentId:
+            message.senderId ??
+            botIdFromSessionKey(message.provenance?.sourceSessionKey) ??
+            agentId,
+          source: 'direct',
+          sessionKey,
+          postId: message.team.post,
+          rank: 2,
+          seq: seq++,
+        })
+        continue
+      }
       if (message.team) {
         if (message.role === 'user') postId = null
         if (message.planStep) continue
@@ -239,8 +262,17 @@ export function mergeTeamThread(input: {
     .map(({ rank: _rank, seq: _seq, ...entry }) => entry)
 }
 
+function botIdFromSessionKey(key: string | undefined): string | null {
+  return key === undefined ? null : (/^agent:([^:]+):/.exec(key)?.[1] ?? null)
+}
+
 export function withoutTeamTurns(messages: readonly Message[]): Message[] {
   const shown = new Set<string>()
+  const fromBot = new Set<string>()
+  for (const message of messages) {
+    if (message.team && message.provenance?.sourceTool === 'bot.message')
+      fromBot.add(message.team.post)
+  }
   const result: Message[] = []
   for (const message of messages) {
     const team = message.team
@@ -259,6 +291,7 @@ export function withoutTeamTurns(messages: readonly Message[]): Message[] {
       error: false,
       tool: null,
       teamAnswer: team,
+      ...(fromBot.has(team.post) ? { teamAnswerFor: true } : {}),
     })
   }
   return result
