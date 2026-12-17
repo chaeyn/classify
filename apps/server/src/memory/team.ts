@@ -30,15 +30,15 @@ const KEY_LIMIT = 256;
 const locks = new Map<string, Promise<unknown>>();
 const remembered = new WeakMap<DatabaseSync, Map<string, TeamMemoryChangeResult>>();
 
-export type TeamMemoryHost = Pick<Services, "db" | "hub" | "now" | "dataDir">;
+type TeamMemoryHost = Pick<Services, "db" | "hub" | "now" | "dataDir">;
 
-export interface TeamMemoryView {
+interface TeamMemoryView {
   readonly rules: TeamMemoryRule[];
   readonly tokens: number;
   readonly cap: number;
 }
 
-export interface TeamMemoryChangeResult extends TeamMemoryView {
+interface TeamMemoryChangeResult extends TeamMemoryView {
   readonly message: string;
 }
 

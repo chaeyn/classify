@@ -91,7 +91,7 @@ export async function runTeamMemory(args: TeamMemoryArgs, socketPath: string, en
   return formatTeamRules(result.rules, result.tokens, result.cap);
 }
 
-export function formatTeamRules(rules: readonly TeamMemoryRule[], tokens: number, cap: number): string {
+function formatTeamRules(rules: readonly TeamMemoryRule[], tokens: number, cap: number): string {
   const lines = rules.map((rule) => `- ${rule.text}${rule.date === null ? "" : ` (as of ${rule.date})`}\n`);
   return `${lines.join("")}${lines.length === 0 ? "no rules\n" : ""}${String(tokens)} of ${String(cap)} tokens\n`;
 }
