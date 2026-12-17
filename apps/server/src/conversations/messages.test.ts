@@ -10,6 +10,7 @@ import {
   insertMessage,
   listStoredMessages,
   PAGE_LIMIT,
+  storedMessageCacheCount,
   readConversationPage,
   updateStep,
   type ReadPage,
@@ -281,6 +282,65 @@ describe("listStoredMessages parse cache", () => {
         expect(listStoredMessages(db, ids[index] ?? "")[0]).toBeDefined();
       }
       expect(listStoredMessages(db, ids[0] ?? "")[0]).not.toBe(first);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("keeps at most 2000 cached rows across conversations and the newest rows of a large one", () => {
+    const db = openDatabase(tempDatabaseFile());
+    try {
+      migrate(db);
+      createBot(db, { id: "bot-1", name: "Bot 1" }, NOW);
+      createBot(db, { id: "bot-2", name: "Bot 2" }, NOW);
+      const conversations = db.prepare("SELECT id FROM conversations WHERE kind = 'main' ORDER BY rowid").all();
+      const first = String(conversations[0]?.id ?? "");
+      const second = String(conversations[1]?.id ?? "");
+      const insert = db.prepare(
+        "INSERT INTO messages (id, conversation_id, seq, kind, author_bot_id, text, data, turn_id, replaced_by, created_at) VALUES (?, ?, ?, 'user', 'bot-1', ?, '{}', NULL, NULL, ?)",
+      );
+      db.exec("BEGIN");
+      for (let index = 1; index <= 1500; index += 1) {
+        insert.run(`a-${String(index)}`, first, index, `first ${String(index)}`, NOW);
+        insert.run(`b-${String(index)}`, second, index, `second ${String(index)}`, NOW);
+      }
+      db.exec("COMMIT");
+      expect(listStoredMessages(db, first)).toHaveLength(1500);
+      expect(storedMessageCacheCount(db)).toBe(1500);
+      const secondRows = listStoredMessages(db, second);
+      expect(secondRows).toHaveLength(1500);
+      expect(storedMessageCacheCount(db)).toBe(2000);
+      const firstAgain = listStoredMessages(db, first);
+      expect(storedMessageCacheCount(db)).toBe(2000);
+      expect(listStoredMessages(db, second)[0]).not.toBe(secondRows[0]);
+      expect(firstAgain[0]).toBeDefined();
+    } finally {
+      db.close();
+    }
+  });
+
+  it("keeps only the newest 2000 rows cached for one large conversation", () => {
+    const db = openDatabase(tempDatabaseFile());
+    try {
+      migrate(db);
+      createBot(db, { id: "bot-1", name: "Bot 1" }, NOW);
+      const conversation = listBots(db).conversations[0];
+      if (conversation === undefined) throw new Error("no conversation");
+      const insert = db.prepare(
+        "INSERT INTO messages (id, conversation_id, seq, kind, author_bot_id, text, data, turn_id, replaced_by, created_at) VALUES (?, ?, ?, 'user', 'bot-1', ?, '{}', NULL, NULL, ?)",
+      );
+      db.exec("BEGIN");
+      for (let index = 1; index <= 2500; index += 1) {
+        insert.run(`m-${String(index)}`, conversation.id, index, `text ${String(index)}`, NOW);
+      }
+      db.exec("COMMIT");
+      const before = listStoredMessages(db, conversation.id);
+      expect(before).toHaveLength(2500);
+      expect(storedMessageCacheCount(db)).toBe(2000);
+      const after = listStoredMessages(db, conversation.id);
+      expect(storedMessageCacheCount(db)).toBe(2000);
+      expect(after[0]).not.toBe(before[0]);
+      expect(after[2499]).toBe(before[2499]);
     } finally {
       db.close();
     }

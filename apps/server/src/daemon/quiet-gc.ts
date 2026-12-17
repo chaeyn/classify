@@ -12,9 +12,15 @@ export interface QuietGcClock {
   setTimeout(run: () => void, ms: number): { cancel(): void };
 }
 
+interface HeapSize {
+  readonly heapTotal: number;
+  readonly heapUsed: number;
+}
+
 interface QuietGcOptions {
   readonly log: (pauseMs: number) => void;
   readonly gc?: (options: GcOptions) => void;
+  readonly heap?: () => HeapSize;
   readonly clock?: QuietGcClock;
   readonly firstDelayMs?: number;
   readonly quietMs?: number;
@@ -29,6 +35,8 @@ export interface QuietGc {
 
 const FIRST_DELAY_MS = 1_000;
 const QUIET_MS = 10_000;
+const CHECK_MS = 1_000;
+const GROWTH_MARGIN = 16 * 1024 * 1024;
 
 const systemClock: QuietGcClock = {
   now: () => Date.now(),
@@ -52,6 +60,7 @@ export function exposeGc(): (options: GcOptions) => void {
 
 export function createQuietGc(options: QuietGcOptions): QuietGc {
   const clock = options.clock ?? systemClock;
+  const readHeap = options.heap ?? (() => process.memoryUsage());
   const firstDelayMs = options.firstDelayMs ?? FIRST_DELAY_MS;
   const quietMs = options.quietMs ?? QUIET_MS;
   let gc: ((options: GcOptions) => void) | null = options.gc ?? null;
@@ -62,7 +71,9 @@ export function createQuietGc(options: QuietGcOptions): QuietGc {
   let lastActivity = Number.NEGATIVE_INFINITY;
   let streams = 0;
   let quietDone = false;
+  let settledUsed = 0;
   let timer: { cancel(): void } | null = null;
+  let checkTimer: { cancel(): void } | null = null;
 
   const cancel = (): void => {
     timer?.cancel();
@@ -78,6 +89,26 @@ export function createQuietGc(options: QuietGcOptions): QuietGc {
     timer = clock.setTimeout(run, Math.max(0, due - clock.now()));
   };
 
+  const collect = (): void => {
+    const tools = gc ?? (gc = exposeGc());
+    const startedAt = clock.now();
+    tools({ type: "major", execution: "sync", flavor: "last-resort" });
+    settledUsed = readHeap().heapUsed;
+    options.log(clock.now() - startedAt);
+  };
+
+  const scheduleCheck = (): void => {
+    if (!started || stopped) return;
+    checkTimer = clock.setTimeout(check, CHECK_MS);
+  };
+
+  const check = (): void => {
+    checkTimer = null;
+    if (!started || stopped) return;
+    scheduleCheck();
+    if (readHeap().heapTotal - settledUsed > GROWTH_MARGIN) collect();
+  };
+
   const run = (): void => {
     timer = null;
     if (!started || stopped || streams > 0 || quietDone) {
@@ -89,10 +120,7 @@ export function createQuietGc(options: QuietGcOptions): QuietGc {
     }
     quietDone = true;
     firstDone = true;
-    const tools = gc ?? (gc = exposeGc());
-    const startedAt = clock.now();
-    tools({ type: "major", execution: "sync", flavor: "last-resort" });
-    options.log(clock.now() - startedAt);
+    collect();
   };
 
   const activity = (): void => {
@@ -121,12 +149,18 @@ export function createQuietGc(options: QuietGcOptions): QuietGc {
     start(): void {
       if (started || stopped) return;
       started = true;
+      settledUsed = readHeap().heapUsed;
       firstDue = clock.now() + firstDelayMs;
       schedule();
+      scheduleCheck();
     },
     stop(): void {
       stopped = true;
       cancel();
+      if (checkTimer !== null) {
+        checkTimer.cancel();
+        checkTimer = null;
+      }
     },
   };
 }

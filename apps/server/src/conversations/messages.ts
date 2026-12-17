@@ -52,6 +52,7 @@ import { deriveOnBotAnswer, deriveOnPersonMessage } from "./reply-learning.js";
 export const PAGE_LIMIT = 50;
 
 const PARSED_CACHE_CONVERSATIONS = 8;
+const PARSED_CACHE_ROWS = 2000;
 const ROW_COLUMNS = [
   "id",
   "conversation_id",
@@ -233,16 +234,22 @@ export function listStoredMessages(db: DatabaseSync, conversationId: string, aft
        ORDER BY seq ASC`,
     )
     .all(conversationId, afterSeq ?? 0);
-  const cache = conversationCache(db, conversationId);
-  return rows.map((row) => cachedStored(cache, row));
+  const caches = conversationCaches(db);
+  const cache = conversationCache(caches, conversationId);
+  const uncached = Math.max(0, rows.length - PARSED_CACHE_ROWS);
+  return rows.map((row, index) => (index < uncached ? toStored(row) : cachedStored(caches, cache, row)));
 }
 
-function conversationCache(db: DatabaseSync, conversationId: string): Map<string, CachedRow> {
+function conversationCaches(db: DatabaseSync): Map<string, Map<string, CachedRow>> {
   let caches = parsedRows.get(db);
   if (caches === undefined) {
     caches = new Map();
     parsedRows.set(db, caches);
   }
+  return caches;
+}
+
+function conversationCache(caches: Map<string, Map<string, CachedRow>>, conversationId: string): Map<string, CachedRow> {
   let cache = caches.get(conversationId);
   if (cache === undefined) cache = new Map<string, CachedRow>();
   caches.delete(conversationId);
@@ -255,14 +262,34 @@ function conversationCache(db: DatabaseSync, conversationId: string): Map<string
   return cache;
 }
 
-function cachedStored(cache: Map<string, CachedRow>, row: Row): StoredMessage {
+function cachedStored(
+  caches: Map<string, Map<string, CachedRow>>,
+  cache: Map<string, CachedRow>,
+  row: Row,
+): StoredMessage {
   const id = text(row, "id");
   const raw = ROW_COLUMNS.map((column) => row[column]);
   const cached = cache.get(id);
   if (cached !== undefined && sameRaw(cached.raw, raw)) return cached.stored;
   const stored = toStored(row);
   cache.set(id, { raw, stored });
+  trimRows(caches);
   return stored;
+}
+
+function trimRows(caches: Map<string, Map<string, CachedRow>>): void {
+  let total = 0;
+  for (const cache of caches.values()) total += cache.size;
+  while (total > PARSED_CACHE_ROWS) {
+    const oldest = caches.keys().next().value;
+    if (oldest === undefined) break;
+    const cache = caches.get(oldest);
+    const id = cache?.keys().next().value;
+    if (cache === undefined || id === undefined) break;
+    cache.delete(id);
+    total -= 1;
+    if (cache.size === 0) caches.delete(oldest);
+  }
 }
 
 function sameRaw(left: readonly unknown[], right: readonly unknown[]): boolean {

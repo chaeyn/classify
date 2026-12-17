@@ -41,12 +41,18 @@ class FakeClock implements QuietGcClock {
   }
 }
 
-function setup() {
+interface Heap {
+  heapTotal: number;
+  heapUsed: number;
+}
+
+function setup(heap: Heap = { heapTotal: 50_000_000, heapUsed: 40_000_000 }) {
   const clock = new FakeClock();
   const pauses: number[] = [];
   const calls: GcOptions[] = [];
   const quiet = createQuietGc({
     clock,
+    heap: () => heap,
     log: (pauseMs) => {
       pauses.push(pauseMs);
     },
@@ -55,7 +61,7 @@ function setup() {
       clock.time += 12;
     },
   });
-  return { clock, pauses, calls, quiet };
+  return { clock, pauses, calls, quiet, heap };
 }
 
 describe("quiet GC", () => {
@@ -141,6 +147,59 @@ describe("quiet GC", () => {
     clock.advance(60_000);
     expect(calls).toEqual([]);
     expect(pauses).toEqual([]);
+  });
+
+  it("collects during sustained activity once the heap exceeds its settled size", () => {
+    const { clock, pauses, calls, quiet, heap } = setup();
+    quiet.start();
+    clock.advance(1_000);
+    expect(calls).toHaveLength(1);
+    quiet.activity();
+    quiet.stream(true);
+    heap.heapTotal = 57_000_000;
+    clock.advance(500);
+    quiet.activity();
+    clock.advance(499);
+    expect(calls).toHaveLength(1);
+    heap.heapUsed = 38_000_000;
+    clock.advance(1);
+    expect(calls).toHaveLength(2);
+    expect(pauses).toEqual([12, 12]);
+    heap.heapTotal = 70_000_000;
+    clock.advance(999);
+    expect(calls).toHaveLength(2);
+    quiet.activity();
+    clock.advance(1);
+    expect(calls).toHaveLength(3);
+    expect(calls).toEqual([
+      { type: "major", execution: "sync", flavor: "last-resort" },
+      { type: "major", execution: "sync", flavor: "last-resort" },
+      { type: "major", execution: "sync", flavor: "last-resort" },
+    ]);
+  });
+
+  it("uses the heap at start as the settled size when activity delays the first quiet collection", () => {
+    const { clock, pauses, calls, quiet, heap } = setup();
+    quiet.start();
+    quiet.activity();
+    clock.advance(500);
+    quiet.activity();
+    heap.heapTotal = 70_000_000;
+    heap.heapUsed = 55_000_000;
+    clock.advance(500);
+    expect(calls).toHaveLength(1);
+    expect(pauses).toEqual([12]);
+    clock.advance(9_500);
+    expect(calls).toHaveLength(2);
+  });
+
+  it("does not collect for heap growth after stop", () => {
+    const { clock, calls, quiet, heap } = setup();
+    quiet.start();
+    quiet.stop();
+    heap.heapTotal = 90_000_000;
+    clock.advance(60_000);
+    expect(calls).toEqual([]);
   });
 
   it("exposes a synchronous GC when asked", () => {
