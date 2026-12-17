@@ -28,7 +28,7 @@ import { activeItems, addItem, appendLine, itemKey, ITEM_TEXT_CAP, retireItem, t
 export const TEAM_MEMORY_TOKEN_CAP = 600;
 const KEY_LIMIT = 256;
 const locks = new Map<string, Promise<unknown>>();
-const remembered = new WeakMap<DatabaseSync, Map<string, TeamMemoryChangeResult>>();
+const remembered = new WeakMap<DatabaseSync, Map<string, unknown>>();
 
 type TeamMemoryHost = Pick<Services, "db" | "hub" | "now" | "dataDir">;
 
@@ -42,7 +42,7 @@ interface TeamMemoryChangeResult extends TeamMemoryView {
   readonly message: string;
 }
 
-interface TeamInfo {
+export interface TeamInfo {
   readonly id: string;
   readonly title: string;
 }
@@ -112,7 +112,7 @@ export async function changeTeamMemory(
     if (access === "approve") return approveAndApply(host, caller, team, request, params.key);
   }
   return serial(team.id, () => {
-    const stored = rememberedResult(host.db, params.key);
+    const stored = rememberedResult(host.db, params.key) as TeamMemoryChangeResult | undefined;
     if (stored !== undefined) return stored;
     guardNewText(host, caller, request);
     const result = applyPlanned(host, caller, team, request, false);
@@ -128,7 +128,7 @@ async function approveAndApply(
   request: ChangeRequest,
   key: string,
 ): Promise<TeamMemoryChangeResult> {
-  const stored = rememberedResult(host.db, key);
+  const stored = rememberedResult(host.db, key) as TeamMemoryChangeResult | undefined;
   if (stored !== undefined) return stored;
   guardNewText(host, caller, request);
   const preview = planChange(host, team.id, readFiles(host, team.id), request, today(host), false);
@@ -156,7 +156,7 @@ async function approveAndApply(
     throw new MethodError("forbidden", "the approval was denied");
   }
   return serial(team.id, () => {
-    const existing = rememberedResult(host.db, key);
+    const existing = rememberedResult(host.db, key) as TeamMemoryChangeResult | undefined;
     if (existing !== undefined) return existing;
     const result = applyPlanned(host, caller, team, preview.exact, true);
     rememberResult(host.db, key, result);
@@ -499,7 +499,7 @@ function markUndone(host: TeamMemoryHost, undo: UndoRow): void {
   host.hub.flush();
 }
 
-function actorOf(db: DatabaseSync, caller: Caller): { readonly botId: string | null; readonly name: string } {
+export function actorOf(db: DatabaseSync, caller: Caller): { readonly botId: string | null; readonly name: string } {
   if (caller.kind !== "bot") return { botId: null, name: "The person" };
   const row = db.prepare("SELECT name FROM bots WHERE id = ?").get(caller.botId);
   const name = row === undefined ? "" : text(row, "name").trim();
@@ -531,7 +531,7 @@ function guardNewText(host: TeamMemoryHost, caller: Caller, request: ChangeReque
   }
 }
 
-function botAccess(host: TeamMemoryHost, caller: Extract<Caller, { kind: "bot" }>): "apply" | "approve" {
+export function botAccess(host: TeamMemoryHost, caller: Extract<Caller, { kind: "bot" }>): "apply" | "approve" {
   const row = host.db.prepare("SELECT trigger, team, plan_step FROM turns WHERE id = ?").get(caller.turnId);
   if (row === undefined) throw new MethodError("forbidden", "Team rules change only in a live turn.");
   const trigger = text(row, "trigger");
@@ -570,7 +570,7 @@ function requestOf(params: Params<"team.memory.change">): ChangeRequest {
   }
 }
 
-function resolveTeam(db: DatabaseSync, caller: Caller, requested: string | undefined): TeamInfo {
+export function resolveTeam(db: DatabaseSync, caller: Caller, requested: string | undefined): TeamInfo {
   if (caller.kind === "bot") {
     const row = db.prepare("SELECT id, kind, team_id FROM conversations WHERE id = ?").get(caller.conversationId);
     const kind = row === undefined ? null : text(row, "kind");
@@ -620,12 +620,12 @@ function today(host: TeamMemoryHost): string {
   return host.now().toISOString().slice(0, 10);
 }
 
-function rememberedResult(db: DatabaseSync, key: string): TeamMemoryChangeResult | undefined {
+export function rememberedResult(db: DatabaseSync, key: string): unknown {
   return remembered.get(db)?.get(key);
 }
 
-function rememberResult(db: DatabaseSync, key: string, result: TeamMemoryChangeResult): void {
-  const keys = remembered.get(db) ?? new Map<string, TeamMemoryChangeResult>();
+export function rememberResult(db: DatabaseSync, key: string, result: unknown): void {
+  const keys = remembered.get(db) ?? new Map<string, unknown>();
   if (!remembered.has(db)) remembered.set(db, keys);
   if (keys.size >= KEY_LIMIT && !keys.has(key)) {
     const oldest = keys.keys().next().value;
@@ -634,7 +634,7 @@ function rememberResult(db: DatabaseSync, key: string, result: TeamMemoryChangeR
   keys.set(key, result);
 }
 
-function serial<T>(teamId: string, work: () => T | Promise<T>): Promise<T> {
+export function serial<T>(teamId: string, work: () => T | Promise<T>): Promise<T> {
   const previous = locks.get(teamId) ?? Promise.resolve();
   const next = previous.then(work, work);
   const settled = next.catch(() => undefined);

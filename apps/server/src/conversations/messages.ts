@@ -26,10 +26,12 @@ import {
   secretCard,
   soulEvent,
   teamMemoryEvent,
+  teamRoutingEvent,
   teamTag,
   teamPlan,
   teamRoute,
   type TeamMemoryEvent,
+  type TeamRoutingEvent,
   type TeamPlan,
   type TeamRoute,
   type Message,
@@ -494,6 +496,7 @@ function toMessage(row: Row): Message {
       const soul = readSoulEvent(data["soul"]);
       const route = readRouteEvent(data["route"]);
       const teamMemory = readTeamMemoryEvent(data["teamMemory"]);
+      const teamRouting = readTeamRoutingEvent(data["teamRouting"]);
       value = {
         ...common,
         kind: "event",
@@ -504,6 +507,7 @@ function toMessage(row: Row): Message {
         ...(soul === null ? {} : { soul }),
         ...(route === null ? {} : { route }),
         ...(teamMemory === null ? {} : { teamMemory }),
+        ...(teamRouting === null ? {} : { teamRouting }),
         ...withRoutine(data),
       };
       break;
@@ -809,6 +813,12 @@ function readSoulEvent(value: unknown): SoulEvent | null {
 function readTeamMemoryEvent(value: unknown): TeamMemoryEvent | null {
   if (value === undefined || value === null) return null;
   const parsed = parse(teamMemoryEvent, value);
+  return parsed.ok ? parsed.value : null;
+}
+
+function readTeamRoutingEvent(value: unknown): TeamRoutingEvent | null {
+  if (value === undefined || value === null) return null;
+  const parsed = parse(teamRoutingEvent, value);
   return parsed.ok ? parsed.value : null;
 }
 

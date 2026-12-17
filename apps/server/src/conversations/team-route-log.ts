@@ -49,20 +49,21 @@ export function recordTeamRouteCorrection(
   db: DatabaseSync,
   post: string,
   correction: TeamRouteLogCorrection,
-): void {
+): boolean {
   try {
     const row = db.prepare("SELECT corrections FROM team_route_log WHERE post_id = ?").get(post);
-    if (row === undefined) return;
+    if (row === undefined) return false;
     const current = json(row, "corrections") as TeamRouteLogCorrection[];
-    if (correction.source === "re-mention" && current.at(-1)?.bot === correction.bot) return;
+    if (correction.source === "re-mention" && current.at(-1)?.bot === correction.bot) return false;
     const next = [...current, correction].slice(-50);
     db.prepare("UPDATE team_route_log SET corrections = ?, updated_at = ? WHERE post_id = ?").run(
       JSON.stringify(next),
       correction.at,
       post,
     );
+    return true;
   } catch {
-    return;
+    return false;
   }
 }
 

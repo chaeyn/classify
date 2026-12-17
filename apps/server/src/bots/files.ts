@@ -178,7 +178,7 @@ export function readBotInstructions(dataDir: string, botId: string): string {
   return readCapped(join(root, "instructions.md"), root).text;
 }
 
-type MemoryFileName = "facts.md" | "superseded.md";
+type MemoryFileName = "facts.md" | "superseded.md" | "routing.md";
 
 export function readMemoryText(folder: string, name: MemoryFileName): string {
   return readCapped(join(folder, name), memoryRoot(folder)).text;

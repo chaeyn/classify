@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contentWords, routingTerms, similarity, stripped } from "./routing-match.js";
+import { aboutOf, contentWords, routingTerms, similarity, stripped } from "./routing-match.js";
 
 const roster = [
   { id: "lead", name: "Lead" },
@@ -29,6 +29,16 @@ describe("routing match", () => {
   it("splits long CJK words into two-character routing terms", () => {
     expect(routingTerms("업로드")).toEqual(["업로", "로드"]);
     expect(routingTerms("upload the beta")).toEqual(["upload", "beta"]);
+  });
+
+  it("builds an about from stripped text, with single quotes and a safe cut", () => {
+    expect(aboutOf("@Ada upload a \"beta\"", roster)).toBe("upload a 'beta'");
+    const long = "word ".repeat(30).trim();
+    expect(aboutOf(long, roster)).toBe("word ".repeat(16).trim());
+    const noSpace = "a".repeat(100);
+    expect(aboutOf(noSpace, roster)).toBe("a".repeat(80));
+    const emoji = `${"x".repeat(79)}\u{1f680}\u{1f680}`;
+    expect(aboutOf(emoji, roster)).toBe("x".repeat(79));
   });
 
   it("computes Jaccard similarity and returns zero for an empty side", () => {
