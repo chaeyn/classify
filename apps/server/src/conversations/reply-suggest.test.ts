@@ -277,6 +277,32 @@ describe("example selection", () => {
     expect(examples).toEqual([{ bot: "Ready?", reply: "Ship the beta" }]);
   });
 
+  it("pairs a team reply with the newest answer before it, from the team or a seat", () => {
+    const world = seed({ fast: false });
+    createBot(world.host.db, { id: "bot-2", name: "Scout", chain: [{ account: "acct-1", model: "model-a" }] }, iso(START));
+    createTeam(world.host.db, { id: "team-1", title: "Launch", coordinator: "bot-1", members: ["bot-1", "bot-2"] }, iso(START));
+    const seat = seatOf(world.host.db, "team-1", "bot-2", iso(START));
+    const inTeam = { conversation: "team-1" };
+    put(world, "assistant", "Team answer", { ...inTeam, createdAt: iso(START) });
+    put(world, "assistant", "Seat answer", { conversation: seat, authorBotId: "bot-2", createdAt: iso(START + 1000) });
+    put(world, "step", "Read a file", { ...inTeam, createdAt: iso(START + 1500) });
+    put(world, "user", "After the seat", { ...inTeam, createdAt: iso(START + 2000) });
+    put(world, "user", "After a person", { ...inTeam, createdAt: iso(START + 3000) });
+    put(world, "assistant", "Same time", { ...inTeam, createdAt: iso(START + 4000) });
+    put(world, "user", "At the same time", { ...inTeam, createdAt: iso(START + 4000) });
+    put(world, "assistant", "Later answer", { ...inTeam, createdAt: iso(START + 5000) });
+    const examples = selectExamples(world.host.db, {
+      conversation: "team-1",
+      answerText: "",
+      answerBot: "bot-1",
+      now: new Date(START + 60 * 60_000),
+    });
+    expect(examples).toEqual([
+      { bot: "Same time", reply: "At the same time" },
+      { bot: "Seat answer", reply: "After the seat" },
+    ]);
+  });
+
   it("ranks up to 3 matching pairs first, then fills with recent pairs without duplicates", () => {
     const world = seed({ fast: false });
     createBot(world.host.db, { id: "bot-2", name: "Scout", chain: [{ account: "acct-1", model: "model-a" }] }, iso(START));
@@ -496,6 +522,39 @@ describe("style summary", () => {
     expect(world.requests).toHaveLength(3);
     expect(world.requests[2]?.messages[0]?.text ?? "").toContain("Short casual Korean. Often says ㄱㄱ.");
   });
+
+  it("keeps the server responsive when a long team history is checked for a stored suggestion", async () => {
+    const world = seed({ fast: true });
+    const { db } = world.host;
+    createBot(db, { id: "bot-2", name: "Scout", chain: [{ account: "acct-1", model: "model-a" }] }, iso(START));
+    createTeam(db, { id: "team-1", title: "Launch", coordinator: "bot-1", members: ["bot-1", "bot-2"] }, iso(START));
+    const seat = seatOf(db, "team-1", "bot-2", iso(START));
+    db.exec("BEGIN");
+    for (let index = 0; index < 1000; index += 1) {
+      const at = START + index * 4000;
+      put(world, "user", `Post ${String(index)}`, { conversation: "team-1", createdAt: iso(at) });
+      put(world, "assistant", `Answer ${String(index)}`, { conversation: "team-1", createdAt: iso(at + 1000) });
+      put(world, "assistant", `Seat answer ${String(index)}`, {
+        conversation: seat,
+        authorBotId: "bot-2",
+        createdAt: iso(at + 2000),
+      });
+    }
+    db.exec("COMMIT");
+    world.clock = START + 1000 * 4000;
+    insertStyle(world, { text: "Short.", builtAt: iso(world.clock), fromCount: 200, throughSeq: ownThroughSeq(world) });
+    const after = answerTurn(world, "Should we ship the beta?");
+    world.answers = [GO_REPLY];
+    await readReplySuggestion(world.host, { conversation: world.conversation, after });
+    await settleReplyStyleWork();
+
+    const startedAt = performance.now();
+    const stored = await readReplySuggestion(world.host, { conversation: world.conversation, after });
+    await settleReplyStyleWork();
+    expect(world.requests).toHaveLength(1);
+    expect(stored).toBeDefined();
+    expect(performance.now() - startedAt).toBeLessThan(500);
+  }, 60_000);
 
   it("sends only the person's own qualifying messages, newest first", async () => {
     const world = seed({ fast: true });
