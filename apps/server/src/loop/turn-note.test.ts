@@ -4,9 +4,11 @@ import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import { createBot, listBots } from "../bots/bots.js";
-import { provisionBotFolder } from "../bots/files.js";
+import { provisionBotFolder, writeMemoryText } from "../bots/files.js";
 import { soulFile } from "../bots/soul.js";
+import { createTeam, seatOf } from "../conversations/teams.js";
 import { migrate, openDatabase } from "../db/database.js";
+import { teamMemoryFolder } from "../permissions/paths.js";
 import { removeTempDirs, tempDatabaseFile } from "../db/temp-database.test-util.js";
 import { Hub } from "../protocol/hub.js";
 import { BotEndedTurn, type ModelEvent, type ModelRequest, type Provider, type ProviderAccount } from "../providers/index.js";
@@ -44,6 +46,39 @@ describe("the per-turn note", () => {
     expect(one?.note).toContain("Draft the launch plan");
     expect(two?.note).toContain("Review the launch plan with the team");
     expect(JSON.stringify(two?.messages)).not.toContain("Draft the launch plan");
+  });
+});
+
+describe("team memory changes during a session", () => {
+  it("keeps the system prompt the same, sends the changed rule lines as the note, and ends the note after compaction", async () => {
+    const { host, teamId, seatId, dataDir } = await setupTeam();
+    writeTeamRules(dataDir, teamId, "- Keep standup notes to one line (as of 2026-11-20)\n");
+    const requests: ModelRequest[] = [];
+    const provider = answering(requests);
+
+    const first = sendConversation(withProvider(host, provider), { conversation: seatId, id: "msg-1", text: "hello" });
+    await settle(host.db, first.turn);
+    expect(requests[0]?.system).toContain("# Team memory");
+    expect(requests[0]?.system).toContain("Keep standup notes to one line");
+    expect(requests[0]?.note ?? "").not.toContain("# Team memory, changed");
+
+    writeTeamRules(dataDir, teamId, "- Keep standup notes to three lines (as of 2026-12-01)\n");
+    const second = sendConversation(withProvider(host, provider), { conversation: seatId, id: "msg-2", text: "again" });
+    await settle(host.db, second.turn);
+    expect(requests[1]?.system).toBe(requests[0]?.system);
+    expect(requests[1]?.system).not.toContain("three lines");
+    expect(requests[1]?.note).toContain("# Team memory, changed");
+    expect(requests[1]?.note).toContain("Removed:\n- Keep standup notes to one line (as of 2026-11-20)");
+    expect(requests[1]?.note).toContain("Added:\n- Keep standup notes to three lines (as of 2026-12-01)");
+
+    const newest = host.db.prepare("SELECT max(seq) AS seq FROM messages WHERE conversation_id = ?").get(seatId) as
+      | { seq: number | null }
+      | undefined;
+    host.db.prepare("UPDATE conversations SET summarized_through_seq = ? WHERE id = ?").run(newest?.seq ?? 0, seatId);
+    const third = sendConversation(withProvider(host, provider), { conversation: seatId, id: "msg-3", text: "third" });
+    await settle(host.db, third.turn);
+    expect(requests[2]?.system).toContain("Keep standup notes to three lines");
+    expect(requests[2]?.note ?? "").not.toContain("# Team memory, changed");
   });
 });
 
@@ -121,6 +156,17 @@ function answering(requests: ModelRequest[]): Provider {
     },
     classify: () => ({ failure: "network", action: "stop", retryAfterSeconds: null, message: "failed" }),
   };
+}
+
+async function setupTeam(): Promise<{ host: LoopHost; teamId: string; seatId: string; dataDir: string }> {
+  const { host, dataDir } = await setup();
+  createBot(host.db, { id: "bot-2", name: "Other", chain: [{ account: "acct-1", model: "model-a" }] }, NOW);
+  createTeam(host.db, { id: "team-1", title: "Alpha", coordinator: "bot-1", members: ["bot-1", "bot-2"] }, NOW);
+  return { host, teamId: "team-1", seatId: seatOf(host.db, "team-1", "bot-1", NOW), dataDir };
+}
+
+function writeTeamRules(dataDir: string, teamId: string, text: string): void {
+  if (!writeMemoryText(teamMemoryFolder(dataDir, teamId), "facts.md", text)) throw new Error("team rules not written");
 }
 
 async function setup(): Promise<{ host: LoopHost; conversationId: string; dataDir: string }> {

@@ -82,7 +82,7 @@ import {
 import type { SecretStore } from "../secrets/store.js";
 import { meteredStream, recordModelUsage, turnCacheTtl, turnUsageKind, type WakeOrigin } from "../usage/model-usage.js";
 import { MODEL_TOOLS } from "../tools/catalog.js";
-import { sessionSources } from "./facts-snapshot.js";
+import { sessionSources, teamMemoryNote } from "./facts-snapshot.js";
 import { isQuickConversation, QUICK_COMMANDS_TEXT, quickSystemExtra, quickTools } from "../quick/context.js";
 import { connectionLines } from "../tools/connector.js";
 import { recordCorrection, recordToolEvidence } from "../skills/evidence.js";
@@ -1509,6 +1509,7 @@ async function composeRequest(
     active.trigger === "routine" || (active.trigger === "retry" && active.prompt !== null && active.prompt.length > 0);
   const note = [
     host.dataDir === undefined ? "" : soulNoteText(host.dataDir, active.botId),
+    host.dataDir === undefined ? "" : teamMemoryNote(host.db, host.dataDir, active.conversationId),
     replayPrompt ? ROUTINE_DELIVERY_NOTE : "",
     active.trigger === "bot" ? BOT_TURN_NOTE : "",
     active.trigger === "worker" ? WORKER_TURN_NOTE : "",

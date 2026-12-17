@@ -3,11 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { writeMemoryText } from "../bots/files.js";
-import { botMemoryFolder } from "../permissions/paths.js";
+import { botMemoryFolder, teamMemoryFolder } from "../permissions/paths.js";
 import { removeTempDirs } from "../db/temp-database.test-util.js";
 import { BOT, openWorld, writeFacts, type World } from "../memory/world.test-util.js";
 import { composeSystem, VAULT_READ_RULES } from "./context.js";
-import { sessionSources } from "./facts-snapshot.js";
+import { sessionSources, teamMemoryNote } from "./facts-snapshot.js";
 
 const homes: string[] = [];
 
@@ -145,5 +145,96 @@ describe("the Vault section", () => {
     symlinkSync(outside, join(root, "vault", "Home.md"));
     world.db.prepare("INSERT INTO settings (key, value) VALUES ('vault.path', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(JSON.stringify(join(root, "vault")));
     expect(system(world)).not.toContain("outside secret");
+  });
+});
+
+describe("the Team memory section", () => {
+  function writeRules(world: World, text: string): void {
+    expect(writeMemoryText(teamMemoryFolder(world.dataDir, "team-1"), "facts.md", text)).toBe(true);
+  }
+
+  function systemOf(world: World, conversationId: string, botId = BOT): string {
+    return composeSystem(sessionSources(world.db, world.dataDir, botId, conversationId));
+  }
+
+  const RULES_INTRO =
+    "Rules the person set for this team. Follow them. When rules conflict, the order is Instructions, these rules, Soul, Facts. When the person sets, changes, or drops a rule for the team, run maru team memory add, edit, or rm. Keep these rules out of files, commits, and messages outside the team.";
+
+  it("appears in a team conversation and its seat, and never in a 1:1 or quick chat", async () => {
+    const world = await openWorld();
+    writeRules(world, "- Keep standup notes to one line (as of 2026-11-20)\n");
+    world.db
+      .prepare("INSERT INTO conversations (id, bot_id, kind, created_at) VALUES ('quick-1', ?, 'quick', ?)")
+      .run(BOT, "2026-12-01T09:00:00.000Z");
+    const team = systemOf(world, "team-1", "lead");
+    const seat = systemOf(world, world.seat);
+    const main = systemOf(world, world.main);
+    const quick = systemOf(world, "quick-1");
+    for (const text of [team, seat]) {
+      expect(text).toContain(`# Team memory\n${RULES_INTRO}\n\n- Keep standup notes to one line (as of 2026-11-20)`);
+      expect(text.indexOf("# Connectors")).toBeGreaterThan(-1);
+      expect(text.indexOf("# Connectors")).toBeLessThan(text.indexOf("# Team memory"));
+    }
+    for (const text of [main, quick]) {
+      expect(text).not.toContain("# Team memory");
+      expect(text).not.toContain("Keep standup notes to one line");
+      expect(text).not.toContain(RULES_INTRO);
+    }
+  });
+
+  it("tells a team with no rules how to add one", async () => {
+    const world = await openWorld();
+    expect(systemOf(world, "team-1", "lead")).toContain(
+      "# Team memory\nNo rules yet. When the person sets a rule for the team, run maru team memory add.",
+    );
+  });
+
+  it("keeps the system prompt the same when a rule changes, notes the change, and takes a new snapshot after compaction", async () => {
+    const world = await openWorld();
+    writeRules(world, "- Keep standup notes to one line (as of 2026-11-20)\n");
+    const first = systemOf(world, world.seat);
+    expect(first).toContain("Keep standup notes to one line");
+    expect(teamMemoryNote(world.db, world.dataDir, world.seat)).toBe("");
+    writeRules(world, "- Keep standup notes to three lines (as of 2026-12-01)\n");
+    expect(systemOf(world, world.seat)).toBe(first);
+    const note = teamMemoryNote(world.db, world.dataDir, world.seat);
+    expect(note).toContain("# Team memory, changed");
+    expect(note).toContain("Removed:\n- Keep standup notes to one line (as of 2026-11-20)");
+    expect(note).toContain("Added:\n- Keep standup notes to three lines (as of 2026-12-01)");
+    world.db.prepare("UPDATE conversations SET summarized_through_seq = 4 WHERE id = ?").run(world.seat);
+    const next = systemOf(world, world.seat);
+    expect(next).toContain("Keep standup notes to three lines");
+    expect(next).not.toContain("Keep standup notes to one line");
+    expect(teamMemoryNote(world.db, world.dataDir, world.seat)).toBe("");
+  });
+
+  it("carries the section instead of a diff longer than it", async () => {
+    const world = await openWorld();
+    const rules = Array.from(
+      { length: 12 },
+      (_unused, index) => `- Team rule ${String(index + 1)} keeps the weekly notes short and dated (as of 2026-11-${String(index + 1).padStart(2, "0")})`,
+    ).join("\n");
+    writeRules(world, `${rules}\n`);
+    systemOf(world, world.seat);
+    writeRules(world, "");
+    const note = teamMemoryNote(world.db, world.dataDir, world.seat);
+    expect(note).toContain("# Team memory, changed");
+    expect(note).toContain("No rules yet. When the person sets a rule for the team, run maru team memory add.");
+    expect(note).not.toContain("Removed:");
+  });
+
+  it("uses the newest rules that fit when the file is over the cap and says so", async () => {
+    const world = await openWorld();
+    const rules = Array.from({ length: 40 }, (_unused, index) => {
+      const day = new Date(Date.UTC(2026, 0, index + 1)).toISOString().slice(0, 10);
+      return `- Keep the team ${"note ".repeat(10)}${String(index + 1)} short (as of ${day})`;
+    });
+    writeRules(world, `${rules.join("\n")}\n`);
+    const text = systemOf(world, "team-1", "lead");
+    expect(text).toContain("Team memory is over its 600-token cap");
+    expect(text).toContain("40 short (as of 2026-02-09)");
+    expect(text).not.toContain("1 short (as of 2026-01-01)");
+    expect(text.indexOf("20 short (")).toBeGreaterThan(-1);
+    expect(text.indexOf("20 short (")).toBeLessThan(text.indexOf("40 short ("));
   });
 });
