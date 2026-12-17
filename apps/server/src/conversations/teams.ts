@@ -68,40 +68,55 @@ export function teamThreadBlock(lines: readonly TeamThreadLine[], botId: string)
   return `Recent team messages:\n${others.map((line) => `${line.author}: ${line.text}`).join("\n")}`;
 }
 
-export function namedMembers(text: string, members: readonly TeamRosterMember[]): string[] {
+export interface MemberMention {
+  readonly botId: string;
+  readonly start: number;
+  readonly end: number;
+}
+
+export function memberMentions(text: string, members: readonly TeamRosterMember[]): MemberMention[] {
   const candidates = mentionCandidates(members);
+  const mentions: MemberMention[] = [];
+  let offset = 0;
+  const lines = text.split("\n");
+  lines.forEach((line, index) => {
+    if (!quotedLine(line)) {
+      if (index === 0) {
+        const started = matchAt(line, 0, candidates);
+        const next = started === null ? undefined : line[started.end];
+        if (started !== null && (next === "," || next === ":")) {
+          mentions.push({ botId: started.botId, start: offset, end: offset + started.end + 1 });
+        }
+      }
+      let at = 0;
+      while (at < line.length) {
+        const char = line[at];
+        const previous = at === 0 ? undefined : line[at - 1];
+        if (char !== "@" || (previous !== undefined && wordChar(previous))) {
+          at += 1;
+          continue;
+        }
+        const matched = matchAt(line, at + 1, candidates);
+        if (matched === null) {
+          at += 1;
+          continue;
+        }
+        mentions.push({ botId: matched.botId, start: offset + at, end: offset + matched.end });
+        at = matched.end;
+      }
+    }
+    offset += line.length + 1;
+  });
+  return mentions;
+}
+
+export function namedMembers(text: string, members: readonly TeamRosterMember[]): string[] {
   const found: string[] = [];
   const seen = new Set<string>();
-  const add = (id: string): void => {
-    if (seen.has(id)) return;
-    seen.add(id);
-    found.push(id);
-  };
-  const lines = text.split("\n");
-  const first = lines[0] ?? "";
-  if (!quotedLine(first)) {
-    const started = matchAt(text, 0, candidates);
-    const next = started === null ? undefined : text[started.end];
-    if (started !== null && (next === "," || next === ":")) add(started.botId);
-  }
-  for (const line of lines) {
-    if (quotedLine(line)) continue;
-    let index = 0;
-    while (index < line.length) {
-      const char = line[index];
-      const previous = index === 0 ? undefined : line[index - 1];
-      if (char !== "@" || (previous !== undefined && wordChar(previous))) {
-        index += 1;
-        continue;
-      }
-      const matched = matchAt(line, index + 1, candidates);
-      if (matched === null) {
-        index += 1;
-        continue;
-      }
-      add(matched.botId);
-      index = matched.end;
-    }
+  for (const mention of memberMentions(text, members)) {
+    if (seen.has(mention.botId)) continue;
+    seen.add(mention.botId);
+    found.push(mention.botId);
   }
   return found;
 }
