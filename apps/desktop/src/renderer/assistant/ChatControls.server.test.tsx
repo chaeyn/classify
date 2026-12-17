@@ -317,11 +317,12 @@ describe('composer controls for a Maru Server bot', () => {
     const order = [...menu.querySelectorAll('.menu-group-label, .menu-item-title')].map(
       (node) => node.textContent,
     )
-    expect(order.slice(0, 15)).toEqual([
+    expect(order.slice(0, 16)).toEqual([
       'Default',
       'Antigravity',
       'Gemini 3 Pro',
       'Gemini 3 Flash',
+      'Gemini 4 Neon',
       'Claude',
       'Claude Fable 5.2',
       'Claude Opus 5.5',
