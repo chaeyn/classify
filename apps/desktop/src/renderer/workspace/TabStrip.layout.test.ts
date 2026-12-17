@@ -19,6 +19,7 @@ type LayoutRow = {
   readonly listScroll: number
   readonly listClient: number
   readonly longTab: number
+  readonly titleFontPx: number
 }
 
 function electronBinary(): string {
@@ -102,6 +103,9 @@ function fixtureHtml(): string {
       listScroll: list.scrollWidth,
       listClient: list.clientWidth,
       longTab: round(tabs[0].getBoundingClientRect().width),
+      titleFontPx: parseFloat(
+        getComputedStyle(tabs[0].querySelector('.workspace-tab-title')).fontSize,
+      ),
     }
   }
 </script>`
@@ -225,6 +229,7 @@ describe('tab strip layout', () => {
         const row = rowAt(rows, width)
         expect(row.gapPx, `${width}px gap`).toBeCloseTo(row.spacePx, 0)
         expect(row.longTab, `${width}px tab`).toBeLessThanOrEqual(200)
+        expect(row.titleFontPx, `${width}px title size`).toBeCloseTo(13.5, 1)
       }
       const tight = rowAt(rows, 240)
       expect(tight.listToNew).toBeCloseTo(tight.spacePx, 0)

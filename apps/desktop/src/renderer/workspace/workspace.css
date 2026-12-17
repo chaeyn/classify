@@ -310,6 +310,7 @@
 .workspace-tab-title {
   display: block;
   overflow: hidden;
+  font-size: var(--tab-pane-row-step);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

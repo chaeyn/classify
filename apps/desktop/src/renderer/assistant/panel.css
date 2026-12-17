@@ -1208,7 +1208,7 @@ html:lang(ko)
 .team-row-name {
   overflow: hidden;
   color: var(--text-primary);
-  font-size: var(--text-sm);
+  font-size: var(--tab-pane-team-header);
   font-weight: var(--weight-medium);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1216,7 +1216,7 @@ html:lang(ko)
 
 .team-row-count {
   color: var(--text-quaternary);
-  font-size: var(--text-2xs);
+  font-size: var(--tab-pane-team-header);
 }
 
 .team-dialog {
@@ -1306,7 +1306,7 @@ html:lang(ko)
 .team-member-name {
   overflow: hidden;
   color: var(--text-primary);
-  font-size: var(--text-sm);
+  font-size: var(--tab-pane-team-header);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1314,7 +1314,7 @@ html:lang(ko)
 .team-member-title,
 .team-member-note {
   color: var(--text-quaternary);
-  font-size: var(--text-2xs);
+  font-size: var(--tab-pane-team-header);
 }
 
 .team-member-title {
@@ -2421,7 +2421,8 @@ html:lang(ko) .system-line-model-name {
 
 .conversation-main .thread > .message > .bubble,
 .conversation-main .thread > .work .work-report {
-  font-size: var(--text-sm);
+  font-size: var(--chat-row-size);
+  line-height: var(--chat-row-line);
 }
 
 .message[data-role='assistant'] .bubble {
