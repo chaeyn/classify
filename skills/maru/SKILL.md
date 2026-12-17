@@ -22,23 +22,23 @@ Index (read one section with offset and limit):
 - `## maru doc text`: lines 98-102
 - `## maru bot`: lines 103-110
 - `## maru bot message`: lines 111-115
-- `## maru team`: lines 116-119
-- `## maru team memory`: lines 120-128
-- `## maru env`: lines 129-132
-- `## maru worker`: lines 133-144
-- `## maru routine`: lines 145-151
-- `## maru soul`: lines 152-163
-- `## maru later`: lines 164-170
-- `## maru hook`: lines 171-180
-- `## maru device`: lines 181-190
-- `## maru agent`: lines 191-194
-- `## maru account`: lines 195-201
-- `## maru model`: lines 202-205
-- `## maru settings`: lines 206-209
-- `## maru import`: lines 210-213
-- `## maru backup`: lines 214-217
-- `## Routing`: lines 218-223
-- `## Approval`: lines 224-227
+- `## maru team`: lines 116-120
+- `## maru team memory`: lines 121-129
+- `## maru env`: lines 130-133
+- `## maru worker`: lines 134-145
+- `## maru routine`: lines 146-152
+- `## maru soul`: lines 153-164
+- `## maru later`: lines 165-171
+- `## maru hook`: lines 172-181
+- `## maru device`: lines 182-191
+- `## maru agent`: lines 192-195
+- `## maru account`: lines 196-202
+- `## maru model`: lines 203-206
+- `## maru settings`: lines 207-210
+- `## maru import`: lines 211-214
+- `## maru backup`: lines 215-218
+- `## Routing`: lines 219-224
+- `## Approval`: lines 225-228
 
 ## maru send
 
@@ -115,6 +115,7 @@ Index (read one section with offset and limit):
 
 ## maru team
 
+- `maru team handoff <bot>` hands the team post you are answering to another member. Run it before you start the work when another member should have answered it; then end with one line that says who has it. For a question, or for one part of the work, use `maru bot message`.
 - `maru team route-log [--since <date>] [--json | --jsonl]` prints stored team routing decisions for evaluation, including the context sent, each router's raw reply and outcome, final roles, and corrections.
 
 ## maru team memory

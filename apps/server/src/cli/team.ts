@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { FeatureMissingError, type Conversation, type TeamRouteLogRow } from "@chaeyn/maru-protocol";
+import { FeatureMissingError, type Conversation, type TeamRoute, type TeamRouteLogRow } from "@chaeyn/maru-protocol";
 import { DaemonError, UsageError } from "../daemon/errors.js";
 import { callMethod } from "./client.js";
 import {
@@ -26,6 +26,7 @@ export type TeamArgs =
     }
   | { readonly action: "rm"; readonly id: string }
   | { readonly action: "reroute"; readonly post: string; readonly bot: string }
+  | { readonly action: "handoff"; readonly bot: string }
   | {
       readonly action: "route-log";
       readonly since?: string;
@@ -39,6 +40,7 @@ export const TEAM_USAGE = `  team add <id> --title <title> --coordinator <bot> -
                                        change a team
   team rm <id>                         delete a team
   team reroute <post> <bot>            let another member answer a team post
+  team handoff <bot>                   hand the team post you answer to another member
   team route-log [--since <date>] [--json|--jsonl]
                                        print stored team routing decisions
 ${TEAM_MEMORY_USAGE}`;
@@ -47,6 +49,7 @@ const ADD_USAGE = "usage: maru team add <id> --title <title> --coordinator <bot>
 const SET_USAGE = "usage: maru team set <id> [--title <title>] [--coordinator <bot>] [--member <bot>]";
 const RM_USAGE = "usage: maru team rm <id>";
 const REROUTE_USAGE = "usage: maru team reroute <post> <bot>";
+const HANDOFF_USAGE = "usage: maru team handoff <bot>";
 const ROUTE_LOG_USAGE = "usage: maru team route-log [--since <date>] [--json | --jsonl]";
 
 export function parseTeamArgs(argv: readonly string[]): TeamArgs {
@@ -55,9 +58,10 @@ export function parseTeamArgs(argv: readonly string[]): TeamArgs {
   if (action === "set") return parseSet(rest);
   if (action === "rm") return parseRm(rest);
   if (action === "reroute") return parseReroute(rest);
+  if (action === "handoff") return parseHandoff(rest);
   if (action === "route-log") return parseRouteLog(rest);
   if (action === "memory") return { action: "memory", memory: parseTeamMemoryArgs(rest) };
-  throw new UsageError("usage: maru team add | set | rm | reroute | route-log | memory");
+  throw new UsageError("usage: maru team add | set | rm | reroute | handoff | route-log | memory");
 }
 
 export async function runTeam(args: TeamArgs, socketPath: string, env?: NodeJS.ProcessEnv): Promise<string> {
@@ -95,7 +99,18 @@ export async function runTeam(args: TeamArgs, socketPath: string, env?: NodeJS.P
   }
   if (args.action === "reroute") {
     const route = await callMethod(socketPath, "team.reroute", { post: args.post, bot: args.bot, key: randomUUID() }, undefined, env);
-    return route.roles.map((item) => `${item.bot}  ${item.role}\n`).join("");
+    return formatRoute(route);
+  }
+  if (args.action === "handoff") {
+    const route = await callMethod(socketPath, "team.handoff", { bot: args.bot, key: randomUUID() }, undefined, env).catch(
+      (error: unknown) => {
+        if (error instanceof DaemonError && error.code === "unknown_method") {
+          throw new FeatureMissingError({ side: "server", feature: "team.handoff" });
+        }
+        throw error;
+      },
+    );
+    return formatRoute(route);
   }
   if (args.action === "route-log") {
     const { rows } = await callMethod(
@@ -157,6 +172,12 @@ function parseReroute(argv: readonly string[]): TeamArgs {
   return { action: "reroute", post, bot };
 }
 
+function parseHandoff(argv: readonly string[]): TeamArgs {
+  const [bot, ...extra] = argv;
+  if (bot === undefined || bot.startsWith("-") || extra.length > 0) throw new UsageError(HANDOFF_USAGE);
+  return { action: "handoff", bot };
+}
+
 function parseRouteLog(argv: readonly string[]): TeamArgs {
   let since: string | undefined;
   let format: "text" | "json" | "jsonl" = "text";
@@ -205,10 +226,17 @@ export function formatRouteLog(rows: readonly TeamRouteLogRow[], format: "text" 
   return rows
     .map((row) => {
       const roles = row.roles.map((item) => `${item.bot}:${item.role}`).join(",");
-      const corrections = row.corrections.length === 0 ? "" : ` corrections=${row.corrections.map((item) => item.bot).join(",")}`;
+      const corrections =
+        row.corrections.length === 0
+          ? ""
+          : ` corrections=${row.corrections.map((item) => (item.source === undefined ? item.bot : `${item.source}:${item.bot}`)).join(",")}`;
       return `${row.createdAt}  ${row.post}  ${row.conversation}  ${row.backend}  ${roles}${corrections}\n`;
     })
     .join("");
+}
+
+function formatRoute(route: TeamRoute): string {
+  return route.roles.map((item) => `${item.bot}  ${item.role}\n`).join("");
 }
 
 interface Flags {

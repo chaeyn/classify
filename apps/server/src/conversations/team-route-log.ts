@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { MAX_TEAM_ROUTE_LOG_ROWS, type TeamPostRole, type TeamRouteAttemptOutcome, type TeamRouteBackend, type TeamRouteLogAttempt, type TeamRouteLogContext, type TeamRouteLogRow } from "@chaeyn/maru-protocol";
+import { MAX_TEAM_ROUTE_LOG_ROWS, type TeamPostRole, type TeamRouteAttemptOutcome, type TeamRouteBackend, type TeamRouteLogAttempt, type TeamRouteLogContext, type TeamRouteLogCorrection, type TeamRouteLogRow } from "@chaeyn/maru-protocol";
 import { json, text, type Row } from "../db/rows.js";
 
 export interface RouteLogAttempt {
@@ -48,12 +48,13 @@ export function recordTeamRouteLog(db: DatabaseSync, entry: RouteLogEntry): void
 export function recordTeamRouteCorrection(
   db: DatabaseSync,
   post: string,
-  correction: { readonly bot: string; readonly at: string },
+  correction: TeamRouteLogCorrection,
 ): void {
   try {
     const row = db.prepare("SELECT corrections FROM team_route_log WHERE post_id = ?").get(post);
     if (row === undefined) return;
-    const current = json(row, "corrections") as { readonly bot: string; readonly at: string }[];
+    const current = json(row, "corrections") as TeamRouteLogCorrection[];
+    if (correction.source === "re-mention" && current.at(-1)?.bot === correction.bot) return;
     const next = [...current, correction].slice(-50);
     db.prepare("UPDATE team_route_log SET corrections = ?, updated_at = ? WHERE post_id = ?").run(
       JSON.stringify(next),
@@ -75,6 +76,26 @@ export function readTeamRouteLog(db: DatabaseSync, since?: string): TeamRouteLog
           .prepare(`SELECT ${COLUMNS} FROM team_route_log WHERE created_at >= ? ORDER BY created_at DESC, rowid DESC LIMIT ?`)
           .all(since, MAX_TEAM_ROUTE_LOG_ROWS);
   return rows.reverse().map(toRow);
+}
+
+export function readTeamRouteLogPost(db: DatabaseSync, post: string): TeamRouteLogRow | null {
+  const row = db.prepare(`SELECT ${COLUMNS} FROM team_route_log WHERE post_id = ?`).get(post);
+  return row === undefined ? null : toRow(row);
+}
+
+export function latestTeamRouteLogRow(
+  db: DatabaseSync,
+  conversation: string,
+  exceptPost: string,
+): TeamRouteLogRow | null {
+  const row = db
+    .prepare(
+      `SELECT ${COLUMNS} FROM team_route_log
+       WHERE conversation_id = ? AND post_id <> ?
+       ORDER BY created_at DESC, rowid DESC LIMIT 1`,
+    )
+    .get(conversation, exceptPost);
+  return row === undefined ? null : toRow(row);
 }
 
 function toRow(row: Row): TeamRouteLogRow {

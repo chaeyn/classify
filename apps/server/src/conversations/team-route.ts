@@ -1,15 +1,17 @@
 import type { DatabaseSync } from "node:sqlite";
 import { choice, noul, type Questions } from "@typesafe-ai/sdk";
-import type { Params, Result, TeamPostRole, TeamRoute } from "@chaeyn/maru-protocol";
+import type { Params, Result, TeamPostRole, TeamRoute, TeamRouteLogRow } from "@chaeyn/maru-protocol";
 import type { TeamPlanSeed, TeamPlanStepSeed } from "../loop/engine.js";
 import { parse, teamRoute } from "@chaeyn/maru-protocol";
-import { providerAccountFor } from "../accounts/accounts.js";
+import { providerAccountFor, type AccountLog } from "../accounts/accounts.js";
 import { readTurnSources } from "../bots/files.js";
 import { soulScope } from "../bots/soul.js";
 import { appendEvent, withTransaction } from "../db/database.js";
-import { text } from "../db/rows.js";
+import { jsonOrNull, text, textOrNull } from "../db/rows.js";
 import { chainFor, entrySkipReason } from "../loop/fallback.js";
 import { deliverTeamAnswer, launchHeld, sendConversation, type LoopHost, type TeamSendDecision } from "../loop/engine.js";
+import { contentWords, routingTerms, similarity, stripped } from "../memory/routing-match.js";
+import type { Caller } from "../protocol/dispatch.js";
 import { MethodError } from "../protocol/errors.js";
 import type { AgentToolResult, ModelTool } from "../providers/index.js";
 import { meteredStream, recordModelUsage } from "../usage/model-usage.js";
@@ -35,7 +37,7 @@ import {
   type TeamPostFacts,
   type TeamRosterMember,
 } from "./teams.js";
-import { recordTeamRouteCorrection, recordTeamRouteLog, type RouteLogAttempt } from "./team-route-log.js";
+import { recordTeamRouteCorrection, recordTeamRouteLog, latestTeamRouteLogRow, readTeamRouteLogPost, type RouteLogAttempt } from "./team-route-log.js";
 import {
   JEV_TIMEOUT_MS,
   jevClient,
@@ -65,6 +67,12 @@ const LINE_LIMIT = TEAM_THREAD_LINE_LIMIT;
 const POST_LIMIT = 2000;
 const SCOPE_LIMIT = 600;
 const NONE = "none";
+const RE_MENTION_WINDOW_MS = 5 * 60 * 1000;
+const RE_MENTION_REPLY_WINDOW_MS = 30 * 60 * 1000;
+const REPEAT_SIMILARITY = 0.6;
+const HANDOFF_KEY_LIMIT = 256;
+
+type RouteHost = LoopHost & { readonly log?: AccountLog };
 
 export interface RouteMember {
   readonly id: string;
@@ -128,13 +136,14 @@ type LeaderRouter = (
 let leaderRouter: LeaderRouter = askLeader;
 const queues = new WeakMap<DatabaseSync, Map<string, Promise<unknown>>>();
 const inflight = new WeakMap<DatabaseSync, Map<string, Promise<Result<"conversation.send">>>>();
+const handoffKeys = new WeakMap<DatabaseSync, Map<string, TeamRoute>>();
 
 export function setTeamRouters(next: { readonly jev?: JevFactory | null; readonly leader?: LeaderRouter | null }): void {
   if (next.jev !== undefined) setJevFactory(next.jev);
   if (next.leader !== undefined) leaderRouter = next.leader ?? askLeader;
 }
 
-export async function sendPost(host: LoopHost, params: Params<"conversation.send">): Promise<Result<"conversation.send">> {
+export async function sendPost(host: RouteHost, params: Params<"conversation.send">): Promise<Result<"conversation.send">> {
   const row = host.db.prepare("SELECT kind FROM conversations WHERE id = ?").get(params.conversation);
   if (row === undefined || text(row, "kind") !== "team" || stored(host.db, params.id)) return sendConversation(host, params);
   const posts = mapFor(inflight, host.db);
@@ -179,7 +188,16 @@ export async function sendPost(host: LoopHost, params: Params<"conversation.send
       facts,
       params.id,
     );
-    return sendConversation(host, params, decision);
+    const result = sendConversation(host, params, decision);
+    try {
+      recordReMention(host, params, facts);
+    } catch (error) {
+      host.log?.("error", "team re-mention", {
+        team: params.conversation,
+        error: error instanceof Error ? error.name : "Error",
+      });
+    }
+    return result;
   });
   posts.set(params.id, work);
   try {
@@ -879,37 +897,101 @@ function scopeOf(host: LoopHost, botId: string, name: string): string {
 }
 
 export function rerouteTeamPost(host: LoopHost, params: Params<"team.reroute">): TeamRoute {
+  return moveTeamPost(host, { post: params.post, bot: params.bot, source: "reroute" });
+}
+
+export function handoffTeamPost(host: LoopHost, caller: Caller, params: Params<"team.handoff">): TeamRoute {
+  const remembered = handoffKeys.get(host.db)?.get(params.key);
+  if (remembered !== undefined) return remembered;
+  if (caller.kind !== "bot") throw new MethodError("forbidden", "Use maru team reroute.");
+  const turn = host.db
+    .prepare(
+      `SELECT turns.trigger AS trigger, turns.team_post_id AS team_post_id, turns.plan_step AS plan_step,
+              json_extract(turns.team, '$.role') AS role, turns.conversation_id AS conversation_id,
+              conversations.kind AS kind, conversations.team_id AS team_id
+       FROM turns JOIN conversations ON conversations.id = turns.conversation_id
+       WHERE turns.id = ?`,
+    )
+    .get(caller.turnId);
+  const role = turn === undefined ? "invalid" : textOrNull(turn, "role");
+  const teamId =
+    turn === undefined
+      ? null
+      : text(turn, "kind") === "team"
+        ? text(turn, "conversation_id")
+        : text(turn, "kind") === "seat"
+          ? textOrNull(turn, "team_id")
+          : null;
+  if (
+    turn === undefined ||
+    text(turn, "trigger") !== "user" ||
+    textOrNull(turn, "team_post_id") === null ||
+    textOrNull(turn, "plan_step") !== null ||
+    (role !== null && role !== "answer") ||
+    teamId === null
+  ) {
+    throw new MethodError("forbidden", "Only the bot that answers a team post can hand it over.");
+  }
+  const post = textOrNull(turn, "team_post_id");
+  if (post === null) throw new MethodError("forbidden", "Only the bot that answers a team post can hand it over.");
+  const facts = teamPostFacts(host.db, teamId, "", undefined);
+  const target = resolveMember(facts.roster, params.bot);
+  if (target === null) throw new MethodError("invalid_params", `${params.bot} is not a member of this team`);
+  if (target === caller.botId) throw new MethodError("invalid_params", "you cannot hand this post to yourself");
+  const had = host.db
+    .prepare(
+      `SELECT 1 FROM turns JOIN conversations ON conversations.id = turns.conversation_id
+       WHERE turns.team_post_id = ? AND conversations.bot_id = ? LIMIT 1`,
+    )
+    .get(post, target);
+  if (had !== undefined) {
+    const name = facts.roster.find((member) => member.id === target)?.name ?? target;
+    throw new MethodError("conflict", `${name} already had this post.`);
+  }
+  const route = moveTeamPost(host, { post, bot: target, source: "handoff" });
+  rememberHandoff(host.db, params.key, route);
+  return route;
+}
+
+function moveTeamPost(
+  host: LoopHost,
+  input: { readonly post: string; readonly bot: string; readonly source: "handoff" | "reroute" },
+): TeamRoute {
   const result = withTransaction(host.db, () => {
     const row = host.db
       .prepare("SELECT conversation_id, text, data FROM messages WHERE id = ? AND kind = 'user'")
-      .get(params.post);
-    if (row === undefined) throw new MethodError("not_found", `no team post ${params.post}`);
+      .get(input.post);
+    if (row === undefined) throw new MethodError("not_found", `no team post ${input.post}`);
     const data = JSON.parse(text(row, "data")) as Record<string, unknown>;
     const parsed = parse(teamRoute, data["teamRoute"]);
-    if (!parsed.ok) throw new MethodError("not_found", `message ${params.post} is not a routed team post`);
+    if (!parsed.ok) throw new MethodError("not_found", `message ${input.post} is not a routed team post`);
     const route = parsed.value;
     const teamId = text(row, "conversation_id");
     const facts = teamPostFacts(host.db, teamId, text(row, "text"), undefined);
-    if (!facts.roster.some((member) => member.id === params.bot)) {
-      throw new MethodError("invalid_params", `${params.bot} is not a member of this team`);
+    if (!facts.roster.some((member) => member.id === input.bot)) {
+      throw new MethodError("invalid_params", `${input.bot} is not a member of this team`);
     }
-    if (route.roles.some((item) => item.bot === params.bot && item.role === "answer")) return { route, launches: [] as string[] };
+    if (route.roles.some((item) => item.bot === input.bot && item.role === "answer")) return { route, launches: [] as string[] };
+    const from = route.roles
+      .filter((item) => item.role === "answer")
+      .map((item) => item.bot)
+      .slice(0, 6);
     const now = host.now().toISOString();
     const roles = [
-      { bot: params.bot, role: "answer" as const },
-      ...route.roles.filter((item) => item.bot !== params.bot).map((item) => (item.role === "answer" ? { ...item, role: "read" as const } : item)),
+      { bot: input.bot, role: "answer" as const },
+      ...route.roles.filter((item) => item.bot !== input.bot).map((item) => (item.role === "answer" ? { ...item, role: "read" as const } : item)),
     ];
-    const next: TeamRoute = { ...route, roles, corrections: [...(route.corrections ?? []), { bot: params.bot, at: now }] };
-    host.db.prepare("UPDATE messages SET data = ? WHERE id = ?").run(JSON.stringify({ ...data, teamRoute: next }), params.post);
-    recordTeamRouteCorrection(host.db, params.post, { bot: params.bot, at: now });
-    appendEvent(host.db, { type: "message", ref: params.post, createdAt: now });
-    const seat = seatOf(host.db, teamId, params.bot, now);
-    const thread = teamThreadBlock(recentTeamLines(host.db, teamId, { excludePost: params.post }), params.bot);
+    const next: TeamRoute = { ...route, roles, corrections: [...(route.corrections ?? []), { bot: input.bot, at: now }] };
+    host.db.prepare("UPDATE messages SET data = ? WHERE id = ?").run(JSON.stringify({ ...data, teamRoute: next }), input.post);
+    recordTeamRouteCorrection(host.db, input.post, { bot: input.bot, at: now, source: input.source, from });
+    appendEvent(host.db, { type: "message", ref: input.post, createdAt: now });
+    const seat = seatOf(host.db, teamId, input.bot, now);
+    const thread = teamThreadBlock(recentTeamLines(host.db, teamId, { excludePost: input.post }), input.bot);
     return {
       route: next,
       launches: deliverTeamAnswer(host, {
         conversationId: seat,
-        team: { conversation: teamId, post: params.post },
+        team: { conversation: teamId, post: input.post },
         text: text(row, "text"),
         ...(thread.length === 0 ? {} : { thread }),
       }),
@@ -918,6 +1000,115 @@ export function rerouteTeamPost(host: LoopHost, params: Params<"team.reroute">):
   for (const turnId of result.launches) launchHeld(host, turnId);
   host.hub.flush();
   return result.route;
+}
+
+function rememberHandoff(db: DatabaseSync, key: string, route: TeamRoute): void {
+  let keys = handoffKeys.get(db);
+  if (keys === undefined) {
+    keys = new Map<string, TeamRoute>();
+    handoffKeys.set(db, keys);
+  }
+  if (keys.size >= HANDOFF_KEY_LIMIT && !keys.has(key)) {
+    const oldest = keys.keys().next().value;
+    if (oldest !== undefined) keys.delete(oldest);
+  }
+  keys.set(key, route);
+}
+
+function recordReMention(host: LoopHost, params: Params<"conversation.send">, facts: TeamPostFacts): void {
+  if (facts.named.length !== 1) return;
+  const bot = facts.named[0];
+  if (bot === undefined) return;
+  const teamId = params.conversation;
+  const row = previousRouteLog(host.db, teamId, params);
+  if (row === null || row.conversation !== teamId) return;
+  if (row.context.named.length !== 0 || row.context.quotedAuthor !== null) return;
+  const p1Route = messageRoute(host.db, teamId, row.post);
+  if (p1Route === null) return;
+  if (p1Route.roles.some((item) => item.bot === bot && (item.role === "answer" || item.role === "work"))) return;
+  const now = host.now();
+  const age = now.getTime() - Date.parse(row.createdAt);
+  const reply = params.replyTo !== undefined;
+  if (!Number.isFinite(age) || age > (reply ? RE_MENTION_REPLY_WINDOW_MS : RE_MENTION_WINDOW_MS)) return;
+  if (!refersToPost(row.context.post, row.context.members, params, facts.roster)) return;
+  const from = p1Route.roles
+    .filter((item) => item.role === "answer")
+    .map((item) => item.bot)
+    .slice(0, 6);
+  recordTeamRouteCorrection(host.db, row.post, {
+    bot,
+    at: now.toISOString(),
+    source: "re-mention",
+    from,
+    post: params.id,
+  });
+}
+
+function previousRouteLog(
+  db: DatabaseSync,
+  teamId: string,
+  params: Params<"conversation.send">,
+): TeamRouteLogRow | null {
+  if (params.replyTo === undefined) return latestTeamRouteLogRow(db, teamId, params.id);
+  const target = db
+    .prepare(
+      `SELECT messages.kind AS kind, messages.conversation_id AS conversation_id, messages.data AS data,
+              turns.team_post_id AS team_post_id
+       FROM messages LEFT JOIN turns ON turns.id = messages.turn_id
+       WHERE messages.id = ?`,
+    )
+    .get(params.replyTo);
+  if (target === undefined) return null;
+  if (text(target, "kind") === "user" && text(target, "conversation_id") === teamId) {
+    const data = jsonOrNull(target, "data");
+    if (typeof data === "object" && data !== null && !Array.isArray(data)) {
+      const parsed = parse(teamRoute, (data as Record<string, unknown>)["teamRoute"]);
+      if (parsed.ok) {
+        const row = readTeamRouteLogPost(db, params.replyTo);
+        return row !== null && row.conversation === teamId ? row : null;
+      }
+    }
+  }
+  if (text(target, "kind") === "assistant") {
+    const post = textOrNull(target, "team_post_id");
+    if (post !== null) {
+      const row = readTeamRouteLogPost(db, post);
+      return row !== null && row.conversation === teamId ? row : null;
+    }
+  }
+  return null;
+}
+
+function messageRoute(db: DatabaseSync, teamId: string, post: string): TeamRoute | null {
+  const row = db.prepare("SELECT conversation_id, kind, data FROM messages WHERE id = ?").get(post);
+  if (row === undefined || text(row, "conversation_id") !== teamId || text(row, "kind") !== "user") return null;
+  const data = jsonOrNull(row, "data");
+  if (typeof data !== "object" || data === null || Array.isArray(data)) return null;
+  const parsed = parse(teamRoute, (data as Record<string, unknown>)["teamRoute"]);
+  return parsed.ok ? parsed.value : null;
+}
+
+function refersToPost(
+  p1: string,
+  p1Roster: readonly TeamRosterMember[],
+  p2: Params<"conversation.send">,
+  p2Roster: readonly TeamRosterMember[],
+): boolean {
+  const p1Text = stripped(p1, p1Roster);
+  const p2Text = stripped(clip(p2.text, POST_LIMIT), p2Roster);
+  if (p1Text.length > 0 && p2Text.length > 0 && p1Text.toLowerCase() === p2Text.toLowerCase()) return true;
+  const p1Terms = routingTerms(p1Text);
+  const p2Terms = routingTerms(p2Text);
+  const p2Set = new Set(p2Terms);
+  let shared = 0;
+  for (const term of p1Terms) {
+    if (p2Set.has(term)) shared += 1;
+  }
+  if (shared >= 2 && similarity(p1Terms, p2Terms) >= REPEAT_SIMILARITY) return true;
+  const reply = p2.replyTo !== undefined;
+  if (!reply && (p2.attachments?.length ?? 0) === 0 && !/[\p{L}\p{N}]/u.test(p2Text)) return true;
+  if (reply && contentWords(p2Text).length === 0) return true;
+  return false;
 }
 
 function resolveMember(roster: readonly TeamRosterMember[], name: string): string | null {

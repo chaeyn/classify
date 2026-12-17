@@ -100,6 +100,7 @@ import {
   shownFacts,
   reactionSection,
   ROUTINE_DELIVERY_NOTE,
+  TEAM_ANSWER_NOTE,
   TEAM_FLAG,
   TEAM_READ_NOTE,
   TEAM_WORK_NOTE,
@@ -1513,7 +1514,7 @@ async function composeRequest(
     replayPrompt ? ROUTINE_DELIVERY_NOTE : "",
     active.trigger === "bot" ? BOT_TURN_NOTE : "",
     active.trigger === "worker" ? WORKER_TURN_NOTE : "",
-    teamRoleNote(teamRoleOf(host.db, active.id)),
+    teamRoleNote(host.db, active.id),
     reactionSection(lines).text,
     last ? STEP_LIMIT_NOTE : "",
   ]
@@ -2761,9 +2762,25 @@ function planStepOf(db: DatabaseSync, turnId: string): string | null {
   return row === undefined ? null : textOrNull(row, "plan_step");
 }
 
-function teamRoleNote(role: string | null): string {
+function teamRoleNote(db: DatabaseSync, turnId: string): string {
+  const row = db
+    .prepare(
+      `SELECT trigger, team_post_id, plan_step, json_extract(team, '$.role') AS role
+       FROM turns WHERE id = ?`,
+    )
+    .get(turnId);
+  if (row === undefined) return "";
+  const role = textOrNull(row, "role");
   if (role === "read") return TEAM_READ_NOTE;
   if (role === "work") return TEAM_WORK_NOTE;
+  if (
+    (role === null || role === "answer") &&
+    text(row, "trigger") === "user" &&
+    textOrNull(row, "team_post_id") !== null &&
+    textOrNull(row, "plan_step") === null
+  ) {
+    return TEAM_ANSWER_NOTE;
+  }
   return "";
 }
 

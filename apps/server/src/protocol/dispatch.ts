@@ -52,7 +52,7 @@ import { readConversationPage } from "../conversations/messages.js";
 import { clearQuick, continueInMain, openQuick } from "../quick/quick.js";
 import { listArtifacts } from "../media/artifact-list.js";
 import { mediaSize } from "../media/size.js";
-import { rerouteTeamPost, sendPost } from "../conversations/team-route.js";
+import { handoffTeamPost, rerouteTeamPost, sendPost } from "../conversations/team-route.js";
 import { readTeamRouteLog } from "../conversations/team-route-log.js";
 import { readTypesafe, removeTypesafe, setTypesafe, testTypesafe } from "../conversations/typesafe.js";
 import { createTeam, deleteTeam, updateTeam } from "../conversations/teams.js";
@@ -596,6 +596,7 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
     return {};
   },
   "team.reroute": (services, _caller, params) => rerouteTeamPost(services, params),
+  "team.handoff": (services, caller, params) => handoffTeamPost(services, caller, params),
   "team.routeLog": ({ db }, _caller, params) => ({ rows: readTeamRouteLog(db, params.since) }),
   "team.memory.read": (services, caller, params) => readTeamMemory(services, caller, params),
   "team.memory.change": (services, caller, params) => changeTeamMemory(services, caller, params),
