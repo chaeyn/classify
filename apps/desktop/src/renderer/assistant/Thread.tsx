@@ -41,6 +41,7 @@ import { ProviderMark } from './provider-marks'
 import { Bubble } from './MessageBubble'
 import { SystemEvent } from './SystemEvent'
 import { SoulChangeRow } from './SoulChangeRow'
+import { TeamMemoryRow } from './TeamMemoryRow'
 import { TeamAnswerRow } from './TeamAnswerRow'
 import { HandoffRouteRow } from './HandoffRouteRow'
 import {
@@ -363,6 +364,14 @@ const Item = memo(function Item({
       )
     case 'system-line':
       if (item.message.soul) return <SoulChangeRow event={item.message.soul} />
+      if (item.message.teamMemory)
+        return (
+          <TeamMemoryRow
+            id={item.message.id}
+            text={item.message.text}
+            event={item.message.teamMemory}
+          />
+        )
       if (item.message.teamAnswer) return <TeamAnswerRow team={item.message.teamAnswer} />
       if (item.message.route)
         return <HandoffRouteRow id={item.message.id} route={item.message.route} />

@@ -1,15 +1,5 @@
 import { formatDateTime } from '../i18n'
 
-export function pickMemoryAgent(
-  agentIds: readonly string[],
-  chosen: string,
-  current: string | undefined,
-): string {
-  if (chosen && agentIds.includes(chosen)) return chosen
-  if (current && agentIds.includes(current)) return current
-  return agentIds[0] ?? ''
-}
-
 export function formatBytes(bytes: number | null | undefined): string {
   if (bytes == null || !Number.isFinite(bytes) || bytes < 0) return '—'
   if (bytes < 1024) return `${bytes} B`

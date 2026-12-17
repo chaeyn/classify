@@ -7,6 +7,7 @@ export function ConfirmDelete({
   title,
   path,
   confirmWord,
+  typeText,
   extraCodeAck,
   busy,
   onCancel,
@@ -15,6 +16,7 @@ export function ConfirmDelete({
   title: string
   path?: string
   confirmWord: string
+  typeText?: string
   extraCodeAck?: boolean
   busy: boolean
   onCancel(): void
@@ -26,7 +28,7 @@ export function ConfirmDelete({
   const [codeAck, setCodeAck] = useState(false)
   const ready =
     typed.trim().toLowerCase() === confirmWord.toLowerCase() && (!extraCodeAck || codeAck)
-  const [typeBefore, typeAfter] = t('memory.confirm.type').split('{word}')
+  const [typeBefore, typeAfter] = (typeText ?? t('memory.confirm.type')).split('{word}')
   return (
     <Dialog.Root open onOpenChange={(open) => !open && onCancel()}>
       <Dialog.Portal container={container}>

@@ -2,17 +2,92 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Agent, AssistantApi } from '../../shared/assistant'
+import type { MaruServerApi, MaruServerView } from '../../shared/connection'
 import type { MemoryApi } from '../../shared/memory'
 import { NO_OVERRIDES } from '../../shared/session-settings'
+import type { TeamMemoryApi, TeamMemoryView } from '../../shared/teamMemory'
+import type { BotTeam } from '../../shared/teamModel'
 import { AssistantContext } from './context'
 import { createFakeMemory } from './fakeMemory'
 import { MemorySettings } from './MemorySettings'
 import { createAssistantStore } from './store'
+import { resetBotTeamsCache, seedBotTeams } from './teams'
+import { setTeamMemoryApi } from './teamMemoryClient'
 import { UiProvider } from './ui'
+
+const TEAM: BotTeam = {
+  id: 'design-review',
+  name: 'Design review',
+  coordinatorId: 'chief',
+  memberIds: ['chief', 'research'],
+  sessionKey: 'agent:chief:group-design-review',
+  createdAt: 1,
+  updatedAt: 1,
+}
+
+const TEAM_VIEW: TeamMemoryView = {
+  rules: [
+    { text: 'Workers commit once per step.', date: '2030-01-02' },
+    { text: 'Report blocked work in the morning summary.', date: null },
+  ],
+  tokens: 120,
+  cap: 600,
+}
+
+function connectedTo(features: readonly string[]) {
+  const view: MaruServerView = {
+    reach: { kind: 'address', url: 'http://test-box.example.com:8787' },
+    status: { kind: 'connected', features },
+  }
+  const maruServer: Partial<MaruServerApi> = {
+    get: async () => view,
+    onChange: () => () => undefined,
+  }
+  Object.defineProperty(window, 'maru', {
+    value: { connection: { maruServer } },
+    configurable: true,
+    writable: true,
+  })
+}
+
+function teamApi(
+  initial: TeamMemoryView = TEAM_VIEW,
+  change?: TeamMemoryApi['change'],
+): TeamMemoryApi {
+  let view = structuredClone(initial)
+  const api = {
+    read: vi.fn(async () => ({ ok: true as const, value: structuredClone(view) })),
+    change: vi.fn(
+      change ??
+        (async (_team, input) => {
+          if (input.op === 'remove') {
+            view = {
+              ...view,
+              rules: view.rules.filter((rule) => rule.text !== input.old),
+              tokens: 60,
+            }
+          }
+          if (input.op === 'clear') view = { ...view, rules: [], tokens: 0 }
+          return { ok: true as const, value: { ...view, message: 'msg-team-1' } }
+        }),
+    ),
+  } satisfies TeamMemoryApi
+  setTeamMemoryApi(api)
+  return api
+}
+
+async function openTeam(value: string) {
+  const picker = await screen.findByRole('button', { name: /^Bot or team:/ })
+  fireEvent.pointerDown(picker, { button: 0, ctrlKey: false, pointerType: 'mouse' })
+  return screen.findByRole('menuitemradio', { name: value })
+}
 
 afterEach(() => {
   cleanup()
   window.localStorage.clear()
+  resetBotTeamsCache()
+  setTeamMemoryApi(null)
+  Reflect.deleteProperty(window, 'maru')
 })
 
 function assistantApi(agent: Partial<Agent> = {}): AssistantApi {
@@ -123,7 +198,7 @@ describe('MemorySettings', () => {
     const files = screen.getByRole('region', { name: 'Files' })
     expect(within(files).getByText('Profile')).toBeTruthy()
     expect(within(files).getAllByText('Journal').length).toBeGreaterThan(0)
-    expect(screen.getByRole('button', { name: /^Bot:/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /^Bot or team:/ })).toBeTruthy()
     expect(screen.queryByRole('button', { name: /^Memory type:/ })).toBeNull()
     expect(screen.queryByText('Retention')).toBeNull()
     expect(screen.queryByText('Cleanup thresholds')).toBeNull()
@@ -219,5 +294,120 @@ describe('MemorySettings', () => {
     expect(await screen.findByText('Memory is read-only.')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Delete all' })).toBeNull()
+  })
+
+  it('lists bots and teams in the picker and shows team memory instead of bot cards', async () => {
+    seedBotTeams([TEAM])
+    teamApi()
+    await renderMemorySettings()
+    fireEvent.pointerDown(screen.getByRole('button', { name: /^Bot or team:/ }), {
+      button: 0,
+      ctrlKey: false,
+      pointerType: 'mouse',
+    })
+    expect(await screen.findByRole('menuitemradio', { name: 'Chief, Bots' })).toBeTruthy()
+    expect(screen.getByText('Bots')).toBeTruthy()
+    expect(screen.getByText('Teams')).toBeTruthy()
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Design review, Teams' }))
+
+    const card = await screen.findByRole('region', { name: 'Team memory' })
+    expect(within(card).getByText('Workers commit once per step.')).toBeTruthy()
+    expect(within(card).getByText('As of 2030-01-02')).toBeTruthy()
+    expect(within(card).getByText('Report blocked work in the morning summary.')).toBeTruthy()
+    expect(within(card).getByText('2 rules')).toBeTruthy()
+    expect(within(card).getByText('120 of 600 tokens')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Bot or team: Design review' })).toBeTruthy()
+    expect(screen.queryByRole('region', { name: 'Facts' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Files' })).toBeNull()
+  })
+
+  it('deletes one team rule after typed confirmation', async () => {
+    seedBotTeams([TEAM])
+    const api = teamApi()
+    await renderMemorySettings()
+    fireEvent.click(await openTeam('Design review, Teams'))
+    const card = await screen.findByRole('region', { name: 'Team memory' })
+    const row = (await within(card).findByText('Workers commit once per step.')).closest(
+      'li',
+    ) as HTMLElement
+    fireEvent.click(within(row).getByRole('button', { name: 'Delete' }))
+    const { button } = await confirmDialog('Delete')
+    await act(async () => {
+      fireEvent.click(button)
+    })
+    expect(api.change).toHaveBeenCalledWith('design-review', {
+      op: 'remove',
+      old: 'Workers commit once per step.',
+    })
+    expect(within(card).queryByText('Workers commit once per step.')).toBeNull()
+    expect(within(card).getByText('Report blocked work in the morning summary.')).toBeTruthy()
+  })
+
+  it('deletes all team rules after typed confirmation', async () => {
+    seedBotTeams([TEAM])
+    const api = teamApi()
+    await renderMemorySettings()
+    fireEvent.click(await openTeam('Design review, Teams'))
+    const card = await screen.findByRole('region', { name: 'Team memory' })
+    fireEvent.click(within(card).getByRole('button', { name: 'Delete all' }))
+    const { button } = await confirmDialog('Team memory')
+    await act(async () => {
+      fireEvent.click(button)
+    })
+    expect(api.change).toHaveBeenCalledWith('design-review', { op: 'clear' })
+    expect(await within(card).findByText('No team rules yet.')).toBeTruthy()
+    expect(
+      (within(card).getByRole('button', { name: 'Delete all' }) as HTMLButtonElement).disabled,
+    ).toBe(true)
+  })
+
+  it('warns when team memory is over the token cap', async () => {
+    seedBotTeams([TEAM])
+    teamApi({ rules: TEAM_VIEW.rules, tokens: 676, cap: 600 })
+    await renderMemorySettings()
+    fireEvent.click(await openTeam('Design review, Teams'))
+    const card = await screen.findByRole('region', { name: 'Team memory' })
+    expect(within(card).getByText('676 of 600 tokens')).toBeTruthy()
+    expect(
+      within(card).getByText('Over the 600-token limit. Members use the newest rules that fit.'),
+    ).toBeTruthy()
+  })
+
+  it('shows UpdateNeeded in place of the team card on an old server', async () => {
+    connectedTo([])
+    seedBotTeams([TEAM])
+    const api = teamApi()
+    await renderMemorySettings()
+    fireEvent.click(await openTeam('Design review, Teams'))
+    expect(
+      await screen.findByText('This needs a newer Maru Server. Update Maru Server.'),
+    ).toBeTruthy()
+    const card = document.querySelector('.memory-team-group')
+    expect(card?.querySelector('.update-needed')).toBeTruthy()
+    expect(api.read).not.toHaveBeenCalled()
+  })
+
+  it('reports a failed team rule change and keeps the rule', async () => {
+    seedBotTeams([TEAM])
+    teamApi(TEAM_VIEW, async () => ({
+      ok: false,
+      code: 'conflict',
+      error: 'This rule changed since.',
+    }))
+    await renderMemorySettings()
+    fireEvent.click(await openTeam('Design review, Teams'))
+    const card = await screen.findByRole('region', { name: 'Team memory' })
+    const row = (await within(card).findByText('Workers commit once per step.')).closest(
+      'li',
+    ) as HTMLElement
+    fireEvent.click(within(row).getByRole('button', { name: 'Delete' }))
+    const { button } = await confirmDialog('Delete')
+    await act(async () => {
+      fireEvent.click(button)
+    })
+    expect(
+      await within(card).findByText("Couldn't change team memory: This rule changed since."),
+    ).toBeTruthy()
+    expect(within(card).getByText('Workers commit once per step.')).toBeTruthy()
   })
 })

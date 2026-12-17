@@ -22,6 +22,7 @@ import type { ServerSettingsApi } from './server-settings'
 import type { TaskModelsApi } from './task-models'
 import type { VaultApi } from './vault'
 import type { SoulApi } from './soul'
+import type { TeamMemoryApi } from './teamMemory'
 import type { CatchUpApi } from './catch-up'
 import type { ReplySuggestApi } from './reply-suggest'
 import type { WebSearchApi } from './websearch'
@@ -73,6 +74,7 @@ export interface MaruBridge {
   readonly taskModels?: TaskModelsApi
   readonly vault?: VaultApi
   readonly soul?: SoulApi
+  readonly teamMemory?: TeamMemoryApi
   readonly catchUp?: CatchUpApi
   readonly replySuggest?: ReplySuggestApi
   readonly websearch?: WebSearchApi

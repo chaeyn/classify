@@ -719,6 +719,41 @@ describe('Maru Server chat: send, queue, interrupt, stop', () => {
     expect(toMessage(row)?.team).toBeUndefined()
   })
 
+  it('keeps a team memory event on a team thread row', () => {
+    const row = {
+      id: 'msg-team-memory',
+      conversation: CONVERSATION,
+      seq: 6,
+      turn: null,
+      createdAt: '2026-12-06T10:00:00Z',
+      replaced: false,
+      kind: 'event' as const,
+      type: 'team-memory',
+      text: 'Scout added a team rule: Workers commit once per step.',
+      teamMemory: {
+        team: 'design-review',
+        op: 'add' as const,
+        before: null,
+        after: 'Workers commit once per step.',
+        undone: false,
+      },
+    }
+    expect(toMessage(row)).toMatchObject({
+      role: 'system',
+      text: 'Scout added a team rule: Workers commit once per step.',
+      teamMemory: {
+        team: 'design-review',
+        op: 'add',
+        before: null,
+        after: 'Workers commit once per step.',
+        undone: false,
+      },
+    })
+    const plain = { ...row, kind: 'event' as const, type: 'notice' }
+    delete (plain as { teamMemory?: unknown }).teamMemory
+    expect(toMessage(plain)?.teamMemory).toBeUndefined()
+  })
+
   it('keeps a design card on an assistant row', () => {
     const design = {
       origin: 'onboarding' as const,
