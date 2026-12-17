@@ -12,7 +12,6 @@ import outlineIcon from '../../../build/app-icons/outline.png?url'
 import darkOutlineIcon from '../../../build/app-icons/dark-outline.png?url'
 import { APP_ICONS, isAppIcon, type AppIcon } from '../../shared/app-icon'
 import { Icon, type IconName } from './icons'
-import { MacComputerSettings } from './MacComputerSettings'
 import { appearanceStore, resolveTheme, type ThemePreference } from './settings'
 import type { SettingsSection } from './Sidebar'
 import { useAssistant, useAssistantState, usePortalContainer } from './context'
@@ -137,12 +136,6 @@ const NAVIGATION: { label: MessageKey; items: NavigationItem[] }[] = [
       { id: 'connection', label: 'settings.section.connection', icon: 'globe' },
       { id: 'workspaces', label: 'settings.section.workspaces', icon: 'terminal' },
       { id: 'import', label: 'settings.section.import', icon: 'download' },
-      {
-        id: 'computer',
-        label: 'settings.section.computer',
-        icon: 'eye',
-        keywords: ['system.mac.accessibility', 'system.mac.screenRecording'],
-      },
       { id: 'cleanup', label: 'settings.section.cleanup', icon: 'tool' },
     ],
   },
@@ -272,7 +265,6 @@ export function SettingsModal({
   const groups = NAVIGATION.map(({ label, items }) => ({
     label,
     items: items.filter(({ id }) => {
-      if (id === 'computer') return window.maru?.platform === 'darwin'
       if (id === 'devices' || id === 'import') return serverPaired
       return true
     }),
@@ -511,7 +503,6 @@ export function SettingsModal({
                         }}
                       />
                     )}
-                    {candidate.id === 'computer' && <MacComputerSettings />}
                     {candidate.id === 'cleanup' && (
                       <>
                         <MediaSizeSettings />

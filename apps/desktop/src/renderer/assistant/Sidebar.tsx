@@ -81,7 +81,6 @@ export type SettingsSection =
   | 'workspaces'
   | 'devices'
   | 'import'
-  | 'computer'
   | 'cleanup'
   | 'usage'
   | 'updates'
