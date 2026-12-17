@@ -122,7 +122,11 @@ export function TeamMemoryPanel({
   } else if (loaded.kind === 'loading') {
     body = <p className={noteClass}>{t('common.loading')}</p>
   } else if (loaded.kind === 'outdated') {
-    body = rail ? <UpdateNeeded missing={loaded.missing} /> : <TeamOutdated missing={loaded.missing} />
+    body = rail ? (
+      <UpdateNeeded missing={loaded.missing} />
+    ) : (
+      <TeamOutdated missing={loaded.missing} />
+    )
   } else if (loaded.kind === 'error') {
     body = (
       <p className={errorClass} data-tone={rail ? 'danger' : undefined} role="alert">
