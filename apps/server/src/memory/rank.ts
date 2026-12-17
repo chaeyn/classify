@@ -28,7 +28,7 @@ function words(text: string, options: TermOptions = {}): string[] {
   return kept.length > 0 ? kept : raw;
 }
 
-function informative(tokens: readonly string[], options: TermOptions): string[] {
+export function informative(tokens: readonly string[], options: TermOptions = {}): string[] {
   const out: string[] = [];
   for (const raw of tokens) {
     for (const part of splitScripts(raw)) {

@@ -108,6 +108,8 @@ export const TEAM_WORK_NOTE = [
   "Do not post in the team thread. When the work is done or blocked, end with one short report of what changed or what blocks it; the answerer reports to the person.",
 ].join(" ");
 
+export const TEAM_ANSWER_NOTE = "Wrong bot? Run maru team handoff <bot>.";
+
 export const TEAM_FLAG = /^\s*\[(conflict|blocker)\]/i;
 
 export function instructionsSection(text: string): ContextSection {

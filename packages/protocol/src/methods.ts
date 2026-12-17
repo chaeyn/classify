@@ -584,6 +584,10 @@ export const METHODS = {
     params: object({ post: id, bot: id, key }),
     result: teamRoute,
   },
+  "team.handoff": {
+    params: object({ bot: label, key }),
+    result: teamRoute,
+  },
   "team.routeLog": {
     params: object({}, { since: timestamp }),
     result: object({ rows: array(teamRouteLogRow, { max: MAX_TEAM_ROUTE_LOG_ROWS }) }),

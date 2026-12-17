@@ -72,7 +72,7 @@ Add `team.handoff` to the methods that `gateBot` lets through. Keep `team.rerout
 **Telling the bot.** `teamRoleNote` returns an empty string for the role `answer`. For a turn that passes check 2, it returns `TEAM_ANSWER_NOTE`:
 
 ```text
-If another member should have answered this post, run maru team handoff <bot> before you start the work, then end with one line that says who has it. For a question, or for one part of the work, use maru bot message.
+Wrong bot? Run maru team handoff <bot>.
 ```
 
 ### 1.2 Reroute
@@ -396,7 +396,7 @@ The `rules` attempt stores the match in `response`, which is null today: `{ "mat
 
 ### 5.5 Cost
 
-Twenty rules are at most 600 tokens and five corrections about 200. A Jev call is about 1,660 tokens today ([benchmark](../benchmarks/team-routing.md)). A typical team with 5 rules adds about 150 tokens. These are estimates from the caps. The router PR states measured numbers. `TEAM_ANSWER_NOTE` adds about 50 tokens to each answering turn.
+Twenty rules are at most 600 tokens and five corrections about 200. A Jev call is about 1,660 tokens today ([benchmark](../benchmarks/team-routing.md)). A typical team with 5 rules adds about 150 tokens. These are estimates from the caps. The router PR states measured numbers. `TEAM_ANSWER_NOTE` adds about 10 tokens to each answering turn.
 
 ## 6. Failure handling
 

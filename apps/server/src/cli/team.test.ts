@@ -38,6 +38,9 @@ const ROW: TeamRouteLogRow = {
 
 describe("maru team route-log", () => {
   it("parses since and the output formats", () => {
+    expect(parseTeamArgs(["handoff", "Scout"])).toEqual({ action: "handoff", bot: "Scout" });
+    expect(() => parseTeamArgs(["handoff"])).toThrow(UsageError);
+    expect(() => parseTeamArgs(["handoff", "Scout", "extra"])).toThrow(UsageError);
     expect(parseTeamArgs(["route-log"])).toEqual({ action: "route-log", format: "text" });
     expect(parseTeamArgs(["route-log", "--json"])).toEqual({ action: "route-log", format: "json" });
     expect(parseTeamArgs(["route-log", "--jsonl"])).toEqual({ action: "route-log", format: "jsonl" });
@@ -62,6 +65,20 @@ describe("maru team route-log", () => {
     expect(formatRouteLog([ROW], "text")).toBe(
       "2026-12-15T00:00:00.000Z  p1  team-1  jev  lead:answer corrections=scout\n",
     );
+    expect(
+      formatRouteLog(
+        [
+          {
+            ...ROW,
+            corrections: [
+              { bot: "scout", at: "2026-12-15T00:00:01.000Z", source: "handoff", from: ["lead"] },
+              { bot: "ada", at: "2026-12-15T00:00:02.000Z", source: "re-mention", from: ["lead"], post: "p2" },
+            ],
+          },
+        ],
+        "text",
+      ),
+    ).toBe("2026-12-15T00:00:00.000Z  p1  team-1  jev  lead:answer corrections=handoff:scout,re-mention:ada\n");
     expect(JSON.parse(formatRouteLog([ROW], "json"))).toEqual([ROW]);
     expect(formatRouteLog([ROW], "jsonl")).toBe(`${JSON.stringify(ROW)}\n`);
     expect(formatRouteLog([], "jsonl")).toBe("");
@@ -90,7 +107,10 @@ describe("maru team route-log", () => {
       const refused = runTeam({ action: "route-log", format: "text" }, socketPath);
       await expect(refused).rejects.toThrow(FeatureMissingError);
       await expect(refused).rejects.toThrow("This needs a newer Maru Server. Update Maru Server.");
-      expect(methods).toEqual(["team.routeLog"]);
+      const handoff = runTeam({ action: "handoff", bot: "scout" }, socketPath);
+      await expect(handoff).rejects.toThrow(FeatureMissingError);
+      await expect(handoff).rejects.toThrow("This needs a newer Maru Server. Update Maru Server.");
+      expect(methods).toEqual(["team.routeLog", "team.handoff"]);
     } finally {
       await new Promise<void>((resolve) => {
         server.close(() => {

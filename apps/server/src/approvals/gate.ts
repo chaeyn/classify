@@ -119,6 +119,7 @@ export async function gateBot(services: Services, caller: Caller, method: string
   if (
     method === "conversation.post" ||
     method === "bot.message" ||
+    method === "team.handoff" ||
     method === "message.react" ||
     method === "connector.propose" ||
     method === "connector.call" ||
