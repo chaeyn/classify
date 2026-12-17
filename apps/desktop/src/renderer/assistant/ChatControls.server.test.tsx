@@ -201,7 +201,7 @@ describe('composer controls for a Maru Server bot', () => {
       'GPT-5',
       'Claude',
       'Claude Opus',
-      'Anthropic',
+      'Work key',
       'Claude Sonnet',
       'Effort',
       'Default',
