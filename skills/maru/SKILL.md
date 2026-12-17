@@ -88,7 +88,7 @@ Index (read one section with offset and limit):
 
 ## maru history
 
-- `maru history <query> [--limit <1-20>]` searches your memory and your chats with this person, including messages left out of the summary, and prints the matches. The default limit is 5.
+- `maru history <query> [--limit <1-20>]` searches your memory, your team rules, and your chats with this person, including messages left out of the summary, and prints the matches. The default limit is 5.
 
 ## maru web search
 
