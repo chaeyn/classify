@@ -98,7 +98,7 @@ Selections store account ids and model ids only. No secret, token, or usage cred
 ## Test plan
 
 - `controls.test.ts`: three Claude accounts serving one model produce one picker row; a server without `model-only-chain` keeps account-specific rows. Member model picks patch the team conversation or the member seat, not a member main.
-- `TeamInfoRail.test.tsx`: the leader's picker patches the team session key, a member's picker patches its seat session key, and the team composer has no model control.
+- `TeamInfoRail.test.tsx` and `shellRail.test.tsx`: the team chip opens the rail, the leader's picker patches the team session key, a member's picker patches its seat session key, and the team composer has no model control.
 - `task-models.test.ts` (desktop): three Claude accounts produce one task choice; a server without the feature keeps account choices.
 - `tasks.test.ts`: a model-only pick expands to accounts with room first, then an account with no usage read, then the account at its limit; an explicit pinned chain is unchanged.
 - `fallback.test.ts`: a turn on a model-only pick skips the account at its limit and answers on the next account.
