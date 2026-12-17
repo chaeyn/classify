@@ -2,7 +2,7 @@
 
 ## Components
 
-The title bar bot context chip and the team context chip use the same translucent glass surface with a soft rim. Both are interactive buttons: the bot chip toggles the bot info rail in a 1:1 chat and the team chip toggles the team settings rail in a team chat. The interactive chips add a specular reflection, hover and pressed fills, and a keyboard focus ring. Leading and trailing actions use transparent backgrounds at rest and retain the shared 3px gap.
+The title bar bot context chip and the team context chip use the same translucent glass surface with a soft rim. Both are interactive buttons: the bot chip toggles the bot info rail in a 1:1 chat and the team chip toggles the team settings rail in a team chat. The interactive chips add a specular reflection, hover and pressed fills, and a keyboard focus ring. Both pills share the same height, padding, width limit and whole-pill hit target, with the `Team Chat` label yielding space to the team pill. Leading and trailing actions use transparent backgrounds at rest and retain the shared 3px gap.
 
 | Component | Radix primitive | States and behavior |
 | --- | --- | --- |
