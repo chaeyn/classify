@@ -421,33 +421,38 @@
 .team-info-member-models {
   display: flex;
   flex-direction: column;
+  align-items: stretch;
   gap: var(--space-2);
 }
 
 .team-info-member-model {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
+  align-items: stretch;
   gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-lg);
   background: var(--bg-elevated);
   box-shadow: inset 0 0 0 var(--hairline) var(--border-secondary-translucent);
 }
 
-.team-info-member-model > .bot-info-note {
-  flex-basis: 100%;
-}
-
 .team-info-member-name {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
+  max-width: 100%;
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
-  overflow-wrap: anywhere;
+}
+
+.team-info-member-name-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .bot-info-computer {

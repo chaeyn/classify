@@ -57,7 +57,7 @@ function MemberModelPicker({
     <div className="team-info-member-model" role="group" aria-label={label}>
       <span className="team-info-member-name">
         <AgentAvatar id={agent.id} name={agent.name} size="sm" />
-        <span>{displayName}</span>
+        <span className="team-info-member-name-text">{displayName}</span>
       </span>
       <ModelControls model={controls} />
       {controls.error && (
@@ -90,7 +90,7 @@ function MemberModelRow({
       >
         <span className="team-info-member-name">
           <AgentAvatar id={agent.id} name={agent.name} size="sm" />
-          <span>{appearance.displayName}</span>
+          <span className="team-info-member-name-text">{appearance.displayName}</span>
         </span>
         <p className="bot-info-note">{t('sidebar.team.modelUnavailable')}</p>
       </div>

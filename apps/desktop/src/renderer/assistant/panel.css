@@ -1263,6 +1263,7 @@ html:lang(ko)
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+  max-height: calc(100vh - 2 * var(--space-6));
   min-height: 0;
   margin: var(--space-1) 0 0;
   padding: var(--focus-ring-clearance) 0;

@@ -36,6 +36,7 @@ describe('team dialog scrolling CSS contracts', () => {
     expect(hasDecl(dialog, 'max-height', 'calc(100vh - 2 * var(--space-6))')).toBe(true)
 
     const members = blockBody(panelCss, '.team-members')
+    expect(hasDecl(members, 'max-height', 'calc(100vh - 2 * var(--space-6))')).toBe(true)
     expect(hasDecl(members, 'min-height', '0')).toBe(true)
     expect(hasDecl(members, 'overflow-y', 'auto')).toBe(true)
 
