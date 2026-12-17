@@ -63,8 +63,8 @@ type Probe = {
   failure: Box | null
   lastLine: Box | null
   scroll: Scroll | null
-  rootScrollWidth: number
-  rootClientWidth: number
+  endedScrollWidth: number
+  endedClientWidth: number
 }
 
 type Row = { size: string; variant: VariantId } & Probe
@@ -189,8 +189,8 @@ function fixtureHtml(): string {
             scrollWidth: pre.scrollWidth,
           }
         : null,
-      rootScrollWidth: root.scrollWidth,
-      rootClientWidth: root.clientWidth,
+      endedScrollWidth: ended.scrollWidth,
+      endedClientWidth: ended.clientWidth,
     }
   }
 </script>`
@@ -297,7 +297,7 @@ describe('ended terminal layout', () => {
         expect(inside(row.body, row.pane), detail).toBe(true)
         expect(inside(row.title, row.pane), detail).toBe(true)
         expect(row.title.top - row.pane.top, detail).toBeLessThanOrEqual(80)
-        expect(row.rootScrollWidth - row.rootClientWidth, detail).toBeLessThanOrEqual(1)
+        expect(row.endedScrollWidth - row.endedClientWidth, detail).toBeLessThanOrEqual(1)
 
         if (variant.output === null) {
           expect(row.pre, detail).toBeNull()
