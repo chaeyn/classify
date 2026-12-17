@@ -1,13 +1,23 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { LOCAL_LOCATION, sessionKey, sshLocation, type RunId } from '../../shared/runs'
 import { artifactUrl } from '../../shared/artifacts'
+import { buildTeamSessionKey } from '../../shared/teamModel'
 import { fileArtifactRef } from '../../shared/artifact-ref'
 import {
   createDefaultWorkspaceLayout,
   type WorkspaceLayoutApi,
   type WorkspaceLayoutDocument,
 } from '../../shared/workspace-layout'
-import { createPane, findPane, isPane, isSplit, listPanes, splitPane } from './splitTree'
+import {
+  createPane,
+  createTabGroup,
+  findPane,
+  isPane,
+  isSplit,
+  listPanes,
+  listTabGroups,
+  splitPane,
+} from './splitTree'
 import type { PaneWindowsApi } from '../../shared/pane-windows'
 import {
   bindChatPane,
@@ -480,6 +490,77 @@ describe('New pane picker (#246)', () => {
     const state = getWorkspaceState()
     expect(isPane(state.tree) && state.tree.id).toBe(chatId)
     expect(state.focusedPaneId).toBe(chatId)
+  })
+})
+
+describe('bindChatPane with a side pane', () => {
+  const designReview = buildTeamSessionKey('chief', 'design-review')
+  const desk = buildTeamSessionKey('chief', 'desk')
+
+  function maximizedSidePane() {
+    const chat = createPane('chat', 'agent:chief:main', 'chat-1')
+    const side = createPane('artifact', 'doc:plan', 'doc-1')
+    const tree = splitPane(chat, 'chat-1', 'row', side, 'after')
+    hydrateWorkspace(
+      {
+        ...createDefaultWorkspaceLayout(tree),
+        focusedPaneId: 'doc-1',
+        maximizedPaneId: 'doc-1',
+      },
+      null,
+      { collapseSidePanes: false },
+    )
+  }
+
+  it('reveals the chat pane when entering a team', () => {
+    maximizedSidePane()
+    bindChatPane(designReview)
+    const state = getWorkspaceState()
+    expect(state.focusedPaneId).toBe('chat-1')
+    expect(state.maximizedPaneId).toBeNull()
+    expect(findPane(state.tree, 'chat-1')?.ref).toBe(designReview)
+    expect(findPane(state.tree, 'doc-1')).toBeTruthy()
+  })
+
+  it('reveals the chat pane the same way on re-entry, team switches, and a 1:1 chat', () => {
+    maximizedSidePane()
+    for (const key of [designReview, desk, designReview, desk, 'agent:research:main']) {
+      toggleMaximize('doc-1')
+      bindChatPane(key)
+      const state = getWorkspaceState()
+      expect(state.focusedPaneId).toBe('chat-1')
+      expect(state.maximizedPaneId).toBeNull()
+      expect(findPane(state.tree, 'chat-1')?.ref).toBe(key)
+      expect(findPane(state.tree, 'doc-1')).toBeTruthy()
+    }
+  })
+
+  it('keeps a maximized tab group when entering a team', () => {
+    const chat = createPane('chat', 'agent:chief:main', 'chat-1')
+    const tabs = createTabGroup(
+      [
+        createPane('artifact', 'doc:plan', 'doc-1'),
+        createPane('browser', 'https://example.com', 'web-1'),
+      ],
+      'doc-1',
+      'tabs-1',
+    )
+    const tree = splitPane(chat, 'chat-1', 'row', tabs, 'after')
+    hydrateWorkspace(
+      {
+        ...createDefaultWorkspaceLayout(tree),
+        focusedPaneId: 'doc-1',
+        maximizedPaneId: 'doc-1',
+      },
+      null,
+      { collapseSidePanes: false },
+    )
+    bindChatPane(designReview)
+    const state = getWorkspaceState()
+    expect(state.focusedPaneId).toBe('chat-1')
+    expect(state.maximizedPaneId).toBeNull()
+    expect(findPane(state.tree, 'chat-1')?.ref).toBe(designReview)
+    expect(listTabGroups(state.tree)[0]?.tabs.map((tab) => tab.id)).toEqual(['doc-1', 'web-1'])
   })
 })
 
