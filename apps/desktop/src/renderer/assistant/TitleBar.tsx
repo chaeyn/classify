@@ -232,9 +232,6 @@ export function TitleBar({
         className="titlebar-workspace"
         data-avatar-gaze-agent={state.view?.kind === 'agent' ? state.view.agentId : undefined}
       >
-        {isTeamChat && (
-          <span className="titlebar-team-label">{t('sidebar.titlebar.teamChat')}</span>
-        )}
         <div className="titlebar-section titlebar-center">
           <ContextChip
             state={state}
@@ -245,6 +242,9 @@ export function TitleBar({
             onToggleTeamRail={onToggleTeamRail}
           />
         </div>
+        {isTeamChat && (
+          <span className="titlebar-team-label">{t('sidebar.titlebar.teamChat')}</span>
+        )}
         <div className="titlebar-section titlebar-end">
           {agent && state.view?.kind === 'agent' && <BotComputerStatus agent={agent} />}
           {agent && state.view?.kind === 'agent' && onToggleQuickChat && (

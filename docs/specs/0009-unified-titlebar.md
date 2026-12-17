@@ -54,7 +54,7 @@ Use the desktop window chrome as a real toolbar. The empty macOS title strip bec
 ### Center chip
 
 - For a bot conversation the avatar and name are one Maru CSS glass button with a translucent face, reflection, and rim. Clicking anywhere on it, padding included, opens Bot info; its avatar and text ignore pointer events. The leading and trailing actions keep their plain transparent resting backgrounds and existing hover and keyboard states.
-- In a team conversation, `Team Chat` sits at the left edge of the workspace toolbar, clear of the sidebar controls. Its visible inset matches the rightmost icon's visible inset in the expanded layout. The static glass chip shows an overlapping avatar stack of every team member (up to four, then `+N`) beside the team name.
+- In a team conversation, `Team Chat` sits at the left edge of the workspace toolbar, clear of the sidebar controls. Its visible inset matches the rightmost icon's visible inset in the expanded layout. The center pill is the same glass button as the bot pill, with the same height, padding, glass surface and width limit, and clicking anywhere on it, padding included, toggles the team settings rail. It shows an overlapping avatar stack of every team member (up to four, then `+N`) beside the team name. `Team Chat` truncates or hides rather than overlapping the pill, and the pill stays clear of the leading controls.
 
 ### Conversation menu
 
