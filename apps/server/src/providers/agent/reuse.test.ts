@@ -321,6 +321,20 @@ describe("one Claude Code process per conversation", () => {
     expect(promptsOf(fixture.fakeDir).at(-1)?.texts).toEqual(["more"]);
   });
 
+  it("runs the turns of two conversations on one account at the same time", async () => {
+    const fixture = setup({});
+    const stop = new AbortController();
+    const waiting = turn(fixture.provider, "conv-1", [user("MARU_FAKE_WAIT")], { signal: stop.signal });
+    await waitFor(() => existsSync(join(fixture.fakeDir, "ready")));
+    const other = await Promise.race([
+      turn(fixture.provider, "conv-2", [user("other")]),
+      delay(3_000).then(() => null),
+    ]);
+    stop.abort();
+    await waiting;
+    expect(other?.text).toBe("ok");
+  });
+
   it("keeps a running turn when another conversation on the account starts with a different command", async () => {
     const fixture = setup({});
     const other = createAgentProvider({
