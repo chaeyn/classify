@@ -1,4 +1,3 @@
-import { networkInterfaces } from 'node:os'
 import {
   attachPath,
   attachWebRtc,
@@ -9,6 +8,7 @@ import {
   type WebRtcChannelInit,
   type WebRtcLink,
   type WebRtcPeer,
+  watchNetwork,
 } from '@chaeyn/maru-protocol/connect'
 import {
   loadNodeDataChannel,
@@ -198,30 +198,6 @@ export function createWebRtcPeer(
   return new NativeWebRtcPeer(label, iceServers, options)
 }
 
-function networkSignature(): string {
-  const rows: string[] = []
-  for (const [name, addresses] of Object.entries(networkInterfaces())) {
-    for (const address of addresses ?? []) {
-      rows.push(`${name}|${address.family}|${address.address}|${address.internal ? '1' : '0'}`)
-    }
-  }
-  return rows.sort().join('\n')
-}
-
-function watchNetwork(onChange: () => void, intervalMs = 1_000): () => void {
-  let previous = networkSignature()
-  const timer = setInterval(() => {
-    const next = networkSignature()
-    if (next === previous) return
-    previous = next
-    onChange()
-  }, intervalMs)
-  timer.unref()
-  return () => {
-    clearInterval(timer)
-  }
-}
-
 interface DirectPathOptions {
   readonly label?: string
   readonly iceServers?: readonly string[]
@@ -259,9 +235,12 @@ export function startDirectPath(
       options.onPath?.(session.path)
     },
   })
-  const stopWatching = watchNetwork(() => {
-    void link.restart().catch(() => undefined)
-  }, options.networkPollMs ?? 1_000)
+  const stopWatching = watchNetwork(
+    () => {
+      void link.restart().catch(() => undefined)
+    },
+    { intervalMs: options.networkPollMs ?? 1_000 },
+  )
   const unsubscribe = session.addPathListener((path) => {
     options.onPath?.(path)
   })
