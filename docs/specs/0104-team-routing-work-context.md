@@ -65,6 +65,18 @@ The routing call already sends member scopes, the post, and the recent thread to
 
 `bench:tokens` records the fake model's `team_route` requests and reports their input tokens, total and per team post. The before/after comparison uses `npm run bench:tokens -- --runs 5 --scenario team`.
 
+Measured 2026-12-17 at the commit before the router change and after it, 5 runs per wire, scenario `team` (4 team posts, 4 routing calls per run). The same numbers held on all five wires (agent, chat, responses, subscription, antigravity); codex was skipped because no codex binary is on PATH.
+
+| Routing call input | Before per post | After per post | Added |
+| --- | ---: | ---: | ---: |
+| agent | 920 | 958 | +38 |
+| chat | 920 | 958 | +38 |
+| responses | 922 | 960 | +38 |
+| subscription | 924 | 962 | +38 |
+| antigravity | 923 | 961 | +38 |
+
+Added router tokens per post: **38** (about 152 per four-post scenario). This scenario has no `ongoing-work` and only the most recent member reply is present when a later post routes; the per-member caps bound the largest case.
+
 ## Test plan
 
 - Server: a short follow-up to a member with a recent last message routes to that member, not the leader, in both the Jev and leader backends.
