@@ -80,9 +80,12 @@ inside the canvas. Only the artwork differs between icons: the square
 [`apps/desktop/build/app-icons/art/`](apps/desktop/build/app-icons/art/), and
 `node scripts/app-icons.mjs` draws the one shared frame around each and writes
 the three PNGs. A test fails when a committed PNG drifts from the generator.
-The Dock icon shows only the Color artwork (the fixed default). It never
-draws a bot face or an unread sender. Unread replies and pending approvals
-stay in the red count badge.
+General settings on macOS shows each asset as a radio
+preview. The selected tile uses the active surface and a border. The
+selection changes the running app's Dock icon and is saved on this Mac.
+The Dock icon shows only the chosen artwork. It never draws a bot face or
+an unread sender. Unread replies and pending approvals stay in the red
+count badge.
 See [spec 0070](docs/specs/0070-desktop-app-icon.md).
 
 ## References

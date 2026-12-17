@@ -8,7 +8,7 @@ import { UPDATER_DEFAULTS, type UpdaterSnapshot } from '../../shared/updater'
 import type { ServerSettingsApi } from '../../shared/server-settings'
 import { AssistantContext } from './context'
 import { createFakeServerSettings } from './fakeServerSettings'
-import { chatDefaultsStore } from './settings'
+import { appearanceStore, chatDefaultsStore } from './settings'
 import { SettingsModal } from './SettingsModal'
 import type { SettingsSection } from './Sidebar'
 import { createAssistantStore } from './store'
@@ -220,6 +220,77 @@ describe('SettingsModal', () => {
     await renderSettings()
     expect(screen.queryByRole('radiogroup', { name: 'Accent color' })).toBeNull()
     expect(screen.queryByRole('textbox', { name: 'Custom accent hex' })).toBeNull()
+  })
+
+  it('changes the Mac Dock icon and remembers the selected artwork', async () => {
+    appearanceStore.set({ ...appearanceStore.get(), appIcon: 'color' })
+    const setAppIcon = vi.fn()
+    Object.assign(window, { maru: { platform: 'darwin', setWindowMaterial: vi.fn(), setAppIcon } })
+    await renderSettings()
+
+    const picker = within(screen.getByRole('radiogroup', { name: 'App icon' }))
+    const outline = picker.getByRole('radio', { name: 'Outline' })
+    const color = picker.getByRole('radio', { name: 'Color' })
+    const darkOutline = picker.getByRole('radio', { name: 'Dark outline' })
+    expect(color.getAttribute('aria-checked')).toBe('true')
+    expect(picker.getAllByRole('radio')).toHaveLength(3)
+
+    fireEvent.click(outline)
+    expect(outline.getAttribute('aria-checked')).toBe('true')
+    expect(savedAppearance()).toMatchObject({ appIcon: 'outline' })
+    expect(setAppIcon).toHaveBeenLastCalledWith('outline')
+
+    fireEvent.click(darkOutline)
+    expect(darkOutline.getAttribute('aria-checked')).toBe('true')
+    expect(savedAppearance()).toMatchObject({ appIcon: 'dark-outline' })
+    expect(setAppIcon).toHaveBeenLastCalledWith('dark-outline')
+
+    fireEvent.click(color)
+    expect(color.getAttribute('aria-checked')).toBe('true')
+    expect(savedAppearance()).toMatchObject({ appIcon: 'color' })
+    expect(setAppIcon).toHaveBeenLastCalledWith('color')
+  })
+
+  it('keeps a saved Dock icon and the other appearance choices when changing it', async () => {
+    const setAppIcon = vi.fn()
+    Object.assign(window, { maru: { platform: 'darwin', setWindowMaterial: vi.fn(), setAppIcon } })
+    appearanceStore.set({ theme: 'dark', material: 'solid', appIcon: 'outline' })
+    await renderSettings()
+
+    const picker = within(screen.getByRole('radiogroup', { name: 'App icon' }))
+    expect(picker.getByRole('radio', { name: 'Outline' }).getAttribute('aria-checked')).toBe('true')
+
+    fireEvent.click(picker.getByRole('radio', { name: 'Dark outline' }))
+    expect(savedAppearance()).toMatchObject({
+      theme: 'dark',
+      material: 'solid',
+      appIcon: 'dark-outline',
+    })
+    expect(setAppIcon).toHaveBeenLastCalledWith('dark-outline')
+  })
+
+  it('hides the Dock icon picker on other platforms', async () => {
+    Object.assign(window, { maru: { platform: 'win32' } })
+    await renderSettings()
+
+    expect(screen.queryByRole('radiogroup', { name: 'App icon' })).toBeNull()
+  })
+
+  it('does not show Computer use under Advanced on macOS', async () => {
+    Object.assign(window, { maru: { platform: 'darwin' } })
+    await renderSettings()
+
+    const names = within(screen.getByRole('group', { name: 'Advanced' }))
+      .getAllByRole('tab')
+      .map((tab) => tab.textContent)
+    expect(names).toEqual(['Connection', 'Workspaces', 'Cleanup'])
+    expect(screen.queryByRole('tab', { name: 'Computer use' })).toBeNull()
+
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search settings' }), {
+      target: { value: 'computer use' },
+    })
+    expect(screen.queryAllByRole('tab')).toHaveLength(0)
+    expect(screen.getByRole('status').textContent).toBe('No settings found.')
   })
 
   it('does not offer a permission picker for new chats', async () => {

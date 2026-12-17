@@ -10,7 +10,7 @@ Settings has 19 sections and mixes decisions a person makes every week with acco
 
 ## Visible sections
 
-1. General: language, theme, reply suggestions switch.
+1. General: language, theme, reply suggestions switch, and on macOS the app icon.
 2. Notifications: desktop alerts on/off, sound, per-bot mute, wait before sending to the phone.
 3. Models: connect accounts, sign in, account usage.
 4. Devices: pair, rename, remove, and computer access.
@@ -18,9 +18,9 @@ Settings has 19 sections and mixes decisions a person makes every week with acco
 6. Memory: pick a bot, see facts and files in plain words, delete one item or all.
 7. Keys: web search providers and the TypeSafe key in one section.
 8. Updates: installed version and the stable or beta channel.
-9. Advanced: Connection, Workspaces, Import, Cleanup, and Computer use (macOS).
+9. Advanced: Connection, Workspaces, Import, Cleanup.
 
-Device-only preferences that are not settings stay on this computer with their current values when their control leaves the page: window transparency, app icon, Discord presence, notification previews, automatic update checks, and read-replies-aloud. They keep their fixed defaults (`solid`, `color`, as stored, preview on, automatic checks on, read aloud off).
+Device-only preferences that are not settings stay on this computer with their current values when their control leaves the page: window transparency, Discord presence, notification previews, automatic update checks, and read-replies-aloud. They keep their fixed defaults (`solid`, `color`, as stored, preview on, automatic checks on, read aloud off).
 
 ## CLI-only settings
 
@@ -32,7 +32,7 @@ Every removed account setting is readable with `maru settings get` and settable 
 | Language | General → Language | Kept in General | app setting |
 | Theme | General → Theme | Kept in General | app setting |
 | Transparency | General → Transparency | Removed, device pref | fixed default `solid`; local value kept |
-| App icon | General → App icon | Removed, device pref | fixed default `color`; local value kept |
+| App icon | General → App icon | Kept in General (macOS) | app setting |
 | Effort | General → Default reasoning effort | CLI-only | `--effort <level>` / `--no-effort` |
 | Location | General → Default location | CLI-only | `--device <id>` / `--no-device` |
 | Resume after restart | General → Resume after a restart | CLI-only | `--resume` / `--no-resume` (default on) |
@@ -75,7 +75,7 @@ Every removed account setting is readable with `maru settings get` and settable 
 | Connectors | Connections → Connectors | Removed; the sidebar Connect apps button and connector sign-in open Connect apps | — |
 | Workspace locations | Workspaces | Advanced | app setting |
 | Import | Import | Advanced | app setting |
-| Computer use | Computer use | Advanced (macOS) | app setting |
+| Computer use | Computer use | Removed for now; CLI and server code kept | app setting |
 | Setup check | Setup check | Removed | `maru doctor`, `maru agent`, `maru computer`, Get started |
 | Worktree cleanup and media size | Cleanup | Advanced | device-local action |
 

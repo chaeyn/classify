@@ -1,4 +1,5 @@
 import * as Dialog from '@radix-ui/react-dialog'
+import * as RadioGroup from '@radix-ui/react-radio-group'
 import * as Tabs from '@radix-ui/react-tabs'
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
@@ -6,8 +7,11 @@ import { CleanupSettings } from '../runs/CleanupSettings'
 import { MediaSizeSettings } from '../runs/MediaSizeSettings'
 import { WorkspacesSettings } from '../runs/WorkspacesSettings'
 import '../runs/runs.css'
+import colorIcon from '../../../build/icon.png?url'
+import outlineIcon from '../../../build/app-icons/outline.png?url'
+import darkOutlineIcon from '../../../build/app-icons/dark-outline.png?url'
+import { APP_ICONS, isAppIcon, type AppIcon } from '../../shared/app-icon'
 import { Icon, type IconName } from './icons'
-import { MacComputerSettings } from './MacComputerSettings'
 import { appearanceStore, resolveTheme, type ThemePreference } from './settings'
 import type { SettingsSection } from './Sidebar'
 import { useAssistant, useAssistantState, usePortalContainer } from './context'
@@ -38,6 +42,12 @@ const THEMES: { id: ThemePreference; label: MessageKey }[] = [
   { id: 'light', label: 'settings.theme.light' },
   { id: 'dark', label: 'settings.theme.dark' },
 ]
+
+const APP_ICON_IMAGES: Record<AppIcon, string> = {
+  color: colorIcon,
+  outline: outlineIcon,
+  'dark-outline': darkOutlineIcon,
+}
 
 type NavigationItem = {
   id: SettingsSection
@@ -77,6 +87,7 @@ const NAVIGATION: { label: MessageKey; items: NavigationItem[] }[] = [
         keywords: [
           'settings.language',
           'settings.theme',
+          'settings.appIcon',
           'system.defaults.title',
           'system.defaults.replySuggest',
           'system.defaults.replySuggestDescription',
@@ -125,12 +136,6 @@ const NAVIGATION: { label: MessageKey; items: NavigationItem[] }[] = [
       { id: 'connection', label: 'settings.section.connection', icon: 'globe' },
       { id: 'workspaces', label: 'settings.section.workspaces', icon: 'terminal' },
       { id: 'import', label: 'settings.section.import', icon: 'download' },
-      {
-        id: 'computer',
-        label: 'settings.section.computer',
-        icon: 'eye',
-        keywords: ['system.mac.accessibility', 'system.mac.screenRecording'],
-      },
       { id: 'cleanup', label: 'settings.section.cleanup', icon: 'tool' },
     ],
   },
@@ -205,6 +210,26 @@ function General() {
             onValueChange={changeTheme}
           />
         </Row>
+        {window.maru?.platform === 'darwin' && (
+          <Row label={t('settings.appIcon')} description={t('settings.appIconDescription')}>
+            <RadioGroup.Root
+              aria-label={t('settings.appIcon')}
+              className="settings-app-icons"
+              orientation="horizontal"
+              value={appearance.appIcon}
+              onValueChange={(appIcon) => {
+                if (isAppIcon(appIcon)) appearanceStore.set({ ...appearanceStore.get(), appIcon })
+              }}
+            >
+              {APP_ICONS.map((icon) => (
+                <RadioGroup.Item className="settings-app-icon" key={icon} value={icon}>
+                  <img src={APP_ICON_IMAGES[icon]} alt="" width={44} height={44} />
+                  {t(`settings.appIcon.${icon}`)}
+                </RadioGroup.Item>
+              ))}
+            </RadioGroup.Root>
+          </Row>
+        )}
       </Group>
       <ServerDefaults />
     </>
@@ -240,7 +265,6 @@ export function SettingsModal({
   const groups = NAVIGATION.map(({ label, items }) => ({
     label,
     items: items.filter(({ id }) => {
-      if (id === 'computer') return window.maru?.platform === 'darwin'
       if (id === 'devices' || id === 'import') return serverPaired
       return true
     }),
@@ -479,7 +503,6 @@ export function SettingsModal({
                         }}
                       />
                     )}
-                    {candidate.id === 'computer' && <MacComputerSettings />}
                     {candidate.id === 'cleanup' && (
                       <>
                         <MediaSizeSettings />
