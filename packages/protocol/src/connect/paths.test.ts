@@ -150,6 +150,60 @@ describe("ConnectSession paths", () => {
     server.close();
   });
 
+  it("resends unacknowledged frames on the fallback path after a failed send", async () => {
+    const { client, server } = await sessionPair();
+    const direct = memoryStreamPair();
+    const accepted = acceptSessionPath(
+      direct.b,
+      new Map([[server.id ?? "", server]]),
+      { rank: PATH_RANK.direct, kind: "direct" },
+    );
+    await client.attach(direct.a, { rank: PATH_RANK.direct, kind: "direct" });
+    await accepted;
+    await waitFor(() => client.path?.kind === "direct" && server.path?.kind === "direct");
+    const received: string[] = [];
+    server.subscribe(0, (data) => {
+      received.push(new TextDecoder().decode(data));
+    });
+    direct.a.send = () => undefined;
+    client.send(0, new TextEncoder().encode("first"));
+    direct.a.send = () => {
+      throw new Error("connect: the data channel is not open");
+    };
+    client.send(0, new TextEncoder().encode("second"));
+    await waitFor(() => received.length === 2);
+    expect(received).toEqual(["first", "second"]);
+    expect(client.path?.kind).toBe("relay");
+    client.close();
+    server.close();
+  });
+
+  it("resends unacknowledged frames after the active path closes", async () => {
+    const { client, server } = await sessionPair();
+    const direct = memoryStreamPair();
+    const accepted = acceptSessionPath(
+      direct.b,
+      new Map([[server.id ?? "", server]]),
+      { rank: PATH_RANK.direct, kind: "direct" },
+    );
+    await client.attach(direct.a, { rank: PATH_RANK.direct, kind: "direct" });
+    await accepted;
+    await waitFor(() => client.path?.kind === "direct" && server.path?.kind === "direct");
+    const received: string[] = [];
+    client.subscribe(0, (data) => {
+      received.push(new TextDecoder().decode(data));
+    });
+    direct.b.send = () => undefined;
+    server.send(0, new TextEncoder().encode("first"));
+    direct.b.onclose?.(1006, "lost");
+    server.send(0, new TextEncoder().encode("second"));
+    await waitFor(() => received.length === 2);
+    expect(received).toEqual(["first", "second"]);
+    expect(server.path?.kind).toBe("relay");
+    client.close();
+    server.close();
+  });
+
   it("reports a lost path only when no standby remains", async () => {
     const { client, server } = await sessionPair();
     const { id } = await attachDirect(client, server);
