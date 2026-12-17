@@ -1,4 +1,4 @@
-# 0104. Composer: mention a team with #
+# 0104. Composer: mention a team with `#`
 
 - Status: accepted (with the implementation PR)
 - Date: 2026-12-17
@@ -44,7 +44,7 @@ No new protocol method, field, permission, approval, or storage key. Team names 
 ## Test plan
 
 - Desktop unit: `findMentionTrigger` for `#` boundaries and mixed `@`/`#`; `formatTeamMentionToken` with collisions and UUIDs; `tokenizeTeamMentions` for `#Team`, bots winning `@` ties, issue numbers, headings, quotes, Korean text and particles; mention deletion and caret stepping over `#Team`; `findTeamMention` picks the first `#` team only.
-- Desktop UI: `#` opens the team picker in 1:1 and team composers, filters, inserts `#Team Name ` with Enter/Tab/click without sending, Esc closes for that `#`, the composer highlights the token, Korean IME composition does not break it, and a sent `#Team` renders as a clickable team chip.
+- Desktop UI: `#` opens the team picker in 1:1 and team composers, filters, inserts `#Team Name` and a trailing space with Enter/Tab/click without sending, Esc closes for that `#`, the composer highlights the token, Korean IME composition does not break it, and a sent `#Team` renders as a clickable team chip.
 - Routing: a send in a 1:1 chat with `#Team` calls the server-assistant send with the team's session key and opens the team chat; a send in a team chat can route to another team; editing does not route; a reply routed to another team drops the reply link.
 - Server delivery: resolving a `#Team` mention from the roster and sending to its team session key delivers `conversation.send` to the team conversation on the fake Maru Server.
 - `npm run check`.
