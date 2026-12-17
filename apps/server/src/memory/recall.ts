@@ -92,6 +92,7 @@ export function searchMemory(scope: MemoryScope, query: string, limit: number): 
     ...hereDocs(scope, clipped),
     ...elsewhereDocs(scope, clipped),
     ...itemDocs(scope, clipped, { superseded: true, leftOnly: null }),
+    ...teamRuleDocs(scope, clipped),
   ];
   return distinct(rank(clipped, docs)).slice(0, limit).map((entry) => entry.value);
 }

@@ -35,7 +35,9 @@ export function searchHistory(
 
 function prefixOf(hit: MemoryHit): string {
   if (hit.source === "here") return `${String(hit.seq ?? 0)} ${hit.kind ?? ""}`;
-  if (hit.source === "chat") return `[${hit.label} ${hit.time.slice(0, 10)}]`;
+  const day = hit.time.slice(0, 10);
+  if (hit.source === "chat") return `[${hit.label} ${day}]`;
+  if (hit.source === "team") return `[${hit.label}${day.length === 0 ? "" : `, as of ${day}`}]`;
   return `[${hit.label}]`;
 }
 
