@@ -235,6 +235,113 @@ describe('composer controls for a Maru Server bot', () => {
     )
   })
 
+  it('lists Opus 5.5 once under Claude when Antigravity and a gateway also serve it', async () => {
+    const server = await startServer()
+    const model = (id: string, label: string) => ({
+      ...SONNET,
+      id,
+      label,
+      name: label,
+      efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+    })
+    server.setAccount({
+      kind: 'subscription',
+      id: 'engine:antigravity',
+      label: 'Antigravity',
+      engine: 'antigravity',
+      status: 'signed-in',
+      skipUntil: null,
+      error: null,
+    })
+    server.setModelList({
+      state: 'fresh',
+      account: 'engine:antigravity',
+      models: [
+        model('gemini-3-pro', 'Gemini 3 Pro'),
+        model('claude-opus-5-5', 'Claude Opus 5.5'),
+        model('claude-sonnet-5-5', 'Claude Sonnet 5.5'),
+        model('gemini-3-flash', 'Gemini 3 Flash'),
+        model('gemini-4-neon', 'Gemini 4 Neon'),
+      ],
+      builtIn: false,
+      fetchedAt: null,
+    })
+    for (const id of ['claude', 'claude-2', 'claude-3']) {
+      server.setAccount({
+        kind: 'subscription',
+        id,
+        label: 'Claude',
+        engine: 'claude',
+        status: 'signed-in',
+        skipUntil: null,
+        error: null,
+      })
+      server.setModelList({
+        state: 'fresh',
+        account: id,
+        models: [
+          model('claude-fable-5-2', 'Claude Fable 5.2'),
+          model('claude-opus-5-5', 'Claude Opus 5.5'),
+          model('claude-sonnet-5-5', 'Claude Sonnet 5.5'),
+          model('claude-haiku-5-5', 'Claude Haiku 5.5'),
+          model('claude-opus-5', 'Claude Opus 5'),
+          model('claude-sonnet-5', 'Claude Sonnet 5'),
+        ],
+        builtIn: false,
+        fetchedAt: null,
+      })
+    }
+    server.setAccount({
+      kind: 'api-key',
+      id: 'opengateway',
+      label: 'OpenGateway',
+      provider: 'anthropic',
+      baseUrl: 'https://gateway.example.com',
+      status: 'ok',
+      skipUntil: null,
+      error: null,
+    })
+    server.setModelList({
+      state: 'fresh',
+      account: 'opengateway',
+      models: [
+        model('claude-opus-5-5', 'Claude Opus 5.5'),
+        model('deepseek/deepseek-v4.1-flash-eco', 'DeepSeek V4.1 Flash Eco'),
+      ],
+      builtIn: false,
+      fetchedAt: null,
+    })
+    const view = openWindow(windowApi(await openDevice(server)))
+
+    const menu = await openMenu(view, /^Model and effort: Opus 5.5/)
+    const order = [...menu.querySelectorAll('.menu-group-label, .menu-item-title')].map(
+      (node) => node.textContent,
+    )
+    expect(order.slice(0, 15)).toEqual([
+      'Default',
+      'Antigravity',
+      'Gemini 3 Pro',
+      'Gemini 3 Flash',
+      'Claude',
+      'Claude Fable 5.2',
+      'Claude Opus 5.5',
+      'Claude Sonnet 5.5',
+      'Claude Haiku 5.5',
+      'Claude Opus 5',
+      'Claude Sonnet 5',
+      'Work key',
+      'Claude Sonnet',
+      'OpenGateway',
+      'DeepSeek V4.1 Flash Eco',
+    ])
+    expect(
+      within(menu).getByRole('menuitemradio', { name: 'Claude Opus 5.5, Claude' }),
+    ).toBeTruthy()
+    expect(
+      within(menu).queryByRole('menuitemradio', { name: 'Claude Opus 5.5, Antigravity' }),
+    ).toBeNull()
+  })
+
   it('switches the chat’s model and shows Switching while the server answers', async () => {
     const server = await startServer()
     const controls = await openDevice(server)
