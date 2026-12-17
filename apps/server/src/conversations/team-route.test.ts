@@ -1639,10 +1639,15 @@ describe("routing corrections", () => {
     const teamId = await launchTeam(world);
     await post(world, teamId, "p1", item.p1 ?? "upload a beta");
     agePost(world, "p1", item.afterMs);
-    const leadAnswer = (await read(world.a, teamId)).messages.find((message) => message.kind === "assistant");
-    if (leadAnswer === undefined) throw new Error("no answer to p1");
     if (item.between === true) await post(world, teamId, "mid", "a different post");
-    const replyTo = item.replyTo === "p1" ? "p1" : item.replyTo === "lead-answer" ? leadAnswer.id : undefined;
+    let replyTo: string | undefined;
+    if (item.replyTo === "p1") {
+      replyTo = "p1";
+    } else if (item.replyTo === "lead-answer") {
+      const leadAnswer = (await read(world.a, teamId)).messages.find((message) => message.kind === "assistant");
+      if (leadAnswer === undefined) throw new Error("no answer to p1");
+      replyTo = leadAnswer.id;
+    }
     const attachments = item.attachment === true ? [await screenshot(world, teamId)] : undefined;
     ok<"conversation.send">(
       await world.a.call("conversation.send", {
@@ -2038,9 +2043,9 @@ function provider(
       }
       turnRequests.push(request);
       systems.push(system);
-      const gate = script.held?.get(userTexts(request).at(-1) ?? "");
-      if (gate !== undefined) return held(gate, reply("answer from Lead"));
       const named = Object.values(NAMES).find((name) => system.includes(`# ${name}`));
+      const gate = script.held?.get(userTexts(request).at(-1) ?? "");
+      if (gate !== undefined) return held(gate, reply(`answer from ${named ?? "someone"}`));
       if (system.includes("start or continue a task") && named !== undefined && script.failWorkers?.has(named) === true) {
         throw new Error(`${named} failed`);
       }
