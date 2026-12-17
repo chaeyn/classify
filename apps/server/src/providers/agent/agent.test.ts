@@ -50,7 +50,10 @@ import { createRoutine } from "../../routines/routines.js";
 import { startScheduler } from "../../routines/scheduler.js";
 import { createTicketStore } from "../../terminal/tickets.js";
 import { STEP_LIMIT_NOTE } from "../../loop/step-limit.js";
-import { liveAgentProcesses, setAgentWritingBeatMs } from "./pool.js";
+import { liveAgentProcesses, setAgentLog, setAgentWritingBeatMs } from "./pool.js";
+import type { CompactTiming } from "../../loop/compact.js";
+import { estimateTokens } from "../../loop/tokens.js";
+import { NEW_MESSAGE_MARKER } from "../handoff.js";
 import { CHAT_ENGINES } from "./engines.js";
 import { runAgentTool } from "./turn.js";
 import {
@@ -69,6 +72,7 @@ const schedulers: (() => void)[] = [];
 
 afterEach(async () => {
   for (const stop of schedulers.splice(0)) stop();
+  setAgentLog(null);
   setAgentWritingBeatMs(null);
   setToolRunner(unavailableTool);
   await closeAgentProcesses();
@@ -116,6 +120,54 @@ describe("agent wire", () => {
     expect(back.some((text) => text.includes("Earlier conversation history omitted"))).toBe(true);
     expect(back).toContain("New message from the user:");
     expect(back.at(-1)).toBe("And tomorrow?");
+  });
+
+  it("keeps a large Antigravity history under budget and reuses the session after its fold", async () => {
+    const logged: { readonly event: string; readonly fields: Readonly<Record<string, string | number>> }[] = [];
+    setAgentLog((_level, event, fields) => {
+      logged.push({ event, fields });
+    });
+    const fixture = await harness({
+      agentProvider: "antigravity",
+      chain: [{ account: "acct-antigravity", model: "gemini-4-neon" }],
+      env: { MARU_FAKE_ANTIGRAVITY: "1" },
+      compactTiming: { waitMs: 1, callMs: 5_000 },
+    });
+    updateSettings(fixture.db, { key: "antigravity-budget", historyTokens: 10_000 }, NOW);
+    seedLargeAntigravityHistory(fixture.db, fixture.conversationId);
+    const first = sendConversation(fixture.host, {
+      conversation: fixture.conversationId,
+      id: "msg-budget-1",
+      text: "first question",
+    });
+    expect(await settle(fixture.db, first.turn)).toBe("done");
+    const firstPrompt = antigravityPromptFor(fixture.fakeDir, "first question");
+    expect(firstPrompt).toBeDefined();
+    const historyText = firstPrompt
+      ?.slice(1)
+      .filter((text) => text.length > 0 && text !== NEW_MESSAGE_MARKER)
+      .join("\n") ?? "";
+    expect(estimateTokens(historyText)).toBeLessThanOrEqual(10_000);
+    expect(historyText).not.toContain("old fact");
+    expect(historyText).toContain("recent note");
+    expect(firstPrompt?.at(-1)).toBe("first question");
+    await waitFor(() => {
+      const row = fixture.db.prepare("SELECT context_summary FROM conversations WHERE id = ?").get(fixture.conversationId);
+      return row !== undefined && text(row, "context_summary") !== null;
+    });
+    const second = sendConversation(fixture.host, {
+      conversation: fixture.conversationId,
+      id: "msg-budget-2",
+      text: "second question",
+    });
+    expect(await settle(fixture.db, second.turn)).toBe("done");
+    const secondPrompt = antigravityPromptFor(fixture.fakeDir, "second question");
+    expect(secondPrompt).toBeDefined();
+    expect(secondPrompt?.at(-1)).toBe("second question");
+    expect(secondPrompt?.join("\n")).not.toContain("old fact");
+    const events = logged.filter((line) => line.event.startsWith("antigravity process"));
+    expect(events.map((line) => line.event)).toEqual(["antigravity process start", "antigravity process reuse"]);
+    expect(events.some((line) => line.fields["reason"] === "history changed")).toBe(false);
   });
 
   it("hands a clean history to a Codex model after a model switch, and back to Claude", async () => {
@@ -1219,6 +1271,7 @@ async function harness(options: {
   readonly streamIdleMs?: number;
   readonly wait?: LoopHost["wait"];
   readonly codexRequests?: ModelRequest[];
+  readonly compactTiming?: CompactTiming;
 }): Promise<{
   readonly db: DatabaseSync;
   readonly host: LoopHost;
@@ -1270,6 +1323,7 @@ async function harness(options: {
       ? {}
       : { streamIdleMs: options.streamIdleMs }),
     ...(options.wait === undefined ? {} : { wait: options.wait }),
+    ...(options.compactTiming === undefined ? {} : { compactTiming: options.compactTiming }),
     loadProvider: (_database, _secrets, accountId) => {
       if (accountId === "acct-claude" || accountId === "acct-antigravity") {
         return Promise.resolve({
@@ -1475,6 +1529,88 @@ function readJsonList(path: string): readonly unknown[] {
   const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
   if (!isUnknownList(parsed)) throw new Error("expected a list");
   return parsed;
+}
+
+function seedLargeAntigravityHistory(db: DatabaseSync, conversationId: string): void {
+  insertMessage(db, {
+    id: "old-fact",
+    conversationId,
+    kind: "user",
+    authorBotId: null,
+    turnId: null,
+    text: `old fact ${"o".repeat(44_000)}`,
+    data: { attachments: [] },
+    createdAt: NOW,
+    unread: false,
+  });
+  for (let index = 0; index < 3; index += 1) {
+    insertMessage(db, {
+      id: `old-tool-${String(index)}`,
+      conversationId,
+      kind: "step",
+      authorBotId: "bot-1",
+      turnId: null,
+      text: "ran",
+      data: {
+        tool: "shell",
+        status: "done",
+        summary: "ran",
+        narration: null,
+        callId: `old-call-${String(index)}`,
+        arguments: `{"command":"echo ${"a".repeat(16_000)}"}`,
+        batch: `old-batch-${String(index)}`,
+        result: "ok",
+      },
+      createdAt: NOW,
+      unread: false,
+    });
+  }
+  insertMessage(db, {
+    id: "recent-note",
+    conversationId,
+    kind: "user",
+    authorBotId: null,
+    turnId: null,
+    text: "recent note",
+    data: { attachments: [] },
+    createdAt: NOW,
+    unread: false,
+  });
+  insertMessage(db, {
+    id: "recent-tool",
+    conversationId,
+    kind: "step",
+    authorBotId: "bot-1",
+    turnId: null,
+    text: "ran",
+    data: {
+      tool: "read",
+      status: "done",
+      summary: "ran",
+      narration: null,
+      callId: "recent-call",
+      arguments: "{}",
+      batch: "recent-batch",
+      result: "small result",
+    },
+    createdAt: NOW,
+    unread: false,
+  });
+}
+
+function antigravityPromptFor(fakeDir: string, lastText: string): string[] | undefined {
+  const path = join(fakeDir, "prompts.jsonl");
+  if (!exists(path)) return undefined;
+  for (const line of readFileSync(path, "utf8").split("\n").reverse()) {
+    if (line.length === 0) continue;
+    const parsed: unknown = JSON.parse(line);
+    if (typeof parsed !== "object" || parsed === null || !("prompt" in parsed)) continue;
+    const prompt = parsed.prompt;
+    if (!Array.isArray(prompt)) continue;
+    const texts = prompt.map(blockTextOf);
+    if (texts.at(-1) === lastText) return texts;
+  }
+  return undefined;
 }
 
 function blockTextOf(block: unknown): string {

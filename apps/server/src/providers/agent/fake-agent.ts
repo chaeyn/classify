@@ -444,9 +444,9 @@ async function prompt(params: unknown): Promise<unknown> {
   if (session === undefined) throw new RpcError(-32602, "unknown session");
   session.abort = new AbortController();
   const promptBlocks = readList(params, "prompt");
-  if (process.env.MARU_FAKE_ANTIGRAVITY === "1") return antigravityPrompt(sessionId, promptBlocks);
   recordJson("prompt.json", promptBlocks);
   record("prompts.jsonl", `${JSON.stringify({ sessionId, prompt: promptBlocks })}\n`);
+  if (process.env.MARU_FAKE_ANTIGRAVITY === "1") return antigravityPrompt(sessionId, promptBlocks);
   const said = promptBlocks.map((block) => readText(block, "text") ?? "").join("\n");
   const newest = readText(promptBlocks.at(-1), "text") ?? "";
   if (session.mcpFail) {
