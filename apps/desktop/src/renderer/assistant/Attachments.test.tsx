@@ -1,12 +1,11 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AttachmentInfo } from '../../shared/assistant'
 import { artifactUrl } from '../../shared/artifacts'
 import { filePreviewTargetFromRef } from '../../shared/file-preview'
-import { MESSAGE_IMAGE_MAX_EDGE } from '../../shared/local-files'
 import { listPanes } from '../workspace/splitTree'
 import { getWorkspaceState } from '../workspace/workspaceStore'
 import type { ArtifactVersions } from './artifactVersions'
@@ -60,6 +59,7 @@ const sentServerImage: AttachmentInfo = {
 
 afterEach(() => {
   cleanup()
+  vi.unstubAllGlobals()
   Reflect.deleteProperty(window, 'maru')
 })
 
@@ -139,7 +139,7 @@ describe('AttachmentList', () => {
     expect(
       await screen.findByRole('img', { name: 'Screenshot 2026-11-18 at 7.33.20 PM.png' }),
     ).toBeTruthy()
-    expect(thumbnail).toHaveBeenCalledWith(sentServerImage.ref, MESSAGE_IMAGE_MAX_EDGE)
+    expect(thumbnail).toHaveBeenCalledWith(sentServerImage.ref, 400)
 
     fireEvent.click(
       screen.getByRole('button', { name: 'Open Screenshot 2026-11-18 at 7.33.20 PM.png' }),
@@ -165,6 +165,93 @@ describe('AttachmentList', () => {
       await screen.findByRole('img', { name: 'Screenshot 2026-11-18 at 7.33.20 PM.png' }),
     ).toBeTruthy()
     expect(thumbnail).toHaveBeenCalledWith(sentServerImage.ref, 432)
+  })
+
+  it('loads a message image thumbnail only when its card enters the thread viewport', async () => {
+    const observers: {
+      callback: IntersectionObserverCallback
+      elements: Element[]
+      options?: IntersectionObserverInit
+    }[] = []
+    class FakeIntersectionObserver {
+      readonly elements: Element[] = []
+      constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+        observers.push({ callback, elements: this.elements, options })
+      }
+      observe(element: Element) {
+        this.elements.push(element)
+      }
+      disconnect() {}
+      unobserve() {}
+      takeRecords() {
+        return []
+      }
+    }
+    vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver)
+    const thumbnail = vi.fn(async () => ({
+      ok: true as const,
+      url: 'data:image/png;base64,iVBORw0KGgo=',
+      width: 400,
+      height: 225,
+    }))
+    Object.defineProperty(window, 'maru', {
+      configurable: true,
+      value: { localFiles: { open: vi.fn(), reveal: vi.fn(), thumbnail, pathForFile: () => null } },
+    })
+    renderList(
+      [
+        { name: 'one.png', mimeType: 'image/png', size: 10, localPath: '/tmp/one.png' },
+        { name: 'two.png', mimeType: 'image/png', size: 10, localPath: '/tmp/two.png' },
+      ],
+      'above-bubble',
+    )
+    expect(thumbnail).not.toHaveBeenCalled()
+    const cards = document.querySelectorAll('.attachment-thumb')
+    expect(cards).toHaveLength(2)
+    expect(observers).toHaveLength(2)
+    const firstCard = cards[0]
+    const observer = observers.find((entry) => entry.elements[0] === firstCard)
+    if (!firstCard || !observer) throw new Error('missing observer for the first card')
+    expect(observer.options).toMatchObject({ root: null, rootMargin: '300px 0px' })
+    act(() => {
+      observer.callback(
+        [{ target: firstCard, isIntersecting: true } as IntersectionObserverEntry],
+        {} as IntersectionObserver,
+      )
+    })
+    expect(await screen.findByRole('img', { name: 'one.png' })).toBeTruthy()
+    expect(thumbnail).toHaveBeenCalledTimes(1)
+    expect(thumbnail).toHaveBeenCalledWith('/tmp/one.png', 400)
+    expect(screen.queryByRole('img', { name: 'two.png' })).toBeNull()
+  })
+
+  it('draws a message thumbnail main already sized without fetching it again', async () => {
+    const fetchMock = vi.fn(async () => {
+      throw new Error('unexpected fetch')
+    })
+    const decodeMock = vi.fn(async () => {
+      throw new Error('unexpected decode')
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    vi.stubGlobal('createImageBitmap', decodeMock)
+    const thumbnail = vi.fn(async () => ({
+      ok: true as const,
+      url: 'data:image/png;base64,iVBORw0KGgo=',
+      width: 400,
+      height: 225,
+    }))
+    Object.defineProperty(window, 'maru', {
+      configurable: true,
+      value: { localFiles: { open: vi.fn(), reveal: vi.fn(), thumbnail, pathForFile: () => null } },
+    })
+    renderList(
+      [{ name: 'one.png', mimeType: 'image/png', size: 10, localPath: '/tmp/one.png' }],
+      'above-bubble',
+    )
+    expect(await screen.findByRole('img', { name: 'one.png' })).toBeTruthy()
+    expect(thumbnail).toHaveBeenCalledWith('/tmp/one.png', 400)
+    await waitFor(() => expect(fetchMock).not.toHaveBeenCalled())
+    expect(decodeMock).not.toHaveBeenCalled()
   })
 
   it('keeps a sent Maru Server image as a chip when main cannot read it', async () => {

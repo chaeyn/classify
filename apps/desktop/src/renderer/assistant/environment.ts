@@ -149,6 +149,11 @@ export async function resolveEnvironment(): Promise<ResolvedEnvironment> {
       olderPaging: query.get('fakeOlder') === '1',
       teamThread: query.get('fakeTeam') === '1' || query.get('fakeTeam') === 'crowd',
       teamCrowd: query.get('fakeTeam') === 'crowd',
+      teamImages: query.get('fakeTeam') === 'images',
+      teamImageBase: query.get('fakeImageBase') ?? undefined,
+      teamImageDir: query.get('fakeImageDir') ?? undefined,
+      teamImageCount:
+        query.get('fakeImageCount') === null ? undefined : Number(query.get('fakeImageCount')),
       serverBot: query.get('fakeServer') === '1',
       workSteps: query.get('fakeWork') === '1',
       usageLimit: query.get('fakeUsageLimit') === '1',
