@@ -3,7 +3,7 @@
 - Status: accepted (with the implementation PR)
 - Milestone: P (public alpha) / server and desktop
 - Issue: #1887
-- Related: spec [0019](0019-model-accounts.md), spec [0043](0043-task-models.md), spec [0044](0044-models-page.md), spec [0026](0026-model-fallback-and-failed-turns.md), spec [0009](0009-composer-controls.md), [ADR 0051](../adr/0051-model-only-account-chains.md)
+- Related: spec [0019](0019-model-accounts.md), spec [0043](0043-task-models.md), spec [0044](0044-models-page.md), spec [0026](0026-model-fallback-and-failed-turns.md), spec [0009](0009-composer-controls.md), spec [0103](0103-provider-model-lists.md), [ADR 0051](../adr/0051-model-only-account-chains.md)
 
 ## Goal
 
@@ -65,9 +65,13 @@ Automatic task tiers store model-only primaries and fallbacks. A tier's primary 
 
 ### Model offerings
 
-The server offers every model in the manifest's `currentModels` for a provider whose catalog matches the account provider (`claude`, `codex`, `grok`, `cursor`, `antigravity`), even when the account's fetched list omits it. An account with no reported models stays empty. Gateway accounts offer only the models their own list returns, because the gateway routes that list; the server does not invent gateway ids.
+Each account's models come from its provider. Subscription adapters report the model choices their CLI offers (Claude Code, Antigravity/agy, Grok Build); Anthropic, OpenAI-compatible, Responses and ChatGPT-plan accounts read their `/models` list. An account with no reported models stays empty.
+
+The manifest (`catalog/models.json`) supplies names, `currentModels` order, status, and effort defaults. It is a naming and status source, never a hard filter: a manifest model the provider did not report is not offered, and a model the provider reported but the manifest does not know is still offered. That unknown model keeps a readable name with version dots preserved (for example `Gemini 4.10 Neon` or `Acme V4.1 Pro`) and is marked `isNew`. A known model is marked new only while its `releasedAt` is within 7 days. A model the manifest knows globally under another provider's catalog, such as Antigravity reporting `claude-opus-5-5`, keeps its manifest name and is not marked new.
 
 `model.list` keeps a gateway model's source id for turns and shows the manifest name when the id without its creator prefix matches. Other gateway ids keep version dots and use the same name as the provider group: `anthropic/claude-fable-5-1` reads `Claude Fable 5.1` and sorts with the Claude family as legacy.
+
+Model lists are cached per account in the server database. A successful refresh replaces the cached list; a failed refresh keeps the cached list and reports `failed`, so the picker works offline from the cache. Refresh runs when an account is added or signed in, on the 24-hour maintenance timer and daily job, and through `model.refresh` (the picker Retry and `maru model refresh`).
 
 ### Pickers
 
@@ -110,7 +114,8 @@ Selections store account ids and model ids only. No secret, token, or usage cred
 - `task-models.test.ts` (desktop): three Claude accounts produce one task choice; a server without the feature keeps account choices.
 - `tasks.test.ts`: a model-only pick expands to accounts with room first, then an account with no usage read, then the account at its limit; an explicit pinned chain is unchanged.
 - `fallback.test.ts`: a turn on a model-only pick skips the account at its limit and answers on the next account.
-- `manifest.test.ts`: legacy models group by family with the newest version first; current manifest models are offered when an account's list omits them; a gateway account keeps only its own models; gateway Claude ids keep version dots and the Claude group name.
+- `manifest.test.ts`: legacy models group by family with the newest version first; a manifest current model the provider did not report is not offered; an unknown provider model keeps dotted versions and is marked new; a gateway account keeps only its own models; gateway Claude ids keep version dots and the Claude group name.
+- `provider-models.test.ts`: fake providers on the Anthropic, OpenAI-compatible, Responses, ChatGPT-plan and ACP Antigravity wires each report a model only they list; a manifest-only model is absent; the list is served from the cache when refresh fails and after an offline restart.
 - `controls.test.ts`: an API-key gateway account groups under its display name with a neutral mark in the composer and New bot.
 - `provider-rows.test.ts`: API-key rows use the account display name and neutral mark in Settings → Models.
 - Existing protocol tests cover the optional `account` field and old explicit entries.

@@ -3,7 +3,7 @@
 - Status: accepted (with the implementation PR)
 - Milestone: P (public alpha) / desktop
 - Issue: #840
-- Related: spec [0019](0019-model-accounts.md), spec [0034](0034-account-usage.md), spec [0043](0043-task-models.md), spec [0086](0086-model-only-picks.md)
+- Related: spec [0019](0019-model-accounts.md), spec [0034](0034-account-usage.md), spec [0043](0043-task-models.md), spec [0086](0086-model-only-picks.md), spec [0103](0103-provider-model-lists.md)
 
 Updated 2026-12-14 for issue #1887: Available models and the task/chat model menus show each model once, grouped by provider/engine. The server builds the account chain. The advanced fallback editor and the task menu's Pin to account keep explicit account selection.
 
@@ -48,7 +48,7 @@ The last control is `+ Connect`.
 
 ### Available models
 
-Under the providers card, Available models lists each model from `model.list` once, by manifest name, grouped by provider/engine for subscriptions and by account display name for API-key accounts with a neutral mark, even when several accounts serve it. The server offers every current manifest model for a provider even when its fetched list omits it; gateway accounts keep only the models their own list returns (spec 0086). The model id is a tooltip. Current models are shown, newest of each family first. Legacy models stay behind **More models** until that row is opened. A legacy model selected for a task tier stays visible while the row is collapsed. A model with `isNew` shows a New badge. In the fake desktop audit the list comes from the demo controls, because the page is not talking to a server.
+Under the providers card, Available models lists each model from `model.list` once, by its readable name, grouped by provider/engine for subscriptions and by account display name for API-key accounts with a neutral mark, even when several accounts serve it. Each account offers the models its provider reports; the manifest supplies names, order and status, never adding a model the provider omitted. A model the provider reports but the manifest does not know keeps its dotted version in the name and shows a New badge (spec 0086). The model id is a tooltip. Current models are shown, newest of each family first. Legacy models stay behind **More models** until that row is opened. A legacy model selected for a task tier stays visible while the row is collapsed. In the fake desktop audit the list comes from the demo controls, because the page is not talking to a server.
 
 ### Chat model
 
