@@ -1779,6 +1779,34 @@ describe("routing corrections", () => {
     ).rejects.toMatchObject({ code: "conflict", message: "Lead already had this post." });
   });
 
+  it("refuses handing a post to the old coordinator after the coordinator changes", async () => {
+    const world = await boot({ routes: {}, reader: "", worker: "ok" });
+    const teamId = await launchTeam(world);
+    await post(world, teamId, "p1", "upload a beta");
+    ok<"team.reroute">(await world.a.call("team.reroute", { post: "p1", bot: "scout", key: "k-reroute" }));
+    await untilIdle(world.db);
+    ok<"team.update">(await world.a.call("team.update", { id: teamId, key: "k-coord", coordinator: "ada" }));
+    const scoutTurn = turnFor(world.db, "p1", "scout");
+    await expect(
+      callMethod(
+        world.daemon.socketPath,
+        "team.handoff",
+        { bot: "lead", key: "k-old" },
+        undefined,
+        turnToken(scoutTurn.id, "scout", scoutTurn.conversation),
+      ),
+    ).rejects.toMatchObject({ code: "conflict", message: "Lead already had this post." });
+    const moved = await callMethod(
+      world.daemon.socketPath,
+      "team.handoff",
+      { bot: "ada", key: "k-new" },
+      undefined,
+      turnToken(scoutTurn.id, "scout", scoutTurn.conversation),
+    );
+    expect(moved.roles[0]).toEqual({ bot: "ada", role: "answer" });
+    await untilIdle(world.db);
+  });
+
   it("still posts, reroutes, and hands off when the route-log update fails", async () => {
     const world = await boot({ routes: {}, reader: "", worker: "ok" });
     const teamId = await launchTeam(world);

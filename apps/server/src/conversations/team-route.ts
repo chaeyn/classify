@@ -938,13 +938,7 @@ export function handoffTeamPost(host: LoopHost, caller: Caller, params: Params<"
   const target = resolveMember(facts.roster, params.bot);
   if (target === null) throw new MethodError("invalid_params", `${params.bot} is not a member of this team`);
   if (target === caller.botId) throw new MethodError("invalid_params", "you cannot hand this post to yourself");
-  const had = host.db
-    .prepare(
-      `SELECT 1 FROM turns JOIN conversations ON conversations.id = turns.conversation_id
-       WHERE turns.team_post_id = ? AND conversations.bot_id = ? LIMIT 1`,
-    )
-    .get(post, target);
-  if (had !== undefined) {
+  if (botHadPost(host.db, post, target)) {
     const name = facts.roster.find((member) => member.id === target)?.name ?? target;
     throw new MethodError("conflict", `${name} already had this post.`);
   }
@@ -1000,6 +994,34 @@ function moveTeamPost(
   for (const turnId of result.launches) launchHeld(host, turnId);
   host.hub.flush();
   return result.route;
+}
+
+function botHadPost(db: DatabaseSync, post: string, bot: string): boolean {
+  const seat = db
+    .prepare(
+      `SELECT 1 FROM turns JOIN conversations ON conversations.id = turns.conversation_id
+       WHERE turns.team_post_id = ? AND conversations.kind = 'seat' AND conversations.bot_id = ? LIMIT 1`,
+    )
+    .get(post, bot);
+  if (seat !== undefined) return true;
+  const author = db
+    .prepare(
+      `SELECT 1 FROM messages JOIN turns ON turns.id = messages.turn_id
+       WHERE turns.team_post_id = ? AND messages.author_bot_id = ? LIMIT 1`,
+    )
+    .get(post, bot);
+  if (author !== undefined) return true;
+  const teamTurn = db
+    .prepare(
+      `SELECT conversations.bot_id AS bot FROM turns
+       JOIN conversations ON conversations.id = turns.conversation_id
+       WHERE turns.team_post_id = ? AND conversations.kind = 'team' AND turns.team IS NULL LIMIT 1`,
+    )
+    .get(post);
+  if (teamTurn === undefined) return false;
+  const log = readTeamRouteLogPost(db, post);
+  if (log === null) return text(teamTurn, "bot") === bot;
+  return log.roles.some((item) => item.bot === bot && item.role === "answer");
 }
 
 function rememberHandoff(db: DatabaseSync, key: string, route: TeamRoute): void {
