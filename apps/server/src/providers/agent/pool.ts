@@ -476,6 +476,7 @@ async function sessionOpens(input: AgentCommand, expired: AbortSignal): Promise<
 export function runAgentSession(input: AgentSession): Promise<AgentTurn> {
   const conversation = input.conversation;
   const gate = conversation === undefined ? input.accountId : conversationKey(conversation);
+  if (!input.engine.ownShell) return enqueue(gate, () => runTurn(input));
   return enqueue(`process\0${commandKey(input)}`, () => enqueue(gate, () => runTurn(input)));
 }
 
@@ -484,7 +485,7 @@ async function runTurn(input: AgentSession): Promise<AgentTurn> {
     throw new AgentError("cancelled", null, "cancelled");
   const entry = await getEntry(input);
   const release =
-    input.turnId === undefined || input.conversation === undefined
+    input.turnId === undefined || input.conversation === undefined || !entry.engine.ownShell
       ? () => undefined
       : bindSessionToken(entry.sessionToken, {
           turnId: input.turnId,
@@ -999,7 +1000,7 @@ async function startEntry(
     throw new AgentError("empty agent command", null, null);
   const sessionToken = issueSessionToken();
   const env = childEnv(input.env);
-  env[TURN_TOKEN_ENV] = sessionToken;
+  if (engine.ownShell) env[TURN_TOKEN_ENV] = sessionToken;
   const launch = await agentLaunch(engine, bin, env);
   const dir = await mkdtemp(join(tmpdir(), "maru-agent-"));
   const child = spawn(launch.path, nodeArgs(launch.path, command.slice(1)), {

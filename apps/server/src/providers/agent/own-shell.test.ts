@@ -44,7 +44,6 @@ afterEach(async () => {
 describe.each([
   ["antigravity", "antigravity"],
   ["grok", "grok"],
-  ["claude", "claude"],
 ] as const)("the %s engine's own shell", (engine, rowProvider) => {
   it("runs maru send during the turn and refuses the token after the turn ends", async () => {
     const world = await startWorld({
@@ -73,6 +72,36 @@ describe.each([
     expect(typeof after.code).toBe("number");
     expect(after.code).not.toBe(0);
     expect(after.stderr).toContain("the turn token is not valid");
+  });
+});
+
+describe("the claude engine, which has no shell of its own", () => {
+  it("starts without a session token and binds none to the turn", async () => {
+    const world = await startWorld({
+      account: { id: "acct-claude", provider: "claude", wire: "agent" },
+      accountRow: { provider: "claude", kind: "agent", status: "signed-in" },
+      providerFor: (_dataDir, fakeDir) =>
+        createAgentProvider({
+          command: [process.execPath, FAKE],
+          env: { MARU_FAKE_DIR: fakeDir, MARU_FAKE_USAGE_UPDATE: "1" },
+          idleMs: 60_000,
+        }),
+      model: "synthetic-claude",
+    });
+    const prompt = `MARU_FAKE_OWN_SHELL ${JSON.stringify({
+      cmd: "maru send --progress during",
+      out: "during.json",
+      ready: "ready",
+      gate: "go",
+    })}`;
+    const turnId = await send(world, prompt);
+    await waitForFile(world.fakeDir, "ready");
+    expect(sessionTokensForTurn(turnId)).toEqual([]);
+    writeFileSync(join(world.fakeDir, "go"), "go\n");
+    const during = (await waitJson(world.fakeDir, "during.json")) as ShellResult;
+    expect(await waitTurn(world.db, turnId)).toBe("done");
+    expect(during.code).not.toBe(0);
+    expect(during.stderr).toContain("maru MCP shell tool");
   });
 });
 
