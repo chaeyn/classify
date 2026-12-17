@@ -46,8 +46,12 @@ function createIssuer(key: TestKey) {
   const forms: string[] = [];
   let tokenPosts = 0;
   let lastIdToken = "";
+  let planModels: readonly unknown[] | undefined;
   const fetchImpl: FetchLike = async (input, init) => {
     const url = urlOf(input);
+    if (url === "https://api.openai.com/v1/models") {
+      return planModels === undefined ? json({ error: "no" }, 404) : json({ models: planModels });
+    }
     if (url.startsWith(`${ISSUER}/.well-known/openid-configuration`)) {
       return json({
         issuer: ISSUER,
@@ -118,6 +122,9 @@ function createIssuer(key: TestKey) {
     },
     setMode(next: Mode) {
       mode = next;
+    },
+    setPlanModels(next: readonly unknown[]) {
+      planModels = next;
     },
     armHold() {
       hold = true;
@@ -197,6 +204,22 @@ describe("ChatGPT account on the server", () => {
     expect(rendered).not.toContain(started.issuer.lastIdToken);
     expect((await run(["account", "rm", "plan"], started.options)).exitCode).toBe(0);
     expect(await started.daemon.secrets.get("plan")).toBeNull();
+  });
+
+  it("offers the plan's listed models and marks one the manifest does not know", async () => {
+    const started = await boot(key);
+    expect((await run(["unlock"], started.options)).exitCode).toBe(0);
+    started.issuer.setPlanModels([{ slug: "gpt-7.1-sol", display_name: "GPT 7.1 Sol", visibility: "list" }]);
+    const signed = await run(["account", "signin", "plan", "--label", "Plan"], signOptions(started));
+    expect(signed.exitCode).toBe(0);
+    await waitFor(async () => (await callMethod(started.daemon.socketPath, "model.list", { account: "plan" })).accounts[0]?.state === "fresh");
+    const listed = await callMethod(started.daemon.socketPath, "model.list", { account: "plan" });
+    expect(listed.accounts[0]?.models.map((model) => model.id)).toEqual(["gpt-7.1-sol"]);
+    expect(listed.accounts[0]?.models[0]).toMatchObject({
+      name: "GPT 7.1 Sol",
+      status: "current",
+      isNew: true,
+    });
   });
 
   it("adds nothing when the plan was not shared or the callback is refused", async () => {
