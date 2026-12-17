@@ -1,5 +1,6 @@
 import * as Collapsible from '@radix-ui/react-collapsible'
 import {
+  createContext,
   lazy,
   memo,
   Suspense,
@@ -101,13 +102,15 @@ const StreamingMarkdown = lazy(() =>
 
 const initialStick: StickState = { following: true, hasNew: false, unseen: [] }
 const THREAD_EDGE_FADE_SCROLL_DISTANCE = 36
+const HoldUpdatesContext = createContext(false)
 
 function StreamingRun({ run, statusInWork }: { run: Run; statusInWork?: true }) {
   const t = useT()
   const { mentionMembers, mentionTeams } = useContext(ThreadContext)
+  const holdUpdates = useContext(HoldUpdatesContext)
   const marks = mentionMembers.length > 0 || mentionTeams.length > 0
   const hasDraft = run.draft.trim() !== ''
-  const draft = usePacedText({ runId: run.runId, fallback: run.draft })
+  const draft = usePacedText({ runId: run.runId, fallback: run.draft }, holdUpdates)
   return (
     <div className="message" data-role="assistant">
       {!statusInWork && !hasDraft && (
@@ -868,7 +871,8 @@ export function Thread({
   onRevealed?(id: string): void
 }) {
   useT()
-  const items = useStable(latestItems, reuseItems)
+  const [heldItems, setHeldItems] = useState<ThreadItem[] | null>(null)
+  const items = useStable(heldItems ?? latestItems, reuseItems)
   const latestReply = useMemo(
     () =>
       pinLatestReplyActions
@@ -1422,11 +1426,49 @@ export function Thread({
       if (!intent) return
       claimScroll(intent.away)
     }
+    let stopHold: (() => void) | null = null
     const onPointerDown = (event: PointerEvent) => {
       if (event.button !== 0) return
-      if (!pointerOnScrollbar(element, event.clientX, event.clientY)) return
-      draggingScrollbar = true
-      claimScroll(true)
+      if (pointerOnScrollbar(element, event.clientX, event.clientY)) {
+        draggingScrollbar = true
+        claimScroll(true)
+        return
+      }
+      if (stopHold !== null || event.pointerType === 'touch') return
+      const target = event.target
+      if (!(target instanceof Element) || target.closest('.thread') === null) return
+      const snapshot = itemsRef.current
+      const startX = event.clientX
+      const startY = event.clientY
+      let followPaused = false
+      cancelProgrammaticScroll(programmaticScroll.current)
+      setHeldItems(snapshot)
+      const onHoldMove = (move: PointerEvent) => {
+        if (move.pointerId !== event.pointerId || followPaused) return
+        if (Math.abs(move.clientX - startX) < 3 && Math.abs(move.clientY - startY) < 3) return
+        followPaused = true
+        cancelProgrammaticScroll(programmaticScroll.current)
+        lastUserScroll.current = performance.now()
+        pointerY.current = move.clientY
+        applyStick({ type: 'user-scroll-away' })
+        noteJumpDistance(element)
+      }
+      function finishHold() {
+        stopHold = null
+        removeHoldListeners()
+        setHeldItems(null)
+      }
+      function removeHoldListeners() {
+        window.removeEventListener('pointermove', onHoldMove)
+        window.removeEventListener('pointerup', finishHold)
+        window.removeEventListener('pointercancel', finishHold)
+        window.removeEventListener('blur', finishHold)
+      }
+      stopHold = removeHoldListeners
+      window.addEventListener('pointermove', onHoldMove)
+      window.addEventListener('pointerup', finishHold)
+      window.addEventListener('pointercancel', finishHold)
+      window.addEventListener('blur', finishHold)
     }
     const onPointerUp = () => {
       if (!draggingScrollbar) return
@@ -1457,6 +1499,7 @@ export function Thread({
       element.removeEventListener('keydown', onKey)
       element.removeEventListener('pointerdown', onPointerDown)
       window.removeEventListener('pointerup', onPointerUp)
+      stopHold?.()
     }
   }, [applyStick, noteJumpDistance])
 
@@ -1524,84 +1567,86 @@ export function Thread({
 
   return (
     <ThreadContext.Provider value={services}>
-      <LoadedContext.Provider value={has}>
-        {header}
-        <div className="thread-frame">
-          <div className="thread-scroll" ref={scroller} onScroll={onScroll}>
-            {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
-            <div
-              ref={contentRef}
-              className="thread"
-              role="log"
-              aria-label={label}
-              aria-live="polite"
-              onKeyDown={onKeyDown}
-            >
-              {fromKey === null && older === 'loading' && (
-                <p className="history-older">
-                  <span className="spinner" aria-hidden="true" />
-                  {t('chat.thread.loadingOlder')}
-                </p>
-              )}
-              {finishedRows.length > 0 && (
-                <FinishedRows
-                  rows={finishedRows}
-                  latestReply={latestReply}
-                  activeKey={tabStop}
-                  recentKeys={recentKeys}
-                  onActivate={setActiveId}
-                  onExpandWork={holdWorkExpansion}
-                  compactWorkTrace={compactWorkTrace}
-                />
-              )}
-              {liveRows.map((item) => (
-                <Item
-                  key={item.key}
-                  item={item}
-                  persistentActions={item === latestReply}
-                  active={focusableId(item) === tabStop}
-                  recent={recentKeys.has(item.key)}
-                  onActivate={setActiveId}
-                  onExpandWork={holdWorkExpansion}
-                  compactWorkTrace={compactWorkTrace}
-                />
-              ))}
-              {footer}
+      <HoldUpdatesContext.Provider value={heldItems !== null}>
+        <LoadedContext.Provider value={has}>
+          {header}
+          <div className="thread-frame">
+            <div className="thread-scroll" ref={scroller} onScroll={onScroll}>
+              {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
+              <div
+                ref={contentRef}
+                className="thread"
+                role="log"
+                aria-label={label}
+                aria-live="polite"
+                onKeyDown={onKeyDown}
+              >
+                {fromKey === null && older === 'loading' && (
+                  <p className="history-older">
+                    <span className="spinner" aria-hidden="true" />
+                    {t('chat.thread.loadingOlder')}
+                  </p>
+                )}
+                {finishedRows.length > 0 && (
+                  <FinishedRows
+                    rows={finishedRows}
+                    latestReply={latestReply}
+                    activeKey={tabStop}
+                    recentKeys={recentKeys}
+                    onActivate={setActiveId}
+                    onExpandWork={holdWorkExpansion}
+                    compactWorkTrace={compactWorkTrace}
+                  />
+                )}
+                {liveRows.map((item) => (
+                  <Item
+                    key={item.key}
+                    item={item}
+                    persistentActions={item === latestReply}
+                    active={focusableId(item) === tabStop}
+                    recent={recentKeys.has(item.key)}
+                    onActivate={setActiveId}
+                    onExpandWork={holdWorkExpansion}
+                    compactWorkTrace={compactWorkTrace}
+                  />
+                ))}
+                {footer}
+              </div>
+              <p className="sr-only" role="status">
+                {announcement}
+              </p>
             </div>
-            <p className="sr-only" role="status">
-              {announcement}
-            </p>
+            <div className="scroll-to-bottom-bar">
+              <button
+                type="button"
+                className="scroll-to-bottom"
+                data-visible={showScrollButton || undefined}
+                data-count={cue.count !== null || undefined}
+                aria-label={cue.label}
+                aria-hidden={!showScrollButton || undefined}
+                inert={!showScrollButton}
+                onClick={showScrollButton ? jumpToLatest : undefined}
+              >
+                {showScrollButton && showActivity ? (
+                  <span className="scroll-to-bottom-activity" aria-hidden="true">
+                    <span />
+                    <span />
+                    <span />
+                  </span>
+                ) : (
+                  <Icon name="arrowDown" size={16} />
+                )}
+                {cue.count !== null && (
+                  <span className="scroll-to-bottom-count" aria-hidden="true">
+                    {cue.count}
+                  </span>
+                )}
+                {cue.dot && <span className="scroll-to-bottom-dot" aria-hidden="true" />}
+              </button>
+            </div>
           </div>
-          <div className="scroll-to-bottom-bar">
-            <button
-              type="button"
-              className="scroll-to-bottom"
-              data-visible={showScrollButton || undefined}
-              data-count={cue.count !== null || undefined}
-              aria-label={cue.label}
-              aria-hidden={!showScrollButton || undefined}
-              inert={!showScrollButton}
-              onClick={showScrollButton ? jumpToLatest : undefined}
-            >
-              {showScrollButton && showActivity ? (
-                <span className="scroll-to-bottom-activity" aria-hidden="true">
-                  <span />
-                  <span />
-                  <span />
-                </span>
-              ) : (
-                <Icon name="arrowDown" size={16} />
-              )}
-              {cue.count !== null && (
-                <span className="scroll-to-bottom-count" aria-hidden="true">
-                  {cue.count}
-                </span>
-              )}
-              {cue.dot && <span className="scroll-to-bottom-dot" aria-hidden="true" />}
-            </button>
-          </div>
-        </div>
-      </LoadedContext.Provider>
+        </LoadedContext.Provider>
+      </HoldUpdatesContext.Provider>
     </ThreadContext.Provider>
   )
 }

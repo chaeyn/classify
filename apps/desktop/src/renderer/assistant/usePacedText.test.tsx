@@ -109,6 +109,52 @@ describe('paced reveal', () => {
     expect(view.container.textContent).toBe(full)
   })
 
+  it('holds the shown text while paused and catches up after resume', () => {
+    vi.useFakeTimers()
+    let draft = 'Here is'
+    const listeners = new Set<() => void>()
+    const store = {
+      getState: () => ({ runs: { 'run-1': { draft } } }),
+      subscribe: (listener: () => void) => {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
+    } as unknown as AssistantStore
+    const setDraft = (next: string) => {
+      draft = next
+      act(() => {
+        for (const listener of listeners) listener()
+      })
+    }
+    function Probe({ paused }: { paused: boolean }) {
+      return <p>{usePacedText({ runId: 'run-1', fallback: '' }, paused)}</p>
+    }
+    const tree = (paused: boolean) => (
+      <AssistantContext.Provider value={{ store } as AssistantEnvironment}>
+        <Probe paused={paused} />
+      </AssistantContext.Provider>
+    )
+    const view = render(tree(false))
+    expect(view.container.textContent).toBe('Here is')
+    const full = 'Here is more words for streaming while someone selects text '.repeat(4)
+    setDraft(full)
+    wait(120)
+    const shown = view.container.textContent ?? ''
+    expect(shown.length).toBeGreaterThan('Here is'.length)
+    expect(shown.length).toBeLessThan(full.length)
+
+    view.rerender(tree(true))
+    const frozen = view.container.textContent
+    const longer = `${full}and even more text arriving during the drag`
+    setDraft(longer)
+    wait(2_000)
+    expect(view.container.textContent).toBe(frozen)
+
+    view.rerender(tree(false))
+    wait(5_000)
+    expect(view.container.textContent).toBe(longer)
+  })
+
   it('shows text as it arrives under reduced motion', () => {
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce') }))
     const view = render(<Paced text="Here" />)
