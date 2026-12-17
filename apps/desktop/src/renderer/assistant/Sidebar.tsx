@@ -684,14 +684,6 @@ function UserChip({
                 </span>
               )}
             </div>
-            <DropdownMenu.Item className="menu-item" onSelect={() => onOpenSettings('usage')}>
-              <Icon name="usage" size={12} />
-              <span className="menu-item-title">{t('sidebar.usage')}</span>
-            </DropdownMenu.Item>
-            <DropdownMenu.Item className="menu-item" onSelect={() => onOpenSettings('connection')}>
-              <Icon name="globe" size={12} />
-              <span className="menu-item-title">{t('sidebar.connection')}</span>
-            </DropdownMenu.Item>
             <DropdownMenu.Item
               className="menu-item"
               aria-keyshortcuts={platform === 'darwin' ? 'Meta+,' : 'Control+,'}

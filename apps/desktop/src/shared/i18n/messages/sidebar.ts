@@ -29,8 +29,6 @@ export const sidebar = defineMessages(
     'sidebar.person.firstRun': 'What should your bots call you?',
     'sidebar.person.skip': 'Not now',
     'sidebar.person.onDevice': 'on {device}',
-    'sidebar.usage': 'Usage',
-    'sidebar.connection': 'Connection',
     'sidebar.settings': 'Settings',
     'sidebar.connectApps': 'Connect apps',
     'sidebar.connectAppsAttention': {
@@ -406,8 +404,6 @@ export const sidebar = defineMessages(
     'sidebar.person.firstRun': '봇이 나를 어떻게 부르면 좋을까요?',
     'sidebar.person.skip': '나중에',
     'sidebar.person.onDevice': '{device}에서',
-    'sidebar.usage': '사용량',
-    'sidebar.connection': '연결',
     'sidebar.settings': '설정',
     'sidebar.connectApps': '앱 연결',
     'sidebar.connectAppsAttention': '앱 연결, {count}개 확인 필요',

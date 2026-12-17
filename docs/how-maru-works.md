@@ -51,7 +51,7 @@ The app is a window onto the server. The server does the work, so it keeps going
 | See what a bot is doing | **Workers** in its chat, or the card it posts |
 | Find a bot, chat, or action | The command palette (⌘K on a Mac, Ctrl+K elsewhere) |
 | Ask a bot a quick question | **Quick chat** |
-| Check tokens and cache use | **Usage**, in the same account menu |
+| Check tokens and cache use | **Usage**, in **Settings** |
 
 ## Next
 
