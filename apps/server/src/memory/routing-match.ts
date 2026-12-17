@@ -72,16 +72,11 @@ export function similarity(a: Iterable<string>, b: Iterable<string>): number {
 const RULE_COVERAGE = 0.6;
 const RULE_POST_SHARE = 0.2;
 
-export interface RuleMatchScore {
-  readonly ratio: number;
-  readonly shared: number;
-}
-
 export function ruleMatchScore(
   about: string,
   post: string,
   roster: readonly TeamRosterMember[],
-): RuleMatchScore | null {
+): { readonly ratio: number; readonly shared: number } | null {
   const aboutTerms = routingTerms(about);
   if (aboutTerms.length === 0) return null;
   const postTerms = routingTerms(stripped(post, roster));

@@ -12,7 +12,7 @@ import { containsSecret } from "../../tools/redact.js";
 import type { TeamRouteInput } from "../team-route.js";
 import type { TeamPostFacts } from "../teams.js";
 
-export const RE_MENTION_WINDOW_MS = 5 * 60 * 1000;
+const RE_MENTION_WINDOW_MS = 5 * 60 * 1000;
 const REPEAT_SIMILARITY = 0.6;
 const POST_LIMIT = 2000;
 const ROUTING_RULE_CAP = 20;
@@ -20,7 +20,7 @@ const ROUTING_TOKEN_CAP = 600;
 const ROUTING_CORRECTION_CAP = 5;
 const CONFLICT_SIMILARITY = 0.6;
 
-export type ReplayLabelSource = "labels" | "correction" | "re-mention";
+type ReplayLabelSource = "labels" | "correction" | "re-mention";
 
 export interface ReplayLabel {
   readonly bot: string;
@@ -224,7 +224,7 @@ export function resolveReplayRows(
   });
 }
 
-export function aboutFor(row: TeamRouteLogRow): string {
+function aboutFor(row: TeamRouteLogRow): string {
   return aboutOf(row.context.post, row.context.members);
 }
 
