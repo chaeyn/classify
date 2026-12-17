@@ -242,7 +242,6 @@ function chosenBot(decision: TeamSendDecision, leader: string): string {
   return (
     decision.roles.find((role) => role.role === "answer")?.bot ??
     decision.roles.find((role) => role.role === "work")?.bot ??
-    decision.roles.find((role) => role.turn !== false)?.bot ??
     leader
   );
 }
