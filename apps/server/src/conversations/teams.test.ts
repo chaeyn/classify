@@ -503,7 +503,7 @@ describe("teams", () => {
     const adaMain = mainId(await listed(world.a), "ada");
     const mainTurn = await sendOne(world, captured, adaMain, "msg-main", "private question");
     expect(mainTurn.request.model).toBe("model-a");
-    expect(mainTurn.request.effort).toBeNull();
+    expect(mainTurn.request.effort).toBeUndefined();
   });
 });
 
