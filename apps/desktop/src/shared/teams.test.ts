@@ -5,6 +5,7 @@ import {
   namedMembers,
   teamChatKeys,
   teamMemberKeys,
+  teamMemberModelKey,
   type ServerTeam,
   parseSaveTeamInput,
   teamSessionKey,
@@ -276,5 +277,17 @@ describe('team seats', () => {
     const { seatKeys: _seatKeys, ...older } = seatTeam
     expect(teamChatKeys(older)).toEqual([seatTeam.sessionKey])
     expect(teamMemberKeys(older)).toEqual(['agent:lead:main', 'agent:scout:main'])
+  })
+
+  it('resolves the model target for the leader to the team chat and for members to their seats', () => {
+    expect(teamMemberModelKey(seatTeam, 'lead')).toBe(seatTeam.sessionKey)
+    expect(teamMemberModelKey(seatTeam, 'scout')).toBe('agent:scout:seat-desk')
+    expect(teamMemberModelKey(seatTeam, 'writer')).toBeNull()
+    const { seatKeys: _seatKeys, ...older } = seatTeam
+    expect(teamMemberModelKey(older, 'lead')).toBe(seatTeam.sessionKey)
+    expect(teamMemberModelKey(older, 'scout')).toBeNull()
+    const { backend: _backend, ...local } = seatTeam
+    expect(teamMemberModelKey(local, 'lead')).toBeNull()
+    expect(teamMemberModelKey(local, 'scout')).toBeNull()
   })
 })

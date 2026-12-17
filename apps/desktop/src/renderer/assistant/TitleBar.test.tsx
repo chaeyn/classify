@@ -371,6 +371,53 @@ describe('TitleBar sidebar toggle', () => {
     )
     expect(screen.getByLabelText('Team, team')).toBeTruthy()
   })
+
+  it('uses glass for the team chip and toggles the team settings rail from it', () => {
+    seedBotTeams([
+      {
+        id: 'design-review',
+        name: 'Design review',
+        coordinatorId: 'chief',
+        memberIds: ['chief', 'research', 'writing'],
+        sessionKey: 'agent:chief:group-design-review',
+        createdAt: 1,
+        updatedAt: 1,
+      },
+    ])
+    currentView = {
+      kind: 'group',
+      groupId: 'design-review',
+      coordinatorId: 'chief',
+      session: { kind: 'existing', key: 'agent:chief:group-design-review' },
+    }
+    currentAgent = { id: 'chief', name: 'Chief' }
+    const onToggleTeamRail = vi.fn()
+    const view = (open: boolean) => (
+      <UiProvider container={document.body}>
+        <TitleBar
+          collapsed={false}
+          onToggleCollapsed={() => {}}
+          onSearch={() => {}}
+          teamRailOpen={open}
+          onToggleTeamRail={onToggleTeamRail}
+        />
+      </UiProvider>
+    )
+    const { rerender } = render(view(false))
+    const chip = screen.getByRole('button', { name: 'Design review, team' })
+    expect(chip.classList.contains('glass-chip')).toBe(true)
+    expect(chip.classList.contains('context-chip')).toBe(true)
+    expect(chip.querySelectorAll('.avatar-stack .avatar')).toHaveLength(3)
+    expect(chip.getAttribute('aria-controls')).toBe('team-info-rail')
+    expect(chip.getAttribute('aria-pressed')).toBe('false')
+    fireEvent.click(chip)
+    expect(onToggleTeamRail).toHaveBeenCalledTimes(1)
+
+    rerender(view(true))
+    expect(
+      screen.getByRole('button', { name: 'Design review, team' }).getAttribute('aria-pressed'),
+    ).toBe('true')
+  })
 })
 
 describe('TitleBar in Korean', () => {

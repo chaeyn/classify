@@ -15,7 +15,9 @@ import {
   openArtifactVersion,
   resetWorkspaceState,
 } from '../workspace/workspaceStore'
+import { SERVER_TEAM, seatSessionKey } from '../../shared/teams'
 import { AssistantApp } from './AssistantPanel'
+import { resetBotTeamsCache } from './teams'
 
 let wideMatches = true
 const mediaListeners = new Set<() => void>()
@@ -44,6 +46,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   resetWorkspaceState()
+  resetBotTeamsCache()
   vi.unstubAllGlobals()
 })
 
@@ -208,6 +211,79 @@ describe('shell rail', () => {
     fireEvent.click(screen.getByRole('button', { name: /Research/ }))
     await within(toolbar).findByRole('button', { name: 'Research' })
     expect(root?.getAttribute('data-rail')).toBe('closed')
+  })
+
+  it('opens team settings from the title bar chip and drops model controls from the team composer', async () => {
+    const teamSession = {
+      key: 'agent:chief:group-research-desk',
+      agentId: 'chief',
+      title: 'Research desk',
+      preview: '',
+      updatedAt: 3,
+      unread: false,
+      unreadCount: 0,
+      readThrough: null,
+      running: false,
+      briefing: false,
+    }
+    const teamIndex: AssistantIndex = {
+      ...index,
+      sessions: [...index.sessions, teamSession],
+      serverTeams: [
+        {
+          id: 'research-desk',
+          name: 'Research desk',
+          coordinatorId: 'chief',
+          memberIds: ['chief', 'research'],
+          sessionKey: teamSession.key,
+          createdAt: 1,
+          updatedAt: 1,
+          backend: SERVER_TEAM,
+          seatKeys: { research: seatSessionKey('research', 'research-desk') },
+        },
+      ],
+    }
+    const { container } = render(
+      <AssistantApp
+        api={{
+          ...stubApi(),
+          snapshot: vi.fn(async () => ({ index: teamIndex, runs: [], subagents: [] })),
+        }}
+        platform="linux"
+        versions={null}
+        hasApprovals={false}
+        connection={null}
+      />,
+    )
+    const toolbar = await screen.findByRole('banner', { name: 'Toolbar' })
+    const root = container.querySelector('.assistant')
+    await waitFor(() => expect(container.querySelector('.composer-model')).not.toBeNull())
+
+    fireEvent.click(screen.getByRole('button', { name: /^Research desk, / }))
+    const chip = await within(toolbar).findByRole('button', { name: 'Research desk, team' })
+    expect(chip.getAttribute('aria-controls')).toBe('team-info-rail')
+    expect(chip.getAttribute('aria-pressed')).toBe('false')
+    expect(container.querySelector('.composer-model')).toBeNull()
+    fireEvent.click(chip)
+    const rail = await screen.findByRole('complementary', { name: 'Research desk' })
+    expect(rail.querySelector('#team-info-rail-name')?.textContent).toBe('Research desk')
+    expect(screen.getByRole('group', { name: 'Model for Chief' })).toBeTruthy()
+    expect(screen.getByRole('group', { name: 'Model for Research' })).toBeTruthy()
+    expect(root?.getAttribute('data-rail')).toBe('open')
+    expect(
+      within(toolbar).getByRole('button', { name: 'Research desk, team' }).getAttribute('aria-pressed'),
+    ).toBe('true')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close team settings' }))
+    await waitFor(() =>
+      expect(screen.queryByRole('complementary', { name: 'Research desk' })).toBeNull(),
+    )
+    expect(root?.getAttribute('data-rail')).toBe('closed')
+    fireEvent.click(within(toolbar).getByRole('button', { name: 'Research desk, team' }))
+    expect(await screen.findByRole('complementary', { name: 'Research desk' })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: /Chief/ }))
+    await waitFor(() => expect(container.querySelector('.composer-model')).not.toBeNull())
   })
 
   it('launches with saved tabs collapsed and reveals them via controls, shortcuts, or artifacts', async () => {
