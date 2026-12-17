@@ -17,8 +17,8 @@ One row holds one routing decision:
 - `id`: the row id.
 - `conversation_id`: the team conversation id.
 - `post_id`: the team post message id.
-- `context`: the `TeamRouteInput` sent to the routers as JSON: the clipped post, the leader id, each member's id, name, and clipped SOUL scope, the named members, the quoted author's bot id, and the clipped recent thread lines.
-- `attempts`: the backends tried in order. Each attempt has `backend` (`jev`, `leader`, or `rules`), `model` (such as `typesafe/jev-1.14.0` or `anthropic/claude-sonnet-5-5`; null when unknown), `response` (Jev's raw answers with choices, probabilities, and scores, or the leader's raw `team_route` arguments; null on failure or for rules), `latencyMs`, `outcome` (`used`, `unsure`, `failed`, or `timed out`), and `at`.
+- `context`: the `TeamRouteInput` sent to the routers as JSON: the clipped post, the leader id, each member's id, name, and clipped SOUL scope, the named members, the quoted author's bot id, and the clipped recent thread lines, plus the optional `routing` field holding active rules and recent corrections that teach (spec [0102](0102-team-routing-corrections.md)) when either list is nonempty.
+- `attempts`: the backends tried in order. Each attempt has `backend` (`jev`, `leader`, or `rules`), `model` (such as `typesafe/jev-1.14.0` or `anthropic/claude-sonnet-5-5`; null when unknown), `response` (Jev's raw answers with choices, probabilities, and scores, the leader's raw `team_route` arguments, or the rules fallback's match `{ matched, about, bot }` when a rule or correction picks the answerer; null on failure or when the rules fallback picks the leader), `latencyMs`, `outcome` (`used`, `unsure`, `failed`, or `timed out`), and `at`.
 - `backend`: the backend that decided the final roles.
 - `roles`: the final roles at decision time.
 - `corrections`: the corrections linked to this post, appended in order up to 50. Each has `{ bot, at }` and optional fields: `source` (`handoff`, `reroute`, or `re-mention`), `from` (the answerers just before the correction, at most 6), `post` (the later post for a `re-mention`), and `dropped: true` (the person removed what this correction taught). Older rows and older servers have only `bot` and `at`.
@@ -68,6 +68,6 @@ maru team route-log [--since <date>] [--json|--jsonl]
 ## Out of scope
 
 - Tuning thresholds from logged corrections.
-- Routing rules learned from corrections: they live in team memory (spec [0102](0102-team-routing-corrections.md)), not in the route log.
+- Storing routing rules or their file: they live in team memory (spec [0102](0102-team-routing-corrections.md)), not in the route log. The log's `context` keeps only the optional `routing` input sent to the routers.
 - Storing plan command posts that make no routing decision.
 - Exporting the full post text: the row keeps the clipped context sent to the router and references the post id.

@@ -43,7 +43,8 @@ The router reads, per post:
 - the last 12 messages of the team thread (the team conversation and every seat, in time order), each clipped to 300 characters and labelled with its author (`person` or the bot's name);
 - the members named in the post (spec 0027 §2.3 name rules);
 - the author of the quoted message, when the post replies to a member's message;
-- each member's id, name, and SOUL scope excerpt (spec 0055: Role, In scope, Ongoing work, Out of scope, in that order), clipped to 600 characters. Ongoing work is what lets the router tell whose work a post touches.
+- each member's id, name, and SOUL scope excerpt (spec 0055: Role, In scope, Ongoing work, Out of scope, in that order), clipped to 600 characters. Ongoing work is what lets the router tell whose work a post touches;
+- the team's active routing rules and up to 5 recent corrections that teach (spec [0102](0102-team-routing-corrections.md)), when either list is nonempty.
 
 ### Backends, in order
 
@@ -55,7 +56,7 @@ The router reads, per post:
 
    The wording and the thresholds come from the labelled test set (`apps/server/src/conversations/team-route-eval`, `npm run eval:team-route`). The first wording, "Should <bot> read this post as context?", scored every member 0.5 to 0.9 on every post, small talk too.
 2. **The leader as router.** One request to the leader bot's first usable model (its model chain, as a turn would use it) with the same inputs and one tool, `team_route { answer, work, read, alert }`: `answer` is a member id or null, `work`, `read`, and `alert` are lists of member ids. `read` lists members whose own ongoing work the post changes, most affected first. `alert` lists the readers whose work in progress the post contradicts or blocks; they get a turn. The prompt gives the leader the same rules as Jev's questions: small talk has no reader and no worker, and most posts have no reader. Only a call of that tool counts; free text, an unknown id, or no answer within **8 s** is a failure. The request writes no row and starts no turn.
-3. **Today's rules.** The quoted member's author and every named member answer, the quoted author first. With neither, the leader answers.
+3. **Today's rules.** The quoted member's author and every named member answer, the quoted author first. With neither, a matching routing rule, then a matching recent correction (spec [0102](0102-team-routing-corrections.md)), picks the answerer; with no match, the leader answers.
 
 After a router answers, the server applies fixed rules in this order:
 
@@ -160,7 +161,7 @@ The four methods are Settings methods of a paired app or the local `maru` comman
 
 A section under Bots, next to Web search. It checks `useServerFeature('typesafe.get')` first; an older server shows the update-needed notice and is never asked.
 
-- A lede: with the person's own TypeSafe key, Jev picks who answers each team post; without one, the team's leader picks. The key stays on Maru Server, and each team post with its recent thread goes to TypeSafe.
+- A lede: with the person's own TypeSafe key, Jev picks who answers each team post; without one, the team's leader picks. The key stays on Maru Server, and each team post goes to TypeSafe with its recent thread, the team's routing rules, and recent corrections.
 - **TypeSafe key**: one card. The first row is the status line: "Not set" (muted), "Set · ••••1234" (or "Set" with no `last4`), or "Invalid key · ••••1234" (error tone) with "TypeSafe refused this key. Paste a new one." With a key, the row has **Test** and **Remove** text buttons. Test reads "Testing…" while it runs and then shows "Works" after the key, or the invalid line.
 - Under it, a masked key field with a show/hide button and a primary **Save** that reads "Checking…" while the server tests the key. The value lives only in the field and is cleared after a save. A refused key is a red line under the field with `aria-invalid`, and the value stays for another try. Other failures are an error status line under the card.
 
@@ -170,7 +171,7 @@ When the server lists `typesafe.get` and the state is `none`, the **Let another 
 
 ## Security and privacy
 
-With a key, each team post, the clipped thread, and member scopes go to TypeSafe. Without a key nothing leaves the person's model accounts. The key is never logged or returned.
+With a key, each team post goes to TypeSafe with its recent thread, the team's routing rules, and recent corrections, and member scopes go to TypeSafe. Without a key nothing leaves the person's model accounts. The key is never logged or returned.
 
 ## Test plan
 

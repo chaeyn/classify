@@ -16,7 +16,7 @@ import { QUICK_REFUSAL } from "../quick/context.js";
 import type { ModelEvent, Provider, ProviderAccount, Stop } from "../providers/index.js";
 import { serial } from "./team.js";
 import { teamMemoryPromptFor } from "./team-prompt.js";
-import { routingLearned, ROUTING_RULE_CAP, ROUTING_TOKEN_CAP } from "./team-routing.js";
+import { readRoutingForRouter, routingLearned, ROUTING_RULE_CAP, ROUTING_TOKEN_CAP } from "./team-routing.js";
 
 type EventMessage = Extract<Message, { kind: "event" }> & {
   readonly teamRouting: NonNullable<Extract<Message, { kind: "event" }>["teamRouting"]>;
@@ -190,6 +190,68 @@ function ruleLine(about: string, bot: string, learned: boolean, date: string, na
   return `- Posts like "${about}" are answered by ${name} [bot:${bot}${learned ? " learned" : ""}] (as of ${date})`;
 }
 
+function routerHost(world: World): { readonly db: DatabaseSync; readonly dataDir: string; readonly now: () => Date } {
+  return { db: world.db, dataDir: world.dataDir, now: () => new Date() };
+}
+
+function addLogRow(
+  world: World,
+  row: {
+    readonly id: string;
+    readonly text: string;
+    readonly corrections: readonly Record<string, unknown>[];
+    readonly updatedAt: string;
+    readonly named?: readonly string[];
+    readonly quotedAuthor?: string | null;
+    readonly roles?: readonly { readonly bot: string; readonly role: string }[];
+    readonly data?: Record<string, unknown>;
+    readonly skipMessage?: boolean;
+  },
+): void {
+  if (row.skipMessage !== true) {
+    world.db
+      .prepare(
+        `INSERT INTO messages (id, conversation_id, seq, kind, author_bot_id, text, data, turn_id, created_at)
+         VALUES (?, ?, (SELECT COALESCE(MAX(seq), 0) + 1 FROM messages WHERE conversation_id = ?), 'user', NULL, ?, ?, NULL, ?)`,
+      )
+      .run(
+        row.id,
+        world.teamId,
+        world.teamId,
+        row.text,
+        row.data === undefined ? null : JSON.stringify(row.data),
+        row.updatedAt,
+      );
+  }
+  const context = {
+    post: row.text,
+    leader: "lead",
+    members: [
+      { id: "lead", name: "Lead", scope: "Lead" },
+      { id: "ada", name: "Ada", scope: "Ada" },
+      { id: "scout", name: "Scout", scope: "Scout" },
+    ],
+    named: row.named ?? [],
+    quotedAuthor: row.quotedAuthor ?? null,
+    recent: [],
+  };
+  world.db
+    .prepare(
+      `INSERT INTO team_route_log (id, conversation_id, post_id, context, attempts, backend, roles, corrections, created_at, updated_at)
+       VALUES (?, ?, ?, ?, '[]', 'rules', ?, ?, ?, ?)`,
+    )
+    .run(
+      `log-${row.id}`,
+      world.teamId,
+      row.id,
+      JSON.stringify(context),
+      JSON.stringify(row.roles ?? [{ bot: "lead", role: "answer" }]),
+      JSON.stringify(row.corrections),
+      row.updatedAt,
+      row.updatedAt,
+    );
+}
+
 function seatOf(world: World, botId: string): string {
   const row = world.db
     .prepare("SELECT id FROM conversations WHERE kind = 'seat' AND team_id = ? AND bot_id = ?")
@@ -355,8 +417,8 @@ describe("team routing rules", () => {
   it("applies each row of the same-rule table", async () => {
     {
       const world = await boot();
-      writeRouting(world, `${ruleLine("upload a beta", "ada", true, "2026-01-01", "Ada")}\n`);
       await post(world, "p1", "upload a beta");
+      writeRouting(world, `${ruleLine("upload a beta", "ada", true, "2026-01-01", "Ada")}\n`);
       await reroute(world, "p1", "ada");
       await routingLearned(world.db);
       const listed = await readRouting(world);
@@ -366,8 +428,8 @@ describe("team routing rules", () => {
     }
     {
       const world = await boot();
-      writeRouting(world, `${ruleLine("upload a beta", "ada", false, "2026-01-01", "Ada")}\n`);
       await post(world, "p1", "upload a beta");
+      writeRouting(world, `${ruleLine("upload a beta", "ada", false, "2026-01-01", "Ada")}\n`);
       await reroute(world, "p1", "ada");
       await routingLearned(world.db);
       const listed = await readRouting(world);
@@ -376,8 +438,8 @@ describe("team routing rules", () => {
     }
     {
       const world = await boot();
-      writeRouting(world, `${ruleLine("upload a beta", "scout", true, "2026-01-01", "Scout")}\n`);
       await post(world, "p1", "upload a beta");
+      writeRouting(world, `${ruleLine("upload a beta", "scout", true, "2026-01-01", "Scout")}\n`);
       await reroute(world, "p1", "ada");
       await routingLearned(world.db);
       const listed = await readRouting(world);
@@ -398,8 +460,8 @@ describe("team routing rules", () => {
     }
     {
       const world = await boot();
-      writeRouting(world, `${ruleLine("upload a beta", "scout", false, "2026-01-01", "Scout")}\n`);
       await post(world, "p1", "upload a beta");
+      writeRouting(world, `${ruleLine("upload a beta", "scout", false, "2026-01-01", "Scout")}\n`);
       await reroute(world, "p1", "ada");
       await routingLearned(world.db);
       const listed = await readRouting(world);
@@ -1123,6 +1185,201 @@ describe("team routing rules", () => {
     expect(learnedOut.exitCode).toBe(0);
     expect(learnedOut.stdout).toContain("learned");
     expect(learnedOut.stdout).toContain("not used");
+  });
+
+  it("reads active routing rules newest first, skipping inactive lines", async () => {
+    const world = await boot();
+    writeRouting(
+      world,
+      `${[
+        ruleLine("oldest topic", "ada", false, "2026-01-01", "Ada"),
+        ruleLine("same first", "lead", true, "2026-02-01", "Lead"),
+        ruleLine("same second", "scout", true, "2026-02-01", "Scout"),
+        ruleLine("newest topic", "ada", true, "2026-03-01", "Ada"),
+        "- broken line (as of 2026-04-01)",
+        ruleLine("ghost topic", "ghost", false, "2026-04-01", "Ghost"),
+        '- Posts like "hand typed topic" are answered by Scout (as of 2026-04-02)',
+      ].join("\n")}\n`,
+    );
+    const routing = readRoutingForRouter(routerHost(world), world.teamId);
+    expect(routing?.rules).toEqual([
+      { about: "hand typed topic", bot: "scout" },
+      { about: "newest topic", bot: "ada" },
+      { about: "same second", bot: "scout" },
+      { about: "same first", bot: "lead" },
+      { about: "oldest topic", bot: "ada" },
+    ]);
+  });
+
+  it("keeps the newest routing rules that fit the rule and token caps", async () => {
+    const world = await boot();
+    const many = Array.from({ length: ROUTING_RULE_CAP + 1 }, (_, index) =>
+      ruleLine(`topic ${String(index)}`, "ada", false, `2026-01-${String(index + 1).padStart(2, "0")}`, "Ada"),
+    );
+    writeRouting(world, `${many.join("\n")}\n`);
+    const byCount = readRoutingForRouter(routerHost(world), world.teamId);
+    expect(byCount?.rules).toHaveLength(ROUTING_RULE_CAP);
+    expect(byCount?.rules[0]?.about).toBe(`topic ${String(ROUTING_RULE_CAP)}`);
+    expect(byCount?.rules.at(-1)?.about).toBe("topic 1");
+    expect(byCount?.rules.some((rule) => rule.about === "topic 0")).toBe(false);
+
+    const longAbout = (index: number): string => `${"가".repeat(79)}${String(index)}`;
+    const long = Array.from({ length: 8 }, (_, index) =>
+      ruleLine(longAbout(index), "ada", false, `2026-01-0${String(index + 1)}`, "Ada"),
+    );
+    writeRouting(world, `${long.join("\n")}\n`);
+    const byTokens = readRoutingForRouter(routerHost(world), world.teamId);
+    expect(byTokens?.rules.map((rule) => rule.about)).toEqual([7, 6, 5, 4, 3, 2].map(longAbout));
+  });
+
+  it("reads effective teaching corrections newest first within the cap and skips the rest", async () => {
+    const world = await boot();
+    writeRouting(
+      world,
+      `${ruleLine("upload a beta", "ada", false, "2026-01-01", "Ada")}\n${ruleLine("deploy the release", "lead", false, "2026-01-01", "Lead")}\n`,
+    );
+    const now = Date.now();
+    const at = (minutesAgo: number): string => new Date(now - minutesAgo * 60_000).toISOString();
+    const fixed = at(0);
+    const correction = (bot: string, extra: Record<string, unknown> = {}): Record<string, unknown>[] => [
+      { bot, at: fixed, ...extra },
+    ];
+    addLogRow(world, {
+      id: "a0",
+      text: "upload a beta build",
+      corrections: correction("ada", { from: ["lead"] }),
+      updatedAt: at(10),
+    });
+    addLogRow(world, {
+      id: "a1",
+      text: "invoice questions please",
+      corrections: [{ bot: "scout", at: fixed }],
+      updatedAt: at(20),
+    });
+    addLogRow(world, {
+      id: "a2",
+      text: "bravo build pipeline",
+      corrections: [
+        { bot: "lead", at: fixed, dropped: true },
+        { bot: "ada", at: fixed, from: ["lead"] },
+      ],
+      updatedAt: at(30),
+    });
+    addLogRow(world, {
+      id: "a3",
+      text: "charlie test pipeline",
+      corrections: correction("ada", { from: ["lead"] }),
+      updatedAt: at(40),
+    });
+    addLogRow(world, {
+      id: "a4",
+      text: "delta docs pipeline",
+      corrections: correction("ada", { from: ["lead"] }),
+      updatedAt: at(50),
+    });
+    addLogRow(world, {
+      id: "a5",
+      text: "foxtrot monitor pipeline",
+      corrections: correction("ada", { from: ["lead"] }),
+      updatedAt: at(60),
+    });
+    addLogRow(world, {
+      id: "x-drop",
+      text: "dropped topic here",
+      corrections: correction("ada", { dropped: true }),
+      updatedAt: at(1),
+    });
+    addLogRow(world, {
+      id: "x-named",
+      text: "named topic here",
+      named: ["scout"],
+      corrections: correction("ada"),
+      updatedAt: at(2),
+    });
+    addLogRow(world, {
+      id: "x-quoted",
+      text: "quoted topic here",
+      quotedAuthor: "ada",
+      corrections: correction("ada"),
+      updatedAt: at(3),
+    });
+    addLogRow(world, {
+      id: "x-reply",
+      text: "replying topic here",
+      corrections: correction("ada"),
+      updatedAt: at(4),
+      data: { replyTo: "p0" },
+    });
+    addLogRow(world, {
+      id: "x-short",
+      text: "go on",
+      corrections: correction("ada"),
+      updatedAt: at(5),
+    });
+    addLogRow(world, {
+      id: "x-secret",
+      text: "upload a beta token=test-value",
+      corrections: correction("ada"),
+      updatedAt: at(6),
+    });
+    addLogRow(world, {
+      id: "x-nonmember",
+      text: "nonmember topic here",
+      corrections: correction("ghost"),
+      updatedAt: at(7),
+    });
+    addLogRow(world, {
+      id: "x-other",
+      text: "upload a beta release",
+      corrections: correction("scout"),
+      updatedAt: at(8),
+    });
+    addLogRow(world, {
+      id: "x-back",
+      text: "back to first topic",
+      roles: [{ bot: "ada", role: "answer" }],
+      corrections: correction("ada"),
+      updatedAt: at(9),
+    });
+    addLogRow(world, {
+      id: "x-old",
+      text: "old topic here",
+      corrections: correction("ada"),
+      updatedAt: new Date(now - 31 * 24 * 60 * 60 * 1000).toISOString(),
+    });
+    addLogRow(world, {
+      id: "x-missing",
+      text: "missing message topic",
+      corrections: correction("ada"),
+      updatedAt: at(0.5),
+      skipMessage: true,
+    });
+
+    const routing = readRoutingForRouter(routerHost(world), world.teamId);
+    expect(routing?.corrections).toEqual([
+      { post: "upload a beta build", bot: "ada", from: ["lead"] },
+      { post: "invoice questions please", bot: "scout" },
+      { post: "bravo build pipeline", bot: "ada", from: ["lead"] },
+      { post: "charlie test pipeline", bot: "ada", from: ["lead"] },
+      { post: "delta docs pipeline", bot: "ada", from: ["lead"] },
+    ]);
+    expect(routing?.corrections[1]).not.toHaveProperty("from");
+  });
+
+  it("uses corrections when routing.md cannot be read", async () => {
+    const world = await boot();
+    mkdirSync(routingFile(world), { recursive: true });
+    const updatedAt = new Date().toISOString();
+    addLogRow(world, {
+      id: "p1",
+      text: "upload a beta",
+      corrections: [{ bot: "ada", at: updatedAt, from: ["lead"] }],
+      updatedAt,
+    });
+    expect(readRoutingForRouter(routerHost(world), world.teamId)).toEqual({
+      rules: [],
+      corrections: [{ post: "upload a beta", bot: "ada", from: ["lead"] }],
+    });
   });
 
   it("keeps routing rules out of member prompts", async () => {

@@ -28,6 +28,7 @@
     "test": "vitest run",
     "eval:memory": "vitest run src/memory/eval",
     "eval:team-route": "vitest run src/conversations/team-route-eval",
+    "replay:team-route": "vitest run src/conversations/team-route-eval/replay-run.test.ts",
     "eval:reply-suggest": "vitest run src/conversations/reply-suggest-eval",
     "eval:bot-turn": "vitest run src/loop/bot-turn-eval",
     "bench:team-route": "vitest run src/conversations/team-route-eval/bench-run.test.ts",

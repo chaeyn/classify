@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { choice, noul, type Questions } from "@typesafe-ai/sdk";
-import type { Params, Result, TeamPostRole, TeamRoute, TeamRouteLogRow } from "@chaeyn/maru-protocol";
+import type { Params, Result, TeamPostRole, TeamRoute, TeamRouteLogRow, TeamRouteRouting } from "@chaeyn/maru-protocol";
 import type { TeamPlanSeed, TeamPlanStepSeed } from "../loop/engine.js";
 import { parse, teamRoute } from "@chaeyn/maru-protocol";
 import { providerAccountFor, type AccountLog } from "../accounts/accounts.js";
@@ -10,8 +10,8 @@ import { appendEvent, withTransaction } from "../db/database.js";
 import { jsonOrNull, text, textOrNull } from "../db/rows.js";
 import { chainFor, entrySkipReason } from "../loop/fallback.js";
 import { deliverTeamAnswer, launchHeld, sendConversation, type LoopHost, type TeamSendDecision } from "../loop/engine.js";
-import { contentWords, routingTerms, similarity, stripped } from "../memory/routing-match.js";
-import { learnFromCorrection } from "../memory/team-routing.js";
+import { contentWords, routingTerms, ruleMatchScore, similarity, stripped } from "../memory/routing-match.js";
+import { learnFromCorrection, readRoutingForRouter } from "../memory/team-routing.js";
 import type { Caller } from "../protocol/dispatch.js";
 import { MethodError } from "../protocol/errors.js";
 import type { AgentToolResult, ModelTool } from "../providers/index.js";
@@ -93,6 +93,7 @@ export interface TeamRouteInput {
   readonly named: readonly string[];
   readonly quotedAuthor: string | null;
   readonly recent: readonly RouteLine[];
+  readonly routing?: TeamRouteRouting;
 }
 
 interface PickedRoles {
@@ -284,10 +285,48 @@ export async function decideTeamRoute(
     }
   }
 
-  const rules = rulesRoles(facts);
+  const addressed = facts.author !== null || facts.named.some((bot) => bot !== facts.author?.botId);
+  const matched = addressed ? null : matchRouting(input);
+  const rules = matched === null ? rulesRoles(facts) : [{ bot: matched.bot, role: "answer" as const }];
   const plan = await planFor(host, teamId, input, null, rules, "rules", postId);
-  attempts.push({ backend: "rules", model: null, response: null, latencyMs: 0, outcome: "used", at: host.now().toISOString() });
+  attempts.push({
+    backend: "rules",
+    model: null,
+    response: matched === null ? null : matched,
+    latencyMs: 0,
+    outcome: "used",
+    at: host.now().toISOString(),
+  });
   return decision({ backend: "rules", roles: rules, ...(plan === undefined ? {} : { plan }) });
+}
+
+type RoutingMatch = { readonly matched: "rule" | "correction"; readonly about: string; readonly bot: string };
+
+function matchRouting(input: TeamRouteInput): RoutingMatch | null {
+  const live = new Set(input.members.map((member) => member.id));
+  const pick = (
+    candidates: readonly { readonly about: string; readonly bot: string }[],
+    kind: "rule" | "correction",
+  ): RoutingMatch | null => {
+    let best: (RoutingMatch & { readonly ratio: number; readonly shared: number }) | null = null;
+    for (const candidate of candidates) {
+      if (!live.has(candidate.bot)) continue;
+      const score = ruleMatchScore(candidate.about, input.post, input.members);
+      if (score === null) continue;
+      if (
+        best === null ||
+        score.ratio > best.ratio ||
+        (score.ratio === best.ratio && score.shared > best.shared)
+      ) {
+        best = { matched: kind, about: candidate.about, bot: candidate.bot, ratio: score.ratio, shared: score.shared };
+      }
+    }
+    return best === null ? null : { matched: best.matched, about: best.about, bot: best.bot };
+  };
+  const fromRules = pick(input.routing?.rules ?? [], "rule");
+  if (fromRules !== null) return fromRules;
+  const corrections = (input.routing?.corrections ?? []).map((item) => ({ about: item.post, bot: item.bot }));
+  return pick(corrections, "correction");
 }
 
 async function planFor(
@@ -491,14 +530,34 @@ function recordJevUsage(
 }
 
 function jevState(input: TeamRouteInput): JevState {
-  return {
+  const base: JevState = {
     post: input.post,
     thread: input.recent.map((line) => ({ author: line.author, text: line.text })),
     named: input.named.map((bot) => nameOf(input, bot)),
     quoted: input.quotedAuthor === null ? null : nameOf(input, input.quotedAuthor),
     members: input.members.map((member, index) => ({ key: `m${String(index)}`, name: member.name, scope: member.scope })),
   };
+  if (input.routing === undefined) return base;
+  return {
+    ...base,
+    routingRules: input.routing.rules.map((rule) => ({
+      postsLike: rule.about,
+      answeredBy: nameOf(input, rule.bot),
+    })),
+    corrections: input.routing.corrections.map((correction) => ({
+      post: correction.post,
+      ...(correction.from === undefined || correction.from.length === 0
+        ? {}
+        : { routedTo: correction.from.map((bot) => nameOf(input, bot)).join(", ") }),
+      shouldBe: nameOf(input, correction.bot),
+    })),
+  };
 }
+
+const JEV_RULES_TEXT =
+  " routingRules are this team's rules: a post like postsLike goes to answeredBy, even when another member's scope fits or another member spoke last, unless the post only continues the current exchange.";
+const JEV_CORRECTIONS_TEXT =
+  " corrections are recent posts that went to the wrong member, routedTo, and should have gone to shouldBe. Treat a similar post the same way.";
 
 function jevQuestions(input: TeamRouteInput): Questions {
   const leader = nameOf(input, input.leader);
@@ -507,9 +566,13 @@ function jevQuestions(input: TeamRouteInput): Questions {
     options[`m${String(index)}`] = member.name;
   });
   options[NONE] = "No member should answer";
+  const rules = input.routing?.rules ?? [];
+  const corrections = input.routing?.corrections ?? [];
+  const routingText =
+    (rules.length === 0 ? "" : JEV_RULES_TEXT) + (corrections.length === 0 ? "" : JEV_CORRECTIONS_TEXT);
   const questions: Questions = {
     answerer: choice(
-      `Which member should answer this post in the thread? A follow-up goes to the member the person has been talking to. A post about one member's area goes to that member. Small talk, greetings and general questions go to the leader, ${leader}. The member who answers also does the work when the task is inside its SOUL In scope; only split work to another member when the task is outside the answerer's scope.`,
+      `Which member should answer this post in the thread? A follow-up goes to the member the person has been talking to. A post about one member's area goes to that member. Small talk, greetings and general questions go to the leader, ${leader}. The member who answers also does the work when the task is inside its SOUL In scope; only split work to another member when the task is outside the answerer's scope.${routingText}`,
       options,
     ),
   };
@@ -640,6 +703,7 @@ const TEAM_ROUTE_TOOL: ModelTool = {
 const LEADER_SYSTEM = [
   "You lead a team of bots in a group chat with one person. Decide who handles the person's latest post.",
   "A follow-up goes to the member the person has been talking to, even when the post names nobody. A post about one member's area goes to that member. Small talk, greetings, and general questions go to the leader.",
+  "When routing rules are listed, a post like a rule goes to that rule's member, even when another member's scope fits or another member spoke last, unless the post only continues the current exchange. Treat a post like a past correction the same way.",
   "When the post names members, only the named members answer. Else, when it replies to a member's message, only that member answers. In both cases no other member works or gets an alert; others may only read if the post affects their ongoing work.",
   "Usually one member answers. If the answerer's own SOUL In scope covers the requested task, the answerer also does the work: set answererInScope true and leave work empty. Add a member to work only when the task is outside the answerer's scope (or the post names that member) and that member has the scope for it.",
   "Most posts have no reader. Small talk has no reader and no worker. Add a member to read only when the post changes, contradicts, or blocks a task that member is working on right now, most affected first, at most two.",
@@ -650,10 +714,30 @@ const LEADER_SYSTEM = [
 function leaderPrompt(input: TeamRouteInput): string {
   const members = input.members.map((member) => `- ${member.name} (id ${member.id})${member.id === input.leader ? " — leader" : ""}\n${indent(member.scope)}`);
   const thread = input.recent.map((line) => `${line.author}: ${line.text}`);
+  const routingBlocks: string[] = [];
+  const rules = input.routing?.rules ?? [];
+  if (rules.length > 0) {
+    routingBlocks.push(
+      "Routing rules of this team:",
+      ...rules.map(
+        (rule) => `- Posts like "${rule.about}" are answered by ${nameOf(input, rule.bot)} (id ${rule.bot})`,
+      ),
+      "",
+    );
+  }
+  const corrections = input.routing?.corrections ?? [];
+  if (corrections.length > 0) {
+    routingBlocks.push(
+      "Recent corrections, newest first:",
+      ...corrections.map((correction) => leaderCorrectionLine(input, correction)),
+      "",
+    );
+  }
   return [
     "Members:",
     ...members,
     "",
+    ...routingBlocks,
     "Recent thread, oldest first:",
     ...(thread.length === 0 ? ["(empty)"] : thread),
     "",
@@ -668,6 +752,16 @@ function leaderPrompt(input: TeamRouteInput): string {
     "Latest post:",
     input.post,
   ].join("\n");
+}
+
+function leaderCorrectionLine(
+  input: TeamRouteInput,
+  correction: NonNullable<TeamRouteInput["routing"]>["corrections"][number],
+): string {
+  const target = `should have gone to ${nameOf(input, correction.bot)} (id ${correction.bot})`;
+  if (correction.from === undefined || correction.from.length === 0) return `- "${correction.post}" ${target}`;
+  const from = correction.from.map((bot) => nameOf(input, bot)).join(", ");
+  return `- "${correction.post}" went to ${from} and ${target}`;
 }
 
 async function askLeader(
@@ -878,6 +972,7 @@ function parsePicked(raw: string): PickedRoles | null {
 }
 
 function routeInput(host: LoopHost, teamId: string, facts: TeamPostFacts, post: string): TeamRouteInput {
+  const routing = readRoutingForRouter(host, teamId);
   return {
     post: clip(post, POST_LIMIT),
     leader: facts.leader,
@@ -888,6 +983,7 @@ function routeInput(host: LoopHost, teamId: string, facts: TeamPostFacts, post: 
       author: line.author,
       text: line.text,
     })),
+    ...(routing === undefined ? {} : { routing }),
   };
 }
 
