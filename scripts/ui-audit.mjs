@@ -5154,6 +5154,106 @@ export async function enterState(action, arg, mac) {
       unknown: () => document.querySelector(".file-card"),
     }[kind];
     await wait(() => (ready() ? true : null), `${kind} file pane`, 15000);
+    if (arg === "pdf") {
+      const scaleOf = () => {
+        const viewer = document.querySelector(".file-pdf .pdfViewer");
+        const factor = viewer
+          ? parseFloat(
+              getComputedStyle(viewer).getPropertyValue("--scale-factor"),
+            )
+          : Number.NaN;
+        return factor / (96 / 72);
+      };
+      const labelText = () =>
+        document.querySelector(".file-pdf-scale")?.textContent || "";
+      const container = document.querySelector(".file-pdf-scroll");
+      const panel = document.querySelector(".file-pdf");
+      const pane = panel?.closest(".workspace-pane");
+      if (!container || !panel || !pane)
+        throw new Error("PDF viewer is missing");
+      const initial = scaleOf();
+      const initialScroll = {
+        top: container.scrollTop,
+        left: container.scrollLeft,
+      };
+      if (!(initial > 0)) throw new Error("PDF scale is not reported");
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      pane.focus();
+      for (let step = 0; step < 2; step += 1)
+        pane.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "=",
+            code: "Equal",
+            ctrlKey: true,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+      await wait(
+        () => Math.abs(scaleOf() / initial - 1.2 ** 2) < 1e-3,
+        "PDF zoom shortcut",
+      );
+      await wait(
+        () => labelText() === `${Math.round(scaleOf() * 100)}%`,
+        "PDF zoom label",
+      );
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      const beforePinch = scaleOf();
+      for (let step = 0; step < 10; step += 1)
+        container.dispatchEvent(
+          new WheelEvent("wheel", {
+            deltaY: -4,
+            ctrlKey: true,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+      await wait(
+        () => Math.abs(scaleOf() / beforePinch - Math.exp(40 / 300)) < 1e-3,
+        "PDF pinch zoom",
+      );
+      await wait(
+        () => labelText() === `${Math.round(scaleOf() * 100)}%`,
+        "PDF pinch label",
+      );
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      const spans = [...document.querySelectorAll(".file-pdf .textLayer span")];
+      const target = spans.at(-1);
+      if (!target) throw new Error("PDF text layer is empty");
+      const view = container.getBoundingClientRect();
+      const spot = target.getBoundingClientRect();
+      container.scrollTop +=
+        spot.top - (view.top + view.height / 2 - spot.height / 2);
+      await new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      );
+      container.dispatchEvent(
+        new WheelEvent("wheel", {
+          deltaY: -40,
+          ctrlKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      const after = target.getBoundingClientRect();
+      const bounds = container.getBoundingClientRect();
+      if (
+        after.bottom <= bounds.top ||
+        after.top >= bounds.bottom ||
+        after.right <= bounds.left ||
+        after.left >= bounds.right
+      )
+        throw new Error("PDF zoom moved the visible text off screen");
+      document.querySelector(".file-pdf-scale")?.click();
+      await wait(
+        () => Math.abs(scaleOf() - initial) < 1e-3,
+        "PDF fit width reset",
+      );
+      container.scrollTop = initialScroll.top;
+      container.scrollLeft = initialScroll.left;
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
     if (arg === "pdf-find" || arg === "pdf-wide") {
       const input = document.querySelector(".file-pdf-find input");
       if (!input) throw new Error("PDF find box is missing");
