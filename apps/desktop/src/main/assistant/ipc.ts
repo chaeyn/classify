@@ -239,7 +239,7 @@ export function startAssistant(
   const sessionKeyOf = (value: unknown): string | null =>
     typeof value === 'string' && value !== '' ? value : null
 
-  ipcMain.handle(ASSISTANT_CHANNELS.snapshot, () => ({ index: index(), runs: chat.runs() }))
+  ipcMain.handle(ASSISTANT_CHANNELS.snapshot, () => ({ index: index(), runs: chat.runs(), routing: chat.routing() }))
   ipcMain.handle(ASSISTANT_CHANNELS.openSession, (_event, raw: unknown) => {
     const sessionKey = sessionKeyOf(raw)
     unread.open(sessionKey)

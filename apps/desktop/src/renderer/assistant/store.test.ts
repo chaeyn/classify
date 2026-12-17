@@ -643,6 +643,36 @@ describe('applyPush', () => {
     expect(selectCurrentAgent(state)?.id).toBe('chief')
   })
 
+  it('adds a classifying row for an active team routing status and clears it', () => {
+    const key = 'agent:chief:group-desk'
+    seedBotTeams([
+      {
+        id: 'desk',
+        name: 'Desk',
+        coordinatorId: 'chief',
+        memberIds: ['chief', 'research'],
+        sessionKey: key,
+        createdAt: 1,
+        updatedAt: 1,
+      },
+    ])
+    const base = reduce(
+      { type: 'index', index },
+      transcript(key, [message('u1', 'user', 'hello', 500)]),
+      { type: 'select-group', groupId: 'desk', coordinatorId: 'chief', sessionKey: key },
+    )
+    const routed = applyPush(base, {
+      type: 'team-routing',
+      routing: [{ sessionKey: key, post: 'p1', bot: 'chief' }],
+    })
+    expect(selectTimeline(routed, 0).filter((item) => item.kind === 'typing')).toEqual([
+      { kind: 'typing', key: 'typing-chief', agentId: 'chief', classifying: true },
+    ])
+    const cleared = applyPush(routed, { type: 'team-routing', routing: [] })
+    expect(selectTimeline(cleared, 0).filter((item) => item.kind === 'typing')).toEqual([])
+    seedBotTeams([])
+  })
+
   it('types the coordinator and a running member, and ignores members when the group list is missing', () => {
     const key = 'agent:chief:group-desk'
     const researchRun: Run = {

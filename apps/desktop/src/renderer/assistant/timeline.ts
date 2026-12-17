@@ -61,6 +61,7 @@ export type TypingRow = {
   agentId: string
   work?: Work | null
   progress?: string | null
+  classifying?: true
 }
 
 export type TypingGroup = {
@@ -744,12 +745,15 @@ function retainStoppedWork(entries: TimelineEntry[], runs: Run[], units: Unit[])
   return retained
 }
 
+type RoutingTarget = { readonly post: string; readonly bot: string }
+
 export function buildTimeline(input: {
   entries: TimelineEntry[]
   firstUnreadId: string | null
   runs: Run[]
   draft: Run | null
   subagents: Subagent[]
+  routing?: readonly RoutingTarget[]
   now: number
   group?: TeamThread | null
   keepStepsOnly?: boolean
@@ -1204,8 +1208,10 @@ function typingRows(
   runs: readonly Run[],
   subagents: readonly Subagent[],
   group: TeamThread,
+  routing: readonly RoutingTarget[] = [],
 ): TimelineItem[] {
   const working = new Set<string>()
+  const classifying = new Set<string>()
   const agentRuns = new Map<string, Run[]>()
   const addRun = (agentId: string, run: Run) => {
     working.add(agentId)
@@ -1225,11 +1231,19 @@ function typingRows(
       if (onGroupSession(run)) addRun(group.coordinatorId, run)
     }
   }
+  for (const target of routing) {
+    if (!target.bot || working.has(target.bot)) continue
+    working.add(target.bot)
+    classifying.add(target.bot)
+  }
   const ordered = [...working]
     .filter((id) => id !== group.coordinatorId)
     .sort((a, b) => a.localeCompare(b))
   if (working.has(group.coordinatorId)) ordered.unshift(group.coordinatorId)
   const rows = ordered.map((agentId): TypingRow => {
+    if (classifying.has(agentId)) {
+      return { kind: 'typing', key: `typing-${agentId}`, agentId, classifying: true }
+    }
     const botRuns = agentRuns.get(agentId) ?? []
     const work = workForRuns(botRuns, subagents)
     const progress = progressForRuns(botRuns)
@@ -1262,6 +1276,7 @@ function buildGroupTimeline(input: {
   runs: Run[]
   draft: Run | null
   subagents?: Subagent[]
+  routing?: readonly RoutingTarget[]
   now: number
   group: TeamThread
 }): TimelineItem[] {
@@ -1362,7 +1377,7 @@ function buildGroupTimeline(input: {
   }
 
   items.push(
-    ...typingRows(runsForTyping(input.runs, input.draft), input.subagents ?? [], input.group),
+    ...typingRows(runsForTyping(input.runs, input.draft), input.subagents ?? [], input.group, input.routing),
   )
   return items
 }

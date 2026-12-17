@@ -20,6 +20,7 @@ import type {
   SendResult,
   Session,
   Subagent,
+  TeamRoutingStatus,
 } from '../../shared/assistant'
 import type { ServerMediaUpload } from '../../shared/media-upload'
 import { t } from '../i18n'
@@ -1970,6 +1971,7 @@ type FakeAssistantOptions = {
   teamMemoryRow?: boolean
   teamRoutingRow?: boolean
   teamCrowd?: boolean
+  teamClassify?: boolean
   teamOrigin?: boolean
   teamImages?: boolean
   teamImageBase?: string
@@ -2019,6 +2021,7 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
   const serverTeams: ServerTeam[] = []
   const serverBot = !empty && options.serverBot === true
   const seedQueue = !empty && options.queued === true
+  const teamRouting: TeamRoutingStatus[] = []
   const reply = longThread > 0 ? LONG_REPLY : REPLY
   const listeners = new Set<(push: AssistantPush) => void>()
   const sessions = empty
@@ -2610,6 +2613,13 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
       runs.push(member('research', ''), member('writing', 'Here is a first pass at the copy.'))
     }
     const launchDesk = launchDeskFixture(options.teamOrigin === true)
+    if (options.teamClassify === true) {
+      teamRouting.push({
+        sessionKey: launchDesk.team.sessionKey,
+        post: 'classify-post',
+        bot: launchDesk.team.coordinatorId,
+      })
+    }
     serverTeams.push(launchDesk.team)
     sessions.push({ ...toSession(launchDesk.session, true), unreadCount: 2 })
     Object.assign(transcripts, launchDesk.transcripts)
@@ -3003,7 +3013,7 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
       resolve?.({ ok: false, error: 'cancelled' })
     },
     async snapshot() {
-      return { index: index(), runs, subagents }
+      return { index: index(), runs, subagents, routing: teamRouting }
     },
     async openSession(sessionKey) {
       if (!sessionKey) return []

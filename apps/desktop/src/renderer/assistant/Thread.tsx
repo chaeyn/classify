@@ -143,7 +143,11 @@ type RowActivity = {
   label: string
 }
 
-function rowActivity({ work }: Pick<TypingRow, 'work'>): RowActivity {
+function rowActivity({ work, classifying }: Pick<TypingRow, 'work' | 'classifying'>): RowActivity {
+  if (classifying) {
+    const label = t('chat.thread.classifying')
+    return { steps: [], hasWorkBody: false, thinking: false, live: label, label }
+  }
   const steps = work ? visibleSteps(work) : []
   const hasWorkBody = Boolean(
     work && (steps.length > 0 || work.subagents.length > 0 || work.progressNotes?.length),
@@ -154,7 +158,7 @@ function rowActivity({ work }: Pick<TypingRow, 'work'>): RowActivity {
   return { steps, hasWorkBody, thinking, live, label }
 }
 
-function TeamActivityRow({ agentId, work, progress }: Omit<TypingRow, 'kind' | 'key'>) {
+function TeamActivityRow({ agentId, work, progress, classifying }: Omit<TypingRow, 'kind' | 'key'>) {
   const t = useT()
   const agents = useAssistantSelector((state) => state.index.agents)
   const agent = agents.find((candidate) => candidate.id === agentId)
@@ -162,7 +166,7 @@ function TeamActivityRow({ agentId, work, progress }: Omit<TypingRow, 'kind' | '
   const accentStyle = useBotAccentStyle(agentId, agent?.name ?? agentId)
   const name = appearance.displayName || agentId
   const [expanded, setExpanded] = useState(false)
-  const { steps, hasWorkBody, thinking, live, label } = rowActivity({ work })
+  const { steps, hasWorkBody, thinking, live, label } = rowActivity({ work, classifying })
   const hasSubagents = Boolean(work && work.subagents.length > 0)
   const now = useNow(expanded && hasSubagents, 1000)
   const accessibleName = t('chat.thread.activity', { name, step: label })
@@ -265,6 +269,7 @@ function TeamActivityGroup({ rows }: { rows: TypingGroup['rows'] }) {
               agentId={row.agentId}
               work={row.work}
               progress={row.progress}
+              classifying={row.classifying}
             />
           ))}
         </Collapsible.Content>
@@ -436,7 +441,14 @@ const Item = memo(function Item({
     case 'streaming-run':
       return <StreamingRun run={item.run} statusInWork={item.statusInWork} />
     case 'typing':
-      return <TeamActivityRow agentId={item.agentId} work={item.work} progress={item.progress} />
+      return (
+        <TeamActivityRow
+          agentId={item.agentId}
+          work={item.work}
+          progress={item.progress}
+          classifying={item.classifying}
+        />
+      )
     case 'typing-group':
       return <TeamActivityGroup rows={item.rows} />
     case 'run-error':
@@ -561,7 +573,7 @@ function tailSignature(items: ThreadItem[]): string {
     .flatMap(typingRows)
     .map(
       (row) =>
-        `${row.key}:${row.work ? row.work.steps.length + row.work.subagents.length : 0}:${row.progress ?? ''}`,
+        `${row.key}:${row.work ? row.work.steps.length + row.work.subagents.length : 0}:${row.progress ?? ''}:${row.classifying === true ? 'c' : ''}`,
     )
     .join(',')
   return `${last?.key}:${draft}:${steps}:${card}:${reply}:${incoming?.key}:${typing}`

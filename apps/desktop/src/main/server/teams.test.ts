@@ -181,6 +181,7 @@ describe('Maru Server teams: classifying', () => {
         routing: [{ sessionKey: TEAM_KEY, post: 'post-1', bot: 'lead' }],
       }),
     )
+    expect(h.chat.routing()).toEqual([{ sessionKey: TEAM_KEY, post: 'post-1', bot: 'lead' }])
     h.server.emitTeamClassifying({ conversation: TEAM, post: 'post-1', bot: 'scout' })
     await vi.waitFor(() =>
       expect(h.pushes.filter((push) => (push as { type: string }).type === 'team-routing').at(-1)).toEqual({
@@ -195,6 +196,19 @@ describe('Maru Server teams: classifying', () => {
         routing: [],
       }),
     )
+    expect(h.chat.routing()).toEqual([])
+  })
+
+  it('clears an active classifying status when the connection resumes', async () => {
+    const h = await setup()
+    h.server.emitTeamClassifying({ conversation: TEAM, post: 'post-1', bot: 'lead' })
+    await vi.waitFor(() => expect(h.chat.routing()).toHaveLength(1))
+    h.chat.resume()
+    expect(h.chat.routing()).toEqual([])
+    expect(h.pushes.filter((push) => (push as { type: string }).type === 'team-routing').at(-1)).toEqual({
+      type: 'team-routing',
+      routing: [],
+    })
   })
 })
 

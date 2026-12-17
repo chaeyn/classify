@@ -422,6 +422,12 @@ export type TeamPostRef = {
   role?: 'answer' | 'work' | 'read'
 }
 
+export type TeamRoutingStatus = {
+  sessionKey: string
+  post: string
+  bot: string
+}
+
 export type BotExchange = {
   id: string
   bots: readonly string[]
@@ -538,6 +544,7 @@ export type AssistantPush =
   | { type: 'reactions'; sessionKey: string; messageId: string; reactions: ReactionSummary[] }
   | { type: 'send-checked'; sessionKey: string; clientKey: string; stored: boolean }
   | { type: 'queue'; sessionKey: string; items: QueuedMessage[] }
+  | { type: 'team-routing'; routing: TeamRoutingStatus[] }
 
 export type QueuedMessage = {
   turnId: string
@@ -571,7 +578,7 @@ export type DesignBotsResult = { ok: true; agentId: string } | { ok: false; erro
 export type DeleteAgentResult = { ok: true } | { ok: false; error: string }
 
 export interface AssistantApi extends Partial<MediaUploadApi> {
-  snapshot(): Promise<{ index: AssistantIndex; runs: Run[]; subagents?: Subagent[] }>
+  snapshot(): Promise<{ index: AssistantIndex; runs: Run[]; subagents?: Subagent[]; routing?: TeamRoutingStatus[] }>
   openSession(sessionKey: string | null): Promise<Message[] | SessionHistory>
   readSession(sessionKey: string): Promise<Message[] | SessionHistory>
   loadOlder?(sessionKey: string): Promise<SessionHistory>
