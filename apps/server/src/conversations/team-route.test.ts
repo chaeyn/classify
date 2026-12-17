@@ -15,6 +15,7 @@ import { int, text } from "../db/rows.js";
 import { newKey, pairOver, TestClient, type TestKey } from "../protocol/test-client.test-util.js";
 import type { ModelEvent, ModelRequest, Provider, ProviderAccount, Stop } from "../providers/index.js";
 import { readTokenUsage } from "../usage/tokens.js";
+import { TEAM_ANSWER_NOTE } from "../loop/context.js";
 import { finish, setTeamRouters, type TeamRouteInput } from "./team-route.js";
 import { TYPESAFE_SECRET, type JevAnswer, type JevClient } from "./typesafe.js";
 
@@ -667,7 +668,7 @@ describe("team routing", () => {
       { bot: "ada", role: "read" },
       { bot: "lead", role: "read" },
     ]);
-    expect(route.corrections?.map((item) => item.bot)).toEqual(["scout"]);
+    expect(route.corrections).toEqual([{ bot: "scout", at: expect.any(String) }]);
     await untilIdle(world.db);
     const scoutSeat = await seatId(world.a, teamId, "scout");
     const scoutRows = (await read(world.a, scoutSeat)).messages;
@@ -676,13 +677,30 @@ describe("team routing", () => {
     expect(scoutUser?.kind === "user" ? scoutUser.text : "").toContain("and the budget?");
     expect(assistantTexts(await read(world.a, scoutSeat))).toEqual(["answer from Scout"]);
     expect(routeOf(await teamPost(world, teamId, "p1")).done).toContain("scout");
+    expect(routeOf(await teamPost(world, teamId, "p1")).corrections).toEqual([
+      { bot: "scout", at: expect.any(String) },
+    ]);
 
     const again = ok<"team.reroute">(await world.a.call("team.reroute", { post: "p1", bot: "scout", key: "k-2" }));
     expect(again.corrections).toHaveLength(1);
     expect(codeOf(await world.a.call("team.reroute", { post: "p1", bot: "nobody", key: "k-3" }))).toBe("invalid_params");
+    const firstLog = ok<"team.routeLog">(await world.a.call("team.routeLog", {})).rows;
+    expect(firstLog[0]?.corrections).toEqual([
+      { bot: "scout", at: expect.any(String), source: "reroute", from: ["ada"] },
+    ]);
 
     const cli = await run(["team", "reroute", "p1", "lead"], { env: { MARU_HOME: world.dataDir }, home: world.home });
     expect(cli.stdout).toBe("lead  answer\nscout  read\nada  read\n");
+    await untilIdle(world.db);
+    const secondLog = ok<"team.routeLog">(await world.a.call("team.routeLog", {})).rows;
+    expect(secondLog[0]?.corrections).toEqual([
+      { bot: "scout", at: expect.any(String), source: "reroute", from: ["ada"] },
+      { bot: "lead", at: expect.any(String), source: "reroute", from: ["scout"] },
+    ]);
+    expect(routeOf(await teamPost(world, teamId, "p1")).corrections).toEqual([
+      { bot: "scout", at: expect.any(String) },
+      { bot: "lead", at: expect.any(String) },
+    ]);
   });
 });
 
@@ -1497,7 +1515,9 @@ describe("team route log", () => {
     const after = ok<"team.routeLog">(await world.a.call("team.routeLog", {})).rows;
     expect(after).toHaveLength(1);
     expect(after[0]).toMatchObject({ id, post: "p1", conversation: teamId });
-    expect(after[0]?.corrections).toEqual([{ bot: "scout", at: expect.any(String) as string }]);
+    expect(after[0]?.corrections).toEqual([
+      { bot: "scout", at: expect.any(String) as string, source: "reroute", from: ["ada"] },
+    ]);
     expect(after[0]?.roles).toEqual([
       { bot: "ada", role: "answer" },
       { bot: "lead", role: "read" },
@@ -1570,6 +1590,307 @@ describe("team route log", () => {
     expect(botRows.map((row) => row.post)).toEqual(["p1", "p2"]);
   });
 });
+
+interface ReMentionCase {
+  readonly name: string;
+  readonly p1?: string;
+  readonly p2: string;
+  readonly afterMs: number;
+  readonly replyTo?: "p1" | "lead-answer";
+  readonly attachment?: boolean;
+  readonly between?: boolean;
+  readonly expected: boolean;
+}
+
+const RE_MENTION_CASES: readonly ReMentionCase[] = [
+  { name: "@Ada upload a beta after 10 s", p2: "@Ada upload a beta", afterMs: 10_000, expected: true },
+  { name: "Ada, please upload a beta after 1 min", p2: "Ada, please upload a beta", afterMs: 60_000, expected: true },
+  { name: "@Ada after 20 s", p2: "@Ada", afterMs: 20_000, expected: true },
+  { name: "@Ada do this replying to P1 after 20 min", p2: "@Ada do this", replyTo: "p1", afterMs: 20 * 60_000, expected: true },
+  {
+    name: "@Ada do this replying to Lead's answer after 20 min",
+    p2: "@Ada do this",
+    replyTo: "lead-answer",
+    afterMs: 20 * 60_000,
+    expected: true,
+  },
+  { name: "@Ada the sidebar flickers after 1 min", p2: "@Ada the sidebar flickers", afterMs: 60_000, expected: false },
+  { name: "@Ada do this with no reply after 10 s", p2: "@Ada do this", afterMs: 10_000, expected: false },
+  { name: "@Ada with a screenshot after 20 s", p2: "@Ada", attachment: true, afterMs: 20_000, expected: false },
+  { name: "@Ada also test this replying to P1", p2: "@Ada also test this", replyTo: "p1", afterMs: 60_000, expected: false },
+  {
+    name: "@Ada what do you think replying to Lead's answer",
+    p2: "@Ada what do you think of this plan?",
+    replyTo: "lead-answer",
+    afterMs: 60_000,
+    expected: false,
+  },
+  { name: "@Ada @Scout upload a beta after 10 s", p2: "@Ada @Scout upload a beta", afterMs: 10_000, expected: false },
+  { name: "upload a beta after 10 s", p2: "upload a beta", afterMs: 10_000, expected: false },
+  { name: "@Lead upload a beta after 10 s", p2: "@Lead upload a beta", afterMs: 10_000, expected: false },
+  { name: "@Ada upload a beta after P1 named Lead", p1: "@Lead upload a beta", p2: "@Ada upload a beta", afterMs: 10_000, expected: false },
+  { name: "@Ada upload a beta after 6 min", p2: "@Ada upload a beta", afterMs: 6 * 60_000, expected: false },
+  { name: "@Ada upload a beta with another post between", p2: "@Ada upload a beta", afterMs: 60_000, between: true, expected: false },
+];
+
+describe("routing corrections", () => {
+  it.each(RE_MENTION_CASES)("records a re-mention: $name", async (item) => {
+    const world = await boot({ routes: {}, reader: "", worker: "ok" });
+    const teamId = await launchTeam(world);
+    await post(world, teamId, "p1", item.p1 ?? "upload a beta");
+    agePost(world, "p1", item.afterMs);
+    const leadAnswer = (await read(world.a, teamId)).messages.find((message) => message.kind === "assistant");
+    if (leadAnswer === undefined) throw new Error("no answer to p1");
+    if (item.between === true) await post(world, teamId, "mid", "a different post");
+    const replyTo = item.replyTo === "p1" ? "p1" : item.replyTo === "lead-answer" ? leadAnswer.id : undefined;
+    const attachments = item.attachment === true ? [await screenshot(world, teamId)] : undefined;
+    ok<"conversation.send">(
+      await world.a.call("conversation.send", {
+        conversation: teamId,
+        id: "p2",
+        text: item.p2,
+        ...(replyTo === undefined ? {} : { replyTo }),
+        ...(attachments === undefined ? {} : { attachments }),
+      }),
+    );
+    await untilIdle(world.db);
+    const row = ok<"team.routeLog">(await world.a.call("team.routeLog", {})).rows.find((entry) => entry.post === "p1");
+    if (row === undefined) throw new Error("no route log row for p1");
+    if (item.expected) {
+      expect(row.corrections).toEqual([
+        { bot: "ada", at: expect.any(String), source: "re-mention", from: ["lead"], post: "p2" },
+      ]);
+    } else {
+      expect(row.corrections).toEqual([]);
+    }
+  });
+
+  it("records one re-mention when the second post is sent twice with the same id", async () => {
+    const world = await boot({ routes: {}, reader: "", worker: "ok" });
+    const teamId = await launchTeam(world);
+    await post(world, teamId, "p1", "upload a beta");
+    await post(world, teamId, "p2", "@Ada upload a beta");
+    const again = await world.a.call("conversation.send", { conversation: teamId, id: "p2", text: "@Ada upload a beta" });
+    expect(again.ok).toBe(true);
+    await untilIdle(world.db);
+    const rows = ok<"team.routeLog">(await world.a.call("team.routeLog", {})).rows;
+    expect(rows.find((entry) => entry.post === "p1")?.corrections).toEqual([
+      { bot: "ada", at: expect.any(String), source: "re-mention", from: ["lead"], post: "p2" },
+    ]);
+  });
+
+  it("hands a team post over from the answering bot's turn and returns the first result for a repeated key", async () => {
+    let release = (): void => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const script: Script = { routes: {}, reader: "", worker: "ok", held: new Map([["upload a beta", gate]]) };
+    const world = await boot(script);
+    const teamId = await launchTeam(world);
+    ok<"conversation.send">(await world.a.call("conversation.send", { conversation: teamId, id: "p1", text: "upload a beta" }));
+    await until(() => world.turnRequests.some((request) => userTexts(request).at(-1) === "upload a beta"), "lead turn did not start");
+    const leadTurn = turnFor(world.db, "p1", "lead");
+    expect(leadTurn.conversation).toBe(teamId);
+    const env = turnToken(leadTurn.id, "lead", leadTurn.conversation);
+    const route = await callMethod(world.daemon.socketPath, "team.handoff", { bot: "Scout", key: "k-1" }, undefined, env);
+    expect(route.roles).toEqual([
+      { bot: "scout", role: "answer" },
+      { bot: "lead", role: "read" },
+    ]);
+    expect(route.corrections).toEqual([{ bot: "scout", at: expect.any(String) }]);
+    expect(world.db.prepare("SELECT status FROM turns WHERE id = ?").get(leadTurn.id)).toEqual({ status: "running" });
+    const rows = ok<"team.routeLog">(await world.a.call("team.routeLog", {})).rows;
+    expect(rows.find((entry) => entry.post === "p1")?.corrections).toEqual([
+      { bot: "scout", at: expect.any(String), source: "handoff", from: ["lead"] },
+    ]);
+    const repeated = ok<"team.handoff">(
+      await world.a.call("team.handoff", { bot: "nobody", key: "k-1" }),
+    );
+    expect(repeated).toEqual(route);
+
+    release();
+    await untilIdle(world.db);
+    expect(assistantTexts(await read(world.a, teamId))).toContain("answer from Lead");
+    const scoutSeat = await seatId(world.a, teamId, "scout");
+    expect(assistantTexts(await read(world.a, scoutSeat))).toEqual(["answer from Scout"]);
+    const stored = routeOf(await teamPost(world, teamId, "p1"));
+    expect(stored.roles).toEqual([
+      { bot: "scout", role: "answer" },
+      { bot: "lead", role: "read" },
+    ]);
+    expect(stored.corrections).toEqual([{ bot: "scout", at: expect.any(String) }]);
+    expect(ok<"team.routeLog">(await world.a.call("team.routeLog", {})).rows.find((entry) => entry.post === "p1")?.corrections).toHaveLength(1);
+  });
+
+  it("refuses team.handoff from other callers and turns, and still refuses team.reroute for bots", async () => {
+    const world = await boot({ routes: {}, reader: "", worker: "ok" });
+    const teamId = await launchTeam(world);
+    await post(world, teamId, "p1", "upload a beta");
+    const local = await world.a.call("team.handoff", { bot: "scout", key: "k-local" });
+    expect(local.ok ? null : local.error).toEqual({ code: "forbidden", message: "Use maru team reroute." });
+
+    const leadSeat = await seatId(world.a, teamId, "lead");
+    const main = ok<"bot.list">(await world.a.call("bot.list", {})).conversations.find((item) => item.bot === "lead")?.id;
+    if (main === undefined) throw new Error("no main conversation for lead");
+    insertTurn(world, { id: "t-plan", conversation: leadSeat, trigger: "user", teamPost: "p1", role: "answer", planStep: "s1" });
+    insertTurn(world, { id: "t-read", conversation: leadSeat, trigger: "user", teamPost: "p1", role: "read" });
+    insertTurn(world, { id: "t-routine", conversation: leadSeat, trigger: "routine", teamPost: "p1" });
+    insertTurn(world, { id: "t-wake", conversation: leadSeat, trigger: "wake", teamPost: "p1" });
+    insertTurn(world, { id: "t-main", conversation: main, trigger: "user" });
+    for (const [id, conversation] of [
+      ["t-plan", leadSeat],
+      ["t-read", leadSeat],
+      ["t-routine", leadSeat],
+      ["t-wake", leadSeat],
+      ["t-main", main],
+    ] as const) {
+      await expect(
+        callMethod(world.daemon.socketPath, "team.handoff", { bot: "scout", key: `k-${id}` }, undefined, turnToken(id, "lead", conversation)),
+      ).rejects.toMatchObject({ code: "forbidden", message: "Only the bot that answers a team post can hand it over." });
+    }
+
+    const leadTurn = turnFor(world.db, "p1", "lead");
+    await expect(
+      callMethod(
+        world.daemon.socketPath,
+        "team.reroute",
+        { post: "p1", bot: "scout", key: "k-reroute" },
+        undefined,
+        turnToken(leadTurn.id, "lead", leadTurn.conversation),
+      ),
+    ).rejects.toMatchObject({ message: "a bot cannot call this" });
+
+    ok<"team.reroute">(await world.a.call("team.reroute", { post: "p1", bot: "ada", key: "k-ada" }));
+    await untilIdle(world.db);
+    const adaTurn = turnFor(world.db, "p1", "ada");
+    await expect(
+      callMethod(
+        world.daemon.socketPath,
+        "team.handoff",
+        { bot: "lead", key: "k-conflict" },
+        undefined,
+        turnToken(adaTurn.id, "ada", adaTurn.conversation),
+      ),
+    ).rejects.toMatchObject({ code: "conflict", message: "Lead already had this post." });
+  });
+
+  it("still posts, reroutes, and hands off when the route-log update fails", async () => {
+    const world = await boot({ routes: {}, reader: "", worker: "ok" });
+    const teamId = await launchTeam(world);
+    world.db.exec("CREATE TRIGGER route_log_update_fail BEFORE UPDATE ON team_route_log BEGIN SELECT RAISE(ABORT, 'log down'); END;");
+    await post(world, teamId, "p1", "upload a beta");
+    ok<"team.reroute">(await world.a.call("team.reroute", { post: "p1", bot: "scout", key: "k-reroute" }));
+    await untilIdle(world.db);
+    expect(routeOf(await teamPost(world, teamId, "p1")).roles[0]).toEqual({ bot: "scout", role: "answer" });
+    await post(world, teamId, "p2", "second task");
+    const leadTurn = turnFor(world.db, "p2", "lead");
+    const handed = await callMethod(
+      world.daemon.socketPath,
+      "team.handoff",
+      { bot: "ada", key: "k-handoff" },
+      undefined,
+      turnToken(leadTurn.id, "lead", leadTurn.conversation),
+    );
+    expect(handed.roles).toEqual([
+      { bot: "ada", role: "answer" },
+      { bot: "lead", role: "read" },
+    ]);
+    await untilIdle(world.db);
+    await post(world, teamId, "p3", "upload a beta");
+    await post(world, teamId, "p4", "@Ada upload a beta");
+    expect(routeOf(await teamPost(world, teamId, "p4")).roles).toEqual([{ bot: "ada", role: "answer" }]);
+    const rows = ok<"team.routeLog">(await world.a.call("team.routeLog", {})).rows;
+    expect(rows.map((row) => row.post)).toEqual(["p1", "p2", "p3", "p4"]);
+    expect(rows.every((row) => row.corrections.length === 0)).toBe(true);
+  });
+
+  it("shows the handoff note only on answering turns", async () => {
+    const script: Script = {
+      routes: {
+        "upload a beta": { answer: "lead" },
+        "@ada check": { answer: "ada" },
+        "ship it": { answer: "ada", read: ["lead"], alert: ["lead"], work: ["scout"] },
+      },
+      reader: "",
+      worker: "ok",
+    };
+    const world = await boot(script);
+    const teamId = await launchTeam(world);
+    await post(world, teamId, "p1", "upload a beta");
+    await post(world, teamId, "p2", "@ada check");
+    await post(world, teamId, "p3", "ship it");
+    const handoffNotes = world.turnRequests.filter((request) => request.note?.includes(TEAM_ANSWER_NOTE) === true);
+    expect(handoffNotes.length).toBeGreaterThanOrEqual(2);
+    const readRequest = world.turnRequests.find((request) => request.note?.includes("shared with you for context only") === true);
+    expect(readRequest?.note).not.toContain("maru team handoff");
+    const workRequest = world.turnRequests.find((request) => request.note?.includes("start or continue a task") === true);
+    expect(workRequest?.note).not.toContain("maru team handoff");
+  });
+});
+
+function agePost(world: World, post: string, ageMs: number): void {
+  const at = new Date(Date.now() - ageMs).toISOString();
+  world.db.prepare("UPDATE team_route_log SET created_at = ?, updated_at = ? WHERE post_id = ?").run(at, at, post);
+  world.db.prepare("UPDATE messages SET created_at = ? WHERE id = ?").run(at, post);
+}
+
+async function screenshot(world: World, teamId: string): Promise<{ media: string; name: string; type: string; size: number }> {
+  const media = `shot-${teamId}`;
+  world.db
+    .prepare("INSERT INTO media (id, name, type, size, conversation_id, created_at) VALUES (?, 'shot.png', 'image/png', 5, NULL, ?)")
+    .run(media, new Date().toISOString());
+  return { media, name: "shot.png", type: "image/png", size: 5 };
+}
+
+function turnFor(db: DatabaseSync, post: string, bot: string): { readonly id: string; readonly conversation: string } {
+  const row = db
+    .prepare(
+      `SELECT turns.id AS id, turns.conversation_id AS conversation FROM turns
+       JOIN conversations ON conversations.id = turns.conversation_id
+       WHERE turns.team_post_id = ? AND conversations.bot_id = ?
+       ORDER BY turns.rowid DESC LIMIT 1`,
+    )
+    .get(post, bot);
+  if (row === undefined) throw new Error(`no turn for ${bot} on ${post}`);
+  return { id: text(row, "id"), conversation: text(row, "conversation") };
+}
+
+function turnToken(turnId: string, botId: string, conversationId: string): Record<string, string> {
+  const token = beginTurnToken({ turnId, botId, conversationId });
+  turns.push(turnId);
+  return { [TURN_TOKEN_ENV]: token };
+}
+
+function insertTurn(
+  world: World,
+  input: {
+    readonly id: string;
+    readonly conversation: string;
+    readonly trigger: "user" | "routine" | "wake";
+    readonly teamPost?: string;
+    readonly role?: "answer" | "read" | "work";
+    readonly planStep?: string;
+  },
+): void {
+  const team =
+    input.teamPost === undefined
+      ? null
+      : JSON.stringify({ conversation: "team-1", post: input.teamPost, ...(input.role === undefined ? {} : { role: input.role }) });
+  world.db
+    .prepare(
+      `INSERT INTO turns (id, conversation_id, trigger, status, started_at, queued, team, team_post_id, plan_step)
+       VALUES (?, ?, ?, 'done', ?, 0, ?, ?, ?)`,
+    )
+    .run(
+      input.id,
+      input.conversation,
+      input.trigger,
+      new Date().toISOString(),
+      team,
+      input.teamPost ?? null,
+      input.planStep ?? null,
+    );
+}
 
 interface World {
   readonly daemon: RunningDaemon;
