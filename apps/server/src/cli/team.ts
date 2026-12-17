@@ -8,6 +8,12 @@ import {
   TEAM_MEMORY_USAGE,
   type TeamMemoryArgs,
 } from "./team-memory.js";
+import {
+  parseTeamRoutingArgs,
+  runTeamRouting,
+  TEAM_ROUTING_USAGE,
+  type TeamRoutingArgs,
+} from "./team-routing.js";
 
 export type TeamArgs =
   | {
@@ -32,7 +38,8 @@ export type TeamArgs =
       readonly since?: string;
       readonly format: "text" | "json" | "jsonl";
     }
-  | { readonly action: "memory"; readonly memory: TeamMemoryArgs };
+  | { readonly action: "memory"; readonly memory: TeamMemoryArgs }
+  | { readonly action: "routing"; readonly routing: TeamRoutingArgs };
 
 export const TEAM_USAGE = `  team add <id> --title <title> --coordinator <bot> --member <bot> [--member <bot> ...]
                                        add a team
@@ -43,7 +50,7 @@ export const TEAM_USAGE = `  team add <id> --title <title> --coordinator <bot> -
   team handoff <bot>                   hand the team post you answer to another member
   team route-log [--since <date>] [--json|--jsonl]
                                        print stored team routing decisions
-${TEAM_MEMORY_USAGE}`;
+${TEAM_MEMORY_USAGE}${TEAM_ROUTING_USAGE}`;
 
 const ADD_USAGE = "usage: maru team add <id> --title <title> --coordinator <bot> --member <bot>";
 const SET_USAGE = "usage: maru team set <id> [--title <title>] [--coordinator <bot>] [--member <bot>]";
@@ -61,11 +68,13 @@ export function parseTeamArgs(argv: readonly string[]): TeamArgs {
   if (action === "handoff") return parseHandoff(rest);
   if (action === "route-log") return parseRouteLog(rest);
   if (action === "memory") return { action: "memory", memory: parseTeamMemoryArgs(rest) };
-  throw new UsageError("usage: maru team add | set | rm | reroute | handoff | route-log | memory");
+  if (action === "routing") return { action: "routing", routing: parseTeamRoutingArgs(rest) };
+  throw new UsageError("usage: maru team add | set | rm | reroute | handoff | route-log | memory | routing");
 }
 
 export async function runTeam(args: TeamArgs, socketPath: string, env?: NodeJS.ProcessEnv): Promise<string> {
   if (args.action === "memory") return runTeamMemory(args.memory, socketPath, env);
+  if (args.action === "routing") return runTeamRouting(args.routing, socketPath, env);
   if (args.action === "add") {
     const conversation = await callMethod(
       socketPath,

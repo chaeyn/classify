@@ -3,6 +3,7 @@ import { featureList } from "./features.js";
 import {
   teamRoute,
   teamRouteLogRow,
+  teamRoutingRule,
   teamMemoryRule,
   MAX_TEAM_ROUTE_LOG_ROWS,
   catchUp,
@@ -258,6 +259,13 @@ const onlyFalse: Schema<false> = {
 };
 
 const teamMemoryText = string({ min: 1, max: 240 });
+const teamRoutingText = string({ min: 1, max: 2000 });
+const teamRoutingResult = {
+  rules: array(teamRoutingRule, { max: 1000 }),
+  tokens: count,
+  cap: integer({ min: 1 }),
+  max: integer({ min: 1 }),
+};
 
 const mcpTokenSecret = string({
   min: 52,
@@ -614,6 +622,20 @@ export const METHODS = {
       cap: integer({ min: 1 }),
       message: id,
     }),
+  },
+  "team.routing.read": {
+    params: object({}, { team: id }),
+    result: object(teamRoutingResult),
+  },
+  "team.routing.change": {
+    params: tagged("op", {
+      add: object({ key, about: teamRoutingText, bot: label }, { team: id }),
+      edit: object({ key, old: teamRoutingText }, { about: teamRoutingText, bot: label, team: id }),
+      remove: object({ key, old: teamRoutingText }, { team: id }),
+      clear: object({ key }, { team: id }),
+      undo: object({ key, message: id }, { team: id }),
+    }),
+    result: object({ ...teamRoutingResult, message: id }),
   },
   "message.react": {
     params: object({ message: id, emoji, key }, { remove: boolean }),

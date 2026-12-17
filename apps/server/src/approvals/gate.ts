@@ -31,6 +31,8 @@ const BOT_READS: ReadonlySet<string> = new Set([
   "team.routeLog",
   "team.memory.read",
   "team.memory.change",
+  "team.routing.read",
+  "team.routing.change",
   "env.list",
 ]);
 

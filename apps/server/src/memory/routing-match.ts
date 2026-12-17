@@ -68,3 +68,26 @@ export function similarity(a: Iterable<string>, b: Iterable<string>): number {
   }
   return shared / (left.size + right.size - shared);
 }
+
+const ABOUT_CAP = 80;
+const ABOUT_SPACE_MIN = 40;
+
+export function aboutOf(text: string, roster: readonly TeamRosterMember[]): string {
+  const clean = stripped(text, roster).replace(/"/g, "'");
+  if (clean.length <= ABOUT_CAP) return clean;
+  let end = ABOUT_CAP;
+  if (end < clean.length && isHighSurrogate(clean.charCodeAt(end - 1)) && isLowSurrogate(clean.charCodeAt(end))) {
+    end -= 1;
+  }
+  const space = clean.lastIndexOf(" ", end);
+  if (space >= ABOUT_SPACE_MIN) end = space;
+  return clean.slice(0, end).trimEnd();
+}
+
+function isHighSurrogate(code: number): boolean {
+  return code >= 0xd800 && code <= 0xdbff;
+}
+
+function isLowSurrogate(code: number): boolean {
+  return code >= 0xdc00 && code <= 0xdfff;
+}

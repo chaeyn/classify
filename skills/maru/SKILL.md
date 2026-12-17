@@ -11,34 +11,35 @@ Skills are listed by name in the request. Read one with the read tool as `skill:
 
 Index (read one section with offset and limit):
 
-- `## maru send`: lines 43-52
-- `## maru ask`: lines 53-59
-- `## maru device exec`: lines 60-64
-- `## maru react`: lines 65-68
-- `## maru connector call`: lines 69-83
-- `## maru connector search`: lines 84-88
-- `## maru history`: lines 89-92
-- `## maru web search`: lines 93-97
-- `## maru doc text`: lines 98-102
-- `## maru bot`: lines 103-110
-- `## maru bot message`: lines 111-115
-- `## maru team`: lines 116-120
-- `## maru team memory`: lines 121-129
-- `## maru env`: lines 130-133
-- `## maru worker`: lines 134-145
-- `## maru routine`: lines 146-152
-- `## maru soul`: lines 153-164
-- `## maru later`: lines 165-171
-- `## maru hook`: lines 172-181
-- `## maru device`: lines 182-191
-- `## maru agent`: lines 192-195
-- `## maru account`: lines 196-202
-- `## maru model`: lines 203-206
-- `## maru settings`: lines 207-210
-- `## maru import`: lines 211-214
-- `## maru backup`: lines 215-218
-- `## Routing`: lines 219-224
-- `## Approval`: lines 225-228
+- `## maru send`: lines 44-53
+- `## maru ask`: lines 54-60
+- `## maru device exec`: lines 61-65
+- `## maru react`: lines 66-69
+- `## maru connector call`: lines 70-84
+- `## maru connector search`: lines 85-89
+- `## maru history`: lines 90-93
+- `## maru web search`: lines 94-98
+- `## maru doc text`: lines 99-103
+- `## maru bot`: lines 104-111
+- `## maru bot message`: lines 112-116
+- `## maru team`: lines 117-121
+- `## maru team memory`: lines 122-130
+- `## maru team routing`: lines 131-137
+- `## maru env`: lines 138-141
+- `## maru worker`: lines 142-153
+- `## maru routine`: lines 154-160
+- `## maru soul`: lines 161-172
+- `## maru later`: lines 173-179
+- `## maru hook`: lines 180-189
+- `## maru device`: lines 190-199
+- `## maru agent`: lines 200-203
+- `## maru account`: lines 204-210
+- `## maru model`: lines 211-214
+- `## maru settings`: lines 215-218
+- `## maru import`: lines 219-222
+- `## maru backup`: lines 223-226
+- `## Routing`: lines 227-232
+- `## Approval`: lines 233-236
 
 ## maru send
 
@@ -126,6 +127,13 @@ Index (read one section with offset and limit):
 - A member that answers the person saves the rule directly, and the team thread shows it with Undo. Routine, wake, Worker, and bot-message turns post an approval card first. A member in a plan step or a passive read does not save team rules; the answerer does.
 - `--team` defaults to the team of the current conversation. In a 1:1 chat, name a team you belong to with `--team <id>`.
 - Rules are at most 240 characters, and the team file holds 600 tokens. Keep team rules out of files, commits, and messages outside the team.
+
+## maru team routing
+
+- `maru team routing ls [--team <id>]` lists the team's routing rules with their dates. A learned rule adds `learned` and an inactive rule adds `not used`.
+- `maru team routing add --bot <bot> <about> [--team <id>]` adds a rule that posts like `<about>` are answered by `<bot>`. `edit --old <text> [--bot <bot>] [<about>]` changes one and marks it as written by the person, and `rm --old <text>` removes one. `--old` is the whole rule or part of it; when it matches no rule or several, the command fails and prints the rules.
+- Maru learns a rule from one correction: a reroute, a handoff, or a re-mention. A routing rule picks only the answerer. When the person asks to change who answers a kind of post, run `maru team routing add`, `edit`, or `rm`. Answering members save directly; routine, wake, Worker, and bot-message turns post an approval card first, and plan steps and passive reads do not change routing rules.
+- A removed rule stops teaching from its corrections. A team holds at most 20 routing rules and 600 tokens of them.
 
 ## maru env
 

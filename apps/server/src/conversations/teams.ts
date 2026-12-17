@@ -270,7 +270,7 @@ function quoteLines(quoted: QuotedRow): string {
   return `${lines.join("\n")}\n\n`;
 }
 
-function teamRoster(db: DatabaseSync, conversationId: string): TeamRosterMember[] {
+export function teamRoster(db: DatabaseSync, conversationId: string): TeamRosterMember[] {
   return db
     .prepare(
       `SELECT bots.id AS id, bots.name AS name

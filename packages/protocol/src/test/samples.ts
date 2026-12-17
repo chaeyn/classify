@@ -305,6 +305,21 @@ export const sampleMessages: readonly Message[] = [
   {
     ...messageBase,
     kind: "event",
+    id: "msg-team-routing",
+    seq: 11,
+    type: "team-routing",
+    text: "Learned a routing rule: Posts like \"upload a beta\" are answered by Scout",
+    teamRouting: {
+      team: "conv-team",
+      op: "learn",
+      before: [],
+      after: [{ about: "upload a beta", bot: "scout", learned: true }],
+      undone: false,
+    },
+  },
+  {
+    ...messageBase,
+    kind: "event",
     id: "msg-exchange",
     seq: 7,
     type: "bot-message",
@@ -1214,6 +1229,54 @@ export const METHOD_SAMPLES: MethodSamples = {
       { op: "undo", team: "conv-team", key: "k-tm-undo", message: "msg-team-memory" },
     ],
     result: [{ rules: [{ text: "Commit once per step.", date: null }], tokens: 11, cap: 600, message: "msg-team-memory" }],
+  },
+  "team.routing.read": {
+    params: [{}, { team: "conv-team" }],
+    result: [
+      { rules: [], tokens: 0, cap: 600, max: 20 },
+      {
+        rules: [
+          {
+            text: "Posts like \"upload a beta\" are answered by Scout",
+            about: "upload a beta",
+            bot: "scout",
+            learned: true,
+            active: true,
+            date: "2026-12-17",
+          },
+        ],
+        tokens: 11,
+        cap: 600,
+        max: 20,
+      },
+    ],
+  },
+  "team.routing.change": {
+    params: [
+      { op: "add", team: "conv-team", key: "k-tr-add", about: "upload a beta", bot: "scout" },
+      { op: "edit", key: "k-tr-edit", old: "upload a beta", about: "upload the beta build" },
+      { op: "remove", team: "conv-team", key: "k-tr-rm", old: "upload a beta" },
+      { op: "clear", key: "k-tr-clear" },
+      { op: "undo", team: "conv-team", key: "k-tr-undo", message: "msg-team-routing" },
+    ],
+    result: [
+      {
+        rules: [
+          {
+            text: "Posts like \"upload a beta\" are answered by Scout",
+            about: "upload a beta",
+            bot: "scout",
+            learned: true,
+            active: true,
+            date: "2026-12-17",
+          },
+        ],
+        tokens: 11,
+        cap: 600,
+        max: 20,
+        message: "msg-team-routing",
+      },
+    ],
   },
   "team.routeLog": {
     params: [{}, { since: "2026-12-15T00:00:00.000Z" }],

@@ -57,6 +57,7 @@ import { readTeamRouteLog } from "../conversations/team-route-log.js";
 import { readTypesafe, removeTypesafe, setTypesafe, testTypesafe } from "../conversations/typesafe.js";
 import { createTeam, deleteTeam, updateTeam } from "../conversations/teams.js";
 import { changeTeamMemory, readTeamMemory, removeTeamFolder } from "../memory/team.js";
+import { changeTeamRouting, readTeamRouting } from "../memory/team-routing.js";
 import { reactToMessage } from "../conversations/reactions.js";
 import { editQueued, moveQueued, readQueue, removeQueued } from "../conversations/queue.js";
 import { markRead } from "../conversations/read.js";
@@ -600,6 +601,8 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
   "team.routeLog": ({ db }, _caller, params) => ({ rows: readTeamRouteLog(db, params.since) }),
   "team.memory.read": (services, caller, params) => readTeamMemory(services, caller, params),
   "team.memory.change": (services, caller, params) => changeTeamMemory(services, caller, params),
+  "team.routing.read": (services, caller, params) => readTeamRouting(services, caller, params),
+  "team.routing.change": (services, caller, params) => changeTeamRouting(services, caller, params),
   "message.react": ({ db, now }, caller, params) => reactToMessage(db, caller, params, now().toISOString()),
   "routine.list": ({ db }, caller, params) => listRoutinesFor(db, caller, params.bot),
   "routine.create": ({ db, now }, caller, params) => createRoutine(db, caller, params, now()),

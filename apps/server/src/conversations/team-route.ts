@@ -11,6 +11,7 @@ import { jsonOrNull, text, textOrNull } from "../db/rows.js";
 import { chainFor, entrySkipReason } from "../loop/fallback.js";
 import { deliverTeamAnswer, launchHeld, sendConversation, type LoopHost, type TeamSendDecision } from "../loop/engine.js";
 import { contentWords, routingTerms, similarity, stripped } from "../memory/routing-match.js";
+import { learnFromCorrection } from "../memory/team-routing.js";
 import type { Caller } from "../protocol/dispatch.js";
 import { MethodError } from "../protocol/errors.js";
 import type { AgentToolResult, ModelTool } from "../providers/index.js";
@@ -965,7 +966,9 @@ function moveTeamPost(
     if (!facts.roster.some((member) => member.id === input.bot)) {
       throw new MethodError("invalid_params", `${input.bot} is not a member of this team`);
     }
-    if (route.roles.some((item) => item.bot === input.bot && item.role === "answer")) return { route, launches: [] as string[] };
+    if (route.roles.some((item) => item.bot === input.bot && item.role === "answer")) {
+      return { route, launches: [] as string[], recorded: false, teamId };
+    }
     const from = route.roles
       .filter((item) => item.role === "answer")
       .map((item) => item.bot)
@@ -977,7 +980,7 @@ function moveTeamPost(
     ];
     const next: TeamRoute = { ...route, roles, corrections: [...(route.corrections ?? []), { bot: input.bot, at: now }] };
     host.db.prepare("UPDATE messages SET data = ? WHERE id = ?").run(JSON.stringify({ ...data, teamRoute: next }), input.post);
-    recordTeamRouteCorrection(host.db, input.post, { bot: input.bot, at: now, source: input.source, from });
+    const recorded = recordTeamRouteCorrection(host.db, input.post, { bot: input.bot, at: now, source: input.source, from });
     appendEvent(host.db, { type: "message", ref: input.post, createdAt: now });
     const seat = seatOf(host.db, teamId, input.bot, now);
     const thread = teamThreadBlock(recentTeamLines(host.db, teamId, { excludePost: input.post }), input.bot);
@@ -989,10 +992,13 @@ function moveTeamPost(
         text: text(row, "text"),
         ...(thread.length === 0 ? {} : { thread }),
       }),
+      recorded,
+      teamId,
     };
   });
   for (const turnId of result.launches) launchHeld(host, turnId);
   host.hub.flush();
+  if (result.recorded) void learnFromCorrection(host, result.teamId, input.post);
   return result.route;
 }
 
@@ -1057,13 +1063,14 @@ function recordReMention(host: LoopHost, params: Params<"conversation.send">, fa
     .filter((item) => item.role === "answer")
     .map((item) => item.bot)
     .slice(0, 6);
-  recordTeamRouteCorrection(host.db, row.post, {
+  const recorded = recordTeamRouteCorrection(host.db, row.post, {
     bot,
     at: now.toISOString(),
     source: "re-mention",
     from,
     post: params.id,
   });
+  if (recorded) void learnFromCorrection(host, row.conversation, row.post);
 }
 
 function previousRouteLog(
