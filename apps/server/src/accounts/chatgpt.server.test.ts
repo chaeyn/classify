@@ -191,7 +191,7 @@ describe("ChatGPT account on the server", () => {
     });
     const models = await callMethod(started.daemon.socketPath, "model.list", { account: "plan" });
     expect(models.accounts[0]).toMatchObject({ builtIn: true, state: "fresh" });
-    expect(models.accounts[0]?.models.map((model) => model.id)).toEqual(["gpt-6.1-sol", "gpt-6.2-sol"]);
+    expect(models.accounts[0]?.models.map((model) => model.id)).toEqual(["gpt-6-2-sol", "gpt-6-1-sol"]);
     const event = paired.events.find((item) => item.event === "account");
     const after = await readFile(join(started.dataDir, HOST_ID_FILENAME), "utf8");
     const signinHost = await readFile(join(started.dataDir, SIGNIN_HOST_ID_FILENAME), "utf8");

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-11-25T00:00:00.000Z",
+  "updatedAt": "2026-12-17T00:00:00.000Z",
   "defaultChat": "claude-opus-5-5",
   "efforts": {
     "claude-fable-5-2": ["low", "medium", "high", "xhigh", "max"],
@@ -14,7 +14,15 @@
     "composer-1-5": ["low", "medium", "high"],
     "cursor-small": ["low", "medium", "high"],
     "gemini-3-pro": ["low", "medium", "high"],
-    "gemini-3-flash": ["low", "medium", "high"]
+    "gemini-3-flash": ["low", "medium", "high"],
+    "gpt-6-2-sol": ["low", "medium", "high"],
+    "gpt-6-1-sol": ["low", "medium", "high"],
+    "gemini-4-neon": ["low", "medium", "high"],
+    "gemini-4-hydrogen": ["low", "medium", "high"],
+    "gemini-4-carbon": ["low", "medium", "high"],
+    "gemini-pro-orchestrator": ["low", "medium", "high"],
+    "gemini-pro-orchestrator-argon": ["low", "medium", "high"],
+    "gemini-pro-orchestrator-neon": ["low", "medium", "high"]
   },
   "currentModels": {
     "claude": [
@@ -23,10 +31,10 @@
       "claude-sonnet-5-5",
       "claude-haiku-5-5"
     ],
-    "codex": ["gpt-5-4", "gpt-5-4-mini"],
+    "codex": ["gpt-6-2-sol", "gpt-6-1-sol"],
     "grok": ["grok-4", "grok-4-fast"],
     "cursor": ["composer-1-5", "cursor-small"],
-    "antigravity": ["gemini-3-pro", "gemini-3-flash"]
+    "antigravity": ["gemini-4-neon", "gemini-4-hydrogen", "gemini-4-carbon", "gemini-pro-orchestrator", "gemini-pro-orchestrator-argon", "gemini-pro-orchestrator-neon"]
   },
   "providers": {
     "claude": [
@@ -105,22 +113,80 @@
         "name": "Claude 3.5 Haiku",
         "aliases": ["claude-3-5-haiku-20241022"],
         "status": "legacy"
+      },
+      {
+        "slug": "claude-fable-5-1",
+        "name": "Claude Fable 5.1",
+        "aliases": ["claude-fable-5.1"],
+        "status": "legacy"
+      },
+      {
+        "slug": "claude-fable-5",
+        "name": "Claude Fable 5",
+        "aliases": ["claude-fable-5.0"],
+        "status": "legacy"
+      },
+      {
+        "slug": "claude-opus-5",
+        "name": "Claude Opus 5",
+        "aliases": ["claude-opus-5.0", "opus-5"],
+        "status": "legacy"
+      },
+      {
+        "slug": "claude-opus-4-8",
+        "name": "Claude Opus 4.8",
+        "aliases": ["claude-opus-4.8", "opus-4.8"],
+        "status": "legacy"
+      },
+      {
+        "slug": "claude-opus-4-7",
+        "name": "Claude Opus 4.7",
+        "aliases": ["claude-opus-4.7", "opus-4.7"],
+        "status": "legacy"
+      },
+      {
+        "slug": "claude-sonnet-5",
+        "name": "Claude Sonnet 5",
+        "aliases": ["claude-sonnet-5.0"],
+        "status": "legacy"
+      },
+      {
+        "slug": "claude-sonnet-4-6",
+        "name": "Claude Sonnet 4.6",
+        "aliases": ["claude-sonnet-4.6"],
+        "status": "legacy"
+      },
+      {
+        "slug": "default",
+        "name": "Default",
+        "aliases": [],
+        "status": "current"
       }
     ],
     "codex": [
       {
+        "slug": "gpt-6-2-sol",
+        "name": "GPT-6.2 Sol",
+        "aliases": ["gpt-6.2-sol", "gpt-6-2-sol"],
+        "status": "current"
+      },
+      {
+        "slug": "gpt-6-1-sol",
+        "name": "GPT-6.1 Sol",
+        "aliases": ["gpt-6.1-sol", "gpt-6-1-sol"],
+        "status": "current"
+      },
+      {
         "slug": "gpt-5-4",
         "name": "GPT-5.4",
         "aliases": ["gpt-5.4", "gpt-5-4"],
-        "status": "current",
-        "releasedAt": "2026-08-01T00:00:00.000Z"
+        "status": "legacy"
       },
       {
         "slug": "gpt-5-4-mini",
         "name": "GPT-5.4 mini",
         "aliases": ["gpt-5.4-mini", "gpt-5-4-mini"],
-        "status": "current",
-        "releasedAt": "2026-08-01T00:00:00.000Z"
+        "status": "legacy"
       },
       {
         "slug": "gpt-5",
@@ -187,18 +253,52 @@
     ],
     "antigravity": [
       {
+        "slug": "gemini-4-neon",
+        "name": "Gemini 4 Neon",
+        "aliases": ["gemini-4-neon", "gemini-4.0-neon"],
+        "status": "current"
+      },
+      {
+        "slug": "gemini-4-hydrogen",
+        "name": "Gemini 4 Hydrogen",
+        "aliases": ["gemini-4-hydrogen", "gemini-4.0-hydrogen"],
+        "status": "current"
+      },
+      {
+        "slug": "gemini-4-carbon",
+        "name": "Gemini 4 Carbon",
+        "aliases": ["gemini-4-carbon", "gemini-4.0-carbon"],
+        "status": "current"
+      },
+      {
+        "slug": "gemini-pro-orchestrator",
+        "name": "Gemini Pro Orchestrator",
+        "aliases": ["gemini-pro-orchestrator"],
+        "status": "current"
+      },
+      {
+        "slug": "gemini-pro-orchestrator-argon",
+        "name": "Gemini Pro Orchestrator Argon",
+        "aliases": ["gemini-pro-orchestrator-argon"],
+        "status": "current"
+      },
+      {
+        "slug": "gemini-pro-orchestrator-neon",
+        "name": "Gemini Pro Orchestrator Neon",
+        "aliases": ["gemini-pro-orchestrator-neon"],
+        "status": "current"
+      },
+      {
         "slug": "gemini-3-pro",
         "name": "Gemini 3 Pro",
         "aliases": ["gemini-3-pro", "gemini-3.0-pro"],
-        "status": "current",
-        "releasedAt": "2026-05-01T00:00:00.000Z"
+        "status": "legacy"
       },
       {
         "slug": "gemini-3-flash",
         "name": "Gemini 3 Flash",
         "aliases": ["gemini-3-flash"],
-        "status": "current",
-        "releasedAt": "2026-05-01T00:00:00.000Z"
+        "status": "legacy"
       },
       {
         "slug": "gemini-2-5-pro",

@@ -315,7 +315,8 @@ describe("resolveAccountModels", () => {
       { gateway: true },
     );
     expect(resolved[0]).toMatchObject({
-      id: "anthropic/claude-fable-5-1",
+      id: "claude-fable-5-1",
+      sourceIds: ["anthropic/claude-fable-5-1"],
       name: "Claude Fable 5.1",
       status: "legacy",
     });
@@ -501,7 +502,7 @@ describe("resolveAccountModels", () => {
 describe("refreshManifest", () => {
   it("fetches, caches, and falls back when the network fails", async () => {
     const dir = tempDir();
-    const remote = extraManifest(bundledManifest(), "2026-11-26T00:00:00.000Z");
+    const remote = extraManifest(bundledManifest(), "2026-12-18T00:00:00.000Z");
     const ok = fetchOf(remote);
     const first = await refreshManifest({
       dataDir: dir,
