@@ -39,9 +39,6 @@ export function TeamMemoryPanel({
   useEffect(() => {
     if (featureKind !== 'ready' || !api) return
     let cancelled = false
-    setLoaded({ kind: 'loading' })
-    setStatus(null)
-    setConfirm(null)
     void api.read(teamId).then((result) => {
       if (cancelled) return
       if (!result.ok) {

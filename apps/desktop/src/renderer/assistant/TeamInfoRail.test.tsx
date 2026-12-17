@@ -123,7 +123,7 @@ function setup(group: ServerTeam = team, agentList: readonly Agent[] = agents) {
       coordinatorId: string
       memberIds: readonly string[]
     }) => {
-      followServerTeams([{ ...group, name: input.name, memberIds: input.memberIds }])
+      followServerTeams([{ ...group, name: input.name, memberIds: [...input.memberIds] }])
       return { ok: true as const }
     },
   )
