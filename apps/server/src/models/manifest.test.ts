@@ -147,7 +147,11 @@ describe("resolveAccountModels", () => {
       manifest,
       NOW,
     );
-    expect(resolved.map((model) => model.id)).toEqual([
+    expect(
+      resolved
+        .filter((model) => model.status === "legacy")
+        .map((model) => model.id),
+    ).toEqual([
       "claude-haiku-4-5",
       "claude-opus-4-6",
       "claude-opus-4-5",
@@ -327,7 +331,7 @@ describe("resolveAccountModels", () => {
         [row("gemini-2.5-pro")],
         manifest,
         NOW,
-      )[0],
+      ).find((model) => model.id === "gemini-2-5-pro"),
     ).toMatchObject({
       id: "gemini-2-5-pro",
       name: "Gemini 2.5 Pro",

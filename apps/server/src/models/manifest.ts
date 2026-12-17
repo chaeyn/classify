@@ -143,6 +143,16 @@ export function resolveAccountModels(
     group.sourceIds.push(model.id);
     mergeModel(group, model, canonicalId(model.id, id, gatewayModel));
   }
+  if (models.length > 0 && catalog !== undefined && provider === catalog) {
+    for (const slug of manifest.currentModels[catalog] ?? []) {
+      const entry = lookupEntry(index, catalog, slug, false);
+      const id = entry?.model.slug ?? slug;
+      if (groups.has(id)) continue;
+      const group = emptyGroup(id, entry);
+      orderOf.set(id, orderOf.size);
+      groups.set(id, group);
+    }
+  }
   const lines = knownLines(manifest, catalog, [...groups.keys()]);
   const resolved: ResolvedModel[] = [];
   for (const group of groups.values()) {
@@ -280,12 +290,16 @@ export function displayName(id: string): string {
   const parts = normalizeKey(id)
     .split("-")
     .filter((part) => part.length > 0);
+  return joinVersionParts(parts).map(presentToken).join(" ");
+}
+
+function joinVersionParts(parts: readonly string[]): string[] {
   const tokens: string[] = [];
   for (const part of parts) {
     const previous = tokens[tokens.length - 1];
     if (
       previous !== undefined &&
-      /^\d+$/.test(previous) &&
+      /^\d+(?:\.\d+)*$/.test(previous) &&
       /^\d+$/.test(part)
     ) {
       tokens[tokens.length - 1] = `${previous}.${part}`;
@@ -293,7 +307,7 @@ export function displayName(id: string): string {
       tokens.push(part);
     }
   }
-  return tokens.map(presentToken).join(" ");
+  return tokens;
 }
 
 function creatorOf(id: string): string | null {
@@ -311,9 +325,16 @@ function gatewayName(creator: string, rest: string): string {
   const parts = rest.split("-").filter((part) => part.length > 0);
   const first = parts[0];
   if (first !== undefined && sameToken(first, creator)) parts.shift();
-  const name = parts.map(presentGatewayToken).join(" ");
+  const merged = joinVersionParts(parts);
+  const name = merged.map(presentGatewayToken).join(" ");
+  if (omitsCreatorBrand(creator, merged)) return name;
   const brand = creatorBrand(creator);
   return name.length === 0 ? brand : `${brand} ${name}`;
+}
+
+function omitsCreatorBrand(creator: string, parts: readonly string[]): boolean {
+  const first = parts[0];
+  return creator.toLowerCase() === "anthropic" && first !== undefined && sameToken(first, "claude");
 }
 
 function creatorBrand(creator: string): string {
@@ -410,7 +431,9 @@ function presentToken(token: string): string {
 function versionOf(id: string): LineVersion {
   const words: string[] = [];
   const version: number[] = [];
-  const key = id.trim().toLowerCase().replace(/-\d{8}$/, "");
+  const creator = creatorOf(id);
+  const bare = creator === null ? id : id.slice(creator.length + 1);
+  const key = bare.trim().toLowerCase().replace(/-\d{8}$/, "");
   for (const part of key.split("-")) {
     if (part.length === 0) continue;
     if (/^\d+$/.test(part)) version.push(Number(part));
