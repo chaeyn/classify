@@ -2740,6 +2740,10 @@ export const EVENT_SAMPLES: EventSamples = {
   conversation: [sampleConversation],
   message: sampleMessages,
   "message.delta": [{ conversation: "conv-main", turn: "turn-1", message: "msg-reply", text: " there" }],
+  "team.classifying": [
+    { conversation: "team-1", post: "post-1", bot: "lead" },
+    { conversation: "team-1", post: "post-1", bot: null },
+  ],
   "account.signIn": [
     { signIn: "sgn-test-1", account: "acct-claude", engine: "claude", phase: "preparing" },
     { signIn: "sgn-test-1", account: "acct-claude", engine: "claude", phase: "waiting-for-code", url: "https://claude.ai/oauth/authorize?code=true&client_id=test" },

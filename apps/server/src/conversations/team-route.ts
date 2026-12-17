@@ -6,7 +6,7 @@ import { parse, teamRoute } from "@chaeyn/maru-protocol";
 import { providerAccountFor, type AccountLog } from "../accounts/accounts.js";
 import { readTurnSources } from "../bots/files.js";
 import { readSoulSnapshot, soulScope } from "../bots/soul.js";
-import { appendEvent, withTransaction } from "../db/database.js";
+import { appendEvent, newestSeq, withTransaction } from "../db/database.js";
 import { jsonOrNull, text, textOrNull } from "../db/rows.js";
 import { chainFor, entrySkipReason } from "../loop/fallback.js";
 import { deliverTeamAnswer, launchHeld, sendConversation, type LoopHost, type TeamSendDecision } from "../loop/engine.js";
@@ -197,23 +197,30 @@ export async function sendPost(host: RouteHost, params: Params<"conversation.sen
       }
     }
     const facts = teamPostFacts(host.db, params.conversation, params.text, params.replyTo);
-    const decision = await decideTeamRoute(
-      host,
-      params.conversation,
-      routeInput(host, params.conversation, facts, params.text),
-      facts,
-      params.id,
-    );
-    const result = sendConversation(host, params, decision);
+    noteClassifying(host, params.conversation, params.id, facts.leader);
     try {
-      recordReMention(host, params, facts);
-    } catch (error) {
-      host.log?.("error", "team re-mention", {
-        team: params.conversation,
-        error: error instanceof Error ? error.name : "Error",
-      });
+      const decision = await decideTeamRoute(
+        host,
+        params.conversation,
+        routeInput(host, params.conversation, facts, params.text),
+        facts,
+        params.id,
+      );
+      const chosen = chosenBot(decision, facts.leader);
+      if (chosen !== facts.leader) noteClassifying(host, params.conversation, params.id, chosen);
+      const result = sendConversation(host, params, decision);
+      try {
+        recordReMention(host, params, facts);
+      } catch (error) {
+        host.log?.("error", "team re-mention", {
+          team: params.conversation,
+          error: error instanceof Error ? error.name : "Error",
+        });
+      }
+      return result;
+    } finally {
+      noteClassifying(host, params.conversation, params.id, null);
     }
-    return result;
   });
   posts.set(params.id, work);
   try {
@@ -221,6 +228,23 @@ export async function sendPost(host: RouteHost, params: Params<"conversation.sen
   } finally {
     posts.delete(params.id);
   }
+}
+
+function noteClassifying(host: RouteHost, teamId: string, post: string, bot: string | null): void {
+  host.hub.pass({
+    event: "team.classifying",
+    seq: newestSeq(host.db),
+    data: { conversation: teamId, post, bot },
+  });
+}
+
+function chosenBot(decision: TeamSendDecision, leader: string): string {
+  return (
+    decision.roles.find((role) => role.role === "answer")?.bot ??
+    decision.roles.find((role) => role.role === "work")?.bot ??
+    decision.roles.find((role) => role.turn !== false)?.bot ??
+    leader
+  );
 }
 
 export async function decideTeamRoute(

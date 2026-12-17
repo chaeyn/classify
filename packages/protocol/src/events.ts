@@ -56,6 +56,7 @@ export const EVENTS = {
   conversation,
   message,
   "message.delta": object({ conversation: id, turn: id, message: id, text }),
+  "team.classifying": object({ conversation: id, post: id, bot: nullable(id) }),
   turn,
   read: object({ conversation: id, readSeq: seq, unread: count }),
   reaction: object({ message: id, conversation: id, bot: nullable(id), emoji, removed: boolean }),
