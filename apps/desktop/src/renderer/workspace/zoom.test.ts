@@ -92,6 +92,31 @@ describe('zoom target', () => {
     expect(zoomTarget(inside)).toEqual({ kind: 'window' })
   })
 
+  it('falls back to the pane of the last pointerdown when focus is not in a pane', () => {
+    expect(zoomTarget(document.body, 'chat-1')).toEqual({ kind: 'pane', paneId: 'chat-1' })
+    expect(zoomTarget(null, 'web-1')).toEqual({ kind: 'browser' })
+    expect(zoomTarget(slot('chat-1'), 'web-1')).toEqual({ kind: 'pane', paneId: 'chat-1' })
+    const sidebar = document.createElement('button')
+    document.body.appendChild(sidebar)
+    expect(zoomTarget(sidebar, 'chat-1')).toEqual({ kind: 'window' })
+    expect(zoomTarget(document.body, 'missing')).toEqual({ kind: 'window' })
+    expect(zoomTarget(document.body)).toEqual({ kind: 'window' })
+  })
+
+  it('zooms the tab of the tab control that holds the focus', () => {
+    const tabs = document.createElement('div')
+    tabs.className = 'workspace-tabs'
+    tabs.dataset['tabsId'] = 'tabs-1'
+    const tab = document.createElement('div')
+    tab.className = 'workspace-tab'
+    tab.dataset['tabId'] = 'chat-1'
+    const button = document.createElement('button')
+    tab.appendChild(button)
+    tabs.appendChild(tab)
+    document.body.appendChild(tabs)
+    expect(zoomTarget(button)).toEqual({ kind: 'pane', paneId: 'chat-1' })
+  })
+
   it('leaves page zoom to a file artifact pane and zooms a document pane', () => {
     const file = createPane(
       'artifact',
@@ -141,5 +166,20 @@ describe('applyZoom', () => {
     expect(applyZoom('in', slot('web-1'))).toBe(false)
     expect(getPaneZoom('web-1')).toBe(1)
     expect(set).not.toHaveBeenCalled()
+  })
+
+  it('zooms a pane or browser pane from the pointer fallback when focus fell to body', () => {
+    const sidebar = document.createElement('button')
+    document.body.appendChild(sidebar)
+    expect(applyZoom('in', document.body, 'chat-1')).toBe(true)
+    expect(getPaneZoom('chat-1')).toBe(1.1)
+    expect(set).not.toHaveBeenCalled()
+
+    expect(applyZoom('out', document.body, 'web-1')).toBe(true)
+    expect(getPaneZoom('web-1')).toBe(0.9)
+    expect(set).not.toHaveBeenCalled()
+
+    expect(applyZoom('out', sidebar, 'chat-1')).toBe(true)
+    expect(set).toHaveBeenLastCalledWith(0.9)
   })
 })
