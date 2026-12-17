@@ -44,7 +44,7 @@ All names and content in the shots are synthetic.
 - I quit Maru and open it again; the same panes and windows come back with the same chats, terminals, runs, and pages, and I am still logged in.
 - I press ⌘K and either jump to a bot or run a workspace action such as "Split right" or "Open URL in pane".
 - I search a terminal's scrollback with ⌘F.
-- I click a link in a chat or a terminal and it opens in a browser pane; when I want my usual browser, I choose "Open in Aside".
+- I click a link in a chat or a terminal and it opens in a browser pane; when I want my usual browser, I choose "Open in Aside" or ⌘-click (Ctrl-click on Linux and Windows).
 
 ## Scope
 
@@ -212,8 +212,8 @@ Shortcuts use ⌘ on macOS. On Linux and Windows most letter chords use Ctrl+Shi
 
 ## Links from chat and terminals
 
-- A link in a chat message opens in a browser pane by default (see Layout model for which pane). Only `http:` and `https:` links open in a pane; the system browser also takes `mailto:`. Other schemes such as `file:` and `javascript:` are ignored, and the main process checks the same allowlist before `shell.openExternal`.
-- The link's context menu has "Open in browser pane", "Open in Aside", and "Copy link". "Open in Aside" names the system default browser (read from the OS, so it says "Open in Safari" on another machine) and opens through `shell.openExternal`. ⇧-click goes straight to the system browser.
+- A link in a chat message or other rendered Markdown opens in a browser pane by default (see Layout model for which pane). Only `http:` and `https:` links open in a pane; the system browser also takes `mailto:`. Other schemes such as `file:` and `javascript:` are ignored, and the main process checks the same allowlist before `shell.openExternal`.
+- The link's context menu has "Open in browser pane", "Open in Aside", and "Copy link". "Open in Aside" names the system default browser (read from the OS, so it says "Open in Safari" on another machine) and opens through `shell.openExternal`. ⌘-click (Ctrl-click on Linux and Windows) or ⇧-click goes straight to the system browser.
 - Terminal links are detected in our own code over the buffer, and a URL that soft-wraps over several rows is read as one line (the engine's wrap flag on screen, a full previous row in scrollback, where ghostty-web 0.4.0 reports no wrap). Holding ⌘ (Ctrl elsewhere) underlines the whole URL across its rows; ⌘-click opens it in the system default browser, like Ghostty, iTerm, and the VS Code terminal. A plain click still selects text. The context menu still offers the browser pane. ghostty-web 0.4.0 does not expose OSC 8 hyperlink targets, so OSC 8 links open only when their visible text is a URL.
 
 ## Command palette
@@ -310,7 +310,7 @@ M2 is done when Maru has been used for 5 days of real work as the only tool for 
 - Browser: address normalization table, suggestion ranking and caps, history cap at 500, a login surviving restart and pop-out, a guest moved in the tree not reloading, crash then Reload, new-window request opening a pane, a download row, zoom limits.
 - Keyboard: every action in the table works with a screen reader on and without a pointer, in the main and a popped-out window, including while a page has focus.
 - Palette: empty query order, `>` filter, nested lists, Backspace back, actions disabled in a popped-out window.
-- Links: chat links open in a browser pane; "Open in <browser>" and ⇧-click open externally; a terminal URL wrapped over several rows underlines whole with ⌘ held and opens externally on ⌘-click; `file:` and `javascript:` do nothing.
+- Links: chat links open in a browser pane; "Open in <browser>", ⌘-click, and ⇧-click open externally; a terminal URL wrapped over several rows underlines whole with ⌘ held and opens externally on ⌘-click; `file:` and `javascript:` do nothing.
 
 ## Open questions
 

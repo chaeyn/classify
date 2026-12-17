@@ -72,7 +72,7 @@ The Library dialog (conversation menu) turns each row into a button that closes 
 
 ### PDF links and printing
 
-The annotation layer is on in `ENABLE` mode, which draws links but no live form fields. Main does not let the window navigate, and the pane does not rely on that: a click on an annotation link with an `#` destination goes to PDF.js's link service, which scrolls inside the document; any other link is stopped, then a web link opens like a link in chat (a browser pane, Shift for the system browser), a `mailto:` link opens in the system, and anything else (`javascript:`, `file:`, app schemes) does nothing.
+The annotation layer is on in `ENABLE` mode, which draws links but no live form fields. Main does not let the window navigate, and the pane does not rely on that: a click on an annotation link with an `#` destination goes to PDF.js's link service, which scrolls inside the document; any other link is stopped, then a web link opens like a link in chat (a browser pane; ⌘-click, Ctrl-click on Linux and Windows, or Shift opens the system browser), a `mailto:` link opens in the system, and anything else (`javascript:`, `file:`, app schemes) does nothing.
 
 Print renders each page with PDF.js at 150 dpi to a canvas, turns it into a PNG `blob:` image, and puts the images into a print-only container. A print stylesheet hides the rest of the app, an `@page` rule sizes the sheet to the first page, and `window.print()` opens the system dialog. The container and the URLs are removed after printing.
 
