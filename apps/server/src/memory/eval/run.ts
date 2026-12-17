@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { FACTS_CAP, TURN_BUDGET_CHARS } from "../../bots/budget.js";
 import { readMemoryText, readTurnSources } from "../../bots/files.js";
+import { botMemoryFolder } from "../../permissions/paths.js";
 import { listStoredMessages } from "../../conversations/messages.js";
 import { MARU_COMMANDS_TEXT, shownFacts, toContents } from "../../loop/context.js";
 import { searchHistory } from "../../tools/history.js";
@@ -107,7 +108,7 @@ function liveText(db: DatabaseSync, conversationId: string): string {
 
 function oldFacts(world: World): string {
   const sources = readTurnSources(world.dataDir, BOT);
-  const facts = readMemoryText(world.dataDir, BOT, "facts.md");
+  const facts = readMemoryText(botMemoryFolder(world.dataDir, BOT), "facts.md");
   const total = sources.instructions.length + sources.profile.length + facts.length + MARU_COMMANDS_TEXT.length;
   if (total <= TURN_BUDGET_CHARS) return facts;
   let target = Math.min(facts.length, FACTS_CAP);

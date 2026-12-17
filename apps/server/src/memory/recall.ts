@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { RECALL_ROOM } from "../bots/budget.js";
 import { readMemoryText } from "../bots/files.js";
+import { botMemoryFolder } from "../permissions/paths.js";
 import { int, text, textOrNull, type Row } from "../db/rows.js";
 import { redactStoredText } from "../tools/redact.js";
 import { activeItems, itemKey, parseItems, type MemoryItem } from "./items.js";
@@ -198,14 +199,15 @@ function itemDocs(
 ): RankDoc<MemoryHit>[] {
   if (scope.dataDir === undefined || query.length === 0) return [];
   const shown = options.leftOnly;
-  const active = activeItems(readMemoryText(scope.dataDir, scope.botId, "facts.md")).filter(
+  const folder = botMemoryFolder(scope.dataDir, scope.botId);
+  const active = activeItems(readMemoryText(folder, "facts.md")).filter(
     (item) => shown === null || !shown.includes(item.raw),
   );
   const docs = active.map((item) => itemDoc(item, "memory"));
   if (!options.superseded) return docs;
   const retired = [
-    ...parseItems(readMemoryText(scope.dataDir, scope.botId, "facts.md")).filter((item) => item.superseded),
-    ...parseItems(readMemoryText(scope.dataDir, scope.botId, "superseded.md")),
+    ...parseItems(readMemoryText(folder, "facts.md")).filter((item) => item.superseded),
+    ...parseItems(readMemoryText(folder, "superseded.md")),
   ];
   return [...docs, ...retired.map((item) => itemDoc(item, "superseded"))];
 }

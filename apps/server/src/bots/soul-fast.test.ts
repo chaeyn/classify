@@ -14,6 +14,7 @@ import type { ModelEvent, ModelRequest, Provider, ProviderAccount } from "../pro
 import type { SecretStore } from "../secrets/store.js";
 import { updateSettings } from "../settings/settings.js";
 import { provisionBotFolder, readMemoryText, writeMemoryText } from "./files.js";
+import { botMemoryFolder } from "../permissions/paths.js";
 import { draftSoul, parseProposals, proposeFromHistory } from "./soul-fast.js";
 import { readSoul, soulHistory, type SoulHost } from "./soul.js";
 
@@ -121,7 +122,7 @@ describe("SOUL proposals from compaction", () => {
   it("stores memories from the same call, retires the item one replaces, and sends the related items", async () => {
     const world = await seed({ fast: true, instructions: "Keep the books." });
     const dataDir = world.soulHost.dataDir;
-    writeMemoryText(dataDir, world.botId, "facts.md", "- The invoice currency is euros (as of 2025-06-01)\n- The kettle is new\n");
+    writeMemoryText(botMemoryFolder(dataDir, world.botId), "facts.md", "- The invoice currency is euros (as of 2025-06-01)\n- The kettle is new\n");
     world.answer = JSON.stringify({
       proposals: [],
       memories: [
@@ -140,10 +141,10 @@ describe("SOUL proposals from compaction", () => {
     const sent = world.requests[0]?.messages.map((message) => ("text" in message ? message.text : "")).join("") ?? "";
     expect(sent).toContain("Current memory:\n1. The invoice currency is euros");
     expect(sent).not.toContain("kettle");
-    expect(readMemoryText(dataDir, world.botId, "facts.md")).toBe(
+    expect(readMemoryText(botMemoryFolder(dataDir, world.botId), "facts.md")).toBe(
       "- The kettle is new\n- The invoice currency is Swiss francs. (as of 2026-01-02)\n- Invoices go out on the 25th. (as of 2026-01-02)\n",
     );
-    expect(readMemoryText(dataDir, world.botId, "superseded.md")).toBe(
+    expect(readMemoryText(botMemoryFolder(dataDir, world.botId), "superseded.md")).toBe(
       "- The invoice currency is euros (as of 2025-06-01) (superseded 2026-01-02: The invoice currency is Swiss francs.)\n",
     );
   });
@@ -155,8 +156,8 @@ describe("SOUL proposals from compaction", () => {
       world.answer = answer;
       expect(await proposeFromHistory(world.host, world.botId, fold)).toBe(0);
     }
-    expect(readMemoryText(world.soulHost.dataDir, world.botId, "facts.md")).toBe("");
-    expect(readMemoryText(world.soulHost.dataDir, world.botId, "superseded.md")).toBe("");
+    expect(readMemoryText(botMemoryFolder(world.soulHost.dataDir, world.botId), "facts.md")).toBe("");
+    expect(readMemoryText(botMemoryFolder(world.soulHost.dataDir, world.botId), "superseded.md")).toBe("");
   });
 
   it("does not call Fast when the range has no message from the person", async () => {

@@ -1,5 +1,6 @@
 import { FACTS_CAP } from "../bots/budget.js";
 import { readMemoryText, writeMemoryText } from "../bots/files.js";
+import { botMemoryFolder } from "../permissions/paths.js";
 import { containsSecret } from "../tools/redact.js";
 import { activeItems, addItem, appendLine, itemKey, ITEM_TEXT_CAP, retireItem, type MemoryItem } from "./items.js";
 import { rank } from "./rank.js";
@@ -21,7 +22,7 @@ export const CAPTURE_RULES = [
 ].join("\n");
 
 export function relatedItems(dataDir: string, botId: string, history: string): MemoryItem[] {
-  const items = activeItems(readMemoryText(dataDir, botId, "facts.md"));
+  const items = activeItems(readMemoryText(botMemoryFolder(dataDir, botId), "facts.md"));
   return rank(
     history,
     items.map((item) => ({ value: item, text: item.text, time: item.date ?? "" })),
@@ -69,8 +70,9 @@ export function storeMemories(
 ): { readonly added: number; readonly retired: number; readonly capped?: number } {
   if (memories.length === 0) return { added: 0, retired: 0 };
   const date = now.toISOString().slice(0, 10);
-  let facts = readMemoryText(dataDir, botId, "facts.md");
-  let superseded = readMemoryText(dataDir, botId, "superseded.md");
+  const folder = botMemoryFolder(dataDir, botId);
+  let facts = readMemoryText(folder, "facts.md");
+  let superseded = readMemoryText(folder, "superseded.md");
   let added = 0;
   let retired = 0;
   for (const memory of memories) {
@@ -89,10 +91,10 @@ export function storeMemories(
     facts = next.text;
   }
   if (added === 0 && retired === 0) return { added, retired };
-  if (facts.length > FACTS_CAP && facts.length > readMemoryText(dataDir, botId, "facts.md").length) {
+  if (facts.length > FACTS_CAP && facts.length > readMemoryText(folder, "facts.md").length) {
     return { added: 0, retired: 0, capped: facts.length };
   }
-  if (retired > 0 && !writeMemoryText(dataDir, botId, "superseded.md", superseded)) return { added: 0, retired: 0 };
-  if (!writeMemoryText(dataDir, botId, "facts.md", facts)) return { added: 0, retired: 0 };
+  if (retired > 0 && !writeMemoryText(folder, "superseded.md", superseded)) return { added: 0, retired: 0 };
+  if (!writeMemoryText(folder, "facts.md", facts)) return { added: 0, retired: 0 };
   return { added, retired };
 }
