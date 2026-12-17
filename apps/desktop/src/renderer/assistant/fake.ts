@@ -1968,6 +1968,7 @@ type FakeAssistantOptions = {
   olderPaging?: boolean
   teamThread?: boolean
   teamMemoryRow?: boolean
+  teamRoutingRow?: boolean
   teamCrowd?: boolean
   teamOrigin?: boolean
   teamImages?: boolean
@@ -2516,20 +2517,45 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
         },
       ),
     ]
-    transcripts[sessionKey] = options.teamMemoryRow
-      ? [
-          ...arrivalOrder,
-          msg('system', 'Research added a team rule: Workers commit once per step.', at(0, 9, 49), {
-            teamMemory: {
-              team: designGroup.id,
-              op: 'add',
-              before: null,
-              after: 'Workers commit once per step.',
-              undone: false,
-            },
-          }),
-        ]
-      : arrivalOrder
+    transcripts[sessionKey] = [
+      ...arrivalOrder,
+      ...(options.teamMemoryRow
+        ? [
+            msg(
+              'system',
+              'Research added a team rule: Workers commit once per step.',
+              at(0, 9, 49),
+              {
+                teamMemory: {
+                  team: designGroup.id,
+                  op: 'add',
+                  before: null,
+                  after: 'Workers commit once per step.',
+                  undone: false,
+                },
+              },
+            ),
+          ]
+        : []),
+      ...(options.teamRoutingRow
+        ? [
+            msg(
+              'system',
+              'Learned a routing rule: Posts like "upload a beta" are answered by Maru Release',
+              at(0, 9, 50),
+              {
+                teamRouting: {
+                  team: designGroup.id,
+                  op: 'learn',
+                  before: [],
+                  after: [{ about: 'upload a beta', bot: 'maru-release', learned: true }],
+                  undone: false,
+                },
+              },
+            ),
+          ]
+        : []),
+    ]
     transcripts['agent:research:main'] = [
       msg(
         'user',

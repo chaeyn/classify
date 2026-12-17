@@ -486,10 +486,34 @@ export const STATES = [
     reveal: ".memory-team-group",
   },
   {
+    id: "memory-routing-empty",
+    scenario: "memory-team-empty",
+    enter: ["memory-team", "Design review"],
+    reveal: ".memory-routing-group",
+  },
+  {
+    id: "memory-routing-eight",
+    scenario: "memory-team-eight",
+    enter: ["memory-team", "Design review"],
+    reveal: ".memory-routing-group",
+  },
+  {
+    id: "memory-routing-full",
+    scenario: "memory-team-full",
+    enter: ["memory-team", "Design review"],
+    reveal: ".memory-routing-group",
+  },
+  {
     id: "team-memory-row",
     scenario: "team-memory-row",
     enter: ["team", "button[aria-label='Design review, 3 bots']"],
     reveal: ".system-line-team-memory",
+  },
+  {
+    id: "team-routing-row",
+    scenario: "team-routing-row",
+    enter: ["team", "button[aria-label='Design review, 3 bots']"],
+    reveal: ".system-line-team-routing",
   },
   { id: "chat-long", scenario: "long", enter: null },
   { id: "chat-history-loaded", scenario: "older", enter: ["history-loaded"] },
@@ -1716,19 +1740,23 @@ export const SCENARIOS = {
   "memory-korean": { messages: 0, query: { fakeMemory: "korean" } },
   "memory-team-empty": {
     messages: 0,
-    query: { fakeTeam: "1", fakeTeamMemory: "empty" },
+    query: { fakeTeam: "1", fakeTeamMemory: "empty", fakeTeamRouting: "empty" },
   },
   "memory-team-eight": {
     messages: 0,
-    query: { fakeTeam: "1", fakeTeamMemory: "eight" },
+    query: { fakeTeam: "1", fakeTeamMemory: "eight", fakeTeamRouting: "eight" },
   },
   "memory-team-full": {
     messages: 0,
-    query: { fakeTeam: "1", fakeTeamMemory: "full" },
+    query: { fakeTeam: "1", fakeTeamMemory: "full", fakeTeamRouting: "full" },
   },
   "team-memory-row": {
     messages: 0,
     query: { fakeTeam: "1", fakeTeamMemory: "eight", fakeTeamMemoryRow: "1" },
+  },
+  "team-routing-row": {
+    messages: 0,
+    query: { fakeTeam: "1", fakeTeamRouting: "eight", fakeTeamRoutingRow: "1" },
   },
   refused: { messages: 0, query: { fakeConnection: "refused" } },
   moved: { messages: 0, query: { fakeConnection: "moved" } },

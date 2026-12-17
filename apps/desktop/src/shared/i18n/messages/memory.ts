@@ -83,6 +83,12 @@ export const memory = defineMessages(
     'memory.teamOverCap': 'Over the {cap}-token limit. Members use the newest rules that fit.',
     'memory.teamEmpty': 'No team rules yet.',
     'memory.teamChangeFailed': "Couldn't change team memory: {reason}",
+    'memory.routingTitle': 'Routing rules',
+    'memory.routingDescription': 'Rules that decide which bot answers a similar post in {team}.',
+    'memory.routingEmpty': 'No routing rules yet. Maru adds one when you let another bot answer.',
+    'memory.routingLearned': 'Learned',
+    'memory.routingNotUsed': 'Not used',
+    'memory.routingChangeFailed': "Couldn't change routing rules: {reason}",
     'memory.factAsOf': 'As of {date}',
     'memory.deleted': 'Deleted.',
     'memory.confirm.deleteFact': 'Delete this fact?',
@@ -92,6 +98,9 @@ export const memory = defineMessages(
     'memory.confirm.deleteAllTeam': 'Delete all team rules?',
     'memory.confirm.teamType':
       'Type {word} to confirm. This changes the rules every team member reads.',
+    'memory.confirm.deleteRoutingRule': 'Delete this routing rule?',
+    'memory.confirm.deleteAllRouting': 'Delete all routing rules?',
+    'memory.confirm.routingType': 'Type {word} to confirm. This changes how team posts are routed.',
     'memory.fileKind.profile': 'Profile',
     'memory.fileKind.episodic': 'Journal',
     'memory.fileKind.site': 'Saved pages',
@@ -237,6 +246,14 @@ export const memory = defineMessages(
     'memory.teamOverCap': '토큰 한도 {cap}개를 넘었어요. 멤버는 들어가는 최신 규칙만 사용해요.',
     'memory.teamEmpty': '아직 팀 규칙이 없어요.',
     'memory.teamChangeFailed': '팀 메모리를 바꾸지 못했어요: {reason}',
+    'memory.routingTitle': '라우팅 규칙',
+    'memory.routingDescription':
+      '{team}에서 비슷한 게시물이 오면 어느 봇이 답할지 정하는 규칙이에요.',
+    'memory.routingEmpty':
+      '아직 라우팅 규칙이 없어요. 다른 봇이 답하게 하면 Maru가 규칙을 하나 추가해요.',
+    'memory.routingLearned': '학습됨',
+    'memory.routingNotUsed': '사용 안 함',
+    'memory.routingChangeFailed': '라우팅 규칙을 바꾸지 못했어요: {reason}',
     'memory.factAsOf': '{date} 기준',
     'memory.deleted': '삭제했어요.',
     'memory.confirm.deleteFact': '이 사실을 삭제할까요?',
@@ -246,6 +263,10 @@ export const memory = defineMessages(
     'memory.confirm.deleteAllTeam': '팀 규칙을 모두 삭제할까요?',
     'memory.confirm.teamType':
       '확인하려면 {word}을(를) 입력하세요. 팀의 모든 멤버가 읽는 규칙이 바뀌어요.',
+    'memory.confirm.deleteRoutingRule': '이 라우팅 규칙을 삭제할까요?',
+    'memory.confirm.deleteAllRouting': '라우팅 규칙을 모두 삭제할까요?',
+    'memory.confirm.routingType':
+      '확인하려면 {word}을(를) 입력하세요. 팀 게시물이 전달되는 방식이 바뀌어요.',
     'memory.fileKind.profile': '프로필',
     'memory.fileKind.episodic': '일지',
     'memory.fileKind.site': '저장한 페이지',
