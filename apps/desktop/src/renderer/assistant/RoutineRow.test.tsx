@@ -10,7 +10,10 @@ const store = vi.hoisted(() => ({
   deleteRoutine: vi.fn(async (_id: string) => ({ ok: true as const })),
   setRoutineEnabled: vi.fn(async (_id: string, _enabled: boolean) => ({ ok: true as const })),
   runRoutine: vi.fn(async (_id: string) => ({ ok: true as const })),
-  openRoutineSession: vi.fn(async (_id: string) => ({ ok: true as const, sessionKey: 'agent:test-bot:main' })),
+  openRoutineSession: vi.fn(async (_id: string) => ({
+    ok: true as const,
+    sessionKey: 'agent:test-bot:main',
+  })),
   dispatch: vi.fn(),
 }))
 
@@ -88,7 +91,7 @@ describe('RoutineRow delete', () => {
     store.deleteRoutine.mockResolvedValueOnce({
       ok: false as const,
       error: 'missing scope operator.admin',
-    })
+    } as never)
     renderRow()
     fireEvent.click(screen.getByRole('button', { name: 'Delete Morning digest' }))
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
@@ -126,7 +129,9 @@ describe('RoutineRow delete', () => {
     const deleteButton = screen.getByRole('button', { name: 'Morning digest 삭제' })
     expect(deleteButton.textContent).toBe('삭제')
     fireEvent.click(deleteButton)
-    expect(screen.getByRole('heading', { name: 'Morning digest Routine을 삭제할까요?' })).toBeTruthy()
+    expect(
+      screen.getByRole('heading', { name: 'Morning digest Routine을 삭제할까요?' }),
+    ).toBeTruthy()
     expect(screen.getByRole('button', { name: '취소' })).toBeTruthy()
     expect(screen.getByRole('button', { name: '삭제' })).toBeTruthy()
   })

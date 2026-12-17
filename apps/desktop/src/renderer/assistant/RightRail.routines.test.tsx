@@ -212,9 +212,9 @@ describe('Upcoming routines', () => {
     })
     await renderPanel(api)
     const list = within(screen.getByRole('region', { name: 'Routines' }) as HTMLElement)
-    expect(list.getByRole('switch', { name: 'Inbox triage enabled' }).getAttribute('data-state')).toBe(
-      'unchecked',
-    )
+    expect(
+      list.getByRole('switch', { name: 'Inbox triage enabled' }).getAttribute('data-state'),
+    ).toBe('unchecked')
 
     fireEvent.click(list.getByRole('button', { name: 'Delete Morning briefing' }))
     expect(deleteRoutine).not.toHaveBeenCalled()
@@ -225,9 +225,9 @@ describe('Upcoming routines', () => {
     await waitFor(() => expect(deleteRoutine).toHaveBeenCalledWith('r-morning'))
     await waitFor(() => expect(list.queryByText('Morning briefing')).toBeNull())
     expect(list.getByText('Inbox triage')).toBeTruthy()
-    expect(list.getByRole('switch', { name: 'Inbox triage enabled' }).getAttribute('data-state')).toBe(
-      'unchecked',
-    )
+    expect(
+      list.getByRole('switch', { name: 'Inbox triage enabled' }).getAttribute('data-state'),
+    ).toBe('unchecked')
     expect(list.getByRole('button', { name: 'Run Inbox triage now' })).toBeTruthy()
   })
 
