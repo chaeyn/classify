@@ -214,8 +214,8 @@ describe("ChatGPT account on the server", () => {
     expect(signed.exitCode).toBe(0);
     await waitFor(async () => (await callMethod(started.daemon.socketPath, "model.list", { account: "plan" })).accounts[0]?.state === "fresh");
     const listed = await callMethod(started.daemon.socketPath, "model.list", { account: "plan" });
-    expect(listed.accounts[0]?.models.map((model) => model.id)).toEqual(["gpt-7.1-sol"]);
-    expect(listed.accounts[0]?.models[0]).toMatchObject({
+    expect(listed.accounts[0]?.models.map((model) => model.id)).toEqual(["gpt-6-2-sol", "gpt-6-1-sol", "gpt-7.1-sol"]);
+    expect(listed.accounts[0]?.models.find((model) => model.id === "gpt-7.1-sol")).toMatchObject({
       name: "GPT 7.1 Sol",
       status: "current",
       isNew: true,

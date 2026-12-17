@@ -172,12 +172,10 @@ function present(db: DatabaseSync, header: ListHeader, models: readonly StoredMo
   const fetchedAt = latestOf(models);
   const builtIn =
     header.builtIn || (wireForProvider(header.provider) === undefined && shippedModels(header.provider) !== null && models.length > 0);
-  const info = modelChoices(
-    header.provider,
-    models,
-    now,
-    isAnthropicGateway(header),
-  ).map(({ model }) => model);
+  const info = modelChoices(header.provider, models, now, {
+    gateway: isAnthropicGateway(header),
+    subscription: isSubscriptionAccount(header),
+  }).map(({ model }) => model);
   const base = { account: header.id, models: info, builtIn, fetchedAt };
   let value: ModelList;
   if (header.state === "refreshing") {
@@ -205,9 +203,9 @@ function modelChoices(
   provider: string,
   models: readonly StoredModel[],
   now: Date,
-  gateway: boolean,
+  options: { readonly gateway: boolean; readonly subscription: boolean },
 ): ModelChoice[] {
-  return resolveAccountModels(provider, models, currentManifest(), now, { gateway }).map((resolved) => ({
+  return resolveAccountModels(provider, models, currentManifest(), now, options).map((resolved) => ({
     model: {
       ...decorateModel({
         ...resolved,
@@ -225,12 +223,14 @@ export function readModelChoices(db: DatabaseSync, account: string): ModelChoice
   const header = readHeader(db, account);
   return header === undefined
     ? null
-    : modelChoices(
-        header.provider,
-        readModels(db, account),
-        new Date(),
-        isAnthropicGateway(header),
-      );
+    : modelChoices(header.provider, readModels(db, account), new Date(), {
+        gateway: isAnthropicGateway(header),
+        subscription: isSubscriptionAccount(header),
+      });
+}
+
+function isSubscriptionAccount(header: Pick<ListHeader, "kind">): boolean {
+  return header.kind === "agent" || header.kind === "chatgpt";
 }
 
 export function isAnthropicGateway(header: Pick<ListHeader, "provider" | "baseUrl">): boolean {

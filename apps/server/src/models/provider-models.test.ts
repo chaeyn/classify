@@ -171,7 +171,7 @@ describe("provider model lists", () => {
     });
   });
 
-  it("offers only the models an Antigravity adapter reports, without manifest-only models", async () => {
+  it("offers the manifest current models an Antigravity adapter omits", async () => {
     const fakeDir = mkdtempSync(join(tmpdir(), "maru-provider-models-"));
     dirs.push(fakeDir);
     setAgentRuntime({
@@ -191,7 +191,19 @@ describe("provider model lists", () => {
       engine: "antigravity",
     });
     const list = await waitFresh(world.daemon.socketPath, "engine:antigravity");
-    expect(list.models.map((model) => model.id)).toEqual(["claude-opus-5-5", "gemini-9.1-neon"]);
+    const ids = list.models.map((model) => model.id);
+    expect(new Set(ids)).toEqual(
+      new Set([
+        "gemini-4-neon",
+        "gemini-4-hydrogen",
+        "gemini-4-carbon",
+        "gemini-pro-orchestrator",
+        "gemini-pro-orchestrator-argon",
+        "gemini-pro-orchestrator-neon",
+        "claude-opus-5-5",
+        "gemini-9.1-neon",
+      ]),
+    );
     expect(list.models.find((model) => model.id === "gemini-9.1-neon")).toMatchObject({
       name: "Gemini 9.1 Neon",
       status: "current",
@@ -201,7 +213,7 @@ describe("provider model lists", () => {
       name: "Claude Opus 5.5",
       isNew: false,
     });
-    expect(list.models.map((model) => model.id)).not.toContain("gemini-3-pro");
+    expect(ids).not.toContain("gemini-3-pro");
   });
 
   it("keeps the cached provider models when a refresh fails and after an offline restart", async () => {

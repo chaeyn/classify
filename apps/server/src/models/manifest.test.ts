@@ -272,6 +272,47 @@ describe("resolveAccountModels", () => {
     ).toEqual([]);
   });
 
+  it("offers the manifest current models a subscription account omits", () => {
+    const sample: ModelManifest = {
+      version: 1,
+      updatedAt: "2026-11-25T00:00:00.000Z",
+      currentModels: {
+        claude: ["claude-opus-5-5", "claude-sonnet-5-5"],
+      },
+      providers: {
+        claude: [
+          {
+            slug: "claude-opus-5-5",
+            name: "Claude Opus 5.5",
+            aliases: ["opus"],
+            status: "current",
+          },
+          {
+            slug: "claude-sonnet-5-5",
+            name: "Claude Sonnet 5.5",
+            aliases: ["sonnet"],
+            status: "current",
+          },
+        ],
+      },
+    };
+    const resolved = resolveAccountModels(
+      "claude",
+      [row("claude-fable-5-2")],
+      sample,
+      NOW,
+      { subscription: true },
+    );
+    expect(resolved.map((model) => [model.id, model.name, model.status])).toEqual([
+      ["claude-opus-5-5", "Claude Opus 5.5", "current"],
+      ["claude-sonnet-5-5", "Claude Sonnet 5.5", "current"],
+      ["claude-fable-5-2", "Claude Fable 5.2", "current"],
+    ]);
+    expect(resolved.find((model) => model.id === "claude-fable-5-2")?.isNew).toBe(true);
+    expect(resolved.find((model) => model.id === "claude-opus-5-5")?.isNew).toBe(false);
+    expect(resolveAccountModels("claude", [], sample, NOW, { subscription: true })).toEqual([]);
+  });
+
   it("does not invent manifest models for a gateway account", () => {
     const sample: ModelManifest = {
       version: 1,

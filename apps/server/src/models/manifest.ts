@@ -47,6 +47,7 @@ type ManifestSource = "remote" | "cache" | "bundle";
 
 type ResolveOptions = {
   readonly gateway?: boolean;
+  readonly subscription?: boolean;
 };
 
 export type ManifestFetch = (
@@ -126,6 +127,7 @@ export function resolveAccountModels(
   const index = indexManifest(manifest);
   const catalog = CATALOG_OF[provider];
   const gateway = options.gateway === true;
+  const subscription = options.subscription === true;
   const groups = new Map<string, Group>();
   const orderOf = new Map<string, number>();
   for (const model of models) {
@@ -142,6 +144,16 @@ export function resolveAccountModels(
     group.gateway = group.gateway || gatewayModel;
     group.sourceIds.push(model.id);
     mergeModel(group, model, canonicalId(model.id, id, gatewayModel));
+  }
+  if (subscription && models.length > 0 && catalog !== undefined) {
+    for (const slug of manifest.currentModels[catalog] ?? []) {
+      const entry = lookupEntry(index, catalog, slug, false);
+      const id = entry?.model.slug ?? slug;
+      if (groups.has(id)) continue;
+      const group = emptyGroup(id, entry);
+      orderOf.set(id, orderOf.size);
+      groups.set(id, group);
+    }
   }
   const lines = knownLines(manifest, catalog, [...groups.keys()]);
   const resolved: ResolvedModel[] = [];
