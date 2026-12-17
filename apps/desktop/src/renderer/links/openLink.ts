@@ -41,11 +41,13 @@ export async function copyLink(raw: string): Promise<boolean> {
   return true
 }
 
-export function linkOpenTarget(event: Pick<MouseEvent, 'shiftKey'>): 'pane' | 'aside' {
-  return event.shiftKey ? 'aside' : 'pane'
+type LinkGesture = Pick<MouseEvent, 'shiftKey' | 'metaKey' | 'ctrlKey'>
+
+export function linkOpenTarget(event: LinkGesture): 'pane' | 'aside' {
+  return event.shiftKey || event.metaKey || event.ctrlKey ? 'aside' : 'pane'
 }
 
-export function openLinkFromGesture(raw: string, event: Pick<MouseEvent, 'shiftKey'>): void {
+export function openLinkFromGesture(raw: string, event: LinkGesture): void {
   if (linkOpenTarget(event) === 'pane') openLinkInBrowserPane(raw)
   else openLinkInAside(raw)
 }
