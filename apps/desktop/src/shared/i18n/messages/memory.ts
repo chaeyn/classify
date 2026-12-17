@@ -262,7 +262,8 @@ export const memory = defineMessages(
     'memory.fileKindDescription.artifactsCache': '다시 만들 수 있는 임시 파일',
     'memory.show': '표시',
     'memory.target': '봇 또는 팀',
-    'memory.targetHint': '봇 메모리는 Maru Server의 봇 폴더에 있어요. 팀 규칙은 모든 멤버가 함께 읽어요.',
+    'memory.targetHint':
+      '봇 메모리는 Maru Server의 봇 폴더에 있어요. 팀 규칙은 모든 멤버가 함께 읽어요.',
     'memory.pickTarget': '봇이나 팀 선택',
     'memory.groupBots': '봇',
     'memory.groupTeams': '팀',

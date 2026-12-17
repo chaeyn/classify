@@ -1,7 +1,4 @@
-import {
-  featureMissingText,
-  type TeamMemoryRule,
-} from '@chaeyn/maru-protocol'
+import { featureMissingText, type TeamMemoryRule } from '@chaeyn/maru-protocol'
 import type {
   TeamMemoryApi,
   TeamMemoryChangeResult,

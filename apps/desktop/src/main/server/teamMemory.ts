@@ -19,7 +19,12 @@ function failure(error: unknown): TeamMemoryResult<never> {
   const message = error instanceof Error ? error.message : String(error)
   const code = (error as { code?: unknown } | null)?.code
   if (code === 'unavailable') return { ok: false, code: 'offline', error: message }
-  if (code === 'conflict' || code === 'forbidden' || code === 'not_found' || code === 'invalid_params') {
+  if (
+    code === 'conflict' ||
+    code === 'forbidden' ||
+    code === 'not_found' ||
+    code === 'invalid_params'
+  ) {
     return { ok: false, code, error: message }
   }
   return { ok: false, code: 'failed', error: message }

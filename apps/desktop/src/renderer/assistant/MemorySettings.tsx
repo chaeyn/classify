@@ -585,7 +585,9 @@ export function MemorySettings({ initialAgentId }: { initialAgentId?: string | u
         <ConfirmDelete
           title={t('memory.confirm.deleteAllFiles')}
           confirmWord={t('memory.filesTitle')}
-          extraCodeAck={loaded?.kind === 'bot' && loaded.files.some((row) => row.type === 'artifacts-code')}
+          extraCodeAck={
+            loaded?.kind === 'bot' && loaded.files.some((row) => row.type === 'artifacts-code')
+          }
           busy={busy}
           onCancel={() => setConfirm(null)}
           onConfirm={() => void deleteAllFiles()}

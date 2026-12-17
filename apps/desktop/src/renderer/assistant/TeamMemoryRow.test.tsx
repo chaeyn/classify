@@ -121,9 +121,7 @@ describe('team memory thread row', () => {
     const api = teamApi(async () => ({ ok: true, value: RESULT }))
     renderRow()
     await vi.waitFor(() => expect(get).toHaveBeenCalled())
-    expect(
-      screen.getByText('Scout added a team rule: Workers commit once per step.'),
-    ).toBeTruthy()
+    expect(screen.getByText('Scout added a team rule: Workers commit once per step.')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
     expect(api.change).not.toHaveBeenCalled()
   })
