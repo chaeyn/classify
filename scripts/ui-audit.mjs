@@ -2509,7 +2509,7 @@ export async function enterState(action, arg, mac) {
       await wait(
         () =>
           tab.getAttribute("aria-selected") === "true" &&
-          rail.querySelector("[role='tabpanel']:not([hidden]) .settings-card"),
+          rail.querySelector("[role='tabpanel']:not([hidden]) .team-memory"),
         "team memory tab",
       );
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
