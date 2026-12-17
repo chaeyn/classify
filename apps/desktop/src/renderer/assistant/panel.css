@@ -6960,6 +6960,10 @@ button.library-row:hover {
   color: var(--text-danger-primary);
 }
 
+.settings-card-note[data-tone='warning'] {
+  color: var(--warning);
+}
+
 .memory-settings-name {
   overflow-wrap: anywhere;
 }
