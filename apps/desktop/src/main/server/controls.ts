@@ -37,7 +37,7 @@ import {
   providerLabelOf,
   providerOfAccount,
 } from '../../shared/subscriptions'
-import { teamSessionKey } from '../../shared/teams'
+import { seatSessionKey, teamSessionKey } from '../../shared/teams'
 import type { ServerRoster } from './client'
 
 type ServerControlsDeps = {
@@ -295,6 +295,9 @@ export function createServerControls(deps: ServerControlsDeps): ServerControls {
   const keyOf = (conversation: Conversation): string | null => {
     if (conversation.kind === 'main') return mainSessionKey(conversation.bot)
     if (conversation.kind === 'team') return teamSessionKey(conversation.bot, conversation.id)
+    if (conversation.kind === 'seat' && conversation.team) {
+      return seatSessionKey(conversation.bot, conversation.team)
+    }
     return null
   }
   const conversationOf = (sessionKey: string): Conversation | null =>
