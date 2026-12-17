@@ -6961,7 +6961,7 @@ button.library-row:hover {
 }
 
 .settings-card-note[data-tone='warning'] {
-  color: var(--warning);
+  color: var(--text-warn-primary);
 }
 
 .memory-settings-name {
