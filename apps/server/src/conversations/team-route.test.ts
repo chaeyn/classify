@@ -52,6 +52,8 @@ interface Script {
   plans?: Record<string, readonly PlanStepPick[] | "fail">;
   failWorkers?: Set<string>;
   routingAware?: boolean;
+  replies?: Readonly<Record<string, string>>;
+  pickFrom?: (context: { readonly state?: Record<string, unknown>; readonly prompt?: string }) => Pick | undefined;
 }
 
 const running: RunningDaemon[] = [];
@@ -2172,6 +2174,327 @@ describe("routing rules input", () => {
   });
 });
 
+describe("team routing member work context", () => {
+  interface ActivityMember {
+    readonly key?: string;
+    readonly id?: string;
+    readonly name: string;
+    currentWork?: string;
+    lastMessage?: { readonly text: string; readonly ago: string };
+  }
+
+  function promptActivityMembers(prompt: string): ActivityMember[] {
+    const start = prompt.indexOf("Members:\n");
+    if (start < 0) return [];
+    const body = prompt.slice(start + "Members:\n".length);
+    const end = body.indexOf("\n\n");
+    const block = end < 0 ? body : body.slice(0, end);
+    const members: ActivityMember[] = [];
+    for (const line of block.split("\n")) {
+      const head = /^- (.+?) \(id ([^)]+)\)(?: — leader)?$/.exec(line);
+      if (head !== null) {
+        members.push({ id: head[2] ?? "", name: head[1] ?? "" });
+        continue;
+      }
+      const member = members.at(-1);
+      if (member === undefined) continue;
+      const work = /^  Current work: (.*)$/.exec(line);
+      if (work !== null) {
+        member.currentWork = work[1] ?? "";
+        continue;
+      }
+      const last = /^  Last message \(([^)]+)\): (.*)$/.exec(line);
+      if (last !== null) member.lastMessage = { ago: last[1] ?? "", text: last[2] ?? "" };
+    }
+    return members;
+  }
+
+  function stateActivityMembers(state: Record<string, unknown>): ActivityMember[] {
+    return (state["members"] ?? []) as ActivityMember[];
+  }
+
+  function pickActivity(
+    members: readonly ActivityMember[],
+    post: string,
+    idOf: (member: ActivityMember) => string,
+  ): Pick {
+    const words = (post.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter(
+      (word) => word.length >= 4 && !["that", "this", "done", "going"].includes(word),
+    );
+    const activity = (member: ActivityMember): string =>
+      [member.currentWork ?? "", member.lastMessage?.text ?? ""].join(" ").toLowerCase();
+    const matching = members.find((member) => words.some((word) => activity(member).includes(word)));
+    if (matching !== undefined) return { answer: idOf(matching) };
+    const spoke = members.find((member) => member.lastMessage !== undefined);
+    if (spoke !== undefined) return { answer: idOf(spoke) };
+    const working = members.find((member) => member.currentWork !== undefined);
+    if (working !== undefined) return { answer: idOf(working) };
+    return { answer: "lead" };
+  }
+
+  function activityScript(target: string): Script {
+    return {
+      routes: {},
+      reader: "",
+      worker: "ok",
+      pickFrom: ({ state, prompt }) => {
+        const members = prompt !== undefined ? promptActivityMembers(prompt) : stateActivityMembers(state ?? {});
+        const idOf =
+          prompt !== undefined
+            ? (member: ActivityMember): string => member.id ?? "lead"
+            : (member: ActivityMember): string => botIdOfName(member.name) ?? "lead";
+        return pickActivity(members, target, idOf);
+      },
+    };
+  }
+
+  function activityJev(
+    script: Script,
+    seen: object[],
+    questions: Record<string, { instructions?: unknown }>[],
+  ): JevClient {
+    const inner = fakeJev(script, []);
+    return {
+      ask(state, asked) {
+        seen.push(state);
+        questions.push(asked as Record<string, { instructions?: unknown }>);
+        return inner.ask(state, asked);
+      },
+    };
+  }
+
+  function capturedMembers(
+    backend: "jev" | "leader",
+    world: World,
+    seen: readonly object[],
+  ): ActivityMember[] {
+    return backend === "jev"
+      ? stateActivityMembers((seen.at(-1) ?? {}) as Record<string, unknown>)
+      : promptActivityMembers(world.routerPrompts.at(-1) ?? "");
+  }
+
+  for (const backend of ["jev", "leader"] as const) {
+    it(`routes a short follow-up to the member whose last message it continues (${backend})`, async () => {
+      const target = "is that done?";
+      const script = activityScript(target);
+      script.routes = { "@ada start the budget notes": { answer: "ada" } };
+      script.replies = { Ada: "The budget notes draft is half done." };
+      const world = await boot(script);
+      const seen: object[] = [];
+      const questions: Record<string, { instructions?: unknown }>[] = [];
+      if (backend === "jev") {
+        await storeKey(world);
+        setTeamRouters({ jev: () => activityJev(script, seen, questions) });
+      }
+      const teamId = await launchTeam(world);
+      await post(world, teamId, "p1", "@ada start the budget notes");
+      const old = new Date(Date.now() - 10 * 60_000).toISOString();
+      world.db.prepare("UPDATE messages SET created_at = ? WHERE author_bot_id = 'ada' AND kind = 'assistant'").run(old);
+      await post(world, teamId, "p2", target);
+      expect(routeOf(await teamPost(world, teamId, "p2"))).toMatchObject({
+        backend,
+        roles: [{ bot: "ada", role: "answer" }],
+      });
+      const members = capturedMembers(backend, world, seen);
+      expect(members.find((member) => member.name === "Ada")?.lastMessage).toEqual({
+        text: "The budget notes draft is half done.",
+        ago: "10m ago",
+      });
+      const scout = members.find((member) => member.name === "Scout");
+      expect(scout).toBeDefined();
+      expect(scout?.currentWork).toBeUndefined();
+      expect(scout?.lastMessage).toBeUndefined();
+      if (backend === "jev") {
+        const rawScout = (seen.at(-1) as { members: Record<string, unknown>[] }).members.find(
+          (member) => member["name"] === "Scout",
+        );
+        expect(Object.keys(rawScout ?? {}).sort()).toEqual(["key", "name", "scope"]);
+        const instructions = String(questions.at(-1)?.["answerer"]?.instructions ?? "");
+        expect(instructions).toContain("currentWork and lastMessage");
+        expect(instructions).toContain("named members, a quoted reply and routing rules win in that order");
+      } else {
+        const system = world.routerRequests.at(-1)?.system ?? "";
+        expect(system).toContain("whose current work or last message it continues");
+        expect(system).toContain("Named members and a quoted reply decide first, then routing rules, then current work and last message.");
+      }
+    });
+
+    it(`routes a follow-up to a member's running work and shows Worker and turn status text (${backend})`, async () => {
+      const target = "how is the budget draft going?";
+      const script = activityScript(target);
+      const world = await boot(script);
+      const seen: object[] = [];
+      const questions: Record<string, { instructions?: unknown }>[] = [];
+      if (backend === "jev") {
+        await storeKey(world);
+        setTeamRouters({ jev: () => activityJev(script, seen, questions) });
+      }
+      const teamId = await launchTeam(world);
+      const adaSoul = join(world.dataDir, "bots", "ada", "memory", "SOUL.md");
+      mkdirSync(dirname(adaSoul), { recursive: true });
+      writeFileSync(adaSoul, "## Role\nBudget writer.\n\n## In scope\nBudget notes.\n\n## Ongoing work\n- Finish the budget notes draft.\n");
+      const adaSeat = await seatId(world.a, teamId, "ada");
+      await callMethod(world.daemon.socketPath, "worker.start", {
+        id: "wrk-budget",
+        title: "Draft the budget notes",
+        kind: "other",
+        prompt: "Draft the budget notes.",
+        bot: "ada",
+        conversation: adaSeat,
+        status: "running",
+      });
+      await callMethod(world.daemon.socketPath, "worker.update", {
+        id: "wrk-budget",
+        key: "k-budget-worker",
+        progress: "Editing budget-notes.md",
+      });
+      world.db
+        .prepare(
+          "INSERT INTO turns (id, conversation_id, trigger, status, started_at, queued, status_text) VALUES ('t-budget', ?, 'user', 'running', ?, 0, ?)",
+        )
+        .run(adaSeat, new Date().toISOString(), "Checking the budget numbers");
+      ok<"conversation.send">(await world.a.call("conversation.send", { conversation: teamId, id: "p-work", text: target }));
+      world.db.prepare("DELETE FROM turns WHERE id = 't-budget'").run();
+      await untilIdle(world.db);
+      expect(routeOf(await teamPost(world, teamId, "p-work"))).toMatchObject({
+        backend,
+        roles: [{ bot: "ada", role: "answer" }],
+      });
+      const members = capturedMembers(backend, world, seen);
+      const ada = members.find((member) => member.name === "Ada");
+      expect(ada?.currentWork).toContain("Finish the budget notes draft.");
+      expect(ada?.currentWork).toContain('Worker "Draft the budget notes"');
+      expect(ada?.currentWork).toContain("running");
+      expect(ada?.currentWork).toContain("Editing budget-notes.md");
+      expect(ada?.currentWork).toContain("Running user turn");
+      expect(ada?.currentWork).toContain("Checking the budget numbers");
+      const scout = members.find((member) => member.name === "Scout");
+      expect(scout?.currentWork).toBeUndefined();
+      expect(scout?.lastMessage).toBeUndefined();
+    });
+
+    it(`keeps named members and quoted replies ahead of member activity (${backend})`, async () => {
+      const script = activityScript("is that done?");
+      script.routes = {
+        "@ada start the budget notes": { answer: "ada" },
+        "@scout check the notes": { answer: "scout" },
+      };
+      script.replies = { Ada: "The budget notes draft is half done." };
+      script.pickFrom = ({ state, prompt }) => {
+        const members = prompt !== undefined ? promptActivityMembers(prompt) : stateActivityMembers(state ?? {});
+        const any = members.some((member) => member.currentWork !== undefined || member.lastMessage !== undefined);
+        return { answer: any ? "scout" : "lead" };
+      };
+      const world = await boot(script);
+      const seen: object[] = [];
+      const questions: Record<string, { instructions?: unknown }>[] = [];
+      if (backend === "jev") {
+        await storeKey(world);
+        setTeamRouters({ jev: () => activityJev(script, seen, questions) });
+      }
+      const teamId = await launchTeam(world);
+      await post(world, teamId, "p1", "@ada start the budget notes");
+      await post(world, teamId, "p2", "@scout check the notes");
+      const adaSeat = await seatId(world.a, teamId, "ada");
+      const adaAnswer = (await read(world.a, adaSeat)).messages.find((row) => row.kind === "assistant");
+      if (adaAnswer === undefined) throw new Error("no answer from ada");
+      await post(world, teamId, "p3", "@ada is that done?");
+      expect(routeOf(await teamPost(world, teamId, "p3")).roles).toEqual([{ bot: "ada", role: "answer" }]);
+      const members = capturedMembers(backend, world, seen);
+      expect(members.some((member) => member.lastMessage !== undefined)).toBe(true);
+      await post(world, teamId, "p4", "is that done?", adaAnswer.id);
+      expect(routeOf(await teamPost(world, teamId, "p4")).roles).toEqual([{ bot: "ada", role: "answer" }]);
+    });
+
+    it(`keeps a learned routing rule ahead of member activity (${backend})`, async () => {
+      const script: Script = {
+        routes: { "@ada start the draft": { answer: "ada" } },
+        reader: "",
+        worker: "ok",
+        routingAware: true,
+        replies: { Ada: "The budget notes draft is ready." },
+      };
+      const world = await boot(script);
+      const seen: object[] = [];
+      if (backend === "jev") {
+        await storeKey(world);
+        setTeamRouters({ jev: () => fakeJev(script, seen) });
+      }
+      const teamId = await launchTeam(world);
+      writeRoutingFile(world, teamId, `${ruleLine("budget notes", "scout", true, "2026-12-17", "Scout")}\n`);
+      await post(world, teamId, "p1", "@ada start the draft");
+      await post(world, teamId, "p2", "update the budget notes");
+      expect(routeOf(await teamPost(world, teamId, "p2"))).toMatchObject({
+        backend,
+        roles: [{ bot: "scout", role: "answer" }],
+      });
+      expect(capturedMembers(backend, world, seen).find((member) => member.name === "Ada")?.lastMessage?.text).toBe(
+        "The budget notes draft is ready.",
+      );
+    });
+
+    it(`redacts secrets, skips tool rows, caps text, and leaves idle members without a block (${backend})`, async () => {
+      const target = "is that done?";
+      const script = activityScript(target);
+      script.routes = { "@ada start the budget notes": { answer: "ada" } };
+      script.replies = { Ada: `${"A".repeat(260)} TAIL-MARKER` };
+      const world = await boot(script);
+      const seen: object[] = [];
+      const questions: Record<string, { instructions?: unknown }>[] = [];
+      if (backend === "jev") {
+        await storeKey(world);
+        setTeamRouters({ jev: () => activityJev(script, seen, questions) });
+      }
+      const teamId = await launchTeam(world);
+      const adaSoul = join(world.dataDir, "bots", "ada", "memory", "SOUL.md");
+      mkdirSync(dirname(adaSoul), { recursive: true });
+      writeFileSync(
+        adaSoul,
+        `## Role\nBudget writer.\n\n## Ongoing work\n- ${"B".repeat(300)}\napi_key=supersecret-value\n`,
+      );
+      const adaSeat = await seatId(world.a, teamId, "ada");
+      await callMethod(world.daemon.socketPath, "worker.start", {
+        id: "wrk-secret",
+        title: "Secret worker",
+        kind: "other",
+        prompt: "Do the secret work.",
+        bot: "ada",
+        conversation: adaSeat,
+        status: "running",
+      });
+      await callMethod(world.daemon.socketPath, "worker.update", {
+        id: "wrk-secret",
+        key: "k-secret-worker",
+        progress: "api_key=worker-secret",
+      });
+      const nextSeq = world.db.prepare("SELECT COALESCE(MAX(seq), 0) + 1 AS seq FROM messages WHERE conversation_id = ?").get(adaSeat);
+      world.db
+        .prepare(
+          `INSERT INTO messages (id, conversation_id, seq, kind, author_bot_id, text, data, turn_id, created_at)
+           VALUES ('step-tool', ?, ?, 'step', NULL, 'TOOL-OUTPUT-MARKER', ?, NULL, ?)`,
+        )
+        .run(adaSeat, int(nextSeq, "seq"), JSON.stringify({ tool: "test" }), new Date().toISOString());
+      await post(world, teamId, "p1", "@ada start the budget notes");
+      await post(world, teamId, "p2", target);
+      const members = capturedMembers(backend, world, seen);
+      const ada = members.find((member) => member.name === "Ada");
+      expect(ada?.currentWork).toBeDefined();
+      expect(ada?.currentWork?.length ?? 0).toBeLessThanOrEqual(480);
+      expect(ada?.currentWork).toContain("[redacted]");
+      expect(ada?.lastMessage?.text.length ?? 0).toBeLessThanOrEqual(200);
+      expect(ada?.lastMessage?.text).toContain("TAIL-MARKER");
+      const raw =
+        backend === "jev" ? JSON.stringify(seen.at(-1)) : `${world.routerPrompts.at(-1) ?? ""}\n${world.routerRequests.at(-1)?.system ?? ""}`;
+      expect(raw).not.toContain("supersecret-value");
+      expect(raw).not.toContain("worker-secret");
+      expect(raw).not.toContain("TOOL-OUTPUT-MARKER");
+      const scout = members.find((member) => member.name === "Scout");
+      expect(scout?.currentWork).toBeUndefined();
+      expect(scout?.lastMessage).toBeUndefined();
+    });
+  }
+});
+
 function agePost(world: World, post: string, ageMs: number): void {
   const at = new Date(Date.now() - ageMs).toISOString();
   world.db.prepare("UPDATE team_route_log SET created_at = ?, updated_at = ? WHERE post_id = ?").run(at, at, post);
@@ -2272,7 +2595,8 @@ function fakeJev(script: Script, seen: TeamRouteInput[] | object[]): JevClient {
       const members = state["members"] as { key: string; name: string }[];
       const pick =
         script.routes[state["post"] as string] ??
-        (script.routingAware === true ? routeFromJevState(state) : undefined);
+        (script.routingAware === true ? routeFromJevState(state) : undefined) ??
+        script.pickFrom?.({ state });
       if (pick === undefined || pick === "fail") return Promise.reject(new Error("no route"));
       const key = (bot: string | null): string => (bot === null ? "none" : (members.find((member) => member.name === NAMES[bot])?.key ?? "none"));
       const answers: Record<string, JevAnswer> = {
@@ -2405,7 +2729,8 @@ function provider(
         const latest = prompt.slice(prompt.lastIndexOf("Latest post:\n") + "Latest post:\n".length);
         const pick =
           script.routes[latest] ??
-          (script.routingAware === true ? routeFromLeaderPrompt(prompt, latest) : undefined);
+          (script.routingAware === true ? routeFromLeaderPrompt(prompt, latest) : undefined) ??
+          script.pickFrom?.({ prompt });
         if (pick === undefined || pick === "fail") return events(reply("no route"));
         const args = JSON.stringify({
           answer: pick.answer,
@@ -2446,7 +2771,7 @@ function provider(
       }
       if (system.includes("shared with you for context only")) return turnEvents(script, script.reader);
       if (system.includes("start or continue a task")) return turnEvents(script, script.worker);
-      return turnEvents(script, `answer from ${named ?? "someone"}`);
+      return turnEvents(script, script.replies?.[named ?? ""] ?? `answer from ${named ?? "someone"}`);
     },
     classify: () => ({ failure: "invalid_request", action: "stop", retryAfterSeconds: null, message: "failed" }),
   };
