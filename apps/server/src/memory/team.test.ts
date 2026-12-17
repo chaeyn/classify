@@ -14,6 +14,7 @@ import { DATABASE_FILENAME } from "../daemon/paths.js";
 import { startDaemon, type RunningDaemon } from "../daemon/serve.js";
 import { removeTempHomes, tempHome } from "../daemon/temp-home.test-util.js";
 import { openDatabase } from "../db/database.js";
+import { text } from "../db/rows.js";
 import { QUICK_REFUSAL } from "../quick/context.js";
 import { TEAM_MEMORY_TOKEN_CAP } from "./team.js";
 
@@ -621,7 +622,7 @@ describe("team memory store and methods", () => {
     const seats = world.db
       .prepare("SELECT id FROM conversations WHERE kind = 'seat' AND team_id = ?")
       .all(world.teamId)
-      .map((row) => row["id"]);
+      .map((row) => text(row, "id"));
     expect(seats).toHaveLength(2);
     await callMethod(world.daemon.socketPath, "bot.delete", { id: "lead", key: "k-del-lead" });
     expect(existsSync(teamFolder(world))).toBe(false);
