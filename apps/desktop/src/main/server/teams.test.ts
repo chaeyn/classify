@@ -171,6 +171,33 @@ describe('Maru Server teams: posts', () => {
   })
 })
 
+describe('Maru Server teams: classifying', () => {
+  it('pushes the classifying status on the team session and clears it', async () => {
+    const h = await setup()
+    h.server.emitTeamClassifying({ conversation: TEAM, post: 'post-1', bot: 'lead' })
+    await vi.waitFor(() =>
+      expect(h.pushes.filter((push) => (push as { type: string }).type === 'team-routing').at(-1)).toEqual({
+        type: 'team-routing',
+        routing: [{ sessionKey: TEAM_KEY, post: 'post-1', bot: 'lead' }],
+      }),
+    )
+    h.server.emitTeamClassifying({ conversation: TEAM, post: 'post-1', bot: 'scout' })
+    await vi.waitFor(() =>
+      expect(h.pushes.filter((push) => (push as { type: string }).type === 'team-routing').at(-1)).toEqual({
+        type: 'team-routing',
+        routing: [{ sessionKey: TEAM_KEY, post: 'post-1', bot: 'scout' }],
+      }),
+    )
+    h.server.emitTeamClassifying({ conversation: TEAM, post: 'post-1', bot: null })
+    await vi.waitFor(() =>
+      expect(h.pushes.filter((push) => (push as { type: string }).type === 'team-routing').at(-1)).toEqual({
+        type: 'team-routing',
+        routing: [],
+      }),
+    )
+  })
+})
+
 describe('Maru Server bot-to-bot', () => {
   it('draws a bot-message event row as a message from the sending bot', async () => {
     const h = await setup()
