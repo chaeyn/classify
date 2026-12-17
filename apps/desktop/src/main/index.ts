@@ -101,6 +101,8 @@ import { createVaultService } from './server/vault'
 import { registerVaultIpc } from './server/vault-ipc'
 import { createSoulService } from './server/soul'
 import { registerSoulIpc } from './server/soul-ipc'
+import { createTeamMemoryService } from './server/teamMemory'
+import { registerTeamMemoryIpc } from './server/team-memory-ipc'
 import { createCatchUpService } from './server/catch-up'
 import { registerCatchUpIpc } from './server/catch-up-ipc'
 import { createReplySuggestService } from './server/reply-suggest'
@@ -672,6 +674,10 @@ async function runApp(): Promise<void> {
     ipc: ipcMain,
     service: createSoulService(maruServerAccountSource(maruServer)),
   })
+  const stopTeamMemoryIpc = registerTeamMemoryIpc({
+    ipc: ipcMain,
+    service: createTeamMemoryService(maruServerAccountSource(maruServer)),
+  })
   const stopCatchUpIpc = registerCatchUpIpc({
     ipc: ipcMain,
     service: createCatchUpService({
@@ -722,6 +728,7 @@ async function runApp(): Promise<void> {
     quickService.stopService()
     stopVaultIpc()
     stopSoulIpc()
+    stopTeamMemoryIpc()
     stopCatchUpIpc()
     stopReplySuggestIpc()
     stopWebSearchIpc()
