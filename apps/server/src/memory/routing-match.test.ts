@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aboutOf, contentWords, routingTerms, similarity, stripped } from "./routing-match.js";
+import { aboutOf, contentWords, routingTerms, ruleMatches, ruleMatchScore, similarity, stripped } from "./routing-match.js";
 
 const roster = [
   { id: "lead", name: "Lead" },
@@ -46,5 +46,30 @@ describe("routing match", () => {
     expect(similarity(["upload", "beta"], ["upload", "beta", "build"])).toBeCloseTo(2 / 3);
     expect(similarity([], ["upload"])).toBe(0);
     expect(similarity(["upload"], [])).toBe(0);
+  });
+
+  it("matches a rule when most of the rule is in the post from enough of its words", () => {
+    expect(ruleMatches("upload a beta", "upload the beta build", roster)).toBe(true);
+    expect(ruleMatchScore("upload a beta", "upload the beta build", roster)).toEqual({ ratio: 1, shared: 2 });
+    expect(ruleMatches("upload a beta", "@Ada upload the beta build", roster)).toBe(true);
+    expect(ruleMatches("invoice", "send the invoice today", roster)).toBe(true);
+    expect(ruleMatches("upload", "upload", roster)).toBe(true);
+    expect(ruleMatchScore("go on", "go on", roster)).toBeNull();
+    expect(ruleMatches("upload a beta", "@Ada", roster)).toBe(false);
+  });
+
+  it("rejects a rule when the shared coverage or post share is too low", () => {
+    expect(ruleMatches("upload a beta", "upload", roster)).toBe(false);
+    expect(ruleMatches("upload a beta", "upload beta alpha bravo charlie delta echo foxtrot golf hotel", roster)).toBe(true);
+    expect(
+      ruleMatches("upload a beta", "upload beta alpha bravo charlie delta echo foxtrot golf hotel india", roster),
+    ).toBe(false);
+  });
+
+  it("counts the about's content words for CJK terms and needs one word only when there is one", () => {
+    expect(ruleMatches("업로드", "업로드", roster)).toBe(true);
+    expect(ruleMatches("업로드 베타", "업로드 베타 빌드", roster)).toBe(true);
+    expect(ruleMatches("업로드 베타", "업로드", roster)).toBe(false);
+    expect(ruleMatchScore("업로드 베타", "업로드", roster)).toBeNull();
   });
 });

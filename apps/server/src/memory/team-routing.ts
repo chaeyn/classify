@@ -9,6 +9,9 @@ import {
   type TeamRouteLogRow,
   type TeamRoutingEvent,
   type TeamRoutingOp,
+  type TeamRouteRouting,
+  type TeamRouteRoutingCorrection,
+  type TeamRouteRoutingRule,
   type TeamRoutingRule,
   type TeamRoutingRuleRef,
 } from "@chaeyn/maru-protocol";
@@ -49,6 +52,9 @@ const pendingByDb = new WeakMap<DatabaseSync, Set<Promise<void>>>();
 
 type RoutingViewHost = Pick<Services, "db" | "hub" | "now" | "dataDir" | "log">;
 type RoutingLearningHost = Pick<Services, "db" | "hub" | "now" | "log"> & { readonly dataDir?: string };
+type RoutingReadHost = { readonly db: DatabaseSync; readonly dataDir?: string; readonly now: () => Date };
+const ROUTING_RECENT_DAYS = 30;
+const ROUTING_RECENT_CORRECTIONS = 5;
 
 interface TeamRoutingView {
   readonly rules: TeamRoutingRule[];
@@ -117,6 +123,86 @@ export function readTeamRouting(
 ): TeamRoutingView {
   const team = resolveTeam(host.db, caller, params.team);
   return viewOf(host.db, team.id, readState(host, team.id).source);
+}
+
+export function readRoutingForRouter(
+  host: RoutingReadHost,
+  teamId: string,
+): TeamRouteRouting | undefined {
+  let lookup: TeamLookup | null;
+  try {
+    lookup = lookupFor(host.db, teamId);
+  } catch {
+    lookup = null;
+  }
+  let entries: RoutingEntry[] = [];
+  let rules: TeamRouteRoutingRule[] = [];
+  if (host.dataDir !== undefined && lookup !== null) {
+    try {
+      const source = readMemoryText(teamMemoryFolder(host.dataDir, teamId), "routing.md");
+      entries = entriesOf(source, lookup);
+      const active = entries
+        .filter((entry) => entry.active && entry.parsed && entry.about !== null && entry.bot !== null)
+        .sort((left, right) => {
+          const a = left.date ?? "";
+          const b = right.date ?? "";
+          if (a !== b) return a < b ? 1 : -1;
+          return right.item.index - left.item.index;
+        });
+      const chosen: RoutingEntry[] = [];
+      for (const entry of active) {
+        if (chosen.length >= ROUTING_RULE_CAP) break;
+        const next = [...chosen, entry];
+        if (tokensOf(next) > ROUTING_TOKEN_CAP) continue;
+        chosen.push(entry);
+      }
+      rules = chosen.map((entry) => ({ about: entry.about as string, bot: entry.bot as string }));
+    } catch {
+      entries = [];
+      rules = [];
+    }
+  }
+  let corrections: TeamRouteRoutingCorrection[] = [];
+  if (lookup !== null) {
+    try {
+      const since = new Date(host.now().getTime() - ROUTING_RECENT_DAYS * 24 * 60 * 60 * 1000).toISOString();
+      const rows = host.db
+        .prepare(
+          `SELECT post_id, context, corrections, roles FROM team_route_log
+           WHERE conversation_id = ? AND corrections <> '[]' AND updated_at >= ?
+           ORDER BY updated_at DESC LIMIT 50`,
+        )
+        .all(teamId, since);
+      for (const row of rows) {
+        if (corrections.length >= ROUTING_RECENT_CORRECTIONS) break;
+        const history = json(row, "corrections") as TeamRouteLogCorrection[];
+        const last = history.at(-1);
+        if (last === undefined || last.dropped === true) continue;
+        const roles = json(row, "roles") as TeamRouteLogRow["roles"];
+        if (roles.some((item) => item.role === "answer" && item.bot === last.bot)) continue;
+        const context = json(row, "context") as TeamRouteLogContext;
+        if (context.named.length !== 0 || context.quotedAuthor !== null) continue;
+        if (!lookup.live.has(last.bot)) continue;
+        const message = host.db
+          .prepare("SELECT text, data FROM messages WHERE id = ? AND kind = 'user'")
+          .get(text(row, "post_id"));
+        if (message === undefined) continue;
+        if (typeof dataRecord(message)["replyTo"] === "string") continue;
+        const postText = text(message, "text");
+        const about = aboutOf(postText, context.members);
+        if (contentWords(about).length < 2) continue;
+        if (containsSecret(postText)) continue;
+        const same = findSameRule(entries, about);
+        if (same !== null && same.bot !== last.bot) continue;
+        const from = Array.isArray(last.from) ? last.from.slice(0, 6) : [];
+        corrections.push({ post: about, bot: last.bot, ...(from.length > 0 ? { from } : {}) });
+      }
+    } catch {
+      corrections = [];
+    }
+  }
+  if (rules.length === 0 && corrections.length === 0) return undefined;
+  return { rules, corrections };
 }
 
 export async function changeTeamRouting(

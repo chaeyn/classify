@@ -1,4 +1,5 @@
-import { join } from "node:path";
+import { mkdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
 import { AuthenticationError } from "@typesafe-ai/sdk";
@@ -16,6 +17,8 @@ import { newKey, pairOver, TestClient, type TestKey } from "../protocol/test-cli
 import type { ModelEvent, ModelRequest, Provider, ProviderAccount, Stop } from "../providers/index.js";
 import { readTokenUsage } from "../usage/tokens.js";
 import { TEAM_ANSWER_NOTE } from "../loop/context.js";
+import { ruleMatches } from "../memory/routing-match.js";
+import { routingLearned } from "../memory/team-routing.js";
 import { finish, setTeamRouters, type TeamRouteInput } from "./team-route.js";
 import { TYPESAFE_SECRET, type JevAnswer, type JevClient } from "./typesafe.js";
 
@@ -48,6 +51,7 @@ interface Script {
   usage?: { readonly input: number; readonly output: number };
   plans?: Record<string, readonly PlanStepPick[] | "fail">;
   failWorkers?: Set<string>;
+  routingAware?: boolean;
 }
 
 const running: RunningDaemon[] = [];
@@ -1861,6 +1865,313 @@ describe("routing corrections", () => {
   });
 });
 
+describe("routing rules input", () => {
+  const BASE_ANSWER_QUESTION =
+    "Which member should answer this post in the thread? A follow-up goes to the member the person has been talking to. A post about one member's area goes to that member. Small talk, greetings and general questions go to the leader, Lead. The member who answers also does the work when the task is inside its SOUL In scope; only split work to another member when the task is outside the answerer's scope.";
+  const RULES_SENTENCE =
+    " routingRules are this team's rules: a post like postsLike goes to answeredBy, even when another member's scope fits or another member spoke last, unless the post only continues the current exchange.";
+  const CORRECTIONS_SENTENCE =
+    " corrections are recent posts that went to the wrong member, routedTo, and should have gone to shouldBe. Treat a similar post the same way.";
+  const LEADER_RULE_LINE =
+    "When routing rules are listed, a post like a rule goes to that rule's member, even when another member's scope fits or another member spoke last, unless the post only continues the current exchange. Treat a post like a past correction the same way.";
+
+  interface Capture {
+    state?: Record<string, unknown>;
+    questions?: Record<string, { instructions?: unknown }>;
+  }
+
+  function capturingJev(capture: Capture): JevClient {
+    return {
+      ask(state, questions) {
+        capture.state = state;
+        capture.questions = questions;
+        return Promise.resolve({
+          answers: { answerer: { choice: "m0", probabilities: { m0: 0.4 } } },
+          model: "jev-test",
+          usage: { input: 1, output: 1 },
+        });
+      },
+    };
+  }
+
+  for (const backend of ["jev", "leader", "rules"] as const) {
+    it(`routes a similar post by a learned rule in ${backend} after one correction`, async () => {
+      const script: Script = { routes: {}, reader: "", worker: "ok", routingAware: backend !== "rules" };
+      const world = await boot(script);
+      const seen: object[] = [];
+      if (backend === "jev") {
+        await storeKey(world);
+        setTeamRouters({ jev: () => fakeJev(script, seen) });
+      } else if (backend === "rules") {
+        await storeKey(world);
+        setTeamRouters({ jev: () => ({ ask: () => Promise.reject(new Error("TypeSafe is down")) }) });
+      }
+      const teamId = await launchTeam(world);
+      await post(world, teamId, "p1", "upload a beta");
+      expect(routeOf(await teamPost(world, teamId, "p1"))).toMatchObject({
+        backend,
+        roles: [{ bot: "lead", role: "answer" }],
+      });
+      ok<"team.reroute">(await world.a.call("team.reroute", { post: "p1", bot: "ada", key: "k-reroute" }));
+      await untilIdle(world.db);
+      await routingLearned(world.db);
+      await post(world, teamId, "p2", "upload the beta build");
+      expect(routeOf(await teamPost(world, teamId, "p2"))).toMatchObject({
+        backend,
+        roles: [{ bot: "ada", role: "answer" }],
+      });
+      const row = ok<"team.routeLog">(await world.a.call("team.routeLog", {})).rows.find((entry) => entry.post === "p2");
+      if (row === undefined) throw new Error("no route log row for p2");
+      expect(row.context.routing).toEqual({
+        rules: [{ about: "upload a beta", bot: "ada" }],
+        corrections: [{ post: "upload a beta", from: ["lead"], bot: "ada" }],
+      });
+      if (backend === "rules") {
+        expect(row.attempts.at(-1)).toMatchObject({
+          backend: "rules",
+          response: { matched: "rule", about: "upload a beta", bot: "ada" },
+        });
+      }
+      if (backend === "jev") {
+        expect(seen.at(-1)).toMatchObject({
+          routingRules: [{ postsLike: "upload a beta", answeredBy: "Ada" }],
+          corrections: [{ post: "upload a beta", routedTo: "Lead", shouldBe: "Ada" }],
+        });
+      }
+    });
+
+    it(`keeps named and quoted members ahead of routing rules in ${backend}`, async () => {
+      const script: Script = { routes: {}, reader: "", worker: "ok", routingAware: backend !== "rules" };
+      const world = await boot(script);
+      if (backend === "jev") {
+        await storeKey(world);
+        setTeamRouters({ jev: () => fakeJev(script, []) });
+      } else if (backend === "rules") {
+        await storeKey(world);
+        setTeamRouters({ jev: () => ({ ask: () => Promise.reject(new Error("TypeSafe is down")) }) });
+      }
+      const teamId = await launchTeam(world);
+      ok<"team.routing.change">(
+        await world.a.call("team.routing.change", {
+          op: "add",
+          key: "k-rule",
+          team: teamId,
+          about: "upload a beta",
+          bot: "Ada",
+        }),
+      );
+      await post(world, teamId, "p1", "@Scout upload the beta build");
+      expect(routeOf(await teamPost(world, teamId, "p1")).roles).toEqual([{ bot: "scout", role: "answer" }]);
+      const scoutSeat = await seatId(world.a, teamId, "scout");
+      const scoutAnswer = (await read(world.a, scoutSeat)).messages.find((row) => row.kind === "assistant");
+      if (scoutAnswer === undefined) throw new Error("no answer from scout");
+      await post(world, teamId, "p2", "upload the beta build", scoutAnswer.id);
+      expect(routeOf(await teamPost(world, teamId, "p2")).roles).toEqual([{ bot: "scout", role: "answer" }]);
+      await post(world, teamId, "p3", "what is the weather tomorrow?");
+      expect(routeOf(await teamPost(world, teamId, "p3")).roles).toEqual([{ bot: "lead", role: "answer" }]);
+    });
+  }
+
+  it("leaves the request of today unchanged when there are no rules or corrections", async () => {
+    const script: Script = { routes: { "hello there": { answer: "lead" } }, reader: "", worker: "ok" };
+    const world = await boot(script);
+    await storeKey(world);
+    const capture: Capture = {};
+    setTeamRouters({ jev: () => capturingJev(capture) });
+    const teamId = await launchTeam(world);
+    await post(world, teamId, "p1", "hello there");
+    const rows = ok<"team.routeLog">(await world.a.call("team.routeLog", {})).rows;
+    const row = rows.find((entry) => entry.post === "p1");
+    if (row === undefined) throw new Error("no route log row for p1");
+    expect(Object.keys(capture.state ?? {}).sort()).toEqual(["members", "named", "post", "quoted", "thread"]);
+    expect(capture.state).toEqual({
+      post: row.context.post,
+      thread: row.context.recent.map((line) => ({ author: line.author, text: line.text })),
+      named: [],
+      quoted: null,
+      members: row.context.members.map((member, index) => ({
+        key: `m${String(index)}`,
+        name: member.name,
+        scope: member.scope,
+      })),
+    });
+    const answerer = capture.questions?.["answerer"];
+    expect(answerer?.instructions).toBe(BASE_ANSWER_QUESTION);
+    expect("routing" in row.context).toBe(false);
+    const members = row.context.members.map(
+      (member) =>
+        `- ${member.name} (id ${member.id})${member.id === row.context.leader ? " — leader" : ""}\n${member.scope
+          .split("\n")
+          .map((line) => `  ${line}`)
+          .join("\n")}`,
+    );
+    const thread = row.context.recent.map((line) => `${line.author}: ${line.text}`);
+    const expectedPrompt = [
+      "Members:",
+      ...members,
+      "",
+      "Recent thread, oldest first:",
+      ...(thread.length === 0 ? ["(empty)"] : thread),
+      "",
+      "Named in the post: nobody",
+      "Replying to a message by: nobody",
+      "",
+      "Rules:",
+      "- If the answerer's own SOUL In scope covers the requested task, the answerer also does the work: set answererInScope true and leave work empty.",
+      "- Add a member to work only when the task is outside the answerer's scope (or the post names that member) and that member has the scope for it.",
+      "- Small talk has no reader and no worker.",
+      "",
+      "Latest post:",
+      "hello there",
+    ].join("\n");
+    expect(world.routerPrompts.at(-1)).toBe(expectedPrompt);
+    expect((world.routerRequests.at(-1)?.system ?? "").split("\n")[2]).toBe(LEADER_RULE_LINE);
+  });
+
+  it("appends only the rules sentence and prompt block when there are rules and no corrections", async () => {
+    const script: Script = { routes: { "upload the beta build": { answer: "ada" } }, reader: "", worker: "ok" };
+    const world = await boot(script);
+    await storeKey(world);
+    const capture: Capture = {};
+    setTeamRouters({ jev: () => capturingJev(capture) });
+    const teamId = await launchTeam(world);
+    ok<"team.routing.change">(
+      await world.a.call("team.routing.change", {
+        op: "add",
+        key: "k-rule",
+        team: teamId,
+        about: "upload a beta",
+        bot: "Ada",
+      }),
+    );
+    await post(world, teamId, "p1", "upload the beta build");
+    expect(capture.state?.["routingRules"]).toEqual([{ postsLike: "upload a beta", answeredBy: "Ada" }]);
+    expect(capture.state?.["corrections"]).toEqual([]);
+    const answerer = capture.questions?.["answerer"];
+    expect(answerer?.instructions).toBe(`${BASE_ANSWER_QUESTION}${RULES_SENTENCE}`);
+    const prompt = world.routerPrompts.at(-1) ?? "";
+    expect(prompt).toContain(
+      'Routing rules of this team:\n- Posts like "upload a beta" are answered by Ada (id ada)\n\nRecent thread, oldest first:',
+    );
+    expect(prompt).not.toContain("Recent corrections, newest first:");
+  });
+
+  it("appends only the corrections sentence and prompt block when there are corrections and no rules", async () => {
+    const script: Script = {
+      routes: { "upload a beta": { answer: "lead" }, "upload the beta build": { answer: "ada" } },
+      reader: "",
+      worker: "ok",
+    };
+    const world = await boot(script);
+    await storeKey(world);
+    const capture: Capture = {};
+    setTeamRouters({ jev: () => capturingJev(capture) });
+    const teamId = await launchTeam(world);
+    await post(world, teamId, "p1", "upload a beta");
+    ok<"team.reroute">(await world.a.call("team.reroute", { post: "p1", bot: "ada", key: "k-reroute" }));
+    await untilIdle(world.db);
+    await routingLearned(world.db);
+    unlinkSync(routingFile(world, teamId));
+    await post(world, teamId, "p2", "upload the beta build");
+    expect(capture.state?.["routingRules"]).toEqual([]);
+    expect(capture.state?.["corrections"]).toEqual([
+      { post: "upload a beta", routedTo: "Lead", shouldBe: "Ada" },
+    ]);
+    const answerer = capture.questions?.["answerer"];
+    expect(answerer?.instructions).toBe(`${BASE_ANSWER_QUESTION}${CORRECTIONS_SENTENCE}`);
+    const prompt = world.routerPrompts.at(-1) ?? "";
+    expect(prompt).not.toContain("Routing rules of this team:");
+    expect(prompt).toContain(
+      'Recent corrections, newest first:\n- "upload a beta" went to Lead and should have gone to Ada (id ada)\n\nRecent thread, oldest first:',
+    );
+  });
+
+  it("sends the exact routing text and omits routedTo for an old correction", async () => {
+    const script: Script = {
+      routes: { "upload the beta build": { answer: "ada" } },
+      reader: "",
+      worker: "ok",
+    };
+    const world = await boot(script);
+    await storeKey(world);
+    const capture: Capture = {};
+    setTeamRouters({ jev: () => capturingJev(capture) });
+    const teamId = await launchTeam(world);
+    await post(world, teamId, "p1", "deploy the release");
+    ok<"team.reroute">(await world.a.call("team.reroute", { post: "p1", bot: "scout", key: "k-1" }));
+    await untilIdle(world.db);
+    await routingLearned(world.db);
+    await post(world, teamId, "p2", "old format post");
+    ok<"team.reroute">(await world.a.call("team.reroute", { post: "p2", bot: "ada", key: "k-2" }));
+    await untilIdle(world.db);
+    await routingLearned(world.db);
+    const now = Date.now();
+    const p1At = new Date(now - 60_000).toISOString();
+    const p2At = new Date(now - 30_000).toISOString();
+    world.db.prepare("UPDATE team_route_log SET updated_at = ? WHERE post_id = 'p1'").run(p1At);
+    world.db
+      .prepare("UPDATE team_route_log SET corrections = ?, updated_at = ? WHERE post_id = 'p2'")
+      .run(JSON.stringify([{ bot: "ada", at: p2At }]), p2At);
+    writeRoutingFile(world, teamId, `${ruleLine("upload a beta", "ada", false, "2026-12-17", "Ada")}\n`);
+    await post(world, teamId, "p3", "upload the beta build");
+    expect(capture.state?.["routingRules"]).toEqual([{ postsLike: "upload a beta", answeredBy: "Ada" }]);
+    expect(capture.state?.["corrections"]).toEqual([
+      { post: "old format post", shouldBe: "Ada" },
+      { post: "deploy the release", routedTo: "Lead", shouldBe: "Scout" },
+    ]);
+    const corrections = capture.state?.["corrections"] as Record<string, unknown>[];
+    expect(corrections[0]).not.toHaveProperty("routedTo");
+    const answerer = capture.questions?.["answerer"];
+    expect(answerer?.instructions).toBe(
+      `${BASE_ANSWER_QUESTION}${RULES_SENTENCE}${CORRECTIONS_SENTENCE}`,
+    );
+    const prompt = world.routerPrompts.at(-1) ?? "";
+    expect(prompt).toContain(
+      [
+        "Routing rules of this team:",
+        '- Posts like "upload a beta" are answered by Ada (id ada)',
+        "",
+        "Recent corrections, newest first:",
+        '- "old format post" should have gone to Ada (id ada)',
+        '- "deploy the release" went to Lead and should have gone to Scout (id scout)',
+        "",
+        "Recent thread, oldest first:",
+      ].join("\n"),
+    );
+    expect((world.routerRequests.at(-1)?.system ?? "").split("\n")[2]).toBe(LEADER_RULE_LINE);
+  });
+
+  it("routes by a recent correction when routing.md cannot be read", async () => {
+    const world = await boot({ routes: {}, reader: "", worker: "ok" });
+    const teamId = await launchTeam(world);
+    mkdirSync(routingFile(world, teamId), { recursive: true });
+    await post(world, teamId, "p0", "an ordinary post");
+    expect(routeOf(await teamPost(world, teamId, "p0"))).toMatchObject({
+      backend: "rules",
+      roles: [{ bot: "lead", role: "answer" }],
+    });
+    await post(world, teamId, "p1", "upload a beta");
+    ok<"team.reroute">(await world.a.call("team.reroute", { post: "p1", bot: "ada", key: "k-reroute" }));
+    await untilIdle(world.db);
+    await routingLearned(world.db);
+    await post(world, teamId, "p2", "upload the beta build");
+    expect(routeOf(await teamPost(world, teamId, "p2"))).toMatchObject({
+      backend: "rules",
+      roles: [{ bot: "ada", role: "answer" }],
+    });
+    const row = ok<"team.routeLog">(await world.a.call("team.routeLog", {})).rows.find((entry) => entry.post === "p2");
+    if (row === undefined) throw new Error("no route log row for p2");
+    expect(row.context.routing).toEqual({
+      rules: [],
+      corrections: [{ post: "upload a beta", from: ["lead"], bot: "ada" }],
+    });
+    expect(row.attempts.at(-1)).toMatchObject({
+      backend: "rules",
+      response: { matched: "correction", about: "upload a beta", bot: "ada" },
+    });
+  });
+});
+
 function agePost(world: World, post: string, ageMs: number): void {
   const at = new Date(Date.now() - ageMs).toISOString();
   world.db.prepare("UPDATE team_route_log SET created_at = ?, updated_at = ? WHERE post_id = ?").run(at, at, post);
@@ -1959,7 +2270,9 @@ function fakeJev(script: Script, seen: TeamRouteInput[] | object[]): JevClient {
         "work_2",
       ]);
       const members = state["members"] as { key: string; name: string }[];
-      const pick = script.routes[state["post"] as string];
+      const pick =
+        script.routes[state["post"] as string] ??
+        (script.routingAware === true ? routeFromJevState(state) : undefined);
       if (pick === undefined || pick === "fail") return Promise.reject(new Error("no route"));
       const key = (bot: string | null): string => (bot === null ? "none" : (members.find((member) => member.name === NAMES[bot])?.key ?? "none"));
       const answers: Record<string, JevAnswer> = {
@@ -1986,6 +2299,58 @@ function fakeJev(script: Script, seen: TeamRouteInput[] | object[]): JevClient {
       return Promise.resolve({ answers, model: "jev-test", usage: { input: 12, output: 3 } });
     },
   };
+}
+
+function botIdOfName(name: string): string | undefined {
+  return Object.entries(NAMES).find(([, value]) => value === name)?.[0];
+}
+
+function routeFromJevState(state: { readonly [key: string]: unknown }): Pick | undefined {
+  const post = state["post"];
+  if (typeof post !== "string") return undefined;
+  const members = (state["members"] ?? []) as readonly { readonly name: string }[];
+  const roster = members.map((member) => ({ id: member.name, name: member.name }));
+  const rules = (state["routingRules"] ?? []) as readonly { readonly postsLike: string; readonly answeredBy: string }[];
+  for (const rule of rules) {
+    if (!ruleMatches(rule.postsLike, post, roster)) continue;
+    const answer = botIdOfName(rule.answeredBy);
+    if (answer !== undefined) return { answer };
+  }
+  const corrections = (state["corrections"] ?? []) as readonly { readonly post: string; readonly shouldBe: string }[];
+  for (const correction of corrections) {
+    if (!ruleMatches(correction.post, post, roster)) continue;
+    const answer = botIdOfName(correction.shouldBe);
+    if (answer !== undefined) return { answer };
+  }
+  return { answer: "lead" };
+}
+
+function routeFromLeaderPrompt(prompt: string, latest: string): Pick | undefined {
+  const membersEnd = prompt.indexOf("\n\n");
+  const membersBlock = membersEnd === -1 ? prompt : prompt.slice(0, membersEnd);
+  const members: { readonly id: string; readonly name: string }[] = [];
+  let leader = "lead";
+  for (const match of membersBlock.matchAll(/^- (.+?) \(id ([A-Za-z0-9][A-Za-z0-9._:-]*)\)( — leader)?$/gm)) {
+    const name = match[1] ?? "";
+    const id = match[2] ?? "";
+    members.push({ id, name });
+    if (match[3] !== undefined) leader = id;
+  }
+  for (const match of prompt.matchAll(
+    /^- Posts like "([^"]+)" are answered by .+? \(id ([A-Za-z0-9][A-Za-z0-9._:-]*)\)$/gm,
+  )) {
+    const about = match[1] ?? "";
+    const id = match[2] ?? "";
+    if (ruleMatches(about, latest, members)) return { answer: id };
+  }
+  for (const match of prompt.matchAll(
+    /^- "([^"]+)" (?:went to .+ and )?should have gone to .+? \(id ([A-Za-z0-9][A-Za-z0-9._:-]*)\)$/gm,
+  )) {
+    const post = match[1] ?? "";
+    const id = match[2] ?? "";
+    if (ruleMatches(post, latest, members)) return { answer: id };
+  }
+  return { answer: leader };
 }
 
 async function boot(script: Script): Promise<World> {
@@ -2038,7 +2403,9 @@ function provider(
         routerPrompts.push(prompt);
         routerRequests.push(request);
         const latest = prompt.slice(prompt.lastIndexOf("Latest post:\n") + "Latest post:\n".length);
-        const pick = script.routes[latest];
+        const pick =
+          script.routes[latest] ??
+          (script.routingAware === true ? routeFromLeaderPrompt(prompt, latest) : undefined);
         if (pick === undefined || pick === "fail") return events(reply("no route"));
         const args = JSON.stringify({
           answer: pick.answer,
@@ -2104,6 +2471,20 @@ async function launchTeam(world: World): Promise<string> {
   return ok<"team.create">(
     await world.a.call("team.create", { id: "team-1", title: "Launch", coordinator: "lead", members: ["lead", "ada", "scout"] }),
   ).id;
+}
+
+function routingFile(world: World, teamId: string): string {
+  return join(world.dataDir, "teams", teamId, "memory", "routing.md");
+}
+
+function writeRoutingFile(world: World, teamId: string, content: string): void {
+  const file = routingFile(world, teamId);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, content);
+}
+
+function ruleLine(about: string, bot: string, learned: boolean, date: string, name: string): string {
+  return `- Posts like "${about}" are answered by ${name} [bot:${bot}${learned ? " learned" : ""}] (as of ${date})`;
 }
 
 async function post(world: World, teamId: string, id: string, body: string, replyTo?: string): Promise<void> {

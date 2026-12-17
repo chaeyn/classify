@@ -4,7 +4,7 @@ export const typesafe = defineMessages(
   {
     'typesafe.section': 'Team routing',
     'typesafe.intro':
-      'With your own TypeSafe key, Jev picks who answers each team post. Without one, the team’s leader picks. The key stays on Maru Server, and each team post with its recent thread goes to TypeSafe.',
+      'With your own TypeSafe key, Jev picks who answers each team post. Without one, the team’s leader picks. The key stays on Maru Server, and each team post goes to TypeSafe with its recent thread, the team’s routing rules, and recent corrections.',
     'typesafe.key': 'TypeSafe key',
     'typesafe.none': 'Not set',
     'typesafe.set': 'Set',
@@ -24,7 +24,7 @@ export const typesafe = defineMessages(
   {
     'typesafe.section': '팀 라우팅',
     'typesafe.intro':
-      '내 TypeSafe 키가 있으면 Jev가 팀 글마다 답할 봇을 골라요. 키가 없으면 팀 리더가 골라요. 키는 Maru Server에만 있고, 팀 글과 최근 대화가 TypeSafe로 가요.',
+      '내 TypeSafe 키가 있으면 Jev가 팀 글마다 답할 봇을 골라요. 키가 없으면 팀 리더가 골라요. 키는 Maru Server에만 있고, 팀 글은 최근 대화, 팀의 라우팅 규칙, 최근 정정과 함께 TypeSafe로 가요.',
     'typesafe.key': 'TypeSafe 키',
     'typesafe.none': '설정 안 됨',
     'typesafe.set': '설정됨',

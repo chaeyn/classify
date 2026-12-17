@@ -1299,6 +1299,10 @@ export const METHOD_SAMPLES: MethodSamples = {
               named: ["scout"],
               quotedAuthor: null,
               recent: [{ author: "person", text: "hello" }],
+              routing: {
+                rules: [{ about: "upload a beta", bot: "scout" }],
+                corrections: [{ post: "upload a beta", from: ["lead"], bot: "scout" }],
+              },
             },
             attempts: [
               {
