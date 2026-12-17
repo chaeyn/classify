@@ -3,6 +3,7 @@ import { featureList } from "./features.js";
 import {
   teamRoute,
   teamRouteLogRow,
+  teamMemoryRule,
   MAX_TEAM_ROUTE_LOG_ROWS,
   catchUp,
   replySuggestion,
@@ -255,6 +256,8 @@ const onlyFalse: Schema<false> = {
     return false;
   },
 };
+
+const teamMemoryText = string({ min: 1, max: 240 });
 
 const mcpTokenSecret = string({
   min: 52,
@@ -584,6 +587,29 @@ export const METHODS = {
   "team.routeLog": {
     params: object({}, { since: timestamp }),
     result: object({ rows: array(teamRouteLogRow, { max: MAX_TEAM_ROUTE_LOG_ROWS }) }),
+  },
+  "team.memory.read": {
+    params: object({}, { team: id }),
+    result: object({
+      rules: array(teamMemoryRule, { max: 1000 }),
+      tokens: count,
+      cap: integer({ min: 1 }),
+    }),
+  },
+  "team.memory.change": {
+    params: tagged("op", {
+      add: object({ key, text: teamMemoryText }, { team: id }),
+      edit: object({ key, old: teamMemoryText, text: teamMemoryText }, { team: id }),
+      remove: object({ key, old: teamMemoryText }, { team: id }),
+      clear: object({ key }, { team: id }),
+      undo: object({ key, message: id }, { team: id }),
+    }),
+    result: object({
+      rules: array(teamMemoryRule, { max: 1000 }),
+      tokens: count,
+      cap: integer({ min: 1 }),
+      message: id,
+    }),
   },
   "message.react": {
     params: object({ message: id, emoji, key }, { remove: boolean }),

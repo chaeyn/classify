@@ -296,6 +296,15 @@ export const sampleMessages: readonly Message[] = [
   {
     ...messageBase,
     kind: "event",
+    id: "msg-team-memory",
+    seq: 10,
+    type: "team-memory",
+    text: "Scout added a team rule: Commit once per step.",
+    teamMemory: { team: "conv-team", op: "add", before: null, after: "Commit once per step.", undone: false },
+  },
+  {
+    ...messageBase,
+    kind: "event",
     id: "msg-exchange",
     seq: 7,
     type: "bot-message",
@@ -1173,6 +1182,24 @@ export const METHOD_SAMPLES: MethodSamples = {
         corrections: [{ bot: "scout", at: "2026-12-06T10:00:00.000Z" }],
       },
     ],
+  },
+  "team.memory.read": {
+    params: [{}, { team: "conv-team" }],
+    result: [
+      { rules: [], tokens: 0, cap: 600 },
+      { rules: [{ text: "Commit once per step.", date: "2026-12-17" }], tokens: 21, cap: 600 },
+    ],
+  },
+  "team.memory.change": {
+    params: [
+      { op: "add", team: "conv-team", key: "k-tm-add", text: "Commit once per step." },
+      { op: "add", key: "k-tm-add-2", text: "Commit once per step." },
+      { op: "edit", team: "conv-team", key: "k-tm-edit", old: "Commit once per step.", text: "Commit once per finished step." },
+      { op: "remove", team: "conv-team", key: "k-tm-rm", old: "Commit once per finished step." },
+      { op: "clear", team: "conv-team", key: "k-tm-clear" },
+      { op: "undo", team: "conv-team", key: "k-tm-undo", message: "msg-team-memory" },
+    ],
+    result: [{ rules: [{ text: "Commit once per step.", date: null }], tokens: 11, cap: 600, message: "msg-team-memory" }],
   },
   "team.routeLog": {
     params: [{}, { since: "2026-12-15T00:00:00.000Z" }],

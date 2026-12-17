@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { writeMemoryText } from "../bots/files.js";
+import { botMemoryFolder } from "../permissions/paths.js";
 import { removeTempDirs } from "../db/temp-database.test-util.js";
 import { BOT, openWorld, writeFacts, type World } from "../memory/world.test-util.js";
 import { composeSystem, VAULT_READ_RULES } from "./context.js";
@@ -53,7 +54,7 @@ describe("sessionSources", () => {
     const lines = Array.from({ length: 400 }, (_, index) => `Fact number ${String(index).padStart(3, "0")} of the long list (as of 2026-11-01)`);
     const text = `${lines.join("\n")}\n`;
     expect(text.length).toBeGreaterThan(12_000);
-    expect(writeMemoryText(world.dataDir, BOT, "facts.md", text)).toBe(true);
+    expect(writeMemoryText(botMemoryFolder(world.dataDir, BOT), "facts.md", text)).toBe(true);
     const first = system(world);
     expect(first).toContain("facts.md is over its cap; consolidate it.");
     writeFacts(world, "Short (as of 2026-12-01)\n");

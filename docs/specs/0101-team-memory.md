@@ -17,15 +17,16 @@ Today the rule goes into one bot's `memory/facts.md` or SOUL. Members share only
 | One rules file per team, read in the team conversation and seats | Rules shared by several teams |
 | `maru team memory` for members and the person | Automatic capture of team rules from history |
 | A row in the team thread with **Undo** for each change | A rule editor in Settings |
-| Team rules in the prompt of Workers that a team turn starts | Enforcing a rule in code, such as blocking a model |
-| Team memory on Settings → Memory | Linking team memory into the notes vault |
+| Team memory on Settings → Memory | Enforcing a rule in code, such as blocking a model |
+| | Team rules in a Worker prompt automatically; the bot writes any needed rule into the prompt |
+| | Linking team memory into the notes vault |
 
 ## Decisions
 
 | # | Question | Recommendation |
 | --- | --- | --- |
 | a | Storage | `teams/<id>/memory/facts.md` and `superseded.md`, in the item format of spec 0062 |
-| b | Where members see it | In full in the team conversation and all its seats. In a 1:1 chat only by recall and `history`. Workers started from a team turn get a copy |
+| b | Where members see it | In full in the team conversation and all its seats. In a 1:1 chat only by recall and `history`. Workers do not get team rules automatically |
 | c | Who writes | The person, and any member that answers the person. Other turns need an approval card |
 | d | How a write shows | One row in the team thread with the rule and **Undo** |
 | e | Prompt | The last fixed section of the system prompt, snapshotted per session, with later changes sent in the turn note |
@@ -48,13 +49,12 @@ The section is added when the conversation's `kind` is `team` (the leader answer
 
 In a member's 1:1 chat the rules are not in the prompt. Recall and `history` search them as one more source, labelled `(team Alpha rule, as of 2026-12-01)`, for each team the bot is in now. Recall needs two matching terms, so it can miss a rule. That is acceptable because the rules are for team work.
 
-**Workers.** A Worker sees only its prompt (`worker.prompt` in `workers/launch.ts`), so a rule such as "commit once per step" never reaches it unless the bot repeats it. When the Worker's conversation is a team or seat, the server appends the rules at launch, under `Team rules (private: do not copy them into files, commits, or pull requests)`. The stored prompt stays as the bot wrote it. A rerun that starts over gets the current rules. A resumed session does not get them again. The launching bot applies a rule about the Worker's model or number, because it sees the same rules.
+Workers do not get team rules automatically. A bot that starts a Worker writes any needed rule into the Worker prompt itself.
 
 Alternatives:
 
 - **In every chat of a member.** A bot in two teams would read both sets with no way to tell which applies. Each 1:1 request would grow by 245 tokens per team, about 11% on `chat` (computed from `perf/baselines.json`).
 - **Seats only, nothing in 1:1.** It is simpler, but "what did we agree for the team?" then fails in a 1:1 chat.
-- **The bot copies rules into Worker prompts.** It costs no code. It fails each time the bot forgets, which is the problem in the issue.
 
 ### c. Who writes
 
@@ -147,7 +147,7 @@ Both are features under spec 0048. Neither adds an event kind or raises `minServ
 
 - **Concurrency.** Members share one file, so `team.memory.change` runs one change per team at a time, as `serial` does for a SOUL. It writes to a temporary file and renames it. A repeated `key` returns the first result.
 - **Migration.** None, and no database change. Existing teams start empty. Maru does not guess which facts are team rules. The person asks a member to save them, and that member removes its own copy.
-- **Joined devices.** They hold no copy. Bots run on the main device, and apps read through the method. A Worker on a joined or SSH device gets the rules in its prompt, as it gets the rest of the bot's text.
+- **Joined devices.** They hold no copy. Bots run on the main device, and apps read through the method.
 - **Backup and moving the main device.** `backupData` walks the data folder, so `teams/` is included.
 - **Deletion.** `team.delete` removes the folder. So does `bot.delete` when it leaves a team with fewer than two members and drops it. Removing a member leaves the rules with the team.
 
@@ -185,8 +185,8 @@ The change at once writes the whole prefix and history again, so its cost grows 
 
 ## Security and privacy
 
-- A rule reaches every member and their Workers, so a planted rule spreads further than a planted fact. The turn check, the copied-text check, the approval card, and the visible row with Undo limit it. A page that makes a bot rephrase an instruction in a `user` turn can still add a rule. The row shows it.
-- Rules leave the main device only in model requests and Worker prompts. The section and the Worker block tell the model not to publish them. This is an instruction, not a guarantee.
+- A rule reaches every member, so a planted rule spreads further than a planted fact. The turn check, the copied-text check, the approval card, and the visible row with Undo limit it. A page that makes a bot rephrase an instruction in a `user` turn can still add a rule. The row shows it.
+- Rules leave the main device only in model requests. The section tells the model not to publish them. This is an instruction, not a guarantee.
 - A bot's shell can write the file directly and skip the checks, as with `profile.md` today. The next turn's note still shows members the change, but there is no row.
 
 ## Phases
@@ -214,11 +214,10 @@ Done when:
 - `bench:tokens --runs 5 --scenario team` adds at most 255 tokens per request with 8 rules and 30 with none. The PR states the numbers, and `perf/baselines.json` has the new `team` values. The other scenarios add at most 5 tokens per request.
 - `eval:bot-turn` gets 4 cases: save a rule the person sets for the team, edit one, keep a personal preference out of team memory, and follow a team rule that conflicts with the SOUL. The old cases score no worse.
 
-### Phase 3. Workers, recall, and `history`
+### Phase 3. Recall and `history`
 
 Done when:
 
-- Tests show the rules in the launch prompt of a Worker from a seat, on the main device and on a joined device, and after a rerun that starts over. They are absent for a Worker from a 1:1 chat and from the stored prompt.
 - Tests show a team rule recalled in a member's 1:1 chat with its label, and never for a bot outside the team.
 - `eval:memory` loses no case that was found before and adds no wrong note.
 
@@ -229,10 +228,12 @@ Done when:
 - The picker lists teams, and Delete and Delete all work. The thread row has Undo. An old server shows `UpdateNeeded`.
 - `npm run ui:audit` covers an empty team, 8 rules, a full memory, and the thread row, in both themes and in English and Korean. The design files for settings and chat messages describe them.
 
-## Open questions
+## Recorded decisions
 
-1. May a member save a rule with no approval card when it answers the person (c)?
-2. Should a member's 1:1 chat get the rules in full, at about 245 tokens per team on every request, instead of by recall (b)?
-3. Should a bot's Instructions win over team memory (g)?
-4. Should Workers get all team rules automatically, on joined and SSH devices too (b)?
-5. Is 600 tokens, about 25 rules, enough (f)?
+The owner answered the open questions on 2026-12-17 (issue #2143):
+
+1. Yes. A member that answers the person saves a rule directly, with **Undo** in the thread. Automatic turns need an approval card (c).
+2. No. A member's 1:1 chat gets team rules by recall only (b).
+3. Yes. A bot's Instructions win over team memory (g).
+4. No. Workers do not get team rules automatically. The bot writes any needed rule into the Worker prompt itself. Phase 3 keeps recall and `history` only (b).
+5. Yes. 600 tokens, about 25 rules, is enough (f).

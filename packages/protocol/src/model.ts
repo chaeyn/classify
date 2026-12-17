@@ -578,6 +578,25 @@ export type TeamRouteBackend = (typeof TEAM_ROUTE_BACKENDS)[number];
 export const teamTag = object({ conversation: id, post: id }, { role: oneOf(TEAM_POST_ROLES) });
 export type TeamTag = Infer<typeof teamTag>;
 
+export const TEAM_MEMORY_OPS = ["add", "edit", "remove", "clear"] as const;
+export type TeamMemoryOp = (typeof TEAM_MEMORY_OPS)[number];
+export const teamRuleDate = string({
+  min: 10,
+  max: 10,
+  pattern: /^\d{4}-\d{2}-\d{2}$/,
+  message: "must be a date",
+});
+export const teamMemoryRule = object({ text: string({ min: 1, max: 240 }), date: nullable(teamRuleDate) });
+export type TeamMemoryRule = Infer<typeof teamMemoryRule>;
+export const teamMemoryEvent = object({
+  team: id,
+  op: oneOf(TEAM_MEMORY_OPS),
+  before: nullable(text),
+  after: nullable(text),
+  undone: boolean,
+});
+export type TeamMemoryEvent = Infer<typeof teamMemoryEvent>;
+
 export const teamRoute = object(
   {
     backend: oneOf(TEAM_ROUTE_BACKENDS),
@@ -876,7 +895,7 @@ export const message = tagged("kind", {
   ),
   event: object(
     { ...messageCommon, type: label, text },
-    { exchange, team: teamTag, handoff: handoffBrief, forUser: boolean, soul: soulEvent, route: handoffRoute, routine: id, routineName: label },
+    { exchange, team: teamTag, handoff: handoffBrief, forUser: boolean, soul: soulEvent, route: handoffRoute, routine: id, routineName: label, teamMemory: teamMemoryEvent },
   ),
   card: object(
     { ...messageCommon, text, routine: nullable(id) },

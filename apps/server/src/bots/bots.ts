@@ -128,15 +128,15 @@ export function deletedWithKey(db: DatabaseSync, key: string, id: string): boole
   return deleteKeys.get(db)?.get(key) === id;
 }
 
-export function deleteBot(db: DatabaseSync, id: string, now: string, key?: string): void {
-  if (key !== undefined && deletedWithKey(db, key, id)) return;
+export function deleteBot(db: DatabaseSync, id: string, now: string, key?: string): string[] {
+  if (key !== undefined && deletedWithKey(db, key, id)) return [];
+  let droppedTeams: string[] = [];
   withTransaction(db, () => {
     const existing = db.prepare("SELECT id FROM bots WHERE id = ? AND archived_at IS NULL").get(id);
     if (existing === undefined) throw new MethodError("not_found", `no bot ${id}`);
-    const owned = db
-      .prepare("SELECT id FROM conversations WHERE bot_id = ?")
-      .all(id)
-      .map((row) => text(row, "id"));
+    const ownedRows = db.prepare("SELECT id, kind FROM conversations WHERE bot_id = ?").all(id);
+    const owned = ownedRows.map((row) => text(row, "id"));
+    const ownedTeams = ownedRows.filter((row) => text(row, "kind") === "team").map((row) => text(row, "id"));
     db.prepare("UPDATE messages SET author_bot_id = NULL WHERE author_bot_id = ?").run(id);
     db.prepare("DELETE FROM team_members WHERE bot_id = ?").run(id);
     const depleted = db
@@ -154,6 +154,7 @@ export function deleteBot(db: DatabaseSync, id: string, now: string, key?: strin
     for (const conversationId of depleted) {
       if (!conversations.includes(conversationId)) conversations.push(conversationId);
     }
+    droppedTeams = [...new Set([...ownedTeams, ...depleted])];
     db.prepare("DELETE FROM workers WHERE bot_id = ?").run(id);
     db.prepare("DELETE FROM wakes WHERE bot_id = ?").run(id);
     db.prepare("DELETE FROM soul_changes WHERE bot_id = ?").run(id);
@@ -192,6 +193,7 @@ export function deleteBot(db: DatabaseSync, id: string, now: string, key?: strin
     appendEvent(db, { type: "bot", ref: id, createdAt: now });
   });
   if (key !== undefined) remember(deleteKeys, db, key, id);
+  return droppedTeams;
 }
 
 export function updateBot(db: DatabaseSync, params: Params<"bot.update">, now: string): Bot {

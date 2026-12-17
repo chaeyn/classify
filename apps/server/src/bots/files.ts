@@ -156,7 +156,7 @@ export function readTurnSources(dataDir: string, botId: string, person: string |
   const root = botFolder(dataDir, botId);
   const instructions = readCapped(join(root, "instructions.md"), root);
   const profile = readCapped(join(dataDir, "profile.md"), dataDir);
-  const facts = readCapped(join(root, "memory", "facts.md"), memoryRoot(root));
+  const facts = readCapped(join(root, "memory", "facts.md"), memoryRoot(join(root, "memory")));
   return {
     instructions: instructions.text,
     soul: soulPromptText(dataDir, botId),
@@ -180,19 +180,15 @@ export function readBotInstructions(dataDir: string, botId: string): string {
 
 type MemoryFileName = "facts.md" | "superseded.md";
 
-export function readMemoryText(dataDir: string, botId: string, name: MemoryFileName): string {
-  const root = botFolder(dataDir, botId);
-  return readCapped(join(root, "memory", name), memoryRoot(root)).text;
+export function readMemoryText(folder: string, name: MemoryFileName): string {
+  return readCapped(join(folder, name), memoryRoot(folder)).text;
 }
 
-export function writeMemoryText(dataDir: string, botId: string, name: MemoryFileName, text: string): boolean {
-  const root = botFolder(dataDir, botId);
-  if (!existsSync(root)) return false;
-  const folder = join(root, "memory");
+export function writeMemoryText(folder: string, name: MemoryFileName, text: string): boolean {
   const file = join(folder, name);
   try {
     mkdirSync(folder, { recursive: true, mode: DIRECTORY_MODE });
-    if (!contained(file, [memoryRoot(root)])) return false;
+    if (!contained(file, [memoryRoot(folder)])) return false;
     const staged = `${file}.${String(process.pid)}.tmp`;
     writeFileSync(staged, text, { encoding: "utf8", mode: FILE_MODE });
     chmodSync(staged, FILE_MODE);
@@ -289,8 +285,12 @@ async function ensureTree(dir: string, root: string): Promise<void> {
   }
 }
 
-function memoryRoot(root: string): string {
-  return allowedRoots(root).at(-1) ?? root;
+function memoryRoot(folder: string): string {
+  try {
+    return lstatSync(folder).isSymbolicLink() ? realpathSync(folder) : folder;
+  } catch {
+    return folder;
+  }
 }
 
 function allowedRoots(root: string): readonly string[] {

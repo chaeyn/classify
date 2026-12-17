@@ -41,6 +41,12 @@ describe("the commands text", () => {
     expect(estimateTokens(`# Maru\n${MARU_COMMANDS_TEXT}`)).toBeLessThanOrEqual(600);
   });
 
+  it("documents team memory in the skill", () => {
+    expect(skill).toContain("## maru team memory");
+    expect(skill).toContain("maru team memory add");
+    expect(skill).toContain("approval card");
+  });
+
   it("names each command in the index and leaves its section to skill:maru", () => {
     const index = MARU_COMMANDS_TEXT.split("\n").find((line) => line.includes("Before the first use of any other maru command"));
     expect(index).toBeDefined();

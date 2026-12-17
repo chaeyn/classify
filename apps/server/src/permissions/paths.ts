@@ -6,6 +6,18 @@ export function botFolder(dataDir: string, botId: string): string {
   return join(resolve(dataDir), "bots", botId);
 }
 
+export function botMemoryFolder(dataDir: string, botId: string): string {
+  return join(botFolder(dataDir, botId), "memory");
+}
+
+export function teamFolder(dataDir: string, teamId: string): string {
+  return join(resolve(dataDir), "teams", teamId);
+}
+
+export function teamMemoryFolder(dataDir: string, teamId: string): string {
+  return join(teamFolder(dataDir, teamId), "memory");
+}
+
 export function contained(candidate: string, roots: readonly string[]): boolean {
   const physical = physicalPath(resolve(candidate));
   for (const root of roots) {

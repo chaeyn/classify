@@ -2,6 +2,12 @@ import { randomUUID } from "node:crypto";
 import { FeatureMissingError, type Conversation, type TeamRouteLogRow } from "@chaeyn/maru-protocol";
 import { DaemonError, UsageError } from "../daemon/errors.js";
 import { callMethod } from "./client.js";
+import {
+  parseTeamMemoryArgs,
+  runTeamMemory,
+  TEAM_MEMORY_USAGE,
+  type TeamMemoryArgs,
+} from "./team-memory.js";
 
 export type TeamArgs =
   | {
@@ -24,7 +30,8 @@ export type TeamArgs =
       readonly action: "route-log";
       readonly since?: string;
       readonly format: "text" | "json" | "jsonl";
-    };
+    }
+  | { readonly action: "memory"; readonly memory: TeamMemoryArgs };
 
 export const TEAM_USAGE = `  team add <id> --title <title> --coordinator <bot> --member <bot> [--member <bot> ...]
                                        add a team
@@ -34,7 +41,7 @@ export const TEAM_USAGE = `  team add <id> --title <title> --coordinator <bot> -
   team reroute <post> <bot>            let another member answer a team post
   team route-log [--since <date>] [--json|--jsonl]
                                        print stored team routing decisions
-`;
+${TEAM_MEMORY_USAGE}`;
 
 const ADD_USAGE = "usage: maru team add <id> --title <title> --coordinator <bot> --member <bot>";
 const SET_USAGE = "usage: maru team set <id> [--title <title>] [--coordinator <bot>] [--member <bot>]";
@@ -49,10 +56,12 @@ export function parseTeamArgs(argv: readonly string[]): TeamArgs {
   if (action === "rm") return parseRm(rest);
   if (action === "reroute") return parseReroute(rest);
   if (action === "route-log") return parseRouteLog(rest);
-  throw new UsageError("usage: maru team add | set | rm | reroute | route-log");
+  if (action === "memory") return { action: "memory", memory: parseTeamMemoryArgs(rest) };
+  throw new UsageError("usage: maru team add | set | rm | reroute | route-log | memory");
 }
 
 export async function runTeam(args: TeamArgs, socketPath: string, env?: NodeJS.ProcessEnv): Promise<string> {
+  if (args.action === "memory") return runTeamMemory(args.memory, socketPath, env);
   if (args.action === "add") {
     const conversation = await callMethod(
       socketPath,
