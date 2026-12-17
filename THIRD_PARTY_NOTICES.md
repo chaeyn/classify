@@ -56,7 +56,6 @@ Production (non-dev) npm dependencies that ship with Maru product packages (`app
 | `eventsource-parser` | 3.1.1 | MIT | [https://github.com/rexxars/eventsource-parser](https://github.com/rexxars/eventsource-parser) |
 | `get-nonce` | 1.0.1 | MIT | [https://github.com/theKashey/get-nonce](https://github.com/theKashey/get-nonce) |
 | `ghostty-web` | 0.4.0 | MIT | [https://github.com/coder/ghostty-web](https://github.com/coder/ghostty-web) |
-| `glisse` | 1.0.2 | MIT | [https://github.com/0kzh/glisse](https://github.com/0kzh/glisse) |
 | `hachure-fill` | 0.5.2 | MIT | [https://github.com/pshihn/hachure-fill](https://github.com/pshihn/hachure-fill) |
 | `layout-base` | 1.0.2 | MIT | [https://github.com/iVis-at-Bilkent/layout-base](https://github.com/iVis-at-Bilkent/layout-base) |
 | `layout-base` | 2.0.1 | MIT | [https://github.com/iVis-at-Bilkent/layout-base](https://github.com/iVis-at-Bilkent/layout-base) |
@@ -112,7 +111,6 @@ Copyright notices:
 - Copyright (c) 2025 Coder
 - Copyright (c) 2025 Colin McDonnell
 - Copyright (c) 2026 Espen Hovlandsdal <espen@hovlandsdal.com>
-- Copyright (c) 2026 Kelvin Zhang
 - Copyright (c) 2026 TypeSafe
 - Copyright (c) Anton Korzunov
 - Copyright (c) Meta Platforms, Inc. and affiliates.

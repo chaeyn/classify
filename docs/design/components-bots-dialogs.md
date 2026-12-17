@@ -2,7 +2,7 @@
 
 ## Components
 
-The title bar uses Glisse for the interactive bot context chip. The team context chip uses a static translucent surface with a soft rim. Leading and trailing actions use transparent backgrounds at rest and retain the shared 3px gap.
+The title bar bot context chip and the team context chip use the same translucent glass surface with a soft rim. The interactive bot chip adds a specular reflection, hover and pressed fills, and a keyboard focus ring. Leading and trailing actions use transparent backgrounds at rest and retain the shared 3px gap.
 
 | Component | Radix primitive | States and behavior |
 | --- | --- | --- |

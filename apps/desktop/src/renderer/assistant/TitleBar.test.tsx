@@ -271,15 +271,15 @@ describe('TitleBar sidebar toggle', () => {
     const { rerender } = render(view(false))
 
     const chip = screen.getByRole('button', { name: 'Bot' })
-    expect(chip.classList.contains('lg-button')).toBe(true)
+    expect(chip.classList.contains('glass-chip')).toBe(true)
     expect(chip.querySelector('.avatar')).toBeTruthy()
     expect(chip.getAttribute('aria-pressed')).toBe('false')
     expect(chip.getAttribute('aria-controls')).toBe('bot-info-rail')
     expect(
-      screen.getByRole('button', { name: 'Collapse sidebar' }).classList.contains('lg-button'),
+      screen.getByRole('button', { name: 'Collapse sidebar' }).classList.contains('glass-chip'),
     ).toBe(false)
     expect(
-      screen.getByRole('button', { name: 'Conversation menu' }).classList.contains('lg-button'),
+      screen.getByRole('button', { name: 'Conversation menu' }).classList.contains('glass-chip'),
     ).toBe(false)
     expect(screen.queryByRole('button', { name: 'Show bot info panel' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Close bot info' })).toBeNull()
