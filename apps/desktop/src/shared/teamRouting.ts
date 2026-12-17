@@ -71,7 +71,7 @@ export function parseTeamMentions(text: string, members: readonly TeamMemberName
   return found.sort((a, b) => a.index - b.index)
 }
 
-export type TeamMentionSpelling<T extends TeamMemberName = TeamMemberName> = {
+type TeamMentionSpelling<T extends TeamMemberName = TeamMemberName> = {
   team: T
   displayName: string
   spelling: string
