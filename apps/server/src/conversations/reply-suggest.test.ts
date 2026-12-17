@@ -530,7 +530,7 @@ describe("style summary", () => {
     createTeam(db, { id: "team-1", title: "Launch", coordinator: "bot-1", members: ["bot-1", "bot-2"] }, iso(START));
     const seat = seatOf(db, "team-1", "bot-2", iso(START));
     db.exec("BEGIN");
-    for (let index = 0; index < 1000; index += 1) {
+    for (let index = 0; index < 2000; index += 1) {
       const at = START + index * 4000;
       put(world, "user", `Post ${String(index)}`, { conversation: "team-1", createdAt: iso(at) });
       put(world, "assistant", `Answer ${String(index)}`, { conversation: "team-1", createdAt: iso(at + 1000) });
@@ -541,7 +541,7 @@ describe("style summary", () => {
       });
     }
     db.exec("COMMIT");
-    world.clock = START + 1000 * 4000;
+    world.clock = START + 2000 * 4000;
     insertStyle(world, { text: "Short.", builtAt: iso(world.clock), fromCount: 200, throughSeq: ownThroughSeq(world) });
     const after = answerTurn(world, "Should we ship the beta?");
     world.answers = [GO_REPLY];

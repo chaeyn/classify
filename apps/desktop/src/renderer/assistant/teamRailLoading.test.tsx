@@ -111,8 +111,8 @@ it('keeps the rail column while the first team rail loads', async () => {
   fireEvent.click(await within(toolbar).findByRole('button', { name: 'Chief' }))
   await screen.findByRole('complementary', { name: 'Chief' })
 
-  fireEvent.click(await screen.findByRole('button', { name: /Research desk/ }))
-  await within(toolbar).findByRole('button', { name: 'Research desk' })
+  fireEvent.click(await screen.findByRole('button', { name: /^Research desk, / }))
+  await within(toolbar).findByRole('button', { name: 'Research desk, team' })
   expect(screen.queryByRole('complementary', { name: 'Research desk' })).toBeNull()
   expect(container.querySelectorAll('.right-rail.bot-info-rail')).toHaveLength(1)
 
