@@ -169,10 +169,16 @@ export const teamMember = object({
 });
 export type TeamMember = Infer<typeof teamMember>;
 export const teamMembers = array(teamMember, { min: 2, max: 6 });
-export const teamSeat = object({
-  bot: id,
-  conversation: id,
-});
+export const teamSeat = object(
+  {
+    bot: id,
+    conversation: id,
+  },
+  {
+    model: nullable(chainEntry),
+    effort: nullable(effort),
+  },
+);
 export type TeamSeat = Infer<typeof teamSeat>;
 export const teamSeats = array(teamSeat, { max: 64 });
 
