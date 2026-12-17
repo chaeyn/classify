@@ -84,6 +84,8 @@ export function parseArgs(argv) {
     retransmitMs: 200,
     relaySeconds: 0,
     networkRuns: 0,
+    networkWatch: false,
+    networkTimeoutMs: null,
     holePunchOnly: false,
     serveSession: null,
     serverOut: null,
@@ -111,14 +113,22 @@ export function parseArgs(argv) {
     else if (flag === "--retransmit-ms") options.retransmitMs = nonNegative(valueOf(argv, ++index, flag), flag);
     else if (flag === "--relay-seconds") options.relaySeconds = positive(valueOf(argv, ++index, flag), flag);
     else if (flag === "--network-runs") options.networkRuns = positive(valueOf(argv, ++index, flag), flag);
+    else if (flag === "--network-watch") options.networkWatch = true;
+    else if (flag === "--network-timeout-ms") options.networkTimeoutMs = positive(valueOf(argv, ++index, flag), flag);
     else if (flag === "--hole-punch-only") options.holePunchOnly = true;
     else if (flag === "--serve-session") options.serveSession = valueOf(argv, ++index, flag);
     else if (flag === "--server-out") options.serverOut = valueOf(argv, ++index, flag);
     else if (flag === "--client-session") options.clientSession = valueOf(argv, ++index, flag);
     else throw new Error(`unknown option ${String(flag)}`);
   }
-  if (options.networkRuns > 0 && options.path !== "direct") {
+  if (options.networkWatch && options.path !== "direct" && options.clientSession === null) {
+    throw new Error("--network-watch needs --path direct");
+  }
+  if (options.networkRuns > 0 && options.path !== "direct" && options.clientSession === null) {
     throw new Error("--network-runs needs --path direct");
+  }
+  if (options.networkWatch && options.networkRuns === 0 && options.clientSession === null) {
+    options.networkRuns = options.runs;
   }
   return options;
 }
@@ -746,6 +756,7 @@ class BenchPeer {
   createOffer() {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error("the WebRTC offer timed out")), 15_000);
+      timer.unref?.();
       this.pc.onLocalDescription((sdp, type) => {
         if (type !== "offer") return;
         clearTimeout(timer);
@@ -758,6 +769,7 @@ class BenchPeer {
   acceptOffer(sdp) {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error("the WebRTC answer timed out")), 15_000);
+      timer.unref?.();
       this.pc.onLocalDescription((localSdp, type) => {
         if (type !== "answer") return;
         clearTimeout(timer);
@@ -877,6 +889,7 @@ export class ProtocolClient {
     this.protocol = protocol;
     this.connect = connect;
     this.binary = options.binary ?? null;
+    this.helloTimeoutMs = options.helloTimeoutMs ?? 15_000;
     this.inboxes = new Map();
     this.pending = new Map();
     this.nextId = 2;
@@ -1096,12 +1109,13 @@ export class ProtocolClient {
       const timer = setTimeout(() => {
         reject(new Error("hello timed out"));
       }, timeoutMs);
+      timer.unref?.();
       this.helloWaiter = { resolve, reject, timer };
     });
   }
 
   async start() {
-    const hello = this.hello();
+    const hello = this.hello(this.helloTimeoutMs);
     const result = await hello;
     void this.call("features.report", {
       deviceRequests: [
@@ -1164,121 +1178,253 @@ function closeDialed(dialed, directLink, client) {
   } catch {}
 }
 
+export function watchRelayPath(session, onLost) {
+  let hadRelay = session.pathIdFor("relay") !== null;
+  const check = () => {
+    if (!hadRelay || session.pathIdFor("relay") !== null) return;
+    hadRelay = false;
+    onLost();
+  };
+  const stopPath = session.addPathListener(check);
+  const stopClose = session.addCloseListener(() => {
+    if (!hadRelay) return;
+    hadRelay = false;
+    onLost();
+  });
+  return () => {
+    stopPath();
+    stopClose();
+  };
+}
+
 async function createKeyClient(keyReach, identity, device, options, onAsk, protocol, connect, deps = {}) {
   const started = performance.now();
-  const tunnel = { websocket: null, counters: null, stream: null };
-  const dialed = await (deps.dialKeySession ?? dialKeySession)(
-    keyReach,
-    identity,
-    options,
-    connect,
-    tunnel,
-    options.netem ?? null,
-  );
-  const session = dialed.session;
-  let directLink = null;
-  let peer = null;
-  let directMs = null;
-  let client = null;
-  try {
-    if (options.path === "direct") {
-      const iceServers = options.ice === "host" ? [] : DEFAULT_ICE_SERVERS;
-      let resolveDirect = null;
-      let rejectDirect = null;
-      const directPromise = new Promise((resolve, reject) => {
-        resolveDirect = resolve;
-        rejectDirect = reject;
-      });
-      const stopListening = session.addPathListener((path) => {
-        if (path?.kind === "direct") resolveDirect?.();
-      });
-      const attachWebRtc = deps.attachWebRtc ?? connect.attachWebRtc;
-      directLink = attachWebRtc({
-        session,
-        role: "offerer",
-        createPeer: () => {
-          peer = new BenchPeer(`maru-bench-${randomUUID().slice(0, 8)}`, iceServers, options.netem ?? null);
-          return peer;
-        },
-        onStream: async (stream) => {
-          const id = await connect.attachPath(session, stream, {
-            rank: connect.PATH_RANK.direct,
-            kind: "direct",
-          });
-          if (id === null) {
-            stream.close(1006, "direct path refused");
-            return;
-          }
-          resolveDirect?.();
-        },
-      });
-      let timer = null;
-      try {
-        await directLink.start();
-        timer = setTimeout(
-          () => rejectDirect?.(new Error("the direct path did not attach")),
-          options.directTimeoutMs ?? DIRECT_ATTACH_TIMEOUT_MS,
-        );
-        if (session.path?.kind === "direct") resolveDirect?.();
-        await directPromise;
-      } finally {
-        if (timer !== null) clearTimeout(timer);
-        stopListening();
-      }
-      directMs = performance.now() - started;
-    }
-    const mux = new connect.ConnectMux(session);
-    const transport = connectTransport(session, mux);
-    const binary = {
-      send: (data) => mux.send(3, data),
-      subscribe: (listener) => session.subscribe(3, listener),
-    };
-    client = new ProtocolClient(
-      transport,
-      { device, privateKey: identity.privateKey, onAsk, binary },
-      protocol,
+  let closing = false;
+  let currentState = null;
+  let reconnectPromise = null;
+  let stateCounter = 0;
+
+  const closeState = (state) => {
+    if (state === null || state.closed) return;
+    state.closed = true;
+    state.stopDirectListening?.();
+    state.stopDirectListening = null;
+    state.stopRelayWatch?.();
+    state.stopRelayWatch = null;
+    try {
+      state.client?.close();
+    } catch {}
+    try {
+      state.directLink?.close();
+    } catch {}
+    try {
+      state.session.close();
+    } catch {}
+    try {
+      if (typeof state.dialed.ws?.terminate === "function") state.dialed.ws.terminate();
+      else state.dialed.ws?.close?.();
+    } catch {}
+  };
+
+  const createState = async (initial, connectTimeoutMs) => {
+    const tunnel = { websocket: null, counters: null, stream: null };
+    const dialOptions =
+      connectTimeoutMs === undefined
+        ? options
+        : {
+            ...options,
+            connectTimeoutMs: Math.min(options.connectTimeoutMs ?? connectTimeoutMs, connectTimeoutMs),
+          };
+    const dialed = await (deps.dialKeySession ?? dialKeySession)(
+      keyReach,
+      identity,
+      dialOptions,
       connect,
-    );
-    const hello = await client.start();
-    let transportCounters = null;
-    if (tunnel.counters !== null) {
-      transportCounters = {
-        sent: () => tunnel.counters.sent,
-        received: () => tunnel.counters.received,
-      };
-    }
-    return {
-      client,
-      transport,
-      hello,
-      connectMs: performance.now() - started,
-      directMs,
-      peer,
       tunnel,
-      relayCounters: transportCounters,
-      path: () => session.path,
-      dropPath: (id) => session.dropPath(id, 1006, "bench network change"),
-      restartDirect: () => {
-        if (directLink === null) throw new Error("this link has no direct path");
-        return directLink.restart();
-      },
-      close() {
-        client.close();
-        try {
-          directLink?.close();
-        } catch {}
-        try {
-          session.close();
-        } catch {}
-        try {
-          dialed.ws.close();
-        } catch {}
-      },
-    };
+      options.netem ?? null,
+    );
+    const session = dialed.session;
+    let directLink = null;
+    let peer = null;
+    let directMs = null;
+    let client = null;
+    let stopDirectListening = null;
+    try {
+      if (options.path === "direct") {
+        const iceServers = options.ice === "host" ? [] : DEFAULT_ICE_SERVERS;
+        let resolveDirect = null;
+        let rejectDirect = null;
+        const directPromise = new Promise((resolve, reject) => {
+          resolveDirect = resolve;
+          rejectDirect = reject;
+        });
+        stopDirectListening = session.addPathListener((path) => {
+          if (path?.kind === "direct") resolveDirect?.();
+        });
+        const attachWebRtc = deps.attachWebRtc ?? connect.attachWebRtc;
+        directLink = attachWebRtc({
+          session,
+          role: "offerer",
+          createPeer: () => {
+            peer = new BenchPeer(`maru-bench-${randomUUID().slice(0, 8)}`, iceServers, options.netem ?? null);
+            return peer;
+          },
+          onStream: async (stream) => {
+            const id = await connect.attachPath(session, stream, {
+              rank: connect.PATH_RANK.direct,
+              kind: "direct",
+            });
+            if (id === null) {
+              stream.close(1006, "direct path refused");
+              return;
+            }
+            resolveDirect?.();
+          },
+        });
+        if (initial) {
+          let timer = null;
+          try {
+            await directLink.start();
+            timer = setTimeout(
+              () => rejectDirect?.(new Error("the direct path did not attach")),
+              options.directTimeoutMs ?? DIRECT_ATTACH_TIMEOUT_MS,
+            );
+            if (session.path?.kind === "direct") resolveDirect?.();
+            await directPromise;
+            directMs = performance.now() - started;
+          } finally {
+            if (timer !== null) clearTimeout(timer);
+            stopDirectListening();
+            stopDirectListening = null;
+          }
+        } else {
+          directPromise.catch(() => undefined);
+        }
+      }
+      const mux = new connect.ConnectMux(session);
+      const transport = connectTransport(session, mux);
+      const binary = {
+        send: (data) => mux.send(3, data),
+        subscribe: (listener) => session.subscribe(3, listener),
+      };
+      client = new ProtocolClient(
+        transport,
+        {
+          device,
+          privateKey: identity.privateKey,
+          onAsk,
+          binary,
+          ...(connectTimeoutMs === undefined
+            ? {}
+            : { helloTimeoutMs: Math.min(15_000, Math.max(1, connectTimeoutMs)) }),
+        },
+        protocol,
+        connect,
+      );
+      const hello = await client.start();
+      let transportCounters = null;
+      if (tunnel.counters !== null) {
+        transportCounters = {
+          sent: () => tunnel.counters.sent,
+          received: () => tunnel.counters.received,
+        };
+      }
+      stateCounter += 1;
+      return {
+        id: stateCounter,
+        closed: false,
+        dialed,
+        session,
+        directLink,
+        peer,
+        mux,
+        transport,
+        client,
+        hello,
+        directMs,
+        tunnel,
+        transportCounters,
+        stopDirectListening,
+        stopRelayWatch: null,
+      };
+    } catch (error) {
+      stopDirectListening?.();
+      closeDialed(dialed, directLink, client);
+      throw error;
+    }
+  };
+
+  const attachRelayWatch = (state) => {
+    state.stopRelayWatch = watchRelayPath(state.session, () => {
+      if (closing || state.closed || currentState !== state) return;
+      void ensureRelay().catch(() => undefined);
+    });
+  };
+
+  const ensureRelay = (timeoutMs) => {
+    if (closing) return Promise.reject(new Error("the connection is closed"));
+    if (currentState !== null && currentState.session.pathIdFor("relay") !== null) {
+      return Promise.resolve(false);
+    }
+    if (reconnectPromise !== null) return reconnectPromise;
+    reconnectPromise = (async () => {
+      const previous = currentState;
+      if (previous !== null) {
+        currentState = null;
+        closeState(previous);
+      }
+      const next = await createState(false, timeoutMs);
+      if (closing) {
+        closeState(next);
+        throw new Error("the connection is closed");
+      }
+      currentState = next;
+      attachRelayWatch(next);
+      return true;
+    })().finally(() => {
+      reconnectPromise = null;
+    });
+    return reconnectPromise;
+  };
+
+  let initial;
+  try {
+    initial = await createState(true);
   } catch (error) {
-    closeDialed(dialed, directLink, client);
+    closing = true;
     throw error;
   }
+  currentState = initial;
+  attachRelayWatch(initial);
+  return {
+    get client() {
+      return currentState?.client ?? null;
+    },
+    transport: initial.transport,
+    hello: initial.hello,
+    connectMs: performance.now() - started,
+    directMs: initial.directMs,
+    peer: initial.peer,
+    tunnel: initial.tunnel,
+    relayCounters: initial.transportCounters,
+    path: () => currentState?.session.path ?? null,
+    dropPath: (id) => currentState?.session.dropPath(id, 1006, "bench network change"),
+    restartDirect: () => {
+      if (currentState === null || currentState.directLink === null) {
+        throw new Error("this link has no direct path");
+      }
+      return currentState.directLink.restart();
+    },
+    relayReady: () => currentState !== null && currentState.session.pathIdFor("relay") !== null,
+    ensureRelay,
+    stateId: () => currentState?.id ?? 0,
+    close() {
+      closing = true;
+      const state = currentState;
+      currentState = null;
+      closeState(state);
+    },
+  };
 }
 
 async function openClient(options, keyReach, identity, device, addressUrl, onAsk, protocol, connect, deps = {}) {
@@ -1529,6 +1675,10 @@ export function measureAppVersionRpc(options, client) {
 }
 
 const NETWORK_CHANGE_TIMEOUT_MS = 30_000;
+const NETWORK_WATCH_TIMEOUT_MS = 60_000;
+const NETWORK_WATCH_POLL_MS = 1_000;
+const NETWORK_WATCH_RETRY_MS = 100;
+const NETWORK_WATCH_RPC_TIMEOUT_MS = 1_000;
 
 export async function measureNetworkChange(options, connection) {
   const reattachSamples = [];
@@ -1580,6 +1730,183 @@ export async function measureNetworkChange(options, connection) {
     rpcMs: summarize(rpcSamples),
     detail,
   };
+}
+
+function withTimeout(value, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(`timed out after ${String(Math.max(1, Math.round(timeoutMs)))} ms`));
+    }, Math.max(1, timeoutMs));
+    timer.unref?.();
+    Promise.resolve(value).then(
+      (result) => {
+        clearTimeout(timer);
+        resolve(result);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+}
+
+function waitForNetworkChange(watch, read, pollMs, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let stop = () => {};
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      stop();
+      reject(new Error(`no network interface change within ${String(timeoutMs)} ms`));
+    }, Math.max(1, timeoutMs));
+    stop = watch(
+      (next, previous) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        stop();
+        resolve({ before: previous, after: next });
+      },
+      { intervalMs: pollMs, read },
+    );
+  });
+}
+
+export async function measureNetworkWatch(options, connection, deps = {}) {
+  const attempts = options.networkRuns;
+  const timeoutMs = options.networkTimeoutMs ?? NETWORK_WATCH_TIMEOUT_MS;
+  const pollMs = deps.pollMs ?? NETWORK_WATCH_POLL_MS;
+  const retryMs = deps.retryMs ?? NETWORK_WATCH_RETRY_MS;
+  const { connect } = await loadCoreBuilt();
+  const watch = deps.watchNetwork ?? connect.watchNetwork;
+  const read = deps.readNetworkSignature ?? (() => connect.networkSignature());
+  const prompt = deps.prompt ?? ((line) => process.stderr.write(`${line}\n`));
+  const recoverySamples = [];
+  const detail = [];
+  let failures = 0;
+  const snapshot = (error) => ({
+    attempts,
+    runs: recoverySamples.length,
+    failures,
+    timeoutMs,
+    pollMs,
+    recoveryMs: summarize(recoverySamples),
+    detail,
+    ...(error === undefined ? {} : { error }),
+  });
+  for (let index = 0; index < attempts; index += 1) {
+    const run = index + 1;
+    const promptAt = performance.now();
+    const deadline = promptAt + timeoutMs;
+    const pathBefore = connection.path();
+    prompt(
+      `network watch: run ${String(run)} of ${String(attempts)} switch network now (timeout ${String(round(timeoutMs / 1000, 1))} s)`,
+    );
+    let change;
+    try {
+      change = await waitForNetworkChange(watch, read, pollMs, deadline - performance.now());
+    } catch (error) {
+      failures += 1;
+      const message = `network watch run ${String(run)}: ${error instanceof Error ? error.message : String(error)}`;
+      detail.push({ run, error: message, changeWaitMs: round(performance.now() - promptAt) });
+      prompt(`network watch: run ${String(run)} failed: ${message}`);
+      const failure = new Error(message);
+      failure.networkWatch = snapshot(message);
+      throw failure;
+    }
+    const changedAt = performance.now();
+    const changeWaitMs = changedAt - promptAt;
+    prompt(`network watch: run ${String(run)} interface changed; restarting ICE and waiting for an RPC`);
+    let iceRestarts = 0;
+    let relayReconnects = 0;
+    let restartedState = null;
+    let recoveredAt = null;
+    let lastError = null;
+    const requestRestart = () => {
+      const id = typeof connection.stateId === "function" ? connection.stateId() : 0;
+      if (restartedState === id) return;
+      restartedState = id;
+      iceRestarts += 1;
+      Promise.resolve()
+        .then(() => connection.restartDirect())
+        .catch(() => undefined);
+    };
+    const relayReady = () =>
+      typeof connection.relayReady === "function" ? connection.relayReady() : true;
+    while (performance.now() < deadline) {
+      if (!relayReady()) {
+        try {
+          const remaining = deadline - performance.now();
+          if (remaining <= 0) break;
+          const reconnected = await withTimeout(
+            Promise.resolve().then(() => connection.ensureRelay(remaining)),
+            remaining,
+          );
+          if (reconnected !== false) {
+            relayReconnects += 1;
+            prompt(`network watch: run ${String(run)} relay reconnected`);
+          }
+        } catch (error) {
+          lastError = error;
+          if (performance.now() >= deadline) break;
+          await sleepTimer(Math.min(retryMs, Math.max(1, deadline - performance.now())));
+          continue;
+        }
+      }
+      requestRestart();
+      const client = connection.client;
+      if (client === null || client === undefined) {
+        if (performance.now() >= deadline) break;
+        await sleepTimer(Math.min(retryMs, Math.max(1, deadline - performance.now())));
+        continue;
+      }
+      const remaining = deadline - performance.now();
+      if (remaining <= 0) break;
+      try {
+        await client.call(
+          "app.version",
+          { version: BENCH_VERSION, minServer: BENCH_VERSION },
+          Math.min(NETWORK_WATCH_RPC_TIMEOUT_MS, remaining),
+        );
+        recoveredAt = performance.now();
+        break;
+      } catch (error) {
+        lastError = error;
+      }
+      if (performance.now() >= deadline) break;
+      await sleepTimer(Math.min(retryMs, Math.max(1, deadline - performance.now())));
+    }
+    if (recoveredAt === null) {
+      failures += 1;
+      const detailText = lastError instanceof Error ? `. Last error: ${lastError.message}` : "";
+      const message = `network watch run ${String(run)}: no RPC answer within ${String(timeoutMs)} ms${detailText}`;
+      detail.push({ run, error: message, changeWaitMs: round(changeWaitMs), iceRestarts, relayReconnects });
+      prompt(`network watch: run ${String(run)} failed: ${message}`);
+      const failure = new Error(message);
+      failure.networkWatch = snapshot(message);
+      throw failure;
+    }
+    const recoveryMs = recoveredAt - changedAt;
+    const pathAfter = connection.path();
+    recoverySamples.push(recoveryMs);
+    const entry = {
+      run,
+      change,
+      changeWaitMs: round(changeWaitMs),
+      recoveryMs: round(recoveryMs),
+      pathBefore: pathBefore?.kind ?? null,
+      pathAfter: pathAfter?.kind ?? null,
+      iceRestarts,
+      relayReconnects,
+    };
+    detail.push(entry);
+    prompt(
+      `network watch: run ${String(run)} recovered in ${String(entry.recoveryMs)} ms (${entry.pathAfter ?? "no path"})`,
+    );
+  }
+  return snapshot();
 }
 
 async function setupModel(socketPath, model, runs) {
@@ -1911,6 +2238,8 @@ async function main() {
         netem: options.netem,
         relaySeconds: options.relaySeconds,
         networkRuns: options.networkRuns,
+        networkWatch: options.networkWatch,
+        networkTimeoutMs: options.networkTimeoutMs,
         rpcProbe: "features.report",
       },
       results: { tuiRedraw },
@@ -1935,7 +2264,20 @@ async function main() {
         );
       }
       if (options.networkRuns > 0) {
-        result.results.networkChange = await measureNetworkChange(options, mainConnection);
+        if (options.networkWatch) {
+          try {
+            result.results.networkWatch = await measureNetworkWatch(options, mainConnection, { connect });
+          } catch (error) {
+            if (error !== null && typeof error === "object" && error.networkWatch !== undefined) {
+              result.results.networkWatch = error.networkWatch;
+            }
+            result.error = error instanceof Error ? error.message : String(error);
+            if (options.json !== null) writeFileSync(options.json, `${JSON.stringify(result, null, 2)}\n`);
+            throw error;
+          }
+        } else {
+          result.results.networkChange = await measureNetworkChange(options, mainConnection);
+        }
       }
       if (!options.skipTransfer) {
         await waitFor(
@@ -1988,7 +2330,7 @@ async function main() {
       }
     } finally {
       mainConnection.close();
-      await mainConnection.client.waitClosed(1000);
+      await mainConnection.client?.waitClosed(1000);
     }
     emitResult(result, options);
   } finally {
@@ -2109,6 +2451,9 @@ export async function runClientPeer(options, deps = {}) {
       noise,
       ed25519PublicKey: connect.fromBase64url(publicJwk.x),
     };
+    const networkWatch = options.networkWatch || session.networkWatch === true;
+    let networkRuns = options.networkRuns > 0 ? options.networkRuns : (session.networkRuns ?? 0);
+    if (networkWatch && networkRuns === 0) networkRuns = session.runs ?? options.runs;
     const clientOptions = {
       ...options,
       path: session.path,
@@ -2116,7 +2461,9 @@ export async function runClientPeer(options, deps = {}) {
       netem: options.netem,
       runs: session.runs,
       rpcCalls: session.rpcCalls,
-      networkRuns: session.networkRuns ?? 0,
+      networkRuns,
+      networkWatch,
+      networkTimeoutMs: options.networkTimeoutMs ?? session.networkTimeoutMs ?? null,
     };
     tempRoot = mkdtempSync(path.join(process.env.TMPDIR ?? tmpdir(), "maru-connect-peer-client-"));
     const transferPath = path.join(tempRoot, "bench-transfer.bin");
@@ -2162,6 +2509,8 @@ export async function runClientPeer(options, deps = {}) {
         ice: session.ice,
         netem: clientOptions.netem ?? null,
         networkRuns: clientOptions.networkRuns,
+        networkWatch: clientOptions.networkWatch,
+        networkTimeoutMs: clientOptions.networkTimeoutMs,
         rpcProbe: "features.report",
       },
       results: {},
@@ -2175,7 +2524,21 @@ export async function runClientPeer(options, deps = {}) {
       result.results.appVersionRpc = await measureAppVersionRpc(clientOptions, mainConnection.client);
       if (!session.skipToken) result.results.firstToken = await measureFirstTokenClient(mainConnection.client, session.conversations);
       if (clientOptions.networkRuns > 0) {
-        result.results.networkChange = await measureNetworkChange(clientOptions, mainConnection);
+        if (clientOptions.networkWatch) {
+          try {
+            result.results.networkWatch = await measureNetworkWatch(clientOptions, mainConnection, {
+              ...deps,
+              connect,
+            });
+          } catch (error) {
+            if (error !== null && typeof error === "object" && error.networkWatch !== undefined) {
+              result.results.networkWatch = error.networkWatch;
+            }
+            throw error;
+          }
+        } else {
+          result.results.networkChange = await measureNetworkChange(clientOptions, mainConnection);
+        }
       }
       if (!session.skipTransfer) {
         let baselineTimes = [];
@@ -2221,7 +2584,7 @@ export async function runClientPeer(options, deps = {}) {
       }
     } finally {
       mainConnection.close();
-      await mainConnection.client.waitClosed(1_000);
+      await mainConnection.client?.waitClosed(1_000);
     }
     emitResult(result, options);
   } catch (error) {
@@ -2341,13 +2704,21 @@ async function runServerPeer(options) {
       rpcCalls: options.rpcCalls,
       tokenRuns,
       networkRuns: options.networkRuns,
+      networkWatch: options.networkWatch,
+      networkTimeoutMs: options.networkTimeoutMs,
       skipTransfer: options.skipTransfer,
       skipChat: options.skipChat,
     };
     writeFileSync(options.serveSession, `${JSON.stringify(session, null, 2)}\n`);
+    const markerTimeoutMs = Math.max(
+      180_000,
+      options.networkRuns > 0
+        ? options.networkRuns * (options.networkTimeoutMs ?? NETWORK_WATCH_TIMEOUT_MS) + 120_000
+        : 0,
+    );
     const marker = await waitForClientMarker(
       () => unixRpc(socketPath, "conversation.read", { conversation: session.transferConversation }, 5_000),
-      180_000,
+      markerTimeoutMs,
     );
     const clientError = marker.kind === "error" ? marker.error : null;
     const transferRuns = options.transferRuns ?? options.runs;

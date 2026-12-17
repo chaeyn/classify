@@ -2,6 +2,7 @@ export * from "./bytes.js";
 export * from "./files.js";
 export * from "./identity.js";
 export * from "./mux.js";
+export * from "./network.js";
 export * from "./noise.js";
 export * from "./race.js";
 export * from "./session.js";

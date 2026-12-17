@@ -22,7 +22,9 @@ import {
   fileAskHandler,
   measureAppVersionRpc,
   measureNetworkChange,
+  measureNetworkWatch,
   measureRpc,
+  watchRelayPath,
 } from "./connect-bench.mjs";
 import { labArgs } from "./connect-bench-lab.mjs";
 import * as protocol from "../packages/protocol/dist/index.js";
@@ -99,6 +101,28 @@ test("parseArgs takes network-change runs on the direct path", () => {
   const options = parseArgs(["--path", "direct", "--network-runs", "5"]);
   assert.equal(options.networkRuns, 5);
   assert.throws(() => parseArgs(["--path", "relay", "--network-runs", "1"]), /--network-runs needs --path direct/);
+});
+
+test("parseArgs takes network watch, defaults its runs, and keeps the timeout", () => {
+  const watched = parseArgs(["--path", "direct", "--network-watch"]);
+  assert.equal(watched.networkWatch, true);
+  assert.equal(watched.networkRuns, 5);
+  const timed = parseArgs([
+    "--path",
+    "direct",
+    "--network-watch",
+    "--runs",
+    "3",
+    "--network-timeout-ms",
+    "1500",
+  ]);
+  assert.equal(timed.networkRuns, 3);
+  assert.equal(timed.networkTimeoutMs, 1500);
+  const client = parseArgs(["--client-session", "client.json", "--network-watch"]);
+  assert.equal(client.networkWatch, true);
+  assert.equal(client.networkRuns, 0);
+  assert.throws(() => parseArgs(["--path", "relay", "--network-watch"]), /--network-watch needs --path direct/);
+  assert.throws(() => parseArgs(["--path", "direct", "--network-timeout-ms", "0"]), /--network-timeout-ms needs a positive whole number/);
 });
 
 test("parseArgs refuses bad paths, ice modes, counts, and percentages", () => {
@@ -385,6 +409,313 @@ test("measureNetworkChange fails when the direct path does not come back", async
     measureNetworkChange({ networkRuns: 1, networkTimeoutMs: 25 }, connection),
     /the direct path did not return/,
   );
+});
+
+test("networkSignature and watchNetwork detect an interface change", async () => {
+  const before = connect.networkSignature({
+    en0: [{ family: "IPv4", address: "192.0.2.10", internal: false }],
+    lo0: [{ family: "IPv4", address: "127.0.0.1", internal: true }],
+  });
+  const after = connect.networkSignature({
+    en0: [{ family: "IPv4", address: "198.51.100.20", internal: false }],
+  });
+  assert.notEqual(before, after);
+  let reads = 0;
+  const snapshots = [before, before, after, before];
+  const changes = [];
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("watchNetwork did not call onChange")), 500);
+    let stop = () => {};
+    stop = connect.watchNetwork(
+      (next, previous) => {
+        changes.push([previous, next]);
+        clearTimeout(timer);
+        stop();
+        resolve();
+      },
+      {
+        intervalMs: 5,
+        read: () => snapshots[Math.min(reads++, snapshots.length - 1)],
+      },
+    );
+  });
+  assert.deepEqual(changes, [[before, after]]);
+});
+
+test("measureNetworkWatch prompts, detects an interface change, restarts ICE, reconnects a dropped relay, and records recovery per run", async () => {
+  const prompts = [];
+  const detectedAt = [];
+  const answeredAt = [];
+  let signature = "en0|IPv4|192.0.2.10|0";
+  let relayUp = true;
+  let ready = true;
+  let stateId = 1;
+  let iceRestarts = 0;
+  let relayReconnects = 0;
+  const connection = {
+    path: () => ({ id: stateId, kind: relayUp ? "direct" : "relay" }),
+    restartDirect: async () => {
+      iceRestarts += 1;
+      ready = true;
+    },
+    relayReady: () => relayUp,
+    ensureRelay: async () => {
+      relayReconnects += 1;
+      relayUp = true;
+      ready = false;
+      stateId += 1;
+      return true;
+    },
+    stateId: () => stateId,
+    client: {
+      call: async () => {
+        if (!relayUp || !ready) throw new Error("connect: the session has no path");
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        answeredAt.push(performance.now());
+        return {};
+      },
+    },
+  };
+  const result = await measureNetworkWatch(
+    { networkRuns: 2, networkTimeoutMs: 500 },
+    connection,
+    {
+      readNetworkSignature: () => signature,
+      pollMs: 5,
+      retryMs: 5,
+      prompt: (line) => {
+        prompts.push(line);
+        const match = /run (\d+) of/.exec(line);
+        if (!match) return;
+        const run = Number(match[1]);
+        setTimeout(() => {
+          relayUp = false;
+          ready = false;
+          signature = run === 1 ? "en0|IPv4|198.51.100.20|0" : "en0|IPv4|192.0.2.10|0";
+          detectedAt.push(performance.now());
+        }, 5);
+      },
+    },
+  );
+  assert.equal(prompts.filter((line) => line.includes("switch network now")).length, 2);
+  assert.equal(iceRestarts, 2);
+  assert.equal(relayReconnects, 2);
+  assert.equal(result.attempts, 2);
+  assert.equal(result.runs, 2);
+  assert.equal(result.recoveryMs.samples, 2);
+  assert.equal(result.detail.length, 2);
+  for (const [index, entry] of result.detail.entries()) {
+    assert.equal(entry.run, index + 1);
+    assert.equal(entry.relayReconnects, 1);
+    assert.equal(entry.iceRestarts, 1);
+    assert.equal(entry.pathAfter, "direct");
+    assert.ok(entry.recoveryMs >= 5, `recovery ${entry.recoveryMs} should include the RPC wait`);
+    assert.ok(entry.changeWaitMs >= 0);
+    const wall = answeredAt[index] - detectedAt[index];
+    assert.ok(entry.recoveryMs <= wall + 5, `recovery ${entry.recoveryMs} should run from the detected change, wall ${wall}`);
+  }
+});
+
+test("measureNetworkWatch fails on a per-run timeout with partial JSON details", async () => {
+  const prompts = [];
+  let restartCalls = 0;
+  const connection = {
+    path: () => ({ id: 1, kind: "direct" }),
+    restartDirect: async () => {
+      restartCalls += 1;
+    },
+    relayReady: () => true,
+    ensureRelay: async () => false,
+    stateId: () => 1,
+    client: { call: async () => ({}) },
+  };
+  const started = performance.now();
+  await assert.rejects(
+    measureNetworkWatch(
+      { networkRuns: 2, networkTimeoutMs: 60 },
+      connection,
+      { readNetworkSignature: () => "same", prompt: (line) => prompts.push(line), pollMs: 5, retryMs: 5 },
+    ),
+    (error) => {
+      assert.match(error.message, /network watch run 1.*interface change/i);
+      assert.equal(error.networkWatch.attempts, 2);
+      assert.equal(error.networkWatch.runs, 0);
+      assert.equal(error.networkWatch.detail.length, 1);
+      assert.match(error.networkWatch.detail[0].error, /interface change/i);
+      return true;
+    },
+  );
+  const elapsed = performance.now() - started;
+  assert.ok(elapsed < 400, `timed out in ${elapsed} ms`);
+  assert.equal(restartCalls, 0);
+  assert.equal(prompts.filter((line) => line.includes("switch network now")).length, 1);
+});
+
+test("watchRelayPath reports relay loss once and ignores other path changes", () => {
+  let relay = true;
+  const pathListeners = new Set();
+  const closeListeners = new Set();
+  const session = {
+    pathIdFor: (kind) => (kind === "relay" && relay ? 1 : null),
+    addPathListener: (listener) => {
+      pathListeners.add(listener);
+      return () => pathListeners.delete(listener);
+    },
+    addCloseListener: (listener) => {
+      closeListeners.add(listener);
+      return () => closeListeners.delete(listener);
+    },
+  };
+  const losses = [];
+  const stop = watchRelayPath(session, () => losses.push(performance.now()));
+  for (const listener of pathListeners) listener({ id: 2, kind: "direct" });
+  assert.equal(losses.length, 0);
+  relay = false;
+  for (const listener of pathListeners) listener(null);
+  assert.equal(losses.length, 1);
+  for (const listener of pathListeners) listener(null);
+  for (const listener of closeListeners) listener(1006, "closed");
+  assert.equal(losses.length, 1);
+  stop();
+});
+
+test("the network watch client exits, writes JSON, and reports a timeout", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "bench-watch-timeout-"));
+  const markerFile = path.join(dir, "marker.txt");
+  const clientJson = path.join(dir, "client.json");
+  const sessionFile = path.join(dir, "session.json");
+  const harnessFile = path.join(dir, "watch-harness.mjs");
+  let childPid = null;
+  try {
+    const { privateKey } = generateKeyPairSync("ed25519");
+    const noise = connect.generateNoiseKeypair();
+    const noiseJwk = noise.privateKey.export({ format: "jwk" });
+    writeFileSync(
+      sessionFile,
+      JSON.stringify({
+        version: 1,
+        path: "direct",
+        ice: "stun",
+        keyReach: { server: "test-server", publicKey: "test-key", relays: ["http://relay.example.com"] },
+        addressUrl: null,
+        device: "test-box",
+        devicePrivateKey: privateKey.export({ format: "pem", type: "pkcs8" }),
+        noisePrivateKey: noiseJwk.d,
+        conversations: [{ id: "bench-token-0", conversation: "conv-0" }],
+        baselineConversation: "conv-base",
+        transferConversation: "conv-transfer",
+        transferBytes: 1024,
+        runs: 1,
+        rpcCalls: 1,
+        tokenRuns: 1,
+        networkRuns: 1,
+        networkWatch: true,
+        skipTransfer: true,
+        skipToken: true,
+        skipChat: true,
+      }),
+    );
+    writeFileSync(
+      harnessFile,
+      `import { writeFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+const [benchUrl, protocolUrl, connectUrl, sessionFile, jsonFile, markerFile] = process.argv.slice(2);
+const { parseArgs, runClientPeer } = await import(pathToFileURL(benchUrl).href);
+const protocol = await import(pathToFileURL(protocolUrl).href);
+const connect = await import(pathToFileURL(connectUrl).href);
+const makeConnection = () => {
+  const client = { call: async () => ({}), waitClosed: async () => {}, close() {} };
+  return {
+    client,
+    transport: {},
+    hello: {},
+    connectMs: 1,
+    directMs: 1,
+    peer: null,
+    tunnel: {},
+    relayCounters: null,
+    path: () => ({ id: 1, kind: "direct" }),
+    dropPath: () => {},
+    restartDirect: async () => {},
+    relayReady: () => true,
+    ensureRelay: async () => false,
+    stateId: () => 1,
+    close() {},
+  };
+};
+const options = parseArgs([
+  "--client-session", sessionFile,
+  "--json", jsonFile,
+  "--network-watch",
+  "--network-runs", "1",
+  "--network-timeout-ms", "40",
+  "--skip-transfer", "--skip-token", "--skip-chat",
+]);
+try {
+  await runClientPeer(options, {
+    loadCore: async () => ({ protocol, connect }),
+    openClient: async () => makeConnection(),
+    readNetworkSignature: () => "same",
+    prompt: () => {},
+    pollMs: 5,
+    retryMs: 5,
+    postErrorMarker: async (text) => writeFileSync(markerFile, text),
+    markerTimeoutMs: 100,
+  });
+  process.exitCode = 2;
+} catch (error) {
+  process.stderr.write(String(error?.message ?? error) + "\\n");
+  process.exitCode = 1;
+}
+`,
+    );
+    const spawned = spawn(
+      process.execPath,
+      [
+        harnessFile,
+        path.resolve("scripts/connect-bench.mjs"),
+        path.resolve("packages/protocol/dist/index.js"),
+        path.resolve("packages/protocol/dist/connect/index.js"),
+        sessionFile,
+        clientJson,
+        markerFile,
+      ],
+      { cwd: process.cwd(), stdio: ["ignore", "ignore", "pipe"] },
+    );
+    childPid = spawned.pid ?? null;
+    let stderr = "";
+    spawned.stderr.on("data", (chunk) => {
+      stderr += chunk.toString();
+    });
+    const started = Date.now();
+    const exited = await new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        spawned.kill("SIGKILL");
+        resolve({ timedOut: true });
+      }, 5000);
+      spawned.once("exit", (code, signal) => {
+        clearTimeout(timer);
+        resolve({ code, signal });
+      });
+    });
+    const elapsed = Date.now() - started;
+    assert.equal(exited.timedOut, undefined, `the client did not exit within 5 s: ${stderr}`);
+    assert.notEqual(exited.code, 0);
+    assert.ok(elapsed < 5000);
+    const result = JSON.parse(readFileSync(clientJson, "utf8"));
+    assert.match(result.error, /network watch run 1/i);
+    assert.equal(result.results.networkWatch.attempts, 1);
+    assert.equal(result.results.networkWatch.runs, 0);
+    assert.equal(result.results.networkWatch.detail.length, 1);
+    assert.match(result.results.networkWatch.detail[0].error, /interface change/i);
+  } finally {
+    if (childPid !== null) {
+      try {
+        process.kill(childPid, "SIGKILL");
+      } catch {}
+    }
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("the bench client reports binary file support only on Connect links", async () => {
