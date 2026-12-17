@@ -25,8 +25,28 @@ const DEFAULT_ICE_SERVERS = ["stun:stun.cloudflare.com:3478", "stun:stun.l.googl
 const DEVICE_CHUNK_BYTES = 524_288;
 const MAX_BINARY_ASK_BYTES = 4 * 1024 * 1024;
 const BENCH_VERSION = "0.1.0-beta.1";
-const TRANSFER_MARKER = "BENCH_TRANSFER_GO";
+export const TRANSFER_MARKER = "BENCH_TRANSFER_GO";
+export const CLIENT_ERROR_MARKER = "BENCH_TRANSFER_ERROR";
+const DIRECT_ATTACH_TIMEOUT_MS = 20_000;
 const require = createRequire(import.meta.url);
+
+export function clientErrorMarker(message) {
+  return `${CLIENT_ERROR_MARKER}: ${message}`;
+}
+
+function readClientMarker(messages) {
+  if (!Array.isArray(messages)) return null;
+  let error = null;
+  for (const message of messages) {
+    const text = message?.text;
+    if (typeof text !== "string") continue;
+    if (text === TRANSFER_MARKER) return { kind: "transfer", error: null };
+    if (error === null && text.startsWith(CLIENT_ERROR_MARKER)) {
+      error = text.slice(CLIENT_ERROR_MARKER.length).replace(/^:\s*/, "");
+    }
+  }
+  return error === null ? null : { kind: "error", error };
+}
 
 function wranglerBinPath() {
   return path.join(path.dirname(require.resolve("wrangler/package.json")), "bin", "wrangler.js");
@@ -419,6 +439,25 @@ async function waitFor(label, predicate, timeoutMs = 30_000) {
   }
 }
 
+export async function waitForClientMarker(read, timeoutMs = 180_000) {
+  let marker = null;
+  await waitFor(
+    "the client transfer marker",
+    async () => {
+      let page;
+      try {
+        page = await read();
+      } catch {
+        return false;
+      }
+      marker = readClientMarker(page?.messages);
+      return marker !== null;
+    },
+    timeoutMs,
+  );
+  return marker;
+}
+
 async function unixRpc(socketPath, method, params, timeoutMs = 60_000) {
   const response = await unixRequest(socketPath, "POST", "/rpc", { id: 1, method, params }, timeoutMs);
   if (response?.ok !== true) {
@@ -791,7 +830,7 @@ async function dialKeySession(keyReach, identity, options, connect, tunnel, nete
   if (keyReach.relays.length === 0) throw new Error("the key reach has no relay");
   const attempts = keyReach.relays.map(async (relay) => {
     const counter = { sent: 0, received: 0 };
-    const ws = await openRelayWebSocket(relay, keyReach.server);
+    const ws = await openRelayWebSocket(relay, keyReach.server, options?.connectTimeoutMs ?? 15_000);
     const stream = streamFromWebSocket(ws, counter, netem);
     try {
       const session = await connect.ConnectSession.connect(stream, {
@@ -1094,110 +1133,155 @@ async function createAddressClient(addressUrl, identity, device, onAsk, protocol
   const transport = await transportFromWebSocket(addressUrl, 15_000, netem);
   const client = new ProtocolClient(transport, { device, privateKey: identity.privateKey, onAsk }, protocol, connect);
   const started = performance.now();
-  const hello = await client.start();
-  return { client, transport, hello, connectMs: performance.now() - started };
+  try {
+    const hello = await client.start();
+    return { client, transport, hello, connectMs: performance.now() - started };
+  } catch (error) {
+    try {
+      client.close();
+    } catch {}
+    try {
+      if (typeof transport.websocket?.terminate === "function") transport.websocket.terminate();
+      else transport.close();
+    } catch {}
+    throw error;
+  }
 }
 
-async function createKeyClient(keyReach, identity, device, options, onAsk, protocol, connect) {
+function closeDialed(dialed, directLink, client) {
+  try {
+    client?.close();
+  } catch {}
+  try {
+    directLink?.close();
+  } catch {}
+  try {
+    dialed.session.close();
+  } catch {}
+  try {
+    if (typeof dialed.ws?.terminate === "function") dialed.ws.terminate();
+    else dialed.ws?.close();
+  } catch {}
+}
+
+async function createKeyClient(keyReach, identity, device, options, onAsk, protocol, connect, deps = {}) {
   const started = performance.now();
   const tunnel = { websocket: null, counters: null, stream: null };
-  const dialed = await dialKeySession(keyReach, identity, options, connect, tunnel, options.netem ?? null);
+  const dialed = await (deps.dialKeySession ?? dialKeySession)(
+    keyReach,
+    identity,
+    options,
+    connect,
+    tunnel,
+    options.netem ?? null,
+  );
   const session = dialed.session;
   let directLink = null;
   let peer = null;
   let directMs = null;
-  if (options.path === "direct") {
-    const iceServers = options.ice === "host" ? [] : DEFAULT_ICE_SERVERS;
-    let resolveDirect = null;
-    let rejectDirect = null;
-    const directPromise = new Promise((resolve, reject) => {
-      resolveDirect = resolve;
-      rejectDirect = reject;
-    });
-    const stopListening = session.addPathListener((path) => {
-      if (path?.kind === "direct") resolveDirect?.();
-    });
-    directLink = connect.attachWebRtc({
-      session,
-      role: "offerer",
-      createPeer: () => {
-        peer = new BenchPeer(`maru-bench-${randomUUID().slice(0, 8)}`, iceServers, options.netem ?? null);
-        return peer;
-      },
-      onStream: async (stream) => {
-        const id = await connect.attachPath(session, stream, {
-          rank: connect.PATH_RANK.direct,
-          kind: "direct",
-        });
-        if (id === null) {
-          stream.close(1006, "direct path refused");
-          return;
-        }
-        resolveDirect?.();
-      },
-    });
-    await directLink.start();
-    const timer = setTimeout(() => rejectDirect?.(new Error("the direct path did not attach")), 20_000);
-    try {
-      if (session.path?.kind === "direct") resolveDirect?.();
-      await directPromise;
-    } finally {
-      clearTimeout(timer);
-      stopListening();
+  let client = null;
+  try {
+    if (options.path === "direct") {
+      const iceServers = options.ice === "host" ? [] : DEFAULT_ICE_SERVERS;
+      let resolveDirect = null;
+      let rejectDirect = null;
+      const directPromise = new Promise((resolve, reject) => {
+        resolveDirect = resolve;
+        rejectDirect = reject;
+      });
+      const stopListening = session.addPathListener((path) => {
+        if (path?.kind === "direct") resolveDirect?.();
+      });
+      const attachWebRtc = deps.attachWebRtc ?? connect.attachWebRtc;
+      directLink = attachWebRtc({
+        session,
+        role: "offerer",
+        createPeer: () => {
+          peer = new BenchPeer(`maru-bench-${randomUUID().slice(0, 8)}`, iceServers, options.netem ?? null);
+          return peer;
+        },
+        onStream: async (stream) => {
+          const id = await connect.attachPath(session, stream, {
+            rank: connect.PATH_RANK.direct,
+            kind: "direct",
+          });
+          if (id === null) {
+            stream.close(1006, "direct path refused");
+            return;
+          }
+          resolveDirect?.();
+        },
+      });
+      let timer = null;
+      try {
+        await directLink.start();
+        timer = setTimeout(
+          () => rejectDirect?.(new Error("the direct path did not attach")),
+          options.directTimeoutMs ?? DIRECT_ATTACH_TIMEOUT_MS,
+        );
+        if (session.path?.kind === "direct") resolveDirect?.();
+        await directPromise;
+      } finally {
+        if (timer !== null) clearTimeout(timer);
+        stopListening();
+      }
+      directMs = performance.now() - started;
     }
-    directMs = performance.now() - started;
-  }
-  const mux = new connect.ConnectMux(session);
-  const transport = connectTransport(session, mux);
-  const binary = {
-    send: (data) => mux.send(3, data),
-    subscribe: (listener) => session.subscribe(3, listener),
-  };
-  const client = new ProtocolClient(
-    transport,
-    { device, privateKey: identity.privateKey, onAsk, binary },
-    protocol,
-    connect,
-  );
-  const hello = await client.start();
-  let transportCounters = null;
-  if (tunnel.counters !== null) {
-    transportCounters = {
-      sent: () => tunnel.counters.sent,
-      received: () => tunnel.counters.received,
+    const mux = new connect.ConnectMux(session);
+    const transport = connectTransport(session, mux);
+    const binary = {
+      send: (data) => mux.send(3, data),
+      subscribe: (listener) => session.subscribe(3, listener),
     };
+    client = new ProtocolClient(
+      transport,
+      { device, privateKey: identity.privateKey, onAsk, binary },
+      protocol,
+      connect,
+    );
+    const hello = await client.start();
+    let transportCounters = null;
+    if (tunnel.counters !== null) {
+      transportCounters = {
+        sent: () => tunnel.counters.sent,
+        received: () => tunnel.counters.received,
+      };
+    }
+    return {
+      client,
+      transport,
+      hello,
+      connectMs: performance.now() - started,
+      directMs,
+      peer,
+      tunnel,
+      relayCounters: transportCounters,
+      path: () => session.path,
+      dropPath: (id) => session.dropPath(id, 1006, "bench network change"),
+      restartDirect: () => {
+        if (directLink === null) throw new Error("this link has no direct path");
+        return directLink.restart();
+      },
+      close() {
+        client.close();
+        try {
+          directLink?.close();
+        } catch {}
+        try {
+          session.close();
+        } catch {}
+        try {
+          dialed.ws.close();
+        } catch {}
+      },
+    };
+  } catch (error) {
+    closeDialed(dialed, directLink, client);
+    throw error;
   }
-  return {
-    client,
-    transport,
-    hello,
-    connectMs: performance.now() - started,
-    directMs,
-    peer,
-    tunnel,
-    relayCounters: transportCounters,
-    path: () => session.path,
-    dropPath: (id) => session.dropPath(id, 1006, "bench network change"),
-    restartDirect: () => {
-      if (directLink === null) throw new Error("this link has no direct path");
-      return directLink.restart();
-    },
-    close() {
-      client.close();
-      try {
-        directLink?.close();
-      } catch {}
-      try {
-        session.close();
-      } catch {}
-      try {
-        dialed.ws.close();
-      } catch {}
-    },
-  };
 }
 
-async function openClient(options, keyReach, identity, device, addressUrl, onAsk, protocol, connect) {
+async function openClient(options, keyReach, identity, device, addressUrl, onAsk, protocol, connect, deps = {}) {
   if (options.path === "address") {
     const connection = await createAddressClient(addressUrl, identity, device, onAsk, protocol, connect, options.netem ?? null);
     return {
@@ -1210,7 +1294,7 @@ async function openClient(options, keyReach, identity, device, addressUrl, onAsk
       },
     };
   }
-  return createKeyClient(keyReach, identity, device, options, onAsk, protocol, connect);
+  return createKeyClient(keyReach, identity, device, options, onAsk, protocol, connect, deps);
 }
 
 export function fileAskHandler(state, connect) {
@@ -1958,53 +2042,105 @@ async function baselineClientChat(client, conversation) {
   return collector.times.slice(0, 400);
 }
 
-async function runClientPeer(options) {
-  const session = JSON.parse(readFileSync(options.clientSession, "utf8"));
-  if (session.baselineConversation === undefined || session.transferConversation === undefined) {
-    throw new Error("the session file has no chat conversations");
-  }
-  const { protocol, connect } = await loadCoreBuilt();
-  const privateKey = createPrivateKey(session.devicePrivateKey);
-  const publicJwk = createPublicKey(privateKey).export({ format: "jwk" });
-  if (typeof publicJwk.x !== "string") throw new Error("the device key has no public part");
-  const noise = connect.noiseKeypairFromPrivate(connect.fromBase64url(session.noisePrivateKey));
-  const identity = {
-    privateKey,
-    publicKey: publicJwk.x,
-    noise,
-    ed25519PublicKey: connect.fromBase64url(publicJwk.x),
-  };
-  const clientOptions = {
+export async function postClientErrorMarker(text, context, open = openClient) {
+  const { options, session, identity, onAsk, protocol, connect, deps = {} } = context;
+  const markerPath = session.path === "direct" ? "relay" : session.path;
+  if (markerPath !== "address" && (session.keyReach === null || session.keyReach === undefined)) return;
+  const timeoutMs = deps.markerTimeoutMs ?? 4_000;
+  const markerOptions = {
     ...options,
-    path: session.path,
-    ice: session.ice,
-    netem: options.netem,
-    runs: session.runs,
-    rpcCalls: session.rpcCalls,
-    networkRuns: session.networkRuns ?? 0,
+    path: markerPath,
+    runs: 1,
+    rpcCalls: 1,
+    networkRuns: 0,
+    skipTransfer: true,
+    skipToken: true,
+    skipChat: true,
+    connectTimeoutMs: timeoutMs,
   };
-  const tempRoot = mkdtempSync(path.join(process.env.TMPDIR ?? tmpdir(), "maru-connect-peer-client-"));
-  const transferPath = path.join(tempRoot, "bench-transfer.bin");
-  writeFileSync(transferPath, "");
-  truncateSync(transferPath, session.transferBytes);
-  const fileHandle = await openFile(transferPath, "r");
-  const baseAsk = fileAskHandler({ transferBytes: session.transferBytes, fileHandle }, connect);
-  const asks = { firstAt: null, lastDoneAt: null, count: 0 };
-  const onAsk = async (askId, name, params, reply, binary) => {
-    if (name !== "device.pull") return baseAsk(askId, name, params, reply, binary);
-    const at = performance.now();
-    if (asks.firstAt === null) asks.firstAt = at;
-    asks.count += 1;
-    try {
-      return await baseAsk(askId, name, params, reply, binary);
-    } finally {
-      asks.lastDoneAt = performance.now();
-    }
-  };
+  let connection = null;
   try {
+    connection = await open(
+      markerOptions,
+      session.keyReach,
+      identity,
+      session.device,
+      session.addressUrl,
+      onAsk,
+      protocol,
+      connect,
+      deps,
+    );
+    await connection.client.call(
+      "conversation.send",
+      { conversation: session.transferConversation, id: `client-error-${randomUUID().slice(0, 8)}`, text },
+      timeoutMs,
+    );
+  } finally {
+    if (connection !== null) {
+      try {
+        connection.close();
+      } finally {
+        await connection.client.waitClosed(1_000);
+      }
+    }
+  }
+}
+
+export async function runClientPeer(options, deps = {}) {
+  let session = null;
+  let result = null;
+  let context = null;
+  let tempRoot = null;
+  let fileHandle = null;
+  try {
+    session = JSON.parse(readFileSync(options.clientSession, "utf8"));
+    if (session.baselineConversation === undefined || session.transferConversation === undefined) {
+      throw new Error("the session file has no chat conversations");
+    }
+    const { protocol, connect } = await (deps.loadCore ?? loadCoreBuilt)();
+    const privateKey = createPrivateKey(session.devicePrivateKey);
+    const publicJwk = createPublicKey(privateKey).export({ format: "jwk" });
+    if (typeof publicJwk.x !== "string") throw new Error("the device key has no public part");
+    const noise = connect.noiseKeypairFromPrivate(connect.fromBase64url(session.noisePrivateKey));
+    const identity = {
+      privateKey,
+      publicKey: publicJwk.x,
+      noise,
+      ed25519PublicKey: connect.fromBase64url(publicJwk.x),
+    };
+    const clientOptions = {
+      ...options,
+      path: session.path,
+      ice: session.ice,
+      netem: options.netem,
+      runs: session.runs,
+      rpcCalls: session.rpcCalls,
+      networkRuns: session.networkRuns ?? 0,
+    };
+    tempRoot = mkdtempSync(path.join(process.env.TMPDIR ?? tmpdir(), "maru-connect-peer-client-"));
+    const transferPath = path.join(tempRoot, "bench-transfer.bin");
+    writeFileSync(transferPath, "");
+    truncateSync(transferPath, session.transferBytes);
+    fileHandle = await openFile(transferPath, "r");
+    const baseAsk = fileAskHandler({ transferBytes: session.transferBytes, fileHandle }, connect);
+    const asks = { firstAt: null, lastDoneAt: null, count: 0 };
+    const onAsk = async (askId, name, params, reply, binary) => {
+      if (name !== "device.pull") return baseAsk(askId, name, params, reply, binary);
+      const at = performance.now();
+      if (asks.firstAt === null) asks.firstAt = at;
+      asks.count += 1;
+      try {
+        return await baseAsk(askId, name, params, reply, binary);
+      } finally {
+        asks.lastDoneAt = performance.now();
+      }
+    };
+    context = { options: clientOptions, session, identity, onAsk, protocol, connect, deps };
+    const open = deps.openClient ?? openClient;
     const connectionFactory = () =>
-      openClient(clientOptions, session.keyReach, identity, session.device, session.addressUrl, onAsk, protocol, connect);
-    const result = {
+      open(clientOptions, session.keyReach, identity, session.device, session.addressUrl, onAsk, protocol, connect, deps);
+    result = {
       version: 1,
       role: "client",
       generatedAt: new Date().toISOString(),
@@ -2088,9 +2224,31 @@ async function runClientPeer(options) {
       await mainConnection.client.waitClosed(1_000);
     }
     emitResult(result, options);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (result === null) {
+      result = {
+        version: 1,
+        role: "client",
+        generatedAt: new Date().toISOString(),
+        results: {},
+      };
+    }
+    result.error = message;
+    if (session?.path === "direct" && result.results.connect !== undefined && result.results.direct === undefined) {
+      result.results.direct = summarizeDirect(result.results.connect);
+    }
+    if (options.json !== null) writeFileSync(options.json, `${JSON.stringify(result, null, 2)}\n`);
+    if (context !== null) {
+      try {
+        const report = deps.postErrorMarker ?? ((text) => postClientErrorMarker(text, context, deps.openClient ?? openClient));
+        await report(clientErrorMarker(message));
+      } catch {}
+    }
+    throw error;
   } finally {
-    await fileHandle.close().catch(() => undefined);
-    rmSync(tempRoot, { recursive: true, force: true });
+    if (fileHandle !== null) await fileHandle.close().catch(() => undefined);
+    if (tempRoot !== null) rmSync(tempRoot, { recursive: true, force: true });
   }
 }
 
@@ -2187,22 +2345,15 @@ async function runServerPeer(options) {
       skipChat: options.skipChat,
     };
     writeFileSync(options.serveSession, `${JSON.stringify(session, null, 2)}\n`);
-    await waitFor(
-      "the client transfer marker",
-      async () => {
-        try {
-          const page = await unixRpc(socketPath, "conversation.read", { conversation: session.transferConversation }, 5_000);
-          return (page.messages ?? []).some((message) => typeof message.text === "string" && message.text === TRANSFER_MARKER);
-        } catch {
-          return false;
-        }
-      },
+    const marker = await waitForClientMarker(
+      () => unixRpc(socketPath, "conversation.read", { conversation: session.transferConversation }, 5_000),
       180_000,
     );
+    const clientError = marker.kind === "error" ? marker.error : null;
     const transferRuns = options.transferRuns ?? options.runs;
     const samples = [];
-    let transferError = null;
-    if (!options.skipTransfer) {
+    let transferError = clientError;
+    if (clientError === null && !options.skipTransfer) {
       try {
         await waitFor(
           "the device to be online",
@@ -2240,19 +2391,21 @@ async function runServerPeer(options) {
     const serverResult = {
       role: "server",
       generatedAt: new Date().toISOString(),
-      transfer: options.skipTransfer
-        ? { skipped: true }
-        : transferError !== null
-          ? { error: transferError, runs: samples.length }
-          : {
-              runs: samples.length,
-              elapsedMs: summarize(samples),
-              mibPerSecond: summarize(samples.map((ms) => options.transferBytes / 1024 / 1024 / (ms / 1000))),
-              bytes: options.transferBytes,
-            },
+      ...(clientError === null ? {} : { clientError }),
+      transfer:
+        options.skipTransfer && clientError === null
+          ? { skipped: true }
+          : transferError !== null
+            ? { error: transferError, runs: samples.length }
+            : {
+                runs: samples.length,
+                elapsedMs: summarize(samples),
+                mibPerSecond: summarize(samples.map((ms) => options.transferBytes / 1024 / 1024 / (ms / 1000))),
+                bytes: options.transferBytes,
+              },
     };
     writeFileSync(options.serverOut, `${JSON.stringify(serverResult, null, 2)}\n`);
-    await sleepTimer(8_000);
+    if (clientError === null) await sleepTimer(8_000);
   } finally {
     if (model !== null) await model.close().catch(() => undefined);
     if (proxy !== null) await proxy.close().catch(() => undefined);
