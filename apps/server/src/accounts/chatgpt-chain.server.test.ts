@@ -127,7 +127,7 @@ describe("ChatGPT plan in Maru's harness", () => {
     });
     const models = await callMethod(started.daemon.socketPath, "model.list", { account: "plan" });
     expect(models.accounts[0]).toMatchObject({ builtIn: false });
-    expect(models.accounts[0]?.models.map((model) => model.id)).toEqual([PLAN_MODEL]);
+    expect(models.accounts[0]?.models.map((model) => model.id)).toEqual(["gpt-6-2-sol", "gpt-6-1-sol", PLAN_MODEL]);
 
     started.openai.reply(
       () =>
