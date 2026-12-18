@@ -243,9 +243,7 @@ describe('run card', () => {
     installDevicesSnapshot(null)
     const device = { ...card(null), command: 'crontab -l', device: 'dev-main' }
     render(<RunCard message={message('run-3', 'assistant', '', 1)} card={device} />)
-    expect(
-      await screen.findByText(/No Maru app is connected on test-box/, undefined, { exact: false }),
-    ).toBeTruthy()
+    expect(await screen.findByText(/No Maru app is connected on test-box/)).toBeTruthy()
     expect(screen.getByText(/opens in that computer's terminal/)).toBeTruthy()
     expect(screen.getByText(/stays out of the chat/)).toBeTruthy()
   })
