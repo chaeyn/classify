@@ -1722,6 +1722,11 @@ function seedDraftCards(start: number): Message[] {
       tool: 'send_message',
       review: 'Matches your request to mail the checklist.',
       expiresAt: later,
+      arguments: {
+        to: 'staff@example.com',
+        subject: 'Release checklist for Friday',
+        body: 'Hi all,\n\nThe release checklist for Friday is attached. Please tick your items by Thursday noon.\n\nThanks',
+      },
       preview: {
         form: 'mapped',
         to: 'staff@example.com',
@@ -1809,6 +1814,28 @@ function seedDraftCards(start: number): Message[] {
         subject: null,
         body: 'The trip is moved to next week.',
         attachments: [],
+      },
+    }),
+    draftCard('fake-draft-edited', start + 6 * SECOND, {
+      state: 'pending',
+      address: 'chat/work',
+      tool: 'flow_send_chat_message',
+      review: 'Matches your request to post the release update.',
+      expiresAt: later,
+      edited: true,
+      arguments: {
+        roomId: 'room-7f3a2c',
+        contents: 'The release checklist went out to the school list at noon.',
+        subject: 'Release checklist',
+      },
+      preview: {
+        form: 'table',
+        observed: 'Release team',
+        rows: [
+          { name: 'roomId', value: 'room-7f3a2c' },
+          { name: 'contents', value: 'The release checklist went out to the school list at noon.' },
+          { name: 'subject', value: 'Release checklist' },
+        ],
       },
     }),
   ]

@@ -34,6 +34,7 @@ The opt-in list:
 | Markdown bodies (messages, notes, memory, SOUL) and their fallbacks | `.markdown`, `.plain-text` |
 | Code anywhere, including code blocks, paths and commands | `pre`, `code` |
 | Work trace and tool output | `.work-body-content` |
+| Draft card body and table values | `.draft-card-body`, `.draft-card-table td` |
 | SOUL text and SOUL diff | `.bot-info-soul`, `.soul-diff-body` |
 | Memory and note previews | `.memory-preview`, `.notes-preview` |
 | File pane text: PDF text layer, JSON and office text, CSV tables | `.pdfViewer`, `.file-json`, `.file-table-wrap` |

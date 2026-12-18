@@ -1,5 +1,5 @@
 import { testDevice } from './test-device'
-import type { EventFrame } from '@chaeyn/maru-protocol'
+import { METHOD_NAMES, type ErrorCode, type EventFrame } from '@chaeyn/maru-protocol'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ApprovalRequest } from '../../shared/approvals'
 import { createServerApprovalsService, toApprovalRequest } from './approvals'
@@ -155,6 +155,124 @@ describe('Maru Server approvals', () => {
     })
     expect(h.approvals.snapshot().pending).toEqual([])
     expect(await h.approvals.resolve('ap-5', 'deny')).toEqual({ ok: false, reason: 'not-pending' })
+  })
+
+  it('edits a draft approval with a keyed approval.edit call', async () => {
+    const h = await setup()
+    h.server.requestDraft({
+      id: 'draft-1',
+      bot: 'scout',
+      summary: 'chat/work post_reply',
+      preview: {
+        form: 'table',
+        address: 'chat/work',
+        rows: [
+          { name: 'channel', value: 'release' },
+          { name: 'text', value: 'hi' },
+        ],
+      },
+    })
+    await vi.waitFor(() => expect(h.approvals.has('draft-1')).toBe(true))
+
+    expect(await h.approvals.edit('draft-1', { channel: 'release', text: 'edited' })).toEqual({
+      ok: true,
+      arguments: { channel: 'release', text: 'edited' },
+      observed: null,
+      preview: {
+        form: 'table',
+        address: 'chat/work',
+        rows: [
+          { name: 'channel', value: 'release' },
+          { name: 'text', value: 'edited' },
+        ],
+      },
+      recipientChanged: false,
+    })
+    expect(
+      h.server.requests.flatMap((request) =>
+        request.method === 'approval.edit' ? [request.params] : [],
+      ),
+    ).toEqual([
+      {
+        id: 'draft-1',
+        arguments: { channel: 'release', text: 'edited' },
+        key: 'key-1',
+      },
+    ])
+  })
+
+  it('reports an edit as unsupported when the server lacks approval.edit', async () => {
+    const h = await setup((server) => {
+      server.features = METHOD_NAMES.filter((method) => method !== 'approval.edit')
+    })
+    h.server.requestDraft({
+      id: 'draft-1',
+      bot: 'scout',
+      summary: 'chat/work post_reply',
+      preview: { form: 'table', address: 'chat/work', rows: [{ name: 'text', value: 'hi' }] },
+    })
+    await vi.waitFor(() => expect(h.approvals.has('draft-1')).toBe(true))
+
+    expect(await h.approvals.edit('draft-1', { text: 'edited' })).toEqual({
+      ok: false,
+      reason: 'unsupported',
+    })
+    expect(
+      h.server.requests.flatMap((request) =>
+        request.method === 'approval.edit' ? [request.params] : [],
+      ),
+    ).toEqual([])
+  })
+
+  it('maps edit error codes and forgets a missing or answered draft', async () => {
+    const h = await setup()
+    expect(await h.approvals.edit('missing', { text: 'edited' })).toEqual({
+      ok: false,
+      reason: 'not_found',
+    })
+
+    const codes: readonly ErrorCode[] = [
+      'not_found',
+      'invalid_params',
+      'conflict',
+      'forbidden',
+      'unavailable',
+    ]
+    for (const code of codes) {
+      const id = `draft-${code}`
+      h.server.requestDraft({
+        id,
+        bot: 'scout',
+        summary: 'chat/work post_reply',
+        preview: { form: 'table', address: 'chat/work', rows: [{ name: 'text', value: 'hi' }] },
+      })
+      await vi.waitFor(() => expect(h.approvals.has(id)).toBe(true))
+      h.server.failNext = 'approval.edit'
+      h.server.failNextCode = code
+      expect(await h.approvals.edit(id, { text: 'edited' })).toEqual({
+        ok: false,
+        reason: code,
+        message: 'approval.edit failed',
+      })
+      if (code === 'not_found' || code === 'conflict') {
+        expect(h.approvals.has(id)).toBe(false)
+      }
+    }
+
+    h.server.requestDraft({
+      id: 'draft-internal',
+      bot: 'scout',
+      summary: 'chat/work post_reply',
+      preview: { form: 'table', address: 'chat/work', rows: [{ name: 'text', value: 'hi' }] },
+    })
+    await vi.waitFor(() => expect(h.approvals.has('draft-internal')).toBe(true))
+    h.server.failNext = 'approval.edit'
+    h.server.failNextCode = 'internal'
+    expect(await h.approvals.edit('draft-internal', { text: 'edited' })).toEqual({
+      ok: false,
+      reason: 'failed',
+      message: 'approval.edit failed',
+    })
   })
 
   it('resolves a run card without putting it in the ask dock', async () => {

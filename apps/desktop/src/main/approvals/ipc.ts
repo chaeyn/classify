@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { isPlainObject } from '@chaeyn/maru-protocol'
 import { ipcMain, Notification, type BrowserWindow } from 'electron'
 import {
   APPROVALS_CHANNELS,
@@ -85,11 +86,21 @@ export function startApprovals(
     }
     return service.resolve(id, decision)
   })
+  ipcMain.handle(APPROVALS_CHANNELS.edit, (event, id: unknown, arguments_: unknown) => {
+    if (event.sender !== mainWindow()?.webContents) {
+      return { ok: false, reason: 'failed', message: 'Unknown sender.' }
+    }
+    if (typeof id !== 'string' || !isPlainObject(arguments_)) {
+      return { ok: false, reason: 'invalid_params', message: 'Unknown edit.' }
+    }
+    return service.edit(id, arguments_)
+  })
 
   return () => {
     offChange()
     service.stop()
     ipcMain.removeHandler(APPROVALS_CHANNELS.snapshot)
     ipcMain.removeHandler(APPROVALS_CHANNELS.resolve)
+    ipcMain.removeHandler(APPROVALS_CHANNELS.edit)
   }
 }

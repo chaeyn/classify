@@ -82,9 +82,12 @@ test("every state has a unique id and a known scenario", () => {
     "draft-card-table-observed",
     "draft-card-table-tool",
     "draft-card-table-details",
+    "draft-card-mapped-editor",
+    "draft-card-table-editor",
     "draft-card-sent",
     "draft-card-discarded",
     "draft-card-expired",
+    "draft-card-edited",
     "chat-catch-up",
     "chat-catch-up-structure",
     "run-card-ran",
@@ -357,6 +360,21 @@ test("every state has a unique id and a known scenario", () => {
   for (const [id, enter, reveal] of [
     ["draft-card-table-observed", ["draft-card"], `.draft-card[data-message-id='draft:fake-draft-table-observed']`],
     ["draft-card-table-tool", ["draft-card"], `.draft-card[data-message-id='draft:fake-draft-table-tool']`],
+    [
+      "draft-card-mapped-editor",
+      ["draft-card"],
+      ".draft-card[data-message-id='draft:fake-draft-mapped'] .draft-card-edit-area",
+    ],
+    [
+      "draft-card-table-editor",
+      ["draft-card"],
+      ".draft-card[data-message-id='draft:fake-draft-table-observed'] .draft-card-edit-input",
+    ],
+    [
+      "draft-card-edited",
+      ["draft-card"],
+      ".draft-card[data-message-id='draft:fake-draft-edited']",
+    ],
     [
       "draft-card-table-details",
       ["draft-card", "details"],

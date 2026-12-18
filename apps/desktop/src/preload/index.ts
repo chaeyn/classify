@@ -867,6 +867,7 @@ const bridge: MaruBridge = {
       }
     },
     resolve: (id, decision) => ipcRenderer.invoke(APPROVALS_CHANNELS.resolve, id, decision),
+    edit: (id, arguments_) => ipcRenderer.invoke(APPROVALS_CHANNELS.edit, id, arguments_),
   },
   secrets: {
     answer: (answer) => ipcRenderer.invoke(SECRETS_CHANNELS.answer, answer),

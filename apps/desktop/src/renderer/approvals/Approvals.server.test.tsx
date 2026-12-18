@@ -67,6 +67,7 @@ function windowApi(service: ServerApprovalsService): ApprovalsApi {
     snapshot: async () => merged(),
     onChange: (listener) => service.onChange(() => listener(merged())),
     resolve: (id, decision) => service.resolve(id, decision),
+    edit: (id, args) => service.edit(id, args),
   }
 }
 

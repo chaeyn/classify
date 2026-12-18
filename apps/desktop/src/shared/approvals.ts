@@ -1,3 +1,5 @@
+import type { DraftPreview as ProtocolDraftPreview } from '@chaeyn/maru-protocol'
+
 export type ApprovalKind = 'exec' | 'plugin'
 
 export interface ApprovalRequest {
@@ -32,14 +34,37 @@ export type ResolveResult =
       readonly message?: string
     }
 
+export type DraftEditResult =
+  | {
+      readonly ok: true
+      readonly arguments: Record<string, unknown>
+      readonly observed: unknown
+      readonly preview: ProtocolDraftPreview
+      readonly recipientChanged: boolean
+    }
+  | {
+      readonly ok: false
+      readonly reason:
+        | 'not_found'
+        | 'invalid_params'
+        | 'conflict'
+        | 'forbidden'
+        | 'unavailable'
+        | 'unsupported'
+        | 'failed'
+      readonly message?: string
+    }
+
 export interface ApprovalsApi {
   snapshot(): Promise<ApprovalsSnapshot>
   onChange(listener: (snapshot: ApprovalsSnapshot) => void): () => void
   resolve(id: string, decision: ApprovalDecision | DraftDecision): Promise<ResolveResult>
+  edit(id: string, args: Record<string, unknown>): Promise<DraftEditResult>
 }
 
 export const APPROVALS_CHANNELS = {
   snapshot: 'approvals:snapshot',
   resolve: 'approvals:resolve',
+  edit: 'approvals:edit',
   changed: 'approvals:changed',
 } as const
