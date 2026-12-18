@@ -36,7 +36,7 @@ enforces that and checks that this index lists every area file. A new area gets 
 
 In 1:1 chats, sent messages place the timestamp before a single Copy button and retain the message keyboard shortcuts. Direct reply action icons align with reply text. Both direct toolbars use 11px icons and inset hover backgrounds.
 
-Locally sent messages rise into the thread and settle at full contrast. Delivery failures and connection checks appear beneath the message.
+Locally sent messages rise into the thread and settle at full contrast. A failed send puts Retry and Delete icon actions to the left of the user bubble, with the reason beneath it. Connection checks appear beneath the message.
 
 A working bot's pending row uses its animated character avatar (`--size-avatar-xs`, still under reduced motion) and one short shimmering label: "Thinking" ("생각 중"), or the current work step. It draws no typing pill. Its avatar size and position match a message speaker so the answer bubble grows from the same row without a jump.
 
