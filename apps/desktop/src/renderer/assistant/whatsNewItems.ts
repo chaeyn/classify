@@ -1,6 +1,6 @@
 export type WhatsNewSectionKey = 'new' | 'fixed' | 'improved'
 
-export type WhatsNewSection = {
+type WhatsNewSection = {
   readonly key: WhatsNewSectionKey
   readonly items: readonly string[]
 }
