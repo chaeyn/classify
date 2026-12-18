@@ -168,7 +168,7 @@ The client keeps the relay socket open while direct is in use. It hibernates and
 | Event | Behavior |
 | --- | --- |
 | Hole punching fails | Stay on the relay. Retry ICE after a network change or every 5 minutes |
-| A network interface appears or goes away (checked every second), or the OS reports a change | Ping the active path. With no answer in max(3 × smoothed RTT, 300 ms), move to the next path and start an ICE restart over the relay. Target: traffic again within 1 s |
+| A network interface appears or goes away (checked every second), or the OS reports a change | Drop the active direct path to the relay at once, tell the peer to drop that path too, resend unacknowledged frames, and start an ICE restart over the relay. Target: traffic again within 1 s |
 | Relay unreachable | Use the legacy reach when one is stored. Otherwise retry with today's back-off (1 s doubling to 30 s, 20% jitter) and show "Can't reach the relay" in the connection status |
 | Relay closes with `4429` | Keep a direct path that is up. With no other path, show the `showToast` notice "The relay reached its daily free limit. It resets at `<local time>`." with **Use my own relay**, which shows `maru relay deploy` |
 | The server key differs | Stop. Show "The key of `<server>` changed. Pair again." Try no other path |
