@@ -266,6 +266,9 @@ export const Bubble = memo(function Bubble({
   if (!actionsMounted && (recent || active || persistentActions)) setActionsMounted(true)
   const teamReroute = useTeamReroute(message.id, message.teamRoute)
   const delivered = delivery.state === 'delivered'
+  const retrying = delivery.state === 'sending' ? delivery.retrying : undefined
+  const failedActions = delivery.state === 'failed' || retrying !== undefined
+  const failedError = delivery.state === 'failed' ? delivery.error : (retrying?.error ?? null)
   const editable = delivered && actions?.targets.editable === message.id
   const regenerable = delivered && actions?.targets.regenerable === message.id
   const speakerAgentId = speakerFromItem ?? actions?.speakerAgentId?.(message) ?? null
@@ -445,6 +448,76 @@ export const Bubble = memo(function Bubble({
   const images = message.attachments.filter(isPreviewable)
   const files = message.attachments.filter((attachment) => !isPreviewable(attachment))
   const hasText = message.text.trim().length > 0
+  const showRetry =
+    actions?.resend !== undefined &&
+    (delivery.state === 'failed' ? delivery.retryable === true : retrying !== undefined)
+  const failedSendActions =
+    role === 'user' && failedActions && (showRetry || actions?.discardFailed) ? (
+      <div
+        className="failed-send-actions"
+        role="group"
+        aria-label={t('chat.message.failedSendActions')}
+      >
+        {showRetry && actions?.resend && (
+          <Hint label={t('chat.message.retrySend')} side="left">
+            <button
+              type="button"
+              className="failed-send-action failed-send-retry"
+              aria-label={t('chat.message.retrySend')}
+              aria-busy={retrying !== undefined || undefined}
+              disabled={retrying !== undefined}
+              onClick={() => actions.resend?.(message)}
+            >
+              {retrying !== undefined ? (
+                <span className="spinner failed-send-spinner" aria-hidden="true" />
+              ) : (
+                <Icon name="retry" size={16} />
+              )}
+            </button>
+          </Hint>
+        )}
+        {actions?.discardFailed && (
+          <Hint label={t('chat.message.discardSend')} side="left">
+            <button
+              type="button"
+              className="failed-send-action"
+              aria-label={t('chat.message.discardSend')}
+              disabled={retrying !== undefined}
+              onClick={() => actions.discardFailed?.(message)}
+            >
+              <Icon name="close" size={16} />
+            </button>
+          </Hint>
+        )}
+      </div>
+    ) : null
+  const bubbleContent = hasText ? (
+    <div className="bubble">
+      {role === 'user' ? (
+        <p className="plain-text">
+          {marks ? (
+            <MentionText text={message.text} members={mentionMembers} teams={mentionTeams} />
+          ) : (
+            message.text
+          )}
+        </p>
+      ) : (
+        <Suspense fallback={<p className="plain-text">{message.text}</p>}>
+          <Markdown
+            text={message.text}
+            breaks
+            mentionMembers={marks ? mentionMembers : undefined}
+            mentionTeams={marks ? mentionTeams : undefined}
+          />
+        </Suspense>
+      )}
+      {files.length > 0 && <AttachmentList attachments={files} label={t('chat.attachments')} />}
+    </div>
+  ) : null
+  const fileAttachments =
+    !hasText && files.length > 0 ? (
+      <AttachmentList attachments={files} label={t('chat.attachments')} />
+    ) : null
 
   return (
     // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
@@ -469,6 +542,7 @@ export const Bubble = memo(function Bubble({
       data-message-id={message.id}
       data-actions-aside={actionsAside ? (actionsInCorner ? 'corner' : '') : undefined}
       data-delivery={delivery.state}
+      data-failed-send={failedActions || undefined}
       data-error={message.error || undefined}
       data-progress-note={message.progressNote}
       data-active={active || undefined}
@@ -594,31 +668,17 @@ export const Bubble = memo(function Bubble({
           placement="above-bubble"
         />
       )}
-      {!hasText && files.length > 0 && (
-        <AttachmentList attachments={files} label={t('chat.attachments')} />
-      )}
-      {hasText && (
-        <div className="bubble">
-          {role === 'user' ? (
-            <p className="plain-text">
-              {marks ? (
-                <MentionText text={message.text} members={mentionMembers} teams={mentionTeams} />
-              ) : (
-                message.text
-              )}
-            </p>
-          ) : (
-            <Suspense fallback={<p className="plain-text">{message.text}</p>}>
-              <Markdown
-                text={message.text}
-                breaks
-                mentionMembers={marks ? mentionMembers : undefined}
-                mentionTeams={marks ? mentionTeams : undefined}
-              />
-            </Suspense>
-          )}
-          {files.length > 0 && <AttachmentList attachments={files} label={t('chat.attachments')} />}
+      {failedActions && role === 'user' ? (
+        <div className="failed-send-row">
+          {failedSendActions}
+          {bubbleContent}
+          {fileAttachments}
         </div>
+      ) : (
+        <>
+          {fileAttachments}
+          {bubbleContent}
+        </>
       )}
       {message.teamPlan && message.team && (
         <TeamPlanCard plan={message.teamPlan} teamId={message.team.conversation} />
@@ -629,21 +689,10 @@ export const Bubble = memo(function Bubble({
         data-persistent={persistentActions || undefined}
         hidden={statusLine}
       >
-        {delivery.state === 'failed' ? (
-          <>
-            <span className="message-note" role="status">
-              {t('chat.message.notSent', { error: delivery.error })}
-            </span>
-            {delivery.retryable && actions?.resend && (
-              <button
-                type="button"
-                className="text-button"
-                onClick={() => actions.resend?.(message)}
-              >
-                {t('common.retry')}
-              </button>
-            )}
-          </>
+        {failedError !== null ? (
+          <span className="message-note" role="status">
+            {t('chat.message.notSent', { error: failedError })}
+          </span>
         ) : delivery.state === 'unconfirmed' ? (
           <span className="message-note" role="status">
             {t('chat.message.unconfirmed')}
