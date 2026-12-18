@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { testDevice } from '../../main/server/test-device'
-import type { EventFrame } from '@chaeyn/maru-protocol'
+import { METHOD_NAMES, type EventFrame } from '@chaeyn/maru-protocol'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ApprovalsApi } from '../../shared/approvals'
+import type { ApprovalsApi, ApprovalsSnapshot } from '../../shared/approvals'
+import type { MaruServerApi, MaruServerView } from '../../shared/connection'
 import type { AssistantApi, AssistantIndex, AssistantPush } from '../../shared/assistant'
 import { createServerApprovalsService } from '../../main/server/approvals'
 import { createServerAssistant } from '../../main/server/assistant'
@@ -132,7 +133,33 @@ async function openPanel(server: FakeMaruServer) {
   cleanups.push(() => approvals.stop())
   await vi.waitFor(() => expect(client.roster().bots).toHaveLength(1))
   await vi.waitFor(() => expect(approvals.snapshot().state).toBe('connected'))
-  const resolve: ApprovalsApi['resolve'] = (id, decision) => approvals.resolve(id, decision)
+  const snapshot = (): ApprovalsSnapshot => {
+    const fromServer = approvals.snapshot()
+    return { state: fromServer.state, pending: fromServer.pending }
+  }
+  const approvalApi: ApprovalsApi = {
+    snapshot: async () => snapshot(),
+    onChange: (listener) => approvals.onChange(() => listener(snapshot())),
+    resolve: (id, decision) => approvals.resolve(id, decision),
+    edit: (id, arguments_) => approvals.edit(id, arguments_),
+  }
+  const view = (): MaruServerView => ({
+    reach: { kind: 'address', url: server.url },
+    status: client.status(),
+  })
+  const maruServer: MaruServerApi = {
+    get: async () => view(),
+    pair: async () => ({ ok: false, error: 'unused' }),
+    remove: async () => view(),
+    move: async () => ({ ok: false, error: 'unused' }),
+    onChange: (listener) => {
+      const forward = () => listener(view())
+      statuses.add(forward)
+      return () => {
+        statuses.delete(forward)
+      }
+    },
+  }
   const serverChat = chat
   const controls = createServerControls({
     call: (method, params) => client.call(method, params),
@@ -164,8 +191,20 @@ async function openPanel(server: FakeMaruServer) {
     />,
   )
   const log = await screen.findByRole('log', { name: 'Conversation' })
-  Object.assign(window, { maru: { approvals: { resolve } } })
+  Object.assign(window, { maru: { approvals: approvalApi, connection: { maruServer } } })
   return { log, approvals }
+}
+
+function editCalls(server: FakeMaruServer) {
+  return server.requests.flatMap((request) =>
+    request.method === 'approval.edit' ? [request.params] : [],
+  )
+}
+
+function resolveCalls(server: FakeMaruServer) {
+  return server.requests.flatMap((request) =>
+    request.method === 'approval.resolve' ? [request.params] : [],
+  )
 }
 
 async function findCard(log: HTMLElement, name: string) {
@@ -191,13 +230,15 @@ describe('draft cards in a Maru Server conversation', () => {
 
     const card = await findCard(log, 'Draft to staff@example.com')
     expect(card.getByText('staff@example.com')).toBeTruthy()
-    expect(card.getByText('Release checklist')).toBeTruthy()
-    expect(card.getByText('The checklist for Friday is attached.')).toBeTruthy()
+    const subject = (await card.findByRole('textbox', { name: 'Subject' })) as HTMLInputElement
+    const body = card.getByRole('textbox', { name: 'Message' }) as HTMLTextAreaElement
+    expect(subject.value).toBe('Release checklist')
+    expect(body.value).toBe('The checklist for Friday is attached.')
     expect(card.getByText('checklist.pdf')).toBeTruthy()
     expect(card.getByText('mail/school')).toBeTruthy()
     expect(card.getByText('send_message')).toBeTruthy()
     expect(card.getByText('Review: Matches the request.')).toBeTruthy()
-    expect(card.getByText('To change it, tell the bot.')).toBeTruthy()
+    expect(card.getByText('Edit the text, or tell the bot.')).toBeTruthy()
     expect(card.queryByRole('button', { name: /edit/i })).toBeNull()
 
     await press(card.getByRole('button', { name: 'Send' }))
@@ -233,8 +274,10 @@ describe('draft cards in a Maru Server conversation', () => {
     const table = within(card.getByRole('table', { name: 'Arguments' }))
     expect(table.getByRole('rowheader', { name: 'channel' })).toBeTruthy()
     expect(table.getByRole('cell', { name: 'release' })).toBeTruthy()
+    expect(table.queryByRole('textbox', { name: 'channel' })).toBeNull()
     expect(table.getByRole('rowheader', { name: 'text' })).toBeTruthy()
-    expect(table.getByRole('cell', { name: 'Checklist sent.' })).toBeTruthy()
+    const text = (await table.findByRole('textbox', { name: 'text' })) as HTMLInputElement
+    expect(text.value).toBe('Checklist sent.')
     expect(card.getByText('chat/work')).toBeTruthy()
 
     await press(card.getByRole('button', { name: 'Discard' }))
@@ -274,8 +317,11 @@ describe('draft cards in a Maru Server conversation', () => {
     expect(recipient?.textContent).toContain('Release team')
     const table = within(card.getByRole('table', { name: 'Arguments' }))
     expect(table.getByRole('rowheader', { name: 'contents' })).toBeTruthy()
-    expect(table.getByRole('cell', { name: 'The checklist went out.' })).toBeTruthy()
+    const contents = (await table.findByRole('textbox', { name: 'contents' })) as HTMLInputElement
+    expect(contents.value).toBe('The checklist went out.')
     expect(table.getByRole('rowheader', { name: 'subject' })).toBeTruthy()
+    const subject = table.getByRole('textbox', { name: 'subject' }) as HTMLInputElement
+    expect(subject.value).toBe('Release checklist')
     for (const name of ['roomId', 'channelId', 'threadId', 'chat_id']) {
       expect(table.queryByRole('rowheader', { name })).toBeNull()
     }
@@ -402,5 +448,301 @@ describe('draft cards in a Maru Server conversation', () => {
 
     expect(await card.findByText('Sent from mail/school.')).toBeTruthy()
     expect(approvals.has('draft-5')).toBe(false)
+  })
+
+  it('edits the mapped body and sends the edited text', async () => {
+    const server = await startServer()
+    server.requestDraft({
+      id: 'draft-edit',
+      bot: 'scout',
+      summary: 'Matches the request. mail/school send_message',
+      preview: MAPPED,
+    })
+    const { log } = await openPanel(server)
+    const card = await findCard(log, 'Draft to staff@example.com')
+    const body = (await card.findByRole('textbox', { name: 'Message' })) as HTMLTextAreaElement
+    await act(async () => {
+      fireEvent.change(body, { target: { value: 'Updated checklist for Friday.' } })
+    })
+
+    await press(card.getByRole('button', { name: 'Send' }))
+
+    await vi.waitFor(() => expect(server.approval('draft-edit')?.state).toBe('allowed'))
+    expect(editCalls(server)).toEqual([
+      {
+        id: 'draft-edit',
+        arguments: {
+          to: MAPPED.to,
+          subject: MAPPED.subject,
+          body: 'Updated checklist for Friday.',
+        },
+        key: expect.any(String),
+      },
+    ])
+    expect(resolveCalls(server)).toEqual([
+      { id: 'draft-edit', decision: 'send', key: expect.any(String) },
+    ])
+    expect(
+      server.requests
+        .filter(
+          (request) => request.method === 'approval.edit' || request.method === 'approval.resolve',
+        )
+        .map((request) => request.method),
+    ).toEqual(['approval.edit', 'approval.resolve'])
+    const approval = server.approval('draft-edit')
+    if (approval?.kind !== 'draft') throw new Error('missing draft approval')
+    expect(approval.edited).toBe(true)
+    expect(approval.preview).toMatchObject({
+      form: 'mapped',
+      body: 'Updated checklist for Friday.',
+    })
+    const sent = await findCard(log, 'Draft to staff@example.com')
+    expect(await sent.findByText('Updated checklist for Friday.')).toBeTruthy()
+    expect(sent.getByText('Edited')).toBeTruthy()
+  })
+
+  it('edits only body-like rows in a table and keeps other fields read-only', async () => {
+    const server = await startServer()
+    server.requestDraft({
+      id: 'draft-table-edit',
+      bot: 'scout',
+      summary: 'chat/work post_reply',
+      preview: {
+        form: 'table',
+        address: 'chat/work',
+        rows: [
+          { name: 'channel', value: 'release' },
+          { name: 'to', value: 'ops@example.com' },
+          { name: 'contents', value: 'Original update.' },
+        ],
+      },
+    })
+    const { log } = await openPanel(server)
+    const card = await findCard(log, 'Draft for post_reply')
+    const table = within(card.getByRole('table', { name: 'Arguments' }))
+    const contents = (await table.findByRole('textbox', { name: 'contents' })) as HTMLInputElement
+    expect(table.queryByRole('textbox', { name: 'channel' })).toBeNull()
+    expect(table.queryByRole('textbox', { name: 'to' })).toBeNull()
+    await act(async () => {
+      fireEvent.change(contents, { target: { value: 'Edited update.' } })
+    })
+
+    await press(card.getByRole('button', { name: 'Send' }))
+
+    await vi.waitFor(() => expect(server.approval('draft-table-edit')?.state).toBe('allowed'))
+    expect(editCalls(server)).toEqual([
+      {
+        id: 'draft-table-edit',
+        arguments: { channel: 'release', to: 'ops@example.com', contents: 'Edited update.' },
+        key: expect.any(String),
+      },
+    ])
+    expect(resolveCalls(server)).toEqual([
+      { id: 'draft-table-edit', decision: 'send', key: expect.any(String) },
+    ])
+  })
+
+  it('refreshes without resolving when the recipient changes, then sends on the next Send', async () => {
+    const server = await startServer()
+    server.requestDraft({
+      id: 'draft-refresh',
+      bot: 'scout',
+      summary: 'Matches the request. mail/school send_message',
+      preview: MAPPED,
+      onEdit: (next) => ({
+        preview: {
+          form: 'mapped',
+          address: 'mail/school',
+          to: 'other@example.com',
+          subject: typeof next['subject'] === 'string' ? next['subject'] : null,
+          body: typeof next['body'] === 'string' ? next['body'] : null,
+          attachments: MAPPED.attachments,
+        },
+        observed: { recipient: 'Other Person' },
+        recipientChanged: true,
+      }),
+    })
+    const { log } = await openPanel(server)
+    const card = await findCard(log, 'Draft to staff@example.com')
+    const body = (await card.findByRole('textbox', { name: 'Message' })) as HTMLTextAreaElement
+    await act(async () => {
+      fireEvent.change(body, { target: { value: 'Needs a new recipient.' } })
+    })
+
+    await press(card.getByRole('button', { name: 'Send' }))
+
+    const refreshed = await findCard(log, 'Draft to other@example.com')
+    expect(refreshed.getByText('other@example.com')).toBeTruthy()
+    expect(refreshed.getByText('Edited')).toBeTruthy()
+    expect(editCalls(server)).toHaveLength(1)
+    expect(resolveCalls(server)).toEqual([])
+    expect(server.approval('draft-refresh')?.state).toBe('pending')
+    const nextBody = refreshed.getByRole('textbox', { name: 'Message' }) as HTMLTextAreaElement
+    expect(nextBody.value).toBe('Needs a new recipient.')
+
+    await press(refreshed.getByRole('button', { name: 'Send' }))
+
+    await vi.waitFor(() => expect(server.approval('draft-refresh')?.state).toBe('allowed'))
+    expect(editCalls(server)).toHaveLength(1)
+    expect(resolveCalls(server)).toEqual([
+      { id: 'draft-refresh', decision: 'send', key: expect.any(String) },
+    ])
+  })
+
+  it('sends without calling approval.edit when the text is unchanged', async () => {
+    const server = await startServer()
+    server.requestDraft({
+      id: 'draft-unchanged',
+      bot: 'scout',
+      summary: 'mail/school send_message',
+      preview: MAPPED,
+    })
+    const { log } = await openPanel(server)
+    const card = await findCard(log, 'Draft to staff@example.com')
+    await card.findByRole('textbox', { name: 'Message' })
+
+    await press(card.getByRole('button', { name: 'Send' }))
+
+    await vi.waitFor(() => expect(server.approval('draft-unchanged')?.state).toBe('allowed'))
+    expect(editCalls(server)).toEqual([])
+    expect(resolveCalls(server)).toEqual([
+      { id: 'draft-unchanged', decision: 'send', key: expect.any(String) },
+    ])
+  })
+
+  it('hides the editors on a server whose feature list lacks approval.edit', async () => {
+    const server = await startServer()
+    server.features = METHOD_NAMES.filter((method) => method !== 'approval.edit')
+    server.requestDraft({
+      id: 'draft-old',
+      bot: 'scout',
+      summary: 'mail/school send_message',
+      preview: MAPPED,
+    })
+    const { log } = await openPanel(server)
+    const card = await findCard(log, 'Draft to staff@example.com')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+
+    expect(card.queryByRole('textbox', { name: 'Subject' })).toBeNull()
+    expect(card.queryByRole('textbox', { name: 'Message' })).toBeNull()
+    expect(card.getByText(MAPPED.body)).toBeTruthy()
+
+    await press(card.getByRole('button', { name: 'Send' }))
+    await vi.waitFor(() => expect(server.approval('draft-old')?.state).toBe('allowed'))
+    expect(editCalls(server)).toEqual([])
+  })
+
+  it('falls back to a read-only card when approval.edit answers unknown_method', async () => {
+    const server = await startServer()
+    server.requestDraft({
+      id: 'draft-unknown',
+      bot: 'scout',
+      summary: 'mail/school send_message',
+      preview: MAPPED,
+    })
+    server.withoutMethods.add('approval.edit')
+    const { log } = await openPanel(server)
+    const card = await findCard(log, 'Draft to staff@example.com')
+    const body = (await card.findByRole('textbox', { name: 'Message' })) as HTMLTextAreaElement
+    await act(async () => {
+      fireEvent.change(body, { target: { value: 'Edited before falling back.' } })
+    })
+
+    await press(card.getByRole('button', { name: 'Send' }))
+
+    await vi.waitFor(() => expect(card.queryByRole('textbox', { name: 'Message' })).toBeNull())
+    expect(editCalls(server)).toHaveLength(1)
+    expect(resolveCalls(server)).toEqual([])
+    expect(server.approval('draft-unknown')?.state).toBe('pending')
+    expect(card.queryByRole('alert')).toBeNull()
+    expect(card.queryByRole('textbox', { name: 'Subject' })).toBeNull()
+    expect(card.getByText(MAPPED.body)).toBeTruthy()
+    expect((card.getByRole('button', { name: 'Send' }) as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it.each([
+    ['not_found', 'This draft is no longer available.'],
+    ['invalid_params', 'That change cannot be made to this draft.'],
+    ['conflict', 'Another client already answered this draft.'],
+    ['forbidden', 'You cannot edit this draft.'],
+    ['unavailable', 'Could not refresh the draft.'],
+  ] as const)(
+    'shows the %s edit error, keeps the edited text, and does not resolve',
+    async (code, message) => {
+      const server = await startServer()
+      server.requestDraft({
+        id: 'draft-error',
+        bot: 'scout',
+        summary: 'mail/school send_message',
+        preview: MAPPED,
+      })
+      server.failNext = 'approval.edit'
+      server.failNextCode = code
+      const { log } = await openPanel(server)
+      const card = await findCard(log, 'Draft to staff@example.com')
+      const body = (await card.findByRole('textbox', { name: 'Message' })) as HTMLTextAreaElement
+      await act(async () => {
+        fireEvent.change(body, { target: { value: 'Keep this text.' } })
+      })
+
+      await press(card.getByRole('button', { name: 'Send' }))
+
+      const alert = await card.findByRole('alert')
+      expect(alert.textContent).toContain(message)
+      expect(alert.textContent).toContain('approval.edit failed')
+      const editor = card.getByRole('textbox', { name: 'Message' }) as HTMLTextAreaElement
+      expect(editor.value).toBe('Keep this text.')
+      expect(editor.disabled).toBe(false)
+      expect((card.getByRole('button', { name: 'Send' }) as HTMLButtonElement).disabled).toBe(false)
+      expect((card.getByRole('button', { name: 'Discard' }) as HTMLButtonElement).disabled).toBe(
+        false,
+      )
+      expect(editCalls(server)).toHaveLength(1)
+      expect(resolveCalls(server)).toEqual([])
+      expect(server.approval('draft-error')?.state).toBe('pending')
+    },
+  )
+
+  it('shows an Edited marker on an edited card before and after sending', async () => {
+    const server = await startServer()
+    server.requestDraft({
+      id: 'draft-edited',
+      bot: 'scout',
+      summary: 'mail/school send_message',
+      preview: MAPPED,
+      edited: true,
+    })
+    const { log } = await openPanel(server)
+    const card = await findCard(log, 'Draft to staff@example.com')
+    expect(card.getByText('Edited')).toBeTruthy()
+
+    await press(card.getByRole('button', { name: 'Send' }))
+
+    await vi.waitFor(() => expect(server.approval('draft-edited')?.state).toBe('allowed'))
+    const sent = await findCard(log, 'Draft to staff@example.com')
+    expect(sent.getByText('Edited')).toBeTruthy()
+  })
+
+  it('does not send on Cmd/Ctrl+Enter in an editor', async () => {
+    const server = await startServer()
+    server.requestDraft({
+      id: 'draft-keyboard',
+      bot: 'scout',
+      summary: 'mail/school send_message',
+      preview: MAPPED,
+    })
+    const { log } = await openPanel(server)
+    const card = await findCard(log, 'Draft to staff@example.com')
+    const body = (await card.findByRole('textbox', { name: 'Message' })) as HTMLTextAreaElement
+    await act(async () => {
+      body.focus()
+      expect(document.activeElement).toBe(body)
+      fireEvent.keyDown(body, { key: 'Enter', metaKey: true })
+      fireEvent.keyDown(body, { key: 'Enter', ctrlKey: true })
+    })
+
+    expect(editCalls(server)).toEqual([])
+    expect(resolveCalls(server)).toEqual([])
+    expect(server.approval('draft-keyboard')?.state).toBe('pending')
   })
 })

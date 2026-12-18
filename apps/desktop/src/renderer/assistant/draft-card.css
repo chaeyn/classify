@@ -51,6 +51,17 @@
   white-space: nowrap;
 }
 
+.draft-card-edited {
+  flex-shrink: 0;
+  padding: var(--space-quarter) var(--space-1-5);
+  border-radius: var(--radius-full);
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  line-height: var(--leading-tight);
+  white-space: nowrap;
+}
+
 .draft-card-state {
   flex-shrink: 0;
   margin-left: auto;
@@ -123,6 +134,45 @@
   line-height: var(--leading);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+}
+
+.draft-card-edit-input,
+.draft-card-edit-area {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  border: var(--hairline) solid var(--border-secondary-translucent);
+  outline: none;
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+}
+
+.draft-card-edit-input {
+  min-height: var(--size-control-sm);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--bg-pane);
+}
+
+.draft-card-body.draft-card-edit-area {
+  min-height: calc(var(--space-8) * 2);
+  border-radius: var(--radius-md);
+  background: var(--bg-pane);
+  resize: vertical;
+}
+
+.draft-card-edit-input:focus-visible,
+.draft-card-edit-area:focus-visible {
+  border-color: var(--border-primary-translucent);
+  background: var(--bg-elevated-hover);
+}
+
+.draft-card-edit-input:disabled,
+.draft-card-edit-area:disabled {
+  border-color: var(--border-secondary-translucent);
+  background: var(--bg-secondary-disabled);
+  color: var(--text-secondary);
 }
 
 .draft-card-attachments {

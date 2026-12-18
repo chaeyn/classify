@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto'
-import type { Approval, EventFrame } from '@chaeyn/maru-protocol'
+import { FeatureMissingError, type Approval, type EventFrame } from '@chaeyn/maru-protocol'
 import { mainSessionKey } from '../../shared/assistant'
 import type {
   ApprovalDecision,
   ApprovalRequest,
   DraftDecision,
+  DraftEditResult,
   ResolveResult,
   ServerApprovalsState,
 } from '../../shared/approvals'
@@ -25,6 +26,7 @@ export type ServerApprovalsService = {
   snapshot(): ServerApprovalsSnapshot
   has(id: string): boolean
   resolve(id: string, decision: ApprovalDecision | DraftDecision): Promise<ResolveResult>
+  edit(id: string, args: Record<string, unknown>): Promise<DraftEditResult>
   onChange(listener: (snapshot: ServerApprovalsSnapshot) => void): () => void
   stop(): void
 }
@@ -62,6 +64,16 @@ export function toApprovalRequest(
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
+
+type DraftEditFailureReason = Extract<DraftEditResult, { ok: false }>['reason']
+
+const EDIT_ERROR_REASONS = new Map<string, DraftEditFailureReason>([
+  ['not_found', 'not_found'],
+  ['invalid_params', 'invalid_params'],
+  ['conflict', 'conflict'],
+  ['forbidden', 'forbidden'],
+  ['unavailable', 'unavailable'],
+])
 
 export function createServerApprovalsService(
   deps: ServerApprovalsServiceDeps,
@@ -172,6 +184,30 @@ export function createServerApprovalsService(
           forget(id)
           emit()
           return { ok: false, reason: 'not-pending' }
+        }
+        return { ok: false, reason: 'failed', message: errorText(failure) }
+      }
+    },
+    async edit(id, arguments_) {
+      if (!has(id)) return { ok: false, reason: 'not_found' }
+      try {
+        const result = await source.call('approval.edit', {
+          id,
+          arguments: arguments_,
+          key: newKey(),
+        })
+        return { ok: true, ...result }
+      } catch (failure) {
+        if (failure instanceof FeatureMissingError) return { ok: false, reason: 'unsupported' }
+        if (failure instanceof MaruServerCallError) {
+          const reason = EDIT_ERROR_REASONS.get(failure.code)
+          if (reason !== undefined) {
+            if (reason === 'conflict' || reason === 'not_found') {
+              forget(id)
+              emit()
+            }
+            return { ok: false, reason, message: errorText(failure) }
+          }
         }
         return { ok: false, reason: 'failed', message: errorText(failure) }
       }

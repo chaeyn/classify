@@ -1,5 +1,6 @@
-import type { Approval } from '@chaeyn/maru-protocol'
-import type { DraftCard, DraftPreview, Message } from '../../shared/assistant'
+import { isPlainObject, type Approval } from '@chaeyn/maru-protocol'
+import type { DraftCard, Message } from '../../shared/assistant'
+import { observedText, toDraftPreview } from '../../shared/draft'
 
 export type DraftApproval = Extract<Approval, { kind: 'draft' }>
 
@@ -20,32 +21,27 @@ function splitSummary(
   }
 }
 
-function toPreview(preview: DraftApproval['preview']): DraftPreview {
-  if (preview.form === 'table') {
-    return {
-      form: 'table',
-      rows: preview.rows.map((row) => ({ name: row.name, value: row.value })),
-      ...(preview.observed === undefined ? {} : { observed: preview.observed }),
-    }
-  }
-  return {
-    form: 'mapped',
-    to: preview.to,
-    subject: preview.subject,
-    body: preview.body,
-    attachments: [...preview.attachments],
+function parseArguments(detail: string): Record<string, unknown> | undefined {
+  try {
+    const parsed: unknown = JSON.parse(detail)
+    return isPlainObject(parsed) ? parsed : undefined
+  } catch {
+    return undefined
   }
 }
 
 export function toDraftCard(approval: DraftApproval): DraftCard {
+  const arguments_ = parseArguments(approval.detail)
   return {
     approval: approval.id,
     state: approval.state,
     address: approval.preview.address,
     ...splitSummary(approval.summary, approval.preview.address),
     expiresAt: Date.parse(approval.expiresAt),
-    preview: toPreview(approval.preview),
+    preview: toDraftPreview(approval.preview, observedText(approval.observed)),
     ...(approval.previewOnly === true ? { previewOnly: true } : {}),
+    ...(approval.edited === true ? { edited: true } : {}),
+    ...(arguments_ === undefined ? {} : { arguments: arguments_ }),
   }
 }
 

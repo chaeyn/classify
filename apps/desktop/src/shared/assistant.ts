@@ -241,6 +241,8 @@ export type DraftCard = {
   expiresAt: number
   preview: DraftPreview
   previewOnly?: boolean
+  edited?: boolean
+  arguments?: Record<string, unknown>
 }
 
 export type OpenRoutineResult = { ok: true; sessionKey: string } | { ok: false; error: string }

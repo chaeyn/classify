@@ -23,5 +23,6 @@ export function fakeSeatApprovals(): ApprovalsApi {
     snapshot: () => Promise.resolve(snapshot),
     onChange: () => () => undefined,
     resolve: () => Promise.resolve({ ok: true }),
+    edit: () => Promise.resolve({ ok: false, reason: 'unsupported' }),
   }
 }

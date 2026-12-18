@@ -81,9 +81,143 @@ import {
 } from '@chaeyn/maru-protocol'
 import { WebSocket, WebSocketServer } from 'ws'
 import { botDisplayName } from '../../shared/botDisplayName'
+import { observedText } from '../../shared/draft'
 import { FakeDocuments } from '../documents/fake-documents'
 
 const AT = '2026-01-02T03:04:05.000Z'
+
+const FAKE_BODY_ARGUMENTS = new Set([
+  'contents',
+  'content',
+  'text',
+  'body',
+  'message',
+  'subject',
+  'title',
+  'description',
+  'comment',
+  'caption',
+  'note',
+  'prompt',
+])
+
+const FAKE_RECIPIENT_ARGUMENTS = new Set([
+  'to',
+  'cc',
+  'bcc',
+  'recipient',
+  'recipients',
+  'attendee',
+  'attendees',
+  'member',
+  'members',
+  'user',
+  'users',
+  'email',
+  'emails',
+])
+
+type FakeDraftMapping = {
+  readonly to: string
+  readonly subject: string
+  readonly body: string
+}
+
+type FakeDraftEditHook = (nextArguments: Record<string, unknown>) => {
+  preview?: DraftPreview
+  observed?: unknown
+  recipientChanged?: boolean
+}
+
+function fakeTokenArgument(name: string): boolean {
+  return /^(?:confirm|confirmation|approve|approval)?token$/i.test(name.replace(/[-_]/g, ''))
+}
+
+function fakeIdLike(name: string): boolean {
+  return name === 'id' || name === 'ids' || /[_-]ids?$/i.test(name) || /(?:Id|ID)$/.test(name)
+}
+
+function fakeEditableArgument(name: string, mapping: FakeDraftMapping | null): boolean {
+  if (fakeTokenArgument(name) || fakeIdLike(name) || FAKE_RECIPIENT_ARGUMENTS.has(name)) {
+    return false
+  }
+  if (mapping !== null && (name === mapping.body || name === mapping.subject)) return true
+  return FAKE_BODY_ARGUMENTS.has(name)
+}
+
+function fakeCell(value: unknown): string {
+  if (value === undefined) return ''
+  if (typeof value === 'string') return value
+  if (typeof value === 'number' || typeof value === 'boolean' || value === null)
+    return String(value)
+  return JSON.stringify(value)
+}
+
+function fakeTableRows(
+  arguments_: Readonly<Record<string, unknown>>,
+): { name: string; value: string }[] {
+  return Object.keys(arguments_)
+    .sort()
+    .map((name) => ({ name, value: fakeCell(arguments_[name]) }))
+}
+
+function derivedDraftArguments(preview: DraftPreview): Record<string, unknown> {
+  if (preview.form === 'mapped') {
+    const arguments_: Record<string, unknown> = {}
+    if (typeof preview.to === 'string') arguments_.to = preview.to
+    if (typeof preview.subject === 'string') arguments_.subject = preview.subject
+    if (typeof preview.body === 'string') arguments_.body = preview.body
+    return arguments_
+  }
+  return Object.fromEntries(preview.rows.map((row) => [row.name, row.value]))
+}
+
+function inferMappedName(
+  arguments_: Readonly<Record<string, unknown>>,
+  value: string | null,
+  preferred: string,
+  fallbacks: readonly string[],
+): string {
+  if (typeof arguments_[preferred] === 'string') return preferred
+  if (value !== null) {
+    const matches = Object.keys(arguments_).filter(
+      (name) =>
+        typeof arguments_[name] === 'string' &&
+        arguments_[name] === value &&
+        !fakeTokenArgument(name) &&
+        !fakeIdLike(name) &&
+        !FAKE_RECIPIENT_ARGUMENTS.has(name),
+    )
+    for (const name of fallbacks) if (matches.includes(name)) return name
+    if (matches.length === 1) return matches[0] ?? preferred
+  }
+  return preferred
+}
+
+function inferMappedMapping(
+  preview: DraftPreview,
+  arguments_: Record<string, unknown>,
+): FakeDraftMapping {
+  if (preview.form === 'mapped') {
+    return {
+      to: inferMappedName(arguments_, preview.to, 'to', ['to', 'recipient', 'email']),
+      subject: inferMappedName(arguments_, preview.subject, 'subject', ['subject', 'title']),
+      body: inferMappedName(arguments_, preview.body, 'body', [
+        'body',
+        'message',
+        'contents',
+        'content',
+        'text',
+      ]),
+    }
+  }
+  return { to: 'to', subject: 'subject', body: 'body' }
+}
+
+function mappedText(arguments_: Readonly<Record<string, unknown>>, name: string): string | null {
+  const value = arguments_[name]
+  return typeof value === 'string' ? value : null
+}
 
 const WEB_SEARCH_FREE: Readonly<
   Record<WebSearchProviderName, Pick<WebSearchProvider, 'free' | 'dailyCap'>>
@@ -408,6 +542,7 @@ export class FakeMaruServer {
   holdEvents = false
   readonly #heldFrames: EventFrame[] = []
   failNext: string | null = null
+  failNextCode: ErrorCode = 'unavailable'
   readonly #documents = new FakeDocuments()
   #caller: WebSocket | null = null
   readonly #held = new Map<string, (() => void)[]>()
@@ -454,6 +589,10 @@ export class FakeMaruServer {
   readonly #reactKeys = new Set<string>()
   readonly #approvals = new Map<string, Approval>()
   readonly #approvalKeys = new Map<string, Approval>()
+  readonly #approvalEditKeys = new Map<string, object>()
+  readonly #draftArguments = new Map<string, Record<string, unknown>>()
+  readonly #draftMappings = new Map<string, FakeDraftMapping>()
+  readonly #draftEditHooks = new Map<string, FakeDraftEditHook>()
   readonly #secretValues = new Map<string, string>()
   onModelRefresh: (() => void) | null = null
   readonly #workers = new Map<string, Worker>()
@@ -906,7 +1045,13 @@ export class FakeMaruServer {
     expiresAt?: string
     state?: Approval['state']
     previewOnly?: boolean
+    arguments?: Record<string, unknown>
+    detail?: string
+    edited?: boolean
+    observed?: unknown
+    onEdit?: FakeDraftEditHook
   }): Approval {
+    const arguments_ = input.arguments ?? derivedDraftArguments(input.preview)
     const approval: Approval = {
       kind: 'draft',
       id: input.id,
@@ -914,7 +1059,7 @@ export class FakeMaruServer {
       conversation: input.conversation ?? `${input.bot}-main`,
       tool: 'connector_call',
       summary: input.summary,
-      detail: '',
+      detail: input.detail ?? JSON.stringify(arguments_),
       createdAt: input.createdAt ?? new Date().toISOString(),
       expiresAt: input.expiresAt ?? new Date(Date.now() + 10 * 60_000).toISOString(),
       state: input.state ?? 'pending',
@@ -922,8 +1067,13 @@ export class FakeMaruServer {
       decidedAt: null,
       preview: input.preview,
       ...(input.previewOnly === true ? { previewOnly: true } : {}),
+      ...(input.edited === true ? { edited: true } : {}),
+      ...(input.observed === undefined ? {} : { observed: input.observed }),
     }
     this.#approvals.set(approval.id, approval)
+    this.#draftArguments.set(approval.id, { ...arguments_ })
+    this.#draftMappings.set(approval.id, inferMappedMapping(input.preview, arguments_))
+    if (input.onEdit !== undefined) this.#draftEditHooks.set(approval.id, input.onEdit)
     this.#store({ event: 'approval', seq: 0, data: approval })
     return approval
   }
@@ -2125,7 +2275,7 @@ export class FakeMaruServer {
     this.beforeCall?.(request)
     if (this.failNext === request.method) {
       this.failNext = null
-      return fail('unavailable', `${request.method} failed`)
+      return fail(this.failNextCode, `${request.method} failed`)
     }
     if (this.withoutMethods.has(request.method)) {
       return fail('unknown_method', `unknown method ${request.method}`)
@@ -3137,6 +3287,99 @@ export class FakeMaruServer {
         const decided = this.decideApproval(id, allowed ? 'allowed' : 'denied', 'device')
         this.#approvalKeys.set(key, decided)
         return { ok: true, result: decided }
+      }
+      case 'approval.edit': {
+        const { id, arguments: editedArguments, key } = request.params
+        const current = this.#approvals.get(id)
+        if (!current) return fail('not_found', `no approval ${id}`)
+        const replay = this.#approvalEditKeys.get(key)
+        if (replay !== undefined) return { ok: true, result: replay }
+        if (current.kind !== 'draft') {
+          return fail('invalid_params', 'only a draft approval can be edited')
+        }
+        if (current.state !== 'pending') {
+          return fail('conflict', 'that approval is already answered')
+        }
+        const base = this.#draftArguments.get(id) ?? derivedDraftArguments(current.preview)
+        const mapping = this.#draftMappings.get(id) ?? inferMappedMapping(current.preview, base)
+        const changes: Record<string, string> = {}
+        for (const [name, value] of Object.entries(editedArguments)) {
+          if (!Object.hasOwn(base, name)) {
+            return fail('invalid_params', `unknown argument "${name}"`)
+          }
+          if (JSON.stringify(base[name]) === JSON.stringify(value)) continue
+          if (
+            !fakeEditableArgument(name, mapping) ||
+            typeof base[name] !== 'string' ||
+            typeof value !== 'string'
+          ) {
+            return fail('invalid_params', `argument "${name}" cannot be edited`)
+          }
+          changes[name] = value
+        }
+        const existingObserved =
+          current.observed ??
+          (current.preview.form === 'table' ? (current.preview.observed ?? null) : null)
+        if (Object.keys(changes).length === 0) {
+          const result = {
+            arguments: base,
+            observed: existingObserved,
+            preview: current.preview,
+            recipientChanged: false,
+          }
+          this.#approvalEditKeys.set(key, result)
+          return { ok: true, result }
+        }
+        const nextArguments = { ...base, ...changes }
+        const hook = this.#draftEditHooks.get(id)
+        const override = hook?.(nextArguments)
+        let preview: DraftPreview
+        if (override?.preview !== undefined) {
+          preview = override.preview
+        } else if (current.preview.form === 'mapped') {
+          preview = {
+            form: 'mapped',
+            address: current.preview.address,
+            to: mappedText(nextArguments, mapping.to),
+            subject: mappedText(nextArguments, mapping.subject),
+            body: mappedText(nextArguments, mapping.body),
+            attachments: [...current.preview.attachments],
+          }
+        } else {
+          const tableObserved =
+            override !== undefined && Object.hasOwn(override, 'observed')
+              ? observedText(override.observed)
+              : current.preview.observed
+          preview = {
+            form: 'table',
+            address: current.preview.address,
+            rows: fakeTableRows(nextArguments),
+            ...(tableObserved === undefined ? {} : { observed: tableObserved }),
+          }
+        }
+        const observed =
+          override !== undefined && Object.hasOwn(override, 'observed')
+            ? override.observed
+            : existingObserved
+        const recipientChanged = override?.recipientChanged === true
+        const updated: Approval = {
+          ...current,
+          detail: JSON.stringify(nextArguments),
+          preview,
+          edited: true,
+          ...(observed === undefined ? {} : { observed }),
+        }
+        const result = {
+          arguments: nextArguments,
+          observed: observed ?? null,
+          preview,
+          recipientChanged,
+        }
+        this.#approvals.set(id, updated)
+        this.#draftArguments.set(id, nextArguments)
+        this.#approvalEditKeys.set(key, result)
+        this.#store({ event: 'approval', seq: 0, data: updated })
+        return { ok: true, result }
       }
       case 'secret.answer': {
         const answer = request.params

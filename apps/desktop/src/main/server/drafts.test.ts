@@ -68,4 +68,37 @@ describe('toDraftCard', () => {
     expect(toDraftCard({ ...value, previewOnly: true }).previewOnly).toBe(true)
     expect(toDraftCard(value).previewOnly).toBeUndefined()
   })
+
+  it('reads arguments from a JSON object detail and omits invalid details', () => {
+    const value = {
+      ...draft('chat/work post_reply', TABLE),
+      detail: JSON.stringify({ text: 'hi', channel: 'release' }),
+    }
+    expect(toDraftCard(value).arguments).toEqual({ text: 'hi', channel: 'release' })
+    for (const detail of ['', 'not json', '[]', '"hi"', 'null', '1']) {
+      expect(toDraftCard({ ...value, detail }).arguments).toBeUndefined()
+    }
+  })
+
+  it('marks an edited card and reads the top-level observed value', () => {
+    const value = draft('chat/work post_reply', TABLE)
+    expect(toDraftCard({ ...value, edited: true }).edited).toBe(true)
+    expect(toDraftCard(value).edited).toBeUndefined()
+    expect(toDraftCard({ ...value, observed: { recipient: 'Test Person' } }).preview).toEqual({
+      form: 'table',
+      rows: [{ name: 'text', value: 'hi' }],
+      observed: 'Test Person',
+    })
+    expect(
+      toDraftCard({
+        ...value,
+        preview: { ...TABLE, observed: 'Release team' },
+        observed: { recipient: 'Test Person' },
+      }).preview,
+    ).toEqual({
+      form: 'table',
+      rows: [{ name: 'text', value: 'hi' }],
+      observed: 'Release team',
+    })
+  })
 })
