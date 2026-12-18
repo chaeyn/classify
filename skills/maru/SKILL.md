@@ -11,35 +11,36 @@ Skills are listed by name in the request. Read one with the read tool as `skill:
 
 Index (read one section with offset and limit):
 
-- `## maru send`: lines 44-53
-- `## maru ask`: lines 54-60
-- `## maru device exec`: lines 61-65
-- `## maru react`: lines 66-69
-- `## maru connector call`: lines 70-84
-- `## maru connector search`: lines 85-89
-- `## maru history`: lines 90-93
-- `## maru web search`: lines 94-98
-- `## maru doc text`: lines 99-103
-- `## maru bot`: lines 104-111
-- `## maru bot message`: lines 112-116
-- `## maru team`: lines 117-121
-- `## maru team memory`: lines 122-130
-- `## maru team routing`: lines 131-137
-- `## maru env`: lines 138-141
-- `## maru worker`: lines 142-153
-- `## maru routine`: lines 154-160
-- `## maru soul`: lines 161-172
-- `## maru later`: lines 173-179
-- `## maru hook`: lines 180-189
-- `## maru device`: lines 190-199
-- `## maru agent`: lines 200-203
-- `## maru account`: lines 204-210
-- `## maru model`: lines 211-214
-- `## maru settings`: lines 215-218
-- `## maru import`: lines 219-222
-- `## maru backup`: lines 223-226
-- `## Routing`: lines 227-232
-- `## Approval`: lines 233-236
+- `## maru send`: lines 45-54
+- `## maru ask`: lines 55-61
+- `## maru device exec`: lines 62-66
+- `## maru react`: lines 67-70
+- `## maru connector call`: lines 71-85
+- `## maru connector search`: lines 86-90
+- `## maru history`: lines 91-94
+- `## maru web search`: lines 95-99
+- `## maru doc text`: lines 100-104
+- `## maru bot`: lines 105-112
+- `## maru bot message`: lines 113-117
+- `## maru team`: lines 118-122
+- `## maru team memory`: lines 123-131
+- `## maru team routing`: lines 132-138
+- `## maru env`: lines 139-142
+- `## maru worker`: lines 143-154
+- `## maru routine`: lines 155-161
+- `## maru soul`: lines 162-173
+- `## maru later`: lines 174-180
+- `## maru hook`: lines 181-190
+- `## maru device`: lines 191-200
+- `## maru agent`: lines 201-204
+- `## maru account`: lines 205-211
+- `## maru model`: lines 212-215
+- `## maru settings`: lines 216-219
+- `## maru import`: lines 220-223
+- `## maru backup`: lines 224-227
+- `## maru terminal`: lines 228-232
+- `## Routing`: lines 233-238
+- `## Approval`: lines 239-242
 
 ## maru send
 
@@ -54,7 +55,7 @@ Index (read one section with offset and limit):
 ## maru ask
 
 - When the user must pick one of a few options (which order to merge, which variant to keep, which way to go), do not write a numbered list. Run `maru ask --option <label>[=<description>] --option … <question>` with 2 to 6 options; a label is at most 80 characters and a description is one line. The user sees a card and answers with one tap. `maru ask` ends your turn, so write nothing after it. The answer arrives as the user's next message: the chosen label as a reply to the card, or their own words.
-- When a command has to be run by the person, run `maru ask --run "<command>" "<why>"` with the exact command and a one-line reason. This posts a Run card. It takes any program and its arguments, with no shell operators (no pipe, `;`, `&`, redirect, `$`, or backtick). A maru command runs as the person; any other program, such as `tailscale serve 8080` or `crontab -l`, opens in a terminal on the main device, where the person can type a password or answer a prompt. Post it instead of asking the person to paste a command into a terminal. `sudo` cannot work from a card when Maru runs as a service, and the card is refused. It ends your turn, so write nothing after it. The person presses Run, and the output arrives as their next message.
+- When a command has to be run by the person, run `maru ask --run "<command>" "<why>"` with the exact command and a one-line reason. This posts a Run card. It takes any program and its arguments, with no shell operators (no pipe, `;`, `&`, redirect, `$`, or backtick). A maru command runs as the person; any other program, such as `tailscale serve 8080` or `crontab -l`, opens in a terminal on the main device: a new Terminal tab in the Maru app there, or the device's terminal app when no Maru app is connected, where the person can type a password or answer a prompt. Post it instead of asking the person to paste a command into a terminal. `sudo` cannot work from a card when Maru runs as a service, and the card is refused. It ends your turn, so write nothing after it. The person presses Run, and the output arrives as their next message.
 - When you need an API key or token stored for you, never ask for it in chat and do not open a terminal. Run `maru ask --secret "<label>" --to <target> [--check <kind>] "<why>"`. Targets: `account:<id>` (replace that account's key), `account:<provider>/<id>` (add an API key account), `connector:<connector>/<label>:<field>`, `device:<device>:<path>` (write the value to a file on that device, mode 0600, with the path under that device's home folder and its folder already there; use it when a CLI reads its key from a file), and `env:<NAME>` (an upper-case environment variable name, lent only to Workers of yours that you start with `maru worker start --env <NAME>`; `maru env ls` lists the names you hold). `--check anthropic-key|openai-key|google-key|xai-key|openrouter-key` makes the server test the key before saving, and the person sees the error on the card. For web search, the target `account:exa/exa`, `account:brave/brave`, or `account:tavily/tavily` with `--check exa-key`, `brave-key`, or `tavily-key` stores a search key; it is always tested with one search first. For TypeSafe, the target `account:typesafe/typesafe` stores the team-routing key; it is always tested with one call first. For iPhone push, the target `account:apns/<TEAM ID>.<KEY ID>` stores the APNs `.p8` key; it is always checked with APNs, so leave out `--check`. The person pastes the value into a masked field in their app and the server stores it. It ends your turn, so write nothing after it. You never see the value; the person's next message says Saved or Cancelled.
 - When a card can do it, post the card. Do not tell the person to open Settings.
 
@@ -223,6 +224,11 @@ A hook wakes a bot when an outside service (GitHub, Slack, or a script) posts a 
 ## maru backup
 
 - `maru backup <file>` writes a backup.
+
+## maru terminal
+
+- `maru terminal new --device <id> [--folder <path>] -- <cmd> <args…>` asks the person for approval, then opens a new terminal tab in the Maru app on that device, or in the device's own terminal app when no Maru app is connected. It starts in the folder (default `~`) with the command typed and run. It takes one program and its arguments, with no shell operators, and refuses `sudo`. Use it when the person should see or answer a command in a terminal, such as a sign-in or a long-running server. For a command whose output you need back, use `maru ask --run` instead.
+- Do not script Terminal.app with `osascript`, and do not use `maru device exec … osascript` to open a terminal for the person. Use `maru terminal new`.
 
 ## Routing
 
