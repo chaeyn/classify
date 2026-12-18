@@ -4,12 +4,14 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   bundledManifest,
+  canonicalModelId,
   currentManifest,
   displayName,
   parseModelManifest,
   refreshManifest,
   resetManifestForTests,
   resolveAccountModels,
+  sameModelId,
   type AccountModel,
   type ManifestFetch,
   type ModelManifest,
@@ -80,6 +82,22 @@ function fetchOf(
     },
   };
 }
+
+describe("canonical model ids", () => {
+  it("map manifest aliases and gateway source ids to the catalog slug and keep unknown ids", () => {
+    expect(canonicalModelId("sonnet")).toBe("claude-sonnet-5-5");
+    expect(canonicalModelId("claude-sonnet-5-5")).toBe("claude-sonnet-5-5");
+    expect(canonicalModelId("anthropic/claude-opus-5-5")).toBe("claude-opus-5-5");
+    expect(canonicalModelId("custom-model")).toBe("custom-model");
+  });
+
+  it("treat only ids of the same catalog model as the same model", () => {
+    expect(sameModelId("claude-sonnet-5-5", "sonnet")).toBe(true);
+    expect(sameModelId("sonnet", "opus")).toBe(false);
+    expect(sameModelId("custom-model", "custom-model")).toBe(true);
+    expect(sameModelId("custom-model", "other-model")).toBe(false);
+  });
+});
 
 describe("resolveAccountModels", () => {
   const manifest = bundledManifest();

@@ -219,6 +219,15 @@ describe("one Claude Code process per conversation", () => {
     expect(logged.find((line) => line.event === "claude process stop")?.fields).toMatchObject({ reason: "model changed" });
   });
 
+  it("keeps the process when the model changes to another id of the same model", async () => {
+    const fixture = setup({});
+    await turn(fixture.provider, "conv-1", [user("hello")], { model: "claude-sonnet-5-5" });
+    await turn(fixture.provider, "conv-1", [user("hello"), assistant("ok"), user("again")], { model: "sonnet" });
+    expect(opened(fixture.fakeDir)).toHaveLength(1);
+    expect(closed(fixture.fakeDir)).toHaveLength(0);
+    expect(promptsOf(fixture.fakeDir).at(-1)?.texts).toEqual(["again"]);
+  });
+
   it("keeps the process when only the system prompt changes and sends the changed section as a note", async () => {
     const fixture = setup({});
     const first = `${SYSTEM}\n\n# Facts\n- The sky is blue.`;
