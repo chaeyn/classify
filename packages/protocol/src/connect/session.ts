@@ -34,6 +34,7 @@ const INTERNAL_RESET = 0x05;
 const INTERNAL_PING = 0x06;
 const INTERNAL_PONG = 0x07;
 const INTERNAL_CLOSE = 0x08;
+const INTERNAL_FALLBACK = 0x09;
 
 export const PATH_RANK = { direct: 1, relay: 2, legacy: 3 } as const;
 export const PATH_CUTOVER: Readonly<{ joinedLinks: boolean }> = { joinedLinks: false };
@@ -113,6 +114,7 @@ interface Path {
   readonly stream: ConnectStream;
   readonly rank: number;
   readonly kind: string;
+  readonly token: string | null;
   rtt: number | null;
 }
 
@@ -516,6 +518,25 @@ export class ConnectSession {
     if (this.#removePath(path, code, reason, true)) this.#resend();
   }
 
+  abandonPaths(kind: string, code = 1006, reason = "abandoned"): void {
+    if (this.#closed) return;
+    const targets = [...this.#paths.values()].filter((path) => path.kind === kind);
+    if (targets.length === 0) return;
+    if (![...this.#paths.values()].some((path) => path.kind !== kind)) return;
+    for (const path of targets) {
+      if (this.#paths.get(path.id) === path) this.#removePath(path, code, reason, true);
+    }
+    this.#resend();
+    const encoder = new TextEncoder();
+    for (const path of targets) {
+      try {
+        this.#sendInternal(INTERNAL_FALLBACK, encoder.encode(`${kind}:${path.token ?? ""}`));
+      } catch {
+        return;
+      }
+    }
+  }
+
   unackedFrames(channel: ChannelId): number {
     return this.#unacked[channel]?.length ?? 0;
   }
@@ -590,9 +611,11 @@ export class ConnectSession {
     if (this.#id === null) throw new Error("connect: the session has no id yet");
     if (this.#attachWaiter !== null) throw new Error("connect: an attach is already running");
     const nonce = this.#options.randomBytes(16);
-    const frame = sealFrame(this.#keys.attach, 0, 0n, internal(INTERNAL_ATTACH, nonce));
+    const tokenBytes = this.#options.randomBytes(8);
+    const token = base64url(tokenBytes);
+    const frame = sealFrame(this.#keys.attach, 0, 0n, internal(INTERNAL_ATTACH, concatBytes(nonce, tokenBytes)));
     const wire = concatBytes(this.#id, frame);
-    const path = this.#addPath(stream, options.rank ?? PATH_RANK.relay, options.kind ?? "relay", false);
+    const path = this.#addPath(stream, options.rank ?? PATH_RANK.relay, options.kind ?? "relay", false, token);
     const started = this.#options.now();
     const attached = new Promise<void>((resolve, reject) => {
       this.#attachWaiter = { pathId: path.id, resolve, reject };
@@ -624,7 +647,9 @@ export class ConnectSession {
       return false;
     }
     if (opened.channel !== 0 || opened.counter !== 0n || !isInternal(opened.plaintext, INTERNAL_ATTACH)) return false;
-    const path = this.#addPath(stream, options.rank ?? PATH_RANK.relay, options.kind ?? "relay", false);
+    const payload = opened.plaintext.subarray(2);
+    const token = payload.length >= 24 ? base64url(payload.subarray(16, 24)) : null;
+    const path = this.#addPath(stream, options.rank ?? PATH_RANK.relay, options.kind ?? "relay", false, token);
     this.#activatePath(path.id);
     this.#resend();
     if (this.#paths.get(path.id) !== path) return false;
@@ -685,8 +710,8 @@ export class ConnectSession {
     this.#write(frame);
   }
 
-  #addPath(stream: ConnectStream, rank: number, kind: string, activate: boolean): Path {
-    const path: Path = { id: this.#nextPathId, stream, rank, kind, rtt: null };
+  #addPath(stream: ConnectStream, rank: number, kind: string, activate: boolean, token: string | null = null): Path {
+    const path: Path = { id: this.#nextPathId, stream, rank, kind, token, rtt: null };
     this.#nextPathId += 1;
     this.#paths.set(path.id, path);
     stream.onmessage = (data) => {
@@ -833,6 +858,24 @@ export class ConnectSession {
       case INTERNAL_CLOSE: {
         const { code, reason } = parseClosePayload(payload);
         this.#terminate(code, reason);
+        return;
+      }
+      case INTERNAL_FALLBACK: {
+        const text = fromUtf8(payload);
+        const separator = text.indexOf(":");
+        if (separator <= 0) return;
+        const kind = text.slice(0, separator);
+        if (!Object.prototype.hasOwnProperty.call(PATH_RANK, kind)) return;
+        const rawToken = text.slice(separator + 1);
+        const token = rawToken === "" ? null : rawToken;
+        let dropped = false;
+        for (const path of [...this.#paths.values()]) {
+          if (path.kind !== kind || path.token !== token) continue;
+          if (this.#paths.get(path.id) !== path) continue;
+          this.#removePath(path, 1006, "peer abandoned path", true);
+          dropped = true;
+        }
+        if (dropped) this.#resend();
         return;
       }
       case INTERNAL_PING:

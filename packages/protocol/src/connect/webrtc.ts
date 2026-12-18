@@ -339,6 +339,7 @@ export function attachWebRtc(options: AttachWebRtcOptions): WebRtcLink {
     },
     async restart() {
       if (closed) throw new Error("connect: the WebRTC link is closed");
+      options.session.abandonPaths("direct", 1006, "ice restart");
       await make().restart();
     },
     close,
