@@ -10,6 +10,7 @@ import {
   insertMessage,
   listStoredMessages,
   PAGE_LIMIT,
+  storedMessageCacheBytes,
   storedMessageCacheCount,
   readConversationPage,
   updateStep,
@@ -341,6 +342,86 @@ describe("listStoredMessages parse cache", () => {
       expect(storedMessageCacheCount(db)).toBe(2000);
       expect(after[0]).not.toBe(before[0]);
       expect(after[2499]).toBe(before[2499]);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("does not cache a step row larger than the parse cache budget and keeps small rows", () => {
+    const db = openDatabase(tempDatabaseFile());
+    try {
+      migrate(db);
+      createBot(db, { id: "bot-1", name: "Bot" }, NOW);
+      const conversation = listBots(db).conversations[0];
+      if (conversation === undefined) throw new Error("no conversation");
+      const huge = "x".repeat(2_000_000);
+      insertMessage(db, {
+        id: "small-1",
+        conversationId: conversation.id,
+        kind: "user",
+        authorBotId: null,
+        turnId: null,
+        text: "a small message",
+        data: { attachments: [] },
+        createdAt: NOW,
+        unread: false,
+      });
+      insertMessage(db, {
+        id: "step-huge",
+        conversationId: conversation.id,
+        kind: "step",
+        authorBotId: "bot-1",
+        turnId: null,
+        text: "huge output",
+        data: { tool: "shell", status: "done", summary: "huge output", callId: "call-1", arguments: "{}", batch: "batch-1", result: huge },
+        createdAt: NOW,
+        unread: false,
+      });
+      const first = listStoredMessages(db, conversation.id);
+      expect(first).toHaveLength(2);
+      expect(first[1]?.step?.result).toBe(huge);
+      expect(storedMessageCacheCount(db)).toBe(1);
+      expect(storedMessageCacheBytes(db)).toBeLessThanOrEqual(4 * 1024 * 1024);
+      const second = listStoredMessages(db, conversation.id);
+      expect(second[0]).toBe(first[0]);
+      expect(second[1]?.step?.result).toBe(huge);
+      expect(second[1]).not.toBe(first[1]);
+      expect(storedMessageCacheBytes(db)).toBeLessThanOrEqual(4 * 1024 * 1024);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("evicts cached rows to keep the parse cache within 4 MiB", () => {
+    const db = openDatabase(tempDatabaseFile());
+    try {
+      migrate(db);
+      createBot(db, { id: "bot-1", name: "Bot 1" }, NOW);
+      createBot(db, { id: "bot-2", name: "Bot 2" }, NOW);
+      const conversations = db.prepare("SELECT id FROM conversations WHERE kind = 'main' ORDER BY rowid").all();
+      const first = String(conversations[0]?.id ?? "");
+      const second = String(conversations[1]?.id ?? "");
+      const payload = "y".repeat(50_000);
+      const insert = db.prepare(
+        "INSERT INTO messages (id, conversation_id, seq, kind, author_bot_id, text, data, turn_id, replaced_by, created_at) VALUES (?, ?, ?, 'step', 'bot-1', ?, ?, NULL, NULL, ?)",
+      );
+      db.exec("BEGIN");
+      for (let index = 1; index <= 40; index += 1) {
+        const data = JSON.stringify({ tool: "shell", status: "done", summary: "s", callId: `c-${String(index)}`, arguments: "{}", batch: "b", result: payload });
+        insert.run(`a-${String(index)}`, first, index, "s", data, NOW);
+        insert.run(`b-${String(index)}`, second, index, "s", data, NOW);
+      }
+      db.exec("COMMIT");
+      const rows = listStoredMessages(db, first);
+      expect(rows).toHaveLength(40);
+      expect(rows[0]?.step?.result).toBe(payload);
+      expect(storedMessageCacheBytes(db)).toBeLessThanOrEqual(4 * 1024 * 1024);
+      expect(storedMessageCacheCount(db)).toBeGreaterThan(0);
+      expect(storedMessageCacheCount(db)).toBeLessThan(40);
+      const again = listStoredMessages(db, first);
+      expect(again.at(-1)).toBe(rows.at(-1));
+      expect(again[0]?.step?.result).toBe(payload);
+      expect(storedMessageCacheBytes(db)).toBeLessThanOrEqual(4 * 1024 * 1024);
     } finally {
       db.close();
     }
