@@ -164,12 +164,12 @@ export class TestClient {
     const parsed = parsePrimaryFrame(value);
     if (!parsed.ok || parsed.value.kind !== "ask") return;
     const { ask, name, params } = parsed.value.frame;
-    this.asks.push({ ask, name, params: params as Record<string, unknown> });
+    this.asks.push({ ask, name, params });
     const answer = async (): Promise<void> => {
       if (this.#onAsk === undefined) return;
       let reply: TestAskReply;
       try {
-        reply = await this.#onAsk({ ask, name, params: params as Record<string, unknown> });
+        reply = await this.#onAsk({ ask, name, params });
       } catch (error) {
         reply = {
           ok: false,
