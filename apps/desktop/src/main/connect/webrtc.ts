@@ -50,6 +50,16 @@ class NativeWebRtcChannel implements WebRtcChannel {
     return this.#channel.bufferedAmount()
   }
 
+  setBufferedAmountLowThreshold(bytes: number): void {
+    this.#channel.setBufferedAmountLowThreshold(bytes)
+  }
+
+  onBufferedAmountLow(listener: () => void): void {
+    this.#channel.onBufferedAmountLow(
+      guardNativeCallback('webrtc channel buffered amount low', listener, this.#report),
+    )
+  }
+
   onOpen(listener: () => void): void {
     this.#channel.onOpen(guardNativeCallback('webrtc channel open', listener, this.#report))
   }

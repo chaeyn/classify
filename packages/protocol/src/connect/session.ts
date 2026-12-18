@@ -434,6 +434,18 @@ export class ConnectSession {
     return this.#unackedBytes;
   }
 
+  bufferedAmount(channel: ChannelId): number | null {
+    const stream = this.#activePath()?.stream;
+    if (stream?.bufferedAmount === undefined) return null;
+    return stream.bufferedAmount(channel);
+  }
+
+  addBufferedAmountLowListener(channel: ChannelId, listener: () => void): () => void {
+    const stream = this.#activePath()?.stream;
+    if (stream?.addBufferedAmountLowListener === undefined) return () => undefined;
+    return stream.addBufferedAmountLowListener(channel, listener);
+  }
+
   subscribe(channel: ChannelId, listener: (data: Uint8Array) => void): () => void {
     let listeners = this.#channelListeners.get(channel);
     if (listeners === undefined) {

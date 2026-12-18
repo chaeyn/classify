@@ -9,6 +9,8 @@ export interface WebRtcChannel {
   close(): void;
   isOpen(): boolean;
   bufferedAmount(): number;
+  setBufferedAmountLowThreshold(bytes: number): void;
+  onBufferedAmountLow(listener: () => void): void;
   onOpen(listener: () => void): void;
   onClosed(listener: () => void): void;
   onError(listener: (error: string) => void): void;
@@ -84,6 +86,7 @@ export class WebRtcTransport {
   readonly #peer: WebRtcPeer;
   readonly #sendSignal: (signal: ConnectSignal) => void;
   readonly #channels = new Map<number, WebRtcChannel>();
+  readonly #lowListeners = new Map<number, Set<() => void>>();
   readonly #open = new Set<number>();
   readonly #queuedMessages: Uint8Array[] = [];
   #pendingCandidates: { readonly candidate: string; readonly mid: string }[] = [];
@@ -109,6 +112,14 @@ export class WebRtcTransport {
         ...(id === 2 ? { maxRetransmits: 0 } : {}),
       });
       this.#channels.set(id, channel);
+      if (id === 3) {
+        channel.setBufferedAmountLowThreshold(0);
+        channel.onBufferedAmountLow(() => {
+          const listeners = this.#lowListeners.get(id);
+          if (listeners === undefined) return;
+          for (const listener of [...listeners]) listener();
+        });
+      }
       channel.onOpen(() => {
         this.#open.add(id);
         this.#maybeOpen();
@@ -179,6 +190,7 @@ export class WebRtcTransport {
       }
     }
     this.#channels.clear();
+    this.#lowListeners.clear();
     this.#open.clear();
     this.#queuedMessages.length = 0;
     try {
@@ -212,6 +224,7 @@ export class WebRtcTransport {
       if (!this.#open.has(id)) return;
     }
     const channels = this.#channels;
+    const lowListeners = this.#lowListeners;
     const queued = this.#queuedMessages;
     let onmessage: ((data: Uint8Array) => void) | null = null;
     const stream: ConnectStream = {
@@ -233,6 +246,20 @@ export class WebRtcTransport {
         const channel = channels.get(frame[0] ?? -1);
         if (channel === undefined || !channel.isOpen()) throw new Error("connect: the data channel is not open");
         channel.send(frame);
+      },
+      bufferedAmount(channel) {
+        return channels.get(channel)?.bufferedAmount() ?? 0;
+      },
+      addBufferedAmountLowListener(channel, listener) {
+        let listeners = lowListeners.get(channel);
+        if (listeners === undefined) {
+          listeners = new Set();
+          lowListeners.set(channel, listeners);
+        }
+        listeners.add(listener);
+        return () => {
+          listeners.delete(listener);
+        };
       },
       close: (_code = 1000, reason = "") => {
         this.close(reason);

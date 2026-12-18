@@ -2,7 +2,9 @@ import { createPublicKey, generateKeyPairSync } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import type { ConnectIdentity } from "./identity.js";
 import { generateNoiseKeypair } from "./noise.js";
-import { ConnectSession, PATH_RANK } from "./session.js";
+import { ConnectMux } from "./mux.js";
+import { attachPath } from "./race.js";
+import { acceptSessionPath, ConnectSession, PATH_RANK } from "./session.js";
 import { memoryStreamPair, type ConnectStream } from "./stream.js";
 import {
   attachWebRtc,
@@ -53,7 +55,10 @@ class FakeChannel implements WebRtcChannel {
   readonly #openListeners = new Set<() => void>();
   readonly #closedListeners = new Set<() => void>();
   readonly #messageListeners = new Set<(data: Uint8Array) => void>();
+  readonly #lowListeners = new Set<() => void>();
   #open = false;
+  #buffered = 0;
+  #lowThreshold = 0;
 
   constructor(
     readonly id: number,
@@ -65,7 +70,28 @@ class FakeChannel implements WebRtcChannel {
   send(data: Uint8Array): void {
     if (!this.#open) throw new Error("channel is not open");
     this.sent.push(new Uint8Array(data));
-    this.peer.deliver(this.id, data);
+    if (!this.peer.hold) {
+      this.peer.deliver(this.id, data);
+      return;
+    }
+    this.#buffered += data.length;
+    this.peer.queue.push({ channel: this.id, data });
+  }
+
+  drain(bytes: number): void {
+    const previous = this.#buffered;
+    this.#buffered -= bytes;
+    if (previous > this.#lowThreshold && this.#buffered <= this.#lowThreshold) {
+      for (const listener of this.#lowListeners) listener();
+    }
+  }
+
+  setBufferedAmountLowThreshold(bytes: number): void {
+    this.#lowThreshold = bytes;
+  }
+
+  onBufferedAmountLow(listener: () => void): void {
+    this.#lowListeners.add(listener);
   }
 
   close(): void {
@@ -78,7 +104,7 @@ class FakeChannel implements WebRtcChannel {
   }
 
   bufferedAmount(): number {
-    return 0;
+    return this.#buffered;
   }
 
   onOpen(listener: () => void): void {
@@ -107,9 +133,11 @@ class FakeChannel implements WebRtcChannel {
 
 class FakePeer implements WebRtcPeer {
   readonly channels = new Map<number, FakeChannel>();
+  readonly queue: { readonly channel: number; readonly data: Uint8Array }[] = [];
   readonly remoteCandidates: { candidate: string; mid: string }[] = [];
   other: FakePeer | null = null;
   closed = false;
+  hold = false;
   remoteOffer: string | null = null;
   remoteAnswer: string | null = null;
   #candidate: ((candidate: string, mid: string) => void) | null = null;
@@ -159,6 +187,14 @@ class FakePeer implements WebRtcPeer {
     this.other?.channels.get(id)?.deliver(data);
   }
 
+  drainOne(): boolean {
+    const next = this.queue.shift();
+    if (next === undefined) return false;
+    this.channels.get(next.channel)?.drain(next.data.length);
+    this.other?.channels.get(next.channel)?.deliver(next.data);
+    return true;
+  }
+
   emitCandidate(candidate: string, mid: string): void {
     this.#candidate?.(candidate, mid);
   }
@@ -170,6 +206,73 @@ async function waitFor(predicate: () => boolean, timeoutMs = 2000): Promise<void
     if (Date.now() - started > timeoutMs) throw new Error("timed out");
     await new Promise((resolve) => setTimeout(resolve, 5));
   }
+}
+
+async function heldDirectSessions() {
+  const { client: clientSession, server: serverSession } = await sessionPair();
+  const clientPeers: FakePeer[] = [];
+  const serverPeers: FakePeer[] = [];
+  const clientAttach: Promise<number | null>[] = [];
+  const serverAttach: Promise<unknown>[] = [];
+  const clientLink = attachWebRtc({
+    session: clientSession,
+    role: "offerer",
+    createPeer: () => {
+      const peer = new FakePeer();
+      clientPeers.push(peer);
+      return peer;
+    },
+    onStream: (stream) => {
+      clientAttach.push(attachPath(clientSession, stream, { rank: PATH_RANK.direct, kind: "direct" }));
+    },
+  });
+  const serverLink = attachWebRtc({
+    session: serverSession,
+    role: "answerer",
+    createPeer: () => {
+      const peer = new FakePeer();
+      serverPeers.push(peer);
+      return peer;
+    },
+    onStream: (stream) => {
+      serverAttach.push(
+        acceptSessionPath(stream, new Map([[serverSession.id ?? "", serverSession]]), {
+          rank: PATH_RANK.direct,
+          kind: "direct",
+        }),
+      );
+    },
+  });
+  await clientLink.start();
+  await waitFor(() => clientPeers.length === 1 && serverPeers.length === 1);
+  const clientPeer = clientPeers[0];
+  const serverPeer = serverPeers[0];
+  if (clientPeer === undefined || serverPeer === undefined) throw new Error("no peers");
+  clientPeer.other = serverPeer;
+  serverPeer.other = clientPeer;
+  clientPeer.openAll();
+  serverPeer.openAll();
+  await waitFor(() => clientAttach.length === 1 && serverAttach.length === 1);
+  const attachedClient = clientAttach[0];
+  const attachedServer = serverAttach[0];
+  if (attachedClient === undefined || attachedServer === undefined) throw new Error("no attach");
+  expect(await attachedClient).not.toBeNull();
+  expect(await attachedServer).toBe(serverSession);
+  clientPeer.hold = true;
+  for (;;) {
+    if (!clientPeer.drainOne()) break;
+  }
+  return {
+    clientSession,
+    serverSession,
+    clientPeer,
+    close() {
+      clientLink.close();
+      serverLink.close();
+      clientSession.close();
+      serverSession.close();
+    },
+  };
 }
 
 describe("WebRtcTransport", () => {
@@ -222,6 +325,68 @@ describe("WebRtcTransport", () => {
     expect(aPeer.channels.get(0)?.sent).toHaveLength(1);
     a.close();
     b.close();
+  });
+
+  it("sends a chat frame ahead of file pieces buffered in the data channel", async () => {
+    const sessions = await heldDirectSessions();
+    const { clientSession, serverSession, clientPeer } = sessions;
+    const pieces: Uint8Array[] = [];
+    const chat: string[] = [];
+    serverSession.subscribe(3, (data) => pieces.push(data));
+    serverSession.subscribe(0, (data) => {
+      const text = new TextDecoder().decode(data);
+      if (text === "chat") chat.push(text);
+    });
+    const mux = new ConnectMux(clientSession);
+    const piece = new Uint8Array(64 * 1024).fill(7);
+    for (let index = 0; index < 8; index += 1) mux.send(3, piece);
+    for (let index = 0; index < 10; index += 1) await new Promise((resolve) => setImmediate(resolve));
+    mux.send(0, new TextEncoder().encode("chat"));
+    for (let index = 0; index < 10; index += 1) await new Promise((resolve) => setImmediate(resolve));
+
+    let filePiecesBeforeChat = 0;
+    let foundChat = false;
+    for (const entry of clientPeer.queue) {
+      if (entry.channel === 0) {
+        foundChat = true;
+        break;
+      }
+      if (entry.channel === 3) filePiecesBeforeChat += 1;
+    }
+    expect(foundChat).toBe(true);
+    expect(filePiecesBeforeChat).toBeLessThanOrEqual(1);
+
+    for (let turn = 0; turn < 100 && (pieces.length < 8 || chat.length === 0); turn += 1) {
+      for (;;) {
+        if (!clientPeer.drainOne()) break;
+      }
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    expect(pieces).toHaveLength(8);
+    expect(pieces.every((data) => data.length === piece.length)).toBe(true);
+    expect(chat).toEqual(["chat"]);
+    sessions.close();
+  });
+
+  it("holds queued file pieces while the data channel buffer is not drained", async () => {
+    const sessions = await heldDirectSessions();
+    const { clientSession, serverSession, clientPeer } = sessions;
+    const pieces: Uint8Array[] = [];
+    serverSession.subscribe(3, (data) => pieces.push(data));
+    const mux = new ConnectMux(clientSession);
+    const piece = new Uint8Array(64 * 1024).fill(3);
+    for (let index = 0; index < 8; index += 1) mux.send(3, piece);
+    for (let index = 0; index < 20; index += 1) await new Promise((resolve) => setImmediate(resolve));
+    expect(clientPeer.queue.filter((entry) => entry.channel === 3)).toHaveLength(1);
+
+    for (let turn = 0; turn < 100 && pieces.length < 8; turn += 1) {
+      for (;;) {
+        if (!clientPeer.drainOne()) break;
+      }
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    expect(pieces).toHaveLength(8);
+    sessions.close();
   });
 
   it("queues candidates until the remote description is set", async () => {
