@@ -76,7 +76,7 @@ function folderExpr(folder: string): string {
 function launcherFor(input: TerminalOpenInput): string {
   return [
     "#!/bin/sh",
-    'trap \'rm -f -- "$0"\' 0',
+    'rm -f -- "$0" || exit 1',
     `cd ${folderExpr(input.folder)} || exit 1`,
     shellJoin(input.command),
     'exec "${SHELL:-/bin/sh}" -l',
