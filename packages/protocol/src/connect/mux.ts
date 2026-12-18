@@ -1,7 +1,8 @@
+import { FILES_PIECE_BYTES } from "./files.js";
 import { CHANNEL_IDS, type ChannelId, type ConnectSession } from "./session.js";
 import type { ConnectStream } from "./stream.js";
 
-const MAX_FILE_INFLIGHT_BYTES = 4 * 1024 * 1024;
+const MAX_FILE_INFLIGHT_BYTES = 3 * FILES_PIECE_BYTES;
 
 export function screenStreamKey(data: Uint8Array): string {
   let key = "";
@@ -20,13 +21,24 @@ export class ConnectMux {
   #scheduled = false;
   #fileScheduled = false;
   #waitingForSendable = false;
+  #waitingForFileDrain = false;
+  #stopFileDrain: (() => void) | null = null;
+  readonly #stopPathListener: () => void;
   #flushing = false;
   #closed = false;
 
   constructor(session: ConnectSession) {
     this.session = session;
+    this.#stopPathListener = session.addPathListener(() => {
+      const waiting = this.#waitingForFileDrain || this.#waitingForSendable;
+      this.#clearFileDrain();
+      this.#waitingForSendable = false;
+      if (waiting) this.#schedule();
+    });
     session.onclose = (code, reason) => {
       this.#closed = true;
+      this.#stopPathListener();
+      this.#clearFileDrain();
       this.onclose?.(code, reason);
     };
     session.addSendableListener(() => {
@@ -85,6 +97,8 @@ export class ConnectMux {
   close(code = 1000, reason = ""): void {
     if (this.closed) return;
     this.#closed = true;
+    this.#stopPathListener();
+    this.#clearFileDrain();
     for (const queue of this.#queues) queue.length = 0;
     this.#screen.clear();
     this.session.close(code, reason);
@@ -123,7 +137,13 @@ export class ConnectMux {
       }
       const file = this.#queues[3]?.shift();
       if (file !== undefined) {
-        if (this.session.unackedBytes > MAX_FILE_INFLIGHT_BYTES) {
+        const buffered = this.session.bufferedAmount(3);
+        if (buffered !== null && buffered > 0) {
+          this.#queues[3]?.unshift(file);
+          this.#waitForFileDrain();
+          return;
+        }
+        if (this.session.unackedBytesOn(3) > MAX_FILE_INFLIGHT_BYTES) {
           this.#queues[3]?.unshift(file);
           this.#waitingForSendable = true;
           return;
@@ -148,6 +168,21 @@ export class ConnectMux {
     };
     if (typeof setImmediate === "function") setImmediate(run);
     else setTimeout(run, 0);
+  }
+
+  #waitForFileDrain(): void {
+    if (this.#waitingForFileDrain || this.closed) return;
+    this.#waitingForFileDrain = true;
+    this.#stopFileDrain = this.session.addBufferedAmountLowListener(3, () => {
+      this.#clearFileDrain();
+      this.#schedule();
+    });
+  }
+
+  #clearFileDrain(): void {
+    this.#waitingForFileDrain = false;
+    this.#stopFileDrain?.();
+    this.#stopFileDrain = null;
   }
 }
 

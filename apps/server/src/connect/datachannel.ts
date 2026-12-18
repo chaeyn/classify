@@ -5,6 +5,8 @@ export interface NativeDataChannel {
   isOpen(): boolean;
   sendMessageBinary(data: Buffer): boolean;
   bufferedAmount(): number;
+  setBufferedAmountLowThreshold(bytes: number): void;
+  onBufferedAmountLow(listener: () => void): void;
   close(): void;
   onOpen(listener: () => void): void;
   onClosed(listener: () => void): void;

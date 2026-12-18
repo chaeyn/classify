@@ -1,6 +1,8 @@
 export interface ConnectStream {
   send(data: Uint8Array): void;
   sendFrame?(data: Uint8Array): void;
+  bufferedAmount?(channel: number): number;
+  addBufferedAmountLowListener?(channel: number, listener: () => void): () => void;
   close(code?: number, reason?: string): void;
   onmessage: ((data: Uint8Array) => void) | null;
   onclose: ((code: number, reason: string) => void) | null;

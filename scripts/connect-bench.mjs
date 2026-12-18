@@ -706,6 +706,14 @@ class BenchChannel {
     return this.channel.bufferedAmount();
   }
 
+  setBufferedAmountLowThreshold(bytes) {
+    this.channel.setBufferedAmountLowThreshold(bytes);
+  }
+
+  onBufferedAmountLow(listener) {
+    this.channel.onBufferedAmountLow(listener);
+  }
+
   onOpen(listener) {
     this.channel.onOpen(listener);
   }
