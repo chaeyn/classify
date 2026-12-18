@@ -239,7 +239,7 @@ export function deviceNameIn(snapshot: ServerDevicesSnapshot, id: string): strin
   return snapshot.devices?.find((device) => device.id === id)?.name ?? null
 }
 
-export type DeviceTerminalHost = 'app' | 'os'
+type DeviceTerminalHost = 'app' | 'os'
 
 export function deviceTerminalHost(
   snapshot: ServerDevicesSnapshot,

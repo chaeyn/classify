@@ -16,12 +16,12 @@ export type TerminalNewWindow = Pick<BrowserWindow, 'webContents'> & {
   isVisible?(): boolean
 }
 
-export interface TerminalNewDeps {
+interface TerminalNewDeps {
   openTerminal(input: OpenTerminalInput, command?: readonly string[]): Promise<OpenTerminalResult>
   window(): TerminalNewWindow | null
 }
 
-export type TerminalNewError = Error & { readonly code: ErrorCode }
+type TerminalNewError = Error & { readonly code: ErrorCode }
 
 export function askError(code: ErrorCode, message: string): TerminalNewError {
   return Object.assign(new Error(message), { code })

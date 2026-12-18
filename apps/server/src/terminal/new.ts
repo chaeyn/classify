@@ -15,9 +15,9 @@ import type { Caller, Services } from "../protocol/dispatch.js";
 import { redactStoredText } from "../tools/redact.js";
 import { TerminalCommandError, terminalCommandLine, terminalFolder } from "./command.js";
 
-export type TerminalOpenOutcome = "app" | "os";
+type TerminalOpenOutcome = "app" | "os";
 
-export interface TerminalOpenInput {
+interface TerminalOpenInput {
   readonly folder: string;
   readonly command: readonly string[];
 }
