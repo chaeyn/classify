@@ -177,7 +177,7 @@ describe('failed send actions', () => {
     fireEvent.pointerLeave(retry)
     fireEvent.pointerMove(document.body, { clientX: 400, clientY: 400 })
     act(() => {
-      document.activeElement instanceof HTMLElement && document.activeElement.blur()
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
     })
     fireEvent.pointerMove(remove)
     await act(async () => {
