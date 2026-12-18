@@ -516,6 +516,49 @@ test("measureNetworkWatch prompts, detects an interface change, restarts ICE, re
   }
 });
 
+test("measureNetworkWatch restarts ICE again when another interface change arrives", async () => {
+  let signature = "en0|IPv4|192.0.2.10|0";
+  let restarts = 0;
+  let allowed = false;
+  const connection = {
+    path: () => ({ id: 1, kind: "direct" }),
+    restartDirect: async () => {
+      restarts += 1;
+      if (restarts >= 2) allowed = true;
+    },
+    relayReady: () => true,
+    ensureRelay: async () => false,
+    stateId: () => 1,
+    client: {
+      call: async () => {
+        if (!allowed) throw new Error("not yet");
+        return {};
+      },
+    },
+  };
+  const result = await measureNetworkWatch(
+    { networkRuns: 1, networkTimeoutMs: 500 },
+    connection,
+    {
+      readNetworkSignature: () => signature,
+      pollMs: 5,
+      retryMs: 5,
+      prompt: (line) => {
+        if (!line.includes("switch network now")) return;
+        setTimeout(() => {
+          signature = "en0|IPv4|198.51.100.20|0";
+        }, 5);
+        setTimeout(() => {
+          signature = "en0|IPv4|203.0.113.30|0";
+        }, 25);
+      },
+    },
+  );
+  assert.equal(restarts, 2);
+  assert.equal(result.detail[0].iceRestarts, 2);
+  assert.ok(result.detail[0].recoveryMs >= 15, `recovery ${result.detail[0].recoveryMs} should start at the first change`);
+});
+
 test("measureNetworkWatch fails on a per-run timeout with partial JSON details", async () => {
   const prompts = [];
   let restartCalls = 0;

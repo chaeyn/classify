@@ -495,6 +495,85 @@ describe("attachWebRtc", () => {
     server.close();
   });
 
+  it("moves both peers to the relay at once while an ICE restart is pending", async () => {
+    const { client, server } = await sessionPair();
+    const clientPeers: FakePeer[] = [];
+    const serverPeers: FakePeer[] = [];
+    const clientLink = attachWebRtc({
+      session: client,
+      role: "offerer",
+      createPeer: () => {
+        const peer = new FakePeer();
+        clientPeers.push(peer);
+        return peer;
+      },
+      onStream: (stream) => {
+        void attachPath(client, stream, { rank: PATH_RANK.direct, kind: "direct" });
+      },
+    });
+    const serverLink = attachWebRtc({
+      session: server,
+      role: "answerer",
+      createPeer: () => {
+        const peer = new FakePeer();
+        serverPeers.push(peer);
+        return peer;
+      },
+      onStream: (stream) => {
+        void acceptSessionPath(stream, new Map([[server.id ?? "", server]]), {
+          rank: PATH_RANK.direct,
+          kind: "direct",
+        });
+      },
+    });
+    await clientLink.start();
+    await waitFor(() => clientPeers.length === 1 && serverPeers.length === 1);
+    const firstClient = clientPeers[0];
+    const firstServer = serverPeers[0];
+    if (firstClient === undefined || firstServer === undefined) throw new Error("no peers");
+    firstClient.other = firstServer;
+    firstServer.other = firstClient;
+    firstClient.openAll();
+    firstServer.openAll();
+    await waitFor(() => client.path?.kind === "direct" && server.path?.kind === "direct");
+    const firstPathId = client.path?.id;
+    firstClient.hold = true;
+    firstServer.hold = true;
+    const encoder = new TextEncoder();
+    const clientGot: string[] = [];
+    const serverGot: string[] = [];
+    const decoder = new TextDecoder();
+    client.subscribe(0, (data) => clientGot.push(decoder.decode(data)));
+    server.subscribe(0, (data) => serverGot.push(decoder.decode(data)));
+    client.send(0, encoder.encode("pending"));
+    await clientLink.restart();
+    await waitFor(() => client.path?.kind === "relay" && server.path?.kind === "relay");
+    expect(serverGot).toContain("pending");
+    client.send(0, encoder.encode("during"));
+    await waitFor(() => serverGot.includes("during"));
+    server.send(0, encoder.encode("reply"));
+    await waitFor(() => clientGot.includes("reply"));
+
+    await waitFor(() => clientPeers.length === 2 && serverPeers.length === 2);
+    const secondClient = clientPeers[1];
+    const secondServer = serverPeers[1];
+    if (secondClient === undefined || secondServer === undefined) throw new Error("no second peers");
+    secondClient.other = secondServer;
+    secondServer.other = secondClient;
+    secondClient.openAll();
+    secondServer.openAll();
+    await waitFor(
+      () =>
+        client.path?.kind === "direct" &&
+        server.path?.kind === "direct" &&
+        client.path?.id !== firstPathId,
+    );
+    clientLink.close();
+    serverLink.close();
+    client.close();
+    server.close();
+  });
+
   it("ignores a candidate from an old peer after the session closes", async () => {
     const { client, server } = await sessionPair();
     const peers: FakePeer[] = [];
