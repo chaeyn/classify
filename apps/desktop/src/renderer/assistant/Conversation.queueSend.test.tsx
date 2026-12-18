@@ -326,7 +326,7 @@ describe('Conversation queued send without thread flash', () => {
     }
   })
 
-  it('moves a failed pending queued send into the thread with Not sent and Retry', async () => {
+  it('moves a failed pending queued send into the thread with Not sent, Retry, and Delete', async () => {
     const h = createHarness()
     try {
       await waitFor(() => expect(h.store.getState().transcripts[MAIN_KEY]?.status).toBe('ready'))
@@ -349,7 +349,9 @@ describe('Conversation queued send without thread flash', () => {
 
       expect(screen.queryByTestId('message-queue')).toBeNull()
       expect(within(log).getByText(text)).toBeTruthy()
-      expect(within(log).getByRole('button', { name: 'Retry' })).toBeTruthy()
+      expect(within(log).getByText('Not sent: offline')).toBeTruthy()
+      expect(within(log).getByRole('button', { name: 'Retry sending' })).toBeTruthy()
+      expect(within(log).getByRole('button', { name: 'Delete unsent message' })).toBeTruthy()
     } finally {
       h.stop()
     }
