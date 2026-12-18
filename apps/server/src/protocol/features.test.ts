@@ -41,6 +41,7 @@ describe("feature lists", () => {
     expect(answer.features).toContain("hello");
     expect(answer.features).toContain("vault.call");
     expect(answer.features).toContain("features.report");
+    expect(answer.features).toContain("approval.edit");
     expect(
       answer.features?.every(
         (name) => name === MODEL_ONLY_CHAIN_FEATURE || (METHOD_NAMES as string[]).includes(name),
