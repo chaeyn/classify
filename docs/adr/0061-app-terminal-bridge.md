@@ -1,4 +1,4 @@
-# 0060. The server reaches the desktop app through device requests
+# 0061. The server reaches the desktop app through device requests
 
 - Status: proposed
 - Date: 2026-12-18
