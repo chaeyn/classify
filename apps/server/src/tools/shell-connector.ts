@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Params, Result } from "@chaeyn/maru-protocol";
+import { pendingBinding } from "../approvals/edit.js";
 import { approveRuled } from "../approvals/tool.js";
 import type { LoopHost, StoredToolCall, ToolOutcome } from "../loop/engine.js";
 import type { Caller } from "../protocol/dispatch.js";
@@ -31,11 +32,12 @@ export async function callConnectorFromShell(
     const again = await assessShellConnectorCall(call);
     return again?.kind === "ruled" && again.decision === "allow";
   };
-  const execute = async (approved: StoredToolCall): Promise<ToolOutcome> => {
+  const execute = async (approved: StoredToolCall, approvalId: string | null): Promise<ToolOutcome> => {
     const again = await assessShellConnectorCall(approved);
     if (again === null) return NOT_ALLOWED;
     if (again.kind === "refused") return again.outcome;
-    if (again.binding !== first.binding) return NOT_ALLOWED;
+    const expected = (approvalId === null ? null : pendingBinding(approvalId)) ?? first.binding;
+    if (again.binding !== expected) return NOT_ALLOWED;
     const waived = approved.granted === true && again.decision === "ask";
     if (again.decision !== "allow" && !waived) return NOT_ALLOWED;
     return runShellConnectorCall(approved);

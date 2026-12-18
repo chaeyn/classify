@@ -415,11 +415,23 @@ function resolveAddress(db: DatabaseSync, raw: string): { ok: true } & Resolved 
   return { ok: true, connector, connection, address: `${connector.id}/${connection.label}` };
 }
 
-function parsePreviewResult(result: unknown): ConnectorPreview | null {
+export interface ConnectorPlanPreview {
+  readonly plan: unknown;
+  readonly token: string;
+  readonly tokenKey: string;
+}
+
+export function parseConnectorPreview(result: unknown): ConnectorPlanPreview | null {
   const body = previewBody(result);
   if (!isPlainObject(body) || body["applied"] !== false) return null;
-  if (tokenIn(body) === null) return null;
-  return { plan: body["plan"] ?? null };
+  const token = tokenEntry(body);
+  if (token === null) return null;
+  return { plan: body["plan"] ?? null, token: token.value, tokenKey: token.name };
+}
+
+function parsePreviewResult(result: unknown): ConnectorPreview | null {
+  const parsed = parseConnectorPreview(result);
+  return parsed === null ? null : { plan: parsed.plan };
 }
 
 function previewBody(result: unknown): unknown {
@@ -445,9 +457,9 @@ function textBlockJson(block: unknown): Record<string, unknown> | null {
   }
 }
 
-function tokenIn(body: Readonly<Record<string, unknown>>): string | null {
+function tokenEntry(body: Readonly<Record<string, unknown>>): { readonly name: string; readonly value: string } | null {
   for (const [name, value] of Object.entries(body)) {
-    if (isTokenArgument(name) && typeof value === "string" && value.length > 0) return value;
+    if (isTokenArgument(name) && typeof value === "string" && value.length > 0) return { name, value };
   }
   return null;
 }

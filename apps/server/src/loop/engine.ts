@@ -163,6 +163,7 @@ export interface ToolOutcome {
   readonly status: "done" | "failed" | "denied";
   readonly summary: string;
   readonly text: string;
+  readonly arguments?: string;
   readonly connect?: ConnectIntent;
   readonly content?: readonly ContentBlock[];
   readonly suggestions?: string;
@@ -1915,8 +1916,10 @@ async function runTools(
       connect !== undefined && active.trigger === "routine"
         ? { ...(step.data.extra ?? {}), connect }
         : step.data.extra;
+    const finalArguments = outcome.arguments ?? step.data.arguments;
     const next: StepData = {
       ...step.data,
+      arguments: finalArguments,
       status: outcome.status,
       summary: clipText(redactStoredText(outcome.summary)),
       result: clipText(redactStoredText(outcome.text)),
@@ -1932,7 +1935,7 @@ async function runTools(
         botId: active.botId,
         messageId: step.id,
         tool: step.data.tool,
-        arguments: step.data.arguments,
+        arguments: finalArguments,
         status: outcome.status,
         summary: next.summary,
         now: nowIso(host),

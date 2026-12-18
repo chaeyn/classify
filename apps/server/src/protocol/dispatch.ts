@@ -46,6 +46,7 @@ import {
 import { gateBot, noteBotChange } from "../approvals/gate.js";
 import { callConnectorFromShell } from "../tools/shell-connector.js";
 import { assertRunBinding, finishRunApproval } from "../approvals/run.js";
+import { editApproval } from "../approvals/edit.js";
 import { listApprovals, resolveApprovalResult } from "../approvals/store.js";
 import { postConversation } from "../approvals/post.js";
 import { readConversationPage } from "../conversations/messages.js";
@@ -680,6 +681,10 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
       await finishRunApproval(services, result.approval);
     }
     return result.approval;
+  },
+  "approval.edit": async (services, caller, params) => {
+    refuseUnlessPerson(services.db, caller, "edit an approval");
+    return editApproval(services, caller, params);
   },
   "push.register": ({ db, now }, caller, params) => {
     registerPush(db, pushDevice(db, caller), params, now().toISOString());

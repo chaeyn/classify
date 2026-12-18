@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { APPROVAL_MINUTES_DEFAULT, parse, type Approval, type DraftPreview, draftPreview } from "@chaeyn/maru-protocol";
 import { appendEvent, withTransaction } from "../db/database.js";
-import { int, text, textOrNull, type Row } from "../db/rows.js";
+import { int, jsonOrNull, text, textOrNull, type Row } from "../db/rows.js";
 import { readBot } from "../bots/bots.js";
 import { insertMessage } from "../conversations/messages.js";
 import { writeTurnNotice } from "../loop/notice.js";
@@ -29,6 +29,7 @@ interface ApprovalRequestBase {
   readonly tool: string;
   readonly summary: string;
   readonly detail: string;
+  readonly observed?: unknown;
   readonly actor: string;
   readonly signal?: AbortSignal;
   readonly binding?: string;
@@ -111,12 +112,13 @@ export function requestApproval(input: ApprovalRequest): Promise<ApprovalAnswer>
   try {
     const kind = input.kind === "draft" ? "draft" : "ask";
     const preview = input.kind === "draft" ? JSON.stringify(input.preview) : null;
+    const observed = input.observed === undefined || input.observed === null ? null : JSON.stringify(input.observed);
     withTransaction(input.db, () => {
       input.db
         .prepare(
           `INSERT INTO approvals (
-            id, bot_id, conversation_id, tool, summary, detail, status, created_at, expires_at, decided_by, decided_at, binding, kind, preview
-          ) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, NULL, NULL, ?, ?, ?)`,
+            id, bot_id, conversation_id, tool, summary, detail, status, created_at, expires_at, decided_by, decided_at, binding, kind, preview, observed
+          ) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, NULL, NULL, ?, ?, ?, ?)`,
         )
         .run(
           id,
@@ -130,6 +132,7 @@ export function requestApproval(input: ApprovalRequest): Promise<ApprovalAnswer>
           input.binding ?? null,
           kind,
           preview,
+          observed,
         );
       appendEvent(input.db, { type: "approval", ref: id, createdAt: input.now });
       writeAudit(input.db, input.now, input.actor, "tool.ask", `${id} ${clipTool(input.tool)}`);
@@ -373,7 +376,16 @@ function toApproval(row: Row): Approval {
   if (kind === "run") return { kind, ...base, command: runCommand(row), binding: runBinding(row) };
   if (kind !== "draft") throw new Error(`unknown approval kind ${kind}`);
   const previewOnly = int(row, "preview_only") === 1;
-  return { kind, ...base, preview: readPreview(row), ...(previewOnly ? { previewOnly: true } : {}) };
+  const edited = int(row, "edited") === 1;
+  const observed = jsonOrNull(row, "observed");
+  return {
+    kind,
+    ...base,
+    preview: readPreview(row),
+    ...(previewOnly ? { previewOnly: true } : {}),
+    ...(edited ? { edited: true } : {}),
+    ...(observed === null ? {} : { observed }),
+  };
 }
 
 function runCommand(row: Row): string {
