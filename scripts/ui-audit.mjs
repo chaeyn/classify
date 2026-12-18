@@ -1412,12 +1412,18 @@ export const STATES = [
     enter: ["connect-card", "key"],
     reveal: ".connect-card:has(.connect-card-form)",
   },
-  ...["mapped", "table", "sent", "discarded", "expired"].map((name) => ({
+  ...["mapped", "table", "table-observed", "table-tool", "sent", "discarded", "expired"].map((name) => ({
     id: `draft-card-${name}`,
     scenario: "server",
     enter: ["draft-card"],
     reveal: `.draft-card[data-message-id='draft:fake-draft-${name}']`,
   })),
+  {
+    id: "draft-card-table-details",
+    scenario: "server",
+    enter: ["draft-card", "details"],
+    reveal: ".draft-card[data-message-id='draft:fake-draft-table-observed'] .draft-card-details-body",
+  },
   ...["open", "picked", "text"].map((name) => ({
     id: `choice-card-${name}`,
     scenario: "server",
@@ -4775,9 +4781,23 @@ export async function enterState(action, arg, mac) {
     );
     bot.click();
     await wait(
-      () => document.querySelectorAll(".thread-scroll .draft-card").length === 5,
-      "five draft cards",
+      () => document.querySelectorAll(".thread-scroll .draft-card").length === 7,
+      "seven draft cards",
     );
+    if (arg === "details") {
+      const card = document.querySelector(
+        ".draft-card[data-message-id='draft:fake-draft-table-observed']",
+      );
+      const toggle = await wait(
+        () => card?.querySelector(".draft-card-details-toggle"),
+        "draft Details toggle",
+      );
+      toggle.click();
+      await wait(
+        () => card?.querySelector(".draft-card-details-body table"),
+        "draft Details rows",
+      );
+    }
     if (document.querySelector(".assistant[data-rail='open']")) {
       document.querySelector(".titlebar [aria-controls='bot-info-rail']").click();
       await wait(

@@ -1081,10 +1081,13 @@ export const draftPreview = tagged("form", {
     body: nullable(previewText),
     attachments: array(previewText, { max: 20 }),
   }),
-  table: object({
-    address: draftAddress,
-    rows: array(object({ name: string({ min: 1, max: 128 }), value: previewText }), { max: 64 }),
-  }),
+  table: object(
+    {
+      address: draftAddress,
+      rows: array(object({ name: string({ min: 1, max: 128 }), value: previewText }), { max: 64 }),
+    },
+    { observed: nullable(previewText) },
+  ),
 });
 export type DraftPreview = Infer<typeof draftPreview>;
 

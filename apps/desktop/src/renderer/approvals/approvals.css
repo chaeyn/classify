@@ -77,7 +77,7 @@
 
 .approval-meta {
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: fit-content(min(35%, calc(var(--space-8) * 4))) minmax(0, 1fr);
   gap: var(--space-0) var(--space-2);
   margin: 0;
 }

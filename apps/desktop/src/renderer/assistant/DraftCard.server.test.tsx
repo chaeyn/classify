@@ -245,6 +245,84 @@ describe('draft cards in a Maru Server conversation', () => {
     expect(discarded.queryByRole('button', { name: 'Send' })).toBeNull()
   })
 
+  it('hides id arguments, shows the observed recipient, and reveals raw ids under Details', async () => {
+    const server = await startServer()
+    const { log } = await openPanel(server)
+    await act(async () => {
+      server.requestDraft({
+        id: 'draft-ids-observed',
+        bot: 'scout',
+        summary: 'chat/work flow_send_chat_message',
+        preview: {
+          form: 'table',
+          address: 'chat/work',
+          observed: 'Release team',
+          rows: [
+            { name: 'roomId', value: 'room-7f3a' },
+            { name: 'channelId', value: 'channel-2c9e' },
+            { name: 'threadId', value: 'thread-4d1b' },
+            { name: 'chat_id', value: 'chat-8a20' },
+            { name: 'contents', value: 'The checklist went out.' },
+            { name: 'subject', value: 'Release checklist' },
+          ],
+        },
+      })
+    })
+
+    const card = await findCard(log, 'Draft for flow_send_chat_message')
+    const recipient = card.getByText('Recipient').parentElement
+    expect(recipient?.textContent).toContain('Release team')
+    const table = within(card.getByRole('table', { name: 'Arguments' }))
+    expect(table.getByRole('rowheader', { name: 'contents' })).toBeTruthy()
+    expect(table.getByRole('cell', { name: 'The checklist went out.' })).toBeTruthy()
+    expect(table.getByRole('rowheader', { name: 'subject' })).toBeTruthy()
+    for (const name of ['roomId', 'channelId', 'threadId', 'chat_id']) {
+      expect(table.queryByRole('rowheader', { name })).toBeNull()
+    }
+    for (const id of ['room-7f3a', 'channel-2c9e', 'thread-4d1b', 'chat-8a20']) {
+      expect(card.queryByText(id)).toBeNull()
+    }
+    expect(card.queryByRole('button', { name: 'Details' })).toBeTruthy()
+
+    await press(card.getByRole('button', { name: 'Details' }))
+
+    const details = card.getByRole('table', { name: 'Details' })
+    expect(within(details).getByRole('rowheader', { name: 'roomId' })).toBeTruthy()
+    expect(within(details).getByRole('cell', { name: 'room-7f3a' })).toBeTruthy()
+    expect(within(details).getByRole('rowheader', { name: 'chat_id' })).toBeTruthy()
+  })
+
+  it('shows the tool label as Recipient when no observed name exists, never the raw id', async () => {
+    const server = await startServer()
+    const { log } = await openPanel(server)
+    await act(async () => {
+      server.requestDraft({
+        id: 'draft-ids-tool',
+        bot: 'scout',
+        summary: 'chat/work flow_send_chat_message',
+        preview: {
+          form: 'table',
+          address: 'chat/work',
+          rows: [
+            { name: 'roomId', value: 'room-7f3a' },
+            { name: 'contents', value: 'The checklist went out.' },
+          ],
+        },
+      })
+    })
+
+    const card = await findCard(log, 'Draft for flow_send_chat_message')
+    const recipient = card.getByText('Recipient').parentElement
+    expect(recipient?.textContent).toContain('flow_send_chat_message')
+    expect(recipient?.textContent).not.toContain('room-7f3a')
+    const table = within(card.getByRole('table', { name: 'Arguments' }))
+    expect(table.queryByRole('rowheader', { name: 'roomId' })).toBeNull()
+    expect(card.queryByText('room-7f3a')).toBeNull()
+
+    await press(card.getByRole('button', { name: 'Details' }))
+    expect(within(card.getByRole('table', { name: 'Details' })).getByText('room-7f3a')).toBeTruthy()
+  })
+
   it('reads as expired when the server expires the draft', async () => {
     const server = await startServer()
     server.requestDraft({

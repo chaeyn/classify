@@ -86,10 +86,17 @@
   font-family: var(--font-mono);
 }
 
+.draft-card-table-preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
 .draft-card-fields {
   display: grid;
-  grid-template-columns: 64px minmax(0, 1fr);
-  gap: var(--space-1) var(--space-3);
+  grid-template-columns: fit-content(min(35%, calc(var(--space-8) * 4))) minmax(0, 1fr);
+  gap: var(--space-1) var(--space-2);
   margin: 0;
   font-size: var(--text-sm);
 }
@@ -149,13 +156,12 @@
 .draft-card-table {
   width: 100%;
   border-collapse: collapse;
-  table-layout: fixed;
   font-size: var(--text-sm);
 }
 
 .draft-card-table th,
 .draft-card-table td {
-  padding: var(--space-1) var(--space-2);
+  padding: var(--space-1) 0;
   border-top: var(--hairline) solid var(--border-secondary-translucent);
   text-align: left;
   vertical-align: top;
@@ -168,16 +174,59 @@
 }
 
 .draft-card-table th {
-  width: 32%;
+  width: 1%;
+  padding-right: var(--space-2);
   color: var(--text-quaternary);
   font-family: var(--font-mono);
   font-size: var(--text-xs);
   font-weight: var(--weight-regular);
+  white-space: normal;
+}
+
+.draft-card-key {
+  display: block;
+  width: max-content;
+  max-width: calc(var(--space-8) * 4);
+  overflow-wrap: anywhere;
 }
 
 .draft-card-table td {
   color: var(--text-primary);
   white-space: pre-wrap;
+}
+
+.draft-card-details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.draft-card-details-toggle {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--size-control-sm);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+}
+
+.draft-card-details-toggle:hover {
+  color: var(--text-primary);
+}
+
+.draft-card-details-toggle > .icon {
+  transition: rotate var(--duration-fast) var(--easing);
+}
+
+.draft-card-details-toggle[data-state='open'] > .icon {
+  rotate: 90deg;
+}
+
+.draft-card-details-body {
+  min-width: 0;
 }
 
 .draft-card:not([data-state='pending'])

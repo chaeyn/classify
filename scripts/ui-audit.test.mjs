@@ -77,6 +77,14 @@ test("every state has a unique id and a known scenario", () => {
     "chat-handoff-counting",
     "chat-handoff-keep",
     "choice-card-after-message",
+    "draft-card-mapped",
+    "draft-card-table",
+    "draft-card-table-observed",
+    "draft-card-table-tool",
+    "draft-card-table-details",
+    "draft-card-sent",
+    "draft-card-discarded",
+    "draft-card-expired",
     "chat-catch-up",
     "chat-catch-up-structure",
     "run-card-ran",
@@ -346,6 +354,20 @@ test("every state has a unique id and a known scenario", () => {
     STATES.find((state) => state.id === "feedback-preview")?.reveal,
     ".feedback-preview-body",
   );
+  for (const [id, enter, reveal] of [
+    ["draft-card-table-observed", ["draft-card"], `.draft-card[data-message-id='draft:fake-draft-table-observed']`],
+    ["draft-card-table-tool", ["draft-card"], `.draft-card[data-message-id='draft:fake-draft-table-tool']`],
+    [
+      "draft-card-table-details",
+      ["draft-card", "details"],
+      ".draft-card[data-message-id='draft:fake-draft-table-observed'] .draft-card-details-body",
+    ],
+  ]) {
+    const state = STATES.find((entry) => entry.id === id);
+    assert.equal(state?.scenario, "server", id);
+    assert.deepEqual(state?.enter, enter, id);
+    assert.equal(state?.reveal, reveal, id);
+  }
   const readAloud = STATES.find((state) => state.id === "reply-read-aloud");
   assert.equal(readAloud?.scenario, "default");
   assert.deepEqual(readAloud?.enter, ["read-aloud", "playing"]);

@@ -51,6 +51,18 @@ describe('toDraftCard', () => {
     })
   })
 
+  it('keeps the observed recipient name on a table preview', () => {
+    const value = draft('chat/work post_reply', {
+      ...TABLE,
+      observed: 'Release team',
+    })
+    expect(toDraftCard(value).preview).toEqual({
+      form: 'table',
+      rows: [{ name: 'text', value: 'hi' }],
+      observed: 'Release team',
+    })
+  })
+
   it('marks a card whose call only previewed', () => {
     const value = draft('chat/work post_reply', TABLE)
     expect(toDraftCard({ ...value, previewOnly: true }).previewOnly).toBe(true)

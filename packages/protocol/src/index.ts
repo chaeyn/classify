@@ -20,3 +20,4 @@ export * from "./stable-json.js";
 export * from "./allowlist.js";
 export * from "./server-id.js";
 export * from "./pairing-link.js";
+export * from "./draft-arguments.js";
