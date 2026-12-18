@@ -1,16 +1,21 @@
 import {
+  APP_DEVICE_REQUESTS,
   checkPeers,
+  ERROR_CODES,
   EVENT_NAMES,
   FeatureMissingError,
   helloSignedText,
+  isPrimaryFrame,
   MIN_SERVER_VERSION,
   missingServerText,
   parseJson,
+  parsePrimaryFrame,
   parseServerFrame,
   PROTOCOL_VERSION,
   supports,
   type Bot,
   type Conversation,
+  type DeviceRequestName,
   type ErrorCode,
   type EventFrame,
   type Features,
@@ -59,6 +64,7 @@ export type MaruServerClientOptions = {
   appVersion?: string
   minServer?: string
   readMachineId?: () => Promise<string | null>
+  onAsk?: (name: DeviceRequestName, params: unknown, signal: AbortSignal) => Promise<unknown>
 }
 
 export type MaruServerClient = {
@@ -112,6 +118,7 @@ export function connectMaruServer(options: MaruServerClientOptions): MaruServerC
   const delay = options.delay ?? ((attempt: number) => backoffDelay(attempt, Math.random))
   const silenceMs = options.silenceMs ?? SILENCE_MS
   const pending = new Map<number, Pending>()
+  const openAsks = new Map<number, AbortController>()
   const bots = new Map<string, Bot>()
   const conversations = new Map<string, Conversation>()
   let phase: Phase = { kind: 'stopped' }
@@ -173,8 +180,14 @@ export function connectMaruServer(options: MaruServerClientOptions): MaruServerC
     }
   }
 
+  const abortAsks = () => {
+    for (const controller of openAsks.values()) controller.abort()
+    openAsks.clear()
+  }
+
   const enter = (next: Phase) => {
     const before = status()
+    if (phase.kind === 'live' && next.kind !== 'live') abortAsks()
     phase = next
     const after = status()
     if (after.kind !== 'connected') stopRtt()
@@ -373,7 +386,11 @@ export function connectMaruServer(options: MaruServerClientOptions): MaruServerC
         return
       }
       if (serverFeatures?.includes('features.report')) {
-        send(socket, 'features.report', { events: EVENT_NAMES }, () => undefined)
+        const report = {
+          events: EVENT_NAMES,
+          ...(serverFeatures.includes('terminal.new') ? { deviceRequests: [...APP_DEVICE_REQUESTS] } : {}),
+        }
+        send(socket, 'features.report', report, () => undefined)
       }
       if (serverFeatures?.includes('machine.report')) {
         void (options.readMachineId ?? readMachineId)()
@@ -410,10 +427,76 @@ export function connectMaruServer(options: MaruServerClientOptions): MaruServerC
     })
   }
 
+  const handleAsk = (socket: WebSocket, value: unknown) => {
+    if (phase.kind !== 'live') return
+    const reply = (frame: object) => {
+      if (currentSocket() === socket && socket.readyState === 1) {
+        socket.send(JSON.stringify(frame))
+      }
+    }
+    const parsed = parsePrimaryFrame(value)
+    if (!parsed.ok) {
+      if (parsed.id === null) return
+      const message = parsed.issues
+        .map((issue) => `${issue.path} ${issue.message}`.trim())
+        .join('; ')
+        .slice(0, 2000)
+      reply({ answer: parsed.id, ok: false, error: { code: parsed.code, message } })
+      return
+    }
+    if (parsed.value.kind === 'cancel') {
+      const ask = parsed.value.frame.cancel
+      openAsks.get(ask)?.abort()
+      openAsks.delete(ask)
+      return
+    }
+    const { ask, name, params } = parsed.value.frame
+    if (openAsks.has(ask)) return
+    const handler = options.onAsk
+    if (handler === undefined) {
+      reply({
+        answer: ask,
+        ok: false,
+        error: { code: 'unknown_method', message: `this app does not answer ${name}` },
+      })
+      return
+    }
+    const controller = new AbortController()
+    openAsks.set(ask, controller)
+    void Promise.resolve()
+      .then(() => handler(name, params, controller.signal))
+      .then(
+        (result) => {
+          if (controller.signal.aborted || openAsks.get(ask) !== controller) return
+          reply({ answer: ask, ok: true, result: result ?? {} })
+        },
+        (error: unknown) => {
+          if (controller.signal.aborted || openAsks.get(ask) !== controller) return
+          const raw = error instanceof Error ? error.message : String(error)
+          const candidate =
+            typeof error === 'object' && error !== null && 'code' in error
+              ? (error as { code?: unknown }).code
+              : undefined
+          const code: ErrorCode =
+            typeof candidate === 'string' && (ERROR_CODES as readonly string[]).includes(candidate)
+              ? (candidate as ErrorCode)
+              : 'unavailable'
+          reply({ answer: ask, ok: false, error: { code, message: raw.slice(0, 2000) } })
+        },
+      )
+      .finally(() => {
+        if (openAsks.get(ask) === controller) openAsks.delete(ask)
+      })
+  }
+
   const receive = (socket: WebSocket, data: RawData) => {
     if (currentSocket() !== socket) return
     listen()
     const json = parseJson(textOf(data))
+    if (json.ok && isPrimaryFrame(json.value)) {
+      handleAsk(socket, json.value)
+      return
+    }
     const parsed = json.ok
       ? parseServerFrame(json.value, (id) => pending.get(id)?.method, 'open')
       : { ok: false as const, issues: json.issues }

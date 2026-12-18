@@ -55,6 +55,7 @@ import {
   type Connector,
   type Conversation,
   type Device,
+  type DeviceRequestName,
   type ErrorCode,
   type EventFrame,
   type Message,
@@ -365,6 +366,12 @@ export class FakeMaruServer {
   readonly #log: EventFrame[] = []
   readonly #live = new Set<Live>()
   readonly #challenged = new Map<WebSocket, Pending>()
+  readonly #asks = new Map<
+    number,
+    (answer: { readonly ok: true; readonly result: unknown } | { readonly ok: false; readonly error: { readonly code: ErrorCode; readonly message: string } }) => void
+  >()
+  #nextAsk = 1
+  readonly asked: { readonly device: string; readonly name: DeviceRequestName; readonly params: unknown }[] = []
   #seq = 0
   #trimmedThrough = 0
   dropNext = 0
@@ -3690,6 +3697,47 @@ export class FakeMaruServer {
 
   readonly #sentHistory: number[][] = []
 
+  ask(
+    device: string,
+    name: DeviceRequestName,
+    params: unknown,
+  ): Promise<
+    | { readonly ok: true; readonly result: unknown }
+    | { readonly ok: false; readonly error: { readonly code: ErrorCode; readonly message: string } }
+  > {
+    const live = [...this.#live].find((entry) => entry.device === device)
+    if (live === undefined) return Promise.reject(new Error(`device ${device} is not connected`))
+    const ask = this.#nextAsk
+    this.#nextAsk += 1
+    this.asked.push({ device, name, params })
+    return new Promise((resolve) => {
+      this.#asks.set(ask, resolve)
+      live.socket.send(JSON.stringify({ ask, name, params }))
+    })
+  }
+
+  #answer(value: unknown): boolean {
+    if (typeof value !== 'object' || value === null || !('answer' in value)) return false
+    const raw = value as {
+      answer?: unknown
+      ok?: unknown
+      result?: unknown
+      error?: { code?: unknown; message?: unknown }
+    }
+    if (typeof raw.answer !== 'number' || typeof raw.ok !== 'boolean') return false
+    const pending = this.#asks.get(raw.answer)
+    this.#asks.delete(raw.answer)
+    if (pending === undefined) return true
+    if (raw.ok) {
+      pending({ ok: true, result: raw.result })
+    } else {
+      const code = (typeof raw.error?.code === 'string' ? raw.error.code : 'internal') as ErrorCode
+      const message = typeof raw.error?.message === 'string' ? raw.error.message : 'error'
+      pending({ ok: false, error: { code, message } })
+    }
+    return true
+  }
+
   liveCount(): number {
     return this.#live.size
   }
@@ -3933,6 +3981,7 @@ export class FakeMaruServer {
     socket.on('message', (data) => {
       const json = parseJson(String(data))
       if (!json.ok) throw new Error('client sent non-JSON')
+      if (this.#answer(json.value)) return
       const parsed = parseRequestFrame(json.value)
       if (!parsed.ok)
         throw new Error(`client sent an invalid frame: ${JSON.stringify(parsed.issues)}`)

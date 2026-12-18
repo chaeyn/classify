@@ -33,6 +33,7 @@ import { TabStrip } from './TabStrip'
 import { cancelTabDrag, useTabDrag } from './tabDrag'
 import { focusPaneContent } from './focusPaneContent'
 import { useWorkspaceKeyboard } from './useWorkspaceKeyboard'
+import { sessionOpened } from '../runs/useRuns'
 import { workspaceFits, sideAreaOf, type WorkspaceSize } from './workspaceFit'
 import {
   bindChatPane,
@@ -41,6 +42,7 @@ import {
   focusPane,
   getWorkspaceState,
   nudgeWorkspaceSplit,
+  openSessionInPane,
   openUrlInPane,
   replaceChatPaneRef,
   resizeWorkspaceSplit,
@@ -390,6 +392,16 @@ export function Workspace({
         (pane) => paneKeepsGuest(pane) && guestWebContentsId(pane.id) === event.guestWebContentsId,
       )
       openUrlInPane(event.url, from ? { fromPaneId: from.id } : undefined)
+      focusAfter(getWorkspaceState().focusedPaneId)
+    })
+  }, [])
+
+  useEffect(() => {
+    const api = window.maru?.runs
+    if (!api?.onRequestedTerminal) return
+    return api.onRequestedTerminal((key) => {
+      sessionOpened(key)
+      openSessionInPane(key)
       focusAfter(getWorkspaceState().focusedPaneId)
     })
   }, [])
