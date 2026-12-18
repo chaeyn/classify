@@ -3,6 +3,7 @@ import {
   DEVICE_CHUNK_BYTES,
   DEVICE_FILES_FEATURE,
   featureMissingText,
+  isAppDeviceRequest,
   parseDeviceFrame,
   type DeviceParams,
   type DevicePart,
@@ -45,6 +46,8 @@ export interface DeviceAsks {
     options?: AskOptions<N>,
   ): Promise<DeviceResult<N>>;
   online(device: string): boolean;
+  appOnline(device: string): boolean;
+  supports(device: string, name: DeviceRequestName): boolean;
   advertise(device: string, deviceRequests: readonly string[]): void;
   onConnect(listener: (device: string) => void): () => void;
   attach(connection: DeviceConnection): void;
@@ -85,6 +88,7 @@ export function deviceAsks(db: DatabaseSync): DeviceAsks {
 
 function createDeviceAsks(db: DatabaseSync): DeviceAsks {
   const live = new Map<string, DeviceConnection>();
+  const apps = new Map<string, DeviceConnection>();
   const open = new Map<number, OpenAsk>();
   const listeners = new Set<(device: string) => void>();
   const advertised = new Map<string, ReadonlySet<string>>();
@@ -130,11 +134,18 @@ function createDeviceAsks(db: DatabaseSync): DeviceAsks {
 
   return {
     ask: (device, name, params, options = {}) => {
-      const refusal = refusalOf(db, device);
+      const refusal = refusalOf(db, device, name);
       if (refusal !== null) return Promise.reject(refusal);
-      const connection = live.get(device);
+      const joined = live.get(device);
+      const app = apps.get(device);
+      const connection = joined ?? app;
       if (connection === undefined) return Promise.reject(unavailable(`device ${device} is offline`));
-      if (advertised.get(device)?.has(name) === false) return Promise.reject(missingOn(db, device, name));
+      const listed = advertised.get(device);
+      if (joined !== undefined) {
+        if (listed?.has(name) === false) return Promise.reject(missingOn(db, device, name));
+      } else if (listed?.has(name) !== true) {
+        return Promise.reject(missingOn(db, device, name));
+      }
       const signal = options.signal;
       if (signal?.aborted === true) return Promise.reject(unavailable("the ask was cancelled"));
       const id = nextId;
@@ -218,8 +229,10 @@ function createDeviceAsks(db: DatabaseSync): DeviceAsks {
       });
     },
     online: (device) => live.has(device),
+    appOnline: (device) => apps.has(device),
+    supports: (device, name) => advertised.get(device)?.has(name) === true,
     advertise: (device, deviceRequests) => {
-      if (live.has(device)) advertised.set(device, new Set(deviceRequests));
+      if (live.has(device) || apps.has(device)) advertised.set(device, new Set(deviceRequests));
     },
     onConnect: (listener) => {
       listeners.add(listener);
@@ -228,7 +241,14 @@ function createDeviceAsks(db: DatabaseSync): DeviceAsks {
       };
     },
     attach: (connection) => {
-      if (refusalOf(db, connection.device) !== null) return;
+      const device = readDevice(db, connection.device);
+      if (device === null || device.revoked) return;
+      if (device.kind === "client") {
+        apps.set(connection.device, connection);
+        advertised.delete(connection.device);
+        return;
+      }
+      if (device.kind !== "joined") return;
       live.set(connection.device, connection);
       advertised.delete(connection.device);
       for (const listener of listeners) {
@@ -242,6 +262,10 @@ function createDeviceAsks(db: DatabaseSync): DeviceAsks {
     detach: (connection) => {
       if (live.get(connection.device) === connection) {
         live.delete(connection.device);
+        advertised.delete(connection.device);
+      }
+      if (apps.get(connection.device) === connection) {
+        apps.delete(connection.device);
         advertised.delete(connection.device);
       }
       for (const [id, ask] of open) {
@@ -313,12 +337,13 @@ function createDeviceAsks(db: DatabaseSync): DeviceAsks {
   };
 }
 
-function refusalOf(db: DatabaseSync, id: string): MethodError | null {
+function refusalOf(db: DatabaseSync, id: string, name?: DeviceRequestName): MethodError | null {
   const device = readDevice(db, id);
   if (device === null) return new MethodError("not_found", `no device ${id}`);
   if (device.revoked) return new MethodError("conflict", `device ${id} is revoked`);
-  if (device.kind !== "joined") return new MethodError("forbidden", `device ${id} is not a joined device`);
-  return null;
+  if (device.kind === "joined") return null;
+  if (device.kind === "client" && name !== undefined && isAppDeviceRequest(name)) return null;
+  return new MethodError("forbidden", `device ${id} is not a joined device`);
 }
 
 function missingOn(db: DatabaseSync, device: string, feature: string): MethodError {

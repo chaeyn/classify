@@ -3,8 +3,11 @@ import {
   helloSignedText,
   isPrimaryFrame,
   parseJson,
+  parsePrimaryFrame,
   parseServerFrame,
   PROTOCOL_VERSION,
+  type DeviceRequestName,
+  type ErrorCode,
   type EventFrame,
   type MethodName,
   type ResponseFrame,
@@ -31,9 +34,21 @@ export async function pairOver(port: number, code: string, key: TestKey, name = 
   });
 }
 
+export type TestAsk = {
+  readonly ask: number;
+  readonly name: DeviceRequestName;
+  readonly params: Record<string, unknown>;
+};
+
+export type TestAskReply =
+  | { readonly ok: true; readonly result?: unknown }
+  | { readonly ok: false; readonly error: { readonly code: ErrorCode; readonly message: string } };
+
 export class TestClient {
   readonly events: EventFrame[] = [];
+  readonly asks: TestAsk[] = [];
   readonly #socket: WebSocket;
+  readonly #onAsk: ((ask: TestAsk) => TestAskReply | Promise<TestAskReply>) | undefined;
   readonly #pending = new Map<number, { method: MethodName; resolve: (frame: ResponseFrame) => void }>();
   readonly #waiters: (() => void)[] = [];
   #recording = true;
@@ -42,8 +57,12 @@ export class TestClient {
   closeCode: number | null = null;
   readonly closed: Promise<number>;
 
-  private constructor(socket: WebSocket) {
+  private constructor(
+    socket: WebSocket,
+    onAsk?: (ask: TestAsk) => TestAskReply | Promise<TestAskReply>,
+  ) {
     this.#socket = socket;
+    this.#onAsk = onAsk;
     socket.on("message", (data) => {
       this.#receive(data);
     });
@@ -58,9 +77,12 @@ export class TestClient {
     });
   }
 
-  static async connect(port: number): Promise<TestClient> {
+  static async connect(
+    port: number,
+    onAsk?: (ask: TestAsk) => TestAskReply | Promise<TestAskReply>,
+  ): Promise<TestClient> {
     const socket = new WebSocket(`ws://127.0.0.1:${String(port)}`);
-    const client = new TestClient(socket);
+    const client = new TestClient(socket, onAsk);
     await new Promise<void>((resolve, reject) => {
       socket.once("open", resolve);
       socket.once("error", reject);
@@ -121,7 +143,10 @@ export class TestClient {
     if (!Buffer.isBuffer(data)) throw new Error("server sent a binary frame");
     const json = parseJson(data.toString("utf8"));
     if (!json.ok) throw new Error("server sent non-JSON");
-    if (isPrimaryFrame(json.value)) return;
+    if (isPrimaryFrame(json.value)) {
+      this.#ask(json.value);
+      return;
+    }
     const parsed = parseServerFrame(json.value, (id) => this.#pending.get(id)?.method, "closed");
     if (!parsed.ok) throw new Error(`server sent an invalid frame: ${JSON.stringify(parsed.issues)}`);
     if (parsed.value.kind === "response") {
@@ -133,5 +158,35 @@ export class TestClient {
     if (parsed.value.kind === "unknown event") throw new Error(`server sent an unknown event ${parsed.value.event}`);
     this.events.push(parsed.value.frame);
     for (const wake of this.#waiters.splice(0)) wake();
+  }
+
+  #ask(value: unknown): void {
+    const parsed = parsePrimaryFrame(value);
+    if (!parsed.ok || parsed.value.kind !== "ask") return;
+    const { ask, name, params } = parsed.value.frame;
+    this.asks.push({ ask, name, params: params as Record<string, unknown> });
+    const answer = async (): Promise<void> => {
+      if (this.#onAsk === undefined) return;
+      let reply: TestAskReply;
+      try {
+        reply = await this.#onAsk({ ask, name, params: params as Record<string, unknown> });
+      } catch (error) {
+        reply = {
+          ok: false,
+          error: {
+            code: "internal",
+            message: error instanceof Error ? error.message : "internal error",
+          },
+        };
+      }
+      this.#socket.send(
+        JSON.stringify(
+          reply.ok
+            ? { answer: ask, ok: true, result: reply.result ?? {} }
+            : { answer: ask, ok: false, error: reply.error },
+        ),
+      );
+    };
+    void answer();
   }
 }
