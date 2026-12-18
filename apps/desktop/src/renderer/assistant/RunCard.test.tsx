@@ -62,6 +62,59 @@ function renderCard(outcome: RunCardData['outcome']) {
   return screen.getByRole('article', { name: REASON })
 }
 
+function installDevicesSnapshot(appState: 'online' | null): void {
+  const part = {
+    id: 'dev-main',
+    kind: 'primary' as const,
+    lastSeenAt: null,
+    state: 'online' as const,
+    version: null,
+    sshAlias: null,
+  }
+  const snapshot: ServerDevicesSnapshot = {
+    state: 'ready',
+    devices: [
+      {
+        id: 'dev-main',
+        kind: 'primary',
+        name: 'primary',
+        sshAlias: null,
+        pairedAt: null,
+        lastSeenAt: null,
+        online: true,
+        self: false,
+      },
+    ],
+    machines: [
+      {
+        id: 'machine-1',
+        name: 'test-box',
+        merged: appState === 'online',
+        state: 'online',
+        version: null,
+        self: false,
+        app:
+          appState === 'online'
+            ? {
+                id: 'dev-app',
+                kind: 'client' as const,
+                lastSeenAt: null,
+                state: appState,
+                version: null,
+                sshAlias: null,
+              }
+            : null,
+        daemon: part,
+      },
+    ],
+    main: { reach: null, previous: null, handover: null, move: null },
+  }
+  Object.defineProperty(window, 'maru', {
+    configurable: true,
+    value: { serverDevices: { snapshot: async () => snapshot, onChange: () => () => undefined } },
+  })
+}
+
 describe('run card', () => {
   it('shows the exact command and Run and Dismiss while it is open', () => {
     const article = renderCard(null)
@@ -177,50 +230,23 @@ describe('run card', () => {
     expect(screen.getByText(/stays out of the chat/)).toBeTruthy()
   })
 
-  it('names the device that runs a device card', async () => {
-    const part = {
-      id: 'dev-main',
-      kind: 'primary' as const,
-      lastSeenAt: null,
-      state: 'online' as const,
-      version: null,
-      sshAlias: null,
-    }
-    const snapshot: ServerDevicesSnapshot = {
-      state: 'ready',
-      devices: [
-        {
-          id: 'dev-main',
-          kind: 'primary',
-          name: 'primary',
-          sshAlias: null,
-          pairedAt: null,
-          lastSeenAt: null,
-          online: true,
-          self: false,
-        },
-      ],
-      machines: [
-        {
-          id: 'machine-1',
-          name: 'test-box',
-          merged: false,
-          state: 'online',
-          version: null,
-          self: false,
-          app: null,
-          daemon: part,
-        },
-      ],
-      main: { reach: null, previous: null, handover: null, move: null },
-    }
-    Object.defineProperty(window, 'maru', {
-      configurable: true,
-      value: { serverDevices: { snapshot: async () => snapshot, onChange: () => () => undefined } },
-    })
+  it('names the device and opens in a Maru Terminal tab when the machine has an online app', async () => {
+    installDevicesSnapshot('online')
     const device = { ...card(null), command: 'crontab -l', device: 'dev-main' }
     render(<RunCard message={message('run-3', 'assistant', '', 1)} card={device} />)
-    expect(await screen.findByText(/Runs on test-box/)).toBeTruthy()
+    expect(await screen.findByText(/Opens in a Maru Terminal tab on test-box/)).toBeTruthy()
+    expect(screen.getByText(/stays out of the chat/)).toBeTruthy()
+    expect(screen.queryByText(/No Maru app is connected/)).toBeNull()
+  })
+
+  it('says no Maru app is connected and opens the system terminal when the machine has no online app', async () => {
+    installDevicesSnapshot(null)
+    const device = { ...card(null), command: 'crontab -l', device: 'dev-main' }
+    render(<RunCard message={message('run-3', 'assistant', '', 1)} card={device} />)
+    expect(
+      await screen.findByText(/No Maru app is connected on test-box/, undefined, { exact: false }),
+    ).toBeTruthy()
+    expect(screen.getByText(/opens in that computer's terminal/)).toBeTruthy()
     expect(screen.getByText(/stays out of the chat/)).toBeTruthy()
   })
 
