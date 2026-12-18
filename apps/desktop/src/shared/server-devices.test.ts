@@ -299,7 +299,11 @@ describe('device choices', () => {
 })
 
 describe('device terminal host', () => {
-  const part = (id: string, kind: ServerMachinePart['kind'], state: ServerMachinePart['state']): ServerMachinePart => ({
+  const part = (
+    id: string,
+    kind: ServerMachinePart['kind'],
+    state: ServerMachinePart['state'],
+  ): ServerMachinePart => ({
     id,
     kind,
     lastSeenAt: null,
@@ -325,12 +329,16 @@ describe('device terminal host', () => {
   })
 
   it('uses the app when the device machine has an online app part', () => {
-    expect(deviceTerminalHost(snapshot([machine(part('dev-app', 'client', 'online'))]), 'dev-main')).toBe('app')
+    expect(
+      deviceTerminalHost(snapshot([machine(part('dev-app', 'client', 'online'))]), 'dev-main'),
+    ).toBe('app')
   })
 
   it('uses the system terminal when the app part is missing or offline', () => {
     expect(deviceTerminalHost(snapshot([machine(null)]), 'dev-main')).toBe('os')
-    expect(deviceTerminalHost(snapshot([machine(part('dev-app', 'client', 'offline'))]), 'dev-main')).toBe('os')
+    expect(
+      deviceTerminalHost(snapshot([machine(part('dev-app', 'client', 'offline'))]), 'dev-main'),
+    ).toBe('os')
     expect(deviceTerminalHost(snapshot([]), 'dev-main')).toBe('os')
   })
 

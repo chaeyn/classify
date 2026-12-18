@@ -583,8 +583,7 @@ export function registerRunsIpc({
     const location = input.location
     const folder = parseAbsolutePath(input.folder)
     if (!folder) return { ok: false, reason: 'Enter a folder that starts with / or ~.' }
-    const typed =
-      command === undefined || command.length === 0 ? null : shellJoin(command)
+    const typed = command === undefined || command.length === 0 ? null : shellJoin(command)
     try {
       const source = await sourceFor(location)
       const id = newTerminalId()

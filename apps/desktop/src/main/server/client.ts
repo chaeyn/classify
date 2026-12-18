@@ -388,7 +388,9 @@ export function connectMaruServer(options: MaruServerClientOptions): MaruServerC
       if (serverFeatures?.includes('features.report')) {
         const report = {
           events: EVENT_NAMES,
-          ...(serverFeatures.includes('terminal.new') ? { deviceRequests: [...APP_DEVICE_REQUESTS] } : {}),
+          ...(serverFeatures.includes('terminal.new')
+            ? { deviceRequests: [...APP_DEVICE_REQUESTS] }
+            : {}),
         }
         send(socket, 'features.report', report, () => undefined)
       }

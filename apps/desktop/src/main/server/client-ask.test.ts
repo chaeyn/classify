@@ -41,15 +41,21 @@ async function setup(
 describe('the desktop app answers server device requests', () => {
   it('advertises terminal.new only when the server lists the method', async () => {
     const listed = await setup(undefined)
-    await until(() => listed.server.requests.some((request) => request.method === 'features.report'))
-    expect(listed.server.requests.find((request) => request.method === 'features.report')?.params).toEqual({
+    await until(() =>
+      listed.server.requests.some((request) => request.method === 'features.report'),
+    )
+    expect(
+      listed.server.requests.find((request) => request.method === 'features.report')?.params,
+    ).toEqual({
       events: EVENT_NAMES,
       deviceRequests: ['terminal.new'],
     })
 
     const old = await setup(undefined, ['hello', 'app.version', 'features.report'])
     await until(() => old.server.requests.some((request) => request.method === 'features.report'))
-    expect(old.server.requests.find((request) => request.method === 'features.report')?.params).toEqual({
+    expect(
+      old.server.requests.find((request) => request.method === 'features.report')?.params,
+    ).toEqual({
       events: EVENT_NAMES,
     })
   })
@@ -66,7 +72,10 @@ describe('the desktop app answers server device requests', () => {
       return {}
     })
     expect(
-      await server.ask(device, 'terminal.new', { folder: '~/work', command: ['gh', 'auth', 'login'] }),
+      await server.ask(device, 'terminal.new', {
+        folder: '~/work',
+        command: ['gh', 'auth', 'login'],
+      }),
     ).toEqual({ ok: true, result: {} })
     expect(seen[0]).toMatchObject({
       name: 'terminal.new',

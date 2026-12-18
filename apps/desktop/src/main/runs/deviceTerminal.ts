@@ -32,13 +32,10 @@ export function createTerminalNewHandler(deps: TerminalNewDeps) {
     params: DeviceParams<'terminal.new'>,
     signal?: AbortSignal,
   ): Promise<Record<string, never>> => {
-    if (signal?.aborted === true) throw askError('unavailable', 'the terminal request was cancelled')
+    if (signal?.aborted === true)
+      throw askError('unavailable', 'the terminal request was cancelled')
     const window = deps.window()
-    if (
-      window === null ||
-      window.isDestroyed?.() === true ||
-      window.webContents.isDestroyed()
-    ) {
+    if (window === null || window.isDestroyed?.() === true || window.webContents.isDestroyed()) {
       throw askError('unavailable', 'The Maru window is not open on this device.')
     }
     const result = await deps.openTerminal(
@@ -46,7 +43,9 @@ export function createTerminalNewHandler(deps: TerminalNewDeps) {
       params.command,
     )
     if (!result.ok) {
-      const code: ErrorCode = result.reason.startsWith('Enter a folder') ? 'invalid_params' : 'unavailable'
+      const code: ErrorCode = result.reason.startsWith('Enter a folder')
+        ? 'invalid_params'
+        : 'unavailable'
       throw askError(code, result.reason)
     }
     if (window.webContents.isDestroyed()) {

@@ -210,7 +210,10 @@ type MaruServerServiceDeps = {
   deviceName: string
   log: (message: string) => void
   logError?: (message: string) => void
-  client?: Pick<MaruServerClientOptions, 'delay' | 'silenceMs' | 'appVersion' | 'minServer' | 'onAsk'>
+  client?: Pick<
+    MaruServerClientOptions,
+    'delay' | 'silenceMs' | 'appVersion' | 'minServer' | 'onAsk'
+  >
   onAsk?: MaruServerClientOptions['onAsk']
   appVersion?: string
   forward?: ReachLinkOptions['forward']

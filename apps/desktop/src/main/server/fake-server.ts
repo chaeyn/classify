@@ -368,10 +368,21 @@ export class FakeMaruServer {
   readonly #challenged = new Map<WebSocket, Pending>()
   readonly #asks = new Map<
     number,
-    (answer: { readonly ok: true; readonly result: unknown } | { readonly ok: false; readonly error: { readonly code: ErrorCode; readonly message: string } }) => void
+    (
+      answer:
+        | { readonly ok: true; readonly result: unknown }
+        | {
+            readonly ok: false
+            readonly error: { readonly code: ErrorCode; readonly message: string }
+          },
+    ) => void
   >()
   #nextAsk = 1
-  readonly asked: { readonly device: string; readonly name: DeviceRequestName; readonly params: unknown }[] = []
+  readonly asked: {
+    readonly device: string
+    readonly name: DeviceRequestName
+    readonly params: unknown
+  }[] = []
   #seq = 0
   #trimmedThrough = 0
   dropNext = 0

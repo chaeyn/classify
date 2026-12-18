@@ -399,10 +399,10 @@ describe('runs IPC', () => {
       windows: [],
       shell: (script) => (script.includes('maru-term') ? 'O\t/home/test/code/app\n' : ''),
     })
-    const opened = await t.runs.openTerminal(
-      { location: LOCAL_LOCATION, folder: '~/code/app' },
-      ['echo', 'hi there'],
-    )
+    const opened = await t.runs.openTerminal({ location: LOCAL_LOCATION, folder: '~/code/app' }, [
+      'echo',
+      'hi there',
+    ])
     expect(opened.ok).toBe(true)
     const script = t.scripts.at(-1) ?? ''
     expect(script).toMatch(/tmux send-keys -t =maru-term:=\S+ -l -- 'echo /)

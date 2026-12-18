@@ -54,13 +54,14 @@ describe('the desktop terminal.new handler', () => {
     const window = fakeWindow()
     const openTerminal = vi.fn(async () => ok)
     const handler = createTerminalNewHandler({ openTerminal, window: () => window })
-    await expect(
-      handler({ folder: '~/work', command: ['gh', 'auth', 'login'] }),
-    ).resolves.toEqual({})
-    expect(openTerminal).toHaveBeenCalledWith(
-      { location: LOCAL_LOCATION, folder: '~/work' },
-      ['gh', 'auth', 'login'],
+    await expect(handler({ folder: '~/work', command: ['gh', 'auth', 'login'] })).resolves.toEqual(
+      {},
     )
+    expect(openTerminal).toHaveBeenCalledWith({ location: LOCAL_LOCATION, folder: '~/work' }, [
+      'gh',
+      'auth',
+      'login',
+    ])
     expect(window.sent).toEqual([[RUNS_CHANNEL.requestedTerminal, KEY]])
     expect(window.shown()).toBe(true)
     expect(window.focused()).toBe(true)
