@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { sdkHomeRoot, type SdkWarmQuery } from "../../engines/claude-sdk.js";
+import { sameModelId } from "../../models/manifest.js";
 import { CACHE_TTL_MS, type AgentToolCall, type AgentToolResult, type CacheTtl, type ModelContent, type ModelRequest } from "../types.js";
 import { deltaFrom, digest, firstDifference, messagePrint, type HistoryChange } from "./delta.js";
 import type { AgentConversation } from "./pool.js";
@@ -186,7 +187,7 @@ function resumeFrom(
   if (known === undefined) return { from: null, reason: "first turn" };
   if (known.account !== turn.account) return { from: null, reason: "account changed" };
   if (known.cwd !== turn.cwd) return { from: null, reason: "folder changed" };
-  if (known.model !== turn.model) return { from: null, reason: "model changed" };
+  if (!sameModelId(known.model, turn.model)) return { from: null, reason: "model changed" };
   if (known.system !== turn.system) return { from: null, reason: "system prompt changed" };
   if (now - known.lastUsedAt > CACHE_TTL_MS[known.ttl]) return { from: null, reason: "idle" };
   const from = deltaFrom(known.sent, turn.messages);

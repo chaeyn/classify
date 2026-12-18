@@ -19,6 +19,7 @@ import {
 } from "../../engines/resolve.js";
 import type { PermissionMode, UsageWindow } from "@chaeyn/maru-protocol";
 import { MODEL_TOOLS } from "../../tools/catalog.js";
+import { sameModelId } from "../../models/manifest.js";
 import { bindSessionToken, issueSessionToken, TURN_TOKEN_ENV } from "../../approvals/token.js";
 import { CACHE_TTL_MS, endedByBot, type AgentToolCall, type AgentToolResult, type ContentBlock, type ModelContent, type ModelRequest, type OwnToolApproval, type OwnToolRequest, type Usage } from "../types.js";
 import { AUTH_REQUIRED, isAgentAuthError } from "./classify.js";
@@ -875,6 +876,10 @@ function resumeFromClosed(
   if (closed.engineName !== entry.engine.name) return { from: null, reason: "agent restarted" };
   for (const name of Object.keys(settings) as (keyof Settings)[]) {
     if (name === "system") continue;
+    if (name === "model") {
+      if (!sameModelId(closed.settings.model, settings.model)) return { from: null, reason: "model changed" };
+      continue;
+    }
     if (closed.settings[name] !== settings[name]) return { from: null, reason: `${settingName(name)} changed` };
   }
   if (now() - closed.lastTurnAt > closed.cacheTtlMs) return { from: null, reason: null };
@@ -900,6 +905,10 @@ function whyRestart(
   if (live.closing !== undefined || !bySession.has(live.sessionId)) return { from: null, reason: "process stopped" };
   for (const name of Object.keys(settings) as (keyof Settings)[]) {
     if (name === "system") continue;
+    if (name === "model") {
+      if (!sameModelId(live.settings.model, settings.model)) return { from: null, reason: "model changed" };
+      continue;
+    }
     if (live.settings[name] !== settings[name]) return { from: null, reason: `${settingName(name)} changed` };
   }
   const from = deltaFrom(live.sent, messages);

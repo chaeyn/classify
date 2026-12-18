@@ -268,7 +268,7 @@ In `providers/agent/sdk.ts` and `sdk-sessions.ts`:
 - When a turn ends `answered` with a conversation, call `sdk.startup({ options })` with the options the next resume would use: same `cwd`, `env`, `model`, `systemPrompt`, `mcpServers`, and `resume: <session id>`.
 - Keep the resulting `WarmQuery` in the `SdkSession`.
 - The MCP bridge socket is opened at park time. Its request handler reads the current turn's `callOptions` from a mutable binding that `streamSdk` sets on claim and clears on settle.
-- On the next turn, when `claimSession` returns `resume` from the parked session and its account, `cwd`, model, system digest and TTL match, `streamSdk` calls `warm.query(promptInput(...))` instead of `sdk.query`. Otherwise it closes the parked process and starts cold.
+- On the next turn, when `claimSession` returns `resume` from the parked session and its account, `cwd`, model (another id of the same catalog model matches), system digest and TTL match, `streamSdk` calls `warm.query(promptInput(...))` instead of `sdk.query`. Otherwise it closes the parked process and starts cold.
 - Parked processes:
   - count toward `MAX_LIVE` (decision 3);
   - close when the session is dropped, forgotten (`forgetSdkSessions`), idle past its cache TTL, or the account changes;
