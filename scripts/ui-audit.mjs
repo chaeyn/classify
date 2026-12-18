@@ -102,13 +102,13 @@ export const STATES = [
     id: "chat-failed-send",
     scenario: "failed-send",
     enter: ["failed-send"],
-    reveal: ".message[data-failed-send]",
+    reveal: ".message[data-delivery='failed']",
   },
   {
     id: "chat-failed-send-delete-only",
     scenario: "failed-send-delete-only",
     enter: ["failed-send"],
-    reveal: ".message[data-failed-send]",
+    reveal: ".message[data-delivery='failed']",
   },
   { id: "launch-saved-tabs", scenario: "saved-tabs", enter: null },
   { id: "launch-saved-tabs-open", scenario: "saved-tabs", enter: ["saved-tabs-open"] },
@@ -3374,7 +3374,7 @@ export async function enterState(action, arg, mac) {
     );
     send.click();
     await wait(
-      () => document.querySelector(".message[data-failed-send] .failed-send-actions"),
+      () => document.querySelector(".message[data-delivery='failed'] .message-actions"),
       "failed send actions",
     );
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
