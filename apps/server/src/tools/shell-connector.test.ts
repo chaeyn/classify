@@ -88,6 +88,25 @@ describe("maru connector call", () => {
     expect(approvalCount(world.db)).toBe(1);
   });
 
+  it("edits a two-step command before sending", async () => {
+    const world = await boot();
+    const preview = await call(world, ["mail", "send_preview", "--json", '{"to":"a","text":"b"}']);
+    expect(preview.exitCode).toBe(0);
+    const confirmArgs = { to: "a", text: "b", confirmToken: "tok-123" };
+    const pending = call(world, ["mail", "send_preview", "--json", JSON.stringify(confirmArgs)]);
+    const approval = await pendingApproval(world.db);
+    const edited = await callMethod(world.daemon.socketPath, "approval.edit", {
+      id: approval.id,
+      arguments: { to: "a", text: "Changed", confirmToken: "confirmation token" },
+      key: "k-edit",
+    });
+    expect(edited.arguments).toEqual({ to: "a", text: "Changed", confirmToken: "confirmation token" });
+    expect(world.calls).toEqual([{ name: "send_preview", arguments: { to: "a", text: "b" } }, { name: "send_preview", arguments: { to: "a", text: "Changed" } }]);
+    await callMethod(world.daemon.socketPath, "approval.resolve", { id: approval.id, decision: "send", key: "k-send" });
+    expect((await pending).exitCode).toBe(0);
+    expect(world.calls.at(-1)).toEqual({ name: "send_preview", arguments: { to: "a", text: "Changed", confirmToken: "tok-123" } });
+  });
+
   it("asks before a send with a draft card, and Send runs it", async () => {
     const world = await boot();
     const pending = call(world, ["mail", "send_reply", "--json", '{"to":"person@example.com","text":"hi"}']);

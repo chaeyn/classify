@@ -7,6 +7,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "nod
 import type { DatabaseSync } from "node:sqlite";
 import { isPlainObject } from "@chaeyn/maru-protocol";
 import type { DraftSubject } from "../approvals/draft.js";
+import type { EditableCall } from "../approvals/edit.js";
 import { TURN_TOKEN_ENV, tokenForTurn } from "../approvals/token.js";
 import { readBot } from "../bots/bots.js";
 import { FACTS_CAP, factsOverCapMessage } from "../bots/budget.js";
@@ -85,6 +86,7 @@ export type ToolAssessment =
       readonly binding?: string;
       readonly draft?: DraftSubject;
       readonly previewId?: string;
+      readonly edit?: EditableCall;
     };
 
 type Classified =
@@ -99,6 +101,7 @@ type Classified =
       readonly detail: string;
       readonly binding: string | null;
       readonly draft: DraftSubject | null;
+      readonly edit: EditableCall | null;
       readonly address: string;
       readonly tool: string;
       readonly arguments: Record<string, unknown>;
@@ -148,6 +151,7 @@ export async function assessInstalled(call: StoredToolCall): Promise<ToolAssessm
       ...withPreview,
       binding: classified.binding,
       ...(classified.draft === null ? {} : { draft: classified.draft }),
+      ...(classified.edit === null ? {} : { edit: classified.edit }),
     };
   }
   const tool = call.name.length > 0 ? call.name.slice(0, 200) : "tool";
@@ -182,6 +186,7 @@ export async function assessShellConnectorCall(call: StoredToolCall): Promise<Sh
     detail: classified.detail,
     binding: classified.binding,
     ...(classified.draft === null ? {} : { draft: classified.draft }),
+    ...(classified.edit === null ? {} : { edit: classified.edit }),
     ...(classified.preview === null ? {} : { previewId: classified.preview.id }),
   };
 }
@@ -326,6 +331,7 @@ async function classify(env: ToolEnvironment, call: StoredToolCall): Promise<Cla
       detail: "",
       binding: null,
       draft: null,
+      edit: null,
       address: "",
       tool: "",
       arguments: {},
@@ -438,10 +444,21 @@ async function classifyConnectorCall(env: ToolEnvironment, call: StoredToolCall,
   const line = note === null ? `${inspected.address} ${inspected.tool.name}` : `${inspected.address} ${inspected.tool.name}. ${note}`;
   const summary = reviewed === null ? line : `${reviewed.reason} ${line}`.trim();
   const shownArguments = displayTokenArguments(inspected.arguments);
+  const mapping = rule?.draft ?? null;
   const draft =
     effect === "send" && decision === "ask" && !isPublishShareInvite(inspected.tool.name)
-      ? { address: inspected.address, arguments: shownArguments, mapping: rule?.draft ?? null }
+      ? { address: inspected.address, arguments: shownArguments, mapping }
       : null;
+  const edit: EditableCall | null =
+    draft === null
+      ? null
+      : {
+          address: inspected.address,
+          tool: inspected.tool.name,
+          arguments: inspected.arguments,
+          mapping,
+          plan: preview?.plan ?? null,
+        };
   return {
     kind: "connector",
     name: "connector_call",
@@ -451,6 +468,7 @@ async function classifyConnectorCall(env: ToolEnvironment, call: StoredToolCall,
     detail: detail.length <= 4000 ? detail : detail.slice(0, 4000),
     binding,
     draft,
+    edit,
     address: inspected.address,
     tool: inspected.tool.name,
     arguments: inspected.arguments,

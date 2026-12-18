@@ -235,6 +235,19 @@ export function jsonValueOf(maxBytes: number): Schema<unknown> & { readonly json
 
 export const jsonValue = jsonValueOf(MAX_JSON_BYTES);
 
+export function jsonObjectOf(maxBytes: number): Schema<Record<string, unknown>> & { readonly json: true } {
+  const inner = jsonValueOf(maxBytes);
+  return {
+    json: true,
+    check: (value, path, issues, fields) => {
+      if (!isPlainObject(value)) return fail(issues, path, "must be an object");
+      return inner.check(value, path, issues, fields);
+    },
+  };
+}
+
+export const jsonObject = jsonObjectOf(MAX_JSON_BYTES);
+
 function utf8Bytes(value: string): number {
   let bytes = 0;
   for (let index = 0; index < value.length; index += 1) {

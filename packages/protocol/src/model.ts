@@ -1093,7 +1093,10 @@ export type DraftPreview = Infer<typeof draftPreview>;
 
 export const approval = tagged("kind", {
   ask: object(approvalFields),
-  draft: object({ ...approvalFields, preview: draftPreview }, { previewOnly: boolean }),
+  draft: object(
+    { ...approvalFields, preview: draftPreview },
+    { previewOnly: boolean, edited: boolean, observed: jsonValue },
+  ),
   run: object({ ...approvalFields, command: runCommandText, binding: runBindingText }),
 });
 export type Approval = Infer<typeof approval>;

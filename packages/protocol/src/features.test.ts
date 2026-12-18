@@ -21,6 +21,22 @@ describe("features", () => {
     expect(error.missing.feature).toBe("desktop.run");
   });
 
+  it("hides approval.edit on an old server that does not list it", () => {
+    const schema = METHODS["app.version"].result;
+    const old = parse(schema, {
+      version: "0.2.0",
+      minDesktop: "0.1.0",
+      features: ["hello", "approval.list", "approval.resolve"],
+      events: ["message"],
+    });
+    expect(old.ok).toBe(true);
+    if (!old.ok) return;
+    expect(supports(old.value.features ?? null, "approval.edit")).toBe(false);
+    expect(featureMissingText({ side: "server", feature: "approval.edit" })).toBe(
+      "This needs a newer Maru Server. Update Maru Server.",
+    );
+  });
+
   it("reads an app.version answer with and without feature lists", () => {
     const schema = METHODS["app.version"].result;
     expect(parse(schema, { version: "0.2.0", minDesktop: "0.1.0" }).ok).toBe(true);

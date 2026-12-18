@@ -2318,6 +2318,22 @@ WHERE NOT EXISTS (
 );
 `,
   },
+  {
+    version: 97,
+    name: "approval_edit",
+    sql: `
+ALTER TABLE approvals ADD COLUMN edited INTEGER NOT NULL DEFAULT 0 CHECK (edited IN (0, 1));
+ALTER TABLE approvals ADD COLUMN observed TEXT CHECK (observed IS NULL OR json_valid(observed));
+
+CREATE TABLE approval_edits (
+  approval_id TEXT NOT NULL REFERENCES approvals (id) ON DELETE CASCADE,
+  key TEXT NOT NULL,
+  result TEXT NOT NULL CHECK (json_valid(result)),
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (approval_id, key)
+);
+`,
+  },
 ];
 
 const latestMigration = MIGRATIONS.at(-1);

@@ -63,6 +63,7 @@ export async function runAgentTool(input: {
   );
   const stored: StepData = {
     ...running,
+    arguments: outcome.arguments ?? running.arguments,
     status: outcome.status,
     summary: clipText(redactStoredText(outcome.summary)),
     result: clipText(redactStoredText(outcome.text)),

@@ -1499,6 +1499,24 @@ export const METHOD_SAMPLES: MethodSamples = {
     params: [{ id: "appr-1", decision: "allow-once", key: "k-12" }],
     result: [{ ...sampleApproval, state: "allowed", decidedBy: "dev-1", decidedAt: at }],
   },
+  "approval.edit": {
+    params: [{ id: "appr-1", arguments: { roomId: "room-1", contents: "Edited text" }, key: "k-13" }],
+    result: [
+      {
+        arguments: { roomId: "room-1", contents: "Edited text" },
+        observed: { recipient: "Test Person" },
+        preview: {
+          form: "mapped",
+          address: "mail/work",
+          to: "Test Person",
+          subject: null,
+          body: "Edited text",
+          attachments: [],
+        },
+        recipientChanged: false,
+      },
+    ],
+  },
   "push.register": {
     params: [
       { token: "0a".repeat(32), environment: "sandbox", topic: "com.example.app.dev", preview: true },

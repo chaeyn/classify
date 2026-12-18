@@ -17,6 +17,7 @@ import {
   allowlist,
   appearance,
   approval,
+  draftPreview,
   PUSH_ENVIRONMENTS,
   pushToken,
   pushTopic,
@@ -169,7 +170,7 @@ import { COMPUTER_METHODS } from "./computer.js";
 import { DESKTOP_METHODS } from "./desktop-methods.js";
 import { DEVICE_WORK_METHODS } from "./device-work.js";
 import { execParams, execResult } from "./exec.js";
-import { array, boolean, integer, jsonValue, nullable, object, oneOf, string, tagged, type Infer, type Schema } from "./schema.js";
+import { array, boolean, integer, jsonObject, jsonValue, nullable, object, oneOf, string, tagged, type Infer, type Schema } from "./schema.js";
 
 export const DEVICE_UPDATE_STATES = ["started", "current", "busy", "queued", "old", "failed"] as const;
 
@@ -783,6 +784,15 @@ export const METHODS = {
   "approval.resolve": {
     params: object({ id, decision: oneOf(["allow-once", "deny", "send", "discard"]), key }),
     result: approval,
+  },
+  "approval.edit": {
+    params: object({ id, arguments: jsonObject, key }),
+    result: object({
+      arguments: jsonObject,
+      observed: nullable(jsonValue),
+      preview: draftPreview,
+      recipientChanged: boolean,
+    }),
   },
 
   "push.register": {
