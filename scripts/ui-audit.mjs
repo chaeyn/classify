@@ -98,6 +98,18 @@ export const CALLBACK_PAGES = {
 
 export const STATES = [
   { id: "chat", scenario: "default", enter: null },
+  {
+    id: "chat-failed-send",
+    scenario: "failed-send",
+    enter: ["failed-send"],
+    reveal: ".message[data-failed-send]",
+  },
+  {
+    id: "chat-failed-send-delete-only",
+    scenario: "failed-send-delete-only",
+    enter: ["failed-send"],
+    reveal: ".message[data-failed-send]",
+  },
   { id: "launch-saved-tabs", scenario: "saved-tabs", enter: null },
   { id: "launch-saved-tabs-open", scenario: "saved-tabs", enter: ["saved-tabs-open"] },
   { id: "chat-wide-reply", scenario: "wide", enter: null, reveal: ".markdown pre" },
@@ -1668,6 +1680,8 @@ export const SCENARIOS = {
   default: { messages: 0 },
   "saved-tabs": { messages: 0, query: { fakeLayout: "saved-tabs" } },
   queue: { messages: 0, query: { fakeQueue: "1" } },
+  "failed-send": { messages: 0, query: { fakeFailedSend: "retryable" } },
+  "failed-send-delete-only": { messages: 0, query: { fakeFailedSend: "fatal" } },
   "uuid-bots": { messages: 0, query: { fakeUuidBots: "1" } },
   wide: { messages: 0, query: { fakeWide: "1" } },
   "line-breaks": { messages: 0, query: { fakeLines: "1" } },
@@ -3340,6 +3354,30 @@ export async function enterState(action, arg, mac) {
       }
     }
     composer.blur();
+    return true;
+  }
+  if (action === "failed-send") {
+    const setter = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value",
+    )?.set;
+    const composer = await wait(
+      () => document.querySelector("textarea.composer-input"),
+      "composer",
+    );
+    composer.focus();
+    setter?.call(composer, "Please send the launch numbers to the team.");
+    composer.dispatchEvent(new Event("input", { bubbles: true }));
+    const send = await wait(
+      () => document.querySelector("button.send-button[type='submit']:not(:disabled)"),
+      "enabled send button",
+    );
+    send.click();
+    await wait(
+      () => document.querySelector(".message[data-failed-send] .failed-send-actions"),
+      "failed send actions",
+    );
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     return true;
   }
   if (action === "composer-lines") {
