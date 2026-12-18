@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -204,6 +205,35 @@ describe("terminal.new", () => {
     expect(existsSync(join(world.home, "x-terminal-args.log"))).toBe(false);
   });
 
+  it("refuses a client device and a revoked device before asking for approval", async () => {
+    const world = await startWorld();
+    const env = await botEnv(world);
+    const issued = await callMethod(world.daemon.socketPath, "device.add", {
+      name: "Maru (desktop)",
+      kind: "client",
+      key: randomUUID(),
+    });
+    if (issued.kind === "ssh") throw new Error("expected a pairing code");
+    const paired = await pairOver(world.daemon.port, issued.code, newKey());
+    const { device: client } = (await paired.json()) as { device: string };
+    const second = await callMethod(world.daemon.socketPath, "device.add", {
+      name: "Old Mac",
+      kind: "client",
+      key: randomUUID(),
+    });
+    if (second.kind === "ssh") throw new Error("expected a pairing code");
+    const secondPaired = await pairOver(world.daemon.port, second.code, newKey());
+    const { device: revoked } = (await secondPaired.json()) as { device: string };
+    await callMethod(world.daemon.socketPath, "device.revoke", { id: revoked, key: randomUUID() });
+    expect(await refusal(callMethod(world.daemon.socketPath, "terminal.new", { device: client, command: ["echo", "ok"] }, 10_000, env))).toMatchObject({
+      code: "forbidden",
+    });
+    expect(await refusal(callMethod(world.daemon.socketPath, "terminal.new", { device: revoked, command: ["echo", "ok"] }, 10_000, env))).toMatchObject({
+      code: "conflict",
+    });
+    expect((await callMethod(world.daemon.socketPath, "approval.list", {})).approvals).toEqual([]);
+  });
+
   it("asks a bot's approval, then opens the system terminal when no app is connected", async () => {
     const world = await startWorld();
     const env = await botEnv(world);
@@ -302,6 +332,24 @@ describe("terminal.new", () => {
     });
     expect(asks).toEqual([]);
     expect(existsSync(join(world.home, "x-terminal-args.log"))).toBe(false);
+  });
+
+  it("removes the temporary launcher script when the system terminal starts it", async () => {
+    const world = await startWorld();
+    await run(["terminal", "new", "--device", "primary", "--", "echo", "ok"], {
+      env: { MARU_HOME: world.dataDir },
+      home: world.home,
+    });
+    await until(() => existsSync(join(world.home, "x-terminal-script.log")));
+    const launcher = join(world.home, "launcher.sh");
+    writeFileSync(launcher, readFileSync(join(world.home, "x-terminal-script.log"), "utf8"), { mode: 0o700 });
+    const ran = spawnSync("/bin/sh", [launcher], {
+      env: { HOME: world.home, SHELL: "/bin/sh", PATH: systemPath(), TMPDIR: join(world.home, "tmp") },
+      input: "",
+      timeout: 5000,
+    });
+    expect(ran.status).toBe(0);
+    expect(existsSync(launcher)).toBe(false);
   });
 
   it("opens a terminal for the person without approval and prints where it opened", async () => {
