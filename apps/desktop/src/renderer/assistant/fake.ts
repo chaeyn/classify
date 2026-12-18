@@ -2556,6 +2556,20 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
                 },
               },
             ),
+            msg(
+              'system',
+              'Scout added a routing rule: Posts like "invoice questions" are answered by Ada',
+              at(0, 9, 51),
+              {
+                teamRouting: {
+                  team: designGroup.id,
+                  op: 'add',
+                  before: [],
+                  after: [{ about: 'invoice questions', bot: 'ada', learned: false }],
+                  undone: false,
+                },
+              },
+            ),
           ]
         : []),
     ]

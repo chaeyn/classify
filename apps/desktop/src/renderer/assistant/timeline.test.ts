@@ -1989,3 +1989,34 @@ describe('file posts and quiet bot turns', () => {
     }
   })
 })
+
+describe('automatic routing rule rows', () => {
+  const routingRow = (id: string, op: 'learn' | 'add', timestamp: number): Message => ({
+    ...message(id, 'system', timestamp),
+    text: `${id} row`,
+    teamRouting: {
+      team: 'team-1',
+      op,
+      before: [],
+      after: [],
+      undone: false,
+    },
+  })
+
+  it('hides a learned row in direct and team threads while keeping a manual row', () => {
+    const messages = [
+      message('u1', 'user', at(15, 10, 0)),
+      routingRow('learned', 'learn', at(15, 10, 1)),
+      routingRow('added', 'add', at(15, 10, 2)),
+      message('a1', 'assistant', at(15, 10, 3)),
+    ]
+    for (const items of [
+      build(messages),
+      build(messages, null, { group: { coordinatorId: 'chief' } }),
+    ]) {
+      const shown = items.map(describeItem)
+      expect(shown).toContain('system-line added')
+      expect(shown).not.toContain('system-line learned')
+    }
+  })
+})

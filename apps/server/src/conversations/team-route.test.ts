@@ -1768,7 +1768,9 @@ describe("routing corrections", () => {
 
     release();
     await untilIdle(world.db);
-    expect(assistantTexts(await read(world.a, teamId))).toContain("answer from Lead");
+    expect(assistantTexts(await read(world.a, teamId))).toEqual([]);
+    const leadAnswerRow = world.db.prepare("SELECT answer FROM turns WHERE id = ?").get(leadTurn.id);
+    expect(leadAnswerRow === undefined ? null : text(leadAnswerRow, "answer")).toBe("answer from Lead");
     const scoutSeat = await seatId(world.a, teamId, "scout");
     expect(assistantTexts(await read(world.a, scoutSeat))).toEqual(["answer from Scout"]);
     const stored = routeOf(await teamPost(world, teamId, "p1"));
@@ -1778,6 +1780,35 @@ describe("routing corrections", () => {
     ]);
     expect(stored.corrections).toEqual([{ bot: "scout", at: expect.any(String) as string }]);
     expect(ok<"team.routeLog">(await world.a.call("team.routeLog", {})).rows.find((entry) => entry.post === "p1")?.corrections).toHaveLength(1);
+  });
+
+  it("keeps a handed off member's turn reply out of the team thread", async () => {
+    let release = (): void => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const script: Script = {
+      routes: { "upload a beta": { answer: "ada" } },
+      reader: "",
+      worker: "ok",
+      held: new Map([["upload a beta", gate]]),
+    };
+    const world = await boot(script);
+    const teamId = await launchTeam(world);
+    ok<"conversation.send">(await world.a.call("conversation.send", { conversation: teamId, id: "p1", text: "upload a beta" }));
+    await until(() => world.turnRequests.some((request) => userTexts(request).at(-1) === "upload a beta"), "ada turn did not start");
+    const adaTurn = turnFor(world.db, "p1", "ada");
+    const env = turnToken(adaTurn.id, "ada", adaTurn.conversation);
+    await callMethod(world.daemon.socketPath, "team.handoff", { bot: "Scout", key: "k-1" }, undefined, env);
+    release();
+    await untilIdle(world.db);
+    const adaSeat = await seatId(world.a, teamId, "ada");
+    expect(assistantTexts(await read(world.a, adaSeat))).toEqual([]);
+    expect(assistantTexts(await read(world.a, teamId))).toEqual([]);
+    const adaAnswerRow = world.db.prepare("SELECT answer FROM turns WHERE id = ?").get(adaTurn.id);
+    expect(adaAnswerRow === undefined ? null : text(adaAnswerRow, "answer")).toBe("answer from Ada");
+    const scoutSeat = await seatId(world.a, teamId, "scout");
+    expect(assistantTexts(await read(world.a, scoutSeat))).toEqual(["answer from Scout"]);
   });
 
   it("refuses team.handoff from other callers and turns, and still refuses team.reroute for bots", async () => {

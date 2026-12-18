@@ -73,6 +73,10 @@ type Row =
   | { key: string; kind: "working"; label: string; speaker?: Bot }
   | { key: string; kind: "approval"; approval: Approval };
 
+function hidesRoutingRow(message: Message): boolean {
+  return message.kind === "event" && message.teamRouting?.op === "learn";
+}
+
 type HeldChat = {
   seq: number;
   draft: ChatState["draft"];
@@ -202,6 +206,7 @@ export default function Chat() {
         memberMessages,
       });
       for (const entry of merged) {
+        if (hidesRoutingRow(entry.message)) continue;
         const held = hold?.chats[entry.message.conversation];
         if (held && entry.message.seq > held.seq) continue;
         entries.push({ message: entry.message, speakerId: entry.speakerId });
@@ -211,7 +216,12 @@ export default function Chat() {
       if (!current) return [];
       const held = hold?.chats[id];
       const ordered = Object.values(current.messages)
-        .filter((m) => !m.replaced && (!held || m.seq <= held.seq))
+        .filter(
+          (m) =>
+            !m.replaced &&
+            (!held || m.seq <= held.seq) &&
+            !hidesRoutingRow(m),
+        )
         .sort((a, b) => a.seq - b.seq);
       for (const message of ordered)
         entries.push({ message, speakerId: null });

@@ -8,6 +8,10 @@ export type TeamMemberName = {
   displayName: string
 }
 
+export function hidesTeamRoutingRow(event: Message['teamRouting']): boolean {
+  return event?.op === 'learn'
+}
+
 type TeamMention = {
   agentId: string
   index: number

@@ -376,6 +376,7 @@ export function onTurnFinished(next: TurnFinishedListener): void {
 const controllers = new WeakMap<DatabaseSync, Map<string, AbortController>>();
 const turnReads = new WeakMap<DatabaseSync, Map<string, number>>();
 const promotedTurns = new WeakMap<DatabaseSync, Set<string>>();
+const handedOffTurns = new WeakMap<DatabaseSync, Set<string>>();
 const stopKeys = new WeakMap<DatabaseSync, Set<string>>();
 const retryKeys = new WeakMap<DatabaseSync, Map<string, string>>();
 const editKeys = new WeakMap<DatabaseSync, Map<string, string>>();
@@ -2093,6 +2094,7 @@ function endTurnRow(
     turnId,
   );
   writeEndRow(db, conversationId, turnId, trigger, routineId, options, kept, now);
+  clearHandedOff(db, turnId);
   if (options.state === "done" && planStepOf(db, turnId) === null) noteTeamDone(db, turnId, conversationId, now);
   appendEvent(db, { type: "turn", ref: turnId, createdAt: now });
   const readSeq = turnReadSeq(db, turnId);
@@ -2435,19 +2437,23 @@ function writeEndRow(
     return;
   }
   if (kept !== null) {
-    const planStep = planStepOf(db, turnId);
-    insertMessage(db, {
-      id: kept.messageId,
-      conversationId,
-      kind: "assistant",
-      authorBotId: botId,
-      turnId,
-      text: kept.text,
-      data: { post: "reply", attachments: [], model: options.entry ?? null, ...(planStep === null ? {} : { planStep }) },
-      createdAt: now,
-      unread: planStep === null,
-    });
-    appendEvent(db, { type: "message", ref: kept.messageId, createdAt: now });
+    if (handedOffTurn(db, turnId)) {
+      db.prepare("UPDATE turns SET answer = ? WHERE id = ?").run(kept.text, turnId);
+    } else {
+      const planStep = planStepOf(db, turnId);
+      insertMessage(db, {
+        id: kept.messageId,
+        conversationId,
+        kind: "assistant",
+        authorBotId: botId,
+        turnId,
+        text: kept.text,
+        data: { post: "reply", attachments: [], model: options.entry ?? null, ...(planStep === null ? {} : { planStep }) },
+        createdAt: now,
+        unread: planStep === null,
+      });
+      appendEvent(db, { type: "message", ref: kept.messageId, createdAt: now });
+    }
   }
   const messageId = randomUUID();
   const eventType = options.state === "error" ? "turn-failed" : options.state === "stopped" ? "turn-stopped" : "turn-interrupted";
@@ -2898,7 +2904,28 @@ function endQuietRoutine(db: DatabaseSync, conversationId: string, turnId: strin
   appendEvent(db, { type: "message", ref: id, createdAt: now });
 }
 
+export function markTeamHandoff(db: DatabaseSync, turnId: string): void {
+  let set = handedOffTurns.get(db);
+  if (set === undefined) {
+    set = new Set<string>();
+    handedOffTurns.set(db, set);
+  }
+  set.add(turnId);
+}
+
+function handedOffTurn(db: DatabaseSync, turnId: string): boolean {
+  return handedOffTurns.get(db)?.has(turnId) === true;
+}
+
+function clearHandedOff(db: DatabaseSync, turnId: string): void {
+  const set = handedOffTurns.get(db);
+  if (set === undefined) return;
+  set.delete(turnId);
+  if (set.size === 0) handedOffTurns.delete(db);
+}
+
 function silentBotAnswer(db: DatabaseSync, turnId: string, trigger: TurnTrigger, answer: string): boolean {
+  if (handedOffTurn(db, turnId)) return true;
   const role = teamRoleOf(db, turnId);
   if (role === "read") return !TEAM_FLAG.test(answer);
   if (trigger === "worker" || role === "work") return quietAnswer(answer);

@@ -15,7 +15,11 @@ import {
   type Subagent,
 } from '../../shared/assistant'
 import { parseBotId } from '../../shared/runs'
-import { stripTeamPreamble, stripInterSessionHeader } from '../../shared/teamRouting'
+import {
+  hidesTeamRoutingRow,
+  stripTeamPreamble,
+  stripInterSessionHeader,
+} from '../../shared/teamRouting'
 import type { ExchangeItem } from './exchangeFold'
 import type { BriefingFeedItem } from './briefingFeed'
 import { readSystemEvent, type SystemEvent } from './sysEvents'
@@ -759,7 +763,7 @@ export function buildTimeline(input: {
   keepStepsOnly?: boolean
 }): TimelineItem[] {
   if (input.group) return buildGroupTimeline({ ...input, group: input.group })
-  const { entries } = input
+  const entries = input.entries.filter((entry) => !hidesTeamRoutingRow(entry.message.teamRouting))
   const delivered = runResults(entries)
   const items: TimelineItem[] = []
   const turns = new Turns(entries)
@@ -1280,8 +1284,9 @@ function buildGroupTimeline(input: {
   now: number
   group: TeamThread
 }): TimelineItem[] {
-  const delivered = runResults(input.entries)
-  const indexed = input.entries.map((entry, index) => ({ entry, index }))
+  const entries = input.entries.filter((entry) => !hidesTeamRoutingRow(entry.message.teamRouting))
+  const delivered = runResults(entries)
+  const indexed = entries.map((entry, index) => ({ entry, index }))
   indexed.sort((a, b) => a.entry.message.timestamp - b.entry.message.timestamp || a.index - b.index)
 
   let newestUser: { timestamp: number; index: number } | null = null

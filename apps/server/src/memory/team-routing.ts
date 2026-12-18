@@ -987,13 +987,6 @@ function revertRuleFromCorrection(
     throw new Error("routing file not written");
   }
   dropCorrections(host.db, teamId, [same.about]);
-  insertRoutingRow(host, teamId, randomUUID(), null, `Removed a learned routing rule: ${same.text}`, {
-    team: teamId,
-    op: "remove",
-    before: [refOf(same)],
-    after: [],
-    undone: false,
-  });
 }
 
 function teaches(row: TeamRouteLogRow, postText: string, about: string, hasReply: boolean): boolean {
@@ -1030,44 +1023,34 @@ function applyLearnedRule(
     }
     if (!same.learned) return;
   }
-  const plan = planLearnedAdd(host, lookup, state, { about, bot, date }, same);
+  const plan = planLearnedAdd(lookup, state, { about, bot, date }, same);
   if (plan === null) return;
   if (!writeFiles({ dataDir }, teamId, state, plan)) {
     throw new Error("routing file not written");
   }
-  insertRoutingRow(host, teamId, randomUUID(), null, `Learned a routing rule: ${displayRule({ about, bot }, lookup)}`, {
-    team: teamId,
-    op: "learn",
-    before: plan.before,
-    after: [{ about, bot, learned: true }],
-    undone: false,
-  });
 }
 
 function planLearnedAdd(
-  host: RoutingLearningHost,
   lookup: TeamLookup,
   state: TeamFiles,
   rule: { readonly about: string; readonly bot: string; readonly date: string },
   same: RoutingEntry | null,
-): { readonly source: string; readonly superseded: string; readonly before: readonly TeamRoutingRuleRef[] } | null {
+): TeamFiles | null {
   let source = state.source;
   let superseded = state.superseded;
-  const before: TeamRoutingRuleRef[] = [];
   if (same !== null) {
     if (same.about === null || same.bot === null) return null;
     const retired = retireItem(source, same.item.index, rule.date, "learned");
     if (retired === null) return null;
     source = retired.facts;
     superseded = appendLine(superseded, retired.line);
-    before.push(refOf(same));
   }
   const line = lineFor({ about: rule.about, bot: rule.bot, learned: true }, nameOf(lookup, rule.bot), rule.date);
   source = appendLine(source, line);
   for (;;) {
     const entries = entriesOf(source, lookup);
     if (entries.length <= ROUTING_RULE_CAP && tokensOf(entries) <= ROUTING_TOKEN_CAP) {
-      return { source, superseded, before };
+      return { source, superseded };
     }
     const newest = entries.at(-1);
     const candidates = entries.filter(
@@ -1092,7 +1075,6 @@ function planLearnedAdd(
     if (retired === null) return null;
     source = retired.facts;
     superseded = appendLine(superseded, retired.line);
-    before.push(refOf(victim));
   }
 }
 

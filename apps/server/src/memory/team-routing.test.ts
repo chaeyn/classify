@@ -342,7 +342,7 @@ function turnToken(turnId: string, botId: string, conversationId: string): Recor
 }
 
 describe("team routing rules", () => {
-  it("learns a rule from a reroute and writes one thread row", async () => {
+  it("learns a rule from a reroute without a thread row and lists it in routing rules", async () => {
     const world = await boot();
     await post(world, "p1", "upload a beta");
     await reroute(world, "p1", "ada");
@@ -366,19 +366,10 @@ describe("team routing rules", () => {
       cap: ROUTING_TOKEN_CAP,
       max: ROUTING_RULE_CAP,
     });
-    expect(await routingEvents(world)).toEqual([
-      expect.objectContaining({
-        type: "team-routing",
-        text: 'Learned a routing rule: Posts like "upload a beta" are answered by Ada',
-        teamRouting: {
-          team: world.teamId,
-          op: "learn",
-          before: [],
-          after: [{ about: "upload a beta", bot: "ada", learned: true }],
-          undone: false,
-        },
-      }),
-    ]);
+    expect(await routingEvents(world)).toEqual([]);
+    const removed = await changeRouting(world, { op: "remove", key: randomUUID(), old: "upload a beta" });
+    expect(removed.rules).toEqual([]);
+    expect((await routingEvents(world)).map((event) => event.teamRouting.op)).toEqual(["remove"]);
   });
 
   it("learns a rule from a handoff", async () => {
@@ -396,7 +387,7 @@ describe("team routing rules", () => {
     await routingLearned(world.db);
     const listed = await readRouting(world);
     expect(listed.rules.map((rule) => [rule.about, rule.bot, rule.learned])).toEqual([["upload a beta", "scout", true]]);
-    expect((await routingEvents(world)).at(-1)?.teamRouting.op).toBe("learn");
+    expect(await routingEvents(world)).toEqual([]);
   });
 
   it("learns a rule from a re-mention", async () => {
@@ -411,7 +402,7 @@ describe("team routing rules", () => {
     expect(row?.corrections).toEqual([
       { bot: "ada", at: expect.any(String) as string, source: "re-mention", from: ["lead"], post: "p2" },
     ]);
-    expect(await routingEvents(world)).toHaveLength(1);
+    expect(await routingEvents(world)).toEqual([]);
   });
 
   it("applies each row of the same-rule table", async () => {
@@ -445,18 +436,7 @@ describe("team routing rules", () => {
       const listed = await readRouting(world);
       expect(listed.rules).toHaveLength(1);
       expect(listed.rules[0]).toMatchObject({ about: "upload a beta", bot: "ada", learned: true, date: today() });
-      expect(await routingEvents(world)).toEqual([
-        expect.objectContaining({
-          text: 'Learned a routing rule: Posts like "upload a beta" are answered by Ada',
-          teamRouting: {
-            team: world.teamId,
-            op: "learn",
-            before: [{ about: "upload a beta", bot: "scout", learned: true }],
-            after: [{ about: "upload a beta", bot: "ada", learned: true }],
-            undone: false,
-          },
-        }),
-      ]);
+      expect(await routingEvents(world)).toEqual([]);
     }
     {
       const world = await boot();
@@ -528,18 +508,7 @@ describe("team routing rules", () => {
     await reroute(world, "p1", "lead");
     await routingLearned(world.db);
     expect((await readRouting(world)).rules).toEqual([]);
-    const events = await routingEvents(world);
-    expect(events).toHaveLength(2);
-    expect(events[1]).toMatchObject({
-      text: 'Removed a learned routing rule: Posts like "upload a beta" are answered by Ada',
-      teamRouting: {
-        team: world.teamId,
-        op: "remove",
-        before: [{ about: "upload a beta", bot: "ada", learned: true }],
-        after: [],
-        undone: false,
-      },
-    });
+    expect(await routingEvents(world)).toEqual([]);
     const rows = await callMethod(world.daemon.socketPath, "team.routeLog", {});
     const row = rows.rows.find((item) => item.post === "p1");
     expect(row?.corrections).toHaveLength(2);
@@ -562,10 +531,8 @@ describe("team routing rules", () => {
     expect(listed.rules.some((rule) => rule.about === "invoice questions" && rule.bot === "lead" && !rule.learned)).toBe(true);
     expect(listed.rules.some((rule) => rule.about === "topic 7")).toBe(false);
     expect(listed.rules.some((rule) => rule.about === "upload a beta" && rule.bot === "scout" && rule.learned)).toBe(true);
-    const events = await routingEvents(world);
-    expect(events).toHaveLength(1);
-    expect(events[0]?.teamRouting.before).toEqual([{ about: "topic 7", bot: "ada", learned: true }]);
-    expect(events[0]?.text).toBe('Learned a routing rule: Posts like "upload a beta" are answered by Scout');
+    expect(await routingEvents(world)).toEqual([]);
+    expect(readFileSync(supersededFile(world), "utf8")).toContain("topic 7");
   });
 
   it("retires learned rules until the token cap fits and keeps person rules", async () => {
@@ -743,17 +710,18 @@ describe("team routing rules", () => {
     ]);
   });
 
-  it("undoes a learned rule, drops its correction, and sets undone", async () => {
+  it("lists a learned rule in routing rules and removes it when the person deletes it", async () => {
     const world = await boot();
     await post(world, "p1", "upload a beta");
     await reroute(world, "p1", "ada");
     await routingLearned(world.db);
-    const learnedEvent = (await routingEvents(world))[0];
-    if (learnedEvent === undefined) throw new Error("no learned row");
-    const undone = await changeRouting(world, { op: "undo", key: randomUUID(), message: learnedEvent.id });
-    expect(undone.rules).toEqual([]);
-    expect(undone.message).toBe(learnedEvent.id);
-    expect((await routingEvents(world))[0]?.teamRouting.undone).toBe(true);
+    expect((await readRouting(world)).rules.map((rule) => [rule.about, rule.bot, rule.learned])).toEqual([
+      ["upload a beta", "ada", true],
+    ]);
+    expect(await routingEvents(world)).toEqual([]);
+    const removed = await changeRouting(world, { op: "remove", key: randomUUID(), old: "upload a beta" });
+    expect(removed.rules).toEqual([]);
+    expect((await routingEvents(world)).map((event) => event.teamRouting.op)).toEqual(["remove"]);
     const rows = await callMethod(world.daemon.socketPath, "team.routeLog", {});
     expect(rows.rows.find((item) => item.post === "p1")?.corrections[0]?.dropped).toBe(true);
     await reroute(world, "p1", "scout");
