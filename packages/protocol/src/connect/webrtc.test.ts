@@ -566,7 +566,7 @@ describe("attachWebRtc", () => {
       () =>
         client.path?.kind === "direct" &&
         server.path?.kind === "direct" &&
-        client.path?.id !== firstPathId,
+        client.path.id !== firstPathId,
     );
     clientLink.close();
     serverLink.close();
