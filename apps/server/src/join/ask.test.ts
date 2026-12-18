@@ -208,20 +208,36 @@ describe("asking a joined device", () => {
     expect((await primary.asks.ask(joined.device, "device.ping", {})).device).toBe("dev-test");
   });
 
-  it("never asks a client: the ask is refused and a connected client is sent nothing", async () => {
+  it("asks a client app only for its advertised app requests", async () => {
     const primary = await startPrimary();
     const key = newKey();
     const paired = await pairOver(primary.daemon.port, await pairingCode(primary, "client"), key);
     const { device } = (await paired.json()) as { device: string };
-    const client = await TestClient.connect(primary.daemon.port);
+    const client = await TestClient.connect(primary.daemon.port, (ask) =>
+      ask.name === "terminal.new" ? { ok: true, result: {} } : { ok: false, error: { code: "unknown_method", message: "no" } },
+    );
     clients.push(client);
     expect((await client.hello(device, key, null)).ok).toBe(true);
+    await until(() => primary.asks.appOnline(device), "the app to connect");
 
     expect(primary.asks.online(device)).toBe(false);
     expect(await refusal(primary.asks.ask(device, "device.ping", {}))).toEqual({
       code: "forbidden",
       message: `device ${device} is not a joined device`,
     });
+    expect(await refusal(primary.asks.ask(device, "terminal.new", { folder: "~", command: ["echo", "ok"] }))).toEqual({
+      code: "unavailable",
+      message: "This needs a newer Maru on test-box. Update Maru there.",
+    });
+    expect(client.asks).toEqual([]);
+
+    expect((await client.call("features.report", { deviceRequests: ["terminal.new"] })).ok).toBe(true);
+    await until(() => primary.asks.supports(device, "terminal.new"), "the app to advertise terminal.new");
+    expect(await primary.asks.ask(device, "terminal.new", { folder: "~/work", command: ["echo", "ok"] })).toEqual({});
+    expect(client.asks).toEqual([
+      { ask: expect.any(Number) as number, name: "terminal.new", params: { folder: "~/work", command: ["echo", "ok"] } },
+    ]);
+
     const listed = await callMethod(primary.daemon.socketPath, "device.list", {});
     const own = listed.devices.find((entry) => entry.kind === "primary");
     expect(await refusal(primary.asks.ask(own?.id ?? "", "device.ping", {}))).toMatchObject({ code: "forbidden" });

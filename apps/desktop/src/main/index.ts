@@ -17,7 +17,7 @@ import {
   shell,
   systemPreferences,
 } from 'electron'
-import { displayVersion, MODEL_ONLY_CHAIN_FEATURE } from '@chaeyn/maru-protocol'
+import { displayVersion, MODEL_ONLY_CHAIN_FEATURE, type DeviceParams } from '@chaeyn/maru-protocol'
 import { execFile } from 'node:child_process'
 import { writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
@@ -41,6 +41,7 @@ import { describeLayoutNotice } from '../shared/workspace-layout'
 import { registerCleanupIpc, startCleanupScheduler, createCleanupSettingsStore } from './cleanup'
 import { createLocalExec, createSshExec, createWorkspacesStore } from '@chaeyn/maru-runner'
 import { registerRuns } from './runs'
+import { askError, createTerminalNewHandler } from './runs/deviceTerminal'
 import { createSetupPrefsStore, installScriptPath, registerSetupIpc } from './setup'
 import { registerBotAppearanceIpc } from './bot-appearance/ipc'
 import { createBotAppearanceStore } from './bot-appearance/store'
@@ -230,6 +231,7 @@ log.info(
 )
 
 let mainWindow: BrowserWindow | null = null
+let runsController: ReturnType<typeof registerRuns> | null = null
 let mainWindowMaterial: WindowMaterial = 'solid'
 const windowLooks = createWindowLookStore(join(userData, 'window-look.json'))
 
@@ -383,10 +385,11 @@ async function createMainWindow(): Promise<void> {
   }
 
   const workspaces = openWorkspaces()
-  const disposeRuns = registerRuns(window, {
+  const runs = registerRuns(window, {
     settings: workspaces,
     log,
   })
+  runsController = runs
   const cleanupSettings = createCleanupSettingsStore(join(userData, 'cleanup-settings.json'))
   const disposeCleanup = registerCleanupIpc({
     window,
@@ -435,12 +438,14 @@ async function createMainWindow(): Promise<void> {
     },
   })
   window.on('closed', () => {
-    disposeRuns()
+    if (runsController === runs) runsController = null
+    runs.dispose()
     disposeCleanup()
     disposeSetup()
   })
   app.once('before-quit', () => {
-    disposeRuns()
+    if (runsController === runs) runsController = null
+    runs.dispose()
     disposeCleanup()
     disposeSetup()
     stopCleanupScheduler()
@@ -470,6 +475,13 @@ async function loadIdentity(): Promise<Identity> {
 }
 
 function openMaruServer({ devices, access }: Identity): MaruServerService {
+  const terminalNew = createTerminalNewHandler({
+    openTerminal: (input, command) =>
+      runsController === null
+        ? Promise.resolve({ ok: false, reason: 'The Maru window is not open on this device.' })
+        : runsController.openTerminal(input, command),
+    window: () => mainWindow,
+  })
   return createMaruServerService({
     file: settingsFile(join(userData, 'maru-server.json')),
     identity: devices,
@@ -479,6 +491,12 @@ function openMaruServer({ devices, access }: Identity): MaruServerService {
     appVersion: app.getVersion(),
     log: (message) => log.info('maru-server', message),
     logError: (message) => log.error('maru-server', message),
+    onAsk: async (name, params, signal) => {
+      if (name === 'terminal.new') {
+        return terminalNew(params as DeviceParams<'terminal.new'>, signal)
+      }
+      throw askError('unknown_method', `this app does not answer ${name}`)
+    },
   })
 }
 

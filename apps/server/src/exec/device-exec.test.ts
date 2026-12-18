@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ExecResult } from "@chaeyn/maru-protocol";
@@ -10,6 +10,7 @@ import { startDaemon, type RunningDaemon } from "../daemon/serve.js";
 import { removeTempHomes, tempHome } from "../daemon/temp-home.test-util.js";
 import { NOT_PROGRAM, runBindingOf } from "../conversations/run-command.js";
 import { deviceAsks } from "../join/ask.js";
+import { newKey, pairOver, TestClient, type TestAsk, type TestAskReply } from "../protocol/test-client.test-util.js";
 import { startJoinedDaemon, type JoinedDaemon } from "../join/daemon.js";
 import type { Services } from "../protocol/dispatch.js";
 import { systemPath } from "../test/system-path.test-util.js";
@@ -20,9 +21,11 @@ import { execRequestHandlers } from "./requests.js";
 const SECRET = "test-secret-value";
 const quiet = () => undefined;
 const running: { close(): Promise<void> }[] = [];
+const clients: TestClient[] = [];
 const turns: string[] = [];
 
 afterEach(async () => {
+  for (const client of clients.splice(0)) client.close();
   for (const turn of turns.splice(0)) endTurnToken(turn);
   for (const daemon of running.splice(0).reverse()) await daemon.close();
   removeTempHomes();
@@ -32,15 +35,36 @@ interface Primary {
   readonly daemon: RunningDaemon;
   readonly services: Services;
   readonly url: string;
+  readonly home: string;
 }
 
 interface Joined {
   readonly daemon: JoinedDaemon;
   readonly device: string;
+  readonly home: string;
 }
 
-async function startPrimary(): Promise<Primary> {
+const FAKE_TERMINAL = `#!/bin/sh
+printf '%s\\n' "$@" > "$HOME/x-terminal-args.log"
+if [ -f "$3" ]; then
+  cat "$3" > "$HOME/x-terminal-script.tmp" && mv "$HOME/x-terminal-script.tmp" "$HOME/x-terminal-script.log"
+  rm -f "$3"
+fi
+`;
+
+function fakeTerminalEnv(home: string): { readonly bin: string; readonly env: NodeJS.ProcessEnv } {
+  const bin = join(home, "bin");
+  const tmp = join(home, "tmp");
+  mkdirSync(bin, { recursive: true });
+  mkdirSync(tmp, { recursive: true });
+  writeFileSync(join(bin, "x-terminal-emulator"), FAKE_TERMINAL, { mode: 0o755 });
+  writeFileSync(join(bin, "fake-gh"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  return { bin, env: { HOME: home, SHELL: "/bin/sh", PATH: [bin, systemPath()].join(delimiter), TMPDIR: tmp } };
+}
+
+async function startPrimary(options: { readonly machineId?: string } = {}): Promise<Primary> {
   const { home, dataDir } = tempHome();
+  const { env } = fakeTerminalEnv(home);
   const held: { services?: Services } = {};
   const daemon = await startDaemon({
     dataDir,
@@ -48,23 +72,25 @@ async function startPrimary(): Promise<Primary> {
     port: 0,
     platform: "linux",
     env: {},
-    runEnv: { HOME: home, SHELL: "/bin/sh", PATH: systemPath() },
+    runEnv: env,
     stderr: quiet,
+    ...(options.machineId === undefined ? {} : { readMachineId: () => Promise.resolve(options.machineId ?? null) }),
     ready: (services) => {
       held.services = services;
     },
   });
   running.push(daemon);
   if (held.services === undefined) throw new Error("the primary did not start");
-  return { daemon, services: held.services, url: `http://127.0.0.1:${String(daemon.port)}` };
+  return { daemon, services: held.services, url: `http://127.0.0.1:${String(daemon.port)}`, home };
 }
 
-async function startJoined(primary: Primary, tmux?: FakeTmux): Promise<Joined> {
+async function startJoined(
+  primary: Primary,
+  tmux?: FakeTmux,
+  options: { readonly machineId?: string } = {},
+): Promise<Joined> {
   const { home, dataDir } = tempHome();
-  const bin = join(home, "bin");
-  mkdirSync(bin, { recursive: true });
-  writeFileSync(join(bin, "fake-gh"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
-  const runEnv = { HOME: home, SHELL: "/bin/sh", PATH: [bin, systemPath()].join(delimiter) };
+  const { env: runEnv } = fakeTerminalEnv(home);
   const issued = await callMethod(primary.daemon.socketPath, "device.add", { name: "test-box", kind: "joined", key: randomUUID() });
   if (issued.kind === "ssh") throw new Error("expected a pairing code");
   const deviceRequests =
@@ -79,12 +105,36 @@ async function startJoined(primary: Primary, tmux?: FakeTmux): Promise<Joined> {
     stderr: quiet,
     runEnv,
     deviceRequests,
+    ...(options.machineId === undefined ? {} : { readMachineId: () => Promise.resolve(options.machineId ?? null) }),
   });
   running.push(daemon);
   const device = daemon.status().join?.device;
   if (device === undefined) throw new Error("no device id");
   await until(() => deviceAsks(primary.services.db).online(device));
-  return { daemon, device };
+  return { daemon, device, home };
+}
+
+async function connectApp(
+  primary: Primary,
+  machineId: string,
+  onAsk: (ask: TestAsk) => TestAskReply | Promise<TestAskReply> = () => ({ ok: true, result: {} }),
+): Promise<{ readonly device: string; readonly client: TestClient }> {
+  const issued = await callMethod(primary.daemon.socketPath, "device.add", {
+    name: "Maru (desktop)",
+    kind: "client",
+    key: randomUUID(),
+  });
+  if (issued.kind === "ssh") throw new Error("expected a pairing code");
+  const key = newKey();
+  const paired = await pairOver(primary.daemon.port, issued.code, key);
+  const { device } = (await paired.json()) as { device: string };
+  const client = await TestClient.connect(primary.daemon.port, onAsk);
+  clients.push(client);
+  expect((await client.hello(device, key, null)).ok).toBe(true);
+  expect((await client.call("features.report", { deviceRequests: ["terminal.new"] })).ok).toBe(true);
+  expect((await client.call("machine.report", { machineId })).ok).toBe(true);
+  await until(() => deviceAsks(primary.services.db).appOnline(device));
+  return { device, client };
 }
 
 async function botEnv(primary: Primary): Promise<NodeJS.ProcessEnv> {
@@ -289,12 +339,49 @@ describe("a bot runs an interactive command the person answers in a terminal", (
 });
 
 describe("a run card with a device", () => {
-  it("posts any command for that device, and Run opens it in a terminal whose typed line stays out of the transcript", async () => {
-    const primary = await startPrimary();
-    const tmux = fakeTmux(readsOneLine);
-    const joined = await startJoined(primary, tmux);
+  it("opens the app terminal tab when a Maru app is connected on that machine, and never the system terminal", async () => {
+    const machineId = "a".repeat(64);
+    const primary = await startPrimary({ machineId });
+    const joined = await startJoined(primary, undefined, { machineId });
+    const asks: TestAsk[] = [];
+    const app = await connectApp(primary, machineId, (ask) => {
+      asks.push(ask);
+      return { ok: true, result: {} };
+    });
     const env = await botEnv(primary);
-    const command = "fake-gh secret set TEST_KEY --env release";
+    const command = "gh auth login --web";
+    await callMethod(
+      primary.daemon.socketPath,
+      "conversation.post",
+      { id: randomUUID(), text: "", key: randomUUID(), post: "run", run: { command, reason: "Sign in", device: joined.device } },
+      undefined,
+      env,
+    );
+    const row = primary.services.db.prepare("SELECT data FROM messages WHERE json_extract(data, '$.run.device') IS NOT NULL").get();
+    const posted = runOfData(row?.["data"]) as { approval: string; binding: string };
+    expect(posted).toMatchObject({ command, device: joined.device, binding: runBindingOf(command, joined.device) });
+
+    await callMethod(primary.daemon.socketPath, "approval.resolve", { id: posted.approval, decision: "allow-once", key: randomUUID() });
+    await until(() => {
+      const card = primary.services.db.prepare("SELECT data FROM messages WHERE json_extract(data, '$.run.approval') = ?").get(posted.approval);
+      return runOfData(card?.["data"]).outcome !== undefined;
+    });
+    expect(asks).toEqual([
+      { ask: expect.any(Number) as number, name: "terminal.new", params: { folder: "~", command: ["gh", "auth", "login", "--web"] } },
+    ]);
+    const locked = primary.services.db.prepare("SELECT data FROM messages WHERE json_extract(data, '$.run.approval') = ?").get(posted.approval);
+    const card = runOfData(locked?.["data"]);
+    expect(card.exec).toBeUndefined();
+    expect(card.outcome).toMatchObject({ by: "ran", output: "Opened in Maru Terminal on test-box." });
+    expect(existsSync(join(joined.home, "x-terminal-args.log"))).toBe(false);
+    expect(app.device).toBeTruthy();
+  });
+
+  it("opens the device's system terminal with the command when no Maru app is connected", async () => {
+    const primary = await startPrimary();
+    const joined = await startJoined(primary);
+    const env = await botEnv(primary);
+    const command = "gh secret set TEST_KEY --env release";
     await callMethod(
       primary.daemon.socketPath,
       "conversation.post",
@@ -304,28 +391,21 @@ describe("a run card with a device", () => {
     );
     const row = primary.services.db.prepare("SELECT data FROM messages WHERE json_extract(data, '$.run.device') IS NOT NULL").get();
     const posted = runOfData(row?.["data"]) as { approval: string; binding: string };
-    expect(posted).toMatchObject({ command, device: joined.device, binding: runBindingOf(command, joined.device) });
-
     await callMethod(primary.daemon.socketPath, "approval.resolve", { id: posted.approval, decision: "allow-once", key: randomUUID() });
-    expect(await cardExec(primary)).toBe(posted.approval);
-    const opened = await callMethod(primary.daemon.socketPath, "terminal.open", { target: { kind: "exec", id: posted.approval }, mode: "control" });
-    const grant = primary.services.tickets.redeem(opened.ticket);
-    expect(tmux.panes.get("maru-exec:@1")?.args.join(" ")).toContain("exec fake-gh secret set TEST_KEY --env release");
-    for (const chunk of [SECRET, "\r"]) {
-      grant?.typed?.(chunk);
-      tmux.panes.get("maru-exec:@1")?.input(chunk);
-    }
     await until(() => {
       const card = primary.services.db.prepare("SELECT data FROM messages WHERE json_extract(data, '$.run.approval') = ?").get(posted.approval);
       return runOfData(card?.["data"]).outcome !== undefined;
     });
-    const reply = primary.services.db.prepare("SELECT text FROM messages WHERE kind = 'user' ORDER BY rowid DESC LIMIT 1").get();
-    expect(String(reply?.["text"])).toContain("read 17 characters: [typed]");
+    expect(existsSync(join(joined.home, "x-terminal-args.log"))).toBe(true);
+    await until(() => existsSync(join(joined.home, "x-terminal-script.log")));
+    expect(readFileSync(join(joined.home, "x-terminal-script.log"), "utf8")).toContain(command);
     const locked = primary.services.db.prepare("SELECT data FROM messages WHERE json_extract(data, '$.run.approval') = ?").get(posted.approval);
-    const outcome = runOfData(locked?.["data"]).outcome as { by: string; output?: string };
-    expect(outcome.by).toBe("ran");
-    expect(outcome.output).toContain("read 17 characters: [typed]");
-    expect(storedText(primary)).not.toContain(SECRET);
+    const card = runOfData(locked?.["data"]);
+    expect(card.exec).toBeUndefined();
+    expect(card.outcome).toMatchObject({
+      by: "ran",
+      output: "No Maru app is connected on test-box; opened in its system terminal.",
+    });
   });
 
   it("refuses a device card for a device that cannot run commands", async () => {
@@ -368,9 +448,15 @@ describe("a run card without a device", () => {
     }, 20_000);
     const locked = primary.services.db.prepare("SELECT data FROM messages WHERE json_extract(data, '$.run.approval') = ?").get(posted.approval);
     const outcome = runOfData(locked?.["data"]).outcome as { by: string; output?: string };
-    expect(outcome).toMatchObject({ by: "ran" });
-    expect(outcome.output).toContain("ok-from-card");
-    expect(auditTargets(primary).some((target) => target.startsWith(`${main.id} echo ok-from-card exit 0`))).toBe(true);
+    expect(outcome).toEqual({
+      by: "ran",
+      exitCode: 0,
+      output: "No Maru app is connected on primary; opened in its system terminal.",
+      result: expect.any(String) as string,
+    });
+    await until(() => existsSync(join(primary.home, "x-terminal-script.log")));
+    expect(readFileSync(join(primary.home, "x-terminal-script.log"), "utf8")).toContain(command);
+    expect(auditTargets(primary).some((target) => target.startsWith(`${main.id} echo ok-from-card opened os`))).toBe(true);
   });
 
   it("refuses shell operators on a card for the main device", async () => {

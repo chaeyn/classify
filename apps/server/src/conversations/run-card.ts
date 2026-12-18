@@ -29,14 +29,6 @@ export function readRunCard(db: DatabaseSync, approvalId: string): StoredRunCard
   };
 }
 
-export function markRunExec(db: DatabaseSync, approvalId: string, exec: string, now: string): void {
-  const found = findCard(db, approvalId);
-  if (found === null || found.card.outcome !== undefined) return;
-  const next = { ...found.data, run: { ...found.card, exec } };
-  db.prepare("UPDATE messages SET data = ? WHERE id = ?").run(JSON.stringify(next), found.messageId);
-  appendEvent(db, { type: "message", ref: found.messageId, createdAt: now });
-}
-
 export function writeRunOutcome(db: DatabaseSync, approvalId: string, outcome: RunOutcome, now: string): void {
   storeOutcome(db, approvalId, outcome, now);
 }

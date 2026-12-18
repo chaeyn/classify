@@ -239,6 +239,20 @@ export function deviceNameIn(snapshot: ServerDevicesSnapshot, id: string): strin
   return snapshot.devices?.find((device) => device.id === id)?.name ?? null
 }
 
+type DeviceTerminalHost = 'app' | 'os'
+
+export function deviceTerminalHost(
+  snapshot: ServerDevicesSnapshot,
+  id: string,
+): DeviceTerminalHost | null {
+  if (snapshot.state !== 'ready' && snapshot.state !== 'offline') return null
+  const machines = snapshot.machines
+  if (!machines) return null
+  const machine = machines.find((item) => item.daemon?.id === id)
+  if (machine) return machine.app?.state === 'online' ? 'app' : 'os'
+  return snapshot.devices?.some((device) => device.id === id) ? 'os' : null
+}
+
 export const DEVICE_NAME_MAX = 200
 
 export const DEVICE_KIND_LABEL: Record<ServerDeviceKind, MessageKey> = {

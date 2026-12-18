@@ -210,7 +210,11 @@ type MaruServerServiceDeps = {
   deviceName: string
   log: (message: string) => void
   logError?: (message: string) => void
-  client?: Pick<MaruServerClientOptions, 'delay' | 'silenceMs' | 'appVersion' | 'minServer'>
+  client?: Pick<
+    MaruServerClientOptions,
+    'delay' | 'silenceMs' | 'appVersion' | 'minServer' | 'onAsk'
+  >
+  onAsk?: MaruServerClientOptions['onAsk']
   appVersion?: string
   forward?: ReachLinkOptions['forward']
   checkMs?: number
@@ -279,6 +283,7 @@ export function createMaruServerService(deps: MaruServerServiceDeps): MaruServer
       `connecting to ${maruServerReachLabel(server.reach)} as device ${server.device.slice(0, 8)}`,
     )
     const client: NonNullable<ReachLinkOptions['client']> = { ...deps.client }
+    if (deps.onAsk !== undefined) client.onAsk = deps.onAsk
     if (deps.appVersion !== undefined) client.appVersion = deps.appVersion
     return openReachLink({
       reach: server.reach,

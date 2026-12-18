@@ -50,14 +50,18 @@ describe("feature lists", () => {
     expect(answer.events).toEqual(EVENT_NAMES);
   });
 
-  it("takes a request list only from a joined device", async () => {
+  it("takes a request list from a joined device or a client app's own requests", async () => {
     const daemon = await serve();
     await expect(callMethod(daemon.socketPath, "features.report", { deviceRequests: ["device.ping"] })).rejects.toThrow(
       "features.report runs for a connected device",
     );
     const app = await connectApp(daemon);
     const refused = await app.call("features.report", { deviceRequests: ["device.ping"] });
-    expect(refused).toMatchObject({ ok: false, error: { code: "forbidden", message: "deviceRequests come from a joined device" } });
+    expect(refused).toMatchObject({
+      ok: false,
+      error: { code: "forbidden", message: "a client device does not answer device.ping" },
+    });
+    expect(await app.call("features.report", { deviceRequests: ["terminal.new"] })).toMatchObject({ ok: true });
   });
 
   it("sends an app only the event kinds it reported", async () => {

@@ -1867,6 +1867,13 @@ export const METHOD_SAMPLES: MethodSamples = {
       },
     ],
   },
+  "terminal.new": {
+    params: [
+      { device: "dev-1", command: ["echo", "ok"] },
+      { device: "dev-1", folder: "~/work", command: ["gh", "auth", "login"] },
+    ],
+    result: [{ opened: "app" }, { opened: "os" }],
+  },
   "connector.list": { params: [{}], result: [{ connectors: [sampleConnector, sampleStdioConnector] }] },
   "connector.add": {
     params: [

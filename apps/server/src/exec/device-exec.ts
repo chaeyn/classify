@@ -99,7 +99,7 @@ export function requireExecDevice(db: ExecServices["db"], id: string): Device {
   return device;
 }
 
-export async function runInPane(
+async function runInPane(
   services: ExecServices,
   device: Device,
   base: ExecRequest,

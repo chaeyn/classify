@@ -1447,6 +1447,18 @@ export const STATES = [
     enter: ["draft-card"],
     reveal: `.run-card[data-message-id='run:fake-${name}']`,
   })),
+  {
+    id: "run-card-device-app",
+    scenario: "devices-merged",
+    enter: ["draft-card"],
+    reveal: ".run-card[data-message-id='run:fake-device-app']",
+  },
+  {
+    id: "run-card-device-os",
+    scenario: "devices-unmerged",
+    enter: ["draft-card"],
+    reveal: ".run-card[data-message-id='run:fake-device-os']",
+  },
   ...["open", "error", "saved", "cancelled", "expired"].map((name) => ({
     id: `secret-card-${name}`,
     scenario: "server",

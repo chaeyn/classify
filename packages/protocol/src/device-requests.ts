@@ -1,6 +1,6 @@
 import { anyObject, protocolError, stringRecord, type ProtocolError } from "./frames.js";
-import { execAskParams, execAskPart, execResult } from "./exec.js";
-import { SECRET_VALUE_MAX, releaseVersion, usageAgentName, id, importSourceName, permissionMode, timestamp, usageReading, workerPrompt } from "./model.js";
+import { execAskParams, execAskPart, execCommand, execResult } from "./exec.js";
+import { SECRET_VALUE_MAX, releaseVersion, usageAgentName, filePath, id, importSourceName, permissionMode, timestamp, usageReading, workerPrompt } from "./model.js";
 import { DEVICE_WORK_REQUESTS } from "./device-work.js";
 import { COMPUTER_DEVICE_REQUESTS } from "./computer.js";
 import { array, boolean, integer, isPlainObject, jsonValue, nullable, object, oneOf, parse, string, tagged, type Fields, type Infer, type Issue, type Schema } from "./schema.js";
@@ -146,6 +146,11 @@ export const DEVICE_REQUESTS = {
     part: object({}),
     result: object({}),
   },
+  "terminal.new": {
+    params: object({ folder: filePath, command: execCommand }),
+    part: object({}),
+    result: object({}),
+  },
   "primary.moved": {
     params: object({ name: string({ min: 1, max: 200 }), address: nullable(string({ min: 1, max: 2048, pattern: /^wss?:\/\/\S+$/, message: "must be a ws or wss URL" })) }),
     part: object({}),
@@ -219,6 +224,13 @@ export type DeviceRequestName = keyof DeviceRequests;
 export type DeviceParams<N extends DeviceRequestName> = Infer<DeviceRequests[N]["params"]>;
 export type DevicePart<N extends DeviceRequestName> = Infer<DeviceRequests[N]["part"]>;
 export type DeviceResult<N extends DeviceRequestName> = Infer<DeviceRequests[N]["result"]>;
+
+export const APP_DEVICE_REQUESTS = ["terminal.new"] as const;
+export type AppDeviceRequestName = (typeof APP_DEVICE_REQUESTS)[number];
+
+export function isAppDeviceRequest(name: string): name is AppDeviceRequestName {
+  return (APP_DEVICE_REQUESTS as readonly string[]).includes(name);
+}
 
 export const DEVICE_REQUEST_NAMES = Object.keys(DEVICE_REQUESTS) as DeviceRequestName[];
 

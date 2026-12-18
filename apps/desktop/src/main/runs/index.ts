@@ -19,7 +19,7 @@ import {
 } from '@chaeyn/maru-runner'
 import { registerCandidatesIpc, spawnSsh } from './candidates-ipc'
 import { guardPty } from './guardedPty'
-import { registerRunsIpc } from './ipc'
+import { registerRunsIpc, type RunsIpc } from './ipc'
 import { TERMINAL_UPLOAD_TIMEOUT_MS } from './terminalDrop'
 import { nativeErrorReporter } from '../nativeCallback'
 
@@ -28,7 +28,7 @@ interface RunsHost {
   readonly log?: Pick<MainLog, 'warn' | 'info' | 'error'>
 }
 
-export function registerRuns(window: BrowserWindow, host: RunsHost): () => void {
+export function registerRuns(window: BrowserWindow, host: RunsHost): RunsIpc {
   const report = host.log ? nativeErrorReporter(host.log) : () => undefined
   const spawnPty: SpawnPty = (file, args, options) => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -60,7 +60,7 @@ export function registerRuns(window: BrowserWindow, host: RunsHost): () => void 
     runSsh: spawnSsh(env),
     ready,
   })
-  const disposeRuns = registerRunsIpc({
+  const runs = registerRunsIpc({
     window,
     deps: {
       ipcMain,
@@ -90,8 +90,11 @@ export function registerRuns(window: BrowserWindow, host: RunsHost): () => void 
       uploadExec: (host) => createSshExec({ ...ssh, host }, TERMINAL_UPLOAD_TIMEOUT_MS, env),
     },
   })
-  return () => {
-    disposeCandidates()
-    disposeRuns()
+  return {
+    openTerminal: runs.openTerminal,
+    dispose: () => {
+      disposeCandidates()
+      runs.dispose()
+    },
   }
 }

@@ -217,7 +217,8 @@ function setup(
       info: (scope: string, message: string) => void infos.push(`${scope}: ${message}`),
     },
   } as unknown as RunsIpcDeps
-  const dispose = registerRunsIpc({ window: { webContents: contents } as never, deps })
+  const ipc = registerRunsIpc({ window: { webContents: contents } as never, deps })
+  const dispose = () => ipc.dispose()
 
   const trusted = { sender: contents, senderFrame: contents.mainFrame }
   const otherWindow = { sender: { id: 8 }, senderFrame: {} }
@@ -242,6 +243,7 @@ function setup(
       listeners,
       contentsEvents,
       dispose,
+      runs: ipc,
       scripts,
       remembered,
       warnings,
@@ -390,6 +392,22 @@ describe('runs IPC', () => {
     expect(await t.invoke(RUNS_CHANNEL.closeTerminal, opened.terminal.key)).toEqual({ ok: true })
     expect(t.ptys[0]?.killed).toBe(true)
     expect(t.tmux.callsTo('kill-window')).toEqual([['kill-window', '-t', `=maru-term:=${id}`]])
+  })
+
+  it('types a command into the new terminal when asked by the app bridge', async () => {
+    const t = setup(root, auditFile, {
+      windows: [],
+      shell: (script) => (script.includes('maru-term') ? 'O\t/home/test/code/app\n' : ''),
+    })
+    const opened = await t.runs.openTerminal({ location: LOCAL_LOCATION, folder: '~/code/app' }, [
+      'echo',
+      'hi there',
+    ])
+    expect(opened.ok).toBe(true)
+    const script = t.scripts.at(-1) ?? ''
+    expect(script).toMatch(/tmux send-keys -t =maru-term:=\S+ -l -- 'echo /)
+    expect(script).toContain('hi there')
+    expect(script).toMatch(/tmux send-keys -t =maru-term:=\S+ Enter/)
   })
 
   it('logs the tmux a terminal opened with and a listing that leaves it out', async () => {

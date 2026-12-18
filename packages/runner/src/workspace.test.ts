@@ -528,6 +528,24 @@ describe('terminal script', () => {
     expect(script).toContain(`@maru-id ${id}`)
   })
 
+  it('types the given command into the new shell and runs it', async () => {
+    await fakeBin(
+      'tmux',
+      `printf '%s|' "$@" >> "$HOME/send-keys.log"; printf '\\n' >> "$HOME/send-keys.log"
+[ "$1" = has-session ] && exit 1
+exit 0`,
+    )
+    const id = parseRunId('term-abc-123') as RunId
+    const result = await exec('sh -s', openTerminalScript(id, '~/code/app', undefined, ['echo', 'hi there']))
+    expect(result.ok && parseOpenTerminal(result.stdout)).toEqual({
+      ok: true,
+      cwd: join(home, 'code', 'app'),
+    })
+    const log = (await readFile(join(home, 'send-keys.log'), 'utf8')).split('\n')
+    expect(log).toContain(`send-keys|-t|=maru-term:=${id}|-l|--|echo 'hi there'|`)
+    expect(log).toContain(`send-keys|-t|=maru-term:=${id}|Enter|`)
+  });
+
   it('still opens when tmux rejects the rename lock', async () => {
     await fakeBin(
       'tmux',

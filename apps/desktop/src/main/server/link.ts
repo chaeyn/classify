@@ -38,7 +38,10 @@ export type ReachLinkOptions = {
   headers: (url: string) => Record<string, string> | undefined
   log: (message: string) => void
   logError?: (message: string) => void
-  client?: Pick<MaruServerClientOptions, 'delay' | 'silenceMs' | 'appVersion' | 'minServer'>
+  client?: Pick<
+    MaruServerClientOptions,
+    'delay' | 'silenceMs' | 'appVersion' | 'minServer' | 'onAsk'
+  >
   forward?: (options: SshForwardOptions) => SshForward
   privateKey?: KeyObject
   noise?: NoiseKeypair

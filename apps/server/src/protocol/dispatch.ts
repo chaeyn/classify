@@ -1,6 +1,6 @@
 import { searchMessages } from "../conversations/search.js";
 import type { DatabaseSync } from "node:sqlite";
-import { EVENT_NAMES, MIN_DESKTOP_VERSION, MODEL_ONLY_CHAIN_FEATURE, type MethodName, type Params, type RequestFrame, type ResponseFrame, type Result } from "@chaeyn/maru-protocol";
+import { EVENT_NAMES, MIN_DESKTOP_VERSION, MODEL_ONLY_CHAIN_FEATURE, isAppDeviceRequest, type MethodName, type Params, type RequestFrame, type ResponseFrame, type Result } from "@chaeyn/maru-protocol";
 import { resumeQueuedUpdate, updateJoinedDevices } from "../devices/update.js";
 import { serverVersion } from "../release/version.js";
 import type { SelfUpdate } from "../release/update.js";
@@ -78,6 +78,7 @@ import { refreshSshAgents } from "../agents/ssh.js";
 import { listRuns, startRun, stopRun } from "../runs/runs.js";
 import type { TicketStore } from "../terminal/tickets.js";
 import { cancelExec } from "../exec/registry.js";
+import { newTerminal } from "../terminal/new.js";
 import { openTerminal, openTerminalState } from "../terminal/open.js";
 import { deviceExec } from "../exec/device-exec.js";
 import {
@@ -400,8 +401,15 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
   "features.report": ({ db, now }, caller, params) => {
     if (caller.kind !== "device") throw new MethodError("forbidden", "features.report runs for a connected device");
     if (params.deviceRequests !== undefined) {
-      if (readDevice(db, caller.id)?.kind !== "joined") {
-        throw new MethodError("forbidden", "deviceRequests come from a joined device");
+      const kind = readDevice(db, caller.id)?.kind;
+      if (kind === "client") {
+        for (const name of params.deviceRequests) {
+          if (!isAppDeviceRequest(name)) {
+            throw new MethodError("forbidden", `a client device does not answer ${name}`);
+          }
+        }
+      } else if (kind !== "joined") {
+        throw new MethodError("forbidden", "deviceRequests come from a joined device or the app");
       }
       deviceAsks(db).advertise(caller.id, params.deviceRequests);
       recordDeviceRequests(db, caller.id, params.deviceRequests);
@@ -423,6 +431,7 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
   "run.stop": (services, caller, params) => stopRun(services, actorOf(caller), params),
   "terminal.open": (services, caller, params) => openTerminal(services, caller, params),
   "terminal.openState": (services, caller, params) => openTerminalState(services, caller, params),
+  "terminal.new": (services, caller, params) => newTerminal(services, caller, params),
   "account.list": ({ db }) => atSeq(db, () => listAccounts(db)),
   "account.add": async (services, _caller, params) => {
     const account = await addAccount(services.db, services.secrets, params, services.now().toISOString(), services.fetch, services.runEnv);

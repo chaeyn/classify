@@ -1662,6 +1662,22 @@ function seedRunCards(start: number): Message[] {
       'dev-laptop',
       'fake-exec-running',
     ),
+    runCard(
+      'device-app',
+      start + 210 * SECOND,
+      'gh auth login --web',
+      null,
+      'Sign in to GitHub in the app',
+      'dev-mac',
+    ),
+    runCard(
+      'device-os',
+      start + 240 * SECOND,
+      'crontab -l',
+      null,
+      'List scheduled jobs',
+      'dev-mac',
+    ),
   ]
 }
 

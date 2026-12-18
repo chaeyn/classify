@@ -129,6 +129,7 @@ export async function gateBot(services: Services, caller: Caller, method: string
     method === "web.search" ||
     method === "history.search" ||
     method === "device.exec" ||
+    method === "terminal.new" ||
     method === "device.find" ||
     method === "device.read" ||
     method === "device.pull" ||

@@ -94,7 +94,7 @@ import {
   type DocumentsApi,
   type DocumentsSnapshot,
 } from '../shared/documents'
-import { RUNS_CHANNEL, type RunsApi, type SessionKey } from '../shared/runs'
+import { parseSessionKey, RUNS_CHANNEL, type RunsApi, type SessionKey } from '../shared/runs'
 import {
   SERVER_SETTINGS_CHANNELS,
   type ServerSettingsApi,
@@ -198,6 +198,13 @@ const runs: RunsApi = {
     const listener = () => callback()
     ipcRenderer.on(RUNS_CHANNEL.changed, listener)
     return () => ipcRenderer.removeListener(RUNS_CHANNEL.changed, listener)
+  },
+  onRequestedTerminal: (callback) => {
+    const listener = (_event: IpcRendererEvent, key: unknown) => {
+      if (typeof key === 'string' && parseSessionKey(key)) callback(key as SessionKey)
+    }
+    ipcRenderer.on(RUNS_CHANNEL.requestedTerminal, listener)
+    return () => ipcRenderer.removeListener(RUNS_CHANNEL.requestedTerminal, listener)
   },
 }
 

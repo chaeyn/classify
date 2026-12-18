@@ -28,6 +28,7 @@ import {
   type LocationCapabilities,
   type LocationId,
   type LocationListing,
+  type OpenTerminalInput,
   type OpenTerminalResult,
   type PlaceSettings,
   type RunControl,
@@ -56,6 +57,7 @@ import {
   probe,
   ptyEnv,
   RunsSourceError,
+  shellJoin,
   terminalKey,
   watchRunsRoot,
   type RunSink,
@@ -259,13 +261,18 @@ function asDropExec(
   }
 }
 
+export interface RunsIpc {
+  dispose(): void
+  openTerminal(input: OpenTerminalInput, command?: readonly string[]): Promise<OpenTerminalResult>
+}
+
 export function registerRunsIpc({
   window,
   deps,
 }: {
   window: Pick<BrowserWindow, 'webContents'>
   deps: RunsIpcDeps
-}): () => void {
+}): RunsIpc {
   const { ipcMain } = deps
   const contents = window.webContents
   const attachments = createAttachments(deps)
@@ -569,17 +576,20 @@ export function registerRunsIpc({
     }
   })
 
-  handle(RUNS_CHANNEL.openTerminal, async (raw): Promise<OpenTerminalResult> => {
-    const input = (raw ?? {}) as Record<string, unknown>
-    const location = requireLocation(input.location)
+  async function openTerminal(
+    input: OpenTerminalInput,
+    command?: readonly string[],
+  ): Promise<OpenTerminalResult> {
+    const location = input.location
     const folder = parseAbsolutePath(input.folder)
     if (!folder) return { ok: false, reason: 'Enter a folder that starts with / or ~.' }
+    const typed = command === undefined || command.length === 0 ? null : shellJoin(command)
     try {
       const source = await sourceFor(location)
       const id = newTerminalId()
       const shellStarted = Date.now()
       const shell = source.location.kind === 'local' ? localLoginShell(deps.env) : undefined
-      const result = await source.exec('sh -s', openTerminalScript(id, folder, shell))
+      const result = await source.exec('sh -s', openTerminalScript(id, folder, shell, command))
       const shellMs = Date.now() - shellStarted
       if (!result.ok) {
         deps.log?.warn('runs', `open terminal on ${location} failed: ${result.problem}`)
@@ -601,6 +611,7 @@ export function registerRunsIpc({
         })
       } else if (opened.missing === 'tmux') {
         terminal = plain.open(source, folder, NEW_TERMINAL_SIZE)
+        if (typed !== null) plain.input(terminal.key, `${typed}\r`)
         deps.log?.info('runs', `open terminal ${terminal.key}: no tmux on ${location}, plain shell`)
       } else {
         const reason =
@@ -623,6 +634,14 @@ export function registerRunsIpc({
       deps.log?.warn('runs', `open terminal on ${location} failed`, error)
       return { ok: false, reason: problemOf(error, 'Could not open a terminal.') }
     }
+  }
+
+  handle(RUNS_CHANNEL.openTerminal, async (raw): Promise<OpenTerminalResult> => {
+    const input = (raw ?? {}) as Record<string, unknown>
+    const location = requireLocation(input.location)
+    const folder = parseAbsolutePath(input.folder)
+    if (!folder) return { ok: false, reason: 'Enter a folder that starts with / or ~.' }
+    return openTerminal({ location, folder })
   })
 
   handle(RUNS_CHANNEL.closeTerminal, async (rawKey): Promise<StopResult> => {
@@ -736,16 +755,19 @@ export function registerRunsIpc({
   contents.on('did-start-navigation', onNavigate)
 
   let disposed = false
-  return () => {
-    if (disposed) return
-    disposed = true
-    stopWatch?.()
-    stopWatch = null
-    remote.dispose()
-    attachments.dispose()
-    plain.dispose()
-    for (const channel of handled) ipcMain.removeHandler(channel)
-    for (const [channel, listener] of listeners) ipcMain.removeListener(channel, listener)
-    if (!contents.isDestroyed()) contents.removeListener('did-start-navigation', onNavigate)
+  return {
+    dispose: () => {
+      if (disposed) return
+      disposed = true
+      stopWatch?.()
+      stopWatch = null
+      remote.dispose()
+      attachments.dispose()
+      plain.dispose()
+      for (const channel of handled) ipcMain.removeHandler(channel)
+      for (const [channel, listener] of listeners) ipcMain.removeListener(channel, listener)
+      if (!contents.isDestroyed()) contents.removeListener('did-start-navigation', onNavigate)
+    },
+    openTerminal,
   }
 }

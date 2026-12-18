@@ -169,7 +169,7 @@ import {
 import { COMPUTER_METHODS } from "./computer.js";
 import { DESKTOP_METHODS } from "./desktop-methods.js";
 import { DEVICE_WORK_METHODS } from "./device-work.js";
-import { execParams, execResult } from "./exec.js";
+import { execCommand, execParams, execResult } from "./exec.js";
 import { array, boolean, integer, jsonObject, jsonValue, nullable, object, oneOf, string, tagged, type Infer, type Schema } from "./schema.js";
 
 export const DEVICE_UPDATE_STATES = ["started", "current", "busy", "queued", "old", "failed"] as const;
@@ -1232,6 +1232,10 @@ export const METHODS = {
       mode: oneOf(["watch", "control"]),
     }),
     result: object({ ticket: text, path: text, expiresAt: text }),
+  },
+  "terminal.new": {
+    params: object({ device: id, command: execCommand }, { folder: filePath }),
+    result: object({ opened: oneOf(["app", "os"]) }),
   },
 
   "connector.list": {

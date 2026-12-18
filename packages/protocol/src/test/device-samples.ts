@@ -151,6 +151,14 @@ export const DEVICE_REQUEST_SAMPLES: DeviceRequestSamples = {
     part: [{}],
     result: [{}],
   },
+  "terminal.new": {
+    params: [
+      { folder: "~/work", command: ["gh", "auth", "login"] },
+      { folder: "~", command: ["echo", "ok"] },
+    ],
+    part: [{}],
+    result: [{}],
+  },
   "terminal.attach": {
     params: [
       { terminal: "term-1", tmux: "maru-runs:20260102-0304-say-hello", mode: "control", cols: 120, rows: 40 },
