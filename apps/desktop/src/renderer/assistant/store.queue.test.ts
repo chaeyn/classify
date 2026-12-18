@@ -88,6 +88,30 @@ describe('server-owned message queue', () => {
     await store.queue(KEY, { kind: 'remove', turnId: 'not-a-queued-turn' })
     expect(selectQueue(store.getState(), KEY)).toEqual(before)
   })
+
+  it('discards and retries a failed queued send locally', async () => {
+    const { store, send } = await opened()
+
+    send.mockResolvedValueOnce({ ok: false, error: 'offline' } as never)
+    await store.send('Later note', [], KEY)
+    const failed = store.getState().outbox[KEY]?.[0]
+    expect(failed?.delivery).toEqual({ state: 'failed', error: 'offline', retryable: true })
+    expect(selectQueue(store.getState(), KEY)).toEqual([])
+    store.discardFailed(KEY, failed?.message.id ?? '')
+    expect(store.getState().outbox[KEY] ?? []).toEqual([])
+    expect(userTexts(store)).not.toContain('Later note')
+
+    send.mockResolvedValueOnce({ ok: false, error: 'offline' } as never)
+    await store.send('Retry me', [], KEY)
+    const retryEntry = store.getState().outbox[KEY]?.[0]
+    const clientKey = retryEntry?.clientKey ?? ''
+    send.mockResolvedValueOnce({ ok: true, runId: 'run-queued' } as never)
+    await store.resend(KEY, retryEntry?.message.id ?? '')
+    const inputs = send.mock.calls.map(([input]) => input)
+    expect(inputs.at(-1)?.text).toBe('Retry me')
+    expect(inputs.at(-1)?.clientKey).toBe(clientKey)
+    expect(store.getState().outbox[KEY] ?? []).toEqual([])
+  })
 })
 
 const TEAM = 'conv-team'
