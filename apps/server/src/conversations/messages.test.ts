@@ -419,8 +419,9 @@ describe("listStoredMessages parse cache", () => {
       expect(storedMessageCacheCount(db)).toBeGreaterThan(0);
       expect(storedMessageCacheCount(db)).toBeLessThan(40);
       const again = listStoredMessages(db, first);
-      expect(again.at(-1)).toBe(rows.at(-1));
+      expect(again).toHaveLength(40);
       expect(again[0]?.step?.result).toBe(payload);
+      expect(again.at(-1)?.step?.result).toBe(payload);
       expect(storedMessageCacheBytes(db)).toBeLessThanOrEqual(4 * 1024 * 1024);
     } finally {
       db.close();

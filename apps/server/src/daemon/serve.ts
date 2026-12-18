@@ -134,7 +134,7 @@ import { createQuietGc, type QuietGc } from "./quiet-gc.js";
 import { startMemoryLog, type MemoryCounts, type MemoryLog } from "./memory-log.js";
 import { openTerminalEmulators } from "../terminal/screen.js";
 import { openDocumentCount } from "../documents/store.js";
-import { storedMessageCacheCount } from "../conversations/messages.js";
+import { storedMessageCacheBytes, storedMessageCacheCount } from "../conversations/messages.js";
 import { agentPoolEntries, liveAgentConversations } from "../providers/agent/pool.js";
 import { sdkSessionCount } from "../providers/agent/sdk-sessions.js";
 import { attachWebSocket, type WebSocketHub } from "./websocket.js";
@@ -290,6 +290,7 @@ function memoryCounts(db: DatabaseSync, connectSessions: ConnectSessionRegistry)
     openDocuments: openDocumentCount(db),
     poolEntries: agentPoolEntries(),
     parseCacheEntries: storedMessageCacheCount(db),
+    parseCacheBytes: storedMessageCacheBytes(db),
     sdkSessions: sdkSessionCount(),
   };
 }
