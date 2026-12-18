@@ -16,6 +16,7 @@ import {
   probeFailure,
   selfDeviceName,
   snapshotChoices,
+  deviceTerminalHost,
   type ServerDevice,
   type ServerMachine,
   type ServerMachinePart,
@@ -294,5 +295,48 @@ describe('device choices', () => {
     expect(choiceLabel(mine, 'darwin')).toBe('This Mac')
     expect(choiceLabel(mine, 'linux')).toBe('This computer')
     expect(choiceLabel(other, 'darwin')).toBe('Studio')
+  })
+})
+
+describe('device terminal host', () => {
+  const part = (id: string, kind: ServerMachinePart['kind'], state: ServerMachinePart['state']): ServerMachinePart => ({
+    id,
+    kind,
+    lastSeenAt: null,
+    state,
+    version: null,
+    sshAlias: null,
+  })
+  const snapshot = (machines: ServerMachine[] | null | undefined) => ({
+    state: 'ready' as const,
+    devices: [device({ id: 'dev-main', kind: 'primary' as const, name: 'Test Mac', online: true })],
+    ...(machines === undefined ? {} : { machines }),
+    main: { reach: null, previous: null, handover: null, move: null },
+  })
+  const machine = (app: ServerMachinePart | null): ServerMachine => ({
+    id: 'm1',
+    name: 'Test Mac',
+    merged: app !== null,
+    state: 'online',
+    version: null,
+    self: false,
+    app,
+    daemon: part('dev-main', 'primary', 'online'),
+  })
+
+  it('uses the app when the device machine has an online app part', () => {
+    expect(deviceTerminalHost(snapshot([machine(part('dev-app', 'client', 'online'))]), 'dev-main')).toBe('app')
+  })
+
+  it('uses the system terminal when the app part is missing or offline', () => {
+    expect(deviceTerminalHost(snapshot([machine(null)]), 'dev-main')).toBe('os')
+    expect(deviceTerminalHost(snapshot([machine(part('dev-app', 'client', 'offline'))]), 'dev-main')).toBe('os')
+    expect(deviceTerminalHost(snapshot([]), 'dev-main')).toBe('os')
+  })
+
+  it('does not guess when the server does not report machines or the device is unknown', () => {
+    expect(deviceTerminalHost(snapshot(undefined), 'dev-main')).toBeNull()
+    expect(deviceTerminalHost(snapshot(null), 'dev-main')).toBeNull()
+    expect(deviceTerminalHost(snapshot([machine(null)]), 'dev-other')).toBeNull()
   })
 })

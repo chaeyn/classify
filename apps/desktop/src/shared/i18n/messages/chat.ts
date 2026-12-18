@@ -131,6 +131,10 @@ export const chat = defineMessages(
       'Opens in a terminal on your device. What you type there stays out of the chat.',
     'chat.run.deviceNoteOn':
       'Runs on {device}, in a terminal there. What you type there stays out of the chat.',
+    'chat.run.deviceNoteApp':
+      'Opens in a Maru Terminal tab on {device}. What you type there stays out of the chat.',
+    'chat.run.deviceNoteNoApp':
+      "No Maru app is connected on {device}. The command opens in that computer's terminal. What you type there stays out of the chat.",
     'chat.run.dismissing': 'Dismissing…',
     'chat.run.dismiss': 'Dismiss',
     'chat.run.running': 'Running…',
@@ -584,6 +588,10 @@ export const chat = defineMessages(
     'chat.run.deviceNote': '이 기기의 터미널에서 열려요. 거기서 입력한 내용은 채팅에 남지 않아요.',
     'chat.run.deviceNoteOn':
       '{device}의 터미널에서 실행돼요. 거기서 입력한 내용은 채팅에 남지 않아요.',
+    'chat.run.deviceNoteApp':
+      '{device}의 Maru 터미널 탭에서 명령이 열려요. 거기서 입력한 내용은 채팅에 남지 않아요.',
+    'chat.run.deviceNoteNoApp':
+      '{device}에 연결된 Maru 앱이 없어요. 이 컴퓨터의 터미널에서 명령이 열려요. 거기서 입력한 내용은 채팅에 남지 않아요.',
     'chat.run.dismissing': '닫는 중…',
     'chat.run.dismiss': '닫기',
     'chat.run.running': '실행 중…',
