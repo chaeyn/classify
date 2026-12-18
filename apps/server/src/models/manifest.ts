@@ -117,6 +117,35 @@ export function parseModelManifest(value: unknown): ModelManifest | null {
   return manifest;
 }
 
+const manifestIndices = new WeakMap<
+  ModelManifest,
+  Map<string, IndexedModel>
+>();
+
+function manifestIndex(manifest: ModelManifest): Map<string, IndexedModel> {
+  const existing = manifestIndices.get(manifest);
+  if (existing !== undefined) return existing;
+  const built = indexManifest(manifest);
+  manifestIndices.set(manifest, built);
+  return built;
+}
+
+export function canonicalModelId(id: string): string {
+  const index = manifestIndex(currentManifest());
+  const direct = lookup(index, undefined, id);
+  if (direct !== null) return direct.model.slug;
+  const stripped = stripCreator(id);
+  if (stripped !== null) {
+    const found = lookup(index, undefined, stripped);
+    if (found !== null) return found.model.slug;
+  }
+  return id;
+}
+
+export function sameModelId(left: string, right: string): boolean {
+  return left === right || canonicalModelId(left) === canonicalModelId(right);
+}
+
 export function resolveAccountModels(
   provider: string,
   models: readonly AccountModel[],
