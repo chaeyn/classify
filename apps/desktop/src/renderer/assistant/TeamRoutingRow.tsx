@@ -1,4 +1,5 @@
 import type { TeamRoutingEvent } from '@chaeyn/maru-protocol'
+import { hidesTeamRoutingRow } from '../../shared/teamRouting'
 import { getTeamRoutingApi } from './teamRoutingClient'
 import { UndoableRuleRow } from './UndoableRuleRow'
 
@@ -11,6 +12,7 @@ export function TeamRoutingRow({
   text: string
   event: TeamRoutingEvent
 }) {
+  if (hidesTeamRoutingRow(event)) return null
   return (
     <UndoableRuleRow
       id={id}
