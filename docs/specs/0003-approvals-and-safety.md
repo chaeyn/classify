@@ -64,6 +64,19 @@ Some connector tools send in two calls. The first has no confirmation token and 
 - **Token arguments.** `token`, `confirmToken`, `confirm_token`, `confirmationToken`, `approveToken`, and `approvalToken` (case-insensitive, `-` and `_` ignored) show as `confirmation token` in approval detail, draft previews, and transcript steps and results. The raw value stays only in the stored step the server needs to execute the approved call.
 - **Storage.** `connector_previews` keeps the preview's bot, conversation, address, tool, binding, redacted arguments and plan, plan-match flag, approval, and expiry (the bot's approval window). `approvals.preview_only` marks a card that only previewed. Migration 86 adds both (ADR [0054](../adr/0054-two-step-connector-approvals.md)).
 
+### Editing a draft approval (#2237)
+
+A person can edit the body text of a pending draft card before sending.
+
+- **Method.** `approval.edit` takes `{ id, arguments, key }` and only the person (local CLI or paired client) may call it. It returns `{ arguments, observed, preview, recipientChanged }`. `arguments` and `preview` are token-free; the server keeps the confirmation token.
+- **Validation.** Only body-like string arguments may change: `contents`, `content`, `text`, `body`, `message`, `subject`, `title`, `description`, `comment`, `caption`, `note`, `prompt`, and the draft mapping's body and subject. Ids, recipients, token arguments, unknown arguments, and non-text values are refused with `invalid_params`. A non-pending approval (answered or expired) is refused with `conflict`, and an unknown id with `not_found`.
+- **Unchanged text.** Editing to the same text returns the current card data and runs no plan step.
+- **Two-step sends.** The server runs the plan step again with the edited arguments and no token. It stores the new token server-side in the pending call and stored step, updates the approval's detail, preview, binding, `edited`, and `observed`, and returns the redacted arguments and observed target. When the new plan changes anything other than the edited text, including `observed`, `recipientChanged` is true and the card refreshes instead of sending; the approval stays pending. Approving afterwards executes the confirm call with the new token.
+- **Single-step writes.** The pending arguments and binding change without calling the connector; Send executes the edited arguments.
+- **Record.** The approval keeps `edited` and `observed`. The stored step shows the final arguments and result text, and the bot's turn sees the sent text. The audit row `tool.edit` keeps only the approval id and tool.
+- **Idempotency.** A repeated key returns the stored token-free result without planning again. `approval_edits` stores the keyed results.
+- **Storage and peer gate.** Migration 97 adds `approvals.edited`, `approvals.observed`, and `approval_edits` (ADR [0060](../adr/0060-edit-approval-text.md)). `approval.edit` is in `app.version.features`, so a newer app hides the editor on an older server. The approval additions are optional for older apps.
+
 ### Approval expiry
 
 | Situation | Expiry (`timeoutMs`) | On expiry |

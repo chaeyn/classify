@@ -184,7 +184,7 @@ What the migration removes from the desktop app, measured on `main` (2026-11-18)
 | `maru bot file ls / read / write / rm` | Files inside one bot folder |
 | `maru profile read / write` | The shared `profile.md` |
 | `maru skill ls` | Skills in the data directory |
-| `maru approval ls / resolve` | Pending approvals |
+| `maru approval ls / resolve / edit` | Pending approvals and draft text edits |
 | `maru conversation read / search / send / stop / retry / edit / settings / mark-read` | One conversation: history, a search over the text of past messages (spec [0075](0075-message-search.md)), a person sending, stop, retry, edit (with `--attachments <json>` to replace its files), its settings, and read-through |
 | `maru send [--file <path>] [--progress \| --quiet] <text>`, `maru react <message> <emoji>` | A bot posts a message, a file, or a reaction in its current conversation |
 | `maru worker start [--device <d>] [--engine <e>] [--folder <f>] / update / finish / inbox / ls / steer / stop / rerun` | Workers |
