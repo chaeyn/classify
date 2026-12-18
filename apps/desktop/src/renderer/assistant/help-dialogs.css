@@ -38,8 +38,47 @@
   font-family: inherit;
 }
 
-.help-dialog-notes {
-  white-space: pre-wrap;
+.help-whats-new-dialog {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.help-whats-new-header {
+  flex: none;
+}
+
+.help-whats-new-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0 0 var(--space-4);
+  overflow-y: auto;
+  padding-right: var(--space-1);
+}
+
+.help-whats-new-body > .help-dialog-group:first-child {
+  margin-top: 0;
+}
+
+.help-whats-new-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding-left: var(--space-4);
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+
+.help-whats-new-empty {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.help-whats-new-dialog .confirm-dialog-actions {
+  flex: none;
 }
 
 .help-dialog-version {

@@ -1,10 +1,17 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import { GUIDES_URL } from '../../shared/app-menu'
 import { documentShortcutLabel, quickChatShortcutLabel } from '../appShortcuts'
-import { useT } from '../i18n'
+import { useT, type MessageKey } from '../i18n'
 import { paneShortcutLabels } from '../workspace/workspaceKeys'
 import { botShortcutLabel, usePortalContainer } from './context'
+import { whatsNewSections, type WhatsNewSectionKey } from './whatsNewItems'
 import './help-dialogs.css'
+
+const SECTION_LABELS: Record<WhatsNewSectionKey, MessageKey> = {
+  new: 'help.whatsNew.section.new',
+  fixed: 'help.whatsNew.section.fixed',
+  improved: 'help.whatsNew.section.improved',
+}
 
 type Row = { readonly label: string; readonly keys: string }
 type Group = { readonly title: string; readonly rows: readonly Row[] }
@@ -99,20 +106,46 @@ export function WhatsNewDialog({
 }) {
   const t = useT()
   const container = usePortalContainer()
+  const sections = whatsNewSections(notes)
   return (
     <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
       <Dialog.Portal container={container}>
         <Dialog.Overlay className="scrim" data-align="center" />
-        <Dialog.Content className="schedule-editor-dialog help-dialog">
-          <Dialog.Title className="schedule-editor-dialog-title">
-            {t('help.whatsNew.title')}
-          </Dialog.Title>
-          {version === '' ? null : (
-            <p className="help-dialog-version">{t('help.whatsNew.version', { version })}</p>
-          )}
-          <Dialog.Description className="schedule-editor-dialog-description help-dialog-notes">
-            {notes === '' ? t('help.whatsNew.empty') : notes}
+        <Dialog.Content className="schedule-editor-dialog help-dialog help-whats-new-dialog">
+          <div className="help-whats-new-header">
+            <Dialog.Title className="schedule-editor-dialog-title">
+              {t('help.whatsNew.title')}
+            </Dialog.Title>
+            {version === '' ? null : (
+              <p className="help-dialog-version">{t('help.whatsNew.version', { version })}</p>
+            )}
+          </div>
+          <Dialog.Description className="sr-only">
+            {t('help.whatsNew.description')}
           </Dialog.Description>
+          <div
+            className="help-whats-new-body"
+            role="region"
+            aria-label={t('help.whatsNew.region')}
+          >
+            {sections.length === 0 ? (
+              <p className="help-whats-new-empty">{t('help.whatsNew.empty')}</p>
+            ) : (
+              sections.map((section) => {
+                const label = t(SECTION_LABELS[section.key])
+                return (
+                  <section key={section.key} className="help-dialog-group">
+                    <h3 className="help-dialog-heading">{label}</h3>
+                    <ul className="help-whats-new-list" aria-label={label}>
+                      {section.items.map((item, index) => (
+                        <li key={`${index}-${item}`}>{item}</li>
+                      ))}
+                    </ul>
+                  </section>
+                )
+              })
+            )}
+          </div>
           <div className="confirm-dialog-actions">
             <a className="text-button" href={GUIDES_URL} target="_blank" rel="noreferrer">
               {t('help.whatsNew.guides')}
