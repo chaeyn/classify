@@ -4,8 +4,8 @@ Status: accepted.
 
 ## Goal
 
-A person can find help without leaving the app, and sees what changed once
-after an update, without a forced update (issue #1669). The user guides from
+A person can find help without leaving the app, and can open the release notes of
+the running version from the Help menu (issue #1669). The user guides from
 PR #1703 (`docs/guide`, `docs/ko/guide`) stay the single source for how-to
 text; this adds the doors to them.
 
@@ -25,6 +25,12 @@ Items 1, 3 and 4 are menu actions (`get-started`, `shortcuts`, `whats-new`)
 that always go to the main window, even from a pop-out window. **Keyboard
 shortcuts** and **What's new** are also in the command palette (Open group).
 
+## Opening What's new
+
+The dialog opens only when the person chooses **Help → What's New** or the
+command palette action. Updating does not open it automatically. The app keeps
+no seen-version state and shows no dialog on launch.
+
 ## Release notes
 
 `support.json` already carries `notes` for the latest release. The main
@@ -32,29 +38,40 @@ process keeps them as `releaseNotes` in the updater snapshot when the running
 version equals `latest`, and empty otherwise. No new feed, network call, or
 protocol method.
 
-## After an update
+The renderer cleans the notes before display with a deterministic pure
+function (`whatsNewItems.ts`), with no model call:
 
-The main window remembers the last version it showed in `localStorage`
-(`maru.whatsNew.seenVersion`).
+- A curated `## What's new in YYYYMMDD.N` list, when present, is shown as
+  written under **New**.
+- A release-please changelog is reduced to plain sentences: markdown links
+  keep their text, issue/PR and commit-hash markers, version headers, compare
+  links, emoji, and `**scope:**` labels are removed, the first letter is
+  capitalized, and trailing periods are dropped.
+- `Features` maps to **New**, `Bug Fixes` to **Fixed**, and other visible
+  sections such as performance to **Improved**. Test, docs, build, CI, chore,
+  refactor, bench, and audit lines and sections are hidden.
+- Identical sentences from a commit and its pull request appear once.
+- When nothing readable remains, the dialog says there are no release notes for
+  the version.
 
-- No remembered version (first run): remember the current one, show nothing.
-- Remembered version differs and notes exist: show the What's new dialog once
-  and remember the current version.
-- Remembered version differs and notes are not available (offline, no notes):
-  show nothing and keep the old value, so the next launch can still show it.
-- Same version: nothing.
-
-The dialog is dismissable and never blocks work or forces a restart.
+Items are a bullet list under each section heading inside a scrollable body;
+the title, version, and Close and guides actions stay fixed.
 
 ## Non-goals
 
 - No in-app rendering of the guides; they open in the browser.
 - No per-feature tours.
+- No automatic display after an update.
 
 ## Test plan
 
 - `app-menu.test.ts`: Help items, order, and the action each sends.
 - `feed.test.ts`, `gate.test.ts`: notes only for the running latest version.
-- `whatsNew.test.ts`: first run, update, no notes, same version, storage.
-- `HelpDialogs.test.tsx`: shortcuts per platform, notes, empty notes, dismiss.
+- `whatsNewItems.test.ts`: links, hashes, headers, section mapping, dedupe,
+  hidden lines, curated list, empty result.
+- `HelpDialogs.test.tsx`: shortcuts per platform, cleaned notes, Korean labels,
+  curated list, empty notes, long-list structure, dismiss.
+- `helpDialogs.css.test.ts`: fixed header and scrollable list body.
+- `AssistantPanel.dialogs.test.tsx`: no automatic dialog on a version change,
+  Help menu opens the dialog.
 - `scripts/ui-audit.mjs` states `help-shortcuts` and `help-whats-new`.
