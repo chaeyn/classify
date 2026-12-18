@@ -20,7 +20,7 @@ import type { SubscriptionsApi } from '../../shared/subscriptions'
 import type { WorkspaceLayoutApi } from '../../shared/workspace-layout'
 import { feedbackApi, prepareFeedback } from './feedbackClient'
 import { reopenGetStarted } from './getStartedPrefs'
-import { decideWhatsNew, readSeenVersion, useReleaseNotes, writeSeenVersion } from './whatsNew'
+import { useReleaseNotes } from './whatsNew'
 import { matchGlobalAppShortcut } from '../appShortcuts'
 import { createAndOpenDocument, searchDocuments } from '../artifacts/commands'
 import {
@@ -376,17 +376,6 @@ function Panel() {
       : undefined
   const close = () => setOverlay({ kind: 'none' })
   const releaseNotes = useReleaseNotes()
-  useEffect(() => {
-    if (!releaseNotes) return
-    const decision = decideWhatsNew({
-      current: releaseNotes.version,
-      seen: readSeenVersion(),
-      notes: releaseNotes.text,
-    })
-    if (decision === 'none') return
-    writeSeenVersion(releaseNotes.version)
-    if (decision === 'show') requestHelp('whats-new')
-  }, [releaseNotes])
 
   const panelStyle = {
     '--sidebar-width': `${sidebar.width}px`,

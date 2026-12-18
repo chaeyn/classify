@@ -240,11 +240,15 @@ First update the site (previous section). The stable is not published until the 
 page shows this version.
 
 Release notes: put a short `## What's new in YYYYMMDD.N` list at the top of the GitHub
-release body, above the `## [YYYYMMDD.N]` changelog that release-please writes. The update
-feeds (`support.json` `notes`) take only that list, or the whole body when there is
-none. `desktop-build` reads the body when it runs. Editing the release later runs
-`Feed notes`, which rewrites `notes` in `desktop/vYYYYMMDD.N.0/` and in each channel feed
-that serves that version.
+release body, above the `## [YYYYMMDD.N]` changelog that release-please writes. This
+curated list is the best display: the app shows it as written under What's new -> New.
+The update feeds (`support.json` `notes`) take only that list, or the whole body when
+there is none. When the body is a full changelog, the app cleans it for display
+(strips links, hashes, scopes, and internal test/docs lines, and maps sections to
+New, Fixed, and Improved), but a hand-written list still reads better. `desktop-build`
+reads the body when it runs. Editing the release later runs `Feed notes`, which
+rewrites `notes` in `desktop/vYYYYMMDD.N.0/` and in each channel feed that serves that
+version.
 
 1. Open the release pull request. In GitHub go to Actions, then release-please, then Run
    workflow, and leave the version empty. Empty means today's date in Asia/Seoul with `N`
