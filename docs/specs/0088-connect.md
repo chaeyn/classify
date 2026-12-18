@@ -113,7 +113,7 @@ The legacy `address` and `ssh` paths keep today's plain WebSocket and skip layer
 | 3 | files | reliable, ordered | `device.pull` and `device.push` pieces of 64 KiB, binary | 3 (lowest) |
 | 4 | signal | reliable, ordered | SDP and ICE candidates | 1 |
 
-- On WebRTC each channel is its own data channel, opened with `negotiated: true` and the id above, so opening one costs no round trip. `screen` uses `ordered: false, maxRetransmits: 0`.
+- On WebRTC each channel is its own data channel, opened with `negotiated: true` and the id above, so opening one costs no round trip. `screen` uses `ordered: false, maxRetransmits: 0`. The sender waits for the file data channel's buffered amount to drain before sending the next `files` piece, so control frames are not queued behind a file burst.
 - On the relay all channels share one WebSocket. The sender writes by priority. For each terminal, `screen` keeps only the newest pending frame and drops older ones. `files` yields after every piece, so chat and terminals go first.
 - Each terminal open on channel 1 names a stream number. Frames on channels 1 and 2 carry it.
 
