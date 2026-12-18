@@ -1053,7 +1053,13 @@ describe('createAssistantStore', () => {
     })
 
     it('discards only a failed local row and leaves other rows and server messages', async () => {
-      const h = await lossy([{ ok: false, error: 'offline' }, { ok: true, runId: 'run-2' }], false)
+      const h = await lossy(
+        [
+          { ok: false, error: 'offline' },
+          { ok: true, runId: 'run-2' },
+        ],
+        false,
+      )
       await h.store.send('first', [], mainKey)
       await h.store.send('second', [], mainKey)
       const failedId = h.rows()[0]?.message.id ?? ''

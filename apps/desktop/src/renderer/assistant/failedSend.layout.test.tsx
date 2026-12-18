@@ -25,7 +25,14 @@ const here = dirname(fileURLToPath(import.meta.url))
 const desktopRoot = join(here, '../../..')
 const nodeRequire = createRequire(join(desktopRoot, 'package.json'))
 
-type Box = { left: number; top: number; right: number; bottom: number; width: number; height: number }
+type Box = {
+  left: number
+  top: number
+  right: number
+  bottom: number
+  width: number
+  height: number
+}
 type RowProbe = { id: string; row: Box; actions: Box; bubble: Box; note: Box; buttons: Box[] }
 type Probe = { rows: RowProbe[]; thread: Box; scrollWidth: number; clientWidth: number }
 
@@ -255,8 +262,7 @@ app.whenReady().then(async () => {
   if (result.status !== 0)
     throw new Error(`failed send layout render failed\n${spawnDetail(result)}`)
   const line = result.stdout.split('\n').find((entry) => entry.startsWith('FAILED_SEND_LAYOUT '))
-  if (!line)
-    throw new Error(`failed send layout render returned no probe\n${spawnDetail(result)}`)
+  if (!line) throw new Error(`failed send layout render returned no probe\n${spawnDetail(result)}`)
   return JSON.parse(line.slice('FAILED_SEND_LAYOUT '.length)) as Probe | { error: string }
 }
 
