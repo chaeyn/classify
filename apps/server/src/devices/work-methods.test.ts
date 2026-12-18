@@ -49,6 +49,8 @@ function fakeAsks(): DeviceAsks & { connect(device: string): void; listeners(): 
     receive: unused,
     receiveFile: unused,
     online: (device) => live.has(device),
+    appOnline: () => false,
+    supports: () => false,
     onConnect: (listener) => {
       heard.add(listener);
       return () => {

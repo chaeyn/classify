@@ -1,14 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { writeAudit } from "../approvals/audit.js";
-import { markRunExec, writeRunOutcome } from "../conversations/run-card.js";
-import { cardOutput, deviceCommandArgv, presentOutput } from "../conversations/run-command.js";
+import { writeRunOutcome } from "../conversations/run-card.js";
+import { cardOutput, deviceCommandArgv } from "../conversations/run-command.js";
 import { withTransaction } from "../db/database.js";
 import { sendConversation, type LoopHost } from "../loop/engine.js";
 import { MethodError } from "../protocol/errors.js";
+import { openTerminalForPerson } from "../terminal/new.js";
 import { redactStoredText } from "../tools/redact.js";
-import { requireExecDevice, runInPane, type ExecServices } from "./device-exec.js";
-
-const CARD_TIMEOUT_MS = 600_000;
+import { requireExecDevice, type ExecServices } from "./device-exec.js";
 
 type DeviceRunHost = LoopHost & ExecServices;
 
@@ -23,24 +22,16 @@ export async function runCardOnDevice(host: DeviceRunHost, card: DeviceRunCard, 
   let output: string;
   try {
     const device = requireExecDevice(host.db, deviceId);
-    const request = {
-      exec: card.id,
-      command: deviceCommandArgv(card.command),
-      cwd: null,
-      timeoutMs: CARD_TIMEOUT_MS,
-      stdinFrom: null,
-    };
-    const result = await runInPane(host, device, request, null, () => {
-      withTransaction(host.db, () => {
-        markRunExec(host.db, card.id, card.id, host.now().toISOString());
-      });
-      host.hub.flush();
-    });
-    exitCode = result.exitCode;
-    output = presentOutput(result.stdout, result.stderr);
-    audit(host, card, deviceId, `exit ${String(exitCode)}`);
+    const command = deviceCommandArgv(card.command);
+    const opened = await openTerminalForPerson(host, device, { folder: "~", command });
+    exitCode = 0;
+    output =
+      opened === "app"
+        ? `Opened in Maru Terminal on ${device.name}.`
+        : `No Maru app is connected on ${device.name}; opened in its system terminal.`;
+    audit(host, card, deviceId, opened === "app" ? "opened app" : "opened os");
   } catch (error) {
-    output = `Could not run the command: ${error instanceof Error ? error.message : "it failed"}`;
+    output = `Could not open a terminal: ${error instanceof Error ? error.message : "it failed"}`;
     audit(host, card, deviceId, error instanceof MethodError ? `error ${error.code}` : "error internal");
   }
   settleRunCard(host, card, exitCode, output);
