@@ -125,6 +125,21 @@ test("parseArgs takes network watch, defaults its runs, and keeps the timeout", 
   assert.throws(() => parseArgs(["--path", "direct", "--network-timeout-ms", "0"]), /--network-timeout-ms needs a positive whole number/);
 });
 
+test("parseArgs takes the network-watch simulation on the direct path only", () => {
+  const options = parseArgs(["--path", "direct", "--network-watch-simulate", "--runs", "3"]);
+  assert.equal(options.networkWatch, true);
+  assert.equal(options.networkWatchSimulate, true);
+  assert.equal(options.networkRuns, 3);
+  assert.throws(
+    () => parseArgs(["--path", "relay", "--network-watch-simulate"]),
+    /--network-watch-simulate needs --path direct/,
+  );
+  assert.throws(
+    () => parseArgs(["--client-session", "client.json", "--network-watch-simulate"]),
+    /--network-watch-simulate needs --path direct/,
+  );
+});
+
 test("parseArgs refuses bad paths, ice modes, counts, and percentages", () => {
   assert.throws(() => parseArgs(["--path", "webrtc"]), /--path takes address, relay, or direct/);
   assert.throws(() => parseArgs(["--ice", "relay"]), /--ice takes host or stun/);
@@ -514,6 +529,79 @@ test("measureNetworkWatch prompts, detects an interface change, restarts ICE, re
     const wall = answeredAt[index] - detectedAt[index];
     assert.ok(entry.recoveryMs <= wall + 5, `recovery ${entry.recoveryMs} should run from the detected change, wall ${wall}`);
   }
+});
+
+test("measureNetworkWatch restarts ICE again when another interface change arrives", async () => {
+  let signature = "en0|IPv4|192.0.2.10|0";
+  let restarts = 0;
+  let allowed = false;
+  const connection = {
+    path: () => ({ id: 1, kind: "direct" }),
+    restartDirect: async () => {
+      restarts += 1;
+      if (restarts >= 2) allowed = true;
+    },
+    relayReady: () => true,
+    ensureRelay: async () => false,
+    stateId: () => 1,
+    client: {
+      call: async () => {
+        if (!allowed) throw new Error("not yet");
+        return {};
+      },
+    },
+  };
+  const result = await measureNetworkWatch(
+    { networkRuns: 1, networkTimeoutMs: 500 },
+    connection,
+    {
+      readNetworkSignature: () => signature,
+      pollMs: 5,
+      retryMs: 5,
+      prompt: (line) => {
+        if (!line.includes("switch network now")) return;
+        setTimeout(() => {
+          signature = "en0|IPv4|198.51.100.20|0";
+        }, 5);
+        setTimeout(() => {
+          signature = "en0|IPv4|203.0.113.30|0";
+        }, 25);
+      },
+    },
+  );
+  assert.equal(restarts, 2);
+  assert.equal(result.detail[0].iceRestarts, 2);
+  assert.ok(result.detail[0].recoveryMs >= 15, `recovery ${result.detail[0].recoveryMs} should start at the first change`);
+});
+
+test("measureNetworkWatch simulation drops the direct peer and flips the signature per run", async () => {
+  const prompts = [];
+  let lossCalls = 0;
+  let restarts = 0;
+  const connection = {
+    path: () => ({ id: 1, kind: "direct" }),
+    simulateDirectLoss: () => {
+      lossCalls += 1;
+    },
+    restartDirect: async () => {
+      restarts += 1;
+    },
+    relayReady: () => true,
+    ensureRelay: async () => false,
+    stateId: () => 1,
+    client: { call: async () => ({}) },
+  };
+  const result = await measureNetworkWatch(
+    { networkRuns: 2, networkTimeoutMs: 500, networkWatchSimulate: true },
+    connection,
+    { pollMs: 5, retryMs: 5, prompt: (line) => prompts.push(line) },
+  );
+  assert.equal(lossCalls, 2);
+  assert.equal(restarts, 2);
+  assert.equal(result.runs, 2);
+  assert.equal(result.detail.length, 2);
+  assert.equal(result.detail[0].recoveryMs >= 0, true);
+  assert.equal(prompts.filter((line) => line.includes("switch network now")).length, 2);
 });
 
 test("measureNetworkWatch fails on a per-run timeout with partial JSON details", async () => {

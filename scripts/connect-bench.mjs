@@ -85,6 +85,7 @@ export function parseArgs(argv) {
     relaySeconds: 0,
     networkRuns: 0,
     networkWatch: false,
+    networkWatchSimulate: false,
     networkTimeoutMs: null,
     holePunchOnly: false,
     serveSession: null,
@@ -114,6 +115,7 @@ export function parseArgs(argv) {
     else if (flag === "--relay-seconds") options.relaySeconds = positive(valueOf(argv, ++index, flag), flag);
     else if (flag === "--network-runs") options.networkRuns = positive(valueOf(argv, ++index, flag), flag);
     else if (flag === "--network-watch") options.networkWatch = true;
+    else if (flag === "--network-watch-simulate") options.networkWatchSimulate = true;
     else if (flag === "--network-timeout-ms") options.networkTimeoutMs = positive(valueOf(argv, ++index, flag), flag);
     else if (flag === "--hole-punch-only") options.holePunchOnly = true;
     else if (flag === "--serve-session") options.serveSession = valueOf(argv, ++index, flag);
@@ -126,6 +128,13 @@ export function parseArgs(argv) {
   }
   if (options.networkRuns > 0 && options.path !== "direct" && options.clientSession === null) {
     throw new Error("--network-runs needs --path direct");
+  }
+  if (options.networkWatchSimulate) {
+    if (options.clientSession !== null || options.path !== "direct") {
+      throw new Error("--network-watch-simulate needs --path direct");
+    }
+    options.networkWatch = true;
+    if (options.networkRuns === 0) options.networkRuns = options.runs;
   }
   if (options.networkWatch && options.networkRuns === 0 && options.clientSession === null) {
     options.networkRuns = options.runs;
@@ -675,12 +684,25 @@ function streamFromWebSocket(ws, counters, netem = null) {
 }
 
 class BenchChannel {
-  constructor(channel, netem = null) {
+  constructor(channel, netem = null, peer = null) {
     this.channel = channel;
+    this.netem = netem;
+    this.peer = peer;
     this.listener = null;
-    this.outLine = netem === null ? null : new DelayLine((data) => this.channel.sendMessageBinary(Buffer.from(data)), netem);
-    this.inLine = netem === null ? null : new DelayLine((data) => this.listener?.(data), netem);
+    this.outLine =
+      netem === null
+        ? null
+        : new DelayLine((data) => {
+            if (!this.peer?.dead) this.channel.sendMessageBinary(Buffer.from(data));
+          }, netem);
+    this.inLine =
+      netem === null
+        ? null
+        : new DelayLine((data) => {
+            if (!this.peer?.dead) this.listener?.(data);
+          }, netem);
     this.channel.onMessage((data) => {
+      if (this.peer?.dead) return;
       const bytes = typeof data === "string" ? new TextEncoder().encode(data) : new Uint8Array(data);
       if (this.inLine === null) this.listener?.(bytes);
       else this.inLine.push(bytes);
@@ -688,11 +710,13 @@ class BenchChannel {
   }
 
   send(data) {
+    if (this.peer?.dead) return;
     if (this.outLine === null) this.channel.sendMessageBinary(Buffer.from(data));
     else this.outLine.push(data);
   }
 
   close() {
+    if (this.peer?.dead) return;
     this.outLine?.close();
     this.inLine?.close();
     this.channel.close();
@@ -735,6 +759,9 @@ class BenchPeer {
   constructor(label, iceServers, netem = null) {
     const native = require("node-datachannel");
     this.netem = netem;
+    this.dead = false;
+    this.closed = false;
+    this.nativeClosed = false;
     this.pc = new native.PeerConnection(label, {
       iceServers: [...iceServers],
       disableAutoNegotiation: true,
@@ -758,6 +785,7 @@ class BenchPeer {
         ...(init.maxRetransmits === undefined ? {} : { maxRetransmits: init.maxRetransmits }),
       }),
       this.netem,
+      this,
     );
   }
 
@@ -814,10 +842,22 @@ class BenchPeer {
     }
   }
 
-  close() {
+  simulateLoss() {
+    this.dead = true;
+  }
+
+  disposeNative() {
+    if (this.nativeClosed) return;
+    this.nativeClosed = true;
     try {
       this.pc.close();
     } catch {}
+  }
+
+  close() {
+    this.closed = true;
+    if (this.dead) return;
+    this.disposeNative();
   }
 }
 
@@ -1225,6 +1265,7 @@ async function createKeyClient(keyReach, identity, device, options, onAsk, proto
     try {
       state.directLink?.close();
     } catch {}
+    for (const created of state.createdPeers) created.disposeNative();
     try {
       state.session.close();
     } catch {}
@@ -1254,6 +1295,7 @@ async function createKeyClient(keyReach, identity, device, options, onAsk, proto
     const session = dialed.session;
     let directLink = null;
     let peer = null;
+    const createdPeers = [];
     let directMs = null;
     let client = null;
     let stopDirectListening = null;
@@ -1275,6 +1317,7 @@ async function createKeyClient(keyReach, identity, device, options, onAsk, proto
           role: "offerer",
           createPeer: () => {
             peer = new BenchPeer(`maru-bench-${randomUUID().slice(0, 8)}`, iceServers, options.netem ?? null);
+            createdPeers.push(peer);
             return peer;
           },
           onStream: async (stream) => {
@@ -1354,6 +1397,15 @@ async function createKeyClient(keyReach, identity, device, options, onAsk, proto
         transportCounters,
         stopDirectListening,
         stopRelayWatch: null,
+        createdPeers,
+        simulateDirectLoss: () => {
+          for (const created of createdPeers) created.simulateLoss();
+        },
+        disposeDeadPeers: () => {
+          for (const created of createdPeers) {
+            if (created.dead && created.closed) created.disposeNative();
+          }
+        },
       };
     } catch (error) {
       stopDirectListening?.();
@@ -1426,6 +1478,8 @@ async function createKeyClient(keyReach, identity, device, options, onAsk, proto
     relayReady: () => currentState !== null && currentState.session.pathIdFor("relay") !== null,
     ensureRelay,
     stateId: () => currentState?.id ?? 0,
+    simulateDirectLoss: () => currentState?.simulateDirectLoss?.(),
+    disposeDeadPeers: () => currentState?.disposeDeadPeers?.(),
     close() {
       closing = true;
       const state = currentState;
@@ -1762,38 +1816,24 @@ function withTimeout(value, timeoutMs) {
   });
 }
 
-function waitForNetworkChange(watch, read, pollMs, timeoutMs) {
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    let stop = () => {};
-    const timer = setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      stop();
-      reject(new Error(`no network interface change within ${String(timeoutMs)} ms`));
-    }, Math.max(1, timeoutMs));
-    stop = watch(
-      (next, previous) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        stop();
-        resolve({ before: previous, after: next });
-      },
-      { intervalMs: pollMs, read },
-    );
-  });
-}
-
 export async function measureNetworkWatch(options, connection, deps = {}) {
   const attempts = options.networkRuns;
   const timeoutMs = options.networkTimeoutMs ?? NETWORK_WATCH_TIMEOUT_MS;
   const pollMs = deps.pollMs ?? NETWORK_WATCH_POLL_MS;
   const retryMs = deps.retryMs ?? NETWORK_WATCH_RETRY_MS;
+  const simulate = options.networkWatchSimulate === true;
   const { connect } = await loadCoreBuilt();
   const watch = deps.watchNetwork ?? connect.watchNetwork;
-  const read = deps.readNetworkSignature ?? (() => connect.networkSignature());
-  const prompt = deps.prompt ?? ((line) => process.stderr.write(`${line}\n`));
+  let simulatedSignature = "sim-a";
+  const read = deps.readNetworkSignature ?? (simulate ? () => simulatedSignature : () => connect.networkSignature());
+  const basePrompt = deps.prompt ?? ((line) => process.stderr.write(`${line}\n`));
+  const prompt = (line) => {
+    basePrompt(line);
+    if (!simulate) return;
+    if (!/run \d+ of/.test(line)) return;
+    connection.simulateDirectLoss?.();
+    simulatedSignature = simulatedSignature === "sim-a" ? "sim-b" : "sim-a";
+  };
   const recoverySamples = [];
   const detail = [];
   let failures = 0;
@@ -1812,13 +1852,65 @@ export async function measureNetworkWatch(options, connection, deps = {}) {
     const promptAt = performance.now();
     const deadline = promptAt + timeoutMs;
     const pathBefore = connection.path();
+    let change = null;
+    let changedAt = null;
+    let changeCount = 0;
+    let iceRestarts = 0;
+    let relayReconnects = 0;
+    let rpcAttempts = 0;
+    let restartedState = null;
+    let stopWatch = () => {};
+    let firstTimer = null;
+    const relayReady = () =>
+      typeof connection.relayReady === "function" ? connection.relayReady() : true;
+    const stateId = () => (typeof connection.stateId === "function" ? connection.stateId() : 0);
+    let resolveFirstChange = () => {};
+    let rejectFirstChange = () => {};
+    const firstChange = new Promise((resolve, reject) => {
+      resolveFirstChange = resolve;
+      rejectFirstChange = reject;
+    });
+    const triggerRestart = () => {
+      iceRestarts += 1;
+      Promise.resolve()
+        .then(() => connection.restartDirect())
+        .catch(() => undefined);
+    };
+    const requestRestart = () => {
+      const id = stateId();
+      if (restartedState === id) return;
+      restartedState = id;
+      triggerRestart();
+    };
+    stopWatch = watch(
+      (next, previous) => {
+        if (change === null) {
+          change = { before: previous, after: next };
+          changedAt = performance.now();
+          resolveFirstChange();
+        }
+        changeCount += 1;
+        if (relayReady()) {
+          restartedState = stateId();
+          triggerRestart();
+        }
+      },
+      { intervalMs: pollMs, read },
+    );
+    firstTimer = setTimeout(() => {
+      rejectFirstChange(
+        new Error(`no network interface change within ${String(Math.max(1, Math.round(deadline - performance.now())))} ms`),
+      );
+    }, Math.max(1, deadline - performance.now()));
     prompt(
       `network watch: run ${String(run)} of ${String(attempts)} switch network now (timeout ${String(round(timeoutMs / 1000, 1))} s)`,
     );
-    let change;
     try {
-      change = await waitForNetworkChange(watch, read, pollMs, deadline - performance.now());
+      await firstChange;
+      clearTimeout(firstTimer);
     } catch (error) {
+      clearTimeout(firstTimer);
+      stopWatch();
       failures += 1;
       const message = `network watch run ${String(run)}: ${error instanceof Error ? error.message : String(error)}`;
       detail.push({ run, error: message, changeWaitMs: round(performance.now() - promptAt) });
@@ -1827,73 +1919,72 @@ export async function measureNetworkWatch(options, connection, deps = {}) {
       failure.networkWatch = snapshot(message);
       throw failure;
     }
-    const changedAt = performance.now();
     const changeWaitMs = changedAt - promptAt;
     prompt(`network watch: run ${String(run)} interface changed; restarting ICE and waiting for an RPC`);
-    let iceRestarts = 0;
-    let relayReconnects = 0;
-    let restartedState = null;
     let recoveredAt = null;
     let lastError = null;
-    const requestRestart = () => {
-      const id = typeof connection.stateId === "function" ? connection.stateId() : 0;
-      if (restartedState === id) return;
-      restartedState = id;
-      iceRestarts += 1;
-      Promise.resolve()
-        .then(() => connection.restartDirect())
-        .catch(() => undefined);
-    };
-    const relayReady = () =>
-      typeof connection.relayReady === "function" ? connection.relayReady() : true;
-    while (performance.now() < deadline) {
-      if (!relayReady()) {
-        try {
-          const remaining = deadline - performance.now();
-          if (remaining <= 0) break;
-          const reconnected = await withTimeout(
-            Promise.resolve().then(() => connection.ensureRelay(remaining)),
-            remaining,
-          );
-          if (reconnected !== false) {
-            relayReconnects += 1;
-            prompt(`network watch: run ${String(run)} relay reconnected`);
+    try {
+      while (performance.now() < deadline) {
+        if (!relayReady()) {
+          try {
+            const remaining = deadline - performance.now();
+            if (remaining <= 0) break;
+            const reconnected = await withTimeout(
+              Promise.resolve().then(() => connection.ensureRelay(remaining)),
+              remaining,
+            );
+            if (reconnected !== false) {
+              relayReconnects += 1;
+              prompt(`network watch: run ${String(run)} relay reconnected`);
+            }
+          } catch (error) {
+            lastError = error;
+            if (performance.now() >= deadline) break;
+            await sleepTimer(Math.min(retryMs, Math.max(1, deadline - performance.now())));
+            continue;
           }
-        } catch (error) {
-          lastError = error;
+        }
+        requestRestart();
+        const client = connection.client;
+        if (client === null || client === undefined) {
           if (performance.now() >= deadline) break;
           await sleepTimer(Math.min(retryMs, Math.max(1, deadline - performance.now())));
           continue;
         }
-      }
-      requestRestart();
-      const client = connection.client;
-      if (client === null || client === undefined) {
+        const remaining = deadline - performance.now();
+        if (remaining <= 0) break;
+        rpcAttempts += 1;
+        try {
+          await client.call(
+            "app.version",
+            { version: BENCH_VERSION, minServer: BENCH_VERSION },
+            Math.min(NETWORK_WATCH_RPC_TIMEOUT_MS, remaining),
+          );
+          recoveredAt = performance.now();
+          break;
+        } catch (error) {
+          lastError = error;
+        }
         if (performance.now() >= deadline) break;
         await sleepTimer(Math.min(retryMs, Math.max(1, deadline - performance.now())));
-        continue;
       }
-      const remaining = deadline - performance.now();
-      if (remaining <= 0) break;
-      try {
-        await client.call(
-          "app.version",
-          { version: BENCH_VERSION, minServer: BENCH_VERSION },
-          Math.min(NETWORK_WATCH_RPC_TIMEOUT_MS, remaining),
-        );
-        recoveredAt = performance.now();
-        break;
-      } catch (error) {
-        lastError = error;
-      }
-      if (performance.now() >= deadline) break;
-      await sleepTimer(Math.min(retryMs, Math.max(1, deadline - performance.now())));
+    } finally {
+      clearTimeout(firstTimer);
+      stopWatch();
     }
     if (recoveredAt === null) {
       failures += 1;
       const detailText = lastError instanceof Error ? `. Last error: ${lastError.message}` : "";
       const message = `network watch run ${String(run)}: no RPC answer within ${String(timeoutMs)} ms${detailText}`;
-      detail.push({ run, error: message, changeWaitMs: round(changeWaitMs), iceRestarts, relayReconnects });
+      detail.push({
+        run,
+        error: message,
+        changeWaitMs: round(changeWaitMs),
+        iceRestarts,
+        relayReconnects,
+        interfaceChanges: changeCount,
+        rpcAttempts,
+      });
       prompt(`network watch: run ${String(run)} failed: ${message}`);
       const failure = new Error(message);
       failure.networkWatch = snapshot(message);
@@ -1911,8 +2002,11 @@ export async function measureNetworkWatch(options, connection, deps = {}) {
       pathAfter: pathAfter?.kind ?? null,
       iceRestarts,
       relayReconnects,
+      interfaceChanges: changeCount,
+      rpcAttempts,
     };
     detail.push(entry);
+    connection.disposeDeadPeers?.();
     prompt(
       `network watch: run ${String(run)} recovered in ${String(entry.recoveryMs)} ms (${entry.pathAfter ?? "no path"})`,
     );
@@ -2250,6 +2344,7 @@ async function main() {
         relaySeconds: options.relaySeconds,
         networkRuns: options.networkRuns,
         networkWatch: options.networkWatch,
+        networkWatchSimulate: options.networkWatchSimulate,
         networkTimeoutMs: options.networkTimeoutMs,
         rpcProbe: "features.report",
       },
