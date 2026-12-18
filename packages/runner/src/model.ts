@@ -323,6 +323,7 @@ export const RUNS_CHANNEL = {
   capabilities: 'runs:capabilities',
   openTerminal: 'runs:open-terminal',
   closeTerminal: 'runs:close-terminal',
+  requestedTerminal: 'runs:requested-terminal',
   testHost: 'runs:test-host',
   
   changed: 'runs:changed',
@@ -444,4 +445,5 @@ export interface RunsApi {
   onData(key: SessionKey, callback: (data: string) => void): () => void
   onStatus(key: SessionKey, callback: (status: ConnectionStatus) => void): () => void
   onChanged(callback: () => void): () => void
+  onRequestedTerminal(callback: (key: SessionKey) => void): () => void
 }

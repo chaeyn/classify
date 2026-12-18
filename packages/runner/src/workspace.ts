@@ -14,7 +14,7 @@ import {
   type TerminalSummary,
 } from './model.js'
 import { remotePath } from './remote-discovery.js'
-import { shellQuote } from './shell.js'
+import { shellJoin, shellQuote } from './shell.js'
 import type { RunsSource } from './source.js'
 import type { TmuxResult } from './tmux.js'
 import { socketOfSession, withTmuxSocket } from './tmux-target.js'
@@ -426,10 +426,21 @@ export function newTerminalId(random = () => randomBytes(3).toString('hex')): Ru
   return parseRunId(`${TERMINAL_PREFIX}${Date.now().toString(36)}-${random()}`) as RunId
 }
 
-export function openTerminalScript(id: RunId, folder: string, shell?: string): string {
+export function openTerminalScript(
+  id: RunId,
+  folder: string,
+  shell?: string,
+  command?: readonly string[],
+): string {
   const name = shellQuote(id)
   const session = shellQuote(TERMINAL_SESSION)
   const shellWord = shell === undefined ? '"${SHELL:-/bin/sh}"' : shellQuote(shell)
+  const typed =
+    command === undefined || command.length === 0
+      ? ''
+      : `tmux send-keys -t =${session}:=${name} -l -- ${shellQuote(shellJoin(command))} || { echo 'E tmux'; exit 0; }
+tmux send-keys -t =${session}:=${name} Enter || { echo 'E tmux'; exit 0; }
+`
   return `${PATH_PRELUDE}cd ${shellPath(folder)} 2>/dev/null || { echo 'E no-folder'; exit 0; }
 command -v tmux >/dev/null 2>&1 || { echo 'E no-tmux'; exit 0; }
 dir=$(pwd)
@@ -444,7 +455,7 @@ tmux set-option -w -t =${session}:=${name} allow-rename off
 tmux set-option -w -t =${session}:=${name} alternate-screen off
 tmux set-option -w -t =${session}:=${name} @maru-id ${name}
 tmux respawn-window -k -t =${session}:=${name} -c "$dir" ${shellWord} -l || { echo 'E tmux'; exit 0; }
-printf 'D\\t%s\\t%s\\n' "$(command -v tmux)" "$(tmux -V 2>&1)"
+${typed}printf 'D\\t%s\\t%s\\n' "$(command -v tmux)" "$(tmux -V 2>&1)"
 printf 'O\\t%s\\n' "$dir"
 `
 }
