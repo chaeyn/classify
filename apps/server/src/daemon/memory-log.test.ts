@@ -10,6 +10,7 @@ const COUNTS: MemoryCounts = {
   openDocuments: 5,
   poolEntries: 6,
   parseCacheEntries: 7,
+  parseCacheBytes: 9,
   sdkSessions: 8,
 };
 
@@ -40,6 +41,7 @@ describe("memory line", () => {
       openDocuments: 5,
       poolEntries: 6,
       parseCacheEntries: 7,
+      parseCacheBytes: 9,
       sdkSessions: 8,
     });
     expect(JSON.parse(String(fields["heapSpaces"]))).toEqual([{ name: "new_space", size: 10, used: 4, physical: 8 }]);
@@ -63,7 +65,7 @@ describe("memory line", () => {
     expect(spaces.some((space) => space.name === "new_space")).toBe(true);
     expect(typeof fields["external"]).toBe("number");
     expect(typeof fields["arrayBuffers"]).toBe("number");
-    for (const key of ["liveConversations", "terminalEmulators", "connectSessions", "openDocuments", "poolEntries", "parseCacheEntries", "sdkSessions"]) {
+    for (const key of ["liveConversations", "terminalEmulators", "connectSessions", "openDocuments", "poolEntries", "parseCacheEntries", "parseCacheBytes", "sdkSessions"]) {
       expect(typeof fields[key]).toBe("number");
     }
   });

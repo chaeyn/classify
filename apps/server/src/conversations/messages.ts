@@ -57,6 +57,9 @@ export const PAGE_LIMIT = 50;
 
 const PARSED_CACHE_CONVERSATIONS = 8;
 const PARSED_CACHE_ROWS = 2000;
+const PARSED_CACHE_BYTES = 4 * 1024 * 1024;
+const PARSED_ROW_BYTES_PER_CHAR = 3;
+const PARSED_ROW_OVERHEAD_BYTES = 256;
 const ROW_COLUMNS = [
   "id",
   "conversation_id",
@@ -74,9 +77,16 @@ const ROW_COLUMNS = [
 interface CachedRow {
   readonly raw: readonly unknown[];
   readonly stored: StoredMessage;
+  readonly bytes: number;
 }
 
-const parsedRows = new WeakMap<DatabaseSync, Map<string, Map<string, CachedRow>>>();
+interface ParsedCache {
+  readonly conversations: Map<string, Map<string, CachedRow>>;
+  rows: number;
+  bytes: number;
+}
+
+const parsedRows = new WeakMap<DatabaseSync, ParsedCache>();
 
 const MESSAGE_FIELDS = "id, conversation_id, seq, kind, author_bot_id, text, data, turn_id, replaced_by, created_at";
 
@@ -238,61 +248,87 @@ export function listStoredMessages(db: DatabaseSync, conversationId: string, aft
        ORDER BY seq ASC`,
     )
     .all(conversationId, afterSeq ?? 0);
-  const caches = conversationCaches(db);
-  const cache = conversationCache(caches, conversationId);
+  const state = parsedCache(db);
+  const cache = conversationCache(state, conversationId);
   const uncached = Math.max(0, rows.length - PARSED_CACHE_ROWS);
-  return rows.map((row, index) => (index < uncached ? toStored(row) : cachedStored(caches, cache, row)));
+  return rows.map((row, index) => (index < uncached ? toStored(row) : cachedStored(state, cache, row)));
 }
 
-function conversationCaches(db: DatabaseSync): Map<string, Map<string, CachedRow>> {
-  let caches = parsedRows.get(db);
-  if (caches === undefined) {
-    caches = new Map();
-    parsedRows.set(db, caches);
+function parsedCache(db: DatabaseSync): ParsedCache {
+  let state = parsedRows.get(db);
+  if (state === undefined) {
+    state = { conversations: new Map(), rows: 0, bytes: 0 };
+    parsedRows.set(db, state);
   }
-  return caches;
+  return state;
 }
 
-function conversationCache(caches: Map<string, Map<string, CachedRow>>, conversationId: string): Map<string, CachedRow> {
-  let cache = caches.get(conversationId);
+function conversationCache(state: ParsedCache, conversationId: string): Map<string, CachedRow> {
+  const conversations = state.conversations;
+  let cache = conversations.get(conversationId);
   if (cache === undefined) cache = new Map<string, CachedRow>();
-  caches.delete(conversationId);
-  caches.set(conversationId, cache);
-  while (caches.size > PARSED_CACHE_CONVERSATIONS) {
-    const oldest = caches.keys().next().value;
+  conversations.delete(conversationId);
+  conversations.set(conversationId, cache);
+  while (conversations.size > PARSED_CACHE_CONVERSATIONS) {
+    const oldest = conversations.keys().next().value;
     if (oldest === undefined) break;
-    caches.delete(oldest);
+    const dropped = conversations.get(oldest);
+    conversations.delete(oldest);
+    if (dropped === undefined) continue;
+    for (const entry of dropped.values()) {
+      state.rows -= 1;
+      state.bytes -= entry.bytes;
+    }
   }
   return cache;
 }
 
-function cachedStored(
-  caches: Map<string, Map<string, CachedRow>>,
-  cache: Map<string, CachedRow>,
-  row: Row,
-): StoredMessage {
+function cachedRowBytes(raw: readonly unknown[]): number {
+  let chars = 0;
+  for (const value of raw) {
+    if (typeof value === "string") chars += value.length;
+  }
+  return PARSED_ROW_OVERHEAD_BYTES + chars * PARSED_ROW_BYTES_PER_CHAR;
+}
+
+function cachedStored(state: ParsedCache, cache: Map<string, CachedRow>, row: Row): StoredMessage {
   const id = text(row, "id");
   const raw = ROW_COLUMNS.map((column) => row[column]);
   const cached = cache.get(id);
   if (cached !== undefined && sameRaw(cached.raw, raw)) return cached.stored;
+  if (cached !== undefined) {
+    cache.delete(id);
+    state.rows -= 1;
+    state.bytes -= cached.bytes;
+  }
   const stored = toStored(row);
-  cache.set(id, { raw, stored });
-  trimRows(caches);
+  const bytes = cachedRowBytes(raw);
+  if (bytes > PARSED_CACHE_BYTES) {
+    if (cache.size === 0) state.conversations.delete(text(row, "conversation_id"));
+    return stored;
+  }
+  cache.set(id, { raw, stored, bytes });
+  state.rows += 1;
+  state.bytes += bytes;
+  trimRows(state);
   return stored;
 }
 
-function trimRows(caches: Map<string, Map<string, CachedRow>>): void {
-  let total = 0;
-  for (const cache of caches.values()) total += cache.size;
-  while (total > PARSED_CACHE_ROWS) {
-    const oldest = caches.keys().next().value;
+function trimRows(state: ParsedCache): void {
+  while (state.rows > PARSED_CACHE_ROWS || state.bytes > PARSED_CACHE_BYTES) {
+    const oldest = state.conversations.keys().next().value;
     if (oldest === undefined) break;
-    const cache = caches.get(oldest);
+    const cache = state.conversations.get(oldest);
     const id = cache?.keys().next().value;
-    if (cache === undefined || id === undefined) break;
+    if (cache === undefined || id === undefined) {
+      state.conversations.delete(oldest);
+      continue;
+    }
+    const entry = cache.get(id);
     cache.delete(id);
-    total -= 1;
-    if (cache.size === 0) caches.delete(oldest);
+    state.rows -= 1;
+    state.bytes -= entry?.bytes ?? 0;
+    if (cache.size === 0) state.conversations.delete(oldest);
   }
 }
 
@@ -823,9 +859,9 @@ function readTeamRoutingEvent(value: unknown): TeamRoutingEvent | null {
 }
 
 export function storedMessageCacheCount(db: DatabaseSync): number {
-  const caches = parsedRows.get(db);
-  if (caches === undefined) return 0;
-  let entries = 0;
-  for (const cache of caches.values()) entries += cache.size;
-  return entries;
+  return parsedRows.get(db)?.rows ?? 0;
+}
+
+export function storedMessageCacheBytes(db: DatabaseSync): number {
+  return parsedRows.get(db)?.bytes ?? 0;
 }

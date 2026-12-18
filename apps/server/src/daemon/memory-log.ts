@@ -8,6 +8,7 @@ export interface MemoryCounts {
   readonly openDocuments: number;
   readonly poolEntries: number;
   readonly parseCacheEntries: number;
+  readonly parseCacheBytes: number;
   readonly sdkSessions: number;
 }
 
@@ -43,6 +44,7 @@ export function memoryFields(
     openDocuments: counts.openDocuments,
     poolEntries: counts.poolEntries,
     parseCacheEntries: counts.parseCacheEntries,
+    parseCacheBytes: counts.parseCacheBytes,
     sdkSessions: counts.sdkSessions,
   };
 }
