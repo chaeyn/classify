@@ -2824,7 +2824,7 @@ export async function enterState(action, arg, mac) {
     await enterState("palette", undefined, mac);
     const input = await wait(() => document.querySelector(".palette-input"), "palette");
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-    const query = arg === "shortcuts" ? "keyboard shortcuts" : "new release notes";
+    const query = arg === "shortcuts" ? "keyboard shortcuts" : "changes";
     if (setter) setter.call(input, query);
     else input.value = query;
     input.dispatchEvent(new Event("input", { bubbles: true }));
