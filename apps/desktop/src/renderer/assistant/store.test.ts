@@ -978,7 +978,7 @@ describe('createAssistantStore', () => {
   })
 
   describe('a send whose answer is lost', () => {
-    async function lossy(results: SendResult[]) {
+    async function lossy(results: SendResult[], initial = true) {
       let push: (event: AssistantPush) => void = () => undefined
       const send = vi.fn(
         async (_input: SendInput): Promise<SendResult> =>
@@ -995,7 +995,7 @@ describe('createAssistantStore', () => {
       const store = createAssistantStore(api)
       store.start()
       await vi.waitFor(() => expect(store.getState().transcripts[mainKey]?.status).toBe('ready'))
-      await store.send('hello', [], mainKey)
+      if (initial) await store.send('hello', [], mainKey)
       const clientKey = send.mock.calls[0]?.[0].clientKey ?? ''
       const rows = () => store.getState().outbox[mainKey] ?? []
       const bubbles = () =>
@@ -1053,7 +1053,7 @@ describe('createAssistantStore', () => {
     })
 
     it('discards only a failed local row and leaves other rows and server messages', async () => {
-      const h = await lossy([{ ok: false, error: 'offline' }, { ok: true, runId: 'run-2' }])
+      const h = await lossy([{ ok: false, error: 'offline' }, { ok: true, runId: 'run-2' }], false)
       await h.store.send('first', [], mainKey)
       await h.store.send('second', [], mainKey)
       const failedId = h.rows()[0]?.message.id ?? ''
@@ -1084,14 +1084,14 @@ describe('createAssistantStore', () => {
     })
 
     it('refuses to discard unconfirmed or delivered rows', async () => {
-      const unconfirmed = await lossy([{ ...lost }])
+      const unconfirmed = await lossy([{ ...lost }], false)
       await unconfirmed.store.send('maybe', [], mainKey)
       const unconfirmedId = unconfirmed.rows()[0]?.message.id ?? ''
       expect(unconfirmed.rows()[0]?.delivery.state).toBe('unconfirmed')
       unconfirmed.store.discardFailed(mainKey, unconfirmedId)
       expect(unconfirmed.rows()).toHaveLength(1)
 
-      const delivered = await lossy([{ ok: true, runId: 'run-2' }])
+      const delivered = await lossy([{ ok: true, runId: 'run-2' }], false)
       await delivered.store.send('sent', [], mainKey)
       const deliveredId = delivered.rows()[0]?.message.id ?? ''
       expect(delivered.rows()[0]?.delivery.state).toBe('delivered')
@@ -1100,7 +1100,7 @@ describe('createAssistantStore', () => {
     })
 
     it('marks a retry as sending and blocks another retry or discard while it runs', async () => {
-      const h = await lossy([{ ok: false, error: 'offline' }])
+      const h = await lossy([{ ok: false, error: 'offline' }], false)
       await h.store.send('hello', [], mainKey)
       const id = h.rows()[0]?.message.id ?? ''
       let finish: (result: SendResult) => void = () => undefined
