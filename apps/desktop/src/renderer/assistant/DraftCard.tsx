@@ -1,4 +1,6 @@
+import * as Collapsible from '@radix-ui/react-collapsible'
 import { useState } from 'react'
+import { splitDraftRows } from '@chaeyn/maru-protocol'
 import type { DraftDecision, ResolveResult } from '../../shared/approvals'
 import type { DraftCard as DraftCardData, DraftPreview, Message } from '../../shared/assistant'
 import { formatCountdown } from '../approvals/countdown'
@@ -9,6 +11,7 @@ import { useNow } from './context'
 import { Icon, type IconName } from './icons'
 import './draft-card.css'
 import { t, useT, type MessageKey } from '../i18n'
+import { toolDisplayName } from '../../shared/tool-name-words'
 
 type Shown = 'pending' | 'sent' | 'preview' | 'discarded' | 'expired'
 
@@ -90,19 +93,61 @@ function MappedPreview({ preview }: { preview: Extract<DraftPreview, { form: 'ma
   )
 }
 
-function TablePreview({ preview }: { preview: Extract<DraftPreview, { form: 'table' }> }) {
-  const t = useT()
+function ArgumentRows({
+  rows,
+  label,
+}: {
+  rows: readonly { readonly name: string; readonly value: string }[]
+  label: string
+}) {
   return (
-    <table className="draft-card-table" aria-label={t('chat.draft.arguments')}>
+    <table className="draft-card-table" aria-label={label}>
       <tbody>
-        {preview.rows.map((row) => (
+        {rows.map((row) => (
           <tr key={row.name}>
-            <th scope="row">{row.name}</th>
+            <th scope="row">
+              <span className="draft-card-key">{row.name}</span>
+            </th>
             <td>{row.value}</td>
           </tr>
         ))}
       </tbody>
     </table>
+  )
+}
+
+function TablePreview({
+  preview,
+  tool,
+}: {
+  preview: Extract<DraftPreview, { form: 'table' }>
+  tool: string | null
+}) {
+  const t = useT()
+  const { visible, ids } = splitDraftRows(preview.rows)
+  const observed = preview.observed?.trim()
+  const recipient = observed || (ids.length > 0 && tool ? toolDisplayName(tool) : null)
+  return (
+    <div className="draft-card-table-preview">
+      {recipient && (
+        <dl className="draft-card-fields">
+          <dt>{t('chat.draft.recipient')}</dt>
+          <dd>{recipient}</dd>
+        </dl>
+      )}
+      {visible.length > 0 && <ArgumentRows rows={visible} label={t('chat.draft.arguments')} />}
+      {ids.length > 0 && (
+        <Collapsible.Root className="draft-card-details">
+          <Collapsible.Trigger className="draft-card-details-toggle">
+            {t('chat.draft.details')}
+            <Icon name="chevronRight" size={12} />
+          </Collapsible.Trigger>
+          <Collapsible.Content className="draft-card-details-body">
+            <ArgumentRows rows={ids} label={t('chat.draft.details')} />
+          </Collapsible.Content>
+        </Collapsible.Root>
+      )}
+    </div>
   )
 }
 
@@ -158,7 +203,7 @@ export function DraftCard({ message, card }: { message: Message; card: DraftCard
       {card.preview.form === 'mapped' ? (
         <MappedPreview preview={card.preview} />
       ) : (
-        <TablePreview preview={card.preview} />
+        <TablePreview preview={card.preview} tool={card.tool} />
       )}
       {card.review && (
         <p className="draft-card-review">{t('chat.draft.review', { review: card.review })}</p>

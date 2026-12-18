@@ -230,7 +230,7 @@ export type DraftPreview =
       body: string | null
       attachments: string[]
     }
-  | { form: 'table'; rows: { name: string; value: string }[] }
+  | { form: 'table'; rows: { name: string; value: string }[]; observed?: string | null }
 
 export type DraftCard = {
   approval: string

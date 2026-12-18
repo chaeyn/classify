@@ -25,6 +25,7 @@ function toPreview(preview: DraftApproval['preview']): DraftPreview {
     return {
       form: 'table',
       rows: preview.rows.map((row) => ({ name: row.name, value: row.value })),
+      ...(preview.observed === undefined ? {} : { observed: preview.observed }),
     }
   }
   return {

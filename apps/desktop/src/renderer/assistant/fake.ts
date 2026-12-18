@@ -1729,6 +1729,36 @@ function seedDraftCards(start: number): Message[] {
         ],
       },
     }),
+    draftCard('fake-draft-table-observed', start + 2 * SECOND + 500, {
+      state: 'pending',
+      address: 'chat/work',
+      tool: 'flow_send_chat_message',
+      review: null,
+      expiresAt: later,
+      preview: {
+        form: 'table',
+        observed: 'Release team',
+        rows: [
+          { name: 'roomId', value: 'room-7f3a2c' },
+          { name: 'contents', value: 'The release checklist went out to the school list.' },
+          { name: 'subject', value: 'Release checklist' },
+        ],
+      },
+    }),
+    draftCard('fake-draft-table-tool', start + 2 * SECOND + 800, {
+      state: 'pending',
+      address: 'chat/work',
+      tool: 'flow_send_chat_message',
+      review: null,
+      expiresAt: later,
+      preview: {
+        form: 'table',
+        rows: [
+          { name: 'channelId', value: 'channel-2c9e81' },
+          { name: 'text', value: 'Deploy finished at 14:20.' },
+        ],
+      },
+    }),
     draftCard('fake-draft-sent', start + 3 * SECOND, {
       state: 'allowed',
       address: 'mail/default',

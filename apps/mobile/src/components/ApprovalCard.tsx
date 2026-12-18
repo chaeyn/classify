@@ -1,8 +1,8 @@
 import { useT } from '../i18n';
-import { Paperclip, Share, ShieldQuestion, SquareTerminal } from 'lucide-react-native';
+import { ChevronRight, Paperclip, Share, ShieldQuestion, SquareTerminal } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import type { Approval } from '../protocol';
+import { splitDraftRows, type Approval } from '../protocol';
 import { resolveApproval } from '../lib/store';
 import { Text } from './Text';
 import { radius, useTheme } from './theme';
@@ -90,11 +90,7 @@ export function ApprovalCard({ approval, botName }: { approval: Approval; botNam
           )}
         </>
       ) : approval.kind === 'draft' && approval.preview.form === 'table' ? (
-        <View style={styles.fields}>
-          {approval.preview.rows.map((row) => (
-            <Field key={row.name} label={row.name} value={row.value} />
-          ))}
-        </View>
+        <TablePreview preview={approval.preview} tool={approval.tool} />
       ) : approval.kind === 'run' ? (
         <View style={[styles.inset, { backgroundColor: t.cardInset }]}>
           <Text variant="footnote" weight="mono">
@@ -142,10 +138,60 @@ export function ApprovalCard({ approval, botName }: { approval: Approval; botNam
   );
 }
 
+type TablePreviewData = Extract<Extract<Approval, { kind: 'draft' }>['preview'], { form: 'table' }>;
+
+function TablePreview({ preview, tool }: { preview: TablePreviewData; tool: string }) {
+  const t = useTheme();
+  const { t: tr } = useT();
+  const [showDetails, setShowDetails] = useState(false);
+  const { visible, ids } = splitDraftRows(preview.rows);
+  const observed = preview.observed?.trim();
+  const recipient = observed || (ids.length > 0 ? tool : null);
+
+  return (
+    <>
+      {(recipient || visible.length > 0) && (
+        <View style={styles.fields}>
+          {recipient ? <Field label={tr('approval.recipient')} value={recipient} /> : null}
+          {visible.map((row) => (
+            <Field key={row.name} label={row.name} value={row.value} />
+          ))}
+        </View>
+      )}
+      {ids.length > 0 ? (
+        <>
+          <Pressable
+            onPress={() => setShowDetails((open) => !open)}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: showDetails }}
+            style={styles.detailsToggle}
+          >
+            <Text variant="footnote" tone="secondary">
+              {tr('approval.details')}
+            </Text>
+            <ChevronRight
+              size={14}
+              color={t.textSecondary}
+              style={{ transform: [{ rotate: showDetails ? '90deg' : '0deg' }] }}
+            />
+          </Pressable>
+          {showDetails ? (
+            <View style={[styles.fields, styles.detailsFields]}>
+              {ids.map((row) => (
+                <Field key={row.name} label={row.name} value={row.value} />
+              ))}
+            </View>
+          ) : null}
+        </>
+      ) : null}
+    </>
+  );
+}
+
 function Field({ label, value }: { label: string; value: string }) {
   return (
     <View style={styles.field}>
-      <Text variant="subhead" tone="tertiary" style={{ width: 72 }}>
+      <Text variant="subhead" tone="tertiary" style={styles.fieldLabel}>
         {label}
       </Text>
       <Text variant="subhead" style={{ flex: 1 }}>
@@ -159,7 +205,10 @@ const styles = StyleSheet.create({
   card: { borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.card, padding: 16 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   fields: { marginTop: 12, gap: 6 },
-  field: { flexDirection: 'row' },
+  detailsFields: { marginTop: 4 },
+  detailsToggle: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', minHeight: 32, marginTop: 4 },
+  field: { flexDirection: 'row', gap: 8 },
+  fieldLabel: { width: 56, flexShrink: 0 },
   inset: { marginTop: 12, borderRadius: radius.lg, padding: 14 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: radius.sm, paddingHorizontal: 10, paddingVertical: 5 },
