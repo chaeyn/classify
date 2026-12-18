@@ -31,7 +31,7 @@ export interface EditableCall {
   readonly plan: unknown;
 }
 
-export interface EditHost {
+interface EditHost {
   readonly db: DatabaseSync;
   readonly hub: Hub;
   readonly secrets: SecretStore;
