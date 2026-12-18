@@ -235,12 +235,14 @@ The **same rule** for an `about` is the active rule with the highest `similarity
 | Same rule exists? | Its bot | Its origin | What happens |
 | --- | --- | --- | --- |
 | No | | | Add a learned rule |
-| Yes | The same | Learned | Set its date to today. No thread row |
+| Yes | The same | Learned | Set its date to today |
 | Yes | The same | Written by the person | Nothing |
 | Yes | Another | Learned | Replace it with the new rule. The newest correction wins |
 | Yes | Another | Written by the person | Nothing. The person's rule wins |
 
-When a row's last correction points back to a first answerer, the person took the correction back. Remove the learned rule that is the same rule for that post, if it names one of the row's earlier corrected bots. The thread row has op `remove` and the text `Removed a learned routing rule: <rule>`.
+Automatic learning and its reversal insert no thread row. The learned rule is listed in Settings → Memory and `maru team routing ls`, where the person can delete it.
+
+When a row's last correction points back to a first answerer, the person took the correction back. Remove the learned rule that is the same rule for that post, if it names one of the row's earlier corrected bots.
 
 Learning is idempotent. A second run for the same correction finds its own rule and changes only the date.
 
@@ -254,7 +256,7 @@ Learning is idempotent. A second run for the same correction finds its own rule 
 
 ### 4.5 The thread row
 
-Each added, replaced, edited, or removed rule inserts one `event` row in the team conversation, as spec 0101 d does: no notification, no unread mark. `data.type` is `team-routing`, and the new optional event field is:
+Each person-initiated add, edit, remove, or clear inserts one `event` row in the team conversation, as spec 0101 d does: no notification, no unread mark. Automatic learning and automatic removal do not insert a row, and newer desktop and mobile apps hide a stored `learn` row. `data.type` is `team-routing`, and the new optional event field is:
 
 ```text
 teamRouting: {
@@ -424,7 +426,7 @@ The re-mention check itself is synchronous and runs inside the team's send queue
 - With a TypeSafe key, the rules and up to 5 corrections go to TypeSafe with each post. Text from an old post is then sent again later. Change `typesafe.intro` in both languages, and the lede in spec 0064, to say: "each team post goes to TypeSafe with its recent thread, the team's routing rules, and recent corrections."
 - Nothing is written to a process argument, an environment variable, or a log line. The replay reads the key from `TYPESAFE_API_KEY`.
 - A bot can hand over only the post it is answering, to a member that has not had it.
-- A planted rule can send posts to the wrong member of the same team. It gives no bot new rights. The thread row shows every change.
+- A planted rule can send posts to the wrong member of the same team. It gives no bot new rights. Person-initiated changes show a thread row, and every learned rule is listed in Settings → Memory and `maru team routing ls`.
 - Deleting a team removes the log rows and the folder.
 
 ## 8. Old peers
@@ -442,7 +444,8 @@ There is no migration, no new event kind, no device request, and no change to `m
 
 ## 9. Desktop
 
-- **Thread row.** `TeamRoutingRow` looks and works like `TeamMemoryRow`, with the method `team.routing.change`. Share one component if only the method and the text differ.
+- **Thread row.** `TeamRoutingRow` looks and works like `TeamMemoryRow`, with the method `team.routing.change`. Person-initiated rows show it; rows whose op is `learn` from an older server stay hidden. Share one component if only the method and the text differ.
+- **Silent handoff.** A bot that hands a team post off does not post its reply in the team thread; only the receiving member answers.
 - **Settings → Memory, team view.** A **Routing rules** card follows the **Team memory** card: each rule with its date, "Learned" when it is learned, "Not used" when it is inactive, **Delete**, and **Delete all** with typed confirmation. A line shows the count and how full it is. Empty text: "No routing rules yet. Maru adds one when you let another bot answer."
 - There is no editor. The person tells a member, or uses `maru team routing edit`.
 - Both languages, through the message catalogs.
@@ -485,14 +488,14 @@ Fake Jev answers come from what it was sent: the fake picks the member that `sta
 **Corrections**
 
 - Each row of the table in 1.3, through `conversation.send`, read back with `team.routeLog`.
-- A bot's `team.handoff` moves the post: the new bot answers in the thread, and the log has `source: "handoff"` with the right `from`. It is refused in a plan step, a passive read, a routine, a wake, and a 1:1 chat, and for a bot that had the post. A bot still cannot call `team.reroute`.
+- A bot's `team.handoff` moves the post: the new bot answers in the thread, the handing bot's turn reply stays out of the thread and in the turn record, and the log has `source: "handoff"` with the right `from`. It is refused in a plan step, a passive read, a routine, a wake, and a 1:1 chat, and for a bot that had the post. A bot still cannot call `team.reroute`.
 - `team.reroute` from the app and from the CLI records `source: "reroute"`. The message's `teamRoute.corrections` still has only `bot` and `at`.
 - A repeated `key`, and P2 sent twice with the same id, record one correction.
 - With a trigger that makes every `team_route_log` update fail, posts, reroutes, and handoffs still work.
 
 **Rules**
 
-- Each of the three sources leads to a rule and a thread row.
+- Each of the three sources leads to a rule in the routing rules list and no thread row; person-initiated changes keep a thread row.
 - Each row of the table in 4.3. Two learnings at once for one team keep both rules.
 - No rule from: a named post, a reply, "go on", its Korean equivalent, and a post with a secret. Each still has its correction in the log.
 - Moving a post to Ada and then back to Lead leaves no rule.
