@@ -259,6 +259,7 @@ export type LocalEvent =
       runId?: string
     }
   | { type: 'outbox-settled'; sessionKey: string; messageId: string; delivery: Delivery }
+  | { type: 'outbox-discard'; sessionKey: string; messageId: string }
   | { type: 'reactions-loaded'; sessionKey: string; reactions: SessionReactions }
   | { type: 'reactions-set'; sessionKey: string; messageId: string; views: ReactionView[] }
   | { type: 'compose'; intent: ComposeIntent | null }
@@ -1291,6 +1292,19 @@ export function applyPush(state: AssistantState, event: StoreEvent): AssistantSt
           : state.view
       return { ...state, outbox, view }
     }
+    case 'outbox-discard': {
+      const pending = state.outbox[event.sessionKey]
+      if (!pending) return state
+      const entry = pending.find((row) => row.message.id === event.messageId)
+      if (!entry || entry.delivery.state !== 'failed') return state
+      const remaining = pending.filter((row) => row.message.id !== event.messageId)
+      return {
+        ...state,
+        outbox: remaining.length
+          ? { ...state.outbox, [event.sessionKey]: remaining }
+          : omit(state.outbox, event.sessionKey),
+      }
+    }
   }
 }
 
@@ -1718,6 +1732,7 @@ export type AssistantStore = {
   upload: MediaUploadApi['upload']
   cancelUpload(upload: string): void
   resend(sessionKey: string, messageId: string): Promise<void>
+  discardFailed(sessionKey: string, messageId: string): void
   regenerate(messageId: string, sessionKey?: string): Promise<void>
   retryLastTurn(): Promise<void>
   retryTurn(turnId: string): Promise<void>
@@ -2414,8 +2429,19 @@ export function createAssistantStore(
         }
         return
       }
-      dispatch({ type: 'outbox-settled', sessionKey, messageId, delivery: { state: 'sending' } })
+      dispatch({
+        type: 'outbox-settled',
+        sessionKey,
+        messageId,
+        delivery: { state: 'sending', retrying: { error: entry.delivery.error } },
+      })
       await deliver(sessionKey, messageId, () => Promise.resolve(input))
+    },
+    discardFailed(sessionKey, messageId) {
+      const entry = state.outbox[sessionKey]?.find((row) => row.message.id === messageId)
+      if (!entry || entry.delivery.state !== 'failed') return
+      if (entry.clientKey) unsent.delete(entry.clientKey)
+      dispatch({ type: 'outbox-discard', sessionKey, messageId })
     },
     async regenerate(messageId, target) {
       const sessionKey = target ?? openSessionKey(state)

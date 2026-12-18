@@ -94,9 +94,10 @@ What the assistant is doing is shown right inside the conversation.
 
 - Each message the app sends gets a client key (a UUID). The key is the message id on `conversation.send`, and the server treats a repeated id as the same message: it returns the stored message and its turn and starts no second turn.
 - A send that fails because the connection was lost (`unavailable`) leaves the row **unconfirmed** ("Connection lost. Checking whether it was sent…"), not failed. The app then reads the conversation (and the main conversation of each member bot, where a team post lands) for that key: at once, and again after each reconnect until the check answers.
-- If the server has the message, the row becomes delivered and is replaced by the server's copy on the next load. If it does not, the row shows "Not sent" with **Retry**. Retry sends the same key, so retrying never posts the message twice.
+- If the server has the message, the row becomes delivered and is replaced by the server's copy on the next load. If it does not, the row shows "Not sent" with **Retry sending** (a red pill icon) and **Delete** (an X icon) to the left of the user bubble, and the reason beneath it. Retry sends the same key at once, so retrying never posts the message twice. Delete removes the failed local row at once with no confirmation; a failure that cannot be retried shows only Delete. While a retry is in flight the row shows a spinner on the Retry pill and both actions are disabled. The buttons are native controls in the Tab order with labels, tooltips, and Enter/Space activation.
+- Delete never touches server history: failed and pending rows live in the local outbox, while transcript messages are delivered. Only a `failed` local row can be discarded; `unconfirmed`, `sending`, and delivered rows are left alone.
 - When a transcript loads, a pending or failed local row whose key matches a server message id is removed, so no failed copy stays next to a message the server has.
-- An edit (`replaceId`) has no client key and keeps the old behaviour: a failed edit shows "Not sent" and reloads the chat.
+- An edit (`replaceId`) has no client key and keeps the old behaviour: a failed edit shows "Not sent" and reloads the chat; Delete removes the leftover local row.
 
 ### Message queue
 

@@ -27,7 +27,7 @@ import { formatDateTime, t } from '../i18n'
 
 export type Delivery =
   | { state: 'delivered' }
-  | { state: 'sending' }
+  | { state: 'sending'; retrying?: { error: string } }
   | { state: 'unconfirmed'; error: string }
   | { state: 'failed'; error: string; retryable?: true }
 

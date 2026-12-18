@@ -179,6 +179,9 @@ export async function resolveEnvironment(): Promise<ResolvedEnvironment> {
       designCard: query.get('fakeDesign') === '1',
       uuidBots: query.get('fakeUuidBots') === '1',
       queued: query.get('fakeQueue') === '1',
+      failedSend: (['retryable', 'fatal'] as const).find(
+        (kind) => kind === query.get('fakeFailedSend'),
+      ),
       terminalWait: query.get('fakeTerminalWait') === '1',
       searchSuggestions: query.get('fakeSuggestions') === '1',
       exchange: (['live', 'ending'] as const).find((kind) => kind === query.get('fakeExchange')),

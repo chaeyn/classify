@@ -978,7 +978,7 @@ describe('createAssistantStore', () => {
   })
 
   describe('a send whose answer is lost', () => {
-    async function lossy(results: SendResult[]) {
+    async function lossy(results: SendResult[], initial = true) {
       let push: (event: AssistantPush) => void = () => undefined
       const send = vi.fn(
         async (_input: SendInput): Promise<SendResult> =>
@@ -995,7 +995,7 @@ describe('createAssistantStore', () => {
       const store = createAssistantStore(api)
       store.start()
       await vi.waitFor(() => expect(store.getState().transcripts[mainKey]?.status).toBe('ready'))
-      await store.send('hello', [], mainKey)
+      if (initial) await store.send('hello', [], mainKey)
       const clientKey = send.mock.calls[0]?.[0].clientKey ?? ''
       const rows = () => store.getState().outbox[mainKey] ?? []
       const bubbles = () =>
@@ -1050,6 +1050,81 @@ describe('createAssistantStore', () => {
         },
       })
       expect(h.rows()).toEqual([])
+    })
+
+    it('discards only a failed local row and leaves other rows and server messages', async () => {
+      const h = await lossy(
+        [
+          { ok: false, error: 'offline' },
+          { ok: true, runId: 'run-2' },
+        ],
+        false,
+      )
+      await h.store.send('first', [], mainKey)
+      await h.store.send('second', [], mainKey)
+      const failedId = h.rows()[0]?.message.id ?? ''
+      expect(h.rows()[0]?.delivery).toEqual({
+        state: 'failed',
+        error: 'offline',
+        retryable: true,
+      })
+      h.store.dispatch({
+        type: 'transcript',
+        sessionKey: mainKey,
+        transcript: {
+          status: 'ready',
+          messages: [message('server-1', 'user', 'recorded on server', 50)],
+        },
+      })
+      h.store.discardFailed(mainKey, failedId)
+      expect(h.rows().map((row) => row.message.text)).toEqual(['second'])
+      const calls = h.send.mock.calls.length
+      await h.store.resend(mainKey, failedId)
+      expect(h.send).toHaveBeenCalledTimes(calls)
+      expect(
+        h
+          .bubbles()
+          .flatMap((item) => (item.kind === 'bubble' ? [item.message.text] : []))
+          .sort(),
+      ).toEqual(['recorded on server', 'second'])
+    })
+
+    it('refuses to discard unconfirmed or delivered rows', async () => {
+      const unconfirmed = await lossy([{ ...lost }], false)
+      await unconfirmed.store.send('maybe', [], mainKey)
+      const unconfirmedId = unconfirmed.rows()[0]?.message.id ?? ''
+      expect(unconfirmed.rows()[0]?.delivery.state).toBe('unconfirmed')
+      unconfirmed.store.discardFailed(mainKey, unconfirmedId)
+      expect(unconfirmed.rows()).toHaveLength(1)
+
+      const delivered = await lossy([{ ok: true, runId: 'run-2' }], false)
+      await delivered.store.send('sent', [], mainKey)
+      const deliveredId = delivered.rows()[0]?.message.id ?? ''
+      expect(delivered.rows()[0]?.delivery.state).toBe('delivered')
+      delivered.store.discardFailed(mainKey, deliveredId)
+      expect(delivered.rows()).toHaveLength(1)
+    })
+
+    it('marks a retry as sending and blocks another retry or discard while it runs', async () => {
+      const h = await lossy([{ ok: false, error: 'offline' }], false)
+      await h.store.send('hello', [], mainKey)
+      const id = h.rows()[0]?.message.id ?? ''
+      let finish: (result: SendResult) => void = () => undefined
+      h.send.mockImplementationOnce(
+        () =>
+          new Promise<SendResult>((resolve) => {
+            finish = resolve
+          }),
+      )
+      const retrying = h.store.resend(mainKey, id)
+      expect(h.rows()[0]?.delivery).toEqual({ state: 'sending', retrying: { error: 'offline' } })
+      await h.store.resend(mainKey, id)
+      expect(h.send).toHaveBeenCalledTimes(2)
+      h.store.discardFailed(mainKey, id)
+      expect(h.rows()).toHaveLength(1)
+      finish({ ok: true, runId: 'run-2' })
+      await retrying
+      expect(h.rows()[0]?.delivery).toEqual({ state: 'delivered' })
     })
   })
 

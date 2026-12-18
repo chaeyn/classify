@@ -1997,6 +1997,7 @@ type FakeAssistantOptions = {
   designCard?: boolean
   uuidBots?: boolean
   queued?: boolean
+  failedSend?: 'retryable' | 'fatal'
   terminalWait?: boolean
   searchSuggestions?: boolean
   exchange?: FakeExchangeKind
@@ -2879,6 +2880,7 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
     return [{ turnId: 'fake-team-waiting-turn', messageId, text, waitingFor: 'chief' }]
   }
   let queuedTurns = 0
+  let pendingFailedSend = options.failedSend
   const emitQueue = (sessionKey: string) =>
     emit({ type: 'queue', sessionKey, items: [...(queues[sessionKey] ?? [])] })
   const working = (sessionKey: string) =>
@@ -3096,6 +3098,12 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
       return transcripts[sessionKey] ?? []
     },
     async send(input) {
+      if (pendingFailedSend) {
+        const mode = pendingFailedSend
+        pendingFailedSend = undefined
+        if (mode === 'fatal') throw new Error('The server refused the message.')
+        return { ok: false, error: 'The server did not answer.' }
+      }
       if (!input.replaceId && working(input.sessionKey)) return enqueue(input)
       return start(input)
     },

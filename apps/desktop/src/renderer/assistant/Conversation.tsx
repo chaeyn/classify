@@ -910,6 +910,7 @@ export function Conversation({
       edit: startEdit,
       regenerate: (message) => void store.regenerate(message.id, rowKeys?.get(message.id)),
       resend: (message) => void store.resend(openKey, message.id),
+      discardFailed: (message) => store.discardFailed(openKey, message.id),
       retryFailed: (failure) =>
         void (failure.turnId ? store.retryTurn(failure.turnId) : store.retryLastTurn()),
       ...(isGroup ? {} : { changeModel: () => setModelMenuOpen(true) }),
