@@ -173,15 +173,16 @@ function fixtureHtml(thread: string): string {
       const r = el.getBoundingClientRect()
       return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height }
     }
-    const rows = [...document.querySelectorAll('.message[data-failed-send]')].map((row) => {
-      const actions = row.querySelector('.failed-send-actions')
-      const bubble = row.querySelector('.bubble')
-      const note = row.querySelector('.message-note')
-      if (!actions || !bubble || !note) {
-        return { id: row.getAttribute('data-message-id'), error: 'missing parts' }
+    const rows = [...document.querySelectorAll('.message[data-failed-send]')].map((article) => {
+      const row = article.querySelector('.failed-send-row')
+      const actions = article.querySelector('.failed-send-actions')
+      const bubble = article.querySelector('.bubble')
+      const note = article.querySelector('.message-note')
+      if (!row || !actions || !bubble || !note) {
+        return { id: article.getAttribute('data-message-id'), error: 'missing parts' }
       }
       return {
-        id: row.getAttribute('data-message-id'),
+        id: article.getAttribute('data-message-id'),
         row: box(row),
         actions: box(actions),
         bubble: box(bubble),
