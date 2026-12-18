@@ -182,6 +182,15 @@ describe("one Claude Agent SDK session per conversation", () => {
     expect(existsSync(sessionFile(ACCOUNT, first))).toBe(false);
   });
 
+  it("resumes the session when the model id changes to another id of the same model", async () => {
+    const sdk = engine();
+    await turn(sdk, { ...FIRST, model: "claude-sonnet-5-5" });
+    await turn(sdk, { ...SECOND, model: "sonnet" });
+    const [first, second] = [query(sdk, 0), query(sdk, 1)];
+    expect(second.options.resume).toBe(first.options.sessionId);
+    expect(second.inputs).toEqual(["second question"]);
+  });
+
   it("resumes within 5 minutes of the last request and starts a new session after that", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-12-06T10:00:00.000Z"));
