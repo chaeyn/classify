@@ -10,9 +10,9 @@ import { listToasts, resetToasts } from './toasts'
 
 const EVENT: TeamRoutingEvent = {
   team: 'design-review',
-  op: 'learn',
+  op: 'add',
   before: [],
-  after: [{ about: 'upload a beta', bot: 'maru-release', learned: true }],
+  after: [{ about: 'invoice questions', bot: 'ada', learned: false }],
   undone: false,
 }
 
@@ -25,9 +25,9 @@ const RESULT: TeamRoutingChangeResult = {
 }
 
 const LEARN_TEXT = 'Learned a routing rule: Posts like "upload a beta" are answered by Maru Release'
+const ADD_TEXT = 'Scout added a routing rule: Posts like "invoice questions" are answered by Ada'
 
 const TEXTS: readonly [TeamRoutingOp, string][] = [
-  ['learn', LEARN_TEXT],
   ['add', 'Scout added a routing rule: Posts like "invoice questions" are answered by Ada'],
   [
     'edit',
@@ -67,7 +67,7 @@ function routingApi(change: TeamRoutingApi['change']): TeamRoutingApi {
   return api
 }
 
-function renderRow(event: TeamRoutingEvent = EVENT, text = LEARN_TEXT) {
+function renderRow(event: TeamRoutingEvent = EVENT, text = ADD_TEXT) {
   render(<TeamRoutingRow id="msg-team-routing" text={text} event={event} />)
 }
 
@@ -83,6 +83,15 @@ describe('team routing thread row', () => {
     routingApi(async () => ({ ok: true, value: RESULT }))
     renderRow({ ...EVENT, op }, text)
     expect(screen.getByText(text)).toBeTruthy()
+  })
+
+  it('does not render an automatically learned rule row', () => {
+    routingApi(async () => ({ ok: true, value: RESULT }))
+    const { container } = render(
+      <TeamRoutingRow id="msg-team-routing" text={LEARN_TEXT} event={{ ...EVENT, op: 'learn' }} />,
+    )
+    expect(container.textContent).toBe('')
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
   })
 
   it('shows the change and undoes it through team.routing.change', async () => {
@@ -137,7 +146,7 @@ describe('team routing thread row', () => {
     const api = routingApi(async () => ({ ok: true, value: RESULT }))
     renderRow()
     await vi.waitFor(() => expect(get).toHaveBeenCalled())
-    expect(screen.getByText(LEARN_TEXT)).toBeTruthy()
+    expect(screen.getByText(ADD_TEXT)).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
     expect(api.change).not.toHaveBeenCalled()
   })
