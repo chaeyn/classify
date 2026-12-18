@@ -56,7 +56,11 @@ describe('WhatsNewDialog', () => {
 
   it('renders an already-curated short list as written', () => {
     render(
-      <WhatsNewDialog version="20261218.0" notes={CURATED_NOTES_FIXTURE} onClose={() => undefined} />,
+      <WhatsNewDialog
+        version="20261218.0"
+        notes={CURATED_NOTES_FIXTURE}
+        onClose={() => undefined}
+      />,
     )
     const list = screen.getByRole('list', { name: 'New' })
     expect(list.children).toHaveLength(2)
@@ -73,7 +77,9 @@ describe('WhatsNewDialog', () => {
     render(
       <WhatsNewDialog
         version="20261218.0"
-        notes={'### Tests\n* **desktop:** add a test ([#1](https://example.com)) ([abc1234](https://example.com))'}
+        notes={
+          '### Tests\n* **desktop:** add a test ([#1](https://example.com)) ([abc1234](https://example.com))'
+        }
         onClose={() => undefined}
       />,
     )
@@ -83,7 +89,8 @@ describe('WhatsNewDialog', () => {
   it('keeps the header outside the scrollable list for a long version', () => {
     const lines = Array.from(
       { length: 40 },
-      (_, index) => `* **desktop:** ship change number ${index + 1} ([abc123${index}](https://example.com/commit/abc123${index}))`,
+      (_, index) =>
+        `* **desktop:** ship change number ${index + 1} ([abc123${index}](https://example.com/commit/abc123${index}))`,
     ).join('\n')
     render(
       <WhatsNewDialog
@@ -102,7 +109,11 @@ describe('WhatsNewDialog', () => {
   it('uses Korean section labels', () => {
     setCurrentLanguage('ko', ['ko-KR'])
     render(
-      <WhatsNewDialog version="20261218.0" notes={STABLE_CHANGELOG_FIXTURE} onClose={() => undefined} />,
+      <WhatsNewDialog
+        version="20261218.0"
+        notes={STABLE_CHANGELOG_FIXTURE}
+        onClose={() => undefined}
+      />,
     )
     expect(screen.getByRole('heading', { name: '새 기능' })).toBeTruthy()
     expect(screen.getByRole('heading', { name: '수정' })).toBeTruthy()

@@ -80,7 +80,9 @@ describe('whatsNewSections', () => {
 
   it('returns no sections when nothing readable remains', () => {
     expect(
-      whatsNewSections(`## [20261218.0](https://example.com) (2026-12-18)\n\n### Tests\n* **desktop:** add a test`),
+      whatsNewSections(
+        `## [20261218.0](https://example.com) (2026-12-18)\n\n### Tests\n* **desktop:** add a test`,
+      ),
     ).toEqual([])
     expect(whatsNewSections('')).toEqual([])
   })

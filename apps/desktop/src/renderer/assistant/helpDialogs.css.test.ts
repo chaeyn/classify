@@ -1,8 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
-const css = readFileSync(new URL('./help-dialogs.css', import.meta.url), 'utf8')
-  .replace(/\s+/g, ' ')
+const css = readFileSync(new URL('./help-dialogs.css', import.meta.url), 'utf8').replace(
+  /\s+/g,
+  ' ',
+)
 
 function block(selector: string): string {
   const pattern = new RegExp(

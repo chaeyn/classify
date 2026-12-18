@@ -123,11 +123,7 @@ export function WhatsNewDialog({
           <Dialog.Description className="sr-only">
             {t('help.whatsNew.description')}
           </Dialog.Description>
-          <div
-            className="help-whats-new-body"
-            role="region"
-            aria-label={t('help.whatsNew.region')}
-          >
+          <div className="help-whats-new-body" role="region" aria-label={t('help.whatsNew.region')}>
             {sections.length === 0 ? (
               <p className="help-whats-new-empty">{t('help.whatsNew.empty')}</p>
             ) : (
