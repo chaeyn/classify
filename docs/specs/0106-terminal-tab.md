@@ -1,0 +1,78 @@
+# 0106. Open Maru-started terminals in the app's Terminal tab
+
+- Status: proposed
+- Issue: #2236
+- Related: spec [0042](0042-run-card.md) (run cards), spec [0027](0027-maru-server.md) §2.9 (device exec), spec [0048](0048-joint-update.md) (feature lists), ADR [0060](../adr/0060-app-terminal-bridge.md)
+
+## Goal
+
+When Maru starts a terminal for the person on a device that runs the Maru desktop app, the terminal opens as a new workspace terminal tab in that app. It is the same tab that cmd+T opens: focused, in the given folder, with the command typed and run. An outside terminal app such as macOS Terminal.app is used only when no Maru app is connected for that device, and the card says so.
+
+A bot can ask for that terminal with `maru terminal new --device <id> [--folder <path>] -- <cmd> <args…>`. The command asks for approval like a Run card, accepts no shell operators and no sudo, and opens the tab after the person approves.
+
+## Today
+
+- `RunCard.tsx` shows **Run in terminal** for a device card (`card.device`). On press, `finishRunApproval` runs `runCardOnDevice`: the server starts an interactive `device.exec`. On the primary and a joined device that opens a tmux window in `maru-exec`; on an ssh device it does the same over ssh. The card draws that window inline with `ServerWorkerTerminal` until the command exits. It does not open a workspace tab and does not open an outside terminal app.
+- `maru device exec --interactive` uses the same inline card. That tool keeps its result and typed-line redaction, and is not part of this change.
+- A bot that wants a command visible in a terminal on the person's Mac has no Maru command for it, so it falls back to `maru device exec … osascript` to drive Terminal.app.
+
+## Expected behavior
+
+### A Run card with a device
+
+Run resolves the approval as before. The server finds the connected Maru app on the machine of the card's device:
+
+- If an app is connected on that machine, the server sends it the `terminal.new` device request with `{ folder: "~", command: argv }`. The app opens a new workspace terminal tab in its home folder, focuses it, types the command, and runs it. The card locks as `ran` with the output "Opened in Maru Terminal on <device>." No outside terminal is started.
+- If no app is connected on that machine, the server opens the device's terminal app with the same folder and command: `open -a Terminal` on macOS; `x-terminal-emulator`, `gnome-terminal`, `konsole`, `xfce4-terminal`, or `xterm` on Linux. The card locks as `ran` with the output "No Maru app is connected on <device>; opened in its system terminal." If the device has no terminal app, the card locks as `failed` with the reason.
+- An app that is connected but does not advertise `terminal.new` is refused with the standard update-needed message. The server never sends the request to an app that did not advertise it.
+
+`card.exec` is no longer set for a device Run card. A Run card keeps `device` and does not draw the inline terminal. The inline terminal and its Skip button stay for the card posted by `maru device exec --interactive`.
+
+The card's open note names what will happen: when the device's machine has an online app part, it says the command opens in a Maru Terminal tab on that device; when it has no online app part, it says no Maru app is connected and the command opens in that computer's terminal. Both notes still say typed input stays out of the chat.
+
+### `maru terminal new`
+
+```text
+maru terminal new --device <id> [--folder <path>] -- <cmd> <args…>
+```
+
+- `--device` accepts a device id or a unique device name. `--folder` defaults to `~` and must start with `/` or `~`.
+- The command is an argv list. Each argument is at most 8000 characters, there are at most 200 arguments, and the shell-quoted command line is at most 4000 characters. No argument may contain a shell operator (`|`, `&`, `;`, `<`, `>`, backtick, `$`, backslash, or a newline). `sudo`, `su`, `doas`, and `pkexec` are refused.
+- The target device must be runnable: `primary`, `joined`, or `ssh`. A `client` device and a missing or revoked device are refused before approval.
+- The method is `terminal.new { device, folder?, command }`, result `{ opened: "app" | "os" }`. A bot caller always asks for approval with an `ask` approval (`tool: "terminal.new"`, summary `Open a terminal on <device>: <command line>`, detail the redacted command line). Invalid arguments are refused before the approval is created. Deny and expiry return `forbidden`. A person caller opens the tab without approval.
+- After approval the server uses the same app-first and system-terminal fallback as a device Run card. The CLI prints `Opened in Maru Terminal on <device>.` or `Opened in the system terminal on <device>.`.
+- The audit log records `terminal.new` with the device, the redacted command line, and whether the app or the system terminal opened it. The command line is not logged by the desktop app.
+
+### App device request
+
+`terminal.new` is a device request with `{ folder, command }` and result `{}`. The server sends it only to a `client` device (the desktop app):
+
+- A `client` device may advertise only requests in `APP_DEVICE_REQUESTS` (`terminal.new`) in `features.report`. A joined device keeps its full request table. `deviceAsks.ask` refuses other requests for a client without sending them.
+- The app sends `deviceRequests: ["terminal.new"]` with its `features.report` only when the server's `app.version` lists `terminal.new`, so an older server sees the old `{ events }` report.
+- The server matches the target device to the app by `machine_id`, recorded by `machine.report` for the app and the primary or joined daemon. A target with no machine id, or an ssh device, has no matching app and uses the system terminal.
+- The desktop client accepts asks on its live connection, runs the registered handler with a cancel signal, and answers `{}` or an error with a protocol error code.
+
+### Desktop app handling
+
+On `terminal.new`, the desktop main process creates the terminal through the same `runs:open-terminal` path cmd+T uses, with the command line passed to `openTerminalScript`. The script starts the login shell in the folder and sends the shell-quoted command line followed by Enter with `tmux send-keys`. The main process then sends `runs:requested-terminal` with the terminal key to the renderer and shows and focuses the window. The renderer calls `sessionOpened`, opens or focuses the terminal tab with `openSessionInPane`, and focuses the terminal pane.
+
+## Scope and non-goals
+
+| In | Out |
+| --- | --- |
+| Device Run card opens the app terminal tab, or the device's terminal app when no app is connected | Moving `maru device exec --interactive` out of the inline card |
+| `terminal.new` method and `maru terminal new` CLI command | A shell or scripting path through `terminal.new` |
+| The server-to-app `terminal.new` device request | Asking a client device for any other device request |
+| `skills/maru/SKILL.md` guidance and Run card notes | Changes to ssh Workspaces locations |
+
+## Security and approvals
+
+A bot can open a terminal only after the person approves the exact command line. The binding is the approval row; the command is validated by the same no-shell-operators rule as a Run card and additionally refuses privilege-raising programs. The server sends `terminal.new` only to a connected client device on the target machine, only after the app advertised it, and over the app's paired connection. The desktop app runs the command in a normal login shell as the person; the command line is typed visibly in the new tab. The system terminal fallback runs the same argv in a temporary script removed when the tab starts. The command line never appears in the server or desktop logs; the server audit row is redacted.
+
+## Test plan
+
+- Protocol: `terminal.new` method and device request schemas parse their samples and refuse bad shapes; `APP_DEVICE_REQUESTS` holds `terminal.new`; `settings-parity` finds the CLI command.
+- Server: a connected app on the same machine receives `terminal.new` for a device Run card and `maru terminal new`; the system terminal is not started. With no app connected the system terminal starts with the folder and command, and no `terminal.new` is sent. A joined device without an app runs the fallback through the joined daemon. A client that did not advertise `terminal.new` gets the update-needed refusal and is sent no ask. `terminal.new` from a bot creates a pending approval and opens only after allow; deny and expiry do not open; shell operators, sudo, a bad folder, a client target, and a missing device are refused before approval. The CLI parser and output are covered.
+- Desktop main: a `terminal.new` ask from the paired server calls the runs controller with the folder and command, sends `runs:requested-terminal` to the main window, and returns an error when the window or open fails. `openTerminalScript` with a command adds `send-keys` lines for the command line and Enter. The client advertises `terminal.new` only when the server lists the method and answers asks with results or coded errors.
+- Desktop renderer: a device card for a machine with an online app says it opens in a Maru Terminal tab; one without says no app is connected and it opens in the system terminal. An incoming `runs:requested-terminal` key opens or focuses that terminal tab.
+- `npm run ui:audit` states `run-card-device-app` and `run-card-device-os`.
