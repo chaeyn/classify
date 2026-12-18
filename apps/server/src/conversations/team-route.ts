@@ -9,7 +9,7 @@ import { readSoulSnapshot, soulScope } from "../bots/soul.js";
 import { appendEvent, newestSeq, withTransaction } from "../db/database.js";
 import { jsonOrNull, text, textOrNull } from "../db/rows.js";
 import { chainFor, entrySkipReason } from "../loop/fallback.js";
-import { deliverTeamAnswer, launchHeld, sendConversation, type LoopHost, type TeamSendDecision } from "../loop/engine.js";
+import { deliverTeamAnswer, launchHeld, markTeamHandoff, sendConversation, type LoopHost, type TeamSendDecision } from "../loop/engine.js";
 import { contentWords, routingTerms, ruleMatchScore, similarity, stripped } from "../memory/routing-match.js";
 import { learnFromCorrection, readRoutingForRouter } from "../memory/team-routing.js";
 import type { Caller } from "../protocol/dispatch.js";
@@ -1196,6 +1196,7 @@ export function handoffTeamPost(host: LoopHost, caller: Caller, params: Params<"
     throw new MethodError("conflict", `${name} already had this post.`);
   }
   const route = moveTeamPost(host, { post, bot: target, source: "handoff" });
+  markTeamHandoff(host.db, caller.turnId);
   rememberHandoff(host.db, params.key, route);
   return route;
 }
