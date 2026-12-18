@@ -1516,8 +1516,9 @@ async function measureConnect(options, connectionFactory) {
       detail.push({ failed: error instanceof Error ? error.message : String(error) });
     } finally {
       if (opened !== null) {
+        const client = opened.client;
         opened.close();
-        await opened.client.waitClosed(1000);
+        await client?.waitClosed(1000);
       }
       await sleepTimer(20);
     }
@@ -1642,12 +1643,14 @@ async function measureReconnect(options, connectionFactory) {
   for (let index = 0; index < options.runs; index += 1) {
     const opened = await connectionFactory();
     const started = performance.now();
+    const openedClient = opened.client;
     opened.close();
-    await opened.client.waitClosed(1000);
+    await openedClient?.waitClosed(1000);
     const again = await connectionFactory();
     samples.push(performance.now() - started);
+    const againClient = again.client;
     again.close();
-    await again.client.waitClosed(1000);
+    await againClient?.waitClosed(1000);
     await sleepTimer(20);
   }
   return summarize(samples);
