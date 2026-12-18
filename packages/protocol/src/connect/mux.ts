@@ -1,8 +1,7 @@
-import { FILES_PIECE_BYTES } from "./files.js";
 import { CHANNEL_IDS, type ChannelId, type ConnectSession } from "./session.js";
 import type { ConnectStream } from "./stream.js";
 
-const MAX_FILE_INFLIGHT_BYTES = 3 * FILES_PIECE_BYTES;
+const MAX_FILE_INFLIGHT_BYTES = 4 * 1024 * 1024;
 
 export function screenStreamKey(data: Uint8Array): string {
   let key = "";
@@ -143,7 +142,7 @@ export class ConnectMux {
           this.#waitForFileDrain();
           return;
         }
-        if (this.session.unackedBytesOn(3) > MAX_FILE_INFLIGHT_BYTES) {
+        if (this.session.unackedBytes > MAX_FILE_INFLIGHT_BYTES) {
           this.#queues[3]?.unshift(file);
           this.#waitingForSendable = true;
           return;

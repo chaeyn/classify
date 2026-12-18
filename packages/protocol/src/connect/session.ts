@@ -21,7 +21,6 @@ const RELIABLE_CHANNELS: readonly boolean[] = [true, true, false, true, true];
 const MAX_RESEND_BYTES = 8 * 1024 * 1024;
 const ACK_INTERVAL_MS = 100;
 const ACK_FRAMES = 64;
-const FILE_ACK_FRAMES = 1;
 const REKEY_AFTER_MS = 24 * 60 * 60 * 1000;
 const REKEY_AFTER_FRAMES = 2 ** 32;
 const SESSION_ID_BYTES = 16;
@@ -433,12 +432,6 @@ export class ConnectSession {
 
   get unackedBytes(): number {
     return this.#unackedBytes;
-  }
-
-  unackedBytesOn(channel: ChannelId): number {
-    let total = 0;
-    for (const entry of this.#unacked[channel] ?? []) total += entry.frame.length;
-    return total;
   }
 
   bufferedAmount(channel: ChannelId): number | null {
@@ -861,7 +854,7 @@ export class ConnectSession {
     if (this.#closed) return;
     if (RELIABLE_CHANNELS[channel] !== true) return;
     this.#framesSinceAck[channel] += 1;
-    if (this.#framesSinceAck[channel] >= (channel === 3 ? FILE_ACK_FRAMES : this.#options.ackFrameCount)) {
+    if (this.#framesSinceAck[channel] >= this.#options.ackFrameCount) {
       this.#sendAck(channel);
       return;
     }

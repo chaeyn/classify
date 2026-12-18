@@ -74,7 +74,7 @@ class FakeChannel implements WebRtcChannel {
       this.peer.deliver(this.id, data);
       return;
     }
-    if (this.peer.buffer) this.#buffered += data.length;
+    this.#buffered += data.length;
     this.peer.queue.push({ channel: this.id, data });
   }
 
@@ -138,7 +138,6 @@ class FakePeer implements WebRtcPeer {
   other: FakePeer | null = null;
   closed = false;
   hold = false;
-  buffer = true;
   remoteOffer: string | null = null;
   remoteAnswer: string | null = null;
   #candidate: ((candidate: string, mid: string) => void) | null = null;
@@ -361,18 +360,17 @@ describe("WebRtcTransport", () => {
     close();
   });
 
-  it("keeps at most three file pieces in flight until they are acknowledged", async () => {
+  it("holds queued file pieces while the data channel buffer is not drained", async () => {
     const { clientSession, serverSession, clientPeer, close } = await heldDirectSessions();
-    clientPeer.buffer = false;
     const pieces: Uint8Array[] = [];
     serverSession.subscribe(3, (data) => pieces.push(data));
     const mux = new ConnectMux(clientSession);
     const piece = new Uint8Array(64 * 1024).fill(3);
     for (let index = 0; index < 8; index += 1) mux.send(3, piece);
     for (let index = 0; index < 20; index += 1) await new Promise((resolve) => setImmediate(resolve));
-    expect(clientPeer.queue.filter((entry) => entry.channel === 3)).toHaveLength(3);
+    expect(clientPeer.queue.filter((entry) => entry.channel === 3)).toHaveLength(1);
 
-    for (let turn = 0; turn < 200 && pieces.length < 8; turn += 1) {
+    for (let turn = 0; turn < 100 && pieces.length < 8; turn += 1) {
       while (clientPeer.drainOne()) undefined;
       await new Promise((resolve) => setImmediate(resolve));
     }
