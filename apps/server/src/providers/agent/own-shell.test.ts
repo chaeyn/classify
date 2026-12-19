@@ -496,7 +496,7 @@ async function collectWithIdle(
   for (;;) {
     const read = await nextStreamEvent(iterator, new AbortController().signal, attempt, idleMs);
     if (read.kind === "idle") {
-      void iterator.return().catch(() => undefined);
+      void iterator.return?.().catch(() => undefined);
       return { kind: "idle", message: read.failure.message };
     }
     if (read.result.done === true) return { kind: "done", text: output };
