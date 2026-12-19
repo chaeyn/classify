@@ -38,7 +38,8 @@ function webSocketStream(ws: WsSocket): ConnectStream {
       ws.send(Buffer.from(data))
     },
     close(code, reason) {
-      ws.close(code, reason)
+      const safe = code !== undefined && (code === 1000 || (code >= 3000 && code <= 4999)) ? code : 1000
+      ws.close(safe, reason)
     },
   }
   ws.on('message', (data: unknown, isBinary: boolean) => {
@@ -77,31 +78,6 @@ async function openRelayStream(
       ws.close()
     },
   }
-}
-
-export async function attachKeyRelay(
-  session: ConnectSession,
-  relay: string,
-  server: string,
-): Promise<() => void> {
-  const { stream, close } = await openRelayStream(relay, server)
-  let timer: ReturnType<typeof setTimeout> | null = null
-  try {
-    await Promise.race([
-      session.attach(stream, { rank: PATH_RANK.relay, kind: 'relay' }),
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => {
-          reject(new Error('the relay attach timed out'))
-        }, 15_000)
-      }),
-    ])
-  } catch (error) {
-    if (timer !== null) clearTimeout(timer)
-    close()
-    throw error
-  }
-  if (timer !== null) clearTimeout(timer)
-  return close
 }
 
 export async function dialKeyReach(

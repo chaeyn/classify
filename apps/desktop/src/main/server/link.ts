@@ -8,7 +8,7 @@ import { randomBytes, type KeyObject } from 'node:crypto'
 import { backoffDelay } from '../connection/backoff'
 import { errorStack } from '../nativeCallback'
 import { startLocalBridge, type LocalBridge } from '../connect/bridge'
-import { attachKeyRelay, dialKeyReach } from '../connect/dial'
+import { dialKeyReach } from '../connect/dial'
 import { startDirectPath, type DirectPath } from '../connect/webrtc'
 import {
   startSshForward,
@@ -218,58 +218,70 @@ export function openReachLink(options: ReachLinkOptions): ReachLink {
         }),
       )
     } else {
-      void dialKeyReach(reach, privateKey, noise)
-        .then(async (session) => {
+      let keyStopped = false
+      let keyRetryTimer: ReturnType<typeof setTimeout> | null = null
+      let keyAttempt = 0
+      let keyConnecting = false
+      const keyUnsubscribers: (() => void)[] = []
+
+      const stopKeySession = () => {
+        for (const unsubscribe of keyUnsubscribers.splice(0)) unsubscribe()
+        if (keyRttTimer !== null) clearInterval(keyRttTimer)
+        keyRttTimer = null
+        direct?.close()
+        direct = null
+        const bridge = keyBridge
+        keyBridge = null
+        if (bridge !== null) void bridge.close()
+        hangUp()
+        const session = keySession
+        keySession = null
+        keyPath = null
+        keyRtt = null
+        if (session !== null) {
+          try {
+            session.close()
+          } catch {}
+        }
+      }
+
+      const scheduleKeyReconnect = (delayMs: number) => {
+        if (keyStopped || keyRetryTimer !== null) return
+        keyRetryTimer = setTimeout(() => {
+          keyRetryTimer = null
+          void connectKeyReach()
+        }, delayMs)
+      }
+
+      const restartKeyReach = () => {
+        if (keyStopped) return
+        keyFailure = 'The secure path is reconnecting.'
+        stopKeySession()
+        sink?.status(status())
+        scheduleKeyReconnect(0)
+      }
+
+      const connectKeyReach = async (): Promise<void> => {
+        if (keyStopped || keyConnecting) return
+        keyConnecting = true
+        try {
+          const session = await dialKeyReach(reach, privateKey, noise)
+          if (keyStopped) {
+            session.close()
+            return
+          }
           keySession = session
           keyFailure = null
           relayLimit = null
           keyPath = session.path
           keyRtt = keyPath?.rtt ?? null
-          let relayRetry: ReturnType<typeof setTimeout> | null = null
-          let relayStopped = false
-          let relayConnecting = false
-          const reconnectRelay = (attempt: number) => {
-            if (relayStopped || keySession !== session || session.closed) return
-            if (session.pathIdFor('relay') !== null || relayRetry !== null) return
-            if (relayConnecting) return
-            relayConnecting = true
-            void (async () => {
-              let lastError: unknown = null
-              for (const relay of reach.relays) {
-                if (relayStopped || keySession !== session || session.closed) return
-                if (session.pathIdFor('relay') !== null) return
-                try {
-                  await attachKeyRelay(session, relay, reach.server)
-                  options.log(`relay path reattached through ${relay}`)
-                  return
-                } catch (error) {
-                  lastError = error
-                }
-              }
-              throw lastError instanceof Error ? lastError : new Error('the key reach has no relay')
-            })()
-              .catch((error: unknown) => {
-                if (relayStopped || keySession !== session || session.closed) return
-                const nextAttempt = attempt + 1
-                const retryInMs = backoffDelay(nextAttempt, Math.random)
-                const reason = error instanceof Error ? error.message : String(error)
-                options.log(`relay path reconnect failed: ${reason}; retrying in ${String(retryInMs)} ms`)
-                relayRetry = setTimeout(() => {
-                  relayRetry = null
-                  reconnectRelay(nextAttempt)
-                }, retryInMs)
-                relayRetry.unref?.()
-              })
-              .finally(() => {
-                relayConnecting = false
-              })
-          }
-          stopKeyRelay = () => {
-            relayStopped = true
-            if (relayRetry !== null) clearTimeout(relayRetry)
-            relayRetry = null
-          }
           const bridge = await startLocalBridge(session)
+          if (keyStopped) {
+            void bridge.close()
+            keySession = null
+            session.close()
+            return
+          }
           keyBridge = bridge
           direct = startDirectPath(session, {
             label: `maru-desktop-${options.device}`,
@@ -280,41 +292,58 @@ export function openReachLink(options: ReachLinkOptions): ReachLink {
               sink?.status(status())
             },
           })
-          session.addPathListener((path) => {
-            keyPath = path
-            keyRtt = path?.rtt ?? null
-            if (path?.kind === 'relay') relayLimit = null
-            if (path !== null) void measureKeyRtt(session)
-            if (session.pathIdFor('relay') === null) {
-              if (currentRelayLimit() === null) reconnectRelay(0)
-            } else if (relayRetry !== null) {
-              clearTimeout(relayRetry)
-              relayRetry = null
-            }
-            sink?.status(status())
-          })
+          keyUnsubscribers.push(
+            session.addPathListener((path) => {
+              keyPath = path
+              keyRtt = path?.rtt ?? null
+              if (path?.kind === 'relay') relayLimit = null
+              if (path !== null) void measureKeyRtt(session)
+              if (keySession === session && session.pathIdFor('relay') === null) {
+                if (currentRelayLimit() === null) restartKeyReach()
+              }
+              sink?.status(status())
+            }),
+          )
+          keyUnsubscribers.push(
+            session.addCloseListener((code, reason) => {
+              if (code === 4429) relayLimit = parseRelayLimit(reason)
+              if (keySession === session && code !== 4429) restartKeyReach()
+              sink?.status(status())
+            }),
+          )
           session.onpathlost = (code, reason) => {
             if (code === 4429) relayLimit = parseRelayLimit(reason)
             sink?.status(status())
           }
-          session.addCloseListener((code, reason) => {
-            if (code === 4429) relayLimit = parseRelayLimit(reason)
-            sink?.status(status())
-          })
+          keyAttempt = 0
           dial(bridge.url)
           void measureKeyRtt(session)
           keyRttTimer = setInterval(() => {
             void measureKeyRtt(session)
           }, 5_000)
           keyRttTimer.unref?.()
-        })
-        .catch((error: unknown) => {
+        } catch (error) {
+          if (keyStopped) return
           const reason = error instanceof Error ? error.message : String(error)
           if (errorCode(error) === 4429) relayLimit = parseRelayLimit(errorReason(error))
           keyFailure = reason
           options.log(`key reach failed: ${reason}`)
           sink?.status(status())
-        })
+          const retryInMs = backoffDelay(keyAttempt, Math.random)
+          keyAttempt += 1
+          scheduleKeyReconnect(retryInMs)
+        } finally {
+          keyConnecting = false
+        }
+      }
+
+      stopKeyRelay = () => {
+        keyStopped = true
+        if (keyRetryTimer !== null) clearTimeout(keyRetryTimer)
+        keyRetryTimer = null
+        stopKeySession()
+      }
+      void connectKeyReach()
     }
   } else {
     const { host, port } = options.reach
