@@ -227,7 +227,7 @@ A hook wakes a bot when an outside service (GitHub, Slack, or a script) posts a 
 
 ## maru terminal
 
-- `maru terminal new --device <id> [--folder <path>] -- <cmd> <args…>` asks the person for approval, then opens a new terminal tab in the Maru app on that device, or in the device's own terminal app when no Maru app is connected. It starts in the folder (default `~`) with the command typed and run. It takes one program and its arguments, with no shell operators, and refuses `sudo`. Use it when the person should see or answer a command in a terminal, such as a sign-in or a long-running server. For a command whose output you need back, use `maru ask --run` instead.
+- `maru terminal new --device <id> [--folder <path>] -- <cmd> <args…>` opens a new terminal tab in the Maru app on that device, or in the device's own terminal app when no Maru app is connected. With Full access it opens directly; a lower-access bot asks the person for approval first, and the card names the device, folder, and terminal target. It starts in the folder (default `~`) with the command typed and run. It takes one program and its arguments, with no shell operators, and refuses `sudo`. Use it when the person should see or answer a command in a terminal, such as a sign-in or a long-running server. For a command whose output you need back, use `maru ask --run` instead.
 - Do not script Terminal.app with `osascript`, and do not use `maru device exec … osascript` to open a terminal for the person. Use `maru terminal new`.
 
 ## Routing
