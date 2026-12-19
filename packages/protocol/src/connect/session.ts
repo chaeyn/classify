@@ -809,7 +809,7 @@ export class ConnectSession {
     try {
       this.#sendInternalOn(path, INTERNAL_PING, payload);
     } catch {
-      if (path.probe?.token === token) this.#clearPathProbe(path);
+      this.#clearPathProbe(path);
     }
   }
 
