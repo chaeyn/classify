@@ -253,7 +253,7 @@ describe("terminal.new", () => {
     expect(listed.approvals.find((entry) => entry.id === id)).toMatchObject({
       kind: "ask",
       tool: "terminal.new",
-      summary: "Open the system terminal on primary: echo ok",
+      summary: "Open the system terminal on primary in ~/work: echo ok",
       detail: "Device: primary\nFolder: ~/work\nOpens in: system terminal\nCommand: echo ok",
       state: "pending",
     });
@@ -272,10 +272,10 @@ describe("terminal.new", () => {
     const world = await startWorld();
     const env = await botEnv(world, "guarded");
     const device = await primaryId(world);
-    const pending = callMethod(world.daemon.socketPath, "terminal.new", { device, command: ["echo", "ok"] }, 30_000, env);
+    const pending = refusal(callMethod(world.daemon.socketPath, "terminal.new", { device, command: ["echo", "ok"] }, 30_000, env));
     const id = await approvalId(world, "terminal.new");
     await callMethod(world.daemon.socketPath, "approval.resolve", { id, decision: "deny", key: randomUUID() });
-    expect(await refusal(pending)).toEqual({ code: "forbidden", message: "the approval was denied" });
+    expect(await pending).toEqual({ code: "forbidden", message: "the approval was denied" });
     expect(existsSync(join(world.home, "x-terminal-args.log"))).toBe(false);
   });
 
@@ -283,11 +283,11 @@ describe("terminal.new", () => {
     const world = await startWorld();
     const env = await botEnv(world, "guarded");
     const device = await primaryId(world);
-    const pending = callMethod(world.daemon.socketPath, "terminal.new", { device, command: ["echo", "ok"] }, 30_000, env);
+    const pending = refusal(callMethod(world.daemon.socketPath, "terminal.new", { device, command: ["echo", "ok"] }, 30_000, env));
     const id = await approvalId(world, "terminal.new");
     world.services.db.prepare("UPDATE approvals SET expires_at = ? WHERE id = ?").run("2000-01-01T00:00:00.000Z", id);
     await callMethod(world.daemon.socketPath, "approval.list", {});
-    const expired = await refusal(pending);
+    const expired = await pending;
     expect(expired.code).toBe("forbidden");
     expect(expired.message).toContain("expired");
     expect(existsSync(join(world.home, "x-terminal-args.log"))).toBe(false);
@@ -337,7 +337,7 @@ describe("terminal.new", () => {
     expect(listed.approvals.find((entry) => entry.id === id)).toMatchObject({
       kind: "ask",
       tool: "terminal.new",
-      summary: "Open a Maru Terminal tab on primary: gh auth login",
+      summary: "Open a Maru Terminal tab on primary in ~/work: gh auth login",
       detail: "Device: primary\nFolder: ~/work\nOpens in: Maru Terminal tab\nCommand: gh auth login",
       state: "pending",
     });
@@ -356,13 +356,13 @@ describe("terminal.new", () => {
     const world = await startWorld();
     const env = await botEnv(world);
     const device = await primaryId(world);
-    const pending = callMethod(
+    const pending = refusal(callMethod(
       world.daemon.socketPath,
       "terminal.new",
       { device, command: ["maru-mail-send", "--to", "test@example.com"] },
       30_000,
       env,
-    );
+    ));
     const id = await approvalId(world, "terminal.new");
     const listed = await callMethod(world.daemon.socketPath, "approval.list", {});
     expect(listed.approvals.find((entry) => entry.id === id)).toMatchObject({
@@ -371,7 +371,7 @@ describe("terminal.new", () => {
       summary: "Open the system terminal on primary: maru-mail-send --to test@example.com",
     });
     await callMethod(world.daemon.socketPath, "approval.resolve", { id, decision: "deny", key: randomUUID() });
-    expect(await refusal(pending)).toEqual({ code: "forbidden", message: "the approval was denied" });
+    expect(await pending).toEqual({ code: "forbidden", message: "the approval was denied" });
     expect(existsSync(join(world.home, "x-terminal-args.log"))).toBe(false);
   });
 
