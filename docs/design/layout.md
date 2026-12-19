@@ -36,7 +36,7 @@ Shortcuts use ⌘ on macOS. On Linux and Windows, most letter and Enter chords u
 | Action | macOS | Linux / Windows |
 | --- | --- | --- |
 | New tab (picker tab in the tab group) | ⌘T | Ctrl+T |
-| Split right / split down | ⌘D / ⌘⇧D | Ctrl+Shift+D / Ctrl+Alt+Shift+D |
+| Split down (split right has no shortcut; use the command palette) | ⌘⇧D | Ctrl+Alt+Shift+D |
 | Focus neighbor pane | ⌘⌥ + arrow | Ctrl+Alt + arrow |
 | Move focused pane (swap with neighbor) | ⌘⌥⇧ + arrow | Ctrl+Alt+Shift + arrow |
 | Maximize or restore focused pane | ⌘⇧↩ | Ctrl+Shift+Enter |

@@ -101,11 +101,7 @@ export function matchPaneKey(event: KeyFields, platform: string): PaneKeyAction 
 
     if (event.code === 'KeyT' && event.shiftKey) return { type: 'reopen-closed-tab' }
     if (event.code === 'KeyT') return { type: 'new-tab' }
-    if (event.code === 'KeyD') {
-      return event.shiftKey
-        ? { type: 'split', direction: 'column' }
-        : { type: 'split', direction: 'row' }
-    }
+    if (event.code === 'KeyD' && event.shiftKey) return { type: 'split', direction: 'column' }
     if ((event.key === 'Enter' || event.code === 'Enter') && event.shiftKey) {
       return { type: 'maximize' }
     }
@@ -132,11 +128,7 @@ export function matchPaneKey(event: KeyFields, platform: string): PaneKeyAction 
   if (!event.ctrlKey || !event.shiftKey || event.metaKey) return null
 
   if (event.code === 'KeyT' && !event.altKey) return { type: 'reopen-closed-tab' }
-  if (event.code === 'KeyD') {
-    return event.altKey
-      ? { type: 'split', direction: 'column' }
-      : { type: 'split', direction: 'row' }
-  }
+  if (event.code === 'KeyD' && event.altKey) return { type: 'split', direction: 'column' }
   if ((event.key === 'Enter' || event.code === 'Enter') && !event.altKey) {
     return { type: 'maximize' }
   }
@@ -151,7 +143,7 @@ export function matchPaneKey(event: KeyFields, platform: string): PaneKeyAction 
 
 export function paneShortcutLabels(platform: string): {
   newTab: string
-  splitRight: string
+  splitRight: string | null
   splitDown: string
   focus: string
   move: string
@@ -170,7 +162,7 @@ export function paneShortcutLabels(platform: string): {
       nextTab: '⌘⇧]',
       previousTab: '⌘⇧[',
       newTab: '⌘T',
-      splitRight: '⌘D',
+      splitRight: null,
       splitDown: '⌘⇧D',
       focus: '⌘⌥←↑↓→',
       move: '⌘⌥⇧←↑↓→',
@@ -186,7 +178,7 @@ export function paneShortcutLabels(platform: string): {
     nextTab: 'Ctrl+Tab',
     previousTab: 'Ctrl+Shift+Tab',
     newTab: 'Ctrl+T',
-    splitRight: 'Ctrl+Shift+D',
+    splitRight: null,
     splitDown: 'Ctrl+Alt+Shift+D',
     focus: 'Ctrl+Alt+←↑↓→',
     move: 'Ctrl+Alt+Shift+←↑↓→',
@@ -201,9 +193,9 @@ export function paneShortcutLabels(platform: string): {
 export function paneAriaKeyshortcuts(platform: string): string {
   const labels = paneShortcutLabels(platform)
   if (isMac(platform)) {
-    return 'Meta+T Meta+Shift+T Meta+D Meta+Shift+D Meta+Alt+ArrowLeft Meta+Alt+Shift+ArrowLeft Meta+Shift+Enter Meta+Shift+O Meta+W Meta+1 Meta+Shift+BracketRight Meta+Shift+BracketLeft Control+Tab F6'
+    return 'Meta+T Meta+Shift+T Meta+Shift+D Meta+Alt+ArrowLeft Meta+Alt+Shift+ArrowLeft Meta+Shift+Enter Meta+Shift+O Meta+W Meta+1 Meta+Shift+BracketRight Meta+Shift+BracketLeft Control+Tab F6'
   }
-  return `${labels.newTab} ${labels.reopenClosedTab} ${labels.splitRight} ${labels.splitDown} Control+Alt+ArrowLeft Control+Alt+Shift+ArrowLeft ${labels.maximize} ${labels.popOut} ${labels.close} Control+1 Control+Tab Control+Shift+Tab Control+PageDown Control+PageUp F6`
+  return `${labels.newTab} ${labels.reopenClosedTab} ${labels.splitDown} Control+Alt+ArrowLeft Control+Alt+Shift+ArrowLeft ${labels.maximize} ${labels.popOut} ${labels.close} Control+1 Control+Tab Control+Shift+Tab Control+PageDown Control+PageUp F6`
 }
 
 export function paneActionFromBrowserShortcut(shortcut: BrowserAppShortcut): PaneKeyAction | null {

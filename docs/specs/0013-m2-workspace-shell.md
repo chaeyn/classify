@@ -173,7 +173,7 @@ Shortcuts use ⌘ on macOS. On Linux and Windows most letter chords use Ctrl+Shi
 | Next / previous tab | ⌘⇧] / ⌘⇧[, ⌃Tab / ⌃⇧Tab | Ctrl+Tab / Ctrl+Shift+Tab, Ctrl+PageDown / Ctrl+PageUp |
 | Find in terminal or run pane | ⌘F | Ctrl+Shift+F |
 | New tab (New pane picker) | ⌘T | Ctrl+T |
-| Split right / split down | ⌘D / ⌘⇧D | Ctrl+Shift+D / Ctrl+Alt+Shift+D |
+| Split down (split right has no shortcut; use the command palette) | ⌘⇧D | Ctrl+Alt+Shift+D |
 | Focus neighbor pane | ⌘⌥ + arrow | Ctrl+Alt + arrow |
 | Move focused pane | ⌘⌥⇧ + arrow (swaps with the neighbor) | Ctrl+Alt+Shift + arrow |
 | Maximize or restore focused pane | ⌘⇧↩ | Ctrl+Shift+Enter |
