@@ -232,6 +232,39 @@ describe("ConnectSession paths", () => {
     server.close();
   });
 
+  it("resolves a relay attach while an older reliable frame is missing from the old path", async () => {
+    const { client, server } = await sessionPair();
+    const { direct, id } = await attachDirect(client, server);
+    await waitFor(() => client.path?.kind === "direct" && server.path?.kind === "direct");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const handler = direct.a.onmessage;
+    let dropped = false;
+    direct.a.onmessage = (data) => {
+      if (!dropped) {
+        dropped = true;
+        return;
+      }
+      handler?.(data);
+    };
+    server.send(0, new TextEncoder().encode("missing"));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(dropped).toBe(true);
+    const relay = memoryStreamPair();
+    void acceptSessionPath(relay.b, new Map([[server.id ?? "", server]]), {
+      rank: PATH_RANK.relay,
+      kind: "relay",
+    });
+    const attached = await Promise.race([
+      client.attach(relay.a, { rank: PATH_RANK.relay, kind: "relay" }),
+      new Promise<never>((_, reject) => {
+        setTimeout(() => reject(new Error("attach timed out")), 300);
+      }),
+    ]);
+    expect(attached).toBeGreaterThan(id);
+    client.close();
+    server.close();
+  });
+
   it("reports a lost path only when no standby remains", async () => {
     const { client, server } = await sessionPair();
     const { id } = await attachDirect(client, server);
