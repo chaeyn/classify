@@ -51,7 +51,8 @@ describe('ApprovalsSection', () => {
       agentId: 'scout',
       sessionKey: null,
       action: 'Open a Maru Terminal tab on test-box: sh ./run-switch.sh',
-      detail: 'Device: test-box\nFolder: ~/work\nOpens in: Maru Terminal tab\nCommand: sh ./run-switch.sh',
+      detail:
+        'Device: test-box\nFolder: ~/work\nOpens in: Maru Terminal tab\nCommand: sh ./run-switch.sh',
       target: 'terminal.new',
       severity: null,
       createdAtMs: null,

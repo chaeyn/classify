@@ -147,8 +147,13 @@ describe('ApprovalDock', () => {
       state: 'connected',
       pending: [
         {
-          ...request('ap-4', 'agent:scout:main', 'Open the system terminal on test-box: sh ./run-switch.sh'),
-          detail: 'Device: test-box\nFolder: ~/work\nOpens in: system terminal\nCommand: sh ./run-switch.sh',
+          ...request(
+            'ap-4',
+            'agent:scout:main',
+            'Open the system terminal on test-box: sh ./run-switch.sh',
+          ),
+          detail:
+            'Device: test-box\nFolder: ~/work\nOpens in: system terminal\nCommand: sh ./run-switch.sh',
           target: 'terminal.new',
         },
       ],
