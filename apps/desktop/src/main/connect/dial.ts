@@ -121,12 +121,12 @@ async function openRelayStream(
   }
 }
 
-export interface AttachRelayOptions {
+interface AttachRelayOptions {
   readonly timeoutMs?: number
   readonly onSocket?: (cancel: () => void) => void
 }
 
-export interface AttachedRelay {
+interface AttachedRelay {
   readonly id: number
   close(): void
 }
