@@ -1401,6 +1401,10 @@ async function createKeyClient(keyReach, identity, device, options, onAsk, proto
         simulateDirectLoss: () => {
           for (const created of createdPeers) created.simulateLoss();
         },
+        simulateRelayLoss: () => {
+          dialed.stream.send = () => undefined;
+          if (typeof dialed.ws?.removeAllListeners === "function") dialed.ws.removeAllListeners("message");
+        },
         disposeDeadPeers: () => {
           for (const created of createdPeers) {
             if (created.dead && created.closed) created.disposeNative();
@@ -1479,6 +1483,7 @@ async function createKeyClient(keyReach, identity, device, options, onAsk, proto
     ensureRelay,
     stateId: () => currentState?.id ?? 0,
     simulateDirectLoss: () => currentState?.simulateDirectLoss?.(),
+    simulateRelayLoss: () => currentState?.simulateRelayLoss?.(),
     disposeDeadPeers: () => currentState?.disposeDeadPeers?.(),
     close() {
       closing = true;
@@ -1832,6 +1837,7 @@ export async function measureNetworkWatch(options, connection, deps = {}) {
     if (!simulate) return;
     if (!/run \d+ of/.test(line)) return;
     connection.simulateDirectLoss?.();
+    connection.simulateRelayLoss?.();
     simulatedSignature = simulatedSignature === "sim-a" ? "sim-b" : "sim-a";
   };
   const recoverySamples = [];

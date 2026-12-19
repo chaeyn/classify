@@ -577,11 +577,15 @@ test("measureNetworkWatch restarts ICE again when another interface change arriv
 test("measureNetworkWatch simulation drops the direct peer and flips the signature per run", async () => {
   const prompts = [];
   let lossCalls = 0;
+  let relayLossCalls = 0;
   let restarts = 0;
   const connection = {
     path: () => ({ id: 1, kind: "direct" }),
     simulateDirectLoss: () => {
       lossCalls += 1;
+    },
+    simulateRelayLoss: () => {
+      relayLossCalls += 1;
     },
     restartDirect: async () => {
       restarts += 1;
@@ -597,6 +601,7 @@ test("measureNetworkWatch simulation drops the direct peer and flips the signatu
     { pollMs: 5, retryMs: 5, prompt: (line) => prompts.push(line) },
   );
   assert.equal(lossCalls, 2);
+  assert.equal(relayLossCalls, 2);
   assert.equal(restarts, 2);
   assert.equal(result.runs, 2);
   assert.equal(result.detail.length, 2);
