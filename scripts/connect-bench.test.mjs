@@ -609,6 +609,63 @@ test("measureNetworkWatch simulation drops the direct peer and flips the signatu
   assert.equal(prompts.filter((line) => line.includes("switch network now")).length, 2);
 });
 
+test("measureNetworkWatch redials the relay on an interface change and waits for direct to return", async () => {
+  const prompts = [];
+  let signature = "en0|IPv4|192.0.2.10|0";
+  let path = { id: 1, kind: "direct" };
+  const events = [];
+  const connection = {
+    path: () => path,
+    restartDirect: async () => {
+      events.push("restart");
+    },
+    networkChanged: async () => {
+      events.push("redial");
+      return true;
+    },
+    relayReady: () => true,
+    ensureRelay: async () => false,
+    stateId: () => 1,
+    client: {
+      call: async () => {
+        if (path.kind === "relay") {
+          setTimeout(() => {
+            path = { id: 2, kind: "direct" };
+          }, 30);
+        }
+        return {};
+      },
+    },
+  };
+  const result = await measureNetworkWatch(
+    { networkRuns: 2, networkTimeoutMs: 500, networkDirectTimeoutMs: 400 },
+    connection,
+    {
+      readNetworkSignature: () => signature,
+      pollMs: 5,
+      retryMs: 5,
+      prompt: (line) => {
+        prompts.push(line);
+        const match = /run (\d+) of/.exec(line);
+        if (!match) return;
+        const run = Number(match[1]);
+        setTimeout(() => {
+          path = { id: 10 + run, kind: "relay" };
+          signature = run === 1 ? "en0|IPv4|198.51.100.20|0" : "en0|IPv4|192.0.2.10|0";
+        }, 5);
+      },
+    },
+  );
+  assert.equal(events.filter((entry) => entry === "redial").length, 2);
+  assert.equal(events.filter((entry) => entry === "restart").length, 2);
+  assert.equal(result.runs, 2);
+  assert.equal(result.detail[0].pathAfter, "relay");
+  assert.equal(result.detail[0].pathAfterDirect, "direct");
+  assert.ok(result.detail[0].directReattachMs >= 20, `direct reattach ${result.detail[0].directReattachMs}`);
+  assert.equal(result.detail[1].pathBefore, "direct");
+  assert.equal(result.directReattachMs.samples, 2);
+});
+
 test("measureNetworkWatch fails on a per-run timeout with partial JSON details", async () => {
   const prompts = [];
   let restartCalls = 0;

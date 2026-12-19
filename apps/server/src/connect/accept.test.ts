@@ -14,6 +14,7 @@ import {
   fromBase64url,
   generateNoiseKeypair,
   memoryStreamPair,
+  PATH_RANK,
   type ConnectIdentity,
 } from "@chaeyn/maru-protocol/connect";
 import { startDaemon, type RunningDaemon } from "../daemon/serve.js";
@@ -188,6 +189,80 @@ describe("connect sessions", () => {
     expect(deviceAsks(services.db).online(device)).toBe(true);
     streams.a.close(1006, "path lost");
     await waitFor(() => !deviceAsks(services.db).online(device));
+    client.close();
+  });
+
+  it("attaches a new relay path to an existing session", async () => {
+    const { services, identity } = await serve();
+    const clientIdentity = makeClientIdentity();
+    const pending = services.pairing.issue("test-box", "joined", "test-key");
+    const device = pairDeviceForTest(services, clientIdentity, pending.code);
+    const sessions = new ConnectSessionRegistry();
+    const streams = memoryStreamPair();
+    const accepted = acceptConnect(services, streams.b, identity, () => undefined, sessions);
+    const client = await connectClient(streams.a, clientIdentity, identity);
+    const messages = inbox(client);
+    await accepted;
+    await waitFor(() => messages.some((message) => message.includes("challenge")));
+    const challenge = JSON.parse(messages.find((message) => message.includes("challenge")) ?? "{}") as {
+      data: { nonce: string };
+    };
+    hello(client, device, clientIdentity, challenge.data.nonce);
+    await waitFor(() => messages.some((message) => message.includes('"id":1')));
+
+    const reconnected = memoryStreamPair();
+    const attaching = acceptConnect(services, reconnected.b, identity, () => undefined, sessions);
+    const attached = await Promise.race([
+      client.attach(reconnected.a, { rank: PATH_RANK.relay, kind: "relay" }),
+      new Promise<never>((_, reject) => {
+        setTimeout(() => reject(new Error("attach timed out")), 1000);
+      }),
+    ]);
+    expect(attached).toBeGreaterThan(0);
+    expect(sessions.size).toBe(1);
+    client.send(0, new TextEncoder().encode(JSON.stringify({ id: 2, method: "features.report", params: {} })));
+    await waitFor(() => messages.some((message) => message.includes('"id":2')));
+    expect(messages.some((message) => message.includes('"id":2'))).toBe(true);
+    await attaching.catch(() => undefined);
+    client.close();
+  });
+
+  it("accepts a relay reattach after the last path drops", async () => {
+    const { services, identity } = await serve();
+    const clientIdentity = makeClientIdentity();
+    const pending = services.pairing.issue("test-box", "joined", "test-key");
+    const device = pairDeviceForTest(services, clientIdentity, pending.code);
+    const sessions = new ConnectSessionRegistry();
+    const streams = memoryStreamPair();
+    const accepted = acceptConnect(services, streams.b, identity, () => undefined, sessions);
+    const client = await connectClient(streams.a, clientIdentity, identity);
+    const messages = inbox(client);
+    await accepted;
+    await waitFor(() => messages.some((message) => message.includes("challenge")));
+    const challenge = JSON.parse(messages.find((message) => message.includes("challenge")) ?? "{}") as {
+      data: { nonce: string };
+    };
+    hello(client, device, clientIdentity, challenge.data.nonce);
+    await waitFor(() => messages.some((message) => message.includes('"id":1')));
+    const serverSession = sessions.get(client.id ?? "");
+    expect(serverSession).toBeDefined();
+    streams.a.close(1006, "path lost");
+    await waitFor(() => serverSession?.hasPath === false);
+
+    const reconnected = memoryStreamPair();
+    const attaching = acceptConnect(services, reconnected.b, identity, () => undefined, sessions);
+    const attached = await Promise.race([
+      client.attach(reconnected.a, { rank: PATH_RANK.relay, kind: "relay" }),
+      new Promise<never>((_, reject) => {
+        setTimeout(() => reject(new Error("attach timed out")), 1000);
+      }),
+    ]);
+    expect(attached).toBeGreaterThan(0);
+    expect(sessions.size).toBe(1);
+    client.send(0, new TextEncoder().encode(JSON.stringify({ id: 2, method: "features.report", params: {} })));
+    await waitFor(() => messages.some((message) => message.includes('"id":2')));
+    expect(messages.some((message) => message.includes('"id":2'))).toBe(true);
+    await attaching.catch(() => undefined);
     client.close();
   });
 

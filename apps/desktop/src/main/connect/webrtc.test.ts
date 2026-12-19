@@ -1,11 +1,12 @@
 import { afterAll, describe, expect, it, vi } from 'vitest'
+import type { ConnectPathInfo, ConnectSession } from '@chaeyn/maru-protocol/connect'
 import {
   loadNodeDataChannel,
   type NativeDataChannel,
   type NativeDataChannelModule,
   type NativePeerConnection,
 } from './datachannel'
-import { createWebRtcPeer } from './webrtc'
+import { createWebRtcPeer, startDirectPath } from './webrtc'
 
 const native = loadNodeDataChannel()
 
@@ -84,5 +85,70 @@ describe('desktop WebRTC peer', () => {
     expect(() => channelMessage?.(Buffer.from('late'))).not.toThrow()
     expect(report).toHaveBeenCalledWith('webrtc local candidate', expect.any(Error))
     expect(report).toHaveBeenCalledWith('webrtc channel message', expect.any(Error))
+  })
+
+  it('asks the key reach to redial the relay when the network interface changes', async () => {
+    const events: string[] = []
+    let signature = 'en0|IPv4|192.0.2.10|0'
+    const pathListeners = new Set<(path: ConnectPathInfo | null) => void>()
+    const session = {
+      id: 'client-test',
+      path: { id: 1, rank: 1, kind: 'relay', rtt: null } satisfies ConnectPathInfo,
+      pathIdFor: (kind: string) => (kind === 'relay' ? 1 : null),
+      subscribe: () => () => undefined,
+      addPathListener: (listener: (path: ConnectPathInfo | null) => void) => {
+        pathListeners.add(listener)
+        return () => pathListeners.delete(listener)
+      },
+      addCloseListener: () => () => undefined,
+      send: () => undefined,
+      sendOnPath: () => undefined,
+      abandonPaths: () => {
+        events.push('abandon')
+      },
+      probe: () => {
+        events.push('probe')
+      },
+    } as unknown as ConnectSession
+    const channel = {
+      send: () => undefined,
+      close: () => undefined,
+      isOpen: () => true,
+      bufferedAmount: () => 0,
+      setBufferedAmountLowThreshold: () => undefined,
+      onBufferedAmountLow: () => undefined,
+      onOpen: () => undefined,
+      onClosed: () => undefined,
+      onError: () => undefined,
+      onMessage: () => undefined,
+    }
+    const peer = {
+      createDataChannel: () => channel,
+      createOffer: async () => 'offer-sdp',
+      acceptOffer: async () => 'answer-sdp',
+      acceptAnswer: () => undefined,
+      addRemoteCandidate: () => undefined,
+      onLocalCandidate: () => undefined,
+      onStateChange: () => undefined,
+      close: () => undefined,
+    }
+    const direct = startDirectPath(session, {
+      networkPollMs: 5,
+      networkRead: () => signature,
+      onNetworkChange: () => {
+        events.push('network')
+      },
+      createPeer: () => peer,
+    })
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(events).not.toContain('network')
+      signature = 'en0|IPv4|198.51.100.20|0'
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      expect(events).toContain('network')
+      expect(events).toContain('abandon')
+    } finally {
+      direct.close()
+    }
   })
 })
