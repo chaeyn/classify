@@ -23,7 +23,7 @@ const ACK_INTERVAL_MS = 100;
 const ACK_FRAMES = 64;
 const REKEY_AFTER_MS = 24 * 60 * 60 * 1000;
 const REKEY_AFTER_FRAMES = 2 ** 32;
-export const SESSION_ID_BYTES = 16;
+const SESSION_ID_BYTES = 16;
 const PING_INTERVAL_MS = 1_000;
 const MIN_PING_TIMEOUT_MS = 300;
 const DEFAULT_PING_RTT_MS = 300;
@@ -753,7 +753,7 @@ export class ConnectSession {
     stream.onclose = (code, reason) => {
       if (this.#paths.get(path.id) === path) this.#handlePathClose(path, code, reason);
     };
-    if (activate || this.#activePathId === null) this.#activatePath(path.id);
+    if (activate) this.#activatePath(path.id);
     return path;
   }
 
