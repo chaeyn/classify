@@ -104,6 +104,22 @@ describe("ConnectSession paths", () => {
     server.close();
   });
 
+  it("answers on the relay after the direct path is dropped locally", async () => {
+    const { client, server } = await sessionPair();
+    const { id } = await attachDirect(client, server);
+    const received: string[] = [];
+    client.subscribe(0, (data) => {
+      received.push(new TextDecoder().decode(data));
+    });
+    client.dropPath(id);
+    await waitFor(() => client.path?.kind === "relay" && server.path?.kind === "relay");
+    server.send(0, new TextEncoder().encode("reply"));
+    await waitFor(() => received.length === 1);
+    expect(received).toEqual(["reply"]);
+    client.close();
+    server.close();
+  });
+
   it("delivers a channel message that arrived before its subscriber", async () => {
     const { client, server } = await sessionPair();
     server.send(4, new TextEncoder().encode("early"));
