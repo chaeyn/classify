@@ -241,7 +241,7 @@ export function openReachLink(options: ReachLinkOptions): ReachLink {
         if (session !== null) {
           try {
             session.close()
-          } catch {}
+          } catch {} // oxlint-disable-line no-empty
         }
       }
 
