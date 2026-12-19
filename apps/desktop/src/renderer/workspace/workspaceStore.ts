@@ -786,31 +786,6 @@ export function replaceChatPaneRef(paneId: string, sessionKey: string | null): v
   setState({ ...state, tree })
 }
 
-export function splitFocusedPane(direction: 'row' | 'column'): string | null {
-  const openPicker = listPanes(state.tree).find((pane) => pane.kind === 'new')
-  if (openPicker) {
-    focusPane(openPicker.id)
-    return openPicker.id
-  }
-  const focus = findPane(state.tree, state.focusedPaneId)
-  if (!focus) return null
-  const incoming = createPane('new', null)
-  const tree = splitPane(
-    state.tree,
-    focus.id,
-    focus.kind === 'chat' ? 'row' : direction,
-    incoming,
-    'after',
-  )
-  setState({
-    ...state,
-    tree,
-    focusedPaneId: incoming.id,
-    maximizedPaneId: null,
-  })
-  return incoming.id
-}
-
 export function openPaneAsTab(pane: PaneNode): string {
   setState(withTab(state, pane))
   return pane.id

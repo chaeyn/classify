@@ -32,7 +32,6 @@ export function matchBrowserAppShortcut(
     if (input.shift) {
       if (code === 'BracketLeft' || key === '{') return 'previous-tab'
       if (code === 'BracketRight' || key === '}') return 'next-tab'
-      if (key === 'd' || code === 'KeyD') return 'split-down'
       if (key === 'o' || code === 'KeyO') return 'pop-out'
       if (key === 't' || code === 'KeyT') return 'reopen-closed-tab'
       if (key === 'Enter') return 'maximize'
@@ -45,10 +44,6 @@ export function matchBrowserAppShortcut(
 
   if (isFocusMove(input) && input.alt) {
     return focusOrMove(input, input.shift)
-  }
-
-  if (input.alt && input.shift && (key === 'd' || code === 'KeyD')) {
-    return 'split-down'
   }
 
   if (input.alt) return input.shift ? null : botSlot(key, code)

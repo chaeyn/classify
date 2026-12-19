@@ -20,7 +20,6 @@ import {
   openNewTab,
   requestPopOut,
   selectTab,
-  splitFocusedPane,
   toggleMaximizeFocused,
 } from './workspaceStore'
 import { reopenClosedTab } from './reopenClosedTab'
@@ -48,10 +47,6 @@ function runPaneAction(action: PaneKeyAction): void {
   lastActionAt = now
 
   switch (action.type) {
-    case 'split': {
-      focusAfterAction(splitFocusedPane(action.direction))
-      return
-    }
     case 'new-tab': {
       focusAfterAction(openNewTab())
       return

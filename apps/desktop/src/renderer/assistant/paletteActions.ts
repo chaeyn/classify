@@ -19,7 +19,6 @@ import {
   requestDockAllPoppedOut,
   requestPopOut,
   resetLayout,
-  splitFocusedPane,
   toggleMaximizeFocused,
 } from '../workspace/workspaceStore'
 import { findPane, findTabGroup, listTabGroups } from '../workspace/splitTree'
@@ -210,28 +209,6 @@ function registerBuiltinPaletteActions(): void {
       mergePaneIntoTabs(id)
       focusAfter(id)
     },
-  })
-  registerPaletteAction({
-    id: 'workspace:split-right',
-    group: 'workspace',
-    get title() {
-      return t('sidebar.palette.splitRight')
-    },
-    icon: 'panelRight',
-    keywords: ['split', 'pane'],
-    shortcut: (platform) => labels(platform).splitRight,
-    run: () => focusAfter(splitFocusedPane('row')),
-  })
-  registerPaletteAction({
-    id: 'workspace:split-down',
-    group: 'workspace',
-    get title() {
-      return t('sidebar.palette.splitDown')
-    },
-    icon: 'chevronDown',
-    keywords: ['split', 'pane'],
-    shortcut: (platform) => labels(platform).splitDown,
-    run: () => focusAfter(splitFocusedPane('column')),
   })
   registerPaletteAction({
     id: 'workspace:focus-pane',
