@@ -682,18 +682,31 @@ async function openRelayWebSocket(relay, server, timeoutMs = 15_000, onSocket = 
   return ws;
 }
 
-async function attachRelayPath(keyReach, session, options, connect, tunnel, onSocket) {
+async function attachRelayPath(keyReach, session, options, connect, tunnel, onSocket, isCancelled = () => false) {
   if (keyReach.relays.length === 0) throw new Error("the key reach has no relay");
   let lastError = null;
   let stage = "open";
+  const cancelled = () => {
+    const failure = new Error("the relay redial was cancelled");
+    failure.stage = stage;
+    return failure;
+  };
   for (const relay of keyReach.relays) {
+    if (isCancelled()) throw cancelled();
     let ws;
     try {
       ws = await openRelayWebSocket(relay, keyReach.server, options?.connectTimeoutMs ?? 15_000, onSocket);
     } catch (error) {
+      if (isCancelled()) throw cancelled();
       lastError = error;
       stage = "open";
       continue;
+    }
+    if (isCancelled()) {
+      try {
+        ws.terminate();
+      } catch {}
+      throw cancelled();
     }
     const counter = tunnel?.counters ?? { sent: 0, received: 0 };
     const stream = streamFromWebSocket(ws, counter, options?.netem ?? null);
@@ -706,6 +719,10 @@ async function attachRelayPath(keyReach, session, options, connect, tunnel, onSo
       const id = await session.attach(stream, { rank: connect.PATH_RANK.relay, kind: "relay" });
       return { ws, stream, counter, relay, id };
     } catch (error) {
+      if (isCancelled()) {
+        stage = "attach";
+        throw cancelled();
+      }
       lastError = error;
       stage = "attach";
       try {
@@ -1557,7 +1574,15 @@ async function createKeyClient(keyReach, identity, device, options, onAsk, proto
     const promise = (async () => {
       let attached;
       try {
-        attached = await attachRelayPath(keyReach, state.session, options, connect, state.tunnel, onSocket);
+        attached = await attachRelayPath(
+          keyReach,
+          state.session,
+          options,
+          connect,
+          state.tunnel,
+          onSocket,
+          () => generation !== relayGeneration || state.closed || currentState !== state || closing,
+        );
       } catch (error) {
         if (generation !== relayGeneration || state.closed || currentState !== state) return false;
         if (error !== null && typeof error === "object" && error.stage === "attach") {

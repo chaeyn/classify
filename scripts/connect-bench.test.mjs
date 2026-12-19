@@ -115,9 +115,13 @@ test("parseArgs takes network watch, defaults its runs, and keeps the timeout", 
     "3",
     "--network-timeout-ms",
     "1500",
+    "--network-direct-timeout-ms",
+    "1200",
   ]);
   assert.equal(timed.networkRuns, 3);
   assert.equal(timed.networkTimeoutMs, 1500);
+  assert.equal(timed.networkDirectTimeoutMs, 1200);
+  assert.equal(watched.networkDirectTimeoutMs, 5000);
   const client = parseArgs(["--client-session", "client.json", "--network-watch"]);
   assert.equal(client.networkWatch, true);
   assert.equal(client.networkRuns, 0);
