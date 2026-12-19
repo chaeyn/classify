@@ -13,7 +13,6 @@ import {
   ConnectSession,
   fromBase64url,
   PATH_RANK,
-  SESSION_ID_BYTES,
   type ConnectStream,
 } from "@chaeyn/maru-protocol/connect";
 import { findDeviceByPublicKey } from "../devices/devices.js";
@@ -84,78 +83,6 @@ function startProtocol(
   return session;
 }
 
-interface BufferedInput {
-  first(): Promise<Uint8Array | null>;
-  replay(): ConnectStream;
-  close(code: number, reason: string): void;
-}
-
-function bufferedStream(stream: ConnectStream): BufferedInput {
-  let listener: ((data: Uint8Array) => void) | null = null;
-  let closeListener: ((code: number, reason: string) => void) | null = null;
-  const queue: Uint8Array[] = [];
-  let closed: { readonly code: number; readonly reason: string } | null = null;
-  let waiter: ((data: Uint8Array | null) => void) | null = null;
-  stream.onmessage = (data) => {
-    if (listener !== null) {
-      listener(data);
-      return;
-    }
-    queue.push(data);
-    if (waiter !== null) {
-      const next = waiter;
-      waiter = null;
-      next(data);
-    }
-  };
-  stream.onclose = (code, reason) => {
-    closed = { code, reason };
-    if (listener === null && waiter !== null) {
-      const next = waiter;
-      waiter = null;
-      next(null);
-    }
-    closeListener?.(code, reason);
-  };
-  return {
-    first() {
-      const queued = queue[0];
-      if (queued !== undefined) return Promise.resolve(queued);
-      if (closed !== null) return Promise.resolve(null);
-      return new Promise((resolve) => {
-        waiter = resolve;
-      });
-    },
-    replay() {
-      return {
-        get onmessage() {
-          return listener;
-        },
-        set onmessage(next) {
-          listener = next;
-          if (next === null) return;
-          for (const data of queue.splice(0)) next(data);
-        },
-        get onclose() {
-          return closeListener;
-        },
-        set onclose(next) {
-          closeListener = next;
-        },
-        send(data) {
-          stream.send(data);
-        },
-        close(code, reason) {
-          stream.close(code, reason);
-        },
-      };
-    },
-    close(code, reason) {
-      stream.close(code, reason);
-    },
-  };
-}
-
 export async function acceptConnect(
   services: Services,
   stream: ConnectStream,
@@ -163,18 +90,7 @@ export async function acceptConnect(
   log: ConnectLog,
   sessions: ConnectSessionRegistry,
 ): Promise<void> {
-  const input = bufferedStream(stream);
-  const first = await input.first();
-  if (first === null) return;
-  if (
-    first.length >= SESSION_ID_BYTES &&
-    sessions.get(base64url(first.subarray(0, SESSION_ID_BYTES))) !== undefined
-  ) {
-    const attached = await sessions.accept(input.replay(), { rank: PATH_RANK.relay, kind: "relay" });
-    if (attached === null) input.close(4403, "attach refused");
-    return;
-  }
-  const session = await ConnectSession.accept(input.replay(), {
+  const session = await ConnectSession.accept(stream, {
     identity: {
       ed25519PublicKey: fromBase64url(identity.publicKey),
       ed25519PrivateKey: identity.privateKey,
