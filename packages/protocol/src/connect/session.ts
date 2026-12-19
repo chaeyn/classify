@@ -915,7 +915,17 @@ export class ConnectSession {
         this.#noteReceived(opened.channel);
         return;
       }
-      if (opened.counter > expected) return;
+      if (opened.counter > expected) {
+        if (
+          opened.channel === 0 &&
+          opened.plaintext.length >= 2 &&
+          opened.plaintext[0] === INTERNAL_PREFIX &&
+          opened.plaintext[1] === INTERNAL_ATTACHED
+        ) {
+          this.#handleInternal(INTERNAL_ATTACHED, opened.plaintext.subarray(2), path);
+        }
+        return;
+      }
       this.#receiveCounters[opened.channel] = expected + 1n;
     } else if (!this.#replay.accept(opened.counter)) {
       return;
