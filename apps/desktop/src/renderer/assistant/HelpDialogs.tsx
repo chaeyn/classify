@@ -46,7 +46,6 @@ function shortcutGroups(platform: string, t: Translate): readonly Group[] {
         { label: t('help.shortcuts.reopenTab'), keys: pane.reopenClosedTab },
         { label: t('help.shortcuts.nextTab'), keys: pane.nextTab },
         { label: t('help.shortcuts.previousTab'), keys: pane.previousTab },
-        { label: t('help.shortcuts.splitRight'), keys: pane.splitRight },
         { label: t('help.shortcuts.splitDown'), keys: pane.splitDown },
         { label: t('help.shortcuts.maximize'), keys: pane.maximize },
         { label: t('help.shortcuts.popOut'), keys: pane.popOut },
