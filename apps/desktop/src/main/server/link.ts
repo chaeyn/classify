@@ -5,9 +5,10 @@ import {
   type NoiseKeypair,
 } from '@chaeyn/maru-protocol/connect'
 import { randomBytes, type KeyObject } from 'node:crypto'
+import { backoffDelay } from '../connection/backoff'
 import { errorStack } from '../nativeCallback'
 import { startLocalBridge, type LocalBridge } from '../connect/bridge'
-import { dialKeyReach } from '../connect/dial'
+import { attachKeyRelay, dialKeyReach } from '../connect/dial'
 import { startDirectPath, type DirectPath } from '../connect/webrtc'
 import {
   startSshForward,
@@ -98,6 +99,7 @@ export function openReachLink(options: ReachLinkOptions): ReachLink {
   let keyFailure: string | null = null
   let relayLimit: { resetAt: string } | null = null
   let keyRttTimer: ReturnType<typeof setInterval> | null = null
+  let stopKeyRelay: () => void = () => undefined
 
   const currentRelayLimit = () => {
     if (relayLimit === null) return null
@@ -223,6 +225,50 @@ export function openReachLink(options: ReachLinkOptions): ReachLink {
           relayLimit = null
           keyPath = session.path
           keyRtt = keyPath?.rtt ?? null
+          let relayRetry: ReturnType<typeof setTimeout> | null = null
+          let relayStopped = false
+          let relayConnecting = false
+          const reconnectRelay = (attempt: number) => {
+            if (relayStopped || keySession !== session || session.closed) return
+            if (session.pathIdFor('relay') !== null || relayRetry !== null) return
+            if (relayConnecting) return
+            relayConnecting = true
+            void (async () => {
+              let lastError: unknown = null
+              for (const relay of reach.relays) {
+                if (relayStopped || keySession !== session || session.closed) return
+                if (session.pathIdFor('relay') !== null) return
+                try {
+                  await attachKeyRelay(session, relay, reach.server)
+                  options.log(`relay path reattached through ${relay}`)
+                  return
+                } catch (error) {
+                  lastError = error
+                }
+              }
+              throw lastError instanceof Error ? lastError : new Error('the key reach has no relay')
+            })()
+              .catch((error: unknown) => {
+                if (relayStopped || keySession !== session || session.closed) return
+                const nextAttempt = attempt + 1
+                const retryInMs = backoffDelay(nextAttempt, Math.random)
+                const reason = error instanceof Error ? error.message : String(error)
+                options.log(`relay path reconnect failed: ${reason}; retrying in ${String(retryInMs)} ms`)
+                relayRetry = setTimeout(() => {
+                  relayRetry = null
+                  reconnectRelay(nextAttempt)
+                }, retryInMs)
+                relayRetry.unref?.()
+              })
+              .finally(() => {
+                relayConnecting = false
+              })
+          }
+          stopKeyRelay = () => {
+            relayStopped = true
+            if (relayRetry !== null) clearTimeout(relayRetry)
+            relayRetry = null
+          }
           const bridge = await startLocalBridge(session)
           keyBridge = bridge
           direct = startDirectPath(session, {
@@ -239,6 +285,12 @@ export function openReachLink(options: ReachLinkOptions): ReachLink {
             keyRtt = path?.rtt ?? null
             if (path?.kind === 'relay') relayLimit = null
             if (path !== null) void measureKeyRtt(session)
+            if (session.pathIdFor('relay') === null) {
+              if (currentRelayLimit() === null) reconnectRelay(0)
+            } else if (relayRetry !== null) {
+              clearTimeout(relayRetry)
+              relayRetry = null
+            }
             sink?.status(status())
           })
           session.onpathlost = (code, reason) => {
@@ -292,6 +344,7 @@ export function openReachLink(options: ReachLinkOptions): ReachLink {
     wake: () => client?.wake(),
     stop() {
       sink = null
+      stopKeyRelay()
       hangUp()
       forward?.stop()
       direct?.close()
