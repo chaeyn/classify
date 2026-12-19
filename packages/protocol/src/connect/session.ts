@@ -23,7 +23,7 @@ const ACK_INTERVAL_MS = 100;
 const ACK_FRAMES = 64;
 const REKEY_AFTER_MS = 24 * 60 * 60 * 1000;
 const REKEY_AFTER_FRAMES = 2 ** 32;
-const SESSION_ID_BYTES = 16;
+export const SESSION_ID_BYTES = 16;
 const PING_INTERVAL_MS = 1_000;
 const MIN_PING_TIMEOUT_MS = 300;
 const DEFAULT_PING_RTT_MS = 300;
@@ -915,7 +915,17 @@ export class ConnectSession {
         this.#noteReceived(opened.channel);
         return;
       }
-      if (opened.counter > expected) return;
+      if (opened.counter > expected) {
+        if (
+          opened.channel === 0 &&
+          opened.plaintext.length >= 2 &&
+          opened.plaintext[0] === INTERNAL_PREFIX &&
+          opened.plaintext[1] === INTERNAL_ATTACHED
+        ) {
+          this.#handleInternal(INTERNAL_ATTACHED, opened.plaintext.subarray(2), path);
+        }
+        return;
+      }
       this.#receiveCounters[opened.channel] = expected + 1n;
     } else if (!this.#replay.accept(opened.counter)) {
       return;

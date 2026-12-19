@@ -13,6 +13,7 @@ import {
   ConnectSession,
   fromBase64url,
   PATH_RANK,
+  SESSION_ID_BYTES,
   type ConnectStream,
 } from "@chaeyn/maru-protocol/connect";
 import { findDeviceByPublicKey } from "../devices/devices.js";
@@ -83,6 +84,82 @@ function startProtocol(
   return session;
 }
 
+const PATH_LOST_GRACE_MS = 1_000;
+const NOISE_FIRST_MESSAGE_BYTES = 32;
+
+interface BufferedInput {
+  first(): Promise<Uint8Array | null>;
+  replay(): ConnectStream;
+  close(code: number, reason: string): void;
+}
+
+function bufferedStream(stream: ConnectStream): BufferedInput {
+  let listener: ((data: Uint8Array) => void) | null = null;
+  let closeListener: ((code: number, reason: string) => void) | null = null;
+  const queue: Uint8Array[] = [];
+  let closed: { readonly code: number; readonly reason: string } | null = null;
+  let waiter: ((data: Uint8Array | null) => void) | null = null;
+  stream.onmessage = (data) => {
+    if (listener !== null) {
+      listener(data);
+      return;
+    }
+    queue.push(data);
+    if (waiter !== null) {
+      const next = waiter;
+      waiter = null;
+      next(data);
+    }
+  };
+  stream.onclose = (code, reason) => {
+    closed = { code, reason };
+    if (listener === null && waiter !== null) {
+      const next = waiter;
+      waiter = null;
+      next(null);
+    }
+    closeListener?.(code, reason);
+  };
+  return {
+    first() {
+      const queued = queue[0];
+      if (queued !== undefined) return Promise.resolve(queued);
+      if (closed !== null) return Promise.resolve(null);
+      return new Promise((resolve) => {
+        waiter = resolve;
+      });
+    },
+    replay() {
+      return {
+        get onmessage() {
+          return listener;
+        },
+        set onmessage(next) {
+          listener = next;
+          if (next === null) return;
+          for (const data of queue.splice(0)) next(data);
+        },
+        get onclose() {
+          return closeListener;
+        },
+        set onclose(next) {
+          closeListener = next;
+          if (next !== null && closed !== null) next(closed.code, closed.reason);
+        },
+        send(data) {
+          stream.send(data);
+        },
+        close(code, reason) {
+          stream.close(code, reason);
+        },
+      };
+    },
+    close(code, reason) {
+      stream.close(code, reason);
+    },
+  };
+}
+
 export async function acceptConnect(
   services: Services,
   stream: ConnectStream,
@@ -90,7 +167,19 @@ export async function acceptConnect(
   log: ConnectLog,
   sessions: ConnectSessionRegistry,
 ): Promise<void> {
-  const session = await ConnectSession.accept(stream, {
+  const input = bufferedStream(stream);
+  const first = await input.first();
+  if (first === null) return;
+  if (first.length >= SESSION_ID_BYTES && first.length !== NOISE_FIRST_MESSAGE_BYTES) {
+    if (sessions.get(base64url(first.subarray(0, SESSION_ID_BYTES))) !== undefined) {
+      const attached = await sessions.accept(input.replay(), { rank: PATH_RANK.relay, kind: "relay" });
+      if (attached === null) input.close(4403, "attach refused");
+      return;
+    }
+    input.close(4404, "no session");
+    return;
+  }
+  const session = await ConnectSession.accept(input.replay(), {
     identity: {
       ed25519PublicKey: fromBase64url(identity.publicKey),
       ed25519PrivateKey: identity.privateKey,
@@ -118,15 +207,31 @@ export async function acceptConnect(
       if (accepted === null) direct.close(4403, "attach refused");
     },
   });
+  let pathLostTimer: ReturnType<typeof setTimeout> | null = null;
+  const cancelPathLost = () => {
+    if (pathLostTimer === null) return;
+    clearTimeout(pathLostTimer);
+    pathLostTimer = null;
+  };
   session.addCloseListener(() => {
+    cancelPathLost();
     webrtc.close();
   });
   const peerKey = base64url(session.peer.ed25519PublicKey);
   const known = findDeviceByPublicKey(services.db, peerKey);
   log("info", "connect-peer", { known: known === null ? 0 : 1, revoked: known?.revoked === true ? 1 : 0 });
   const control = controlStream(session, mux);
+  session.addPathListener((path) => {
+    if (path !== null) cancelPathLost();
+  });
   session.onpathlost = (code, reason) => {
-    control.close(code, reason);
+    if (pathLostTimer !== null) return;
+    pathLostTimer = setTimeout(() => {
+      pathLostTimer = null;
+      if (session.closed || session.hasPath) return;
+      control.close(code, reason);
+    }, PATH_LOST_GRACE_MS);
+    pathLostTimer.unref();
   };
   let protocol: Session | null = null;
   session.subscribe(3, (data) => {

@@ -213,6 +213,9 @@ interface DirectPathOptions {
   readonly iceServers?: readonly string[]
   readonly onPath?: (path: ConnectPathInfo | null) => void
   readonly networkPollMs?: number
+  readonly networkRead?: () => string
+  readonly onNetworkChange?: () => void
+  readonly createPeer?: (label: string) => WebRtcPeer
   readonly report?: NativeErrorReporter
 }
 
@@ -224,15 +227,19 @@ export function startDirectPath(
   session: ConnectSession,
   options: DirectPathOptions = {},
 ): DirectPath {
+  const label = options.label ?? `maru-${session.id ?? 'client'}`
+  const createPeer =
+    options.createPeer ??
+    ((peerLabel: string) =>
+      createWebRtcPeer(
+        peerLabel,
+        options.iceServers ?? CONNECT_ICE_SERVERS,
+        options.report ? { report: options.report } : {},
+      ))
   const link = attachWebRtc({
     session,
     role: 'offerer',
-    createPeer: () =>
-      createWebRtcPeer(
-        options.label ?? `maru-${session.id ?? 'client'}`,
-        options.iceServers ?? CONNECT_ICE_SERVERS,
-        options.report ? { report: options.report } : {},
-      ),
+    createPeer: () => createPeer(label),
     onStream: async (stream) => {
       const id = await attachPath(session, stream, {
         rank: PATH_RANK.direct,
@@ -247,9 +254,13 @@ export function startDirectPath(
   })
   const stopWatching = watchNetwork(
     () => {
+      options.onNetworkChange?.()
       void link.restart().catch(() => undefined)
     },
-    { intervalMs: options.networkPollMs ?? 1_000 },
+    {
+      intervalMs: options.networkPollMs ?? 1_000,
+      ...(options.networkRead === undefined ? {} : { read: options.networkRead }),
+    },
   )
   const unsubscribe = session.addPathListener((path) => {
     options.onPath?.(path)

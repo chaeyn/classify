@@ -30,13 +30,47 @@ export async function startLocalBridge(session: ConnectSession): Promise<LocalBr
   const encoder = new TextEncoder()
   let current: WsSocket | null = null
   let pending: string[] = []
+  let pendingSession: Uint8Array[] = []
+
+  const flushSession = (): void => {
+    while (pendingSession.length > 0) {
+      const frame = pendingSession[0]
+      if (frame === undefined || !session.hasPath) return
+      try {
+        session.send(0, frame)
+      } catch {
+        return
+      }
+      pendingSession.shift()
+    }
+  }
+
+  const sendSession = (frame: Uint8Array): void => {
+    if (!session.hasPath) {
+      pendingSession.push(frame)
+      return
+    }
+    try {
+      session.send(0, frame)
+    } catch {
+      if (!session.hasPath) {
+        pendingSession.push(frame)
+        return
+      }
+      throw new Error('the key reach could not send the frame')
+    }
+  }
+
+  const stopPath = session.addPathListener((path) => {
+    if (path !== null) flushSession()
+  })
 
   const onConnection = (socket: WsSocket): void => {
     current = socket
     for (const text of pending.splice(0)) socket.send(text)
     socket.on('message', (data: unknown, isBinary: boolean) => {
       const body = isBinary ? decoder.decode(new Uint8Array(data as Buffer)) : text(data)
-      session.send(0, encoder.encode(body))
+      sendSession(encoder.encode(body))
     })
     socket.on('close', () => {
       if (current === socket) current = null
@@ -77,7 +111,9 @@ export async function startLocalBridge(session: ConnectSession): Promise<LocalBr
       session.onmessage = null
       // oxlint-disable-next-line unicorn/prefer-add-event-listener
       session.onclose = null
+      stopPath()
       pending = []
+      pendingSession = []
       for (const socket of sockets.clients) socket.terminate()
       await new Promise<void>((resolve) => {
         sockets.close(() => {

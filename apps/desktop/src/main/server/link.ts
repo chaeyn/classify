@@ -8,7 +8,7 @@ import { randomBytes, type KeyObject } from 'node:crypto'
 import { backoffDelay } from '../connection/backoff'
 import { errorStack } from '../nativeCallback'
 import { startLocalBridge, type LocalBridge } from '../connect/bridge'
-import { dialKeyReach } from '../connect/dial'
+import { attachKeyRelay, dialKeyReach } from '../connect/dial'
 import { startDirectPath, type DirectPath } from '../connect/webrtc'
 import {
   startSshForward,
@@ -222,9 +222,29 @@ export function openReachLink(options: ReachLinkOptions): ReachLink {
       let keyRetryTimer: ReturnType<typeof setTimeout> | null = null
       let keyAttempt = 0
       let keyConnecting = false
+      let relayRetryTimer: ReturnType<typeof setTimeout> | null = null
+      let relayAttempt = 0
+      let relayDialToken = 0
+      let cancelRelaySocket: (() => void) | null = null
       const keyUnsubscribers: (() => void)[] = []
 
+      const cancelRelayRedial = () => {
+        relayDialToken += 1
+        if (relayRetryTimer !== null) {
+          clearTimeout(relayRetryTimer)
+          relayRetryTimer = null
+        }
+        const cancel = cancelRelaySocket
+        cancelRelaySocket = null
+        if (cancel !== null) {
+          try {
+            cancel()
+          } catch {} // oxlint-disable-line no-empty
+        }
+      }
+
       const stopKeySession = () => {
+        cancelRelayRedial()
         for (const unsubscribe of keyUnsubscribers.splice(0)) unsubscribe()
         if (keyRttTimer !== null) clearInterval(keyRttTimer)
         keyRttTimer = null
@@ -258,6 +278,115 @@ export function openReachLink(options: ReachLinkOptions): ReachLink {
         keyFailure = 'The secure path is reconnecting.'
         stopKeySession()
         sink?.status(status())
+        if (keyRetryTimer !== null) {
+          clearTimeout(keyRetryTimer)
+          keyRetryTimer = null
+        }
+        keyAttempt = 0
+        scheduleKeyReconnect(0)
+      }
+
+      const redialRelay = () => {
+        if (keyStopped) return
+        const session = keySession
+        if (session === null || session.closed) return
+        if (currentRelayLimit() !== null) return
+        if (relayRetryTimer !== null) {
+          clearTimeout(relayRetryTimer)
+          relayRetryTimer = null
+        }
+        relayDialToken += 1
+        const token = relayDialToken
+        const previous = cancelRelaySocket
+        cancelRelaySocket = null
+        if (previous !== null) {
+          try {
+            previous()
+          } catch {} // oxlint-disable-line no-empty
+        }
+        const attempt = async (): Promise<void> => {
+          let lastError: unknown = null
+          let stage: string | undefined
+          for (const relay of reach.relays) {
+            if (keyStopped || keySession !== session || session.closed || token !== relayDialToken)
+              return
+            try {
+              const attached = await attachKeyRelay(session, relay, reach.server, {
+                onSocket: (cancel) => {
+                  if (token !== relayDialToken) {
+                    cancel()
+                    return
+                  }
+                  cancelRelaySocket = cancel
+                },
+              })
+              if (
+                keyStopped ||
+                keySession !== session ||
+                session.closed ||
+                token !== relayDialToken
+              ) {
+                try {
+                  session.dropPath(attached.id, 1006, 'cancelled relay attach')
+                } catch {} // oxlint-disable-line no-empty
+                try {
+                  attached.close()
+                } catch {} // oxlint-disable-line no-empty
+                return
+              }
+              relayAttempt = 0
+              cancelRelaySocket = null
+              for (const path of session.paths) {
+                if (path.kind !== 'relay' || path.id === attached.id) continue
+                try {
+                  session.dropPath(path.id, 1006, 'replaced relay')
+                } catch {} // oxlint-disable-line no-empty
+              }
+              options.log(`relay path reattached through ${relay}`)
+              return
+            } catch (error) {
+              lastError = error
+              stage =
+                typeof error === 'object' && error !== null && 'stage' in error
+                  ? String((error as { stage?: unknown }).stage)
+                  : undefined
+            }
+          }
+          if (keyStopped || keySession !== session || session.closed || token !== relayDialToken)
+            return
+          if (stage === 'attach') {
+            restartKeyReach()
+            return
+          }
+          const nextAttempt = relayAttempt
+          relayAttempt += 1
+          const retryInMs = backoffDelay(nextAttempt, Math.random)
+          const reason =
+            lastError instanceof Error
+              ? lastError.message
+              : String(lastError ?? 'the key reach has no relay')
+          options.log(`relay path reconnect failed: ${reason}; retrying in ${String(retryInMs)} ms`)
+          relayRetryTimer = setTimeout(() => {
+            relayRetryTimer = null
+            redialRelay()
+          }, retryInMs)
+          relayRetryTimer.unref?.()
+        }
+        void attempt()
+      }
+
+      const networkChanged = () => {
+        if (keyStopped) return
+        if (keySession !== null && !keySession.closed) {
+          redialRelay()
+          return
+        }
+        if (keyConnecting) return
+        if (keyRetryTimer !== null) {
+          clearTimeout(keyRetryTimer)
+          keyRetryTimer = null
+        }
+        keyAttempt = 0
         scheduleKeyReconnect(0)
       }
 
@@ -286,6 +415,7 @@ export function openReachLink(options: ReachLinkOptions): ReachLink {
           direct = startDirectPath(session, {
             label: `maru-desktop-${options.device}`,
             report: (label, error) => logError(`${label} callback failed: ${errorStack(error)}`),
+            onNetworkChange: networkChanged,
             onPath: (path) => {
               keyPath = path
               if (path !== null) keyRtt = path.rtt
@@ -299,7 +429,7 @@ export function openReachLink(options: ReachLinkOptions): ReachLink {
               if (path?.kind === 'relay') relayLimit = null
               if (path !== null) void measureKeyRtt(session)
               if (keySession === session && session.pathIdFor('relay') === null) {
-                if (currentRelayLimit() === null) restartKeyReach()
+                if (currentRelayLimit() === null) redialRelay()
               }
               sink?.status(status())
             }),
@@ -341,6 +471,7 @@ export function openReachLink(options: ReachLinkOptions): ReachLink {
         keyStopped = true
         if (keyRetryTimer !== null) clearTimeout(keyRetryTimer)
         keyRetryTimer = null
+        cancelRelayRedial()
         stopKeySession()
       }
       void connectKeyReach()
