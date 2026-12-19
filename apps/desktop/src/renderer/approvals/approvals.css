@@ -75,6 +75,11 @@
   margin: 0;
 }
 
+.approval-detail {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 .approval-meta {
   display: grid;
   grid-template-columns: fit-content(min(35%, calc(var(--space-8) * 4))) minmax(0, 1fr);
