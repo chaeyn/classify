@@ -24,10 +24,7 @@ describe('matchPaneKey on macOS', () => {
     expect(matchPaneKey(key({ key: 't', code: 'KeyT', metaKey: true }), 'darwin')).toEqual({
       type: 'new-tab',
     })
-    expect(matchPaneKey(key({ key: 'd', code: 'KeyD', metaKey: true }), 'darwin')).toEqual({
-      type: 'split',
-      direction: 'row',
-    })
+    expect(matchPaneKey(key({ key: 'd', code: 'KeyD', metaKey: true }), 'darwin')).toBeNull()
     expect(
       matchPaneKey(key({ key: 'd', code: 'KeyD', metaKey: true, shiftKey: true }), 'darwin'),
     ).toEqual({ type: 'split', direction: 'column' })
@@ -76,13 +73,13 @@ describe('matchPaneKey on macOS', () => {
 })
 
 describe('matchPaneKey on Linux', () => {
-  it('uses Ctrl+T for new tab and Ctrl+Shift for split, maximize, pop-out, and close', () => {
+  it('uses Ctrl+T for new tab and Ctrl+Shift for maximize, pop-out, and close', () => {
     expect(matchPaneKey(key({ key: 't', code: 'KeyT', ctrlKey: true }), 'linux')).toEqual({
       type: 'new-tab',
     })
     expect(
       matchPaneKey(key({ key: 'd', code: 'KeyD', ctrlKey: true, shiftKey: true }), 'linux'),
-    ).toEqual({ type: 'split', direction: 'row' })
+    ).toBeNull()
     expect(
       matchPaneKey(
         key({ key: 'd', code: 'KeyD', ctrlKey: true, shiftKey: true, altKey: true }),
@@ -148,13 +145,14 @@ describe('matchPaneKey F6', () => {
 describe('paneShortcutLabels', () => {
   it('returns mac and linux labels', () => {
     expect(paneShortcutLabels('darwin').newTab).toBe('⌘T')
-    expect(paneShortcutLabels('darwin').splitRight).toBe('⌘D')
+    expect(paneShortcutLabels('darwin').splitRight).toBeNull()
     expect(paneShortcutLabels('darwin').popOut).toBe('⌘⇧O')
     expect(paneShortcutLabels('linux').newTab).toBe('Ctrl+T')
     expect(paneShortcutLabels('darwin').reopenClosedTab).toBe('⌘⇧T')
     expect(paneShortcutLabels('linux').close).toBe('Ctrl+Shift+W')
     expect(paneShortcutLabels('linux').reopenClosedTab).toBe('Ctrl+Shift+T')
     expect(paneShortcutLabels('linux').popOut).toBe('Ctrl+Shift+O')
+    expect(paneShortcutLabels('linux').splitRight).toBeNull()
   })
 })
 
