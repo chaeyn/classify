@@ -1898,9 +1898,7 @@ export async function measureNetworkWatch(options, connection, deps = {}) {
       { intervalMs: pollMs, read },
     );
     firstTimer = setTimeout(() => {
-      rejectFirstChange(
-        new Error(`no network interface change within ${String(Math.max(1, Math.round(deadline - performance.now())))} ms`),
-      );
+      rejectFirstChange(new Error(`no network interface change within ${String(timeoutMs)} ms`));
     }, Math.max(1, deadline - performance.now()));
     prompt(
       `network watch: run ${String(run)} of ${String(attempts)} switch network now (timeout ${String(round(timeoutMs / 1000, 1))} s)`,
