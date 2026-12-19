@@ -5,11 +5,14 @@ import { shellJoin, shellQuote } from "@chaeyn/maru-runner";
 import { APPROVAL_EXPIRED } from "../approvals/constants.js";
 import { writeAudit } from "../approvals/audit.js";
 import { requestApproval } from "../approvals/store.js";
+import { readBot } from "../bots/bots.js";
 import { text, textOrNull } from "../db/rows.js";
 import { readDevice } from "../devices/devices.js";
 import { requireExecDevice } from "../exec/device-exec.js";
 import { localHost, sshHost } from "../exec/host.js";
 import { deviceAsks } from "../join/ask.js";
+import { classifyCommand } from "../permissions/command.js";
+import { decide } from "../permissions/decide.js";
 import { MethodError } from "../protocol/errors.js";
 import type { Caller, Services } from "../protocol/dispatch.js";
 import { redactStoredText } from "../tools/redact.js";
@@ -190,7 +193,7 @@ export async function newTerminal(
     if (error instanceof TerminalCommandError) throw new MethodError("invalid_params", error.message);
     throw error;
   }
-  if (caller.kind === "bot") await allowForBot(services, caller, device, display);
+  if (caller.kind === "bot") await allowForBot(services, caller, device, folder, display);
   const actor = actorOf(caller);
   const target = `${device.id} ${redactStoredText(display)}`.slice(0, AUDIT_MAX);
   try {
@@ -219,8 +222,23 @@ async function allowForBot(
   services: Services,
   caller: Extract<Caller, { kind: "bot" }>,
   device: Device,
+  folder: string,
   display: string,
 ): Promise<void> {
+  const mode = readBot(services.db, caller.botId)?.permission ?? "full";
+  const { effect, alwaysAsk } = classifyCommand(display, "", "");
+  const decision = decide(
+    mode,
+    { tool: "terminal.new", effect, contained: false, command: display, alwaysAsk, settingsChange: false, review: null, connector: null },
+    { allowlist: [], orchestrator: caller.orchestrator },
+  );
+  if (decision === "deny") throw new MethodError("forbidden", "a bot cannot open this terminal");
+  if (mode === "full" && decision === "allow") return;
+  const redacted = redactStoredText(display);
+  const app = connectedAppFor(services.db, device) !== null;
+  const summaryTarget = app ? `a Maru Terminal tab on ${device.name}` : `the system terminal on ${device.name}`;
+  const place = folder === "~" ? "" : ` in ${folder}`;
+  const detailTarget = app ? "Maru Terminal tab" : "system terminal";
   const answer = await requestApproval({
     db: services.db,
     hub: services.hub,
@@ -229,8 +247,8 @@ async function allowForBot(
     conversationId: caller.conversationId,
     turnId: caller.turnId,
     tool: "terminal.new",
-    summary: `Open a terminal on ${device.name}: ${redactStoredText(display)}`.slice(0, 200),
-    detail: redactStoredText(display),
+    summary: `Open ${summaryTarget}${place}: ${redacted}`.slice(0, 200),
+    detail: `Device: ${device.name}\nFolder: ${folder}\nOpens in: ${detailTarget}\nCommand: ${redacted}`,
     actor: `bot:${caller.botId}`,
   });
   if (answer === "allow") return;
