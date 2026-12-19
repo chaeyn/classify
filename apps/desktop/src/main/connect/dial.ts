@@ -54,23 +54,63 @@ function webSocketStream(ws: WsSocket): ConnectStream {
   return stream
 }
 
+interface OpenRelayOptions {
+  readonly timeoutMs?: number
+  readonly onSocket?: (cancel: () => void) => void
+}
+
 async function openRelayStream(
   relay: string,
   server: string,
+  options: OpenRelayOptions = {},
 ): Promise<{ readonly stream: ConnectStream; readonly close: () => void }> {
   const ws = new WebSocket(relaySocketUrl(relay, server))
+  let cancelled = false
+  let cancelOpen: (() => void) | null = null
+  options.onSocket?.(() => {
+    if (cancelled) return
+    cancelled = true
+    try {
+      ws.terminate()
+    } catch {} // oxlint-disable-line no-empty
+    cancelOpen?.()
+  })
   const stream = webSocketStream(ws)
   await new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      reject(new Error('the relay did not answer'))
-    }, 15_000)
-    ws.once('open', () => {
+    if (cancelled) {
+      reject(new Error('the relay socket was cancelled'))
+      return
+    }
+    let settled = false
+    const finish = (error?: Error) => {
+      if (settled) return
+      settled = true
       clearTimeout(timer)
-      resolve()
+      if (error === undefined) {
+        resolve()
+      } else {
+        if (!cancelled) {
+          try {
+            ws.terminate()
+          } catch {} // oxlint-disable-line no-empty
+        }
+        reject(error)
+      }
+    }
+    const timer = setTimeout(() => {
+      finish(new Error('the relay did not answer'))
+    }, options.timeoutMs ?? 15_000)
+    cancelOpen = () => {
+      finish(new Error('the relay socket was cancelled'))
+    }
+    ws.once('open', () => {
+      finish()
     })
     ws.once('error', (error: Error) => {
-      clearTimeout(timer)
-      reject(error)
+      finish(error)
+    })
+    ws.on('close', () => {
+      finish(new Error('the relay closed before it answered'))
     })
   })
   return {
@@ -78,6 +118,53 @@ async function openRelayStream(
     close: () => {
       ws.close()
     },
+  }
+}
+
+export interface AttachRelayOptions {
+  readonly timeoutMs?: number
+  readonly onSocket?: (cancel: () => void) => void
+}
+
+export interface AttachedRelay {
+  readonly id: number
+  close(): void
+}
+
+export async function attachKeyRelay(
+  session: ConnectSession,
+  relay: string,
+  server: string,
+  options: AttachRelayOptions = {},
+): Promise<AttachedRelay> {
+  const timeoutMs = options.timeoutMs ?? 15_000
+  let opened: { readonly stream: ConnectStream; readonly close: () => void }
+  try {
+    opened = await openRelayStream(relay, server, {
+      timeoutMs,
+      ...(options.onSocket === undefined ? {} : { onSocket: options.onSocket }),
+    })
+  } catch (error) {
+    const failure = error instanceof Error ? error : new Error(String(error))
+    throw Object.assign(failure, { stage: 'open' as const })
+  }
+  let timer: ReturnType<typeof setTimeout> | null = null
+  try {
+    const id = await Promise.race([
+      session.attach(opened.stream, { rank: PATH_RANK.relay, kind: 'relay' }),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          reject(new Error('the relay attach timed out'))
+        }, timeoutMs)
+      }),
+    ])
+    if (timer !== null) clearTimeout(timer)
+    return { id, close: opened.close }
+  } catch (error) {
+    if (timer !== null) clearTimeout(timer)
+    opened.close()
+    const failure = error instanceof Error ? error : new Error(String(error))
+    throw Object.assign(failure, { stage: 'attach' as const })
   }
 }
 

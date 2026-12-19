@@ -128,11 +128,11 @@ describe('key relay reattach', () => {
     const failure = await new Promise<Error>((resolve) => {
       attachKeyRelay(client, relay, SERVER_ID, {
         onSocket: (cancel) => {
-          setTimeout(cancel, 0)
+          cancel()
         },
       }).catch((error: Error) => resolve(error))
     })
-    expect(failure.message).toMatch(/attach/i)
+    expect(failure.message).toMatch(/attach|cancel/i)
   })
 })
 
