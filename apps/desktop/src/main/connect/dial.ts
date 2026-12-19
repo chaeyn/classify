@@ -131,17 +131,19 @@ export interface AttachedRelay {
   close(): void
 }
 
+const RELAY_ATTACH_TIMEOUT_MS = 5_000
+
 export async function attachKeyRelay(
   session: ConnectSession,
   relay: string,
   server: string,
   options: AttachRelayOptions = {},
 ): Promise<AttachedRelay> {
-  const timeoutMs = options.timeoutMs ?? 15_000
+  const timeoutMs = options.timeoutMs ?? RELAY_ATTACH_TIMEOUT_MS
   let opened: { readonly stream: ConnectStream; readonly close: () => void }
   try {
     opened = await openRelayStream(relay, server, {
-      timeoutMs,
+      timeoutMs: 15_000,
       ...(options.onSocket === undefined ? {} : { onSocket: options.onSocket }),
     })
   } catch (error) {

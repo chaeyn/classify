@@ -28,6 +28,7 @@ const BENCH_VERSION = "0.1.0-beta.1";
 export const TRANSFER_MARKER = "BENCH_TRANSFER_GO";
 export const CLIENT_ERROR_MARKER = "BENCH_TRANSFER_ERROR";
 const DIRECT_ATTACH_TIMEOUT_MS = 20_000;
+const RELAY_ATTACH_TIMEOUT_MS = 5_000;
 const require = createRequire(import.meta.url);
 
 export function clientErrorMarker(message) {
@@ -716,7 +717,10 @@ async function attachRelayPath(keyReach, session, options, connect, tunnel, onSo
       } catch {}
     });
     try {
-      const id = await session.attach(stream, { rank: connect.PATH_RANK.relay, kind: "relay" });
+      const id = await withTimeout(
+        session.attach(stream, { rank: connect.PATH_RANK.relay, kind: "relay" }),
+        Math.min(options?.connectTimeoutMs ?? RELAY_ATTACH_TIMEOUT_MS, RELAY_ATTACH_TIMEOUT_MS),
+      );
       return { ws, stream, counter, relay, id };
     } catch (error) {
       if (isCancelled()) {
