@@ -34,7 +34,8 @@ function webSocketStream(ws: WebSocket): ConnectStream {
       ws.send(Buffer.from(data));
     },
     close(code, reason) {
-      ws.close(code, reason);
+      const safe = code !== undefined && (code === 1000 || (code >= 3000 && code <= 4999)) ? code : 1000;
+      ws.close(safe, reason);
     },
   };
   ws.on("message", (data, isBinary) => {

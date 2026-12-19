@@ -220,6 +220,18 @@ describe("ConnectSession paths", () => {
     server.close();
   });
 
+  it("drops the active path when it stops answering pings without closing", async () => {
+    const { client, server } = await sessionPair();
+    const { direct } = await attachDirect(client, server);
+    await waitFor(() => client.path?.kind === "direct");
+    direct.a.send = () => undefined;
+    direct.b.send = () => undefined;
+    await waitFor(() => client.path?.kind === "relay", 2000);
+    expect(client.path?.kind).toBe("relay");
+    client.close();
+    server.close();
+  });
+
   it("reports a lost path only when no standby remains", async () => {
     const { client, server } = await sessionPair();
     const { id } = await attachDirect(client, server);

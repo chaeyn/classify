@@ -24,6 +24,9 @@ const ACK_FRAMES = 64;
 const REKEY_AFTER_MS = 24 * 60 * 60 * 1000;
 const REKEY_AFTER_FRAMES = 2 ** 32;
 const SESSION_ID_BYTES = 16;
+const PING_INTERVAL_MS = 1_000;
+const MIN_PING_TIMEOUT_MS = 300;
+const DEFAULT_PING_RTT_MS = 300;
 
 const INTERNAL_PREFIX = 0x00;
 const INTERNAL_SESSION = 0x01;
@@ -93,6 +96,8 @@ export interface ConnectSessionOptions {
   readonly rekeyAfterFrames?: number;
   readonly pathRank?: number;
   readonly pathKind?: string;
+  readonly pingIntervalMs?: number;
+  readonly pingTimeoutMs?: number;
   readonly now?: () => number;
   readonly randomBytes?: (length: number) => Uint8Array;
 }
@@ -105,8 +110,16 @@ interface ResolvedOptions {
   readonly rekeyAfterFrames: number;
   readonly pathRank: number;
   readonly pathKind: string;
+  readonly pingIntervalMs: number;
+  readonly pingTimeoutMs: number | null;
   readonly now: () => number;
   readonly randomBytes: (length: number) => Uint8Array;
+}
+
+interface PathProbe {
+  readonly token: string;
+  readonly sentAt: number;
+  readonly timer: ReturnType<typeof setTimeout>;
 }
 
 interface Path {
@@ -116,6 +129,7 @@ interface Path {
   readonly kind: string;
   readonly token: string | null;
   rtt: number | null;
+  probe: PathProbe | null;
 }
 
 interface Unacked {
@@ -179,6 +193,8 @@ function resolveOptions(options: ConnectSessionOptions): ResolvedOptions {
     rekeyAfterFrames: options.rekeyAfterFrames ?? REKEY_AFTER_FRAMES,
     pathRank: options.pathRank ?? PATH_RANK.relay,
     pathKind: options.pathKind ?? "relay",
+    pingIntervalMs: options.pingIntervalMs ?? PING_INTERVAL_MS,
+    pingTimeoutMs: options.pingTimeoutMs ?? null,
     now: options.now ?? Date.now,
     randomBytes: options.randomBytes ?? ((length) => new Uint8Array(nodeRandomBytes(length))),
   };
@@ -328,6 +344,7 @@ export class ConnectSession {
   readonly #startedAt: number;
   readonly #paths = new Map<number, Path>();
   #activePathId: number | null = null;
+  #probeTimer: ReturnType<typeof setTimeout> | null = null;
   #nextPathId = 1;
   #id: Uint8Array | null;
   #sendCounters: bigint[] = [0n, 0n, 0n, 0n, 0n];
@@ -538,6 +555,13 @@ export class ConnectSession {
     }
   }
 
+  probe(): void {
+    if (this.#closed) return;
+    const path = this.#activePath();
+    if (path === null || path.probe !== null) return;
+    this.#startProbe(path);
+  }
+
   unackedFrames(channel: ChannelId): number {
     return this.#unacked[channel]?.length ?? 0;
   }
@@ -631,8 +655,8 @@ export class ConnectSession {
       throw error;
     }
     path.rtt = this.#options.now() - started;
-    this.#activatePath(path.id);
-    this.#resend();
+    this.#activateIfBest(path);
+    if (this.#activePathId === path.id) this.#resend();
     return path.id;
   }
 
@@ -653,11 +677,15 @@ export class ConnectSession {
     const payload = opened.plaintext.subarray(2);
     const token = payload.length >= 24 ? base64url(payload.subarray(16, 24)) : null;
     const path = this.#addPath(stream, options.rank ?? PATH_RANK.relay, options.kind ?? "relay", false, token);
-    this.#activatePath(path.id);
-    this.#resend();
+    try {
+      this.#sendInternalOn(path, INTERNAL_ATTACHED);
+    } catch {
+      return false;
+    }
     if (this.#paths.get(path.id) !== path) return false;
-    this.#sendInternal(INTERNAL_ATTACHED);
-    for (const data of pending) this.#onFrame(data);
+    this.#activateIfBest(path);
+    if (this.#activePathId === path.id) this.#resend();
+    for (const data of pending) this.#onFrame(data, path);
     return true;
   }
 
@@ -688,10 +716,12 @@ export class ConnectSession {
     if (this.#closed) return;
     this.#closed = true;
     this.#clearAckTimer();
+    this.#clearProbeTimer();
     this.#attachWaiter?.reject(new Error("connect: the session closed while attaching"));
     this.#attachWaiter = null;
     this.#readyReject?.(new Error("connect: the session closed before it was ready"));
     const paths = [...this.#paths.values()];
+    for (const path of paths) this.#clearPathProbe(path);
     this.#paths.clear();
     this.#activePathId = null;
     for (const path of paths) {
@@ -714,16 +744,16 @@ export class ConnectSession {
   }
 
   #addPath(stream: ConnectStream, rank: number, kind: string, activate: boolean, token: string | null = null): Path {
-    const path: Path = { id: this.#nextPathId, stream, rank, kind, token, rtt: null };
+    const path: Path = { id: this.#nextPathId, stream, rank, kind, token, rtt: null, probe: null };
     this.#nextPathId += 1;
     this.#paths.set(path.id, path);
     stream.onmessage = (data) => {
-      if (this.#paths.get(path.id) === path) this.#onFrame(data);
+      if (this.#paths.get(path.id) === path) this.#onFrame(data, path);
     };
     stream.onclose = (code, reason) => {
       if (this.#paths.get(path.id) === path) this.#handlePathClose(path, code, reason);
     };
-    if (activate || this.#activePathId === null) this.#activatePath(path.id);
+    if (activate) this.#activatePath(path.id);
     return path;
   }
 
@@ -732,6 +762,68 @@ export class ConnectSession {
     if (this.#activePathId === id) return;
     this.#activePathId = id;
     this.#emitPathChange();
+    this.#scheduleProbe(0);
+  }
+
+  #activateIfBest(path: Path): boolean {
+    const active = this.#activePath();
+    if (active === null || path.rank < active.rank || (path.rank === active.rank && path.id > active.id)) {
+      if (this.#activePathId === path.id) return false;
+      this.#activatePath(path.id);
+      return true;
+    }
+    this.#emitPathChange();
+    return false;
+  }
+
+  #scheduleProbe(delayMs: number): void {
+    this.#clearProbeTimer();
+    if (this.#closed || this.#activePath() === null) return;
+    const timer = setTimeout(() => {
+      this.#probeTimer = null;
+      const path = this.#activePath();
+      if (path === null || path.probe !== null) return;
+      this.#startProbe(path);
+    }, delayMs);
+    timer.unref();
+    this.#probeTimer = timer;
+  }
+
+  #startProbe(path: Path): void {
+    if (this.#closed || this.#paths.get(path.id) !== path) return;
+    this.#clearProbeTimer();
+    this.#clearPathProbe(path);
+    const payload = this.#options.randomBytes(8);
+    const token = base64url(payload);
+    const sentAt = this.#options.now();
+    const timeoutMs =
+      this.#options.pingTimeoutMs ??
+      Math.max(3 * (path.rtt ?? DEFAULT_PING_RTT_MS), MIN_PING_TIMEOUT_MS);
+    const timer = setTimeout(() => {
+      if (path.probe?.token !== token) return;
+      path.probe = null;
+      this.dropPath(path.id, 1006, "ping timed out");
+    }, timeoutMs);
+    timer.unref();
+    path.probe = { token, sentAt, timer };
+    try {
+      this.#sendInternalOn(path, INTERNAL_PING, payload);
+    } catch {
+      this.#clearPathProbe(path);
+    }
+  }
+
+  #clearPathProbe(path: Path): void {
+    if (path.probe === null) return;
+    clearTimeout(path.probe.timer);
+    path.probe = null;
+  }
+
+  #clearProbeTimer(): void {
+    if (this.#probeTimer !== null) {
+      clearTimeout(this.#probeTimer);
+      this.#probeTimer = null;
+    }
   }
 
   #activePath(): Path | null {
@@ -750,6 +842,7 @@ export class ConnectSession {
   #removePath(path: Path, code: number, reason: string, notify: boolean): boolean {
     if (this.#paths.get(path.id) !== path) return false;
     this.#paths.delete(path.id);
+    this.#clearPathProbe(path);
     path.stream.onmessage = null;
     path.stream.onclose = null;
     path.stream.close(code, reason);
@@ -766,6 +859,7 @@ export class ConnectSession {
         switched = true;
       } else {
         this.#clearAckTimer();
+        this.#clearProbeTimer();
         this.#readyReject?.(new Error("connect: the path closed before the session was ready"));
         this.#readyReject = null;
         if (notify) this.onpathlost?.(code, reason);
@@ -805,7 +899,7 @@ export class ConnectSession {
     for (const listener of this.#pathListeners) listener(info);
   }
 
-  #onFrame(frame: Uint8Array): void {
+  #onFrame(frame: Uint8Array, path?: Path): void {
     if (this.#closed) return;
     let opened: OpenedFrame;
     try {
@@ -827,7 +921,7 @@ export class ConnectSession {
       return;
     }
     if (opened.channel === 0 && opened.plaintext.length >= 2 && opened.plaintext[0] === INTERNAL_PREFIX) {
-      this.#handleInternal(opened.plaintext[1] ?? -1, opened.plaintext.subarray(2));
+      this.#handleInternal(opened.plaintext[1] ?? -1, opened.plaintext.subarray(2), path);
       return;
     }
     this.#emitMessage(opened.channel, opened.plaintext);
@@ -847,7 +941,7 @@ export class ConnectSession {
     }
   }
 
-  #handleInternal(type: number, payload: Uint8Array): void {
+  #handleInternal(type: number, payload: Uint8Array, path?: Path): void {
     switch (type) {
       case INTERNAL_SESSION: {
         if (this.role !== "client" || this.#id !== null || payload.length !== SESSION_ID_BYTES) return;
@@ -895,13 +989,31 @@ export class ConnectSession {
         if (dropped) this.#resend();
         return;
       }
-      case INTERNAL_PING:
-        this.#sendInternal(INTERNAL_PONG, payload);
+      case INTERNAL_PING: {
+        try {
+          if (path !== undefined && this.#paths.get(path.id) === path) this.#sendInternalOn(path, INTERNAL_PONG, payload);
+          else this.#sendInternal(INTERNAL_PONG, payload);
+        } catch {
+          return;
+        }
         return;
+      }
       case INTERNAL_PONG: {
+        const token = base64url(payload);
+        for (const candidate of this.#paths.values()) {
+          if (candidate.probe === null || candidate.probe.token !== token) continue;
+          const probe = candidate.probe;
+          candidate.probe = null;
+          clearTimeout(probe.timer);
+          const measured = Math.max(0, this.#options.now() - probe.sentAt);
+          candidate.rtt =
+            candidate.rtt === null ? measured : Math.round(candidate.rtt * 0.75 + measured * 0.25);
+          if (this.#activePathId === candidate.id) this.#scheduleProbe(this.#options.pingIntervalMs);
+          break;
+        }
         this.onpong?.(payload);
         for (const listener of this.#pongListeners) listener(payload);
-        const waiter = this.#pongWaiters.get(base64url(payload));
+        const waiter = this.#pongWaiters.get(token);
         waiter?.();
         return;
       }
@@ -976,6 +1088,10 @@ export class ConnectSession {
 
   #sendInternal(type: number, payload: Uint8Array = new Uint8Array(0)): void {
     this.send(0, internal(type, payload));
+  }
+
+  #sendInternalOn(path: Path, type: number, payload: Uint8Array = new Uint8Array(0)): void {
+    this.#sendOn(path, 0, internal(type, payload));
   }
 
   #checkRekey(): void {

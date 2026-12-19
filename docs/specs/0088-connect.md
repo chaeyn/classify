@@ -168,7 +168,7 @@ The client keeps the relay socket open while direct is in use. It hibernates and
 | Event | Behavior |
 | --- | --- |
 | Hole punching fails | Stay on the relay. Retry ICE after a network change or every 5 minutes |
-| A path goes away (transport closes, a write fails, a ping times out, or an interface changes) | Drop it, tell the peer over a remaining path to drop the matching path too, resend unacknowledged frames, and move to the best remaining path. An interface change also starts an ICE restart over the relay. Target: traffic again within 1 s |
+| A path goes away (transport closes, a write fails, a ping times out, or an interface changes) | Both peers ping the active path every second and drop it when no pong returns within max(3 × smoothed RTT, 300 ms); an interface change probes the active path at once. Drop it, tell the peer over a remaining path to drop the matching path too, resend unacknowledged frames, and move to the best remaining path. An interface change also starts an ICE restart over the relay. A key reach with no relay path redials the relay with back-off (1 s doubling to 30 s, 20% jitter). Target: traffic again within 1 s |
 | Relay unreachable | Use the legacy reach when one is stored. Otherwise retry with today's back-off (1 s doubling to 30 s, 20% jitter) and show "Can't reach the relay" in the connection status |
 | Relay closes with `4429` | Keep a direct path that is up. With no other path, show the `showToast` notice "The relay reached its daily free limit. It resets at `<local time>`." with **Use my own relay**, which shows `maru relay deploy` |
 | The server key differs | Stop. Show "The key of `<server>` changed. Pair again." Try no other path |

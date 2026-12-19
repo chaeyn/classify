@@ -661,7 +661,8 @@ function streamFromWebSocket(ws, counters, netem = null) {
     close(code, reason) {
       outLine?.close();
       inLine?.close();
-      ws.close(code, reason);
+      const safe = code !== undefined && (code === 1000 || (code >= 3000 && code <= 4999)) ? code : 1000;
+      ws.close(safe, reason);
     },
   };
   ws.on("message", (data) => {
@@ -1401,6 +1402,10 @@ async function createKeyClient(keyReach, identity, device, options, onAsk, proto
         simulateDirectLoss: () => {
           for (const created of createdPeers) created.simulateLoss();
         },
+        simulateRelayLoss: () => {
+          dialed.stream.send = () => undefined;
+          if (typeof dialed.ws?.removeAllListeners === "function") dialed.ws.removeAllListeners("message");
+        },
         disposeDeadPeers: () => {
           for (const created of createdPeers) {
             if (created.dead && created.closed) created.disposeNative();
@@ -1479,6 +1484,7 @@ async function createKeyClient(keyReach, identity, device, options, onAsk, proto
     ensureRelay,
     stateId: () => currentState?.id ?? 0,
     simulateDirectLoss: () => currentState?.simulateDirectLoss?.(),
+    simulateRelayLoss: () => currentState?.simulateRelayLoss?.(),
     disposeDeadPeers: () => currentState?.disposeDeadPeers?.(),
     close() {
       closing = true;
@@ -1832,6 +1838,7 @@ export async function measureNetworkWatch(options, connection, deps = {}) {
     if (!simulate) return;
     if (!/run \d+ of/.test(line)) return;
     connection.simulateDirectLoss?.();
+    connection.simulateRelayLoss?.();
     simulatedSignature = simulatedSignature === "sim-a" ? "sim-b" : "sim-a";
   };
   const recoverySamples = [];
@@ -1898,9 +1905,7 @@ export async function measureNetworkWatch(options, connection, deps = {}) {
       { intervalMs: pollMs, read },
     );
     firstTimer = setTimeout(() => {
-      rejectFirstChange(
-        new Error(`no network interface change within ${String(Math.max(1, Math.round(deadline - performance.now())))} ms`),
-      );
+      rejectFirstChange(new Error(`no network interface change within ${String(timeoutMs)} ms`));
     }, Math.max(1, deadline - performance.now()));
     prompt(
       `network watch: run ${String(run)} of ${String(attempts)} switch network now (timeout ${String(round(timeoutMs / 1000, 1))} s)`,
