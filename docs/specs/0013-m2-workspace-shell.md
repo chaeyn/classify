@@ -40,9 +40,9 @@ All names and content in the shots are synthetic.
 
 - I keep the chat with a bot open on the left while its run streams in a terminal pane on the right, and the dev server page sits under it.
 - I pop a terminal out to my second monitor, work there, and dock it back when I am done.
-- I split, focus, move, and close panes from the keyboard without touching the mouse.
+- I focus, move, and close panes from the keyboard without touching the mouse.
 - I quit Maru and open it again; the same panes and windows come back with the same chats, terminals, runs, and pages, and I am still logged in.
-- I press ⌘K and either jump to a bot or run a workspace action such as "Split right" or "Open URL in pane".
+- I press ⌘K and either jump to a bot or run a workspace action such as "New tab" or "Open URL in pane".
 - I search a terminal's scrollback with ⌘F.
 - I click a link in a chat or a terminal and it opens in a browser pane; when I want my usual browser, I choose "Open in Aside" or ⌘-click (Ctrl-click on Linux and Windows).
 
@@ -54,7 +54,7 @@ All names and content in the shots are synthetic.
 | Chat, terminal, run, browser, and artifact panes (specs [0035](0035-artifacts.md) and [0040](0040-documents-and-knowledge.md)) | |
 | Pop a pane out to its own window and dock it back | Splits inside a popped-out window |
 | Restore the last layout, including popped-out windows | Named layouts (#118) |
-| Keyboard split, focus, move, maximize, close, pop out | Tab groups nested in tab groups, tabs in a popped-out window |
+| Keyboard focus, move, maximize, close, pop out | Tab groups nested in tab groups, tabs in a popped-out window |
 | ⌘K palette with workspace actions | Agent control of the browser pane |
 | Tab groups: open, switch, close, reorder, move to a pane or window and back | |
 | ⌘F find in terminal and run panes | Find in page, devtools, extensions, per-site permission prompts |
@@ -66,7 +66,7 @@ All names and content in the shots are synthetic.
 - The workspace holds a split tree. An inner node splits its area into a row or a column of two or more children with fractional sizes. A leaf is one pane or a tab group. ADR 0010 fixes the data shape; ADR 0014 adds the tab group.
 - Every pane shows one thing. A tab group shows one of its tabs at a time under a tab strip (see Tab groups).
 - The default layout is one chat pane, so a fresh install looks like M1.
-- The chat is one fixed column. It is the whole workspace when it is alone, and the left child of the root row when other panes are open. Closing, moving, popping out, or maximizing it does nothing. Splitting while it is focused opens the new pane to its right.
+- The chat is one fixed column. It is the whole workspace when it is alone, and the left child of the root row when other panes are open. Closing, moving, popping out, or maximizing it does nothing. A new tab group created beside it while it is focused starts on its right.
 - A pane is at least 240 px wide and 120 px tall. When the window is too small for the tree, the focused pane fills the workspace and the others stay in the tree; focus keys and the palette still reach them.
 - Closing a pane removes only that leaf. A split collapses only when it is left with one child, and the remaining panes keep their ids, contents, and order. Splitting, closing, or moving a pane never remounts the other panes: each pane body renders into its own host element that the tree slot adopts, so a chat keeps its Worker dock and unsent text, and a terminal keeps its screen (#325).
 - Opening a chat from the sidebar fills the focused chat pane in the main window, or the most recently focused one, and reveals it when a side pane is maximized. Opening a run, terminal, or link focuses the pane or tab that already shows it, in whichever window. Otherwise it fills a focused New pane picker or empty browser pane, or else opens as a new tab in the default tab group. A page's new-window request opens as the next tab after its opener.
@@ -75,7 +75,7 @@ All names and content in the shots are synthetic.
 
 - A tab group is a leaf of the split tree that holds an ordered list of panes and the id of the active one. Only the active tab shows; the others stay mounted and suspended like a concealed maximized sibling, so a terminal keeps its screen and a page keeps its guest.
 - The default tab group is the group that holds the focused pane, or else the first group in the tree. When there is none, the first tab creates one by splitting the focused pane to the right, so a fresh chat gets the chat on the left and the tabs on the right.
-- ⌘T opens a New pane picker as a tab in the default group (an open picker is focused instead). New terminal, Open URL in pane, chat and terminal links, and the rail open tabs the same way. A Worker row, a Worker card, the subagent chip, a subagent follow-up, and the palette's Open Workers action open a Worker or subagent tab in the same group; the same Worker focuses its existing tab. Split right and Split down still make separate panes.
+- ⌘T opens a New pane picker as a tab in the default group (an open picker is focused instead). New terminal, Open URL in pane, chat and terminal links, and the rail open tabs the same way. A Worker row, a Worker card, the subagent chip, a subagent follow-up, and the palette's Open Workers action open a Worker or subagent tab in the same group; the same Worker focuses its existing tab.
 - A tab group created beside a lone chat starts at a modest share (0.72 chat, 0.28 side). A choice that fills a New pane picker widens it to 0.58 / 0.42 unless the person has already dragged the divider. Worker and subagent tabs open at the wider share at once. Sizes are saved with the layout.
 - A row that holds the chat keeps 480px for the chat and 360px for the side area. Below the sum, the sidebar collapses to the rail; below the rail budget, the side area shows as a trailing overlay with a scrim while its panes keep focus.
 - Focusing a tab makes it active. Closing the active tab activates the tab to its right, else the one to its left, and focus follows. Closing the last tab removes the group, and the split collapses as for a pane. A terminal tab keeps the close confirmation.
@@ -107,7 +107,7 @@ All names and content in the shots are synthetic.
 | Terminal | The user's own shell (spec 0005 terminal pane) | Opens in control, right away, at the last used location and folder (default: this machine, `~`); no dialog. The header overflow menu has Change location or folder… and Screen reader mode. The quick key bar shows only on a touch (coarse) pointer. Close asks to confirm and ends the shell; a shell that already exited shows "Shell ended" with Restart shell, and Close then closes at once without the confirm (an already-gone shell never blocks closing, #304). |
 | Run | A background run's live terminal | Opens watching. The floating pill switches to control and back. Closing the pane only detaches; the run keeps going. |
 | Browser | One web page | See Browser pane. |
-| New pane | A short picker | ⌘T opens it as a new tab in the default tab group (next to a lone chat, the new group starts at a modest share and widens when chosen). Split right and Split down open it as a separate pane: with two panes the row becomes thirds (the new pane gets 1/n and the others keep their ratio). Options: New terminal, Open URL, New document (Desktop was removed from this menu on 2026-11-25; a bot still opens the computer-use view. Chat was removed because the conversation stays fixed. Open run, which started New run, was removed on 2026-11-23). A choice replaces the picker in place, so it never leaves an empty pane. Esc, a click outside, or focusing another pane removes it. Another ⌘T while one is open focuses it. A saved layout never restores a picker. Choosing anything never opens or closes the sidebar or the right rail (#246). |
+| New pane | A short picker | ⌘T opens it as a new tab in the default tab group (next to a lone chat, the new group starts at a modest share and widens when chosen). Options: New terminal, Open URL, New document (Desktop was removed from this menu on 2026-11-25; a bot still opens the computer-use view. Chat was removed because the conversation stays fixed. Open run, which started New run, was removed on 2026-11-23). A choice replaces the picker in place, so it never leaves an empty pane. Esc, a click outside, or focusing another pane removes it. Another ⌘T while one is open focuses it. A saved layout never restores a picker. Choosing anything never opens or closes the sidebar or the right rail (#246). |
 
 ## Pane chrome
 
@@ -173,7 +173,6 @@ Shortcuts use ⌘ on macOS. On Linux and Windows most letter chords use Ctrl+Shi
 | Next / previous tab | ⌘⇧] / ⌘⇧[, ⌃Tab / ⌃⇧Tab | Ctrl+Tab / Ctrl+Shift+Tab, Ctrl+PageDown / Ctrl+PageUp |
 | Find in terminal or run pane | ⌘F | Ctrl+Shift+F |
 | New tab (New pane picker) | ⌘T | Ctrl+T |
-| Split down (split right has no shortcut; use the command palette) | ⌘⇧D | Ctrl+Alt+Shift+D |
 | Focus neighbor pane | ⌘⌥ + arrow | Ctrl+Alt + arrow |
 | Move focused pane | ⌘⌥⇧ + arrow (swaps with the neighbor) | Ctrl+Alt+Shift + arrow |
 | Maximize or restore focused pane | ⌘⇧↩ | Ctrl+Shift+Enter |
@@ -188,7 +187,7 @@ Shortcuts use ⌘ on macOS. On Linux and Windows most letter chords use Ctrl+Shi
 - Tabs take ⌘1–⌘9 like a browser (⌘9 is the last tab), so bots moved from ⌘1–⌘8 to ⌘⌥1–⌘⌥8. On Linux and Windows Ctrl+Shift+[ / ] stay browser back and forward, so tab cycling uses Ctrl+Tab and Ctrl+PageDown / PageUp. Tab keys act on the group that holds the focused pane, or on the default group when focus is in a plain pane such as the chat. Window → Show Next Tab / Show Previous Tab register the cycling chords as menu accelerators, and a focused page relays the tab chords like the other pane keys.
 - Reopen closed tab (⌘⇧T, Ctrl+Shift+T on Linux and Windows) puts back the last closed terminal, document, artifact, or browser tab. The main window keeps the last 20 closes, newest first, with the tab group and the index in that group. A terminal whose session is still listed reattaches; otherwise Maru opens a new terminal in that folder. The stack is not written to the layout file. File → Reopen Closed Tab and the command palette use the same chord. From a popped-out pane the chord acts on the main window.
 - Each window has its own focused pane. The active window is the one the OS says is focused.
-- ⌘K opens the palette in the active window. Workspace actions act on that window's focused pane; split and move are disabled in a popped-out window. Opening a bot or chat always targets the main window and brings it forward.
+- ⌘K opens the palette in the active window. Workspace actions act on that window's focused pane; move is disabled in a popped-out window. Opening a bot or chat always targets the main window and brings it forward.
 - Focus moves to the pane's main control: the composer for chat, the terminal for terminal and run, the page for a loaded browser pane, the address for an empty one.
 - Pointer drag of a pane header onto another pane's edge moves it there. Every drag move has the keyboard equivalent above.
 - Closing the last pane in the main window leaves one empty chat pane.
@@ -224,7 +223,7 @@ Same look as the mock: a centered field reading "Search bots, chats, actions…"
 | --- | --- |
 | Bots | Each bot with avatar and its last message as a one-line preview, ⌘⌥1–⌘⌥8 |
 | Chats | Recent chats by title and bot |
-| Workspace | New tab, Next tab, Previous tab, Move tab to new pane, Move pane to tabs, Split right, Split down, Focus pane…, Move pane…, Maximize pane, Pop out pane, Dock back pane, Close pane, Reopen closed tab, Reset layout |
+| Workspace | New tab, Next tab, Previous tab, Move tab to new pane, Move pane to tabs, Focus pane…, Move pane…, Maximize pane, Pop out pane, Dock back pane, Close pane, Reopen closed tab, Reset layout |
 | Open | Workers (the current bot's worker column), New terminal, Open run in pane… (lists runs from every location), Open URL in pane… (a typed URL becomes "Open <url> in browser pane"), Open artifact… (lists artifacts when the server has `artifact.list`, spec [0035](0035-artifacts.md)) |
 | Settings | Settings sections, theme, clear browsing history |
 
