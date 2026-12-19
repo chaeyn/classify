@@ -574,6 +574,141 @@ describe("attachWebRtc", () => {
     server.close();
   });
 
+  it("answers over the relay after two ICE restarts that never attach", async () => {
+    const { client, server } = await sessionPair();
+    const clientPeers: FakePeer[] = [];
+    const serverPeers: FakePeer[] = [];
+    const clientLink = attachWebRtc({
+      session: client,
+      role: "offerer",
+      createPeer: () => {
+        const peer = new FakePeer();
+        clientPeers.push(peer);
+        return peer;
+      },
+      onStream: (stream) => {
+        void attachPath(client, stream, { rank: PATH_RANK.direct, kind: "direct" });
+      },
+    });
+    const serverLink = attachWebRtc({
+      session: server,
+      role: "answerer",
+      createPeer: () => {
+        const peer = new FakePeer();
+        serverPeers.push(peer);
+        return peer;
+      },
+      onStream: (stream) => {
+        void acceptSessionPath(stream, new Map([[server.id ?? "", server]]), {
+          rank: PATH_RANK.direct,
+          kind: "direct",
+        });
+      },
+    });
+    await clientLink.start();
+    await waitFor(() => clientPeers.length === 1 && serverPeers.length === 1);
+    const firstClient = clientPeers[0];
+    const firstServer = serverPeers[0];
+    if (firstClient === undefined || firstServer === undefined) throw new Error("no peers");
+    firstClient.other = firstServer;
+    firstServer.other = firstClient;
+    firstClient.openAll();
+    firstServer.openAll();
+    await waitFor(() => client.path?.kind === "direct" && server.path?.kind === "direct");
+    const encoder = new TextEncoder();
+    const decoder = new TextDecoder();
+    const clientGot: string[] = [];
+    const serverGot: string[] = [];
+    client.subscribe(0, (data) => clientGot.push(decoder.decode(data)));
+    server.subscribe(0, (data) => serverGot.push(decoder.decode(data)));
+
+    await clientLink.restart();
+    await waitFor(() => clientPeers.length === 2 && serverPeers.length === 2);
+    await clientLink.restart();
+    await waitFor(() => clientPeers.length === 3 && serverPeers.length === 3);
+
+    expect(client.path?.kind).toBe("relay");
+    expect(server.path?.kind).toBe("relay");
+    const started = Date.now();
+    client.send(0, encoder.encode("request"));
+    await waitFor(() => serverGot.includes("request"), 2000);
+    server.send(0, encoder.encode("answer"));
+    await waitFor(() => clientGot.includes("answer"), 2000);
+    expect(Date.now() - started).toBeLessThan(2000);
+    clientLink.close();
+    serverLink.close();
+    client.close();
+    server.close();
+  });
+
+  it("answers over the relay after the direct path closes and two ICE restarts never attach", async () => {
+    const { client, server } = await sessionPair();
+    const clientPeers: FakePeer[] = [];
+    const serverPeers: FakePeer[] = [];
+    const clientLink = attachWebRtc({
+      session: client,
+      role: "offerer",
+      createPeer: () => {
+        const peer = new FakePeer();
+        clientPeers.push(peer);
+        return peer;
+      },
+      onStream: (stream) => {
+        void attachPath(client, stream, { rank: PATH_RANK.direct, kind: "direct" });
+      },
+    });
+    const serverLink = attachWebRtc({
+      session: server,
+      role: "answerer",
+      createPeer: () => {
+        const peer = new FakePeer();
+        serverPeers.push(peer);
+        return peer;
+      },
+      onStream: (stream) => {
+        void acceptSessionPath(stream, new Map([[server.id ?? "", server]]), {
+          rank: PATH_RANK.direct,
+          kind: "direct",
+        });
+      },
+    });
+    await clientLink.start();
+    await waitFor(() => clientPeers.length === 1 && serverPeers.length === 1);
+    const firstClient = clientPeers[0];
+    const firstServer = serverPeers[0];
+    if (firstClient === undefined || firstServer === undefined) throw new Error("no peers");
+    firstClient.other = firstServer;
+    firstServer.other = firstClient;
+    firstClient.openAll();
+    firstServer.openAll();
+    await waitFor(() => client.path?.kind === "direct" && server.path?.kind === "direct");
+    const encoder = new TextEncoder();
+    const decoder = new TextDecoder();
+    const clientGot: string[] = [];
+    const serverGot: string[] = [];
+    client.subscribe(0, (data) => clientGot.push(decoder.decode(data)));
+    server.subscribe(0, (data) => serverGot.push(decoder.decode(data)));
+
+    firstClient.close();
+    await waitFor(() => client.path?.kind === "relay");
+    await clientLink.restart();
+    await waitFor(() => clientPeers.length === 2 && serverPeers.length === 2);
+    await clientLink.restart();
+    await waitFor(() => clientPeers.length === 3 && serverPeers.length === 3);
+
+    expect(client.path?.kind).toBe("relay");
+    const started = Date.now();
+    client.send(0, encoder.encode("request"));
+    await waitFor(() => serverGot.includes("request"), 2000);
+    server.send(0, encoder.encode("answer"));
+    await waitFor(() => clientGot.includes("answer"), 2000);
+    expect(Date.now() - started).toBeLessThan(2000);
+    clientLink.close();
+    serverLink.close();
+    client.close();
+    server.close();
+  });
+
   it("ignores a candidate from an old peer after the session closes", async () => {
     const { client, server } = await sessionPair();
     const peers: FakePeer[] = [];

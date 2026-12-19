@@ -426,6 +426,8 @@ Machine: Linux x64, 24 cores, Node v24.24.0; the shared host ran the server, rel
 
 The real switch was not rerun after the fix. The Mac split-client commands are in [Re-run the Wi-Fi to LTE switch](#re-run-the-wi-fi-to-lte-switch).
 
+The real switch ran again on 2026-12-19 on a build with the fallback fix and failed on run 1: 2 interface changes and 2 ICE restarts were recorded, 0 relay reconnects, and 37 `app.version` RPC attempts each timed out after about 1.2 s until the 60 s limit. When the direct path went away on the client (transport close, write failure, or ping timeout), the local path was removed without telling the server over the relay; the server stayed on its dead direct path and wrote every answer there, while the client was already on the relay and the later restarts found no direct path to announce. Before the fix, the 2026-12-18 run stayed on the dead direct path on both peers until the single ICE restart attached a new direct path, which took over and resent the queued frames. A locally dropped path now sends the encrypted fallback notice over a remaining path, so the peer drops its matching path and answers on the relay. The `--network-watch-simulate` rows above did not catch this because they drop frames without closing the client peer, leaving the direct path in the session for `abandonPaths` to announce. The loopback and lab silent-switch rows above were measured before this fix.
+
 ## Terminal redraw bytes
 
 `packages/protocol/fixtures/terminal-state/redraw.json` replayed through `ScreenEmulator` and the state diff encoder, 48 states, decoded back into a client screen:

@@ -516,6 +516,7 @@ export class ConnectSession {
     const path = this.#paths.get(id);
     if (path === undefined) return;
     if (this.#removePath(path, code, reason, true)) this.#resend();
+    this.#announceAbandoned(path);
   }
 
   abandonPaths(kind: string, code = 1006, reason = "abandoned"): void {
@@ -588,6 +589,7 @@ export class ConnectSession {
         if (this.#paths.get(target.id) !== target) throw error;
         const active = this.#activePathId === target.id;
         const switched = this.#removePath(target, 1006, "write failed", true);
+        this.#announceAbandoned(target);
         if (active && switched) this.#resend();
         const next = active ? this.#activePath() : null;
         if (next === null) throw error;
@@ -625,6 +627,7 @@ export class ConnectSession {
       await attached;
     } catch (error) {
       this.#removePath(path, 1006, "attach failed", false);
+      this.#announceAbandoned(path);
       throw error;
     }
     path.rtt = this.#options.now() - started;
@@ -774,6 +777,20 @@ export class ConnectSession {
 
   #handlePathClose(path: Path, code: number, reason: string): void {
     if (this.#removePath(path, code, reason, true)) this.#resend();
+    this.#announceAbandoned(path);
+  }
+
+  #announceAbandoned(path: Path): void {
+    const kind = path.kind;
+    const token = path.token ?? "";
+    queueMicrotask(() => {
+      if (this.#closed || this.#paths.size === 0) return;
+      try {
+        this.#sendInternal(INTERNAL_FALLBACK, new TextEncoder().encode(`${kind}:${token}`));
+      } catch {
+        return;
+      }
+    });
   }
 
   #write(frame: Uint8Array, path: Path | null = this.#activePath()): void {
@@ -948,8 +965,10 @@ export class ConnectSession {
         }
         return;
       } catch {
-        if (this.#paths.get(path.id) === path) this.#removePath(path, 1006, "write failed", true);
-        else if (this.#activePathId === path.id) this.#activePathId = null;
+        if (this.#paths.get(path.id) === path) {
+          this.#removePath(path, 1006, "write failed", true);
+          this.#announceAbandoned(path);
+        } else if (this.#activePathId === path.id) this.#activePathId = null;
         if (this.#activePathId === null) return;
       }
     }
