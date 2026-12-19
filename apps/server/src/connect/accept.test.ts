@@ -266,6 +266,27 @@ describe("connect sessions", () => {
     client.close();
   });
 
+  it("closes an attach frame for a session it does not know", async () => {
+    const { services, identity } = await serve();
+    const streams = memoryStreamPair();
+    const accepted = acceptConnect(services, streams.b, identity, () => undefined, new ConnectSessionRegistry());
+    const closed = new Promise<number>((resolve) => {
+      streams.a.onclose = (code) => {
+        resolve(code);
+      };
+    });
+    const frame = new Uint8Array(67).fill(7);
+    streams.a.send(frame);
+    const code = await Promise.race([
+      closed,
+      new Promise<never>((_, reject) => {
+        setTimeout(() => reject(new Error("the attach was not closed")), 500);
+      }),
+    ]);
+    expect(code).toBe(4404);
+    await accepted;
+  });
+
   it("refuses an unknown key that sends hello first", async () => {
     const { services, identity } = await serve();
     const clientIdentity = makeClientIdentity();

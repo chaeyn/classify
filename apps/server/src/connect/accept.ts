@@ -85,6 +85,7 @@ function startProtocol(
 }
 
 const PATH_LOST_GRACE_MS = 1_000;
+const NOISE_FIRST_MESSAGE_BYTES = 32;
 
 interface BufferedInput {
   first(): Promise<Uint8Array | null>;
@@ -169,12 +170,13 @@ export async function acceptConnect(
   const input = bufferedStream(stream);
   const first = await input.first();
   if (first === null) return;
-  if (
-    first.length >= SESSION_ID_BYTES &&
-    sessions.get(base64url(first.subarray(0, SESSION_ID_BYTES))) !== undefined
-  ) {
-    const attached = await sessions.accept(input.replay(), { rank: PATH_RANK.relay, kind: "relay" });
-    if (attached === null) input.close(4403, "attach refused");
+  if (first.length >= SESSION_ID_BYTES && first.length !== NOISE_FIRST_MESSAGE_BYTES) {
+    if (sessions.get(base64url(first.subarray(0, SESSION_ID_BYTES))) !== undefined) {
+      const attached = await sessions.accept(input.replay(), { rank: PATH_RANK.relay, kind: "relay" });
+      if (attached === null) input.close(4403, "attach refused");
+      return;
+    }
+    input.close(4404, "no session");
     return;
   }
   const session = await ConnectSession.accept(input.replay(), {
