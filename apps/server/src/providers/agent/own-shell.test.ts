@@ -16,6 +16,7 @@ import { sessionTokensForTurn, TURN_TOKEN_ENV, tokenForTurn } from "../../approv
 import { FakeSdk, success } from "../../engines/claude-sdk-fake.test-util.js";
 import { setSdkLoader } from "../../engines/claude-sdk.js";
 import { closeAgentProcesses, createAgentProvider, setAgentLog } from "./index.js";
+import { nextStreamEvent } from "../../loop/fallback.js";
 import { forgetSdkSessions } from "./sdk-sessions.js";
 
 const FAKE = fileURLToPath(new URL("./fake-agent.ts", import.meta.url));
@@ -102,6 +103,90 @@ describe("the claude engine, which has no shell of its own", () => {
     expect(await waitTurn(world.db, turnId)).toBe("done");
     expect(during.code).not.toBe(0);
     expect(during.stderr).toContain("maru MCP shell tool");
+  });
+});
+
+describe.each([
+  ["antigravity", "antigravity"],
+  ["grok", "grok"],
+] as const)("concurrent turns on the %s engine", (engine, _rowProvider) => {
+  it("finishes a second conversation without an idle timeout while the first runs longer than the idle timeout", async () => {
+    const fakeDir = mkdtempSync(join(tmpdir(), "maru-own-shell-"));
+    dirs.push(fakeDir);
+    const provider = createAgentProvider({
+      command: [process.execPath, FAKE],
+      env: { MARU_FAKE_DIR: fakeDir, MARU_FAKE_USAGE_UPDATE: "1" },
+      idleMs: 60_000,
+      liveIdleMs: 60_000,
+    });
+    const account: ProviderAccount = { id: `acct-${engine}`, provider: engine, wire: "agent" };
+    const held = collectHeld(
+      provider,
+      account,
+      "conv-a",
+      "turn-a",
+      ownShellText({ cmd: "true", out: "a.json", ready: "a-ready", gate: "a-go" }),
+    );
+    await waitForFile(fakeDir, "a-ready");
+    const readyAt = Date.now();
+    const idleMs = 3_000;
+    try {
+      const other = await collectWithIdle(
+        provider,
+        account,
+        "conv-b",
+        "turn-b",
+        ownShellText({ cmd: "true", out: "b.json" }),
+        idleMs,
+      );
+      expect(other).toEqual({ kind: "done", text: "done" });
+      expect(await waitJson(fakeDir, "b.json")).toMatchObject({ code: 0 });
+      const remaining = idleMs + 100 - (Date.now() - readyAt);
+      if (remaining > 0) await sleep(remaining);
+      expect(Date.now() - readyAt).toBeGreaterThan(idleMs);
+    } finally {
+      writeFileSync(join(fakeDir, "a-go"), "go\n");
+      expect(await held).toBe("done");
+    }
+  });
+
+  it("binds one session token to each concurrent conversation", async () => {
+    const fakeDir = mkdtempSync(join(tmpdir(), "maru-own-shell-"));
+    dirs.push(fakeDir);
+    const provider = createAgentProvider({
+      command: [process.execPath, FAKE],
+      env: { MARU_FAKE_DIR: fakeDir, MARU_FAKE_USAGE_UPDATE: "1" },
+      idleMs: 60_000,
+      liveIdleMs: 60_000,
+    });
+    const account: ProviderAccount = { id: `acct-${engine}`, provider: engine, wire: "agent" };
+    const first = collectHeld(
+      provider,
+      account,
+      "conv-a",
+      "turn-a",
+      ownShellText({ cmd: "true", out: "a.json", ready: "a-ready", gate: "a-go" }),
+    );
+    const second = collectHeld(
+      provider,
+      account,
+      "conv-b",
+      "turn-b",
+      ownShellText({ cmd: "true", out: "b.json", ready: "b-ready", gate: "b-go" }),
+    );
+    try {
+      await waitForFile(fakeDir, "a-ready");
+      await waitForFile(fakeDir, "b-ready", 3_000);
+      const tokensA = sessionTokensForTurn("turn-a");
+      const tokensB = sessionTokensForTurn("turn-b");
+      expect(tokensA).toHaveLength(1);
+      expect(tokensB).toHaveLength(1);
+      expect(tokensA).not.toEqual(tokensB);
+    } finally {
+      writeFileSync(join(fakeDir, "a-go"), "go\n");
+      writeFileSync(join(fakeDir, "b-go"), "go\n");
+      await Promise.all([first, second]);
+    }
   });
 });
 
@@ -352,13 +437,74 @@ async function waitTurn(db: DatabaseSync, turnId: string): Promise<string> {
   throw new Error(`turn ${turnId} did not finish`);
 }
 
-async function waitForFile(fakeDir: string, name: string): Promise<void> {
-  const deadline = Date.now() + 10_000;
+async function waitForFile(fakeDir: string, name: string, ms = 10_000): Promise<void> {
+  const deadline = Date.now() + ms;
   while (Date.now() < deadline) {
     if (existsSync(join(fakeDir, name))) return;
     await sleep(10);
   }
   throw new Error(`${name} was not written`);
+}
+
+function ownShellText(command: {
+  readonly cmd: string;
+  readonly out: string;
+  readonly ready?: string;
+  readonly gate?: string;
+}): string {
+  return `MARU_FAKE_OWN_SHELL ${JSON.stringify(command)}`;
+}
+
+async function collectHeld(
+  provider: Provider,
+  account: ProviderAccount,
+  conversation: string,
+  turnId: string,
+  text: string,
+): Promise<string> {
+  const iterator = provider
+    .stream(
+      { model: "synthetic-claude", messages: [{ role: "user", text }] },
+      account,
+      { conversation: { id: conversation, bot: "bot-1" }, turnId },
+    )
+    [Symbol.asyncIterator]();
+  let output = "";
+  for (;;) {
+    const next = await iterator.next();
+    if (next.done === true) return output;
+    const event = next.value;
+    if (event.type === "text") output += event.text;
+  }
+}
+
+async function collectWithIdle(
+  provider: Provider,
+  account: ProviderAccount,
+  conversation: string,
+  turnId: string,
+  text: string,
+  idleMs: number,
+): Promise<{ readonly kind: "done"; readonly text: string } | { readonly kind: "idle"; readonly message: string }> {
+  const attempt = new AbortController();
+  const iterator = provider
+    .stream(
+      { model: "synthetic-claude", messages: [{ role: "user", text }], signal: attempt.signal },
+      account,
+      { conversation: { id: conversation, bot: "bot-1" }, turnId },
+    )
+    [Symbol.asyncIterator]();
+  let output = "";
+  for (;;) {
+    const read = await nextStreamEvent(iterator, new AbortController().signal, attempt, idleMs);
+    if (read.kind === "idle") {
+      void iterator.return?.()?.catch(() => undefined);
+      return { kind: "idle", message: read.failure.message };
+    }
+    if (read.result.done === true) return { kind: "done", text: output };
+    const event = read.result.value;
+    if (event.type === "text") output += event.text;
+  }
 }
 
 async function waitJson(fakeDir: string, name: string): Promise<unknown> {
