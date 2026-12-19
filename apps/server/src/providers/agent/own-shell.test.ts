@@ -462,13 +462,12 @@ async function collectHeld(
   turnId: string,
   text: string,
 ): Promise<string> {
-  const iterator = provider
-    .stream(
-      { model: "synthetic-claude", messages: [{ role: "user", text }] },
-      account,
-      { conversation: { id: conversation, bot: "bot-1" }, turnId },
-    )
-    [Symbol.asyncIterator]();
+  const stream = provider.stream(
+    { model: "synthetic-claude", messages: [{ role: "user", text }] },
+    account,
+    { conversation: { id: conversation, bot: "bot-1" }, turnId },
+  );
+  const iterator = stream[Symbol.asyncIterator]();
   let output = "";
   for (;;) {
     const next = await iterator.next();
@@ -487,18 +486,17 @@ async function collectWithIdle(
   idleMs: number,
 ): Promise<{ readonly kind: "done"; readonly text: string } | { readonly kind: "idle"; readonly message: string }> {
   const attempt = new AbortController();
-  const iterator = provider
-    .stream(
-      { model: "synthetic-claude", messages: [{ role: "user", text }], signal: attempt.signal },
-      account,
-      { conversation: { id: conversation, bot: "bot-1" }, turnId },
-    )
-    [Symbol.asyncIterator]();
+  const stream = provider.stream(
+    { model: "synthetic-claude", messages: [{ role: "user", text }], signal: attempt.signal },
+    account,
+    { conversation: { id: conversation, bot: "bot-1" }, turnId },
+  );
+  const iterator = stream[Symbol.asyncIterator]();
   let output = "";
   for (;;) {
     const read = await nextStreamEvent(iterator, new AbortController().signal, attempt, idleMs);
     if (read.kind === "idle") {
-      void iterator.return?.()?.catch(() => undefined);
+      void iterator.return().catch(() => undefined);
       return { kind: "idle", message: read.failure.message };
     }
     if (read.result.done === true) return { kind: "done", text: output };
