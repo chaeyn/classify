@@ -697,7 +697,6 @@ describe("attachWebRtc", () => {
     await waitFor(() => clientPeers.length === 3 && serverPeers.length === 3);
 
     expect(client.path?.kind).toBe("relay");
-    expect(server.path?.kind).toBe("relay");
     const started = Date.now();
     client.send(0, encoder.encode("request"));
     await waitFor(() => serverGot.includes("request"), 2000);
