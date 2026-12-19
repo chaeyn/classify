@@ -257,7 +257,9 @@ describe("ConnectSession paths", () => {
     const attached = await Promise.race([
       client.attach(relay.a, { rank: PATH_RANK.relay, kind: "relay" }),
       new Promise<never>((_, reject) => {
-        setTimeout(() => reject(new Error("attach timed out")), 300);
+        setTimeout(() => {
+          reject(new Error("attach timed out"));
+        }, 300);
       }),
     ]);
     expect(attached).toBeGreaterThan(id);

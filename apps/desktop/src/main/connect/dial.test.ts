@@ -55,7 +55,7 @@ async function relayPair(): Promise<{ client: ConnectSession; server: ConnectSes
 
 async function attachRelay(server: ConnectSession): Promise<string> {
   const http = createServer()
-  const sockets = new WebSocketServer({ server: http, perMessageDeflate: false })
+  const sockets = new WebSocketServer({ server: http })
   sockets.on('connection', (socket) => {
     const stream: ConnectStream = {
       onmessage: null,
@@ -64,7 +64,8 @@ async function attachRelay(server: ConnectSession): Promise<string> {
         socket.send(Buffer.from(data))
       },
       close(code, reason) {
-        const safe = code === 1000 || (code !== undefined && code >= 3000 && code <= 4999) ? code : 1000
+        const safe =
+          code === 1000 || (code !== undefined && code >= 3000 && code <= 4999) ? code : 1000
         socket.close(safe, reason)
       },
     }

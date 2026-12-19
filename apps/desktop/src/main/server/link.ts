@@ -308,7 +308,8 @@ export function openReachLink(options: ReachLinkOptions): ReachLink {
           let lastError: unknown = null
           let stage: string | undefined
           for (const relay of reach.relays) {
-            if (keyStopped || keySession !== session || session.closed || token !== relayDialToken) return
+            if (keyStopped || keySession !== session || session.closed || token !== relayDialToken)
+              return
             try {
               const attached = await attachKeyRelay(session, relay, reach.server, {
                 onSocket: (cancel) => {
@@ -319,7 +320,12 @@ export function openReachLink(options: ReachLinkOptions): ReachLink {
                   cancelRelaySocket = cancel
                 },
               })
-              if (keyStopped || keySession !== session || session.closed || token !== relayDialToken) {
+              if (
+                keyStopped ||
+                keySession !== session ||
+                session.closed ||
+                token !== relayDialToken
+              ) {
                 try {
                   session.dropPath(attached.id, 1006, 'cancelled relay attach')
                 } catch {} // oxlint-disable-line no-empty
@@ -346,7 +352,8 @@ export function openReachLink(options: ReachLinkOptions): ReachLink {
                   : undefined
             }
           }
-          if (keyStopped || keySession !== session || session.closed || token !== relayDialToken) return
+          if (keyStopped || keySession !== session || session.closed || token !== relayDialToken)
+            return
           if (stage === 'attach') {
             restartKeyReach()
             return
@@ -354,7 +361,10 @@ export function openReachLink(options: ReachLinkOptions): ReachLink {
           const nextAttempt = relayAttempt
           relayAttempt += 1
           const retryInMs = backoffDelay(nextAttempt, Math.random)
-          const reason = lastError instanceof Error ? lastError.message : String(lastError ?? 'the key reach has no relay')
+          const reason =
+            lastError instanceof Error
+              ? lastError.message
+              : String(lastError ?? 'the key reach has no relay')
           options.log(`relay path reconnect failed: ${reason}; retrying in ${String(retryInMs)} ms`)
           relayRetryTimer = setTimeout(() => {
             relayRetryTimer = null

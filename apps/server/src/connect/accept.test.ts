@@ -215,7 +215,9 @@ describe("connect sessions", () => {
     const attached = await Promise.race([
       client.attach(reconnected.a, { rank: PATH_RANK.relay, kind: "relay" }),
       new Promise<never>((_, reject) => {
-        setTimeout(() => reject(new Error("attach timed out")), 1000);
+        setTimeout(() => {
+          reject(new Error("attach timed out"));
+        }, 1000);
       }),
     ]);
     expect(attached).toBeGreaterThan(0);
@@ -254,7 +256,9 @@ describe("connect sessions", () => {
     const attached = await Promise.race([
       client.attach(reconnected.a, { rank: PATH_RANK.relay, kind: "relay" }),
       new Promise<never>((_, reject) => {
-        setTimeout(() => reject(new Error("attach timed out")), 1000);
+        setTimeout(() => {
+          reject(new Error("attach timed out"));
+        }, 1000);
       }),
     ]);
     expect(attached).toBeGreaterThan(0);
@@ -280,7 +284,9 @@ describe("connect sessions", () => {
     const code = await Promise.race([
       closed,
       new Promise<never>((_, reject) => {
-        setTimeout(() => reject(new Error("the attach was not closed")), 500);
+        setTimeout(() => {
+          reject(new Error("the attach was not closed"));
+        }, 500);
       }),
     ]);
     expect(code).toBe(4404);

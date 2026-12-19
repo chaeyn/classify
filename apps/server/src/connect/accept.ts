@@ -231,7 +231,7 @@ export async function acceptConnect(
       if (session.closed || session.hasPath) return;
       control.close(code, reason);
     }, PATH_LOST_GRACE_MS);
-    pathLostTimer.unref?.();
+    pathLostTimer.unref();
   };
   let protocol: Session | null = null;
   session.subscribe(3, (data) => {
