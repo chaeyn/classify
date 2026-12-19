@@ -15,8 +15,8 @@ import { createPane, findPane, listPanes } from './splitTree'
 import {
   getWorkspaceState,
   hydrateWorkspace,
+  openNewTab,
   resetWorkspaceState,
-  splitFocusedPane,
 } from './workspaceStore'
 
 afterEach(() => {
@@ -44,7 +44,7 @@ function stubRuns(): RunsApi['openTerminal'] {
 
 function chatAndPicker(): string {
   hydrateWorkspace(createDefaultWorkspaceLayout(createPane('chat', null, 'chat-1')), null)
-  const newId = splitFocusedPane('row')
+  const newId = openNewTab()
   if (!newId) throw new Error('expected picker')
   return newId
 }
@@ -78,7 +78,7 @@ function renderPicker(paneId: string) {
 describe('NewPanePicker', () => {
   it('moves focus with arrow keys between options', () => {
     hydrateWorkspace(createDefaultWorkspaceLayout(createPane('chat', null, 'chat-1')), null)
-    const newId = splitFocusedPane('row')
+    const newId = openNewTab()
     expect(newId).toBeTruthy()
     if (!newId) return
     renderPicker(newId)
@@ -104,7 +104,7 @@ describe('NewPanePicker', () => {
 
   it('offers a terminal, a page, a document, and notes, and no Desktop or second chat', () => {
     hydrateWorkspace(createDefaultWorkspaceLayout(createPane('chat', null, 'chat-1')), null)
-    const newId = splitFocusedPane('row')
+    const newId = openNewTab()
     expect(newId).toBeTruthy()
     if (!newId) return
     renderPicker(newId)

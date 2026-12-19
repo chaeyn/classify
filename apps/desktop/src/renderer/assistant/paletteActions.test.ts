@@ -28,7 +28,6 @@ describe('paletteActions registry', () => {
     const ids = listPaletteActions().map((action) => action.id)
     expect(ids).toContain('workspace:new-tab')
     expect(ids).toContain('workspace:reopen-closed-tab')
-    expect(ids).toContain('workspace:split-right')
     expect(ids).toContain('workspace:reset-layout')
     expect(ids).toContain('open:new-terminal')
     expect(ids).toContain('open:url')
@@ -126,16 +125,13 @@ describe('paletteActions registry', () => {
     expect(recentPaletteActionIds()[0]).toBe('c')
   })
 
-  it('runs split right from the registry against the workspace store', () => {
-    const action = listPaletteActions().find((entry) => entry.id === 'workspace:split-right')
-    expect(action?.run).toBeTypeOf('function')
-    action?.run?.({
-      platform: 'linux',
-      store: { getState: () => ({ view: null }), dispatch: vi.fn() } as never,
-      openSettings: vi.fn(),
-      browserHistoryClear: null,
-    })
-    expect(isSplit(getWorkspaceState().tree)).toBe(true)
+  it('does not register split pane actions', () => {
+    const actions = listPaletteActions()
+    expect(actions.some((entry) => entry.id === 'workspace:split-right')).toBe(false)
+    expect(actions.some((entry) => entry.id === 'workspace:split-down')).toBe(false)
+    expect(
+      actions.some((entry) => entry.title === 'Split right' || entry.title === 'Split down'),
+    ).toBe(false)
   })
 
   it('disables dock back when nothing is popped out', () => {

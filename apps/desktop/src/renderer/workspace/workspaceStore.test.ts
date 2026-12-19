@@ -33,6 +33,7 @@ import {
   markPaneClosedFromPopout,
   moveFocusedPane,
   openArtifactVersion,
+  openNewTab,
   openSessionInPane,
   openUrlInPane,
   replacePaneSession,
@@ -41,7 +42,6 @@ import {
   resizeWorkspaceSplit,
   resetWorkspaceState,
   revealChatPane,
-  splitFocusedPane,
   startPaneWindows,
   startWorkspacePersistence,
   toggleMaximize,
@@ -232,39 +232,6 @@ describe('workspaceStore', () => {
 })
 
 describe('workspaceStore keyboard actions', () => {
-  it('splits the focused pane right into a new picker and focuses it', () => {
-    const chatId = getWorkspaceState().focusedPaneId
-    const newId = splitFocusedPane('row')
-    expect(newId).toBeTruthy()
-    if (!newId) throw new Error('expected new pane id')
-    const state = getWorkspaceState()
-    expect(isSplit(state.tree)).toBe(true)
-    expect(state.focusedPaneId).toBe(newId)
-    expect(findPane(state.tree, newId)?.kind).toBe('new')
-    expect(findPane(state.tree, chatId)?.kind).toBe('chat')
-  })
-
-  it('opens a pane beside the chat when the chat is split down', () => {
-    splitFocusedPane('column')
-    const state = getWorkspaceState()
-    expect(isSplit(state.tree)).toBe(true)
-    if (!isSplit(state.tree)) throw new Error('expected split')
-    expect(state.tree.direction).toBe('row')
-    expect(state.tree.children[0]).toMatchObject({ kind: 'chat' })
-  })
-
-  it('splits a side pane down into a column and leaves the chat on the left', () => {
-    const key = sessionKey({ kind: 'run', location: LOCAL_LOCATION, id: 'r1' as RunId })
-    openSessionInPane(key)
-    splitFocusedPane('column')
-    const state = getWorkspaceState()
-    expect(isSplit(state.tree)).toBe(true)
-    if (!isSplit(state.tree)) throw new Error('expected split')
-    expect(state.tree.direction).toBe('row')
-    expect(state.tree.children[0]).toMatchObject({ kind: 'chat' })
-    expect(state.tree.children[1]).toMatchObject({ type: 'split', direction: 'column' })
-  })
-
   it('does not move the chat out of its place', () => {
     const chatId = getWorkspaceState().focusedPaneId
     const key = sessionKey({ kind: 'run', location: LOCAL_LOCATION, id: 'r1' as RunId })
@@ -343,7 +310,7 @@ describe('New pane picker (#246)', () => {
 
   it('keeps a single chat when a new pane is filled as chat', () => {
     const chatId = chatOnlyWithSession()
-    const pickerId = splitFocusedPane('row')
+    const pickerId = openNewTab()
     if (!pickerId) throw new Error('expected picker')
     fillNewPaneAsChat(pickerId)
     const panes = listPanes(getWorkspaceState().tree)
@@ -352,31 +319,29 @@ describe('New pane picker (#246)', () => {
     expect(getWorkspaceState().focusedPaneId).toBe(chatId)
   })
 
-  it('opens the picker as the right half next to a lone chat', () => {
+  it('opens the picker as a tab beside a lone chat', () => {
     chatOnlyWithSession()
-    splitFocusedPane('row')
+    openNewTab()
     const { tree } = getWorkspaceState()
     if (!isSplit(tree)) throw new Error('expected split')
-    expect(tree.sizes).toEqual([0.5, 0.5])
-    expect(tree.children[1]).toMatchObject({ kind: 'new' })
+    expect(tree.children[0]).toMatchObject({ kind: 'chat' })
+    expect(tree.children[1]).toMatchObject({ type: 'tabs' })
   })
 
-  it('replaces the picker with the chosen terminal, leaving two half columns', () => {
+  it('replaces the picker tab with the chosen terminal', () => {
     const chatId = chatOnlyWithSession()
-    const pickerId = splitFocusedPane('row')
+    const pickerId = openNewTab()
     if (!pickerId) throw new Error('expected picker')
     openSessionInPane(term, { intoPaneId: pickerId })
     const { tree, focusedPaneId } = getWorkspaceState()
-    if (!isSplit(tree)) throw new Error('expected split')
-    expect(tree.children.map((pane) => pane.id)).toEqual([chatId, pickerId])
-    expect(tree.sizes).toEqual([0.5, 0.5])
+    expect(findPane(tree, chatId)).toMatchObject({ kind: 'chat' })
     expect(findPane(tree, pickerId)).toMatchObject({ kind: 'terminal', ref: term })
     expect(focusedPaneId).toBe(pickerId)
   })
 
   it('keeps the picker focused when the chat binding re-runs with the same session', () => {
     chatOnlyWithSession()
-    const pickerId = splitFocusedPane('row')
+    const pickerId = openNewTab()
     bindChatPane('agent:main:main')
     expect(getWorkspaceState().focusedPaneId).toBe(pickerId)
     openSessionInPane(term)
@@ -384,9 +349,9 @@ describe('New pane picker (#246)', () => {
     expect(listPanes(getWorkspaceState().tree).some((pane) => pane.kind === 'new')).toBe(false)
   })
 
-  it('fills the requesting picker even after focus moved away and back', () => {
+  it('falls back to a new tab when the requesting picker is already gone', () => {
     const chatId = chatOnlyWithSession()
-    const pickerId = splitFocusedPane('row')
+    const pickerId = openNewTab()
     if (!pickerId) throw new Error('expected picker')
     focusPane(chatId)
     expect(findPane(getWorkspaceState().tree, pickerId)).toBeNull()
@@ -397,7 +362,7 @@ describe('New pane picker (#246)', () => {
 
   it('removes the picker when focus moves to another pane', () => {
     const chatId = chatOnlyWithSession()
-    splitFocusedPane('row')
+    openNewTab()
     focusPane(chatId)
     const state = getWorkspaceState()
     expect(listPanes(state.tree)).toHaveLength(1)
@@ -406,7 +371,7 @@ describe('New pane picker (#246)', () => {
 
   it('removes the picker when the sidebar opens another conversation', () => {
     const chatId = chatOnlyWithSession()
-    splitFocusedPane('row')
+    openNewTab()
     bindChatPane('agent:main:other')
     const state = getWorkspaceState()
     expect(listPanes(state.tree).map((pane) => pane.kind)).toEqual(['chat'])
@@ -415,21 +380,10 @@ describe('New pane picker (#246)', () => {
 
   it('reuses an open picker on repeated new tab', () => {
     chatOnlyWithSession()
-    const first = splitFocusedPane('row')
-    const second = splitFocusedPane('row')
+    const first = openNewTab()
+    const second = openNewTab()
     expect(second).toBe(first)
     expect(listPanes(getWorkspaceState().tree)).toHaveLength(2)
-  })
-
-  it('splits into thirds when two panes are already open', () => {
-    chatOnlyWithSession()
-    const pickerId = splitFocusedPane('row')
-    openSessionInPane(term, { intoPaneId: pickerId ?? undefined })
-    splitFocusedPane('row')
-    const { tree } = getWorkspaceState()
-    if (!isSplit(tree)) throw new Error('expected split')
-    expect(tree.children).toHaveLength(3)
-    for (const size of tree.sizes) expect(size).toBeCloseTo(1 / 3)
   })
 
   it('does not restore a picker from a saved layout', () => {
@@ -485,7 +439,7 @@ describe('New pane picker (#246)', () => {
 
   it('closing the picker returns to the chat alone', () => {
     const chatId = chatOnlyWithSession()
-    const pickerId = splitFocusedPane('row')
+    const pickerId = openNewTab()
     if (!pickerId) throw new Error('expected picker')
     closeWorkspacePane(pickerId)
     const state = getWorkspaceState()
@@ -604,7 +558,7 @@ describe('openUrlInPane', () => {
   })
 
   it('fills a new-pane picker instead of splitting again', () => {
-    const newId = splitFocusedPane('row')
+    const newId = openNewTab()
     expect(newId).toBeTruthy()
     if (!newId) throw new Error('expected new pane')
     openUrlInPane('example.com')
@@ -639,7 +593,7 @@ describe('openUrlInPane', () => {
     openUrlInPane(url)
     const first = listPanes(getWorkspaceState().tree).find((item) => item.kind === 'artifact')
     if (!first) throw new Error('expected artifact pane')
-    const picker = splitFocusedPane('row')
+    const picker = openNewTab()
     if (!picker) throw new Error('expected new pane')
     openUrlInPane(url)
     const state = getWorkspaceState()
@@ -650,7 +604,7 @@ describe('openUrlInPane', () => {
   })
 
   it('turns Open URL on a new pane into an empty browser', () => {
-    const newId = splitFocusedPane('row')
+    const newId = openNewTab()
     expect(newId).toBeTruthy()
     if (!newId) throw new Error('expected new pane')
     fillNewPaneAsBrowser(newId)
@@ -689,7 +643,7 @@ describe('openArtifactVersion', () => {
     openArtifactVersion(one, [three])
     const shown = filePanes()[0]
     if (!shown) throw new Error('expected artifact pane')
-    const other = splitFocusedPane('row')
+    const other = openNewTab()
     if (!other) throw new Error('expected new pane')
 
     openArtifactVersion(one, [three])
@@ -731,7 +685,7 @@ describe('openArtifactVersion', () => {
     const shown = filePanes()[0]
     if (!shown) throw new Error('expected artifact pane')
     updateBrowserPaneUrl(shown.id, `${one}page.html`)
-    splitFocusedPane('row')
+    openNewTab()
 
     openArtifactVersion(one, [three])
     const state = getWorkspaceState()

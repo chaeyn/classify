@@ -245,12 +245,16 @@ describe('CommandPalette', () => {
     expect(optionNames().some((name) => name?.includes('Untitled'))).toBe(true)
   })
 
-  it('lists workspace actions and runs Split right', async () => {
+  it('lists workspace actions, opens New tab, and omits split pane actions', async () => {
     await renderPanel()
     press('k')
     const input = await screen.findByRole('combobox', { name: 'Search bots, chats, actions' })
     fireEvent.change(input, { target: { value: 'split right' } })
-    expect(optionNames().some((name) => name?.includes('Split right'))).toBe(true)
+    expect(screen.queryAllByRole('option')).toHaveLength(0)
+    fireEvent.change(input, { target: { value: 'split down' } })
+    expect(screen.queryAllByRole('option')).toHaveLength(0)
+    fireEvent.change(input, { target: { value: 'new tab' } })
+    expect(optionNames().some((name) => name?.includes('New tab'))).toBe(true)
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(screen.queryByRole('dialog', { name: 'Command palette' })).toBeNull()
     expect(isSplit(getWorkspaceState().tree)).toBe(true)
