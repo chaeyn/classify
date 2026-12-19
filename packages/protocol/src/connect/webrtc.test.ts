@@ -28,7 +28,11 @@ function makeIdentity(): ConnectIdentity {
   };
 }
 
-async function sessionPair(): Promise<{ client: ConnectSession; server: ConnectSession }> {
+async function sessionPair(): Promise<{
+  client: ConnectSession;
+  server: ConnectSession;
+  streams: ReturnType<typeof memoryStreamPair>;
+}> {
   const serverIdentity = makeIdentity();
   const clientIdentity = makeIdentity();
   const streams = memoryStreamPair();
@@ -47,7 +51,7 @@ async function sessionPair(): Promise<{ client: ConnectSession; server: ConnectS
       pathKind: "relay",
     }),
   ]);
-  return { client, server };
+  return { client, server, streams };
 }
 
 class FakeChannel implements WebRtcChannel {
@@ -707,6 +711,91 @@ describe("attachWebRtc", () => {
     serverLink.close();
     client.close();
     server.close();
+  });
+
+  it("answers an RPC within 2 s after a silent relay loss and repeated interface changes", async () => {
+    const { client, server, streams: relay } = await sessionPair();
+    const clientPeers: FakePeer[] = [];
+    const serverPeers: FakePeer[] = [];
+    const clientLink = attachWebRtc({
+      session: client,
+      role: "offerer",
+      createPeer: () => {
+        const peer = new FakePeer();
+        clientPeers.push(peer);
+        return peer;
+      },
+      onStream: (stream) => {
+        void attachPath(client, stream, { rank: PATH_RANK.direct, kind: "direct" });
+      },
+    });
+    const serverLink = attachWebRtc({
+      session: server,
+      role: "answerer",
+      createPeer: () => {
+        const peer = new FakePeer();
+        serverPeers.push(peer);
+        return peer;
+      },
+      onStream: (stream) => {
+        void acceptSessionPath(stream, new Map([[server.id ?? "", server]]), {
+          rank: PATH_RANK.direct,
+          kind: "direct",
+        });
+      },
+    });
+    const encoder = new TextEncoder();
+    const decoder = new TextDecoder();
+    const answers: string[] = [];
+    try {
+      await clientLink.start();
+      await waitFor(() => clientPeers.length === 1 && serverPeers.length === 1);
+      const firstClient = clientPeers[0];
+      const firstServer = serverPeers[0];
+      if (firstClient === undefined || firstServer === undefined) throw new Error("no peers");
+      firstClient.other = firstServer;
+      firstServer.other = firstClient;
+      firstClient.openAll();
+      firstServer.openAll();
+      await waitFor(() => client.path?.kind === "direct" && server.path?.kind === "direct");
+      client.subscribe(0, (data) => answers.push(decoder.decode(data)));
+      server.subscribe(0, (data) => {
+        if (decoder.decode(data) === "rpc") server.send(0, encoder.encode("answer"));
+      });
+      firstClient.other = null;
+      firstServer.other = null;
+      relay.a.send = () => undefined;
+      relay.b.send = () => undefined;
+
+      let attaching = false;
+      const stopListening = client.addPathListener(() => {
+        if (attaching || client.pathIdFor("relay") !== null) return;
+        attaching = true;
+        const reconnected = memoryStreamPair();
+        void acceptSessionPath(reconnected.b, new Map([[server.id ?? "", server]]), {
+          rank: PATH_RANK.relay,
+          kind: "relay",
+        });
+        void client
+          .attach(reconnected.a, { rank: PATH_RANK.relay, kind: "relay" })
+          .catch(() => undefined);
+      });
+
+      const started = performance.now();
+      await clientLink.restart();
+      await clientLink.restart();
+      await clientLink.restart();
+      client.send(0, encoder.encode("rpc"));
+      await waitFor(() => answers.includes("answer"), 2000);
+      expect(performance.now() - started).toBeLessThan(2000);
+      expect(attaching).toBe(true);
+      stopListening();
+    } finally {
+      clientLink.close();
+      serverLink.close();
+      client.close();
+      server.close();
+    }
   });
 
   it("ignores a candidate from an old peer after the session closes", async () => {

@@ -626,6 +626,7 @@ test("measureNetworkWatch fails on a per-run timeout with partial JSON details",
     ),
     (error) => {
       assert.match(error.message, /network watch run 1.*interface change/i);
+      assert.match(error.message, /within 60 ms/);
       assert.equal(error.networkWatch.attempts, 2);
       assert.equal(error.networkWatch.runs, 0);
       assert.equal(error.networkWatch.detail.length, 1);
