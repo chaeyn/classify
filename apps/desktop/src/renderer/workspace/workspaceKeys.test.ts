@@ -1,11 +1,15 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
+import type { BrowserAppShortcut } from '../../shared/browser'
 import {
   isShortcutBlockedTarget,
   matchPaneKey,
   paneActionFromBrowserShortcut,
+  paneAriaKeyshortcuts,
   paneShortcutLabels,
 } from './workspaceKeys'
+
+const relay = (shortcut: string) => paneActionFromBrowserShortcut(shortcut as BrowserAppShortcut)
 
 function key(
   partial: Partial<KeyboardEvent> & Pick<KeyboardEvent, 'key' | 'code'>,
@@ -20,14 +24,14 @@ function key(
 }
 
 describe('matchPaneKey on macOS', () => {
-  it('matches new-tab, split, maximize, pop-out, and close', () => {
+  it('matches new-tab, maximize, pop-out, and close', () => {
     expect(matchPaneKey(key({ key: 't', code: 'KeyT', metaKey: true }), 'darwin')).toEqual({
       type: 'new-tab',
     })
     expect(matchPaneKey(key({ key: 'd', code: 'KeyD', metaKey: true }), 'darwin')).toBeNull()
     expect(
       matchPaneKey(key({ key: 'd', code: 'KeyD', metaKey: true, shiftKey: true }), 'darwin'),
-    ).toEqual({ type: 'split', direction: 'column' })
+    ).toBeNull()
     expect(
       matchPaneKey(key({ key: 'Enter', code: 'Enter', metaKey: true, shiftKey: true }), 'darwin'),
     ).toEqual({ type: 'maximize' })
@@ -85,7 +89,7 @@ describe('matchPaneKey on Linux', () => {
         key({ key: 'd', code: 'KeyD', ctrlKey: true, shiftKey: true, altKey: true }),
         'linux',
       ),
-    ).toEqual({ type: 'split', direction: 'column' })
+    ).toBeNull()
     expect(
       matchPaneKey(key({ key: 'Enter', code: 'Enter', ctrlKey: true, shiftKey: true }), 'linux'),
     ).toEqual({ type: 'maximize' })
@@ -145,24 +149,36 @@ describe('matchPaneKey F6', () => {
 describe('paneShortcutLabels', () => {
   it('returns mac and linux labels', () => {
     expect(paneShortcutLabels('darwin').newTab).toBe('⌘T')
-    expect(paneShortcutLabels('darwin').splitRight).toBeNull()
     expect(paneShortcutLabels('darwin').popOut).toBe('⌘⇧O')
     expect(paneShortcutLabels('linux').newTab).toBe('Ctrl+T')
     expect(paneShortcutLabels('darwin').reopenClosedTab).toBe('⌘⇧T')
     expect(paneShortcutLabels('linux').close).toBe('Ctrl+Shift+W')
     expect(paneShortcutLabels('linux').reopenClosedTab).toBe('Ctrl+Shift+T')
     expect(paneShortcutLabels('linux').popOut).toBe('Ctrl+Shift+O')
-    expect(paneShortcutLabels('linux').splitRight).toBeNull()
+  })
+
+  it('does not include split pane labels', () => {
+    for (const platform of ['darwin', 'linux', 'win32']) {
+      expect('splitRight' in paneShortcutLabels(platform)).toBe(false)
+      expect('splitDown' in paneShortcutLabels(platform)).toBe(false)
+    }
+  })
+})
+
+describe('paneAriaKeyshortcuts', () => {
+  it('omits the split pane chords and keeps new tab', () => {
+    expect(paneAriaKeyshortcuts('darwin')).toContain('Meta+T')
+    expect(paneAriaKeyshortcuts('darwin')).not.toContain('Shift+D')
+    expect(paneAriaKeyshortcuts('linux')).toContain('Ctrl+T')
+    expect(paneAriaKeyshortcuts('linux')).not.toContain('Shift+D')
   })
 })
 
 describe('paneActionFromBrowserShortcut', () => {
   it('maps guest-relayed pane chords', () => {
     expect(paneActionFromBrowserShortcut('new-tab')).toEqual({ type: 'new-tab' })
-    expect(paneActionFromBrowserShortcut('split-right')).toEqual({
-      type: 'split',
-      direction: 'row',
-    })
+    expect(relay('split-right')).toBeNull()
+    expect(relay('split-down')).toBeNull()
     expect(paneActionFromBrowserShortcut('focus-down')).toEqual({
       type: 'focus',
       direction: 'down',

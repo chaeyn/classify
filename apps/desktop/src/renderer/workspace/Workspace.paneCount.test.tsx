@@ -4,10 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createDefaultWorkspaceLayout } from '../../shared/workspace-layout'
 import { createPane, listPanes, resetPaneIds, splitPane } from './splitTree'
 import {
+  dockPaneIntoWorkspace,
   getWorkspaceState,
   hydrateWorkspace,
   resetWorkspaceState,
-  splitFocusedPane,
 } from './workspaceStore'
 
 vi.mock('../assistant/context', () => ({
@@ -116,7 +116,7 @@ describe('Workspace pane-count attribute', () => {
     )
 
     act(() => {
-      splitFocusedPane('row')
+      dockPaneIntoWorkspace(createPane('terminal', null, 'term-1'))
     })
     expect(screen.getByRole('group', { name: 'Workspace' }).getAttribute('data-pane-count')).toBe(
       '2',

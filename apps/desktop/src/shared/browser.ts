@@ -42,8 +42,6 @@ export type BrowserAppShortcut =
   | 'zoom-out'
   | 'zoom-reset'
   | 'find'
-  | 'split-right'
-  | 'split-down'
   | 'focus-left'
   | 'focus-right'
   | 'focus-up'

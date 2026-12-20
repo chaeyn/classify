@@ -28,7 +28,6 @@ import {
   defaultTabGroup,
   detachTab,
   dockPaneIntoWorkspace,
-  fillNewPaneAsBrowser,
   flushWorkspaceLayout,
   focusPane,
   getWorkspaceState,
@@ -40,7 +39,6 @@ import {
   openUrlInPane,
   resetWorkspaceState,
   selectTab,
-  splitFocusedPane,
   startPaneWindows,
   startWorkspacePersistence,
   subscribeCloseRequest,
@@ -170,14 +168,6 @@ describe('workspace tabs: opening', () => {
     focusPane(nth(tabs().tabs, 0).id)
     expect(tabKinds()).toEqual([`terminal:${termA}`])
   })
-
-  it('Split right still makes a separate pane, not a tab', () => {
-    openSessionInPane(termA)
-    const groups = listTabGroups(getWorkspaceState().tree).length
-    const picker = splitFocusedPane('row') ?? ''
-    expect(findTabGroup(getWorkspaceState().tree, picker)).toBeNull()
-    expect(listTabGroups(getWorkspaceState().tree)).toHaveLength(groups)
-  })
 })
 
 describe('workspace tabs: switching and closing', () => {
@@ -306,12 +296,11 @@ describe('workspace tabs: detach and merge', () => {
     const chat = getWorkspaceState().focusedPaneId
     mergePaneIntoTabs(chat)
     expect(findTabGroup(getWorkspaceState().tree, chat)).toBeNull()
-    const browserId = splitFocusedPane('row')
-    if (!browserId) throw new Error('expected pane')
-    fillNewPaneAsBrowser(browserId)
-    mergePaneIntoTabs(browserId)
-    expect(findTabGroup(getWorkspaceState().tree, browserId)?.tabs.map((tab) => tab.id)).toEqual([
-      browserId,
+    const pane = createPane('browser', 'https://example.com')
+    dockPaneIntoWorkspace(pane)
+    mergePaneIntoTabs(pane.id)
+    expect(findTabGroup(getWorkspaceState().tree, pane.id)?.tabs.map((tab) => tab.id)).toEqual([
+      pane.id,
     ])
   })
 

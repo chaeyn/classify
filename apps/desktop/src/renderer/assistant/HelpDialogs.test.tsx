@@ -17,12 +17,16 @@ describe('ShortcutsDialog', () => {
     expect(screen.getByRole('dialog').textContent).toContain('Command palette')
     expect(screen.getByText('⌘K')).toBeTruthy()
     expect(screen.getByText('⌘T')).toBeTruthy()
+    expect(screen.getByRole('dialog').textContent).not.toContain('Split down')
+    expect(screen.queryByText('⌘⇧D')).toBeNull()
   })
 
   it('uses Ctrl chords off macOS and closes', () => {
     const onClose = vi.fn()
     render(<ShortcutsDialog platform="linux" onClose={onClose} />)
     expect(screen.getByText('Ctrl+K')).toBeTruthy()
+    expect(screen.getByRole('dialog').textContent).not.toContain('Split down')
+    expect(screen.queryByText('Ctrl+Alt+Shift+D')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
     expect(onClose).toHaveBeenCalled()
   })
