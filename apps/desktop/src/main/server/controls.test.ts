@@ -399,6 +399,83 @@ describe('Maru Server chat controls', () => {
     })
   })
 
+  it('lists two Antigravity accounts by id and keeps both in an explicit chain', async () => {
+    const h = await setup()
+    const gemini = {
+      id: 'gemini-4-neon',
+      label: 'Gemini 4 Neon',
+      efforts: ['low', 'high'],
+      contextWindow: null,
+      images: false,
+    }
+    for (const [id, identity] of [
+      ['engine:antigravity', 'first@example.com'],
+      ['antigravity-2', 'second@example.com'],
+    ] as const) {
+      h.server.setAccount({
+        kind: 'subscription',
+        id,
+        label: 'Antigravity',
+        engine: 'antigravity',
+        status: 'signed-in',
+        skipUntil: null,
+        error: null,
+        identity,
+      })
+      h.server.setModelList({
+        state: 'fresh',
+        account: id,
+        models: [gemini],
+        builtIn: false,
+        fetchedAt: '2026-01-02T03:04:05.000Z',
+      })
+    }
+    const view = await h.controls.controls({ agentId: null, sessionKey: null, advanced: true })
+    expect(
+      view.models
+        .filter((option) => option.ref.endsWith('/gemini-4-neon'))
+        .map((option) => ({
+          ref: option.ref,
+          group: option.group,
+          name: option.name,
+          account: option.account,
+          accountIdentity: option.accountIdentity,
+        })),
+    ).toEqual([
+      {
+        ref: 'engine:antigravity/gemini-4-neon',
+        group: 'Antigravity (first@example.com)',
+        name: 'Gemini 4 Neon · Antigravity (first@example.com)',
+        account: 'Antigravity (first@example.com)',
+        accountIdentity: 'first@example.com',
+      },
+      {
+        ref: 'antigravity-2/gemini-4-neon',
+        group: 'Antigravity (second@example.com)',
+        name: 'Gemini 4 Neon · Antigravity (second@example.com)',
+        account: 'Antigravity (second@example.com)',
+        accountIdentity: 'second@example.com',
+      },
+    ])
+    h.server.createBot('chain-bot', 'Chain')
+    h.server.updateBot('chain-bot', {
+      chain: [
+        { account: 'engine:antigravity', model: 'gemini-4-neon' },
+        { account: 'antigravity-2', model: 'gemini-4-neon' },
+      ],
+      effort: null,
+    })
+    await vi.waitFor(() =>
+      expect(h.client.roster().bots.find((bot) => bot.id === 'chain-bot')?.chain).toHaveLength(2),
+    )
+    expect(h.controls.chains().find((chain) => chain.agentId === 'chain-bot')).toEqual({
+      agentId: 'chain-bot',
+      name: 'Chain',
+      primary: 'engine:antigravity/gemini-4-neon',
+      fallbacks: ['antigravity-2/gemini-4-neon'],
+    })
+  })
+
   it('titles an API-key gateway account by its name with a neutral mark', async () => {
     const h = await setup()
     h.server.setAccount({
