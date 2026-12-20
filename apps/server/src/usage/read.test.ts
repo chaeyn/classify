@@ -76,7 +76,11 @@ describe("Antigravity account usage tokens", () => {
     });
     try {
       const agy = script(dir, "agy-stand-in", 'if (process.argv[2] === "--version") console.log("1.6.1");');
-      const env = { HOME: home, [ANTIGRAVITY_GEMINI_DIR_ENV]: managed };
+      const env = {
+        HOME: home,
+        [ANTIGRAVITY_GEMINI_DIR_ENV]: managed,
+        PATH: `${dirname(process.execPath)}${delimiter}${process.env.PATH ?? ""}`,
+      };
       const deps = systemUsageDeps(env, () => NOW);
       expect(deps.antigravityManaged).toBe(true);
       expect(systemUsageDeps({ HOME: home }, () => NOW).antigravityManaged).toBe(false);

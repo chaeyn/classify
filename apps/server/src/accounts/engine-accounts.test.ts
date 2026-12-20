@@ -64,7 +64,7 @@ describe("engine chat accounts", () => {
     });
 
     const again = await run(["account", "add", "--engine", "antigravity"], booted.options);
-    expect(again.exitCode).toBe(1);
+    expect(again.exitCode).toBe(2);
     expect(again.stderr).toContain("account add <id> --engine antigravity");
 
     const second = await run(["account", "add", "antigravity-2", "--engine", "antigravity"], booted.options);
@@ -115,6 +115,7 @@ describe("engine chat accounts", () => {
     expect(await account(socket, "antigravity-2")).toMatchObject({ identity: "second@example.com" });
     expect(await argvWith(booted, folder)).toEqual(expect.arrayContaining(["--gemini-dir", folder]));
 
+    expect((await run(["unlock"], booted.options)).exitCode).toBe(0);
     await callMethod(socket, "account.remove", { id: "antigravity-2", key: "remove-second" });
     expect(existsSync(folder)).toBe(false);
     expect(readFileSync(defaultToken, "utf8")).toBe(defaultText);

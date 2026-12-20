@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { DatabaseSync } from "node:sqlite";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Attempt, EventFrame } from "@chaeyn/maru-protocol";
 import { createBot, listBots, updateBot, updateConversationSettings } from "../bots/bots.js";
 import { callMethod } from "../cli/client.js";
@@ -754,6 +754,9 @@ describe("fallback chain", () => {
   });
 
   it("marks only the quota-limited Antigravity account until its reset and continues on the next account in the same request", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(NOW));
+    try {
     const db = open();
     for (const [id, label] of [
       ["av-a", "Antigravity A"],
@@ -825,6 +828,9 @@ describe("fallback chain", () => {
     await settle(db, third.turn);
     expect(calls).toEqual(["av-a", "av-b"]);
     expect(readTurn(db, conversationId, third.turn).state).toBe("done");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("registers bot.update on the socket without opening a keychain", async () => {
