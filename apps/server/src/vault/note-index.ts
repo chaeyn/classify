@@ -1,18 +1,18 @@
-import { titleOf, type Note } from "./note.js";
+import { titleOf, type NoteMeta } from "./note.js";
 
 export class NoteIndex {
-  private readonly notes = new Map<string, Note>();
+  private readonly notes = new Map<string, NoteMeta>();
   private names: Map<string, string[]> | null = null;
 
   get size(): number {
     return this.notes.size;
   }
 
-  get(path: string): Note | undefined {
+  get(path: string): NoteMeta | undefined {
     return this.notes.get(path);
   }
 
-  all(): Note[] {
+  all(): NoteMeta[] {
     return [...this.notes.values()].sort((left, right) => compare(left.path, right.path));
   }
 
@@ -20,7 +20,7 @@ export class NoteIndex {
     return [...this.notes.keys()];
   }
 
-  set(note: Note): void {
+  set(note: NoteMeta): void {
     this.notes.set(note.path, note);
     this.names = null;
   }

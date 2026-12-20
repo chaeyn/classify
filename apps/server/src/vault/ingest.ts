@@ -2,7 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { MethodError } from "../protocol/errors.js";
 import { containsSecret, redactStoredText } from "../tools/redact.js";
 import { memoryFolderName } from "./memory.js";
-import { joinFrontMatter, type Note } from "./note.js";
+import { joinFrontMatter, type Note, type NoteMeta } from "./note.js";
 import { inFolder } from "./rules.js";
 import type { TidyRun, TidyStep, WorkNote } from "./tidy.js";
 import { jobOwns, shortTitle, type TidyWriter } from "./tidy-writer.js";
@@ -132,23 +132,27 @@ type Ask = (prompt: string, bot: string | null) => Promise<Summary>;
 
 async function ingestRaw(run: TidyRun, work: WorkNote, ask: Ask): Promise<void> {
   const { vault, writer } = run;
-  const note = vault.index.get(work.path);
-  if (note?.version !== work.version) return;
-  if (!work.localOnly && note.body.trim().length > 0) {
-    const summary = await ask(`File: ${note.path}\n\n${redactStoredText(note.body).slice(0, INGEST_TEXT_CAP)}`, null);
-    const source = `[[${linkName(note.path)}]]`;
-    const text = joinFrontMatter({ maru: "tidy", sources: [source], ...tagsOf(summary) }, bodyOf(summary));
-    const existing = vault.index.all().find((other) => inFolder(vault.rules.folders.notes, other.path) && sourcesOf(other).includes(source));
-    if (existing === undefined) await writeNew(writer, vault.rules.folders.notes, summary.title || note.title, text);
-    else if (jobOwns(vault, existing)) {
-      if (existing.text !== text) await writer.write(existing.path, text, { kind: "version", version: existing.version });
-    } else {
-      await writer.propose({
-        kind: "edit",
-        targets: [existing.path],
-        title: `New summary of ${note.title}`,
-        body: `[[${linkName(note.path)}]] changed. A new summary for [[${linkName(existing.path)}]]:\n\n${bodyOf(summary)}`,
-      });
+  const meta = vault.index.get(work.path);
+  if (meta?.version !== work.version) return;
+  if (!work.localOnly) {
+    const note = await vault.fullNote(work.path);
+    if (note === null) return;
+    if (note.body.trim().length > 0) {
+      const summary = await ask(`File: ${note.path}\n\n${redactStoredText(note.body).slice(0, INGEST_TEXT_CAP)}`, null);
+      const source = `[[${linkName(note.path)}]]`;
+      const text = joinFrontMatter({ maru: "tidy", sources: [source], ...tagsOf(summary) }, bodyOf(summary));
+      const existing = vault.index.all().find((other) => inFolder(vault.rules.folders.notes, other.path) && sourcesOf(other).includes(source));
+      if (existing === undefined) await writeNew(writer, vault.rules.folders.notes, summary.title || note.title, text);
+      else if (jobOwns(vault, existing)) {
+        if ((await vault.fullNote(existing.path))?.text !== text) await writer.write(existing.path, text, { kind: "version", version: existing.version });
+      } else {
+        await writer.propose({
+          kind: "edit",
+          targets: [existing.path],
+          title: `New summary of ${note.title}`,
+          body: `[[${linkName(note.path)}]] changed. A new summary for [[${linkName(existing.path)}]]:\n\n${bodyOf(summary)}`,
+        });
+      }
     }
   }
   vault.fts.markTidied([work]);
@@ -203,7 +207,7 @@ function tagsOf(summary: Summary): { tags?: string[] } {
   return summary.tags.length === 0 ? {} : { tags: [...summary.tags] };
 }
 
-function sourcesOf(note: Note): string[] {
+function sourcesOf(note: NoteMeta): string[] {
   const value = note.props["sources"];
   if (typeof value === "string") return [value];
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];

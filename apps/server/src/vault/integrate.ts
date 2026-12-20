@@ -2,7 +2,7 @@ import { MethodError } from "../protocol/errors.js";
 import { redactStoredText } from "../tools/redact.js";
 import { HOME_CHARS } from "./home.js";
 import type { IngestModel } from "./ingest.js";
-import { joinFrontMatter, splitFrontMatter, type Note } from "./note.js";
+import { joinFrontMatter, splitFrontMatter, type NoteMeta } from "./note.js";
 import { inFolder, inPrivateFolder } from "./rules.js";
 import type { StepResult, TidyRun, TidyStep, WorkNote } from "./tidy.js";
 import { jobOwns, type Proposal, type TidyWriter } from "./tidy-writer.js";
@@ -58,8 +58,8 @@ async function integrate({ vault, work, writer, now }: TidyRun, ask: IngestModel
   if (changed.length === 0) return { tidied: batch, inputTokens: 0, outputTokens: 0 };
   const related = relatedNotes(vault, changed, now);
   const prompt = JSON.stringify({
-    home: redactStoredText(bodyOf(vault, HOME_NOTE)),
-    index: redactStoredText(bodyOf(vault, INDEX_NOTE)),
+    home: redactStoredText(await bodyOf(vault, HOME_NOTE)),
+    index: redactStoredText(await bodyOf(vault, INDEX_NOTE)),
     changed: await Promise.all(changed.map((note) => changedInput(vault, note))),
     related: related.map((note) => ({ path: note.path, title: note.title })),
   });
@@ -77,12 +77,14 @@ async function changedInput(vault: Vault, work: WorkNote): Promise<Record<string
   const tidied = vault.fts.tidiedVersion(work.path);
   const diff = tidied === null ? null : await vault.diffSince(work.path, tidied);
   if (diff !== null) return { path: work.path, title, diff: redactStoredText(clip(diff, NOTE_CHARS)) };
-  return { path: work.path, title, text: redactStoredText(clip(note.text, NOTE_CHARS)) };
+  const full = await vault.fullNote(work.path);
+  if (full === null) return { path: work.path, title };
+  return { path: work.path, title, text: redactStoredText(clip(full.text, NOTE_CHARS)) };
 }
 
-function relatedNotes(vault: Vault, changed: readonly WorkNote[], now: Date): Note[] {
+function relatedNotes(vault: Vault, changed: readonly WorkNote[], now: Date): NoteMeta[] {
   const skip = new Set(changed.map((note) => note.path));
-  const found = new Map<string, Note>();
+  const found = new Map<string, NoteMeta>();
   for (const work of changed) {
     const title = vault.index.get(work.path)?.title;
     if (title === undefined) continue;
@@ -151,12 +153,12 @@ async function applyPlan(vault: Vault, writer: TidyWriter, plan: Plan): Promise<
   const folder = vault.rules.folders.categories;
   for (const category of plan.categories) {
     const path = `${folder}/${category.name}.md`;
-    const lines = listOf(bodyOf(vault, path));
+    const lines = listOf(await bodyOf(vault, path));
     for (const note of category.notes) lines.set(linkName(note.path), note.line);
     await change(vault, writer, path, jobNote(`${category.description}\n\n${render(lines)}`), `Category ${category.name}`);
   }
   if (plan.categories.length > 0) {
-    const index = listOf(bodyOf(vault, INDEX_NOTE));
+    const index = listOf(await bodyOf(vault, INDEX_NOTE));
     for (const category of plan.categories) index.set(`${folder}/${category.name}`, category.description);
     await change(vault, writer, INDEX_NOTE, jobNote(`Categories of this vault. Maru keeps this note.\n\n${capped(render(index), INDEX_CHARS)}`), "Index");
   }
@@ -164,7 +166,9 @@ async function applyPlan(vault: Vault, writer: TidyWriter, plan: Plan): Promise<
   for (const link of plan.links) {
     const from = vault.index.get(link.from);
     if (from === undefined || from.links.some((one) => vault.index.resolve(one.target, from.path) === link.to)) continue;
-    await change(vault, writer, from.path, `${from.text.trimEnd()}\n\n[[${linkName(link.to)}]]\n`, `Link ${from.title}`, {
+    const full = await vault.fullNote(link.from);
+    if (full === null) continue;
+    await change(vault, writer, from.path, `${full.text.trimEnd()}\n\n[[${linkName(link.to)}]]\n`, `Link ${from.title}`, {
       kind: "link",
       body: `Add a link from [[${linkName(from.path)}]] to [[${linkName(link.to)}]].${link.reason.length === 0 ? "" : `\n\n${link.reason}`}`,
     });
@@ -188,7 +192,7 @@ async function change(
   proposal: { readonly kind: Proposal["kind"]; readonly body: string } = { kind: "edit", body: `Maru would write this note as:\n\n${fenced(text)}` },
 ): Promise<void> {
   const current = vault.index.get(path);
-  if (current?.text === text) return;
+  if (current !== undefined && (await vault.fullNote(path))?.text === text) return;
   if (current === undefined || jobOwns(vault, current)) {
     try {
       await writer.write(path, text, current === undefined ? { kind: "new" } : { kind: "version", version: current.version });
@@ -226,9 +230,9 @@ function jobNote(body: string): string {
   return joinFrontMatter({ maru: "tidy" }, `${body.trim()}\n`);
 }
 
-function bodyOf(vault: Vault, path: string): string {
-  const note = vault.index.get(path);
-  return note === undefined ? "" : splitFrontMatter(note.text).body.trim();
+async function bodyOf(vault: Vault, path: string): Promise<string> {
+  const note = await vault.fullNote(path);
+  return note === null ? "" : splitFrontMatter(note.text).body.trim();
 }
 
 function fenced(text: string): string {

@@ -13,18 +13,35 @@ export interface NoteTask {
   readonly done: boolean;
 }
 
-export interface Note {
+export interface NoteMeta {
   readonly path: string;
   readonly title: string;
   readonly version: string;
   readonly updated: string;
-  readonly text: string;
-  readonly body: string;
   readonly props: Readonly<Record<string, unknown>>;
   readonly tags: readonly string[];
   readonly aliases: readonly string[];
   readonly links: readonly NoteLink[];
   readonly tasks: readonly NoteTask[];
+}
+
+export interface Note extends NoteMeta {
+  readonly text: string;
+  readonly body: string;
+}
+
+export function noteMeta(note: Note): NoteMeta {
+  return {
+    path: note.path,
+    title: note.title,
+    version: note.version,
+    updated: note.updated,
+    props: note.props,
+    tags: note.tags,
+    aliases: note.aliases,
+    links: note.links,
+    tasks: note.tasks,
+  };
 }
 
 const FRONT_MATTER = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/u;

@@ -115,6 +115,22 @@ describe("the vault index", () => {
     expect(await call(vault, "read_document", { path: "Plan" })).toMatchObject({ path: "Projects/Plan.md" });
   });
 
+  it("keeps only note metadata in the index and reads note text on demand", async () => {
+    const root = tempFolder();
+    writeFileSync(join(root, "Large.md"), `needle ${"text ".repeat(2000)}`);
+    const vault = await openVault(root, false);
+
+    const indexed = vault.index.get("Large.md");
+    expect(indexed).toMatchObject({ path: "Large.md", title: "Large" });
+    expect(indexed === undefined ? "" : JSON.stringify(indexed)).not.toContain("needle");
+
+    const read = await call(vault, "read_document", { path: "Large" });
+    expect(read["body"]).toContain("needle");
+    const found = await call(vault, "search_documents", { query: "needle" });
+    expect(found["documents"]).toMatchObject([{ path: "Large.md" }]);
+    expect((found["documents"] as { snippet: string }[])[0]?.snippet).toContain("needle");
+  });
+
   it("updates the index when a file changes on disk", async () => {
     const root = tempFolder();
     const vault = await openVault(root, false);

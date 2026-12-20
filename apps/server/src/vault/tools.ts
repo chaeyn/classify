@@ -2,7 +2,7 @@ import { isPlainObject, type VaultTool } from "@chaeyn/maru-protocol";
 import { MethodError } from "../protocol/errors.js";
 import { formatDate, parseDay } from "./moment.js";
 import { NoteIndex } from "./note-index.js";
-import { joinFrontMatter, splitFrontMatter, titleOf, type Note } from "./note.js";
+import { joinFrontMatter, splitFrontMatter, titleOf, type Note, type NoteMeta } from "./note.js";
 import { applyTemplate, readObsidianSettings } from "./obsidian.js";
 import { hiddenFrom, ownerRefusal } from "./rules.js";
 import { countOf, folderPath, notePath, type Vault } from "./vault.js";
@@ -102,7 +102,7 @@ function list(vault: Vault, args: Args, context: VaultCallContext): unknown {
   const folder = folderPath(raw);
   const prefix = folder.length === 0 ? "" : `${folder}/`;
   const folders = new Set<string>();
-  const notes: Note[] = [];
+  const notes: NoteMeta[] = [];
   for (const note of index.all()) {
     if (!note.path.startsWith(prefix)) continue;
     const rest = note.path.slice(prefix.length);
@@ -290,7 +290,7 @@ function view(vault: Vault, note: Note, context: VaultCallContext): Record<strin
   };
 }
 
-function summary(note: Note): { readonly id: string; readonly path: string; readonly title: string; readonly updated: string } {
+function summary(note: NoteMeta): { readonly id: string; readonly path: string; readonly title: string; readonly updated: string } {
   return { id: note.path, path: note.path, title: note.title, updated: note.updated };
 }
 
