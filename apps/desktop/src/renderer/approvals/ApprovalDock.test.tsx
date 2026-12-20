@@ -141,4 +141,28 @@ describe('ApprovalDock', () => {
     expect(words[0]?.getAttribute('title')).toBe('gmail/work send_message')
     expect(screen.queryByText('gmail/work send_message')).toBeNull()
   })
+
+  it('shows the device, folder, and terminal target of a terminal request', async () => {
+    stub({
+      state: 'connected',
+      pending: [
+        {
+          ...request(
+            'ap-4',
+            'agent:scout:main',
+            'Open the system terminal on test-box: sh ./run-switch.sh',
+          ),
+          detail:
+            'Device: test-box\nFolder: ~/work\nOpens in: system terminal\nCommand: sh ./run-switch.sh',
+          target: 'terminal.new',
+        },
+      ],
+    })
+    render(<ApprovalDock sessionKeys={['agent:scout:main']} botName="Scout" />)
+
+    const detail = await screen.findByText(/Opens in: system terminal/)
+    expect(detail.textContent).toContain('Device: test-box')
+    expect(detail.textContent).toContain('Folder: ~/work')
+    expect(detail.textContent).toContain('Command: sh ./run-switch.sh')
+  })
 })
