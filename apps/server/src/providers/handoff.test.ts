@@ -67,6 +67,76 @@ describe("handoff history", () => {
     expect(cleaned[2]).toEqual(user("now"));
   });
 
+  it("trims older history from the front under the Antigravity prompt byte budget", () => {
+    const budget = 180_000;
+    const messages: ModelContent[] = [
+      assistant("", "stale-call"),
+      tool("stale-call", "stale"),
+      ...Array.from({ length: 10 }, (_, index) => [
+        user(`history-${String(index)} ${"h".repeat(20_000)}`),
+        assistant(`reply-${String(index)} ${"r".repeat(20_000)}`),
+      ]).flat(),
+      user("latest request", true),
+    ];
+    const blocks = promptBlocks(
+      { model: "gemini-4-hydrogen", system: "SYSTEM", messages },
+      false,
+      0,
+      budget,
+    );
+    const texts = blocks.map((block) => (block.type === "text" ? block.text : ""));
+    const bytes = blocks.reduce(
+      (total, block) => total + (block.type === "text" ? Buffer.byteLength(block.text, "utf8") : 0),
+      0,
+    );
+    expect(bytes).toBeLessThanOrEqual(budget);
+    expect(texts[0]).toBe("SYSTEM");
+    const noteAt = texts.findIndex((text) => text.includes("Earlier conversation history omitted"));
+    const markerAt = texts.indexOf(NEW_MESSAGE_MARKER);
+    expect(noteAt).toBeGreaterThan(0);
+    expect(markerAt).toBeGreaterThan(noteAt);
+    expect(texts.at(-1)).toBe("latest request");
+    expect(texts.some((text) => text.includes("history-0 "))).toBe(false);
+    expect(texts.some((text) => text.includes("history-9 "))).toBe(true);
+    for (const block of blocks) {
+      if (block.type === "text") expect(Buffer.byteLength(block.text, "utf8")).toBeLessThanOrEqual(budget);
+    }
+  });
+
+  it("keeps the whole latest turn with images and files when trimming history", () => {
+    const budget = 180_000;
+    const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    const messages: ModelContent[] = [
+      ...Array.from({ length: 10 }, (_, index) => [
+        user(`history-${String(index)} ${"h".repeat(20_000)}`),
+        assistant(`reply-${String(index)} ${"r".repeat(20_000)}`),
+      ]).flat(),
+      {
+        role: "user",
+        text: "latest with attachments",
+        turnStart: true,
+        images: [{ mediaType: "image/png", data: png, name: "shot.png", path: "media/ab/shot" }],
+        files: [{ name: "page.txt", type: "text/plain", size: 4, path: "media/ab/page" }],
+      },
+    ];
+    const blocks = promptBlocks(
+      { model: "gemini-4-hydrogen", system: "SYSTEM", messages },
+      true,
+      0,
+      budget,
+    );
+    const bytes = blocks.reduce(
+      (total, block) => total + (block.type === "text" ? Buffer.byteLength(block.text, "utf8") : 0),
+      0,
+    );
+    expect(bytes).toBeLessThanOrEqual(budget);
+    const textAt = blocks.findIndex((block) => block.type === "text" && block.text === "latest with attachments");
+    expect(textAt).toBeGreaterThan(0);
+    expect(blocks[textAt + 1]).toEqual({ type: "image", mimeType: "image/png", data: png });
+    expect(blocks).toContainEqual({ type: "text", text: "Attached file page.txt (text/plain, 4 bytes) at media/ab/page" });
+    expect(blocks.some((block) => block.type === "text" && block.text === NEW_MESSAGE_MARKER)).toBe(true);
+  });
+
   it("marks the newest user message in a fresh agent prompt and keeps resumed prompts to the new turn", () => {
     const request = {
       model: "gemini-4-hydrogen",

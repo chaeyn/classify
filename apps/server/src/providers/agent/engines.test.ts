@@ -142,6 +142,35 @@ describe("Antigravity tool permissions", () => {
   });
 });
 
+describe("Antigravity prompt budget", () => {
+  it("sends older history trimmed and the full latest user message last", async () => {
+    const fixture = setup();
+    const account: AgentAccount = { id: "engine:antigravity", provider: "antigravity", wire: "agent" };
+    const history: ModelContent[] = [];
+    for (let index = 0; index < 10; index += 1) {
+      history.push(user(`old-${String(index)} ${"h".repeat(20_000)}`));
+      history.push(assistant(`reply-${String(index)} ${"r".repeat(20_000)}`));
+    }
+    const latest = "the latest user message";
+    const reply = await turn(fixture.provider, account, [...history, user(latest)], () =>
+      Promise.resolve({ text: "ran", isError: false }),
+    );
+    expect(reply.text).toBe("ok");
+    const prompt = JSON.parse(readFileSync(join(fixture.fakeDir, "prompt.json"), "utf8")) as unknown;
+    if (!Array.isArray(prompt)) throw new Error("expected a prompt list");
+    const texts = prompt.map((block: unknown) => {
+      if (typeof block !== "object" || block === null || !("text" in block)) return "";
+      return typeof block.text === "string" ? block.text : "";
+    });
+    const bytes = texts.reduce((total, text) => total + Buffer.byteLength(text, "utf8"), 0);
+    expect(bytes).toBeLessThanOrEqual(180_000);
+    expect(texts.at(-1)).toBe(latest);
+    expect(texts.join("\n")).not.toContain("old-0 ");
+    expect(texts.join("\n")).not.toContain("reply-0 ");
+    expect(texts.join("\n")).toContain("old-9 ");
+  });
+});
+
 describe("Antigravity after its prompt reply", () => {
   it("keeps the text it sends after the reply and counts its cached reads", async () => {
     const fixture = setup();
