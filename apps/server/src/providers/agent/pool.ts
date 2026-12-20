@@ -103,13 +103,13 @@ export type AgentCommand = {
   readonly idleMs: number;
   readonly liveIdleMs?: number;
   readonly maxLive?: number;
+  readonly conversation?: AgentConversation;
   readonly signal?: AbortSignal;
 };
 
 export type AgentSession = AgentCommand & {
   readonly request: ModelRequest;
   readonly turnId?: string;
-  readonly conversation?: AgentConversation;
   readonly runTool?: (call: AgentToolCall) => Promise<AgentToolResult>;
   readonly permissionMode?: PermissionMode;
   readonly approveOwnTool?: OwnToolApproval;
@@ -124,7 +124,8 @@ type ToolHandler = (call: AgentToolCall) => Promise<AgentToolResult>;
 type Entry = {
   accountId: string;
   engine: ChatEngine;
-  commandKey: string;
+  processKey: string;
+  configKey: string;
   sessionToken: string;
   child: ChildProcess;
   peer: Peer;
@@ -477,8 +478,7 @@ async function sessionOpens(input: AgentCommand, expired: AbortSignal): Promise<
 export function runAgentSession(input: AgentSession): Promise<AgentTurn> {
   const conversation = input.conversation;
   const gate = conversation === undefined ? input.accountId : conversationKey(conversation);
-  if (!input.engine.ownShell) return enqueue(gate, () => runTurn(input));
-  return enqueue(`process\0${commandKey(input)}`, () => enqueue(gate, () => runTurn(input)));
+  return enqueue(gate, () => runTurn(input));
 }
 
 async function runTurn(input: AgentSession): Promise<AgentTurn> {
@@ -975,8 +975,8 @@ async function getEntry(
   starting?: AbortSignal,
 ): Promise<Entry> {
   return enqueue(`start\0${input.accountId}`, async () => {
-    const key = commandKey(input);
-    await retireOthers(input.accountId, key);
+    const key = processKey(input);
+    await retireOthers(input.accountId, commandKey(input), key);
     const current = entries.get(key);
     if (current !== undefined && alive(current) && !current.stopped) {
       clearIdle(current);
@@ -989,10 +989,11 @@ async function getEntry(
   });
 }
 
-async function retireOthers(accountId: string, key: string): Promise<void> {
+async function retireOthers(accountId: string, configKey: string, keep: string): Promise<void> {
   const stale: Promise<void>[] = [];
-  for (const [other, entry] of entries) {
-    if (other === key || entry.accountId !== accountId) continue;
+  for (const [key, entry] of entries) {
+    if (key === keep || entry.accountId !== accountId) continue;
+    if (entry.configKey === configKey) continue;
     if (entry.busy > 0) entry.retired = true;
     else stale.push(stopEntry(entry, "agent command changed"));
   }
@@ -1040,7 +1041,8 @@ async function startEntry(
   const entry: Entry = {
     accountId,
     engine,
-    commandKey: commandKey(input),
+    processKey: processKey(input),
+    configKey: commandKey(input),
     sessionToken,
     child,
     peer,
@@ -1104,7 +1106,7 @@ async function startEntry(
     entry.loadSession = field(initialized, "agentCapabilities", "loadSession") === true;
     if (entry.stopped)
       throw new AgentError("the agent start was abandoned", null, null);
-    entries.set(entry.commandKey, entry);
+    entries.set(entry.processKey, entry);
     return entry;
   } catch (error) {
     await stopEntry(entry, "start failed");
@@ -1800,7 +1802,7 @@ async function stopEntry(entry: Entry, reason: string): Promise<void> {
   entry.stopped = true;
   entry.generation += 1;
   clearIdle(entry);
-  if (entries.get(entry.commandKey) === entry) entries.delete(entry.commandKey);
+  if (entries.get(entry.processKey) === entry) entries.delete(entry.processKey);
   const owned = [...entry.lives];
   for (const live of owned) {
     clearAbortTimers(live);
@@ -1874,6 +1876,13 @@ async function agentLaunch(
 
 function commandKey(input: AgentCommand): string {
   return `${input.accountId}\0${input.engine.name}\0${input.authMethod ?? ""}\0${input.command.join("\0")}\0${JSON.stringify(input.env)}`;
+}
+
+function processKey(input: AgentCommand): string {
+  const base = commandKey(input);
+  if (!input.engine.ownShell) return base;
+  const conversation = input.conversation;
+  return conversation === undefined ? `${base}\0one-off` : `${base}\0${conversationKey(conversation)}`;
 }
 
 function childEnv(extra: Readonly<Record<string, string>>): NodeJS.ProcessEnv {
