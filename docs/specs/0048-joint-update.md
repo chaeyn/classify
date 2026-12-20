@@ -92,7 +92,7 @@ When a joined device reports its version with `features.report` after `hello`, t
 
 When an update is `ready` and the person clicks Update or Restart:
 
-1. Check the feed again. The installer installs only the newest release on a line, so a download that a newer release replaced would be refused by the server and installed stale on the app (#1798). When the feed has a newer version, download it (the status shows `downloading`) and use it as the target. A failed check keeps the downloaded version. A failed download stops here.
+1. Check the feed again without downloading the ready version again. The installer installs only the newest release on a line, so a download that a newer release replaced would be refused by the server and installed stale on the app (#1798). When the feed has a newer version, download it (the status shows `downloading`) and use it as the target. A failed check keeps the downloaded version. A failed download stops here. On macOS, the downloaded bundle is staged in Squirrel only when step 7 calls `quitAndInstall`.
 2. Read the server version. No paired server, a server that does not answer, or one at the target version or newer: restart the app at once.
 3. Otherwise the status becomes `updating-server` ("Updating Maru Server to X…"). The sidebar button keeps the version and the click stays busy.
 4. Call `devices.update` with the app's target version. Its outcomes land on the rows. An error, a failed device, a busy device, an offline device, or an old device does not stop the steps below. A server too old to have `devices.update` is the same case.

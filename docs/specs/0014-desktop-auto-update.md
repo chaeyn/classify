@@ -210,7 +210,12 @@ when those secrets are absent. That workflow is not the public stable release. T
   `downloading`, `ready`, `not-available`, `error`, `disabled`).
 - A check while `ready` keeps `ready` on screen, and a failed check keeps it.
   Only a newer release replaces it, going through `available` and
-  `downloading` to `ready` for the newer version (#1798).
+  `downloading` to `ready` for the newer version (#1798). While an update is
+  `ready`, checks and the restart probe ask the feed without downloading that
+  version again; only a newer offer downloads. On macOS, Squirrel stages the
+  downloaded bundle when `quitAndInstall` runs, not when the download finishes,
+  so an ordinary quit does not install a downloaded update and a later probe
+  or download cannot remove the staged bundle.
 - `restartToUpdate` updates the paired server first, then calls
   `quitAndInstall` after the renderer confirms (spec
   [0048](0048-joint-update.md)).
@@ -250,7 +255,10 @@ No `GH_TOKEN` is required on user machines for desktop updates or `install.sh`.
   version helpers (`desktop-channel-version.mjs`), active-run warning, and
   notice copy.
 - Service tests: Stable / Beta `setFeedURL`, no downgrade on channel
-  switch, re-check on channel change.
+  switch, re-check on channel change. A ready update is not downloaded again by
+  a check or restart; a newer release found on restart downloads, updates the
+  server first, and installs; a failed final check still installs the ready
+  update.
 - `npm run typecheck`, `lint`, `test`, `build` in the desktop workspace.
 - `node --test scripts/release-feed-files.test.mjs`
 - actionlint on the workflows; shellcheck on `scripts/*.sh`;

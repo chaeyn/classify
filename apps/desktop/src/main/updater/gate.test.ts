@@ -32,6 +32,9 @@ function fakeUpdater(): AutoUpdaterLike {
     async checkForUpdates() {
       return null
     },
+    async downloadUpdate() {
+      return []
+    },
     quitAndInstall() {},
     on() {},
     removeAllListeners() {},

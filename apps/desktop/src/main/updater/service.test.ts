@@ -50,6 +50,9 @@ function fakeUpdater(): AutoUpdaterLike & {
     async checkForUpdates() {
       return null
     },
+    async downloadUpdate() {
+      return []
+    },
     quitAndInstall: vi.fn(),
     on(event, listener) {
       const set = listeners.get(event) ?? new Set()
@@ -364,15 +367,211 @@ describe('update timing', () => {
 
 function movingFeed(versions: { feed: string }) {
   const auto = fakeUpdater()
-  auto.checkForUpdates = async () => {
-    auto.emit('checking-for-update')
-    auto.emit('update-available', { version: versions.feed })
+  const download = async () => {
     auto.emit('download-progress', { percent: 50 })
     auto.emit('update-downloaded', { version: versions.feed })
-    return null
+    return []
+  }
+  auto.downloadUpdate = download
+  auto.checkForUpdates = async () => {
+    auto.emit('checking-for-update')
+    const version = versions.feed
+    auto.emit('update-available', { version })
+    if (!auto.autoDownload) return { updateInfo: { version }, downloadPromise: null }
+    return { updateInfo: { version }, downloadPromise: download() }
   }
   return auto
 }
+
+function macUpdater(feed: { version: string }) {
+  const auto = fakeUpdater()
+  const downloads: string[] = []
+  const failures: string[] = []
+  let installed: string | null = null
+  let downloadedVersion: string | null = null
+  let offeredVersion: string | null = null
+  let staged: { version: string; complete: boolean } | null = null
+  let squirrelDownloadedUpdate = false
+
+  const stage = (version: string): { version: string; complete: boolean } => {
+    const next = { version, complete: false }
+    staged = next
+    setTimeout(() => {
+      next.complete = true
+      squirrelDownloadedUpdate = true
+    }, 0)
+    return next
+  }
+
+  const installStaged = () => {
+    if (staged === null || !staged.complete) {
+      failures.push('ShipIt: Update bundle no longer exists, aborting update')
+      return
+    }
+    installed = staged.version
+  }
+
+  const waitForStage = (target: { version: string; complete: boolean }) => {
+    const check = () => {
+      if (target.complete) installStaged()
+      else setTimeout(check, 0)
+    }
+    check()
+  }
+
+  const startDownload = (version: string): Promise<unknown> => {
+    downloads.push(version)
+    downloadedVersion = version
+    auto.emit('download-progress', { percent: 50 })
+    auto.emit('update-downloaded', { version })
+    if (auto.autoInstallOnAppQuit) stage(version)
+    return Promise.resolve()
+  }
+
+  auto.checkForUpdates = async () => {
+    auto.emit('checking-for-update')
+    const version = feed.version
+    offeredVersion = version
+    auto.emit('update-available', { version })
+    if (!auto.autoDownload) return { updateInfo: { version }, downloadPromise: null }
+    return { updateInfo: { version }, downloadPromise: startDownload(version) }
+  }
+
+  auto.downloadUpdate = async () => {
+    if (offeredVersion === null) throw new Error('No update was offered')
+    await startDownload(offeredVersion)
+    return []
+  }
+
+  auto.quitAndInstall = vi.fn(() => {
+    if (squirrelDownloadedUpdate) {
+      installStaged()
+      return
+    }
+    if (!auto.autoInstallOnAppQuit) {
+      const target = stage(downloadedVersion ?? offeredVersion ?? feed.version)
+      waitForStage(target)
+      return
+    }
+    if (staged) waitForStage(staged)
+    else installStaged()
+  })
+
+  const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 10))
+
+  return {
+    auto,
+    downloads,
+    failures,
+    settle,
+    get installed() {
+      return installed
+    },
+  }
+}
+
+describe('macOS Squirrel restart', () => {
+  it('installs a ready update without downloading it again', async () => {
+    const feed = { version: '0.4.0' }
+    const mac = macUpdater(feed)
+    const service = createUpdaterService({
+      eligibility: signedMac,
+      currentVersion: '0.3.0',
+      settings: memorySettings(),
+      createAutoUpdater: () => mac.auto,
+    })
+    await service.check()
+    await mac.settle()
+    expect(service.snapshot().status).toEqual({ kind: 'ready', version: '0.4.0' })
+
+    await expect(service.restartToUpdate()).resolves.toEqual({ ok: true })
+    await vi.waitFor(() => expect(mac.installed).toBe('0.4.0'))
+
+    expect(mac.downloads).toEqual(['0.4.0'])
+    expect(mac.failures).toEqual([])
+    expect(mac.auto.quitAndInstall).toHaveBeenCalledWith(false, true)
+  })
+
+  it('keeps the staged bundle intact across a periodic check with the same version', async () => {
+    const feed = { version: '0.4.0' }
+    const mac = macUpdater(feed)
+    const service = createUpdaterService({
+      eligibility: signedMac,
+      currentVersion: '0.3.0',
+      settings: memorySettings(),
+      createAutoUpdater: () => mac.auto,
+    })
+    await service.check()
+    await mac.settle()
+
+    await service.check()
+    await mac.settle()
+    expect(service.snapshot().status).toEqual({ kind: 'ready', version: '0.4.0' })
+    expect(mac.downloads).toEqual(['0.4.0'])
+
+    await expect(service.restartToUpdate()).resolves.toEqual({ ok: true })
+    await vi.waitFor(() => expect(mac.installed).toBe('0.4.0'))
+    expect(mac.failures).toEqual([])
+  })
+
+  it('updates the server first and installs a newer release found on restart', async () => {
+    const feed = { version: '0.4.0' }
+    const mac = macUpdater(feed)
+    const peer = fakePeer('0.3.0')
+    const timeline: string[] = []
+    const update = peer.update
+    peer.update = async (target) => {
+      timeline.push(`server:${target}`)
+      await update(target)
+    }
+    const quit = mac.auto.quitAndInstall
+    mac.auto.quitAndInstall = vi.fn((...args: unknown[]) => {
+      timeline.push('quit')
+      quit(...(args as [boolean?, boolean?]))
+    })
+    const service = createUpdaterService({
+      eligibility: signedMac,
+      currentVersion: '0.3.0',
+      settings: memorySettings(),
+      createAutoUpdater: () => mac.auto,
+      peer,
+      clock: instantClock,
+    })
+    await service.check()
+    await mac.settle()
+    feed.version = '0.5.0'
+
+    await expect(service.restartToUpdate()).resolves.toEqual({ ok: true })
+    await vi.waitFor(() => expect(mac.installed).toBe('0.5.0'))
+
+    expect(timeline).toEqual(['server:0.5.0', 'quit'])
+    expect(mac.downloads).toEqual(['0.4.0', '0.5.0'])
+    expect(mac.failures).toEqual([])
+  })
+
+  it('installs the ready update when the final feed check fails', async () => {
+    const feed = { version: '0.4.0' }
+    const mac = macUpdater(feed)
+    const service = createUpdaterService({
+      eligibility: signedMac,
+      currentVersion: '0.3.0',
+      settings: memorySettings(),
+      createAutoUpdater: () => mac.auto,
+    })
+    await service.check()
+    await mac.settle()
+    mac.auto.checkForUpdates = async () => {
+      mac.auto.emit('error', new Error('net::ERR_INTERNET_DISCONNECTED network'))
+      throw new Error('net::ERR_INTERNET_DISCONNECTED network')
+    }
+
+    await expect(service.restartToUpdate()).resolves.toEqual({ ok: true })
+    await vi.waitFor(() => expect(mac.installed).toBe('0.4.0'))
+
+    expect(mac.downloads).toEqual(['0.4.0'])
+    expect(mac.failures).toEqual([])
+  })
+})
 
 describe('stale ready update', () => {
   it('updates the server and the app to the newest release when a newer one came out after the download', async () => {
