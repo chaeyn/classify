@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import type { Account } from "@chaeyn/maru-protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { callMethod } from "../cli/client.js";
 import { run } from "../cli/run.js";
@@ -31,18 +32,18 @@ function phases(world: CopilotWorld, account = "engine:antigravity"): readonly u
   });
 }
 
-async function addAntigravity(world: CopilotWorld, id: string, label = id): Promise<{ readonly id: string; readonly status: string; readonly identity?: string }> {
-  return (await callMethod(world.daemon.socketPath, "account.add", {
+async function addAntigravity(world: CopilotWorld, id: string, label = id): Promise<Account> {
+  return callMethod(world.daemon.socketPath, "account.add", {
     kind: "subscription",
     id,
     label,
     engine: "antigravity",
-  })) as { readonly id: string; readonly status: string; readonly identity?: string };
+  });
 }
 
-async function accountById(world: CopilotWorld, id: string): Promise<{ readonly id: string; readonly status: string; readonly identity?: string } | undefined> {
+async function accountById(world: CopilotWorld, id: string): Promise<Account | undefined> {
   const { accounts } = await callMethod(world.daemon.socketPath, "account.list", {});
-  return accounts.find((account) => account.id === id) as { readonly id: string; readonly status: string; readonly identity?: string } | undefined;
+  return accounts.find((account) => account.id === id);
 }
 
 function folderOf(world: CopilotWorld, id: string): string {
