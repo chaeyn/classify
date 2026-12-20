@@ -32,13 +32,21 @@ import {
 } from './joint'
 import type { UpdaterSettingsStore } from './settings'
 
+type UpdateInfoLike = { version?: string }
+type ProgressLike = { percent?: number }
+type UpdateCheckResultLike = {
+  downloadPromise?: Promise<unknown> | null
+  updateInfo?: UpdateInfoLike
+} | null
+
 export type AutoUpdaterLike = {
   autoDownload: boolean
   autoInstallOnAppQuit: boolean
   allowPrerelease: boolean
   allowDowngrade: boolean
   setFeedURL(options: string | { provider: 'generic'; url: string }): void
-  checkForUpdates(): Promise<{ downloadPromise?: Promise<unknown> | null } | null>
+  checkForUpdates(): Promise<UpdateCheckResultLike>
+  downloadUpdate(): Promise<unknown>
   quitAndInstall(isSilent?: boolean, isForceRunAfter?: boolean): void
   on(event: string, listener: (...args: unknown[]) => void): void
   removeAllListeners(event?: string): void
@@ -80,9 +88,6 @@ type UpdaterServiceDeps = {
   log?: (message: string, error?: unknown) => void
   beforeRestart?: () => Promise<void>
 }
-
-type UpdateInfoLike = { version?: string }
-type ProgressLike = { percent?: number }
 
 export function createUpdaterService(deps: UpdaterServiceDeps): UpdaterService {
   const setIntervalFn = deps.setIntervalFn ?? setInterval
@@ -262,8 +267,12 @@ export function createUpdaterService(deps: UpdaterServiceDeps): UpdaterService {
     if (checking) return snapshot()
     try {
       checking = true
-      if (status.kind !== 'ready') publish({ kind: 'checking' })
-      await instance.checkForUpdates()
+      if (status.kind === 'ready') {
+        await checkNewer(instance, 'could not check for a newer update')
+      } else {
+        publish({ kind: 'checking' })
+        await instance.checkForUpdates()
+      }
     } catch (error) {
       checking = false
       const message = error instanceof Error ? error.message : String(error)
@@ -273,16 +282,33 @@ export function createUpdaterService(deps: UpdaterServiceDeps): UpdaterService {
     return snapshot()
   }
 
+  async function checkNewer(instance: AutoUpdaterLike, logMessage: string): Promise<void> {
+    const readyVersion = status.kind === 'ready' ? status.version : null
+    if (readyVersion === null) return
+    try {
+      const autoDownload = instance.autoDownload
+      instance.autoDownload = false
+      let result: UpdateCheckResultLike
+      try {
+        result = await instance.checkForUpdates()
+      } finally {
+        instance.autoDownload = autoDownload
+      }
+      const offered = result?.updateInfo?.version
+      if (typeof offered === 'string' && offered.length > 0 && isBehind(readyVersion, offered)) {
+        await instance.downloadUpdate()
+      }
+    } catch (error) {
+      log(logMessage, error)
+    } finally {
+      checking = false
+    }
+  }
+
   async function newestDownload(
     instance: AutoUpdaterLike,
   ): Promise<{ ok: true; version: string } | { ok: false; message: string }> {
-    try {
-      const result = await instance.checkForUpdates()
-      await result?.downloadPromise
-    } catch (error) {
-      checking = false
-      log('could not check for a newer update before restarting', error)
-    }
+    await checkNewer(instance, 'could not check for a newer update before restarting')
     if (status.kind === 'ready') return { ok: true, version: status.version }
     const reason =
       status.kind === 'error' ? status.message : 'The newest update did not finish downloading.'
