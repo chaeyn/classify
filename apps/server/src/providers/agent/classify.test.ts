@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Cancelled } from "../types.js";
 import { classifyAgent } from "./classify.js";
 import { AgentError, stepLimitExceededError } from "./error.js";
@@ -93,6 +93,32 @@ describe("classify agent", () => {
     };
     expect(classifyAgent(stepLimitExceededError({ name: "antigravity", label: "Antigravity" }))).toEqual(expected);
     expect(classifyAgent(new AgentError("invalid request: the step limit was reached", -32602, null, undefined, "antigravity"))).toEqual(expected);
+  });
+
+  it("marks an Antigravity third-party quota error limited until its parsed reset", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-03-10T09:00:00.000Z"));
+    try {
+      const message =
+        "Third-party quota reached. Please switch to Gemini models or upgrade your subscription to increase your limits. Resets in 15h15m58s";
+      const until = new Date(Date.parse("2026-03-10T09:00:00.000Z") + ((15 * 3600 + 15 * 60 + 58) * 1000)).toISOString();
+      const failure = classifyAgent(new AgentError(message, -32603, null, undefined, "antigravity"));
+      expect(failure).toMatchObject({
+        failure: "quota",
+        action: "skip",
+        skip: "ten-minutes",
+        until,
+      });
+      expect(failure.message).toContain("Third-party quota reached");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("treats a third-party quota error without a reset duration as a quota skip", () => {
+    const failure = classifyAgent(new AgentError("Third-party quota reached.", -32603, null, undefined, "antigravity"));
+    expect(failure).toMatchObject({ failure: "quota", action: "skip", skip: "ten-minutes" });
+    expect(failure.until).toBeUndefined();
   });
 
   it("retries a transport failure and refuses a normal stop", () => {

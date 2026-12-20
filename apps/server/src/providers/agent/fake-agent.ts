@@ -145,6 +145,7 @@ const fakeDir = process.env.MARU_FAKE_DIR;
 if (fakeDir !== undefined && fakeDir.length > 0) {
   writeFileSync(join(fakeDir, "pid"), String(process.pid));
   writeFileSync(join(fakeDir, "argv.json"), JSON.stringify(process.argv));
+  appendFileSync(join(fakeDir, "argv.jsonl"), `${JSON.stringify(process.argv)}\n`);
   writeFileSync(join(fakeDir, "exec-argv.json"), JSON.stringify(process.execArgv));
 }
 

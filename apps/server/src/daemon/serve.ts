@@ -127,6 +127,7 @@ import {
   dataPaths,
   type DataPaths,
 } from "./paths.js";
+import { setAntigravityHomesRoot } from "../accounts/antigravity-homes.js";
 import { setClaudeHomesRoot } from "../accounts/claude-homes.js";
 import { setAdapterRoot } from "../providers/agent/adapter.js";
 import type { DaemonStatus } from "./status.js";
@@ -238,6 +239,7 @@ export async function startDaemon(options: ServeOptions): Promise<RunningDaemon>
   await readOrCreateHostId(join(paths.root, HOST_ID_FILENAME));
   ensureShippedSkills(paths.root);
   setClaudeHomesRoot(paths.root);
+  setAntigravityHomesRoot(paths.root);
   setAdapterRoot(paths.root);
 
   const started = await openListeners(options, paths, host, identity);
@@ -257,6 +259,7 @@ export async function startDaemon(options: ServeOptions): Promise<RunningDaemon>
     await closeQuietly(() => closeAgentProcesses("daemon stop"));
     setAgentLog(null);
     setClaudeHomesRoot(null);
+    setAntigravityHomesRoot(null);
     setAdapterRoot(null);
     await closeQuietly(() => started.sockets.close());
     await closeQuietly(() => closeServer(started.tcp));

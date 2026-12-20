@@ -109,7 +109,7 @@ async function agentCommand(runtime: AgentRuntime, account: AgentAccount): Promi
     accountId: account.id,
     engine,
     ...(account.authMethod === undefined ? {} : { authMethod: account.authMethod }),
-    command: runtime.command ?? (await engine.command()),
+    command: [...(runtime.command ?? (await engine.command())), ...engine.accountArgs(account.id)],
     env: { ...engine.env, ...runtime.env, ...engine.accountEnv(account.id), ...account.env },
     cwd: tmpdir(),
     idleMs: runtime.idleMs,

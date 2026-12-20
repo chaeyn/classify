@@ -38,6 +38,22 @@ describe("maru account add", () => {
     expect(parseAccountArgs(["signin", "acct"])).toEqual({ action: "signin-claude", id: "acct" });
   });
 
+  it("defaults Antigravity to the shared account id only when no id is given", () => {
+    expect(parseAccountArgs(["add", "--engine", "antigravity"])).toEqual({
+      action: "add-subscription",
+      id: "engine:antigravity",
+      engine: "antigravity",
+      label: "Antigravity",
+      implicit: true,
+    });
+    expect(parseAccountArgs(["add", "antigravity-2", "--engine", "antigravity"])).toEqual({
+      action: "add-subscription",
+      id: "antigravity-2",
+      engine: "antigravity",
+      label: "Antigravity",
+    });
+  });
+
   it("refuses --engine with a provider, a base URL, or an unknown engine", () => {
     const bad = [
       ["add", "acct-plan", "--engine", "claude", "--label", "Plan", "--provider", "anthropic"],
