@@ -1,4 +1,4 @@
-import { Platform, Text as RNText, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { Platform, StyleSheet, Text as RNText, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { TONES, WEB_SANS, type Tone, type Variant, type Weight } from './Text';
 import { MaruSelectableText, selectableTextAvailable } from './selectableTextNative';
 import type { SelectableRun, SelectableTextAlign } from './selectableTextContract';
@@ -26,21 +26,29 @@ export function SelectableText({
 }: Props) {
   const t = useTheme();
   const runs: SelectableRun[] = content.runs ?? [{ text: content.text }];
-  const color = t[TONES[tone]];
+  const styleOverride = StyleSheet.flatten(style);
+  const styleColor = typeof styleOverride?.color === 'string' ? styleOverride.color : undefined;
+  const color = styleColor ?? t[TONES[tone]];
+  const fontSize = styleOverride?.fontSize ?? scale[variant].fontSize;
+  const lineHeight = styleOverride?.lineHeight ?? scale[variant].lineHeight;
+  const align =
+    styleOverride?.textAlign === 'left' || styleOverride?.textAlign === 'center' || styleOverride?.textAlign === 'right'
+      ? styleOverride.textAlign
+      : textAlign;
   if (selectableTextAvailable && MaruSelectableText) {
     return (
       <MaruSelectableText
         runs={runs}
-        fontSize={scale[variant].fontSize}
-        lineHeight={scale[variant].lineHeight}
+        fontSize={fontSize}
+        lineHeight={lineHeight}
         fontWeight={weight === 'mono' ? '400' : weights[weight]}
-        textAlign={textAlign}
+        textAlign={align}
         color={color}
         linkColor={t.accentBlue}
         selectionColor={t.accentBlue}
         fontFamily={weight === 'mono' ? font.mono : Platform.OS === 'web' ? WEB_SANS : undefined}
         monoFontFamily={font.mono}
-        style={containerStyle}
+        style={[style as StyleProp<ViewStyle>, containerStyle]}
         onLinkPress={onLinkPress}
       />
     );
@@ -50,7 +58,7 @@ export function SelectableText({
       ? { fontFamily: font.mono }
       : { fontWeight: weights[weight], ...(Platform.OS === 'web' && { fontFamily: WEB_SANS }) };
   const body = (
-    <RNText selectable style={[scale[variant], { color }, face, textAlign ? { textAlign } : null, style]}>
+    <RNText selectable style={[scale[variant], { color: t[TONES[tone]] }, face, textAlign ? { textAlign } : null, style]}>
       {runs.map((run, i) => {
         const link = run.link;
         const open = link && onLinkPress ? () => onLinkPress(link) : undefined;
