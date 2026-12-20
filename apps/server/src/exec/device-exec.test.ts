@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ExecResult } from "@chaeyn/maru-protocol";
@@ -52,19 +52,48 @@ if [ -f "$3" ]; then
 fi
 `;
 
-function fakeTerminalEnv(home: string): { readonly bin: string; readonly env: NodeJS.ProcessEnv } {
+const FAKE_FAIL = `#!/bin/sh
+printf 'token=test-secret-value\\n'
+i=0
+while [ $i -lt 200 ]; do
+  printf 'line %s\\n' "$i"
+  i=$((i + 1))
+done
+exit 7
+`;
+
+function linkTools(bin: string): void {
+  for (const name of ["uname", "mktemp", "chmod", "rm"]) {
+    const from = ["/usr/bin", "/bin"].map((dir) => join(dir, name)).find((path) => existsSync(path));
+    if (from !== undefined) symlinkSync(from, join(bin, name));
+  }
+}
+
+function fakeTerminalEnv(
+  home: string,
+  options: { readonly terminal?: boolean } = {},
+): { readonly bin: string; readonly env: NodeJS.ProcessEnv } {
   const bin = join(home, "bin");
   const tmp = join(home, "tmp");
   mkdirSync(bin, { recursive: true });
   mkdirSync(tmp, { recursive: true });
-  writeFileSync(join(bin, "x-terminal-emulator"), FAKE_TERMINAL, { mode: 0o755 });
+  if (options.terminal === false) {
+    linkTools(bin);
+    writeFileSync(join(bin, "sudo"), '#!/bin/sh\n: > "$HOME/ran-sudo"\nexit 99\n', { mode: 0o755 });
+  } else {
+    writeFileSync(join(bin, "x-terminal-emulator"), FAKE_TERMINAL, { mode: 0o755 });
+  }
   writeFileSync(join(bin, "fake-gh"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
-  return { bin, env: { HOME: home, SHELL: "/bin/sh", PATH: [bin, systemPath()].join(delimiter), TMPDIR: tmp } };
+  writeFileSync(join(bin, "fake-print"), '#!/bin/sh\nprintf "listening on port 8080\\n"\n', { mode: 0o755 });
+  writeFileSync(join(bin, "fake-echo"), '#!/bin/sh\nprintf "%s\\n" "$*"\n', { mode: 0o755 });
+  writeFileSync(join(bin, "fake-fail"), FAKE_FAIL, { mode: 0o755 });
+  const path = options.terminal === false ? bin : [bin, systemPath()].join(delimiter);
+  return { bin, env: { HOME: home, SHELL: "/bin/sh", PATH: path, TMPDIR: tmp } };
 }
 
-async function startPrimary(options: { readonly machineId?: string } = {}): Promise<Primary> {
+async function startPrimary(options: { readonly machineId?: string; readonly terminal?: boolean } = {}): Promise<Primary> {
   const { home, dataDir } = tempHome();
-  const { env } = fakeTerminalEnv(home);
+  const { env } = fakeTerminalEnv(home, options.terminal === undefined ? {} : { terminal: options.terminal });
   const held: { services?: Services } = {};
   const daemon = await startDaemon({
     dataDir,
@@ -87,10 +116,10 @@ async function startPrimary(options: { readonly machineId?: string } = {}): Prom
 async function startJoined(
   primary: Primary,
   tmux?: FakeTmux,
-  options: { readonly machineId?: string } = {},
+  options: { readonly machineId?: string; readonly terminal?: boolean } = {},
 ): Promise<Joined> {
   const { home, dataDir } = tempHome();
-  const { env: runEnv } = fakeTerminalEnv(home);
+  const { env: runEnv } = fakeTerminalEnv(home, options.terminal === undefined ? {} : { terminal: options.terminal });
   const issued = await callMethod(primary.daemon.socketPath, "device.add", { name: "test-box", kind: "joined", key: randomUUID() });
   if (issued.kind === "ssh") throw new Error("expected a pairing code");
   const deviceRequests =
@@ -408,6 +437,72 @@ describe("a run card with a device", () => {
     });
   });
 
+  it("executes an approved command directly on a headless device and locks the card with its output", async () => {
+    const primary = await startPrimary({ terminal: false });
+    const env = await botEnv(primary);
+    const device = await primaryId(primary);
+    const posted = await postDeviceCard(primary, env, device, "fake-print --port 8080");
+    await callMethod(primary.daemon.socketPath, "approval.resolve", { id: posted.approval, decision: "allow-once", key: randomUUID() });
+    const card = await waitForOutcome(primary, posted.approval);
+    expect(card.exec).toBeUndefined();
+    expect(card.outcome).toEqual({
+      by: "ran",
+      exitCode: 0,
+      output: "listening on port 8080",
+      result: expect.any(String) as string,
+    });
+    expect(existsSync(join(primary.home, "x-terminal-args.log"))).toBe(false);
+    expect(auditTargets(primary)).toContain(`${device} fake-print --port 8080 ran direct exit 0`);
+  });
+
+  it("locks a failed direct command with its exit code, redacted output, and bounded card output", async () => {
+    const primary = await startPrimary({ terminal: false });
+    const env = await botEnv(primary);
+    const device = await primaryId(primary);
+    const posted = await postDeviceCard(primary, env, device, "fake-fail");
+    await callMethod(primary.daemon.socketPath, "approval.resolve", { id: posted.approval, decision: "allow-once", key: randomUUID() });
+    const card = await waitForOutcome(primary, posted.approval);
+    const outcome = card.outcome as { by: string; exitCode: number; output: string; result: string };
+    expect(outcome.by).toBe("failed");
+    expect(outcome.exitCode).toBe(7);
+    expect(outcome.output).toContain("[redacted]");
+    expect(outcome.output).not.toContain("test-secret-value");
+    expect(outcome.output.length).toBeLessThanOrEqual(1000);
+    expect(outcome.output.endsWith("…")).toBe(true);
+    expect(storedText(primary)).not.toContain("test-secret-value");
+    expect(auditTargets(primary)).toContain(`${device} fake-fail ran direct exit 7`);
+  });
+
+  it("executes an approved command directly on a headless joined device", async () => {
+    const primary = await startPrimary();
+    const joined = await startJoined(primary, undefined, { terminal: false });
+    const env = await botEnv(primary);
+    const posted = await postDeviceCard(primary, env, joined.device, "fake-echo ok-from-joined");
+    await callMethod(primary.daemon.socketPath, "approval.resolve", { id: posted.approval, decision: "allow-once", key: randomUUID() });
+    const card = await waitForOutcome(primary, posted.approval);
+    expect(card.outcome).toEqual({
+      by: "ran",
+      exitCode: 0,
+      output: "ok-from-joined",
+      result: expect.any(String) as string,
+    });
+    expect(existsSync(join(joined.home, "x-terminal-args.log"))).toBe(false);
+    expect(auditTargets(primary)).toContain(`${joined.device} fake-echo ok-from-joined ran direct exit 0`);
+  });
+
+  it("refuses a privilege-raising command on the direct path", async () => {
+    const primary = await startPrimary();
+    const joined = await startJoined(primary, undefined, { terminal: false });
+    const env = await botEnv(primary);
+    const posted = await postDeviceCard(primary, env, joined.device, "sudo echo nope");
+    await callMethod(primary.daemon.socketPath, "approval.resolve", { id: posted.approval, decision: "allow-once", key: randomUUID() });
+    const card = await waitForOutcome(primary, posted.approval);
+    expect(card.outcome).toMatchObject({ by: "failed", exitCode: 1 });
+    expect((card.outcome as { output: string }).output).toContain("cannot work from a run card on this device");
+    expect(existsSync(join(joined.home, "ran-sudo"))).toBe(false);
+    expect(auditTargets(primary)).toContain(`${joined.device} sudo echo nope error invalid_params`);
+  });
+
   it("refuses a device card for a device that cannot run commands", async () => {
     const primary = await startPrimary();
     const env = await botEnv(primary);
@@ -506,6 +601,41 @@ async function cardExec(primary: Primary): Promise<string> {
   const found = read();
   if (found === null) throw new Error("no card");
   return found;
+}
+
+async function primaryId(primary: Primary): Promise<string> {
+  const { devices } = await callMethod(primary.daemon.socketPath, "device.list", {});
+  const self = devices.find((device) => device.kind === "primary");
+  if (self === undefined) throw new Error("no primary device");
+  return self.id;
+}
+
+async function postDeviceCard(
+  primary: Primary,
+  env: NodeJS.ProcessEnv,
+  device: string,
+  command: string,
+): Promise<{ approval: string; binding: string }> {
+  await callMethod(
+    primary.daemon.socketPath,
+    "conversation.post",
+    { id: randomUUID(), text: "", key: randomUUID(), post: "run", run: { command, reason: "Run it", device } },
+    undefined,
+    env,
+  );
+  const row = primary.services.db.prepare("SELECT data FROM messages WHERE json_extract(data, '$.run.command') = ?").get(command);
+  if (row === undefined) throw new Error("no posted card");
+  return runOfData(row["data"]) as { approval: string; binding: string };
+}
+
+async function waitForOutcome(primary: Primary, approval: string): Promise<Record<string, unknown>> {
+  await until(() => {
+    const card = primary.services.db.prepare("SELECT data FROM messages WHERE json_extract(data, '$.run.approval') = ?").get(approval);
+    return card !== undefined && runOfData(card["data"]).outcome !== undefined;
+  });
+  const locked = primary.services.db.prepare("SELECT data FROM messages WHERE json_extract(data, '$.run.approval') = ?").get(approval);
+  if (locked === undefined) throw new Error("no card");
+  return runOfData(locked["data"]);
 }
 
 async function until(check: () => boolean, timeoutMs = 10_000): Promise<void> {
