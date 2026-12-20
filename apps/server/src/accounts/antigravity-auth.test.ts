@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -40,10 +40,11 @@ function writeToken(dir: string, body: unknown): void {
   writeFileSync(path, typeof body === "string" ? body : JSON.stringify(body));
 }
 
-function writeFolderToken(folder: string, body: unknown): void {
+function writeFolderToken(folder: string, body: unknown): string {
   const path = join(folder, "antigravity-cli", "antigravity-oauth-token");
   mkdirSync(join(path, ".."), { recursive: true });
   writeFileSync(path, typeof body === "string" ? body : JSON.stringify(body));
+  return path;
 }
 
 function token(expiry: string, refresh: string, email = "person@example.com"): unknown {
@@ -167,9 +168,11 @@ describe("Antigravity account tokens", () => {
     expect(readAntigravityAccountAuth("managed", env, NOW)).toEqual({ state: "signed-out", identity: null });
     expect(readAntigravityAccountIdentity("managed", env, NOW)).toBeNull();
 
-    writeFolderToken(folder, token(FUTURE, REFRESH, "second@example.com"));
+    const path = writeFolderToken(folder, token(FUTURE, REFRESH, "second@example.com"));
+    chmodSync(path, 0o644);
     expect(readAntigravityAccountAuth("managed", env, NOW)).toEqual({ state: "signed-in", identity: "second@example.com" });
     expect(readAntigravityAccountIdentity("managed", env, NOW)).toBe("second@example.com");
+    expect(statSync(path).mode & 0o777).toBe(0o600);
   });
 });
 
