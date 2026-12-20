@@ -780,7 +780,7 @@ export function Composer({
           {t('composer.upload.waiting')}
         </p>
       )}
-      <div className="composer-bar">
+      <div className="composer-bar-shell">
         {mentionOpen && mentionTrigger && (
           <MentionPicker
             id={mentionListId}
@@ -791,187 +791,193 @@ export function Composer({
             onSelect={pickMention}
           />
         )}
-        {intent && (
-          <div
-            className="composer-context"
-            data-kind={intent.kind}
-            role="status"
-            aria-label={
-              intent.kind === 'reply'
-                ? t('composer.replyingTo', { name: intent.sender })
-                : t('composer.editingMessage')
-            }
-          >
-            {intent.kind === 'reply' ? (
-              <span className="composer-context-text">
-                <span className="composer-context-label">
-                  {t('composer.replyingTo', { name: intent.sender })}
-                </span>
-                <span className="composer-context-quote">{intent.quote}</span>
-              </span>
-            ) : (
-              <>
-                <Icon name="edit" size={12} />
-                <span className="composer-context-text">{t('composer.editingMessage')}</span>
-              </>
-            )}
-            <IconButton
-              label={intent.kind === 'reply' ? t('composer.cancelReply') : t('composer.cancelEdit')}
-              icon="close"
-              iconSize={12}
-              size="sm"
-              onClick={cancelIntent}
-            />
-          </div>
-        )}
-        {pending.length > 0 && (
-          <AttachmentList
-            attachments={attachments}
-            uploads={pending.map((item) => item.upload)}
-            label={t('composer.filesToSend')}
-            size="sm"
-            removable
-            onRemove={removePending}
-          />
-        )}
-        <div className="composer-field">
-          {(ghostVisible || showMentionColor) && (
+        <div className="composer-bar">
+          {intent && (
             <div
-              ref={highlightRef}
-              className={ghostVisible ? 'composer-highlight composer-ghost' : 'composer-highlight'}
-              aria-hidden="true"
+              className="composer-context"
+              data-kind={intent.kind}
+              role="status"
+              aria-label={
+                intent.kind === 'reply'
+                  ? t('composer.replyingTo', { name: intent.sender })
+                  : t('composer.editingMessage')
+              }
             >
-              {ghostVisible && suggestionFitted !== null ? (
-                <>
-                  <span className="composer-ghost-typed">{text}</span>
-                  <span className="composer-ghost-rest">{ghostRest}</span>
-                </>
+              {intent.kind === 'reply' ? (
+                <span className="composer-context-text">
+                  <span className="composer-context-label">
+                    {t('composer.replyingTo', { name: intent.sender })}
+                  </span>
+                  <span className="composer-context-quote">{intent.quote}</span>
+                </span>
               ) : (
-                showMentionColor && (
-                  <>
-                    <MentionText text={text} members={members} teams={teams} plain />
-                    {text.endsWith('\n') ? <br /> : null}
-                  </>
-                )
+                <>
+                  <Icon name="edit" size={12} />
+                  <span className="composer-context-text">{t('composer.editingMessage')}</span>
+                </>
               )}
+              <IconButton
+                label={
+                  intent.kind === 'reply' ? t('composer.cancelReply') : t('composer.cancelEdit')
+                }
+                icon="close"
+                iconSize={12}
+                size="sm"
+                onClick={cancelIntent}
+              />
             </div>
           )}
-          <textarea
-            ref={input}
-            className={
-              showMentionColor && !ghostVisible
-                ? 'composer-input is-mention-colored'
-                : 'composer-input'
-            }
-            rows={1}
-            value={text}
-            placeholder={ghostVisible ? '' : placeholder}
-            spellCheck={false}
-            aria-label={placeholder}
-            aria-describedby={ghostVisible ? suggestionDescriptionId : undefined}
-            aria-autocomplete={hasMentionPicker ? 'list' : undefined}
-            aria-haspopup={hasMentionPicker ? 'listbox' : undefined}
-            aria-controls={mentionOpen ? mentionListId : undefined}
-            aria-activedescendant={mentionOpen ? activeMentionId : undefined}
-            // eslint-disable-next-line jsx-a11y/no-autofocus
-            autoFocus
-            onChange={(event) => {
-              setText(event.target.value)
-              syncSelection(event.currentTarget)
-              resize()
-            }}
-            onCompositionStart={() => setComposing(true)}
-            onCompositionEnd={(event) => {
-              setComposing(false)
-              setText(event.currentTarget.value)
-              syncSelection(event.currentTarget)
-              resize()
-            }}
-            onScroll={syncHighlight}
-            onSelect={(event) => syncSelection(event.currentTarget)}
-            onClick={(event) => syncSelection(event.currentTarget)}
-            onKeyUp={(event) => syncSelection(event.currentTarget)}
-            onBlur={() => setSelection(null)}
-            onKeyDown={onKeyDown}
-            onPaste={onPaste}
-          />
-          {ghostVisible && (
-            <span id={suggestionDescriptionId} className="sr-only">
-              {t('composer.suggestion.describedAs', { text: suggestionFitted ?? '' })}
-            </span>
+          {pending.length > 0 && (
+            <AttachmentList
+              attachments={attachments}
+              uploads={pending.map((item) => item.upload)}
+              label={t('composer.filesToSend')}
+              size="sm"
+              removable
+              onRemove={removePending}
+            />
           )}
-        </div>
-        <div className="composer-row">
-          {uploads && (
-            <>
+          <div className="composer-field">
+            {(ghostVisible || showMentionColor) && (
+              <div
+                ref={highlightRef}
+                className={
+                  ghostVisible ? 'composer-highlight composer-ghost' : 'composer-highlight'
+                }
+                aria-hidden="true"
+              >
+                {ghostVisible && suggestionFitted !== null ? (
+                  <>
+                    <span className="composer-ghost-typed">{text}</span>
+                    <span className="composer-ghost-rest">{ghostRest}</span>
+                  </>
+                ) : (
+                  showMentionColor && (
+                    <>
+                      <MentionText text={text} members={members} teams={teams} plain />
+                      {text.endsWith('\n') ? <br /> : null}
+                    </>
+                  )
+                )}
+              </div>
+            )}
+            <textarea
+              ref={input}
+              className={
+                showMentionColor && !ghostVisible
+                  ? 'composer-input is-mention-colored'
+                  : 'composer-input'
+              }
+              rows={1}
+              value={text}
+              placeholder={ghostVisible ? '' : placeholder}
+              spellCheck={false}
+              aria-label={placeholder}
+              aria-describedby={ghostVisible ? suggestionDescriptionId : undefined}
+              aria-autocomplete={hasMentionPicker ? 'list' : undefined}
+              aria-haspopup={hasMentionPicker ? 'listbox' : undefined}
+              aria-controls={mentionOpen ? mentionListId : undefined}
+              aria-activedescendant={mentionOpen ? activeMentionId : undefined}
+              // eslint-disable-next-line jsx-a11y/no-autofocus
+              autoFocus
+              onChange={(event) => {
+                setText(event.target.value)
+                syncSelection(event.currentTarget)
+                resize()
+              }}
+              onCompositionStart={() => setComposing(true)}
+              onCompositionEnd={(event) => {
+                setComposing(false)
+                setText(event.currentTarget.value)
+                syncSelection(event.currentTarget)
+                resize()
+              }}
+              onScroll={syncHighlight}
+              onSelect={(event) => syncSelection(event.currentTarget)}
+              onClick={(event) => syncSelection(event.currentTarget)}
+              onKeyUp={(event) => syncSelection(event.currentTarget)}
+              onBlur={() => setSelection(null)}
+              onKeyDown={onKeyDown}
+              onPaste={onPaste}
+            />
+            {ghostVisible && (
+              <span id={suggestionDescriptionId} className="sr-only">
+                {t('composer.suggestion.describedAs', { text: suggestionFitted ?? '' })}
+              </span>
+            )}
+          </div>
+          <div className="composer-row">
+            {uploads && (
+              <>
+                <IconButton
+                  label={t('composer.attachFiles')}
+                  icon="plus"
+                  size={compact ? undefined : 'sm'}
+                  iconSize={compact ? undefined : 14}
+                  onClick={() => picker.current?.click()}
+                />
+                <input
+                  ref={picker}
+                  type="file"
+                  multiple
+                  hidden
+                  data-testid="composer-file-input"
+                  onChange={(event) => {
+                    addFiles(Array.from(event.currentTarget.files ?? []))
+                    event.currentTarget.value = ''
+                  }}
+                />
+              </>
+            )}
+            {leading}
+            <span className="composer-row-spacer" />
+            {trailing}
+            {!compact && voice && (
+              <VoiceButton
+                key={draftKey}
+                deps={voice}
+                onTranscript={insertTranscript}
+                onActiveChange={setVoiceActive}
+              />
+            )}
+            {running && (
               <IconButton
-                label={t('composer.attachFiles')}
-                icon="plus"
-                size={compact ? undefined : 'sm'}
-                iconSize={compact ? undefined : 14}
-                onClick={() => picker.current?.click()}
+                className="send-button"
+                data-variant="stop"
+                data-state={stopping ? 'stopping' : undefined}
+                label={
+                  stopping
+                    ? t('composer.stopping')
+                    : stopOnEscape
+                      ? t('composer.stopShortcut')
+                      : t('composer.stop')
+                }
+                icon="stop"
+                iconSize={compact ? 14 : 18}
+                hintSide="top"
+                disabled={stopping}
+                onClick={onAbort}
               />
-              <input
-                ref={picker}
-                type="file"
-                multiple
-                hidden
-                data-testid="composer-file-input"
-                onChange={(event) => {
-                  addFiles(Array.from(event.currentTarget.files ?? []))
-                  event.currentTarget.value = ''
-                }}
+            )}
+            {(compact || !running || canSend) && (
+              <IconButton
+                type="submit"
+                className="send-button"
+                label={
+                  uploading
+                    ? t('composer.upload.waitingLabel')
+                    : running
+                      ? (runningSendLabel ?? t('composer.queueMessage'))
+                      : intent?.kind === 'edit'
+                        ? t('composer.sendEdited')
+                        : t('composer.send')
+                }
+                icon="arrowUp"
+                iconSize={14}
+                disabled={!canSend}
               />
-            </>
-          )}
-          {leading}
-          <span className="composer-row-spacer" />
-          {trailing}
-          {!compact && voice && (
-            <VoiceButton
-              key={draftKey}
-              deps={voice}
-              onTranscript={insertTranscript}
-              onActiveChange={setVoiceActive}
-            />
-          )}
-          {running && (
-            <IconButton
-              className="send-button"
-              data-variant="stop"
-              data-state={stopping ? 'stopping' : undefined}
-              label={
-                stopping
-                  ? t('composer.stopping')
-                  : stopOnEscape
-                    ? t('composer.stopShortcut')
-                    : t('composer.stop')
-              }
-              icon="stop"
-              iconSize={compact ? 14 : 18}
-              hintSide="top"
-              disabled={stopping}
-              onClick={onAbort}
-            />
-          )}
-          {(compact || !running || canSend) && (
-            <IconButton
-              type="submit"
-              className="send-button"
-              label={
-                uploading
-                  ? t('composer.upload.waitingLabel')
-                  : running
-                    ? (runningSendLabel ?? t('composer.queueMessage'))
-                    : intent?.kind === 'edit'
-                      ? t('composer.sendEdited')
-                      : t('composer.send')
-              }
-              icon="arrowUp"
-              iconSize={14}
-              disabled={!canSend}
-            />
-          )}
+            )}
+          </div>
         </div>
       </div>
     </form>
