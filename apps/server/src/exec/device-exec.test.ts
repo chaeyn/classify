@@ -85,6 +85,7 @@ function fakeTerminalEnv(
   }
   writeFileSync(join(bin, "fake-gh"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
   writeFileSync(join(bin, "fake-print"), '#!/bin/sh\nprintf "listening on port 8080\\n"\n', { mode: 0o755 });
+  writeFileSync(join(bin, "fake-echo"), '#!/bin/sh\nprintf "%s\\n" "$*"\n', { mode: 0o755 });
   writeFileSync(join(bin, "fake-fail"), FAKE_FAIL, { mode: 0o755 });
   const path = options.terminal === false ? bin : [bin, systemPath()].join(delimiter);
   return { bin, env: { HOME: home, SHELL: "/bin/sh", PATH: path, TMPDIR: tmp } };
@@ -476,7 +477,7 @@ describe("a run card with a device", () => {
     const primary = await startPrimary();
     const joined = await startJoined(primary, undefined, { terminal: false });
     const env = await botEnv(primary);
-    const posted = await postDeviceCard(primary, env, joined.device, "echo ok-from-joined");
+    const posted = await postDeviceCard(primary, env, joined.device, "fake-echo ok-from-joined");
     await callMethod(primary.daemon.socketPath, "approval.resolve", { id: posted.approval, decision: "allow-once", key: randomUUID() });
     const card = await waitForOutcome(primary, posted.approval);
     expect(card.outcome).toEqual({
@@ -486,7 +487,7 @@ describe("a run card with a device", () => {
       result: expect.any(String) as string,
     });
     expect(existsSync(join(joined.home, "x-terminal-args.log"))).toBe(false);
-    expect(auditTargets(primary)).toContain(`${joined.device} echo ok-from-joined ran direct exit 0`);
+    expect(auditTargets(primary)).toContain(`${joined.device} fake-echo ok-from-joined ran direct exit 0`);
   });
 
   it("refuses a privilege-raising command on the direct path", async () => {
