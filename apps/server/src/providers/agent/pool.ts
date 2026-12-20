@@ -535,7 +535,7 @@ async function runTurnAttempt(entry: Entry, input: AgentSession): Promise<AgentT
     const unlisten = watchAbort(current, input.signal);
     const hitLimit = (): boolean => current.limited;
     try {
-      let prompt = promptBlocks(withSystemNote(input.request, picked.systemNote), entry.imagesInPrompt, picked.from);
+      let prompt = promptBlocks(withSystemNote(input.request, picked.systemNote), entry.imagesInPrompt, picked.from, entry.engine.promptMaxBytes);
       let totalUsage: Usage | null = null;
       let continues = 0;
       let limitWrapUp = false;

@@ -34,7 +34,10 @@ export type ChatEngine = {
   readonly afterReply: AfterReply | null;
   readonly omitsCachedReads: boolean;
   readonly continueOnStepLimit: boolean;
+  readonly promptMaxBytes: number | null;
 };
+
+const ANTIGRAVITY_PROMPT_MAX_BYTES = 180_000;
 
 const MCP = CLAUDE_ENGINE.mcpServerName;
 
@@ -42,6 +45,7 @@ function acpChatEngine(
   name: Exclude<ChatEngineName, "claude">,
   maruTool: RegExp,
   allowOwnTools = false,
+  promptMaxBytes: number | null = null,
 ): ChatEngine {
   const entry = ACP_ENGINES[name];
   const waits = entry.continueAfterSettle === true || entry.replyEndsWithUsage === true || entry.deferWhileBackground === true;
@@ -66,6 +70,7 @@ function acpChatEngine(
       : null,
     omitsCachedReads: entry.usageOmitsCachedReads === true,
     continueOnStepLimit: entry.continueOnStepLimit === true,
+    promptMaxBytes,
   };
 }
 
@@ -89,8 +94,14 @@ export const CHAT_ENGINES: Readonly<Record<ChatEngineName, ChatEngine>> = {
     afterReply: null,
     omitsCachedReads: false,
     continueOnStepLimit: false,
+    promptMaxBytes: null,
   },
-  antigravity: acpChatEngine("antigravity", new RegExp(`^(?:Run(?:ning)? mcp_${MCP}_\\S+?|MCP Tool \\S+?)\\??$`), true),
+  antigravity: acpChatEngine(
+    "antigravity",
+    new RegExp(`^(?:Run(?:ning)? mcp_${MCP}_\\S+?|MCP Tool \\S+?)\\??$`),
+    true,
+    ANTIGRAVITY_PROMPT_MAX_BYTES,
+  ),
   grok: acpChatEngine("grok", new RegExp(`^${MCP}__\\S+$`)),
 };
 
