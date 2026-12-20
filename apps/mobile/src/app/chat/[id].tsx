@@ -308,7 +308,9 @@ export default function Chat() {
       if (
         a.state === "pending" &&
         (a.conversation === id ||
-          (isTeam && seatConversations.has(a.conversation)))
+          (isTeam &&
+            a.conversation !== null &&
+            seatConversations.has(a.conversation)))
       )
         list.push({ key: `a-${a.id}`, kind: "approval", approval: a });
     }
