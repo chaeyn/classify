@@ -1,7 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { withTransaction } from "../db/database.js";
 import { chunkNote, Embedder, QUERY_TIMEOUT_MS, readEmbeddings, type EmbeddingsServer } from "./embeddings.js";
-import type { Note } from "./note.js";
+import type { Note, NoteMeta } from "./note.js";
 import { inPrivateFolder, isLocalOnly, type VaultRules } from "./rules.js";
 import { FUSION_DEPTH } from "./search.js";
 
@@ -12,8 +12,9 @@ const BATCH_TIMEOUT_MS = 60_000;
 const SOURCE_SETTING = "vault.vectors.source";
 
 interface VectorNotes {
-  readonly index: { all(): readonly Note[]; get(path: string): Note | undefined };
+  readonly index: { all(): readonly NoteMeta[]; get(path: string): NoteMeta | undefined };
   readonly rules: VaultRules;
+  fullNote(path: string): Promise<Note | null>;
 }
 
 interface Chunk {
@@ -28,7 +29,7 @@ interface Stored {
   readonly vector: Float32Array;
 }
 
-function mayEmbed(server: EmbeddingsServer, rules: VaultRules, note: Pick<Note, "path" | "props">): boolean {
+function mayEmbed(server: EmbeddingsServer, rules: VaultRules, note: Pick<NoteMeta, "path" | "props">): boolean {
   if (server.local) return true;
   const source = note.props["source"];
   return !inPrivateFolder(rules, note.path) && !(typeof source === "string" && isLocalOnly(rules, source));
@@ -89,9 +90,13 @@ export class VaultVectors {
       });
       this.loaded = null;
     }
-    const queue: Chunk[] = wanted
-      .filter((note) => stored.get(note.path) !== note.version)
-      .flatMap((note) => chunkNote(note).map((text, chunk) => ({ path: note.path, version: note.version, chunk, text })));
+    const queue: Chunk[] = [];
+    for (const note of wanted) {
+      if (stored.get(note.path) === note.version) continue;
+      const full = await notes.fullNote(note.path);
+      if (full === null) continue;
+      for (const [chunk, text] of chunkNote(full).entries()) queue.push({ path: note.path, version: note.version, chunk, text });
+    }
     const done = new Map<string, Float32Array[]>();
     let embedded = 0;
     for (let start = 0; start < queue.length; start += BATCH_CHUNKS) {
@@ -128,7 +133,7 @@ export class VaultVectors {
     this.loaded = null;
   }
 
-  private versionOf(path: string, note: Note): string | null {
+  private versionOf(path: string, note: NoteMeta): string | null {
     const row = this.db.prepare("SELECT version FROM vault_notes WHERE path = ?").get(path) as { version: string } | undefined;
     return row?.version === note.version ? note.version : null;
   }

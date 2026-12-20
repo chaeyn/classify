@@ -1,4 +1,4 @@
-import { joinFrontMatter, type Note } from "./note.js";
+import { joinFrontMatter, type NoteMeta } from "./note.js";
 import { inFolder, inPrivateFolder } from "./rules.js";
 import { jobOwns, type TidyWriter } from "./tidy-writer.js";
 import { HOME_NOTE, INDEX_NOTE, type Vault } from "./vault.js";
@@ -29,13 +29,16 @@ export async function lintVault(vault: Vault, writer: TidyWriter, now: Date): Pr
         body: `[[${linkName(note.path)}]] links to notes that do not exist:\n\n${broken.map((target) => `- \`${target}\``).join("\n")}\n\nCreate the notes, fix the links, or remove them.`,
       });
     }
-    if (note.body.trim().length === 0 && !LAYOUT.has(note.path) && now.getTime() - Date.parse(note.updated) > EMPTY_AFTER_MS) {
-      await writer.propose({
-        kind: "empty",
-        targets: [note.path],
-        title: `Empty note ${note.title}`,
-        body: `[[${linkName(note.path)}]] has no text. Write it or delete it.`,
-      });
+    if (!LAYOUT.has(note.path) && now.getTime() - Date.parse(note.updated) > EMPTY_AFTER_MS) {
+      const full = await vault.fullNote(note.path);
+      if (full !== null && full.body.trim().length === 0) {
+        await writer.propose({
+          kind: "empty",
+          targets: [note.path],
+          title: `Empty note ${note.title}`,
+          body: `[[${linkName(note.path)}]] has no text. Write it or delete it.`,
+        });
+      }
     }
     const date = dateOf(note.props["date"]);
     if (note.props["status"] === "open" && date !== null && now.getTime() - Date.parse(date) > STALE_AFTER_MS) stale.push({ path: note.path, date });
@@ -44,7 +47,7 @@ export async function lintVault(vault: Vault, writer: TidyWriter, now: Date): Pr
   return { seen: notes.length };
 }
 
-function brokenLinks(vault: Vault, note: Note): string[] {
+function brokenLinks(vault: Vault, note: NoteMeta): string[] {
   const broken = new Set<string>();
   for (const link of note.links) {
     const target = link.target.trim();
@@ -54,9 +57,11 @@ function brokenLinks(vault: Vault, note: Note): string[] {
   return [...broken];
 }
 
-async function fixedInJobNote(vault: Vault, writer: TidyWriter, note: Note, broken: readonly string[]): Promise<boolean> {
+async function fixedInJobNote(vault: Vault, writer: TidyWriter, note: NoteMeta, broken: readonly string[]): Promise<boolean> {
   if (!jobOwns(vault, note)) return false;
-  let text = note.text;
+  const full = await vault.fullNote(note.path);
+  if (full === null) return false;
+  let text = full.text;
   for (const target of broken) {
     const match = looseMatch(vault, target);
     if (match === null || !text.includes(`[[${target}`)) return false;
@@ -86,7 +91,7 @@ async function writeStaleTasks(vault: Vault, writer: TidyWriter, stale: readonly
   if (current !== undefined && !jobOwns(vault, current)) return;
   const lines = stale.length === 0 ? ["No open task is more than 30 days old."] : stale.map((task) => `- [[${linkName(task.path)}]] (${task.date})`);
   const text = joinFrontMatter({ maru: "tidy" }, `Open tasks dated more than 30 days ago. Maru rewrites this note each day.\n\n${lines.join("\n")}\n`);
-  if (current?.text === text) return;
+  if (current !== undefined && (await vault.fullNote(path))?.text === text) return;
   await writer.write(path, text, current === undefined ? { kind: "new" } : { kind: "version", version: current.version });
 }
 

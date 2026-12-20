@@ -35,15 +35,23 @@ const MARKDOWN = /!?\[[^\]\n]*\]\((?:<([^>\n]+?\.md)(?:#[^>\n]*)?>|([^)\s<>]+?\.
 const FENCE = /^\s*(```|~~~)/u;
 const SCHEME = /^[a-z][a-z0-9+.-]*:/iu;
 
-export function planMove(index: NoteIndex, from: string, to: string, format: LinkFormat): MovePlan {
+export async function planMove(
+  index: NoteIndex,
+  from: string,
+  to: string,
+  format: LinkFormat,
+  textOf: (path: string) => Promise<string | null>,
+): Promise<MovePlan> {
   const next = index.withMove(from, to);
   const moved = (path: string): string => (path === from ? to : path);
   const changes: NoteChange[] = [];
   const ambiguous: AmbiguousLink[] = [];
   for (const note of index.all()) {
+    const text = await textOf(note.path);
+    if (text === null) continue;
     const source = moved(note.path);
     const edits: { readonly site: LinkSite; readonly target: string }[] = [];
-    for (const site of linkSites(note.text)) {
+    for (const site of linkSites(text)) {
       const candidates = index.candidates(site.target);
       if (candidates.length > 1 && candidates.includes(from)) {
         ambiguous.push({ path: source, link: site.link });
@@ -56,9 +64,9 @@ export function planMove(index: NoteIndex, from: string, to: string, format: Lin
       edits.push({ site, target: linkTarget(next, destination, source, format, site) });
     }
     if (edits.length === 0) continue;
-    let text = note.text;
-    for (const { site, target } of edits.toSorted((left, right) => right.site.start - left.site.start)) text = `${text.slice(0, site.start)}${target}${text.slice(site.end)}`;
-    changes.push({ path: source, text, links: edits.length });
+    let rewritten = text;
+    for (const { site, target } of edits.toSorted((left, right) => right.site.start - left.site.start)) rewritten = `${rewritten.slice(0, site.start)}${target}${rewritten.slice(site.end)}`;
+    changes.push({ path: source, text: rewritten, links: edits.length });
   }
   return { changes, ambiguous };
 }

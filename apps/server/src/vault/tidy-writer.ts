@@ -1,6 +1,6 @@
 import { MethodError } from "../protocol/errors.js";
 import { MARU_AUTHOR } from "./git.js";
-import { joinFrontMatter, type Note } from "./note.js";
+import { joinFrontMatter, type Note, type NoteMeta } from "./note.js";
 import { inFolder } from "./rules.js";
 import { countOf, type Expect, type Vault } from "./vault.js";
 
@@ -21,7 +21,7 @@ function proposalKey(kind: string, targets: readonly string[]): string {
   return [kind, ...[...targets].sort()].join("\n");
 }
 
-export function jobOwns(vault: Vault, note: Note): boolean {
+export function jobOwns(vault: Vault, note: Pick<NoteMeta, "path" | "version">): boolean {
   return vault.fts.writtenVersion(note.path) === note.version;
 }
 

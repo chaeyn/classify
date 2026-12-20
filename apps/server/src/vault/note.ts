@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { isPlainObject } from "@chaeyn/maru-protocol";
 import { yaml } from "../lazy/yaml.js";
@@ -13,18 +14,35 @@ export interface NoteTask {
   readonly done: boolean;
 }
 
-export interface Note {
+export interface NoteMeta {
   readonly path: string;
   readonly title: string;
   readonly version: string;
   readonly updated: string;
-  readonly text: string;
-  readonly body: string;
   readonly props: Readonly<Record<string, unknown>>;
   readonly tags: readonly string[];
   readonly aliases: readonly string[];
   readonly links: readonly NoteLink[];
   readonly tasks: readonly NoteTask[];
+}
+
+export interface Note extends NoteMeta {
+  readonly text: string;
+  readonly body: string;
+}
+
+export function noteMeta(note: Note): NoteMeta {
+  return {
+    path: note.path,
+    title: note.title,
+    version: note.version,
+    updated: note.updated,
+    props: note.props,
+    tags: note.tags,
+    aliases: note.aliases,
+    links: note.links,
+    tasks: note.tasks,
+  };
 }
 
 const FRONT_MATTER = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/u;
@@ -62,8 +80,25 @@ export function joinFrontMatter(props: Readonly<Record<string, unknown>>, body: 
   return `---\n${yaml().stringify(props).replace(/\n$/u, "")}\n---\n${body}`;
 }
 
+function detached(value: string): string {
+  return Buffer.from(value, "utf8").toString("utf8");
+}
+
+function detachedValue(value: unknown): unknown {
+  if (typeof value === "string") return detached(value);
+  if (Array.isArray(value)) return value.map(detachedValue);
+  if (isPlainObject(value)) {
+    const out: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(value)) out[detached(key)] = detachedValue(item);
+    return out;
+  }
+  return value;
+}
+
 export function parseNote(path: string, text: string, updated: string): Note {
-  const { props, body } = splitFrontMatter(text);
+  const parsed = splitFrontMatter(text);
+  const body = parsed.body;
+  const props = detachedValue(parsed.props) as Readonly<Record<string, unknown>>;
   const prose = withoutCode(body);
   return {
     path,
@@ -83,13 +118,13 @@ export function parseNote(path: string, text: string, updated: string): Note {
 function linksOf(prose: string): NoteLink[] {
   const links: NoteLink[] = [];
   for (const match of prose.matchAll(WIKI_LINK)) {
-    const target = (match[2] ?? "").trim();
+    const target = detached((match[2] ?? "").trim());
     if (target.length > 0) links.push({ target, embed: match[1] === "!" });
   }
   for (const match of prose.matchAll(MARKDOWN_LINK)) {
     const raw = match[2] ?? "";
     if (/^[a-z][a-z0-9+.-]*:/iu.test(raw)) continue;
-    links.push({ target: decoded(raw), embed: match[1] === "!" });
+    links.push({ target: detached(decoded(raw)), embed: match[1] === "!" });
   }
   return links;
 }
@@ -105,12 +140,12 @@ function decoded(raw: string): string {
 function tagsOf(props: Readonly<Record<string, unknown>>, prose: string): string[] {
   const tags = new Set<string>();
   for (const tag of listOf(props["tags"] ?? props["tag"], true)) {
-    const clean = tag.replace(/^#/u, "").trim();
+    const clean = detached(tag.replace(/^#/u, "").trim());
     if (clean.length > 0) tags.add(clean);
   }
   for (const match of prose.matchAll(INLINE_TAG)) {
     const tag = match[1];
-    if (tag !== undefined && tag.length > 0) tags.add(tag);
+    if (tag !== undefined && tag.length > 0) tags.add(detached(tag));
   }
   return [...tags];
 }
@@ -127,7 +162,7 @@ function tasksOf(body: string): NoteTask[] {
     if (fenced) return;
     const match = TASK.exec(line);
     if (match === null) return;
-    tasks.push({ line: index + 1, text: (match[2] ?? "").trim(), done: match[1] !== " " });
+    tasks.push({ line: index + 1, text: detached((match[2] ?? "").trim()), done: match[1] !== " " });
   });
   return tasks;
 }
@@ -147,7 +182,11 @@ function withoutCode(body: string): string {
 }
 
 function listOf(value: unknown, split: boolean): string[] {
-  if (typeof value === "string") return (split ? value.split(/[,\s]+/u) : [value]).map((item) => item.trim()).filter((item) => item.length > 0);
-  if (Array.isArray(value)) return value.filter((item): item is string => typeof item === "string" && item.length > 0);
+  if (typeof value === "string") return (split ? value.split(/[,\s]+/u) : [value]).map((item) => detached(item.trim())).filter((item) => item.length > 0);
+  if (Array.isArray(value)) {
+    return value
+      .filter((item): item is string => typeof item === "string" && item.length > 0)
+      .map((item) => detached(item));
+  }
   return [];
 }

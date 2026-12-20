@@ -1,4 +1,4 @@
-import { watch, type FSWatcher } from "node:fs";
+import { readFileSync, watch, type FSWatcher } from "node:fs";
 import { lstat, mkdir, readdir, readFile, realpath, rename, stat, writeFile } from "node:fs/promises";
 import { dirname, join, relative, sep } from "node:path";
 import { randomBytes } from "node:crypto";
@@ -10,7 +10,7 @@ import { MethodError } from "../protocol/errors.js";
 import { Committer, type RunGit } from "./git.js";
 import { planMove, type MovePlan } from "./links.js";
 import { NoteIndex } from "./note-index.js";
-import { parseNote, versionOf, type Note } from "./note.js";
+import { noteMeta, parseNote, splitFrontMatter, versionOf, type Note } from "./note.js";
 import { readObsidianSettings } from "./obsidian.js";
 import { loadRules, NO_RULES, RULES_FILE, type VaultRules } from "./rules.js";
 import type { Embedder } from "./embeddings.js";
@@ -26,6 +26,7 @@ export const INDEX_NOTE = "Index.md";
 const NOTE_READ_LIMIT = 8 * 1024 * 1024;
 const WATCH_DELAY_MS = 150;
 const MEMORY_COMMIT_DELAY_MS = 1000;
+const SCAN_BATCH = 128;
 
 interface MoveResult {
   readonly note: Note;
@@ -133,21 +134,30 @@ export class Vault {
 
   async rescan(): Promise<string[]> {
     const found = new Set<string>();
-    const loaded: Note[] = [];
-    await this.walk(this.root, found, new Set<string>(), loaded);
+    const indexed: string[] = [];
+    const batch: Note[] = [];
+    const flush = (): void => {
+      if (batch.length > 0) indexed.push(...this.fts.sync(batch.splice(0, batch.length)));
+    };
+    await this.walk(this.root, found, new Set<string>(), batch, flush);
+    flush();
     for (const path of this.index.paths()) if (!found.has(path)) this.index.delete(path);
-    return this.fts.sync(loaded, found);
+    indexed.push(...this.fts.sync([], found));
+    return indexed;
   }
 
   async refreshFolder(folder: string): Promise<void> {
-    const loaded: Note[] = [];
-    await this.walk(join(this.root, ...folder.split("/")), new Set<string>(), new Set<string>(), loaded);
-    this.fts.sync(loaded);
+    const batch: Note[] = [];
+    const flush = (): void => {
+      if (batch.length > 0) this.fts.sync(batch.splice(0, batch.length));
+    };
+    await this.walk(join(this.root, ...folder.split("/")), new Set<string>(), new Set<string>(), batch, flush);
+    flush();
     await this.reloadRules();
   }
 
   search(query: string, limit: number, folder?: string, index: NoteIndex = this.index): SearchHit[] {
-    return this.fts.search(index, query, limit, folder, index === this.index, null, null, this.rules.folders.notes);
+    return this.fts.search(index, query, limit, folder, index === this.index, null, null, this.rules.folders.notes, (path) => this.bodyOf(path));
   }
 
   async find(query: string, limit: number, folder?: string, index: NoteIndex = this.index, bot: string | null = null): Promise<SearchHit[]> {
@@ -160,7 +170,7 @@ export class Vault {
       this.vectors === null ? null : this.vectors.rank(text, (path) => index.get(path) !== undefined && (prefix === null || path.startsWith(prefix))),
       this.rewrite === null || text.length === 0 ? null : this.rewrite(text, bot),
     ]);
-    return this.fts.search(index, query, limit, folder, index === this.index, semantic, rewritten, this.rules.folders.notes);
+    return this.fts.search(index, query, limit, folder, index === this.index, semantic, rewritten, this.rules.folders.notes, (path) => this.bodyOf(path));
   }
 
   seedLayout(author: string): Promise<string[]> {
@@ -196,6 +206,18 @@ export class Vault {
     return note;
   }
 
+  fullNote(path: string): Promise<Note | null> {
+    return this.load(path);
+  }
+
+  bodyOf(path: string): string {
+    try {
+      return splitFrontMatter(readFileSync(this.absolute(path), "utf8")).body;
+    } catch {
+      return "";
+    }
+  }
+
   async write(path: string, text: string, expect: Expect, author: string, message: string): Promise<Note> {
     const note = await this.save(path, text, expect);
     await this.commit([path], author, message);
@@ -223,7 +245,7 @@ export class Vault {
 
   async previewMove(from: string, to: string): Promise<MovePlan> {
     const settings = await readObsidianSettings(this.root);
-    return planMove(this.index, from, to, settings.linkFormat);
+    return planMove(this.index, from, to, settings.linkFormat, async (path) => (await this.load(path))?.text ?? null);
   }
 
   move(from: string, to: string, author: string): Promise<MoveResult> {
@@ -232,7 +254,7 @@ export class Vault {
       if (await exists(this.absolute(to))) throw new MethodError("conflict", `the note ${to} already exists`);
       await this.rescan();
       const settings = await readObsidianSettings(this.root);
-      const plan = planMove(this.index, from, to, settings.linkFormat);
+      const plan = await planMove(this.index, from, to, settings.linkFormat, async (path) => (await this.load(path))?.text ?? null);
       const source = await this.target(from);
       const destination = await this.target(to);
       await mkdir(dirname(destination), { recursive: true });
@@ -241,12 +263,14 @@ export class Vault {
       this.drop(from);
       this.disk.delete(from);
       for (const change of plan.changes) await this.put(change.path, change.text);
+      let note: Note | null = null;
       for (const path of [to, ...plan.changes.map((change) => change.path)]) {
         const loaded = await this.load(path);
-        if (loaded !== null) this.store(loaded);
+        if (loaded === null) continue;
+        this.store(loaded);
+        if (path === to) note = loaded;
       }
-      const note = this.index.get(to);
-      if (note === undefined) throw new MethodError("internal", "the note was not moved");
+      if (note === null) throw new MethodError("internal", "the note was not moved");
       const others = plan.changes.filter((change) => change.path !== to).map((change) => change.path);
       const message = others.length === 0 ? `move ${from} to ${to}` : `move ${from} to ${to} and update links in ${countOf(others.length)}`;
       await this.commit([from, to, ...others], author, message);
@@ -370,7 +394,7 @@ export class Vault {
   }
 
   private store(note: Note): void {
-    this.index.set(note);
+    this.index.set(noteMeta(note));
     this.fts.sync([note]);
   }
 
@@ -425,7 +449,7 @@ export class Vault {
     return parseNote(path, text, info.mtime.toISOString());
   }
 
-  private async walk(dir: string, found: Set<string>, visited: Set<string>, loaded: Note[]): Promise<void> {
+  private async walk(dir: string, found: Set<string>, visited: Set<string>, loaded: Note[], flush: () => void): Promise<void> {
     const real = await realpath(dir).catch(() => null);
     if (real === null || visited.has(real)) return;
     visited.add(real);
@@ -451,7 +475,7 @@ export class Vault {
         }
       }
       if (isDir) {
-        await this.walk(absolute, found, visited, loaded);
+        await this.walk(absolute, found, visited, loaded, flush);
         continue;
       }
       if (!isFile || !entry.name.toLowerCase().endsWith(".md")) continue;
@@ -468,8 +492,9 @@ export class Vault {
       }
       const note = await this.load(path).catch(() => null);
       if (note === null) continue;
-      this.index.set(note);
+      this.index.set(noteMeta(note));
       loaded.push(note);
+      if (loaded.length >= SCAN_BATCH) flush();
       found.add(path);
     }
   }

@@ -2,7 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { withTransaction } from "../db/database.js";
 import { terms } from "../memory/rank.js";
 import type { NoteIndex } from "./note-index.js";
-import type { Note } from "./note.js";
+import type { Note, NoteMeta } from "./note.js";
 
 const INDEX_ROOT_SETTING = "vault.index.root";
 const TERMS_SETTING = "vault.index.terms";
@@ -129,6 +129,7 @@ RETURNING rowid`);
     semantic: readonly string[] | null = null,
     rewritten: string | null = null,
     notesFolder = "Notes",
+    bodyOf: (path: string) => string = () => "",
   ): SearchHit[] {
     const words = query.toLowerCase().split(/\s+/u).filter((word) => word.length > 0);
     const tags = words.filter((word) => word.startsWith("#") && word.length > 1).map((word) => word.slice(1));
@@ -136,13 +137,13 @@ RETURNING rowid`);
     const again = rewritten === null ? [] : queryTerms(rewritten);
     const other = again.length === 0 || [...again].sort().join(" ") === [...wanted].sort().join(" ") ? null : again;
     const prefix = folder === undefined || folder.length === 0 ? null : `${folder}/`;
-    const tagged = (note: Note): boolean => {
+    const tagged = (note: NoteMeta): boolean => {
       const have = note.tags.map((tag) => tag.toLowerCase());
       return tags.every((tag) => have.some((one) => one === tag || one.startsWith(`${tag}/`)));
     };
-    let notes: Note[];
+    let notes: NoteMeta[];
     if (wanted.length > 0 && (semantic !== null || other !== null)) {
-      const keep = (path: string): Note | undefined => {
+      const keep = (path: string): NoteMeta | undefined => {
         const note = index.get(path);
         return note !== undefined && (prefix === null || path.startsWith(prefix)) && tagged(note) ? note : undefined;
       };
@@ -154,11 +155,11 @@ RETURNING rowid`);
       ];
       notes = this.fuse(lists.map((paths) => paths.filter((path) => keep(path) !== undefined).slice(0, FUSION_DEPTH)))
         .map(keep)
-        .filter((note): note is Note => note !== undefined);
+        .filter((note): note is NoteMeta => note !== undefined);
     } else if (wanted.length > 0) {
       notes = this.match(wanted, prefix, tags.length === 0 && complete ? limit : null, true, notesFolder)
         .map((path) => index.get(path))
-        .filter((note): note is Note => note !== undefined && tagged(note));
+        .filter((note): note is NoteMeta => note !== undefined && tagged(note));
     } else if (tags.length > 0) {
       notes = index
         .all()
@@ -168,7 +169,7 @@ RETURNING rowid`);
       notes = [];
     }
     const shown = other === null ? wanted : [...wanted, ...other];
-    return notes.slice(0, limit).map((note) => ({ path: note.path, title: note.title, snippet: snippetOf(note.body, shown), updated: note.updated }));
+    return notes.slice(0, limit).map((note) => ({ path: note.path, title: note.title, snippet: snippetOf(bodyOf(note.path), shown), updated: note.updated }));
   }
 
   private fuse(lists: readonly (readonly string[])[]): string[] {
