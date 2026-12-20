@@ -5,14 +5,24 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { BotAvatar } from '../avatar/BotAvatar';
 import { undoTeamRule } from '../lib/store';
 import { stamp } from '../lib/time';
-import { featureMissingText, type Bot, type Message } from '../protocol';
+import { featureMissingText, type Bot, type ChoiceOption, type Message } from '../protocol';
+import { ChoiceCard } from './ChoiceCard';
 import { Markdown } from './Markdown';
 import { Text } from './Text';
 import { radius, useTheme } from './theme';
 
-export function MessageRow({ message, speaker }: { message: Message; speaker?: Bot }) {
+export function MessageRow({
+  message,
+  speaker,
+  connected,
+  onPickChoice,
+}: {
+  message: Message;
+  speaker?: Bot;
+  connected: boolean;
+  onPickChoice: (message: Message, option: ChoiceOption) => void | Promise<void>;
+}) {
   const t = useTheme();
-  const { t: tr } = useT();
   if (message.replaced) return null;
   switch (message.kind) {
     case 'user':
@@ -30,13 +40,16 @@ export function MessageRow({ message, speaker }: { message: Message; speaker?: B
       return (
         <View style={styles.bot}>
           {speaker && <Speaker bot={speaker} />}
-          {message.text ? <Markdown text={message.text} /> : null}
+          {message.choice ? (
+            <ChoiceCard
+              card={message.choice}
+              connected={connected}
+              onPick={(option) => onPickChoice(message, option)}
+            />
+          ) : message.text ? (
+            <Markdown text={message.text} />
+          ) : null}
           <Attachments names={message.attachments.map((a) => a.name)} />
-          {message.choice && (
-            <Text variant="footnote" tone="tertiary" style={{ marginTop: 6 }}>
-              {tr('chat.choiceOnDesktop')}
-            </Text>
-          )}
         </View>
       );
     case 'event':

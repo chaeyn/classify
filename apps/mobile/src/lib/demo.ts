@@ -1,4 +1,4 @@
-import { HANDOFF_SECONDS_DEFAULT, type Approval, type Bot, type Conversation, type Message } from '../protocol';
+import { HANDOFF_SECONDS_DEFAULT, type Approval, type Bot, type Choice, type Conversation, type Message } from '../protocol';
 
 export const DEMO = process.env.EXPO_PUBLIC_DEMO === '1';
 
@@ -53,6 +53,25 @@ function msg(kind: 'user' | 'assistant', text: string, min: number): Message {
   return (kind === 'user' ? { kind, ...base } : { kind, ...base, post: 'reply', model: null }) as unknown as Message;
 }
 
+function choiceMsg(
+  question: string,
+  options: Choice['options'],
+  min: number,
+  answer?: Choice['answer'],
+): Message {
+  const card: Choice = { question, options, ...(answer ? { answer } : {}) };
+  const text = [
+    card.question,
+    '',
+    ...card.options.map((option) =>
+      option.description === undefined
+        ? `${option.key}. ${option.label}`
+        : `${option.key}. ${option.label} — ${option.description}`,
+    ),
+  ].join('\n');
+  return { ...msg('assistant', text, min), choice: card } as unknown as Message;
+}
+
 export const demoMessages: Message[] = [
   msg('user', '오늘 일정 정리해 줘', 180),
   msg('assistant', '## 오늘 일정\n\n회의가 **두 개** 있어요.\n\n1. 10:00 주간 스탠드업\n2. 15:30 디자인 리뷰 — *시안 3개* 검토\n\n| 시간 | 일정 | 장소 |\n|---|---|---|\n| 10:00 | 스탠드업 | 회의실 A |\n| 15:30 | 디자인 리뷰 | 온라인 |\n\n> 오후 1시~3시는 비어 있어서 집중 작업하기 좋아요.\n\n- [x] 보고서 초안\n- [ ] 메일 답장\n\n- `maru.service` 가 active입니다. 서버 안과 집 내부 주소 모두 HTTP 200으로 응답합니다.\n\n백업은 `maru backup status` 로 확인할 수 있어요.\n\n```bash\nmaru backup schedule --folder ~/Backups --at 03:00\n```\n\n자세한 건 [설치 문서](https://maru.chaeyn.com)를 보세요.', 179),
@@ -61,6 +80,27 @@ export const demoMessages: Message[] = [
   { ...msg('assistant', '', 5), kind: 'step', tool: 'shell', status: 'failed', summary: "python: can't open file '/app/bot.py': [Errno 13] Permission denied", narration: null } as unknown as Message,
   { ...msg('assistant', '', 5), kind: 'step', tool: 'gmail.draft', status: 'done', summary: '초안 작성', narration: null } as unknown as Message,
   msg('assistant', 'Dana에게 보낼 메일 초안을 두 파일 첨부해서 만들었어요. 보내기 전에 확인해 주세요.', 5),
+  msg('user', '런칭 공지랑 발표 자료 정리도 도와줘', 4),
+  choiceMsg(
+    '발표 자료는 몇 장으로 줄일까요?',
+    [
+      { key: 'A', label: '10장', description: '핵심 수치만 남겨요' },
+      { key: 'B', label: '15장', description: '근거 표를 함께 넣어요' },
+      { key: 'C', label: '20장', description: '부록까지 정리해요' },
+    ],
+    4,
+    { by: 'text' },
+  ),
+  msg('user', '10장으로 줄이고 반응을 보자', 3),
+  choiceMsg(
+    '런칭 공지를 어디에 올릴까요?',
+    [
+      { key: 'A', label: '노션 팀 위키', description: '팀 전체가 읽어요' },
+      { key: 'B', label: '슬랙 공지 채널', description: '런칭 당일 한 번 더 알려요' },
+      { key: 'C', label: '이메일 요약', description: '구독자에게만 보내요' },
+    ],
+    3,
+  ),
 ];
 
 export const demoApprovals: Approval[] = [

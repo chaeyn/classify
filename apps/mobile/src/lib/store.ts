@@ -17,6 +17,7 @@ import {
   type Params,
   type Turn,
 } from '../protocol';
+import { demoChoiceAnswers } from '../components/choiceCardState';
 import { checkAddress, MaruClient, RequestError, type ConnectionState } from './client';
 import { clearIdentity, clearPairing, loadIdentity, loadPairing, savePairing, type Pairing } from './identity';
 import { DEMO, demoApprovals, demoBots, demoConversations, demoMessages, demoPins } from './demo';
@@ -438,12 +439,42 @@ async function loadOlderPage(conversation: string): Promise<void> {
   }
 }
 
-export async function sendMessage(conversation: string, text: string, attachments: Attachment[] = []): Promise<void> {
+export async function sendMessage(
+  conversation: string,
+  text: string,
+  attachments: Attachment[] = [],
+  opts?: { replyTo?: string },
+): Promise<void> {
   if (DEMO) {
     const id = newId('m');
-    const last = Object.values(state.chats[conversation]?.messages ?? {}).reduce((n, m) => Math.max(n, m.seq), 0);
-    const row = { kind: 'user', id, conversation, seq: last + 1, turn: null, createdAt: new Date().toISOString(), replaced: false, text, attachments } as unknown as Message;
-    updateChat(conversation, (c) => ({ ...c, messages: { ...c.messages, [id]: row } }));
+    const chat = state.chats[conversation];
+    const last = Object.values(chat?.messages ?? {}).reduce((n, m) => Math.max(n, m.seq), 0);
+    const answers = demoChoiceAnswers(Object.values(chat?.messages ?? {}), {
+      text,
+      ...(opts?.replyTo ? { replyTo: opts.replyTo } : {}),
+    });
+    const row = {
+      kind: 'user',
+      id,
+      conversation,
+      seq: last + 1,
+      turn: null,
+      createdAt: new Date().toISOString(),
+      replaced: false,
+      text,
+      attachments,
+      ...(opts?.replyTo ? { replyTo: opts.replyTo } : {}),
+    } as unknown as Message;
+    updateChat(conversation, (c) => {
+      const messages: Record<string, Message> = { ...c.messages, [id]: row };
+      for (const [cardId, answer] of Object.entries(answers)) {
+        const card = messages[cardId];
+        if (card?.kind === 'assistant' && card.choice) {
+          messages[cardId] = { ...card, choice: { ...card.choice, answer } };
+        }
+      }
+      return { ...c, messages };
+    });
     return;
   }
   await getClient().request('conversation.send', {
@@ -451,6 +482,7 @@ export async function sendMessage(conversation: string, text: string, attachment
     id: newId('m'),
     text,
     ...(attachments.length > 0 ? { attachments } : {}),
+    ...(opts?.replyTo ? { replyTo: opts.replyTo } : {}),
   });
 }
 

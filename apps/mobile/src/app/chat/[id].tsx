@@ -48,6 +48,7 @@ import {
   type Approval,
   type Attachment,
   type Bot,
+  type ChoiceOption,
   type Message,
 } from "../../protocol";
 import {
@@ -440,6 +441,11 @@ export default function Chat() {
       setError(errorText(e));
     }
   };
+  const pickChoice = async (message: Message, option: ChoiceOption) => {
+    follow(true);
+    thread.current?.scrollToOffset({ offset: 0, animated: true });
+    await sendMessage(id, option.label, [], { replyTo: message.id });
+  };
   const stop = async () => {
     tap();
     try {
@@ -519,7 +525,12 @@ export default function Chat() {
               switch (item.kind) {
                 case "message":
                   return (
-                    <MessageRow message={item.message} speaker={item.speaker} />
+                    <MessageRow
+                      message={item.message}
+                      speaker={item.speaker}
+                      connected={connected}
+                      onPickChoice={pickChoice}
+                    />
                   );
                 case "steps":
                   return <StepGroup steps={item.steps} />;
