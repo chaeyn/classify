@@ -18,6 +18,12 @@ import type { Caller, Services } from "../protocol/dispatch.js";
 import { redactStoredText } from "../tools/redact.js";
 import { TerminalCommandError, terminalCommandLine, terminalFolder } from "./command.js";
 
+export class NoTerminalError extends MethodError {
+  constructor(deviceName: string) {
+    super("unavailable", `No terminal app is available on ${deviceName}. Open Maru there to use a terminal tab.`);
+  }
+}
+
 type TerminalOpenOutcome = "app" | "os";
 
 interface TerminalOpenInput {
@@ -134,10 +140,7 @@ export async function openTerminalForPerson(
     throw new MethodError("invalid_params", `That folder does not exist on ${device.name}.`);
   }
   if (lines.includes("E no-terminal")) {
-    throw new MethodError(
-      "unavailable",
-      `No terminal app is available on ${device.name}. Open Maru there to use a terminal tab.`,
-    );
+    throw new NoTerminalError(device.name);
   }
   if (lines.includes("E no-temp")) {
     throw new MethodError("unavailable", `Could not create a terminal launcher on ${device.name}.`);
