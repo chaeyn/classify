@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { EVENT_NAMES, METHOD_NAMES, MODEL_ONLY_CHAIN_FEATURE } from "@chaeyn/maru-protocol";
+import { ANTIGRAVITY_ACCOUNTS_FEATURE, EVENT_NAMES, METHOD_NAMES, MODEL_ONLY_CHAIN_FEATURE } from "@chaeyn/maru-protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { callMethod } from "../cli/client.js";
 import { startDaemon, type RunningDaemon } from "../daemon/serve.js";
@@ -42,9 +42,13 @@ describe("feature lists", () => {
     expect(answer.features).toContain("vault.call");
     expect(answer.features).toContain("features.report");
     expect(answer.features).toContain("approval.edit");
+    expect(answer.features).toContain(ANTIGRAVITY_ACCOUNTS_FEATURE);
     expect(
       answer.features?.every(
-        (name) => name === MODEL_ONLY_CHAIN_FEATURE || (METHOD_NAMES as string[]).includes(name),
+        (name) =>
+          name === MODEL_ONLY_CHAIN_FEATURE ||
+          name === ANTIGRAVITY_ACCOUNTS_FEATURE ||
+          (METHOD_NAMES as string[]).includes(name),
       ),
     ).toBe(true);
     expect(answer.events).toEqual(EVENT_NAMES);
