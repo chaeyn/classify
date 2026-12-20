@@ -66,6 +66,10 @@ The new chat opens on top of home, so back returns home.
 
 The thread is an inverted list of stored messages, plus the streaming draft from `message.delta`. Tool steps fold into one line per run. Approval cards show inline. In a team chat, each bot's name shows when the speaker changes. The title opens Bot info, except in a team.
 
+### Selectable text
+
+Message text, Markdown blocks, table cells, work files, and a bot's soul are selectable. `SelectableText` uses the iOS `MaruSelectableText` native view (a read-only `UITextView`) when the build includes it, so a long press selects partial text with native handles while Markdown links stay tappable. Android, Web, and Expo Go fall back to React Native's `<Text selectable>`.
+
 ### Bot info and settings
 
 Bot info writes with `bot.update`: name, look, the main model (the head of the fallback chain; the rest stays), effort, permission (full access asks first and sends `confirm: "full-access"`), and hand-off. Routines turn on and off with `routine.update` and run with `routine.run`. Work files open read-only, and markdown renders. The soul shows read-only.
@@ -92,11 +96,12 @@ On iOS the app registers its APNs token with Maru Server on every connect, repor
 - `npm run typecheck`, `npm run lint`, and `npx expo-doctor` in `apps/mobile/`.
 - `npx expo export --platform ios` bundles with the shared protocol.
 - In demo mode, in a browser at phone size: pin and delete by swipe and by long press, a quick chat, a team chat, and a new bot open their chat, and back returns home.
+- In demo mode, text in chat messages, Markdown blocks and table cells, a work file, and a bot's soul can be selected.
 - Against a server: pairing with a name, a streamed reply, an approval from the phone, a rename in Settings → General shown in the desktop's device list.
 
 ### Not checked yet
 
-The app has no automated tests. Event handling (`message.delta`, replay after reconnect) is the first place for them. It has run on an iPhone through Expo Go and builds as an Android release APK; a full pass against a server is still to do.
+The app has no automated tests beyond the Markdown run conversion check (`node --test`). Event handling (`message.delta`, replay after reconnect) is the first place for more. It has run on an iPhone through Expo Go and builds as an Android release APK; a full pass against a server is still to do. Native iOS selection needs a build with `modules/maru-selectable-text` and an iPhone pass.
 
 ## Open questions
 
