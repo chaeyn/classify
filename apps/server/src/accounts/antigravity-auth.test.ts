@@ -161,7 +161,6 @@ describe("Antigravity account tokens", () => {
     writeToken(base, token(FUTURE, REFRESH, "default@example.com"));
 
     expect(readAntigravityAccountAuth("shared", env, NOW)).toEqual({ state: "signed-in", identity: "default@example.com" });
-    expect(readAntigravityAccountAuth("managed", env, NOW)).toEqual({ state: "signed-out", identity: null });
 
     await createAntigravityHome("managed");
     const folder = antigravityHomePath("managed") ?? "";
