@@ -4157,6 +4157,10 @@ button.mention-chip:focus-visible {
   font-size: var(--text-sm);
 }
 
+.composer-bar-shell {
+  position: relative;
+}
+
 .composer-bar {
   position: relative;
   will-change: transform;
