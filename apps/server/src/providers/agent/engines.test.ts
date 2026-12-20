@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { PermissionMode } from "@chaeyn/maru-protocol";
 import type { AgentAccount, AgentToolResult, ChatEngineName, ModelContent, OwnToolApproval, Provider, ProviderCallOptions, Usage } from "../types.js";
 import { STEP_LIMIT_NOTE } from "../../loop/step-limit.js";
+import { antigravityHomePath, createAntigravityHome, setAntigravityHomesRoot } from "../../accounts/antigravity-homes.js";
 import { closeAgentProcesses, createAgentProvider } from "./index.js";
 import { STEP_LIMIT_CONTINUES } from "./pool.js";
 
@@ -178,6 +179,35 @@ describe("Antigravity after its prompt reply", () => {
     const reply = await turn(fixture.provider, account, [user("MARU_FAKE_LATE")], () => Promise.resolve({ text: "ran", isError: false }));
     expect(reply.text).toBe("working late");
     expect(reply.usage).toEqual({ input: 12, output: 5, cacheRead: 3, cacheWrite: null });
+  });
+});
+
+describe("Antigravity account folders", () => {
+  it("passes --gemini-dir to managed account chat and model listing processes but not the shared account", async () => {
+    const root = mkdtempSync(join(tmpdir(), "maru-agy-engine-"));
+    dirs.push(root);
+    setAntigravityHomesRoot(root);
+    try {
+      await createAntigravityHome("antigravity-2");
+      const fixture = setup();
+      const shared: AgentAccount = { id: "engine:antigravity", provider: "antigravity", wire: "agent" };
+      await turn(fixture.provider, shared, [user("hello")], () => Promise.resolve({ text: "ran", isError: false }));
+      const sharedArgv = JSON.parse(readFileSync(join(fixture.fakeDir, "argv.json"), "utf8")) as string[];
+      expect(sharedArgv).not.toContain("--gemini-dir");
+
+      const managed: AgentAccount = { id: "antigravity-2", provider: "antigravity", wire: "agent" };
+      await turn(fixture.provider, managed, [user("hello")], () => Promise.resolve({ text: "ran", isError: false }));
+      const managedArgv = JSON.parse(readFileSync(join(fixture.fakeDir, "argv.json"), "utf8")) as string[];
+      expect(managedArgv).toEqual(expect.arrayContaining(["--gemini-dir", antigravityHomePath("antigravity-2")]));
+
+      await createAntigravityHome("antigravity-3");
+      const third: AgentAccount = { id: "antigravity-3", provider: "antigravity", wire: "agent" };
+      await fixture.provider.models(third);
+      const listedArgv = JSON.parse(readFileSync(join(fixture.fakeDir, "argv.json"), "utf8")) as string[];
+      expect(listedArgv).toEqual(expect.arrayContaining(["--gemini-dir", antigravityHomePath("antigravity-3")]));
+    } finally {
+      setAntigravityHomesRoot(null);
+    }
   });
 });
 

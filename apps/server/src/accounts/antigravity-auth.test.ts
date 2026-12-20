@@ -10,8 +10,11 @@ import {
   ANTIGRAVITY_TOKEN_RELATIVE,
   antigravityAuthStdout,
   parseAntigravityAuthProbe,
+  readAntigravityAccountAuth,
+  readAntigravityAccountIdentity,
   readAntigravityAuth,
 } from "./antigravity-auth.js";
+import { antigravityHomePath, createAntigravityHome, setAntigravityHomesRoot } from "./antigravity-homes.js";
 
 const NOW = Date.parse("2026-06-01T00:00:00.000Z");
 const FUTURE = "2099-01-01T00:00:00.123456789Z";
@@ -21,6 +24,7 @@ const REFRESH = "synthetic-refresh-token";
 const homes: string[] = [];
 
 afterEach(() => {
+  setAntigravityHomesRoot(null);
   for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true });
 });
 
@@ -32,6 +36,12 @@ function home(): string {
 
 function writeToken(dir: string, body: unknown): void {
   const path = join(dir, ...ANTIGRAVITY_TOKEN_RELATIVE.split("/"));
+  mkdirSync(join(path, ".."), { recursive: true });
+  writeFileSync(path, typeof body === "string" ? body : JSON.stringify(body));
+}
+
+function writeFolderToken(folder: string, body: unknown): void {
+  const path = join(folder, "antigravity-cli", "antigravity-oauth-token");
   mkdirSync(join(path, ".."), { recursive: true });
   writeFileSync(path, typeof body === "string" ? body : JSON.stringify(body));
 }
@@ -140,6 +150,27 @@ describe("Antigravity token file", () => {
     const signedOut = spawnSync("sh", ["-c", script], { env: { HOME: empty, PATH: "/usr/bin:/bin" }, encoding: "utf8" });
     const out = parseAgentCheck(signedOut.stdout, "agy");
     expect(parseAntigravityAuthProbe(out?.stdout ?? "", NOW).state).toBe("signed-out");
+  });
+});
+
+describe("Antigravity account tokens", () => {
+  it("reads a managed account from its own folder and never falls back to the default HOME token", async () => {
+    const base = home();
+    const env = { HOME: base };
+    setAntigravityHomesRoot(join(base, "data"));
+    writeToken(base, token(FUTURE, REFRESH, "default@example.com"));
+
+    expect(readAntigravityAccountAuth("shared", env, NOW)).toEqual({ state: "signed-in", identity: "default@example.com" });
+    expect(readAntigravityAccountAuth("managed", env, NOW)).toEqual({ state: "signed-out", identity: null });
+
+    await createAntigravityHome("managed");
+    const folder = antigravityHomePath("managed") ?? "";
+    expect(readAntigravityAccountAuth("managed", env, NOW)).toEqual({ state: "signed-out", identity: null });
+    expect(readAntigravityAccountIdentity("managed", env, NOW)).toBeNull();
+
+    writeFolderToken(folder, token(FUTURE, REFRESH, "second@example.com"));
+    expect(readAntigravityAccountAuth("managed", env, NOW)).toEqual({ state: "signed-in", identity: "second@example.com" });
+    expect(readAntigravityAccountIdentity("managed", env, NOW)).toBe("second@example.com");
   });
 });
 

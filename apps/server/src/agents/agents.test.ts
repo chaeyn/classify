@@ -328,6 +328,17 @@ describe("chat accounts from detection", () => {
     });
   });
 
+  it("does not create or mark Antigravity accounts from the default login when one exists", async () => {
+    const { db } = open();
+    db.prepare(
+      "INSERT INTO accounts (id, provider, kind, label, base_url, status, skip_until, model_list_state, model_list_error, error) VALUES ('antigravity-2', 'antigravity', 'agent', 'Antigravity 2', NULL, 'signed-out', NULL, 'stale', NULL, NULL)",
+    ).run();
+    const host = { db, hub: { flush: () => undefined }, now: () => new Date(NOW), runEnv: {} };
+    await refreshOwnAgents(host, antigravityRunner(() => "signed-in"));
+    expect(listAccounts(db).accounts.map((account) => account.id)).toEqual(["antigravity-2"]);
+    expect(listAccounts(db).accounts[0]).toMatchObject({ status: "signed-out" });
+  });
+
   it("leaves the account out after the engine was signed out in Maru", async () => {
     const { db, primary } = open();
     const host = { db, hub: { flush: () => undefined }, now: () => new Date(NOW), runEnv: {} };
