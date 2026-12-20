@@ -1,4 +1,6 @@
 import { execFileSync } from "node:child_process";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -70,6 +72,14 @@ async function refused(work: Promise<unknown>): Promise<MethodError> {
   throw new Error("the call was not refused");
 }
 
+function settledHeap(): number {
+  setFlagsFromString("--expose-gc");
+  const collect = runInNewContext("gc") as (options: { type: "major"; execution: "sync"; flavor: "last-resort" }) => void;
+  collect({ type: "major", execution: "sync", flavor: "last-resort" });
+  collect({ type: "major", execution: "sync", flavor: "last-resort" });
+  return process.memoryUsage().heapUsed;
+}
+
 function lastAuthor(root: string, path: string): string {
   return execFileSync("git", ["-C", root, "log", "-1", "--format=%an", "--", path], { encoding: "utf8" }).trim();
 }
@@ -129,6 +139,17 @@ describe("the vault index", () => {
     const found = await call(vault, "search_documents", { query: "needle" });
     expect(found["documents"]).toMatchObject([{ path: "Large.md" }]);
     expect((found["documents"] as { snippet: string }[])[0]?.snippet).toContain("needle");
+  });
+
+  it("does not keep a large note body alive in the index", async () => {
+    const root = tempFolder();
+    const body = `${"word ".repeat(1_200_000)}\n- [ ] ${"task ".repeat(20_000)}\n[[${"link ".repeat(2_000)}]]\n`;
+    writeFileSync(join(root, "Huge.md"), body);
+    const before = settledHeap();
+    const vault = await openVault(root, false);
+    const after = settledHeap();
+    expect(vault.index.get("Huge.md")).toBeDefined();
+    expect(after - before).toBeLessThan(3 * 1024 * 1024);
   });
 
   it("updates the index when a file changes on disk", async () => {
