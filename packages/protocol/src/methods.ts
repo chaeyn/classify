@@ -852,11 +852,11 @@ export const METHODS = {
     }),
   },
   "account.signIn": {
-    params: object({ id }, { engine: signInEngine }),
+    params: object({ id }, { engine: signInEngine, account: id }),
     result: object({ url }, { userCode: string({ min: 1, max: 64 }), signIn: id }),
   },
   "account.signIn.code": {
-    params: object({ id, code: string({ min: 1, max: 4096 }) }, { engine: signInEngine }),
+    params: object({ id, code: string({ min: 1, max: 4096 }) }, { engine: signInEngine, account: id }),
     result: tagged("outcome", {
       ok: object({}),
       failed: object({ error: text }),
@@ -878,7 +878,7 @@ export const METHODS = {
     }),
   },
   "account.signIn.cancel": {
-    params: object({ id }, { engine: signInEngine }),
+    params: object({ id }, { engine: signInEngine, account: id }),
     result: empty,
   },
 
