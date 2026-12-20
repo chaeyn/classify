@@ -2,7 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { withTransaction } from "../db/database.js";
 import { terms } from "../memory/rank.js";
 import type { NoteIndex } from "./note-index.js";
-import type { NoteMeta } from "./note.js";
+import type { Note, NoteMeta } from "./note.js";
 
 const INDEX_ROOT_SETTING = "vault.index.root";
 const TERMS_SETTING = "vault.index.terms";
