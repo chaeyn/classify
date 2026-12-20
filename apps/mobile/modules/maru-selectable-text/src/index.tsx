@@ -135,8 +135,10 @@ function NativeSelectableTextHost({
   return (
     <View collapsable={false} style={box as ViewStyle}>
       <RNText
+        accessibilityElementsHidden
         allowFontScaling={false}
         accessible={false}
+        aria-hidden
         importantForAccessibility="no-hide-descendants"
         pointerEvents="none"
         style={[hiddenTextStyle, styles.hidden]}
