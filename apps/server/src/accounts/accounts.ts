@@ -26,7 +26,7 @@ import {
   hasAntigravityHome,
   removeAntigravityHome,
 } from "./antigravity-homes.js";
-import { readAntigravityAccountIdentity } from "./antigravity-auth.js";
+import { readAntigravityAccountAuth, readAntigravityAccountIdentity } from "./antigravity-auth.js";
 import { claudeHomePath, createClaudeHome, hasClaudeHome, removeClaudeHome, signOutClaudeHome } from "./claude-homes.js";
 import { engineAuthMethod, engineTokenEnv, engineTokenId } from "./engine-token.js";
 import { closeSignIns, SILENT_PROGRESS, signInKey, type SignInProgress } from "./sign-in.js";
@@ -789,6 +789,35 @@ export function syncDefaultClaudeSignIn(db: DatabaseSync, signedIn: boolean, now
   for (const row of rows) {
     const id = text(row, "id");
     if (!hasClaudeHome(id)) recordStatus(db, id, signedIn ? "signed-in" : "signed-out", null, now);
+  }
+}
+
+export function syncAntigravitySignIns(
+  db: DatabaseSync,
+  signedIn: boolean | null,
+  identity: string | null,
+  env: NodeJS.ProcessEnv,
+  now: string,
+): void {
+  const rows = db
+    .prepare("SELECT id, status FROM accounts WHERE kind = 'agent' AND provider = 'antigravity' AND status IN ('signed-in', 'signed-out') ORDER BY id")
+    .all();
+  const at = Date.parse(now);
+  for (const row of rows) {
+    const id = text(row, "id");
+    const status = text(row, "status");
+    let next: "signed-in" | "signed-out" | null = null;
+    let email = identity;
+    if (hasAntigravityHome(id)) {
+      const auth = readAntigravityAccountAuth(id, env, Number.isFinite(at) ? at : Date.now());
+      next = auth.state;
+      email = auth.identity;
+    } else if (signedIn !== null) {
+      next = signedIn ? "signed-in" : "signed-out";
+    }
+    if (next === null) continue;
+    if (next !== status) recordStatus(db, id, next, null, now);
+    if (email !== null) recordAccountIdentity(db, id, email, now);
   }
 }
 
