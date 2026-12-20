@@ -26,6 +26,7 @@ export const INDEX_NOTE = "Index.md";
 const NOTE_READ_LIMIT = 8 * 1024 * 1024;
 const WATCH_DELAY_MS = 150;
 const MEMORY_COMMIT_DELAY_MS = 1000;
+const SCAN_BATCH = 128;
 
 interface MoveResult {
   readonly note: Note;
@@ -133,16 +134,25 @@ export class Vault {
 
   async rescan(): Promise<string[]> {
     const found = new Set<string>();
-    const loaded: Note[] = [];
-    await this.walk(this.root, found, new Set<string>(), loaded);
+    const indexed: string[] = [];
+    const batch: Note[] = [];
+    const flush = (): void => {
+      if (batch.length > 0) indexed.push(...this.fts.sync(batch.splice(0, batch.length)));
+    };
+    await this.walk(this.root, found, new Set<string>(), batch, flush);
+    flush();
     for (const path of this.index.paths()) if (!found.has(path)) this.index.delete(path);
-    return this.fts.sync(loaded, found);
+    indexed.push(...this.fts.sync([], found));
+    return indexed;
   }
 
   async refreshFolder(folder: string): Promise<void> {
-    const loaded: Note[] = [];
-    await this.walk(join(this.root, ...folder.split("/")), new Set<string>(), new Set<string>(), loaded);
-    this.fts.sync(loaded);
+    const batch: Note[] = [];
+    const flush = (): void => {
+      if (batch.length > 0) this.fts.sync(batch.splice(0, batch.length));
+    };
+    await this.walk(join(this.root, ...folder.split("/")), new Set<string>(), new Set<string>(), batch, flush);
+    flush();
     await this.reloadRules();
   }
 
@@ -439,7 +449,7 @@ export class Vault {
     return parseNote(path, text, info.mtime.toISOString());
   }
 
-  private async walk(dir: string, found: Set<string>, visited: Set<string>, loaded: Note[]): Promise<void> {
+  private async walk(dir: string, found: Set<string>, visited: Set<string>, loaded: Note[], flush: () => void): Promise<void> {
     const real = await realpath(dir).catch(() => null);
     if (real === null || visited.has(real)) return;
     visited.add(real);
@@ -465,7 +475,7 @@ export class Vault {
         }
       }
       if (isDir) {
-        await this.walk(absolute, found, visited, loaded);
+        await this.walk(absolute, found, visited, loaded, flush);
         continue;
       }
       if (!isFile || !entry.name.toLowerCase().endsWith(".md")) continue;
@@ -484,6 +494,7 @@ export class Vault {
       if (note === null) continue;
       this.index.set(noteMeta(note));
       loaded.push(note);
+      if (loaded.length >= SCAN_BATCH) flush();
       found.add(path);
     }
   }
