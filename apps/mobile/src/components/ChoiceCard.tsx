@@ -120,7 +120,7 @@ export function ChoiceCard({
           );
         })}
       </View>
-      {error ? (
+      {error && open ? (
         <Text variant="footnote" tone="danger" style={styles.error}>
           {error}
         </Text>
