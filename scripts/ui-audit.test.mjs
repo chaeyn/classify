@@ -204,6 +204,7 @@ test("every state has a unique id and a known scenario", () => {
         "signin-chatgpt-plan",
         "codex-only",
         "chatgpt-single",
+        "antigravity-two",
         "first-run",
         "first-run-offline",
         "get-started-offers",
@@ -572,6 +573,13 @@ test("every state has a unique id and a known scenario", () => {
     STATES.find((state) => state.id === "models-chatgpt-signed-in")?.reveal,
     ".models-row[data-provider='chatgpt']",
   );
+  const antigravityTwo = STATES.find((state) => state.id === "models-antigravity-accounts");
+  assert.equal(antigravityTwo?.scenario, "antigravity-two");
+  assert.deepEqual(antigravityTwo?.enter, ["models-page"]);
+  assert.equal(antigravityTwo?.reveal, ".models-row[data-provider='antigravity']");
+  assert.deepEqual(SCENARIOS["antigravity-two"]?.query, {
+    fakeSubscriptions: "antigravity-two",
+  });
   for (const id of ["worker-codex-sign-in", "worker-codex-signing-in"]) {
     const state = STATES.find((candidate) => candidate.id === id);
     assert.equal(state?.scenario, "server", id);

@@ -115,6 +115,7 @@ type Aggregate = {
   provider: string
   group: string
   accountLabel: string
+  accountIdentity: string | null
   efforts: Choice[]
   unavailable: string | null
   available: boolean
@@ -155,6 +156,7 @@ function dedupedModels(ordered: readonly OrderedList[]): ModelOption[] {
       const group = accountGroup.title
       const provider = accountGroup.provider
       const accountLabel = account.kind === 'api-key' ? group : account.label
+      const accountIdentity = account.identity ?? null
       const readable = displayModelName(model.name ?? model.label ?? model.id)
       const existing = byModel.get(model.id)
       if (existing) {
@@ -169,6 +171,7 @@ function dedupedModels(ordered: readonly OrderedList[]): ModelOption[] {
           existing.group = group
           existing.provider = provider
           existing.accountLabel = accountLabel
+          existing.accountIdentity = accountIdentity
           existing.order = order
           existing.name = readable
           existing.unavailable = reason
@@ -188,6 +191,7 @@ function dedupedModels(ordered: readonly OrderedList[]): ModelOption[] {
         provider,
         group,
         accountLabel,
+        accountIdentity,
         efforts: levels(model.efforts),
         unavailable: reason,
         available: reason === null,
@@ -211,6 +215,7 @@ function dedupedModels(ordered: readonly OrderedList[]): ModelOption[] {
         group: model.group,
         provider: model.provider,
         account: model.accountLabel,
+        ...(model.accountIdentity === null ? {} : { accountIdentity: model.accountIdentity }),
         short: model.name,
         ...(model.status === undefined ? {} : { status: model.status }),
         ...(model.isNew === true ? { isNew: true } : {}),
@@ -218,29 +223,45 @@ function dedupedModels(ordered: readonly OrderedList[]): ModelOption[] {
   )
 }
 
-function advancedGroupTitle(account: Account): string {
+function duplicateAccountLabels(ordered: readonly OrderedList[]): ReadonlySet<string> {
+  const counts = new Map<string, number>()
+  for (const { account } of ordered) {
+    counts.set(account.label, (counts.get(account.label) ?? 0) + 1)
+  }
+  return new Set([...counts.entries()].filter(([, count]) => count > 1).map(([label]) => label))
+}
+
+function accountLabelFor(account: Account, duplicates: ReadonlySet<string>): string {
+  if (!duplicates.has(account.label)) return account.label
+  return `${account.label} (${account.identity ?? account.id})`
+}
+
+function advancedGroupTitle(account: Account, label: string): string {
   return account.label !== providerLabelOf(account)
-    ? `${accountKindLabel(account)} · ${account.label}`
-    : account.label
+    ? `${accountKindLabel(account)} · ${label}`
+    : label
 }
 
 function advancedModels(ordered: readonly OrderedList[]): ModelOption[] {
   const named = ordered.filter(({ list }) => list.models.length > 0).length > 1
+  const duplicates = duplicateAccountLabels(ordered)
   return ordered.flatMap(({ list, account }) => {
-    const group = advancedGroupTitle(account)
+    const accountLabel = accountLabelFor(account, duplicates)
+    const group = advancedGroupTitle(account, accountLabel)
     const provider = providerOfAccount(account)
     const catalog = account.kind === 'chatgpt' ? list.models.toReversed() : list.models
     return catalog.map((model) => {
       const readable = displayModelName(model.name ?? model.label ?? model.id)
       return {
         ref: `${list.account}/${model.id}`,
-        name: named ? `${readable} · ${account.label}` : readable,
+        name: named ? `${readable} · ${accountLabel}` : readable,
         unavailable: unavailable(account),
         thinkingLevels: levels(model.efforts),
         thinkingDefault: null,
         group,
         ...(provider ? { provider } : {}),
-        account: account.label,
+        account: accountLabel,
+        ...(account.identity ? { accountIdentity: account.identity } : {}),
         short: readable,
         ...(model.status === undefined ? {} : { status: model.status }),
         ...(model.isNew === true ? { isNew: true } : {}),
@@ -260,7 +281,7 @@ function currentModelOption(input: {
   const groupInfo = account ? pickerGroupOf(account) : null
   const group = account
     ? advanced
-      ? advancedGroupTitle(account)
+      ? advancedGroupTitle(account, account.label)
       : (groupInfo?.title ?? account.label)
     : undefined
   const provider = account
@@ -288,6 +309,7 @@ function currentModelOption(input: {
     ...(group === undefined ? {} : { group }),
     ...(provider === undefined ? {} : { provider }),
     ...(label === undefined ? {} : { account: label }),
+    ...(account?.identity ? { accountIdentity: account.identity } : {}),
     short: name,
   }
 }

@@ -1,4 +1,5 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
+import { ANTIGRAVITY_ACCOUNTS_FEATURE, type FeatureMissing } from '@chaeyn/maru-protocol'
 import { useEffect, useRef, useState } from 'react'
 import {
   CONNECT_ITEMS,
@@ -43,6 +44,8 @@ import { providerMarkId } from './provider-mark-paths'
 import { ProviderMark } from './provider-marks'
 import { SignInStrip } from './SignInStrip'
 import { useSubscriptions } from './useSubscriptions'
+import { UpdateNeeded } from '../update/UpdateNeeded'
+import { useServerFeature, type ServerFeature } from '../update/useServerFeature'
 
 const RING_RADIUS = 7
 const RING_CIRC = 2 * Math.PI * RING_RADIUS
@@ -53,6 +56,8 @@ export function ModelsProviders({ onOpenConnection }: { onOpenConnection?(): voi
   const { snapshot, available, loading } = useSubscriptions()
   const [connectOpen, setConnectOpen] = useState(false)
   const [usageKey, setUsageKey] = useState<string | null>(null)
+  const antigravityFeature = useServerFeature(ANTIGRAVITY_ACCOUNTS_FEATURE)
+  const antigravityAccounts = antigravityFeature.kind === 'ready'
   const t = useT()
 
   if (!available || !subscriptions) {
@@ -83,6 +88,7 @@ export function ModelsProviders({ onOpenConnection }: { onOpenConnection?(): voi
                 kindLine={name.kindLine}
                 providerKey={name.providerKey}
                 fresh={!loading}
+                antigravityAccounts={antigravityAccounts}
                 usageOpen={usageKey === group.key}
                 api={subscriptions}
                 onToggleUsage={() =>
@@ -113,6 +119,7 @@ export function ModelsProviders({ onOpenConnection }: { onOpenConnection?(): voi
           <ConnectPanel
             snapshot={snapshot}
             api={subscriptions}
+            antigravityFeature={antigravityFeature}
             onOpenConnection={onOpenConnection}
             onClose={() => setConnectOpen(false)}
           />
@@ -129,6 +136,7 @@ function ProviderRow({
   kindLine,
   providerKey,
   fresh,
+  antigravityAccounts,
   usageOpen,
   api,
   onToggleUsage,
@@ -139,6 +147,7 @@ function ProviderRow({
   kindLine: string
   providerKey: string
   fresh: boolean
+  antigravityAccounts: boolean
   usageOpen: boolean
   api: SubscriptionsApi
   onToggleUsage(): void
@@ -174,6 +183,7 @@ function ProviderRow({
         group={group}
         title={title}
         api={api}
+        antigravityAccounts={antigravityAccounts}
         onUsage={onToggleUsage}
         onRename={() => setRenaming(true)}
       />
@@ -289,8 +299,12 @@ function UsageList({ group, title }: { group: SubscriptionAccountGroup; title: s
   )
 }
 
-function renameTargets(group: SubscriptionAccountGroup) {
-  return group.devices.filter((device) => !isAgentStorageEngine(device.engine))
+function renameTargets(group: SubscriptionAccountGroup, antigravityAccounts: boolean) {
+  return group.devices.filter(
+    (device) =>
+      !isAgentStorageEngine(device.engine) ||
+      (device.engine === 'antigravity' && antigravityAccounts),
+  )
 }
 
 function RenameStrip({
@@ -317,7 +331,7 @@ function RenameStrip({
     if (label === '') return
     setSaving(true)
     setError(null)
-    for (const device of renameTargets(group)) {
+    for (const device of renameTargets(group, true)) {
       const result = await api.rename({ ...deviceActionInput(device), label })
       if (!result.ok) {
         setSaving(false)
@@ -371,12 +385,14 @@ function RowMenu({
   group,
   title,
   api,
+  antigravityAccounts,
   onUsage,
   onRename,
 }: {
   group: SubscriptionAccountGroup
   title: string
   api: SubscriptionsApi
+  antigravityAccounts: boolean
   onUsage(): void
   onRename(): void
 }) {
@@ -415,7 +431,7 @@ function RowMenu({
           </DropdownMenu.Item>
           <DropdownMenu.Item
             className="menu-item"
-            disabled={renameTargets(group).length === 0}
+            disabled={renameTargets(group, antigravityAccounts).length === 0}
             onSelect={onRename}
           >
             {t('common.rename')}
@@ -432,12 +448,14 @@ function RowMenu({
 export function ConnectPanel({
   snapshot,
   api,
+  antigravityFeature: givenAntigravityFeature,
   onOpenConnection,
   onClose,
   testOnSave = false,
 }: {
   snapshot: SubscriptionsSnapshot
   api: SubscriptionsApi
+  antigravityFeature?: ServerFeature
   onOpenConnection?(): void
   onClose(): void
   testOnSave?: boolean
@@ -454,6 +472,9 @@ export function ConnectPanel({
   const [baseUrl, setBaseUrl] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | typeof NEED_SERVER | null>(null)
+  const [missingFeature, setMissingFeature] = useState<FeatureMissing | null>(null)
+  const localAntigravityFeature = useServerFeature(ANTIGRAVITY_ACCOUNTS_FEATURE)
+  const antigravityFeature = givenAntigravityFeature ?? localAntigravityFeature
   useEffect(() => {
     panelRef.current?.scrollIntoView?.({ block: 'nearest' })
   }, [])
@@ -486,6 +507,7 @@ export function ConnectPanel({
     setApiKey('')
     setBaseUrl('')
     setError(null)
+    setMissingFeature(null)
   }
 
   function back() {
@@ -493,6 +515,7 @@ export function ConnectPanel({
     setSavedId(null)
     setApiKey('')
     setError(null)
+    setMissingFeature(null)
   }
 
   function showFailure(result: Extract<SubscriptionActionResult, { ok: false }>) {
@@ -505,6 +528,7 @@ export function ConnectPanel({
 
   async function pick(item: ConnectItem) {
     setError(null)
+    setMissingFeature(null)
     if (item.kind === 'api-key') {
       openForm(item)
       return
@@ -521,7 +545,12 @@ export function ConnectPanel({
         device.status !== 'ok' &&
         device.status !== 'usage-limit-reached',
     )
-    if (idle) {
+    const antigravity = item.kind === 'subscription' && item.engine === 'antigravity'
+    if (antigravity && antigravityFeature.kind === 'missing' && existing && !idle) {
+      setMissingFeature(antigravityFeature.missing)
+      return
+    }
+    if (!(antigravity && antigravityFeature.kind === 'ready') && idle) {
       const signed = await api.signIn(deviceActionInput(idle))
       if (!signed.ok) showFailure(signed)
       return
@@ -713,6 +742,7 @@ export function ConnectPanel({
             <Icon name="plus" size={16} />
             {t('models.connect.custom')}
           </button>
+          {missingFeature ? <UpdateNeeded missing={missingFeature} /> : null}
           {error && error !== NEED_SERVER ? <p className="models-form-error">{error}</p> : null}
         </>
       )}
