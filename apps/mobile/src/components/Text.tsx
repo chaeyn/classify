@@ -1,13 +1,13 @@
 import { Platform, Text as RNText, type TextProps } from 'react-native';
 import { font, type as scale, useTheme, weights, type Theme } from './theme';
 
-const WEB_SANS = '-apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", system-ui, sans-serif';
+export const WEB_SANS = '-apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", system-ui, sans-serif';
 
-type Variant = keyof typeof scale;
-type Tone = 'primary' | 'secondary' | 'tertiary' | 'quaternary' | 'danger' | 'success' | 'onPrimary';
-type Weight = keyof typeof weights | 'mono';
+export type Variant = keyof typeof scale;
+export type Tone = 'primary' | 'secondary' | 'tertiary' | 'quaternary' | 'danger' | 'success' | 'onPrimary';
+export type Weight = keyof typeof weights | 'mono';
 
-const TONES: Record<Tone, keyof Theme> = {
+export const TONES: Record<Tone, keyof Theme> = {
   primary: 'text',
   secondary: 'textSecondary',
   tertiary: 'textTertiary',

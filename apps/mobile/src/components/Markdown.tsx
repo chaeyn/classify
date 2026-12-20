@@ -1,8 +1,11 @@
 import { Lexer, type Token, type Tokens } from 'marked';
 import { Fragment, memo, useMemo, type ReactNode } from 'react';
-import { Linking, Text as Span, ScrollView, StyleSheet, View, type TextStyle } from 'react-native';
+import { Linking, ScrollView, StyleSheet, View } from 'react-native';
+import { SelectableText } from './SelectableText';
+import { inlineTokensToRuns } from './markdownRuns';
+import type { SelectableRun, SelectableTextAlign } from './selectableTextContract';
 import { Text } from './Text';
-import { font, radius, type as scale, useTheme, type Theme } from './theme';
+import { radius, type as scale, useTheme, type Theme } from './theme';
 
 export const Markdown = memo(function Markdown({ text }: { text: string }) {
   const t = useTheme();
@@ -14,11 +17,7 @@ export const Markdown = memo(function Markdown({ text }: { text: string }) {
     }
   }, [text]);
   if (!tokens) {
-    return (
-      <Text variant="reading" selectable>
-        {text}
-      </Text>
-    );
+    return <SelectableText variant="reading" text={text} />;
   }
   return <View style={styles.root}>{blocks(tokens, t)}</View>;
 });
@@ -33,25 +32,31 @@ function block(token: Token, t: Theme): ReactNode {
       return null;
     case 'paragraph':
       return (
-        <Text variant="reading" selectable>
-          {inline((token as Tokens.Paragraph).tokens, t)}
-        </Text>
+        <SelectableText
+          variant="reading"
+          runs={inlineRuns((token as Tokens.Paragraph).tokens, t)}
+          onLinkPress={openLink}
+        />
       );
     case 'text': {
       const tk = token as Tokens.Text;
-      return (
-        <Text variant="reading" selectable>
-          {tk.tokens ? inline(tk.tokens, t) : tk.text}
-        </Text>
+      return tk.tokens ? (
+        <SelectableText variant="reading" runs={inlineRuns(tk.tokens, t)} onLinkPress={openLink} />
+      ) : (
+        <SelectableText variant="reading" text={tk.text} />
       );
     }
     case 'heading': {
       const tk = token as Tokens.Heading;
       const variant = tk.depth === 1 ? 'title2' : tk.depth === 2 ? 'title3' : 'headline';
       return (
-        <Text variant={variant} weight="bold" selectable style={styles.heading}>
-          {inline(tk.tokens, t)}
-        </Text>
+        <SelectableText
+          variant={variant}
+          weight="bold"
+          runs={inlineRuns(tk.tokens, t)}
+          onLinkPress={openLink}
+          style={styles.heading}
+        />
       );
     }
     case 'code': {
@@ -64,9 +69,7 @@ function block(token: Token, t: Theme): ReactNode {
             </Text>
           ) : null}
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.codeScroll}>
-            <Text variant="footnote" weight="mono" selectable style={{ lineHeight: 20 }}>
-              {tk.text}
-            </Text>
+            <SelectableText variant="footnote" weight="mono" text={tk.text} style={{ lineHeight: 20 }} />
           </ScrollView>
         </View>
       );
@@ -82,16 +85,10 @@ function block(token: Token, t: Theme): ReactNode {
     case 'table':
       return table(token as Tokens.Table, t);
     case 'html':
-      return (
-        <Text variant="reading" tone="secondary" selectable>
-          {(token as Tokens.HTML).text.trim()}
-        </Text>
-      );
+      return <SelectableText variant="reading" tone="secondary" text={(token as Tokens.HTML).text.trim()} />;
     default:
       return 'text' in token && typeof token.text === 'string' ? (
-        <Text variant="reading" selectable>
-          {token.text}
-        </Text>
+        <SelectableText variant="reading" text={token.text} />
       ) : null;
   }
 }
@@ -122,23 +119,34 @@ function list(token: Tokens.List, t: Theme): ReactNode {
 }
 
 function table(token: Tokens.Table, t: Theme): ReactNode {
-  const align = (a: Tokens.TableCell['align']): TextStyle['textAlign'] => (a === 'right' ? 'right' : a === 'center' ? 'center' : 'left');
+  const align = (a: Tokens.TableCell['align']): SelectableTextAlign => (a === 'right' ? 'right' : a === 'center' ? 'center' : 'left');
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false}>
       <View style={[styles.table, { borderColor: t.border }]}>
         <View style={[styles.tr, { backgroundColor: t.elevated, borderBottomColor: t.border }]}>
           {token.header.map((cell, i) => (
-            <Text key={i} variant="subhead" weight="semibold" selectable style={[styles.td, { textAlign: align(cell.align) }]}>
-              {inline(cell.tokens, t)}
-            </Text>
+            <SelectableText
+              key={i}
+              variant="subhead"
+              weight="semibold"
+              runs={inlineRuns(cell.tokens, t)}
+              onLinkPress={openLink}
+              textAlign={align(cell.align)}
+              style={styles.td}
+            />
           ))}
         </View>
         {token.rows.map((row, r) => (
           <View key={r} style={[styles.tr, r < token.rows.length - 1 && { borderBottomColor: t.border, borderBottomWidth: StyleSheet.hairlineWidth }]}>
             {row.map((cell, i) => (
-              <Text key={i} variant="subhead" selectable style={[styles.td, { textAlign: align(cell.align) }]}>
-                {inline(cell.tokens, t)}
-              </Text>
+              <SelectableText
+                key={i}
+                variant="subhead"
+                runs={inlineRuns(cell.tokens, t)}
+                onLinkPress={openLink}
+                textAlign={align(cell.align)}
+                style={styles.td}
+              />
             ))}
           </View>
         ))}
@@ -147,61 +155,16 @@ function table(token: Tokens.Table, t: Theme): ReactNode {
   );
 }
 
-function inline(tokens: Token[] | undefined, t: Theme): ReactNode[] {
-  if (!tokens) return [];
-  return tokens.map((token, i) => <Fragment key={i}>{span(token, t)}</Fragment>);
-}
-
-function span(token: Token, t: Theme): ReactNode {
-  switch (token.type) {
-    case 'text': {
-      const tk = token as Tokens.Text;
-      return tk.tokens ? inline(tk.tokens, t) : decode(tk.text);
-    }
-    case 'escape':
-      return decode((token as Tokens.Escape).text);
-    case 'strong':
-      return <Span style={{ fontWeight: '700' }}>{inline((token as Tokens.Strong).tokens, t)}</Span>;
-    case 'em':
-      return <Span style={{ fontStyle: 'italic' }}>{inline((token as Tokens.Em).tokens, t)}</Span>;
-    case 'del':
-      return <Span style={{ textDecorationLine: 'line-through' }}>{inline((token as Tokens.Del).tokens, t)}</Span>;
-    case 'codespan':
-      return (
-        <Span style={[styles.codespan, { color: t.code }]}>{decode((token as Tokens.Codespan).text)}</Span>
-      );
-    case 'link': {
-      const tk = token as Tokens.Link;
-      return (
-        <Span style={{ color: t.accentBlue }} onPress={() => openLink(tk.href)} suppressHighlighting>
-          {inline(tk.tokens, t)}
-        </Span>
-      );
-    }
-    case 'image': {
-      const tk = token as Tokens.Image;
-      return (
-        <Span style={{ color: t.accentBlue }} onPress={() => openLink(tk.href)}>
-          {`🖼 ${tk.text || tk.href}`}
-        </Span>
-      );
-    }
-    case 'br':
-      return '\n';
-    case 'html':
-      return (token as Tokens.HTML).text;
-    default:
-      return 'text' in token && typeof token.text === 'string' ? decode(token.text) : null;
-  }
+function inlineRuns(tokens: Token[] | undefined, t: Theme): SelectableRun[] {
+  return inlineTokensToRuns(tokens, {
+    codeColor: t.code,
+    codeFontSize: scale.reading.fontSize - 1.5,
+    linkColor: t.accentBlue,
+  });
 }
 
 function openLink(href: string): void {
   if (/^(https?:|mailto:)/i.test(href)) void Linking.openURL(href);
-}
-
-const ENTITIES: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'" };
-function decode(text: string): string {
-  return text.replace(/&(amp|lt|gt|quot|#39);/g, (m) => ENTITIES[m] ?? m);
 }
 
 const styles = StyleSheet.create({
@@ -211,7 +174,6 @@ const styles = StyleSheet.create({
   codeLang: { paddingHorizontal: 14, paddingTop: 10 },
   codeScroll: { paddingHorizontal: 14, paddingVertical: 12 },
 
-  codespan: { fontFamily: font.mono, fontSize: scale.reading.fontSize - 1.5 },
   quote: { borderLeftWidth: 3, paddingLeft: 12, gap: 8 },
   list: { gap: 6 },
   item: { flexDirection: 'row' },

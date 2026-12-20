@@ -69,6 +69,10 @@ The thread is an inverted list of stored messages, plus the streaming draft from
 
 Choice cards (`message.choice` on an assistant message, spec [0039](0039-choice-card.md)) draw in place of the message text: the question, then one row per option with its key badge (`A` to `F`), label, and optional description. Tapping a row sends the label as the next message with `replyTo` set to the card, like the desktop and the CLI, and locks the card at once. A failed send unlocks the card and shows the reason under the options. The answered card drops its raised surface: the picked row gets a hairline hover fill and a filled badge with a check, the other rows dim, and every row stays disabled. A card answered by a typed message shows “Answered in chat” on the right and no chosen row. Cards are disabled while offline. In a team chat the reply goes to the active conversation with `replyTo` set to the card's message id; the server routes it to the seat that holds the card. The optimistic picked key and the server answer come from `choiceCardState.ts` (`shownOf`).
 
+### Selectable text
+
+Message text, Markdown blocks, table cells, work files, and a bot's soul are selectable. `SelectableText` uses the iOS `MaruSelectableText` native view (a read-only `UITextView`) when the build includes it, so a long press selects partial text with native handles while Markdown links stay tappable. Android, Web, and Expo Go fall back to React Native's `<Text selectable>`.
+
 ### Bot info and settings
 
 Bot info writes with `bot.update`: name, look, the main model (the head of the fallback chain; the rest stays), effort, permission (full access asks first and sends `confirm: "full-access"`), and hand-off. Routines turn on and off with `routine.update` and run with `routine.run`. Work files open read-only, and markdown renders. The soul shows read-only.
@@ -96,11 +100,12 @@ On iOS the app registers its APNs token with Maru Server on every connect, repor
 - `node --test apps/mobile/src/components/choiceCardState.test.mjs` for the card state derivation and demo answer matching.
 - `npx expo export --platform ios` bundles with the shared protocol.
 - In demo mode, in a browser at phone size: pin and delete by swipe and by long press, a quick chat, a team chat, and a new bot open their chat, and back returns home; choice cards show open, picked after a tap, and answered in chat in both themes.
+- In demo mode, text in chat messages, Markdown blocks and table cells, a work file, and a bot's soul can be selected.
 - Against a server: pairing with a name, a streamed reply, an approval from the phone, a choice card answered by tap and by typed reply, a rename in Settings → General shown in the desktop's device list.
 
 ### Not checked yet
 
-Only the choice-card state helpers have automated tests. Event handling (`message.delta`, replay after reconnect) is the first place for more. It has run on an iPhone through Expo Go and builds as an Android release APK; a full pass against a server is still to do.
+Only the choice-card state helpers and the Markdown run conversion check (`node --test`) have automated tests. Event handling (`message.delta`, replay after reconnect) is the first place for more. It has run on an iPhone through Expo Go and builds as an Android release APK; a full pass against a server is still to do. Native iOS selection needs a dev build with `modules/maru-selectable-text` and an iPhone pass.
 
 ## Open questions
 

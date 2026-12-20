@@ -7,6 +7,7 @@ import { AVATAR_COLORS, AVATAR_IDS, resolveAvatar } from '../../avatar/appearanc
 import { BotAvatar } from '../../avatar/BotAvatar';
 import { ActionSheet, type Sheet } from '../../components/ActionSheet';
 import { FloatingHeader, useHeaderSpace } from '../../components/FloatingHeader';
+import { SelectableText } from '../../components/SelectableText';
 import { Card, LoadState, Options, Row, SwitchRow } from '../../components/SettingsUI';
 import { Text } from '../../components/Text';
 import { radius, useTheme } from '../../components/theme';
@@ -307,9 +308,11 @@ export default function BotSettings() {
                   <Text variant="footnote" weight="semibold" tone="tertiary">
                     {tr(`bot.soul.${section}`)}
                   </Text>
-                  <Text variant="subhead" tone={soulSections[section] ? 'primary' : 'tertiary'} selectable>
-                    {soulSections[section]?.trim() || tr('bot.soulEmpty')}
-                  </Text>
+                  <SelectableText
+                    variant="subhead"
+                    tone={soulSections[section] ? 'primary' : 'tertiary'}
+                    text={soulSections[section]?.trim() || tr('bot.soulEmpty')}
+                  />
                 </View>
               ))
             : null}

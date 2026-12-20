@@ -8,6 +8,7 @@ import { stamp } from '../lib/time';
 import { featureMissingText, type Bot, type ChoiceOption, type Message } from '../protocol';
 import { ChoiceCard } from './ChoiceCard';
 import { Markdown } from './Markdown';
+import { SelectableText } from './SelectableText';
 import { Text } from './Text';
 import { radius, useTheme } from './theme';
 
@@ -28,11 +29,7 @@ export function MessageRow({
     case 'user':
       return (
         <View style={[styles.user, { backgroundColor: t.userBubble }]}>
-          {message.text ? (
-            <Text variant="body" selectable>
-              {message.text}
-            </Text>
-          ) : null}
+          {message.text ? <SelectableText variant="body" text={message.text} /> : null}
           <Attachments names={message.attachments.map((a) => a.name)} first={!message.text} />
         </View>
       );
