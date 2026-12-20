@@ -1,0 +1,18 @@
+{
+  "name": "maru-selectable-text",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Native iOS selectable text view for Maru mobile.",
+  "license": "Apache-2.0",
+  "author": "Geunyoung Chae (chaeyn)",
+  "homepage": "https://github.com/chaeyn/maru",
+  "main": "src/index.tsx",
+  "types": "src/index.tsx",
+  "sideEffects": false,
+  "peerDependencies": {
+    "expo": "*",
+    "expo-modules-core": "*",
+    "react": "*",
+    "react-native": "*"
+  }
+}
