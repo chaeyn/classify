@@ -514,6 +514,41 @@ describe('macOS Squirrel restart', () => {
     expect(mac.failures).toEqual([])
   })
 
+  it('updates the server first and installs a newer release found on restart', async () => {
+    const feed = { version: '0.4.0' }
+    const mac = macUpdater(feed)
+    const peer = fakePeer('0.3.0')
+    const timeline: string[] = []
+    const update = peer.update
+    peer.update = async (target) => {
+      timeline.push(`server:${target}`)
+      await update(target)
+    }
+    const quit = mac.auto.quitAndInstall
+    mac.auto.quitAndInstall = vi.fn((...args: unknown[]) => {
+      timeline.push('quit')
+      quit(...(args as [boolean?, boolean?]))
+    })
+    const service = createUpdaterService({
+      eligibility: signedMac,
+      currentVersion: '0.3.0',
+      settings: memorySettings(),
+      createAutoUpdater: () => mac.auto,
+      peer,
+      clock: instantClock,
+    })
+    await service.check()
+    await mac.settle()
+    feed.version = '0.5.0'
+
+    await expect(service.restartToUpdate()).resolves.toEqual({ ok: true })
+    await vi.waitFor(() => expect(mac.installed).toBe('0.5.0'))
+
+    expect(timeline).toEqual(['server:0.5.0', 'quit'])
+    expect(mac.downloads).toEqual(['0.4.0', '0.5.0'])
+    expect(mac.failures).toEqual([])
+  })
+
   it('installs the ready update when the final feed check fails', async () => {
     const feed = { version: '0.4.0' }
     const mac = macUpdater(feed)

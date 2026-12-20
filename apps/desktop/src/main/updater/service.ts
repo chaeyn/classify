@@ -161,7 +161,7 @@ export function createUpdaterService(deps: UpdaterServiceDeps): UpdaterService {
     try {
       updater = deps.createAutoUpdater()
       updater.autoDownload = true
-      updater.autoInstallOnAppQuit = true
+      updater.autoInstallOnAppQuit = false
       applyChannel(updater, settingsCache.channel)
       updater.on('checking-for-update', () => {
         checking = true
