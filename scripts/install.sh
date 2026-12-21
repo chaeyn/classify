@@ -33,7 +33,7 @@ Env:
 Env (--server only):
   MARU_CHANNEL         stable (default) or beta: the server source of the newest release of that line
   MARU_SERVER_DIR      server install directory (default: ~/.local/share/maru-server)
-  MARU_BIN_DIR         directory that gets the maru command (default: ~/.local/bin)
+  MARU_BIN_DIR         directory that gets the maru and classify commands (default: ~/.local/bin)
   MARU_SERVER_SOURCE   build from this local source directory instead of a release (also on macOS)
   MARU_SERVER_SHA256   expected SHA-256 of the source archive (optional pin)
   MARU_SERVER_KEEP_PREVIOUS  1 keeps the replaced build as app.previous (the self-update; also on macOS)
@@ -158,10 +158,12 @@ server_check_build_tools() {
 }
 
 server_check_link() {
-  if [ -e "${SERVER_LINK}" ] || [ -L "${SERVER_LINK}" ]; then
-    is_server_command "${SERVER_LINK}" \
-      || die "${SERVER_LINK} exists and is not the Maru Server command (on Linux the desktop app installs there). Move it, or set MARU_BIN_DIR to another directory on PATH."
-  fi
+  for link in "${SERVER_LINK}" "${SERVER_CLASSIFY_LINK}"; do
+    if [ -e "${link}" ] || [ -L "${link}" ]; then
+      is_server_command "${link}" \
+        || die "${link} exists and is not the Maru Server command (on Linux the desktop app installs there). Move it, or set MARU_BIN_DIR to another directory on PATH."
+    fi
+  done
 }
 
 feed_field() {
@@ -329,21 +331,27 @@ server_place() {
   server_write_launcher
 
   mkdir -p "${SERVER_BIN_DIR}" || die "failed to create ${SERVER_BIN_DIR}"
-  link_tmp="${SERVER_BIN_DIR}/.maru.new.$$"
-  rm -f "${link_tmp}"
-  ln -s "${SERVER_LAUNCHER}" "${link_tmp}" || die "failed to link ${SERVER_LINK}"
-  mv -f "${link_tmp}" "${SERVER_LINK}" || die "failed to link ${SERVER_LINK}"
+  for link_name in maru classify; do
+    link_path="${SERVER_BIN_DIR}/${link_name}"
+    link_tmp="${SERVER_BIN_DIR}/.${link_name}.new.$$"
+    rm -f "${link_tmp}"
+    ln -s "${SERVER_LAUNCHER}" "${link_tmp}" || die "failed to link ${link_path}"
+    mv -f "${link_tmp}" "${link_path}" || die "failed to link ${link_path}"
+  done
 }
 
 server_path_notes() {
   case ":${PATH}:" in
     *":${SERVER_BIN_DIR}:"*) ;;
-    *) info "note: add ${SERVER_BIN_DIR} to PATH to run maru from any shell" ;;
+    *) info "note: add ${SERVER_BIN_DIR} to PATH to run maru or classify from any shell" ;;
   esac
-  first_maru="$(command -v maru 2>/dev/null || true)"
-  if [ -n "${first_maru}" ] && [ "${first_maru}" != "${SERVER_LINK}" ]; then
-    info "note: another maru comes first on PATH: ${first_maru}. Remove it, or put ${SERVER_BIN_DIR} before it."
-  fi
+  for command_name in maru classify; do
+    link_path="${SERVER_BIN_DIR}/${command_name}"
+    first_command="$(command -v "${command_name}" 2>/dev/null || true)"
+    if [ -n "${first_command}" ] && [ "${first_command}" != "${link_path}" ]; then
+      info "note: another ${command_name} comes first on PATH: ${first_command}. Remove it, or put ${SERVER_BIN_DIR} before it."
+    fi
+  done
 }
 
 server_service_step() {
@@ -402,6 +410,7 @@ install_server() {
   SERVER_APP="${SERVER_DIR}/app"
   SERVER_LAUNCHER="${SERVER_DIR}/bin/maru"
   SERVER_LINK="${SERVER_BIN_DIR}/maru"
+  SERVER_CLASSIFY_LINK="${SERVER_BIN_DIR}/classify"
 
   need_cmd tar
   need_cmd awk
@@ -433,6 +442,7 @@ install_server() {
   fi
   info "server-dir=${SERVER_DIR}"
   info "command=${SERVER_LINK} -> ${SERVER_LAUNCHER}"
+  info "command=${SERVER_CLASSIFY_LINK} -> ${SERVER_LAUNCHER}"
 
   server_check_node
   server_check_build_tools
@@ -453,6 +463,7 @@ install_server() {
     info "dry-run: would build ${SERVER_WORKSPACE} with npm in a temporary directory under ${SERVER_DIR}"
     info "dry-run: would replace ${SERVER_APP} and write ${SERVER_LAUNCHER}"
     info "dry-run: would link ${SERVER_LINK} -> ${SERVER_LAUNCHER}"
+    info "dry-run: would link ${SERVER_CLASSIFY_LINK} -> ${SERVER_LAUNCHER}"
     if [ "${RUN_SERVICE_INSTALL}" -eq 1 ]; then
       info "dry-run: would run: ${SERVER_LINK} service install"
     else
@@ -483,6 +494,7 @@ install_server() {
 
   info "installed Maru Server (${SERVER_LABEL}) in ${SERVER_APP}"
   info "installed ${SERVER_LINK}"
+  info "installed ${SERVER_CLASSIFY_LINK}"
   server_path_notes
   host_tools_step
   server_service_step
