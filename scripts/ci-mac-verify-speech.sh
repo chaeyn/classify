@@ -13,7 +13,16 @@ check() {
     otool -L "${file}" >&2
     exit 1
   fi
-  echo "speech: ok (${file})"
+  node - "${file}" <<'NODE'
+const path = require('node:path')
+const file = process.argv[2]
+const speech = require(path.resolve(file))
+if (typeof speech.isSupported !== 'function' || !speech.isSupported()) {
+  console.error(`${file} is the macOS 26 stub; on-device speech is not enabled`)
+  process.exit(1)
+}
+console.log(`speech: ok (${file})`)
+NODE
 }
 
 check "${MODULE}"
