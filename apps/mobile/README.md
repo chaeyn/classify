@@ -46,7 +46,7 @@ npx expo-doctor
 - Android APK on this computer: `npx expo prebuild -p android`, then `./gradlew assembleRelease` in `android/`.
 - With EAS: `npx eas-cli@latest build -p android --profile preview` makes an APK. iPhone builds need a paid Apple Developer account.
 
-The app id is `com.chaeyn.maru.mobile`. With `APP_VARIANT=development` it is `com.chaeyn.maru.mobile.dev`, so a development build installs next to a release one: `APP_VARIANT=development npx expo run:ios --device`, or the EAS `development` profile, which sets that variable.
+The app id is `com.chaeyn.classify`. With `APP_VARIANT=development` it is `com.chaeyn.classify.dev`, so a development build installs next to a release one: `APP_VARIANT=development npx expo run:ios --device`, or the EAS `development` profile, which sets that variable.
 
 `ios/` and `android/` are generated and ignored. Native settings live in `app.json`; `app.config.ts` only adds the `.dev` suffix.
 

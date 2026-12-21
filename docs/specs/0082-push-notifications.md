@@ -117,7 +117,7 @@ The app (`apps/mobile/`, spec 0072) uses `expo-notifications`:
 - Tapping a notification opens its conversation, also on a cold start (`getLastNotificationResponseAsync`). The app reads `conversation` from the push payload.
 - Settings → Notifications, right after General, holds "Notifications" and "Show message preview" (on by default). Changing preview registers again. Disconnecting from the server sends `push.unregister` first.
 - While connected, the app sets the icon badge to the same sum the server sends.
-- The bundle id is `com.chaeyn.maru.mobile`. `APP_VARIANT=development` (the EAS `development` profile) makes it `com.chaeyn.maru.mobile.dev`. The `expo-notifications` config plugin adds the `aps-environment` entitlement.
+- The bundle id is `com.chaeyn.classify`. `APP_VARIANT=development` (the EAS `development` profile) makes it `com.chaeyn.classify.dev`. The `expo-notifications` config plugin adds the `aps-environment` entitlement.
 
 ## Security
 
