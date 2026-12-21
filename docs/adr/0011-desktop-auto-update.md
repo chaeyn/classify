@@ -93,6 +93,6 @@ prerelease tags.
 - GitHub Release assets remain available inside the private repo but are not the
   installer or updater feed.
 - Beta builds consume macOS runner minutes; concurrency groups and
-  manual dispatch keep that bounded. They run on GitHub-hosted `macos-15`.
+  manual dispatch keep that bounded. They run on GitHub-hosted `macos-26`.
 - Users on Stable never see `desktop/0/beta` objects; switching back from Beta
   does not force a downgrade.

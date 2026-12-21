@@ -319,10 +319,12 @@ environment: `node scripts/prune-desktop-r2.mjs --channel beta` or `--channel st
 ## CI runners and signing
 
 Every workflow runs on a GitHub-hosted runner. `desktop-build` and the Beta
-`build-mac` job run on `macos-15` (Apple Silicon) in the `release` environment;
+`build-mac` job run on `macos-26` (Apple Silicon) in the `release` environment;
 the Beta version job, `site-publish`, `release-please`, and `CI` run on
 `ubuntu-24.04`. Each run starts on a fresh machine, so nothing carries over from an
-earlier build.
+earlier build. The macOS 26 runner has the macOS 26 SDK, so the desktop app builds
+the on-device speech module instead of the stub; the workflow fails when the built
+module does not support on-device speech.
 
 `scripts/ci-mac-signing-prepare.sh` writes the App Store Connect key under
 `RUNNER_TEMP` and exports `CSC_NAME`, the SHA-1 of the `CSC_LINK` certificate.

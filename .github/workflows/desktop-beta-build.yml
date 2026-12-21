@@ -55,7 +55,7 @@ jobs:
     name: mac arm64 (beta)
     needs: [version]
     if: inputs.force || needs.version.outputs.changed == 'true'
-    runs-on: macos-15
+    runs-on: macos-26
     environment: release
     steps:
       - uses: actions/checkout@v7
@@ -122,6 +122,16 @@ jobs:
             npm run dist:mac -w @chaeyn/maru-desktop -- --config.mac.notarize=false -c.publish.url="${PUBLISH_URL}" 2>&1 |
               node scripts/phase-times.mjs Package "${PHASES[@]}"
           fi
+      - name: Verify on-device speech module
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          APP="$(find apps/desktop/release -name 'Classify.app' -type d | head -n 1)"
+          if [ -z "$APP" ]; then
+            echo "Expected Classify.app under apps/desktop/release/" >&2
+            exit 1
+          fi
+          sh scripts/ci-mac-verify-speech.sh apps/desktop/out/macos-speech.node "$APP"
       - name: Verify signed mac artifacts
         if: steps.creds.outputs.signing == 'true'
         run: |

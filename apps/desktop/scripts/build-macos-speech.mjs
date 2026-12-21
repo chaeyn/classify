@@ -152,6 +152,7 @@ function build() {
     encoding: 'utf8',
   }).trim()
   const kind = speechBuildKind(sdkVersion)
+  console.log(`macos-speech: building ${kind} module (macOS SDK ${sdkVersion})`)
   try {
     if (kind === 'real') {
       mkdirSync(temporaryDir, { recursive: true })
