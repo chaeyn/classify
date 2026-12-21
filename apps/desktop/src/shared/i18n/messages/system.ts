@@ -2,6 +2,7 @@ import { defineMessages } from '../core'
 
 export const system = defineMessages(
   {
+    'system.connection.serverTitle': 'Classify Server',
     'system.connection.off': 'Off',
     'system.connection.connecting': 'Connecting…',
     'system.connection.connected': 'Connected',
@@ -519,6 +520,7 @@ export const system = defineMessages(
     'system.updateNeeded.updating': 'Updating Classify Server…',
   },
   {
+    'system.connection.serverTitle': 'Classify Server',
     'system.connection.off': '꺼짐',
     'system.connection.connecting': '연결 중…',
     'system.connection.connected': '연결됨',

@@ -19,10 +19,10 @@ import { Group, Row } from './ui'
 import { showToast } from './toasts'
 import { useT } from '../i18n'
 
-function StatusLine({ summary }: { summary: Summary }) {
+function StatusLine({ summary, role }: { summary: Summary; role?: 'status' }) {
   return (
     <>
-      <p className="status-line" data-tone={summary.tone}>
+      <p className="status-line" data-tone={summary.tone} role={role}>
         <span className="status-line-dot" aria-hidden="true" />
         {summary.text}
       </p>
@@ -154,11 +154,7 @@ export function ChangeReach({
           </Row>
         </>
       )}
-      {error && (
-        <div role="status">
-          <StatusLine summary={{ tone: 'error', text: error }} />
-        </div>
-      )}
+      {error && <StatusLine summary={{ tone: 'error', text: error }} role="status" />}
     </>
   )
 }
@@ -239,7 +235,7 @@ function MaruServer({ api, pairLink }: { api: MaruServerApi; pairLink?: PairLink
 
   if (view.reach === null) {
     return (
-      <Group title="Maru Server">
+      <Group title={t('system.connection.serverTitle')}>
         <Row
           label={t('system.connection.serverAddress')}
           description={t('system.connection.serverAddressDescription')}
@@ -309,31 +305,29 @@ function MaruServer({ api, pairLink }: { api: MaruServerApi; pairLink?: PairLink
             {linkError}
           </p>
         )}
-        {result && (
-          <div role="status">
-            <StatusLine summary={result} />
-          </div>
-        )}
+        {result && <StatusLine summary={result} role="status" />}
       </Group>
     )
   }
 
   if (moving ?? view.status.kind === 'moved') {
     return (
-      <Group title="Maru Server">
+      <Group title={t('system.connection.serverTitle')}>
         <ChangeReach api={api} current={view.reach} onDone={() => setMoving(false)} />
       </Group>
     )
   }
 
   return (
-    <Group title="Maru Server">
+    <Group title={t('system.connection.serverTitle')}>
       <Row
         label={t('system.connection.server')}
         description={t('system.connection.serverDescription')}
       >
         <div className="inline-controls">
-          <span className="settings-value">{reachLabel(view.reach)}</span>
+          <span className="settings-value" title={reachLabel(view.reach)}>
+            {reachLabel(view.reach)}
+          </span>
           <button type="button" className="text-button" onClick={() => setMoving(true)}>
             {t('system.connection.changeAddress')}
           </button>
@@ -366,7 +360,7 @@ export function ConnectionSettings({
   const t = useT()
   if (!api) {
     return (
-      <Group title="Maru Server">
+      <Group title={t('system.connection.serverTitle')}>
         <Row
           label={t('system.connection.connection')}
           description={t('system.connection.needsDesktop')}

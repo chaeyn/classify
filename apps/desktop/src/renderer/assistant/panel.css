@@ -6176,25 +6176,42 @@ button.library-row:hover {
   padding-block: var(--space-4);
 }
 
+.modal-settings-groups .settings-card > .status-line {
+  margin-inline: var(--space-4);
+  padding-inline: 0;
+}
+
+.modal-settings-groups .settings-card > .problem-detail {
+  margin-inline: var(--space-4);
+  padding-inline: calc(var(--size-dot) + var(--space-2)) 0;
+}
+
 .modal-settings-groups
-  .settings-card:has(> .settings-row):not(:has(> :not(.settings-row, .settings-card-note))),
+  .settings-card:has(> .settings-row):not(
+    :has(> :not(.settings-row, .settings-card-note, .status-line, .problem-detail))
+  ),
 .modal-settings-groups .chat-model-settings .settings-card:has(> .settings-row),
 .modal-settings-groups .settings-card:has(> .task-model-block) {
   container-name: settings-rows;
 }
 
 @container settings-rows (400px <= width <= 520px) {
-  :is(.settings-card, .task-model-block) > .settings-row {
+  :is(.settings-card, .task-model-block)
+    > .settings-row:not(.devices-row):not(:has(> .settings-row-control > .inline-controls)) {
     flex-wrap: nowrap;
     align-items: center;
     gap: var(--space-4);
   }
 
-  :is(.settings-card, .task-model-block) > .settings-row > .settings-row-text {
+  :is(.settings-card, .task-model-block)
+    > .settings-row:not(.devices-row):not(:has(> .settings-row-control > .inline-controls))
+    > .settings-row-text {
     flex-basis: 0;
   }
 
-  :is(.settings-card, .task-model-block) > .settings-row > .settings-row-control {
+  :is(.settings-card, .task-model-block)
+    > .settings-row:not(.devices-row):not(:has(> .settings-row-control > .inline-controls))
+    > .settings-row-control {
     flex: 0 1 52%;
     justify-content: flex-end;
     width: 52%;
@@ -6205,7 +6222,10 @@ button.library-row:hover {
     justify-content: flex-end;
   }
 
-  :is(.settings-card, .task-model-block) > .settings-row > .settings-row-control > .control-chip {
+  :is(.settings-card, .task-model-block)
+    > .settings-row:not(.devices-row):not(:has(> .settings-row-control > .inline-controls))
+    > .settings-row-control
+    > .control-chip {
     margin-inline-start: 0;
   }
 }
@@ -7280,6 +7300,10 @@ button.library-row:hover {
   overflow-wrap: anywhere;
 }
 
+.settings-card > .settings-card-note:first-child {
+  padding-top: var(--space-3);
+}
+
 .settings-card-note + .settings-row {
   border-top: var(--hairline) solid var(--border-secondary-translucent);
 }
@@ -7634,6 +7658,28 @@ button.library-row:hover {
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.inline-controls > .text-button,
+.inline-controls > .link-button,
+.inline-controls > .runs-button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.inline-controls > .text-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.inline-controls > .settings-value {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .form-actions {
@@ -7715,6 +7761,11 @@ button.library-row:hover {
 
 .status-line + .problem-detail {
   margin: var(--space-2) 0 0 calc(var(--space-1) + var(--size-dot) + var(--space-2));
+}
+
+.settings-card > .problem-detail {
+  margin: 0;
+  padding: 0 var(--space-4) var(--space-3) calc(var(--space-4) + var(--size-dot) + var(--space-2));
 }
 
 .conversation-empty .problem-detail {
@@ -8636,6 +8687,10 @@ p.subscription-add-note {
   border-top: var(--hairline) solid var(--border-secondary-translucent);
 }
 
+.subscription-add-actions > .status-line {
+  margin: 0;
+}
+
 @media (forced-colors: active) {
   .subscription-avatar {
     outline: var(--hairline) solid CanvasText;
@@ -8757,6 +8812,12 @@ p.subscription-add-note {
   align-items: baseline;
   gap: 0 var(--space-2);
   min-width: 0;
+}
+
+.devices-computer > .link-button,
+.devices-mac .link-button {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .devices-computer[data-tone='warn'] {

@@ -193,6 +193,8 @@ test("every state has a unique id and a known scenario", () => {
         "designer-settings",
         "terminal-wait",
         "refused",
+        "pair-error",
+        "move-error",
         "imported",
         "install-running",
         "install-failed",
@@ -325,7 +327,10 @@ test("every state has a unique id and a known scenario", () => {
     assert.equal(state?.scenario, scenario, id);
     assert.equal(state?.enter, null, id);
   }
-  assert.equal(STATES.find((state) => state.id === "composer-voice-notice"), undefined);
+  assert.equal(
+    STATES.find((state) => state.id === "composer-voice-notice"),
+    undefined,
+  );
   for (const [id, scenario, arg] of [
     ["composer-voice-recording", "default", "recording"],
     ["composer-voice-unavailable", "voice-unavailable", "notice"],
@@ -335,19 +340,26 @@ test("every state has a unique id and a known scenario", () => {
     assert.deepEqual(state?.enter, ["composer-voice", arg], id);
   }
   assert.equal(SCENARIOS["voice-unavailable"]?.query?.fakeVoice, "unavailable");
-  assert.deepEqual(STATES.find((state) => state.id === "team-reroute-menu-jev-off")?.enter, [
-    "team-reroute-menu",
-    "leader",
-  ]);
+  assert.deepEqual(
+    STATES.find((state) => state.id === "team-reroute-menu-jev-off")?.enter,
+    ["team-reroute-menu", "leader"],
+  );
   const teamDraft = STATES.find((state) => state.id === "team-seat-draft-card");
   assert.equal(teamDraft?.scenario, "team-draft");
   assert.deepEqual(teamDraft?.enter, ["team-seat"]);
-  assert.equal(teamDraft?.reveal, ".draft-card[data-message-id='draft:fake-draft-seat']");
+  assert.equal(
+    teamDraft?.reveal,
+    ".draft-card[data-message-id='draft:fake-draft-seat']",
+  );
   assert.equal(SCENARIOS["team-draft"]?.query?.fakeTeamDraft, "1");
   for (const variant of ["set", "invalid", "outdated"]) {
-    assert.equal(SCENARIOS[`typesafe-${variant}`]?.query?.fakeTypesafe, variant);
+    assert.equal(
+      SCENARIOS[`typesafe-${variant}`]?.query?.fakeTypesafe,
+      variant,
+    );
     assert.deepEqual(
-      STATES.find((state) => state.id === `settings-team-routing-${variant}`)?.enter,
+      STATES.find((state) => state.id === `settings-team-routing-${variant}`)
+        ?.enter,
       ["settings", "Keys"],
     );
   }
@@ -364,8 +376,16 @@ test("every state has a unique id and a known scenario", () => {
     ".feedback-preview-body",
   );
   for (const [id, enter, reveal] of [
-    ["draft-card-table-observed", ["draft-card"], `.draft-card[data-message-id='draft:fake-draft-table-observed']`],
-    ["draft-card-table-tool", ["draft-card"], `.draft-card[data-message-id='draft:fake-draft-table-tool']`],
+    [
+      "draft-card-table-observed",
+      ["draft-card"],
+      `.draft-card[data-message-id='draft:fake-draft-table-observed']`,
+    ],
+    [
+      "draft-card-table-tool",
+      ["draft-card"],
+      `.draft-card[data-message-id='draft:fake-draft-table-tool']`,
+    ],
     [
       "draft-card-mapped-editor",
       ["draft-card"],
@@ -430,14 +450,20 @@ test("every state has a unique id and a known scenario", () => {
     ["sidebar-hidden-bots-open", "open", ".hidden-bots .bot-list .bot-row"],
     ["sidebar-hidden-bots-reorder", "reorder", ".hidden-bots .bot-list"],
     ["sidebar-hidden-bots-drag-target", "drag-target", ".hidden-bots"],
-    ["sidebar-hidden-bots-tooltip", "closed", ".hidden-bots .sidebar-section-toggle"],
+    [
+      "sidebar-hidden-bots-tooltip",
+      "closed",
+      ".hidden-bots .sidebar-section-toggle",
+    ],
   ]) {
     const state = STATES.find((entry) => entry.id === id);
     assert.equal(state?.scenario, "team", id);
     assert.deepEqual(state?.enter, ["hidden-bots", arg], id);
     assert.equal(state?.reveal, reveal, id);
   }
-  const hiddenTooltip = STATES.find((entry) => entry.id === "sidebar-hidden-bots-tooltip");
+  const hiddenTooltip = STATES.find(
+    (entry) => entry.id === "sidebar-hidden-bots-tooltip",
+  );
   assert.equal(hiddenTooltip?.tooltip, true);
   assert.equal(hiddenTooltip?.hover, ".hidden-bots .sidebar-section-toggle");
   const noUpdate = STATES.find((state) => state.id === "sidebar-no-update");
@@ -524,10 +550,14 @@ test("every state has a unique id and a known scenario", () => {
   const queueEdit = STATES.find((state) => state.id === "queue-edit");
   assert.equal(queueEdit?.scenario, "queue");
   assert.deepEqual(queueEdit?.enter, ["queue-edit", 2]);
-  const connectAppsOpen = STATES.find((state) => state.id === "connect-apps-open");
+  const connectAppsOpen = STATES.find(
+    (state) => state.id === "connect-apps-open",
+  );
   assert.equal(connectAppsOpen?.scenario, "server");
   assert.deepEqual(connectAppsOpen?.enter, ["connect-apps", "open"]);
-  const addAccount = STATES.find((state) => state.id === "connect-apps-add-account");
+  const addAccount = STATES.find(
+    (state) => state.id === "connect-apps-add-account",
+  );
   assert.equal(addAccount?.scenario, "server");
   assert.deepEqual(addAccount?.enter, ["connect-apps", "add-account"]);
   assert.equal(addAccount?.reveal, ".connector-signin");
@@ -535,7 +565,10 @@ test("every state has a unique id and a known scenario", () => {
     (state) => state.id === "connect-apps-add-account-waiting",
   );
   assert.equal(addAccountWaiting?.scenario, "server");
-  assert.deepEqual(addAccountWaiting?.enter, ["connect-apps", "add-account-waiting"]);
+  assert.deepEqual(addAccountWaiting?.enter, [
+    "connect-apps",
+    "add-account-waiting",
+  ]);
   assert.equal(addAccountWaiting?.reveal, ".connector-signin");
   const queueStrip = STATES.find((state) => state.id === "queue-strip");
   assert.equal(queueStrip?.scenario, "queue");
@@ -586,7 +619,9 @@ test("every state has a unique id and a known scenario", () => {
       id.replace("worker-", ""),
     ]);
   }
-  const workerTerminal = STATES.find((candidate) => candidate.id === "worker-pane-terminal");
+  const workerTerminal = STATES.find(
+    (candidate) => candidate.id === "worker-pane-terminal",
+  );
   assert.equal(workerTerminal?.scenario, "server");
   assert.deepEqual(workerTerminal?.enter, ["server-workers", "terminal"]);
   const status = STATES.find((state) => state.id === "models-needs-sign-in");
@@ -672,9 +707,17 @@ test("every state has a unique id and a known scenario", () => {
   for (const [id, scenario, enter] of [
     ["settings-devices-merged", "devices-merged", ["settings", "Devices"]],
     ["settings-devices-app-only", "devices-app-only", ["settings", "Devices"]],
-    ["settings-devices-cua-warning", "devices-cua-warning", ["devices", "cua-warning"]],
+    [
+      "settings-devices-cua-warning",
+      "devices-cua-warning",
+      ["devices", "cua-warning"],
+    ],
     ["settings-devices-unmerged", "devices-unmerged", ["settings", "Devices"]],
-    ["settings-devices-revoke-confirm", "devices-merged", ["devices", "revoke"]],
+    [
+      "settings-devices-revoke-confirm",
+      "devices-merged",
+      ["devices", "revoke"],
+    ],
     ["settings-devices-mac", "devices-mac", ["settings", "Devices"]],
     ["settings-devices-mac-off", "devices-mac-off", ["settings", "Devices"]],
   ]) {
@@ -902,7 +945,10 @@ test("routine-card open waits for the card's step", async () => {
 });
 
 test("a message with two, three, or four images and the viewer at first, middle, and last have their own states", () => {
-  assert.deepEqual(SCENARIOS["image-groups"], { messages: 0, query: { fakeImageGroups: "1" } });
+  assert.deepEqual(SCENARIOS["image-groups"], {
+    messages: 0,
+    query: { fakeImageGroups: "1" },
+  });
   for (const [id, first] of [
     ["chat-images-two", "pair-1.png"],
     ["chat-images-three", "trio-1.png"],
@@ -911,10 +957,16 @@ test("a message with two, three, or four images and the viewer at first, middle,
     const state = STATES.find((candidate) => candidate.id === id);
     assert.equal(state?.scenario, "image-groups", id);
     assert.equal(state?.enter, null, id);
-    assert.equal(state?.reveal, `.message:has(button[aria-label='Open ${first}'])`, id);
+    assert.equal(
+      state?.reveal,
+      `.message:has(button[aria-label='Open ${first}'])`,
+      id,
+    );
   }
   for (const position of ["first", "middle", "last"]) {
-    const state = STATES.find((candidate) => candidate.id === `image-group-viewer-${position}`);
+    const state = STATES.find(
+      (candidate) => candidate.id === `image-group-viewer-${position}`,
+    );
     assert.equal(state?.scenario, "image-groups", position);
     assert.deepEqual(state?.enter, ["image-group-viewer", position], position);
   }
@@ -933,19 +985,36 @@ test("image-group-viewer opens the four-image message at the asked image and wai
       globalThis.document = {
         querySelector: (selector) => {
           if (selector.startsWith(".message-images button[aria-label='Open ")) {
-            const asked = selector.slice(".message-images button[aria-label='Open ".length, -"']".length);
-            return { querySelector: () => loaded, click: () => setTimeout(() => (opened = asked), 10) };
+            const asked = selector.slice(
+              ".message-images button[aria-label='Open ".length,
+              -"']".length,
+            );
+            return {
+              querySelector: () => loaded,
+              click: () => setTimeout(() => (opened = asked), 10),
+            };
           }
-          if (selector === ".lightbox img.lightbox-image") return opened ? loaded : null;
-          if (selector === ".lightbox-count") return opened ? { textContent: `${String(Number(opened.slice(6, 7)))} / 4` } : null;
+          if (selector === ".lightbox img.lightbox-image")
+            return opened ? loaded : null;
+          if (selector === ".lightbox-count")
+            return opened
+              ? { textContent: `${String(Number(opened.slice(6, 7)))} / 4` }
+              : null;
           return null;
         },
       };
-      assert.equal(await enterState("image-group-viewer", position), true, position);
+      assert.equal(
+        await enterState("image-group-viewer", position),
+        true,
+        position,
+      );
       assert.equal(opened, name, position);
       assert.equal(`${opened.slice(6, 7)} / 4`, count, position);
     }
-    await assert.rejects(enterState("image-group-viewer", "nope"), /unknown image-group-viewer position nope/);
+    await assert.rejects(
+      enterState("image-group-viewer", "nope"),
+      /unknown image-group-viewer position nope/,
+    );
   } finally {
     if (previousDocument === undefined) delete globalThis.document;
     else globalThis.document = previousDocument;
@@ -954,10 +1023,20 @@ test("image-group-viewer opens the four-image message at the asked image and wai
 
 test("file posts, quiet turns, quiet Worker-end turns and a reply after a file post have their own chat states", () => {
   for (const [id, scenario, query, reveal] of [
-    ["chat-file-posts", "file-posts", { fakeFiles: "1" }, ".message[data-file-only]"],
+    [
+      "chat-file-posts",
+      "file-posts",
+      { fakeFiles: "1" },
+      ".message[data-file-only]",
+    ],
     ["chat-quiet-turns", "quiet-turns", { fakeQuiet: "1" }, ".work"],
     ["chat-file-reply", "file-reply", { fakeFileReply: "1" }, ".work"],
-    ["chat-worker-quiet", "worker-quiet", { fakeWorkerQuiet: "1" }, '.message[data-role="assistant"]'],
+    [
+      "chat-worker-quiet",
+      "worker-quiet",
+      { fakeWorkerQuiet: "1" },
+      '.message[data-role="assistant"]',
+    ],
   ]) {
     const state = STATES.find((candidate) => candidate.id === id);
     assert.equal(state?.scenario, scenario, id);
