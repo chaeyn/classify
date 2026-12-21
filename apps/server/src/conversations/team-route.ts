@@ -1156,7 +1156,7 @@ export function rerouteTeamPost(host: LoopHost, params: Params<"team.reroute">):
 export function handoffTeamPost(host: LoopHost, caller: Caller, params: Params<"team.handoff">): TeamRoute {
   const remembered = handoffKeys.get(host.db)?.get(params.key);
   if (remembered !== undefined) return remembered;
-  if (caller.kind !== "bot") throw new MethodError("forbidden", "Use maru team reroute.");
+  if (caller.kind !== "bot") throw new MethodError("forbidden", "Use classify team reroute.");
   const turn = host.db
     .prepare(
       `SELECT turns.trigger AS trigger, turns.team_post_id AS team_post_id, turns.plan_step AS plan_step,

@@ -36,24 +36,32 @@ const INDEX_COMMANDS = [
 ] as const;
 
 describe("the commands text", () => {
-  const skill = readFileSync(join(shippedSkillsRoot() ?? "missing", "maru", "SKILL.md"), "utf8");
+  const skill = readFileSync(join(shippedSkillsRoot() ?? "missing", "classify", "SKILL.md"), "utf8");
 
   it("stays within 600 tokens", () => {
     expect(estimateTokens(`# Classify\n${MARU_COMMANDS_TEXT}`)).toBeLessThanOrEqual(600);
   });
 
+  it("keeps the original rule wording with classify as the command", () => {
+    expect(MARU_COMMANDS_TEXT).toContain(
+      "A bot runs classify with the shell tool. The per-turn token is in the env; do not print it.",
+    );
+    expect(MARU_COMMANDS_TEXT).toContain("use classify ask --run (a Run card)");
+    expect(MARU_COMMANDS_TEXT).toContain("Plain file tools need no skill:classify read.");
+  });
+
   it("documents team memory in the skill", () => {
-    expect(skill).toContain("## maru team memory");
-    expect(skill).toContain("maru team memory add");
+    expect(skill).toContain("## classify team memory");
+    expect(skill).toContain("classify team memory add");
     expect(skill).toContain("approval card");
   });
 
-  it("names each command in the index and leaves its section to skill:maru", () => {
-    const index = MARU_COMMANDS_TEXT.split("\n").find((line) => line.includes("Before the first use of any other maru command"));
+  it("names each command in the index and leaves its section to skill:classify", () => {
+    const index = MARU_COMMANDS_TEXT.split("\n").find((line) => line.includes("Before the first use of any other classify command"));
     expect(index).toBeDefined();
     for (const command of INDEX_COMMANDS) {
       expect(index, command).toContain(command);
-      expect(skill.split("\n"), command).toContain(`## maru ${command}`);
+      expect(skill.split("\n"), command).toContain(`## classify ${command}`);
     }
   });
 
@@ -76,14 +84,14 @@ describe("the commands text", () => {
     }
   });
 
-  it("keeps each trigger line for a command that moved into skill:maru", () => {
+  it("keeps each trigger line for a command that moved into skill:classify", () => {
     for (const line of [
-      "Never ask for a key or token in chat; to store a key or API key account, use maru ask --secret",
-      "When the person must run a command, use maru ask --run",
-      "When the person corrects how you work, sets where outputs go, or you take on a duty, update your SOUL with maru soul set",
-      "To check back, follow up, or remind later, use maru later",
-      "Sending something clickable: one self-contained .html file via maru send --file",
-      "Search: maru web search, maru history, maru connector search/call.",
+      "Never ask for a key or token in chat; to store a key or API key account, use classify ask --secret",
+      "When the person must run a command, use classify ask --run",
+      "When the person corrects how you work, sets where outputs go, or you take on a duty, update your SOUL with classify soul set",
+      "To check back, follow up, or remind later, use classify later",
+      "Sending something clickable: one self-contained .html file via classify send --file",
+      "Search: classify web search, classify history, classify connector search/call.",
     ]) {
       expect(MARU_COMMANDS_TEXT).toContain(line);
     }
@@ -91,7 +99,7 @@ describe("the commands text", () => {
 
   it("tells bots a run card takes any program on the main device, without shell operators", () => {
     for (const text of [MARU_COMMANDS_TEXT, skill]) {
-      expect(text).not.toContain("Only a maru command is accepted");
+      expect(text).not.toContain("Only a classify command is accepted");
       expect(text).toContain("any program and its arguments");
       expect(text).toContain("no shell operators");
       expect(text).toContain("main device");
@@ -122,17 +130,17 @@ describe("composeSystem", () => {
       facts: "The sky is green.",
       brief: "",
       decisions: "",
-      skills: [{ name: "maru", description: "Commands a bot can run." }],
+      skills: [{ name: "classify", description: "Commands a bot can run." }],
     });
     expect(system.indexOf("# Instructions")).toBeLessThan(system.indexOf("# Profile"));
     expect(system.indexOf("# Profile")).toBeLessThan(system.indexOf("# Facts"));
     expect(system.indexOf("# Facts")).toBeLessThan(system.indexOf("# Classify"));
     expect(system.indexOf("# Classify")).toBeLessThan(system.indexOf("# Skills"));
     expect(system).toContain("The sky is green.");
-    expect(system).toContain("# Skills\nmaru\nRead skill: to list what each one is for.");
+    expect(system).toContain("# Skills\nclassify\nRead skill: to list what each one is for.");
     expect(system).not.toContain("Commands a bot can run.");
     expect(system).toContain("skill:<name>");
-    expect(system).toContain("Before the first use of any other maru command, read skill:maru");
+    expect(system).toContain("Before the first use of any other classify command, read skill:classify");
     expect(system).toContain("In replies and progress notes, avoid a middle dot (·)");
     expect(system).toContain("Sending something clickable: one self-contained .html file");
     expect(system).not.toContain("# Brief");
@@ -149,7 +157,7 @@ describe("composeSystem", () => {
       skills: [],
     });
     expect(system).toContain("When a request needs a tool");
-    expect(system).toContain("standalone maru send --progress");
+    expect(system).toContain("standalone classify send --progress");
     expect(system).toContain("then wait before any other tool call");
     expect(system).toContain("Answer directly without tools");
   });
@@ -161,7 +169,7 @@ describe("composeSystem", () => {
       facts: "f".repeat(30_000),
       brief: "",
       decisions: "",
-      skills: [{ name: "maru", description: "Commands a bot can run." }],
+      skills: [{ name: "classify", description: "Commands a bot can run." }],
     });
     expect(system).toContain("[cut] facts: kept 5800 of 30000 characters");
     expect(system.indexOf("[cut]")).toBeLessThan(system.indexOf("# Skills"));
@@ -217,7 +225,7 @@ describe("composeSystem", () => {
       skills: [],
     });
     const paragraph =
-      "For a service, use its connector first (maru connector search, then maru connector propose), then maru web search, then the browser. Report a failing connector with its state; do not route around it.";
+      "For a service, use its connector first (classify connector search, then classify connector propose), then classify web search, then the browser. Report a failing connector with its state; do not route around it.";
     expect(system).toContain("# Routing");
     expect(system).toContain(paragraph);
     expect(system.indexOf("# Classify")).toBeLessThan(system.indexOf("# Routing"));
@@ -226,7 +234,7 @@ describe("composeSystem", () => {
   });
 
   it("puts the team memory section last, after connectors and reactions", () => {
-    const body = "No rules yet. When the person sets a rule for the team, run maru team memory add.";
+    const body = "No rules yet. When the person sets a rule for the team, run classify team memory add.";
     const system = composeSystem({
       instructions: "Be brief.",
       profile: "",

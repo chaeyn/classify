@@ -15,7 +15,7 @@ afterEach(async () => {
   removeTempHomes();
 });
 
-describe("maru commands", () => {
+describe("classify commands", () => {
   it("keeps backup, restore, import, doc, join, and service on the host, and other commands on the socket", () => {
     expect(COMMANDS.serve).toBe("daemon");
     expect(COMMANDS.service).toBe("local");
@@ -109,8 +109,8 @@ describe("maru commands", () => {
       command: "device",
       device: { action: "rename", id: "dev-1", name: "Home" },
     });
-    expect(() => parseArgs(["device", "add", "Box"])).toThrow(/maru device add/);
-    expect(() => parseArgs(["device", "rename", "dev-1"])).toThrow(/maru device rename/);
+    expect(() => parseArgs(["device", "add", "Box"])).toThrow(/classify device add/);
+    expect(() => parseArgs(["device", "rename", "dev-1"])).toThrow(/classify device rename/);
     expect(parseArgs(["settings", "get"])).toEqual({ command: "settings", settings: { action: "get" } });
     expect(parseArgs(["settings", "set", "--permission", "read-only", "--no-device"])).toEqual({
       command: "settings",
@@ -181,7 +181,7 @@ describe("maru commands", () => {
     expect(parseArgs(["account", "ls"])).toEqual({ command: "account", account: { action: "ls" } });
     expect(parseArgs(["model", "ls"])).toEqual({ command: "model", model: { action: "ls" } });
     expect(parseArgs(["model", "refresh", "work"])).toEqual({ command: "model", model: { action: "refresh", account: "work" } });
-    expect(() => parseArgs(["model", "ls", "work", "extra"])).toThrow(/maru model ls/);
+    expect(() => parseArgs(["model", "ls", "work", "extra"])).toThrow(/classify model ls/);
     expect(parseArgs(["account", "add", "work", "--provider", "openai", "--label", "Work", "--base-url", "https://example.test/v1"])).toEqual({
       command: "account",
       account: { action: "add", id: "work", provider: "openai", label: "Work", baseUrl: "https://example.test/v1" },
@@ -287,10 +287,10 @@ describe("maru commands", () => {
     );
     expect(() => parseArgs(["connector", "signin", "notes", "--label", "work", "--token=secret-value"])).toThrow(/not from an argument/);
     expect(() => parseArgs(["connector", "set", "notes", "--secret", "secret-value"])).toThrow(/not from an argument/);
-    expect(() => parseArgs(["connector", "set", "notes/"])).toThrow("usage: maru connector set <connector>/<label>");
-    expect(() => parseArgs(["connector", "set", "/work"])).toThrow("usage: maru connector set <connector>/<label>");
+    expect(() => parseArgs(["connector", "set", "notes/"])).toThrow("usage: classify connector set <connector>/<label>");
+    expect(() => parseArgs(["connector", "set", "/work"])).toThrow("usage: classify connector set <connector>/<label>");
     expect(() => parseArgs(["unlock", "secret"])).toThrow(/not from an argument/);
-    expect(() => parseArgs(["service"])).toThrow(/maru service install/);
+    expect(() => parseArgs(["service"])).toThrow(/classify service install/);
     expect(() => parseArgs(["service", "install", "--now"])).toThrow(/no arguments/);
     expect(parseArgs(["backup", "snap.tar"])).toEqual({ command: "backup", file: "snap.tar" });
     expect(parseArgs(["backup", "status"])).toEqual({ command: "backup-status" });
@@ -302,15 +302,15 @@ describe("maru commands", () => {
       keep: 2,
     });
     expect(parseArgs(["restore", "snap.tar"])).toEqual({ command: "restore", file: "snap.tar" });
-    expect(() => parseArgs(["backup"])).toThrow(/usage: maru backup <file>/);
-    expect(() => parseArgs(["backup", "snap.tar", "extra"])).toThrow(/usage: maru backup <file>/);
+    expect(() => parseArgs(["backup"])).toThrow(/usage: classify backup <file>/);
+    expect(() => parseArgs(["backup", "snap.tar", "extra"])).toThrow(/usage: classify backup <file>/);
     expect(() => parseArgs(["backup", "status", "extra"])).toThrow(/no arguments/);
     expect(() => parseArgs(["backup", "schedule"])).toThrow(/--folder/);
     expect(() => parseArgs(["backup", "schedule", "--off", "--folder", "backups"])).toThrow(/--off/);
     expect(() => parseArgs(["backup", "schedule", "--folder", "backups", "--at", "25:00"])).toThrow(/HH:MM/);
     expect(() => parseArgs(["backup", "schedule", "--folder", "backups", "--keep", "0"])).toThrow(/1 to 1000/);
-    expect(() => parseArgs(["restore"])).toThrow(/usage: maru restore <file>/);
-    expect(() => parseArgs(["restore", "snap.tar", "extra"])).toThrow(/usage: maru restore <file>/);
+    expect(() => parseArgs(["restore"])).toThrow(/usage: classify restore <file>/);
+    expect(() => parseArgs(["restore", "snap.tar", "extra"])).toThrow(/usage: classify restore <file>/);
     expect(parseArgs(["run", "ls"])).toEqual({ command: "run", run: { action: "ls" } });
     expect(parseArgs(["run", "ls", "--device", "dev-1"])).toEqual({
       command: "run",
@@ -356,12 +356,12 @@ describe("maru commands", () => {
       command: "run",
       run: { action: "stop", device: "dev-1", id: "20260102-0304-say-hello" },
     });
-    expect(() => parseArgs(["run"])).toThrow(/maru run ls \| start \| stop/);
+    expect(() => parseArgs(["run"])).toThrow(/classify run ls \| start \| stop/);
     expect(() => parseArgs(["run", "start", "--folder", "/srv/work"])).toThrow(/--folder, --engine, and --prompt/);
     expect(() => parseArgs(["run", "start", "--folder", "/srv/work", "--engine", "codex", "--prompt", "Say hello"])).toThrow(
       /claude-code or cursor/,
     );
-    expect(() => parseArgs(["run", "stop"])).toThrow(/maru run stop/);
+    expect(() => parseArgs(["run", "stop"])).toThrow(/classify run stop/);
   });
 
   it("prints usage for help and unknown commands", async () => {
@@ -369,7 +369,7 @@ describe("maru commands", () => {
     const env = { MARU_HOME: dataDir };
     const help = await run(["--help"], { env, home });
     expect(help.exitCode).toBe(0);
-    expect(help.stdout).toContain("usage: maru");
+    expect(help.stdout).toContain("usage: classify");
     expect(help.stdout).toContain("unlock");
     expect(help.stdout).toContain("service install");
     expect(help.stdout).toContain("backup <file>");
@@ -457,7 +457,7 @@ describe("maru commands", () => {
       stdinText: CANARY,
     });
     expect(proposed.exitCode).toBe(1);
-    expect(proposed.stderr).toBe("maru: maru connector propose needs a bot turn token. Run it through the maru MCP shell tool (the shell tool in the maru MCP server) instead.\n");
+    expect(proposed.stderr).toBe("classify: classify connector propose needs a bot turn token. Run it through the maru MCP shell tool (the shell tool in the maru MCP server) instead.\n");
     expect(proposed.stdout).not.toContain(CANARY);
     expect(proposed.stderr).not.toContain(CANARY);
 

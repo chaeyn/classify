@@ -607,7 +607,7 @@ describe("controls and the watcher", () => {
       { home: world.home, env: { MARU_HOME: world.dataDir } },
     );
     expect(cli).toMatchObject({ exitCode: 1, stdout: "" });
-    expect(cli.stderr).toContain("maru: pinned for this job, but the device Old is revoked");
+    expect(cli.stderr).toContain("classify: pinned for this job, but the device Old is revoked");
 
     await callMethod(socket, "pin.set", { scope: "bot", target: "bot-1", device: world.primary, key: "k-pin-bot" });
     await callMethod(socket, "pin.set", { scope: "workspace", target: world.work, device: "dev-laptop", key: "k-pin-work" });

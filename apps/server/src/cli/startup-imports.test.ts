@@ -57,7 +57,7 @@ function staticImports(entry: string): {
   return { files, external };
 }
 
-describe("maru CLI start", () => {
+describe("classify CLI start", () => {
   it("does not load the heavy modules that only some commands use", () => {
     const { files, external } = staticImports(join(here, "bin.ts"));
     expect(files.size).toBeGreaterThan(20);

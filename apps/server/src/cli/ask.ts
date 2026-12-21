@@ -12,7 +12,7 @@ const MAX_OPTIONS = 6;
 
 export const ASK_USAGE = `  ask --option <label>[=<description>] --option … <question>
                                        ask the person to pick one of 2 to 6 options, then end the turn
-  ask --run "<command>" "<why>"        post that maru command; Run runs it once, then end the turn
+  ask --run "<command>" "<why>"        post that classify command; Run runs it once, then end the turn
   ask --run "<command>" --device <device> "<why>"
                                        post any command; Run opens it in a terminal on that device
   ask --secret <label> --to <target> [--check <kind>] "<why>"
@@ -33,7 +33,7 @@ export type AskArgs = ChoiceRequest | RunRequest | SecretRequest;
 export function parseAskArgs(argv: readonly string[]): AskArgs {
   if (argv.some((token) => token === "--secret")) {
     if (argv.some((token) => token.startsWith("--run") || token.startsWith("--option"))) {
-      throw new UsageError("maru ask --secret cannot be combined with --run or --option");
+      throw new UsageError("classify ask --secret cannot be combined with --run or --option");
     }
     return parseSecretAsk(argv);
   }
@@ -46,7 +46,7 @@ export function parseAskArgs(argv: readonly string[]): AskArgs {
     if (token === "--option" || token.startsWith("--option=")) {
       const value = token === "--option" ? argv[index + 1] : token.slice("--option=".length);
       if (token === "--option") index += 1;
-      if (value === undefined) throw new UsageError("usage: maru ask --option <label>[=<description>] … <question>");
+      if (value === undefined) throw new UsageError("usage: classify ask --option <label>[=<description>] … <question>");
       options.push(optionOf(value));
       continue;
     }
@@ -54,9 +54,9 @@ export function parseAskArgs(argv: readonly string[]): AskArgs {
     words.push(token);
   }
   const question = words.join(" ").trim();
-  if (question.length === 0) throw new UsageError("maru ask needs a question");
+  if (question.length === 0) throw new UsageError("classify ask needs a question");
   if (options.length < MIN_OPTIONS || options.length > MAX_OPTIONS) {
-    throw new UsageError(`maru ask takes ${String(MIN_OPTIONS)} to ${String(MAX_OPTIONS)} options, got ${String(options.length)}`);
+    throw new UsageError(`classify ask takes ${String(MIN_OPTIONS)} to ${String(MAX_OPTIONS)} options, got ${String(options.length)}`);
   }
   const labels = new Set(options.map((option) => option.label));
   if (labels.size !== options.length) throw new UsageError("each --option needs a different label");
@@ -78,7 +78,7 @@ function optionOf(value: string): ChoiceRequest["options"][number] {
 export async function runAsk(args: AskArgs, socketPath: string, env: NodeJS.ProcessEnv): Promise<CliResult> {
   if (isSecretRequest(args)) return runSecretAsk(args, socketPath, env);
   if (isRunRequest(args)) return runAskRun(args, socketPath, env);
-  const missing = missingTurnToken(env, "maru ask");
+  const missing = missingTurnToken(env, "classify ask");
   if (missing !== null) return missing;
   await callMethod(
     socketPath,

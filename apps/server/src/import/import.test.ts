@@ -379,7 +379,7 @@ describe("maru import openclaw", () => {
       now: NOW,
     });
     expect(empty.exitCode).toBe(1);
-    expect(empty.stderr).toBe("maru: no OpenClaw state directory\n");
+    expect(empty.stderr).toBe("classify: no OpenClaw state directory\n");
 
     const forced = await run(["import", "openclaw", "--from", stateDir, "--dry-run"], {
       env: { MARU_HOME: dataDir, OPENCLAW_STATE_DIR: join(home, "missing") },
@@ -399,13 +399,13 @@ describe("maru import openclaw", () => {
     });
     expect(missing.exitCode).toBe(1);
     expect(missing.stdout).toBe("");
-    expect(missing.stderr).toBe("maru: no OpenClaw state directory\n");
+    expect(missing.stderr).toBe("classify: no OpenClaw state directory\n");
 
     const empty = join(home, "empty-state");
     mkdirSync(empty);
     const noConfig = await run(["import", "openclaw", "--from", empty], { env: { MARU_HOME: dataDir }, home, now: NOW });
     expect(noConfig.exitCode).toBe(1);
-    expect(noConfig.stderr).toBe("maru: openclaw.json is missing\n");
+    expect(noConfig.stderr).toBe("classify: openclaw.json is missing\n");
 
     const broken = join(home, "broken-state");
     mkdirSync(broken);
@@ -413,7 +413,7 @@ describe("maru import openclaw", () => {
     const badJson = await run(["import", "openclaw", "--from", broken], { env: { MARU_HOME: dataDir }, home, now: NOW });
     expect(badJson.exitCode).toBe(1);
     expect(badJson.stdout).toBe("");
-    expect(badJson.stderr).toBe("maru: openclaw.json is not JSON\n");
+    expect(badJson.stderr).toBe("classify: openclaw.json is not JSON\n");
     expect(badJson.stderr).not.toContain(SECRET);
 
     const usage = await run(["import"], { env: { MARU_HOME: dataDir }, home, now: NOW });

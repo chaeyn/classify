@@ -133,7 +133,7 @@ function insertUser(db: DatabaseSync, conversationId: string, text: string): voi
   });
 }
 
-describe("maru search commands", () => {
+describe("classify search commands", () => {
   it("parses the new commands and their options", () => {
     expect(parseWebArgs(["search", "node", "24", "--count", "3", "--recency=week", "--site", "example.com"])).toEqual({
       query: "node 24",
@@ -141,17 +141,17 @@ describe("maru search commands", () => {
       recency: "week",
       site: "example.com",
     });
-    expect(() => parseWebArgs(["search"])).toThrow(/maru web search/);
+    expect(() => parseWebArgs(["search"])).toThrow(/classify web search/);
     expect(() => parseWebArgs(["search", "q", "--count", "11"])).toThrow(/1 to 10/);
     expect(parseHistoryArgs(["launch", "review", "--limit", "10"])).toEqual({ query: "launch review", limit: 10 });
-    expect(() => parseHistoryArgs([])).toThrow(/maru history/);
+    expect(() => parseHistoryArgs([])).toThrow(/classify history/);
     expect(parseConnectorArgs(["search", "create", "page", "--connection", "notion/work", "--catalog"])).toEqual({
       action: "search",
       query: "create page",
       connection: "notion/work",
       catalog: true,
     });
-    expect(() => parseConnectorArgs(["search"])).toThrow(/maru connector search/);
+    expect(() => parseConnectorArgs(["search"])).toThrow(/classify connector search/);
   });
 
   it("prints the same text as the web_search tool did", async () => {
@@ -180,7 +180,7 @@ describe("maru search commands", () => {
     expect(result.stdout).toBe(`${tool.text}\n`);
     const denied = await run(["history", "lighthouse-token"], { env: { MARU_HOME: world.dataDir } });
     expect(denied.exitCode).toBe(1);
-    expect(denied.stderr).toBe("maru: maru history needs a bot turn token. Run it through the maru MCP shell tool (the shell tool in the maru MCP server) instead.\n");
+    expect(denied.stderr).toBe("classify: classify history needs a bot turn token. Run it through the maru MCP shell tool (the shell tool in the maru MCP server) instead.\n");
   });
 
   it("tells the user to update the server when an older server does not know a new method", async () => {
@@ -214,7 +214,7 @@ describe("maru search commands", () => {
     }
   });
 
-  it("scopes maru history in a quick conversation to the bot's main conversation", async () => {
+  it("scopes classify history in a quick conversation to the bot's main conversation", async () => {
     const world = await boot();
     insertUser(world.db, world.main, "east lighthouse-token");
     insertUser(world.db, world.other, "west lighthouse-token");

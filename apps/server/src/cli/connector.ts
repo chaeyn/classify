@@ -98,14 +98,14 @@ export function parseConnectorArgs(argv: readonly string[]): ConnectorArgs {
   }
   if (action === "add") return parseAdd(rest);
   if (action === "set") return parseSet(rest);
-  if (action === "rm") return { action: "rm", id: oneToken(rest, "usage: maru connector rm <id>") };
+  if (action === "rm") return { action: "rm", id: oneToken(rest, "usage: classify connector rm <id>") };
   if (action === "signin") return parseSignin(rest);
-  if (action === "signout") return { action: "signout", ...oneAddress(rest, "usage: maru connector signout <connector>/<label>") };
-  if (action === "test") return { action: "test", ...oneAddress(rest, "usage: maru connector test <connector>/<label>") };
+  if (action === "signout") return { action: "signout", ...oneAddress(rest, "usage: classify connector signout <connector>/<label>") };
+  if (action === "test") return { action: "test", ...oneAddress(rest, "usage: classify connector test <connector>/<label>") };
   if (action === "propose") return parsePropose(rest);
   if (action === "call") return parseCall(rest);
   if (action === "search") return parseSearch(rest);
-  throw new UsageError("usage: maru connector ls | add | set | rm | signin | signout | test | propose | call | search");
+  throw new UsageError("usage: classify connector ls | add | set | rm | signin | signout | test | propose | call | search");
 }
 
 export async function runConnector(args: ConnectorArgs, socketPath: string, options: RunOptions): Promise<CliResult> {
@@ -253,10 +253,10 @@ function parseAdd(argv: readonly string[]): ConnectorArgs {
       continue;
     }
     if (token.startsWith("-")) throw new UsageError(`unknown option ${token}`);
-    if (id !== undefined) throw new UsageError("usage: maru connector add <id> --title <title>");
+    if (id !== undefined) throw new UsageError("usage: classify connector add <id> --title <title>");
     id = token;
   }
-  if (id === undefined || title === undefined) throw new UsageError("usage: maru connector add <id> --title <title>");
+  if (id === undefined || title === undefined) throw new UsageError("usage: classify connector add <id> --title <title>");
   if (url !== undefined && command !== undefined) throw new UsageError("connector add needs --url or --command");
   const shared = {
     action: "add" as const,
@@ -334,14 +334,14 @@ function parseSet(argv: readonly string[]): ConnectorArgs {
       continue;
     }
     if (token.startsWith("-")) throw new UsageError(`unknown option ${token}`);
-    if (address !== undefined) throw new UsageError("usage: maru connector set <id>");
+    if (address !== undefined) throw new UsageError("usage: classify connector set <id>");
     address = token;
   }
-  if (address === undefined) throw new UsageError("usage: maru connector set <id>");
-  const connection = address.includes("/") ? requireAddress(address, "usage: maru connector set <connector>/<label>") : undefined;
+  if (address === undefined) throw new UsageError("usage: classify connector set <id>");
+  const connection = address.includes("/") ? requireAddress(address, "usage: classify connector set <connector>/<label>") : undefined;
   if (connection !== undefined) {
     if (enabled !== undefined || guidelines !== undefined || trustReadOnly !== undefined || toolRules.length > 0) {
-      throw new UsageError("usage: maru connector set <connector>/<label>");
+      throw new UsageError("usage: classify connector set <connector>/<label>");
     }
     return {
       action: "set-connection",
@@ -354,7 +354,7 @@ function parseSet(argv: readonly string[]): ConnectorArgs {
     };
   }
   if (nextLabel !== undefined || notes !== undefined || makeDefault || settings.length > 0) {
-    throw new UsageError("usage: maru connector set <id>");
+    throw new UsageError("usage: classify connector set <id>");
   }
   return {
     action: "set-connector",
@@ -399,11 +399,11 @@ function parseSignin(argv: readonly string[]): ConnectorArgs {
       continue;
     }
     if (token.startsWith("-")) throw new UsageError(`unknown option ${token}`);
-    if (connector !== undefined) throw new UsageError("usage: maru connector signin <connector> --label <label>");
+    if (connector !== undefined) throw new UsageError("usage: classify connector signin <connector> --label <label>");
     connector = token;
   }
   if (connector === undefined || label === undefined) {
-    throw new UsageError("usage: maru connector signin <connector> --label <label>");
+    throw new UsageError("usage: classify connector signin <connector> --label <label>");
   }
   return {
     action: "signin",
@@ -505,7 +505,7 @@ const CALLBACK_TIMED_OUT =
 
 function pasteHelp(reason: string | undefined, authorizeUrl: string): string {
   return [
-    ...(reason === undefined ? [] : [`maru: ${reason}.`]),
+    ...(reason === undefined ? [] : [`classify: ${reason}.`]),
     "Open this link in a browser and approve:",
     authorizeUrl,
     "The browser then shows a page that does not load. Copy the whole address from its address bar, paste it here, and press Enter.",
@@ -600,7 +600,7 @@ async function propose(
   options: RunOptions,
 ): Promise<CliResult> {
   const env = options.env ?? {};
-  const missing = missingTurnToken(env, "maru connector propose");
+  const missing = missingTurnToken(env, "classify connector propose");
   if (missing !== null) return missing;
   const message = await callMethod(
     socketPath,
@@ -621,7 +621,7 @@ async function callTool(
   options: RunOptions,
 ): Promise<CliResult> {
   const env = options.env ?? {};
-  const missing = missingTurnToken(env, "maru connector call");
+  const missing = missingTurnToken(env, "classify connector call");
   if (missing !== null) return missing;
   const result = await callMethod(
     socketPath,
@@ -636,7 +636,7 @@ async function callTool(
     throw error;
   });
   if (result.status === "done") return { exitCode: 0, stdout: `${result.text}\n`, stderr: "" };
-  return { exitCode: 1, stdout: "", stderr: `maru: ${result.status}: ${result.text}\n` };
+  return { exitCode: 1, stdout: "", stderr: `classify: ${result.status}: ${result.text}\n` };
 }
 
 async function searchTools(
@@ -645,7 +645,7 @@ async function searchTools(
   options: RunOptions,
 ): Promise<CliResult> {
   const env = options.env ?? {};
-  const missing = missingTurnToken(env, "maru connector search");
+  const missing = missingTurnToken(env, "classify connector search");
   if (missing !== null) return missing;
   const result = await callMethod(
     socketPath,
@@ -664,10 +664,10 @@ async function searchTools(
     throw error;
   });
   if (result.status === "done") return { exitCode: 0, stdout: `${result.text}\n`, stderr: "" };
-  return { exitCode: 1, stdout: "", stderr: `maru: ${result.status}: ${result.text}\n` };
+  return { exitCode: 1, stdout: "", stderr: `classify: ${result.status}: ${result.text}\n` };
 }
 
-const SEARCH_USAGE = "usage: maru connector search <query> [--connection <address>] [--catalog]";
+const SEARCH_USAGE = "usage: classify connector search <query> [--connection <address>] [--catalog]";
 
 function parseSearch(argv: readonly string[]): ConnectorArgs {
   const words: string[] = [];
@@ -696,7 +696,7 @@ function parseSearch(argv: readonly string[]): ConnectorArgs {
   return { action: "search", query, ...(connection === undefined ? {} : { connection }), ...(catalog === undefined ? {} : { catalog }) };
 }
 
-const CALL_USAGE = "usage: maru connector call <connection> <tool> [--json <object>]";
+const CALL_USAGE = "usage: classify connector call <connection> <tool> [--json <object>]";
 
 function parseCall(argv: readonly string[]): ConnectorArgs {
   const words: string[] = [];
@@ -744,10 +744,10 @@ function parsePropose(argv: readonly string[]): ConnectorArgs {
       continue;
     }
     if (token.startsWith("-")) throw new UsageError(`unknown option ${token}`);
-    if (connector !== undefined) throw new UsageError("usage: maru connector propose <connector>");
+    if (connector !== undefined) throw new UsageError("usage: classify connector propose <connector>");
     connector = token;
   }
-  if (connector === undefined) throw new UsageError("usage: maru connector propose <connector>");
+  if (connector === undefined) throw new UsageError("usage: classify connector propose <connector>");
   return { action: "propose", connector, ...(label === undefined ? {} : { label }) };
 }
 

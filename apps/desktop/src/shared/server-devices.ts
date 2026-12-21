@@ -125,8 +125,8 @@ export function oldMainWay(previous: MaruServerReach | null): OldMainWay {
 }
 
 export const OLD_MAIN_COMMANDS = {
-  back: 'maru primary back',
-  forget: 'maru primary forget',
+  back: 'classify primary back',
+  forget: 'classify primary forget',
 } as const
 
 export type OldMainAction = keyof typeof OLD_MAIN_COMMANDS

@@ -105,7 +105,7 @@ describe("settings across clients", () => {
     expect(marked.stdout).toContain("read 4");
     const skills = await run(["skill", "ls"], { env, home: daemon.home });
     expect(skills.exitCode).toBe(0);
-    expect(skills.stdout).toContain("maru");
+    expect(skills.stdout).toContain("classify");
     const approvals = await run(["approval", "ls"], { env, home: daemon.home });
     expect(approvals.stdout).toBe("no approvals\n");
   });

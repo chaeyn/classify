@@ -52,12 +52,12 @@ export const TEAM_USAGE = `  team add <id> --title <title> --coordinator <bot> -
                                        print stored team routing decisions
 ${TEAM_MEMORY_USAGE}${TEAM_ROUTING_USAGE}`;
 
-const ADD_USAGE = "usage: maru team add <id> --title <title> --coordinator <bot> --member <bot>";
-const SET_USAGE = "usage: maru team set <id> [--title <title>] [--coordinator <bot>] [--member <bot>]";
-const RM_USAGE = "usage: maru team rm <id>";
-const REROUTE_USAGE = "usage: maru team reroute <post> <bot>";
-const HANDOFF_USAGE = "usage: maru team handoff <bot>";
-const ROUTE_LOG_USAGE = "usage: maru team route-log [--since <date>] [--json | --jsonl]";
+const ADD_USAGE = "usage: classify team add <id> --title <title> --coordinator <bot> --member <bot>";
+const SET_USAGE = "usage: classify team set <id> [--title <title>] [--coordinator <bot>] [--member <bot>]";
+const RM_USAGE = "usage: classify team rm <id>";
+const REROUTE_USAGE = "usage: classify team reroute <post> <bot>";
+const HANDOFF_USAGE = "usage: classify team handoff <bot>";
+const ROUTE_LOG_USAGE = "usage: classify team route-log [--since <date>] [--json | --jsonl]";
 
 export function parseTeamArgs(argv: readonly string[]): TeamArgs {
   const [action, ...rest] = argv;
@@ -69,7 +69,7 @@ export function parseTeamArgs(argv: readonly string[]): TeamArgs {
   if (action === "route-log") return parseRouteLog(rest);
   if (action === "memory") return { action: "memory", memory: parseTeamMemoryArgs(rest) };
   if (action === "routing") return { action: "routing", routing: parseTeamRoutingArgs(rest) };
-  throw new UsageError("usage: maru team add | set | rm | reroute | handoff | route-log | memory | routing");
+  throw new UsageError("usage: classify team add | set | rm | reroute | handoff | route-log | memory | routing");
 }
 
 export async function runTeam(args: TeamArgs, socketPath: string, env?: NodeJS.ProcessEnv): Promise<string> {

@@ -12,7 +12,7 @@ export interface DocArgs {
 export const DOC_USAGE = `  doc text <file>                      print the text of an HWP, HWPX, PDF, DOCX, XLSX, or PPTX file
 `;
 
-const USAGE = "usage: maru doc text <file>";
+const USAGE = "usage: classify doc text <file>";
 
 export function parseDocArgs(argv: readonly string[]): DocArgs {
   const [action, file, ...rest] = argv;
@@ -38,5 +38,5 @@ export async function runDoc(args: DocArgs, cwd: string): Promise<CliResult> {
 }
 
 function failed(message: string): CliResult {
-  return { exitCode: 1, stdout: "", stderr: `maru: ${message}\n` };
+  return { exitCode: 1, stdout: "", stderr: `classify: ${message}\n` };
 }

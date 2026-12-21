@@ -38,8 +38,8 @@ export function handoffCue(mentioned: readonly MentionedBot[]): string {
   return [
     `The user mentioned ${list}. Nothing has been sent to them.`,
     "For each one, decide whether this message is work for that bot.",
-    "If it is, write a brief and hand off with maru bot message --handoff <bot> <brief>: the task, the decisions already made, links and issue numbers, and what to send back.",
-    "If the mention is only a reference (how you should work, or who gets the work later), do not hand off. You may give a one-line reason with maru bot message --no-handoff <bot> <reason>.",
+    "If it is, write a brief and hand off with classify bot message --handoff <bot> <brief>: the task, the decisions already made, links and issue numbers, and what to send back.",
+    "If the mention is only a reference (how you should work, or who gets the work later), do not hand off. You may give a one-line reason with classify bot message --no-handoff <bot> <reason>.",
     "Hand off at most once per bot. A mention of you, or of a bot that is not in that list, is ordinary text.",
   ].join(" ");
 }

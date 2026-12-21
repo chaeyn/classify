@@ -362,7 +362,8 @@ export function createMaruServerService(deps: MaruServerServiceDeps): MaruServer
       return { ok: false, error: error ?? 'Choose how this app reaches the server.' }
     }
     const code = rawCode.trim()
-    if (code === '') return { ok: false, error: 'Enter the pairing code from maru device pair.' }
+    if (code === '')
+      return { ok: false, error: 'Enter the pairing code from classify device pair.' }
     const way = await pairingWay(
       reach,
       deps.forward ?? startSshForward,

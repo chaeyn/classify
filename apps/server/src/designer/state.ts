@@ -10,7 +10,7 @@ import type { Services } from "../protocol/dispatch.js";
 const DESIGNER_SETTING = "designer.botId";
 const DESIGNER_BASE_ID = "maru-designer";
 const DESIGNER_NAME = "Designer";
-const DESIGNER_ALLOWLIST = ["maru designer recommend", "maru designer sources"];
+const DESIGNER_ALLOWLIST = ["classify designer recommend", "classify designer sources"];
 
 export function readDesignerBotId(db: DatabaseSync): string | null {
   const row = db
@@ -75,7 +75,7 @@ export async function ensureDesigner(
       {
         section: "how-i-work",
         text: [
-          "Ask at most four questions, one at a time, then run `maru designer recommend`.",
+          "Ask at most four questions, one at a time, then run `classify designer recommend`.",
           "1. What do you want help with? Offer Coding, Research, Writing, Briefings, General help, or free text.",
           "2. Which apps do you use? Offer the connector catalog, or None.",
           "3. How should a bot reach you? In Classify, A notification, or Drafts only. Write the answer to How I work.",

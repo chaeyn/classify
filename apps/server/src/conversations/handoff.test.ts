@@ -47,7 +47,7 @@ describe("direct mention handoff", () => {
     expect(storedData(world.db, "msg-hand")["mentioned"]).toEqual([{ id: "scout", name: "Scout" }]);
     const cue = blob(world.captured[0]);
     expect(cue).toContain("The user mentioned Scout (scout). Nothing has been sent to them.");
-    expect(cue).toContain("maru bot message --handoff <bot> <brief>");
+    expect(cue).toContain("classify bot message --handoff <bot> <brief>");
 
     const brief = "Fix issue #1034. Decided: keep the old file name. Send back the PR link.";
     const handed = await callMethod(
@@ -246,7 +246,7 @@ describe("direct mention handoff", () => {
     ).toEqual({
       code: "forbidden",
       message:
-        "the message this turn answers mentions no other bot (the person writes @Name to mention one), so there is nothing to hand off. Use maru bot message <bot> <text> to message a bot.",
+        "the message this turn answers mentions no other bot (the person writes @Name to mention one), so there is nothing to hand off. Use classify bot message <bot> <text> to message a bot.",
     });
     await releaseUntilQuiet(world.db, [sent.turn]);
     expect(countType(world.db, "bot-message")).toBe(0);

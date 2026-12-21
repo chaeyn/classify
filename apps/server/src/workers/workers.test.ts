@@ -194,7 +194,7 @@ describe("workers", () => {
       env: { MARU_HOME: world.dataDir },
       home: world.home,
     });
-    expect(cli).toEqual({ exitCode: 1, stdout: "", stderr: "maru: a start needs a bot\n" });
+    expect(cli).toEqual({ exitCode: 1, stdout: "", stderr: "classify: a start needs a bot\n" });
   });
 
   it("moves status once per change and starts one end turn", async () => {

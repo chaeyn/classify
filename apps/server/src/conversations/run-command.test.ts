@@ -30,14 +30,26 @@ describe("run command", () => {
     expect(runText(prepared.reason, prepared.command)).toBe(`Save a preference\n\n${COMMAND}`);
   });
 
-  it("accepts any program on a card, and tells a maru command apart", () => {
+  it("accepts any program on a card, and tells a classify or maru command apart", () => {
     const prepared = prepareRun("crontab -l", "Show the scheduled jobs");
     expect(prepared.command).toBe("crontab -l");
     expect(prepared.binding).toBe(runBindingOf("crontab -l"));
     expect(isMaruCommand(COMMAND)).toBe(true);
+    expect(isMaruCommand("classify profile write --text hi")).toBe(true);
     expect(isMaruCommand("crontab -l")).toBe(false);
     expect(isMaruCommand("maru")).toBe(false);
+    expect(isMaruCommand("classify")).toBe(false);
     expect(isMaruCommand("maruish status")).toBe(false);
+    expect(isMaruCommand("classifish status")).toBe(false);
+  });
+
+  it("keeps the classify command name and arguments when posted on a card", () => {
+    const command = 'classify profile write --text "Likes tea"';
+    expect(commandArgv(command)).toEqual(["classify", "profile", "write", "--text", "Likes tea"]);
+    const prepared = prepareRun(command, "Save a preference");
+    expect(prepared.command).toBe(command);
+    expect(prepared.binding).toBe(runBindingOf(command));
+    expect(runBindingOf(command)).not.toBe(runBindingOf(COMMAND));
   });
 
   it("refuses shell operators, an unmatched quote, and a non-maru command run in process", () => {
@@ -63,7 +75,7 @@ describe("run command", () => {
 describe("maru ask --run", () => {
   it("takes any program, and refuses shell operators before posting", async () => {
     const any = await run(["ask", "--run", "crontab -l", "Show the scheduled jobs"], { env: {} });
-    expect(any.stderr).toBe("maru: maru ask needs a bot turn token. Run it through the maru MCP shell tool (the shell tool in the maru MCP server) instead.\n");
+    expect(any.stderr).toBe("classify: classify ask needs a bot turn token. Run it through the maru MCP shell tool (the shell tool in the maru MCP server) instead.\n");
 
     const shell = await run(["ask", "--run", "maru profile write --text hi; rm", "tidy"], { env: {} });
     expect(shell.exitCode).toBe(2);

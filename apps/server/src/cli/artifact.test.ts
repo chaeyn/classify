@@ -14,7 +14,7 @@ const entry = (name: string, sender: ArtifactListEntry["sender"]): ArtifactListE
   time: "2026-01-02T03:04:05.000Z",
 });
 
-describe("maru artifact ls", () => {
+describe("classify artifact ls", () => {
   it("parses the list flags", () => {
     expect(parseArgs(["artifact", "ls"])).toEqual({ command: "artifact", artifact: { action: "ls" } });
     expect(parseArgs(["artifact", "ls", "--conversation", "conv-main", "--bot", "bot-1"])).toEqual({
@@ -25,7 +25,7 @@ describe("maru artifact ls", () => {
       action: "ls",
       conversation: "conv-main",
     });
-    expect(() => parseArgs(["artifact"])).toThrow(/maru artifact ls/);
+    expect(() => parseArgs(["artifact"])).toThrow(/classify artifact ls/);
     expect(() => parseArgs(["artifact", "ls", "--limit", "1"])).toThrow(/unknown option/);
     expect(() => parseArgs(["artifact", "ls", "--bot"])).toThrow(/needs a value/);
     expect(() => parseArgs(["artifact", "ls", "--bot", "bot-1", "--bot", "bot-2"])).toThrow(/twice/);

@@ -101,7 +101,7 @@ export function useRelayLimitNotice(view: MaruServerView | null): void {
       {
         label: t('system.devices.useOwnRelay'),
         run: () => {
-          void window.maru?.clipboard?.writeText('maru relay deploy')
+          void window.maru?.clipboard?.writeText('classify relay deploy')
           showToast(t('system.devices.relayDeployCopied'))
         },
       },

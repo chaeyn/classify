@@ -149,7 +149,7 @@ describe("terminal open", () => {
 
     const usage = await world.cli(["terminal", "open", "--run", started.run.id]);
     expect(usage.exitCode).toBe(2);
-    expect(usage.stderr).toContain("usage: maru terminal open");
+    expect(usage.stderr).toContain("usage: classify terminal open");
   });
 });
 

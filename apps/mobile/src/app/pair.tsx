@@ -98,7 +98,7 @@ export default function Pair() {
           </Text>
           <View style={[styles.code, { backgroundColor: t.grouped }]}>
             <Text variant="footnote" weight="mono">
-              {`maru device pair "${name.trim() || 'iPhone'}"`}
+              {`classify device pair "${name.trim() || 'iPhone'}"`}
             </Text>
           </View>
         </View>

@@ -329,7 +329,7 @@ export const sidebar = defineMessages(
     'sidebar.place.serverAddress': 'Classify Server address',
     'sidebar.place.pairingCode': 'Pairing code',
     'sidebar.place.pairingHint':
-      'Run maru device pair there. The code works once, for ten minutes.',
+      'Run classify device pair there. The code works once, for ten minutes.',
     'sidebar.place.planIntro': 'This app will:',
     'sidebar.place.connected': 'Connected. Your bots will live here.',
     'sidebar.place.pair': 'Pair',
@@ -695,7 +695,7 @@ export const sidebar = defineMessages(
     'sidebar.place.serverAddress': 'Classify Server 주소',
     'sidebar.place.pairingCode': '페어링 코드',
     'sidebar.place.pairingHint':
-      '그 컴퓨터에서 maru device pair를 실행하세요. 코드는 10분 동안 한 번만 쓸 수 있어요.',
+      '그 컴퓨터에서 classify device pair를 실행하세요. 코드는 10분 동안 한 번만 쓸 수 있어요.',
     'sidebar.place.planIntro': '이 앱이 할 일:',
     'sidebar.place.connected': '연결됐어요. 봇이 여기에 머물러요.',
     'sidebar.place.pair': '페어링',

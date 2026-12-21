@@ -13,7 +13,7 @@ export const QUICK_USAGE = `  quick open <bot>                     open the bot'
                                        copy a quick chat question and its answer into the main chat
 `;
 
-const USAGE = "usage: maru quick open <bot> | clear <bot> | continue <conversation> <message>";
+const USAGE = "usage: classify quick open <bot> | clear <bot> | continue <conversation> <message>";
 
 export function parseQuickArgs(argv: readonly string[]): QuickArgs {
   const [action, first, second, ...extra] = argv;

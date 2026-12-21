@@ -15,7 +15,7 @@ export const SEND_USAGE = `  send [--file <path>]... [--progress | --quiet] [tex
 `;
 
 const SEVERAL_FILES_NEED_NEWER_SERVER =
-  "This needs a newer Classify Server to send several files in one message. Update Classify, or send each file with its own maru send.";
+  "This needs a newer Classify Server to send several files in one message. Update Classify, or send each file with its own classify send.";
 
 export function parseSendArgs(argv: readonly string[]): SendArgs {
   const files: string[] = [];
@@ -37,7 +37,7 @@ export function parseSendArgs(argv: readonly string[]): SendArgs {
       const value = token === "--file" ? argv[index + 1] : token.slice("--file=".length);
       if (token === "--file") index += 1;
       if (value === undefined || value.length === 0 || value.startsWith("-")) {
-        throw new UsageError("usage: maru send --file <path>");
+        throw new UsageError("usage: classify send --file <path>");
       }
       files.push(value);
       continue;
@@ -55,7 +55,7 @@ export function parseSendArgs(argv: readonly string[]): SendArgs {
   const text = words.join(" ");
   if (quiet) return { text, post: "quiet" };
   if (first !== undefined) return { text, post: "file", files: [first, ...rest] };
-  if (text.length === 0) throw new UsageError("usage: maru send [--file <path>]... [--progress | --quiet] <text>");
+  if (text.length === 0) throw new UsageError("usage: classify send [--file <path>]... [--progress | --quiet] <text>");
   return { text, post: progress ? "progress" : "message" };
 }
 
@@ -65,7 +65,7 @@ export async function runSend(
   env: NodeJS.ProcessEnv,
   cwd: string,
 ): Promise<CliResult> {
-  const missing = missingTurnToken(env, "maru send");
+  const missing = missingTurnToken(env, "classify send");
   if (missing !== null) return missing;
   const paths = args.post === "file" ? args.files.map((file) => resolve(cwd, file)) : [];
   const [only, ...more] = paths;

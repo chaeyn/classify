@@ -9,9 +9,9 @@ describe("handoff fields", () => {
     ]);
     expect(cue).toContain("The user mentioned Scout (scout), Ada (ada). Nothing has been sent to them.");
     expect(cue).toContain("decide whether this message is work for that bot");
-    expect(cue).toContain("maru bot message --handoff <bot> <brief>");
+    expect(cue).toContain("classify bot message --handoff <bot> <brief>");
     expect(cue).toContain("only a reference");
-    expect(cue).toContain("maru bot message --no-handoff <bot> <reason>");
+    expect(cue).toContain("classify bot message --no-handoff <bot> <reason>");
     expect(cue).toContain("is ordinary text");
   });
 

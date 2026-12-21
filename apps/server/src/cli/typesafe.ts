@@ -17,7 +17,7 @@ const ACTIONS = ["status", "set", "test", "rm"] as const;
 export function parseTypesafeArgs(argv: readonly string[]): TypesafeArgs {
   const [action, ...rest] = argv;
   const found = ACTIONS.find((item) => item === action);
-  if (found === undefined) throw new UsageError("usage: maru typesafe status | set | test | rm");
+  if (found === undefined) throw new UsageError("usage: classify typesafe status | set | test | rm");
   if (rest.length > 0) {
     throw new UsageError(found === "set" ? "typesafe set reads the key from the terminal and takes no arguments" : `typesafe ${found} takes no arguments`);
   }
@@ -43,9 +43,9 @@ async function callFor(args: TypesafeArgs, socketPath: string, options: RunOptio
 }
 
 export function formatTypesafe(state: TypesafeState): string {
-  if (state.status === "none") return "no TypeSafe key; team posts route by the leader. Add one with maru typesafe set\n";
+  if (state.status === "none") return "no TypeSafe key; team posts route by the leader. Add one with classify typesafe set\n";
   const key = state.last4 === undefined ? "" : ` (key ••••${state.last4})`;
-  if (state.status === "invalid") return `TypeSafe refused the key${key}; set a new one with maru typesafe set\n`;
+  if (state.status === "invalid") return `TypeSafe refused the key${key}; set a new one with classify typesafe set\n`;
   const checked = state.checkedAt === undefined ? "" : `, last worked ${state.checkedAt}`;
   return `TypeSafe key set${key}${checked}; team posts route with Jev\n`;
 }

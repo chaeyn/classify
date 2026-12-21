@@ -94,10 +94,10 @@ export function assertLendable(
       if (card === "expired") {
         throw new MethodError(
           "not_found",
-          `no env setting ${name}; the secret card asking for it expired before an answer; ask again with maru ask --secret --to env:${name}`,
+          `no env setting ${name}; the secret card asking for it expired before an answer; ask again with classify ask --secret --to env:${name}`,
         );
       }
-      throw new MethodError("not_found", `no env setting ${name}; ask for it with maru ask --secret --to env:${name}`);
+      throw new MethodError("not_found", `no env setting ${name}; ask for it with classify ask --secret --to env:${name}`);
     }
     if (asker !== null && asker.botId !== owner) {
       throw new MethodError("forbidden", `the env setting ${name} belongs to another bot`);

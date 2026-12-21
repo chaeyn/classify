@@ -132,7 +132,7 @@ function workDevice(db: DatabaseSync, id: string): Device {
   const kind = device.kind === "ssh" ? "an ssh" : "a client";
   throw new MethodError(
     "unavailable",
-    `device ${device.name} is ${kind} device. Files need Classify Server on it: run maru serve --join there.`,
+    `device ${device.name} is ${kind} device. Files need Classify Server on it: run classify serve --join there.`,
   );
 }
 

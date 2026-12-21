@@ -19,7 +19,7 @@ import { CREDENTIAL_NAME, CREDENTIALS_DIRECTORY_ENV, isNotionSecretId, SECRETS_F
 export {  SECRETS_FILENAME };
 
 const NO_KEY_LINUX =
-  "no sealing key. On Linux the daemon reads a 32-byte systemd credential named maru-sealing-key from $CREDENTIALS_DIRECTORY, which `maru service install` sets up. That directory is not set, and `maru unlock` has not given a passphrase. Classify does not write a plain-text key file.";
+  "no sealing key. On Linux the daemon reads a 32-byte systemd credential named maru-sealing-key from $CREDENTIALS_DIRECTORY, which `classify service install` sets up. That directory is not set, and `classify unlock` has not given a passphrase. Classify does not write a plain-text key file.";
 
 const SECRET_FIELDS = new Set([
   "secret",
@@ -184,10 +184,10 @@ export async function openSecretStore(options: OpenSecretStoreOptions): Promise<
       }
       if (state.blockUnlock) throw new DaemonError("refused", state.reason);
       if (state.source === "systemd" && state.key !== undefined) {
-        throw new DaemonError("refused", "the daemon already has a systemd sealing key. maru unlock is not used.");
+        throw new DaemonError("refused", "the daemon already has a systemd sealing key. classify unlock is not used.");
       }
       if (state.source === "keychain" && state.key !== undefined) {
-        throw new DaemonError("refused", "the daemon already has a Keychain sealing key. maru unlock is not used.");
+        throw new DaemonError("refused", "the daemon already has a Keychain sealing key. classify unlock is not used.");
       }
       try {
         await acceptPassphrase(state, filePath, passphrase);
@@ -238,7 +238,7 @@ async function resolveStartup(
   }
   state.reason = platform === "linux"
     ? NO_KEY_LINUX
-    : "no sealing key. This system has no systemd credential and no Keychain. Run `maru unlock` to give a passphrase. Classify does not write a plain-text key file.";
+    : "no sealing key. This system has no systemd credential and no Keychain. Run `classify unlock` to give a passphrase. Classify does not write a plain-text key file.";
 }
 
 async function resolveKeychain(state: State, filePath: string, keychain: Keychain): Promise<void> {
@@ -253,7 +253,7 @@ async function resolveKeychain(state: State, filePath: string, keychain: Keychai
       state.reason = `${detail} secrets.enc was sealed with a device key. Classify will not overwrite it and does not write a plain-text key file.`;
       return;
     }
-    state.reason = `${detail} Run \`maru unlock\` to give a passphrase for this start. Classify does not write a plain-text key file.`;
+    state.reason = `${detail} Run \`classify unlock\` to give a passphrase for this start. Classify does not write a plain-text key file.`;
     return;
   }
   if (key !== null) {
@@ -269,7 +269,7 @@ async function resolveKeychain(state: State, filePath: string, keychain: Keychai
     return;
   }
   if (header.kdf === "pbkdf2") {
-    state.reason = "no sealing key. The Keychain has no maru-sealing-key item, and secrets.enc was sealed with a passphrase. Run `maru unlock`. Classify does not write a plain-text key file.";
+    state.reason = "no sealing key. The Keychain has no maru-sealing-key item, and secrets.enc was sealed with a passphrase. Run `classify unlock`. Classify does not write a plain-text key file.";
     return;
   }
   state.blockUnlock = true;

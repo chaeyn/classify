@@ -8,15 +8,17 @@ import { LAUNCHER_MARK } from './install'
 let home: string
 let launcher: string
 let link: string
+let alias: string
 
-function deps(first: string | null = null, shell = '/bin/zsh'): CliDeps {
-  return { link, launcher, home, shell, commandV: async () => first }
+function deps(first: string | null = null, shell = '/bin/zsh', path = link): CliDeps {
+  return { link: path, launcher, home, shell, commandV: async () => first }
 }
 
 beforeEach(async () => {
   home = await mkdtemp(join(tmpdir(), 'mac-cli-'))
   launcher = join(home, '.local', 'share', 'maru-server', 'bin', 'maru')
-  link = join(home, '.local', 'bin', 'maru')
+  link = join(home, '.local', 'bin', 'classify')
+  alias = join(home, '.local', 'bin', 'maru')
   await mkdir(join(launcher, '..'), { recursive: true })
   await writeFile(launcher, `#!/bin/sh\n${LAUNCHER_MARK}\nexec node bin.js "$@"\n`)
   await chmod(launcher, 0o755)
@@ -27,7 +29,7 @@ afterEach(async () => {
 })
 
 describe('checkCli', () => {
-  it('is missing with no file at ~/.local/bin/maru', async () => {
+  it('is missing with no file at ~/.local/bin/classify', async () => {
     expect(await checkCli(deps())).toEqual({ kind: 'missing', path: link })
   })
 
@@ -36,44 +38,58 @@ describe('checkCli', () => {
     expect(await checkCli(deps(link))).toEqual({ kind: 'linked', path: link })
   })
 
-  it('is not on PATH when the login shell finds no maru', async () => {
+  it('is not on PATH when the login shell finds no classify', async () => {
     await linkCli(deps())
     expect(await checkCli(deps(null))).toEqual({ kind: 'not-on-path', path: link })
   })
 
-  it('is shadowed by another maru earlier on PATH', async () => {
+  it('is shadowed by another classify earlier on PATH', async () => {
     await linkCli(deps())
-    expect(await checkCli(deps('/opt/homebrew/bin/maru'))).toEqual({
+    expect(await checkCli(deps('/opt/homebrew/bin/classify'))).toEqual({
       kind: 'shadowed',
       path: link,
-      first: '/opt/homebrew/bin/maru',
+      first: '/opt/homebrew/bin/classify',
     })
   })
 
-  it('is foreign when ~/.local/bin/maru is another program', async () => {
+  it('is foreign when ~/.local/bin/classify is another program', async () => {
     await mkdir(join(link, '..'), { recursive: true })
     await writeFile(link, '#!/bin/sh\necho other\n')
     expect(await checkCli(deps(link))).toEqual({ kind: 'foreign', path: link })
   })
+
+  it('checks the classify path when given a legacy maru link', async () => {
+    await linkCli(deps())
+    expect(await checkCli(deps(link, '/bin/zsh', alias))).toEqual({ kind: 'linked', path: link })
+  })
 })
 
 describe('linkCli', () => {
-  it('links a missing command to the launcher', async () => {
+  it('links a missing command and its maru alias to the launcher', async () => {
     expect(await linkCli(deps())).toEqual({ ok: true })
     expect(await readlink(link)).toBe(launcher)
+    expect(await readlink(alias)).toBe(launcher)
   })
 
-  it('replaces a link to another maru-server launcher', async () => {
+  it('links classify as primary when given a legacy maru link path', async () => {
+    expect(await linkCli(deps(null, '/bin/zsh', alias))).toEqual({ ok: true })
+    expect(await readlink(link)).toBe(launcher)
+    expect(await readlink(alias)).toBe(launcher)
+  })
+
+  it('replaces links to another maru-server launcher', async () => {
     const old = join(home, 'old-maru-server', 'bin', 'maru')
     await mkdir(join(old, '..'), { recursive: true })
     await writeFile(old, `#!/bin/sh\n${LAUNCHER_MARK}\n`)
     await mkdir(join(link, '..'), { recursive: true })
     await symlink(old, link)
+    await symlink(old, alias)
     expect(await linkCli(deps())).toEqual({ ok: true })
     expect(await readlink(link)).toBe(launcher)
+    expect(await readlink(alias)).toBe(launcher)
   })
 
-  it('leaves another program in place', async () => {
+  it('leaves another classify program in place and does not create maru', async () => {
     await mkdir(join(link, '..'), { recursive: true })
     await writeFile(link, '#!/bin/sh\necho other\n')
     expect(await linkCli(deps())).toEqual({
@@ -81,8 +97,24 @@ describe('linkCli', () => {
       error: `${link} is another program. Classify left it.`,
     })
     expect(await readFile(link, 'utf8')).toBe('#!/bin/sh\necho other\n')
+    expect(await lstatOrNull(alias)).toBeNull()
+  })
+
+  it('leaves another maru program and classify untouched', async () => {
+    await mkdir(join(link, '..'), { recursive: true })
+    await writeFile(alias, '#!/bin/sh\necho other\n')
+    expect(await linkCli(deps())).toEqual({
+      ok: false,
+      error: `${alias} is another program. Classify left it.`,
+    })
+    expect(await readFile(alias, 'utf8')).toBe('#!/bin/sh\necho other\n')
+    expect(await lstatOrNull(link)).toBeNull()
   })
 })
+
+async function lstatOrNull(path: string) {
+  return await import('node:fs/promises').then((fs) => fs.lstat(path).catch(() => null))
+}
 
 describe('addToPath', () => {
   it('appends the marked line to ~/.zprofile once', async () => {
@@ -102,8 +134,9 @@ describe('addToPath', () => {
 
 describe('parseCommandV', () => {
   it.each([
+    ['/Users/test/.local/bin/classify\n', '/Users/test/.local/bin/classify'],
     ['/Users/test/.local/bin/maru\n', '/Users/test/.local/bin/maru'],
-    ['Last login: today\n/usr/local/bin/maru\n', '/usr/local/bin/maru'],
+    ['Last login: today\n/usr/local/bin/classify\n', '/usr/local/bin/classify'],
     ['', null],
   ])('reads %j', (stdout, first) => {
     expect(parseCommandV(stdout)).toBe(first)

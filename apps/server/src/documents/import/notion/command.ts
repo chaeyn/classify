@@ -12,7 +12,7 @@ import { loadNotionReader } from "./reader.js";
 
 const DOCUMENT_IMPORT_TIMEOUT_MS = 30_000;
 
-const NOTION_USAGE = "usage: maru import notion --label <label> [--inventory <export.zip>] [--dry-run] [--forget]";
+const NOTION_USAGE = "usage: classify import notion --label <label> [--inventory <export.zip>] [--dry-run] [--forget]";
 
 interface NotionImportOptions {
   readonly label: string;

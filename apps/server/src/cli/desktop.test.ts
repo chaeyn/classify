@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseDesktopArgs } from "./desktop.js";
 
-describe("maru desktop", () => {
+describe("classify desktop", () => {
   it("parses lifecycle commands and keeps tool text in --arg", () => {
     expect(parseDesktopArgs(["ls"])).toEqual({ action: "ls" });
     expect(parseDesktopArgs(["start", "bot-1", "--network", "restricted", "--idle", "15"])).toEqual({

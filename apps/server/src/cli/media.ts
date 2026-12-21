@@ -9,7 +9,7 @@ export type MediaCommand = { readonly command: "media" };
 
 export function parseMediaCommand(argv: readonly string[]): MediaCommand {
   if (argv.length === 1 && argv[0] === "size") return { command: "media" };
-  throw new UsageError("usage: maru media size");
+  throw new UsageError("usage: classify media size");
 }
 
 export async function runMediaSize(socketPath: string, env?: NodeJS.ProcessEnv): Promise<string> {

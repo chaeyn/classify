@@ -7,7 +7,7 @@ describe('Go back and Delete copy on the old main device', () => {
     const exec = vi.fn()
     expect(await runOldMain({ kind: 'manual' }, 'back', exec)).toEqual({
       state: 'manual',
-      command: 'maru primary back',
+      command: 'classify primary back',
     })
     expect(exec).not.toHaveBeenCalled()
   })
@@ -32,7 +32,7 @@ describe('Go back and Delete copy on the old main device', () => {
     expect(await runOldMain({ kind: 'local' }, 'back', () => shell)).toEqual({
       state: 'failed',
       error: 'A command on this computer failed (exit 1). The copy was already deleted.',
-      command: 'maru primary back',
+      command: 'classify primary back',
     })
   })
 })

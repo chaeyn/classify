@@ -35,10 +35,10 @@ interface ParsedSoul {
 type ChangeSource = SoulChange["source"];
 
 const SOUL_PROMPT_LINE =
-  "This is what you learned about your own job. Keep it current with maru soul set. When it conflicts with Instructions, follow Instructions.";
+  "This is what you learned about your own job. Keep it current with classify soul set. When it conflicts with Instructions, follow Instructions.";
 const SOUL_NOTE_LINE = "Your ongoing work and where your outputs live are sent with each turn, not here.";
 const SOUL_EMPTY_LINE =
-  "Your SOUL is empty. In a turn the person started, fill in Role, In scope, and Out of scope from your instructions with maru soul set.";
+  "Your SOUL is empty. In a turn the person started, fill in Role, In scope, and Out of scope from your instructions with classify soul set.";
 const COPY_RUN = 60;
 
 const STANDING: ReadonlySet<SoulSection> = new Set(["role", "in-scope", "out-of-scope", "how-i-work"]);

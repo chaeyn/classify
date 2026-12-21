@@ -51,10 +51,10 @@ interface InstallResult {
 export async function installService(options: InstallServiceOptions): Promise<InstallResult> {
   const uid = options.uid ?? process.getuid?.();
   if (uid === undefined) {
-    throw new DaemonError("refused", "maru service install cannot see the user id");
+    throw new DaemonError("refused", "classify service install cannot see the user id");
   }
   if (uid === 0) {
-    throw new DaemonError("refused", "maru service install writes a user service and refuses to run as root");
+    throw new DaemonError("refused", "classify service install writes a user service and refuses to run as root");
   }
   const env = options.env ?? process.env;
   const run = options.run ?? runCommand;
@@ -62,7 +62,7 @@ export async function installService(options: InstallServiceOptions): Promise<In
   if (options.platform === "darwin") return installLaunchd(options, env, run, uid, await servicePath(env, options.capturePath));
   throw new DaemonError(
     "refused",
-    `maru service install does not support ${options.platform}. Run maru serve and maru unlock. Classify does not write a plain-text key file.`,
+    `classify service install does not support ${options.platform}. Run classify serve and classify unlock. Classify does not write a plain-text key file.`,
   );
 }
 

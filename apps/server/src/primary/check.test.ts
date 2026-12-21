@@ -99,7 +99,7 @@ describe("primary.check", () => {
     expect(check(db, { secretsLocked: true }).blockers).toEqual([
       {
         on: "source",
-        text: "The secret store is locked. Run maru unlock first.",
+        text: "The secret store is locked. Run classify unlock first.",
       },
     ]);
   });
@@ -135,7 +135,7 @@ describe("primary.check", () => {
     insertDevice(db, "dev-ssh2", "build-box", "ssh");
     expect(check(db).notes).toEqual([
       "Laptop app asks once before it switches to test-box.",
-      "Desk is offline and will not follow by itself. Run maru primary follow there.",
+      "Desk is offline and will not follow by itself. Run classify primary follow there.",
     ]);
   });
 

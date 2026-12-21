@@ -67,12 +67,12 @@ describe("bot files through the daemon", () => {
     const system = captured[0]?.system ?? "";
     expect(system).toContain("FACT-TOKEN the sky is green");
     expect(system).toContain("# Skills\n");
-    expect(system.split("# Skills\n")[1]?.split("\n")[0]).toContain("maru");
+    expect(system.split("# Skills\n")[1]?.split("\n")[0]).toContain("classify");
     expect(system).not.toContain("external adapter");
 
     const skills = await callMethod(daemon.socketPath, "skill.list", {});
-    const maru = skills.skills.find((skill) => skill.name === "maru");
-    expect(maru?.description).toBe("Commands a bot can run with the maru CLI.");
+    const maru = skills.skills.find((skill) => skill.name === "classify");
+    expect(maru?.description).toBe("Commands a bot can run with the classify CLI.");
     expect(maru?.description).not.toContain("external adapter");
   });
 

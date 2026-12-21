@@ -209,7 +209,7 @@ async function startHost(host: PlaceHost, run: HostRun, deps: PlaceDeps): Promis
   if (run.code || deps.signal.aborted) return OK
   return {
     ok: false,
-    reason: `Classify Server is installed on ${host.label}, but it does not answer. Run maru service install there, then try again.`,
+    reason: `Classify Server is installed on ${host.label}, but it does not answer. Run classify service install there, then try again.`,
   }
 }
 

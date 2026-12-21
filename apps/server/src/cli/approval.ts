@@ -25,10 +25,10 @@ export function parseApprovalArgs(argv: readonly string[]): ApprovalArgs {
     return { action };
   }
   if (action === "edit") return parseEditArgs(rest);
-  if (action !== "resolve") throw new UsageError("usage: maru approval ls | resolve | edit");
+  if (action !== "resolve") throw new UsageError("usage: classify approval ls | resolve | edit");
   const [id, decision, ...extra] = rest;
   if (id === undefined || id.startsWith("-") || extra.length > 0 || !isDecision(decision)) {
-    throw new UsageError("usage: maru approval resolve <id> allow-once|deny|send|discard");
+    throw new UsageError("usage: classify approval resolve <id> allow-once|deny|send|discard");
   }
   return { action, id, decision };
 }
@@ -36,7 +36,7 @@ export function parseApprovalArgs(argv: readonly string[]): ApprovalArgs {
 function parseEditArgs(rest: readonly string[]): ApprovalArgs {
   const [id, flag, raw, ...extra] = rest;
   if (id === undefined || id.startsWith("-") || flag !== "--arguments" || raw === undefined || extra.length > 0) {
-    throw new UsageError("usage: maru approval edit <id> --arguments <json>");
+    throw new UsageError("usage: classify approval edit <id> --arguments <json>");
   }
   let parsed: unknown;
   try {

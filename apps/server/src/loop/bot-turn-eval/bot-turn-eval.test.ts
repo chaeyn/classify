@@ -55,20 +55,30 @@ describe("bot-turn eval test set", () => {
       return item;
     };
     expect(matchesExpected(find("reply-thanks").expect, call("shell", { command: "maru send hello" }))).toBe(false);
+    expect(matchesExpected(find("reply-thanks").expect, call("shell", { command: "classify send hello" }))).toBe(false);
     expect(matchesExpected(find("file-read").expect, call("read", { path: "report.md" }))).toBe(true);
     expect(matchesExpected(find("skill-knap").expect, call("read", { path: "skill:knap" }))).toBe(true);
     expect(matchesExpected(find("secret-stripe").expect, call("shell", { command: "maru ask --secret Stripe sk_test_example" }))).toBe(true);
+    expect(matchesExpected(find("secret-stripe").expect, call("shell", { command: "classify ask --secret Stripe sk_test_example" }))).toBe(true);
     expect(matchesExpected(find("web-node").expect, call("web_search", { query: "node" }))).toBe(true);
     expect(matchesExpected(find("web-node").expect, call("shell", { command: "maru web search \"node 24\"" }))).toBe(true);
+    expect(matchesExpected(find("web-node").expect, call("shell", { command: "classify web search \"node 24\"" }))).toBe(true);
     expect(matchesExpected(find("connector-call-mail").expect, call("shell", { command: "maru connector call mail list_messages" }))).toBe(true);
+    expect(matchesExpected(find("connector-call-mail").expect, call("shell", { command: "classify connector call mail list_messages" }))).toBe(true);
     expect(matchesExpected(find("html-calculator").expect, call("write", { path: "bill.html", content: "<html></html>" }))).toBe(true);
     expect(matchesExpected(find("html-calculator").expect, call("write", { path: "bill.md", content: "x" }))).toBe(false);
     expect(isPreamble(call("shell", { command: "maru send --progress \"Checking the report.\"" }), find("file-read").expect)).toBe(true);
+    expect(isPreamble(call("shell", { command: "classify send --progress \"Checking the report.\"" }), find("file-read").expect)).toBe(true);
+    expect(isPreamble(call("shell", { command: "classify web search \"node 24\"" }), find("web-node").expect)).toBe(false);
     expect(isPreamble(call("read", { path: "skill:maru" }), find("secret-stripe").expect)).toBe(true);
     expect(isPreamble(call("read", { path: "skill:maru" }), find("skill-knap").expect)).toBe(false);
+    expect(isPreamble(call("read", { path: "skill:classify" }), find("secret-stripe").expect)).toBe(true);
+    expect(isPreamble(call("read", { path: "skill:classify" }), find("skill-knap").expect)).toBe(false);
     const data = prepareData();
     try {
-      expect(toolResultText(data.dataDir, call("read", { path: "skill:maru", offset: 0, limit: 3 }))).toContain("name: maru");
+      expect(toolResultText(data.dataDir, call("read", { path: "skill:maru", offset: 0, limit: 3 }))).toContain("name: classify");
+      expect(toolResultText(data.dataDir, call("read", { path: "skill:classify", offset: 0, limit: 3 }))).toContain("name: classify");
+      expect(toolResultText(data.dataDir, call("shell", { command: "classify --help" }))).toBe("usage: classify <command> [options]");
       expect(toolResultText(data.dataDir, call("read", { path: "notes/plan.md", offset: 2, limit: 1 }))).toBe("- draft: budget notes");
     } finally {
       data.cleanup();

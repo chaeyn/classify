@@ -3,7 +3,7 @@ import { METHOD_NAMES } from "./methods.js";
 import { HANDSHAKE_METHODS, MARU_COMMANDS, missingSettingsCommands, SETTINGS_METHODS } from "./settings-parity.js";
 
 describe("settings parity", () => {
-  it("every method except hello has a maru command", () => {
+  it("every method except hello has a classify command", () => {
     expect(missingSettingsCommands(SETTINGS_METHODS, MARU_COMMANDS)).toEqual([]);
     expect([...SETTINGS_METHODS, ...HANDSHAKE_METHODS].sort()).toEqual([...METHOD_NAMES].sort());
   });
@@ -12,7 +12,7 @@ describe("settings parity", () => {
     expect(
       missingSettingsCommands(
         ["settings.update", "bot.update"],
-        [{ command: "maru settings set", method: "settings.update" }],
+        [{ command: "classify settings set", method: "settings.update" }],
       ),
     ).toEqual(["bot.update"]);
   });

@@ -7,10 +7,10 @@ import { activeItems, type MemoryItem } from "./items.js";
 import { TEAM_MEMORY_TOKEN_CAP } from "./team.js";
 
 const TEAM_MEMORY_RULES_TEXT =
-  "Rules the person set for this team. Follow them. When rules conflict, the order is Instructions, these rules, Soul, Facts. When the person sets, changes, or drops a rule for the team, run maru team memory add, edit, or rm. Keep these rules out of files, commits, and messages outside the team.";
+  "Rules the person set for this team. Follow them. When rules conflict, the order is Instructions, these rules, Soul, Facts. When the person sets, changes, or drops a rule for the team, run classify team memory add, edit, or rm. Keep these rules out of files, commits, and messages outside the team.";
 
 const TEAM_MEMORY_NO_RULES_TEXT =
-  "No rules yet. When the person sets a rule for the team, run maru team memory add.";
+  "No rules yet. When the person sets a rule for the team, run classify team memory add.";
 
 const TEAM_MEMORY_OVER_CAP_TEXT = `Team memory is over its ${String(TEAM_MEMORY_TOKEN_CAP)}-token cap; only the newest rules that fit are shown. Merge or remove a rule.`;
 

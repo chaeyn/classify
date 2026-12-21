@@ -41,7 +41,7 @@ const TOOLS = new Set([
 ]);
 
 const LIVE = new Set(["snapshot", "act", "screenshot", "click", "drag", "type", "key", "scroll", "shell", "file_put", "file_get", "task"]);
-const TASK_NEEDS_MAC = "desktop_task hands a browser task to Aside on a Mac. Start this bot's desktop on a Mac: maru desktop start <bot> --device <mac>";
+const TASK_NEEDS_MAC = "desktop_task hands a browser task to Aside on a Mac. Start this bot's desktop on a Mac: classify desktop start <bot> --device <mac>";
 const FALLBACK = new Set(["screenshot", "click", "drag", "type", "key", "scroll"]);
 const OPEN_WHILE_PAUSED = new Set(["handback", "status", "view", "fallback", "takeover"]);
 

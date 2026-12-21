@@ -5,11 +5,11 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { CACHE_READ_PRICE, CACHE_WRITE_PRICE, createCache, estimateTokens } from "./tokens.mjs";
 
-const SECTION_TITLES = new Set(["Instructions", "Soul", "Profile", "Facts", "Vault", "Brief", "Decisions", "Maru", "Skills", "Routing", "Connectors", "Reactions", "Earlier conversation"]);
+const SECTION_TITLES = new Set(["Instructions", "Soul", "Profile", "Facts", "Vault", "Brief", "Decisions", "Classify", "Skills", "Routing", "Connectors", "Reactions", "Earlier conversation"]);
 
 export const RULE_LINES = [
-  "A bot runs maru",
-  "maru send",
+  "A bot runs classify",
+  "classify send",
   "When the user's request needs a tool",
   "Keep progress notes",
   "In replies and progress notes",
@@ -20,12 +20,12 @@ export const RULE_LINES = [
 ];
 
 export const COMMAND_INDEX = [
-  "Never ask for an API key or token in chat: run maru ask --secret. When the person must run a command, run maru ask --run. When you learn how the person wants you to work or take on a duty, update your SOUL with maru soul set. When you say you will check back, run maru later.",
-  "Read skill:maru before the first use of any other maru command in a turn: ask --run, ask --secret, device exec, react, connector call, doc text, bot message, soul, worker, routine, later, hook, settings, import, and clickable .html pages sent with maru send --file.",
+  "Never ask for an API key or token in chat: run classify ask --secret. When the person must run a command, run classify ask --run. When you learn how the person wants you to work or take on a duty, update your SOUL with classify soul set. When you say you will check back, run classify later.",
+  "Read skill:classify before the first use of any other classify command in a turn: ask --run, ask --secret, device exec, react, connector call, doc text, bot message, soul, worker, routine, later, hook, settings, import, and clickable .html pages sent with classify send --file.",
 ].join("\n");
 
 export const SHORT_ROUTING =
-  "For a service, use its connector first (connector_search, then maru connector propose), then web_search, then the browser. Report a failing connector with its state; do not route around it.";
+  "For a service, use its connector first (connector_search, then classify connector propose), then web_search, then the browser. Report a failing connector with its state; do not route around it.";
 
 export const MOVED_TOOLS = ["web_search", "history", "connector_search", "connector_call"];
 
@@ -60,7 +60,7 @@ const SECTION_FIXES = {
   },
   commands(section) {
     if (section.title === "Routing") return { ...section, lines: ["# Routing", SHORT_ROUTING] };
-    if (section.title !== "Maru") return section;
+    if (section.title !== "Classify") return section;
     const kept = section.lines.filter((line, index) => index === 0 || line === "" || RULE_LINES.some((start) => line.startsWith(start)));
     kept.splice(kept.length - 1, 0, COMMAND_INDEX);
     return { ...section, lines: kept };
@@ -77,10 +77,10 @@ const SECTION_FIXES = {
     return { ...section, lines: kept };
   },
   floor(section) {
-    if (section.title === "Maru") {
+    if (section.title === "Classify") {
       return {
         ...section,
-        lines: ["# Maru", "A bot runs maru through the shell tool. Read skill:maru before any maru command. Reply directly when no tool is needed; before a tool, post one short sentence with maru send --progress. Never ask for a secret in chat."],
+        lines: ["# Classify", "A bot runs classify through the shell tool. Read skill:classify before any classify command. Reply directly when no tool is needed; before a tool, post one short sentence with classify send --progress. Never ask for a secret in chat."],
       };
     }
     if (section.title === "Facts" || section.title === "Routing") return { ...section, lines: [] };

@@ -4,9 +4,9 @@ import { redactStoredText } from "../tools/redact.js";
 
 export const RUN_OUTPUT_MAX = 4000;
 
-export const NOT_MARU = "only a maru command can be posted on a run card";
+export const NOT_MARU = "only a classify command can be posted on a run card";
 export const NOT_PROGRAM = "a run command is one program and its arguments, with no shell operators";
-export const NEEDS_RUN = "maru ask --run needs a command and a one-line reason";
+export const NEEDS_RUN = "classify ask --run needs a command and a one-line reason";
 export const ONE_LINE = "a reason is one line";
 export const UNMATCHED_QUOTE = "a run command has an unmatched quote";
 export const COMMAND_TOO_LONG = `a run command is at most ${String(RUN_COMMAND_MAX)} characters`;
@@ -38,7 +38,7 @@ function checkedCommand(command: string): string {
 
 export function isMaruCommand(command: string): boolean {
   const argv = tokenize(checkedCommand(command));
-  return argv.length >= 2 && argv[0] === "maru";
+  return argv.length >= 2 && (argv[0] === "classify" || argv[0] === "maru");
 }
 
 export function deviceCommandArgv(command: string): string[] {

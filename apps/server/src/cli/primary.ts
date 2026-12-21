@@ -53,7 +53,7 @@ export const PRIMARY_USAGE = `  primary check <device> [--reach <url>|ssh:<host>
 `;
 
 const MOVE_USAGE =
-  "usage: maru primary move <device> [--reach <reach>] [--without-secrets] [--yes]";
+  "usage: classify primary move <device> [--reach <reach>] [--without-secrets] [--yes]";
 
 export function parsePrimaryArgs(argv: readonly string[]): PrimaryArgs {
   const [action, ...rest] = argv;
@@ -72,30 +72,30 @@ export function parsePrimaryArgs(argv: readonly string[]): PrimaryArgs {
   }
   if (action === "back" || action === "forget") {
     if (rest.length > 1 || (rest.length === 1 && rest[0] !== "--yes"))
-      throw new UsageError(`usage: maru primary ${action} [--yes]`);
+      throw new UsageError(`usage: classify primary ${action} [--yes]`);
     return { action, yes: rest[0] === "--yes" };
   }
   if (action === "follow") {
     const [value, ...extra] = rest;
     if (value === undefined || extra.length > 0)
       throw new UsageError(
-        "usage: maru primary follow <url>|ssh:<host>[:<port>]",
+        "usage: classify primary follow <url>|ssh:<host>[:<port>]",
       );
     return { action, reach: parseReach(value) };
   }
   if (action !== "check")
     throw new UsageError(
-      "usage: maru primary check | move | status | follow | back | forget",
+      "usage: classify primary check | move | status | follow | back | forget",
     );
   const [device, flag, value, ...extra] = rest;
   if (device === undefined || device.startsWith("--"))
     throw new UsageError(
-      "usage: maru primary check <device> [--reach <reach>]",
+      "usage: classify primary check <device> [--reach <reach>]",
     );
   if (flag === undefined) return { action, device };
   if (flag !== "--reach" || value === undefined || extra.length > 0) {
     throw new UsageError(
-      "usage: maru primary check <device> [--reach <reach>]",
+      "usage: classify primary check <device> [--reach <reach>]",
     );
   }
   return { action, device, reach: parseReach(value) };
@@ -131,7 +131,7 @@ function parsePrepare(argv: readonly string[]): PrimaryHostArgs {
     return { action: "prepare", move: null };
   if (argv.length === 2 && argv[0] === "--move" && argv[1] !== undefined)
     return { action: "prepare", move: argv[1] };
-  throw new UsageError("usage: maru primary prepare --check | --move <id>");
+  throw new UsageError("usage: classify primary prepare --check | --move <id>");
 }
 
 function parseReceive(argv: readonly string[]): PrimaryHostArgs {
@@ -145,7 +145,7 @@ function parseReceive(argv: readonly string[]): PrimaryHostArgs {
     extra.length > 0
   )
     throw new UsageError(
-      "usage: maru primary receive --move <id> --from http://127.0.0.1:<port>/move/<id>/bundle (the token on standard input)",
+      "usage: classify primary receive --move <id> --from http://127.0.0.1:<port>/move/<id>/bundle (the token on standard input)",
     );
   return { action: "receive", move, from };
 }

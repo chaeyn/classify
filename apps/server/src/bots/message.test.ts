@@ -74,15 +74,15 @@ describe("bot message args", () => {
       new UsageError("--urgent does not go with --no-handoff"),
     );
     expect(() => parseBotArgs(["message", "--handoff", "bot-2"])).toThrow(
-      new UsageError("usage: maru bot message [--urgent] [--handoff | --no-handoff] <bot> <text>"),
+      new UsageError("usage: classify bot message [--urgent] [--handoff | --no-handoff] <bot> <text>"),
     );
   });
 
   it("reports usage when the text or the action is missing", () => {
-    expect(() => parseBotArgs(["message"])).toThrow(new UsageError("usage: maru bot message [--urgent] [--handoff | --no-handoff] <bot> <text>"));
-    expect(() => parseBotArgs(["message", "bot-2"])).toThrow(new UsageError("usage: maru bot message [--urgent] [--handoff | --no-handoff] <bot> <text>"));
+    expect(() => parseBotArgs(["message"])).toThrow(new UsageError("usage: classify bot message [--urgent] [--handoff | --no-handoff] <bot> <text>"));
+    expect(() => parseBotArgs(["message", "bot-2"])).toThrow(new UsageError("usage: classify bot message [--urgent] [--handoff | --no-handoff] <bot> <text>"));
     expect(() => parseBotArgs(["message", "bot-2", "--file", "x"])).toThrow(new UsageError("unknown option --file"));
-    expect(() => parseBotArgs(["nope"])).toThrow(new UsageError("usage: maru bot ls | add | templates | set | rm | message | file"));
+    expect(() => parseBotArgs(["nope"])).toThrow(new UsageError("usage: classify bot ls | add | templates | set | rm | message | file"));
   });
 });
 
@@ -278,7 +278,7 @@ describe("bot messages", () => {
     await untilCaptured(world.captured, 2);
     const note = world.captured.find(isBotPrompt)?.note ?? "";
     expect(note).toContain("in the language the person uses in this conversation");
-    expect(note).toContain("run maru send --quiet: nothing is sent back");
+    expect(note).toContain("run classify send --quiet: nothing is sent back");
     releaseBotPrompt(world, "Noted, thanks!");
     await untilDone(world.db, sent.turn);
     await pause(30);

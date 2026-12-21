@@ -467,7 +467,7 @@ describe("maru serve --join", () => {
 
     await expect(startJoined(dataDir, home, url, { code: await joinCode(primary) })).rejects.toThrow(/already joined/);
     await expect(startJoined(dataDir, home, "http://127.0.0.1:1")).rejects.toThrow(/join another primary/);
-    await expect(startDaemon({ dataDir, home, port: 0, platform: "linux", env: {}, stderr: quiet })).rejects.toThrow(/run maru serve --join/);
+    await expect(startDaemon({ dataDir, home, port: 0, platform: "linux", env: {}, stderr: quiet })).rejects.toThrow(/run classify serve --join/);
     await expect(startJoined(dataDir, home, "http://127.0.0.1:1/path")).rejects.toThrow(/no path/);
   });
 

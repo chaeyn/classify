@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseAgentArgs } from "./agent-args.js";
 
-describe("maru agent install", () => {
+describe("classify agent install", () => {
   it("takes one engine name", () => {
     expect(parseAgentArgs(["install", "claude"])).toEqual({
       action: "install",
@@ -16,7 +16,7 @@ describe("maru agent install", () => {
       ["install", "claude", "codex"],
     ]) {
       expect(() => parseAgentArgs(argv)).toThrow(
-        "usage: maru agent install <name>",
+        "usage: classify agent install <name>",
       );
     }
   });

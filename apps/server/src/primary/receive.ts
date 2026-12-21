@@ -93,7 +93,7 @@ async function readStageKey(stage: string): Promise<string> {
     if (errorCode(error) === "ENOENT")
       throw new DaemonError(
         "refused",
-        "no move is prepared here. Run maru primary prepare first.",
+        "no move is prepared here. Run classify primary prepare first.",
       );
     throw error;
   }

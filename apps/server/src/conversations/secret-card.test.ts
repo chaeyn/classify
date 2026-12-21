@@ -57,8 +57,8 @@ describe("maru ask --secret parsing", () => {
   });
 
   it("refuses a missing target, a missing reason, and --secret with --option", () => {
-    expect(() => parseAskArgs(["--secret", "Key", "why"])).toThrow(/usage: maru ask --secret/);
-    expect(() => parseAskArgs(["--secret", "Key", "--to", "account:acct-1"])).toThrow(/usage: maru ask --secret/);
+    expect(() => parseAskArgs(["--secret", "Key", "why"])).toThrow(/usage: classify ask --secret/);
+    expect(() => parseAskArgs(["--secret", "Key", "--to", "account:acct-1"])).toThrow(/usage: classify ask --secret/);
     expect(() => parseAskArgs(["--secret", "Key", "--to", "account:acct-1", "--option", "A", "why"])).toThrow(/cannot be combined/);
   });
 });

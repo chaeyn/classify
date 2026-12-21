@@ -95,7 +95,7 @@ describe("mac permissions", () => {
     expect(parsePermissionTarget(terminal)).toBe("Terminal");
     const fix = permissionFixText(parsePermissionTarget(terminal));
     expect(fix).toContain("allow Terminal");
-    expect(fix).toContain("maru service install");
+    expect(fix).toContain("classify service install");
     expect(fix).not.toContain("/System/Applications");
   });
 

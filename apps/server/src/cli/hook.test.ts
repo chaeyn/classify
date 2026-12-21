@@ -3,7 +3,7 @@ import { METHOD_NAMES, MARU_COMMANDS } from "@chaeyn/maru-protocol";
 import { UsageError } from "../daemon/errors.js";
 import { parseArgs, USAGE } from "./run.js";
 
-describe("maru hook", () => {
+describe("classify hook", () => {
   it("parses ls, add, set, and rm", () => {
     expect(parseArgs(["hook", "ls"])).toEqual({ command: "hook", hook: { action: "ls" } });
     expect(parseArgs(["hook", "ls", "--bot", "bot-1"])).toEqual({ command: "hook", hook: { action: "ls", bot: "bot-1" } });

@@ -101,7 +101,7 @@ describe('the old main device', () => {
     expect(
       dialog.getByText(/Document edits this app still holds are kept and sent back/),
     ).toBeTruthy()
-    expect(dialog.getByText('maru primary back')).toBeTruthy()
+    expect(dialog.getByText('classify primary back')).toBeTruthy()
     expect(dialog.queryByRole('button', { name: 'Go back' })).toBeNull()
     expect(oldMain).not.toHaveBeenCalled()
   })
@@ -110,12 +110,12 @@ describe('the old main device', () => {
     const { api, oldMain } = stub({ kind: 'address', url: 'ws://127.0.0.1:8787' }, LATER, {
       state: 'failed',
       error: 'Home server could not be told to stop.',
-      command: 'maru primary back',
+      command: 'classify primary back',
     })
     const view = open(api)
     fireEvent.click(await view.findByRole('button', { name: 'Go back to Laptop' }))
     const dialog = within(await screen.findByRole('alertdialog'))
-    expect(dialog.getByText('This app runs maru primary back on this computer.')).toBeTruthy()
+    expect(dialog.getByText('This app runs classify primary back on this computer.')).toBeTruthy()
 
     await act(async () => {
       fireEvent.click(dialog.getByRole('button', { name: 'Go back' }))
@@ -125,7 +125,7 @@ describe('the old main device', () => {
     expect(dialog.getByRole('alert').textContent).toContain(
       'Home server could not be told to stop.',
     )
-    expect(dialog.getByRole('alert').textContent).toContain('maru primary back')
+    expect(dialog.getByRole('alert').textContent).toContain('classify primary back')
   })
 
   it('deletes the copy over ssh to the previous host', async () => {
@@ -135,7 +135,9 @@ describe('the old main device', () => {
     const view = open(api)
     fireEvent.click(await view.findByRole('button', { name: 'Delete the copy on Laptop' }))
     const dialog = within(await screen.findByRole('alertdialog'))
-    expect(dialog.getByText('This app runs maru primary forget over ssh to test-box.')).toBeTruthy()
+    expect(
+      dialog.getByText('This app runs classify primary forget over ssh to test-box.'),
+    ).toBeTruthy()
 
     await act(async () => {
       fireEvent.click(dialog.getByRole('button', { name: 'Delete copy' }))

@@ -74,7 +74,7 @@ function choiceMsg(
 
 export const demoMessages: Message[] = [
   msg('user', '오늘 일정 정리해 줘', 180),
-  msg('assistant', '## 오늘 일정\n\n회의가 **두 개** 있어요.\n\n1. 10:00 주간 스탠드업\n2. 15:30 디자인 리뷰 — *시안 3개* 검토\n\n| 시간 | 일정 | 장소 |\n|---|---|---|\n| 10:00 | 스탠드업 | 회의실 A |\n| 15:30 | 디자인 리뷰 | 온라인 |\n\n> 오후 1시~3시는 비어 있어서 집중 작업하기 좋아요.\n\n- [x] 보고서 초안\n- [ ] 메일 답장\n\n- `maru.service` 가 active입니다. 서버 안과 집 내부 주소 모두 HTTP 200으로 응답합니다.\n\n백업은 `maru backup status` 로 확인할 수 있어요.\n\n```bash\nmaru backup schedule --folder ~/Backups --at 03:00\n```\n\n자세한 건 [설치 문서](https://maru.chaeyn.com)를 보세요.', 179),
+  msg('assistant', '## 오늘 일정\n\n회의가 **두 개** 있어요.\n\n1. 10:00 주간 스탠드업\n2. 15:30 디자인 리뷰 — *시안 3개* 검토\n\n| 시간 | 일정 | 장소 |\n|---|---|---|\n| 10:00 | 스탠드업 | 회의실 A |\n| 15:30 | 디자인 리뷰 | 온라인 |\n\n> 오후 1시~3시는 비어 있어서 집중 작업하기 좋아요.\n\n- [x] 보고서 초안\n- [ ] 메일 답장\n\n- `maru.service` 가 active입니다. 서버 안과 집 내부 주소 모두 HTTP 200으로 응답합니다.\n\n백업은 `classify backup status` 로 확인할 수 있어요.\n\n```bash\nclassify backup schedule --folder ~/Backups --at 03:00\n```\n\n자세한 건 [설치 문서](https://maru.chaeyn.com)를 보세요.', 179),
   msg('user', 'Dana한테 3분기 보고서 요약 붙여서 보내 줘', 6),
   { ...msg('assistant', '', 5), kind: 'step', tool: 'shell', status: 'done', summary: 'systemctl is-active maru', narration: null } as unknown as Message,
   { ...msg('assistant', '', 5), kind: 'step', tool: 'shell', status: 'failed', summary: "python: can't open file '/app/bot.py': [Errno 13] Permission denied", narration: null } as unknown as Message,

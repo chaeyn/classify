@@ -20,7 +20,7 @@ afterEach(async () => {
   removeTempHomes();
 });
 
-describe("maru worker", () => {
+describe("classify worker", () => {
   it("parses the worker commands", async () => {
     expect(parseArgs(["worker", "ls", "--bot", "bot-1"])).toEqual({
       command: "worker",
@@ -97,13 +97,13 @@ describe("maru worker", () => {
       command: "worker",
       worker: { action: "switch", id: "wrk-1", account: "claude-2" },
     });
-    expect(() => parseArgs(["worker", "switch", "--id", "wrk-1"])).toThrow("usage: maru worker switch --id <id> --account <id>");
-    expect(() => parseArgs(["worker", "update", "--id", "wrk-1", "--account", "claude-2"])).toThrow("usage: maru worker update --id <id>");
-    expect(() => parseArgs(["worker"])).toThrow("usage: maru worker ls | start | update | finish | inbox | steer | stop | rerun | dismiss | switch");
+    expect(() => parseArgs(["worker", "switch", "--id", "wrk-1"])).toThrow("usage: classify worker switch --id <id> --account <id>");
+    expect(() => parseArgs(["worker", "update", "--id", "wrk-1", "--account", "claude-2"])).toThrow("usage: classify worker update --id <id>");
+    expect(() => parseArgs(["worker"])).toThrow("usage: classify worker ls | start | update | finish | inbox | steer | stop | rerun | dismiss | switch");
     expect(() => parseArgs(["worker", "start", "--title", "T"])).toThrow("worker start needs --title, --kind, and --prompt");
     expect(() => parseArgs(["worker", "start", "--title", "T", "--kind", "cron", "--prompt", "p"])).toThrow(/--kind must be/);
     expect(() => parseArgs(["worker", "finish", "--id", "wrk-1", "--status", "stale"])).toThrow("--status must be done, failed, or cancelled");
-    expect(() => parseArgs(["worker", "steer", "--id", "wrk-1"])).toThrow("usage: maru worker steer --id <id> <text>");
+    expect(() => parseArgs(["worker", "steer", "--id", "wrk-1"])).toThrow("usage: classify worker steer --id <id> <text>");
     expect(() => parseArgs(["worker", "ls", "--finished-before", "tomorrow"])).toThrow(/ISO 8601/);
     const help = await run(["--help"]);
     expect(help.exitCode).toBe(0);
@@ -181,8 +181,8 @@ describe("maru worker", () => {
       adapter: { action: "key-rm", name: "cursor-cloud" },
     });
     expect(() => parseArgs(["adapter", "key", "set", "jenkins"])).toThrow("unknown adapter jenkins");
-    expect(() => parseArgs(["adapter", "key"])).toThrow(/maru adapter key set/);
-    expect(() => parseArgs(["adapter", "key", "set"])).toThrow(/maru adapter key set/);
+    expect(() => parseArgs(["adapter", "key"])).toThrow(/classify adapter key set/);
+    expect(() => parseArgs(["adapter", "key", "set"])).toThrow(/classify adapter key set/);
     expect(() => parseArgs(["worker", "start", "--title", "T", "--kind", "other", "--prompt", "p", "--adapter-arg", "repo=a/b"])).toThrow(
       "--adapter-arg needs --adapter",
     );
@@ -281,7 +281,7 @@ describe("maru worker", () => {
       "github",
       "--adapter-arg",
       "repo=example/repo",
-    ])).toThrow("usage: maru worker update --id <id>");
+    ])).toThrow("usage: classify worker update --id <id>");
   });
 
   it("starts, updates, and finishes a worker through the socket", async () => {
@@ -349,7 +349,7 @@ describe("maru worker", () => {
     expect((await cli(["worker", "ls", "--bot", "bot-1"])).stdout).toContain("wrk-1  running  bot-1  Job\n");
     const missing = await cli(["worker", "start", "--title", "T", "--kind", "other", "--prompt", "p"]);
     expect(missing.exitCode).toBe(1);
-    expect(missing.stderr).toBe("maru: a start needs a bot\n");
+    expect(missing.stderr).toBe("classify: a start needs a bot\n");
     expect(db.prepare("SELECT id FROM turns WHERE trigger = 'worker'").all()).toEqual([]);
   });
 });

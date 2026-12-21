@@ -4,8 +4,8 @@ import { formatMediaSize, parseMediaCommand } from "./media.js";
 describe("media size command", () => {
   it("parses only size", () => {
     expect(parseMediaCommand(["size"])).toEqual({ command: "media" });
-    expect(() => parseMediaCommand([])).toThrow("usage: maru media size");
-    expect(() => parseMediaCommand(["size", "x"])).toThrow("usage: maru media size");
+    expect(() => parseMediaCommand([])).toThrow("usage: classify media size");
+    expect(() => parseMediaCommand(["size", "x"])).toThrow("usage: classify media size");
   });
 
   it("prints the count and the size", () => {

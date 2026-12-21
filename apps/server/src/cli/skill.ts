@@ -39,7 +39,7 @@ export function parseSkillArgs(argv: readonly string[]): SkillArgs {
       return { action };
     case "evidence": {
       const flags = parseFlags(rest, ["--conversation", "--bot", "--turn", "--limit"]);
-      if (flags.positionals.length > 0) throw new UsageError("usage: maru skill evidence [--conversation <id>] [--bot <id>] [--turn <id>]");
+      if (flags.positionals.length > 0) throw new UsageError("usage: classify skill evidence [--conversation <id>] [--bot <id>] [--turn <id>]");
       const limit = flags.values.get("--limit");
       return {
         action,
@@ -51,7 +51,7 @@ export function parseSkillArgs(argv: readonly string[]): SkillArgs {
     }
     case "reflect": {
       const flags = parseFlags(rest, ["--bot"]);
-      if (flags.positionals.length > 0) throw new UsageError("usage: maru skill reflect [--bot <id>]");
+      if (flags.positionals.length > 0) throw new UsageError("usage: classify skill reflect [--bot <id>]");
       return { action, ...optional("bot", flags.values.get("--bot")) };
     }
     case "proposal":
@@ -59,7 +59,7 @@ export function parseSkillArgs(argv: readonly string[]): SkillArgs {
     case "loop":
       return parseLoop(rest);
     default:
-      throw new UsageError("usage: maru skill ls | evidence | reflect | proposal | loop");
+      throw new UsageError("usage: classify skill ls | evidence | reflect | proposal | loop");
   }
 }
 
@@ -67,7 +67,7 @@ function parseProposal(argv: readonly string[]): SkillArgs {
   const [verb, ...rest] = argv;
   if (verb === "ls") {
     const flags = parseFlags(rest, ["--status"]);
-    if (flags.positionals.length > 0) throw new UsageError("usage: maru skill proposal ls [--status <status>]");
+    if (flags.positionals.length > 0) throw new UsageError("usage: classify skill proposal ls [--status <status>]");
     const status = flags.values.get("--status");
     if (status === undefined) return { action: "proposal-ls" };
     if (!(SKILL_PROPOSAL_STATUSES as readonly string[]).includes(status)) {
@@ -77,15 +77,15 @@ function parseProposal(argv: readonly string[]): SkillArgs {
   }
   if (verb === "show" || verb === "approve" || verb === "reject") {
     const [id, ...extra] = rest;
-    if (id === undefined || extra.length > 0) throw new UsageError(`usage: maru skill proposal ${verb} <id>`);
+    if (id === undefined || extra.length > 0) throw new UsageError(`usage: classify skill proposal ${verb} <id>`);
     return { action: `proposal-${verb}`, id };
   }
-  throw new UsageError("usage: maru skill proposal ls | show | approve | reject");
+  throw new UsageError("usage: classify skill proposal ls | show | approve | reject");
 }
 
 function parseLoop(argv: readonly string[]): SkillArgs {
   const flags = parseFlags(argv, ["--judge", "--bot"]);
-  if (flags.positionals.length > 1) throw new UsageError("usage: maru skill loop [on|off] [--judge <0-100>] [--bot <id>|none]");
+  if (flags.positionals.length > 1) throw new UsageError("usage: classify skill loop [on|off] [--judge <0-100>] [--bot <id>|none]");
   const [state] = flags.positionals;
   if (state !== undefined && state !== "on" && state !== "off") throw new UsageError("skill loop takes on or off");
   const judge = flags.values.get("--judge");

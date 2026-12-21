@@ -149,7 +149,7 @@ export function formatStatus(status: DaemonStatus): string {
       `device: ${status.join.device}`,
       `link: ${status.join.state}`,
       `last seq: ${status.join.lastSeq === null ? "none" : String(status.join.lastSeq)}`,
-      ...(status.join.movedTo === undefined ? [] : [`the main device moved to ${status.join.movedTo}. Run maru primary follow <reach> to follow it.`]),
+      ...(status.join.movedTo === undefined ? [] : [`the main device moved to ${status.join.movedTo}. Run classify primary follow <reach> to follow it.`]),
     ]),
     "",
   ].join("\n");

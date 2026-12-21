@@ -25,7 +25,7 @@ export const COLLECTION_USAGE = `  collection query <id> [--view <id>] [--filter
 `;
 
 const QUERY_USAGE =
-  "usage: maru collection query <id> [--view <id>] [--filter <property> <op> [value]] [--sort <property> asc|desc] [--limit <n>] [--cursor <token>]";
+  "usage: classify collection query <id> [--view <id>] [--filter <property> <op> [value]] [--sort <property> asc|desc] [--limit <n>] [--cursor <token>]";
 
 export function parseCollectionArgs(argv: readonly string[]): CollectionArgs {
   if (argv[0] !== "query") throw new UsageError(QUERY_USAGE);

@@ -153,7 +153,7 @@ describe('startServer', () => {
     expect(calls).toEqual([[host.bundledNode, join(dir, 'app', ...BIN), 'service', 'install']])
   })
 
-  it('fails with the last line of maru service install', async () => {
+  it('fails with the last line of classify service install', async () => {
     const { host } = fakeHost({
       run: (_command, args) =>
         args.includes('service')
@@ -163,7 +163,7 @@ describe('startServer', () => {
     await copyServer(host)
     expect(await startServer(host, B)).toEqual({
       ok: false,
-      reason: 'maru service install failed: launchctl bootstrap failed',
+      reason: 'classify service install failed: launchctl bootstrap failed',
     })
   })
 

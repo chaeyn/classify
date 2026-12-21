@@ -153,6 +153,24 @@ describe("carrying over ssh", () => {
     );
   });
 
+  it("strips the classify prefix from a failed remote command", async () => {
+    const { run } = recorder([
+      {
+        status: 1,
+        stdout: "",
+        stderr: "classify: this computer already holds a main device\n",
+      },
+    ]);
+    const target = sshCarryTarget({
+      host: "test-box",
+      serverDir: "/unused",
+      run,
+    });
+    await expect(target.prepare("move-1")).rejects.toThrow(
+      "ssh to test-box: this computer already holds a main device",
+    );
+  });
+
   it("refuses to install when this computer kept no installer copy", async () => {
     const { home } = tempHome();
     const { run } = recorder([{ status: 127, stdout: "", stderr: "" }]);

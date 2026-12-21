@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { TURN_TOKEN_ENV } from "../approvals/constants.js";
 import { parseSendArgs, runSend } from "./send.js";
 
-describe("maru send arguments", () => {
+describe("classify send arguments", () => {
   it("tells a plain post from a progress line", () => {
     expect(parseSendArgs(["Two", "meetings"])).toEqual({ text: "Two meetings", post: "message" });
     expect(parseSendArgs(["--progress", "Reading", "mail"])).toEqual({ text: "Reading mail", post: "progress" });
@@ -34,7 +34,7 @@ describe("maru send arguments", () => {
   });
 });
 
-describe("maru send to an older server", () => {
+describe("classify send to an older server", () => {
   const dirs: string[] = [];
   const servers: Server[] = [];
 

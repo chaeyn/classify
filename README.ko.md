@@ -72,14 +72,14 @@ curl -fsSL https://classify.chaeyn.com/install.sh | sh
 
 ```sh
 curl -fsSL https://classify.chaeyn.com/install.sh | sh -s -- --server --service
-maru status
+classify status
 ```
 
-설치 스크립트는 GitHub에서 릴리스 소스를 내려받아 `~/.local/share/maru-server`에 서버를 빌드하고 `~/.local/bin/maru`를 링크해요. Mac에서 `--server`는 앱이 서버를 설치한다는 안내만 출력해요.
+설치 스크립트는 GitHub에서 릴리스 소스를 내려받아 `~/.local/share/maru-server`에 서버를 빌드하고 `~/.local/bin/classify`와 `~/.local/bin/maru`(호환 별칭)를 링크해요. Mac에서 `--server`는 앱이 서버를 설치한다는 안내만 출력해요.
 
 **체크아웃에서.** 직접 만든 빌드를 설치하려면 저장소를 clone하고 그 안에서 설치 스크립트를 실행해요: `MARU_SERVER_SOURCE=<checkout> sh scripts/install.sh --server --service`.
 
-**짝짓기와 로그인.** **Get started**에서 **This computer**나 ssh로 접속할 내 서버를 골라요. 직접 짝지으려면 서버에서 `maru device pair <name>`을 실행하고 나온 코드를 앱에 입력해요. 그다음 **Models** 페이지에서 모델 계정을 연결하고 첫 메시지를 보내요.
+**짝짓기와 로그인.** **Get started**에서 **This computer**나 ssh로 접속할 내 서버를 골라요. 직접 짝지으려면 서버에서 `classify device pair <name>`을 실행하고 나온 코드를 앱에 입력해요. 그다음 **Models** 페이지에서 모델 계정을 연결하고 첫 메시지를 보내요.
 
 앱은 스스로 업데이트해요. 연결되지 않으면 **Settings → Connection → Diagnostics**가 원인을 알려 주고 **Copy diagnostics**가 있어요.
 
@@ -112,7 +112,7 @@ flowchart LR
 | 구성 요소                                             | 위치                                       |
 | ----------------------------------------------------- | ------------------------------------------ |
 | 데스크톱 앱 (Electron, React)                         | [`apps/desktop`](apps/desktop)             |
-| Classify Server (Node, SQLite)와 `maru` CLI           | [`apps/server`](apps/server)               |
+| Classify Server (Node, SQLite)와 `classify` CLI        | [`apps/server`](apps/server)               |
 | 프로토콜, runner, 로그인, 공용 패키지                 | [`packages/`](packages)                    |
 | 커넥터 카탈로그                                       | [`catalog/`](catalog)                      |
 | 내장 스킬과 선택 플러그인                             | [`skills/`](skills), [`plugins/`](plugins) |
@@ -137,7 +137,7 @@ Linux에서 Electron이 `chrome-sandbox` 오류로 멈추면 `node_modules/elect
 
 릴리스를 만들지 않고 변경을 확인하는 방법과 릴리스 절차: [docs/releasing.md](docs/releasing.md).
 
-OpenClaw에서 오셨다면: `maru import openclaw`가 봇, 대화, Routine, 미디어를 가져와요. 먼저 dry run과 보고서를 보여 줘요.
+OpenClaw에서 오셨다면: `classify import openclaw`가 봇, 대화, Routine, 미디어를 가져와요. 먼저 dry run과 보고서를 보여 줘요.
 
 ## Contributing
 

@@ -44,7 +44,7 @@ describe("oauth connector sign-in", () => {
     expect(first.stderr).not.toContain(ACCESS);
     expect(first.stderr).not.toContain(REFRESH);
     expect(prompts.join("")).toContain(`${issuer.origin}/authorize`);
-    expect(prompts.join("")).toContain("maru: could not open a browser.");
+    expect(prompts.join("")).toContain("classify: could not open a browser.");
     expect(issuer.counts.register).toBe(1);
     expect(issuer.counts.token).toBe(1);
     const seal = await daemon.secrets.get("connection/cloud-work");
@@ -89,7 +89,7 @@ describe("oauth connector sign-in", () => {
       expect(signed).toMatchObject({ exitCode: 0, stdout: "signed in cloud/work\n" });
       expect(opened).toBe(0);
       const text = prompts.join("");
-      expect(text).toContain("maru: this machine has no browser (an ssh session or no display)");
+      expect(text).toContain("classify: this machine has no browser (an ssh session or no display)");
       expect(text).toContain("Copy the whole address from its address bar, paste it here");
       expect(text).toContain("Connect apps");
       expect(text).not.toContain(ACCESS);
@@ -114,7 +114,7 @@ describe("oauth connector sign-in", () => {
     });
     expect(signed.exitCode).toBe(0);
     expect(opened).toBe(0);
-    expect(prompts.join("")).not.toContain("maru: ");
+    expect(prompts.join("")).not.toContain("classify: ");
   });
 
   it("says why when the browser never comes back", async () => {
@@ -129,7 +129,7 @@ describe("oauth connector sign-in", () => {
     });
     expect(signed.exitCode).toBe(1);
     expect(signed.stderr).toContain(
-      "maru: the sign-in callback timed out: the browser never came back to http://127.0.0.1 on this machine.",
+      "classify: the sign-in callback timed out: the browser never came back to http://127.0.0.1 on this machine.",
     );
     expect(signed.stderr).toContain("A browser on another computer cannot reach it. Run again with --paste");
   });
@@ -144,7 +144,7 @@ describe("oauth connector sign-in", () => {
     });
     expect(refused.exitCode).toBe(1);
     expect(refused.stderr).toBe(
-      "maru: the server only allows approved apps to sign in this way; use another connector or a client id of your own app\n",
+      "classify: the server only allows approved apps to sign in this way; use another connector or a client id of your own app\n",
     );
     expect(refused.stdout).toBe("");
     expect(issuer.counts.register).toBe(1);
@@ -165,7 +165,7 @@ describe("oauth connector sign-in", () => {
     ).toBe(0);
     const missing = await run(["connector", "signin", "cloud", "--label", "work"], { env, home, platform: "linux" });
     expect(missing.exitCode).toBe(1);
-    expect(missing.stderr).toBe("maru: a client id is required\n");
+    expect(missing.stderr).toBe("classify: a client id is required\n");
     expect(missing.stdout).toBe("");
     expect(issuer.counts.token).toBe(0);
 
@@ -281,7 +281,7 @@ describe("oauth connector sign-in", () => {
       },
     });
     expect(signed.exitCode).toBe(1);
-    expect(signed.stderr).toBe("maru: an oauth connector needs a remote url\n");
+    expect(signed.stderr).toBe("classify: an oauth connector needs a remote url\n");
     expect(calls).toBe(0);
   });
 });

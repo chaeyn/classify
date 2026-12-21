@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parseArgs } from "./run.js";
 import { nextPosition, parseArtifactArgs, parseDocumentArgs } from "./artifact.js";
 
-describe("maru artifact", () => {
+describe("classify artifact", () => {
   it("parses list, show, create, and write", () => {
     expect(parseArgs(["artifact", "cat", "document-1"])).toEqual({ command: "artifact", artifact: { action: "cat", id: "document-1" } });
     expect(() => parseArgs(["note", "ls"])).toThrow(/unknown command note/);
@@ -39,17 +39,17 @@ describe("maru artifact", () => {
   });
 
   it("rejects a missing id, a bad kind, and an unknown flag", () => {
-    expect(() => parseDocumentArgs([])).toThrow(/usage: maru artifact/);
+    expect(() => parseDocumentArgs([])).toThrow(/usage: classify artifact/);
     expect(() => parseArtifactArgs(["ls", "extra"])).toThrow(/unknown option/);
-    expect(() => parseDocumentArgs(["cat"])).toThrow(/maru artifact cat/);
+    expect(() => parseDocumentArgs(["cat"])).toThrow(/classify artifact cat/);
     expect(() => parseDocumentArgs(["write", "document-1"])).toThrow(/--body/);
-    expect(() => parseDocumentArgs(["new", "--kind", "folder"])).toThrow(/maru artifact new/);
+    expect(() => parseDocumentArgs(["new", "--kind", "folder"])).toThrow(/classify artifact new/);
     expect(() => parseDocumentArgs(["new", "--nope"])).toThrow(/unknown option/);
     expect(() => parseDocumentArgs(["write", "document-1", "--body"])).toThrow(/--body/);
-    expect(() => parseDocumentArgs(["search"])).toThrow(/maru artifact search/);
-    expect(() => parseDocumentArgs(["search", "--limit", "0", "hello"])).toThrow(/maru artifact search/);
+    expect(() => parseDocumentArgs(["search"])).toThrow(/classify artifact search/);
+    expect(() => parseDocumentArgs(["search", "--limit", "0", "hello"])).toThrow(/classify artifact search/);
     expect(() => parseDocumentArgs(["search", "--nope", "hello"])).toThrow(/unknown option/);
-    expect(() => parseDocumentArgs(["backlinks"])).toThrow(/maru artifact backlinks/);
+    expect(() => parseDocumentArgs(["backlinks"])).toThrow(/classify artifact backlinks/);
   });
 
   it("parses move, trash, restore, revisions, and revert", () => {
@@ -68,14 +68,14 @@ describe("maru artifact", () => {
     expect(parseDocumentArgs(["rm", "document-1"])).toEqual({ action: "rm", id: "document-1" });
     expect(parseDocumentArgs(["restore", "document-1"])).toEqual({ action: "restore", id: "document-1" });
     expect(parseDocumentArgs(["revisions", "document-1"])).toEqual({ action: "revisions", id: "document-1" });
-    expect(() => parseDocumentArgs(["mv", "document-1"])).toThrow(/maru artifact mv/);
-    expect(() => parseDocumentArgs(["mv", "document-1", "--parent", "document-2", "--root"])).toThrow(/maru artifact mv/);
+    expect(() => parseDocumentArgs(["mv", "document-1"])).toThrow(/classify artifact mv/);
+    expect(() => parseDocumentArgs(["mv", "document-1", "--parent", "document-2", "--root"])).toThrow(/classify artifact mv/);
     expect(() => parseDocumentArgs(["mv", "document-1", "--position", "a0", "--position", "a00"])).toThrow(/twice/);
     expect(() => parseDocumentArgs(["mv", "document-1", "--nope"])).toThrow(/unknown option/);
-    expect(() => parseDocumentArgs(["rm"])).toThrow(/maru artifact rm/);
-    expect(() => parseDocumentArgs(["restore", "document-1", "extra"])).toThrow(/maru artifact restore/);
-    expect(() => parseDocumentArgs(["revisions"])).toThrow(/maru artifact revisions/);
-    expect(() => parseDocumentArgs(["revert", "document-1"])).toThrow(/maru artifact revert/);
+    expect(() => parseDocumentArgs(["rm"])).toThrow(/classify artifact rm/);
+    expect(() => parseDocumentArgs(["restore", "document-1", "extra"])).toThrow(/classify artifact restore/);
+    expect(() => parseDocumentArgs(["revisions"])).toThrow(/classify artifact revisions/);
+    expect(() => parseDocumentArgs(["revert", "document-1"])).toThrow(/classify artifact revert/);
   });
 
   it("places the first sibling at a0 and appends 0 after the last", () => {

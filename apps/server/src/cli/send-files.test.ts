@@ -23,7 +23,7 @@ afterEach(async () => {
   removeTempHomes();
 });
 
-describe("maru send with several files", () => {
+describe("classify send with several files", () => {
   it("posts one message with every file in order and the text once", async () => {
     const fixture = await serve();
     const bot = await asBot(fixture, "shots-bot");

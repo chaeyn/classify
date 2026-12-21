@@ -21,13 +21,13 @@ export function parseUsageCommand(argv: readonly string[]): UsageCommand {
   if (argv.length === 0) return { command: "usage", refresh: false };
   if (argv.length === 1 && argv[0] === "--refresh") return { command: "usage", refresh: true };
   if (argv[0] === "tokens") return parseTokensCommand(argv.slice(1));
-  throw new UsageError("usage: maru usage [--refresh] | maru usage tokens [--days <n>]");
+  throw new UsageError("usage: classify usage [--refresh] | classify usage tokens [--days <n>]");
 }
 
 function parseTokensCommand(argv: readonly string[]): UsageCommand {
   if (argv.length === 0) return { command: "usage-tokens", days: 1 };
   const days = argv.length === 2 && argv[0] === "--days" && /^\d+$/.test(argv[1] ?? "") ? Number(argv[1]) : 0;
-  if (days < 1 || days > TOKEN_DAYS_MAX) throw new UsageError(`usage: maru usage tokens [--days <1-${String(TOKEN_DAYS_MAX)}>]`);
+  if (days < 1 || days > TOKEN_DAYS_MAX) throw new UsageError(`usage: classify usage tokens [--days <1-${String(TOKEN_DAYS_MAX)}>]`);
   return { command: "usage-tokens", days };
 }
 

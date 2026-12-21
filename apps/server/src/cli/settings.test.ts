@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { UsageError } from "../daemon/errors.js";
 import { parseSettingsArgs } from "./settings.js";
 
-describe("maru settings set --name", () => {
+describe("classify settings set --name", () => {
   it("sets and clears the person's name", () => {
     expect(parseSettingsArgs(["set", "--name", "Test Person"])).toMatchObject({
       action: "set",
@@ -31,7 +31,7 @@ describe("maru settings set --name", () => {
   });
 });
 
-describe("maru settings set --reply-suggest", () => {
+describe("classify settings set --reply-suggest", () => {
   it("sets reply suggestions on and off", () => {
     expect(parseSettingsArgs(["set", "--reply-suggest", "on"])).toMatchObject({ action: "set", replySuggest: true });
     expect(parseSettingsArgs(["set", "--reply-suggest=off"])).toMatchObject({ action: "set", replySuggest: false });
@@ -43,7 +43,7 @@ describe("maru settings set --reply-suggest", () => {
   });
 });
 
-describe("maru settings set CLI-only keys", () => {
+describe("classify settings set CLI-only keys", () => {
   it("parses cleanup thresholds and episodic retention", () => {
     expect(
       parseSettingsArgs([

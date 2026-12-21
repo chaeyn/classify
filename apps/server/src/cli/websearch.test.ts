@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { formatWebSearch, parseWebSearchArgs } from "./websearch.js";
 
-describe("maru websearch", () => {
+describe("classify websearch", () => {
   it("parses each action and never takes a key as an argument", () => {
     expect(parseWebSearchArgs(["ls"])).toEqual({ action: "ls" });
     expect(parseWebSearchArgs(["set", "exa"])).toEqual({ action: "set-key", provider: "exa" });

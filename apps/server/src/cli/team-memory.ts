@@ -18,11 +18,11 @@ export const TEAM_MEMORY_USAGE = `  team memory ls [--team <id>]         show th
                                        remove a team rule
 `;
 
-const COMMAND_USAGE = "usage: maru team memory ls | add | edit | rm";
-const LS_USAGE = "usage: maru team memory ls [--team <id>]";
-const ADD_USAGE = "usage: maru team memory add <rule> [--team <id>]";
-const EDIT_USAGE = "usage: maru team memory edit --old <text> <rule> [--team <id>]";
-const RM_USAGE = "usage: maru team memory rm --old <text> [--team <id>]";
+const COMMAND_USAGE = "usage: classify team memory ls | add | edit | rm";
+const LS_USAGE = "usage: classify team memory ls [--team <id>]";
+const ADD_USAGE = "usage: classify team memory add <rule> [--team <id>]";
+const EDIT_USAGE = "usage: classify team memory edit --old <text> <rule> [--team <id>]";
+const RM_USAGE = "usage: classify team memory rm --old <text> [--team <id>]";
 
 export function parseTeamMemoryArgs(argv: readonly string[]): TeamMemoryArgs {
   const [action, ...rest] = argv;

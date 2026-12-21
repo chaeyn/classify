@@ -9,15 +9,15 @@ import type { CliResult } from "./run.js";
 const IMPORT_TIMEOUT_MS = 600_000;
 const DOCUMENT_IMPORT_TIMEOUT_MS = 30_000;
 
-const SYNTHETIC_USAGE = "usage: maru import synthetic --label <label> [--kind notion|obsidian]";
-const OBSIDIAN_USAGE = "usage: maru import obsidian --label <label> --from <vault folder> [--dry-run]";
-const NOTION_USAGE = "usage: maru import notion --label <label> [--inventory <export.zip>] [--dry-run] [--forget]";
+const SYNTHETIC_USAGE = "usage: classify import synthetic --label <label> [--kind notion|obsidian]";
+const OBSIDIAN_USAGE = "usage: classify import obsidian --label <label> --from <vault folder> [--dry-run]";
+const NOTION_USAGE = "usage: classify import notion --label <label> [--inventory <export.zip>] [--dry-run] [--forget]";
 const SECRET_FLAG = /^--(?:secret|token|key|api-key)(?:=|$)/;
 
-const OPENCLAW_USAGE = "usage: maru import openclaw [--from <dir>] [--dry-run]";
+const OPENCLAW_USAGE = "usage: classify import openclaw [--from <dir>] [--dry-run]";
 const GROK_USAGE = [
-  "usage: maru import grok-bot [--bundle <zip>] [--from <dir>] [--export <dir>] [--device <name>] [--dry-run]",
-  "usage: maru import grok-bot --save-skill <dir>",
+  "usage: classify import grok-bot [--bundle <zip>] [--from <dir>] [--export <dir>] [--device <name>] [--dry-run]",
+  "usage: classify import grok-bot --save-skill <dir>",
 ].join("\n");
 
 export type ImportArgs =
@@ -422,7 +422,7 @@ async function runObsidian(
 }
 
 function sessionUsage(source: string): string {
-  return `usage: maru import ${source} --bot <id> [--device <name>] [--from <dir>] [--dry-run]`;
+  return `usage: classify import ${source} --bot <id> [--device <name>] [--from <dir>] [--dry-run]`;
 }
 
 function readOption(

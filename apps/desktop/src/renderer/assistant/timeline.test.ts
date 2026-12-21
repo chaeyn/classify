@@ -983,6 +983,35 @@ describe('buildTimeline work items', () => {
     ])
   })
 
+  it('recognizes classify progress sends from every CLI form and legacy maru', () => {
+    const startedAt = at(15, 10, 0)
+    const timestamp = startedAt + 1000
+    const workTurn = { id: 'turn', state: 'done', startedAt, endedAt: timestamp + 1000 } as const
+    const forms = [
+      `classify send --progress 'bare'`,
+      `"$HOME/.local/bin/classify" send --progress 'quoted'`,
+      `$HOME/.local/bin/classify send --progress 'home'`,
+      `~/.local/bin/classify send --progress 'tilde'`,
+      `/Users/test/.local/bin/classify send --progress 'abs'`,
+      `maru send --progress 'legacy'`,
+    ]
+    const texts = ['bare', 'quoted', 'home', 'tilde', 'abs', 'legacy']
+    const commands: Message[] = forms.map((command, index) => ({
+      ...toolMessage(`c${index}`, timestamp),
+      workTurn,
+      seq: index + 1,
+      tool: { tool: 'shell', title: command, input: JSON.stringify({ command }), output: null },
+    }))
+    const posts: Message[] = texts.map((text, index) => ({
+      ...message(text, 'assistant', timestamp),
+      progressNote: true,
+      serverTurnId: workTurn.id,
+      seq: index + 2,
+    }))
+    const items = build([message('q', 'user', startedAt), ...commands, ...posts])
+    expect(works(items)[0]?.progressNotes?.map((note) => note.text)).toEqual(texts)
+  })
+
   it('keeps a live note visible until the matching step arrives', () => {
     const startedAt = at(15, 10, 0)
     const timestamp = startedAt + 1000

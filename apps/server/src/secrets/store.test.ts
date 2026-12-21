@@ -68,7 +68,7 @@ describe("sealed store", () => {
     expect(store.locked()).toBe(true);
     expect(store.source()).toBe("none");
     expect(store.reason()).toMatch(/systemd credential/);
-    expect(store.reason()).toMatch(/maru unlock/);
+    expect(store.reason()).toMatch(/classify unlock/);
     expect(store.reason()).toMatch(/plain-text/);
     await expect(store.put("account", CANARY)).rejects.toThrow(DaemonError);
     await expect(store.put("account", CANARY)).rejects.toThrow(/plain-text/);
@@ -163,7 +163,7 @@ describe("sealed store", () => {
     const store = await open(dataDir, lines, {}, { platform: "darwin", keychain });
     expect(store.locked()).toBe(true);
     expect(store.reason()).toMatch(/Keychain/);
-    expect(store.reason()).toMatch(/maru unlock/);
+    expect(store.reason()).toMatch(/classify unlock/);
     expect(store.reason()).toMatch(/plain-text/);
     await expect(store.put("account", CANARY)).rejects.toThrow(/Keychain/);
     await expect(stat(secretsFile(dataDir))).rejects.toThrow();

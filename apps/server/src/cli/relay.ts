@@ -11,7 +11,7 @@ export const RELAY_USAGE = `  relay [list] | add <url> | remove <url> | deploy
                                        manage the encrypted relay
 `;
 
-const RELAY_COMMAND_USAGE = "usage: maru relay [list] | maru relay add <url> | maru relay remove <url> | maru relay deploy";
+const RELAY_COMMAND_USAGE = "usage: classify relay [list] | classify relay add <url> | classify relay remove <url> | classify relay deploy";
 
 export type RelayArgs =
   | { readonly action: "list" }

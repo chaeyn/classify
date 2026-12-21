@@ -34,15 +34,15 @@ export function parseLaterArgs(argv: readonly string[]): LaterArgs {
   }
   if (first === "rm") {
     const [id, ...extra] = rest;
-    if (id === undefined || id.startsWith("-") || extra.length > 0) throw new UsageError("usage: maru later rm <id>");
+    if (id === undefined || id.startsWith("-") || extra.length > 0) throw new UsageError("usage: classify later rm <id>");
     return { action: "rm", id };
   }
   const bag = parseFlags(argv);
   if ((bag.inMinutes === undefined) === (bag.at === undefined)) {
-    throw new UsageError("usage: maru later --in <minutes> <note> | --at <iso time> <note>");
+    throw new UsageError("usage: classify later --in <minutes> <note> | --at <iso time> <note>");
   }
   const note = bag.words.join(" ").trim();
-  if (note.length === 0) throw new UsageError("usage: maru later --in <minutes> <note>: the note is missing");
+  if (note.length === 0) throw new UsageError("usage: classify later --in <minutes> <note>: the note is missing");
   if (note.length > 1000) throw new UsageError("the note is at most 1000 characters");
   return {
     action: "add",

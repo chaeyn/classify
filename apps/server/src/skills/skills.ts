@@ -56,13 +56,18 @@ export function listSkills(dataDir: string): SkillInfo[] {
   return skills;
 }
 
-export function readSkill(dataDir: string, name: string): string | null {
+function readSkillFile(dataDir: string, name: string): string | null {
   if (!SKILL_NAME.test(name)) return null;
   try {
     return readFileSync(join(skillsRoot(dataDir), name, "SKILL.md"), "utf8");
   } catch {
     return null;
   }
+}
+
+export function readSkill(dataDir: string, name: string): string | null {
+  if (name !== "maru") return readSkillFile(dataDir, name);
+  return readSkillFile(dataDir, "classify") ?? readSkillFile(dataDir, name);
 }
 
 export function ensureShippedSkills(dataDir: string): void {
@@ -122,7 +127,7 @@ function removeStaleLinks(root: string, shipped: string): void {
 export function shippedSkillsRoot(from: string = import.meta.url): string | null {
   let dir = dirname(fileURLToPath(from));
   for (let depth = 0; depth < 8; depth += 1) {
-    const marker = join(dir, "skills", "maru", "SKILL.md");
+    const marker = join(dir, "skills", "classify", "SKILL.md");
     if (existsSync(marker)) return join(dir, "skills");
     const parent = dirname(dir);
     if (parent === dir) break;

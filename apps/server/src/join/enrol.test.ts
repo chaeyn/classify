@@ -95,7 +95,7 @@ describe("maru join", () => {
     const refused = await joinCli(dataDir, home, [main.url, "--code", code]);
 
     expect(refused.exitCode).toBe(1);
-    expect(refused.stderr).toBe(`maru: ${HOLDS_CONVERSATIONS}\n`);
+    expect(refused.stderr).toBe(`classify: ${HOLDS_CONVERSATIONS}\n`);
     expect((await readdir(dataDir)).sort()).toEqual(before);
     const fresh = tempHome();
     expect((await joinCli(fresh.dataDir, fresh.home, [main.url, "--code", code])).exitCode).toBe(0);
@@ -139,7 +139,7 @@ describe("maru join", () => {
     await stop(joined);
 
     expect(again.exitCode).toBe(1);
-    expect(again.stderr).toBe(`maru: ${SERVER_RUNNING}\n`);
+    expect(again.stderr).toBe(`classify: ${SERVER_RUNNING}\n`);
     const record = await readJoin(dataDir);
     expect(record).toMatchObject({ device: first?.device, publicKey: first?.publicKey });
     await expect(readDeviceKey(dataDir, record?.publicKey ?? "")).resolves.toBeDefined();

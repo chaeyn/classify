@@ -29,12 +29,12 @@ Classify Server holds your bots and conversations and keeps working while the ap
 
 ```sh
 ssh <host> 'curl -fsSL https://classify.chaeyn.com/install.sh | sh -s -- --server --service'
-ssh <host> '~/.local/bin/maru status'
+ssh <host> '~/.local/bin/classify status'
 ```
 
-`maru service install` turns on lingering on Linux so the server keeps running after you sign out. When it cannot, it prints a warning; run `sudo loginctl enable-linger $USER` there once.
+`classify service install` turns on lingering on Linux so the server keeps running after you sign out. When it cannot, it prints a warning; run `sudo loginctl enable-linger $USER` there once.
 
-The installer builds the server into `~/.local/share/maru-server`, links `~/.local/bin/maru`, and with `--service` starts it as a systemd user service. The Mac app uses the same directory and link, and a launchd agent. `maru status` prints `status: running` when it works. The server listens on `127.0.0.1:8787` only. Its data is in `~/.maru`.
+The installer builds the server into `~/.local/share/maru-server`, links `~/.local/bin/classify` and `~/.local/bin/maru` (a compatibility alias), and with `--service` starts it as a systemd user service. The Mac app uses the same directory and links, and a launchd agent. `classify status` prints `status: running` when it works. The server listens on `127.0.0.1:8787` only. Its data is in `~/.maru`.
 
 ## 3. From a checkout
 
@@ -53,7 +53,7 @@ Open Classify. The chat area shows **Get started**.
 2. **Connect an account** opens **Settings → Models**. Add an API key or sign in to a subscription. A Claude subscription uses Claude Code on the server computer.
 3. **Create your first bot**, and send it a message.
 
-To pair by hand instead, run `maru device pair "My Mac"` on the server. It prints a code that works once, for ten minutes. In **Settings → Connection**, enter the server address (`ws://127.0.0.1:8787` when the server runs on this Mac) and the code, and press **Pair**.
+To pair by hand instead, run `classify device pair "My Mac"` on the server. It prints a code that works once, for ten minutes. In **Settings → Connection**, enter the server address (`ws://127.0.0.1:8787` when the server runs on this Mac) and the code, and press **Pair**.
 
 ## 5. Stay up to date
 
@@ -71,8 +71,8 @@ The installer prints the command that restarts the service.
 
 - **The app does not connect.** The main window and **Settings → Connection** name the cause. **Settings → Connection → Diagnostics** has **Copy diagnostics** and **Open logs folder**. The app log is `~/Library/Application Support/Classify/logs/main.log`.
 - **From a terminal**, `/Applications/Classify.app/Contents/MacOS/Classify --diag` prints the build, the connection without secrets, and the result of one connect attempt.
-- **The server.** `maru status` and `maru doctor`. The server log is `~/.maru/logs/daemon.log`. Restart it with `launchctl kickstart -k gui/$(id -u)/com.maru.server` (macOS) or `systemctl --user restart maru.service` (Linux).
-- **A missing tool.** `maru doctor` lists the tools each computer needs, with an Install or Copy command. Classify installs tmux (and cua-driver on a Mac) in the background the first time it starts, when that needs no prompt. Pass `--no-deps` to the installer, or set `MARU_NO_DEPS=1` for the server, to turn the background install off.
-- **Remove a paired device.** `maru device ls`, then `maru device revoke <id>`.
+- **The server.** `classify status` and `classify doctor`. The server log is `~/.maru/logs/daemon.log`. Restart it with `launchctl kickstart -k gui/$(id -u)/com.maru.server` (macOS) or `systemctl --user restart maru.service` (Linux).
+- **A missing tool.** `classify doctor` lists the tools each computer needs, with an Install or Copy command. Classify installs tmux (and cua-driver on a Mac) in the background the first time it starts, when that needs no prompt. Pass `--no-deps` to the installer, or set `MARU_NO_DEPS=1` for the server, to turn the background install off.
+- **Remove a paired device.** `classify device ls`, then `classify device revoke <id>`.
 
 Still stuck? Ask in [GitHub Discussions](https://github.com/chaeyn/classify/discussions) or [open an issue](https://github.com/chaeyn/classify/issues/new/choose).

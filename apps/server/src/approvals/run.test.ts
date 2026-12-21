@@ -80,6 +80,21 @@ describe("maru ask --run", () => {
     expect(ran?.target.includes(COMMAND)).toBe(true);
   });
 
+  it("runs a classify command posted on a card the same way as a maru command", async () => {
+    const command = 'classify profile write --text "Likes tea"';
+    const world = await boot(undefined, command);
+    const card = await postedCard(world);
+    expect(card.run).toEqual({ command, reason: REASON, binding: runBindingOf(command), approval: card.run.approval });
+    ok<"approval.resolve">(
+      await world.a.call("approval.resolve", { id: card.run.approval, decision: "allow-once", key: "classify-1" }),
+    );
+    await world.b.waitFor(
+      (event) => event.event === "message" && event.data.id === card.id && outcomeOf(event.data) === "ran",
+    );
+    await untilReply(world);
+    expect(readFileSync(profilePath(world), "utf8")).toBe("Likes tea");
+  });
+
   it("refuses a command that was changed after the card was posted", async () => {
     const world = await boot();
     const card = await postedCard(world);

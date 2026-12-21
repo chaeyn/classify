@@ -11,7 +11,7 @@ afterEach(async () => {
   removeTempHomes();
 });
 
-describe("maru routine", () => {
+describe("classify routine", () => {
   it("parses --precheck and --no-precheck on add and edit", () => {
     const add = parseArgs(["routine", "add", "--bot", "b", "--name", "n", "--prompt", "p", "--every", "30", "--precheck", "test -s inbox"]);
     expect(add).toMatchObject({ command: "routine", routine: { action: "add", precheck: "test -s inbox" } });
@@ -99,8 +99,8 @@ describe("maru routine", () => {
   });
 
   it("rejects a second schedule form, a partial week, and a run without an id", async () => {
-    expect(() => parseArgs(["routine", "run"])).toThrow("usage: maru routine run <id>");
-    expect(() => parseArgs(["routine"])).toThrow("usage: maru routine ls | add | edit | rm | run");
+    expect(() => parseArgs(["routine", "run"])).toThrow("usage: classify routine run <id>");
+    expect(() => parseArgs(["routine"])).toThrow("usage: classify routine ls | add | edit | rm | run");
     expect(() => parseArgs(["routine", "add", "--bot", "bot-1", "--name", "Morning", "--prompt", "Check", "--every", "30", "--once", "2026-06-01T12:00:00.000Z"])).toThrow(
       "pass one schedule: --every, --once, or --days --at --tz",
     );
@@ -126,14 +126,14 @@ describe("maru routine", () => {
       "--enabled must be true or false",
     );
     expect(() => parseArgs(["routine", "edit", "r1", "--id", "other"])).toThrow("routine edit does not take --id");
-    expect(() => parseArgs(["routine", "rm", "r1", "--bot", "bot-1"])).toThrow("usage: maru routine rm <id>");
+    expect(() => parseArgs(["routine", "rm", "r1", "--bot", "bot-1"])).toThrow("usage: classify routine rm <id>");
     expect(() => parseArgs(["routine", "ls", "--name", "Morning"])).toThrow("routine ls takes only --bot");
     const help = await run(["--help"]);
     expect(help.exitCode).toBe(0);
     expect(help.stdout).toContain("routine ls");
     const usage = await run(["routine", "run"]);
     expect(usage.exitCode).toBe(2);
-    expect(usage.stderr).toContain("usage: maru routine run <id>");
+    expect(usage.stderr).toContain("usage: classify routine run <id>");
   });
 
   it("adds, lists, edits, and removes a routine through the socket", async () => {

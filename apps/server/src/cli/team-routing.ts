@@ -18,11 +18,11 @@ export const TEAM_ROUTING_USAGE = `  team routing ls [--team <id>]        show t
                                        remove a routing rule
 `;
 
-const COMMAND_USAGE = "usage: maru team routing ls | add | edit | rm";
-const LS_USAGE = "usage: maru team routing ls [--team <id>]";
-const ADD_USAGE = "usage: maru team routing add --bot <bot> <about> [--team <id>]";
-const EDIT_USAGE = "usage: maru team routing edit --old <text> [--bot <bot>] [<about>] [--team <id>]";
-const RM_USAGE = "usage: maru team routing rm --old <text> [--team <id>]";
+const COMMAND_USAGE = "usage: classify team routing ls | add | edit | rm";
+const LS_USAGE = "usage: classify team routing ls [--team <id>]";
+const ADD_USAGE = "usage: classify team routing add --bot <bot> <about> [--team <id>]";
+const EDIT_USAGE = "usage: classify team routing edit --old <text> [--bot <bot>] [<about>] [--team <id>]";
+const RM_USAGE = "usage: classify team routing rm --old <text> [--team <id>]";
 
 export function parseTeamRoutingArgs(argv: readonly string[]): TeamRoutingArgs {
   const [action, ...rest] = argv;

@@ -25,10 +25,10 @@ export interface DeviceWorkIo {
   readonly output?: Writable & { readonly isTTY?: boolean };
 }
 
-const FIND_USAGE = "usage: maru device find <device> <glob> [--limit <count>] [--wait <seconds>]";
-const READ_USAGE = "usage: maru device read <device> <path> [--max-bytes <count>] [--wait <seconds>]";
-const PULL_USAGE = "usage: maru device pull <device> <path> [--out <local path>] [--wait <seconds>]";
-const PUSH_USAGE = "usage: maru device push <device> <local path> <path> [--wait <seconds>]";
+const FIND_USAGE = "usage: classify device find <device> <glob> [--limit <count>] [--wait <seconds>]";
+const READ_USAGE = "usage: classify device read <device> <path> [--max-bytes <count>] [--wait <seconds>]";
+const PULL_USAGE = "usage: classify device pull <device> <path> [--out <local path>] [--wait <seconds>]";
+const PUSH_USAGE = "usage: classify device push <device> <local path> <path> [--wait <seconds>]";
 
 export const DEVICE_WORK_USAGE = `  device find <device> <glob> [--limit <count>] [--wait <seconds>]
                                        list files on a device (~ is its home folder, ** is any depth)

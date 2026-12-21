@@ -92,7 +92,7 @@ export function lastLine(result: RunResult): string {
     .map((line) => line.trim())
     .filter(Boolean)
   const line = lines.at(-1) ?? `exit ${String(result.code)}`
-  return line.replace(/^maru: /, '')
+  return line.replace(/^(?:maru|classify): /, '')
 }
 
 export async function readInstalled(host: MacServerHost): Promise<InstalledServer> {
@@ -198,7 +198,7 @@ export async function serviceInstall(host: MacServerHost): Promise<StepResult> {
   const result = await host.run(host.bundledNode, [layout.cli(layout.app), 'service', 'install'])
   return result.code === 0
     ? OK
-    : { ok: false, reason: `maru service install failed: ${lastLine(result)}` }
+    : { ok: false, reason: `classify service install failed: ${lastLine(result)}` }
 }
 
 export async function copyServer(host: MacServerHost): Promise<StepResult> {

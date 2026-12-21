@@ -66,9 +66,9 @@ node $SKILL/scripts/launch.mjs \
 Optional helpers for Workers the daemon cannot observe on its own: a Cursor Cloud Agent or a GitHub Actions run / PR. The adapter never writes a Worker record. The daemon is the only writer: it spawns the adapter's `watch` while the Worker is live, the adapter mirrors the provider into the row through the daemon's socket, and the daemon stops the child when the Worker ends.
 
 ```bash
-maru adapter key set cursor-cloud      # reads the key from a prompt or stdin, seals it, never echoes it
-maru adapter key set github
-maru adapter key rm cursor-cloud
+classify adapter key set cursor-cloud      # reads the key from a prompt or stdin, seals it, never echoes it
+classify adapter key set github
+classify adapter key rm cursor-cloud
 ```
 
 - The key is sealed in the daemon's secret store and passed to the adapter child in its environment only (`CURSOR_API_KEY`, `GH_TOKEN`). It is not in any Worker row, event, message, or log.
@@ -77,9 +77,9 @@ maru adapter key rm cursor-cloud
 - Start one through `worker.start` with an `adapter`, or the CLI:
 
 ```bash
-maru worker start --id <id> --title "…" --kind cloud-agent --prompt "…" --adapter cursor-cloud --adapter-arg agent-id=<cloud-agent-id> [--adapter-arg every=30]
-maru worker start --id <id> --title "…" --kind ci --prompt "…" --adapter github --adapter-arg repo=owner/name --adapter-arg run-id=<id>
-maru worker start --id <id> --title "…" --kind pr --prompt "…" --adapter github --adapter-arg repo=owner/name --adapter-arg pr=<number>
+classify worker start --id <id> --title "…" --kind cloud-agent --prompt "…" --adapter cursor-cloud --adapter-arg agent-id=<cloud-agent-id> [--adapter-arg every=30]
+classify worker start --id <id> --title "…" --kind ci --prompt "…" --adapter github --adapter-arg repo=owner/name --adapter-arg run-id=<id>
+classify worker start --id <id> --title "…" --kind pr --prompt "…" --adapter github --adapter-arg repo=owner/name --adapter-arg pr=<number>
 ```
 
 ### Cursor Cloud Agents

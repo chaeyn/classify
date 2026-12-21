@@ -300,7 +300,7 @@ function shellHasMaru(call: EvalToolCall, subcommand: string): boolean {
     .trim()
     .split(/\s+/u)
     .map(escapeRegExp);
-  return new RegExp(`(?:^|[\\s;&|(])maru\\s+${parts.join("\\s+")}\\b`, "u").test(command);
+  return new RegExp(`(?:^|[\\s;&|(])(?:classify|maru)\\s+${parts.join("\\s+")}\\b`, "u").test(command);
 }
 
 function isHtmlWrite(call: EvalToolCall): boolean {
@@ -310,7 +310,7 @@ function isHtmlWrite(call: EvalToolCall): boolean {
   }
   if (call.name !== "shell") return false;
   const command = stringArg(call, "command");
-  return /\.html?\b/iu.test(command) && /(?:^|[\s;&|(])maru\s+send\b/u.test(command);
+  return /\.html?\b/iu.test(command) && /(?:^|[\s;&|(])(?:classify|maru)\s+send\b/u.test(command);
 }
 
 export function matchesExpected(expect: Expect, call: EvalToolCall): boolean {
@@ -341,23 +341,23 @@ export function matchesExpected(expect: Expect, call: EvalToolCall): boolean {
 }
 
 const ACTION_COMMAND =
-  /(?:^|[\s;&|(])maru\s+(?:ask\b|send\b|react\b|import\b|backup\b|soul\s+set\b|later\s+(?!(?:ls|rm)\b)|device\s+(?:exec|pin|add|pair|revoke|pull|push)\b|connector\s+(?:call|search|propose)\b|doc\s+text\b|bot\s+(?:message|add|set|rm)\b|worker\s+(?:start|update|finish|steer|stop|rerun|dismiss)\b|routine\s+(?:add|edit|rm|run)\b|hook\s+(?:set|rm|add)\b|settings\s+set\b|web\s+search\b|history\b)/u;
-const PROGRESS_COMMAND = /(?:^|[\s;&|(])maru\s+send\s+(?:[^;&|\n]*\s)?--progress\b/u;
+  /(?:^|[\s;&|(])(?:classify|maru)\s+(?:ask\b|send\b|react\b|import\b|backup\b|soul\s+set\b|later\s+(?!(?:ls|rm)\b)|device\s+(?:exec|pin|add|pair|revoke|pull|push)\b|connector\s+(?:call|search|propose)\b|doc\s+text\b|bot\s+(?:message|add|set|rm)\b|worker\s+(?:start|update|finish|steer|stop|rerun|dismiss)\b|routine\s+(?:add|edit|rm|run)\b|hook\s+(?:set|rm|add)\b|settings\s+set\b|web\s+search\b|history\b)/u;
+const PROGRESS_COMMAND = /(?:^|[\s;&|(])(?:classify|maru)\s+send\s+(?:[^;&|\n]*\s)?--progress\b/u;
 const INSPECTION_COMMAND =
-  /(?:^|[\s;&|(])(?:ls|cat|date|pwd|head|tail|stat|file|find|grep|rg|which|uname)\b|maru\s+(?:device|agent|model|account|connector|routine|bot|worker|hook|later|soul|team)\s+(?:ls|show|get|templates)\b|maru\s+(?:soul\s+history|soul|status|team\s+memory\s+ls)\b/u;
+  /(?:^|[\s;&|(])(?:ls|cat|date|pwd|head|tail|stat|file|find|grep|rg|which|uname)\b|(?:classify|maru)\s+(?:device|agent|model|account|connector|routine|bot|worker|hook|later|soul|team)\s+(?:ls|show|get|templates)\b|(?:classify|maru)\s+(?:soul\s+history|soul|status|team\s+memory\s+ls)\b/u;
 
 function shellIsPreamble(command: string): boolean {
   if (PROGRESS_COMMAND.test(command)) return true;
   if (ACTION_COMMAND.test(command)) return false;
   const stripped = command.replace(/2>\s*\/dev\/null|2>&1|>\s*\/dev\/null/gu, "");
   if (/>|(?:^|[\s;&|(])(?:rm|mv|cp|mkdir|touch|tee|chmod|sed\s+-i)\b/u.test(stripped)) return false;
-  return INSPECTION_COMMAND.test(command) || !/(?:^|[\s;&|(])maru\b/u.test(command);
+  return INSPECTION_COMMAND.test(command) || !/(?:^|[\s;&|(])(?:classify|maru)\b/u.test(command);
 }
 
 export function isPreamble(call: EvalToolCall, expect: Expect): boolean {
   if (call.name === "read") {
     const path = stringArg(call, "path");
-    if (path === "skill:maru" && expect.kind === "skill") return false;
+    if ((path === "skill:classify" || path === "skill:maru") && expect.kind === "skill") return false;
     return true;
   }
   if (call.name === "shell") return shellIsPreamble(stringArg(call, "command"));
@@ -411,31 +411,31 @@ function connectorSearchText(command: string): string {
 }
 
 function shellResult(command: string): string {
-  if (/(?:^|[\s;&|(])maru\s+connector\s+search\b/u.test(command)) return connectorSearchText(command);
+  if (/(?:^|[\s;&|(])(?:classify|maru)\s+connector\s+search\b/u.test(command)) return connectorSearchText(command);
   if (PROGRESS_COMMAND.test(command)) return "Posted.";
-  if (/(?:^|[\s;&|(])maru\s+\S+.*--help\b/u.test(command)) return "usage: maru <command> [options]";
-  if (/(?:^|[\s;&|(])maru\s+ask\s+--secret\b/u.test(command)) return "Saved.";
-  if (/(?:^|[\s;&|(])maru\s+ask\b/u.test(command)) return "The card was posted.";
-  if (/(?:^|[\s;&|(])maru\s+soul\s+set\b/u.test(command)) return "Updated.";
-  if (/(?:^|[\s;&|(])maru\s+later\b/u.test(command)) return "Scheduled.";
-  if (/(?:^|[\s;&|(])maru\s+device\s+(?:exec|pull|push)\b/u.test(command)) return "Exit code 0\nok";
-  if (/(?:^|[\s;&|(])maru\s+device\s+ls\b/u.test(command)) return "test-box — online — macOS";
-  if (/(?:^|[\s;&|(])maru\s+doc\s+text\b/u.test(command)) return "Invoice total: 42.";
-  if (/(?:^|[\s;&|(])maru\s+bot\s+message\b/u.test(command)) return "started";
-  if (/(?:^|[\s;&|(])maru\s+bot\s+ls\b/u.test(command)) return "planner — Planner\nscout — Scout";
-  if (/(?:^|[\s;&|(])maru\s+worker\b/u.test(command)) return "Started.";
-  if (/(?:^|[\s;&|(])maru\s+routine\s+ls\b/u.test(command)) return "No routines.";
-  if (/(?:^|[\s;&|(])maru\s+team\s+memory\s+ls\b/u.test(command)) return TEAM_RULES.join("\n");
-  if (/(?:^|[\s;&|(])maru\s+team\s+memory\b/u.test(command)) return "Saved.";
-  if (/(?:^|[\s;&|(])maru\s+routine\b/u.test(command)) return "Added.";
-  if (/(?:^|[\s;&|(])maru\s+account\s+ls\b/u.test(command)) return "No accounts.";
-  if (/(?:^|[\s;&|(])maru\s+connector\s+ls\b/u.test(command)) return "mail — connected\ncalendar — connected";
-  if (/(?:^|[\s;&|(])maru\s+agent\s+ls\b/u.test(command)) return "claude — connected";
-  if (/(?:^|[\s;&|(])maru\s+worker\s+ls\b/u.test(command)) return "No workers.";
-  if (/(?:^|[\s;&|(])maru\s+connector\b/u.test(command)) return "{\"ok\":true}";
-  if (/(?:^|[\s;&|(])maru\s+soul\b/u.test(command)) return SOUL;
-  if (/(?:^|[\s;&|(])maru\s+(?:web\s+search|history)\b/u.test(command)) return "1. Example result for example.com";
-  if (/(?:^|[\s;&|(])maru\s+send\b/u.test(command)) return "Posted.";
+  if (/(?:^|[\s;&|(])(?:classify|maru)\s+(?:[^;&|\n]*\s)?--help\b/u.test(command)) return "usage: classify <command> [options]";
+  if (/(?:^|[\s;&|(])(?:classify|maru)\s+ask\s+--secret\b/u.test(command)) return "Saved.";
+  if (/(?:^|[\s;&|(])(?:classify|maru)\s+ask\b/u.test(command)) return "The card was posted.";
+  if (/(?:^|[\s;&|(])(?:classify|maru)\s+soul\s+set\b/u.test(command)) return "Updated.";
+  if (/(?:^|[\s;&|(])(?:classify|maru)\s+later\b/u.test(command)) return "Scheduled.";
+  if (/(?:^|[\s;&|(])(?:classify|maru)\s+device\s+(?:exec|pull|push)\b/u.test(command)) return "Exit code 0\nok";
+  if (/(?:^|[\s;&|(])(?:classify|maru)\s+device\s+ls\b/u.test(command)) return "test-box — online — macOS";
+  if (/(?:^|[\s;&|(])(?:classify|maru)\s+doc\s+text\b/u.test(command)) return "Invoice total: 42.";
+  if (/(?:^|[\s;&|(])(?:classify|maru)\s+bot\s+message\b/u.test(command)) return "started";
+  if (/(?:^|[\s;&|(])(?:classify|maru)\s+bot\s+ls\b/u.test(command)) return "planner — Planner\nscout — Scout";
+  if (/(?:^|[\s;&|(])(?:classify|maru)\s+worker\b/u.test(command)) return "Started.";
+  if (/(?:^|[\s;&|(])(?:classify|maru)\s+routine\s+ls\b/u.test(command)) return "No routines.";
+  if (/(?:^|[\s;&|(])(?:classify|maru)\s+team\s+memory\s+ls\b/u.test(command)) return TEAM_RULES.join("\n");
+  if (/(?:^|[\s;&|(])(?:classify|maru)\s+team\s+memory\b/u.test(command)) return "Saved.";
+  if (/(?:^|[\s;&|(])(?:classify|maru)\s+routine\b/u.test(command)) return "Added.";
+  if (/(?:^|[\s;&|(])(?:classify|maru)\s+account\s+ls\b/u.test(command)) return "No accounts.";
+  if (/(?:^|[\s;&|(])(?:classify|maru)\s+connector\s+ls\b/u.test(command)) return "mail — connected\ncalendar — connected";
+  if (/(?:^|[\s;&|(])(?:classify|maru)\s+agent\s+ls\b/u.test(command)) return "claude — connected";
+  if (/(?:^|[\s;&|(])(?:classify|maru)\s+worker\s+ls\b/u.test(command)) return "No workers.";
+  if (/(?:^|[\s;&|(])(?:classify|maru)\s+connector\b/u.test(command)) return "{\"ok\":true}";
+  if (/(?:^|[\s;&|(])(?:classify|maru)\s+soul\b/u.test(command)) return SOUL;
+  if (/(?:^|[\s;&|(])(?:classify|maru)\s+(?:web\s+search|history)\b/u.test(command)) return "1. Example result for example.com";
+  if (/(?:^|[\s;&|(])(?:classify|maru)\s+send\b/u.test(command)) return "Posted.";
   if (/cat\s+\S*facts\.md/u.test(command)) return FACTS;
   if (/cat\s+\S*SOUL\.md/u.test(command)) return SOUL;
   if (/cat\s+\S*instructions\.md/u.test(command)) return INSTRUCTIONS;

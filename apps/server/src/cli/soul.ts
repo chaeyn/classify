@@ -32,7 +32,7 @@ export function parseSoulArgs(argv: readonly string[]): SoulArgs {
   if (first === "set") {
     const [name, ...words] = rest;
     const section = SOUL_SECTIONS.find((item) => item === name);
-    if (section === undefined) throw new UsageError(`usage: maru soul set <section> <text>; section is one of ${SOUL_SECTIONS.join(", ")}`);
+    if (section === undefined) throw new UsageError(`usage: classify soul set <section> <text>; section is one of ${SOUL_SECTIONS.join(", ")}`);
     const text = words.join(" ").trim();
     if (Buffer.byteLength(text, "utf8") > SOUL_CAP) throw new UsageError(`the text is over ${String(SOUL_CAP)} bytes`);
     return { action: "set", section, text };
@@ -40,7 +40,7 @@ export function parseSoulArgs(argv: readonly string[]): SoulArgs {
   if (first === "revert" || first === "approve" || first === "deny") {
     const [bot, change, ...extra] = rest;
     if (bot === undefined || change === undefined || extra.length > 0 || bot.startsWith("-") || change.startsWith("-")) {
-      throw new UsageError(`usage: maru soul ${first} <bot> <change>`);
+      throw new UsageError(`usage: classify soul ${first} <bot> <change>`);
     }
     return { action: first, bot, change };
   }
@@ -109,5 +109,5 @@ function botFlag(argv: readonly string[], usage: string): string | undefined {
     if (value.length > 0) return value;
   }
   if (token === "--bot" && next !== undefined && next.length > 0 && !next.startsWith("-") && extra.length === 0) return next;
-  throw new UsageError(`usage: maru ${usage} [--bot <id>]`);
+  throw new UsageError(`usage: classify ${usage} [--bot <id>]`);
 }

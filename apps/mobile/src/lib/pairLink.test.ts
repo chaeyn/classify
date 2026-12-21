@@ -169,7 +169,7 @@ test('mapped pairing failures have English and Korean copy', () => {
   for (const text of [String(en['pair.error.401']), String(ko['pair.error.401'])]) {
     assert.match(text, /QR/);
   }
-  assert.match(String(en['pair.error.409']), /maru device revoke/);
+  assert.match(String(en['pair.error.409']), /classify device revoke/);
   assert.match(String(en['pair.error.access']), /Cloudflare Access/);
   assert.match(String(en['pair.error.notMaru']), /Classify Server/);
   assert.match(String(en['pair.invalidLink']), /invalid or incomplete/);

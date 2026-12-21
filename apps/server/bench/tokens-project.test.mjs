@@ -9,10 +9,10 @@ const SYSTEM = [
   "- The launch review is in room 41. (as of 2026-12-01)",
   "- The budget review moved to Friday. (as of 2026-12-02)",
   "",
-  "# Maru",
-  "A bot runs maru through the shell tool.",
-  "maru send <text> posts in this conversation.",
-  "maru routine ls, add, edit, rm, and run manage routines.",
+  "# Classify",
+  "A bot runs classify through the shell tool.",
+  "classify send <text> posts in this conversation.",
+  "classify routine ls, add, edit, rm, and run manage routines.",
   "",
   "Skills are listed by name. Read one with the read tool as skill:<name>.",
   "",
@@ -55,14 +55,14 @@ describe("token projection", () => {
     const skills = systemOf(project(chatBody([]), ["skills"]));
     expect(skills).toContain("# Skills\nalpha, beta\nRead skill: to list what each one is for.");
     expect(skills).not.toContain("Do the alpha thing");
-    expect(skills).toContain("# Maru\nA bot runs maru");
+    expect(skills).toContain("# Classify\nA bot runs classify");
   });
 
   it("keeps the rule lines of the commands and replaces the reference with the index", () => {
     const system = systemOf(project(chatBody([]), ["commands"]));
-    expect(system).toContain("maru send <text> posts in this conversation.");
-    expect(system).not.toContain("maru routine ls");
-    expect(system).toContain("Read skill:maru before the first use of any other maru command");
+    expect(system).toContain("classify send <text> posts in this conversation.");
+    expect(system).not.toContain("classify routine ls");
+    expect(system).toContain("Read skill:classify before the first use of any other classify command");
     expect(system).toContain("# Routing\nFor a service, use its connector first");
   });
 

@@ -3,7 +3,7 @@ import type { Account, UsageWindow } from "@chaeyn/maru-protocol";
 import { UsageError } from "../daemon/errors.js";
 import { formatAccounts, parseAccountArgs, usagePhrase } from "./account.js";
 
-describe("maru account add", () => {
+describe("classify account add", () => {
   it("reads an API-key account", () => {
     expect(parseAccountArgs(["add", "acct-key", "--provider", "anthropic", "--label", "Work"])).toEqual({
       action: "add",
@@ -70,7 +70,7 @@ function window(id: string, usedPercent: number, resetsAt: string | null): Usage
   return { id, label: id, usedPercent, resetsAt };
 }
 
-describe("maru account ls usage", () => {
+describe("classify account ls usage", () => {
   it("prints the fullest window with its reset in this computer's time zone", () => {
     expect(usagePhrase(plan([window("primary", 41.6, TODAY_14), window("secondary", 12, LATER)]), NOW)).toBe("used 42% · resets 14:00");
     expect(usagePhrase(plan([window("primary", 5, TODAY_14), window("secondary", 88, LATER)]), NOW)).toBe("used 88% · resets Jan 5 08:05");
@@ -100,7 +100,7 @@ describe("maru account ls usage", () => {
   });
 });
 
-describe("maru account rename", () => {
+describe("classify account rename", () => {
   it("reads an id and a trimmed label", () => {
     expect(parseAccountArgs(["rename", "acct-plan", "  Work plan "])).toEqual({ action: "rename", id: "acct-plan", label: "Work plan" });
   });

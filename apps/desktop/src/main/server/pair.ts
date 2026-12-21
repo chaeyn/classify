@@ -21,8 +21,8 @@ function pairUrl(url: string): string {
 }
 
 const STATUS_ERRORS: Record<number, string> = {
-  401: 'The pairing code is unknown, used, or expired. Run maru device pair on the server for a new one.',
-  409: 'This device is already paired with the server. Revoke it there with maru device revoke, then pair again.',
+  401: 'The pairing code is unknown, used, or expired. Run classify device pair on the server for a new one.',
+  409: 'This device is already paired with the server. Revoke it there with classify device revoke, then pair again.',
 }
 
 export async function pairWithServer(input: PairInput): Promise<PairOutcome> {

@@ -225,7 +225,7 @@ describe("no provider", () => {
     const outcome = await runWebSearch(services, { query: "q" });
     expect(outcome).toEqual({ status: "failed", summary: NO_SEARCH_PROVIDER, text: NO_SEARCH_PROVIDER });
     expect(NO_SEARCH_PROVIDER).toContain("Settings > Web search");
-    expect(NO_SEARCH_PROVIDER).toContain("maru ask --secret");
+    expect(NO_SEARCH_PROVIDER).toContain("classify ask --secret");
     expect(net.seen).toEqual([]);
   });
 });

@@ -346,11 +346,11 @@ describe('GetStarted on a Mac that runs Maru Server', () => {
     const macApi = renderMac({
       kind: 'failed',
       step: 'start',
-      reason: 'maru service install failed: launchctl bootstrap returned 5.',
+      reason: 'classify service install failed: launchctl bootstrap returned 5.',
     })
     expect(rows().slice(0, 2)).toEqual([
       'done: Install Classify Server, done',
-      'failed: !Start Classify Server, failedmaru service install failed: launchctl bootstrap returned 5.',
+      'failed: !Start Classify Server, failedclassify service install failed: launchctl bootstrap returned 5.',
     ])
     expect(screen.getByRole('alert').textContent).toContain('launchctl bootstrap returned 5.')
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))

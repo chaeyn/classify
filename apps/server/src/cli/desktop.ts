@@ -36,12 +36,12 @@ export function parseDesktopArgs(argv: readonly string[]): DesktopArgs {
   }
   if (action === "start") return parseStart(rest);
   if (action === "stop" || action === "rm" || action === "status") {
-    const bot = one(rest, `usage: maru desktop ${action} <bot>`);
+    const bot = one(rest, `usage: classify desktop ${action} <bot>`);
     return { action, bot };
   }
   if (action === "tool") return parseTool(rest);
   if (action === "task") return parseTask(rest);
-  throw new UsageError("usage: maru desktop ls | start | stop | rm | status | tool | task | mcp");
+  throw new UsageError("usage: classify desktop ls | start | stop | rm | status | tool | task | mcp");
 }
 
 export async function runDesktop(
@@ -104,7 +104,7 @@ export async function runDesktop(
 
 function parseStart(rest: readonly string[]): DesktopArgs {
   const bot = rest[0];
-  if (bot === undefined || bot.startsWith("-")) throw new UsageError("usage: maru desktop start <bot>");
+  if (bot === undefined || bot.startsWith("-")) throw new UsageError("usage: classify desktop start <bot>");
   let network: "open" | "restricted" | undefined;
   let idleMinutes: number | undefined;
   let device: string | null | undefined;
@@ -127,7 +127,7 @@ function parseStart(rest: readonly string[]): DesktopArgs {
     }
     if (flag === "--device") {
       const value = rest[index + 1];
-      if (value === undefined || value.startsWith("-")) throw new UsageError("usage: maru desktop start <bot> --device <id>");
+      if (value === undefined || value.startsWith("-")) throw new UsageError("usage: classify desktop start <bot> --device <id>");
       device = value;
       index += 1;
       continue;
@@ -136,7 +136,7 @@ function parseStart(rest: readonly string[]): DesktopArgs {
       device = null;
       continue;
     }
-    throw new UsageError("usage: maru desktop start <bot>");
+    throw new UsageError("usage: classify desktop start <bot>");
   }
   return {
     action: "start",
@@ -147,7 +147,7 @@ function parseStart(rest: readonly string[]): DesktopArgs {
   };
 }
 
-const TASK_USAGE = "usage: maru desktop task <bot> [--url <url>] <task>";
+const TASK_USAGE = "usage: classify desktop task <bot> [--url <url>] <task>";
 const TOOL_WAIT_MS = 90_000;
 const TASK_WAIT_MS = 630_000;
 
@@ -171,15 +171,15 @@ function parseTool(rest: readonly string[]): DesktopArgs {
   const bot = rest[0];
   const name = rest[1];
   if (bot === undefined || name === undefined || bot.startsWith("-") || name.startsWith("-")) {
-    throw new UsageError("usage: maru desktop tool <bot> <name>");
+    throw new UsageError("usage: classify desktop tool <bot> <name>");
   }
   if (!/^[a-z0-9_]+$/.test(name)) throw new UsageError("tool name must be lowercase letters, digits, and underscores");
   const argumentsValue: Record<string, string> = {};
   for (let index = 2; index < rest.length; index += 1) {
     const flag = rest[index];
-    if (flag !== "--arg") throw new UsageError("usage: maru desktop tool <bot> <name> [--arg <key=value>]");
+    if (flag !== "--arg") throw new UsageError("usage: classify desktop tool <bot> <name> [--arg <key=value>]");
     const pair = rest[index + 1];
-    if (pair === undefined) throw new UsageError("usage: maru desktop tool <bot> <name> --arg <key=value>");
+    if (pair === undefined) throw new UsageError("usage: classify desktop tool <bot> <name> --arg <key=value>");
     const eq = pair.indexOf("=");
     if (eq < 1) throw new UsageError("--arg must be key=value");
     argumentsValue[pair.slice(0, eq)] = pair.slice(eq + 1);

@@ -15,7 +15,7 @@ export async function followPrimary(input: {
   if (record === null)
     throw new DaemonError(
       "refused",
-      "this computer is not a joined device. maru primary follow runs on a joined device.",
+      "this computer is not a joined device. classify primary follow runs on a joined device.",
     );
   const privateKey = await readDeviceKey(input.dataDir, record.publicKey);
   await checkReach(

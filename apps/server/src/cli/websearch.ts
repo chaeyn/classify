@@ -21,7 +21,7 @@ export const WEBSEARCH_USAGE = `  websearch ls                         list web 
   websearch order <provider>...        try these providers first, in this order
 `;
 
-const SET_USAGE = "usage: maru websearch set exa|brave|tavily | set google --account <id> | set searxng --url <url> [--token]";
+const SET_USAGE = "usage: classify websearch set exa|brave|tavily | set google --account <id> | set searxng --url <url> [--token]";
 
 export function parseWebSearchArgs(argv: readonly string[]): WebSearchArgs {
   const [action, ...rest] = argv;
@@ -31,14 +31,14 @@ export function parseWebSearchArgs(argv: readonly string[]): WebSearchArgs {
   }
   if (action === "set") return parseSet(rest);
   if (action === "rm") {
-    if (rest.length !== 1) throw new UsageError("usage: maru websearch rm <provider>");
+    if (rest.length !== 1) throw new UsageError("usage: classify websearch rm <provider>");
     return { action, provider: providerOf(rest[0] ?? "") };
   }
   if (action === "order") {
-    if (rest.length === 0) throw new UsageError("usage: maru websearch order <provider>...");
+    if (rest.length === 0) throw new UsageError("usage: classify websearch order <provider>...");
     return { action, providers: rest.map(providerOf) };
   }
-  throw new UsageError("usage: maru websearch ls | set | rm | order");
+  throw new UsageError("usage: classify websearch ls | set | rm | order");
 }
 
 function parseSet(argv: readonly string[]): WebSearchArgs {
@@ -96,7 +96,7 @@ async function callFor(args: WebSearchArgs, socketPath: string, options: RunOpti
 }
 
 export function formatWebSearch(state: WebSearchState): string {
-  if (state.providers.length === 0) return "no web search provider; add one with maru websearch set\n";
+  if (state.providers.length === 0) return "no web search provider; add one with classify websearch set\n";
   const lines = state.providers.map((item, index) => {
     const where = item.baseUrl ?? item.account ?? (item.last4 === undefined ? "" : `key ••••${item.last4}`);
     const free = item.free === null ? "" : ` of ${String(item.free)} free`;

@@ -637,7 +637,7 @@ describe("conversation queue", () => {
     expect(refused.stderr).toContain(`turn ${third.turn} is running`);
     const usage = await maru("move", world.conversation, fourth.turn);
     expect(usage.exitCode).toBe(2);
-    expect(usage.stderr).toContain("usage: maru conversation queue move <id> <turn> <index>");
+    expect(usage.stderr).toContain("usage: classify conversation queue move <id> <turn> <index>");
 
     hold.release();
     holdNow.release();

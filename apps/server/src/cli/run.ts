@@ -121,7 +121,7 @@ export const COMMANDS = {
   relay: "local",
 } as const;
 
-export const USAGE = `usage: maru <command>
+export const USAGE = `usage: classify <command>
 
   --version, -v                        print the release version
 
@@ -149,8 +149,8 @@ The data directory is ~/.maru, or MARU_HOME when that is set.
 The OpenClaw state directory is OPENCLAW_STATE_DIR, or ~/.openclaw. --from overrides both.
 Claude Code reads CLAUDE_CONFIG_DIR or ~/.claude, and Codex reads CODEX_HOME or ~/.codex. --from overrides both. Grok Bot asks for --from unless exactly one app-data folder qualifies.
 The daemon listens on loopback only: 127.0.0.1, or ::1.
-A joined device stores no secrets: maru unlock and maru account add run on the primary.
-A sealing key comes from a systemd credential, the Keychain, or maru unlock.
+A joined device stores no secrets: classify unlock and classify account add run on the primary.
+A sealing key comes from a systemd credential, the Keychain, or classify unlock.
 `;
 
 export interface CliResult {
@@ -323,7 +323,7 @@ export function parseArgs(argv: readonly string[]): Parsed {
 }
 
 function parseService(argv: readonly string[]): { readonly command: "service-install"; readonly update?: true } {
-  if (argv[0] !== "install") throw new UsageError("usage: maru service install");
+  if (argv[0] !== "install") throw new UsageError("usage: classify service install");
   if (argv.length === 1) return { command: "service-install" };
   if (argv.length === 2 && argv[1] === "--update") return { command: "service-install", update: true };
   throw new UsageError("service install takes no arguments");
@@ -557,10 +557,10 @@ export async function run(argv: readonly string[], options: RunOptions = {}): Pr
     return await serveCommand(parsed, dataDir, home, options);
   } catch (error) {
     if (error instanceof UsageError) {
-      return { exitCode: 2, stdout: "", stderr: `maru: ${error.message}\n${USAGE}` };
+      return { exitCode: 2, stdout: "", stderr: `classify: ${error.message}\n${USAGE}` };
     }
     const message = error instanceof Error ? error.message : "unknown error";
-    return { exitCode: 1, stdout: "", stderr: `maru: ${message}\n` };
+    return { exitCode: 1, stdout: "", stderr: `classify: ${message}\n` };
   }
 }
 
@@ -583,7 +583,7 @@ function reexecServe(argv: readonly string[], options: RunOptions, env: NodeJS.P
     options.execve(program.execPath, args, env);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    const line = `maru: serve could not re-exec with ${SEMI_SPACE_FLAG}: ${message}\n`;
+    const line = `classify: serve could not re-exec with ${SEMI_SPACE_FLAG}: ${message}\n`;
     if (options.stderr !== undefined) options.stderr(line);
     else process.stderr.write(line);
   }
@@ -603,7 +603,7 @@ async function doctorCommand(dataDir: string): Promise<CliResult> {
 async function unlockCommand(dataDir: string, options: RunOptions): Promise<CliResult> {
   const passphrase = await readUnlockPassphrase(dataDir, options);
   if (passphrase.length < 8 || passphrase.length > 256) {
-    return { exitCode: 1, stdout: "", stderr: "maru: a passphrase must be 8 to 256 characters\n" };
+    return { exitCode: 1, stdout: "", stderr: "classify: a passphrase must be 8 to 256 characters\n" };
   }
   const { postUnlock } = await import("../secrets/socket.js");
   await postUnlock(dataPaths(dataDir).socketPath, passphrase);
@@ -643,7 +643,7 @@ async function serviceInstallCommand(
 ): Promise<CliResult & { readonly warnings: readonly string[] }> {
   const program = options.program ?? { execPath: process.execPath, scriptPath: process.argv[1] ?? "" };
   if (program.scriptPath.length === 0) {
-    throw new DaemonError("internal", "cannot find the maru program path");
+    throw new DaemonError("internal", "cannot find the classify program path");
   }
   const { readJoin } = await import("../join/files.js");
   const { installService } = await import("../service/install.js");
@@ -678,7 +678,7 @@ async function joinCommand(args: JoinArgs, dataDir: string, home: string, option
   const moved = entered.movedTo === null ? "" : `moved the previous data to ${entered.movedTo}\n`;
   return {
     exitCode: 0,
-    stdout: `${moved}joined ${entered.record.primary} as device ${entered.record.device}\nnext: maru service install, and restart the service if it already runs\n`,
+    stdout: `${moved}joined ${entered.record.primary} as device ${entered.record.device}\nnext: classify service install, and restart the service if it already runs\n`,
     stderr: "",
   };
 }
@@ -812,7 +812,7 @@ function parsePort(value: string): number {
 
 function untilAbort(signal: AbortSignal | undefined): Promise<void> {
   if (signal === undefined) {
-    throw new DaemonError("internal", "maru serve needs a stop signal");
+    throw new DaemonError("internal", "classify serve needs a stop signal");
   }
   if (signal.aborted) return Promise.resolve();
   return new Promise((resolve) => {

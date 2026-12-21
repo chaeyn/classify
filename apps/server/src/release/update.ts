@@ -92,7 +92,7 @@ export function createSelfUpdate(deps: SelfUpdateDeps): SelfUpdate {
     if (deps.service === null) {
       throw new MethodError(
         "unavailable",
-        "This server does not run as a user service, so it cannot restart itself. Run maru service install, or update it by hand.",
+        "This server does not run as a user service, so it cannot restart itself. Run classify service install, or update it by hand.",
       );
     }
     const workers = deps.workers?.() ?? 0;

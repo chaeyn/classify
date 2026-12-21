@@ -36,7 +36,7 @@ ${DOCUMENT_USAGE}`;
 export function parseArtifactArgs(argv: readonly string[]): ArtifactArgs {
   const [first, ...rest] = argv;
   if (first !== undefined && first !== "ls") return parseDocumentArgs(argv);
-  if (first !== "ls") throw new UsageError("usage: maru artifact ls [--conversation <id>] [--bot <id>]");
+  if (first !== "ls") throw new UsageError("usage: classify artifact ls [--conversation <id>] [--bot <id>]");
   let conversation: string | undefined;
   let bot: string | undefined;
   for (let index = 0; index < rest.length; index += 1) {
@@ -147,14 +147,14 @@ export type DocumentArgs =
   | { readonly action: "revert"; readonly id: string; readonly revision: string };
 
 const NEW_USAGE =
-  "usage: maru artifact new [--title <text>] [--body <text>] [--parent <id>] [--kind page|collection] [--props <json>] [--schema <json>] [--views <json>]";
-const CAT_USAGE = "usage: maru artifact cat <id>";
-const WRITE_USAGE = "usage: maru artifact write <id> --body <text>";
-const SEARCH_USAGE = "usage: maru artifact search [--limit <n>] [--within <id>] <query>";
-const BACKLINKS_USAGE = "usage: maru artifact backlinks <id>";
-const MOVE_USAGE = "usage: maru artifact mv <id> [--parent <id>|--root] [--position <text>]";
-const REVERT_USAGE = "usage: maru artifact revert <id> <revision>";
-const COMMANDS = "usage: maru artifact ls | new | cat | write | search | backlinks | mv | rm | restore | revisions | revert";
+  "usage: classify artifact new [--title <text>] [--body <text>] [--parent <id>] [--kind page|collection] [--props <json>] [--schema <json>] [--views <json>]";
+const CAT_USAGE = "usage: classify artifact cat <id>";
+const WRITE_USAGE = "usage: classify artifact write <id> --body <text>";
+const SEARCH_USAGE = "usage: classify artifact search [--limit <n>] [--within <id>] <query>";
+const BACKLINKS_USAGE = "usage: classify artifact backlinks <id>";
+const MOVE_USAGE = "usage: classify artifact mv <id> [--parent <id>|--root] [--position <text>]";
+const REVERT_USAGE = "usage: classify artifact revert <id> <revision>";
+const COMMANDS = "usage: classify artifact ls | new | cat | write | search | backlinks | mv | rm | restore | revisions | revert";
 
 interface Placed {
   readonly parent: string | null;
@@ -180,9 +180,9 @@ export function parseDocumentArgs(argv: readonly string[]): DocumentArgs {
   if (action === "search") return parseSearch(rest);
   if (action === "backlinks") return { action, id: oneId(rest, BACKLINKS_USAGE) };
   if (action === "mv") return parseMove(rest);
-  if (action === "rm") return { action, id: oneId(rest, "usage: maru artifact rm <id>") };
-  if (action === "restore") return { action, id: oneId(rest, "usage: maru artifact restore <id>") };
-  if (action === "revisions") return { action, id: oneId(rest, "usage: maru artifact revisions <id>") };
+  if (action === "rm") return { action, id: oneId(rest, "usage: classify artifact rm <id>") };
+  if (action === "restore") return { action, id: oneId(rest, "usage: classify artifact restore <id>") };
+  if (action === "revisions") return { action, id: oneId(rest, "usage: classify artifact revisions <id>") };
   if (action === "revert") return parseRevert(rest);
   throw new UsageError(COMMANDS);
 }

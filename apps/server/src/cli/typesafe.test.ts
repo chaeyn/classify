@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { formatTypesafe, parseTypesafeArgs } from "./typesafe.js";
 
-describe("maru typesafe", () => {
+describe("classify typesafe", () => {
   it("parses each action and never takes a key as an argument", () => {
     expect(parseTypesafeArgs(["status"])).toEqual({ action: "status" });
     expect(parseTypesafeArgs(["set"])).toEqual({ action: "set" });
     expect(parseTypesafeArgs(["test"])).toEqual({ action: "test" });
     expect(parseTypesafeArgs(["rm"])).toEqual({ action: "rm" });
     expect(() => parseTypesafeArgs(["set", "test-key"])).toThrow(/reads the key from the terminal/);
-    expect(() => parseTypesafeArgs(["show"])).toThrow(/usage: maru typesafe/);
+    expect(() => parseTypesafeArgs(["show"])).toThrow(/usage: classify typesafe/);
   });
 
   it("prints the key state without the key", () => {
