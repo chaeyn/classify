@@ -195,13 +195,13 @@ describe("resolveEngine", () => {
     expect(await resolveEngine({ label: "Agent", bin: join(first, "none") }, {})).toEqual({ found: false, checked: [join(first, "none")] });
   });
 
-  it("names the engine and every checked path in one message, and points at maru doctor when cut", () => {
+  it("names the engine and every checked path in one message, and points at classify doctor when cut", () => {
     const checked = ["/usr/bin/claude", "/bin/claude", "/home/test-box/.local/bin/claude"];
     expect(notInstalledText(ENGINES.claude, checked)).toBe(
       "Claude Code is not installed on this device. Checked: /usr/bin/claude, /bin/claude, /home/test-box/.local/bin/claude",
     );
-    const cut = notInstalledText(ENGINES.claude, checked, 80);
-    expect(cut.length).toBeLessThanOrEqual(80);
+    const cut = notInstalledText(ENGINES.claude, checked, 90);
+    expect(cut.length).toBeLessThanOrEqual(90);
     expect(cut).toMatch(/^Claude Code is not installed on this device\. Checked: .*\(full list: classify doctor\)$/);
   });
 
