@@ -19,7 +19,7 @@ import { revealSelectedTab } from './settingsTabStrip'
 import { SettingsSegmented } from './SettingsSegmented'
 import { ServerDefaults } from './ServerDefaults'
 import { ConnectionSettings } from './ConnectionSettings'
-import type { ConnectionApi } from '../../shared/connection'
+import type { ConnectionApi, PairLinkRequest } from '../../shared/connection'
 import { MemorySettings } from './MemorySettings'
 import { WebSearchSettings } from '../websearch/WebSearchSettings'
 import { TypesafeSettings } from '../typesafe/TypesafeSettings'
@@ -240,6 +240,7 @@ type Props = {
   section: SettingsSection
   memoryAgentId?: string | undefined
   connection: ConnectionApi | null
+  pairLink?: PairLinkRequest | undefined
   onSectionChange(section: SettingsSection): void
   onClose(): void
 }
@@ -248,6 +249,7 @@ export function SettingsModal({
   section,
   memoryAgentId,
   connection,
+  pairLink,
   onSectionChange,
   onClose,
 }: Props) {
@@ -448,7 +450,13 @@ export function SettingsModal({
                   <div className="modal-settings-groups">
                     {candidate.id === 'general' && <General />}
                     {candidate.id === 'notifications' && <NotificationsSettings />}
-                    {candidate.id === 'connection' && <ConnectionSettings api={connection} />}
+                    {candidate.id === 'connection' && (
+                      <ConnectionSettings
+                        key={pairLink?.id ?? 'connection'}
+                        api={connection}
+                        pairLink={pairLink}
+                      />
+                    )}
                     {candidate.id === 'account' && (
                       <AccountSettings onOpenConnection={() => selectSection('connection')} />
                     )}

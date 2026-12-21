@@ -2,6 +2,8 @@ export const APP_MENU_CHANNELS = {
   action: 'app-menu:action',
   invite: 'app-menu:invite',
   takeInvite: 'app-menu:take-invite',
+  pairLink: 'app-menu:pair-link',
+  takePairLink: 'app-menu:take-pair-link',
 } as const
 
 export const GUIDES_URL = 'https://github.com/chaeyn/maru/blob/main/docs/guide/README.md'
@@ -24,6 +26,8 @@ export type AppMenuApi = {
   onAction(listener: (action: AppMenuAction) => void): () => void
   onInvite(listener: () => void): () => void
   takeInvite(): Promise<string | null>
+  onPairLink(listener: () => void): () => void
+  takePairLink(): Promise<string | null>
 }
 
 export function parseAppMenuAction(raw: unknown): AppMenuAction | null {

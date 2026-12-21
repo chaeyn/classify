@@ -601,6 +601,17 @@ const appMenu: AppMenuApi = {
     ipcRenderer
       .invoke(APP_MENU_CHANNELS.takeInvite)
       .then((value: unknown) => (typeof value === 'string' ? value : null)),
+  onPairLink: (listener) => {
+    const forward = () => listener()
+    ipcRenderer.on(APP_MENU_CHANNELS.pairLink, forward)
+    return () => {
+      ipcRenderer.removeListener(APP_MENU_CHANNELS.pairLink, forward)
+    }
+  },
+  takePairLink: () =>
+    ipcRenderer
+      .invoke(APP_MENU_CHANNELS.takePairLink)
+      .then((value: unknown) => (typeof value === 'string' ? value : null)),
 }
 
 const localFiles: LocalFilesApi = {

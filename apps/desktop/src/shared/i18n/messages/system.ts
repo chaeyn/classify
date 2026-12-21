@@ -36,9 +36,12 @@ export const system = defineMessages(
     'system.connection.serverAddressDescription': 'Pair a server to see its bots.',
     'system.connection.serverAddressAria': 'Classify Server address',
     'system.connection.pairingLink': 'Pairing link',
+    'system.connection.pairingLinkPlaceholder': 'classify://pair?...',
     'system.connection.pairingLinkDescription':
-      'Paste the maru:// link from maru device pair on the server. No address is needed.',
+      'Paste the maru:// or classify:// link from maru device pair on the server. No address is needed.',
     'system.connection.pairLink': 'Pair with link',
+    'system.connection.alreadyPaired':
+      'This device is already paired. Remove the current pairing to pair with a link.',
     'system.connection.pairingCode': 'Pairing code',
     'system.connection.pairingCodeDescription':
       'Run maru device pair on the server for a one-use, 10-minute code.',
@@ -550,9 +553,12 @@ export const system = defineMessages(
     'system.connection.serverAddressDescription': '서버를 페어링하면 봇 목록이 보여요.',
     'system.connection.serverAddressAria': 'Classify Server 주소',
     'system.connection.pairingLink': '페어링 링크',
+    'system.connection.pairingLinkPlaceholder': 'classify://pair?...',
     'system.connection.pairingLinkDescription':
-      '서버의 maru device pair에서 나온 maru:// 링크를 붙여 넣으세요. 주소는 필요 없어요.',
+      '서버의 maru device pair에서 나온 maru:// 또는 classify:// 링크를 붙여 넣으세요. 주소는 필요 없어요.',
     'system.connection.pairLink': '링크로 페어링',
+    'system.connection.alreadyPaired':
+      '이 기기는 이미 페어링되어 있어요. 링크로 페어링하려면 현재 페어링을 제거하세요.',
     'system.connection.pairingCode': '페어링 코드',
     'system.connection.pairingCodeDescription':
       '서버에서 maru device pair로 10분짜리 일회용 코드를 받아요.',

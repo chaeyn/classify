@@ -593,6 +593,7 @@ async function runApp(): Promise<void> {
   await createMainWindow()
   registerReturnScheme(app, process.env)
   ipcMain.handle(APP_MENU_CHANNELS.takeInvite, () => signInReturn.takeInvite())
+  ipcMain.handle(APP_MENU_CHANNELS.takePairLink, () => signInReturn.takePairLink())
   const launchUrl = returnUrlInArgv(process.argv)
   if (launchUrl !== null) signInReturn.open(launchUrl)
   const loaded = await loadIdentity()

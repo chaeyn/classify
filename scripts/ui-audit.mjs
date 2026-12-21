@@ -16,16 +16,24 @@ import { GOOGLE_MCP_ENABLED } from "../packages/protocol/src/google-mcp.ts";
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
-    if (!context.parentURL || !specifier.startsWith(".") || !specifier.endsWith(".js")) {
+    if (
+      !context.parentURL ||
+      !specifier.startsWith(".") ||
+      !specifier.endsWith(".js")
+    ) {
       return nextResolve(specifier, context);
     }
-    const candidate = path.resolve(path.dirname(fileURLToPath(context.parentURL)), `${specifier.slice(0, -3)}.ts`);
+    const candidate = path.resolve(
+      path.dirname(fileURLToPath(context.parentURL)),
+      `${specifier.slice(0, -3)}.ts`,
+    );
     if (!existsSync(candidate)) return nextResolve(specifier, context);
     return nextResolve(pathToFileURL(candidate).href, context);
   },
 });
 
-const { callbackPage } = await import("../packages/sign-in/src/callback-page.ts");
+const { callbackPage } =
+  await import("../packages/sign-in/src/callback-page.ts");
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -111,14 +119,53 @@ export const STATES = [
     reveal: ".message[data-delivery='failed']",
   },
   { id: "launch-saved-tabs", scenario: "saved-tabs", enter: null },
-  { id: "launch-saved-tabs-open", scenario: "saved-tabs", enter: ["saved-tabs-open"] },
-  { id: "chat-wide-reply", scenario: "wide", enter: null, reveal: ".markdown pre" },
-  { id: "chat-line-breaks", scenario: "line-breaks", enter: null, reveal: ".markdown br" },
-  { id: "chat-newer-kind", scenario: "newer-kind", enter: null, reveal: ".system-line" },
-  { id: "chat-file-posts", scenario: "file-posts", enter: null, reveal: ".message[data-file-only]" },
-  { id: "chat-quiet-turns", scenario: "quiet-turns", enter: null, reveal: ".work" },
-  { id: "chat-worker-quiet", scenario: "worker-quiet", enter: null, reveal: ".message[data-role=\"assistant\"]" },
-  { id: "chat-file-reply", scenario: "file-reply", enter: null, reveal: ".work" },
+  {
+    id: "launch-saved-tabs-open",
+    scenario: "saved-tabs",
+    enter: ["saved-tabs-open"],
+  },
+  {
+    id: "chat-wide-reply",
+    scenario: "wide",
+    enter: null,
+    reveal: ".markdown pre",
+  },
+  {
+    id: "chat-line-breaks",
+    scenario: "line-breaks",
+    enter: null,
+    reveal: ".markdown br",
+  },
+  {
+    id: "chat-newer-kind",
+    scenario: "newer-kind",
+    enter: null,
+    reveal: ".system-line",
+  },
+  {
+    id: "chat-file-posts",
+    scenario: "file-posts",
+    enter: null,
+    reveal: ".message[data-file-only]",
+  },
+  {
+    id: "chat-quiet-turns",
+    scenario: "quiet-turns",
+    enter: null,
+    reveal: ".work",
+  },
+  {
+    id: "chat-worker-quiet",
+    scenario: "worker-quiet",
+    enter: null,
+    reveal: '.message[data-role="assistant"]',
+  },
+  {
+    id: "chat-file-reply",
+    scenario: "file-reply",
+    enter: null,
+    reveal: ".work",
+  },
   { id: "title-pill", scenario: "default", enter: null },
   {
     id: "sidebar-collapsed",
@@ -132,9 +179,17 @@ export const STATES = [
     hover: ".titlebar button.context-chip",
   },
   { id: "bot-info", scenario: "server", enter: ["bot-info"] },
-  { id: "routine-delete-confirm", scenario: "server", enter: ["routine-delete-confirm"] },
+  {
+    id: "routine-delete-confirm",
+    scenario: "server",
+    enter: ["routine-delete-confirm"],
+  },
   { id: "bot-info-rail", scenario: "default", enter: ["bot-info-rail"] },
-  { id: "title-chip-info-closed", scenario: "default", enter: ["bot-info-rail", "closed"] },
+  {
+    id: "title-chip-info-closed",
+    scenario: "default",
+    enter: ["bot-info-rail", "closed"],
+  },
   { id: "bot-menu", scenario: "default", enter: ["bot-menu", "Study"] },
   {
     id: "team-menu",
@@ -167,22 +222,92 @@ export const STATES = [
     scenario: "team",
     enter: ["team-info-rail", "edit"],
   },
-  { id: "bot-info-rail-library", scenario: "default", enter: ["bot-info-rail", "library"] },
-  { id: "bot-info-rail-soul", scenario: "default", enter: ["bot-info-rail", "soul"], reveal: ".bot-info-soul-history" },
-  { id: "chat-soul-change", scenario: "soul", enter: null, reveal: ".system-line-soul" },
-  { id: "chat-catch-up", scenario: "catch-up", enter: null, reveal: ".catch-up" },
-  { id: "chat-catch-up-structure", scenario: "catch-up-structure", enter: null, reveal: ".catch-up" },
-  { id: "chat-soul-diff", scenario: "soul", enter: ["soul-view"], reveal: ".soul-diff-body" },
-  { id: "bot-info-rail-handoff", scenario: "default", enter: ["bot-info-rail", "soul"] },
-  { id: "chat-handoff-one", scenario: "handoff-one", enter: null, reveal: ".handoff-route" },
-  { id: "chat-handoff-two", scenario: "handoff-two", enter: null, reveal: ".handoff-route" },
-  { id: "chat-handoff-auto", scenario: "handoff-auto", enter: null, reveal: ".system-line-handoff" },
-  { id: "chat-handoff-counting", scenario: "handoff-counting", enter: null, reveal: ".handoff-route" },
-  { id: "chat-handoff-keep", scenario: "handoff-keep", enter: null, reveal: ".handoff-route" },
+  {
+    id: "bot-info-rail-library",
+    scenario: "default",
+    enter: ["bot-info-rail", "library"],
+  },
+  {
+    id: "bot-info-rail-soul",
+    scenario: "default",
+    enter: ["bot-info-rail", "soul"],
+    reveal: ".bot-info-soul-history",
+  },
+  {
+    id: "chat-soul-change",
+    scenario: "soul",
+    enter: null,
+    reveal: ".system-line-soul",
+  },
+  {
+    id: "chat-catch-up",
+    scenario: "catch-up",
+    enter: null,
+    reveal: ".catch-up",
+  },
+  {
+    id: "chat-catch-up-structure",
+    scenario: "catch-up-structure",
+    enter: null,
+    reveal: ".catch-up",
+  },
+  {
+    id: "chat-soul-diff",
+    scenario: "soul",
+    enter: ["soul-view"],
+    reveal: ".soul-diff-body",
+  },
+  {
+    id: "bot-info-rail-handoff",
+    scenario: "default",
+    enter: ["bot-info-rail", "soul"],
+  },
+  {
+    id: "chat-handoff-one",
+    scenario: "handoff-one",
+    enter: null,
+    reveal: ".handoff-route",
+  },
+  {
+    id: "chat-handoff-two",
+    scenario: "handoff-two",
+    enter: null,
+    reveal: ".handoff-route",
+  },
+  {
+    id: "chat-handoff-auto",
+    scenario: "handoff-auto",
+    enter: null,
+    reveal: ".system-line-handoff",
+  },
+  {
+    id: "chat-handoff-counting",
+    scenario: "handoff-counting",
+    enter: null,
+    reveal: ".handoff-route",
+  },
+  {
+    id: "chat-handoff-keep",
+    scenario: "handoff-keep",
+    enter: null,
+    reveal: ".handoff-route",
+  },
   { id: "quick-chat-empty", scenario: "quick-empty", enter: ["quick-chat"] },
-  { id: "quick-chat-exchange", scenario: "quick-exchange", enter: ["quick-chat"] },
-  { id: "quick-chat-refused", scenario: "quick-refused", enter: ["quick-chat"] },
-  { id: "quick-chat-outdated", scenario: "quick-outdated", enter: ["quick-chat"] },
+  {
+    id: "quick-chat-exchange",
+    scenario: "quick-exchange",
+    enter: ["quick-chat"],
+  },
+  {
+    id: "quick-chat-refused",
+    scenario: "quick-refused",
+    enter: ["quick-chat"],
+  },
+  {
+    id: "quick-chat-outdated",
+    scenario: "quick-outdated",
+    enter: ["quick-chat"],
+  },
   { id: "quick-chat-korean", scenario: "quick-korean", enter: ["quick-chat"] },
   {
     id: "quick-chat-stop-tooltip",
@@ -197,7 +322,12 @@ export const STATES = [
     enter: ["bot-info-rail"],
     reveal: ".routine-row",
   },
-  { id: "reply-reference", scenario: "default", enter: null, reveal: ".reply-quote" },
+  {
+    id: "reply-reference",
+    scenario: "default",
+    enter: null,
+    reveal: ".reply-quote",
+  },
   { id: "reply-strip", scenario: "default", enter: ["reply-strip"] },
   { id: "chat-bot2", scenario: "default", enter: ["bot", 2] },
   { id: "chat-server-refused", scenario: "refused", enter: null },
@@ -220,10 +350,18 @@ export const STATES = [
   },
   { id: "chat-bot3", scenario: "default", enter: ["bot", 3] },
   { id: "palette", scenario: "default", enter: ["palette"] },
-  { id: "palette-artifacts", scenario: "default", enter: ["palette-artifacts"] },
+  {
+    id: "palette-artifacts",
+    scenario: "default",
+    enter: ["palette-artifacts"],
+  },
   { id: "palette-messages", scenario: "default", enter: ["palette-messages"] },
   { id: "chat-artifacts", scenario: "default", enter: ["chat-artifacts"] },
-  { id: "palette-artifacts-mixed", scenario: "default", enter: ["palette-artifacts-mixed"] },
+  {
+    id: "palette-artifacts-mixed",
+    scenario: "default",
+    enter: ["palette-artifacts-mixed"],
+  },
   { id: "feedback", scenario: "default", enter: ["feedback"] },
   {
     id: "feedback-preview",
@@ -233,7 +371,11 @@ export const STATES = [
   },
   { id: "help-shortcuts", scenario: "default", enter: ["help", "shortcuts"] },
   { id: "help-whats-new", scenario: "default", enter: ["help", "whats-new"] },
-  { id: "chat-artifacts-mixed", scenario: "default", enter: ["chat-artifacts-mixed"] },
+  {
+    id: "chat-artifacts-mixed",
+    scenario: "default",
+    enter: ["chat-artifacts-mixed"],
+  },
   {
     id: "artifacts-files",
     scenario: "default",
@@ -283,7 +425,11 @@ export const STATES = [
     enter: ["pane-zoomed"],
   },
   { id: "artifacts-list", scenario: "default", enter: ["artifacts", "list"] },
-  { id: "artifacts-document", scenario: "default", enter: ["artifacts", "document"] },
+  {
+    id: "artifacts-document",
+    scenario: "default",
+    enter: ["artifacts", "document"],
+  },
   { id: "artifacts-empty", scenario: "default", enter: ["artifacts", "empty"] },
   {
     id: "artifacts-math",
@@ -293,37 +439,133 @@ export const STATES = [
   },
   { id: "artifacts-file", scenario: "default", enter: ["artifacts", "file"] },
   { id: "file-pane-pdf", scenario: "default", enter: ["file-pane", "pdf"] },
-  { id: "file-pane-pdf-find", scenario: "default", enter: ["file-pane", "pdf-find"] },
-  { id: "file-pane-pdf-wide", scenario: "default", enter: ["file-pane", "pdf-wide"] },
+  {
+    id: "file-pane-pdf-find",
+    scenario: "default",
+    enter: ["file-pane", "pdf-find"],
+  },
+  {
+    id: "file-pane-pdf-wide",
+    scenario: "default",
+    enter: ["file-pane", "pdf-wide"],
+  },
   { id: "file-pane-text", scenario: "default", enter: ["file-pane", "text"] },
   { id: "selection-chat", scenario: "wide", enter: ["selection", "chat"] },
-  { id: "selection-file-pdf", scenario: "default", enter: ["selection", "pdf"] },
-  { id: "selection-file-text", scenario: "default", enter: ["selection", "text"] },
+  {
+    id: "selection-file-pdf",
+    scenario: "default",
+    enter: ["selection", "pdf"],
+  },
+  {
+    id: "selection-file-text",
+    scenario: "default",
+    enter: ["selection", "text"],
+  },
   { id: "file-pane-csv", scenario: "default", enter: ["file-pane", "csv"] },
   { id: "file-pane-json", scenario: "default", enter: ["file-pane", "json"] },
-  { id: "file-pane-unknown", scenario: "default", enter: ["file-pane", "unknown"] },
-  { id: "file-pane-office", scenario: "default", enter: ["file-pane", "office"] },
+  {
+    id: "file-pane-unknown",
+    scenario: "default",
+    enter: ["file-pane", "unknown"],
+  },
+  {
+    id: "file-pane-office",
+    scenario: "default",
+    enter: ["file-pane", "office"],
+  },
   { id: "file-pane-image", scenario: "default", enter: ["file-pane", "image"] },
   { id: "file-pane-audio", scenario: "default", enter: ["file-pane", "audio"] },
   { id: "file-pane-video", scenario: "default", enter: ["file-pane", "video"] },
-  { id: "file-pane-from-library", scenario: "default", enter: ["file-pane-library"] },
-  { id: "collection-table", scenario: "default", enter: ["artifacts", "collection-table"] },
-  { id: "collection-board", scenario: "default", enter: ["artifacts", "collection-board"] },
-  { id: "collection-list", scenario: "default", enter: ["artifacts", "collection-list"] },
-  { id: "collection-filter", scenario: "default", enter: ["artifacts", "collection-filter"] },
-  { id: "collection-empty", scenario: "default", enter: ["artifacts", "collection-empty"] },
-  { id: "artifacts-saved-device", scenario: "default", enter: ["artifacts", "saved-device"] },
-  { id: "artifacts-saved-server", scenario: "default", enter: ["artifacts", "saved-server"] },
-  { id: "artifacts-backed-up", scenario: "default", enter: ["artifacts", "backed-up"] },
-  { id: "artifacts-offline", scenario: "default", enter: ["artifacts", "offline"] },
-  { id: "artifacts-backup-stale", scenario: "default", enter: ["artifacts", "backup-stale"] },
-  { id: "artifacts-same-disk", scenario: "default", enter: ["artifacts", "same-disk"] },
-  { id: "artifacts-revision", scenario: "default", enter: ["artifacts", "revision"] },
-  { id: "artifacts-trashed-remote", scenario: "default", enter: ["artifacts", "trashed-remote"] },
-  { id: "artifacts-not-saved", scenario: "default", enter: ["artifacts", "not-saved"] },
-  { id: "artifacts-move-refused", scenario: "default", enter: ["artifacts", "move-refused"] },
-  { id: "artifacts-pending", scenario: "default", enter: ["artifacts", "pending"] },
-  { id: "artifacts-preview", scenario: "default", enter: ["artifacts", "preview"] },
+  {
+    id: "file-pane-from-library",
+    scenario: "default",
+    enter: ["file-pane-library"],
+  },
+  {
+    id: "collection-table",
+    scenario: "default",
+    enter: ["artifacts", "collection-table"],
+  },
+  {
+    id: "collection-board",
+    scenario: "default",
+    enter: ["artifacts", "collection-board"],
+  },
+  {
+    id: "collection-list",
+    scenario: "default",
+    enter: ["artifacts", "collection-list"],
+  },
+  {
+    id: "collection-filter",
+    scenario: "default",
+    enter: ["artifacts", "collection-filter"],
+  },
+  {
+    id: "collection-empty",
+    scenario: "default",
+    enter: ["artifacts", "collection-empty"],
+  },
+  {
+    id: "artifacts-saved-device",
+    scenario: "default",
+    enter: ["artifacts", "saved-device"],
+  },
+  {
+    id: "artifacts-saved-server",
+    scenario: "default",
+    enter: ["artifacts", "saved-server"],
+  },
+  {
+    id: "artifacts-backed-up",
+    scenario: "default",
+    enter: ["artifacts", "backed-up"],
+  },
+  {
+    id: "artifacts-offline",
+    scenario: "default",
+    enter: ["artifacts", "offline"],
+  },
+  {
+    id: "artifacts-backup-stale",
+    scenario: "default",
+    enter: ["artifacts", "backup-stale"],
+  },
+  {
+    id: "artifacts-same-disk",
+    scenario: "default",
+    enter: ["artifacts", "same-disk"],
+  },
+  {
+    id: "artifacts-revision",
+    scenario: "default",
+    enter: ["artifacts", "revision"],
+  },
+  {
+    id: "artifacts-trashed-remote",
+    scenario: "default",
+    enter: ["artifacts", "trashed-remote"],
+  },
+  {
+    id: "artifacts-not-saved",
+    scenario: "default",
+    enter: ["artifacts", "not-saved"],
+  },
+  {
+    id: "artifacts-move-refused",
+    scenario: "default",
+    enter: ["artifacts", "move-refused"],
+  },
+  {
+    id: "artifacts-pending",
+    scenario: "default",
+    enter: ["artifacts", "pending"],
+  },
+  {
+    id: "artifacts-preview",
+    scenario: "default",
+    enter: ["artifacts", "preview"],
+  },
   {
     id: "artifacts-preview-callout",
     scenario: "default",
@@ -365,7 +607,11 @@ export const STATES = [
   { id: "notes-note", scenario: "default", enter: ["notes", "note"] },
   { id: "notes-edit", scenario: "default", enter: ["notes", "edit"] },
   { id: "notes-stale", scenario: "default", enter: ["notes", "stale"] },
-  { id: "notes-outdated-server", scenario: "default", enter: ["notes", "outdated"] },
+  {
+    id: "notes-outdated-server",
+    scenario: "default",
+    enter: ["notes", "outdated"],
+  },
   {
     id: "settings-web-search-empty",
     scenario: "web-search-empty",
@@ -439,7 +685,11 @@ export const STATES = [
     enter: ["click", ".titlebar-new-bot"],
   },
   { id: "edit-bot", scenario: "default", enter: ["edit-bot", "Chief"] },
-  { id: "edit-bot-server", scenario: "server", enter: ["edit-bot", "Operations"] },
+  {
+    id: "edit-bot-server",
+    scenario: "server",
+    enter: ["edit-bot", "Operations"],
+  },
   {
     id: "new-team",
     scenario: "default",
@@ -468,18 +718,63 @@ export const STATES = [
     enter: ["settings", "General"],
     reveal: ".settings-group:has(.switch)",
   },
-  { id: "get-started-offers", scenario: "get-started-offers", enter: null, reveal: ".get-started-offers" },
-  { id: "sidebar-account-chip", scenario: "server-settings", enter: null, reveal: ".user-chip-row" },
-  { id: "sidebar-account-menu", scenario: "server-settings", enter: ["account-menu"] },
+  {
+    id: "get-started-offers",
+    scenario: "get-started-offers",
+    enter: null,
+    reveal: ".get-started-offers",
+  },
+  {
+    id: "sidebar-account-chip",
+    scenario: "server-settings",
+    enter: null,
+    reveal: ".user-chip-row",
+  },
+  {
+    id: "sidebar-account-menu",
+    scenario: "server-settings",
+    enter: ["account-menu"],
+  },
   { id: "memory-empty", scenario: "memory-empty", enter: ["memory"] },
-  { id: "memory-few", scenario: "default", enter: ["memory"], reveal: ".memory-facts-group" },
-  { id: "memory-files", scenario: "default", enter: ["memory", "files"], reveal: ".memory-files-group" },
-  { id: "memory-delete-fact", scenario: "default", enter: ["memory", "fact-delete"] },
-  { id: "memory-delete-all-facts", scenario: "default", enter: ["memory", "all-facts"] },
-  { id: "memory-delete-all-files", scenario: "default", enter: ["memory", "all-files"] },
-  { id: "memory-many", scenario: "memory-many", enter: ["memory", "files"], reveal: ".memory-files-group" },
+  {
+    id: "memory-few",
+    scenario: "default",
+    enter: ["memory"],
+    reveal: ".memory-facts-group",
+  },
+  {
+    id: "memory-files",
+    scenario: "default",
+    enter: ["memory", "files"],
+    reveal: ".memory-files-group",
+  },
+  {
+    id: "memory-delete-fact",
+    scenario: "default",
+    enter: ["memory", "fact-delete"],
+  },
+  {
+    id: "memory-delete-all-facts",
+    scenario: "default",
+    enter: ["memory", "all-facts"],
+  },
+  {
+    id: "memory-delete-all-files",
+    scenario: "default",
+    enter: ["memory", "all-files"],
+  },
+  {
+    id: "memory-many",
+    scenario: "memory-many",
+    enter: ["memory", "files"],
+    reveal: ".memory-files-group",
+  },
   { id: "memory-korean", scenario: "memory-korean", enter: ["memory"] },
-  { id: "memory-from-bot-info", scenario: "server", enter: ["memory-from-bot-info"] },
+  {
+    id: "memory-from-bot-info",
+    scenario: "server",
+    enter: ["memory-from-bot-info"],
+  },
   {
     id: "memory-team-empty",
     scenario: "memory-team-empty",
@@ -627,7 +922,8 @@ export const STATES = [
     id: "team-wide-answer-actions",
     scenario: "team",
     enter: ["team", "button[aria-label='Design review, 3 bots']"],
-    hover: ".message:is([data-actions-aside='below'], [data-actions-aside='corner']) > .bubble",
+    hover:
+      ".message:is([data-actions-aside='below'], [data-actions-aside='corner']) > .bubble",
   },
   { id: "team-queue-waiting", scenario: "team-queue", enter: ["team-queue"] },
   { id: "team-reroute-menu", scenario: "team", enter: ["team-reroute-menu"] },
@@ -655,7 +951,11 @@ export const STATES = [
     enter: ["team-answered-for"],
     reveal: ".day-stamp:has(+ [data-team-answer])",
   },
-  { id: "team-bot-answer-thread", scenario: "team-origin", enter: ["team-bot-answer"] },
+  {
+    id: "team-bot-answer-thread",
+    scenario: "team-origin",
+    enter: ["team-bot-answer"],
+  },
   { id: "chat-scrolled", scenario: "long", enter: ["scroll-up"] },
   { id: "sidebar-team-and-personal-unread", scenario: "team", enter: null },
   { id: "sidebar-pins", scenario: "default", enter: ["roster"] },
@@ -693,7 +993,11 @@ export const STATES = [
   },
   { id: "sidebar-no-update", scenario: "default", enter: null },
   { id: "sidebar-update-ready", scenario: "update-ready", enter: null },
-  { id: "sidebar-update-downloading", scenario: "update-downloading", enter: null },
+  {
+    id: "sidebar-update-downloading",
+    scenario: "update-downloading",
+    enter: null,
+  },
   {
     id: "sidebar-update-server-behind",
     scenario: "update-server-behind",
@@ -756,8 +1060,16 @@ export const STATES = [
   },
   { id: "team-live", scenario: "team", enter: ["team-live"] },
   { id: "team-live-reply", scenario: "team", enter: ["team-live-reply"] },
-  { id: "team-classifying", scenario: "team-classify", enter: ["team-classifying"] },
-  { id: "team-activity-pair", scenario: "team-crowd", enter: ["team-activity", "Desk, 2 bots"] },
+  {
+    id: "team-classifying",
+    scenario: "team-classify",
+    enter: ["team-classifying"],
+  },
+  {
+    id: "team-activity-pair",
+    scenario: "team-crowd",
+    enter: ["team-activity", "Desk, 2 bots"],
+  },
   {
     id: "team-activity-pair-open",
     scenario: "team-crowd",
@@ -774,15 +1086,27 @@ export const STATES = [
     enter: ["team-activity-open", "Design review, 3 bots"],
   },
   { id: "team-mention", scenario: "team", enter: ["team-mention"] },
-  { id: "team-mention-delete", scenario: "team", enter: ["team-mention-delete"] },
+  {
+    id: "team-mention-delete",
+    scenario: "team",
+    enter: ["team-mention-delete"],
+  },
   {
     id: "sent-mention",
     scenario: "team",
     enter: ["sent-mention", "button[aria-label='Design review, 3 bots']"],
     reveal: ".message[data-role='user']:has(button.mention-chip[data-team-id])",
   },
-  { id: "team-hash-mention", scenario: "team", enter: ["hash-mention", "team"] },
-  { id: "chat-hash-mention", scenario: "team", enter: ["hash-mention", "direct"] },
+  {
+    id: "team-hash-mention",
+    scenario: "team",
+    enter: ["hash-mention", "team"],
+  },
+  {
+    id: "chat-hash-mention",
+    scenario: "team",
+    enter: ["hash-mention", "direct"],
+  },
   {
     id: "sent-hash-mention",
     scenario: "team",
@@ -794,13 +1118,15 @@ export const STATES = [
     id: "chat-image-single",
     scenario: "default",
     enter: ["bot-image", 4],
-    hover: ".message[data-role='assistant'] .message-images .attachment-thumb-button",
+    hover:
+      ".message[data-role='assistant'] .message-images .attachment-thumb-button",
   },
   {
     id: "chat-image-grid",
     scenario: "default",
     enter: ["bot-image", 5],
-    hover: ".message[data-role='assistant'] .message-images .attachment-thumb-button",
+    hover:
+      ".message[data-role='assistant'] .message-images .attachment-thumb-button",
   },
   {
     id: "image-viewer-fit",
@@ -835,9 +1161,21 @@ export const STATES = [
     enter: null,
     reveal: ".message:has(button[aria-label='Open group-1.png'])",
   },
-  { id: "image-group-viewer-first", scenario: "image-groups", enter: ["image-group-viewer", "first"] },
-  { id: "image-group-viewer-middle", scenario: "image-groups", enter: ["image-group-viewer", "middle"] },
-  { id: "image-group-viewer-last", scenario: "image-groups", enter: ["image-group-viewer", "last"] },
+  {
+    id: "image-group-viewer-first",
+    scenario: "image-groups",
+    enter: ["image-group-viewer", "first"],
+  },
+  {
+    id: "image-group-viewer-middle",
+    scenario: "image-groups",
+    enter: ["image-group-viewer", "middle"],
+  },
+  {
+    id: "image-group-viewer-last",
+    scenario: "image-groups",
+    enter: ["image-group-viewer", "last"],
+  },
   {
     id: "models-providers",
     scenario: "default",
@@ -890,7 +1228,11 @@ export const STATES = [
     enter: ["models-page", "install-failed"],
     reveal: ".models-signin-missing",
   },
-  { id: "signin-page-ok", scenario: "default", enter: ["callback-page", CALLBACK_PAGES.ok] },
+  {
+    id: "signin-page-ok",
+    scenario: "default",
+    enter: ["callback-page", CALLBACK_PAGES.ok],
+  },
   {
     id: "signin-page-failed",
     scenario: "default",
@@ -989,8 +1331,16 @@ export const STATES = [
     enter: ["routine-card", "message"],
     reveal: ".message-routine",
   },
-  { id: "routine-run-progress", scenario: "server", enter: ["routine-run", "running"] },
-  { id: "routine-run-done", scenario: "server", enter: ["routine-run", "done"] },
+  {
+    id: "routine-run-progress",
+    scenario: "server",
+    enter: ["routine-run", "running"],
+  },
+  {
+    id: "routine-run-done",
+    scenario: "server",
+    enter: ["routine-run", "done"],
+  },
   {
     id: "routine-quiet",
     scenario: "server",
@@ -1044,6 +1394,11 @@ export const STATES = [
     id: "settings-connection-change-ssh",
     scenario: "server",
     enter: ["connection-change", "ssh"],
+  },
+  {
+    id: "settings-connection-link-invalid",
+    scenario: "default",
+    enter: ["connection-link", "invalid"],
   },
   {
     id: "settings-connection-refused",
@@ -1219,7 +1574,11 @@ export const STATES = [
     enter: ["devices", "done"],
   },
   { id: "connect-apps", scenario: "server", enter: ["connect-apps", "marks"] },
-  { id: "connect-apps-open", scenario: "server", enter: ["connect-apps", "open"] },
+  {
+    id: "connect-apps-open",
+    scenario: "server",
+    enter: ["connect-apps", "open"],
+  },
   {
     id: "connect-apps-all-apps",
     scenario: "server",
@@ -1428,7 +1787,16 @@ export const STATES = [
     enter: ["connect-card", "key"],
     reveal: ".connect-card:has(.connect-card-form)",
   },
-  ...["mapped", "table", "table-observed", "table-tool", "sent", "discarded", "expired", "edited"].map((name) => ({
+  ...[
+    "mapped",
+    "table",
+    "table-observed",
+    "table-tool",
+    "sent",
+    "discarded",
+    "expired",
+    "edited",
+  ].map((name) => ({
     id: `draft-card-${name}`,
     scenario: "server",
     enter: ["draft-card"],
@@ -1452,7 +1820,8 @@ export const STATES = [
     id: "draft-card-table-details",
     scenario: "server",
     enter: ["draft-card", "details"],
-    reveal: ".draft-card[data-message-id='draft:fake-draft-table-observed'] .draft-card-details-body",
+    reveal:
+      ".draft-card[data-message-id='draft:fake-draft-table-observed'] .draft-card-details-body",
   },
   ...["open", "picked", "text"].map((name) => ({
     id: `choice-card-${name}`,
@@ -1471,12 +1840,14 @@ export const STATES = [
     scenario: "choice-after-message",
     enter: null,
   },
-  ...["open", "ran", "failed", "pending", "dismissed", "device", "running"].map((name) => ({
-    id: `run-card-${name}`,
-    scenario: "server",
-    enter: ["draft-card"],
-    reveal: `.run-card[data-message-id='run:fake-${name}']`,
-  })),
+  ...["open", "ran", "failed", "pending", "dismissed", "device", "running"].map(
+    (name) => ({
+      id: `run-card-${name}`,
+      scenario: "server",
+      enter: ["draft-card"],
+      reveal: `.run-card[data-message-id='run:fake-${name}']`,
+    }),
+  ),
   {
     id: "run-card-device-app",
     scenario: "devices-merged",
@@ -1556,9 +1927,21 @@ export const STATES = [
     scenario: "server",
     enter: ["server-workers", "codex-signing-in"],
   },
-  { id: "cleanup-media", scenario: "media-size", enter: ["settings", "Cleanup"] },
-  { id: "cleanup-media-empty", scenario: "media-size-empty", enter: ["settings", "Cleanup"] },
-  { id: "cleanup-media-error", scenario: "media-size-error", enter: ["settings", "Cleanup"] },
+  {
+    id: "cleanup-media",
+    scenario: "media-size",
+    enter: ["settings", "Cleanup"],
+  },
+  {
+    id: "cleanup-media-empty",
+    scenario: "media-size-empty",
+    enter: ["settings", "Cleanup"],
+  },
+  {
+    id: "cleanup-media-error",
+    scenario: "media-size-error",
+    enter: ["settings", "Cleanup"],
+  },
   { id: "usage-detailed", scenario: "default", enter: ["usage", "detailed"] },
   { id: "usage-compact", scenario: "default", enter: ["usage", "compact"] },
   { id: "usage-detail", scenario: "default", enter: ["usage", "detail"] },
@@ -1612,19 +1995,47 @@ export const STATES = [
     enter: ["first-run-chat", "reply"],
     reveal: ".first-run-extras",
   },
-  { id: "place-ssh-check", scenario: "place-checking", enter: ["place", "ssh"] },
+  {
+    id: "place-ssh-check",
+    scenario: "place-checking",
+    enter: ["place", "ssh"],
+  },
   { id: "place-failed", scenario: "place-failed", enter: ["place", "local"] },
   { id: "first-run-mac-working", scenario: "mac-setup-working", enter: null },
   { id: "first-run-mac-waiting", scenario: "mac-setup-waiting", enter: null },
   { id: "first-run-mac-failed", scenario: "mac-setup-failed", enter: null },
   { id: "first-run-mac-ready", scenario: "mac-setup-ready", enter: null },
-  { id: "first-run-mac-other", scenario: "mac-setup-working", enter: ["mac-other"] },
+  {
+    id: "first-run-mac-other",
+    scenario: "mac-setup-working",
+    enter: ["mac-other"],
+  },
   { id: "first-run-mac-off", scenario: "mac-setup-off", enter: null },
   { id: "first-run-bot", scenario: "first-run-bot", enter: null },
-  { id: "exchange-closed", scenario: "default", enter: ["exchange", "closed"], reveal: ".exchange-row" },
-  { id: "exchange-open", scenario: "default", enter: ["exchange", "open"], reveal: ".exchange-row" },
-  { id: "exchange-running", scenario: "exchange-live", enter: ["exchange", "running"], reveal: ".system-event-delivered" },
-  { id: "exchange-ended", scenario: "exchange-ending", enter: ["exchange", "ended"], reveal: ".system-event-delivered" },
+  {
+    id: "exchange-closed",
+    scenario: "default",
+    enter: ["exchange", "closed"],
+    reveal: ".exchange-row",
+  },
+  {
+    id: "exchange-open",
+    scenario: "default",
+    enter: ["exchange", "open"],
+    reveal: ".exchange-row",
+  },
+  {
+    id: "exchange-running",
+    scenario: "exchange-live",
+    enter: ["exchange", "running"],
+    reveal: ".system-event-delivered",
+  },
+  {
+    id: "exchange-ended",
+    scenario: "exchange-ending",
+    enter: ["exchange", "ended"],
+    reveal: ".system-event-delivered",
+  },
   {
     id: "exchange-single",
     scenario: "default",
@@ -1715,7 +2126,11 @@ export const STATES = [
   },
   { id: "demo-models", scenario: "demo", enter: ["models-page"] },
   { id: "demo-connect-apps", scenario: "demo", enter: ["connect-apps"] },
-  { id: "demo-connect-accounts", scenario: "demo", enter: ["connect-apps", "accounts"] },
+  {
+    id: "demo-connect-accounts",
+    scenario: "demo",
+    enter: ["connect-apps", "accounts"],
+  },
   {
     id: "chat-failure-toast",
     scenario: "usage-limit",
@@ -1729,7 +2144,10 @@ export const SCENARIOS = {
   "saved-tabs": { messages: 0, query: { fakeLayout: "saved-tabs" } },
   queue: { messages: 0, query: { fakeQueue: "1" } },
   "failed-send": { messages: 0, query: { fakeFailedSend: "retryable" } },
-  "failed-send-delete-only": { messages: 0, query: { fakeFailedSend: "fatal" } },
+  "failed-send-delete-only": {
+    messages: 0,
+    query: { fakeFailedSend: "fatal" },
+  },
   "uuid-bots": { messages: 0, query: { fakeUuidBots: "1" } },
   wide: { messages: 0, query: { fakeWide: "1" } },
   "line-breaks": { messages: 0, query: { fakeLines: "1" } },
@@ -1761,7 +2179,10 @@ export const SCENARIOS = {
   "handoff-auto": { messages: 0, query: { fakeHandoff: "auto" } },
   "handoff-counting": { messages: 0, query: { fakeHandoff: "counting" } },
   "handoff-keep": { messages: 0, query: { fakeHandoff: "keep" } },
-  "choice-after-message": { messages: 0, query: { fakeChoiceAfterMessage: "1" } },
+  "choice-after-message": {
+    messages: 0,
+    query: { fakeChoiceAfterMessage: "1" },
+  },
   "quick-empty": { messages: 0, query: { fakeQuick: "empty" } },
   "quick-exchange": { messages: 0, query: { fakeQuick: "exchange" } },
   "quick-refused": { messages: 0, query: { fakeQuick: "refused" } },
@@ -1796,20 +2217,35 @@ export const SCENARIOS = {
   team: { messages: 0, query: { fakeTeam: "1" } },
   "team-draft": { messages: 0, query: { fakeTeam: "1", fakeTeamDraft: "1" } },
   "team-origin": { messages: 0, query: { fakeTeam: "1", fakeTeamOrigin: "1" } },
-  "team-workers": { messages: 0, query: { fakeTeam: "1", fakeTeamWorkers: "1" } },
+  "team-workers": {
+    messages: 0,
+    query: { fakeTeam: "1", fakeTeamWorkers: "1" },
+  },
   "team-crowd": { messages: 0, query: { fakeTeam: "crowd" } },
-  "team-classify": { messages: 0, query: { fakeTeam: "1", fakeTeamClassify: "1" } },
+  "team-classify": {
+    messages: 0,
+    query: { fakeTeam: "1", fakeTeamClassify: "1" },
+  },
   "team-queue": { messages: 0, query: { fakeTeam: "1", fakeQueue: "1" } },
   demo: { messages: 0, query: { fake: "demo" } },
   server: { messages: 0, query: { fakeServer: "1" } },
-  "connect-refused": { messages: 0, query: { fakeConnectors: "registration-refused" } },
+  "connect-refused": {
+    messages: 0,
+    query: { fakeConnectors: "registration-refused" },
+  },
   design: { messages: 0, query: { fakeDesign: "1" } },
   "import-design": {
     messages: 0,
     query: { fakeServer: "1", fakeDevices: "ready" },
   },
-  "server-settings": { messages: 0, query: { fakeServer: "1", fakeServerSettings: "1" } },
-  "terminal-wait": { messages: 0, query: { fakeServer: "1", fakeTerminalWait: "1" } },
+  "server-settings": {
+    messages: 0,
+    query: { fakeServer: "1", fakeServerSettings: "1" },
+  },
+  "terminal-wait": {
+    messages: 0,
+    query: { fakeServer: "1", fakeTerminalWait: "1" },
+  },
   "work-steps": { messages: 0, query: { fakeWork: "1" } },
   "exchange-live": { messages: 0, query: { fakeExchange: "live" } },
   "exchange-ending": { messages: 0, query: { fakeExchange: "ending" } },
@@ -1853,7 +2289,11 @@ export const SCENARIOS = {
   },
   "devices-tailscale": {
     messages: 0,
-    query: { fakeServer: "1", fakeDevices: "ready", fakeConnection: "tailscale" },
+    query: {
+      fakeServer: "1",
+      fakeDevices: "ready",
+      fakeConnection: "tailscale",
+    },
   },
   "devices-relay-limit": {
     messages: 0,
@@ -1910,28 +2350,56 @@ export const SCENARIOS = {
   imported: { messages: 0, query: { fakeImported: "1" } },
   "signin-preparing": { messages: 0, query: { fakeSignIn: "preparing" } },
   "signin-device-code": { messages: 0, query: { fakeSignIn: "device-code" } },
-  "signin-check-timeout": { messages: 0, query: { fakeSignIn: "check-timeout" } },
+  "signin-check-timeout": {
+    messages: 0,
+    query: { fakeSignIn: "check-timeout" },
+  },
   "signin-codex-failed": { messages: 0, query: { fakeSignIn: "codex-failed" } },
-  "signin-chatgpt-failed": { messages: 0, query: { fakeSignIn: "chatgpt-failed" } },
+  "signin-chatgpt-failed": {
+    messages: 0,
+    query: { fakeSignIn: "chatgpt-failed" },
+  },
   "signin-chatgpt-plan": { messages: 0, query: { fakeSignIn: "chatgpt-plan" } },
-  "signin-not-installed": { messages: 0, query: { fakeSignIn: "not-installed" } },
-  "signin-install-failed": { messages: 0, query: { fakeSignIn: "install-failed" } },
+  "signin-not-installed": {
+    messages: 0,
+    query: { fakeSignIn: "not-installed" },
+  },
+  "signin-install-failed": {
+    messages: 0,
+    query: { fakeSignIn: "install-failed" },
+  },
   "codex-only": { messages: 0, query: { fakeSubscriptions: "codex-only" } },
-  "chatgpt-single": { messages: 0, query: { fakeSubscriptions: "chatgpt-single" } },
+  "chatgpt-single": {
+    messages: 0,
+    query: { fakeSubscriptions: "chatgpt-single" },
+  },
   "first-run": {
     messages: 0,
     empty: true,
-    query: { fakeEmpty: "1", fakeConnection: "connected", fakeSubscriptions: "empty" },
+    query: {
+      fakeEmpty: "1",
+      fakeConnection: "connected",
+      fakeSubscriptions: "empty",
+    },
   },
   "first-run-offline": {
     messages: 0,
     empty: true,
-    query: { fakeEmpty: "1", fakeConnection: "off", fakeSubscriptions: "empty" },
+    query: {
+      fakeEmpty: "1",
+      fakeConnection: "off",
+      fakeSubscriptions: "empty",
+    },
   },
   "get-started-offers": {
     messages: 0,
     empty: true,
-    query: { fakeEmpty: "1", fakeConnection: "connected", fakeSubscriptions: "empty", fakeFirstRun: "1" },
+    query: {
+      fakeEmpty: "1",
+      fakeConnection: "connected",
+      fakeSubscriptions: "empty",
+      fakeFirstRun: "1",
+    },
   },
   "place-checking": {
     messages: 0,
@@ -1965,7 +2433,12 @@ export const SCENARIOS = {
       {
         messages: 0,
         empty: true,
-        query: { fakeEmpty: "1", fakeConnection, fakeSubscriptions: "empty", fakeMacServer },
+        query: {
+          fakeEmpty: "1",
+          fakeConnection,
+          fakeSubscriptions: "empty",
+          fakeMacServer,
+        },
       },
     ]),
   ),
@@ -1983,7 +2456,12 @@ export const SCENARIOS = {
       name,
       {
         messages: 0,
-        query: { fakeServer: "1", fakeDevices: "merged", fakeMacServer, fakeMacCli },
+        query: {
+          fakeServer: "1",
+          fakeDevices: "merged",
+          fakeMacServer,
+          fakeMacCli,
+        },
       },
     ]),
   ),
@@ -2167,8 +2645,9 @@ export async function enterState(action, arg, mac) {
     item.click();
   };
   const chatHasNoHeader = () =>
-    document.querySelector(".workspace-pane[data-kind='chat'] > .pane-header") ===
-    null;
+    document.querySelector(
+      ".workspace-pane[data-kind='chat'] > .pane-header",
+    ) === null;
   const wait = (test, label, ms = 5000) =>
     new Promise((resolve, reject) => {
       const deadline = performance.now() + ms;
@@ -2182,8 +2661,8 @@ export async function enterState(action, arg, mac) {
       tick();
     });
   const openBotInfoDialog = async (name) => {
-    const bot = [...document.querySelectorAll(".sidebar button")].find((button) =>
-      (button.getAttribute("aria-label") || "").startsWith(name),
+    const bot = [...document.querySelectorAll(".sidebar button")].find(
+      (button) => (button.getAttribute("aria-label") || "").startsWith(name),
     );
     if (!bot) throw new Error(`no sidebar button matching ${name}`);
     bot.dispatchEvent(
@@ -2260,77 +2739,85 @@ export async function enterState(action, arg, mac) {
     ).then(() => true);
   }
   if (action === "history-loaded") {
-    const scroller = await wait(() => document.querySelector(".thread-scroll"), "thread scroller");
-    await wait(() => document.querySelectorAll(".message").length > 0, "thread rows");
+    const scroller = await wait(
+      () => document.querySelector(".thread-scroll"),
+      "thread scroller",
+    );
+    await wait(
+      () => document.querySelectorAll(".message").length > 0,
+      "thread rows",
+    );
     scroller.scrollTop = 0;
     scroller.dispatchEvent(new Event("scroll", { bubbles: true }));
     await wait(
-      () => document.querySelectorAll(".message").length > 100 && !document.querySelector(".history-older"),
+      () =>
+        document.querySelectorAll(".message").length > 100 &&
+        !document.querySelector(".history-older"),
       "older page loaded and loading row gone",
     );
     return true;
   }
   if (action === "bot-image") {
     chord(String(arg), `Digit${arg}`, true);
-    await wait(
-      () => {
-        const imgs = [
-          ...document.querySelectorAll(
-            ".message[data-role='assistant'] .message-images img",
-          ),
-        ];
-        return imgs.length > 0 &&
-          imgs.every((img) => img.complete && img.naturalWidth > 0)
-          ? true
-          : null;
-      },
-      `bot ${arg} message images`,
-    );
+    await wait(() => {
+      const imgs = [
+        ...document.querySelectorAll(
+          ".message[data-role='assistant'] .message-images img",
+        ),
+      ];
+      return imgs.length > 0 &&
+        imgs.every((img) => img.complete && img.naturalWidth > 0)
+        ? true
+        : null;
+    }, `bot ${arg} message images`);
     return true;
   }
   if (action === "image-group-viewer") {
-    const asked = { first: ["group-1.png", "1 / 4"], middle: ["group-2.png", "2 / 4"], last: ["group-4.png", "4 / 4"] }[arg];
+    const asked = {
+      first: ["group-1.png", "1 / 4"],
+      middle: ["group-2.png", "2 / 4"],
+      last: ["group-4.png", "4 / 4"],
+    }[arg];
     if (!asked) throw new Error(`unknown image-group-viewer position ${arg}`);
     const [name, position] = asked;
-    const thumb = await wait(
-      () => {
-        const button = document.querySelector(`.message-images button[aria-label='Open ${name}']`);
-        const img = button?.querySelector("img");
-        return button && img && img.complete && img.naturalWidth > 0 ? button : null;
-      },
-      `thumbnail ${name}`,
-    );
+    const thumb = await wait(() => {
+      const button = document.querySelector(
+        `.message-images button[aria-label='Open ${name}']`,
+      );
+      const img = button?.querySelector("img");
+      return button && img && img.complete && img.naturalWidth > 0
+        ? button
+        : null;
+    }, `thumbnail ${name}`);
     thumb.click();
-    await wait(
-      () => {
-        const img = document.querySelector(".lightbox img.lightbox-image");
-        const count = document.querySelector(".lightbox-count");
-        return img && img.complete && img.naturalWidth > 0 && count?.textContent === position ? img : null;
-      },
-      `lightbox at ${position}`,
-    );
+    await wait(() => {
+      const img = document.querySelector(".lightbox img.lightbox-image");
+      const count = document.querySelector(".lightbox-count");
+      return img &&
+        img.complete &&
+        img.naturalWidth > 0 &&
+        count?.textContent === position
+        ? img
+        : null;
+    }, `lightbox at ${position}`);
     return true;
   }
   if (action === "image-viewer") {
     chord("4", "Digit4", true);
-    const thumb = await wait(
-      () => {
-        const button = document.querySelector(
-          ".message[data-role='assistant'] .message-images button[aria-label='Open layout-annotated.png']",
-        );
-        const img = button?.querySelector("img");
-        return button && img && img.complete && img.naturalWidth > 0 ? button : null;
-      },
-      "bot 4 assistant image thumbnail",
-    );
+    const thumb = await wait(() => {
+      const button = document.querySelector(
+        ".message[data-role='assistant'] .message-images button[aria-label='Open layout-annotated.png']",
+      );
+      const img = button?.querySelector("img");
+      return button && img && img.complete && img.naturalWidth > 0
+        ? button
+        : null;
+    }, "bot 4 assistant image thumbnail");
     thumb.click();
-    const img = await wait(
-      () => {
-        const el = document.querySelector(".lightbox img.lightbox-image");
-        return el && el.complete && el.naturalWidth > 0 ? el : null;
-      },
-      "lightbox image",
-    );
+    const img = await wait(() => {
+      const el = document.querySelector(".lightbox img.lightbox-image");
+      return el && el.complete && el.naturalWidth > 0 ? el : null;
+    }, "lightbox image");
     if (arg === "zoomed") {
       const rect = img.getBoundingClientRect();
       img.dispatchEvent(
@@ -2342,7 +2829,10 @@ export async function enterState(action, arg, mac) {
         }),
       );
       await wait(
-        () => document.querySelector(".lightbox img.lightbox-image[data-zoomed='true']"),
+        () =>
+          document.querySelector(
+            ".lightbox img.lightbox-image[data-zoomed='true']",
+          ),
         "zoomed lightbox image",
       );
     } else if (arg === "menu") {
@@ -2397,18 +2887,15 @@ export async function enterState(action, arg, mac) {
     address.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
     );
-    return wait(
-      () => {
-        const titles = [
-          ...document.querySelectorAll(".workspace-tab-title"),
-        ].map((el) => el.textContent || "");
-        return (
-          titles.some((title) => title.includes("quarterly-budget-review")) &&
-          chatHasNoHeader()
-        );
-      },
-      "a long browser tab beside the fixed chat",
-    );
+    return wait(() => {
+      const titles = [...document.querySelectorAll(".workspace-tab-title")].map(
+        (el) => el.textContent || "",
+      );
+      return (
+        titles.some((title) => title.includes("quarterly-budget-review")) &&
+        chatHasNoHeader()
+      );
+    }, "a long browser tab beside the fixed chat");
   }
   if (action === "tabs") {
     const pick = async (label) => {
@@ -2444,7 +2931,10 @@ export async function enterState(action, arg, mac) {
   }
   if (action === "pane-zoomed") {
     const field = await wait(
-      () => document.querySelector(".workspace-slot textarea, .workspace-slot [contenteditable]"),
+      () =>
+        document.querySelector(
+          ".workspace-slot textarea, .workspace-slot [contenteditable]",
+        ),
       "a field in the chat pane",
     );
     field.focus();
@@ -2478,13 +2968,18 @@ export async function enterState(action, arg, mac) {
     );
     maximize.click();
     return wait(() => {
-      const workspace = document.querySelector(".workspace")?.getBoundingClientRect();
+      const workspace = document
+        .querySelector(".workspace")
+        ?.getBoundingClientRect();
       const group = document.querySelector(".workspace-tabs[data-maximized]");
-      const strip = group?.querySelector(".workspace-tab-strip")?.getBoundingClientRect();
+      const strip = group
+        ?.querySelector(".workspace-tab-strip")
+        ?.getBoundingClientRect();
       const box = group?.getBoundingClientRect();
       if (!workspace || !box || !strip) return false;
       const fills =
-        Math.abs(box.width - workspace.width) < 2 && Math.abs(box.height - workspace.height) < 2;
+        Math.abs(box.width - workspace.width) < 2 &&
+        Math.abs(box.height - workspace.height) < 2;
       return (
         fills &&
         strip.height > 0 &&
@@ -2502,12 +2997,14 @@ export async function enterState(action, arg, mac) {
     chord("1", "Digit1");
     await wait(
       () =>
-        document.querySelectorAll("[role='tablist'] [role='tab'][data-tab-id]").length >= 2 &&
+        document.querySelectorAll("[role='tablist'] [role='tab'][data-tab-id]")
+          .length >= 2 &&
         document.querySelector(".workspace:not([data-side-collapsed])") &&
         document.querySelector(".assistant[data-rail='closed']"),
       "expanded restored tabs",
     );
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
     return true;
   }
   if (action === "terminal-tab") {
@@ -2523,7 +3020,9 @@ export async function enterState(action, arg, mac) {
     return wait(
       () =>
         Boolean(
-          document.querySelector("[role='tablist'] [role='tab'][data-kind='terminal']"),
+          document.querySelector(
+            "[role='tablist'] [role='tab'][data-kind='terminal']",
+          ),
         ) &&
         Boolean(document.querySelector(".pane-header-merged")) &&
         chatHasNoHeader(),
@@ -2548,15 +3047,16 @@ export async function enterState(action, arg, mac) {
         "the maximized terminal group",
       );
     }
-    await wait(
-      () => {
-        const state = document.querySelector(".workspace-tabs .pane-header-state");
-        return state && state.textContent === "Live";
-      },
-      "a live terminal",
-    );
+    await wait(() => {
+      const state = document.querySelector(
+        ".workspace-tabs .pane-header-state",
+      );
+      return state && state.textContent === "Live";
+    }, "a live terminal");
     const listing = await window.maru.runs.list();
-    const terminal = listing.terminals.find((candidate) => !existing.has(candidate.key));
+    const terminal = listing.terminals.find(
+      (candidate) => !existing.has(candidate.key),
+    );
     if (!terminal) throw new Error("the new terminal was not listed");
     const command =
       "i=1; while [ $i -le 220 ]; do if [ $i -eq 210 ]; then printf 'long %0500d\\n' 0; else printf '%04d\\n' \"$i\"; fi; i=$((i+1)); done; exit";
@@ -2589,7 +3089,10 @@ export async function enterState(action, arg, mac) {
     ).then((button) => {
       button.click();
       return wait(
-        () => Boolean(document.querySelector('.sidebar[data-roster-layout="rail"]')),
+        () =>
+          Boolean(
+            document.querySelector('.sidebar[data-roster-layout="rail"]'),
+          ),
         "collapsed sidebar",
       );
     });
@@ -2601,23 +3104,40 @@ export async function enterState(action, arg, mac) {
     });
   }
   if (action === "account-menu") {
-    const trigger = await wait(() => document.querySelector(".user-chip"), "account chip");
-    trigger.dispatchEvent(
-      new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, pointerType: "mouse" }),
+    const trigger = await wait(
+      () => document.querySelector(".user-chip"),
+      "account chip",
     );
-    await wait(() => document.querySelector(".sidebar-account-menu"), "account menu");
+    trigger.dispatchEvent(
+      new PointerEvent("pointerdown", {
+        bubbles: true,
+        cancelable: true,
+        button: 0,
+        pointerType: "mouse",
+      }),
+    );
+    await wait(
+      () => document.querySelector(".sidebar-account-menu"),
+      "account menu",
+    );
     return true;
   }
   if (action === "demo-approval") {
-    await wait(() => document.querySelector(".thread-scroll .draft-card"), "approval card");
+    await wait(
+      () => document.querySelector(".thread-scroll .draft-card"),
+      "approval card",
+    );
     if (document.querySelector(".assistant[data-rail='open']")) {
-      document.querySelector(".titlebar [aria-controls='bot-info-rail']")?.click();
+      document
+        .querySelector(".titlebar [aria-controls='bot-info-rail']")
+        ?.click();
       await wait(
         () => document.querySelector(".assistant[data-rail='closed']"),
         "activity rail hidden",
       );
     }
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
     return true;
   }
   if (action === "demo-team") {
@@ -2627,7 +3147,8 @@ export async function enterState(action, arg, mac) {
       const text = document.querySelector(".thread-scroll")?.textContent || "";
       return text.includes("Both are back.") ? true : null;
     }, "demo team transcript");
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
     return true;
   }
   if (action === "team-workers") {
@@ -2645,14 +3166,16 @@ export async function enterState(action, arg, mac) {
       () => document.querySelector(".worker-pane .worker-member-filters"),
       "team workers pane with member filter chips",
     );
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
     return true;
   }
   if (action === "team") {
     return wait(() => document.querySelector(arg), arg).then((button) => {
       button.click();
       return wait(() => {
-        const text = document.querySelector(".thread-scroll")?.textContent || "";
+        const text =
+          document.querySelector(".thread-scroll")?.textContent || "";
         return text.includes("Please review the layout.") &&
           text.includes("Both themes clear 4.5:1") &&
           !text.includes("[Maru group:")
@@ -2668,14 +3191,19 @@ export async function enterState(action, arg, mac) {
     );
     row.click();
     const chip = await wait(
-      () => document.querySelector(".titlebar button.context-chip[aria-controls='team-info-rail']"),
+      () =>
+        document.querySelector(
+          ".titlebar button.context-chip[aria-controls='team-info-rail']",
+        ),
       "team settings chip",
     );
     chip.click();
     const rail = await wait(() => {
       const rail = document.querySelector("#team-info-rail");
       if (!rail) return null;
-      const name = rail.querySelector("#team-info-rail-name")?.textContent?.trim();
+      const name = rail
+        .querySelector("#team-info-rail-name")
+        ?.textContent?.trim();
       return name === "Release desk" ? rail : null;
     }, "team settings rail");
     if (arg === "memory") {
@@ -2687,7 +3215,8 @@ export async function enterState(action, arg, mac) {
           rail.querySelector("[role='tabpanel']:not([hidden]) .team-memory"),
         "team memory tab",
       );
-      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      if (document.activeElement instanceof HTMLElement)
+        document.activeElement.blur();
       return true;
     }
     if (arg === "edit") {
@@ -2696,20 +3225,32 @@ export async function enterState(action, arg, mac) {
         "team edit button",
       );
       edit.click();
-      await wait(() => document.querySelector(".team-dialog"), "team edit dialog");
-      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      await wait(
+        () => document.querySelector(".team-dialog"),
+        "team edit dialog",
+      );
+      if (document.activeElement instanceof HTMLElement)
+        document.activeElement.blur();
       return true;
     }
     return wait(
-      () => (rail.querySelector("[role='group'] .composer-model") ? true : null),
+      () =>
+        rail.querySelector("[role='group'] .composer-model") ? true : null,
       "team settings rail",
     );
   }
   if (action === "team-queue") {
-    const button = await wait(() => document.querySelector("button[aria-label='Desk, 2 bots']"), "Desk team");
+    const button = await wait(
+      () => document.querySelector("button[aria-label='Desk, 2 bots']"),
+      "Desk team",
+    );
     button.click();
     return wait(
-      () => document.querySelector(".message-queue-item[data-waiting]") && document.querySelector(".thread-scroll")?.textContent.includes("check the contrast numbers too"),
+      () =>
+        document.querySelector(".message-queue-item[data-waiting]") &&
+        document
+          .querySelector(".thread-scroll")
+          ?.textContent.includes("check the contrast numbers too"),
       "waiting team delivery with its post in the thread",
     ).then(() => true);
   }
@@ -2723,7 +3264,9 @@ export async function enterState(action, arg, mac) {
       const text = document.querySelector(".thread-scroll")?.textContent || "";
       return text.includes("Which PR should go first?") &&
         text.includes("The page builds.") &&
-        document.querySelector(".composer-dock .approval-dock")?.textContent?.includes("npm run build:launch-page")
+        document
+          .querySelector(".composer-dock .approval-dock")
+          ?.textContent?.includes("npm run build:launch-page")
         ? true
         : null;
     }, "team seat thread with an approval and an ask card");
@@ -2738,7 +3281,8 @@ export async function enterState(action, arg, mac) {
       const text = document.querySelector(".thread-scroll")?.textContent || "";
       return text.includes("what moved in short-form video last week?") &&
         text.includes("Lead with a 30-second vertical explainer.") &&
-        text.split("which short-form format should lead the launch?").length === 2 &&
+        text.split("which short-form format should lead the launch?").length ===
+          2 &&
         document.querySelector(".team-route") === null
         ? true
         : null;
@@ -2747,13 +3291,16 @@ export async function enterState(action, arg, mac) {
   if (action === "team-reroute-menu") {
     await enterState("team-tagged", undefined, mac);
     const more = await wait(() => {
-      const post = [...document.querySelectorAll(".thread-scroll .message[data-role='user']")].find(
-        (el) =>
-          (el.textContent || "").includes(
-            arg === "leader"
-              ? "Kickoff is Friday. What is still open?"
-              : "which short-form format should lead the launch?",
-          ),
+      const post = [
+        ...document.querySelectorAll(
+          ".thread-scroll .message[data-role='user']",
+        ),
+      ].find((el) =>
+        (el.textContent || "").includes(
+          arg === "leader"
+            ? "Kickoff is Friday. What is still open?"
+            : "which short-form format should lead the launch?",
+        ),
       );
       return (
         post?.querySelector(
@@ -2762,20 +3309,27 @@ export async function enterState(action, arg, mac) {
       );
     }, "team post more actions button");
     more.dispatchEvent(
-      new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse" }),
+      new PointerEvent("pointerdown", {
+        bubbles: true,
+        button: 0,
+        pointerType: "mouse",
+      }),
     );
     const sub = await wait(
       () =>
         [...document.querySelectorAll("[role='menuitem']")].find((item) => {
           const text = (item.textContent || "").trim();
           return (
-            text.includes("Let another bot answer") || text.includes("다른 봇에게 답변 맡기기")
+            text.includes("Let another bot answer") ||
+            text.includes("다른 봇에게 답변 맡기기")
           );
         }),
       "Let another bot answer item",
     );
     sub.focus();
-    sub.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    sub.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
+    );
     const member = arg === "leader" ? "Trends" : "Chief of Staff";
     await wait(
       () =>
@@ -2789,7 +3343,10 @@ export async function enterState(action, arg, mac) {
         () =>
           [...document.querySelectorAll("[role='menuitem']")].find((item) => {
             const text = item.textContent || "";
-            return text.includes("Jev routing is off") || text.includes("Jev 라우팅 꺼짐");
+            return (
+              text.includes("Jev routing is off") ||
+              text.includes("Jev 라우팅 꺼짐")
+            );
           }),
         "Jev routing hint item",
       );
@@ -2842,9 +3399,11 @@ export async function enterState(action, arg, mac) {
       const thread = document.querySelector(".thread-scroll");
       if (!thread) return null;
       const text = thread.textContent || "";
-      const speakers = [...thread.querySelectorAll(".message[data-role='assistant'] .message-speaker-name")].map(
-        (node) => node.textContent?.trim(),
-      );
+      const speakers = [
+        ...thread.querySelectorAll(
+          ".message[data-role='assistant'] .message-speaker-name",
+        ),
+      ].map((node) => node.textContent?.trim());
       return text.split("Projects pulled the launch chart.").length === 2 &&
         speakers.includes("Projects")
         ? true
@@ -2863,8 +3422,14 @@ export async function enterState(action, arg, mac) {
   }
   if (action === "feedback") {
     await enterState("palette", undefined, mac);
-    const input = await wait(() => document.querySelector(".palette-input"), "palette");
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    const input = await wait(
+      () => document.querySelector(".palette-input"),
+      "palette",
+    );
+    const setter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set;
     if (setter) setter.call(input, "feedback");
     else input.value = "feedback";
     input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -2873,7 +3438,10 @@ export async function enterState(action, arg, mac) {
       "Send feedback",
     );
     option.click();
-    const dialog = await wait(() => document.querySelector(".feedback-dialog"), "feedback dialog");
+    const dialog = await wait(
+      () => document.querySelector(".feedback-dialog"),
+      "feedback dialog",
+    );
     if (arg !== "preview") return true;
     dialog.querySelector(".feedback-preview-toggle")?.click();
     return wait(
@@ -2887,8 +3455,14 @@ export async function enterState(action, arg, mac) {
   }
   if (action === "help") {
     await enterState("palette", undefined, mac);
-    const input = await wait(() => document.querySelector(".palette-input"), "palette");
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    const input = await wait(
+      () => document.querySelector(".palette-input"),
+      "palette",
+    );
+    const setter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set;
     const query = arg === "shortcuts" ? "keyboard shortcuts" : "changes";
     if (setter) setter.call(input, query);
     else input.value = query;
@@ -2898,17 +3472,29 @@ export async function enterState(action, arg, mac) {
       "help action",
     );
     option.click();
-    return wait(() => document.querySelector(".help-dialog"), "help dialog").then(() => true);
+    return wait(
+      () => document.querySelector(".help-dialog"),
+      "help dialog",
+    ).then(() => true);
   }
   if (action === "palette-messages") {
     await enterState("palette", undefined, mac);
-    const input = await wait(() => document.querySelector(".palette-input"), "palette");
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    const input = await wait(
+      () => document.querySelector(".palette-input"),
+      "palette",
+    );
+    const setter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set;
     if (setter) setter.call(input, "proposal draft");
     else input.value = "proposal draft";
     input.dispatchEvent(new Event("input", { bubbles: true }));
     return wait(
-      () => document.querySelector(".palette [role='group'][aria-label='Messages'] [role='option']"),
+      () =>
+        document.querySelector(
+          ".palette [role='group'][aria-label='Messages'] [role='option']",
+        ),
       "message hits",
     ).then(() => true);
   }
@@ -2918,8 +3504,14 @@ export async function enterState(action, arg, mac) {
     );
     if (search) search.click();
     else chord("k", "KeyK");
-    const input = await wait(() => document.querySelector(".palette-input"), "palette");
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    const input = await wait(
+      () => document.querySelector(".palette-input"),
+      "palette",
+    );
+    const setter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set;
     if (setter) setter.call(input, "artifact");
     else input.value = "artifact";
     input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -2944,7 +3536,9 @@ export async function enterState(action, arg, mac) {
     return wait(() => {
       const dialog = document.querySelector(".pane-library-dialog");
       if (!dialog) return null;
-      return (dialog.textContent || "").includes("weekly-report.html") ? true : null;
+      return (dialog.textContent || "").includes("weekly-report.html")
+        ? true
+        : null;
     }, "conversation artifacts");
   }
   if (action === "palette-artifacts-mixed") {
@@ -2952,8 +3546,17 @@ export async function enterState(action, arg, mac) {
     if (!hook) throw new Error("documents audit hook is missing");
     hook.reset();
     hook.seed([
-      { id: "document-plan", title: "Field report", updated: "2026-11-22T12:00:00.000Z" },
-      { id: "document-gone", title: "Old report", trashed: true, updated: "2026-11-22T12:00:00.000Z" },
+      {
+        id: "document-plan",
+        title: "Field report",
+        updated: "2026-11-22T12:00:00.000Z",
+      },
+      {
+        id: "document-gone",
+        title: "Old report",
+        trashed: true,
+        updated: "2026-11-22T12:00:00.000Z",
+      },
     ]);
     await enterState("palette-artifacts", undefined, mac);
     return wait(() => {
@@ -2978,7 +3581,11 @@ export async function enterState(action, arg, mac) {
         conversation: "conv-weekly",
         updated: "2026-11-21T12:00:00.000Z",
       },
-      { id: "document-other", title: "Other plan", conversation: "conv-battery" },
+      {
+        id: "document-other",
+        title: "Other plan",
+        conversation: "conv-battery",
+      },
       { id: "document-own", title: "Personal page" },
       {
         id: "document-gone",
@@ -3034,26 +3641,29 @@ export async function enterState(action, arg, mac) {
       `${team} team`,
     ).then((button) => {
       button.click();
-      return wait(() => {
-        const thread = document.querySelector(".thread-scroll");
-        if (!thread) return null;
-        const text = thread.textContent || "";
-        const activity = [
-          ...thread.querySelectorAll(".typing-row button.typing-row-toggle"),
-        ].find((row) => {
-          if (row.getAttribute("aria-label") !== name) return false;
-          const label = (row.textContent || "").trim();
-          const dots = row.querySelectorAll?.(".typing-row-dot").length ?? 0;
-          return (
-            dots === 0 &&
-            label.includes(writing ? "launch brief" : "shared notes decision") &&
-            !label.includes("is typing")
-          );
-        });
-        return activity && text.includes(prompt) ? true : null;
-      }, writing ? "labelled team activity row" : "live team activity row").then(
-        () => true,
-      );
+      return wait(
+        () => {
+          const thread = document.querySelector(".thread-scroll");
+          if (!thread) return null;
+          const text = thread.textContent || "";
+          const activity = [
+            ...thread.querySelectorAll(".typing-row button.typing-row-toggle"),
+          ].find((row) => {
+            if (row.getAttribute("aria-label") !== name) return false;
+            const label = (row.textContent || "").trim();
+            const dots = row.querySelectorAll?.(".typing-row-dot").length ?? 0;
+            return (
+              dots === 0 &&
+              label.includes(
+                writing ? "launch brief" : "shared notes decision",
+              ) &&
+              !label.includes("is typing")
+            );
+          });
+          return activity && text.includes(prompt) ? true : null;
+        },
+        writing ? "labelled team activity row" : "live team activity row",
+      ).then(() => true);
     });
   }
   if (action === "team-classifying") {
@@ -3063,15 +3673,19 @@ export async function enterState(action, arg, mac) {
     );
     button.click();
     await wait(() => {
-      const row = document.querySelector(".thread-scroll .typing-row button.typing-row-toggle");
+      const row = document.querySelector(
+        ".thread-scroll .typing-row button.typing-row-toggle",
+      );
       if (!row) return null;
-      return row.getAttribute("aria-label") === "Chief of Staff: Classifying..." &&
+      return row.getAttribute("aria-label") ===
+        "Chief of Staff: Classifying..." &&
         (row.textContent || "").trim() === "Classifying..." &&
         row.hasAttribute("disabled")
         ? true
         : null;
     }, "classifying team row");
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
     return true;
   }
   if (action === "team-activity" || action === "team-activity-open") {
@@ -3084,13 +3698,19 @@ export async function enterState(action, arg, mac) {
     );
     team.click();
     const toggle = await wait(
-      () => document.querySelector(".thread-scroll .typing-group > .typing-row-toggle"),
+      () =>
+        document.querySelector(
+          ".thread-scroll .typing-group > .typing-row-toggle",
+        ),
       "grouped team activity row",
     );
     if (action === "team-activity-open") {
       toggle.click();
       await wait(
-        () => document.querySelectorAll(".typing-group .typing-group-rows .typing-row").length > 1,
+        () =>
+          document.querySelectorAll(
+            ".typing-group .typing-group-rows .typing-row",
+          ).length > 1,
         "expanded team activity rows",
       );
     }
@@ -3103,16 +3723,12 @@ export async function enterState(action, arg, mac) {
         box.dispatchEvent(
           new WheelEvent("wheel", { deltaY: -120, bubbles: true }),
         );
-        const away =
-          box.scrollHeight - box.scrollTop - box.clientHeight > 96;
+        const away = box.scrollHeight - box.scrollTop - box.clientHeight > 96;
         if (away) box.dispatchEvent(new Event("scroll", { bubbles: true }));
-        return wait(
-          () => {
-            const button = document.querySelector("button.scroll-to-bottom");
-            return button && !button.inert ? button : null;
-          },
-          "scroll to bottom button",
-        ).then((button) => {
+        return wait(() => {
+          const button = document.querySelector("button.scroll-to-bottom");
+          return button && !button.inert ? button : null;
+        }, "scroll to bottom button").then((button) => {
           assertRoundScrollButton(button);
           return true;
         });
@@ -3288,7 +3904,13 @@ export async function enterState(action, arg, mac) {
       const badge = button.querySelector(".count-badge");
       const mark = button.querySelector(".bot-computer-mark");
       if (arg === "idle") return !ring && !badge && !mark ? button : null;
-      if (arg === "working") return !ring && !badge && !mark && (button.getAttribute("aria-label") || "").includes("Working") ? button : null;
+      if (arg === "working")
+        return !ring &&
+          !badge &&
+          !mark &&
+          (button.getAttribute("aria-label") || "").includes("Working")
+          ? button
+          : null;
       if (arg === "unread") return badge && !ring && !mark ? button : null;
       return mark ? button : null;
     }, `${arg} avatar`).then(() => true);
@@ -3309,7 +3931,9 @@ export async function enterState(action, arg, mac) {
     context.textAlign = "center";
     context.textBaseline = "middle";
     context.fillText("B2", canvas.width / 2, canvas.height / 2);
-    const plan = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+    const plan = await new Promise((resolve) =>
+      canvas.toBlob(resolve, "image/png"),
+    );
     const megabytes = (count) => new Uint8Array(count * 1024 * 1024);
     const files =
       arg === "failed"
@@ -3317,30 +3941,47 @@ export async function enterState(action, arg, mac) {
             new File([megabytes(6)], "failing-dataset-export-2026-11.zip", {
               type: "application/zip",
             }),
-            new File(["# Notes"], "meeting-notes.md", { type: "text/markdown" }),
+            new File(["# Notes"], "meeting-notes.md", {
+              type: "text/markdown",
+            }),
           ]
         : [
-            new File([megabytes(8)], "uploading-site-walkthrough-final-cut.mov", {
-              type: "video/quicktime",
-            }),
+            new File(
+              [megabytes(8)],
+              "uploading-site-walkthrough-final-cut.mov",
+              {
+                type: "video/quicktime",
+              },
+            ),
             new File([plan], "uploading-floor-plan.png", { type: "image/png" }),
-            new File(["# Notes"], "meeting-notes.md", { type: "text/markdown" }),
+            new File(["# Notes"], "meeting-notes.md", {
+              type: "text/markdown",
+            }),
           ];
     const transfer = new DataTransfer();
     for (const file of files) transfer.items.add(file);
     composer.focus();
     composer.dispatchEvent(
-      new ClipboardEvent("paste", { clipboardData: transfer, bubbles: true, cancelable: true }),
+      new ClipboardEvent("paste", {
+        clipboardData: transfer,
+        bubbles: true,
+        cancelable: true,
+      }),
     );
     if (arg === "failed") {
       await wait(
         () => document.querySelector(".composer [data-upload='failed']"),
         "failed upload chip",
       );
-      await wait(() => document.querySelector(".composer-error"), "upload error");
+      await wait(
+        () => document.querySelector(".composer-error"),
+        "upload error",
+      );
     } else {
       await wait(() => {
-        const bars = document.querySelectorAll(".composer .attachment-progress");
+        const bars = document.querySelectorAll(
+          ".composer .attachment-progress",
+        );
         return bars.length === 2 ? bars : null;
       }, "upload progress");
       await wait(
@@ -3376,20 +4017,39 @@ export async function enterState(action, arg, mac) {
       context.font = "bold 520px sans-serif";
       context.textAlign = "center";
       context.textBaseline = "middle";
-      context.fillText(`v${String(index + 1)}`, canvas.width / 2, canvas.height / 2);
-      const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
-      files.push(new File([blob], `layout-v${String(index + 1)}.png`, { type: "image/png" }));
+      context.fillText(
+        `v${String(index + 1)}`,
+        canvas.width / 2,
+        canvas.height / 2,
+      );
+      const blob = await new Promise((resolve) =>
+        canvas.toBlob(resolve, "image/png"),
+      );
+      files.push(
+        new File([blob], `layout-v${String(index + 1)}.png`, {
+          type: "image/png",
+        }),
+      );
     }
     const transfer = new DataTransfer();
     for (const file of files) transfer.items.add(file);
     composer.focus();
     composer.dispatchEvent(
-      new ClipboardEvent("paste", { clipboardData: transfer, bubbles: true, cancelable: true }),
+      new ClipboardEvent("paste", {
+        clipboardData: transfer,
+        bubbles: true,
+        cancelable: true,
+      }),
     );
     const images = await wait(() => {
-      const found = [...document.querySelectorAll(".composer .attachment-thumb-image")];
+      const found = [
+        ...document.querySelectorAll(".composer .attachment-thumb-image"),
+      ];
       return found.length === arg &&
-        found.every((img) => img.complete && img.naturalWidth > 0 && img.src.startsWith("blob:"))
+        found.every(
+          (img) =>
+            img.complete && img.naturalWidth > 0 && img.src.startsWith("blob:"),
+        )
         ? found
         : null;
     }, "composer image previews");
@@ -3420,15 +4080,22 @@ export async function enterState(action, arg, mac) {
     setter?.call(composer, "Please send the launch numbers to the team.");
     composer.dispatchEvent(new Event("input", { bubbles: true }));
     const send = await wait(
-      () => document.querySelector("button.send-button[type='submit']:not(:disabled)"),
+      () =>
+        document.querySelector(
+          "button.send-button[type='submit']:not(:disabled)",
+        ),
       "enabled send button",
     );
     send.click();
     await wait(
-      () => document.querySelector(".message[data-delivery='failed'] .message-actions"),
+      () =>
+        document.querySelector(
+          ".message[data-delivery='failed'] .message-actions",
+        ),
       "failed send actions",
     );
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
     return true;
   }
   if (action === "composer-lines") {
@@ -3441,7 +4108,10 @@ export async function enterState(action, arg, mac) {
       "composer",
     );
     const lines = Math.max(1, Number(arg) || 8);
-    const text = Array.from({ length: lines }, (_, index) => `Line ${index + 1}`).join("\n");
+    const text = Array.from(
+      { length: lines },
+      (_, index) => `Line ${index + 1}`,
+    ).join("\n");
     composer.focus();
     setter?.call(composer, text);
     composer.dispatchEvent(new Event("input", { bubbles: true }));
@@ -3469,7 +4139,9 @@ export async function enterState(action, arg, mac) {
     composer.dispatchEvent(new Event("input", { bubbles: true }));
     const send = await wait(
       () =>
-        document.querySelector("button.send-button[type='submit']:not(:disabled)"),
+        document.querySelector(
+          "button.send-button[type='submit']:not(:disabled)",
+        ),
       "enabled send button",
     );
     send.click();
@@ -3515,7 +4187,9 @@ export async function enterState(action, arg, mac) {
       const groupButton = await wait(
         () =>
           [...document.querySelectorAll(".sidebar button")].find((button) =>
-            (button.getAttribute("aria-label") || "").startsWith("Design review,"),
+            (button.getAttribute("aria-label") || "").startsWith(
+              "Design review,",
+            ),
           ),
         "Design review team",
       );
@@ -3561,7 +4235,9 @@ export async function enterState(action, arg, mac) {
     composer.dispatchEvent(new Event("input", { bubbles: true }));
     const send = await wait(
       () =>
-        document.querySelector("button.send-button[type='submit']:not(:disabled)"),
+        document.querySelector(
+          "button.send-button[type='submit']:not(:disabled)",
+        ),
       "enabled send button",
     );
     send.click();
@@ -3600,7 +4276,9 @@ export async function enterState(action, arg, mac) {
     const groupButton = await wait(
       () =>
         [...document.querySelectorAll(".sidebar button")].find((button) =>
-          (button.getAttribute("aria-label") || "").startsWith("Design review,"),
+          (button.getAttribute("aria-label") || "").startsWith(
+            "Design review,",
+          ),
         ),
       "Design review team",
     );
@@ -3630,12 +4308,17 @@ export async function enterState(action, arg, mac) {
       await frame();
       const sendButton = await wait(
         () =>
-          document.querySelector("button.send-button[type='submit']:not(:disabled)"),
+          document.querySelector(
+            "button.send-button[type='submit']:not(:disabled)",
+          ),
         "enabled send button",
       );
       sendButton.click();
       await wait(
-        () => document.querySelector(".message[data-role='user'] button.mention-chip"),
+        () =>
+          document.querySelector(
+            ".message[data-role='user'] button.mention-chip",
+          ),
         "sent mention",
       );
     }
@@ -3658,12 +4341,17 @@ export async function enterState(action, arg, mac) {
       );
     const key = (name) =>
       composer.dispatchEvent(
-        new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true }),
+        new KeyboardEvent("keydown", {
+          key: name,
+          bubbles: true,
+          cancelable: true,
+        }),
       );
     key("Enter");
     await frame();
     const picked = composer.value;
-    if (!/^Hey @\S.* $/.test(picked)) throw new Error(`picked mention is ${picked}`);
+    if (!/^Hey @\S.* $/.test(picked))
+      throw new Error(`picked mention is ${picked}`);
     key("Backspace");
     await frame();
     if (composer.value !== "Hey ") {
@@ -3712,7 +4400,8 @@ export async function enterState(action, arg, mac) {
     );
     const text = picker.textContent || "";
     if (text.includes("f4b979ba")) throw new Error("picker shows a UUID");
-    if (!text.includes("Field Notes")) throw new Error("picker is missing Field Notes");
+    if (!text.includes("Field Notes"))
+      throw new Error("picker is missing Field Notes");
     if (text.includes("@brief")) throw new Error("picker shows a slug id");
     const overflowX = getComputedStyle(picker).overflowX;
     if (overflowX !== "hidden" && overflowX !== "clip") {
@@ -3724,7 +4413,9 @@ export async function enterState(action, arg, mac) {
     const create = await wait(
       () =>
         [...document.querySelectorAll("button")].find((button) =>
-          ["Create your first bot", "첫 봇 만들기"].includes(button.textContent.trim()),
+          ["Create your first bot", "첫 봇 만들기"].includes(
+            button.textContent.trim(),
+          ),
         ),
       "Create your first bot",
     );
@@ -3743,7 +4434,8 @@ export async function enterState(action, arg, mac) {
       () =>
         [...document.querySelectorAll(".new-bot-dialog button")].find(
           (button) =>
-            ["Create", "만들기"].includes(button.textContent.trim()) && !button.disabled,
+            ["Create", "만들기"].includes(button.textContent.trim()) &&
+            !button.disabled,
         ),
       "Create bot",
     );
@@ -3760,14 +4452,17 @@ export async function enterState(action, arg, mac) {
         20_000,
       );
     }
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
     return true;
   }
   if (action === "first-run-account") {
     const connect = await wait(
       () =>
         [...document.querySelectorAll("button")].find((button) =>
-          ["Connect an account", "계정 연결"].includes(button.textContent.trim()),
+          ["Connect an account", "계정 연결"].includes(
+            button.textContent.trim(),
+          ),
         ),
       "Connect an account",
     );
@@ -3776,7 +4471,8 @@ export async function enterState(action, arg, mac) {
       () => document.querySelector(".get-started-connect .models-connect"),
       "inline provider list",
     );
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
     return true;
   }
   if (action === "models-page") {
@@ -3787,7 +4483,9 @@ export async function enterState(action, arg, mac) {
       );
       if (!tab) return false;
       if (tab.getAttribute("aria-selected") !== "true") {
-        tab.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
+        tab.dispatchEvent(
+          new PointerEvent("pointerdown", { bubbles: true, button: 0 }),
+        );
         tab.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
         tab.click();
         return false;
@@ -3795,22 +4493,34 @@ export async function enterState(action, arg, mac) {
       return document.querySelector(".models-providers");
     }, "Models providers");
     if (arg === "connect" || arg === "connect-custom") {
-      const connect = [...document.querySelectorAll("button")].find(
-        (button) => ["+ Connect", "+ 연결"].includes(button.textContent.trim()),
+      const connect = [...document.querySelectorAll("button")].find((button) =>
+        ["+ Connect", "+ 연결"].includes(button.textContent.trim()),
       );
       if (!connect) throw new Error("no Connect button");
       connect.click();
-      await wait(() => document.querySelector(".models-connect"), "connect popover");
+      await wait(
+        () => document.querySelector(".models-connect"),
+        "connect popover",
+      );
       if (arg === "connect-custom") {
-        const custom = [...document.querySelectorAll(".models-connect button")].find((button) =>
-          ["Add custom provider", "사용자 지정 제공자 추가"].includes(button.textContent.trim()),
+        const custom = [
+          ...document.querySelectorAll(".models-connect button"),
+        ].find((button) =>
+          ["Add custom provider", "사용자 지정 제공자 추가"].includes(
+            button.textContent.trim(),
+          ),
         );
         if (!custom) throw new Error("no Add custom provider button");
         custom.click();
-        await wait(() => document.querySelector(".models-key-form"), "custom provider form");
+        await wait(
+          () => document.querySelector(".models-key-form"),
+          "custom provider form",
+        );
       }
     } else if (arg === "usage") {
-      const menu = document.querySelector("button[aria-label='ChatGPT actions']");
+      const menu = document.querySelector(
+        "button[aria-label='ChatGPT actions']",
+      );
       if (!menu) throw new Error("no ChatGPT actions");
       menu.focus();
       menu.dispatchEvent(
@@ -3831,7 +4541,9 @@ export async function enterState(action, arg, mac) {
       usage.click();
       await wait(() => document.querySelector(".models-usage"), "usage list");
     } else if (arg === "rename") {
-      const menu = document.querySelector("button[aria-label='ChatGPT actions']");
+      const menu = document.querySelector(
+        "button[aria-label='ChatGPT actions']",
+      );
       if (!menu) throw new Error("no ChatGPT actions");
       menu.focus();
       menu.dispatchEvent(
@@ -3850,7 +4562,10 @@ export async function enterState(action, arg, mac) {
         "Rename item",
       );
       rename.click();
-      await wait(() => document.querySelector(".models-rename"), "rename strip");
+      await wait(
+        () => document.querySelector(".models-rename"),
+        "rename strip",
+      );
     } else if (arg === "status") {
       await wait(
         () => (document.body.textContent || "").includes("Signed out"),
@@ -3893,7 +4608,10 @@ export async function enterState(action, arg, mac) {
       if (arg === "install-failed") {
         install.click();
         await wait(
-          () => (document.body.textContent || "").includes("could not reach the network"),
+          () =>
+            (document.body.textContent || "").includes(
+              "could not reach the network",
+            ),
           "install failure",
         );
       }
@@ -3920,7 +4638,10 @@ export async function enterState(action, arg, mac) {
       );
       again.click();
       await wait(
-        () => document.querySelector(".models-row[data-provider='opencode'] .models-signin-message"),
+        () =>
+          document.querySelector(
+            ".models-row[data-provider='opencode'] .models-signin-message",
+          ),
         "on-device sign-in step",
       );
     } else if (arg === "chatgpt-plan") {
@@ -3929,7 +4650,8 @@ export async function enterState(action, arg, mac) {
         "ChatGPT plan notice",
       );
     }
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
     return true;
   }
   if (action === "composer-model-server") {
@@ -3942,9 +4664,9 @@ export async function enterState(action, arg, mac) {
     );
     bot.click();
     await wait(() => {
-      const item = [...document.querySelectorAll("[role='menuitemradio']")].find((el) =>
-        (el.textContent || "").includes(arg),
-      );
+      const item = [
+        ...document.querySelectorAll("[role='menuitemradio']"),
+      ].find((el) => (el.textContent || "").includes(arg));
       if (item) {
         item.scrollIntoView({ block: "center" });
         return item;
@@ -3952,7 +4674,11 @@ export async function enterState(action, arg, mac) {
       const trigger = [
         ...document.querySelectorAll("button[aria-label^='Model and effort:']"),
       ].find((button) => button.offsetParent);
-      if (trigger && trigger.getAttribute("data-state") !== "open" && !trigger.disabled) {
+      if (
+        trigger &&
+        trigger.getAttribute("data-state") !== "open" &&
+        !trigger.disabled
+      ) {
         trigger.focus();
         trigger.dispatchEvent(
           new PointerEvent("pointerdown", {
@@ -3970,9 +4696,11 @@ export async function enterState(action, arg, mac) {
   if (action === "composer-model") {
     const trigger = await wait(
       () =>
-        [...document.querySelectorAll("button[aria-label^='Model and effort:']")].find(
-          (button) => button.offsetParent,
-        ),
+        [
+          ...document.querySelectorAll(
+            "button[aria-label^='Model and effort:']",
+          ),
+        ].find((button) => button.offsetParent),
       "model and effort",
     );
     if (arg === "overridden") {
@@ -3995,13 +4723,14 @@ export async function enterState(action, arg, mac) {
       item.click();
       await wait(
         () =>
-          [...document.querySelectorAll(".composer-row .control-chip")].some((chip) =>
-            (chip.textContent || "").includes("Sonnet"),
+          [...document.querySelectorAll(".composer-row .control-chip")].some(
+            (chip) => (chip.textContent || "").includes("Sonnet"),
           ),
         "overridden model chip",
       );
     }
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
     return true;
   }
   if (action === "usage-ring") {
@@ -4014,15 +4743,22 @@ export async function enterState(action, arg, mac) {
     );
     bot.click();
     const ring = await wait(
-      () => [...document.querySelectorAll(".composer-usage")].find((button) => button.offsetParent),
+      () =>
+        [...document.querySelectorAll(".composer-usage")].find(
+          (button) => button.offsetParent,
+        ),
       "usage ring",
     );
     if (arg === "tooltip") {
       ring.focus();
-      await wait(() => document.querySelector(".composer-usage-tip"), "usage tooltip");
+      await wait(
+        () => document.querySelector(".composer-usage-tip"),
+        "usage tooltip",
+      );
       return true;
     }
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
     return true;
   }
   if (action === "server-model-menu") {
@@ -4036,8 +4772,14 @@ export async function enterState(action, arg, mac) {
     bot.click();
     const trigger = await wait(
       () =>
-        [...document.querySelectorAll("button[aria-label='Model and effort: GPT-5 Medium']")].find(
-          (button) => button.getAttribute("aria-haspopup") === "menu" && button.offsetParent,
+        [
+          ...document.querySelectorAll(
+            "button[aria-label='Model and effort: GPT-5 Medium']",
+          ),
+        ].find(
+          (button) =>
+            button.getAttribute("aria-haspopup") === "menu" &&
+            button.offsetParent,
         ),
       "model menu",
     );
@@ -4050,27 +4792,42 @@ export async function enterState(action, arg, mac) {
         pointerType: "mouse",
       }),
     );
-    await wait(() => document.querySelector(".menu .menu-group-label"), "grouped model menu");
+    await wait(
+      () => document.querySelector(".menu .menu-group-label"),
+      "grouped model menu",
+    );
     if (arg === "change") {
-      const choice = document.querySelector('.menu [title="claude-opus"]')?.closest('[role="menuitemradio"]');
-      if (!(choice instanceof HTMLElement)) throw new Error("no Claude Opus model");
+      const choice = document
+        .querySelector('.menu [title="claude-opus"]')
+        ?.closest('[role="menuitemradio"]');
+      if (!(choice instanceof HTMLElement))
+        throw new Error("no Claude Opus model");
       choice.click();
-      await wait(() => document.querySelector(".system-line-model-change"), "model change notice");
+      await wait(
+        () => document.querySelector(".system-line-model-change"),
+        "model change notice",
+      );
     }
     if (arg === "older") {
-      const older = [...document.querySelectorAll("[role='menuitem']")].find((item) =>
-        (item.textContent || "").includes("More models"),
+      const older = [...document.querySelectorAll("[role='menuitem']")].find(
+        (item) => (item.textContent || "").includes("More models"),
       );
       if (!older) throw new Error("no More models row");
       older.click();
-      await wait(() => (document.body.textContent || "").includes("GPT-4o"), "older model");
+      await wait(
+        () => (document.body.textContent || "").includes("GPT-4o"),
+        "older model",
+      );
     }
     return true;
   }
   if (action === "work-steps") {
     const name =
-      { thinking: "Ponder", "summary-command": "Shell", "progress-header": "Notes" }[arg] ??
-      "Steps";
+      {
+        thinking: "Ponder",
+        "summary-command": "Shell",
+        "progress-header": "Notes",
+      }[arg] ?? "Steps";
     const bot = await wait(
       () =>
         [...document.querySelectorAll(".sidebar button")].find((button) =>
@@ -4080,55 +4837,75 @@ export async function enterState(action, arg, mac) {
     );
     bot.click();
     if (document.querySelector(".assistant[data-rail='open']")) {
-      document.querySelector(".titlebar [aria-controls='bot-info-rail']")?.click();
+      document
+        .querySelector(".titlebar [aria-controls='bot-info-rail']")
+        ?.click();
       await wait(
         () => document.querySelector(".assistant[data-rail='closed']"),
         "activity rail hidden",
       );
     }
     if (arg === "search" || arg === "search-open") {
-      const toggle = await wait(
-        () => {
-          const summary = document.querySelector(
-            ".work[data-run='running'] .work-step-group-toggle[data-running][aria-expanded='false']",
-          );
-          return summary?.textContent.includes("Searching") ? summary : null;
-        },
-        "collapsed live search summary",
-      );
+      const toggle = await wait(() => {
+        const summary = document.querySelector(
+          ".work[data-run='running'] .work-step-group-toggle[data-running][aria-expanded='false']",
+        );
+        return summary?.textContent.includes("Searching") ? summary : null;
+      }, "collapsed live search summary");
       if (arg === "search-open") {
         toggle.click();
         await wait(
-          () => document.querySelector(".work[data-run='running'][data-state='open'] .step[data-status='running']"),
+          () =>
+            document.querySelector(
+              ".work[data-run='running'][data-state='open'] .step[data-status='running']",
+            ),
           "expanded live search step",
         );
       }
     } else if (arg === "summary-command" || arg === "summary-search") {
       const toggle = await wait(
-        () => document.querySelector(".work[data-run='running'] > .work-toggle[aria-expanded='true']"),
+        () =>
+          document.querySelector(
+            ".work[data-run='running'] > .work-toggle[aria-expanded='true']",
+          ),
         "open live work",
       );
       toggle.click();
       await wait(
-        () => document.querySelector(".work[data-run='running'] > .work-toggle[data-summary]"),
+        () =>
+          document.querySelector(
+            ".work[data-run='running'] > .work-toggle[data-summary]",
+          ),
         "collapsed summary row",
       );
       await wait(
-        () => document.querySelector(".work-toggle[data-summary] .work-toggle-icon svg"),
+        () =>
+          document.querySelector(
+            ".work-toggle[data-summary] .work-toggle-icon svg",
+          ),
         "summary row icon",
       );
     } else if (arg === "progress-header") {
       await wait(
-        () => document.querySelector(".work[data-run='done'] .work-toggle")?.textContent.includes("Thursday"),
+        () =>
+          document
+            .querySelector(".work[data-run='done'] .work-toggle")
+            ?.textContent.includes("Thursday"),
         "last progress note header",
       );
     } else if (arg === "thinking") {
       await wait(
-        () => document.querySelector(".work[data-run='running'] .work-live-thinking"),
+        () =>
+          document.querySelector(
+            ".work[data-run='running'] .work-live-thinking",
+          ),
         "initial thinking status",
       );
     } else if (arg === "finished") {
-      await wait(() => document.querySelector(".work[data-run='done'] .work-toggle"), "finished work");
+      await wait(
+        () => document.querySelector(".work[data-run='done'] .work-toggle"),
+        "finished work",
+      );
     } else if (arg === "open") {
       const toggle = await wait(
         () => document.querySelector(".work[data-run='done'] .work-toggle"),
@@ -4139,22 +4916,31 @@ export async function enterState(action, arg, mac) {
         const work = document.querySelector(".work[data-run='done']");
         if (work?.dataset.state === "closed")
           work.querySelector(".work-toggle")?.click();
-        return work?.querySelector(".work-step-group-toggle[aria-expanded='false']");
+        return work?.querySelector(
+          ".work-step-group-toggle[aria-expanded='false']",
+        );
       }, "a collapsed summary inside the finished work");
       group.click();
       const row = await wait(
-        () => document.querySelector(".work[data-run='done'] .step-row:not(:disabled)"),
+        () =>
+          document.querySelector(
+            ".work[data-run='done'] .step-row:not(:disabled)",
+          ),
         "a tool inside the open group",
       );
       if (row.getAttribute("aria-expanded") !== "true") row.click();
       await wait(
-        () => document.querySelector(".work[data-run='done'] .step-detail .code-block"),
+        () =>
+          document.querySelector(
+            ".work[data-run='done'] .step-detail .code-block",
+          ),
         "step arguments",
       );
     } else {
       throw new Error(`unknown work step ${arg}`);
     }
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
     return true;
   }
   if (action === "open-file-toast") {
@@ -4164,25 +4950,39 @@ export async function enterState(action, arg, mac) {
     const open = await wait(
       () =>
         [...document.querySelectorAll("button")].find((button) =>
-          (button.getAttribute("aria-label") || "").startsWith("Open notes.txt"),
+          (button.getAttribute("aria-label") || "").startsWith(
+            "Open notes.txt",
+          ),
         ),
       "Open notes.txt",
     );
     open.click();
-    await wait(() => document.querySelector(".toast[data-tone='error']"), "open file toast");
+    await wait(
+      () => document.querySelector(".toast[data-tone='error']"),
+      "open file toast",
+    );
     return true;
   }
   if (action === "composer-voice") {
-    const voice = await wait(() => document.querySelector(".composer-voice-button"), "voice button");
+    const voice = await wait(
+      () => document.querySelector(".composer-voice-button"),
+      "voice button",
+    );
     voice.click();
     if (arg === "recording") {
       await wait(
-        () => document.querySelector(".composer-voice[data-phase='recording'] .composer-voice-time"),
+        () =>
+          document.querySelector(
+            ".composer-voice[data-phase='recording'] .composer-voice-time",
+          ),
         "voice recording",
       );
     } else {
       await wait(
-        () => document.querySelector(".toast-host[data-placement='titlebar'] .toast[role='status']"),
+        () =>
+          document.querySelector(
+            ".toast-host[data-placement='titlebar'] .toast[role='status']",
+          ),
         "voice notice",
       );
     }
@@ -4191,7 +4991,11 @@ export async function enterState(action, arg, mac) {
   if (action === "read-aloud") {
     const speaker = await wait(
       () =>
-        [...document.querySelectorAll(".message[data-role='assistant'] .read-aloud-button")]
+        [
+          ...document.querySelectorAll(
+            ".message[data-role='assistant'] .read-aloud-button",
+          ),
+        ]
           .filter((button) => button.offsetParent)
           .at(-1),
       "Read aloud",
@@ -4201,7 +5005,8 @@ export async function enterState(action, arg, mac) {
       () => document.querySelector(`.read-aloud-button[data-phase='${arg}']`),
       `reply reading aloud (${arg})`,
     );
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
     return true;
   }
   if (action === "usage-limit") {
@@ -4214,31 +5019,53 @@ export async function enterState(action, arg, mac) {
     );
     bot.click();
     if (document.querySelector(".assistant[data-rail='open']")) {
-      document.querySelector(".titlebar [aria-controls='bot-info-rail']")?.click();
-      await wait(() => document.querySelector(".assistant[data-rail='closed']"), "activity rail hidden");
+      document
+        .querySelector(".titlebar [aria-controls='bot-info-rail']")
+        ?.click();
+      await wait(
+        () => document.querySelector(".assistant[data-rail='closed']"),
+        "activity rail hidden",
+      );
     }
-    await wait(() => document.querySelectorAll(".run-error").length >= 2, "usage limit rows");
+    await wait(
+      () => document.querySelectorAll(".run-error").length >= 2,
+      "usage limit rows",
+    );
     if (document.querySelector(".toast[data-tone='error']")) {
       throw new Error("loading failure history showed a toast");
     }
     if (arg === "live") {
-      const input = await wait(() => document.querySelector("textarea.composer-input"), "composer");
-      const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;
+      const input = await wait(
+        () => document.querySelector("textarea.composer-input"),
+        "composer",
+      );
+      const setValue = Object.getOwnPropertyDescriptor(
+        HTMLTextAreaElement.prototype,
+        "value",
+      )?.set;
       setValue?.call(input, "Check the model connection.");
       input.dispatchEvent(new Event("input", { bubbles: true }));
       const send = await wait(
-        () => document.querySelector("button.send-button[type='submit']:not(:disabled)"),
+        () =>
+          document.querySelector(
+            "button.send-button[type='submit']:not(:disabled)",
+          ),
         "enabled send button",
       );
       send.click();
-      await wait(() => document.querySelector(".toast[data-tone='error']"), "live failure toast");
+      await wait(
+        () => document.querySelector(".toast[data-tone='error']"),
+        "live failure toast",
+      );
     }
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
     return true;
   }
   if (action === "quick-chat") {
     const toggle = await wait(
-      () => document.querySelector('.titlebar [aria-controls="quick-chat-pane"]'),
+      () =>
+        document.querySelector('.titlebar [aria-controls="quick-chat-pane"]'),
       "quick chat toggle",
     );
     if (toggle.getAttribute("aria-pressed") !== "true") {
@@ -4251,7 +5078,8 @@ export async function enterState(action, arg, mac) {
         ),
       "quick chat pane content",
     );
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
     return true;
   }
   if (action === "bot-info-rail") {
@@ -4261,20 +5089,33 @@ export async function enterState(action, arg, mac) {
     );
     if (toggle.getAttribute("aria-pressed") === "true") {
       toggle.click();
-      await wait(() => toggle.getAttribute("aria-pressed") === "false", "bot info rail closed");
+      await wait(
+        () => toggle.getAttribute("aria-pressed") === "false",
+        "bot info rail closed",
+      );
     }
     if (arg === "closed") return true;
     toggle.click();
-    const rail = await wait(() => document.querySelector("#bot-info-rail"), "bot info rail");
+    const rail = await wait(
+      () => document.querySelector("#bot-info-rail"),
+      "bot info rail",
+    );
     if (arg === "library" || arg === "soul") {
-      const tab = rail.querySelectorAll('[role="tab"]')[arg === "library" ? 1 : 2];
+      const tab =
+        rail.querySelectorAll('[role="tab"]')[arg === "library" ? 1 : 2];
       tab.focus();
-      await wait(() => tab.getAttribute("aria-selected") === "true", `bot ${arg} tab`);
+      await wait(
+        () => tab.getAttribute("aria-selected") === "true",
+        `bot ${arg} tab`,
+      );
     }
     return true;
   }
   if (action === "soul-view") {
-    const view = await wait(() => document.querySelector(".system-line-soul button"), "SOUL change row");
+    const view = await wait(
+      () => document.querySelector(".system-line-soul button"),
+      "SOUL change row",
+    );
     view.click();
     await wait(() => document.querySelector(".soul-diff-body"), "SOUL diff");
     return true;
@@ -4293,7 +5134,8 @@ export async function enterState(action, arg, mac) {
       () => document.querySelector(".bot-info [aria-label='Routines']"),
       "bot info routines",
     );
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
     return true;
   }
   if (action === "routine-delete-confirm") {
@@ -4307,15 +5149,24 @@ export async function enterState(action, arg, mac) {
     bot.click();
     await openBotInfoDialog("Operations");
     const remove = await wait(
-      () => document.querySelector(".bot-info .routine-row .routine-delete-button"),
+      () =>
+        document.querySelector(".bot-info .routine-row .routine-delete-button"),
       "routine delete button",
     );
     remove.click();
-    await wait(() => document.querySelector(".memory-dialog"), "routine delete confirm");
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    await wait(
+      () => document.querySelector(".memory-dialog"),
+      "routine delete confirm",
+    );
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
     return true;
   }
-  if (action === "bot-menu" || action === "team-menu" || action === "team-rename") {
+  if (
+    action === "bot-menu" ||
+    action === "team-menu" ||
+    action === "team-rename"
+  ) {
     const target = await wait(
       () =>
         [...document.querySelectorAll(".sidebar button")].find((button) =>
@@ -4347,7 +5198,10 @@ export async function enterState(action, arg, mac) {
     }
     const rename = await wait(() => find("Edit team"), "Edit team menu item");
     rename.click();
-    await wait(() => document.querySelector(".team-dialog input"), "team rename dialog");
+    await wait(
+      () => document.querySelector(".team-dialog input"),
+      "team rename dialog",
+    );
     return true;
   }
   if (action === "edit-bot") {
@@ -4374,7 +5228,10 @@ export async function enterState(action, arg, mac) {
       "Edit bot menu item",
     );
     item.click();
-    await wait(() => document.querySelector(".new-bot-dialog .new-bot-preview"), "bot edit dialog");
+    await wait(
+      () => document.querySelector(".new-bot-dialog .new-bot-preview"),
+      "bot edit dialog",
+    );
     return true;
   }
   if (action === "hidden-bots") {
@@ -4413,7 +5270,9 @@ export async function enterState(action, arg, mac) {
       () => document.querySelector(".hidden-bots .sidebar-section-toggle"),
       "Hidden bots section toggle",
     );
-    const categories = [...document.querySelectorAll(".sidebar-scroll > .sidebar-category")];
+    const categories = [
+      ...document.querySelectorAll(".sidebar-scroll > .sidebar-category"),
+    ];
     if (categories.at(-1) !== toggle.closest(".sidebar-category")) {
       throw new Error("Hidden bots is not the last sidebar section");
     }
@@ -4451,13 +5310,16 @@ export async function enterState(action, arg, mac) {
         if (rows.length < 2) throw new Error("need two hidden bots to reorder");
         dragTo(rows[0], rows[1], "bottom");
         await wait(
-          () => document.querySelector(".hidden-bots .bot-row[data-drop-target]"),
+          () =>
+            document.querySelector(".hidden-bots .bot-row[data-drop-target]"),
           "hidden reorder drop target",
         );
       } else {
         const source = await wait(
           () =>
-            [...document.querySelectorAll(".created-bots .bot-list .bot-row")].find((button) =>
+            [
+              ...document.querySelectorAll(".created-bots .bot-list .bot-row"),
+            ].find((button) =>
               (button.getAttribute("aria-label") || "").startsWith("Writing"),
             ),
           "Writing bot row",
@@ -4468,16 +5330,24 @@ export async function enterState(action, arg, mac) {
         );
         dragTo(source, target, "top");
         await wait(
-          () => document.querySelector(".hidden-bots .bot-list .bot-row[data-drop-target]"),
+          () =>
+            document.querySelector(
+              ".hidden-bots .bot-list .bot-row[data-drop-target]",
+            ),
           "hidden drag target",
         );
       }
     }
     toggle.closest(".sidebar-category")?.scrollIntoView({ block: "nearest" });
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
     return true;
   }
-  if (action === "routine-card" || action === "routine-dialog" || action === "routine-run") {
+  if (
+    action === "routine-card" ||
+    action === "routine-dialog" ||
+    action === "routine-run"
+  ) {
     const bot = await wait(
       () =>
         [...document.querySelectorAll(".sidebar button")].find((button) =>
@@ -4488,30 +5358,43 @@ export async function enterState(action, arg, mac) {
     bot.click();
     await wait(
       () =>
-        document.querySelectorAll(".thread-scroll .briefing-card").length === 1 &&
-        document.querySelector(".thread-scroll .message-routine"),
+        document.querySelectorAll(".thread-scroll .briefing-card").length ===
+          1 && document.querySelector(".thread-scroll .message-routine"),
       "routine card and routine message",
     );
     if (action === "routine-run") {
       if (arg === "running") globalThis.__maruRoutinePace = "hang";
       else delete globalThis.__maruRoutinePace;
-      const before = document.querySelectorAll(".thread-scroll .message-routine").length;
+      const before = document.querySelectorAll(
+        ".thread-scroll .message-routine",
+      ).length;
       await openBotInfoDialog("Operations");
       const run = await wait(
-        () => document.querySelector(".bot-info button[aria-label='Run Morning digest now']"),
+        () =>
+          document.querySelector(
+            ".bot-info button[aria-label='Run Morning digest now']",
+          ),
         "Run Morning digest now",
       );
       run.click();
       const confirm = await wait(
-        () => document.querySelector(".routine-run-dialog button[data-variant='primary']"),
+        () =>
+          document.querySelector(
+            ".routine-run-dialog button[data-variant='primary']",
+          ),
         "run now confirm",
       );
       confirm.click();
-      await wait(() => !document.querySelector(".routine-run-dialog"), "run now dialog closed");
+      await wait(
+        () => !document.querySelector(".routine-run-dialog"),
+        "run now dialog closed",
+      );
       document.querySelector(".bot-info .modal-header button").click();
       await wait(() => !document.querySelector(".bot-info"), "bot info closed");
       if (document.querySelector(".assistant[data-rail='open']")) {
-        document.querySelector(".titlebar [aria-controls='bot-info-rail']").click();
+        document
+          .querySelector(".titlebar [aria-controls='bot-info-rail']")
+          .click();
         await wait(
           () => document.querySelector(".assistant[data-rail='closed']"),
           "activity rail hidden",
@@ -4521,8 +5404,9 @@ export async function enterState(action, arg, mac) {
         await wait(
           () =>
             (
-              document.querySelector(".thread-scroll .work[data-run='running'] .work-live-step")
-                ?.textContent || ""
+              document.querySelector(
+                ".thread-scroll .work[data-run='running'] .work-live-step",
+              )?.textContent || ""
             ).includes("Writing the briefing"),
           "routine progress line",
         );
@@ -4530,7 +5414,9 @@ export async function enterState(action, arg, mac) {
       }
       await wait(
         () =>
-          document.querySelectorAll(".thread-scroll .message-routine").length === before + 1 &&
+          document.querySelectorAll(".thread-scroll .message-routine")
+            .length ===
+            before + 1 &&
           !document.querySelector(".thread-scroll .work[data-run='running']"),
         "routine result without progress line",
       );
@@ -4550,7 +5436,8 @@ export async function enterState(action, arg, mac) {
         "bot info routines",
       );
       const edit = await wait(
-        () => document.querySelector(`.bot-info button[aria-label='Edit ${name}']`),
+        () =>
+          document.querySelector(`.bot-info button[aria-label='Edit ${name}']`),
         `Edit ${name}`,
       );
       edit.click();
@@ -4563,7 +5450,9 @@ export async function enterState(action, arg, mac) {
       return true;
     }
     if (document.querySelector(".assistant[data-rail='open']")) {
-      document.querySelector(".titlebar [aria-controls='bot-info-rail']").click();
+      document
+        .querySelector(".titlebar [aria-controls='bot-info-rail']")
+        .click();
       await wait(
         () => document.querySelector(".assistant[data-rail='closed']"),
         "activity rail hidden",
@@ -4572,7 +5461,8 @@ export async function enterState(action, arg, mac) {
     if (arg === "quiet") {
       await wait(
         () =>
-          document.querySelectorAll(".thread-scroll .routine-quiet-line").length === 1,
+          document.querySelectorAll(".thread-scroll .routine-quiet-line")
+            .length === 1,
         "one folded routine quiet line",
       );
       return true;
@@ -4607,11 +5497,14 @@ export async function enterState(action, arg, mac) {
     );
     bot.click();
     await wait(
-      () => document.querySelectorAll(".thread-scroll .connect-card").length === 5,
+      () =>
+        document.querySelectorAll(".thread-scroll .connect-card").length === 5,
       "five connect cards",
     );
     if (document.querySelector(".assistant[data-rail='open']")) {
-      document.querySelector(".titlebar [aria-controls='bot-info-rail']").click();
+      document
+        .querySelector(".titlebar [aria-controls='bot-info-rail']")
+        .click();
       await wait(
         () => document.querySelector(".assistant[data-rail='closed']"),
         "activity rail hidden",
@@ -4622,9 +5515,13 @@ export async function enterState(action, arg, mac) {
         ".connect-card[aria-label='Sign in to Design (studio)']",
       );
       card.querySelector("button[data-variant='primary']").click();
-      await wait(() => card.querySelector(".connect-card-form input[type='password']"), "key form");
+      await wait(
+        () => card.querySelector(".connect-card-form input[type='password']"),
+        "key form",
+      );
     }
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
     return true;
   }
   if (action === "demo-workers") {
@@ -4641,7 +5538,9 @@ export async function enterState(action, arg, mac) {
       "demo worker dock",
     );
     if (document.querySelector(".assistant[data-rail='open']")) {
-      document.querySelector(".titlebar [aria-controls='bot-info-rail']")?.click();
+      document
+        .querySelector(".titlebar [aria-controls='bot-info-rail']")
+        ?.click();
       await wait(
         () => document.querySelector(".assistant[data-rail='closed']"),
         "activity rail hidden",
@@ -4653,7 +5552,8 @@ export async function enterState(action, arg, mac) {
     );
     summary.click();
     await wait(() => document.querySelector(".worker-pane"), "worker pane");
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
     return true;
   }
   if (action === "server-workers") {
@@ -4670,7 +5570,9 @@ export async function enterState(action, arg, mac) {
       "server worker dock with device chip",
     );
     if (document.querySelector(".assistant[data-rail='open']")) {
-      document.querySelector(".titlebar [aria-controls='bot-info-rail']")?.click();
+      document
+        .querySelector(".titlebar [aria-controls='bot-info-rail']")
+        ?.click();
       await wait(
         () => document.querySelector(".assistant[data-rail='closed']"),
         "activity rail hidden",
@@ -4679,33 +5581,44 @@ export async function enterState(action, arg, mac) {
     if (arg === "detail" || arg === "terminal") {
       const row = await wait(
         () =>
-          [...document.querySelectorAll(".worker-dock .worker-row")].find((button) =>
-            (button.textContent || "").includes("Migrate deploy scripts"),
+          [...document.querySelectorAll(".worker-dock .worker-row")].find(
+            (button) =>
+              (button.textContent || "").includes("Migrate deploy scripts"),
           ),
         "placed worker row",
       );
       row.click();
       await wait(
-        () => document.querySelector(".worker-pane .worker-pane-placement .worker-device-chip"),
+        () =>
+          document.querySelector(
+            ".worker-pane .worker-pane-placement .worker-device-chip",
+          ),
         "worker detail pane with device chip",
       );
-      const wanted = arg === "terminal" ? /terminal|터미널/i : /conversation|대화/i;
+      const wanted =
+        arg === "terminal" ? /terminal|터미널/i : /conversation|대화/i;
       const tab = await wait(
         () =>
-          [...document.querySelectorAll(".worker-view-toggle .segment")].find((button) =>
-            wanted.test(button.textContent || ""),
+          [...document.querySelectorAll(".worker-view-toggle .segment")].find(
+            (button) => wanted.test(button.textContent || ""),
           ),
         arg === "terminal" ? "worker terminal tab" : "worker conversation tab",
       );
       if (tab.getAttribute("data-state") !== "checked") tab.click();
       if (arg === "terminal") {
         await wait(
-          () => document.querySelector(".worker-pane-scroll[data-view='terminal'] .runs-terminal-frame"),
+          () =>
+            document.querySelector(
+              ".worker-pane-scroll[data-view='terminal'] .runs-terminal-frame",
+            ),
           "worker terminal frame",
         );
       } else {
         await wait(
-          () => document.querySelector(".worker-pane-scroll[data-view='conversation']"),
+          () =>
+            document.querySelector(
+              ".worker-pane-scroll[data-view='conversation']",
+            ),
           "worker conversation view",
         );
       }
@@ -4717,20 +5630,26 @@ export async function enterState(action, arg, mac) {
       );
       summary.click();
       const trigger = await wait(
-        () => document.querySelector(".worker-pane button[aria-label='New Worker']"),
+        () =>
+          document.querySelector(
+            ".worker-pane button[aria-label='New Worker']",
+          ),
         "New Worker button",
       );
       trigger.click();
       await wait(
-        () => document.querySelector(".worker-start-dialog .worker-choice-group"),
+        () =>
+          document.querySelector(".worker-start-dialog .worker-choice-group"),
         "New Worker dialog options",
       );
       if (arg === "start-account") {
         const choice = await wait(
           () =>
-            [...document.querySelectorAll(".worker-start-dialog .worker-choice")].find(
-              (button) => (button.textContent || "").includes("Claude 2"),
-            ),
+            [
+              ...document.querySelectorAll(
+                ".worker-start-dialog .worker-choice",
+              ),
+            ].find((button) => (button.textContent || "").includes("Claude 2")),
           "Claude 2 account choice",
         );
         choice.click();
@@ -4755,10 +5674,15 @@ export async function enterState(action, arg, mac) {
       );
       row.click();
       const actions = await wait(
-        () => document.querySelector(".worker-pane button[aria-label='Worker actions']"),
+        () =>
+          document.querySelector(
+            ".worker-pane button[aria-label='Worker actions']",
+          ),
         "Worker actions button",
       );
-      actions.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
+      actions.dispatchEvent(
+        new PointerEvent("pointerdown", { bubbles: true, button: 0 }),
+      );
       const sub = await wait(
         () =>
           [...document.querySelectorAll("[role='menuitem']")].find((item) =>
@@ -4767,7 +5691,9 @@ export async function enterState(action, arg, mac) {
         "Switch account item",
       );
       sub.focus();
-      sub.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+      sub.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
+      );
       await wait(
         () =>
           [...document.querySelectorAll("[role='menuitem']")].find((item) =>
@@ -4780,8 +5706,9 @@ export async function enterState(action, arg, mac) {
     if (arg === "codex-sign-in" || arg === "codex-signing-in") {
       const row = await wait(
         () =>
-          [...document.querySelectorAll(".worker-dock .worker-row")].find((button) =>
-            (button.textContent || "").includes("Fix the flaky login test"),
+          [...document.querySelectorAll(".worker-dock .worker-row")].find(
+            (button) =>
+              (button.textContent || "").includes("Fix the flaky login test"),
           ),
         "Codex worker row",
       );
@@ -4793,17 +5720,23 @@ export async function enterState(action, arg, mac) {
       if (arg === "codex-signing-in") {
         button.click();
         await wait(
-          () => document.querySelector(".worker-pane .worker-pane-signin .models-signin"),
+          () =>
+            document.querySelector(
+              ".worker-pane .worker-pane-signin .models-signin",
+            ),
           "Codex sign-in strip",
         );
       }
     }
     if (arg === "stream" || arg === "claude-stream") {
-      const title = arg === "stream" ? "Stream the release notes" : "Summarize the training logs";
+      const title =
+        arg === "stream"
+          ? "Stream the release notes"
+          : "Summarize the training logs";
       const row = await wait(
         () =>
-          [...document.querySelectorAll(".worker-dock .worker-row")].find((button) =>
-            (button.textContent || "").includes(title),
+          [...document.querySelectorAll(".worker-dock .worker-row")].find(
+            (button) => (button.textContent || "").includes(title),
           ),
         "streaming worker row",
       );
@@ -4813,7 +5746,8 @@ export async function enterState(action, arg, mac) {
         "growing assistant bubble",
       );
     }
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
     return true;
   }
   if (action === "draft-card") {
@@ -4826,7 +5760,8 @@ export async function enterState(action, arg, mac) {
     );
     bot.click();
     await wait(
-      () => document.querySelectorAll(".thread-scroll .draft-card").length === 8,
+      () =>
+        document.querySelectorAll(".thread-scroll .draft-card").length === 8,
       "eight draft cards",
     );
     if (arg === "details") {
@@ -4844,23 +5779,32 @@ export async function enterState(action, arg, mac) {
       );
     }
     if (document.querySelector(".assistant[data-rail='open']")) {
-      document.querySelector(".titlebar [aria-controls='bot-info-rail']").click();
+      document
+        .querySelector(".titlebar [aria-controls='bot-info-rail']")
+        .click();
       await wait(
         () => document.querySelector(".assistant[data-rail='closed']"),
         "activity rail hidden",
       );
     }
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
     return true;
   }
   if (action === "secret-card") {
     await enterState("draft-card", null, mac);
     const card = await wait(
-      () => document.querySelector(`.secret-card[data-message-id='secret:fake-${arg}']`),
+      () =>
+        document.querySelector(
+          `.secret-card[data-message-id='secret:fake-${arg}']`,
+        ),
       `${arg} secret card`,
     );
     const input = card.querySelector("input");
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+    const setter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    ).set;
     setter.call(input, "sk-test-not-a-real-key");
     input.dispatchEvent(new Event("input", { bubbles: true }));
     const save = await wait(() => {
@@ -4868,8 +5812,12 @@ export async function enterState(action, arg, mac) {
       return button && !button.disabled ? button : null;
     }, "Save enabled");
     save.click();
-    await wait(() => card.querySelector(".secret-card-error"), "secret card error");
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    await wait(
+      () => card.querySelector(".secret-card-error"),
+      "secret card error",
+    );
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
     return true;
   }
   if (action === "connect-apps") {
@@ -4878,9 +5826,13 @@ export async function enterState(action, arg, mac) {
       "Connect apps",
     );
     open.click();
-    await wait(() => document.querySelector(".connect-apps"), "connect apps dialog");
     await wait(
-      () => document.querySelector("input[aria-label='Search apps and skills']"),
+      () => document.querySelector(".connect-apps"),
+      "connect apps dialog",
+    );
+    await wait(
+      () =>
+        document.querySelector("input[aria-label='Search apps and skills']"),
       "search apps",
     );
     const assertUnframedMark = (mark, name) => {
@@ -4890,14 +5842,24 @@ export async function enterState(action, arg, mac) {
         style.borderRadius !== "0px" ||
         style.boxShadow !== "none"
       ) {
-        throw new Error(`${name} mark should have no background or rounded clipping`);
+        throw new Error(
+          `${name} mark should have no background or rounded clipping`,
+        );
       }
       return style;
     };
     if (arg === "marks") {
-      for (const name of ["Gmail", "Google Calendar", "Google Drive", "Code hosting"]) {
+      for (const name of [
+        "Gmail",
+        "Google Calendar",
+        "Google Drive",
+        "Code hosting",
+      ]) {
         const mark = await wait(
-          () => document.querySelector(`.connect-app-open[aria-label="${name}"] svg.app-mark-logo`),
+          () =>
+            document.querySelector(
+              `.connect-app-open[aria-label="${name}"] svg.app-mark-logo`,
+            ),
           `${name} mark`,
         );
         const style = assertUnframedMark(mark, name);
@@ -4905,14 +5867,18 @@ export async function enterState(action, arg, mac) {
           const dark = document.documentElement.dataset.theme === "dark";
           const expectedFill = dark ? style.color : "rgb(24, 23, 23)";
           if (style.fill !== expectedFill) {
-            throw new Error("GitHub mark should use a contrasting fill in each theme");
+            throw new Error(
+              "GitHub mark should use a contrasting fill in each theme",
+            );
           }
         }
       }
     }
     if (arg === "open") {
       await new Promise((resolve) => setTimeout(resolve, 600));
-      const close = document.querySelector(".connect-apps button[aria-label='Close']");
+      const close = document.querySelector(
+        ".connect-apps button[aria-label='Close']",
+      );
       if (document.activeElement !== close) {
         throw new Error("expected Close button to keep initial focus");
       }
@@ -4930,10 +5896,21 @@ export async function enterState(action, arg, mac) {
         "Figma",
       );
       row.click();
-      await wait(() => document.querySelector("input[aria-label='Personal access token']"), "Figma token field");
-      await wait(() => document.querySelector(".connect-apps-way-note .connect-apps-link"), "Figma token link");
+      await wait(
+        () =>
+          document.querySelector("input[aria-label='Personal access token']"),
+        "Figma token field",
+      );
+      await wait(
+        () =>
+          document.querySelector(".connect-apps-way-note .connect-apps-link"),
+        "Figma token link",
+      );
     }
-    if (arg === "registration-refused" || arg === "registration-refused-token") {
+    if (
+      arg === "registration-refused" ||
+      arg === "registration-refused-token"
+    ) {
       globalThis.__maruConnectPace = "registration-refused";
       const card = await wait(
         () =>
@@ -4943,17 +5920,25 @@ export async function enterState(action, arg, mac) {
         "Figma card",
       );
       card.querySelector(".connect-app-connect").click();
-      await wait(() => document.querySelector(".connect-apps-error[role='alert']"), "registration refusal");
+      await wait(
+        () => document.querySelector(".connect-apps-error[role='alert']"),
+        "registration refusal",
+      );
       if (arg === "registration-refused-token") {
         const use = await wait(
           () =>
             [...document.querySelectorAll("button")].find(
-              (button) => button.textContent.trim() === "Use Figma (access token)",
+              (button) =>
+                button.textContent.trim() === "Use Figma (access token)",
             ),
           "use token button",
         );
         use.click();
-        await wait(() => document.querySelector("input[aria-label='Personal access token']"), "Figma token field");
+        await wait(
+          () =>
+            document.querySelector("input[aria-label='Personal access token']"),
+          "Figma token field",
+        );
       }
       delete globalThis.__maruConnectPace;
     }
@@ -4969,7 +5954,10 @@ export async function enterState(action, arg, mac) {
       category.click();
     }
     if (arg === "empty") {
-      await wait(() => document.querySelector(".connect-apps-empty"), "empty apps");
+      await wait(
+        () => document.querySelector(".connect-apps-empty"),
+        "empty apps",
+      );
     }
     if (arg === "productivity") {
       await wait(
@@ -4989,32 +5977,69 @@ export async function enterState(action, arg, mac) {
         "Gmail",
       );
       row.click();
-      await wait(() => document.querySelector("[data-view=detail]"), "app detail");
+      await wait(
+        () => document.querySelector("[data-view=detail]"),
+        "app detail",
+      );
     };
     if (
-      ["detail", "detail-google", "gateway", "connecting", "error", "toast", "own-client", "needs-client"].includes(arg)
+      [
+        "detail",
+        "detail-google",
+        "gateway",
+        "connecting",
+        "error",
+        "toast",
+        "own-client",
+        "needs-client",
+      ].includes(arg)
     ) {
       await openGmail();
     }
     if (["gateway", "connecting", "error", "toast"].includes(arg)) {
-      const field = await wait(() => document.querySelector("input[aria-label='Gateway URL']"), "Gateway URL field");
-      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+      const field = await wait(
+        () => document.querySelector("input[aria-label='Gateway URL']"),
+        "Gateway URL field",
+      );
+      const setter = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      ).set;
       setter.call(field, "https://gateway.example.com");
       field.dispatchEvent(new Event("input", { bubbles: true }));
-      await wait(() => field.value === "https://gateway.example.com", "Gateway URL filled");
+      await wait(
+        () => field.value === "https://gateway.example.com",
+        "Gateway URL filled",
+      );
     }
     if (arg === "detail-google") {
-      await wait(() => document.querySelector(".connect-apps-way-note"), "unverified app note");
+      await wait(
+        () => document.querySelector(".connect-apps-way-note"),
+        "unverified app note",
+      );
     }
     if (arg === "own-client") {
       const own = await wait(
-        () => document.querySelector("button[role=switch][aria-label='Use my own Google client']"),
+        () =>
+          document.querySelector(
+            "button[role=switch][aria-label='Use my own Google client']",
+          ),
         "own Google client switch",
       );
       own.click();
-      await wait(() => document.querySelector(".connect-apps .google-client-guide"), "Google client guide");
+      await wait(
+        () => document.querySelector(".connect-apps .google-client-guide"),
+        "Google client guide",
+      );
     }
-    if (["icloud", "icloud-password", "icloud-allowed", "icloud-permissions"].includes(arg)) {
+    if (
+      [
+        "icloud",
+        "icloud-password",
+        "icloud-allowed",
+        "icloud-permissions",
+      ].includes(arg)
+    ) {
       delete globalThis.__maruConnectPace;
       const row = await wait(
         () =>
@@ -5024,36 +6049,64 @@ export async function enterState(action, arg, mac) {
         "iCloud",
       );
       row.click();
-      await wait(() => document.querySelector("button[aria-label='Allow iCloud on Test Mac']"), "Allow on this Mac");
+      await wait(
+        () =>
+          document.querySelector(
+            "button[aria-label='Allow iCloud on Test Mac']",
+          ),
+        "Allow on this Mac",
+      );
     }
     if (arg === "icloud-password") {
       const password = await wait(
         () =>
           [...document.querySelectorAll(".connect-apps-act .link-button")].find(
-            (item) => item.textContent.trim() === "Use an app-specific password instead",
+            (item) =>
+              item.textContent.trim() ===
+              "Use an app-specific password instead",
           ),
         "app-specific password link",
       );
       password.click();
-      await wait(() => document.querySelector("input[aria-label='Apple ID email']"), "Apple ID field");
+      await wait(
+        () => document.querySelector("input[aria-label='Apple ID email']"),
+        "Apple ID field",
+      );
     }
     if (arg === "icloud-allowed" || arg === "icloud-permissions") {
-      document.querySelector("button[aria-label='Allow iCloud on Test Mac']").click();
-      await wait(() => document.querySelector(".connect-apps-access"), "Mac access report");
-      await wait(() => document.querySelector(".connect-apps-section[aria-label='Permissions']"), "permissions");
+      document
+        .querySelector("button[aria-label='Allow iCloud on Test Mac']")
+        .click();
+      await wait(
+        () => document.querySelector(".connect-apps-access"),
+        "Mac access report",
+      );
+      await wait(
+        () =>
+          document.querySelector(
+            ".connect-apps-section[aria-label='Permissions']",
+          ),
+        "permissions",
+      );
     }
     if (arg === "icloud-permissions") {
       const section = ".connect-apps-section[aria-label='Permissions']";
       document.querySelector(`${section} > .connect-fold-toggle`).click();
       const mail = await wait(
         () =>
-          [...document.querySelectorAll(`${section} .connect-fold-toggle`)].find((button) =>
-            button.textContent.startsWith("Mail"),
-          ),
+          [
+            ...document.querySelectorAll(`${section} .connect-fold-toggle`),
+          ].find((button) => button.textContent.startsWith("Mail")),
         "Mail permissions",
       );
       mail.click();
-      await wait(() => document.querySelector("select[aria-label='Rule for every Write tool in Mail']"), "Mail rules");
+      await wait(
+        () =>
+          document.querySelector(
+            "select[aria-label='Rule for every Write tool in Mail']",
+          ),
+        "Mail rules",
+      );
     }
     if (arg === "iphone" || arg === "iphone-ready") {
       delete globalThis.__maruConnectPace;
@@ -5065,11 +6118,22 @@ export async function enterState(action, arg, mac) {
         "iPhone",
       );
       row.click();
-      await wait(() => document.querySelector("button[aria-label='Connect the iPhone on Test Mac']"), "Connect the iPhone");
+      await wait(
+        () =>
+          document.querySelector(
+            "button[aria-label='Connect the iPhone on Test Mac']",
+          ),
+        "Connect the iPhone",
+      );
     }
     if (arg === "iphone-ready") {
-      document.querySelector("button[aria-label='Connect the iPhone on Test Mac']").click();
-      await wait(() => document.querySelector(".connect-apps-access"), "iPhone access report");
+      document
+        .querySelector("button[aria-label='Connect the iPhone on Test Mac']")
+        .click();
+      await wait(
+        () => document.querySelector(".connect-apps-access"),
+        "iPhone access report",
+      );
     }
     if (arg === "connecting") globalThis.__maruConnectPace = "hang";
     if (arg === "error") globalThis.__maruConnectPace = "fail";
@@ -5083,17 +6147,29 @@ export async function enterState(action, arg, mac) {
       connect.click();
     }
     if (arg === "connecting") {
-      await wait(() => document.querySelector("[data-connect=connecting]"), "connecting");
+      await wait(
+        () => document.querySelector("[data-connect=connecting]"),
+        "connecting",
+      );
     }
     if (arg === "error") {
-      await wait(() => document.querySelector(".connect-apps-error"), "connect error");
+      await wait(
+        () => document.querySelector(".connect-apps-error"),
+        "connect error",
+      );
     }
     if (arg === "needs-client") {
-      await wait(() => document.querySelector(".connect-apps .google-client-guide"), "Google client guide");
+      await wait(
+        () => document.querySelector(".connect-apps .google-client-guide"),
+        "Google client guide",
+      );
       delete globalThis.__maruConnectPace;
     }
     if (arg === "toast") {
-      await wait(() => document.querySelector(".connect-apps-toast"), "added toast");
+      await wait(
+        () => document.querySelector(".connect-apps-toast"),
+        "added toast",
+      );
     }
     const openApp = async (title) => {
       const card = await wait(
@@ -5104,14 +6180,23 @@ export async function enterState(action, arg, mac) {
         title,
       );
       card.click();
-      await wait(() => document.querySelector("[data-view=detail]"), `${title} detail`);
       await wait(
-        () => document.querySelector(".connect-apps-section[aria-label='Accounts']"),
+        () => document.querySelector("[data-view=detail]"),
+        `${title} detail`,
+      );
+      await wait(
+        () =>
+          document.querySelector(
+            ".connect-apps-section[aria-label='Accounts']",
+          ),
         `${title} accounts`,
       );
     };
     if (arg === "attention") {
-      await wait(() => document.querySelector(".connect-apps-attention"), "attention banner");
+      await wait(
+        () => document.querySelector(".connect-apps-attention"),
+        "attention banner",
+      );
     }
     if (arg === "accounts" || arg === "permissions") {
       await openApp("Notes");
@@ -5119,42 +6204,64 @@ export async function enterState(action, arg, mac) {
     if (arg === "add-account" || arg === "add-account-waiting") {
       await openApp("Google Drive");
       const add = await wait(
-        () => document.querySelector("button[aria-label='Add Google Drive account']"),
+        () =>
+          document.querySelector(
+            "button[aria-label='Add Google Drive account']",
+          ),
         "Add Google Drive account",
       );
       add.click();
-      await wait(() => document.querySelector(".connector-signin"), "sign-in form");
+      await wait(
+        () => document.querySelector(".connector-signin"),
+        "sign-in form",
+      );
     }
     if (arg === "add-account-waiting") {
       globalThis.__maruConnectPace = "hang";
       const submit = await wait(
-        () => document.querySelector(".connector-signin button[type='submit']:not(:disabled)"),
+        () =>
+          document.querySelector(
+            ".connector-signin button[type='submit']:not(:disabled)",
+          ),
         "Sign in button",
       );
       submit.click();
       await wait(
         () =>
-          document.querySelector(".connector-signin button[aria-busy='true'] .spinner") &&
-          document.querySelector(".connector-signin-footer .status-line[data-tone='pending']"),
+          document.querySelector(
+            ".connector-signin button[aria-busy='true'] .spinner",
+          ) &&
+          document.querySelector(
+            ".connector-signin-footer .status-line[data-tone='pending']",
+          ),
         "waiting for browser",
       );
       delete globalThis.__maruConnectPace;
     }
     if (arg === "permissions") {
       const toggle = await wait(
-        () => document.querySelector(".connect-apps-section[aria-label='Permissions'] > .connect-fold-toggle"),
+        () =>
+          document.querySelector(
+            ".connect-apps-section[aria-label='Permissions'] > .connect-fold-toggle",
+          ),
         "permissions",
       );
       toggle.click();
       const each = await wait(
         () =>
-          [...document.querySelectorAll(".connect-apps-section[aria-label='Permissions'] .connect-fold-toggle")].find(
-            (button) => button.textContent.trim() === "Each tool",
-          ),
+          [
+            ...document.querySelectorAll(
+              ".connect-apps-section[aria-label='Permissions'] .connect-fold-toggle",
+            ),
+          ].find((button) => button.textContent.trim() === "Each tool"),
         "Each tool",
       );
       each.click();
-      await wait(() => document.querySelector("select[aria-label='Rule for create page']"), "tool rules");
+      await wait(
+        () =>
+          document.querySelector("select[aria-label='Rule for create page']"),
+        "tool rules",
+      );
     }
     if (arg === "account-error") {
       const list = await wait(
@@ -5165,19 +6272,33 @@ export async function enterState(action, arg, mac) {
         "connected list",
       );
       list.click();
-      await wait(() => document.querySelector("[data-view=connected]"), "connected apps");
+      await wait(
+        () => document.querySelector("[data-view=connected]"),
+        "connected apps",
+      );
       await openApp("Team chat");
-      await wait(() => document.querySelector(".connect-account[data-focused=true]"), "failing row");
+      await wait(
+        () => document.querySelector(".connect-account[data-focused=true]"),
+        "failing row",
+      );
     }
     if (arg === "custom") {
       const entry = await wait(
-        () => document.querySelector("button[aria-label='Add a custom connector']"),
+        () =>
+          document.querySelector("button[aria-label='Add a custom connector']"),
         "custom connector entry",
       );
       entry.click();
-      await wait(() => document.querySelector(".connect-apps .settings-card"), "custom connector form");
+      await wait(
+        () => document.querySelector(".connect-apps .settings-card"),
+        "custom connector form",
+      );
     }
-    if (arg === "connected" || arg === "connected-attention" || arg === "custom-icon") {
+    if (
+      arg === "connected" ||
+      arg === "connected-attention" ||
+      arg === "custom-icon"
+    ) {
       const list = await wait(
         () =>
           [...document.querySelectorAll("button")].find((button) =>
@@ -5186,29 +6307,41 @@ export async function enterState(action, arg, mac) {
         "connected list",
       );
       list.click();
-      await wait(() => document.querySelector("[data-view=connected]"), "connected apps");
+      await wait(
+        () => document.querySelector("[data-view=connected]"),
+        "connected apps",
+      );
     }
     if (arg === "connected-attention") {
-      await wait(() => document.querySelector(".connect-app-attention"), "attention rows");
+      await wait(
+        () => document.querySelector(".connect-app-attention"),
+        "attention rows",
+      );
     }
     if (arg === "custom-icon") {
       const row = await wait(
         () =>
           [...document.querySelectorAll(".connect-app-open")].find(
-            (button) => button.getAttribute("aria-label") === "Team wiki" && button.querySelector("img.app-mark-image"),
+            (button) =>
+              button.getAttribute("aria-label") === "Team wiki" &&
+              button.querySelector("img.app-mark-image"),
           ),
         "Team wiki icon row",
       );
       row.click();
       const mark = await wait(
-        () => document.querySelector("[data-view=detail] .connect-apps-hero img.app-mark-image"),
+        () =>
+          document.querySelector(
+            "[data-view=detail] .connect-apps-hero img.app-mark-image",
+          ),
         "Team wiki icon",
       );
       if (assertUnframedMark(mark, "Team wiki").objectFit !== "contain") {
         throw new Error("custom connector image should fit without stretching");
       }
     }
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
     return true;
   }
   if (action === "connection-error") {
@@ -5233,7 +6366,9 @@ export async function enterState(action, arg, mac) {
     if (arg === "pair") {
       const address = await wait(
         () =>
-          document.querySelector(".modal input[aria-label='Classify Server address']"),
+          document.querySelector(
+            ".modal input[aria-label='Classify Server address']",
+          ),
         "server address field",
       );
       setInput(address, "wss://maru.example.com");
@@ -5246,7 +6381,10 @@ export async function enterState(action, arg, mac) {
     } else {
       (await findButton("Change address")).click();
       const address = await wait(
-        () => document.querySelector(".modal input[aria-label='New server address']"),
+        () =>
+          document.querySelector(
+            ".modal input[aria-label='New server address']",
+          ),
         "new address field",
       );
       setInput(address, "wss://other.example.com");
@@ -5256,6 +6394,29 @@ export async function enterState(action, arg, mac) {
       () => document.querySelector(".modal .status-line[data-tone='error']"),
       "connection error status line",
     );
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
+    return true;
+  }
+  if (action === "connection-link") {
+    await enterState("settings", "Connection", mac);
+    const input = await wait(
+      () => document.querySelector("input[aria-label='Pairing link']"),
+      "pairing link field",
+    );
+    const value =
+      arg === "valid"
+        ? "classify://pair?s=abcdefghijklmnopqrstuvwxyz&k=MCowBQYDK2VwAyEA&r=https%3A%2F%2Frelay.example.com&c=ABCDE-FGHJK"
+        : "not a link";
+    const setter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set;
+    setter?.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    if (arg === "invalid") {
+      await wait(() => document.querySelector("[role='alert']"), "link error");
+    }
     if (document.activeElement instanceof HTMLElement)
       document.activeElement.blur();
     return true;
@@ -5302,14 +6463,20 @@ export async function enterState(action, arg, mac) {
         "cua-driver warning",
       );
     } else if (arg === "revoke") {
-      const revoke = await wait(() => button(document, "Revoke mac"), "Revoke mac");
+      const revoke = await wait(
+        () => button(document, "Revoke mac"),
+        "Revoke mac",
+      );
       revoke.click();
       await wait(
         () => document.querySelector("[role='alertdialog'].confirm-dialog"),
         "the revoke dialog",
       );
     } else if (arg === "go-back") {
-      const back = await wait(() => button(document, "Go back to Laptop"), "Go back");
+      const back = await wait(
+        () => button(document, "Go back to Laptop"),
+        "Go back",
+      );
       back.click();
       await wait(
         () => document.querySelector("[role='alertdialog'].old-main-dialog"),
@@ -5347,7 +6514,8 @@ export async function enterState(action, arg, mac) {
         );
       }
     }
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
     return true;
   }
   if (action === "mac-other") {
@@ -5356,8 +6524,12 @@ export async function enterState(action, arg, mac) {
       "Use a main device on another computer",
     );
     other.click();
-    await wait(() => document.querySelector(".mac-setup .place-cards"), "the other place cards");
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    await wait(
+      () => document.querySelector(".mac-setup .place-cards"),
+      "the other place cards",
+    );
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
     return true;
   }
   if (action === "place") {
@@ -5382,7 +6554,8 @@ export async function enterState(action, arg, mac) {
     const start = await wait(
       () =>
         [...dialog.querySelectorAll("button")].find(
-          (el) => el.textContent.trim() === "Install and connect" && !el.disabled,
+          (el) =>
+            el.textContent.trim() === "Install and connect" && !el.disabled,
         ),
       "Install and connect",
     );
@@ -5396,13 +6569,17 @@ export async function enterState(action, arg, mac) {
         ),
       "the stage rows",
     );
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
     return true;
   }
   if (action === "import-settings") {
     await enterState("settings", "Import", mac);
     const setSelect = (el, value) => {
-      const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set;
+      const setter = Object.getOwnPropertyDescriptor(
+        HTMLSelectElement.prototype,
+        "value",
+      )?.set;
       if (setter) setter.call(el, value);
       else el.value = value;
       el.dispatchEvent(new Event("change", { bubbles: true }));
@@ -5422,7 +6599,9 @@ export async function enterState(action, arg, mac) {
       );
       await wait(
         () =>
-          [...document.querySelectorAll(".modal .settings-row-description")].some((el) =>
+          [
+            ...document.querySelectorAll(".modal .settings-row-description"),
+          ].some((el) =>
             el.textContent.includes("Export my bots for Classify"),
           ),
         "export skill line",
@@ -5466,7 +6645,8 @@ export async function enterState(action, arg, mac) {
         }
       }
     }
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
     return true;
   }
   if (action === "usage") {
@@ -5514,7 +6694,9 @@ export async function enterState(action, arg, mac) {
     } else if (arg === "error") {
       await wait(
         () =>
-          document.querySelector(".usage-panel[data-view='error'] [role='alert']"),
+          document.querySelector(
+            ".usage-panel[data-view='error'] [role='alert']",
+          ),
         "usage error",
       );
     } else {
@@ -5523,7 +6705,8 @@ export async function enterState(action, arg, mac) {
         "detailed usage",
       );
     }
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
     return true;
   }
   if (action === "notes") {
@@ -5553,18 +6736,20 @@ export async function enterState(action, arg, mac) {
         () => document.querySelector(".notes-outdated .update-needed"),
         "the update notice",
       );
-      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      if (document.activeElement instanceof HTMLElement)
+        document.activeElement.blur();
       return true;
     }
     if (arg === "demo") {
       await hook.open("Weekly report.md");
       await wait(
         () =>
-          document.querySelector(".notes-note-title")?.textContent === "Weekly report" &&
-          document.querySelector(".notes-note"),
+          document.querySelector(".notes-note-title")?.textContent ===
+            "Weekly report" && document.querySelector(".notes-note"),
         "the Weekly report note",
       );
-      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      if (document.activeElement instanceof HTMLElement)
+        document.activeElement.blur();
       return true;
     }
     await hook.open("Plan.md");
@@ -5576,15 +6761,22 @@ export async function enterState(action, arg, mac) {
     );
     if (arg === "edit" || arg === "stale") {
       (await button(note, "Edit")).click();
-      const editor = await wait(() => note.querySelector(".notes-editor"), "the note editor");
+      const editor = await wait(
+        () => note.querySelector(".notes-editor"),
+        "the note editor",
+      );
       if (arg === "stale") {
         hook.touch("Plan.md");
         type(editor, `${editor.value}\n- [ ] Draft the release notes`);
         (await button(note, "Save")).click();
-        await wait(() => note.querySelector(".notes-stale"), "the stale write message");
+        await wait(
+          () => note.querySelector(".notes-stale"),
+          "the stale write message",
+        );
       }
     }
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
     return true;
   }
   if (action === "web-search") {
@@ -5592,7 +6784,9 @@ export async function enterState(action, arg, mac) {
     const add = await wait(
       () =>
         [...document.querySelectorAll(".modal button")].find(
-          (el) => el.getAttribute("aria-label") === "Add Brave Search" && !el.disabled,
+          (el) =>
+            el.getAttribute("aria-label") === "Add Brave Search" &&
+            !el.disabled,
         ),
       "the Add Brave Search button",
     );
@@ -5601,22 +6795,30 @@ export async function enterState(action, arg, mac) {
       () => document.querySelector(".websearch-form .websearch-secret-input"),
       "the Brave Search key field",
     );
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(
-      field,
-      "test-wrong-key",
-    );
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    ).set.call(field, "test-wrong-key");
     field.dispatchEvent(new Event("input", { bubbles: true }));
     const save = await wait(
-      () => document.querySelector(".websearch-form button[type='submit']:not(:disabled)"),
+      () =>
+        document.querySelector(
+          ".websearch-form button[type='submit']:not(:disabled)",
+        ),
       "the Save button",
     );
     save.click();
-    await wait(() => document.querySelector(".websearch-field-error"), "the refused key message");
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    await wait(
+      () => document.querySelector(".websearch-field-error"),
+      "the refused key message",
+    );
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
     return true;
   }
   if (action === "selection") {
-    if (arg === "pdf" || arg === "text") await enterState("file-pane", arg, mac);
+    if (arg === "pdf" || arg === "text")
+      await enterState("file-pane", arg, mac);
     const sel = getSelection();
     const textIn = (selector) => {
       const el = document.querySelector(selector);
@@ -5669,7 +6871,10 @@ export async function enterState(action, arg, mac) {
     }
     if (arg === "chat") {
       const input = document.querySelector(".composer-input");
-      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set;
+      const setter = Object.getOwnPropertyDescriptor(
+        HTMLTextAreaElement.prototype,
+        "value",
+      ).set;
       setter.call(input, "Copy this draft");
       input.dispatchEvent(new Event("input", { bubbles: true }));
       await wait(() => !input.matches(":placeholder-shown"), "typed draft");
@@ -5682,7 +6887,10 @@ export async function enterState(action, arg, mac) {
       const all = sel.toString();
       sel.removeAllRanges();
       const sidebarName = textIn(".bot-row-name").textContent.trim();
-      if (!all.includes(textIn(".bubble").textContent) || all.includes(sidebarName))
+      if (
+        !all.includes(textIn(".bubble").textContent) ||
+        all.includes(sidebarName)
+      )
         throw new Error(`Select All took chrome text: ${all.slice(0, 80)}`);
     }
     return;
@@ -5693,16 +6901,20 @@ export async function enterState(action, arg, mac) {
     const kind = arg === "pdf-find" || arg === "pdf-wide" ? "pdf" : arg;
     await hook.openFile(kind);
     const ready = {
-      pdf: () => document.querySelectorAll(".file-pdf .textLayer span").length > 0,
+      pdf: () =>
+        document.querySelectorAll(".file-pdf .textLayer span").length > 0,
       text: () => document.querySelector(".file-text .cm-content .cm-line"),
       csv: () => document.querySelector(".file-table td"),
       json: () => document.querySelector(".file-json .cm-content .cm-line"),
       office: () => document.querySelector(".file-office .cm-content .cm-line"),
       image: () => document.querySelector(".file-image img")?.complete || null,
-      audio: () => document.querySelector(".file-media audio")?.readyState >= 1 || null,
+      audio: () =>
+        document.querySelector(".file-media audio")?.readyState >= 1 || null,
       video: () => {
         const video = document.querySelector(".file-media video");
-        return video && video.readyState >= 4 && video.networkState === 1 ? true : null;
+        return video && video.readyState >= 4 && video.networkState === 1
+          ? true
+          : null;
       },
       unknown: () => document.querySelector(".file-card"),
     }[kind];
@@ -5810,7 +7022,10 @@ export async function enterState(action, arg, mac) {
     if (arg === "pdf-find" || arg === "pdf-wide") {
       const input = document.querySelector(".file-pdf-find input");
       if (!input) throw new Error("PDF find box is missing");
-      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+      const setter = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      ).set;
       setter.call(input, "budget");
       input.dispatchEvent(new Event("input", { bubbles: true }));
       await wait(
@@ -5819,7 +7034,10 @@ export async function enterState(action, arg, mac) {
         15000,
       );
       await wait(
-        () => /\d/.test(document.querySelector(".file-pdf-matches")?.textContent || "") || null,
+        () =>
+          /\d/.test(
+            document.querySelector(".file-pdf-matches")?.textContent || "",
+          ) || null,
         "PDF match count",
       );
     }
@@ -5828,36 +7046,57 @@ export async function enterState(action, arg, mac) {
       const body = assistant.querySelector(":scope > .assistant-body");
       const sidebar = body.querySelector(":scope > .sidebar");
       const assertShell = (when) => {
-        const track = getComputedStyle(assistant).getPropertyValue("--sidebar-track-width").trim();
+        const track = getComputedStyle(assistant)
+          .getPropertyValue("--sidebar-track-width")
+          .trim();
         const width = getComputedStyle(sidebar).width;
         if (body.scrollLeft !== 0)
-          throw new Error(`${when}: .assistant-body scrolled ${body.scrollLeft}px`);
+          throw new Error(
+            `${when}: .assistant-body scrolled ${body.scrollLeft}px`,
+          );
         if (width !== track)
-          throw new Error(`${when}: sidebar is ${width}, --sidebar-track-width is ${track}`);
+          throw new Error(
+            `${when}: sidebar is ${width}, --sidebar-track-width is ${track}`,
+          );
       };
-      const handle = document.querySelector(".pane-split-handle[data-orientation='vertical']");
+      const handle = document.querySelector(
+        ".pane-split-handle[data-orientation='vertical']",
+      );
       if (!handle) throw new Error("pane split handle is missing");
       handle.focus();
       for (let step = 0; step < 10; step += 1) {
-        handle.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+        handle.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }),
+        );
         await new Promise((resolve) => requestAnimationFrame(resolve));
       }
-      const zoomIn = [...document.querySelectorAll(".file-pdf-bar button")].find((button) =>
+      const zoomIn = [
+        ...document.querySelectorAll(".file-pdf-bar button"),
+      ].find((button) =>
         /zoom in/i.test(button.getAttribute("aria-label") || ""),
       );
       if (!zoomIn) throw new Error("PDF zoom in button is missing");
       for (let step = 0; step < 4; step += 1) zoomIn.click();
       await new Promise((resolve) => setTimeout(resolve, 300));
       assertShell("wide PDF pane");
-      const toggle = document.querySelector("button[aria-controls='assistant-sidebar']");
+      const toggle = document.querySelector(
+        "button[aria-controls='assistant-sidebar']",
+      );
       toggle.click();
-      await wait(() => assistant.dataset.sidebar === "collapsed" || null, "rail sidebar");
+      await wait(
+        () => assistant.dataset.sidebar === "collapsed" || null,
+        "rail sidebar",
+      );
       await new Promise((resolve) => requestAnimationFrame(resolve));
       assertShell("rail with a PDF open");
       toggle.click();
-      await wait(() => assistant.dataset.sidebar === "expanded" || null, "expanded sidebar");
+      await wait(
+        () => assistant.dataset.sidebar === "expanded" || null,
+        "expanded sidebar",
+      );
     }
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
     return true;
   }
   if (action === "file-pane-library") {
@@ -5884,9 +7123,11 @@ export async function enterState(action, arg, mac) {
     item.click();
     const row = await wait(
       () =>
-        [...document.querySelectorAll(".pane-library-dialog button.library-row")].find((el) =>
-          (el.textContent || "").includes("quarterly-plan.docx"),
-        ),
+        [
+          ...document.querySelectorAll(
+            ".pane-library-dialog button.library-row",
+          ),
+        ].find((el) => (el.textContent || "").includes("quarterly-plan.docx")),
       "Library file row",
     );
     row.click();
@@ -5899,7 +7140,8 @@ export async function enterState(action, arg, mac) {
       "office file pane from the Library",
       15000,
     );
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
     return true;
   }
   if (action === "artifacts") {
@@ -5907,8 +7149,8 @@ export async function enterState(action, arg, mac) {
       await enterState("palette-artifacts", undefined, mac);
       const option = await wait(
         () =>
-          [...document.querySelectorAll(".palette [role='option']")].find((row) =>
-            (row.textContent || "").includes("weekly-report.html"),
+          [...document.querySelectorAll(".palette [role='option']")].find(
+            (row) => (row.textContent || "").includes("weekly-report.html"),
           ),
         "file artifact",
       );
@@ -5918,7 +7160,8 @@ export async function enterState(action, arg, mac) {
         "file artifact preview",
         15000,
       );
-      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      if (document.activeElement instanceof HTMLElement)
+        document.activeElement.blur();
       return true;
     }
     const hook = window.__maruDocuments;
@@ -5932,7 +7175,12 @@ export async function enterState(action, arg, mac) {
       const viewType = type === "filter" ? "table" : type;
       const entry = {
         id: "view-main",
-        name: viewType === "board" ? "Board" : viewType === "list" ? "List" : "Table",
+        name:
+          viewType === "board"
+            ? "Board"
+            : viewType === "list"
+              ? "List"
+              : "Table",
         type: viewType,
       };
       if (viewType === "board") entry.group = "status";
@@ -5976,7 +7224,8 @@ export async function enterState(action, arg, mac) {
         ...rows,
       ];
     };
-    const textHas = (needle) => (document.body.textContent || "").includes(needle);
+    const textHas = (needle) =>
+      (document.body.textContent || "").includes(needle);
     const setSearch = (value) => {
       const box = document.querySelector(".documents-search");
       if (!(box instanceof HTMLInputElement)) throw new Error("no search box");
@@ -6139,7 +7388,9 @@ export async function enterState(action, arg, mac) {
         "diagram",
         20000,
       );
-      const frame = document.querySelector(".cm-md-diagram") || document.querySelector(".katex");
+      const frame =
+        document.querySelector(".cm-md-diagram") ||
+        document.querySelector(".katex");
       frame?.scrollIntoView({ block: "center", inline: "nearest" });
       const scroller = document.querySelector(".documents-body .cm-scroller");
       if (scroller) scroller.scrollTop = scroller.scrollHeight;
@@ -6287,7 +7538,10 @@ export async function enterState(action, arg, mac) {
         },
       ]);
       await hook.openHome();
-      await wait(() => document.querySelector(".documents-search"), "search box");
+      await wait(
+        () => document.querySelector(".documents-search"),
+        "search box",
+      );
       setSearch("하천");
       await wait(() => textHas("The 하천 reading is high."), "search snippet");
     } else if (arg === "search-offline") {
@@ -6298,7 +7552,10 @@ export async function enterState(action, arg, mac) {
         backup: { at: null, documentSeq: 0 },
       });
       await hook.openHome();
-      await wait(() => document.querySelector(".documents-search"), "search box");
+      await wait(
+        () => document.querySelector(".documents-search"),
+        "search box",
+      );
       setSearch("계획".normalize("NFD"));
       await wait(
         () => textHas("Full text search needs the server."),
@@ -6308,20 +7565,29 @@ export async function enterState(action, arg, mac) {
       await hook.openHome();
     }
     await wait(
-      () => document.querySelector(".documents-home, .documents-editor, .collection-view"),
+      () =>
+        document.querySelector(
+          ".documents-home, .documents-editor, .collection-view",
+        ),
       "artifacts",
     );
     if (arg === "collection-filter") {
-      const button = [...document.querySelectorAll(".collection-toolbar button")].find(
-        (el) => (el.textContent || "").trim() === "Filter",
-      );
+      const button = [
+        ...document.querySelectorAll(".collection-toolbar button"),
+      ].find((el) => (el.textContent || "").trim() === "Filter");
       if (!button) throw new Error("no Filter button");
       button.click();
-      await wait(() => document.querySelector(".collection-filters"), "filter editor");
+      await wait(
+        () => document.querySelector(".collection-filters"),
+        "filter editor",
+      );
     } else if (arg === "collection-empty") {
       await wait(() => textHas("No rows yet."), "empty collection");
     } else if (String(arg).startsWith("collection-")) {
-      await wait(() => document.querySelector(".collection-view[data-view]"), "collection view");
+      await wait(
+        () => document.querySelector(".collection-view[data-view]"),
+        "collection view",
+      );
     }
     if (arg === "saved-device") {
       await wait(
@@ -6333,7 +7599,10 @@ export async function enterState(action, arg, mac) {
     } else if (arg === "backed-up") {
       await wait(() => textHas("Backed up "), "backed up");
     } else if (arg === "offline") {
-      await wait(() => textHas("Offline, 2 changes waiting"), "offline changes");
+      await wait(
+        () => textHas("Offline, 2 changes waiting"),
+        "offline changes",
+      );
     } else if (arg === "backup-stale") {
       await wait(() => textHas("Not backed up since"), "stale backup");
     } else if (arg === "same-disk") {
@@ -6341,7 +7610,8 @@ export async function enterState(action, arg, mac) {
         () => textHas("Backups are on the same disk as the data"),
         "same disk",
       );
-      if (textHas("Backed up ")) throw new Error("a same-disk backup must not read Backed up");
+      if (textHas("Backed up "))
+        throw new Error("a same-disk backup must not read Backed up");
     } else if (arg === "revision") {
       await wait(() => textHas("Undo"), "undo");
     } else if (arg === "trashed-remote") {
@@ -6349,17 +7619,24 @@ export async function enterState(action, arg, mac) {
     } else if (arg === "not-saved") {
       await wait(() => textHas("Export as Markdown"), "export markdown");
     } else if (arg === "move-refused") {
-      await wait(() => document.querySelector(".documents-alert"), "move refusal");
+      await wait(
+        () => document.querySelector(".documents-alert"),
+        "move refusal",
+      );
     } else if (arg === "pending") {
       await wait(() => textHas("Waiting"), "pending changes");
     }
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
     return true;
   }
   if (action === "memory-team") {
     await enterState("settings", "Memory", mac);
     const picker = await wait(
-      () => document.querySelector(".memory-settings button[aria-label^='Bot or team:']"),
+      () =>
+        document.querySelector(
+          ".memory-settings button[aria-label^='Bot or team:']",
+        ),
       "memory target picker",
     );
     picker.focus();
@@ -6384,15 +7661,20 @@ export async function enterState(action, arg, mac) {
     await wait(
       () =>
         document.querySelector(".memory-team-group .memory-settings-list") &&
-        !(document.querySelector(".memory-settings")?.textContent || "").includes("Loading…"),
+        !(
+          document.querySelector(".memory-settings")?.textContent || ""
+        ).includes("Loading…"),
       "team memory card",
     );
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
     return true;
   }
   if (action === "memory" || action === "memory-from-bot-info") {
     const buttonIn = (root, label) =>
-      [...root.querySelectorAll("button")].find((el) => (el.textContent || "").trim() === label);
+      [...root.querySelectorAll("button")].find(
+        (el) => (el.textContent || "").trim() === label,
+      );
     if (action === "memory-from-bot-info") {
       await enterState("bot-info", null, mac);
       const open = await wait(
@@ -6402,11 +7684,14 @@ export async function enterState(action, arg, mac) {
       open.click();
       await wait(
         () =>
-          document.querySelector(".memory-settings button[aria-label='Bot or team: Operations']") &&
+          document.querySelector(
+            ".memory-settings button[aria-label='Bot or team: Operations']",
+          ) &&
           document.querySelector(".memory-facts-group .memory-settings-list"),
         "Memory settings for Operations",
       );
-      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      if (document.activeElement instanceof HTMLElement)
+        document.activeElement.blur();
       return true;
     }
     await enterState("settings", "Memory", mac);
@@ -6414,41 +7699,68 @@ export async function enterState(action, arg, mac) {
       () =>
         document.querySelector(".memory-facts-group .memory-settings-list") &&
         document.querySelector(".memory-files-group .memory-settings-list") &&
-        !(document.querySelector(".memory-settings")?.textContent || "").includes("Loading…"),
+        !(
+          document.querySelector(".memory-settings")?.textContent || ""
+        ).includes("Loading…"),
       "memory facts and files",
     );
     if (arg === "fact-delete") {
       const row = await wait(
-        () => document.querySelector(".memory-facts-group li.memory-settings-item button"),
+        () =>
+          document.querySelector(
+            ".memory-facts-group li.memory-settings-item button",
+          ),
         "fact Delete button",
       );
       row.click();
-      await wait(() => document.querySelector(".memory-confirm-dialog"), "delete dialog");
+      await wait(
+        () => document.querySelector(".memory-confirm-dialog"),
+        "delete dialog",
+      );
     }
     if (arg === "all-facts") {
       const button = await wait(
-        () => document.querySelector(".memory-facts-group .memory-settings-summary button"),
+        () =>
+          document.querySelector(
+            ".memory-facts-group .memory-settings-summary button",
+          ),
         "Facts Delete all button",
       );
       button.click();
-      await wait(() => document.querySelector(".memory-confirm-dialog"), "delete dialog");
+      await wait(
+        () => document.querySelector(".memory-confirm-dialog"),
+        "delete dialog",
+      );
     }
     if (arg === "all-files") {
       const button = await wait(
-        () => document.querySelector(".memory-files-group .memory-settings-summary button"),
+        () =>
+          document.querySelector(
+            ".memory-files-group .memory-settings-summary button",
+          ),
         "Files Delete all button",
       );
       button.click();
-      await wait(() => document.querySelector(".memory-confirm-dialog"), "delete dialog");
+      await wait(
+        () => document.querySelector(".memory-confirm-dialog"),
+        "delete dialog",
+      );
     }
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
     return true;
   }
   if (action === "settings-search") {
     const korean = document.documentElement.lang === "ko";
     await enterState("settings", korean ? "일반" : "General", mac);
-    const input = await wait(() => document.querySelector(".modal-search-input"), "settings search");
-    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+    const input = await wait(
+      () => document.querySelector(".modal-search-input"),
+      "settings search",
+    );
+    const setValue = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    ).set;
     setValue.call(input, korean ? "소리" : "sound");
     input.dispatchEvent(new Event("input", { bubbles: true }));
     return wait(
@@ -6471,14 +7783,19 @@ export async function enterState(action, arg, mac) {
   }
   if (action === "import-design") {
     chord(",", "Comma");
-    await wait(() => document.querySelector(".modal-nav"), "settings navigation");
+    await wait(
+      () => document.querySelector(".modal-nav"),
+      "settings navigation",
+    );
     const findTab = () =>
       [...document.querySelectorAll(".modal [role='tab']")].find(
         (tab) => tab.textContent.trim() === "Import",
       );
     if (!findTab()) document.querySelector(".modal-advanced-toggle")?.click();
     const tab = await wait(findTab, "settings tab Import");
-    tab.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
+    tab.dispatchEvent(
+      new PointerEvent("pointerdown", { bubbles: true, button: 0 }),
+    );
     tab.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
     tab.click();
     const select = await wait(
@@ -6496,18 +7813,23 @@ export async function enterState(action, arg, mac) {
     const importButton = await wait(
       () =>
         [...document.querySelectorAll(".import-actions button")].find(
-          (button) => button.textContent.trim() === "Import" && !button.disabled,
+          (button) =>
+            button.textContent.trim() === "Import" && !button.disabled,
         ),
       "Import button",
     );
     importButton.click();
-    return wait(() => document.querySelector(".import-design-packs"), "design packs").then(
-      () => true,
-    );
+    return wait(
+      () => document.querySelector(".import-design-packs"),
+      "design packs",
+    ).then(() => true);
   }
   if (action === "settings") {
     chord(",", "Comma");
-    await wait(() => document.querySelector(".modal-nav"), "settings navigation");
+    await wait(
+      () => document.querySelector(".modal-nav"),
+      "settings navigation",
+    );
     const findTab = () =>
       [...document.querySelectorAll(".modal [role='tab']")].find(
         (tab) => tab.textContent.trim() === arg,
@@ -6530,17 +7852,21 @@ export async function enterState(action, arg, mac) {
     });
   }
   if (action === "exchange") {
-    const button = [...document.querySelectorAll(".sidebar button")].find((el) =>
-      (el.getAttribute("aria-label") || "").startsWith("Writing"),
+    const button = [...document.querySelectorAll(".sidebar button")].find(
+      (el) => (el.getAttribute("aria-label") || "").startsWith("Writing"),
     );
     if (!button) throw new Error("no Writing bot");
     button.click();
     if (arg === "queued") {
       await wait(
-        () => (document.querySelector(".system-event-wait")?.textContent || "").includes("#1 in line"),
+        () =>
+          (
+            document.querySelector(".system-event-wait")?.textContent || ""
+          ).includes("#1 in line"),
         "the waiting bot message",
       );
-      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      if (document.activeElement instanceof HTMLElement)
+        document.activeElement.blur();
       return true;
     }
     if (arg === "single") {
@@ -6554,13 +7880,23 @@ export async function enterState(action, arg, mac) {
         "the delivered Message from item",
       );
       if (row.closest(".exchange-row")) {
-        throw new Error("a single bot message must stay outside the exchange row");
+        throw new Error(
+          "a single bot message must stay outside the exchange row",
+        );
       }
-      if (!(row.querySelector(".system-event-body")?.textContent || "").includes("The figures need a caption.")) {
-        throw new Error("the single message text must be visible without opening anything");
+      if (
+        !(row.querySelector(".system-event-body")?.textContent || "").includes(
+          "The figures need a caption.",
+        )
+      ) {
+        throw new Error(
+          "the single message text must be visible without opening anything",
+        );
       }
-      if (row.querySelector("button")) throw new Error("a short bot message needs no disclosure");
-      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      if (row.querySelector("button"))
+        throw new Error("a short bot message needs no disclosure");
+      if (document.activeElement instanceof HTMLElement)
+        document.activeElement.blur();
       return true;
     }
     if (arg === "running" || arg === "ended") {
@@ -6571,61 +7907,97 @@ export async function enterState(action, arg, mac) {
           ) || null,
         "the delivered bot message",
       );
-      if (delivered.closest(".exchange-row")) throw new Error("the incoming message sits inside a fold");
+      if (delivered.closest(".exchange-row"))
+        throw new Error("the incoming message sits inside a fold");
       const work = await wait(
-        () => [...document.querySelectorAll(".work")].find((el) => !el.closest(".exchange-row")) || null,
+        () =>
+          [...document.querySelectorAll(".work")].find(
+            (el) => !el.closest(".exchange-row"),
+          ) || null,
         "the turn work outside any fold",
       );
-      const follows = (a, b) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
-      if (!follows(delivered, work)) throw new Error("the work must sit under the incoming message");
+      const follows = (a, b) =>
+        Boolean(
+          a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING,
+        );
+      if (!follows(delivered, work))
+        throw new Error("the work must sit under the incoming message");
       if (arg === "running") {
-        if (work.getAttribute("data-run") !== "running") throw new Error("the turn must show as working");
+        if (work.getAttribute("data-run") !== "running")
+          throw new Error("the turn must show as working");
         const draft = await wait(
           () =>
-            [...document.querySelectorAll("[data-message-id], .message, .streaming-run")].find(
+            [
+              ...document.querySelectorAll(
+                "[data-message-id], .message, .streaming-run",
+              ),
+            ].find(
               (el) =>
                 !el.closest(".exchange-row") &&
-                (el.textContent || "").includes("The intro is two sentences now"),
+                (el.textContent || "").includes(
+                  "The intro is two sentences now",
+                ),
             ) || null,
           "the streaming reply outside any fold",
         );
-        if (!follows(work, draft)) throw new Error("the streaming reply must follow the work");
+        if (!follows(work, draft))
+          throw new Error("the streaming reply must follow the work");
       } else {
         const reply = await wait(
           () =>
-            [...document.querySelectorAll(".message[data-role='assistant']")].find(
+            [
+              ...document.querySelectorAll(".message[data-role='assistant']"),
+            ].find(
               (el) =>
-                !el.closest(".exchange-row") && (el.textContent || "").includes("leads with the launch date"),
+                !el.closest(".exchange-row") &&
+                (el.textContent || "").includes("leads with the launch date"),
             ) || null,
           "the finished reply outside any fold",
         );
-        if (!follows(work, reply)) throw new Error("the reply must follow the work");
-        if (work.getAttribute("data-run") === "running") throw new Error("the work must be finished");
+        if (!follows(work, reply))
+          throw new Error("the reply must follow the work");
+        if (work.getAttribute("data-run") === "running")
+          throw new Error("the work must be finished");
       }
-      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      if (document.activeElement instanceof HTMLElement)
+        document.activeElement.blur();
       return true;
     }
-    const row = await wait(() => document.querySelector(".exchange-row"), "the exchange row");
+    const row = await wait(
+      () => document.querySelector(".exchange-row"),
+      "the exchange row",
+    );
     if (arg === "open") {
       const toggle = row.querySelector("button");
       if (!toggle) throw new Error("no exchange disclosure");
       toggle.click();
       await wait(
-        () => document.querySelector(".exchange-row[data-state='open'] .exchange-row-work .work"),
+        () =>
+          document.querySelector(
+            ".exchange-row[data-state='open'] .exchange-row-work .work",
+          ),
         "the open exchange row with its work",
       );
-      if ([...document.querySelectorAll(".work")].some((el) => !el.closest(".exchange-row"))) {
+      if (
+        [...document.querySelectorAll(".work")].some(
+          (el) => !el.closest(".exchange-row"),
+        )
+      ) {
         throw new Error("a folded exchange left a lone work trace");
       }
     }
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
     return true;
   }
   if (action === "reply-strip") {
     const button = await wait(
       () =>
-        [...document.querySelectorAll(".message[data-role='assistant'] button[aria-label='Reply (R)']")]
-          .find((button) => button.offsetParent),
+        [
+          ...document.querySelectorAll(
+            ".message[data-role='assistant'] button[aria-label='Reply (R)']",
+          ),
+        ].find((button) => button.offsetParent),
       "Reply",
     );
     button.click();
@@ -6656,7 +8028,9 @@ export function untranslated() {
     if (!text || !el || el.closest(skip) || !visible(el)) continue;
     if (english(text)) seen.add(text.slice(0, 60));
   }
-  for (const el of document.querySelectorAll("[aria-label], [title], [placeholder]")) {
+  for (const el of document.querySelectorAll(
+    "[aria-label], [title], [placeholder]",
+  )) {
     if (el.closest(skip) && !el.matches("textarea, input")) continue;
     if (!visible(el)) continue;
     for (const name of ["aria-label", "title", "placeholder"]) {
@@ -6800,7 +8174,11 @@ function inspect() {
         rule.style.userSelect === "text",
     )?.selectorText;
   if (!content)
-    add("selectable-chrome", document.body, "no rule opts content into selection");
+    add(
+      "selectable-chrome",
+      document.body,
+      "no rule opts content into selection",
+    );
 
   const all = [...document.body.querySelectorAll("*")];
   for (const el of all) {
@@ -6892,9 +8270,13 @@ function inspect() {
         thumbOne &&
         thumbOne === two.el.closest(".attachment-thumb") &&
         ((one.el.classList.contains("attachment-thumb-button") &&
-          two.el.closest(".attachment-thumb-actions, .attachment-thumb-remove")) ||
+          two.el.closest(
+            ".attachment-thumb-actions, .attachment-thumb-remove",
+          )) ||
           (two.el.classList.contains("attachment-thumb-button") &&
-            one.el.closest(".attachment-thumb-actions, .attachment-thumb-remove")))
+            one.el.closest(
+              ".attachment-thumb-actions, .attachment-thumb-remove",
+            )))
       )
         continue;
       const overThread = (el) => el.closest("button.scroll-to-bottom");
@@ -6908,7 +8290,8 @@ function inspect() {
       if ((menuOne && !menuTwo) || (!menuOne && menuTwo)) continue;
       const overlayRail = (el) => {
         const rail = el.closest(".right-rail");
-        return rail && /^(absolute|fixed)$/.test(getComputedStyle(rail).position)
+        return rail &&
+          /^(absolute|fixed)$/.test(getComputedStyle(rail).position)
           ? rail
           : null;
       };
@@ -6940,7 +8323,9 @@ function inspect() {
     }
   }
 
-  for (const actions of document.querySelectorAll(".attachment-thumb-actions")) {
+  for (const actions of document.querySelectorAll(
+    ".attachment-thumb-actions",
+  )) {
     const actionsRect = visible(actions);
     if (!actionsRect) continue;
     const button = actions
@@ -7037,142 +8422,159 @@ async function runScenario(name, states, sizes, themes, langs, options, mac) {
     await cdp.send("Emulation.setEmulatedMedia", {
       features: [{ name: "prefers-reduced-motion", value: "reduce" }],
     });
-    for (const theme of themes) for (const lang of langs) {
-      await cdp.evaluate((value) => {
-        const saved = JSON.parse(
-          localStorage.getItem("maru.appearance") || "{}",
-        );
-        localStorage.setItem(
-          "maru.appearance",
-          JSON.stringify({ ...saved, theme: value }),
-        );
-      }, theme);
-      for (const state of states) {
-        const enterAtSize = async (size) => {
-          await setSize(cdp, size);
-          await cdp.evaluate(setLanguage, state.localizedEntry ? lang : "en");
-          await reload(cdp, Boolean(scenario.empty));
-          await cdp.evaluate(inspect);
-          if (!state.enter) return null;
-          try {
-            await cdp.evaluate(enterState, state.enter[0], state.enter[1] ?? null, mac);
-            return null;
-          } catch (error) {
-            return String(error.message || error);
-          }
-        };
-        const initialError = state.enterEachSize ? null : await enterAtSize(sizes[sizes.length - 1]);
-        for (const size of sizes) {
-          const enterError = state.enterEachSize ? await enterAtSize(size) : initialError;
-          if (!state.enterEachSize) await setSize(cdp, size);
-          await cdp.evaluate(settle);
-          if (state.reveal) {
-            await cdp.evaluate((selector) => {
-              const el = document.querySelector(selector);
-              const scroller = el?.closest(".thread-scroll");
-              scroller?.dispatchEvent(
-                new WheelEvent("wheel", { deltaY: -120, bubbles: true }),
-              );
-              el?.scrollIntoView({ block: "start" });
-              scroller?.dispatchEvent(new Event("scroll", { bubbles: true }));
-            }, state.reveal);
-            await cdp.evaluate(settle);
-          }
-          if (state.hover) {
-            const point = await cdp.evaluate((selector) => {
-              const el = document.querySelector(selector);
-              if (!el) return null;
-              const scroller = el.closest(".thread-scroll");
-              let rect = el.getBoundingClientRect();
-              const bounds = scroller
-                ? scroller.getBoundingClientRect()
-                : { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
-              const visibleTop = Math.max(rect.top, bounds.top);
-              const visibleBottom = Math.min(rect.bottom, bounds.bottom);
-              if (visibleBottom - visibleTop < 12) {
-                el.scrollIntoView({ block: "nearest" });
-                rect = el.getBoundingClientRect();
-              }
-              const top = Math.max(rect.top, bounds.top);
-              const bottom = Math.min(rect.bottom, bounds.bottom);
-              const left = Math.max(rect.left, bounds.left);
-              const right = Math.min(rect.right, bounds.right);
-              return {
-                x: left + (right - left) / 2,
-                y: top + (bottom - top) / 2,
-              };
-            }, state.hover);
-            if (point) {
-              await cdp.send("Input.dispatchMouseEvent", {
-                type: "mouseMoved",
-                x: point.x,
-                y: point.y,
-              });
-              await cdp.evaluate(settle);
-              if (state.tooltip) await cdp.evaluate(tooltipShown);
-            }
-          }
-          if (lang !== "en" && !state.localizedEntry) {
-            await cdp.evaluate(setLanguage, lang);
-            await cdp.evaluate(settle);
-          }
-          const findings = await cdp.evaluate(inspect);
-          const leftover =
-            lang === "en" ? [] : await cdp.evaluate(untranslated);
-          if (enterError)
-            findings.unshift({
-              kind: "state-not-reached",
-              element: "window",
-              detail: enterError,
-            });
-          const { data } = await cdp.send("Page.captureScreenshot", {
-            format: "png",
-          });
-          const file = shotName(name, state.id, size.id, theme, lang);
-          if (lang !== "en" && !state.localizedEntry) await cdp.evaluate(setLanguage, "en");
-          const png = Buffer.from(data, "base64");
-          writeFileSync(path.join(options.out, "shots", file), png);
-          const hash = createHash("sha256").update(png).digest("hex");
-          let change = "new";
-          if (options.baseline) {
-            const old = path.join(options.baseline, "shots", file);
-            if (existsSync(old))
-              change =
-                createHash("sha256").update(readFileSync(old)).digest("hex") ===
-                hash
-                  ? "unchanged"
-                  : "changed";
-          }
-          results.push({
-            shot: `shots/${file}`,
-            scenario: name,
-            state: state.id,
-            size: size.id,
-            viewport: `${size.width}x${size.height}`,
-            theme,
-            lang,
-            change,
-            findings,
-            untranslated: leftover,
-          });
-          process.stdout.write(
-            `${findings.length ? "!" : "."} ${file}${findings.length ? `  (${findings.length})` : ""}\n`,
+    for (const theme of themes)
+      for (const lang of langs) {
+        await cdp.evaluate((value) => {
+          const saved = JSON.parse(
+            localStorage.getItem("maru.appearance") || "{}",
           );
+          localStorage.setItem(
+            "maru.appearance",
+            JSON.stringify({ ...saved, theme: value }),
+          );
+        }, theme);
+        for (const state of states) {
+          const enterAtSize = async (size) => {
+            await setSize(cdp, size);
+            await cdp.evaluate(setLanguage, state.localizedEntry ? lang : "en");
+            await reload(cdp, Boolean(scenario.empty));
+            await cdp.evaluate(inspect);
+            if (!state.enter) return null;
+            try {
+              await cdp.evaluate(
+                enterState,
+                state.enter[0],
+                state.enter[1] ?? null,
+                mac,
+              );
+              return null;
+            } catch (error) {
+              return String(error.message || error);
+            }
+          };
+          const initialError = state.enterEachSize
+            ? null
+            : await enterAtSize(sizes[sizes.length - 1]);
+          for (const size of sizes) {
+            const enterError = state.enterEachSize
+              ? await enterAtSize(size)
+              : initialError;
+            if (!state.enterEachSize) await setSize(cdp, size);
+            await cdp.evaluate(settle);
+            if (state.reveal) {
+              await cdp.evaluate((selector) => {
+                const el = document.querySelector(selector);
+                const scroller = el?.closest(".thread-scroll");
+                scroller?.dispatchEvent(
+                  new WheelEvent("wheel", { deltaY: -120, bubbles: true }),
+                );
+                el?.scrollIntoView({ block: "start" });
+                scroller?.dispatchEvent(new Event("scroll", { bubbles: true }));
+              }, state.reveal);
+              await cdp.evaluate(settle);
+            }
+            if (state.hover) {
+              const point = await cdp.evaluate((selector) => {
+                const el = document.querySelector(selector);
+                if (!el) return null;
+                const scroller = el.closest(".thread-scroll");
+                let rect = el.getBoundingClientRect();
+                const bounds = scroller
+                  ? scroller.getBoundingClientRect()
+                  : {
+                      left: 0,
+                      top: 0,
+                      right: window.innerWidth,
+                      bottom: window.innerHeight,
+                    };
+                const visibleTop = Math.max(rect.top, bounds.top);
+                const visibleBottom = Math.min(rect.bottom, bounds.bottom);
+                if (visibleBottom - visibleTop < 12) {
+                  el.scrollIntoView({ block: "nearest" });
+                  rect = el.getBoundingClientRect();
+                }
+                const top = Math.max(rect.top, bounds.top);
+                const bottom = Math.min(rect.bottom, bounds.bottom);
+                const left = Math.max(rect.left, bounds.left);
+                const right = Math.min(rect.right, bounds.right);
+                return {
+                  x: left + (right - left) / 2,
+                  y: top + (bottom - top) / 2,
+                };
+              }, state.hover);
+              if (point) {
+                await cdp.send("Input.dispatchMouseEvent", {
+                  type: "mouseMoved",
+                  x: point.x,
+                  y: point.y,
+                });
+                await cdp.evaluate(settle);
+                if (state.tooltip) await cdp.evaluate(tooltipShown);
+              }
+            }
+            if (lang !== "en" && !state.localizedEntry) {
+              await cdp.evaluate(setLanguage, lang);
+              await cdp.evaluate(settle);
+            }
+            const findings = await cdp.evaluate(inspect);
+            const leftover =
+              lang === "en" ? [] : await cdp.evaluate(untranslated);
+            if (enterError)
+              findings.unshift({
+                kind: "state-not-reached",
+                element: "window",
+                detail: enterError,
+              });
+            const { data } = await cdp.send("Page.captureScreenshot", {
+              format: "png",
+            });
+            const file = shotName(name, state.id, size.id, theme, lang);
+            if (lang !== "en" && !state.localizedEntry)
+              await cdp.evaluate(setLanguage, "en");
+            const png = Buffer.from(data, "base64");
+            writeFileSync(path.join(options.out, "shots", file), png);
+            const hash = createHash("sha256").update(png).digest("hex");
+            let change = "new";
+            if (options.baseline) {
+              const old = path.join(options.baseline, "shots", file);
+              if (existsSync(old))
+                change =
+                  createHash("sha256")
+                    .update(readFileSync(old))
+                    .digest("hex") === hash
+                    ? "unchanged"
+                    : "changed";
+            }
+            results.push({
+              shot: `shots/${file}`,
+              scenario: name,
+              state: state.id,
+              size: size.id,
+              viewport: `${size.width}x${size.height}`,
+              theme,
+              lang,
+              change,
+              findings,
+              untranslated: leftover,
+            });
+            process.stdout.write(
+              `${findings.length ? "!" : "."} ${file}${findings.length ? `  (${findings.length})` : ""}\n`,
+            );
+          }
+          if (state.hover)
+            await cdp.send("Input.dispatchMouseEvent", {
+              type: "mouseMoved",
+              x: 0,
+              y: 0,
+            });
+          if (
+            state.id === "sidebar-pins" ||
+            state.enter?.[0] === "avatar-roster" ||
+            state.enter?.[0] === "hidden-bots"
+          )
+            await cdp.evaluate(resetRosterAuditState);
         }
-        if (state.hover)
-          await cdp.send("Input.dispatchMouseEvent", {
-            type: "mouseMoved",
-            x: 0,
-            y: 0,
-          });
-        if (
-          state.id === "sidebar-pins" ||
-          state.enter?.[0] === "avatar-roster" ||
-          state.enter?.[0] === "hidden-bots"
-        )
-          await cdp.evaluate(resetRosterAuditState);
       }
-    }
   } finally {
     await app.close();
   }
@@ -7243,7 +8645,9 @@ export function untranslatedSummary(results) {
     "| text | shots | states |",
     "| --- | --- | --- |",
   ];
-  for (const [text, entry] of [...counts].sort((a, b) => b[1].count - a[1].count))
+  for (const [text, entry] of [...counts].sort(
+    (a, b) => b[1].count - a[1].count,
+  ))
     lines.push(
       `| ${text.replace(/\|/g, "/")} | ${entry.count} | ${[...entry.states].slice(0, 4).join(", ")} |`,
     );

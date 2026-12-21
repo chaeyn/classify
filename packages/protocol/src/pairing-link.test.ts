@@ -17,11 +17,19 @@ describe("pairing links", () => {
     expect(parsePairingLink(text)).toEqual(LINK);
   });
 
+  it("accepts classify:// pairing links", () => {
+    const text = formatPairingLink(LINK).replace("maru://", "classify://");
+    expect(parsePairingLink(text)).toEqual(LINK);
+    expect(parsePairingLink(` ${text} `)).toEqual(LINK);
+  });
+
   it("refuses a link with a missing or invalid part", () => {
     expect(parsePairingLink("https://pair?s=abcdefghijklmnopqrstuvwxyz")).toBeNull();
     expect(parsePairingLink("maru://pair?s=short&k=MCowBQYDK2VwAyEA&r=https://relay.example.com&c=ABCDE-FGHJK")).toBeNull();
+    expect(parsePairingLink("classify://pair?s=short&k=MCowBQYDK2VwAyEA&r=https://relay.example.com&c=ABCDE-FGHJK")).toBeNull();
     expect(parsePairingLink("maru://pair?s=abcdefghijklmnopqrstuvwxyz&k=MCowBQYDK2VwAyEA&r=http://relay.example.com&c=ABCDE-FGHJK")).toBeNull();
     expect(parsePairingLink("maru://pair?s=abcdefghijklmnopqrstuvwxyz&k=MCowBQYDK2VwAyEA&r=https://relay.example.com")).toBeNull();
+    expect(parsePairingLink("classify://other?s=abcdefghijklmnopqrstuvwxyz&k=MCowBQYDK2VwAyEA&r=https://relay.example.com&c=ABCDE-FGHJK")).toBeNull();
     expect(parsePairingLink("not a link")).toBeNull();
   });
 });
