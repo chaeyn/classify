@@ -1,4 +1,9 @@
-import { parse as parseSchema, reach as reachSchema, supports } from '@chaeyn/maru-protocol'
+import {
+  parse as parseSchema,
+  parsePairingLink,
+  reach as reachSchema,
+  supports,
+} from '@chaeyn/maru-protocol'
 import { t } from './i18n'
 
 export interface ConnectionApi {
@@ -57,6 +62,8 @@ export type MaruServerPairInput = { url: string; code: string }
 
 export type MaruServerPairResult = { ok: true; view: MaruServerView } | { ok: false; error: string }
 
+export type PairLinkRequest = { readonly id: number; readonly link: string }
+
 export interface MaruServerApi {
   get(): Promise<MaruServerView>
   pair(input: MaruServerPairInput): Promise<MaruServerPairResult>
@@ -99,6 +106,10 @@ export function serverPortError(port: number): string | null {
   return Number.isInteger(port) && port >= 1 && port <= 65535
     ? null
     : t('system.connection.portRange')
+}
+
+export function pairingLinkError(link: string): string | null {
+  return parsePairingLink(link) === null ? t('system.connection.keyReachInvalid') : null
 }
 
 export function maruServerReachError(reach: MaruServerReach): string | null {

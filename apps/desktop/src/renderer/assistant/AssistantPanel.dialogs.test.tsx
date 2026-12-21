@@ -125,6 +125,8 @@ function installUpdater(snapshot: UpdaterSnapshot) {
       },
       onInvite: () => () => undefined,
       takeInvite: async () => null,
+      onPairLink: () => () => undefined,
+      takePairLink: async () => null,
     },
     updater,
   }
@@ -175,6 +177,8 @@ describe('loaded dialogs', () => {
         },
         onInvite: () => () => undefined,
         takeInvite: async () => null,
+        onPairLink: () => () => undefined,
+        takePairLink: async () => null,
       },
     }
     try {

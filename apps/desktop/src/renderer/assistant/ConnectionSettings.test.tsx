@@ -6,14 +6,27 @@ import type { MaruServerReach, MaruServerView } from '../../shared/connection'
 import { setCurrentLanguage } from '../../shared/i18n'
 import { AssistantApp } from './AssistantPanel'
 import { ConnectionSettings } from './ConnectionSettings'
+import { listToasts, resetToasts } from './toasts'
 
 afterEach(() => {
   cleanup()
+  resetToasts()
   setCurrentLanguage('en', ['en-US'])
+  delete (window as { maru?: unknown }).maru
 })
 
 const URL = 'wss://maru.example.com'
 const ADDRESS: MaruServerReach = { kind: 'address', url: URL }
+const PAIR_PARAMS =
+  's=abcdefghijklmnopqrstuvwxyz&k=MCowBQYDK2VwAyEA&r=https%3A%2F%2Frelay.example.com&c=ABCDE-FGHJK'
+const PAIR_LINK = `maru://pair?${PAIR_PARAMS}`
+const CLASSIFY_PAIR_LINK = `classify://pair?${PAIR_PARAMS}`
+const PAIR_REACH: MaruServerReach = {
+  kind: 'key',
+  server: 'abcdefghijklmnopqrstuvwxyz',
+  publicKey: 'MCowBQYDK2VwAyEA',
+  relays: ['https://relay.example.com'],
+}
 const REVOKED: MaruServerView = {
   reach: ADDRESS,
   status: {
@@ -37,6 +50,13 @@ function maruServerApi(initial: MaruServerView = { reach: null, status: { kind: 
         return { ok: false as const, error: 'The pairing code is unknown, used, or expired.' }
       }
       set({ reach: { kind: 'address', url }, status: { kind: 'connecting' } })
+      return { ok: true as const, view: current }
+    }),
+    pairLink: vi.fn(async (link: string) => {
+      if (!link.includes('c=ABCDE-FGHJK')) {
+        return { ok: false as const, error: 'Paste a valid pairing link from maru device pair.' }
+      }
+      set({ reach: PAIR_REACH, status: { kind: 'connecting' } })
       return { ok: true as const, view: current }
     }),
     remove: vi.fn(async () => {
@@ -247,5 +267,107 @@ describe('Connection settings', () => {
     render(<ConnectionSettings api={{ maruServer: maruServerApi() }} />)
     expect(await screen.findByRole('textbox', { name: '페어링 코드' })).toBeTruthy()
     expect(screen.getByRole('button', { name: '페어링' })).toBeTruthy()
+  })
+
+  it('validates the pairing link inline and accepts both schemes', async () => {
+    const maruServer = maruServerApi()
+    render(<ConnectionSettings api={{ maruServer }} />)
+    const input = (await screen.findByRole('textbox', {
+      name: 'Pairing link',
+    })) as HTMLInputElement
+    const pair = screen.getByRole('button', { name: 'Pair with link' }) as HTMLButtonElement
+    expect(input.placeholder).toBe('classify://pair?...')
+    expect(pair.disabled).toBe(true)
+
+    fireEvent.change(input, { target: { value: 'not a link' } })
+    const alert = screen.getByRole('alert')
+    expect(alert.textContent).toBe('Enter a valid pairing link.')
+    expect(input.getAttribute('aria-invalid')).toBe('true')
+    expect(input.getAttribute('aria-describedby')).toBe(alert.id)
+    expect(pair.disabled).toBe(true)
+
+    fireEvent.change(input, { target: { value: PAIR_LINK } })
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(input.getAttribute('aria-invalid')).not.toBe('true')
+    expect(pair.disabled).toBe(false)
+
+    fireEvent.change(input, { target: { value: CLASSIFY_PAIR_LINK } })
+    expect(pair.disabled).toBe(false)
+    fireEvent.click(pair)
+    expect(await screen.findByText('maru://abcdefghijklmnopqrstuvwxyz')).toBeTruthy()
+    expect(maruServer.pairLink).toHaveBeenCalledWith(CLASSIFY_PAIR_LINK)
+  })
+
+  it('fills in a deep-linked pairing link and starts pairing', async () => {
+    const maruServer = maruServerApi()
+    maruServer.pairLink = vi.fn(
+      (_link: string) =>
+        new Promise<never>(() => {
+          return undefined
+        }),
+    ) as typeof maruServer.pairLink
+    render(
+      <ConnectionSettings api={{ maruServer }} pairLink={{ id: 1, link: CLASSIFY_PAIR_LINK }} />,
+    )
+    const input = (await screen.findByRole('textbox', {
+      name: 'Pairing link',
+    })) as HTMLInputElement
+    expect(input.value).toBe(CLASSIFY_PAIR_LINK)
+    await vi.waitFor(() => expect(maruServer.pairLink).toHaveBeenCalledWith(CLASSIFY_PAIR_LINK))
+    expect((await screen.findByRole('status')).textContent).toContain('Pairing…')
+    for (const button of screen.getAllByRole('button', { name: 'Pairing…' })) {
+      expect((button as HTMLButtonElement).disabled).toBe(true)
+    }
+  })
+
+  it('does not replace an existing pairing from a deep-link when already paired', async () => {
+    const maruServer = maruServerApi({ reach: ADDRESS, status: { kind: 'connected' } })
+    render(<ConnectionSettings api={{ maruServer }} pairLink={{ id: 1, link: PAIR_LINK }} />)
+    expect(await screen.findByText(URL)).toBeTruthy()
+    await vi.waitFor(() =>
+      expect(listToasts().map((toast) => toast.message)).toContain(
+        'This device is already paired. Remove the current pairing to pair with a link.',
+      ),
+    )
+    expect(maruServer.pairLink).not.toHaveBeenCalled()
+    expect(screen.getByText(URL)).toBeTruthy()
+  })
+
+  it('opens Connection settings and prefills when a pair link arrives from the app menu', async () => {
+    const maruServer = maruServerApi()
+    let pending: string | null = CLASSIFY_PAIR_LINK
+    ;(window as { maru?: unknown }).maru = {
+      platform: 'linux',
+      runs: {
+        list: async () => ({ locations: [], runs: [], terminals: [] }),
+        onChanged: () => () => undefined,
+      },
+      appMenu: {
+        onAction: () => () => undefined,
+        onInvite: () => () => undefined,
+        takeInvite: async () => null,
+        onPairLink: () => () => undefined,
+        takePairLink: async () => {
+          const value = pending
+          pending = null
+          return value
+        },
+      },
+    }
+    render(
+      <AssistantApp
+        api={disconnectedAssistant()}
+        platform="linux"
+        versions={null}
+        hasApprovals={false}
+        connection={{ maruServer }}
+      />,
+    )
+    const settings = within(await screen.findByRole('dialog', {}, { timeout: 5000 }))
+    const input = (await settings.findByRole('textbox', {
+      name: 'Pairing link',
+    })) as HTMLInputElement
+    expect(input.value).toBe(CLASSIFY_PAIR_LINK)
+    await vi.waitFor(() => expect(maruServer.pairLink).toHaveBeenCalledWith(CLASSIFY_PAIR_LINK))
   })
 })

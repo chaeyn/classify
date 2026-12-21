@@ -1,19 +1,22 @@
 import * as RadioGroup from '@radix-ui/react-radio-group'
-import { useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import {
   maruServerReachError,
   maruServerUrlError,
+  pairingLinkError,
   sameReach,
   serverPortError,
   sshHostError,
   type ConnectionApi,
   type MaruServerApi,
   type MaruServerReach,
+  type PairLinkRequest,
 } from '../../shared/connection'
 import { maruServerSummary, reachLabel, useMaruServerView, type Summary } from './connection'
 import { draftOf, REACH_KINDS, reachOf, type ReachDraft } from './reachDraft'
 import { ProblemDetail } from './ProblemDetail'
 import { Group, Row } from './ui'
+import { showToast } from './toasts'
 import { useT } from '../i18n'
 
 function StatusLine({ summary }: { summary: Summary }) {
@@ -160,18 +163,18 @@ export function ChangeReach({
   )
 }
 
-function MaruServer({ api }: { api: MaruServerApi }) {
+function MaruServer({ api, pairLink }: { api: MaruServerApi; pairLink?: PairLinkRequest }) {
   const t = useT()
   const view = useMaruServerView(api)
   const [url, setUrl] = useState('')
   const [code, setCode] = useState('')
-  const [link, setLink] = useState('')
+  const [link, setLink] = useState(pairLink?.link ?? '')
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<Summary | null>(null)
   const [moving, setMoving] = useState<boolean | null>(null)
-  if (!view) return <p className="settings-value">{t('common.loading')}</p>
+  const linkErrorId = useId()
+  const startedPairLink = useRef<number | null>(null)
 
-  const urlError = maruServerUrlError(url.trim())
   const pair = async () => {
     setBusy(true)
     setResult({ tone: 'pending', text: t('system.connection.pairing') })
@@ -188,25 +191,51 @@ function MaruServer({ api }: { api: MaruServerApi }) {
     }
   }
 
-  const pairWithLink = async () => {
-    if (!api.pairLink) {
-      setResult({ tone: 'error', text: t('system.connection.needsDesktop') })
-      return
-    }
-    setBusy(true)
-    setResult({ tone: 'pending', text: t('system.connection.pairing') })
-    try {
-      const paired = await api.pairLink(link)
-      if (paired.ok) {
-        setLink('')
-        setResult(null)
-      } else {
-        setResult({ tone: 'error', text: paired.error })
+  const pairWithLink = useCallback(
+    async (raw: string) => {
+      if (!api.pairLink) {
+        setResult({ tone: 'error', text: t('system.connection.needsDesktop') })
+        return
       }
-    } finally {
-      setBusy(false)
-    }
-  }
+      const invalid = pairingLinkError(raw)
+      if (invalid !== null) {
+        setResult({ tone: 'error', text: invalid })
+        return
+      }
+      setBusy(true)
+      setResult({ tone: 'pending', text: t('system.connection.pairing') })
+      try {
+        const paired = await api.pairLink(raw.trim())
+        if (paired.ok) {
+          setLink('')
+          setResult(null)
+        } else {
+          setResult({ tone: 'error', text: paired.error })
+        }
+      } finally {
+        setBusy(false)
+      }
+    },
+    [api, t],
+  )
+
+  useEffect(() => {
+    if (!pairLink || !view || startedPairLink.current === pairLink.id) return
+    startedPairLink.current = pairLink.id
+    void Promise.resolve().then(() => {
+      setLink(pairLink.link)
+      if (view.reach !== null) {
+        showToast(t('system.connection.alreadyPaired'), undefined, { tone: 'error' })
+        return
+      }
+      void pairWithLink(pairLink.link)
+    })
+  }, [pairLink, pairWithLink, t, view])
+
+  if (!view) return <p className="settings-value">{t('common.loading')}</p>
+
+  const urlError = maruServerUrlError(url.trim())
+  const linkError = link.trim() === '' ? null : pairingLinkError(link)
 
   if (view.reach === null) {
     return (
@@ -259,20 +288,27 @@ function MaruServer({ api }: { api: MaruServerApi }) {
               aria-label={t('system.connection.pairingLink')}
               spellCheck={false}
               autoComplete="off"
-              placeholder="maru://pair?..."
+              placeholder={t('system.connection.pairingLinkPlaceholder')}
               value={link}
+              aria-invalid={linkError !== null}
+              aria-describedby={linkError ? linkErrorId : undefined}
               onChange={(event) => setLink(event.target.value)}
             />
             <button
               type="button"
               className="text-button"
-              disabled={busy || link.trim() === ''}
-              onClick={() => void pairWithLink()}
+              disabled={busy || link.trim() === '' || linkError !== null}
+              onClick={() => void pairWithLink(link)}
             >
               {busy ? t('system.connection.pairing') : t('system.connection.pairLink')}
             </button>
           </div>
         </Row>
+        {linkError && (
+          <p id={linkErrorId} className="settings-card-note" data-tone="danger" role="alert">
+            {linkError}
+          </p>
+        )}
         {result && (
           <div role="status">
             <StatusLine summary={result} />
@@ -320,7 +356,13 @@ function MaruServer({ api }: { api: MaruServerApi }) {
   )
 }
 
-export function ConnectionSettings({ api }: { api: ConnectionApi | null }) {
+export function ConnectionSettings({
+  api,
+  pairLink,
+}: {
+  api: ConnectionApi | null
+  pairLink?: PairLinkRequest | undefined
+}) {
   const t = useT()
   if (!api) {
     return (
@@ -334,5 +376,5 @@ export function ConnectionSettings({ api }: { api: ConnectionApi | null }) {
       </Group>
     )
   }
-  return <MaruServer api={api.maruServer} />
+  return <MaruServer api={api.maruServer} pairLink={pairLink} />
 }
