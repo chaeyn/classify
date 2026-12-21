@@ -41,14 +41,18 @@ export default function RootLayout() {
   }, []);
 
   useEffect(() => {
+    let active = true;
     const receive = (url: string | null) => {
-      if (url && isPairLink(url)) setLinks((queue) => [...queue, url]);
+      if (active && url && isPairLink(url)) setLinks((queue) => [...queue, url]);
     };
     const subscription = Linking.addEventListener('url', ({ url }) => receive(url));
     void Linking.getInitialURL()
       .then(receive)
       .catch(() => {});
-    return () => subscription.remove();
+    return () => {
+      active = false;
+      subscription.remove();
+    };
   }, []);
 
   useEffect(() => {
