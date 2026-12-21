@@ -211,3 +211,140 @@ describe("built-in voice install", () => {
     await expect(installer.state()).resolves.toEqual({ phase: "installed" });
   });
 });
+
+describe("GPU text-to-speech install", () => {
+  function gpuFiles(url: string, body: Buffer, name = "model.safetensors"): Pinned {
+    return pinned(url, name, body, { to: `gpu-tts/${name}` });
+  }
+
+  it("says unsupported without GPU config or on a machine without a GPU", async () => {
+    const plain = createInstaller({ dataDir: folder(), files: [] });
+    await expect(plain.gpuState()).resolves.toEqual({
+      phase: "unsupported",
+      error: "GPU text-to-speech is not supported on this platform.",
+    });
+    await plain.startGpu();
+    await expect(plain.installedGpu()).resolves.toBe(false);
+
+    const unsupported = createInstaller({
+      dataDir: folder(),
+      files: [],
+      gpu: { files: [], available: () => Promise.resolve(false) },
+    });
+    await expect(unsupported.gpuState()).resolves.toEqual({
+      phase: "unsupported",
+      error: "No supported NVIDIA GPU was found on this machine.",
+    });
+    await unsupported.startGpu();
+    await expect(unsupported.gpuState()).resolves.toEqual({
+      phase: "unsupported",
+      error: "No supported NVIDIA GPU was found on this machine.",
+    });
+  });
+
+  it("downloads the GPU pack, runs the runtime prepare step, and reports progress", async () => {
+    const model = Buffer.alloc(200_000, 5);
+    const config = Buffer.from("{}");
+    const server = await serveFiles(new Map([["/model.safetensors", model], ["/config.json", config]]));
+    const calls: string[] = [];
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const dataDir = folder();
+    const installer = createInstaller({
+      dataDir,
+      files: [],
+      gpu: {
+        files: [gpuFiles(server.url, model), gpuFiles(server.url, config, "config.json")],
+        available: () => Promise.resolve(true),
+        prepare: async () => {
+          calls.push("prepare");
+          await held;
+        },
+      },
+    });
+    await expect(installer.gpuState()).resolves.toEqual({ phase: "missing" });
+    const run = installer.startGpu();
+    await expect.poll(() => installer.gpuState()).toMatchObject({ phase: "installing" });
+    await expect.poll(() => calls).toEqual(["prepare"]);
+    expect(await installer.gpuState()).toMatchObject({ phase: "installing" });
+    expect(await installer.installedGpu()).toBe(false);
+    release();
+    await run;
+    await expect(installer.gpuState()).resolves.toEqual({ phase: "installed" });
+    await expect(installer.installedGpu()).resolves.toBe(true);
+    expect(readFileSync(join(dataDir, "voice", "gpu-tts", "model.safetensors")).equals(model)).toBe(true);
+    expect(existsSync(join(dataDir, "voice", ".partial-gpu"))).toBe(false);
+  });
+
+  it("fails on a GPU pack checksum mismatch, resumes missing files, and reruns a failed prepare", async () => {
+    const model = Buffer.from("real model");
+    const prepare = Buffer.from("prepare");
+    const files = new Map([["/model.safetensors", Buffer.from("evil model")], ["/prepare", prepare]]);
+    const server = await serveFiles(files);
+    const dataDir = folder();
+    let failPrepare = true;
+    const installer = createInstaller({
+      dataDir,
+      files: [],
+      gpu: {
+        files: [gpuFiles(server.url, model), gpuFiles(server.url, prepare, "prepare")],
+        available: () => Promise.resolve(true),
+        prepare: () => (failPrepare ? Promise.reject(new Error("no python")) : Promise.resolve()),
+      },
+    });
+    await installer.startGpu();
+    await expect(installer.gpuState()).resolves.toEqual({ phase: "failed", error: "model.safetensors: checksum mismatch" });
+    expect(existsSync(join(dataDir, "voice", "gpu-tts", "model.safetensors"))).toBe(false);
+
+    files.set("/model.safetensors", model);
+    server.hits.length = 0;
+    await installer.startGpu();
+    await expect(installer.gpuState()).resolves.toEqual({ phase: "failed", error: "no python" });
+    expect(server.hits).toEqual(["/model.safetensors", "/prepare"]);
+
+    failPrepare = false;
+    server.hits.length = 0;
+    await installer.startGpu();
+    await expect(installer.gpuState()).resolves.toEqual({ phase: "installed" });
+    expect(server.hits).toEqual([]);
+  });
+
+  it("fails when there is not enough disk space for the GPU pack", async () => {
+    const model = Buffer.from("gpu model");
+    const server = await serveFiles(new Map([["/model.safetensors", model]]));
+    const installer = createInstaller({
+      dataDir: folder(),
+      files: [],
+      gpu: {
+        files: [gpuFiles(server.url, model)],
+        available: () => Promise.resolve(true),
+        freeBytes: () => Promise.resolve(1024),
+      },
+    });
+    await installer.startGpu();
+    await expect(installer.gpuState()).resolves.toEqual({
+      phase: "failed",
+      error: "the GPU text-to-speech pack needs 8 GB of free disk space",
+    });
+    expect(server.hits).toEqual([]);
+  });
+
+  it("keeps the built-in and GPU installs independent when started together", async () => {
+    const nano = Buffer.from("nano");
+    const model = Buffer.from("gpu model");
+    const server = await serveFiles(new Map([["/nano", nano], ["/model.safetensors", model]]));
+    const installer = createInstaller({
+      dataDir: folder(),
+      files: [pinned(server.url, "nano", nano)],
+      gpu: {
+        files: [gpuFiles(server.url, model)],
+        available: () => Promise.resolve(true),
+      },
+    });
+    await Promise.all([installer.start(), installer.startGpu()]);
+    await expect(installer.state()).resolves.toEqual({ phase: "installed" });
+    await expect(installer.gpuState()).resolves.toEqual({ phase: "installed" });
+  });
+});

@@ -141,9 +141,11 @@ import { attachWebSocket, type WebSocketHub } from "./websocket.js";
 import { releaseFeedUrl, startReleaseCheck } from "../release/check.js";
 import { systemSelfUpdate } from "../release/update.js";
 import { serverVersion } from "../release/version.js";
+import { gpuProbe, type GpuProbe } from "../voice/gpu.js";
+import { prepareGpu } from "../voice/gpu-runtime.js";
 import { createInstaller } from "../voice/install.js";
 import { prepareNano } from "../voice/nano.js";
-import { pinnedFor, type Pinned } from "../voice/pinned.js";
+import { gpuPinnedFor, pinnedFor, type Pinned } from "../voice/pinned.js";
 import { voiceEngines } from "../voice/registry.js";
 import { createVoice } from "../voice/sessions.js";
 import { chosenEngines, readExternal, readExternalState, readExternalUrl, readTtsVoice, removeSonioxKey, takeNotice } from "../voice/settings.js";
@@ -175,6 +177,10 @@ export interface ServeOptions {
   readonly voiceFiles?: readonly Pinned[] | null;
   readonly voiceWorker?: string;
   readonly voiceTtsWorker?: string;
+  readonly voiceGpuFiles?: readonly Pinned[] | null;
+  readonly voiceGpuWorker?: { readonly command: string; readonly args: readonly string[] };
+  readonly voiceGpuPrepare?: () => Promise<void>;
+  readonly gpu?: GpuProbe;
   readonly mediaLimitBytes?: number;
   readonly mediaPartBytes?: number;
   readonly mediaFreeBytes?: FreeBytes;
@@ -435,9 +441,11 @@ async function openListeners(
     ),
     onSwitch: (_previous, next) => linkAllBotMemory({ db, dataDir: paths.root }, next),
   });
+  const platform = options.platform ?? process.platform;
+  const probeGpu = options.gpu ?? gpuProbe({ platform, arch: process.arch });
   const voiceInstaller = createInstaller({
     dataDir: paths.root,
-    files: options.voiceFiles === undefined ? pinnedFor(options.platform ?? process.platform, process.arch) : options.voiceFiles,
+    files: options.voiceFiles === undefined ? pinnedFor(platform, process.arch) : options.voiceFiles,
     fetch: fetchFn,
     env: runEnv,
     log: (level, event, fields) => {
@@ -448,6 +456,11 @@ async function openListeners(
         dataDir: paths.root,
         ...(options.voiceWorker === undefined ? {} : { worker: options.voiceWorker }),
       }),
+    gpu: {
+      files: options.voiceGpuFiles === undefined ? gpuPinnedFor(platform, process.arch) : options.voiceGpuFiles,
+      available: async () => (await probeGpu()).available,
+      prepare: options.voiceGpuPrepare ?? (() => prepareGpu({ dataDir: paths.root, env: runEnv })),
+    },
   });
   const engines = voiceEngines({
     dataDir: paths.root,
@@ -455,8 +468,11 @@ async function openListeners(
     external: () => readExternal(db, secrets),
     ttsVoice: () => readTtsVoice(db),
     fetch: fetchFn,
+    gpu: probeGpu,
+    gpuInstalled: () => voiceInstaller.installedGpu(),
     ...(options.voiceWorker === undefined ? {} : { worker: options.voiceWorker }),
     ...(options.voiceTtsWorker === undefined ? {} : { ttsWorker: options.voiceTtsWorker }),
+    ...(options.voiceGpuWorker === undefined ? {} : { gpuWorker: options.voiceGpuWorker }),
   });
   void removeSonioxKey(secrets);
   const push = createPushSender({
@@ -528,11 +544,25 @@ async function openListeners(
       stt: engines.stt,
       tts: engines.tts,
       settings: async () => {
-        const [builtin, external] = await Promise.all([voiceInstaller.state(), readExternalState(db, secrets)]);
+        const [builtin, external, gpuState, info] = await Promise.all([
+          voiceInstaller.state(),
+          readExternalState(db, secrets),
+          voiceInstaller.gpuState(),
+          probeGpu(),
+        ]);
         const notice = takeNotice(db);
-        return { gpuServer: external?.url ?? null, builtin, external, ttsVoice: readTtsVoice(db), ...(notice === null ? {} : { notice }) };
+        return {
+          gpuServer: external?.url ?? null,
+          builtin,
+          external,
+          ttsVoice: readTtsVoice(db),
+          gpu: { available: info.available, name: info.name, state: gpuState },
+          ...(notice === null ? {} : { notice }),
+        };
       },
-      install: () => void voiceInstaller.start(),
+      install: (target) => {
+        void (target === "gpu-tts" ? voiceInstaller.startGpu() : voiceInstaller.start());
+      },
       chosen: () => chosenEngines(engines, readExternalUrl(db)),
       onPartial: (connection, partial) => {
         hub.deliver(connection as Subscriber, {

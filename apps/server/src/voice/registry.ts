@@ -4,6 +4,8 @@ import { MethodError } from "../protocol/errors.js";
 import type { FetchLike } from "../providers/types.js";
 import { canora, type CanoraEngine } from "./canora.js";
 import { externalEngines, type ExternalEndpoint } from "./external.js";
+import { NO_GPU, type GpuProbe } from "./gpu.js";
+import { gpuTts, type GpuEngine } from "./gpu-tts.js";
 import type { Installer } from "./install.js";
 import { cohereNano, type NanoEngine } from "./nano.js";
 import { CANORA_DIR, NANO_DIR, RUNTIME_DIR } from "./pinned.js";
@@ -11,7 +13,7 @@ import { CANORA_DIR, NANO_DIR, RUNTIME_DIR } from "./pinned.js";
 const VOICE_BACKENDS = ["external", "builtin"] as const;
 export type VoiceBackend = (typeof VOICE_BACKENDS)[number];
 
-type VoiceUnreadyReason = "not_installed" | "no_model" | "not_chosen" | "unreachable";
+type VoiceUnreadyReason = "not_installed" | "no_model" | "not_chosen" | "unreachable" | "no_gpu";
 
 export type EngineCheck = { readonly ready: true } | { readonly ready: false; readonly reason: VoiceUnreadyReason };
 
@@ -78,6 +80,7 @@ const REASON_TEXT: Readonly<Record<VoiceUnreadyReason, string>> = {
   no_model: "no model",
   not_chosen: "not chosen in Settings",
   unreachable: "unreachable",
+  no_gpu: "no GPU",
 };
 
 interface VoiceEngineConfig {
@@ -88,9 +91,13 @@ interface VoiceEngineConfig {
   readonly fetch?: FetchLike;
   readonly worker?: string;
   readonly ttsWorker?: string;
+  readonly gpu?: GpuProbe;
+  readonly gpuInstalled?: () => Promise<boolean>;
+  readonly gpuWorker?: { readonly command: string; readonly args: readonly string[] };
+  readonly gpuEnv?: NodeJS.ProcessEnv;
 }
 
-export function voiceEngines(config: VoiceEngineConfig): VoiceEngines & { readonly nano: NanoEngine; readonly canora: CanoraEngine } {
+export function voiceEngines(config: VoiceEngineConfig): VoiceEngines & { readonly nano: NanoEngine; readonly canora: CanoraEngine; readonly gpu: GpuEngine } {
   const external = externalEngines({ endpoint: config.external, ...(config.fetch === undefined ? {} : { fetch: config.fetch }) });
   const nano = cohereNano({
     dataDir: config.dataDir,
@@ -103,11 +110,19 @@ export function voiceEngines(config: VoiceEngineConfig): VoiceEngines & { readon
     voice: config.ttsVoice,
     ...(config.ttsWorker === undefined ? {} : { worker: config.ttsWorker }),
   });
+  const gpu = gpuTts({
+    dataDir: config.dataDir,
+    gpu: config.gpu ?? (() => Promise.resolve(NO_GPU)),
+    installed: config.gpuInstalled ?? (() => Promise.resolve(false)),
+    ...(config.gpuWorker === undefined ? {} : { worker: config.gpuWorker }),
+    ...(config.gpuEnv === undefined ? {} : { env: config.gpuEnv }),
+  });
   return {
     stt: [external.stt, nano],
-    tts: [external.tts, speech],
+    tts: [external.tts, gpu, speech],
     nano,
     canora: speech,
+    gpu,
   };
 }
 

@@ -517,7 +517,7 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
     await writeExternal(services.db, services.secrets, params);
     return voice.status();
   },
-  "voice.install": (services, caller) => voiceConfigOf(services, caller).voice.install(),
+  "voice.install": (services, caller, params) => voiceConfigOf(services, caller).voice.install(params.target ?? "builtin"),
   "voice.tts.voice.set": (services, caller, params) => {
     const { voice } = voiceConfigOf(services, caller);
     writeTtsVoice(services.db, params.voice);

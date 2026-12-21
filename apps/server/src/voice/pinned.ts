@@ -4,12 +4,15 @@ export interface Pinned {
   readonly bytes: number;
   readonly digest: { readonly algorithm: "sha256" | "sha512"; readonly hex: string };
   readonly to: string;
-  readonly unpack?: { readonly strip: number; readonly members?: readonly string[] };
+  readonly license?: string;
+  readonly unpack?: { readonly strip: number; readonly members?: readonly string[]; readonly zip?: true };
 }
 
 export const NANO_DIR = "cohere-nano";
 export const RUNTIME_DIR = "runtime";
 export const CANORA_DIR = "canora-korean";
+export const GPU_TTS_DIR = "gpu-tts";
+export const GPU_RUNTIME_DIR = "gpu-runtime";
 const NANO_FILES = ["preprocessor.onnx", "encoder.int8.onnx", "decoder.int8.onnx", "vocab.txt"] as const;
 
 const NANO = "https://huggingface.co/AugmentedHearing/cohere-transcribe-2.0-nano-onnx/resolve/c0ae7fc1dd08f12e7bc4a381a08b271e0e9a7632";
@@ -72,4 +75,89 @@ const PLATFORMS: Readonly<Record<string, readonly Pinned[]>> = {
 
 export function pinnedFor(platform: NodeJS.Platform, arch: string): readonly Pinned[] | null {
   return PLATFORMS[`${platform}-${arch}`] ?? null;
+}
+
+const MELOTTS_KOREAN = "https://huggingface.co/myshell-ai/MeloTTS-Korean/resolve/0207e5adfc90129a51b6b03d89be6d84360ed323";
+const MELOTTS_ENGLISH = "https://huggingface.co/myshell-ai/MeloTTS-English/resolve/bb4fb7346d566d277ba8c8c7dbfdf6786139b8ef";
+const MELOTTS_REPO = "https://github.com/myshell-ai/MeloTTS/archive/209145371cff8fc3bd60d7be902ea69cbdb7965a.tar.gz";
+const UV_RELEASE = "https://github.com/astral-sh/uv/releases/download/0.13.14/uv-x86_64-unknown-linux-gnu.tar.gz";
+const NLTK_DATA = "https://raw.githubusercontent.com/nltk/nltk_data/550b6625bcef1f2abff2ff770a5a0d272c9c6b2a/packages";
+
+const GPU_FILES: readonly Pinned[] = [
+  {
+    name: "korean/config.json",
+    url: `${MELOTTS_KOREAN}/config.json`,
+    bytes: 3_405,
+    digest: sha256("74543376976dfadde45ba34336fa79c7e95509f43a7c2e701b22c0f71fd7695c"),
+    to: `${GPU_TTS_DIR}/korean/config.json`,
+    license: "MIT",
+  },
+  {
+    name: "korean/checkpoint.pth",
+    url: `${MELOTTS_KOREAN}/checkpoint.pth`,
+    bytes: 207_860_748,
+    digest: sha256("48e3ff3fd0b5348e095f0468e60ae727507564100f58142ef3a922ead6e0a4d0"),
+    to: `${GPU_TTS_DIR}/korean/checkpoint.pth`,
+    license: "MIT",
+  },
+  {
+    name: "english/config.json",
+    url: `${MELOTTS_ENGLISH}/config.json`,
+    bytes: 3_488,
+    digest: sha256("039116c927c70eaa4458d315ea83aaaa99e1fca1c621b50c8ca56b4a5700eb77"),
+    to: `${GPU_TTS_DIR}/english/config.json`,
+    license: "MIT",
+  },
+  {
+    name: "english/checkpoint.pth",
+    url: `${MELOTTS_ENGLISH}/checkpoint.pth`,
+    bytes: 207_860_748,
+    digest: sha256("acd278040eaf9536908e2b965273df5a731c44d8f0da66cc5fed7972772ed23c"),
+    to: `${GPU_TTS_DIR}/english/checkpoint.pth`,
+    license: "MIT",
+  },
+  {
+    name: "MeloTTS.tar.gz",
+    url: MELOTTS_REPO,
+    bytes: 5_873_911,
+    digest: sha256("ceb9a1a636522fee6489c8496ef5b6b9b3b8c1e8441f402eea00d8a17fbe52b8"),
+    to: `${GPU_RUNTIME_DIR}/melo-src`,
+    license: "MIT",
+    unpack: { strip: 1 },
+  },
+  {
+    name: "uv.tar.gz",
+    url: UV_RELEASE,
+    bytes: 17_687_260,
+    digest: sha256("7102a7a85acbd33cd847451ead0b1e955ce28029e17ddb6bcc2bbc35f8fa2595"),
+    to: `${GPU_RUNTIME_DIR}/uv`,
+    license: "MIT OR Apache-2.0",
+    unpack: { strip: 1, members: ["uv-x86_64-unknown-linux-gnu/uv"] },
+  },
+  {
+    name: "cmudict.zip",
+    url: `${NLTK_DATA}/corpora/cmudict.zip`,
+    bytes: 896_069,
+    digest: sha256("d07cca47fd72ad32ea9d8ad1219f85301eeaf4568f8b6b73747506a71fb5afd6"),
+    to: `${GPU_RUNTIME_DIR}/nltk_data/corpora/cmudict.zip`,
+  },
+  {
+    name: "averaged_perceptron_tagger.zip",
+    url: `${NLTK_DATA}/taggers/averaged_perceptron_tagger.zip`,
+    bytes: 2_526_731,
+    digest: sha256("e1f13cf2532daadfd6f3bc481a49859f0b8ea6432ccdcd83e6a49a5f19008de9"),
+    to: `${GPU_RUNTIME_DIR}/nltk_data/taggers/averaged_perceptron_tagger.zip`,
+  },
+  {
+    name: "averaged_perceptron_tagger_eng.zip",
+    url: `${NLTK_DATA}/taggers/averaged_perceptron_tagger_eng.zip`,
+    bytes: 1_539_115,
+    digest: sha256("6025f530624335c67d6547d44757b357b4e79bae030a0383e9887a92c1718f0b"),
+    to: `${GPU_RUNTIME_DIR}/nltk_data/taggers`,
+    unpack: { strip: 0, zip: true },
+  },
+];
+
+export function gpuPinnedFor(platform: NodeJS.Platform, arch: string): readonly Pinned[] | null {
+  return platform === "linux" && arch === "x64" ? GPU_FILES : null;
 }

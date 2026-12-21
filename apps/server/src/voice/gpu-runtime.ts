@@ -1,0 +1,55 @@
+import { rm } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { voiceDir } from "./install.js";
+import { GPU_RUNTIME_DIR } from "./pinned.js";
+import { run } from "./program.js";
+
+const VENV_TIMEOUT_MS = 600_000;
+const INSTALL_TIMEOUT_MS = 1_800_000;
+export const GPU_PYTHON_VERSION = "3.12.16";
+
+export function gpuAsset(name: string): string {
+  return join(dirname(fileURLToPath(import.meta.url)), name);
+}
+
+export async function prepareGpu(options: {
+  readonly dataDir: string;
+  readonly env?: NodeJS.ProcessEnv;
+  readonly requirements?: string;
+  readonly pythonVersion?: string;
+  readonly venvTimeoutMs?: number;
+  readonly installTimeoutMs?: number;
+  readonly run?: typeof run;
+}): Promise<void> {
+  const runCommand = options.run ?? run;
+  const root = voiceDir(options.dataDir);
+  const runtime = join(root, GPU_RUNTIME_DIR);
+  const uv = join(runtime, "uv", "uv");
+  const venv = join(runtime, "venv");
+  const cache = join(root, ".uv-cache");
+  const signal = new AbortController().signal;
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    ...options.env,
+    UV_CACHE_DIR: cache,
+    UV_PYTHON_INSTALL_DIR: join(runtime, "python"),
+    UV_PYTHON_PREFERENCE: "only-managed",
+    UV_NO_PROGRESS: "1",
+  };
+  try {
+    await runCommand("uv venv", uv, ["venv", "--python", options.pythonVersion ?? GPU_PYTHON_VERSION, "--managed-python", "--clear", venv], {
+      env,
+      timeoutMs: options.venvTimeoutMs ?? VENV_TIMEOUT_MS,
+      signal,
+    });
+    await runCommand(
+      "uv pip install",
+      uv,
+      ["pip", "install", "--python", join(venv, "bin", "python"), "--require-hashes", "-r", options.requirements ?? gpuAsset("gpu-tts-requirements.txt")],
+      { env, timeoutMs: options.installTimeoutMs ?? INSTALL_TIMEOUT_MS, signal },
+    );
+  } finally {
+    await rm(cache, { recursive: true, force: true });
+  }
+}
