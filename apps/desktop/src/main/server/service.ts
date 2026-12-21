@@ -413,6 +413,7 @@ export function createMaruServerService(deps: MaruServerServiceDeps): MaruServer
     const link = parsePairingLink(raw)
     if (link === null)
       return { ok: false, error: 'Paste a valid pairing link from maru device pair.' }
+    if (link.kind === 'address') return pairAt({ kind: 'address', url: link.address }, link.code)
     const privateKey = deps.identity.privateKey
     const noise = deps.identity.noise
     if (privateKey === undefined || noise === undefined) {

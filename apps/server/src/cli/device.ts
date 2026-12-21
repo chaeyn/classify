@@ -151,6 +151,7 @@ export async function runDevice(args: DeviceArgs, socketPath: string, env?: Node
         info === null
           ? null
           : formatPairingLink({
+              kind: "key",
               server: info.server,
               publicKey: info.publicKey,
               relay,

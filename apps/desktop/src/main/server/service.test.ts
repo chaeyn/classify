@@ -1,6 +1,7 @@
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { formatAddressPairingLink } from '@chaeyn/maru-protocol'
 import { startSshForward } from '@chaeyn/maru-runner'
 import { writeFakeSsh } from '@chaeyn/maru-runner/test-support'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -305,6 +306,26 @@ describe('pairing through a reach', () => {
     expect(await service.pairLink('not a link')).toEqual({
       ok: false,
       error: 'Paste a valid pairing link from maru device pair.',
+    })
+  })
+
+  it('pairs through an address pairing link', async () => {
+    const h = await setup()
+    h.unpair()
+    const service = h.open()
+    const link = formatAddressPairingLink({
+      kind: 'address',
+      address: h.server.url,
+      code: h.server.issueCode(),
+    })
+    const paired = await service.pairLink(link)
+    expect(paired).toMatchObject({
+      ok: true,
+      view: { reach: { kind: 'address', url: h.server.url }, status: { kind: 'connected' } },
+    })
+    expect(h.saved()).toMatchObject({
+      version: 3,
+      server: { reach: { kind: 'address', url: h.server.url }, device: expect.any(String) },
     })
   })
 
