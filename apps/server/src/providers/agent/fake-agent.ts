@@ -449,6 +449,10 @@ async function prompt(params: unknown): Promise<unknown> {
   if (process.env.MARU_FAKE_ANTIGRAVITY === "1") return antigravityPrompt(sessionId, promptBlocks);
   const said = promptBlocks.map((block) => readText(block, "text") ?? "").join("\n");
   const newest = readText(promptBlocks.at(-1), "text") ?? "";
+  if (said.includes("MARU_FAKE_QUOTA_NOTICE")) {
+    say(sessionId, "\n⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 59m37s.\n");
+    return { stopReason: "end_turn", usage: { inputTokens: 1, outputTokens: 1 } };
+  }
   if (session.mcpFail) {
     await new Promise((resolve) => setTimeout(resolve, 20));
     client.notify("session/update", {

@@ -61,6 +61,42 @@ describe("classify agent", () => {
     }
   });
 
+  it("classifies the Antigravity quota notice and skips until its reset", () => {
+    const now = Date.now();
+    const failure = classifyAgent(
+      new AgentError(
+        "⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 59m37s.",
+        null,
+        null,
+        undefined,
+        "antigravity",
+      ),
+    );
+    expect(failure.failure).toBe("quota");
+    expect(failure.action).toBe("skip");
+    expect(failure.skip).toBe("ten-minutes");
+    expect(failure.message).toContain("Individual quota reached");
+    const delay = Date.parse(failure.until ?? "") - now;
+    expect(delay).toBeGreaterThanOrEqual(59 * 60_000 + 37_000 - 1_000);
+    expect(delay).toBeLessThanOrEqual(59 * 60_000 + 37_000 + 1_000);
+  });
+
+  it("classifies an Antigravity quota notice without a reset for ten minutes", () => {
+    for (const words of [
+      "Individual quota reached.",
+      "⚠ Individual quota reached.\nPlease upgrade your subscription to increase your limits.",
+      "Please upgrade your subscription to increase your limits.",
+    ]) {
+      expect(classifyAgent(new AgentError(words, null, null, undefined, "antigravity"))).toEqual({
+        failure: "quota",
+        action: "skip",
+        retryAfterSeconds: null,
+        message: words.replace(/\s+/g, " ").trim(),
+        skip: "ten-minutes",
+      });
+    }
+  });
+
   it("does not call a rejected window on overage a plan limit", () => {
     const failure = classifyAgent(
       new AgentError("rate limit", -32603, null, {
