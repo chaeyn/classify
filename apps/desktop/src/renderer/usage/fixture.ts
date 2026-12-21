@@ -145,38 +145,8 @@ export function seatsPreview(now: number): UsageListView {
       { name: 'Codex', usedPercent: 51, resetsAt: week, window: 10_080 },
     ],
   }
-  const rest = base.agents.filter(
-    (agent) => agent.agent !== 'claude' && agent.agent !== 'codex' && agent.agent !== 'antigravity',
-  )
-  const antigravity: UsageListView['agents'] = [
-    {
-      agent: 'antigravity',
-      device: 'This Mac',
-      name: 'Antigravity',
-      account: 'first@example.com',
-      plan: null,
-      unknown: null,
-      checkedAt,
-      limits: [
-        { name: 'Gemini', usedPercent: 25, resetsAt: soon, window: 300 },
-        { name: 'Gemini', usedPercent: 10, resetsAt: week, window: 10_080 },
-      ],
-    },
-    {
-      agent: 'antigravity',
-      device: 'This Mac',
-      name: 'Antigravity 2',
-      account: 'second@example.com',
-      plan: null,
-      unknown: null,
-      checkedAt,
-      limits: [
-        { name: 'Gemini', usedPercent: 62, resetsAt: soon, window: 300 },
-        { name: 'Gemini', usedPercent: 41, resetsAt: week, window: 10_080 },
-      ],
-    },
-  ]
-  return { ...base, agents: [...claude, codex, ...antigravity, ...rest] }
+  const rest = base.agents.filter((agent) => agent.agent !== 'claude' && agent.agent !== 'codex')
+  return { ...base, agents: [...claude, codex, ...rest] }
 }
 
 export function readFakeUsage(search: string, now: number): UsageLoad | null {

@@ -1,7 +1,7 @@
 import { generateKeyPairSync, sign as signBytes } from 'node:crypto'
-import { FeatureMissingError, METHOD_NAMES, type Account } from '@chaeyn/maru-protocol'
+import { FeatureMissingError, type Account } from '@chaeyn/maru-protocol'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { serverHasFeature, type MaruServerStatus } from '../../shared/connection'
+import type { MaruServerStatus } from '../../shared/connection'
 import {
   createServerAccountsService,
   freeAccountId,
@@ -36,7 +36,6 @@ function sourceForClient(
     serverId,
     url: () => url,
     isConnected: () => statusRef.current.kind === 'connected',
-    supports: (feature) => serverHasFeature(statusRef.current, feature),
     call: (method, params, answered) => client.call(method, params, answered),
     onEvent: (listener) => {
       onEventListeners.add(listener)
@@ -58,14 +57,9 @@ describe('createServerAccountsService', () => {
     for (const server of servers.splice(0)) await server.close()
   })
 
-  async function connectServer(
-    serverId: string,
-    primaryName: string,
-    features?: readonly string[],
-  ) {
+  async function connectServer(serverId: string, primaryName: string) {
     const server = await FakeMaruServer.start()
     servers.push(server)
-    if (features !== undefined) server.features = [...METHOD_NAMES, ...features]
     server.setPrimaryDevice(primaryName)
     const identity = testIdentity()
     const device = server.addDevice(identity.publicKey)
@@ -246,237 +240,6 @@ describe('createServerAccountsService', () => {
         expect(rows[0]?.devices).toHaveLength(1)
         expect(rows[0]?.devices[0]?.status).toBe('signed-in')
       })
-    } finally {
-      service.stop()
-    }
-  })
-
-  it('targets Antigravity sign-in, progress, code, and cancel at one account id', async () => {
-    const box = await connectServer('box', 'test-box', ['antigravity-accounts'])
-    const first: Account = {
-      kind: 'subscription',
-      id: 'engine:antigravity',
-      label: 'Antigravity',
-      engine: 'antigravity',
-      status: 'signed-out',
-      skipUntil: null,
-      error: null,
-      identity: 'first@example.com',
-    }
-    const second: Account = {
-      kind: 'subscription',
-      id: 'antigravity-2',
-      label: 'Antigravity',
-      engine: 'antigravity',
-      status: 'signed-out',
-      skipUntil: null,
-      error: null,
-      identity: 'second@example.com',
-    }
-    box.server.setAccount(first)
-    box.server.setAccount(second)
-    const service = createServerAccountsService({ sources: [box.source] })
-    try {
-      await vi.waitFor(() => {
-        const antigravity = service
-          .snapshot()
-          .accounts.flatMap((group) => group.devices)
-          .filter((device) => device.engine === 'antigravity')
-        expect(antigravity.map((device) => device.accountId).sort()).toEqual([
-          'antigravity-2',
-          'engine:antigravity',
-        ])
-      })
-      expect(
-        service
-          .snapshot()
-          .accounts.filter((group) => group.provider === 'antigravity')
-          .every((group) => group.key.includes('identity:')),
-      ).toBe(true)
-
-      const started = await service.signIn({
-        serverId: 'box',
-        accountId: 'antigravity-2',
-        engine: 'antigravity',
-      })
-      expect(started.ok).toBe(true)
-      await vi.waitFor(() =>
-        expect(
-          box.server.requests.find((request) => request.method === 'account.signIn')?.params,
-        ).toEqual({ id: 'primary', engine: 'antigravity', account: 'antigravity-2' }),
-      )
-      await vi.waitFor(() =>
-        expect(service.snapshot().signingIn).toEqual([
-          expect.objectContaining({
-            accountId: 'antigravity-2',
-            engine: 'antigravity',
-            phase: { phase: 'waiting-for-code', url: box.server.antigravitySignInUrl },
-          }),
-        ]),
-      )
-
-      const code = box.server.antigravitySignInCode
-      const submitted = await service.submitCode({
-        serverId: 'box',
-        accountId: 'antigravity-2',
-        engine: 'antigravity',
-        code,
-      })
-      expect(submitted).toEqual({ ok: true, message: 'Signed in to Antigravity.' })
-      expect(
-        box.server.requests.find((request) => request.method === 'account.signIn.code')?.params,
-      ).toEqual({
-        id: 'primary',
-        engine: 'antigravity',
-        account: 'antigravity-2',
-        code,
-      })
-      await vi.waitFor(() => {
-        const listed = service.snapshot().accounts.flatMap((group) => group.devices)
-        expect(listed.find((device) => device.accountId === 'antigravity-2')?.status).toBe(
-          'signed-in',
-        )
-        expect(listed.find((device) => device.accountId === 'engine:antigravity')?.status).toBe(
-          'signed-out',
-        )
-      })
-
-      await service.signIn({
-        serverId: 'box',
-        accountId: 'engine:antigravity',
-        engine: 'antigravity',
-      })
-      const cancelled = await service.cancel({
-        serverId: 'box',
-        accountId: 'engine:antigravity',
-        engine: 'antigravity',
-      })
-      expect(cancelled.ok).toBe(true)
-      expect(
-        box.server.requests.find((request) => request.method === 'account.signIn.cancel')?.params,
-      ).toEqual({ id: 'primary', engine: 'antigravity', account: 'engine:antigravity' })
-      await vi.waitFor(() => expect(service.snapshot().signingIn).toEqual([]))
-    } finally {
-      service.stop()
-    }
-  })
-
-  it('keeps the old-server Antigravity flow when the server lacks the feature', async () => {
-    const box = await connectServer('box', 'test-box')
-    box.server.setAgent('primary', 'antigravity', true)
-    box.server.setAccount({
-      kind: 'subscription',
-      id: 'engine:antigravity',
-      label: 'Antigravity',
-      engine: 'antigravity',
-      status: 'signed-in',
-      skipUntil: null,
-      error: null,
-    })
-    const service = createServerAccountsService({ sources: [box.source] })
-    try {
-      await vi.waitFor(() => {
-        const rows = service.snapshot().accounts.filter((item) => item.provider === 'antigravity')
-        expect(rows).toHaveLength(1)
-        expect(rows[0]?.devices[0]?.accountId).toBe('primary')
-      })
-
-      const added = await service.add({
-        serverId: 'box',
-        kind: 'subscription',
-        id: 'antigravity-2',
-        label: 'Antigravity',
-        engine: 'antigravity',
-      })
-      expect(added).toEqual({
-        ok: false,
-        error:
-          'Adding another Antigravity account needs a newer Classify Server. Update Classify Server, then try again.',
-      })
-      expect(box.server.requests.some((request) => request.method === 'account.add')).toBe(false)
-
-      await service.signIn({ serverId: 'box', accountId: 'primary', engine: 'antigravity' })
-      await vi.waitFor(() =>
-        expect(
-          box.server.requests.find((request) => request.method === 'account.signIn')?.params,
-        ).toEqual({ id: 'primary', engine: 'antigravity' }),
-      )
-      const params = box.server.requests.find((request) => request.method === 'account.signIn')
-        ?.params as Record<string, unknown>
-      expect(Object.hasOwn(params, 'account')).toBe(false)
-      await service.cancel({ serverId: 'box', accountId: 'primary', engine: 'antigravity' })
-    } finally {
-      service.stop()
-    }
-  })
-
-  it('adds and removes one Antigravity account by id on a feature server', async () => {
-    const box = await connectServer('box', 'test-box', ['antigravity-accounts'])
-    box.server.setAccount({
-      kind: 'subscription',
-      id: 'engine:antigravity',
-      label: 'Antigravity',
-      engine: 'antigravity',
-      status: 'signed-in',
-      skipUntil: null,
-      error: null,
-      identity: 'first@example.com',
-    })
-    const service = createServerAccountsService({ sources: [box.source] })
-    try {
-      await vi.waitFor(() =>
-        expect(
-          service.snapshot().accounts.filter((group) => group.provider === 'antigravity').length,
-        ).toBe(1),
-      )
-      const added = await service.add({
-        serverId: 'box',
-        kind: 'subscription',
-        id: 'antigravity-2',
-        label: 'Antigravity',
-        engine: 'antigravity',
-      })
-      expect(added.ok).toBe(true)
-      expect(
-        box.server.requests.find((request) => request.method === 'account.add')?.params,
-      ).toEqual({
-        kind: 'subscription',
-        id: 'antigravity-2',
-        label: 'Antigravity',
-        engine: 'antigravity',
-      })
-      await vi.waitFor(() =>
-        expect(
-          service
-            .snapshot()
-            .accounts.flatMap((group) => group.devices)
-            .filter((device) => device.engine === 'antigravity')
-            .map((device) => device.accountId)
-            .sort(),
-        ).toEqual(['antigravity-2', 'engine:antigravity']),
-      )
-
-      const removed = await service.signOut({
-        serverId: 'box',
-        accountId: 'antigravity-2',
-        engine: 'antigravity',
-      })
-      expect(removed.ok).toBe(true)
-      expect(
-        box.server.requests.find((request) => request.method === 'account.remove')?.params,
-      ).toEqual({ id: 'antigravity-2', key: expect.any(String) })
-      expect(box.server.requests.some((request) => request.method === 'agent.disconnect')).toBe(
-        false,
-      )
-      await vi.waitFor(() =>
-        expect(
-          service
-            .snapshot()
-            .accounts.flatMap((group) => group.devices)
-            .filter((device) => device.engine === 'antigravity')
-            .map((device) => device.accountId),
-        ).toEqual(['engine:antigravity']),
-      )
     } finally {
       service.stop()
     }

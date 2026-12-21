@@ -338,65 +338,6 @@ describe('provider row usage fallback', () => {
       },
     ])
   })
-
-  it('keeps two Antigravity accounts separate by label and identity with their own usage windows', () => {
-    const account = (id: string, identity: string): ServerAccountEntry => ({
-      ...entry(id, {
-        kind: 'subscription',
-        id,
-        label: 'Antigravity',
-        engine: 'antigravity',
-        status: 'signed-in',
-        skipUntil: null,
-        error: null,
-      }),
-      identity,
-    })
-    const groups = groupsOf([
-      account('engine:antigravity', 'first@example.com'),
-      account('antigravity-2', 'second@example.com'),
-    ])
-    expect(
-      providerRowNames(groups)
-        .map((row) => row.kindLine)
-        .sort(),
-    ).toEqual(['Subscription · first@example.com', 'Subscription · second@example.com'])
-    const feed = {
-      checkedAt: '2026-12-07T00:00:00.000Z',
-      agents: [
-        {
-          agent: 'antigravity' as const,
-          device: 'This Mac',
-          name: 'Antigravity',
-          account: 'first@example.com',
-          plan: null,
-          limits: [{ name: 'Gemini', usedPercent: 25, resetsAt: RESET, window: 300 }],
-          unknown: null,
-          checkedAt: '2026-12-07T00:00:00.000Z',
-        },
-        {
-          agent: 'antigravity' as const,
-          device: 'This Mac',
-          name: 'Antigravity',
-          account: 'second@example.com',
-          plan: null,
-          limits: [{ name: 'Gemini', usedPercent: 62, resetsAt: RESET, window: 300 }],
-          unknown: null,
-          checkedAt: '2026-12-07T00:00:00.000Z',
-        },
-      ],
-    }
-    const first = must(
-      groups.find((group) => group.identity === 'first@example.com'),
-      'first',
-    )
-    const second = must(
-      groups.find((group) => group.identity === 'second@example.com'),
-      'second',
-    )
-    expect(usageWindowsForGroup(first, feed, NOW)[0]?.usedPercent).toBe(25)
-    expect(usageWindowsForGroup(second, feed, NOW)[0]?.usedPercent).toBe(62)
-  })
 })
 
 describe('provider row meter', () => {

@@ -219,41 +219,6 @@ describe('UsageSettings', () => {
     expect(codex.textContent).toContain('home@example.com · Home server, Mac')
   })
 
-  it('lists two Antigravity accounts separately with their own identity and windows', async () => {
-    renderUsage({ list: async () => ({ ok: true, list: seatsPreview(NOW) }) })
-    const group = await screen.findByRole('group', { name: 'Antigravity' })
-    const rows = within(group)
-      .getAllByRole('button')
-      .filter((row) => row.classList.contains('usage-row'))
-    expect(rows.map((row) => row.getAttribute('aria-label'))).toEqual([
-      'Antigravity 2 usage on This Mac',
-      'Antigravity usage on This Mac',
-    ])
-    expect(rows[0]?.textContent).toContain('second@example.com · This Mac')
-    expect(rows[1]?.textContent).toContain('first@example.com · This Mac')
-    expect(
-      within(rows[0] as HTMLElement)
-        .getByRole('meter', { name: 'Gemini 5h' })
-        .getAttribute('aria-valuenow'),
-    ).toBe('62')
-    expect(
-      within(rows[1] as HTMLElement)
-        .getByRole('meter', { name: 'Gemini 5h' })
-        .getAttribute('aria-valuenow'),
-    ).toBe('25')
-    fireEvent.click(rows[0] as HTMLElement)
-    const cards = screen.getAllByRole('article')
-    expect(cards).toHaveLength(2)
-    expect(
-      within(cards[0] as HTMLElement).getByRole('heading', { name: 'Antigravity' }),
-    ).toBeTruthy()
-    expect(
-      within(cards[1] as HTMLElement).getByRole('heading', { name: 'Antigravity 2' }),
-    ).toBeTruthy()
-    expect(within(cards[0] as HTMLElement).getByText(/first@example\.com/)).toBeTruthy()
-    expect(within(cards[1] as HTMLElement).getByText(/second@example\.com/)).toBeTruthy()
-  })
-
   it('opens an agent with one card per account', async () => {
     renderUsage({ list: async () => ({ ok: true, list: seatsPreview(NOW) }) })
     fireEvent.click(await screen.findByRole('button', { name: 'Claude usage on Mac' }))

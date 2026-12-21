@@ -6,7 +6,6 @@ export function engineSignOutParams(
   primaryId: string,
   agents: readonly Pick<Agent, 'device' | 'name' | 'connected'>[],
   newKey: () => string,
-  accountId: string | undefined = undefined,
 ) {
   const others = agents
     .filter((agent) => agent.name === engine && agent.connected && agent.device !== primaryId)
@@ -17,7 +16,7 @@ export function engineSignOutParams(
       name: engine,
       key: newKey(),
     })),
-    remove: { id: accountId ?? `engine:${engine}`, key: newKey() },
+    remove: { id: `engine:${engine}`, key: newKey() },
   }
 }
 

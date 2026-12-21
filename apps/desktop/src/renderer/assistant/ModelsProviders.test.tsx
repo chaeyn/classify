@@ -108,7 +108,6 @@ describe('Models providers', () => {
     cleanup()
     clearUsageRings()
     publishUsage({ agents: [], checkedAt: '' })
-    Reflect.deleteProperty(window, 'maru')
   })
 
   it('names a single account by provider and qualifies duplicates', async () => {
@@ -408,120 +407,6 @@ describe('Models providers', () => {
       baseUrl: 'http://10.0.0.5:8000/v1',
       apiKey: 'sk-test',
     })
-  })
-
-  it('shows each Antigravity account separately with its own identity, ring, and actions', async () => {
-    const api = createFakeSubscriptions({ set: 'antigravity-two' })
-    const signIn = vi.spyOn(api, 'signIn')
-    const cancel = vi.spyOn(api, 'cancel')
-    const signOut = vi.spyOn(api, 'signOut')
-    const add = vi.spyOn(api, 'add')
-    await mount(api)
-    await screen.findByText('Subscription · first@example.com')
-    const first = row('Subscription · first@example.com')
-    const second = row('Subscription · second@example.com')
-    expect(within(first).getByText('Antigravity')).toBeTruthy()
-    expect(within(second).getByText('Antigravity')).toBeTruthy()
-    expect(within(first).getByText('25%')).toBeTruthy()
-    expect(within(first).getByRole('img', { name: '25% used' })).toBeTruthy()
-    expect(within(second).getByText('62%')).toBeTruthy()
-    expect(within(second).getByRole('img', { name: '62% used' })).toBeTruthy()
-
-    await openMenu(second, 'Antigravity actions')
-    for (const name of ['Sign in again', 'Sign out', 'Usage', 'Rename', 'Remove']) {
-      expect(screen.getByRole('menuitem', { name })).toBeTruthy()
-    }
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Sign in again' }))
-    await vi.waitFor(() =>
-      expect(signIn).toHaveBeenCalledWith({
-        serverId: 'local',
-        accountId: 'antigravity-2',
-        engine: 'antigravity',
-      }),
-    )
-    expect(
-      await within(second).findByRole('textbox', { name: 'Sign-in code for This Mac' }),
-    ).toBeTruthy()
-    fireEvent.click(within(second).getByRole('button', { name: 'Cancel' }))
-    await vi.waitFor(() =>
-      expect(cancel).toHaveBeenCalledWith({
-        serverId: 'local',
-        accountId: 'antigravity-2',
-        engine: 'antigravity',
-      }),
-    )
-    await vi.waitFor(() =>
-      expect(
-        within(second).queryByRole('textbox', { name: 'Sign-in code for This Mac' }),
-      ).toBeNull(),
-    )
-
-    await openMenu(second, 'Antigravity actions')
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Remove' }))
-    await vi.waitFor(() =>
-      expect(signOut).toHaveBeenCalledWith({
-        serverId: 'local',
-        accountId: 'antigravity-2',
-        engine: 'antigravity',
-        intent: 'remove',
-      }),
-    )
-    await vi.waitFor(() =>
-      expect(screen.queryByText('Subscription · second@example.com')).toBeNull(),
-    )
-    expect(document.querySelectorAll(".models-row[data-provider='antigravity']")).toHaveLength(1)
-
-    fireEvent.click(screen.getByRole('button', { name: '+ Connect' }))
-    const panel = screen.getByRole('dialog', { name: 'Connect a provider' })
-    fireEvent.click(within(panel).getByRole('button', { name: 'Antigravity' }))
-    await vi.waitFor(() =>
-      expect(add).toHaveBeenCalledWith({
-        serverId: 'local',
-        kind: 'subscription',
-        id: 'antigravity',
-        label: 'Antigravity',
-        engine: 'antigravity',
-      }),
-    )
-    await vi.waitFor(() =>
-      expect(signIn).toHaveBeenLastCalledWith({
-        serverId: 'local',
-        accountId: 'antigravity',
-        engine: 'antigravity',
-      }),
-    )
-  })
-
-  it('shows update guidance instead of adding a second Antigravity account on an old server', async () => {
-    Object.defineProperty(window, 'maru', {
-      configurable: true,
-      writable: true,
-      value: {
-        connection: {
-          maruServer: {
-            get: async () => ({
-              reach: { kind: 'address', url: 'ws://127.0.0.1:4777' },
-              status: { kind: 'connected', features: ['hello', 'app.version'] },
-            }),
-            onChange: () => () => undefined,
-          },
-        },
-      },
-    })
-    const api = createFakeSubscriptions({ set: 'antigravity-two' })
-    const add = vi.spyOn(api, 'add')
-    await mount(api)
-    await screen.findByText('Subscription · first@example.com')
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 20))
-    })
-    fireEvent.click(screen.getByRole('button', { name: '+ Connect' }))
-    const panel = screen.getByRole('dialog', { name: 'Connect a provider' })
-    fireEvent.click(within(panel).getByRole('button', { name: 'Antigravity' }))
-    expect(
-      await within(panel).findByText('This needs a newer Classify Server. Update Classify Server.'),
-    ).toBeTruthy()
-    expect(add).not.toHaveBeenCalled()
   })
 
   it('shows each Claude account email and usage windows on Models rows', async () => {

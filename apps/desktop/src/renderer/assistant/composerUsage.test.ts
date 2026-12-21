@@ -135,28 +135,4 @@ describe('composerUsage', () => {
     expect(composerUsage(list(anti, claude, codex), 'chatgpt', undefined)?.used).toBe(93)
     expect(composerUsage(list(anti, claude, codex), 'antigravity', undefined)?.used).toBe(13)
   })
-
-  it('picks the Antigravity account ring by label or identity', () => {
-    const first = row({
-      agent: 'antigravity',
-      name: 'Antigravity',
-      account: 'first@example.com',
-      limits: [{ name: 'Gemini', usedPercent: 25, resetsAt: null, window: 300 }],
-    })
-    const second = row({
-      agent: 'antigravity',
-      name: 'Antigravity 2',
-      account: 'second@example.com',
-      limits: [{ name: 'Gemini', usedPercent: 62, resetsAt: null, window: 300 }],
-    })
-    expect(composerUsage(list(first, second), 'antigravity', 'Antigravity 2')?.used).toBe(62)
-    expect(composerUsage(list(first, second), 'antigravity', 'Antigravity')?.used).toBe(25)
-    const renamed = row({
-      ...second,
-      name: 'Antigravity',
-    })
-    expect(
-      composerUsage(list(first, renamed), 'antigravity', 'Antigravity', 'second@example.com')?.used,
-    ).toBe(62)
-  })
 })
