@@ -42,6 +42,14 @@ describe("the commands text", () => {
     expect(estimateTokens(`# Classify\n${MARU_COMMANDS_TEXT}`)).toBeLessThanOrEqual(600);
   });
 
+  it("keeps the original rule wording with classify as the command", () => {
+    expect(MARU_COMMANDS_TEXT).toContain(
+      "A bot runs classify with the shell tool. The per-turn token is in the env; do not print it.",
+    );
+    expect(MARU_COMMANDS_TEXT).toContain("use classify ask --run (a Run card)");
+    expect(MARU_COMMANDS_TEXT).toContain("Plain file tools need no skill:classify read.");
+  });
+
   it("documents team memory in the skill", () => {
     expect(skill).toContain("## classify team memory");
     expect(skill).toContain("classify team memory add");
