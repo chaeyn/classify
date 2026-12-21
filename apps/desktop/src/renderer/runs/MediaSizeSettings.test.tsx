@@ -32,7 +32,7 @@ describe('MediaSizeSettings', () => {
     install({ size: vi.fn().mockResolvedValue({ ok: false }) })
     render(<MediaSizeSettings />)
     await waitFor(() =>
-      expect(screen.getByText('Could not read the media size from Maru Server.')).toBeTruthy(),
+      expect(screen.getByText('Could not read the media size from Classify Server.')).toBeTruthy(),
     )
   })
 

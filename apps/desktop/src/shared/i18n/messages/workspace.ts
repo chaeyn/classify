@@ -41,7 +41,7 @@ export const workspace = defineMessages(
     'workspace.secondary.scrim': 'Back to chat',
     'workspace.notice.invalid': 'Workspace layout was reset ({detail}).',
     'workspace.notice.newer':
-      'Workspace layout was reset (saved by a newer Maru, version {version}).',
+      'Workspace layout was reset (saved by a newer Classify, version {version}).',
     'workspace.notice.migrated': 'Workspace layout was upgraded from version {version}.',
     'workspace.popout.unavailable': 'Workspace layout is unavailable.',
     'workspace.popout.gone': 'This pane window is no longer open.',
@@ -109,7 +109,7 @@ export const workspace = defineMessages(
     'workspace.secondary.scrim': '채팅으로 돌아가기',
     'workspace.notice.invalid': '작업 공간 배치를 초기화했어요 ({detail}).',
     'workspace.notice.newer':
-      '작업 공간 배치를 초기화했어요 (더 새로운 Maru 버전 {version}에서 저장됨).',
+      '작업 공간 배치를 초기화했어요 (더 새로운 Classify 버전 {version}에서 저장됨).',
     'workspace.notice.migrated': '작업 공간 배치를 버전 {version}에서 업그레이드했어요.',
     'workspace.popout.unavailable': '작업 공간 배치를 사용할 수 없어요.',
     'workspace.popout.gone': '이 패널 창은 이미 닫혔어요.',

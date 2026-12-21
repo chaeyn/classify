@@ -4,7 +4,7 @@ export const feedback = defineMessages(
   {
     'feedback.title': 'Send feedback',
     'feedback.description':
-      'Maru saves what you choose to a folder in Downloads and opens a GitHub issue for you to finish.',
+      'Classify saves what you choose to a folder in Downloads and opens a GitHub issue for you to finish.',
     'feedback.text': 'What happened',
     'feedback.textPlaceholder': 'What did you do, and what went wrong?',
     'feedback.logs': 'Attach recent logs',
@@ -12,7 +12,7 @@ export const feedback = defineMessages(
     'feedback.preview': 'What will be sent',
     'feedback.preview.versions': 'Versions',
     'feedback.preview.noLogs': 'No log lines from the last 30 minutes.',
-    'feedback.preview.screenshotAlt': 'Screenshot of the Maru window',
+    'feedback.preview.screenshotAlt': 'Screenshot of the Classify window',
     'feedback.send': 'Send',
     'feedback.sending': 'Sending…',
     'feedback.saved': 'Saved “{folder}” in Downloads. Finish the issue in your browser.',
@@ -36,7 +36,7 @@ export const feedback = defineMessages(
     'feedback.preview': '보낼 내용',
     'feedback.preview.versions': '버전',
     'feedback.preview.noLogs': '최근 30분 동안 남은 로그가 없어요.',
-    'feedback.preview.screenshotAlt': 'Maru 창 스크린샷',
+    'feedback.preview.screenshotAlt': 'Classify 창 스크린샷',
     'feedback.send': '보내기',
     'feedback.sending': '보내는 중…',
     'feedback.saved':

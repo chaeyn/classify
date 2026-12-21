@@ -127,7 +127,7 @@ describe('QuickChatPane', () => {
     renderPane()
 
     expect(
-      await screen.findByText('This needs a newer Maru Server. Update Maru Server.'),
+      await screen.findByText('This needs a newer Classify Server. Update Classify Server.'),
     ).toBeTruthy()
     expect(open).not.toHaveBeenCalled()
     expect(screen.queryByRole('button', { name: 'Clear' })).toBeNull()
@@ -138,7 +138,7 @@ describe('QuickChatPane', () => {
     renderPane()
 
     expect(
-      await screen.findByText('This needs a newer Maru Server. Update Maru Server.'),
+      await screen.findByText('This needs a newer Classify Server. Update Classify Server.'),
     ).toBeTruthy()
   })
 

@@ -148,10 +148,12 @@ describe('Settings → Devices on this Mac', () => {
   it('shows the server status and the switch on this Mac’s row only', async () => {
     const { row } = await open([HOME_SERVER, JOINED_MAC], 'joined')
     expect(
-      row.getByText('Maru Server 20261204.1 runs on this Mac for the main device.'),
+      row.getByText('Classify Server 20261204.1 runs on this Mac for the main device.'),
     ).toBeTruthy()
     expect(
-      row.getByRole('switch', { name: 'Run Maru Server on this Mac' }).getAttribute('aria-checked'),
+      row
+        .getByRole('switch', { name: 'Run Classify Server on this Mac' })
+        .getAttribute('aria-checked'),
     ).toBe('true')
     expect(row.queryByRole('switch', { name: 'Run Workers on this Mac' })).toBeNull()
     expect(row.getByText('The maru command works in Terminal.')).toBeTruthy()
@@ -161,18 +163,18 @@ describe('Settings → Devices on this Mac', () => {
   it('turns the server off on a joined Mac', async () => {
     const { row, macApi } = await open([HOME_SERVER, JOINED_MAC], 'joined')
     await act(async () => {
-      fireEvent.click(row.getByRole('switch', { name: 'Run Maru Server on this Mac' }))
+      fireEvent.click(row.getByRole('switch', { name: 'Run Classify Server on this Mac' }))
     })
     expect(macApi.setRun).toHaveBeenCalledWith(false)
     expect(
-      row.getByText('Maru Server does not run on this Mac. Its files and data are kept.'),
+      row.getByText('Classify Server does not run on this Mac. Its files and data are kept.'),
     ).toBeTruthy()
   })
 
   it('refuses to turn the server off while this Mac is the main device', async () => {
     const { row, macApi } = await open([MAIN_MAC], 'ready')
     await act(async () => {
-      fireEvent.click(row.getByRole('switch', { name: 'Run Maru Server on this Mac' }))
+      fireEvent.click(row.getByRole('switch', { name: 'Run Classify Server on this Mac' }))
     })
     expect(macApi.setRun).not.toHaveBeenCalled()
     expect(listToasts().map((toast) => toast.message)).toEqual([
@@ -195,7 +197,7 @@ describe('Settings → Devices on this Mac', () => {
     const { row, macApi } = await open([HOME_SERVER, JOINED_MAC], 'mismatch')
     expect(
       row.getByText(
-        'This Mac’s device key does not match its join record, so Maru Server cannot start.',
+        'This Mac’s device key does not match its join record, so Classify Server cannot start.',
       ),
     ).toBeTruthy()
     expect(row.queryByRole('button', { name: 'Try again' })).toBeNull()
@@ -204,7 +206,7 @@ describe('Settings → Devices on this Mac', () => {
     })
     expect(macApi.rejoin).toHaveBeenCalledTimes(1)
     expect(
-      row.getByText('Maru Server 20261204.1 runs on this Mac for the main device.'),
+      row.getByText('Classify Server 20261204.1 runs on this Mac for the main device.'),
     ).toBeTruthy()
   })
 
@@ -216,7 +218,7 @@ describe('Settings → Devices on this Mac', () => {
       'Add to PATH',
     ],
     ['shadowed', 'Terminal runs another maru first: /opt/homebrew/bin/maru.', null],
-    ['foreign', '/Users/test/.local/bin/maru is another program. Maru left it.', null],
+    ['foreign', '/Users/test/.local/bin/maru is another program. Classify left it.', null],
   ])('checks the maru command when it is %s', async (cli, text, action) => {
     const { row, macApi } = await open([HOME_SERVER, JOINED_MAC], 'joined', cli)
     expect(row.getByText(text)).toBeTruthy()
@@ -239,7 +241,7 @@ describe('Settings → Devices on this Mac', () => {
       </UiProvider>,
     )
     await screen.findByText('Test Mac', { selector: '.settings-row-label' })
-    expect(screen.queryByRole('switch', { name: 'Run Maru Server on this Mac' })).toBeNull()
+    expect(screen.queryByRole('switch', { name: 'Run Classify Server on this Mac' })).toBeNull()
     expect(screen.getByRole('switch', { name: 'Run Workers on this Mac' })).toBeTruthy()
   })
 })

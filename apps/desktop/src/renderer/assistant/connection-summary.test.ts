@@ -20,6 +20,6 @@ describe('serverOfflineSummary', () => {
       code: 'revoked',
       reason: 'This device was revoked on the server. Pair it again to reconnect.',
     })
-    expect(summary?.text).toBe('Maru Server refused this device.')
+    expect(summary?.text).toBe('Classify Server refused this device.')
   })
 })

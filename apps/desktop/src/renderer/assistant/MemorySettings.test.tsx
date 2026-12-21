@@ -447,13 +447,13 @@ describe('MemorySettings', () => {
     fireEvent.click(await openTeam('Design review, Teams'))
     const card = document.querySelector('.memory-team-group') as HTMLElement
     expect(
-      await within(card).findByText('This needs a newer Maru Server. Update Maru Server.'),
+      await within(card).findByText('This needs a newer Classify Server. Update Classify Server.'),
     ).toBeTruthy()
     expect(card.querySelector('.update-needed')).toBeTruthy()
     expect(api.read).not.toHaveBeenCalled()
     const routingCard = document.querySelector('.memory-routing-group') as HTMLElement
     expect(
-      within(routingCard).getByText('This needs a newer Maru Server. Update Maru Server.'),
+      within(routingCard).getByText('This needs a newer Classify Server. Update Classify Server.'),
     ).toBeTruthy()
     expect(routingCard.querySelector('.update-needed')).toBeTruthy()
     expect(routing.read).not.toHaveBeenCalled()
@@ -562,7 +562,7 @@ describe('MemorySettings', () => {
     expect(api.change).toHaveBeenCalledWith('design-review', { op: 'clear' })
     expect(
       await within(card).findByText(
-        'No routing rules yet. Maru adds one when you let another bot answer.',
+        'No routing rules yet. Classify adds one when you let another bot answer.',
       ),
     ).toBeTruthy()
     expect(
@@ -579,7 +579,7 @@ describe('MemorySettings', () => {
     const card = await screen.findByRole('region', { name: 'Routing rules' })
     expect(
       within(card).getByText(
-        'No routing rules yet. Maru adds one when you let another bot answer.',
+        'No routing rules yet. Classify adds one when you let another bot answer.',
       ),
     ).toBeTruthy()
     expect(within(card).getByText('0 rules')).toBeTruthy()

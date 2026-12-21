@@ -329,7 +329,9 @@ describe('TeamInfoRail', () => {
     setup(older)
     await act(async () => undefined)
     const member = screen.getByRole('group', { name: 'Model for Scout' })
-    expect(within(member).getByText("You can set this member's model on Maru Server.")).toBeTruthy()
+    expect(
+      within(member).getByText("You can set this member's model on Classify Server."),
+    ).toBeTruthy()
   })
 
   it('opens the edit dialog from the pencil and discards changes on Cancel', async () => {
@@ -442,7 +444,7 @@ describe('TeamInfoRail', () => {
 
     selectTab('Memory')
     expect(
-      await screen.findByText('This needs a newer Maru Server. Update Maru Server.'),
+      await screen.findByText('This needs a newer Classify Server. Update Classify Server.'),
     ).toBeTruthy()
     expect(document.querySelector('.bot-info-section .update-needed')).toBeTruthy()
     expect(api.read).not.toHaveBeenCalled()

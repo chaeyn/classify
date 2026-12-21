@@ -203,12 +203,12 @@ describe('Conversation with Get started', () => {
     renderConversation(EMPTY, stubSubscriptions([]))
 
     expect(await screen.findByRole('heading', { name: 'Get started' })).toBeTruthy()
-    expect(screen.getByRole('group', { name: 'Where Maru lives' })).toBeTruthy()
+    expect(screen.getByRole('group', { name: 'Where Classify lives' })).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: 'Skip setup' }))
     await waitFor(() => expect(setup.closeGetStarted).toHaveBeenCalledWith('dismissed'))
     await waitFor(() => expect(screen.queryByRole('heading', { name: 'Get started' })).toBeNull())
-    expect(screen.getByText('Maru Server is not paired on this device.')).toBeTruthy()
+    expect(screen.getByText('Classify Server is not paired on this device.')).toBeTruthy()
   })
 
   it('stays out of the way once it was closed', async () => {
@@ -216,7 +216,7 @@ describe('Conversation with Get started', () => {
     renderConversation(EMPTY, stubSubscriptions([]))
 
     await waitFor(() => expect(setup.getStarted).toHaveBeenCalled())
-    expect(await screen.findByText('Maru Server is not paired on this device.')).toBeTruthy()
+    expect(await screen.findByText('Classify Server is not paired on this device.')).toBeTruthy()
     expect(screen.queryByRole('heading', { name: 'Get started' })).toBeNull()
   })
 

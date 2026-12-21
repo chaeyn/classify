@@ -130,7 +130,7 @@ describe('Notes pane', () => {
     setVaultApi({ ...vault, list: async () => outdated, read: async () => outdated })
     renderNotes('Plan.md')
     expect(
-      await screen.findAllByText('This needs a newer Maru Server. Update Maru Server.'),
+      await screen.findAllByText('This needs a newer Classify Server. Update Classify Server.'),
     ).toHaveLength(1)
     expect(screen.queryByRole('heading', { name: 'Plan' })).toBeNull()
     expect(screen.queryByText(/unknown method/)).toBeNull()
@@ -149,7 +149,7 @@ describe('Notes pane', () => {
     })
     renderNotes()
     expect(
-      await screen.findAllByText('This needs a newer Maru Server. Update Maru Server.'),
+      await screen.findAllByText('This needs a newer Classify Server. Update Classify Server.'),
     ).toHaveLength(1)
     expect(asked).toEqual([])
   })

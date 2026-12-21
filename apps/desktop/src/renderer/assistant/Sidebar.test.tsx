@@ -220,7 +220,7 @@ describe('Sidebar roster', () => {
     try {
       await renderSidebar({ onDesignBots: () => {} })
       expect(
-        await screen.findByText('This needs a newer Maru Server. Update Maru Server.'),
+        await screen.findByText('This needs a newer Classify Server. Update Classify Server.'),
       ).toBeTruthy()
       const roster = screen.getByRole('navigation', { name: 'Bots' })
       expect(within(roster).queryByRole('button', { name: 'Design bots' })).toBeNull()
@@ -458,7 +458,7 @@ describe('Sidebar roster', () => {
     fireEvent.contextMenu(screen.getByRole('button', { name: /Writing/ }))
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete bot' }))
     expect(await screen.findByRole('heading', { name: 'Delete Writing?' })).toBeTruthy()
-    expect(screen.getByText(/from Maru Server/)).toBeTruthy()
+    expect(screen.getByText(/from Classify Server/)).toBeTruthy()
   })
 
   it('allows Delete bot for a server bot with no server connected', async () => {
@@ -481,7 +481,7 @@ describe('Sidebar roster', () => {
     fireEvent.contextMenu(screen.getByRole('button', { name: /Writing/ }))
     const item = await screen.findByRole('menuitem', { name: 'Delete bot' })
     expect(item.getAttribute('data-disabled')).not.toBeNull()
-    expect(item.getAttribute('title')).toBe('Connect to Maru Server to delete a bot.')
+    expect(item.getAttribute('title')).toBe('Connect to Classify Server to delete a bot.')
   })
 
   it('wide layout shows last-message previews and no pinned status line', async () => {

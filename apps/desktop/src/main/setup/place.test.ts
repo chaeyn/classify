@@ -231,7 +231,7 @@ describe('runPlace', () => {
     ).toEqual({
       kind: 'failed',
       stage: 'check',
-      reason: 'The Maru Server address must start with ws:// or wss://.',
+      reason: 'The Classify Server address must start with ws:// or wss://.',
     })
   })
 

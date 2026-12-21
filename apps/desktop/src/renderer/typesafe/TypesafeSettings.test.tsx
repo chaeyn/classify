@@ -73,7 +73,7 @@ describe('Team routing settings', () => {
     serve(api, ['hello', 'app.version', 'websearch.get'])
     renderSection()
     expect(
-      await screen.findByText('This needs a newer Maru Server. Update Maru Server.'),
+      await screen.findByText('This needs a newer Classify Server. Update Classify Server.'),
     ).toBeTruthy()
     expect(api.get).not.toHaveBeenCalled()
   })

@@ -3,7 +3,7 @@ import { defineMessages } from '../core'
 export const help = defineMessages(
   {
     'help.shortcuts.title': 'Keyboard shortcuts',
-    'help.shortcuts.description': 'The keys that work anywhere in Maru.',
+    'help.shortcuts.description': 'The keys that work anywhere in Classify.',
     'help.shortcuts.app': 'App',
     'help.shortcuts.workspace': 'Tabs and panes',
     'help.shortcuts.palette': 'Command palette',
@@ -20,7 +20,7 @@ export const help = defineMessages(
     'help.shortcuts.maximize': 'Maximize pane',
     'help.shortcuts.popOut': 'Pop out pane',
     'help.whatsNew.title': "What's new",
-    'help.whatsNew.version': 'Maru {version}',
+    'help.whatsNew.version': 'Classify {version}',
     'help.whatsNew.description': 'What changed in this version.',
     'help.whatsNew.region': 'Release notes',
     'help.whatsNew.section.new': 'New',
@@ -32,7 +32,7 @@ export const help = defineMessages(
   },
   {
     'help.shortcuts.title': '키보드 단축키',
-    'help.shortcuts.description': 'Maru 어디서든 쓸 수 있는 키예요.',
+    'help.shortcuts.description': 'Classify 어디서든 쓸 수 있는 키예요.',
     'help.shortcuts.app': '앱',
     'help.shortcuts.workspace': '탭과 창',
     'help.shortcuts.palette': '명령 팔레트',
@@ -49,7 +49,7 @@ export const help = defineMessages(
     'help.shortcuts.maximize': '창 최대화',
     'help.shortcuts.popOut': '창 분리',
     'help.whatsNew.title': '새로운 기능',
-    'help.whatsNew.version': 'Maru {version}',
+    'help.whatsNew.version': 'Classify {version}',
     'help.whatsNew.description': '이 버전에서 바뀐 내용이에요.',
     'help.whatsNew.region': '릴리스 노트',
     'help.whatsNew.section.new': '새 기능',

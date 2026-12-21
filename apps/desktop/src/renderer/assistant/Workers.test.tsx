@@ -1118,7 +1118,7 @@ describe('Workers of a Maru Server bot', () => {
     fireEvent.click(within(pane()).getByRole('button', { name: 'New Worker' }))
 
     const dialog = await screen.findByRole('dialog', { name: 'New Worker' })
-    expect(within(dialog).getByText('No Worker engine is ready on Maru Server.')).toBeTruthy()
+    expect(within(dialog).getByText('No Worker engine is ready on Classify Server.')).toBeTruthy()
     fireEvent.change(within(dialog).getByLabelText('Prompt'), {
       target: { value: 'Try starting anyway' },
     })

@@ -177,7 +177,7 @@ describe('a Maru Server bot’s messages', () => {
       } as unknown as Parameters<FakeMaruServer['addRow']>[0])
       server.reply('turn-q-1', 'Vote above.')
     }, 'Vote above.')
-    const row = within(log).getByText('This needs a newer Maru app. Update Maru.')
+    const row = within(log).getByText('This needs a newer Classify app. Update Classify.')
     expect(row.className).toBe('system-line')
     expect(within(log).queryByText('Pizza or noodles?')).toBeNull()
     expect(within(log).getByText('Lunch?')).toBeTruthy()

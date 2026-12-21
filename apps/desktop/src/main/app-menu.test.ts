@@ -95,7 +95,7 @@ describe('Help menu', () => {
       const labels = submenuOf(template, 'Help').map((item) => item.label)
       expect(labels).toEqual([
         'Getting Started',
-        'Maru Guides',
+        'Classify Guides',
         'Keyboard Shortcuts',
         "What's New",
         undefined,

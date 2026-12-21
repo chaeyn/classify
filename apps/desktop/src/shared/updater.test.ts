@@ -178,7 +178,7 @@ describe('versionMismatch', () => {
 
   it('describes the server step', () => {
     expect(describeUpdateStatus({ kind: 'updating-server', version: '0.4.0' })).toBe(
-      'Updating Maru Server to 0.4.0…',
+      'Updating Classify Server to 0.4.0…',
     )
   })
 })

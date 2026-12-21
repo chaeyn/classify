@@ -3,7 +3,7 @@ import { defineMessages } from '../core'
 export const approvals = defineMessages(
   {
     'approvals.title': 'Approvals',
-    'approvals.offline': 'Maru Server is offline. Reconnecting…',
+    'approvals.offline': 'Classify Server is offline. Reconnecting…',
     'approvals.empty': 'Nothing is waiting for your approval.',
     'approvals.waiting': 'Waiting for your approval',
     'approvals.botWaiting': '{name} is waiting for your approval',
@@ -27,7 +27,7 @@ export const approvals = defineMessages(
   },
   {
     'approvals.title': '승인',
-    'approvals.offline': 'Maru Server가 오프라인이에요. 다시 연결하는 중…',
+    'approvals.offline': 'Classify Server가 오프라인이에요. 다시 연결하는 중…',
     'approvals.empty': '승인을 기다리는 요청이 없어요.',
     'approvals.waiting': '승인 대기 중',
     'approvals.botWaiting': '{name}이(가) 승인을 기다리고 있어요',

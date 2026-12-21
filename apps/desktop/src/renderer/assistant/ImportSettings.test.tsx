@@ -68,7 +68,7 @@ describe('Import settings', () => {
     expect(button('Import').disabled).toBe(false)
     const save = button('Save the export skill')
     expect(save.disabled).toBe(false)
-    const note = screen.getByText('In Grok Bot, ask "Export my bots for Maru".')
+    const note = screen.getByText('In Grok Bot, ask "Export my bots for Classify".')
     const skillRow = note.closest('.settings-row')
     expect(skillRow).toBeTruthy()
     expect(save.closest('.settings-row')).toBe(skillRow)

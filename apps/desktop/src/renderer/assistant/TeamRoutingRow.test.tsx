@@ -136,7 +136,7 @@ describe('team routing thread row', () => {
     renderRow()
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
     expect(
-      await screen.findByText('This needs a newer Maru Server. Update Maru Server.'),
+      await screen.findByText('This needs a newer Classify Server. Update Classify Server.'),
     ).toBeTruthy()
     expect(listToasts()).toEqual([])
   })

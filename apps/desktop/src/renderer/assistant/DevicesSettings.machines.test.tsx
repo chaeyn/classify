@@ -288,7 +288,7 @@ describe('DevicesSettings one row per machine', () => {
     await view.findByText('mac', { selector: '.settings-row-label' })
     const mac = rowNamed(view, 'mac')
     const warning = await within(mac).findByText(
-      'Computer use: cua-driver 0.59.0 is installed, but Maru uses 0.62.1. Install 0.62.1 on this Mac.',
+      'Computer use: cua-driver 0.59.0 is installed, but Classify uses 0.62.1. Install 0.62.1 on this Mac.',
     )
     expect(warning.closest('.devices-computer')?.getAttribute('data-tone')).toBe('warn')
     expect(within(mac).getByText('This device')).toBeTruthy()
@@ -356,7 +356,7 @@ describe('DevicesSettings one row per machine', () => {
     expect(dialog.getByText('Revoke mac?')).toBeTruthy()
     expect(
       dialog.getByText(
-        'This disconnects both this app and the daemon on this machine from Maru Server at once. Workers, computer use, and device connections stop here. Pair it again with a new code to reconnect.',
+        'This disconnects both this app and the daemon on this machine from Classify Server at once. Workers, computer use, and device connections stop here. Pair it again with a new code to reconnect.',
       ),
     ).toBeTruthy()
 

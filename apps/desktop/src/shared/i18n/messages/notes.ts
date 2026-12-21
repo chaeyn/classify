@@ -35,14 +35,14 @@ export const notes = defineMessages(
     'notes.settings.useExisting': 'Use an existing vault',
     'notes.settings.path': 'Folder on the server',
     'notes.settings.pathDescription':
-      'The full path of a folder on the computer that runs Maru Server.',
+      'The full path of a folder on the computer that runs Classify Server.',
     'notes.settings.use': 'Use folder',
     'notes.settings.switching': 'Switching…',
     'notes.settings.switched': 'Notes now live in {path}.',
     'notes.settings.useFailed': 'Couldn’t use the folder: {error}',
     'notes.settings.gitTitle': 'Create a git repository?',
     'notes.settings.gitBody':
-      '{path} is not a git repository. Maru will create one and commit the notes as they are, so every later change can be undone.',
+      '{path} is not a git repository. Classify will create one and commit the notes as they are, so every later change can be undone.',
     'notes.settings.gitConfirm': 'Create and use',
   },
   {
@@ -78,14 +78,15 @@ export const notes = defineMessages(
     'notes.settings.count': { one: '노트 {count}개', other: '노트 {count}개' },
     'notes.settings.useExisting': '기존 보관함 사용',
     'notes.settings.path': '서버의 폴더',
-    'notes.settings.pathDescription': 'Maru Server가 실행되는 컴퓨터에 있는 폴더의 전체 경로예요.',
+    'notes.settings.pathDescription':
+      'Classify Server가 실행되는 컴퓨터에 있는 폴더의 전체 경로예요.',
     'notes.settings.use': '이 폴더 사용',
     'notes.settings.switching': '바꾸는 중…',
     'notes.settings.switched': '이제 노트를 {path}에 둬요.',
     'notes.settings.useFailed': '폴더를 쓰지 못했어요: {error}',
     'notes.settings.gitTitle': 'git 저장소를 만들까요?',
     'notes.settings.gitBody':
-      '{path}는 git 저장소가 아니에요. Maru가 저장소를 만들고 지금 노트를 커밋해서 이후 변경을 모두 되돌릴 수 있어요.',
+      '{path}는 git 저장소가 아니에요. Classify가 저장소를 만들고 지금 노트를 커밋해서 이후 변경을 모두 되돌릴 수 있어요.',
     'notes.settings.gitConfirm': '만들고 사용',
   },
 )

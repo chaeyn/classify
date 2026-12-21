@@ -327,7 +327,7 @@ describe('Models providers', () => {
     await mount(createFakeSubscriptions({ signIn: 'chatgpt-failed' }))
     const alerts = await screen.findAllByRole('alert')
     expect(alerts.map((alert) => alert.textContent)).toContain(
-      'Maru could not check the sign-in proof from ChatGPT. Details: the ID token audience is not valid',
+      'Classify could not check the sign-in proof from ChatGPT. Details: the ID token audience is not valid',
     )
     const listed = alerts.find((alert) => alert.textContent?.includes('sign-in proof'))
     expect(
@@ -519,7 +519,7 @@ describe('Models providers', () => {
     const panel = screen.getByRole('dialog', { name: 'Connect a provider' })
     fireEvent.click(within(panel).getByRole('button', { name: 'Antigravity' }))
     expect(
-      await within(panel).findByText('This needs a newer Maru Server. Update Maru Server.'),
+      await within(panel).findByText('This needs a newer Classify Server. Update Classify Server.'),
     ).toBeTruthy()
     expect(add).not.toHaveBeenCalled()
   })

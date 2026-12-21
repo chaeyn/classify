@@ -37,7 +37,7 @@ export const models = defineMessages(
     'models.permission.default': 'Default',
     'models.permission.defaultWith': 'Default ({mode})',
     'models.permission.defaultDetail': 'Follows the bot’s setting on {host}.',
-    'models.connectToChange': 'Connect to Maru Server to change this.',
+    'models.connectToChange': 'Connect to Classify Server to change this.',
 
     ...effortLabels,
 
@@ -69,7 +69,7 @@ export const models = defineMessages(
     'models.task.warning': 'This account is gone. Turns use the default model.',
     'models.task.title': 'Task models',
     'models.task.loading': 'Loading task models…',
-    'models.task.offline': 'Maru Server is not connected. Reconnect to change task models.',
+    'models.task.offline': 'Classify Server is not connected. Reconnect to change task models.',
     'models.task.noModel': 'No model',
     'models.task.options': '{title} options',
     'models.task.effort': 'Effort',
@@ -101,46 +101,46 @@ export const models = defineMessages(
 
     'models.engine.claude.addLabel': 'Claude subscription',
     'models.engine.claude.addNote':
-      'Maru uses Claude Code on {device}. After you add it, select Sign in to sign in to Claude Code there.',
+      'Classify uses Claude Code on {device}. After you add it, select Sign in to sign in to Claude Code there.',
     'models.engine.pasteCode': 'Paste the code',
     'models.engine.claude.hint': 'Sign in to Claude in your browser, then paste the code it shows.',
     'models.engine.pasteApiKey': 'Paste API key',
     'models.engine.codex.addNote':
-      'Maru uses Codex on {device}. After you add it, select Sign in or Use an API key.',
+      'Classify uses Codex on {device}. After you add it, select Sign in or Use an API key.',
     'models.engine.codex.keyHint':
-      'Paste an OpenAI API key for Codex on {device}. Sent directly to the server and never stored by Maru.',
+      'Paste an OpenAI API key for Codex on {device}. Sent directly to the server and never stored by Classify.',
     'models.engine.copilot.addNote':
-      'Maru uses GitHub Copilot on {device}. After you add it, select Sign in or Use an API key.',
+      'Classify uses GitHub Copilot on {device}. After you add it, select Sign in or Use an API key.',
     'models.engine.copilot.keyPlaceholder': 'Paste GitHub token',
     'models.engine.copilot.keyHint':
-      'Paste a GitHub token for GitHub Copilot on {device}. Sent directly to the server and never stored by Maru.',
+      'Paste a GitHub token for GitHub Copilot on {device}. Sent directly to the server and never stored by Classify.',
     'models.engine.kiro.addNote':
-      'Maru uses Kiro on {device}. After you add it, select Sign in or Use an API key.',
+      'Classify uses Kiro on {device}. After you add it, select Sign in or Use an API key.',
     'models.engine.kiro.keyHint':
-      'Paste a Kiro API key for Kiro on {device}. Sent directly to the server and never stored by Maru.',
+      'Paste a Kiro API key for Kiro on {device}. Sent directly to the server and never stored by Classify.',
     'models.engine.auggie.addNote':
-      'Maru uses Auggie on {device}. After you add it, select Sign in and paste the JSON response, or select Use an API key and paste the session JSON from a signed-in machine.',
+      'Classify uses Auggie on {device}. After you add it, select Sign in and paste the JSON response, or select Use an API key and paste the session JSON from a signed-in machine.',
     'models.engine.auggie.codePlaceholder': 'Paste the JSON response',
     'models.engine.auggie.hint':
       'Sign in to Auggie in your browser, then paste the entire JSON response it shows.',
     'models.engine.auggie.keyPlaceholder': 'Paste session JSON',
     'models.engine.auggie.keyHint':
-      'Paste the session JSON from a signed-in machine for Auggie on {device}. Sent directly to the server and never stored by Maru.',
+      'Paste the session JSON from a signed-in machine for Auggie on {device}. Sent directly to the server and never stored by Classify.',
     'models.engine.grok.addNote':
-      'Maru uses Grok Build on {device}. After you add it, select Sign in or Use an API key.',
+      'Classify uses Grok Build on {device}. After you add it, select Sign in or Use an API key.',
     'models.engine.grok.keyHint':
-      'Paste an xAI API key for Grok Build on {device}. Sent directly to the server and never stored by Maru.',
+      'Paste an xAI API key for Grok Build on {device}. Sent directly to the server and never stored by Classify.',
     'models.engine.antigravity.addNote':
-      'Maru uses Antigravity (agy) on {device}. After you add it, select Sign in and paste the authorization code or landing-page URL.',
+      'Classify uses Antigravity (agy) on {device}. After you add it, select Sign in and paste the authorization code or landing-page URL.',
     'models.engine.antigravity.multiAccountNeedsUpdate':
-      'Adding another Antigravity account needs a newer Maru Server. Update Maru Server, then try again.',
+      'Adding another Antigravity account needs a newer Classify Server. Update Classify Server, then try again.',
     'models.engine.antigravity.codePlaceholder': 'Paste the code or landing-page URL',
     'models.engine.antigravity.hint':
       'Sign in to Antigravity in your browser, then paste the authorization code or landing-page URL.',
     'models.engine.opencode.addNote':
-      'Maru uses OpenCode on {device}. To sign in to a provider, run opencode auth login on that device.',
+      'Classify uses OpenCode on {device}. To sign in to a provider, run opencode auth login on that device.',
     'models.engine.pi.addNote':
-      'Maru uses Pi on {device}. To sign in, run pi on that device, then /login.',
+      'Classify uses Pi on {device}. To sign in, run pi on that device, then /login.',
 
     'models.signIn.finishInBrowser': 'Finish in your browser',
     'models.signIn.preparing': 'Preparing…',
@@ -191,7 +191,7 @@ export const models = defineMessages(
     'models.chatgpt.failed.timeout': 'The sign-in timed out. Select Sign in to try again.',
     'models.chatgpt.failed.declined': 'The sign-in was declined in the browser.',
     'models.chatgpt.failed.planNotShared':
-      'Plan sharing was not granted. Sign in again and allow Maru to use your plan, or add an API key.',
+      'Plan sharing was not granted. Sign in again and allow Classify to use your plan, or add an API key.',
     'models.chatgpt.failed.planNotEligible':
       "Your ChatGPT plan can't be shared with other apps. Sign in with a Plus or Pro plan, or add an OpenAI API key.",
     'models.chatgpt.failed.callback': 'ChatGPT sent the browser back without a sign-in code.',
@@ -199,20 +199,21 @@ export const models = defineMessages(
       'ChatGPT did not return a usable app registration. Sign in again.',
     'models.chatgpt.failed.tokenRequest': 'ChatGPT refused to finish the sign-in.',
     'models.chatgpt.failed.tokenResponse':
-      'ChatGPT finished the sign-in but sent an answer Maru could not use.',
-    'models.chatgpt.failed.idToken': 'Maru could not check the sign-in proof from ChatGPT.',
-    'models.chatgpt.failed.issuer': 'Maru could not reach the ChatGPT sign-in service.',
-    'models.chatgpt.failed.save': 'Signed in to ChatGPT, but Maru Server did not save the account.',
+      'ChatGPT finished the sign-in but sent an answer Classify could not use.',
+    'models.chatgpt.failed.idToken': 'Classify could not check the sign-in proof from ChatGPT.',
+    'models.chatgpt.failed.issuer': 'Classify could not reach the ChatGPT sign-in service.',
+    'models.chatgpt.failed.save':
+      'Signed in to ChatGPT, but Classify Server did not save the account.',
     'models.chatgpt.failed.unknown': 'ChatGPT sign-in failed.',
     'models.chatgpt.failed.withDetail': '{reason} Details: {detail}',
     'models.chatgpt.failed.title': 'ChatGPT sign-in failed',
-    'models.chatgpt.signedIn': 'Signed in. Your plan is shared with Maru Server.',
+    'models.chatgpt.signedIn': 'Signed in. Your plan is shared with Classify Server.',
     'models.signInAgain': 'Sign in again',
     'models.signIn': 'Sign in',
     'models.signOut': 'Sign out',
     'models.openPage': 'Open page',
     'models.signInCodeFor': 'Sign-in code for {device}',
-    'models.connect.needServer': 'Connect a Maru Server first.',
+    'models.connect.needServer': 'Connect a Classify Server first.',
     'models.connect.enterApiKey': 'Enter an API key.',
     'models.connect.enterBaseUrl': 'Enter a base URL.',
     'models.connect.dialog': 'Connect a provider',
@@ -228,13 +229,13 @@ export const models = defineMessages(
 
     'models.subs.title': 'Subscriptions',
     'models.subs.lede':
-      'Connected subscriptions across your Maru Servers, grouped by account. Tokens and keys stay on the server.',
+      'Connected subscriptions across your Classify Servers, grouped by account. Tokens and keys stay on the server.',
     'models.subs.add': 'Add subscription',
     'models.subs.loading': 'Loading subscriptions…',
     'models.subs.emptyConnected':
       'No connected subscriptions yet. Add an API key or sign in to a subscription.',
     'models.subs.emptyNoServer':
-      'No connected subscriptions yet. Pair a Maru Server in Connection settings to view your subscriptions.',
+      'No connected subscriptions yet. Pair a Classify Server in Connection settings to view your subscriptions.',
     'models.subs.backupAdvice':
       'Add a second account behind each subscription, such as an API key, so a bot keeps answering when a plan reaches its limit or its sign-in ends. Then add it as a fallback in Model fallbacks.',
     'models.subs.addApiKey': 'Add an API key',
@@ -243,9 +244,9 @@ export const models = defineMessages(
     'models.subs.copyFailed': 'Could not copy to the clipboard.',
     'models.subs.done': 'Done.',
     'models.subs.deviceCodeHint':
-      'Open the sign-in page and enter this code. Maru finishes when the browser is done.',
+      'Open the sign-in page and enter this code. Classify finishes when the browser is done.',
     'models.subs.deviceLinkHint':
-      'Open this link and finish signing in. Maru finishes when the browser is done.',
+      'Open this link and finish signing in. Classify finishes when the browser is done.',
     'models.subs.verificationUrl': 'Verification URL',
     'models.subs.verificationUrlFor': 'Verification URL for {device}',
     'models.subs.copyVerificationUrlFor': 'Copy verification URL for {device}',
@@ -265,11 +266,11 @@ export const models = defineMessages(
     'models.subs.useApiKey': 'Use an API key',
     'models.subs.checkAgain': 'Check again',
     'models.subs.keyHint':
-      'Paste an API key for {device}. Sent directly to the server and never stored by Maru.',
+      'Paste an API key for {device}. Sent directly to the server and never stored by Classify.',
     'models.subs.apiKeyFor': 'API key for {device}',
     'models.subs.submitKey': 'Submit key',
     'models.subs.planNotShared':
-      'Sign in again and allow Maru to use your plan, or add an API key.',
+      'Sign in again and allow Classify to use your plan, or add an API key.',
     'models.cli.label': 'CLI',
     'models.cli.notInstalled': 'Not installed',
     'models.cli.installed': 'Installed',
@@ -281,7 +282,7 @@ export const models = defineMessages(
     'models.subs.devices': { one: '{count} device', other: '{count} devices' },
     'models.subs.devicesOf': '{name} devices',
     'models.subs.device': 'Device',
-    'models.subs.deviceDescription': 'Which connected Maru Server will store this account.',
+    'models.subs.deviceDescription': 'Which connected Classify Server will store this account.',
     'models.subs.selectDevice': 'Select device',
     'models.subs.kind': 'Kind',
     'models.subs.kindDescription': 'Choose a subscription or API key.',
@@ -295,8 +296,8 @@ export const models = defineMessages(
     'models.subs.labelName': 'Subscription label',
     'models.subs.anthropicBackup': 'Anthropic backup',
     'models.subs.chatgptNote':
-      'Sign in with ChatGPT opens your browser on this computer. When you allow Maru to use your plan, the sign-in moves to {device} and nothing is kept on this computer.',
-    'models.subs.yourServer': 'your Maru Server',
+      'Sign in with ChatGPT opens your browser on this computer. When you allow Classify to use your plan, the sign-in moves to {device} and nothing is kept on this computer.',
+    'models.subs.yourServer': 'your Classify Server',
     'models.subs.provider': 'Provider',
     'models.subs.providerDescription': 'Model provider for this API key.',
     'models.subs.providerName': 'API key provider',
@@ -347,7 +348,7 @@ export const models = defineMessages(
     'models.fallback.noBots': 'No bots yet.',
     'models.fallback.editFor': 'Edit fallbacks for {name}',
     'models.fallback.lede':
-      'The model menus above pick a model and Maru builds the account chain. Use this advanced editor to pin an account or order the fallbacks by hand. Maru saves only when you press Save.',
+      'The model menus above pick a model and Classify builds the account chain. Use this advanced editor to pin an account or order the fallbacks by hand. Classify saves only when you press Save.',
     'models.fallback.title': 'Advanced: model fallbacks',
   },
   {
@@ -374,7 +375,7 @@ export const models = defineMessages(
     'models.permission.default': '기본값',
     'models.permission.defaultWith': '기본값 ({mode})',
     'models.permission.defaultDetail': '{host}의 봇 설정을 따라요.',
-    'models.connectToChange': '바꾸려면 Maru Server에 연결하세요.',
+    'models.connectToChange': '바꾸려면 Classify Server에 연결하세요.',
 
     ...effortLabels,
 
@@ -403,7 +404,7 @@ export const models = defineMessages(
     'models.task.title': '작업별 모델',
     'models.task.loading': '작업별 모델을 불러오는 중…',
     'models.task.offline':
-      'Maru Server에 연결되어 있지 않아요. 다시 연결하면 작업별 모델을 바꿀 수 있어요.',
+      'Classify Server에 연결되어 있지 않아요. 다시 연결하면 작업별 모델을 바꿀 수 있어요.',
     'models.task.noModel': '모델 없음',
     'models.task.options': '{title} 옵션',
     'models.task.effort': '추론 수준',
@@ -432,46 +433,46 @@ export const models = defineMessages(
 
     'models.engine.claude.addLabel': 'Claude 구독',
     'models.engine.claude.addNote':
-      'Maru는 {device}의 Claude Code를 사용해요. 추가한 뒤 로그인을 선택해 그 기기에서 Claude Code에 로그인하세요.',
+      'Classify는 {device}의 Claude Code를 사용해요. 추가한 뒤 로그인을 선택해 그 기기에서 Claude Code에 로그인하세요.',
     'models.engine.pasteCode': '코드 붙여넣기',
     'models.engine.claude.hint': '브라우저에서 Claude에 로그인한 뒤 표시된 코드를 붙여넣으세요.',
     'models.engine.pasteApiKey': 'API 키 붙여넣기',
     'models.engine.codex.addNote':
-      'Maru는 {device}의 Codex를 사용해요. 추가한 뒤 로그인 또는 API 키 사용을 선택하세요.',
+      'Classify는 {device}의 Codex를 사용해요. 추가한 뒤 로그인 또는 API 키 사용을 선택하세요.',
     'models.engine.codex.keyHint':
-      '{device}의 Codex에 쓸 OpenAI API 키를 붙여넣으세요. 서버로 바로 보내고 Maru에는 저장하지 않아요.',
+      '{device}의 Codex에 쓸 OpenAI API 키를 붙여넣으세요. 서버로 바로 보내고 Classify에는 저장하지 않아요.',
     'models.engine.copilot.addNote':
-      'Maru는 {device}의 GitHub Copilot을 사용해요. 추가한 뒤 로그인 또는 API 키 사용을 선택하세요.',
+      'Classify는 {device}의 GitHub Copilot을 사용해요. 추가한 뒤 로그인 또는 API 키 사용을 선택하세요.',
     'models.engine.copilot.keyPlaceholder': 'GitHub 토큰 붙여넣기',
     'models.engine.copilot.keyHint':
-      '{device}의 GitHub Copilot에 쓸 GitHub 토큰을 붙여넣으세요. 서버로 바로 보내고 Maru에는 저장하지 않아요.',
+      '{device}의 GitHub Copilot에 쓸 GitHub 토큰을 붙여넣으세요. 서버로 바로 보내고 Classify에는 저장하지 않아요.',
     'models.engine.kiro.addNote':
-      'Maru는 {device}의 Kiro를 사용해요. 추가한 뒤 로그인 또는 API 키 사용을 선택하세요.',
+      'Classify는 {device}의 Kiro를 사용해요. 추가한 뒤 로그인 또는 API 키 사용을 선택하세요.',
     'models.engine.kiro.keyHint':
-      '{device}의 Kiro에 쓸 Kiro API 키를 붙여넣으세요. 서버로 바로 보내고 Maru에는 저장하지 않아요.',
+      '{device}의 Kiro에 쓸 Kiro API 키를 붙여넣으세요. 서버로 바로 보내고 Classify에는 저장하지 않아요.',
     'models.engine.auggie.addNote':
-      'Maru는 {device}의 Auggie를 사용해요. 추가한 뒤 로그인을 선택해 JSON 응답을 붙여넣거나, API 키 사용을 선택해 로그인된 기기의 세션 JSON을 붙여넣으세요.',
+      'Classify는 {device}의 Auggie를 사용해요. 추가한 뒤 로그인을 선택해 JSON 응답을 붙여넣거나, API 키 사용을 선택해 로그인된 기기의 세션 JSON을 붙여넣으세요.',
     'models.engine.auggie.codePlaceholder': 'JSON 응답 붙여넣기',
     'models.engine.auggie.hint':
       '브라우저에서 Auggie에 로그인한 뒤 표시된 JSON 응답 전체를 붙여넣으세요.',
     'models.engine.auggie.keyPlaceholder': '세션 JSON 붙여넣기',
     'models.engine.auggie.keyHint':
-      '{device}의 Auggie에 쓸, 로그인된 기기의 세션 JSON을 붙여넣으세요. 서버로 바로 보내고 Maru에는 저장하지 않아요.',
+      '{device}의 Auggie에 쓸, 로그인된 기기의 세션 JSON을 붙여넣으세요. 서버로 바로 보내고 Classify에는 저장하지 않아요.',
     'models.engine.grok.addNote':
-      'Maru는 {device}의 Grok Build를 사용해요. 추가한 뒤 로그인 또는 API 키 사용을 선택하세요.',
+      'Classify는 {device}의 Grok Build를 사용해요. 추가한 뒤 로그인 또는 API 키 사용을 선택하세요.',
     'models.engine.grok.keyHint':
-      '{device}의 Grok Build에 쓸 xAI API 키를 붙여넣으세요. 서버로 바로 보내고 Maru에는 저장하지 않아요.',
+      '{device}의 Grok Build에 쓸 xAI API 키를 붙여넣으세요. 서버로 바로 보내고 Classify에는 저장하지 않아요.',
     'models.engine.antigravity.addNote':
-      'Maru는 {device}의 Antigravity(agy)를 사용해요. 추가한 뒤 로그인을 선택해 인증 코드나 랜딩 페이지 URL을 붙여넣으세요.',
+      'Classify는 {device}의 Antigravity(agy)를 사용해요. 추가한 뒤 로그인을 선택해 인증 코드나 랜딩 페이지 URL을 붙여넣으세요.',
     'models.engine.antigravity.multiAccountNeedsUpdate':
-      'Antigravity 계정을 더 추가하려면 더 새로운 Maru Server가 필요해요. Maru Server를 업데이트한 뒤 다시 시도하세요.',
+      'Antigravity 계정을 더 추가하려면 더 새로운 Classify Server가 필요해요. Classify Server를 업데이트한 뒤 다시 시도하세요.',
     'models.engine.antigravity.codePlaceholder': '코드 또는 랜딩 페이지 URL 붙여넣기',
     'models.engine.antigravity.hint':
       '브라우저에서 Antigravity에 로그인한 뒤 인증 코드나 랜딩 페이지 URL을 붙여넣으세요.',
     'models.engine.opencode.addNote':
-      'Maru는 {device}의 OpenCode를 사용해요. 제공자에 로그인하려면 그 기기에서 opencode auth login을 실행하세요.',
+      'Classify는 {device}의 OpenCode를 사용해요. 제공자에 로그인하려면 그 기기에서 opencode auth login을 실행하세요.',
     'models.engine.pi.addNote':
-      'Maru는 {device}의 Pi를 사용해요. 로그인하려면 그 기기에서 pi를 실행한 뒤 /login을 입력하세요.',
+      'Classify는 {device}의 Pi를 사용해요. 로그인하려면 그 기기에서 pi를 실행한 뒤 /login을 입력하세요.',
 
     'models.signIn.finishInBrowser': '브라우저에서 마무리하세요',
     'models.signIn.preparing': '준비 중…',
@@ -522,7 +523,7 @@ export const models = defineMessages(
     'models.chatgpt.failed.timeout': '로그인 시간이 지났어요. 로그인을 눌러 다시 시도하세요.',
     'models.chatgpt.failed.declined': '브라우저에서 로그인을 거절했어요.',
     'models.chatgpt.failed.planNotShared':
-      '요금제 공유를 허용하지 않았어요. 다시 로그인해 Maru가 요금제를 쓰도록 허용하거나 API 키를 추가하세요.',
+      '요금제 공유를 허용하지 않았어요. 다시 로그인해 Classify가 요금제를 쓰도록 허용하거나 API 키를 추가하세요.',
     'models.chatgpt.failed.planNotEligible':
       'ChatGPT 요금제를 다른 앱과 공유할 수 없어요. Plus 또는 Pro 요금제로 로그인하거나 OpenAI API 키를 추가하세요.',
     'models.chatgpt.failed.callback': 'ChatGPT가 로그인 코드 없이 브라우저를 돌려보냈어요.',
@@ -530,21 +531,21 @@ export const models = defineMessages(
       'ChatGPT가 쓸 수 있는 앱 등록을 돌려주지 않았어요. 다시 로그인하세요.',
     'models.chatgpt.failed.tokenRequest': 'ChatGPT가 로그인 마무리를 거부했어요.',
     'models.chatgpt.failed.tokenResponse':
-      'ChatGPT가 로그인을 마쳤지만 Maru가 쓸 수 없는 응답을 보냈어요.',
+      'ChatGPT가 로그인을 마쳤지만 Classify가 쓸 수 없는 응답을 보냈어요.',
     'models.chatgpt.failed.idToken': 'ChatGPT가 보낸 로그인 증명을 확인하지 못했어요.',
     'models.chatgpt.failed.issuer': 'ChatGPT 로그인 서비스에 연결하지 못했어요.',
     'models.chatgpt.failed.save':
-      'ChatGPT에는 로그인했지만 Maru Server가 계정을 저장하지 못했어요.',
+      'ChatGPT에는 로그인했지만 Classify Server가 계정을 저장하지 못했어요.',
     'models.chatgpt.failed.unknown': 'ChatGPT 로그인에 실패했어요.',
     'models.chatgpt.failed.withDetail': '{reason} 자세히: {detail}',
     'models.chatgpt.failed.title': 'ChatGPT 로그인 실패',
-    'models.chatgpt.signedIn': '로그인했어요. 요금제를 Maru Server와 공유해요.',
+    'models.chatgpt.signedIn': '로그인했어요. 요금제를 Classify Server와 공유해요.',
     'models.signInAgain': '다시 로그인',
     'models.signIn': '로그인',
     'models.signOut': '로그아웃',
     'models.openPage': '페이지 열기',
     'models.signInCodeFor': '{device} 로그인 코드',
-    'models.connect.needServer': '먼저 Maru Server에 연결하세요.',
+    'models.connect.needServer': '먼저 Classify Server에 연결하세요.',
     'models.connect.enterApiKey': 'API 키를 입력하세요.',
     'models.connect.enterBaseUrl': '기본 URL을 입력하세요.',
     'models.connect.dialog': '제공자 연결',
@@ -560,13 +561,13 @@ export const models = defineMessages(
 
     'models.subs.title': '구독',
     'models.subs.lede':
-      'Maru Server에 연결된 구독을 계정별로 묶어 보여 줘요. 토큰과 키는 서버에만 있어요.',
+      'Classify Server에 연결된 구독을 계정별로 묶어 보여 줘요. 토큰과 키는 서버에만 있어요.',
     'models.subs.add': '구독 추가',
     'models.subs.loading': '구독을 불러오는 중…',
     'models.subs.emptyConnected':
       '아직 연결된 구독이 없어요. API 키를 추가하거나 구독에 로그인하세요.',
     'models.subs.emptyNoServer':
-      '아직 연결된 구독이 없어요. 연결 설정에서 Maru Server와 페어링하면 구독을 볼 수 있어요.',
+      '아직 연결된 구독이 없어요. 연결 설정에서 Classify Server와 페어링하면 구독을 볼 수 있어요.',
     'models.subs.backupAdvice':
       '플랜이 한도에 도달하거나 로그인이 끝나도 봇이 계속 답장하도록, 구독마다 API 키 같은 두 번째 계정을 추가하세요. 그다음 모델 대체 순서에 대체 모델로 추가하세요.',
     'models.subs.addApiKey': 'API 키 추가',
@@ -575,9 +576,9 @@ export const models = defineMessages(
     'models.subs.copyFailed': '클립보드에 복사하지 못했어요.',
     'models.subs.done': '완료했어요.',
     'models.subs.deviceCodeHint':
-      '로그인 페이지를 열고 이 코드를 입력하세요. 브라우저에서 끝나면 Maru가 마무리해요.',
+      '로그인 페이지를 열고 이 코드를 입력하세요. 브라우저에서 끝나면 Classify가 마무리해요.',
     'models.subs.deviceLinkHint':
-      '이 링크를 열고 로그인을 마치세요. 브라우저에서 끝나면 Maru가 마무리해요.',
+      '이 링크를 열고 로그인을 마치세요. 브라우저에서 끝나면 Classify가 마무리해요.',
     'models.subs.verificationUrl': '인증 URL',
     'models.subs.verificationUrlFor': '{device} 인증 URL',
     'models.subs.copyVerificationUrlFor': '{device} 인증 URL 복사',
@@ -596,11 +597,11 @@ export const models = defineMessages(
     'models.subs.useApiKey': 'API 키 사용',
     'models.subs.checkAgain': '다시 확인',
     'models.subs.keyHint':
-      '{device}에 쓸 API 키를 붙여넣으세요. 서버로 바로 보내고 Maru에는 저장하지 않아요.',
+      '{device}에 쓸 API 키를 붙여넣으세요. 서버로 바로 보내고 Classify에는 저장하지 않아요.',
     'models.subs.apiKeyFor': '{device} API 키',
     'models.subs.submitKey': '키 제출',
     'models.subs.planNotShared':
-      '다시 로그인해 Maru가 플랜을 쓰도록 허용하거나, API 키를 추가하세요.',
+      '다시 로그인해 Classify가 플랜을 쓰도록 허용하거나, API 키를 추가하세요.',
     'models.cli.label': 'CLI',
     'models.cli.notInstalled': '설치되지 않음',
     'models.cli.installed': '설치됨',
@@ -612,7 +613,7 @@ export const models = defineMessages(
     'models.subs.devices': '기기 {count}대',
     'models.subs.devicesOf': '{name} 기기',
     'models.subs.device': '기기',
-    'models.subs.deviceDescription': '이 계정을 저장할 연결된 Maru Server예요.',
+    'models.subs.deviceDescription': '이 계정을 저장할 연결된 Classify Server예요.',
     'models.subs.selectDevice': '기기 선택',
     'models.subs.kind': '종류',
     'models.subs.kindDescription': '구독 또는 API 키를 고르세요.',
@@ -626,8 +627,8 @@ export const models = defineMessages(
     'models.subs.labelName': '구독 레이블',
     'models.subs.anthropicBackup': 'Anthropic 백업',
     'models.subs.chatgptNote':
-      'ChatGPT로 로그인하면 이 컴퓨터에서 브라우저가 열려요. Maru가 플랜을 쓰도록 허용하면 로그인 정보는 {device}(으)로 옮겨지고 이 컴퓨터에는 아무것도 남지 않아요.',
-    'models.subs.yourServer': '내 Maru Server',
+      'ChatGPT로 로그인하면 이 컴퓨터에서 브라우저가 열려요. Classify가 플랜을 쓰도록 허용하면 로그인 정보는 {device}(으)로 옮겨지고 이 컴퓨터에는 아무것도 남지 않아요.',
+    'models.subs.yourServer': '내 Classify Server',
     'models.subs.provider': '제공자',
     'models.subs.providerDescription': '이 API 키의 모델 제공자예요.',
     'models.subs.providerName': 'API 키 제공자',
@@ -675,7 +676,7 @@ export const models = defineMessages(
     'models.fallback.noBots': '아직 봇이 없어요.',
     'models.fallback.editFor': '{name}의 대체 모델 편집',
     'models.fallback.lede':
-      '위의 모델 메뉴에서 모델을 고르면 Maru가 계정 체인을 만들어요. 이 고급 편집기에서 계정을 고정하거나 대체 순서를 직접 정할 수 있어요. 저장을 눌러야만 저장해요.',
+      '위의 모델 메뉴에서 모델을 고르면 Classify가 계정 체인을 만들어요. 이 고급 편집기에서 계정을 고정하거나 대체 순서를 직접 정할 수 있어요. 저장을 눌러야만 저장해요.',
     'models.fallback.title': '고급: 모델 대체 순서',
   },
 )

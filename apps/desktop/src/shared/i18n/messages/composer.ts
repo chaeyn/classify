@@ -84,7 +84,7 @@ export const composer = defineMessages(
     'composer.upload.waitingLabel': 'Waiting for uploads',
     'composer.upload.removeFailed': 'Remove the files that failed to upload to send.',
     'composer.upload.unavailable': 'Uploads need the desktop app.',
-    'composer.upload.notConnected': 'Not connected to a Maru Server.',
+    'composer.upload.notConnected': 'Not connected to a Classify Server.',
     'composer.upload.tooLarge': '{name} is over the {limit} limit.',
     'composer.upload.unreadable': 'Could not read {name}.',
     'composer.upload.changed': '{name} changed while it was uploading.',
@@ -106,18 +106,18 @@ export const composer = defineMessages(
     'composer.voice.transcribing': 'Transcribing…',
     'composer.voice.cancel': 'Cancel voice input',
     'composer.voice.notInstalled':
-      'Voice input needs {program} on Maru Server. The setup guide has the steps.',
+      'Voice input needs {program} on Classify Server. The setup guide has the steps.',
     'composer.voice.noModel':
-      'Voice input needs a {engine} model on Maru Server. The setup guide has the steps.',
+      'Voice input needs a {engine} model on Classify Server. The setup guide has the steps.',
     'composer.voice.installBuiltin':
       'Voice input needs the built-in voice engine. Install it in Settings > Voice.',
     'composer.voice.noEngine':
-      'No speech engine is ready on Maru Server. The setup guide has the steps.',
+      'No speech engine is ready on Classify Server. The setup guide has the steps.',
     'composer.voice.guide': 'Setup guide',
     'composer.voice.microphoneMac':
-      'Maru cannot use the microphone. Allow it in System Settings > Privacy & Security > Microphone.',
+      'Classify cannot use the microphone. Allow it in System Settings > Privacy & Security > Microphone.',
     'composer.voice.microphone':
-      'Maru cannot use the microphone. Check that one is connected and allowed in your system settings.',
+      'Classify cannot use the microphone. Check that one is connected and allowed in your system settings.',
     'composer.voice.silence': 'No speech was heard.',
     'composer.voice.failed': 'Voice input failed. {error}',
     'composer.stopping': 'Stopping…',
@@ -135,7 +135,7 @@ export const composer = defineMessages(
     'composer.open.openWith': 'Open with…',
     'composer.open.missing': "This file can't be found.",
     'composer.open.showFolder': 'Show folder',
-    'composer.open.remote': 'This file is on your Maru Server.',
+    'composer.open.remote': 'This file is on your Classify Server.',
     'composer.open.downloadAndOpen': 'Download and open',
     'composer.open.failed': "Couldn't open this file.",
     'composer.open.saveToDownloads': 'Save to Downloads',
@@ -245,7 +245,7 @@ export const composer = defineMessages(
     'composer.upload.waitingLabel': '업로드 기다리는 중',
     'composer.upload.removeFailed': '보내려면 업로드하지 못한 파일을 제거해 주세요.',
     'composer.upload.unavailable': '업로드는 데스크톱 앱에서만 할 수 있어요.',
-    'composer.upload.notConnected': 'Maru Server에 연결되어 있지 않아요.',
+    'composer.upload.notConnected': 'Classify Server에 연결되어 있지 않아요.',
     'composer.upload.tooLarge': '{name} 파일이 {limit} 제한을 넘어요.',
     'composer.upload.unreadable': '{name}을(를) 읽지 못했어요.',
     'composer.upload.changed': '업로드하는 동안 {name}이(가) 바뀌었어요.',
@@ -266,18 +266,18 @@ export const composer = defineMessages(
     'composer.voice.transcribing': '받아쓰는 중…',
     'composer.voice.cancel': '음성 입력 취소',
     'composer.voice.notInstalled':
-      '음성 입력에는 Maru Server에 {program}이(가) 필요해요. 설정 가이드에 방법이 있어요.',
+      '음성 입력에는 Classify Server에 {program}이(가) 필요해요. 설정 가이드에 방법이 있어요.',
     'composer.voice.noModel':
-      '음성 입력에는 Maru Server에 {engine} 모델이 필요해요. 설정 가이드에 방법이 있어요.',
+      '음성 입력에는 Classify Server에 {engine} 모델이 필요해요. 설정 가이드에 방법이 있어요.',
     'composer.voice.installBuiltin':
       '음성 입력에는 내장 음성 엔진이 필요해요. 설정 > 음성에서 설치하세요.',
     'composer.voice.noEngine':
-      'Maru Server에 준비된 음성 인식 엔진이 없어요. 설정 가이드에 방법이 있어요.',
+      'Classify Server에 준비된 음성 인식 엔진이 없어요. 설정 가이드에 방법이 있어요.',
     'composer.voice.guide': '설정 가이드',
     'composer.voice.microphoneMac':
-      'Maru가 마이크를 사용할 수 없어요. 시스템 설정 > 개인정보 보호 및 보안 > 마이크에서 허용하세요.',
+      'Classify가 마이크를 사용할 수 없어요. 시스템 설정 > 개인정보 보호 및 보안 > 마이크에서 허용하세요.',
     'composer.voice.microphone':
-      'Maru가 마이크를 사용할 수 없어요. 마이크가 연결되어 있고 시스템 설정에서 허용되어 있는지 확인하세요.',
+      'Classify가 마이크를 사용할 수 없어요. 마이크가 연결되어 있고 시스템 설정에서 허용되어 있는지 확인하세요.',
     'composer.voice.silence': '말소리가 들리지 않았어요.',
     'composer.voice.failed': '음성 입력에 실패했어요. {error}',
     'composer.stopping': '멈추는 중…',
@@ -295,7 +295,7 @@ export const composer = defineMessages(
     'composer.open.openWith': '다른 앱으로 열기…',
     'composer.open.missing': '이 파일을 찾을 수 없어요.',
     'composer.open.showFolder': '폴더 보기',
-    'composer.open.remote': '이 파일은 Maru Server에 있어요.',
+    'composer.open.remote': '이 파일은 Classify Server에 있어요.',
     'composer.open.downloadAndOpen': '내려받아 열기',
     'composer.open.failed': '이 파일을 열 수 없어요.',
     'composer.open.saveToDownloads': '다운로드 폴더에 저장',
