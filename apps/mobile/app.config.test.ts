@@ -28,6 +28,19 @@ test('app.json sets the Classify identity, schemes, and permission copy', () => 
   assert.deepEqual(expo.scheme, ['classify', 'maru']);
   assert.equal(expo.ios.bundleIdentifier, 'com.chaeyn.classify');
   assert.equal(expo.android.package, 'com.chaeyn.classify');
+  const camera = expo.plugins.find(
+    (plugin: unknown) => Array.isArray(plugin) && plugin[0] === 'expo-camera',
+  );
+  assert.ok(Array.isArray(camera));
+  const cameraOptions = camera[1] as {
+    cameraPermission: string;
+    microphonePermission: boolean;
+    recordAudioAndroid: boolean;
+  };
+  assert.match(cameraOptions.cameraPermission, /Classify/);
+  assert.doesNotMatch(cameraOptions.cameraPermission, /\bMaru\b/);
+  assert.equal(cameraOptions.microphonePermission, false);
+  assert.equal(cameraOptions.recordAudioAndroid, false);
   const imagePicker = expo.plugins.find(
     (plugin: unknown) => Array.isArray(plugin) && plugin[0] === 'expo-image-picker',
   );
