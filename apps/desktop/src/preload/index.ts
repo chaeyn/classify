@@ -110,7 +110,14 @@ import { CATCH_UP_CHANNELS, type CatchUpApi } from '../shared/catch-up'
 import { REPLY_SUGGEST_CHANNELS, type ReplySuggestApi } from '../shared/reply-suggest'
 import { WEBSEARCH_CHANNELS, type WebSearchApi } from '../shared/websearch'
 import { TYPESAFE_CHANNELS, type TypesafeApi } from '../shared/typesafe'
-import { VOICE_CHANNELS, type VoiceApi, type VoicePartial } from '../shared/voice'
+import {
+  SPEECH_CHANNELS,
+  VOICE_CHANNELS,
+  type VoiceApi,
+  type VoiceDeviceApi,
+  type VoiceDevicePartial,
+  type VoicePartial,
+} from '../shared/voice'
 import { HANDOFF_CHANNELS, type HandoffApi } from '../shared/handoff'
 import { TEAM_MEMORY_CHANNELS, type TeamMemoryApi } from '../shared/teamMemory'
 import { TEAM_ROUTING_CHANNELS, type TeamRoutingApi } from '../shared/teamRoutingAdmin'
@@ -428,6 +435,23 @@ const voice: VoiceApi = {
     ipcRenderer.on(VOICE_CHANNELS.partial, handle)
     return () => {
       ipcRenderer.removeListener(VOICE_CHANNELS.partial, handle)
+    }
+  },
+}
+
+const speech: VoiceDeviceApi = {
+  available: () => ipcRenderer.invoke(SPEECH_CHANNELS.available),
+  open: () => ipcRenderer.invoke(SPEECH_CHANNELS.open),
+  push: (session, audio) => ipcRenderer.invoke(SPEECH_CHANNELS.push, session, audio),
+  close: (session) => ipcRenderer.invoke(SPEECH_CHANNELS.close, session),
+  cancel: (session) => ipcRenderer.invoke(SPEECH_CHANNELS.cancel, session),
+  onPartial(listener) {
+    const handle = (_event: Electron.IpcRendererEvent, partial: VoiceDevicePartial) => {
+      listener(partial)
+    }
+    ipcRenderer.on(SPEECH_CHANNELS.partial, handle)
+    return () => {
+      ipcRenderer.removeListener(SPEECH_CHANNELS.partial, handle)
     }
   },
 }
@@ -819,6 +843,7 @@ const bridge: MaruBridge = {
   websearch,
   typesafe,
   voice,
+  speech,
   handoff,
   quick,
   serverDevices,

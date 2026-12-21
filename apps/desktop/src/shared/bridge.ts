@@ -28,7 +28,7 @@ import type { CatchUpApi } from './catch-up'
 import type { ReplySuggestApi } from './reply-suggest'
 import type { WebSearchApi } from './websearch'
 import type { TypesafeApi } from './typesafe'
-import type { VoiceApi } from './voice'
+import type { VoiceApi, VoiceDeviceApi } from './voice'
 import type { HandoffApi } from './handoff'
 import type { QuickApi } from './quick'
 import type { ImportApi } from './import'
@@ -81,6 +81,7 @@ export interface MaruBridge {
   readonly websearch?: WebSearchApi
   readonly typesafe?: TypesafeApi
   readonly voice?: VoiceApi
+  readonly speech?: VoiceDeviceApi
   readonly handoff?: HandoffApi
   readonly quick?: QuickApi
   readonly serverDevices: ServerDevicesApi

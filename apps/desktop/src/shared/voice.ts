@@ -26,6 +26,15 @@ export const VOICE_CHANNELS = {
   partial: 'voice:partial',
 } as const
 
+export const SPEECH_CHANNELS = {
+  available: 'speech:available',
+  open: 'speech:open',
+  push: 'speech:push',
+  close: 'speech:close',
+  cancel: 'speech:cancel',
+  partial: 'speech:partial',
+} as const
+
 export type VoiceStatus = Result<'voice.status'>
 
 export type VoiceSpeech = { audio: Uint8Array; rate: number; done: boolean }
@@ -38,6 +47,20 @@ export type VoiceResult<T> =
   | { ok: true; value: T }
   | { ok: false; code: 'offline' | 'failed' | 'unspeakable'; error: string }
   | { ok: false; code: 'outdated'; error: string; missing: FeatureMissing }
+
+export type VoiceDevicePartial = { readonly session: string; readonly text: string }
+
+export type VoiceDeviceResult<T> =
+  { ok: true; value: T } | { ok: false; code: 'unavailable' | 'failed'; error: string }
+
+export type VoiceDeviceApi = {
+  available(): Promise<boolean>
+  open(): Promise<VoiceDeviceResult<{ session: string }>>
+  push(session: string, audio: Uint8Array): Promise<VoiceDeviceResult<null>>
+  close(session: string): Promise<VoiceDeviceResult<{ text: string }>>
+  cancel(session: string): Promise<VoiceDeviceResult<null>>
+  onPartial?(listener: (partial: VoiceDevicePartial) => void): () => void
+}
 
 export type VoiceApi = {
   status(): Promise<VoiceResult<VoiceStatus>>

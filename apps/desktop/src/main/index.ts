@@ -111,6 +111,8 @@ import { registerWebSearchIpc } from './server/websearch-ipc'
 import { createTypesafeService, registerTypesafeIpc } from './server/typesafe'
 import { createVoiceService } from './server/voice'
 import { registerVoiceIpc } from './server/voice-ipc'
+import { createSpeechDevice, loadNativeSpeech, speechLocale } from './speech/device'
+import { registerSpeechIpc } from './speech/ipc'
 import { allowsMicrophone, askMicrophone } from './microphone'
 import { createHandoffService } from './server/handoff'
 import { registerHandoffIpc } from './server/handoff-ipc'
@@ -727,6 +729,23 @@ async function runApp(): Promise<void> {
     ),
     getWindow: () => mainWindow,
   })
+  const speechAddon = loadNativeSpeech({
+    platform: process.platform,
+    load: () => {
+      const require = createRequire(__filename)
+      return require(join(__dirname, '..', 'macos-speech.node')) as unknown
+    },
+    log: (message) => log.warn('speech', message),
+  })
+  const stopSpeechIpc = registerSpeechIpc({
+    ipc: ipcMain,
+    device: createSpeechDevice({
+      addon: speechAddon,
+      locale: () => speechLocale(currentLanguage()),
+      log: (message) => log.warn('speech', message),
+    }),
+    getWindow: () => mainWindow,
+  })
   const stopHandoffIpc = registerHandoffIpc({
     ipc: ipcMain,
     service: createHandoffService(maruServerAccountSource(maruServer)),
@@ -755,6 +774,7 @@ async function runApp(): Promise<void> {
     stopWebSearchIpc()
     stopTypesafeIpc()
     stopVoiceIpc()
+    stopSpeechIpc()
     stopHandoffIpc()
     stopTaskModelsIpc()
     taskModels.stop()
