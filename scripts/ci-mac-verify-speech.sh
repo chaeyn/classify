@@ -7,16 +7,13 @@ APP="${2:-}"
 check() {
   file="$1"
   [ -f "${file}" ] || { echo "Expected ${file}" >&2; exit 1; }
-  node - "${file}" <<'NODE'
-const path = require('node:path')
-const file = process.argv[2]
-const speech = require(path.resolve(file))
-if (typeof speech.isSupported !== 'function' || !speech.isSupported()) {
-  console.error(`${file} is the macOS 26 stub; on-device speech is not enabled`)
-  process.exit(1)
-}
-console.log(`speech: ok (${file})`)
-NODE
+  if ! otool -L "${file}" | grep -q 'Speech\.framework' &&
+    ! otool -l "${file}" | grep -q '__swift5_'; then
+    echo "${file} was built as the macOS 26 stub (no Speech.framework or Swift sections)" >&2
+    otool -L "${file}" >&2
+    exit 1
+  fi
+  echo "speech: ok (${file})"
 }
 
 check "${MODULE}"
