@@ -1,5 +1,5 @@
 import type { App } from 'electron'
-import { RETURN_SCHEME } from './sign-in-return'
+import { RETURN_SCHEMES } from './sign-in-return'
 
 type ProtocolApp = Pick<
   App,
@@ -14,9 +14,13 @@ export function registerReturnScheme(
   app: ProtocolApp,
   env: NodeJS.ProcessEnv = process.env,
 ): boolean {
-  if (benchMode(env)) return false
-  if (!app.isPackaged || app.isDefaultProtocolClient(RETURN_SCHEME)) return false
-  return app.setAsDefaultProtocolClient(RETURN_SCHEME)
+  if (benchMode(env) || !app.isPackaged) return false
+  let registered = false
+  for (const scheme of RETURN_SCHEMES) {
+    if (app.isDefaultProtocolClient(scheme)) continue
+    if (app.setAsDefaultProtocolClient(scheme)) registered = true
+  }
+  return registered
 }
 
 export function startMacServer<M extends { run(): Promise<void> }>(

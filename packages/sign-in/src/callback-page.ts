@@ -25,7 +25,8 @@ export type CallbackPageInput = {
   readonly returnUrl?: string;
 };
 
-export const RETURN_SCHEME = "maru:";
+export const RETURN_SCHEME = "classify:";
+const RETURN_SCHEMES = new Set([RETURN_SCHEME, "maru:"]);
 
 export const CALLBACK_TEXT = {
   en: {
@@ -61,7 +62,7 @@ export function returnUrlOf(raw: string | undefined): string | undefined {
   if (raw === undefined) return undefined;
   try {
     const url = new URL(raw);
-    return url.protocol === RETURN_SCHEME ? url.href : undefined;
+    return RETURN_SCHEMES.has(url.protocol) ? url.href : undefined;
   } catch {
     return undefined;
   }
