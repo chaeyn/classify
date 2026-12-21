@@ -16,6 +16,7 @@ registerHooks({
       if (existsSync(candidate)) return nextResolve(pathToFileURL(candidate).href, context);
       return nextResolve(specifier, context);
     }
+    if (existsSync(`${base}.ts`)) return nextResolve(pathToFileURL(`${base}.ts`).href, context);
     const index = path.join(base, 'index.ts');
     if (existsSync(index)) return nextResolve(pathToFileURL(index).href, context);
     return nextResolve(specifier, context);
@@ -24,6 +25,7 @@ registerHooks({
 
 const { createScanGate, decidePairLink, isPairLink, mapPairBodyError, mapPairNetworkError, mapPairStatus } =
   await import('./pairLink.ts');
+const { redirectSystemPath } = await import('../app/+native-intent.ts');
 
 const ADDRESS = 'wss://classify.example.com';
 const addressLink = (params: string) => `classify://pair?u=${encodeURIComponent(ADDRESS)}&c=ABCDE-FGHJK${params}`;
@@ -99,6 +101,14 @@ test('decidePairLink ignores links that are not pairing links', () => {
   ]) {
     assert.deepEqual(decidePairLink(raw, false), { kind: 'ignore' }, raw);
   }
+});
+
+test('native intent leaves pairing links to the root handler', () => {
+  assert.equal(redirectSystemPath({ path: addressLink(''), initial: true }), null);
+  assert.equal(redirectSystemPath({ path: KEY_LINK, initial: false }), null);
+  assert.equal(redirectSystemPath({ path: '/pair?u=x', initial: false }), null);
+  assert.equal(redirectSystemPath({ path: null, initial: true }), null);
+  assert.equal(redirectSystemPath({ path: '/settings/general', initial: false }), '/settings/general');
 });
 
 test('scan gate debounces the same payload within its window', () => {
