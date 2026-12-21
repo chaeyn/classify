@@ -5,7 +5,7 @@ import type { Agent, Routine } from '../../shared/assistant'
 import type { MemoryTypeList } from '../../shared/memory'
 import type { MemoryType } from '../../shared/memory-layout'
 import { botAppearanceStore } from './botAppearance'
-import { BotInfo } from './BotInfo'
+import { BotInfo, BotInfoRail } from './BotInfo'
 import { loadPinnedBots, resetPinnedBotsCache } from './pinnedBots'
 import { UiProvider } from './ui'
 
@@ -152,6 +152,20 @@ describe('BotInfo', () => {
     expect(onOpenSettings).toHaveBeenCalledWith('memory', agent.id)
     expect(onClose).toHaveBeenCalled()
     expect(dispatch).not.toHaveBeenCalled()
+  })
+
+  it('does not show Computer or Voice chat sections in the rail', () => {
+    render(
+      <UiProvider container={document.body}>
+        <BotInfoRail agent={agent} onClose={vi.fn()} onOpenMemory={vi.fn()} />
+      </UiProvider>,
+    )
+    expect(screen.getByRole('region', { name: 'Routines' })).toBeTruthy()
+    expect(screen.queryByRole('region', { name: 'Computer' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Voice chat' })).toBeNull()
+    expect(screen.queryByText('Bot’s computer')).toBeNull()
+    expect(screen.queryByText('No active session')).toBeNull()
+    expect(screen.queryByText('Voice chat is coming soon.')).toBeNull()
   })
 
   it('sends shared skills and tools to account settings', () => {
