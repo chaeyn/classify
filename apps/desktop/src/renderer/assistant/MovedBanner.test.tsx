@@ -31,7 +31,7 @@ describe('the moved banner', () => {
         onChooseReach={vi.fn()}
       />,
     )
-    expect(screen.getByText('Maru moved to Home server on 2026-01-02.')).toBeTruthy()
+    expect(screen.getByText('Classify moved to Home server on 2026-01-02.')).toBeTruthy()
     expect(move).not.toHaveBeenCalled()
 
     await act(async () => {

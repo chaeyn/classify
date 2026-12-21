@@ -1068,7 +1068,7 @@ describe('Composer voice input', () => {
           error: 'This needs a newer Maru Server. Update Maru Server.',
           missing: { side: 'server', feature: 'voice.status' },
         }),
-      text: 'This needs a newer Maru Server. Update Maru Server.',
+      text: 'This needs a newer Classify Server. Update Classify Server.',
     },
     {
       name: 'no built-in engine installed',
@@ -1088,7 +1088,7 @@ describe('Composer voice input', () => {
             stt: [{ ...NANO, engine: 'whisper-cpp', ready: false, reason: 'not_installed' }],
           },
         }),
-      text: 'Voice input needs whisper-cpp on Maru Server. The setup guide has the steps.',
+      text: 'Voice input needs whisper-cpp on Classify Server. The setup guide has the steps.',
     },
     {
       name: 'no model',
@@ -1097,18 +1097,18 @@ describe('Composer voice input', () => {
           ok: true,
           value: { stt: [{ ...NANO, ready: false, reason: 'no_model' }] },
         }),
-      text: 'Voice input needs a Cohere Transcribe Nano model on Maru Server. The setup guide has the steps.',
+      text: 'Voice input needs a Cohere Transcribe Nano model on Classify Server. The setup guide has the steps.',
     },
     {
       name: 'a refused microphone',
       setup: (voice: ReturnType<typeof fakeVoice>) => voice.api.microphone.mockResolvedValue(false),
-      text: 'Maru cannot use the microphone. Check that one is connected and allowed in your system settings.',
+      text: 'Classify cannot use the microphone. Check that one is connected and allowed in your system settings.',
     },
     {
       name: 'an absent microphone',
       setup: (voice: ReturnType<typeof fakeVoice>) =>
         voice.capture.start.mockRejectedValue(new MicrophoneUnavailableError('NotFoundError')),
-      text: 'Maru cannot use the microphone. Check that one is connected and allowed in your system settings.',
+      text: 'Classify cannot use the microphone. Check that one is connected and allowed in your system settings.',
     },
   ])('explains $name in the title bar and records nothing', async ({ setup, text }) => {
     const voice = fakeVoice()
@@ -1138,7 +1138,7 @@ describe('Composer voice input', () => {
     await settle()
     expect(
       within(host).getByText(
-        'Maru cannot use the microphone. Allow it in System Settings > Privacy & Security > Microphone.',
+        'Classify cannot use the microphone. Allow it in System Settings > Privacy & Security > Microphone.',
       ),
     ).toBeTruthy()
     expect(voice.api.open).not.toHaveBeenCalled()

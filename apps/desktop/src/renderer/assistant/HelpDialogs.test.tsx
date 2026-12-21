@@ -39,7 +39,7 @@ describe('WhatsNewDialog', () => {
       <WhatsNewDialog version="20261218.0" notes={STABLE_CHANGELOG_FIXTURE} onClose={onClose} />,
     )
     const dialog = screen.getByRole('dialog', { name: "What's new" })
-    expect(dialog.textContent).toContain('Maru 20261218.0')
+    expect(dialog.textContent).toContain('Classify 20261218.0')
     expect(dialog.textContent).not.toContain('##')
     expect(dialog.textContent).not.toContain('](')
     expect(dialog.textContent).not.toContain('94cee69')

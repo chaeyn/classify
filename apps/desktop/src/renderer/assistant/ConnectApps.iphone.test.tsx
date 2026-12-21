@@ -74,7 +74,7 @@ describe('Connect apps, iPhone', () => {
     const connects = mount()
     await openIphone()
     expect(
-      screen.getByText('Open Maru on the Mac the iPhone plugs into, and connect it there.'),
+      screen.getByText('Open Classify on the Mac the iPhone plugs into, and connect it there.'),
     ).toBeTruthy()
     const button = screen.getByRole('button', { name: 'Connect iPhone' })
     expect(button.hasAttribute('disabled')).toBe(true)

@@ -234,16 +234,16 @@ describe('run card', () => {
     installDevicesSnapshot('online')
     const device = { ...card(null), command: 'crontab -l', device: 'dev-main' }
     render(<RunCard message={message('run-3', 'assistant', '', 1)} card={device} />)
-    expect(await screen.findByText(/Opens in a Maru Terminal tab on test-box/)).toBeTruthy()
+    expect(await screen.findByText(/Opens in a Classify Terminal tab on test-box/)).toBeTruthy()
     expect(screen.getByText(/stays out of the chat/)).toBeTruthy()
-    expect(screen.queryByText(/No Maru app is connected/)).toBeNull()
+    expect(screen.queryByText(/No Classify app is connected/)).toBeNull()
   })
 
   it('says no Maru app is connected and opens the system terminal when the machine has no online app', async () => {
     installDevicesSnapshot(null)
     const device = { ...card(null), command: 'crontab -l', device: 'dev-main' }
     render(<RunCard message={message('run-3', 'assistant', '', 1)} card={device} />)
-    expect(await screen.findByText(/No Maru app is connected on test-box/)).toBeTruthy()
+    expect(await screen.findByText(/No Classify app is connected on test-box/)).toBeTruthy()
     expect(screen.getByText(/opens in that computer's terminal/)).toBeTruthy()
     expect(screen.getByText(/stays out of the chat/)).toBeTruthy()
   })

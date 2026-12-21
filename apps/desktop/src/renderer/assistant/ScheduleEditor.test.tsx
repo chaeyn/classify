@@ -101,6 +101,6 @@ describe('ScheduleEditorInline picks the editor from the schedule kind', () => {
     })
     expect(dayChips()).toBeNull()
     expect(save()).toBeNull()
-    expect(screen.getByText(/System job. Maru cannot change its schedule./)).toBeTruthy()
+    expect(screen.getByText(/System job. Classify cannot change its schedule./)).toBeTruthy()
   })
 })

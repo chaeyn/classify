@@ -210,10 +210,10 @@ describe('ChatGPT sign-in from the desktop', () => {
 
     expect(await added).toEqual({
       ok: true,
-      message: 'Signed in. Your plan is shared with Maru Server.',
+      message: 'Signed in. Your plan is shared with Classify Server.',
     })
     expect(page).toContain('data-state="ok"')
-    expect(page).toContain('Signed in. Your plan is shared with Maru Server.')
+    expect(page).toContain('Signed in. Your plan is shared with Classify Server.')
     expect(page).toContain('href="maru://sign-in?to=models"')
     expect(h.finished.count).toBe(1)
     expect(h.adds()).toEqual([
@@ -289,7 +289,7 @@ describe('ChatGPT sign-in from the desktop', () => {
     expect(await added).toEqual({
       ok: false,
       error:
-        'Plan sharing was not granted. Sign in again and allow Maru to use your plan, or add an API key.',
+        'Plan sharing was not granted. Sign in again and allow Classify to use your plan, or add an API key.',
       reason: 'planNotShared',
     })
     expect(h.adds()).toEqual([])

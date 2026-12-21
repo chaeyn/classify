@@ -266,7 +266,7 @@ describe('FirstRunExtras', () => {
     renderExtras()
 
     expect(
-      await screen.findAllByText('This needs a newer Maru Server. Update Maru Server.'),
+      await screen.findAllByText('This needs a newer Classify Server. Update Classify Server.'),
     ).toHaveLength(3)
   })
 

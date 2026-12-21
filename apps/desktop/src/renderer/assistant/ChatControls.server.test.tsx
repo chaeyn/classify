@@ -483,7 +483,7 @@ describe('composer controls for a Maru Server bot', () => {
     )
     expect(
       await view.findByRole('button', {
-        name: 'Model and effort: Opus 5.5 Medium. Connect to Maru Server to change this.',
+        name: 'Model and effort: Opus 5.5 Medium. Connect to Classify Server to change this.',
       }),
     ).toBeTruthy()
   })

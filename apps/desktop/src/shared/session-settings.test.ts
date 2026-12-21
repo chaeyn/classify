@@ -18,7 +18,7 @@ describe('controlAccess', () => {
     })
     expect(controlAccess(false).permission).toEqual({
       ok: false,
-      reason: 'Connect to Maru Server to change this.',
+      reason: 'Connect to Classify Server to change this.',
     })
   })
 })
@@ -93,7 +93,7 @@ describe('in Korean', () => {
     expect(permissionItems('guarded', { ok: true })[0]?.label).toBe('기본값 (먼저 묻기)')
     expect(controlAccess(false).model).toEqual({
       ok: false,
-      reason: '바꾸려면 Maru Server에 연결하세요.',
+      reason: '바꾸려면 Classify Server에 연결하세요.',
     })
   })
 })

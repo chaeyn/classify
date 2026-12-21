@@ -101,7 +101,7 @@ describe('Web search settings', () => {
     serve(api, ['hello', 'app.version', 'account.list'])
     renderSection()
     expect(
-      await screen.findByText('This needs a newer Maru Server. Update Maru Server.'),
+      await screen.findByText('This needs a newer Classify Server. Update Classify Server.'),
     ).toBeTruthy()
     expect(api.get).not.toHaveBeenCalled()
     expect(api.googleAccounts).not.toHaveBeenCalled()

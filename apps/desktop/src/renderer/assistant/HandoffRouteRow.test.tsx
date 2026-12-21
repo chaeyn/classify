@@ -152,7 +152,7 @@ describe('hand-off row', () => {
     render(<HandoffRouteRow id="event-1" route={route} />)
     fireEvent.click(screen.getByRole('button', { name: 'Hand over' }))
     expect(
-      await screen.findByText('This needs a newer Maru Server. Update Maru Server.'),
+      await screen.findByText('This needs a newer Classify Server. Update Classify Server.'),
     ).toBeTruthy()
     expect(listToasts()).toEqual([])
   })

@@ -4,16 +4,16 @@ export const connectors = defineMessages(
   {
     'connectors.confirm.removeTitle': 'Remove {name}?',
     'connectors.confirm.removeCustom':
-      'Every account of this connector is signed out and its keys are deleted from Maru Server. Bots can no longer reach it.',
+      'Every account of this connector is signed out and its keys are deleted from Classify Server. Bots can no longer reach it.',
     'connectors.confirm.removePlugin':
       'This removes the {plugin} plugin, every account and key of its connectors, and its skills. Bots can no longer reach them.',
     'connectors.confirm.removePluginWith':
       'This removes the {plugin} plugin with {others}, every account and key of its connectors, and its skills. Bots can no longer reach them.',
     'connectors.confirm.signOutTitle': 'Sign out {address}?',
     'connectors.confirm.signOutDefault':
-      'Its credential is deleted from Maru Server. Calls without a label move to the oldest remaining account.',
+      'Its credential is deleted from Classify Server. Calls without a label move to the oldest remaining account.',
     'connectors.confirm.signOutOther':
-      'Its credential is deleted from Maru Server. Sign in again to use it.',
+      'Its credential is deleted from Classify Server. Sign in again to use it.',
     'connectors.signOut': 'Sign out',
     'connectors.makeDefault': 'Make default',
     'connectors.notes': 'Notes for bots',
@@ -31,7 +31,7 @@ export const connectors = defineMessages(
       'Leave this blank to name the account from the part before @, or type a label such as work. Lowercase letters, digits, and hyphens.',
     'connectors.labelHint':
       'A short label bots use to name this account, such as work or personal. Lowercase letters, digits, and hyphens.',
-    'connectors.secretHint': 'Sealed on Maru Server. It is never shown again or sent to a bot.',
+    'connectors.secretHint': 'Sealed on Classify Server. It is never shown again or sent to a bot.',
     'connectors.settingHint': 'Saved as a setting of this account.',
     'connectors.ownApp': 'Use my own app',
     'connectors.ownAppHint':
@@ -39,10 +39,10 @@ export const connectors = defineMessages(
     'connectors.clientId': 'Client ID',
     'connectors.clientIdHint': 'From the app you created.',
     'connectors.clientSecret': 'Client secret',
-    'connectors.clientSecretHint': 'Optional. Sealed on Maru Server with the sign-in.',
+    'connectors.clientSecretHint': 'Optional. Sealed on Classify Server with the sign-in.',
     'connectors.google.title': 'Your Google client',
     'connectors.google.intro':
-      "Instead of Maru's built-in client, a Google account can sign in with a client you create once in your own Google Cloud project. It is free and needs no app review.",
+      "Instead of Classify's built-in client, a Google account can sign in with a client you create once in your own Google Cloud project. It is free and needs no app review.",
     'connectors.google.step1':
       'In the Google Cloud console, signed in as the account you want to connect, open the personal client page.',
     'connectors.google.step2':
@@ -52,15 +52,15 @@ export const connectors = defineMessages(
     'connectors.google.open': 'Open Google Cloud console',
     'connectors.google.oneAccount':
       'A personal client serves only the account that created it. For another Google account, create its own client.',
-    'connectors.google.secretHint': 'Required. Sealed on Maru Server with the sign-in.',
+    'connectors.google.secretHint': 'Required. Sealed on Classify Server with the sign-in.',
     'connectors.google.missing': 'Enter the client ID and client secret of your Google client.',
     'connectors.google.ownClient': 'Use my own Google client',
     'connectors.google.ownClientHint':
-      "Advanced. Sign in with a client from your own Google Cloud project instead of Maru's.",
+      "Advanced. Sign in with a client from your own Google Cloud project instead of Classify's.",
     'connectors.google.unverified':
-      "Until Google verifies Maru, Google's sign-in page warns that it has not verified this app. Choose Advanced, then Go to Maru, once for each account.",
+      "Until Google verifies Classify, Google's sign-in page warns that it has not verified this app. Choose Advanced, then Go to Classify, once for each account.",
     'connectors.google.noDefault':
-      'This build of Maru has no built-in Google client. Use your own Google client below.',
+      'This build of Classify has no built-in Google client. Use your own Google client below.',
     'connectors.google.gatewayUrl': 'Gateway URL',
     'connectors.google.gatewayHint':
       'Paste the address of a Google gateway you host or were invited to. Mail and files pass through it.',
@@ -80,7 +80,7 @@ export const connectors = defineMessages(
     'connectors.noAccount': 'No account yet. Add one so bots can use it.',
     'connectors.addAccountFor': 'Add {name} account',
     'connectors.addAccount': 'Add account',
-    'connectors.serverOff': 'Maru Server is not connected.',
+    'connectors.serverOff': 'Classify Server is not connected.',
     'connectors.connectApps': 'Connect apps',
     'connectors.accounts': 'Accounts',
     'connectors.permissions': 'Permissions',
@@ -118,7 +118,7 @@ export const connectors = defineMessages(
       'How bots address it, as in wiki/work. Lowercase letters, digits, and hyphens.',
     'connectors.custom.runsAs': 'Runs as',
     'connectors.custom.runsAsHint':
-      'A remote MCP server, or a local command Maru Server starts on the server host.',
+      'A remote MCP server, or a local command Classify Server starts on the server host.',
     'connectors.custom.remoteUrl': 'Remote URL',
     'connectors.custom.localCommand': 'Local command',
     'connectors.custom.url': 'URL',
@@ -144,13 +144,13 @@ export const connectors = defineMessages(
     'connectors.card.ledeRefusedPermission':
       'Signed in, but the service refused a permission. Sign in again to allow it.',
     'connectors.card.ledeSignIn':
-      'Sign in on this computer. The credential goes to Maru Server and never to a bot.',
+      'Sign in on this computer. The credential goes to Classify Server and never to a bot.',
     'connectors.card.connectedName': '{name} connected',
     'connectors.state.connected': 'Connected',
     'connectors.card.connectName': 'Connect {name}',
-    'connectors.card.pairFirst': 'Pair this app with Maru Server to connect.',
+    'connectors.card.pairFirst': 'Pair this app with Classify Server to connect.',
     'connectors.card.connectingAddress': 'Connecting {address}…',
-    'connectors.card.notOnServer': '{address} is not on Maru Server.',
+    'connectors.card.notOnServer': '{address} is not on Classify Server.',
     'connectors.card.chooseConnector': 'Choose a {name} connector',
     'connectors.connecting': 'Connecting…',
     'connectors.apps.chip.all': 'All',
@@ -189,15 +189,15 @@ export const connectors = defineMessages(
       'Figma only allows approved apps to sign in this way. Use a personal access token instead. It reads files and posts comments; it cannot edit a design.',
     'connectors.apps.figmaTokenSettings': 'Open Figma token settings',
     'connectors.apps.help.icloudPassword':
-      'Sign in at appleid.apple.com, open Sign-In and Security, then App-Specific Passwords, and make one for Maru. Never type your Apple ID password here.',
+      'Sign in at appleid.apple.com, open Sign-In and Security, then App-Specific Passwords, and make one for Classify. Never type your Apple ID password here.',
     'connectors.apps.macNote':
-      'Uses iCloud on {name} through macOS, with no password. macOS asks once for Calendar, Reminders, Contacts, and Mail. Works while {name} is on and Maru is running there.',
+      'Uses iCloud on {name} through macOS, with no password. macOS asks once for Calendar, Reminders, Contacts, and Mail. Works while {name} is on and Classify is running there.',
     'connectors.apps.passwordNote': 'Works when the Mac is off.',
     'connectors.apps.connectIphoneOn': 'Connect the iPhone on {name}',
     'connectors.apps.iphoneNote':
       'Plug the iPhone into {name} by USB once and tap Trust. After that it works over the same Wi-Fi.',
     'connectors.apps.iphoneNeedsMac':
-      'Open Maru on the Mac the iPhone plugs into, and connect it there.',
+      'Open Classify on the Mac the iPhone plugs into, and connect it there.',
     'connectors.apps.includes': 'Includes',
     'connectors.apps.nothingElse': 'Nothing else.',
     'connectors.apps.information': 'Information',
@@ -211,7 +211,7 @@ export const connectors = defineMessages(
     'connectors.apps.connectingName': 'Connecting {name}',
     'connectors.apps.retryName': 'Retry {name}',
     'connectors.apps.onThisComputer': 'On this computer',
-    'connectors.apps.includedWithMaru': 'Included with Maru',
+    'connectors.apps.includedWithMaru': 'Included with Classify',
     'connectors.state.loading': 'Connecting',
     'connectors.state.needsAuth': 'Needs sign-in',
     'connectors.state.needsPermission': 'Needs permission',
@@ -233,16 +233,16 @@ export const connectors = defineMessages(
   {
     'connectors.confirm.removeTitle': '{name}을(를) 제거할까요?',
     'connectors.confirm.removeCustom':
-      '이 Connector의 모든 계정에서 로그아웃하고 키를 Maru Server에서 삭제해요. 봇이 더 이상 이 Connector를 쓸 수 없어요.',
+      '이 Connector의 모든 계정에서 로그아웃하고 키를 Classify Server에서 삭제해요. 봇이 더 이상 이 Connector를 쓸 수 없어요.',
     'connectors.confirm.removePlugin':
       '{plugin} 플러그인과 그 Connector의 모든 계정, 키, 스킬을 제거해요. 봇이 더 이상 쓸 수 없어요.',
     'connectors.confirm.removePluginWith':
       '{plugin} 플러그인과 {others}, 그 Connector의 모든 계정, 키, 스킬을 제거해요. 봇이 더 이상 쓸 수 없어요.',
     'connectors.confirm.signOutTitle': '{address}에서 로그아웃할까요?',
     'connectors.confirm.signOutDefault':
-      '인증 정보가 Maru Server에서 삭제돼요. 라벨 없는 호출은 남은 계정 중 가장 오래된 계정으로 옮겨가요.',
+      '인증 정보가 Classify Server에서 삭제돼요. 라벨 없는 호출은 남은 계정 중 가장 오래된 계정으로 옮겨가요.',
     'connectors.confirm.signOutOther':
-      '인증 정보가 Maru Server에서 삭제돼요. 다시 쓰려면 로그인하세요.',
+      '인증 정보가 Classify Server에서 삭제돼요. 다시 쓰려면 로그인하세요.',
     'connectors.signOut': '로그아웃',
     'connectors.makeDefault': '기본으로 설정',
     'connectors.notes': '봇에게 주는 메모',
@@ -261,7 +261,7 @@ export const connectors = defineMessages(
     'connectors.labelHint':
       '봇이 이 계정을 부를 때 쓰는 짧은 라벨이에요(예: work, personal). 영문 소문자, 숫자, 하이픈만 쓸 수 있어요.',
     'connectors.secretHint':
-      'Maru Server에 암호화해 보관해요. 다시 표시되거나 봇에게 전달되지 않아요.',
+      'Classify Server에 암호화해 보관해요. 다시 표시되거나 봇에게 전달되지 않아요.',
     'connectors.settingHint': '이 계정의 설정으로 저장돼요.',
     'connectors.ownApp': '내 앱 사용',
     'connectors.ownAppHint':
@@ -270,10 +270,10 @@ export const connectors = defineMessages(
     'connectors.clientIdHint': '직접 만든 앱에서 확인하세요.',
     'connectors.clientSecret': '클라이언트 시크릿',
     'connectors.clientSecretHint':
-      '선택 사항이에요. 로그인 정보와 함께 Maru Server에 암호화해 보관해요.',
+      '선택 사항이에요. 로그인 정보와 함께 Classify Server에 암호화해 보관해요.',
     'connectors.google.title': '내 Google 클라이언트',
     'connectors.google.intro':
-      'Maru에 들어 있는 클라이언트 대신, 내 Google Cloud 프로젝트에서 한 번 만든 클라이언트로 로그인할 수 있어요. 무료이고 앱 검토도 필요 없어요.',
+      'Classify에 들어 있는 클라이언트 대신, 내 Google Cloud 프로젝트에서 한 번 만든 클라이언트로 로그인할 수 있어요. 무료이고 앱 검토도 필요 없어요.',
     'connectors.google.step1':
       '연결할 계정으로 Google Cloud 콘솔에 로그인한 다음 개인용 클라이언트 페이지를 여세요.',
     'connectors.google.step2':
@@ -283,15 +283,16 @@ export const connectors = defineMessages(
     'connectors.google.open': 'Google Cloud 콘솔 열기',
     'connectors.google.oneAccount':
       '개인용 클라이언트는 만든 계정에서만 쓸 수 있어요. 다른 Google 계정은 그 계정으로 클라이언트를 따로 만드세요.',
-    'connectors.google.secretHint': '필수예요. 로그인 정보와 함께 Maru Server에 암호화해 보관해요.',
+    'connectors.google.secretHint':
+      '필수예요. 로그인 정보와 함께 Classify Server에 암호화해 보관해요.',
     'connectors.google.missing': 'Google 클라이언트의 클라이언트 ID와 시크릿을 입력하세요.',
     'connectors.google.ownClient': '내 Google 클라이언트 사용',
     'connectors.google.ownClientHint':
-      '고급 설정이에요. Maru의 클라이언트 대신 내 Google Cloud 프로젝트의 클라이언트로 로그인해요.',
+      '고급 설정이에요. Classify의 클라이언트 대신 내 Google Cloud 프로젝트의 클라이언트로 로그인해요.',
     'connectors.google.unverified':
-      'Google이 Maru를 확인하기 전까지 Google 로그인 화면에 확인되지 않은 앱이라는 경고가 나와요. 계정마다 한 번, 고급을 누른 다음 Maru(으)로 이동을 고르세요.',
+      'Google이 Classify를 확인하기 전까지 Google 로그인 화면에 확인되지 않은 앱이라는 경고가 나와요. 계정마다 한 번, 고급을 누른 다음 Classify로 이동을 고르세요.',
     'connectors.google.noDefault':
-      '이 Maru 빌드에는 기본 Google 클라이언트가 없어요. 아래에서 내 Google 클라이언트를 사용하세요.',
+      '이 Classify 빌드에는 기본 Google 클라이언트가 없어요. 아래에서 내 Google 클라이언트를 사용하세요.',
     'connectors.google.gatewayUrl': '게이트웨이 URL',
     'connectors.google.gatewayHint':
       '직접 운영하거나 초대받은 Google 게이트웨이 주소를 붙여 넣으세요. 메일과 파일이 이 게이트웨이를 거쳐요.',
@@ -311,7 +312,7 @@ export const connectors = defineMessages(
     'connectors.noAccount': '아직 계정이 없어요. 봇이 쓸 수 있게 계정을 추가하세요.',
     'connectors.addAccountFor': '{name} 계정 추가',
     'connectors.addAccount': '계정 추가',
-    'connectors.serverOff': 'Maru Server에 연결되어 있지 않아요.',
+    'connectors.serverOff': 'Classify Server에 연결되어 있지 않아요.',
     'connectors.connectApps': '앱 연결',
     'connectors.accounts': '계정',
     'connectors.permissions': '권한',
@@ -346,7 +347,7 @@ export const connectors = defineMessages(
       '봇이 부르는 이름이에요(예: wiki/work). 영문 소문자, 숫자, 하이픈만 쓸 수 있어요.',
     'connectors.custom.runsAs': '실행 방식',
     'connectors.custom.runsAsHint':
-      '원격 MCP 서버나, Maru Server가 서버 호스트에서 시작하는 로컬 명령이에요.',
+      '원격 MCP 서버나, Classify Server가 서버 호스트에서 시작하는 로컬 명령이에요.',
     'connectors.custom.remoteUrl': '원격 URL',
     'connectors.custom.localCommand': '로컬 명령',
     'connectors.custom.url': 'URL',
@@ -371,13 +372,13 @@ export const connectors = defineMessages(
     'connectors.card.ledeRefusedPermission':
       '로그인했지만 서비스가 권한을 거부했어요. 허용하려면 다시 로그인하세요.',
     'connectors.card.ledeSignIn':
-      '이 컴퓨터에서 로그인하세요. 인증 정보는 Maru Server로만 가고 봇에게는 전달되지 않아요.',
+      '이 컴퓨터에서 로그인하세요. 인증 정보는 Classify Server로만 가고 봇에게는 전달되지 않아요.',
     'connectors.card.connectedName': '{name} 연결됨',
     'connectors.state.connected': '연결됨',
     'connectors.card.connectName': '{name} 연결',
-    'connectors.card.pairFirst': '연결하려면 이 앱을 Maru Server와 페어링하세요.',
+    'connectors.card.pairFirst': '연결하려면 이 앱을 Classify Server와 페어링하세요.',
     'connectors.card.connectingAddress': '{address} 연결 중…',
-    'connectors.card.notOnServer': 'Maru Server에 {address}이(가) 없어요.',
+    'connectors.card.notOnServer': 'Classify Server에 {address}이(가) 없어요.',
     'connectors.card.chooseConnector': '{name} Connector 선택',
     'connectors.connecting': '연결 중…',
     'connectors.apps.chip.all': '전체',
@@ -416,14 +417,15 @@ export const connectors = defineMessages(
       'Figma는 승인된 앱만 이런 방식으로 로그인할 수 있어요. 대신 개인 액세스 토큰을 사용하세요. 파일과 댓글을 읽고 댓글을 남길 수 있지만 디자인은 편집할 수 없어요.',
     'connectors.apps.figmaTokenSettings': 'Figma 토큰 설정 열기',
     'connectors.apps.help.icloudPassword':
-      'appleid.apple.com에 로그인해 로그인 및 보안 > 앱 암호에서 Maru용 암호를 만드세요. Apple ID 암호는 여기에 입력하지 마세요.',
+      'appleid.apple.com에 로그인해 로그인 및 보안 > 앱 암호에서 Classify용 암호를 만드세요. Apple ID 암호는 여기에 입력하지 마세요.',
     'connectors.apps.macNote':
-      '암호 없이 macOS를 통해 {name}의 iCloud를 사용해요. macOS가 캘린더, 미리 알림, 연락처, 메일 접근을 한 번 물어봐요. {name}이(가) 켜져 있고 Maru가 실행 중일 때 동작해요.',
+      '암호 없이 macOS를 통해 {name}의 iCloud를 사용해요. macOS가 캘린더, 미리 알림, 연락처, 메일 접근을 한 번 물어봐요. {name}이(가) 켜져 있고 Classify가 실행 중일 때 동작해요.',
     'connectors.apps.passwordNote': 'Mac이 꺼져 있어도 동작해요.',
     'connectors.apps.connectIphoneOn': '{name}에서 iPhone 연결',
     'connectors.apps.iphoneNote':
       '처음 한 번 iPhone을 USB로 {name}에 연결하고 신뢰를 누르세요. 그다음부터는 같은 Wi-Fi에서 동작해요.',
-    'connectors.apps.iphoneNeedsMac': 'iPhone을 연결할 Mac에서 Maru를 열고 그곳에서 연결하세요.',
+    'connectors.apps.iphoneNeedsMac':
+      'iPhone을 연결할 Mac에서 Classify를 열고 그곳에서 연결하세요.',
     'connectors.apps.includes': '포함 항목',
     'connectors.apps.nothingElse': '다른 항목은 없어요.',
     'connectors.apps.information': '정보',
@@ -437,7 +439,7 @@ export const connectors = defineMessages(
     'connectors.apps.connectingName': '{name} 연결 중',
     'connectors.apps.retryName': '{name} 다시 시도',
     'connectors.apps.onThisComputer': '이 컴퓨터에서',
-    'connectors.apps.includedWithMaru': 'Maru에 포함',
+    'connectors.apps.includedWithMaru': 'Classify에 포함',
     'connectors.state.loading': '연결 중',
     'connectors.state.needsAuth': '로그인 필요',
     'connectors.state.needsPermission': '권한 필요',

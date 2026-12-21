@@ -294,7 +294,7 @@ describe('TokenUsageSection', () => {
     const section = await screen.findByRole('region', { name: 'Tokens' })
     await waitFor(() =>
       expect(within(section).getByRole('status').textContent).toContain(
-        'This needs a newer Maru Server.',
+        'This needs a newer Classify Server.',
       ),
     )
     expect(within(section).queryByRole('radio', { name: 'Today' })).toBeNull()

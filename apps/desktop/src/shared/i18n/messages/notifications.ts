@@ -20,7 +20,7 @@ export const notifications = defineMessages(
     'notifications.error.phonePushIdle':
       'Phone push idle timeout must be 1, 5, 10, 15, or 30 minutes.',
     'notifications.muteBots': 'Mute bots',
-    'notifications.noBots': 'No bots yet. Connect to Maru Server first.',
+    'notifications.noBots': 'No bots yet. Connect to Classify Server first.',
     'notifications.error.missing': 'Notification settings are missing.',
     'notifications.error.switch': 'Notification setting "{key}" must be on or off.',
     'notifications.error.mutedBots': 'Muted bots must be a list of bot ids.',
@@ -44,7 +44,7 @@ export const notifications = defineMessages(
     'notifications.error.phonePushIdle':
       '휴대폰 알림 대기 시간은 1, 5, 10, 15, 30분 중 하나여야 해요.',
     'notifications.muteBots': '봇 알림 끄기',
-    'notifications.noBots': '아직 봇이 없어요. 먼저 Maru Server에 연결하세요.',
+    'notifications.noBots': '아직 봇이 없어요. 먼저 Classify Server에 연결하세요.',
     'notifications.error.missing': '알림 설정이 없어요.',
     'notifications.error.switch': '알림 설정 "{key}"은(는) 켬 또는 끔이어야 해요.',
     'notifications.error.mutedBots': '알림 끈 봇은 봇 ID 목록이어야 해요.',

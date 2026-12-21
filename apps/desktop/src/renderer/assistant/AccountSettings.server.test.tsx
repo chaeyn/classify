@@ -280,7 +280,7 @@ describe('subscription accounts in Settings → Account', () => {
     expect(within(unshared).getAllByText('Plan sharing not granted').length).toBeGreaterThan(0)
     expect(
       within(unshared).getByText(
-        'Sign in again and allow Maru to use your plan, or add an API key.',
+        'Sign in again and allow Classify to use your plan, or add an API key.',
       ),
     ).toBeTruthy()
     expect(within(unshared).getByRole('button', { name: 'Sign in' })).toBeTruthy()
@@ -319,7 +319,7 @@ describe('subscription accounts in Settings → Account', () => {
 
     await act(async () => browser.finish())
     expect(
-      await within(card).findByText('Signed in. Your plan is shared with Maru Server.'),
+      await within(card).findByText('Signed in. Your plan is shared with Classify Server.'),
     ).toBeTruthy()
     expect(await within(card).findByText('· Plan shared')).toBeTruthy()
     expect(within(card).getByRole('button', { name: 'Sign out' })).toBeTruthy()
@@ -376,7 +376,7 @@ describe('subscription accounts in Settings → Account', () => {
     )
     expect(
       await within(card).findByText(
-        'Plan sharing was not granted. Sign in again and allow Maru to use your plan, or add an API key.',
+        'Plan sharing was not granted. Sign in again and allow Classify to use your plan, or add an API key.',
       ),
     ).toBeTruthy()
     expect(addsSent(server)).toEqual([])
@@ -1274,7 +1274,7 @@ describe('Copilot, Kiro and Auggie accounts on Maru Server', () => {
     const keyInput = await within(card).findByLabelText<HTMLInputElement>('API key for This Mac')
     expect(
       within(card).getByText(
-        'Paste the session JSON from a signed-in machine for Auggie on This Mac. Sent directly to the server and never stored by Maru.',
+        'Paste the session JSON from a signed-in machine for Auggie on This Mac. Sent directly to the server and never stored by Classify.',
       ),
     ).toBeTruthy()
     const badSecret = 'auggie-not-json-canary-12345'

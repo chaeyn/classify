@@ -152,7 +152,7 @@ describe('PaneBody restore states', () => {
 
     renderPane(createPane('terminal', oldKey, paneId))
 
-    expect(screen.getByText('This terminal ended when Maru quit.')).toBeTruthy()
+    expect(screen.getByText('This terminal ended when Classify quit.')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'New terminal' }))
     await waitFor(() =>
       expect(window.maru.runs.openTerminal).toHaveBeenCalledWith({
@@ -191,7 +191,7 @@ describe('PaneBody restore states', () => {
     )
 
     expect(await screen.findByTestId('session-terminal')).toBeTruthy()
-    expect(screen.queryByText('This terminal ended when Maru quit.')).toBeNull()
+    expect(screen.queryByText('This terminal ended when Classify quit.')).toBeNull()
   })
 
   it('a terminal opened from the New pane picker attaches before the listing knows it', async () => {
@@ -206,7 +206,7 @@ describe('PaneBody restore states', () => {
     renderPane(pane)
 
     expect(await screen.findByTestId('session-terminal')).toBeTruthy()
-    expect(screen.queryByText('This terminal ended when Maru quit.')).toBeNull()
+    expect(screen.queryByText('This terminal ended when Classify quit.')).toBeNull()
   })
 
   it('uses the last known folder when opening a new terminal', async () => {
@@ -239,7 +239,7 @@ describe('PaneBody restore states', () => {
       </InPanel>,
     )
 
-    expect(await screen.findByText('This terminal ended when Maru quit.')).toBeTruthy()
+    expect(await screen.findByText('This terminal ended when Classify quit.')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'New terminal' }))
     await waitFor(() =>
       expect(window.maru.runs.openTerminal).toHaveBeenCalledWith({

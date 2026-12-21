@@ -241,7 +241,9 @@ describe('closing a terminal pane (#304)', () => {
   it('asks to confirm while the shell is live', () => {
     renderTerminalPane()
     fireEvent.click(screen.getByRole('button', { name: /^Close/ }))
-    expect(screen.getByText('Maru ends the shell and anything still running in it.')).toBeTruthy()
+    expect(
+      screen.getByText('Classify ends the shell and anything still running in it.'),
+    ).toBeTruthy()
     expect(closeTerminal).not.toHaveBeenCalled()
     expect(closePane).not.toHaveBeenCalled()
   })
@@ -253,7 +255,9 @@ describe('closing a terminal pane (#304)', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /^Close/ }))
     })
-    expect(screen.queryByText('Maru ends the shell and anything still running in it.')).toBeNull()
+    expect(
+      screen.queryByText('Classify ends the shell and anything still running in it.'),
+    ).toBeNull()
     expect(closeTerminal).toHaveBeenCalledWith(KEY)
     expect(closePane).toHaveBeenCalledTimes(1)
   })

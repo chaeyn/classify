@@ -147,7 +147,7 @@ describe('Settings → General on Maru Server', () => {
     })
     const view = openWindow(windowApi(await openDevice(server)), <ServerDefaults />)
     expect(
-      await view.findByText('This needs a newer Maru Server. Update Maru Server.'),
+      await view.findByText('This needs a newer Classify Server. Update Classify Server.'),
     ).toBeTruthy()
     expect(view.queryByRole('switch', { name: 'Reply suggestions' })).toBeNull()
   })
@@ -174,7 +174,7 @@ describe('Settings → General on Maru Server', () => {
       onChange: () => () => undefined,
     }
     const view = openWindow(api, <ServerDefaults />)
-    expect(view.queryByText('Maru Server bots')).toBeNull()
+    expect(view.queryByText('Classify Server bots')).toBeNull()
   })
 })
 

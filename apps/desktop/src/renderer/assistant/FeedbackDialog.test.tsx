@@ -90,7 +90,7 @@ describe('FeedbackDialog', () => {
       screen.getByText(/WARN {2}\[app\] reach <host> failed/, { normalizer: (text) => text }),
     ).toBeTruthy()
     expect(screen.getByText('daemon ready on test-box')).toBeTruthy()
-    expect(screen.getByRole('img', { name: 'Screenshot of the Maru window' })).toHaveProperty(
+    expect(screen.getByRole('img', { name: 'Screenshot of the Classify window' })).toHaveProperty(
       'src',
       draft.screenshot,
     )
@@ -102,7 +102,7 @@ describe('FeedbackDialog', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Attach recent logs' }))
     fireEvent.click(screen.getByRole('checkbox', { name: 'Attach a screenshot of this window' }))
     expect(screen.queryByText('daemon ready on test-box')).toBeNull()
-    expect(screen.queryByRole('img', { name: 'Screenshot of the Maru window' })).toBeNull()
+    expect(screen.queryByRole('img', { name: 'Screenshot of the Classify window' })).toBeNull()
     expect(screen.getByText(/App: 20261207\.1\.0/)).toBeTruthy()
     describeText('The chat froze')
     fireEvent.click(sendButton())
