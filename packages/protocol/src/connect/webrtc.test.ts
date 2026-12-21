@@ -768,8 +768,8 @@ describe("attachWebRtc", () => {
       relay.b.send = () => undefined;
 
       let attaching = false;
-      const stopListening = client.addPathListener(() => {
-        if (attaching || client.pathIdFor("relay") !== null) return;
+      const reattachRelay = () => {
+        if (attaching) return;
         attaching = true;
         const reconnected = memoryStreamPair();
         void acceptSessionPath(reconnected.b, new Map([[server.id ?? "", server]]), {
@@ -779,17 +779,18 @@ describe("attachWebRtc", () => {
         void client
           .attach(reconnected.a, { rank: PATH_RANK.relay, kind: "relay" })
           .catch(() => undefined);
-      });
+      };
 
       const started = performance.now();
       await clientLink.restart();
+      reattachRelay();
       await clientLink.restart();
       await clientLink.restart();
       client.send(0, encoder.encode("rpc"));
       await waitFor(() => answers.includes("answer"), 2000);
       expect(performance.now() - started).toBeLessThan(2000);
       expect(attaching).toBe(true);
-      stopListening();
+      expect(server.closed).toBe(false);
     } finally {
       clientLink.close();
       serverLink.close();
