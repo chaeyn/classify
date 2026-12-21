@@ -1,9 +1,9 @@
 # 0068. Voice: talk to a bot and hear its reply
 
-- Status: accepted (slices 1–9 implemented)
+- Status: accepted (slices 1–9 implemented; slices 10–11 designed)
 - Milestone: after M2
-- Issue: #1512, #1603, #1626
-- Related: [ADR 0034](../adr/0034-voice-engines-on-maru-server.md), [ADR 0036](../adr/0036-built-in-voice-engine-download.md), spec [0009](0009-composer-controls.md) (composer controls), spec [0048](0048-joint-update.md) (feature lists), [Set up voice](../voice.md)
+- Issue: #1512, #1603, #1626, #2328
+- Related: [ADR 0034](../adr/0034-voice-engines-on-maru-server.md), [ADR 0036](../adr/0036-built-in-voice-engine-download.md), [ADR 0063](../adr/0063-device-stt-and-server-gpu-tts.md), spec [0009](0009-composer-controls.md) (composer controls), spec [0048](0048-joint-update.md) (feature lists), spec [0091](0091-settings-trim.md) (settings trim), [Set up voice](../voice.md)
 
 ## Goal
 
@@ -11,7 +11,9 @@ A person cannot talk to a bot or hear its reply. The composer's microphone butto
 
 Maru gets speech-to-text and text-to-speech behind one interface, `VoiceProvider`. Settings > Voice has two choices: a built-in engine that Maru Server downloads on request and runs on its own machine, and one external OpenAI-compatible server the person names.
 
-This spec covers the whole feature. Slices 1 through 8 in [Delivery](#delivery) are implemented. Slice 7 replaced the engines of slices 1, 3, 5, and 6 ([ADR 0036](../adr/0036-built-in-voice-engine-download.md)). Slice 8 replaced Supertonic 3 with Canora Korean.
+This spec covers the whole feature. Slices 1 through 8 in [Delivery](#delivery) are implemented. Slice 7 replaced the engines of slices 1, 3, 5, and 6 ([ADR 0036](../adr/0036-built-in-voice-engine-download.md)). Slice 8 replaced Supertonic 3 with Canora Korean. Slices 10 and 11 ([ADR 0063](../adr/0063-device-stt-and-server-gpu-tts.md)) move speech-to-text to the device on macOS 26+ and iOS 26+ and add a GPU text-to-speech engine on Classify Server with Canora Korean as the CPU fallback.
+
+> Slice 10–11 update: the desktop **Settings > Voice** section described below was removed by spec 0091. Voice engine setup is now CLI-only (`classify settings set --voice-install`, `--voice-install-gpu`, `--voice-external`, `--voice-key`, `--voice-speaker`); mobile Settings shows voice status. Older app versions may still show the section.
 
 ## User stories
 
@@ -39,6 +41,8 @@ This spec covers the whole feature. Slices 1 through 8 in [Delivery](#delivery) 
 ### Where engines run
 
 Engines run in Maru Server, never in the desktop app ([ADR 0034](../adr/0034-voice-engines-on-maru-server.md)). The desktop app records and plays audio. It sends audio to Maru Server over the connection it already has.
+
+Slice 10 changes this for speech-to-text where the device supports it: macOS 26+ and iOS 26+ run Apple's on-device `SpeechAnalyzer` / `SpeechTranscriber` instead of sending audio to the server, and server STT remains the fallback ([ADR 0063](../adr/0063-device-stt-and-server-gpu-tts.md)). Text-to-speech still runs on Classify Server; slice 11 adds a GPU engine tier on the server machine ahead of the CPU Canora Korean fallback.
 
 ### `VoiceProvider`
 
@@ -107,7 +111,7 @@ Every method is a new feature under spec 0048. Only a paired device can call the
 
 | Method | Params | Result |
 | --- | --- | --- |
-| `voice.status` | none | `{ stt: VoiceEngineState[], tts?: VoiceEngineState[], gpuServer?: string \| null, builtin?: VoiceBuiltinState, external?: VoiceExternalState \| null, notice?: string, ttsVoice?: string }`, engines in pick order |
+| `voice.status` | none | `{ stt: VoiceEngineState[], tts?: VoiceEngineState[], gpuServer?: string \| null, builtin?: VoiceBuiltinState, external?: VoiceExternalState \| null, notice?: string, ttsVoice?: string, gpu?: VoiceGpuState }`, engines in pick order |
 | `voice.stt.open` | `{ language: string \| null }` | `{ session }` |
 | `voice.stt.push` | `{ session, audio }` | `{}` |
 | `voice.stt.close` | `{ session }` | `{ text, engine }` |
@@ -117,18 +121,20 @@ Every method is a new feature under spec 0048. Only a paired device can call the
 | `voice.tts.cancel` | `{ session }` | `{}` |
 | `voice.gpu.set` | `{ url: string \| null }` | the `voice.status` result. Kept for older apps |
 | `voice.external.set` | `{ url: string \| null, apiKey?: string \| null }` | the `voice.status` result |
-| `voice.install` | none | the `voice.status` result |
+| `voice.install` | `{ target?: "builtin" \| "gpu-tts" }` (slice 11; omitted means `"builtin"`) | the `voice.status` result |
 | `voice.tts.voice.set` | `{ voice: "seoyeon" \| "minjun" }` | the `voice.status` result |
 
 `VoiceEngineState` is `{ engine, backend, remote, ready, reason }`. Slice 1 named it `SttEngineState`. `engine`, `backend`, and `reason` are plain strings on the wire, so an app built before a new engine still reads the answer. `reason` is `null` when `ready` is true.
 
 `VoiceBuiltinState` is `{ phase, done?, total?, error? }`. `phase` is one of `missing`, `installing`, `installed`, `failed`, and `unsupported`, and is a plain string on the wire. `done` and `total` count bytes while installing. `error` says why the last install failed. `VoiceExternalState` is `{ url, keySaved }`, or `null` when Built-in is chosen. `notice` is `soniox_removed` once after the migration below. `ttsVoice` is the built-in text-to-speech voice, `seoyeon` until the person picks another. It is a plain string on the wire, so an app built before a new voice still reads the answer.
 
+`VoiceGpuState` (slice 11) is `{ available: boolean, name: string | null, state: VoiceBuiltinState }`. It is optional on the wire. Engine reasons are plain strings; slice 11 adds `no_gpu` for `gpu-tts` on machines without a usable NVIDIA GPU.
+
 `audio` is base64 of PCM in the format above, at most 131,072 bytes after decoding (about 4 seconds). `language` is a two-letter code or `null` to let the engine detect it.
 
 `voice.stt.open` fails with `unavailable` when no engine is allowed and ready. `voice.stt.close` returns the trimmed transcript. The transcript is an empty string when the engine heard no speech.
 
-`tts`, `gpuServer`, `builtin`, `external`, and `notice` are optional in the schema, so a new app reads the answer of an older server. An older app ignores the fields it does not know, and reads `gpuServer` as before.
+`tts`, `gpuServer`, `builtin`, `external`, `notice`, and `gpu` are optional in the schema, so a new app reads the answer of an older server. An older app ignores the fields it does not know, and reads `gpuServer` as before.
 
 `voice.tts.open` takes at most 20,000 characters. It fails with `unavailable` when no text-to-speech engine is allowed and ready, and with `invalid_params` when nothing in the text can be spoken. `voice.tts.read` returns base64 PCM of at most 262,144 bytes after decoding (about 3 seconds at 44.1 kHz), its rate in samples per second, and `done: true` with the last piece. A read while the server makes a sentence waits for it. `audio` can be empty only in the last piece.
 
@@ -136,7 +142,7 @@ Every method is a new feature under spec 0048. Only a paired device can call the
 
 `voice.gpu.set` sets the same address as `voice.external.set` with no key, so an older app keeps working.
 
-`voice.install` starts the built-in install and answers at once with `phase: "installing"`. A second call while one runs joins it. The app reads the progress with `voice.status` about once a second while the phase is `installing`.
+`voice.install` starts the built-in install and answers at once with `phase: "installing"`. A second call while one runs joins it. The app reads the progress with `voice.status` about once a second while the phase is `installing`. With `target: "gpu-tts"` (slice 11) it installs the pinned GPU text-to-speech pack instead and reports progress through `voice.status.gpu.state`; on a machine without a usable GPU it resolves with `phase: "unsupported"` and a short error. Installing one target does not cancel the other.
 
 `voice.tts.voice.set` saves the built-in voice in the server's settings (`voice.tts.voice`) and refuses a name it does not know with `invalid_params`. The next sentence uses it, including a sentence of a reply that is reading. An External server keeps its own voice.
 
@@ -201,6 +207,27 @@ The engine `canora-korean` is in the `builtin` backend. It runs [Canora Korean](
 - A sentence with no Korean to say, such as one emoji, yields an empty piece.
 - Speech stays in memory. Nothing writes it to disk.
 
+### On-device speech-to-text (slice 10)
+
+This slice follows [ADR 0063](../adr/0063-device-stt-and-server-gpu-tts.md). It applies to macOS 26+ and iOS 26+ only; every other system keeps the server engines above.
+
+- **Desktop (macOS 26+).** A new native Node module (`apps/desktop/src/main/macos-speech.*`, built by its own script like the existing macOS modules) wraps Apple `SpeechAnalyzer` and `SpeechTranscriber`. The renderer keeps its existing 16 kHz mono signed 16-bit PCM capture from `capture.ts`; the main process feeds those chunks to the analyzer as `AVAudioPCMBuffer` and returns partial transcript updates while the person speaks and the final transcript after `finalizeAndFinishThroughEndOfInput`. Cancel discards the analyzer and its audio. Locale comes from the app language: `ko-KR` for Korean and `en-US` for English. When the locale's speech asset is not installed, the module asks the system to install it (`AssetInventory`); if the locale is unsupported or the asset cannot be installed, the module reports unavailable.
+- **Build rules for macOS.** The module compiles against the macOS 26 SDK when the build machine has it. When an older SDK builds the app (for example an older CI runner), the build script compiles a stub that reports unavailable, so existing builds and older Macs keep working. `NSSpeechRecognitionUsageDescription` and microphone usage text are added to the app's `extendInfo`. The app's minimum macOS version does not increase. Signed and notarized builds are produced by Maru Release with the macOS 26 SDK.
+- **iPhone (iOS 26+).** A new Expo module (`apps/mobile/modules/classify-speech`, same layout as `maru-selectable-text`) captures the microphone with `AVAudioEngine` and runs `SpeechAnalyzer` / `SpeechTranscriber`, gated with `@available(iOS 26, *)`. It exposes start with a locale, partial text events, stop returning the final text, and cancel. The mobile chat composer gets a microphone button (tap to start and stop, live partial near the input, cancel, final text inserted into the draft at the caret without sending). Older iOS and Android have no device engine and use the server fallback when ready. `app.json` adds microphone and speech recognition usage strings; the camera plugin's `microphonePermission: false` does not block the new module.
+- **Fallback and selection.** The desktop `VoiceInput` state machine and `voice.*` server calls stay as they are. When the device engine is available and ready, the client uses it and does not open a server STT session; no audio leaves the device. If the device engine cannot run (unsupported OS or SDK, locale or asset failure, engine error), the client silently uses the existing server path (`external` when chosen, then `cohere-nano`). A refused microphone permission shows the existing microphone notice instead of falling back. A failed server fallback shows the existing notices.
+- **Server fallback stays.** `cohere-nano` and External remain available unchanged. On macOS 26+ and iOS 26+, installing `cohere-nano` is optional; it remains the fallback for older devices, non-Apple desktops, and failures.
+
+### GPU text-to-speech engine (slice 11)
+
+This slice follows [ADR 0063](../adr/0063-device-stt-and-server-gpu-tts.md).
+
+- **Engine.** A new built-in text-to-speech engine `gpu-tts` (backend `builtin`, `remote: false`) joins the TTS registry. Pick order is `external` (only when the person chose an address), then `gpu-tts`, then `canora-korean`. If a sentence fails on `gpu-tts`, the same sentence goes to `canora-korean` with no error in the chat, as with other fallbacks.
+- **Where it runs.** On the machine that runs Classify Server, only on Linux x64 with a supported NVIDIA GPU. Availability is probed from the server without adding native GPU dependencies to the Node process. Without a usable GPU the engine reports `ready: false, reason: "no_gpu"`; `canora-korean` remains the built-in engine and every other platform is unchanged.
+- **Model choice and pin.** The engine ships no weights in the app. The model is chosen by a fixed benchmark on one RTX 5070 Ti 16 GB over 30 sentences (Korean, English, mixed Korean/English, numbers, technical terms). Requirements: natural Korean and English with per-sentence language choice (no letter-by-letter English), streaming audio per sentence, first audio chunk p50 ≤ 500 ms after the sentence is submitted, real-time factor ≤ 0.5, steady VRAM ≤ 6 GB, and a license allowing commercial use. Candidates are open-weight models that meet these limits and the license (for example CosyVoice 2, Apache-2.0, and Chatterbox Multilingual, MIT, if they pass the benchmark). The chosen weights, revision, and SHA-256 are pinned in `apps/server/src/voice/pinned.ts` like the other built-in engines.
+- **Worker and runtime.** The engine runs in its own child process with the same life rules as the other engines: one request at a time, memory cap, exit after 5 minutes without requests, crash or timeout fails only the sentence in flight, and speech stays in memory. If the chosen model needs Python, its GPU pack uses an optional pinned `uv` environment downloaded only when the person installs the GPU engine on a GPU machine. The CPU engines (`cohere-nano`, `canora-korean`) stay no-Python, and CPU-only machines never download the GPU pack or a Python runtime.
+- **Install and status.** `voice.install` takes optional `{ target?: "builtin" | "gpu-tts" }` (default `"builtin"`). `"gpu-tts"` checks platform, GPU, and free disk, downloads the pinned files with digest checks, and reports progress through `voice.status.gpu = { available, name, state: VoiceBuiltinState }`, where `name` is the GPU model string or `null`. On unsupported hardware it finishes with `phase: "unsupported"` and an error message. Installing `"builtin"` is unchanged and still fetches `cohere-nano` and `canora-korean` for the CPU path. The CLI adds `classify settings set --voice-install-gpu`, and `classify settings get` prints GPU availability and state.
+- **Voice and protocol.** `voice.tts.open`, `voice.tts.read`, and `voice.tts.cancel` are unchanged; every audio chunk keeps its sample rate. In this slice `gpu-tts` uses its default voice for the sentence's language. `voice.tts.voice.set` with `seoyeon` or `minjun` keeps selecting Canora Korean voices. `voice.status.tts` includes the `gpu-tts` engine with a plain-string reason (`no_gpu`, `not_installed`, or another existing reason), so older clients that ignore unknown engines are unaffected.
+
 ### Desktop composer
 
 The microphone button in the full composer starts voice input. Compact composers still have no microphone.
@@ -258,7 +285,9 @@ A server without `voice.tts.open` shows no speaker button. The button appears af
 
 Slice 4 adds the **Read replies aloud** switch in Settings > Voice (`maru.voice.read-replies-aloud` in local storage). When enabled, every new finished bot reply in the visible conversation is read aloud automatically without replaying existing history or older loaded messages. A new reply stops the previous one cleanly, and turning the switch off or clicking **Stop reading** stops playback at once.
 
-### Settings > Voice (slices 2, 4, 7, 8)
+### Settings > Voice (slices 2, 4, 7, 8; removed by spec 0091)
+
+Spec 0091 removed this desktop page. Voice engine controls are now CLI-only (`classify settings set --voice-install`, `--voice-install-gpu`, `--voice-external`, `--voice-key`, `--voice-speaker`) and mobile Settings shows voice status. The description below is kept for older app versions.
 
 Settings has a Voice section with two parts.
 
@@ -278,6 +307,7 @@ A server without `voice.status` shows the update notice of spec 0048 in place of
 - Piper's Korean voice is CC BY-NC-SA, which forbids commercial use.
 - Supertonic 3 weights are OpenRAIL-M, which restricts use. The slice 7 install downloaded them. Slice 8 removed them from the built-in install.
 - A text-to-speech model trained on a non-commercial corpus such as KSS. The Canora Korean model card does not name its training data. It says the voices are designed voices, not recordings or imitations of a real person, and that the weights may be used commercially.
+- A GPU text-to-speech candidate whose weights or training data forbid commercial use. The same license rule applies to the slice 11 model.
 
 ### Delivery
 
@@ -292,6 +322,8 @@ A server without `voice.status` shows the update notice of spec 0048 in place of
 | 7 (implemented) | Two choices ([ADR 0036](../adr/0036-built-in-voice-engine-download.md)): the downloaded built-in engine (`cohere-nano`, `supertonic`) and one External server with an optional key. Removes mlx-audio, whisper.cpp, vLLM, Qwen3-TTS, Soniox, and `voice.api.set`. Migration 66 |
 | 8 (implemented, #1626) | Canora Korean replaces Supertonic 3 and sherpa-onnx as `canora-korean`, with a TypeScript text-to-phoneme port, a resident worker, and the voice choice (`voice.tts.voice.set`, `ttsVoice`) |
 | 9 (implemented, #1921) | Warm the built-in engine on `voice.stt.open`, decode segments while recording, partials during recording, install-time prepare, and cancel while the last segment decodes |
+| 10 (designed, #2328) | On-device speech-to-text on macOS 26+ (desktop native module) and iOS 26+ (Expo module and mobile composer microphone): Apple `SpeechAnalyzer` / `SpeechTranscriber`, partials and final text into the draft, audio never sent to the server, server STT as fallback ([ADR 0063](../adr/0063-device-stt-and-server-gpu-tts.md)) |
+| 11 (designed, #2328) | GPU text-to-speech on Classify Server: `gpu-tts` engine ahead of `canora-korean`, benchmark-chosen pinned model for Korean and English, optional GPU pack install (`voice.install { target: "gpu-tts" }`, `--voice-install-gpu`), `voice.status.gpu`; Canora Korean stays the CPU fallback |
 
 ## Security & approvals
 
@@ -302,6 +334,8 @@ A server without `voice.status` shows the update notice of spec 0048 in place of
 - `tar` runs with a fixed argument list. Reply text never reaches a program: Maru Server turns it into phoneme ids, and the text-to-speech worker receives only the ids and a voice name from a fixed list.
 - The install downloads only the pinned URLs and keeps only files whose size and digest match. The speech-to-text worker runs with a 2 GB memory cap and the text-to-speech worker with a 1 GB cap, so a bad input cannot exhaust the server's memory.
 - Synthesized speech stays in memory. Logs carry the engine, the number of sentences, and the outcome, never the text.
+- Slice 10: when the device speech engine is active, speech is processed by the system speech framework on the device and no audio or transcript goes to Classify Server. Speech assets are managed by the operating system. The same microphone permission and recording-state rules apply as for the server path.
+- Slice 11: the GPU pack downloads only pinned URLs with size and digest checks, only on an explicit install on a GPU machine, and runs in a child process with a memory cap, timeout, and idle unload like the other engines. Reply text goes only to the local GPU worker unless the person chose External.
 
 ## Test plan
 
@@ -323,12 +357,16 @@ A server without `voice.status` shows the update notice of spec 0048 in place of
 - Composer: click to start and stop, hold to talk, Esc cancels, the transcript lands at the caret without sending, and each notice in the table.
 - `npm run ui:audit`: `composer-voice-recording` and `composer-voice-unavailable` replace `composer-voice-notice`. Slice 2 adds `reply-read-aloud` and `settings-voice`. Slice 7 adds `settings-voice-missing`, `-installing`, `-failed`, `-external`, and `-unsupported`. Slice 8 adds `settings-voice-minjun`.
 - By hand: a real install into an empty data folder, real Korean speech through the real worker with its peak memory, and 50 Korean sentences through the installed Canora Korean worker under a 2 GB memory scope, transcribed again by the built-in speech-to-text (`scripts/voice-tts-measure.mjs`). Speech-to-text peak memory, load time, RTF, and CER on FLEURS Korean through the real worker (`scripts/voice-stt-measure.mjs`).
+- Slice 10 (device STT): desktop tests with a mocked native bridge cover device-first selection (no `voice.stt.*` calls, no audio sent), partials, final text into the draft without sending, cancel, fallback when the engine is unavailable or fails, and the microphone-permission notice; native build compiles a stub on an older SDK and the real module on the macOS 26 SDK. Mobile tests with a mocked Expo module cover start, partials, stop, cancel, draft insertion, and server fallback. Evaluation set: at least 40 sentences (20 Korean, 20 English) with technical terms and quiet/noisy recordings; measure CER/WER, first-partial latency, release-to-final p50/p95, and renderer long tasks against `cohere-nano`. Targets: first partial ≤ 300 ms after speech starts; release-to-final p50 ≤ 400 ms and p95 ≤ 800 ms for utterances ≤ 15 s.
+- Slice 11 (GPU TTS): registry pick order and sentence fallback to Canora Korean; `check()` on GPU, no GPU (`no_gpu`), and not installed; install target `gpu-tts` progress, unsupported platform or GPU, checksum mismatch, and independent installs; `voice.status.gpu` schema; CLI `--voice-install-gpu`; a fake GPU worker for timeout, crash, memory cap, and idle unload; benchmark script and 30-sentence Korean/English/mixed quality and latency set with first-chunk p50 ≤ 500 ms, RTF ≤ 0.5, and steady VRAM ≤ 6 GB on one RTX 5070 Ti.
 
 ## Open questions
 
 - The issue says push-to-talk sends the transcript as a message. This spec puts it in the draft instead. A setting can add send-on-release after people have used it.
 - `language` is `null` (detect) in slice 1. Detection is weak on short clips. A per-person language setting may be needed.
 - The model conversion is a third-party upload. If it disappears, the pin must move to another source or model.
-- Canora Korean speaks only Korean and spells English letter by letter. A reply in English needs External until a second built-in model is chosen.
+- Canora Korean speaks only Korean and spells English letter by letter. Slice 11's GPU engine covers English and mixed replies on GPU machines; CPU-only machines still read English letter by letter until a second CPU model is chosen.
+- Slice 11's model is selected by benchmark during implementation. Its voice names and whether its presets are exposed through `voice.tts.voice.set` are decided then; `ttsVoice` stays a plain string on the wire.
+- Slice 10 does not switch language inside one utterance; the app language picks `ko-KR` or `en-US`. Mixed-language dictation accuracy is measured in the evaluation set and may need later handling.
 - The Canora Korean model card does not name its training data. If it turns out to be non-commercial, the pin must move.
 - The worker has not been measured on macOS arm64, including whether onnxruntime maps the external weights there and whether the prepacked copy loads. The glibc mmap threshold is Linux-only; decoder eviction applies on both platforms.
