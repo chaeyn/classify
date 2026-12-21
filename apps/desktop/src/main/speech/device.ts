@@ -1,11 +1,11 @@
 import type { Language } from '../../shared/i18n/core'
 import type { VoiceDeviceApi, VoiceDevicePartial, VoiceDeviceResult } from '../../shared/voice'
 
-export type NativeSpeechStart =
+type NativeSpeechStart =
   | { ok: true; session: string }
   | { ok: false; reason: 'unsupported' | 'locale' | 'assets' | 'failed'; error: string }
 
-export type NativeSpeechFinish = { ok: true; text: string } | { ok: false; error: string }
+type NativeSpeechFinish = { ok: true; text: string } | { ok: false; error: string }
 
 export type NativeSpeechAddon = {
   isSupported(): boolean

@@ -231,7 +231,7 @@ describe('voice input on the device engine', () => {
   })
 
   it('keeps audio captured while the server fallback opens', async () => {
-    let openServer: (() => void) | null = null
+    const hooks: { openServer: (() => void) | null } = { openServer: null }
     const { voice, server, onTranscript, speak } = setup(
       {
         push: async () => ({ ok: false, code: 'failed', error: 'speech analyzer stopped' }),
@@ -239,7 +239,7 @@ describe('voice input on the device engine', () => {
       {
         open: () =>
           new Promise((resolve) => {
-            openServer = () => resolve({ ok: true, value: { session: 'stt-1' } })
+            hooks.openServer = () => resolve({ ok: true, value: { session: 'stt-1' } })
           }),
       },
     )
@@ -249,9 +249,9 @@ describe('voice input on the device engine', () => {
     const second = bytes(8_192, 2)
     speak(first)
     await settle()
-    expect(openServer).not.toBeNull()
+    expect(hooks.openServer).not.toBeNull()
     speak(second)
-    openServer?.()
+    hooks.openServer?.()
     await settle()
     voice.toggle()
     await settle()
