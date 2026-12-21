@@ -124,7 +124,7 @@ Electron's `safeStorage` stores its encryption key in macOS Keychain under `<APP
 #### 3.3 Cloudflare Workers and domains (`workers/*`)
 
 - Add custom domains alongside existing `*.maru.chaeyn.com` routes (do not remove `*.maru.chaeyn.com` during transition):
-  - `workers/install`: add `classify.chaeyn.com` (and mirror/serve releases at `releases.classify.chaeyn.com`).
+  - `workers/install`: add `classify.chaeyn.com`. `releases.classify.chaeyn.com` is a custom domain on the `maru-releases` R2 bucket (not a route on this Worker), like `releases.maru.chaeyn.com`.
   - `workers/relay`: add `relay.classify.chaeyn.com`.
   - `workers/google-mcp`: add `google.classify.chaeyn.com` (update OAuth client metadata / redirect URIs in Google Cloud Console before switching `ISSUER`).
 - `.github/workflows/site-publish.yml`: verify `https://classify.chaeyn.com/` (and keep `maru.chaeyn.com` redirect check if applicable).
