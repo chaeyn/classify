@@ -426,11 +426,12 @@ async function joinRecord(paths: DataPaths, options: JoinOptions): Promise<JoinR
     return existing;
   }
   const link = parsePairingLink(options.join);
+  const keyLink = link?.kind === "key" ? link : null;
   const asked = link === null ? parseJoinReach(options.join) : null;
-  const askedText = link !== null ? `key:${link.server}` : asked?.kind === "ssh" ? reachText(asked) : parsePrimary(options.join).origin;
+  const askedText = keyLink !== null ? `key:${keyLink.server}` : asked?.kind === "ssh" ? reachText(asked) : parsePrimary(options.join).origin;
   if (existing !== null) {
-    if (link !== null) {
-      if (joinReaches(existing).some((reach) => reach.kind === "key" && reach.server === link.server)) {
+    if (keyLink !== null) {
+      if (joinReaches(existing).some((reach) => reach.kind === "key" && reach.server === keyLink.server)) {
         await ensureLayout(paths);
         return existing;
       }
@@ -457,7 +458,7 @@ async function joinRecord(paths: DataPaths, options: JoinOptions): Promise<JoinR
     join: options.join,
     code,
     fetch: options.fetch ?? globalThis.fetch,
-    ...(link === null ? {} : { link }),
+    ...(keyLink === null ? {} : { link: keyLink }),
   });
   await saveJoined(paths.root, paired);
   return paired.record;

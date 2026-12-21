@@ -21,6 +21,7 @@ const PAIR_PARAMS =
   's=abcdefghijklmnopqrstuvwxyz&k=MCowBQYDK2VwAyEA&r=https%3A%2F%2Frelay.example.com&c=ABCDE-FGHJK'
 const PAIR_LINK = `maru://pair?${PAIR_PARAMS}`
 const CLASSIFY_PAIR_LINK = `classify://pair?${PAIR_PARAMS}`
+const ADDRESS_PAIR_LINK = `classify://pair?u=${encodeURIComponent(URL)}&c=ABCDE-FGHJK`
 const PAIR_REACH: MaruServerReach = {
   kind: 'key',
   server: 'abcdefghijklmnopqrstuvwxyz',
@@ -302,6 +303,20 @@ describe('Connection settings', () => {
     fireEvent.click(pair)
     expect(await screen.findByText('maru://abcdefghijklmnopqrstuvwxyz')).toBeTruthy()
     expect(maruServer.pairLink).toHaveBeenCalledWith(CLASSIFY_PAIR_LINK)
+  })
+
+  it('accepts an address pairing link in the pairing field', async () => {
+    const maruServer = maruServerApi()
+    render(<ConnectionSettings api={{ maruServer }} />)
+    const input = (await screen.findByRole('textbox', {
+      name: 'Pairing link',
+    })) as HTMLInputElement
+    fireEvent.change(input, { target: { value: ADDRESS_PAIR_LINK } })
+    expect(screen.queryByRole('alert')).toBeNull()
+    const pair = screen.getByRole('button', { name: 'Pair with link' }) as HTMLButtonElement
+    expect(pair.disabled).toBe(false)
+    fireEvent.click(pair)
+    await vi.waitFor(() => expect(maruServer.pairLink).toHaveBeenCalledWith(ADDRESS_PAIR_LINK))
   })
 
   it('fills in a deep-linked pairing link and starts pairing', async () => {

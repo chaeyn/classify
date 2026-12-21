@@ -167,9 +167,16 @@ describe('sign-in return URL', () => {
     expect(sent).toHaveLength(2)
     expect(sent[1]).toEqual([APP_MENU_CHANNELS.pairLink])
     expect(handler.takePairLink()).toBe(classify)
+    const address = `classify://pair?u=${encodeURIComponent('wss://server.example.com/ws')}&c=ABCDE-FGHJK`
+    expect(handler.open(address)).toBe(true)
+    expect(sent).toHaveLength(3)
+    expect(sent[2]).toEqual([APP_MENU_CHANNELS.pairLink])
+    expect(handler.takePairLink()).toBe(address)
+    const badAddress = `classify://pair?u=${encodeURIComponent('https://server.example.com')}&c=ABCDE-FGHJK`
+    expect(handler.open(badAddress)).toBe(true)
     expect(handler.open(invalid)).toBe(true)
     expect(handler.open('maru://document/abc')).toBe(true)
-    expect(sent).toHaveLength(2)
+    expect(sent).toHaveLength(3)
     expect(handler.takePairLink()).toBeNull()
     expect(returnUrlInArgv(['/app/Classify', '--flag', maru])).toBe(maru)
     expect(returnUrlInArgv(['/app/Classify', '--flag', classify])).toBe(classify)

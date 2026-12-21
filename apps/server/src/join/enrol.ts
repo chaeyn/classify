@@ -1,5 +1,5 @@
 import { sign, type KeyObject } from "node:crypto";
-import { helloSignedText, parseJson, PROTOCOL_VERSION, type PairingLink } from "@chaeyn/maru-protocol";
+import { helloSignedText, parseJson, PROTOCOL_VERSION, type KeyPairingLink } from "@chaeyn/maru-protocol";
 import { generateNoiseKeypair } from "@chaeyn/maru-protocol/connect";
 import { existsSync } from "node:fs";
 import { mkdir, rename } from "node:fs/promises";
@@ -34,7 +34,7 @@ interface EnterInput {
   readonly code: string;
   readonly now: string;
   readonly fetch: typeof fetch;
-  readonly link?: PairingLink;
+  readonly link?: KeyPairingLink;
 }
 
 interface Entered {
@@ -89,7 +89,7 @@ interface PairJoinedInput {
   readonly code: string;
   readonly fetch: typeof fetch;
   readonly dial?: DialReach;
-  readonly link?: PairingLink;
+  readonly link?: KeyPairingLink;
 }
 
 interface Paired {
@@ -117,7 +117,7 @@ export async function pairJoined(input: PairJoinedInput): Promise<Paired> {
   }
 }
 
-async function pairJoinedByLink(link: PairingLink): Promise<Paired> {
+async function pairJoinedByLink(link: KeyPairingLink): Promise<Paired> {
   const key = newDeviceKey();
   const noise = generateNoiseKeypair();
   const session = await dialKeyReach(
