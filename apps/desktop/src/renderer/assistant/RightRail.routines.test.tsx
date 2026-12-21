@@ -142,6 +142,25 @@ describe('Upcoming routines', () => {
     expect(list.getByText('Last run skipped')).toBeTruthy()
   })
 
+  it('uses compact text buttons for each routine action beside the switch', async () => {
+    await renderPanel()
+    const section = screen.getByRole('region', { name: 'Routines' })
+    const row = within(section as HTMLElement)
+      .getByText('Morning briefing')
+      .closest('.routine-row') as HTMLElement
+    for (const name of [
+      'Edit Morning briefing',
+      'Run Morning briefing now',
+      'Delete Morning briefing',
+    ]) {
+      const button = within(row).getByRole('button', { name })
+      expect(button.className).toContain('text-button')
+      expect(button.className).toContain('routine-row-action')
+      expect(button.getAttribute('data-size')).toBe('sm')
+    }
+    expect(within(row).getByRole('switch', { name: 'Morning briefing enabled' })).toBeTruthy()
+  })
+
   it('toggles a routine optimistically and rolls back on error', async () => {
     const setRoutineEnabled = vi.fn().mockResolvedValueOnce({
       ok: false as const,

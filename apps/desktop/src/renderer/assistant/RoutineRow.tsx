@@ -83,14 +83,20 @@ export function RoutineRow({ routine, now }: { routine: Routine; now: number }) 
         <button type="button" className="routine-row-open" onClick={openSession}>
           <span className="routine-row-title">{routine.name}</span>
           <span className="routine-row-detail">
-            <Icon name="clock" size={12} />
-            <span>{schedule}</span>{' '}
+            <span className="routine-row-schedule">
+              <Icon name="clock" size={12} />
+              <span>{schedule}</span>
+            </span>
             <span className="routine-row-part">
-              <span aria-hidden="true">·&nbsp;</span>
+              <span className="routine-row-sep" aria-hidden="true">
+                ·
+              </span>
               {nextLabel}
-            </span>{' '}
+            </span>
             <span className="routine-row-part" data-status={routine.lastStatus ?? 'none'}>
-              <span aria-hidden="true">·&nbsp;</span>
+              <span className="routine-row-sep" aria-hidden="true">
+                ·
+              </span>
               {statusLabel}
             </span>
           </span>
@@ -98,7 +104,10 @@ export function RoutineRow({ routine, now }: { routine: Routine; now: number }) 
         <div className="routine-row-actions">
           <button
             type="button"
-            className="routine-run-button"
+            className="text-button routine-row-action"
+            data-size="sm"
+            data-variant="ghost"
+            data-action="edit"
             aria-label={t('work.routine.edit', { name: routine.name })}
             onClick={() => {
               setError(null)
@@ -121,7 +130,9 @@ export function RoutineRow({ routine, now }: { routine: Routine; now: number }) 
             <Dialog.Trigger asChild>
               <button
                 type="button"
-                className="routine-run-button"
+                className="text-button routine-row-action"
+                data-size="sm"
+                data-action="run"
                 aria-label={t('work.routine.runNowLabel', { name: routine.name })}
               >
                 {t('work.routine.runNow')}
@@ -161,7 +172,10 @@ export function RoutineRow({ routine, now }: { routine: Routine; now: number }) 
             <Dialog.Trigger asChild>
               <button
                 type="button"
-                className="routine-delete-button"
+                className="text-button routine-row-action routine-delete-button"
+                data-size="sm"
+                data-variant="ghost"
+                data-action="delete"
                 aria-label={t('work.routine.deleteLabel', { name: routine.name })}
               >
                 {t('common.delete')}

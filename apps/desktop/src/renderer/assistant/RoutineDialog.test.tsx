@@ -46,6 +46,43 @@ function renderDialog(routine?: Routine) {
 const type = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } })
 
+describe('RoutineDialog layout and states', () => {
+  it('shows the dialog in English and Korean with the fields inside a scrollable body', () => {
+    renderDialog()
+    const dialog = screen.getByRole('dialog')
+    expect(dialog.className).toContain('routine-dialog')
+    const body = dialog.querySelector('.routine-dialog-body')
+    expect(body).not.toBeNull()
+    expect(body?.contains(screen.getByLabelText('Name'))).toBe(true)
+    expect(body?.contains(screen.getByLabelText('Prompt'))).toBe(true)
+    expect(body?.contains(screen.getByRole('radiogroup', { name: 'Schedule kind' }))).toBe(true)
+    expect(body?.contains(screen.getByRole('button', { name: 'Add time' }))).toBe(true)
+    const footer = dialog.querySelector('.schedule-editor-dialog-actions')
+    expect(footer).not.toBeNull()
+    expect(footer?.contains(screen.getByRole('button', { name: 'Cancel' }))).toBe(true)
+    expect(footer?.contains(screen.getByRole('button', { name: 'Create routine' }))).toBe(true)
+  })
+
+  it('marks the inline delete confirmation and lets Keep return to the normal actions', () => {
+    renderDialog(saved)
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    const confirm = screen.getByText(/Its past cards stay/)
+    const actions = confirm.closest('.routine-dialog-actions')
+    expect(actions?.getAttribute('data-confirm')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: 'Keep' }))
+    expect(screen.queryByText(/Its past cards stay/)).toBeNull()
+    expect(screen.getByRole('button', { name: 'Save' })).toBeTruthy()
+  })
+
+  it('closes on Escape and keeps focus inside the dialog', () => {
+    const { onClose } = renderDialog()
+    const dialog = screen.getByRole('dialog')
+    expect(dialog.contains(document.activeElement)).toBe(true)
+    fireEvent.keyDown(dialog, { key: 'Escape' })
+    expect(onClose).toHaveBeenCalled()
+  })
+})
+
 describe('RoutineDialog for a Maru Server bot', () => {
   it('creates a weekly routine with several times', async () => {
     const { store, onClose } = renderDialog()

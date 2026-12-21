@@ -115,6 +115,16 @@ describe('BotInfo', () => {
     expect(within(routines).getByRole('button', { name: 'Delete Morning digest' })).toBeTruthy()
   })
 
+  it('keeps the routine actions and switch together in the routines section', () => {
+    renderInfo()
+    const routines = screen.getByRole('region', { name: 'Routines' })
+    for (const name of ['Edit Morning digest', 'Run Morning digest now', 'Delete Morning digest']) {
+      const button = within(routines).getByRole('button', { name })
+      expect(button.className).toContain('routine-row-action')
+    }
+    expect(within(routines).getByRole('switch', { name: 'Morning digest enabled' })).toBeTruthy()
+  })
+
   it('puts the edit button beside the bot name and updates the name after saving', async () => {
     renderInfo()
     const name = screen.getByText('Test Bot')
