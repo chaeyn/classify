@@ -20,6 +20,7 @@ import {
   DelayLine,
   ProtocolClient,
   fileAskHandler,
+  createKeyClient,
   measureAppVersionRpc,
   measureNetworkChange,
   measureNetworkWatch,
@@ -133,6 +134,7 @@ test("parseArgs takes the network-watch simulation on the direct path only", () 
   const options = parseArgs(["--path", "direct", "--network-watch-simulate", "--runs", "3"]);
   assert.equal(options.networkWatch, true);
   assert.equal(options.networkWatchSimulate, true);
+  assert.equal(options.networkWatchFlap, 0);
   assert.equal(options.networkRuns, 3);
   assert.throws(
     () => parseArgs(["--path", "relay", "--network-watch-simulate"]),
@@ -141,6 +143,24 @@ test("parseArgs takes the network-watch simulation on the direct path only", () 
   assert.throws(
     () => parseArgs(["--client-session", "client.json", "--network-watch-simulate"]),
     /--network-watch-simulate needs --path direct/,
+  );
+});
+
+test("parseArgs takes network-watch flap for the simulation only", () => {
+  const options = parseArgs([
+    "--path",
+    "direct",
+    "--network-watch-simulate",
+    "--network-watch-flap",
+    "6",
+    "--runs",
+    "20",
+  ]);
+  assert.equal(options.networkWatchFlap, 6);
+  assert.equal(options.networkRuns, 20);
+  assert.throws(
+    () => parseArgs(["--path", "direct", "--network-watch-flap", "6"]),
+    /--network-watch-flap needs --network-watch-simulate/,
   );
 });
 
@@ -454,6 +474,7 @@ test("networkSignature and watchNetwork detect an interface change", async () =>
       },
       {
         intervalMs: 5,
+        debounceMs: 0,
         read: () => snapshots[Math.min(reads++, snapshots.length - 1)],
       },
     );
@@ -562,6 +583,7 @@ test("measureNetworkWatch restarts ICE again when another interface change arriv
       readNetworkSignature: () => signature,
       pollMs: 5,
       retryMs: 5,
+      debounceMs: 0,
       prompt: (line) => {
         if (!line.includes("switch network now")) return;
         setTimeout(() => {
@@ -704,6 +726,196 @@ test("measureNetworkWatch fails on a per-run timeout with partial JSON details",
   assert.ok(elapsed < 400, `timed out in ${elapsed} ms`);
   assert.equal(restartCalls, 0);
   assert.equal(prompts.filter((line) => line.includes("switch network now")).length, 1);
+});
+
+test("measureNetworkWatch records flap changes, recovery detail, and a kept server session", async () => {
+  let stallMs = null;
+  let openHangs = 0;
+  let restarts = 0;
+  let redials = 0;
+  let statsReads = 0;
+  const connection = {
+    path: () => ({ id: 1, kind: "relay" }),
+    simulateDirectLoss: () => undefined,
+    simulateRelayStall: (ms) => {
+      stallMs = ms;
+    },
+    simulateRelayOpenHang: () => {
+      openHangs += 1;
+    },
+    restartDirect: async () => {
+      restarts += 1;
+    },
+    networkChanged: async () => {
+      redials += 1;
+      return true;
+    },
+    relayReady: () => true,
+    ensureRelay: async () => false,
+    stateId: () => 1,
+    stats: () => ({
+      relayOpenMs: 12.345,
+      attachCode: 4404,
+      sessionRecreated: false,
+      fullRedials: 0,
+      lastStage: "relay-attached",
+    }),
+    resetStats: () => {
+      statsReads += 1;
+    },
+    client: { call: async () => ({}) },
+  };
+  const result = await measureNetworkWatch(
+    { networkRuns: 1, networkTimeoutMs: 2_000, networkWatchSimulate: true, networkWatchFlap: 2 },
+    connection,
+    { pollMs: 5, retryMs: 5, debounceMs: 0, eventCount: () => 0, prompt: () => {} },
+  );
+  assert.equal(stallMs, 3_000);
+  assert.equal(openHangs, 1);
+  assert.equal(statsReads, 1);
+  assert.ok(redials >= 1);
+  assert.ok(restarts >= 1);
+  assert.equal(result.runs, 1);
+  assert.equal(result.failures, 0);
+  assert.equal(result.newConnectPeers, 0);
+  assert.equal(result.sessionKept, true);
+  assert.equal(result.passed, true);
+  const entry = result.detail[0];
+  assert.equal(entry.interfaceChanges, 2);
+  assert.equal(entry.relayOpenMs, 12.35);
+  assert.equal(entry.attachCode, 4404);
+  assert.equal(entry.sessionRecreated, false);
+  assert.equal(entry.fullRedials, 0);
+  assert.equal(entry.lastStage, "relay-attached");
+  assert.equal(entry.newConnectPeers, 0);
+});
+
+test("createKeyClient retries a failed full redial, keeps the old state until the retry, and answers an RPC", async () => {
+  const clients = [];
+  const sessions = [];
+  let dialCalls = 0;
+  let attachCalls = 0;
+  const fakeSession = (id) => {
+    let closed = false;
+    const closeListeners = new Set();
+    const session = {
+      id,
+      get closed() {
+        return closed;
+      },
+      get path() {
+        return { id, rank: 2, kind: "relay", rtt: 1 };
+      },
+      get paths() {
+        return [{ id, rank: 2, kind: "relay", rtt: 1 }];
+      },
+      pathIdFor: (kind) => (kind === "relay" ? id : null),
+      subscribe: () => () => undefined,
+      addPathListener: () => () => undefined,
+      addSendableListener: () => () => undefined,
+      addCloseListener: (listener) => {
+        closeListeners.add(listener);
+        return () => closeListeners.delete(listener);
+      },
+      send: () => undefined,
+      dropPath: () => undefined,
+      close: (code = 1000, reason = "") => {
+        if (closed) return;
+        closed = true;
+        for (const listener of closeListeners) listener(code, reason);
+      },
+    };
+    sessions.push(session);
+    return session;
+  };
+  const dialKeySession = async (_reach, _identity, _options, _connect, tunnel) => {
+    dialCalls += 1;
+    if (dialCalls === 2) throw new Error("the relay handshake failed");
+    const session = fakeSession(dialCalls);
+    const stream = { stallUntil: 0, send: () => undefined, close: () => undefined };
+    const ws = { terminate: () => undefined, close: () => undefined };
+    const counter = { sent: 0, received: 0 };
+    tunnel.websocket = ws;
+    tunnel.stream = stream;
+    tunnel.counters = counter;
+    return { session, ws, stream, counter, relay: "http://relay.example.com" };
+  };
+  const attachRelayPath = async () => {
+    attachCalls += 1;
+    const error = new Error("connect: no session");
+    error.stage = "attach";
+    error.code = 4404;
+    throw error;
+  };
+  const createProtocolClient = () => {
+    const client = {
+      calls: [],
+      closed: false,
+      async start() {
+        return { device: "test-box" };
+      },
+      async call(method, params) {
+        this.calls.push([method, params]);
+        return { version: "test" };
+      },
+      close() {
+        this.closed = true;
+      },
+      async waitClosed() {},
+    };
+    clients.push(client);
+    return client;
+  };
+  const connect = {
+    PATH_RANK: { direct: 1, relay: 2 },
+    ConnectMux: class {
+      constructor(session) {
+        this.session = session;
+      }
+      send(channel, data) {
+        this.session.send(channel, data);
+      }
+    },
+    FILES_PIECE_BYTES: 65_536,
+    FILES_FRAME_PULL: 1,
+    FILES_FRAME_PUSH: 2,
+    FILES_FRAME_END: 3,
+    encodeFileFrame: () => new Uint8Array(),
+    decodeFileFrame: () => null,
+  };
+  const connection = await createKeyClient(
+    { server: "test-server", publicKey: "test-key", relays: ["http://relay.example.com"] },
+    { privateKey: null, ed25519PublicKey: new Uint8Array(), noise: null },
+    "test-box",
+    { path: "relay", networkWatch: true, networkRuns: 1, netem: null },
+    undefined,
+    {},
+    connect,
+    { dialKeySession, attachRelayPath, createProtocolClient },
+  );
+  try {
+    const initialClient = connection.client;
+    assert.ok(initialClient);
+    const redial = connection.networkChanged();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.equal(connection.client, initialClient);
+    assert.equal(dialCalls, 2);
+    assert.equal(connection.stats().fullRedials, 1);
+    await redial;
+    assert.equal(dialCalls, 3);
+    assert.equal(attachCalls, 1);
+    assert.notEqual(connection.client, initialClient);
+    assert.equal(initialClient.closed, true);
+    const stats = connection.stats();
+    assert.equal(stats.attachCode, 4404);
+    assert.equal(stats.sessionRecreated, true);
+    assert.equal(stats.fullRedials, 2);
+    const answer = await connection.client.call("app.version", {});
+    assert.deepEqual(answer, { version: "test" });
+    assert.equal(connection.stateId(), 2);
+  } finally {
+    connection.close();
+  }
 });
 
 test("watchRelayPath reports relay loss once and ignores other path changes", () => {

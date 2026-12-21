@@ -87,6 +87,7 @@ export function parseArgs(argv) {
     networkRuns: 0,
     networkWatch: false,
     networkWatchSimulate: false,
+    networkWatchFlap: 0,
     networkTimeoutMs: null,
     networkDirectTimeoutMs: 5_000,
     holePunchOnly: false,
@@ -118,6 +119,7 @@ export function parseArgs(argv) {
     else if (flag === "--network-runs") options.networkRuns = positive(valueOf(argv, ++index, flag), flag);
     else if (flag === "--network-watch") options.networkWatch = true;
     else if (flag === "--network-watch-simulate") options.networkWatchSimulate = true;
+    else if (flag === "--network-watch-flap") options.networkWatchFlap = positive(valueOf(argv, ++index, flag), flag);
     else if (flag === "--network-timeout-ms") options.networkTimeoutMs = positive(valueOf(argv, ++index, flag), flag);
     else if (flag === "--network-direct-timeout-ms") options.networkDirectTimeoutMs = nonNegative(valueOf(argv, ++index, flag), flag);
     else if (flag === "--hole-punch-only") options.holePunchOnly = true;
@@ -138,6 +140,9 @@ export function parseArgs(argv) {
     }
     options.networkWatch = true;
     if (options.networkRuns === 0) options.networkRuns = options.runs;
+  }
+  if (options.networkWatchFlap > 0 && !options.networkWatchSimulate) {
+    throw new Error("--network-watch-flap needs --network-watch-simulate");
   }
   if (options.networkWatch && options.networkRuns === 0 && options.clientSession === null) {
     options.networkRuns = options.runs;
@@ -403,9 +408,19 @@ function startServerProcess(dataDir, home, credentials, port) {
     stdio: ["ignore", "pipe", "pipe"],
     detached: true,
   });
-  const state = { child, output: "", dataDir };
+  const state = { child, output: "", dataDir, eventCounts: {} };
+  let pending = "";
   const append = (chunk) => {
-    state.output += chunk.toString();
+    const text = pending + chunk.toString();
+    const lines = text.split("\n");
+    pending = lines.pop() ?? "";
+    for (const line of lines) {
+      const match = /"event":"([^"]+)"/.exec(line);
+      if (match === null) continue;
+      const event = match[1];
+      state.eventCounts[event] = (state.eventCounts[event] ?? 0) + 1;
+    }
+    state.output += text;
     if (state.output.length > 200_000) state.output = state.output.slice(-100_000);
   };
   child.stdout.on("data", append);
@@ -631,19 +646,29 @@ function relaySocketUrl(relay, server) {
   return `${socket}/s/${server}`;
 }
 
-async function openRelayWebSocket(relay, server, timeoutMs = 15_000, onSocket = null) {
+async function openRelayWebSocket(relay, server, timeoutMs = 15_000, onSocket = null, signal = null) {
+  if (signal?.aborted) throw new Error("the relay dial was cancelled");
   const ws = new WebSocket(relaySocketUrl(relay, server), { perMessageDeflate: false, handshakeTimeout: timeoutMs });
   let cancelled = false;
   let cancelOpen = null;
-  onSocket?.(() => {
+  let finishOpen = null;
+  const cancelSocket = () => {
     if (cancelled) return;
     cancelled = true;
     try {
       ws.terminate();
     } catch {}
     cancelOpen?.();
-  });
+  };
+  onSocket?.(cancelSocket);
+  const onAbort = () => {
+    finishOpen?.(new Error("the relay dial was cancelled"));
+  };
   await new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new Error("the relay dial was cancelled"));
+      return;
+    }
     if (cancelled) {
       reject(new Error("the relay socket was cancelled"));
       return;
@@ -653,6 +678,7 @@ async function openRelayWebSocket(relay, server, timeoutMs = 15_000, onSocket = 
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
       if (error === undefined) {
         resolve();
       } else {
@@ -664,12 +690,15 @@ async function openRelayWebSocket(relay, server, timeoutMs = 15_000, onSocket = 
         reject(error);
       }
     };
+    finishOpen = finish;
     const timer = setTimeout(() => {
       finish(new Error("the relay did not answer"));
     }, timeoutMs);
+    timer.unref?.();
     cancelOpen = () => {
       finish(new Error("the relay socket was cancelled"));
     };
+    signal?.addEventListener("abort", onAbort, { once: true });
     ws.once("open", () => {
       finish();
     });
@@ -683,60 +712,155 @@ async function openRelayWebSocket(relay, server, timeoutMs = 15_000, onSocket = 
   return ws;
 }
 
-async function attachRelayPath(keyReach, session, options, connect, tunnel, onSocket, isCancelled = () => false) {
+const RELAY_REDIAL_OPEN_TIMEOUT_MS = 3_000;
+const FULL_REDIAL_BASE_DELAY_MS = 200;
+const FULL_REDIAL_WATCH_CAP_MS = 1_000;
+const FULL_REDIAL_CAP_MS = 30_000;
+
+function errorCodeOf(error) {
+  if (error === null || typeof error !== "object") return null;
+  return typeof error.code === "number" ? error.code : null;
+}
+
+function errorReasonOf(error) {
+  if (error === null || typeof error !== "object") return "";
+  return typeof error.reason === "string" ? error.reason : "";
+}
+
+async function hangRelayOpen(timeoutMs, signal) {
+  return new Promise((_, reject) => {
+    if (signal?.aborted) {
+      reject(new Error("the relay dial was cancelled"));
+      return;
+    }
+    let settled = false;
+    const finish = (error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+      reject(error);
+    };
+    const timer = setTimeout(() => {
+      finish(new Error("the relay did not answer"));
+    }, timeoutMs);
+    timer.unref?.();
+    const onAbort = () => {
+      finish(new Error("the relay dial was cancelled"));
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+function abortableSleep(ms, signal) {
+  return new Promise((resolve) => {
+    if (signal?.aborted) {
+      resolve();
+      return;
+    }
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, ms);
+    signal?.addEventListener("abort", finish, { once: true });
+  });
+}
+
+async function attachRelayPath(keyReach, session, options, connect, tunnel, onSocket = null, isCancelled = () => false) {
   if (keyReach.relays.length === 0) throw new Error("the key reach has no relay");
-  let lastError = null;
-  let stage = "open";
-  const cancelled = () => {
+  const signal = options?.signal ?? null;
+  const openSocket = options?.openSocket ?? openRelayWebSocket;
+  const openTimeoutMs = options?.relayOpenTimeoutMs ?? RELAY_REDIAL_OPEN_TIMEOUT_MS;
+  const attachTimeoutMs = Math.min(options?.connectTimeoutMs ?? RELAY_ATTACH_TIMEOUT_MS, RELAY_ATTACH_TIMEOUT_MS);
+  const controller = new AbortController();
+  const onExternalAbort = () => {
+    controller.abort();
+  };
+  if (signal?.aborted) controller.abort();
+  else signal?.addEventListener("abort", onExternalAbort, { once: true });
+  const cancelled = (stage) => {
     const failure = new Error("the relay redial was cancelled");
     failure.stage = stage;
     return failure;
   };
-  for (const relay of keyReach.relays) {
-    if (isCancelled()) throw cancelled();
+  const attempts = keyReach.relays.map(async (relay) => {
+    if (isCancelled() || controller.signal.aborted) throw cancelled("open");
     let ws;
     try {
-      ws = await openRelayWebSocket(relay, keyReach.server, options?.connectTimeoutMs ?? 15_000, onSocket);
+      ws = await openSocket(relay, keyReach.server, openTimeoutMs, onSocket, controller.signal);
     } catch (error) {
-      if (isCancelled()) throw cancelled();
-      lastError = error;
-      stage = "open";
-      continue;
+      if (isCancelled() || controller.signal.aborted) throw cancelled("open");
+      const failure = error instanceof Error ? error : new Error(String(error));
+      if (failure.stage === undefined) failure.stage = "open";
+      throw failure;
     }
-    if (isCancelled()) {
+    if (isCancelled() || controller.signal.aborted) {
       try {
         ws.terminate();
       } catch {}
-      throw cancelled();
+      throw cancelled("open");
     }
     const counter = tunnel?.counters ?? { sent: 0, received: 0 };
     const stream = streamFromWebSocket(ws, counter, options?.netem ?? null);
-    onSocket?.(() => {
-      try {
-        ws.terminate();
-      } catch {}
+    const attach = session.attach(stream, { rank: connect.PATH_RANK.relay, kind: "relay" });
+    let abortListener = null;
+    const aborted = new Promise((_, reject) => {
+      abortListener = () => {
+        try {
+          ws.terminate();
+        } catch {}
+        reject(cancelled("attach"));
+      };
+      if (controller.signal.aborted) abortListener();
+      else controller.signal.addEventListener("abort", abortListener, { once: true });
     });
     try {
-      const id = await withTimeout(
-        session.attach(stream, { rank: connect.PATH_RANK.relay, kind: "relay" }),
-        Math.min(options?.connectTimeoutMs ?? RELAY_ATTACH_TIMEOUT_MS, RELAY_ATTACH_TIMEOUT_MS),
-      );
+      const id = await withTimeout(Promise.race([attach, aborted]), attachTimeoutMs);
       return { ws, stream, counter, relay, id };
     } catch (error) {
-      if (isCancelled()) {
-        stage = "attach";
-        throw cancelled();
-      }
-      lastError = error;
-      stage = "attach";
-      try {
-        ws.close();
-      } catch {}
+      if (isCancelled() || controller.signal.aborted) throw cancelled("attach");
+      const failure = error instanceof Error ? error : new Error(String(error));
+      failure.stage = "attach";
+      throw failure;
+    } finally {
+      if (abortListener !== null) controller.signal.removeEventListener("abort", abortListener);
     }
+  });
+  try {
+    const winner = await Promise.any(attempts);
+    controller.abort();
+    void Promise.allSettled(attempts).then((results) => {
+      for (const result of results) {
+        if (result.status !== "fulfilled" || result.value === winner) continue;
+        try {
+          session.dropPath(result.value.id, 1006, "duplicate relay attach");
+        } catch {}
+        try {
+          result.value.ws.terminate();
+        } catch {}
+      }
+    });
+    return winner;
+  } catch (error) {
+    controller.abort();
+    if (isCancelled() || signal?.aborted) {
+      throw cancelled(error?.stage === "attach" ? "attach" : "open");
+    }
+    const errors = error instanceof AggregateError ? error.errors : [error];
+    const preferred =
+      errors.find((entry) => entry?.stage === "attach") ??
+      errors.find((entry) => entry?.stage === "open") ??
+      errors[errors.length - 1];
+    if (preferred instanceof Error) throw preferred;
+    throw new Error(String(preferred ?? "the key reach has no relay"));
+  } finally {
+    signal?.removeEventListener("abort", onExternalAbort);
   }
-  const failure = lastError instanceof Error ? lastError : new Error("the key reach has no relay");
-  failure.stage = stage;
-  throw failure;
 }
 
 function streamFromWebSocket(ws, counters, netem = null) {
@@ -745,7 +869,9 @@ function streamFromWebSocket(ws, counters, netem = null) {
   const stream = {
     onmessage: null,
     onclose: null,
+    stallUntil: 0,
     send(data) {
+      if (performance.now() < stream.stallUntil) return;
       if (counters !== undefined) counters.sent += 1;
       if (outLine === null) ws.send(Buffer.from(data));
       else outLine.push(data);
@@ -758,6 +884,7 @@ function streamFromWebSocket(ws, counters, netem = null) {
     },
   };
   ws.on("message", (data) => {
+    if (performance.now() < stream.stallUntil) return;
     if (counters !== undefined) counters.received += 1;
     const bytes = Buffer.isBuffer(data)
       ? new Uint8Array(data)
@@ -981,26 +1108,52 @@ function connectTransport(session, mux = null) {
 
 async function dialKeySession(keyReach, identity, options, connect, tunnel, netem = null) {
   if (keyReach.relays.length === 0) throw new Error("the key reach has no relay");
+  const signal = options?.signal ?? null;
+  if (signal?.aborted) throw new Error("the relay dial was cancelled");
+  const openSocket = options?.openSocket ?? openRelayWebSocket;
+  const openTimeoutMs = options?.relayOpenTimeoutMs ?? options?.connectTimeoutMs ?? 15_000;
+  const controller = new AbortController();
+  const onExternalAbort = () => {
+    controller.abort();
+  };
+  signal?.addEventListener("abort", onExternalAbort, { once: true });
   const attempts = keyReach.relays.map(async (relay) => {
     const counter = { sent: 0, received: 0 };
-    const ws = await openRelayWebSocket(relay, keyReach.server, options?.connectTimeoutMs ?? 15_000);
+    const ws = await openSocket(relay, keyReach.server, openTimeoutMs, null, controller.signal);
     const stream = streamFromWebSocket(ws, counter, netem);
+    const onAbort = () => {
+      try {
+        ws.terminate();
+      } catch {}
+    };
+    controller.signal.addEventListener("abort", onAbort, { once: true });
     try {
-      const session = await connect.ConnectSession.connect(stream, {
-        identity: {
-          ed25519PublicKey: identity.ed25519PublicKey,
-          ed25519PrivateKey: identity.privateKey,
-          noise: identity.noise,
-        },
-        serverId: keyReach.server,
-        expectedPeerKey: connect.fromBase64url(keyReach.publicKey),
-        pathRank: connect.PATH_RANK.relay,
-        pathKind: "relay",
-      });
+      const session = await raceAbort(
+        connect.ConnectSession.connect(stream, {
+          identity: {
+            ed25519PublicKey: identity.ed25519PublicKey,
+            ed25519PrivateKey: identity.privateKey,
+            noise: identity.noise,
+          },
+          serverId: keyReach.server,
+          expectedPeerKey: connect.fromBase64url(keyReach.publicKey),
+          pathRank: connect.PATH_RANK.relay,
+          pathKind: "relay",
+        }),
+        controller.signal,
+      );
+      if (controller.signal.aborted) {
+        session.close();
+        throw new Error("the relay dial was cancelled");
+      }
       return { session, ws, stream, counter, relay };
     } catch (error) {
-      ws.close();
+      try {
+        ws.close();
+      } catch {}
       throw error;
+    } finally {
+      controller.signal.removeEventListener("abort", onAbort);
     }
   });
   let winner;
@@ -1009,10 +1162,21 @@ async function dialKeySession(keyReach, identity, options, connect, tunnel, nete
   } catch (error) {
     if (error instanceof AggregateError && error.errors.length > 0) throw error.errors[0];
     throw error;
+  } finally {
+    controller.abort();
+    signal?.removeEventListener("abort", onExternalAbort);
   }
-  for (const result of await Promise.allSettled(attempts)) {
-    if (result.status === "fulfilled" && result.value !== winner) result.value.session.close();
-  }
+  void Promise.allSettled(attempts).then((results) => {
+    for (const result of results) {
+      if (result.status !== "fulfilled" || result.value === winner) continue;
+      try {
+        result.value.session.close();
+      } catch {}
+      try {
+        result.value.ws.terminate();
+      } catch {}
+    }
+  });
   if (tunnel !== undefined) {
     tunnel.websocket = winner.ws;
     tunnel.counters = winner.counter;
@@ -1338,7 +1502,17 @@ export function watchRelayPath(session, onLost) {
   };
 }
 
-async function createKeyClient(keyReach, identity, device, options, onAsk, protocol, connect, deps = {}) {
+function newClientStats() {
+  return {
+    relayOpenMs: 0,
+    attachCode: null,
+    sessionRecreated: false,
+    fullRedials: 0,
+    lastStage: "idle",
+  };
+}
+
+export async function createKeyClient(keyReach, identity, device, options, onAsk, protocol, connect, deps = {}) {
   const started = performance.now();
   let closing = false;
   let currentState = null;
@@ -1346,16 +1520,57 @@ async function createKeyClient(keyReach, identity, device, options, onAsk, proto
   let redialPromise = null;
   let redialState = null;
   let relayGeneration = 0;
-  let cancelRelaySocket = null;
+  let relayAbort = null;
+  let fullRedialGeneration = 0;
+  let fullRedialAbort = null;
+  let hangNextOpen = false;
   let stateCounter = 0;
+  let stats = newClientStats();
+  const baseOpen = deps.openRelayWebSocket ?? openRelayWebSocket;
 
-  const cancelRelayDial = () => {
-    relayGeneration += 1;
-    const cancel = cancelRelaySocket;
-    cancelRelaySocket = null;
-    if (cancel !== null) {
+  const timedOpenSocket = async (relay, server, timeoutMs = 15_000, onSocket = null, signal = null) => {
+    const startedOpen = performance.now();
+    stats.lastStage = "relay-open";
+    if (hangNextOpen) {
+      hangNextOpen = false;
       try {
-        cancel();
+        await hangRelayOpen(timeoutMs, signal);
+      } catch (error) {
+        stats.relayOpenMs += performance.now() - startedOpen;
+        stats.lastStage = "relay-open-failed";
+        throw error;
+      }
+    }
+    try {
+      const ws = await baseOpen(relay, server, timeoutMs, onSocket, signal);
+      stats.relayOpenMs += performance.now() - startedOpen;
+      stats.lastStage = "relay-attach";
+      return ws;
+    } catch (error) {
+      stats.relayOpenMs += performance.now() - startedOpen;
+      stats.lastStage = "relay-open-failed";
+      throw error;
+    }
+  };
+
+  const cancelAttachDial = () => {
+    relayGeneration += 1;
+    const abort = relayAbort;
+    relayAbort = null;
+    if (abort !== null) {
+      try {
+        abort.abort();
+      } catch {}
+    }
+  };
+
+  const cancelFullRedial = () => {
+    fullRedialGeneration += 1;
+    const abort = fullRedialAbort;
+    fullRedialAbort = null;
+    if (abort !== null) {
+      try {
+        abort.abort();
       } catch {}
     }
   };
@@ -1363,7 +1578,7 @@ async function createKeyClient(keyReach, identity, device, options, onAsk, proto
   const closeState = (state) => {
     if (state === null || state.closed) return;
     state.closed = true;
-    cancelRelayDial();
+    cancelAttachDial();
     state.stopDirectListening?.();
     state.stopDirectListening = null;
     state.stopRelayWatch?.();
@@ -1385,13 +1600,22 @@ async function createKeyClient(keyReach, identity, device, options, onAsk, proto
     } catch {}
   };
 
-  const createState = async (initial, connectTimeoutMs) => {
+  const createState = async (initial, connectTimeoutMs, signal = null) => {
+    if (signal?.aborted) throw new Error("the relay dial was cancelled");
     const tunnel = { websocket: null, counters: null, stream: null };
+    const baseOptions = {
+      ...options,
+      openSocket: timedOpenSocket,
+      ...(signal === null ? {} : { signal }),
+      ...(!initial && options.relayOpenTimeoutMs === undefined
+        ? { relayOpenTimeoutMs: RELAY_REDIAL_OPEN_TIMEOUT_MS }
+        : {}),
+    };
     const dialOptions =
       connectTimeoutMs === undefined
-        ? options
+        ? baseOptions
         : {
-            ...options,
+            ...baseOptions,
             connectTimeoutMs: Math.min(options.connectTimeoutMs ?? connectTimeoutMs, connectTimeoutMs),
           };
     const dialed = await (deps.dialKeySession ?? dialKeySession)(
@@ -1402,6 +1626,10 @@ async function createKeyClient(keyReach, identity, device, options, onAsk, proto
       tunnel,
       options.netem ?? null,
     );
+    if (signal?.aborted) {
+      closeDialed(dialed, null, null);
+      throw new Error("the relay dial was cancelled");
+    }
     const session = dialed.session;
     let directLink = null;
     let peer = null;
@@ -1468,21 +1696,19 @@ async function createKeyClient(keyReach, identity, device, options, onAsk, proto
         send: (data) => mux.send(3, data),
         subscribe: (listener) => session.subscribe(3, listener),
       };
-      client = new ProtocolClient(
-        transport,
-        {
-          device,
-          privateKey: identity.privateKey,
-          onAsk,
-          binary,
-          ...(connectTimeoutMs === undefined
-            ? {}
-            : { helloTimeoutMs: Math.min(15_000, Math.max(1, connectTimeoutMs)) }),
-        },
-        protocol,
-        connect,
-      );
-      const hello = await client.start();
+      const clientOptions = {
+        device,
+        privateKey: identity.privateKey,
+        onAsk,
+        binary,
+        ...(connectTimeoutMs === undefined
+          ? {}
+          : { helloTimeoutMs: Math.min(15_000, Math.max(1, connectTimeoutMs)) }),
+      };
+      client = deps.createProtocolClient
+        ? deps.createProtocolClient(transport, clientOptions, protocol, connect)
+        : new ProtocolClient(transport, clientOptions, protocol, connect);
+      const hello = await raceAbort(client.start(), signal ?? null);
       let transportCounters = null;
       if (tunnel.counters !== null) {
         transportCounters = {
@@ -1516,6 +1742,10 @@ async function createKeyClient(keyReach, identity, device, options, onAsk, proto
           const ws = tunnel.websocket;
           if (typeof ws?.removeAllListeners === "function") ws.removeAllListeners("message");
         },
+        simulateRelayStall: (ms = 3_000) => {
+          const stream = tunnel.stream;
+          if (stream !== null) stream.stallUntil = performance.now() + ms;
+        },
         disposeDeadPeers: () => {
           for (const created of createdPeers) {
             if (created.dead && created.closed) created.disposeNative();
@@ -1536,65 +1766,111 @@ async function createKeyClient(keyReach, identity, device, options, onAsk, proto
     });
   };
 
-  const recreateRelaySession = (timeoutMs) => {
+  const recreateRelaySession = (timeoutMs, force = false) => {
     if (closing) return Promise.reject(new Error("the connection is closed"));
-    if (reconnectPromise !== null) return reconnectPromise;
-    reconnectPromise = (async () => {
-      const previous = currentState;
-      if (previous !== null) {
-        currentState = null;
-        closeState(previous);
+    if (reconnectPromise !== null && !force) return reconnectPromise;
+    if (force && reconnectPromise !== null) cancelFullRedial();
+    const generation = ++fullRedialGeneration;
+    const controller = new AbortController();
+    fullRedialAbort = controller;
+    let attempt = 0;
+    let promise;
+    promise = (async () => {
+      for (;;) {
+        if (closing) throw new Error("the connection is closed");
+        if (generation !== fullRedialGeneration) return false;
+        stats.fullRedials += 1;
+        stats.lastStage = "full-redial";
+        try {
+          const next = await createState(false, timeoutMs, controller.signal);
+          if (closing) {
+            closeState(next);
+            throw new Error("the connection is closed");
+          }
+          if (generation !== fullRedialGeneration) {
+            closeState(next);
+            return false;
+          }
+          const previous = currentState;
+          currentState = next;
+          stats.sessionRecreated = true;
+          stats.lastStage = "session-recreated";
+          attachRelayWatch(next);
+          if (previous !== null && previous !== next) closeState(previous);
+          return true;
+        } catch (error) {
+          if (closing) throw error instanceof Error ? error : new Error(String(error));
+          if (generation !== fullRedialGeneration) return false;
+          if (controller.signal.aborted) return false;
+          const code = errorCodeOf(error);
+          if (code !== null) stats.attachCode = code;
+          stats.lastStage = "full-redial-failed";
+          const cap = options.networkWatch ? FULL_REDIAL_WATCH_CAP_MS : FULL_REDIAL_CAP_MS;
+          const delay = Math.min(cap, FULL_REDIAL_BASE_DELAY_MS * 2 ** Math.min(attempt, 6));
+          attempt += 1;
+          await abortableSleep(delay, controller.signal);
+        }
       }
-      const next = await createState(false, timeoutMs);
-      if (closing) {
-        closeState(next);
-        throw new Error("the connection is closed");
-      }
-      currentState = next;
-      attachRelayWatch(next);
-      return true;
     })().finally(() => {
-      reconnectPromise = null;
+      if (reconnectPromise === promise) reconnectPromise = null;
+      if (fullRedialAbort === controller) fullRedialAbort = null;
     });
-    return reconnectPromise;
+    reconnectPromise = promise;
+    return promise;
   };
 
   const redialRelay = (force = false) => {
     if (closing) return Promise.reject(new Error("the connection is closed"));
     const state = currentState;
     if (state === null || state.closed || state.session.closed) {
-      return Promise.reject(new Error("the connection has no session"));
+      return recreateRelaySession(undefined, force);
     }
     if (!force && redialPromise !== null && redialState === state) return redialPromise;
-    if (force && redialPromise !== null && redialState === state) cancelRelayDial();
+    if (force) cancelAttachDial();
     const generation = ++relayGeneration;
-    const onSocket = (cancel) => {
-      if (generation !== relayGeneration) {
-        cancel();
-        return;
-      }
-      cancelRelaySocket = cancel;
+    const controller = new AbortController();
+    relayAbort = controller;
+    const relayOptions = {
+      ...options,
+      signal: controller.signal,
+      openSocket: timedOpenSocket,
+      relayOpenTimeoutMs: options.relayOpenTimeoutMs ?? RELAY_REDIAL_OPEN_TIMEOUT_MS,
     };
+    const cancelled = () =>
+      generation !== relayGeneration || state.closed || currentState !== state || closing || controller.signal.aborted;
+    const attachRelay = deps.attachRelayPath ?? attachRelayPath;
     const promise = (async () => {
+      let attempt = 0;
       let attached;
-      try {
-        attached = await attachRelayPath(
-          keyReach,
-          state.session,
-          options,
-          connect,
-          state.tunnel,
-          onSocket,
-          () => generation !== relayGeneration || state.closed || currentState !== state || closing,
-        );
-      } catch (error) {
-        if (generation !== relayGeneration || state.closed || currentState !== state) return false;
-        if (error !== null && typeof error === "object" && error.stage === "attach") {
-          return await recreateRelaySession();
+      for (;;) {
+        if (cancelled()) return false;
+        try {
+          attached = await attachRelay(
+            keyReach,
+            state.session,
+            relayOptions,
+            connect,
+            state.tunnel,
+            null,
+            cancelled,
+          );
+          break;
+        } catch (error) {
+          if (cancelled()) return false;
+          const code = errorCodeOf(error);
+          if (code !== null) stats.attachCode = code;
+          if (error !== null && typeof error === "object" && error.stage === "attach") {
+            stats.lastStage = "full-redial";
+            return await recreateRelaySession();
+          }
+          stats.lastStage = "relay-open-failed";
+          const cap = options.networkWatch ? FULL_REDIAL_WATCH_CAP_MS : FULL_REDIAL_CAP_MS;
+          const delay = Math.min(cap, FULL_REDIAL_BASE_DELAY_MS * 2 ** Math.min(attempt, 6));
+          attempt += 1;
+          await abortableSleep(delay, controller.signal);
         }
-        throw error;
       }
-      if (generation !== relayGeneration || state.closed || currentState !== state) {
+      if (cancelled()) {
         try {
           state.session.dropPath(attached.id, 1006, "cancelled relay redial");
         } catch {}
@@ -1603,7 +1879,6 @@ async function createKeyClient(keyReach, identity, device, options, onAsk, proto
         } catch {}
         return false;
       }
-      cancelRelaySocket = null;
       state.tunnel.websocket = attached.ws;
       state.tunnel.stream = attached.stream;
       state.tunnel.counters = attached.counter;
@@ -1613,8 +1888,11 @@ async function createKeyClient(keyReach, identity, device, options, onAsk, proto
           state.session.dropPath(path.id, 1006, "replaced relay");
         } catch {}
       }
+      stats.lastStage = "relay-attached";
       return true;
-    })();
+    })().finally(() => {
+      if (relayAbort === controller) relayAbort = null;
+    });
     let tracked;
     tracked = promise.finally(() => {
       if (redialPromise === tracked) {
@@ -1629,12 +1907,14 @@ async function createKeyClient(keyReach, identity, device, options, onAsk, proto
 
   const ensureRelay = (timeoutMs) => {
     if (closing) return Promise.reject(new Error("the connection is closed"));
-    if (currentState !== null && currentState.session.pathIdFor("relay") !== null) {
+    const state = currentState;
+    if (state !== null && !state.closed && !state.session.closed && state.session.pathIdFor("relay") !== null) {
       return Promise.resolve(false);
     }
-    if (redialPromise !== null) return redialPromise;
     if (reconnectPromise !== null) return reconnectPromise;
-    return redialRelay(false);
+    if (redialPromise !== null) return redialPromise;
+    if (state !== null && !state.closed && !state.session.closed) return redialRelay(false);
+    return recreateRelaySession(timeoutMs);
   };
 
   let initial;
@@ -1665,16 +1945,43 @@ async function createKeyClient(keyReach, identity, device, options, onAsk, proto
       }
       return currentState.directLink.restart();
     },
-    relayReady: () => currentState !== null && currentState.session.pathIdFor("relay") !== null,
+    relayReady: () =>
+      currentState !== null &&
+      !currentState.closed &&
+      !currentState.session.closed &&
+      currentState.session.pathIdFor("relay") !== null,
     ensureRelay,
-    networkChanged: () => redialRelay(true),
+    networkChanged: () => {
+      if (closing) return Promise.reject(new Error("the connection is closed"));
+      if (reconnectPromise !== null) return recreateRelaySession(undefined, true);
+      return redialRelay(true);
+    },
     stateId: () => currentState?.id ?? 0,
+    relaySettled: async () => {
+      for (;;) {
+        const pending = [redialPromise, reconnectPromise].filter((entry) => entry !== null);
+        if (pending.length === 0) return;
+        await Promise.allSettled(pending);
+      }
+    },
+    stats: () => ({
+      ...stats,
+      relayOpenMs: Math.round(stats.relayOpenMs * 100) / 100,
+    }),
+    resetStats: () => {
+      stats = newClientStats();
+    },
     simulateDirectLoss: () => currentState?.simulateDirectLoss?.(),
     simulateRelayLoss: () => currentState?.simulateRelayLoss?.(),
+    simulateRelayStall: (ms) => currentState?.simulateRelayStall?.(ms),
+    simulateRelayOpenHang: () => {
+      hangNextOpen = true;
+    },
     disposeDeadPeers: () => currentState?.disposeDeadPeers?.(),
     close() {
       closing = true;
-      cancelRelayDial();
+      cancelAttachDial();
+      cancelFullRedial();
       const state = currentState;
       currentState = null;
       closeState(state);
@@ -1935,8 +2242,11 @@ export function measureAppVersionRpc(options, client) {
 const NETWORK_CHANGE_TIMEOUT_MS = 30_000;
 const NETWORK_WATCH_TIMEOUT_MS = 60_000;
 const NETWORK_WATCH_POLL_MS = 1_000;
+const NETWORK_WATCH_SIMULATE_POLL_MS = 10;
 const NETWORK_WATCH_RETRY_MS = 100;
 const NETWORK_WATCH_RPC_TIMEOUT_MS = 1_000;
+const NETWORK_WATCH_FLAP_INTERVAL_MS = 300;
+const NETWORK_WATCH_FLAP_STALL_MS = 3_000;
 
 export async function measureNetworkChange(options, connection) {
   const reattachSamples = [];
@@ -1990,6 +2300,27 @@ export async function measureNetworkChange(options, connection) {
   };
 }
 
+function raceAbort(value, signal) {
+  if (signal === null || signal === undefined) return Promise.resolve(value);
+  if (signal.aborted) return Promise.reject(new Error("the relay dial was cancelled"));
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      reject(new Error("the relay dial was cancelled"));
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+    Promise.resolve(value).then(
+      (result) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(result);
+      },
+      (error) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+      },
+    );
+  });
+}
+
 function withTimeout(value, timeoutMs) {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
@@ -2013,19 +2344,45 @@ export async function measureNetworkWatch(options, connection, deps = {}) {
   const attempts = options.networkRuns;
   const timeoutMs = options.networkTimeoutMs ?? NETWORK_WATCH_TIMEOUT_MS;
   const directTimeoutMs = options.networkDirectTimeoutMs ?? 5_000;
-  const pollMs = deps.pollMs ?? NETWORK_WATCH_POLL_MS;
-  const retryMs = deps.retryMs ?? NETWORK_WATCH_RETRY_MS;
+  const flap = options.networkWatchFlap ?? 0;
   const simulate = options.networkWatchSimulate === true;
+  const pollMs = deps.pollMs ?? (simulate ? NETWORK_WATCH_SIMULATE_POLL_MS : NETWORK_WATCH_POLL_MS);
+  const retryMs = deps.retryMs ?? NETWORK_WATCH_RETRY_MS;
+  const eventCount = deps.eventCount ?? (() => null);
   const { connect } = await loadCoreBuilt();
   const watch = deps.watchNetwork ?? connect.watchNetwork;
-  let simulatedSignature = "sim-a";
-  const read = deps.readNetworkSignature ?? (simulate ? () => simulatedSignature : () => connect.networkSignature());
   const basePrompt = deps.prompt ?? ((line) => process.stderr.write(`${line}\n`));
+  let simulatedSignature = "sim-a";
+  let simulatedCounter = 1;
+  let activeFlapTimers = [];
+  const read = deps.readNetworkSignature ?? (simulate ? () => simulatedSignature : () => connect.networkSignature());
   const prompt = (line) => {
     basePrompt(line);
     if (!simulate) return;
     if (!/run \d+ of/.test(line)) return;
     connection.simulateDirectLoss?.();
+    if (flap > 0) {
+      if (typeof connection.simulateRelayStall === "function") {
+        connection.simulateRelayStall(NETWORK_WATCH_FLAP_STALL_MS);
+      } else {
+        connection.simulateRelayLoss?.();
+      }
+      connection.simulateRelayOpenHang?.();
+      for (let step = 1; step <= flap; step += 1) {
+        const flip = () => {
+          simulatedSignature = `sim-${String(simulatedCounter)}`;
+          simulatedCounter += 1;
+        };
+        if (step === 1) {
+          flip();
+        } else {
+          const timer = setTimeout(flip, (step - 1) * NETWORK_WATCH_FLAP_INTERVAL_MS);
+          timer.unref?.();
+          activeFlapTimers.push(timer);
+        }
+      }
+      return;
+    }
     connection.simulateRelayLoss?.();
     simulatedSignature = simulatedSignature === "sim-a" ? "sim-b" : "sim-a";
   };
@@ -2033,20 +2390,65 @@ export async function measureNetworkWatch(options, connection, deps = {}) {
   const directReattachSamples = [];
   const detail = [];
   let failures = 0;
-  const snapshot = (error) => ({
-    attempts,
-    runs: recoverySamples.length,
-    failures,
-    timeoutMs,
-    directTimeoutMs,
-    pollMs,
-    recoveryMs: summarize(recoverySamples),
-    directReattachMs: summarize(directReattachSamples),
-    detail,
-    ...(error === undefined ? {} : { error }),
-  });
+  let connectPeerTotal = 0;
+  let connectPeerKnown = true;
+  const recordPeers = (delta) => {
+    if (delta === null) {
+      connectPeerKnown = false;
+      return null;
+    }
+    connectPeerTotal += delta;
+    return delta;
+  };
+  const snapshot = (error) => {
+    const recoveryMs = summarize(recoverySamples);
+    const passed =
+      error === undefined &&
+      failures === 0 &&
+      recoveryMs.p95 !== null &&
+      recoveryMs.p95 <= 2_000 &&
+      connectPeerKnown &&
+      connectPeerTotal === 0;
+    return {
+      attempts,
+      runs: recoverySamples.length,
+      failures,
+      timeoutMs,
+      directTimeoutMs,
+      pollMs,
+      flap,
+      recoveryMs,
+      directReattachMs: summarize(directReattachSamples),
+      newConnectPeers: connectPeerKnown ? connectPeerTotal : null,
+      sessionKept: connectPeerKnown ? connectPeerTotal === 0 : null,
+      ...(flap > 0 ? { passed } : {}),
+      detail,
+      ...(error === undefined ? {} : { error }),
+    };
+  };
+  const clearFlapTimers = () => {
+    for (const timer of activeFlapTimers) clearTimeout(timer);
+    activeFlapTimers = [];
+  };
+  const runStats = () => {
+    const stats = typeof connection.stats === "function" ? connection.stats() : {};
+    return {
+      relayOpenMs: typeof stats.relayOpenMs === "number" ? round(stats.relayOpenMs) : null,
+      attachCode: typeof stats.attachCode === "number" ? stats.attachCode : null,
+      sessionRecreated: stats.sessionRecreated === true,
+      fullRedials: typeof stats.fullRedials === "number" ? stats.fullRedials : 0,
+      lastStage: typeof stats.lastStage === "string" ? stats.lastStage : null,
+    };
+  };
   for (let index = 0; index < attempts; index += 1) {
     const run = index + 1;
+    activeFlapTimers = [];
+    connection.resetStats?.();
+    const peerCountBefore = eventCount("connect-peer");
+    const newConnectPeersForRun = () => {
+      const after = eventCount("connect-peer");
+      return peerCountBefore === null || after === null ? null : after - peerCountBefore;
+    };
     const promptAt = performance.now();
     const deadline = promptAt + timeoutMs;
     const pathBefore = connection.path();
@@ -2059,8 +2461,14 @@ export async function measureNetworkWatch(options, connection, deps = {}) {
     let rpcAttempts = 0;
     let restartedState = null;
     let stopWatch = () => {};
+    let watchStopped = false;
     let firstTimer = null;
     let lastError = null;
+    const stopWatching = () => {
+      if (watchStopped) return;
+      watchStopped = true;
+      stopWatch();
+    };
     const relayReady = () =>
       typeof connection.relayReady === "function" ? connection.relayReady() : true;
     const stateId = () => (typeof connection.stateId === "function" ? connection.stateId() : 0);
@@ -2081,6 +2489,7 @@ export async function measureNetworkWatch(options, connection, deps = {}) {
       try {
         Promise.resolve(connection.restartDirect()).catch(() => undefined);
       } catch {}
+      if (flap > 0) connection.simulateDirectLoss?.();
     };
     const requestRestart = () => {
       const id = stateId();
@@ -2089,9 +2498,9 @@ export async function measureNetworkWatch(options, connection, deps = {}) {
       triggerRestart();
     };
     stopWatch = watch(
-      (next, previous) => {
+      () => {
         if (change === null) {
-          change = { before: previous, after: next };
+          change = { detected: true };
           changedAt = performance.now();
           resolveFirstChange();
         }
@@ -2112,7 +2521,7 @@ export async function measureNetworkWatch(options, connection, deps = {}) {
           triggerRestart();
         }
       },
-      { intervalMs: pollMs, read },
+      { intervalMs: pollMs, read, ...(deps.debounceMs === undefined ? {} : { debounceMs: deps.debounceMs }) },
     );
     firstTimer = setTimeout(() => {
       rejectFirstChange(new Error(`no network interface change within ${String(timeoutMs)} ms`));
@@ -2125,10 +2534,18 @@ export async function measureNetworkWatch(options, connection, deps = {}) {
       clearTimeout(firstTimer);
     } catch (error) {
       clearTimeout(firstTimer);
-      stopWatch();
+      stopWatching();
+      clearFlapTimers();
       failures += 1;
       const message = `network watch run ${String(run)}: ${error instanceof Error ? error.message : String(error)}`;
-      detail.push({ run, error: message, changeWaitMs: round(performance.now() - promptAt) });
+      const newConnectPeers = recordPeers(newConnectPeersForRun());
+      detail.push({
+        run,
+        error: message,
+        changeWaitMs: round(performance.now() - promptAt),
+        ...runStats(),
+        newConnectPeers,
+      });
       prompt(`network watch: run ${String(run)} failed: ${message}`);
       const failure = new Error(message);
       failure.networkWatch = snapshot(message);
@@ -2181,12 +2598,15 @@ export async function measureNetworkWatch(options, connection, deps = {}) {
       }
     } finally {
       clearTimeout(firstTimer);
-      stopWatch();
+      if (flap === 0) stopWatching();
     }
     if (recoveredAt === null) {
+      stopWatching();
+      clearFlapTimers();
       failures += 1;
       const detailText = lastError instanceof Error ? `. Last error: ${lastError.message}` : "";
       const message = `network watch run ${String(run)}: no RPC answer within ${String(timeoutMs)} ms${detailText}`;
+      const newConnectPeers = recordPeers(newConnectPeersForRun());
       detail.push({
         run,
         error: message,
@@ -2195,6 +2615,8 @@ export async function measureNetworkWatch(options, connection, deps = {}) {
         relayReconnects,
         interfaceChanges: changeCount,
         rpcAttempts,
+        ...runStats(),
+        newConnectPeers,
       });
       prompt(`network watch: run ${String(run)} failed: ${message}`);
       const failure = new Error(message);
@@ -2204,7 +2626,18 @@ export async function measureNetworkWatch(options, connection, deps = {}) {
     const recoveryMs = recoveredAt - changedAt;
     const pathAfter = connection.path();
     let directReattachMs = pathAfter?.kind === "direct" ? recoveredAt - changedAt : null;
-    if (directReattachMs === null && directTimeoutMs > 0) {
+    if (flap > 0) {
+      const flapDeadline = promptAt + Math.max(0, flap - 1) * NETWORK_WATCH_FLAP_INTERVAL_MS + 1_500;
+      while (changeCount < flap && performance.now() < flapDeadline) {
+        await sleepTimer(5);
+      }
+      stopWatching();
+      clearFlapTimers();
+      if (typeof connection.relaySettled === "function") {
+        await Promise.race([connection.relaySettled(), sleepTimer(5_000)]);
+      }
+    }
+    if (directReattachMs === null && directTimeoutMs > 0 && flap === 0) {
       const directDeadline = Math.min(performance.now() + directTimeoutMs, deadline);
       for (;;) {
         const current = connection.path();
@@ -2217,6 +2650,7 @@ export async function measureNetworkWatch(options, connection, deps = {}) {
       }
     }
     const pathAfterDirect = connection.path()?.kind ?? null;
+    const newConnectPeers = recordPeers(newConnectPeersForRun());
     recoverySamples.push(recoveryMs);
     if (directReattachMs !== null) directReattachSamples.push(directReattachMs);
     const entry = {
@@ -2232,6 +2666,8 @@ export async function measureNetworkWatch(options, connection, deps = {}) {
       relayReconnects,
       interfaceChanges: changeCount,
       rpcAttempts,
+      ...runStats(),
+      newConnectPeers,
     };
     detail.push(entry);
     connection.disposeDeadPeers?.();
@@ -2573,6 +3009,7 @@ async function main() {
         networkRuns: options.networkRuns,
         networkWatch: options.networkWatch,
         networkWatchSimulate: options.networkWatchSimulate,
+        networkWatchFlap: options.networkWatchFlap,
         networkTimeoutMs: options.networkTimeoutMs,
         networkDirectTimeoutMs: options.networkDirectTimeoutMs,
         rpcProbe: "features.report",
@@ -2601,7 +3038,31 @@ async function main() {
       if (options.networkRuns > 0) {
         if (options.networkWatch) {
           try {
-            result.results.networkWatch = await measureNetworkWatch(options, mainConnection, { connect });
+            result.results.networkWatch = await measureNetworkWatch(options, mainConnection, {
+              connect,
+              eventCount: (name) =>
+                serverState === null ? null : (serverState.eventCounts[name] ?? 0),
+            });
+            if (options.networkWatchFlap > 0) {
+              const watch = result.results.networkWatch;
+              const problems = [];
+              if (watch.failures > 0) problems.push(`failures ${String(watch.failures)}`);
+              if (watch.recoveryMs.p95 === null || watch.recoveryMs.p95 > 2_000) {
+                problems.push(`recovery p95 ${String(watch.recoveryMs.p95)} ms is over 2000 ms`);
+              }
+              if (watch.sessionKept === false) {
+                problems.push(
+                  `server started a new session (${String(watch.newConnectPeers)} new connect-peer events)`,
+                );
+              }
+              if (watch.sessionKept === null) problems.push("the server session count was not measured");
+              if (problems.length > 0) {
+                const message = `network watch flap did not pass: ${problems.join("; ")}`;
+                result.error = message;
+                if (options.json !== null) writeFileSync(options.json, `${JSON.stringify(result, null, 2)}\n`);
+                throw new Error(message);
+              }
+            }
           } catch (error) {
             if (error !== null && typeof error === "object" && error.networkWatch !== undefined) {
               result.results.networkWatch = error.networkWatch;
@@ -2798,6 +3259,7 @@ export async function runClientPeer(options, deps = {}) {
       rpcCalls: session.rpcCalls,
       networkRuns,
       networkWatch,
+      networkWatchFlap: options.networkWatchFlap > 0 ? options.networkWatchFlap : (session.networkWatchFlap ?? 0),
       networkTimeoutMs: options.networkTimeoutMs ?? session.networkTimeoutMs ?? null,
       networkDirectTimeoutMs: options.networkDirectTimeoutMs ?? session.networkDirectTimeoutMs ?? 5_000,
     };
@@ -2846,6 +3308,7 @@ export async function runClientPeer(options, deps = {}) {
         netem: clientOptions.netem ?? null,
         networkRuns: clientOptions.networkRuns,
         networkWatch: clientOptions.networkWatch,
+        networkWatchFlap: clientOptions.networkWatchFlap,
         networkTimeoutMs: clientOptions.networkTimeoutMs,
         networkDirectTimeoutMs: clientOptions.networkDirectTimeoutMs,
         rpcProbe: "features.report",
@@ -3042,6 +3505,7 @@ async function runServerPeer(options) {
       tokenRuns,
       networkRuns: options.networkRuns,
       networkWatch: options.networkWatch,
+      networkWatchFlap: options.networkWatchFlap,
       networkTimeoutMs: options.networkTimeoutMs,
       networkDirectTimeoutMs: options.networkDirectTimeoutMs,
       skipTransfer: options.skipTransfer,
