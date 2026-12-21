@@ -1,7 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
 import { USAGE_AGENTS, type Device, type UsageAgentName } from "@chaeyn/maru-protocol";
-import { readAntigravityAccountIdentity } from "../accounts/antigravity-auth.js";
-import { ANTIGRAVITY_GEMINI_DIR_ENV, antigravityHomePath, hasAntigravityHome } from "../accounts/antigravity-homes.js";
 import { claudeAccountEnv, hasClaudeHome } from "../accounts/claude-homes.js";
 import { listAgents } from "../agents/agents.js";
 import type { SshScript } from "../agents/ssh.js";
@@ -81,10 +79,10 @@ export function planUsage(db: DatabaseSync): AgentPlan[] {
         };
       }),
     };
-  }).map((plan) => (plan.agent === "claude" || plan.agent === "antigravity" ? withAccountSeats(db, plan, plan.agent, localName) : plan));
+  }).map((plan) => (plan.agent === "claude" ? withAccountSeats(db, plan, localName) : plan));
 }
 
-function withAccountSeats(db: DatabaseSync, plan: AgentPlan, engine: "claude" | "antigravity", localName: string): AgentPlan {
+function withAccountSeats(db: DatabaseSync, plan: AgentPlan, localName: string): AgentPlan {
   let listed: ReturnType<typeof listAccounts>["accounts"];
   try {
     listed = listAccounts(db).accounts;
@@ -92,15 +90,14 @@ function withAccountSeats(db: DatabaseSync, plan: AgentPlan, engine: "claude" | 
     return plan;
   }
   const accounts = listed.filter(
-    (account) => account.kind === "subscription" && account.engine === engine,
+    (account) => account.kind === "subscription" && account.engine === "claude",
   );
   if (accounts.length === 0) return plan;
-  const hasHome = engine === "claude" ? hasClaudeHome : hasAntigravityHome;
   const primaryIndex = plan.seats.findIndex((seat) => seat.place === null || seat.place.kind === "primary");
   const primary = primaryIndex === -1 ? null : (plan.seats[primaryIndex] as Seat);
-  const defaultAccount = primary === null ? null : (accounts.find((account) => !hasHome(account.id)) ?? null);
+  const defaultAccount = primary === null ? null : (accounts.find((account) => !hasClaudeHome(account.id)) ?? null);
   const seats = accounts.map((account): Seat => {
-    const ownHome = hasHome(account.id);
+    const ownHome = hasClaudeHome(account.id);
     if (primary !== null && defaultAccount !== null && account.id === defaultAccount.id) {
       return {
         ...primary,
@@ -111,9 +108,9 @@ function withAccountSeats(db: DatabaseSync, plan: AgentPlan, engine: "claude" | 
     }
     return {
       key: `account\n${account.id}`,
-      agent: engine,
+      agent: "claude",
       device: localName,
-      identity: engine === "antigravity" ? (account.identity ?? null) : null,
+      identity: null,
       credential: `account\n${account.id}\n${String(ownHome)}`,
       place: null,
       account: { id: account.id, label: account.label, ownHome },
@@ -126,12 +123,6 @@ function withAccountSeats(db: DatabaseSync, plan: AgentPlan, engine: "claude" | 
 export async function readSeat(seat: Seat, services: UsageServices, local: UsageDeps): Promise<SeatResult> {
   const place = seat.place;
   if (seat.account !== null) {
-    if (seat.agent === "antigravity") {
-      const env = seat.account.ownHome ? antigravityUsageEnv(services.runEnv, seat.account.id) : services.runEnv;
-      const deps = services.accountUsage?.(env) ?? services.usage ?? systemUsageDeps(env, services.now);
-      const identity = readAntigravityAccountIdentity(seat.account.id, env, services.now().getTime()) ?? seat.identity;
-      return { reading: await readSafely(seat.agent, deps), offline: false, identity };
-    }
     if (!seat.account.ownHome) {
       const reading = await readSafely(seat.agent, local);
       const identity = (await readClaudeIdentity(local)) ?? seat.identity;
@@ -171,11 +162,6 @@ export function seatOnline(seat: Seat, services: UsageServices): boolean | null 
 
 export function absent(unknown: string | null): AgentReading {
   return { plan: null, limits: [], unknown };
-}
-
-function antigravityUsageEnv(runEnv: NodeJS.ProcessEnv, accountId: string): NodeJS.ProcessEnv {
-  const folder = antigravityHomePath(accountId);
-  return folder === null ? runEnv : { ...runEnv, [ANTIGRAVITY_GEMINI_DIR_ENV]: folder };
 }
 
 function askerOf(services: UsageServices): Pick<DeviceAsks, "ask" | "online"> {
