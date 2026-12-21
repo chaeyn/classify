@@ -10,6 +10,7 @@ const { execFileSync } = require('node:child_process')
 const WORKSPACE = '@chaeyn/maru-server'
 const REPO = path.join(__dirname, '..', '..', '..')
 const BIN = path.join('apps', 'server', 'dist', 'cli', 'bin.js')
+const EXCLUDED_PREFIXES = ['apps/server/bench/']
 
 function defaultRun(command, args, cwd) {
   return execFileSync(command, args, {
@@ -66,6 +67,7 @@ function serverWorkspaces(repo) {
 function copyTracked(repo, app, run) {
   const files = run('git', ['ls-files', '-z'], repo).split('\0').filter(Boolean)
   for (const file of files) {
+    if (EXCLUDED_PREFIXES.some((prefix) => file.startsWith(prefix))) continue
     const from = path.join(repo, file)
     if (!fs.existsSync(from)) continue
     fs.mkdirSync(path.dirname(path.join(app, file)), { recursive: true })
