@@ -72,14 +72,14 @@ It downloads the signed and notarized app from [`releases.classify.chaeyn.com`](
 
 ```sh
 curl -fsSL https://classify.chaeyn.com/install.sh | sh -s -- --server --service
-maru status
+classify status
 ```
 
-The installer downloads the release source from GitHub, builds the server into `~/.local/share/maru-server`, and links `~/.local/bin/maru`. On a Mac, `--server` only prints a note that the app installs the server.
+The installer downloads the release source from GitHub, builds the server into `~/.local/share/maru-server`, and links `~/.local/bin/classify` and `~/.local/bin/maru` (a compatibility alias). On a Mac, `--server` only prints a note that the app installs the server.
 
 **From a checkout.** To install your own build, clone the repository and run the installer from it: `MARU_SERVER_SOURCE=<checkout> sh scripts/install.sh --server --service`.
 
-**Pair and sign in.** In **Get started**, pick **This computer** or your server over ssh. To pair by hand, run `maru device pair <name>` on the server and enter the code in the app. Then connect a model account on the **Models** page and send your first message.
+**Pair and sign in.** In **Get started**, pick **This computer** or your server over ssh. To pair by hand, run `classify device pair <name>` on the server and enter the code in the app. Then connect a model account on the **Models** page and send your first message.
 
 The app updates itself. If it cannot connect, **Settings → Connection → Diagnostics** names the cause and has **Copy diagnostics**.
 
@@ -113,7 +113,7 @@ flowchart LR
 | Part                                           | Where                                      |
 | ---------------------------------------------- | ------------------------------------------ |
 | Desktop app (Electron, React)                  | [`apps/desktop`](apps/desktop)             |
-| Classify Server (Node, SQLite) and the `maru` CLI | [`apps/server`](apps/server)               |
+| Classify Server (Node, SQLite) and the `classify` CLI | [`apps/server`](apps/server)               |
 | Protocol, runner, sign-in, shared packages     | [`packages/`](packages)                    |
 | Connector catalog                              | [`catalog/`](catalog)                      |
 | Built-in skills and optional plugins           | [`skills/`](skills), [`plugins/`](plugins) |
@@ -139,7 +139,7 @@ On Linux, if Electron aborts with a `chrome-sandbox` error, make `node_modules/e
 
 How to check a change without cutting a release, and how releases are made: [docs/releasing.md](docs/releasing.md).
 
-Coming from OpenClaw: `maru import openclaw` imports bots, conversations, routines, and media, with a dry run and a report.
+Coming from OpenClaw: `classify import openclaw` imports bots, conversations, routines, and media, with a dry run and a report.
 
 ## Contributing
 

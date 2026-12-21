@@ -17,7 +17,7 @@ People read the same steps in [docs/install.md](docs/install.md).
 | Part | Where | What it is |
 | --- | --- | --- |
 | Classify desktop app | a Mac, `/Applications/Classify.app` | The app the user works in |
-| Classify Server | the same Mac (the app installs it), or a Linux or Mac computer the user reaches over ssh | Runs the bots and keeps the data. The command is `maru` |
+| Classify Server | the same Mac (the app installs it), or a Linux or Mac computer the user reaches over ssh | Runs the bots and keeps the data. The command is `classify` (`maru` is kept as an alias) |
 
 Both come from the stable release feed `https://releases.classify.chaeyn.com/desktop/0/latest/`. The installer is `https://classify.chaeyn.com/install.sh`; run `sh install.sh --help` for every option.
 
@@ -85,7 +85,7 @@ It prints `Linux …` or `Darwin …`. **If it asks for a password or fails:** t
 ssh <host> 'node -p process.versions.node; npm --version; df -h ~'
 ```
 
-Node 24 or newer, npm, and at least 1 GB free. The build also needs `make`, `python3`, and a C++ compiler. If any is missing, give the user the install command for that host (for example `sudo apt-get install -y build-essential python3` on Debian or Ubuntu, and Node 24 from <https://nodejs.org>) and wait. If `node` is installed but not found over ssh, it is only on the interactive `PATH` (nvm, for example); ask the user how they load it, and put that in front of the commands below. tmux is installed by Classify in the background; `maru doctor` shows whether it is ready.
+Node 24 or newer, npm, and at least 1 GB free. The build also needs `make`, `python3`, and a C++ compiler. If any is missing, give the user the install command for that host (for example `sudo apt-get install -y build-essential python3` on Debian or Ubuntu, and Node 24 from <https://nodejs.org>) and wait. If `node` is installed but not found over ssh, it is only on the interactive `PATH` (nvm, for example); ask the user how they load it, and put that in front of the commands below. tmux is installed by Classify in the background; `classify doctor` shows whether it is ready.
 
 **Install and start the server.** The host needs no GitHub sign-in. Run this on the host, or through ssh:
 
@@ -93,12 +93,12 @@ Node 24 or newer, npm, and at least 1 GB free. The build also needs `make`, `pyt
 ssh <host> 'curl -fsSL https://classify.chaeyn.com/install.sh | sh -s -- --server --service'
 ```
 
-It downloads the release source, builds the server into `~/.local/share/maru-server`, links `~/.local/bin/maru`, and starts a systemd user service. It takes a few minutes.
+It downloads the release source, builds the server into `~/.local/share/maru-server`, links `~/.local/bin/classify` and `~/.local/bin/maru`, and starts a systemd user service. It takes a few minutes.
 
 **Check:**
 
 ```sh
-ssh <host> '~/.local/bin/maru status'
+ssh <host> '~/.local/bin/classify status'
 ```
 
 The first line is `status: running`, and a line reads `http: 127.0.0.1:8787`.
@@ -115,8 +115,8 @@ If it prints `no`, ask the user to run this on the host: `sudo loginctl enable-l
 
 - `Classify Server needs Node 24 or newer`: upgrade Node on the host and run it again.
 - `npm ci failed`: the C++ compiler, `make`, or `python3` is missing. Install them and run it again.
-- `maru status` cannot reach the daemon: run `~/.local/bin/maru doctor` and read `~/.maru/logs/daemon.log`. Restart with `systemctl --user restart maru.service`.
-- `add ~/.local/bin to PATH`: this is a note, not an error. Use the full path `~/.local/bin/maru`. Ask before editing the user's shell profile.
+- `classify status` cannot reach the daemon: run `~/.local/bin/classify doctor` and read `~/.maru/logs/daemon.log`. Restart with `systemctl --user restart maru.service`.
+- `add ~/.local/bin to PATH`: this is a note, not an error. Use the full path `~/.local/bin/classify` (or `~/.local/bin/maru`). Ask before editing the user's shell profile.
 
 ## Step 5. Pair the app with the server
 
@@ -134,8 +134,8 @@ Ask the user to do this in the app (you cannot click for them):
 **Check:** the app shows the server step as done, and the server lists a device of kind `client`:
 
 ```sh
-~/.local/bin/maru device ls                 # this Mac
-ssh <host> '~/.local/bin/maru device ls'    # another computer
+~/.local/bin/classify device ls                 # this Mac
+ssh <host> '~/.local/bin/classify device ls'    # another computer
 ```
 
 **If the dialog fails:** it shows the stage and the reason. **Try again** reruns from that stage.
@@ -143,7 +143,7 @@ ssh <host> '~/.local/bin/maru device ls'    # another computer
 **Manual fallback:** print a one-time code on the server computer:
 
 ```sh
-~/.local/bin/maru device pair "My Mac"
+~/.local/bin/classify device pair "My Mac"
 ```
 
 It prints `code: <code>` and the time it expires (ten minutes). Ask the user to open **Settings → Connection** in the app, enter the server address (`ws://127.0.0.1:8787` for a server on this Mac) as **Server address** and the code as **Pairing code**, and press **Pair**. The code works once.
@@ -156,7 +156,7 @@ The user does this in the app. Never ask for API keys in chat.
 2. **Create the first bot.** Get started → **Create your first bot**, then **Create**.
 3. **Send a test message**, for example `Hello. What can you do?`
 
-**Check:** the bot replies in the app. On the server, `~/.local/bin/maru bot ls` lists the bot.
+**Check:** the bot replies in the app. On the server, `~/.local/bin/classify bot ls` lists the bot.
 
 **If there is no reply:** the conversation names the cause (for example a model account that is not usable). Open **Settings → Models** and check the account ring is green. For connection problems, **Settings → Connection → Diagnostics** has **Copy diagnostics** and **Open logs folder**.
 

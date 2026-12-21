@@ -21,15 +21,16 @@ Rename the user-facing product from **Maru** to **Classify** across the desktop 
 - All user-facing product strings in desktop i18n, mobile UI, web landing site, and top-level docs.
 - Desktop app identity (`Classify.app`, `com.chaeyn.classify`, `classify://` + `maru://` schemes), safe `userData` migration from `Maru`, `safeStorage` decrypt-failure recovery, and desktop build/notarization workflows.
 - Mobile app display name, scheme, unified bundle ID (`com.chaeyn.classify`), and server APNs topic alignment.
-- Server/CLI `classify` command alias and `CLASSIFY_HOME` lookup with full backward compatibility for `maru` and `~/.maru`.
+- Server/CLI `classify` as the primary command name, the `classify` skill and bot prompt name, and `CLASSIFY_HOME` lookup with full backward compatibility for `maru`, `skill:maru`, and `~/.maru`.
 - Cloudflare Worker custom domain aliases for `*.classify.chaeyn.com` alongside `*.maru.chaeyn.com`.
 
 ### Non-goals (keep unchanged for compatibility)
 
 - Internal npm workspace package names (`@chaeyn/maru-*`).
 - Database filename (`maru.db`), systemd/launchd service migration of already-running daemons without an explicit release step.
-- MCP tool identifiers (`mcp__maru__*`) and bot skill CLI invocations (`maru ...`), so existing bots, skills, and scripts continue working.
-- Removing `maru://`, `maru` CLI binary, `MARU_HOME`, `~/.maru`, or `*.maru.chaeyn.com` aliases.
+- MCP tool identifiers (`mcp__maru__*`), internal npm names, and vault frontmatter keys, so existing tools, bots, and notes continue working.
+- Removing `maru://`, the `maru` CLI binary, the `skill:maru` skill name, `MARU_HOME`, `~/.maru`, or `*.maru.chaeyn.com` aliases. The `maru` binary and `skill:maru` stay compatibility aliases for existing bots and scripts.
+- Old transcripts and existing bots keep working: parsers accept both `classify` and `maru` commands, and the built-in skill is now `skills/classify/SKILL.md` with `skill:maru` resolving to it (falling back to a literal `maru` skill only when a custom data directory has no `classify` skill).
 
 ## Phased design
 
@@ -99,9 +100,13 @@ Electron's `safeStorage` stores its encryption key in macOS Keychain under `<APP
 
 #### 3.1 Server & CLI (`apps/server`)
 
-- `apps/server/package.json`: expose both binaries in `bin`:
+- `apps/server/package.json`: expose both binaries in `bin`, with `classify` as the primary name:
   - `"classify": "./dist/cli/bin.js"`
   - `"maru": "./dist/cli/bin.js"`
+- `apps/server/src/cli/**`: all user-facing usage, error prefixes (`classify:`), hints, help text, and the main command name use `classify`. `argv[0]` is not part of parsing, so `maru --help` keeps working. `scripts/install.sh` links both `~/.local/bin/classify` and `~/.local/bin/maru` and keeps its existing output lines.
+- macOS desktop CLI link (`apps/desktop/src/main/mac-server/cli-link.ts`): the primary link is `~/.local/bin/classify`; `linkCli` also creates or updates the sibling `~/.local/bin/maru` pointing at the same launcher, checks both paths for foreign programs before writing, and `checkCli` and `loginCommandV` use `classify`.
+- Bot prompts and skill (`apps/server/src/loop/context.ts`, `wakes/prompts.ts`, `bots/templates.ts`, `skills/classify/SKILL.md`): bots see `# Classify`, `classify ...`, and `skill:classify`. `readSkill(dataDir, "maru")` resolves to the shipped `classify` skill, falling back to a literal `maru` skill only when `classify` is missing. The `MARU_COMMANDS_TEXT` export name stays for callers.
+- Command parsers, run cards, timeline helpers, quick and read-only shell checks, free-command detection, and eval matchers accept both `classify` and `maru` commands; the run-card approval address stays `"maru"`, and `--help` eval output renders `usage: classify <command> [options]`.
 - `apps/server/src/daemon/paths.ts` (`resolveDataDir(env, home)`):
   1. If `env.CLASSIFY_HOME?.trim()` is non-empty, return `resolve(override)`.
   2. Else if `env.MARU_HOME?.trim()` is non-empty, return `resolve(override)`.
