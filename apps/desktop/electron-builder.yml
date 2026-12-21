@@ -16,6 +16,7 @@ files:
 asarUnpack:
   - out/macos-window-glass.node
   - out/macos-communication-notifications.node
+  - out/macos-speech.node
   - node_modules/node-datachannel/**
   - node_modules/@node-datachannel/**
 
@@ -77,4 +78,5 @@ mac:
     NSRemindersFullAccessUsageDescription: Classify reads your iCloud reminders, adds new ones, and marks them done when a bot asks.
     NSContactsUsageDescription: Classify searches and reads your iCloud contacts when a bot asks. It does not change them.
     NSAppleEventsUsageDescription: Classify reads mail in the iCloud account of Mail when a bot asks. It does not send, move, or mark mail.
-    NSMicrophoneUsageDescription: Classify listens while you record voice input in the composer and sends the recording to your Classify Server to turn it into text.
+    NSMicrophoneUsageDescription: Classify listens while you record voice input in the composer and turns it into text on this Mac or on your Classify Server.
+    NSSpeechRecognitionUsageDescription: Classify turns voice input into text on this Mac with speech recognition when you speak in the composer.

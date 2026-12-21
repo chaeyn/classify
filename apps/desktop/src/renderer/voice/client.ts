@@ -143,7 +143,14 @@ function voiceApi(): VoiceApi | null {
 
 export function voiceInputDeps(): VoiceInputDeps | null {
   const api = voiceApi()
-  return api ? { api, capture: fakeVariant() ? fakeCapture : microphoneCapture } : null
+  if (!api) return null
+  const fake = fakeVariant()
+  const device = fake ? undefined : window.maru?.speech
+  return {
+    api,
+    capture: fake ? fakeCapture : microphoneCapture,
+    ...(device ? { device } : {}),
+  }
 }
 
 export function readAloudDeps(): ReadAloudDeps | null {
