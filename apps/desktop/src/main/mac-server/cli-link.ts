@@ -44,8 +44,14 @@ async function samePath(left: string, right: string): Promise<boolean> {
   return a === b
 }
 
+function cliPaths(link: string): { primary: string; alias: string } {
+  const dir = dirname(link)
+  const primary = basename(link) === 'maru' ? join(dir, 'classify') : link
+  return { primary, alias: join(dirname(primary), 'maru') }
+}
+
 export async function checkCli(deps: CliDeps): Promise<CliLink> {
-  const path = deps.link
+  const path = cliPaths(deps.link).primary
   const state = await linkState(path)
   if (state === 'missing') return { kind: 'missing', path }
   if (state === 'foreign') return { kind: 'foreign', path }
@@ -59,14 +65,19 @@ export async function linkCli(deps: CliDeps): Promise<MacServerResult> {
   if ((await lstat(deps.launcher).catch(() => null)) === null) {
     return { ok: false, error: 'Classify Server is not installed on this Mac.' }
   }
-  if ((await linkState(deps.link)) === 'foreign') {
-    return { ok: false, error: `${deps.link} is another program. Classify left it.` }
+  const { primary, alias } = cliPaths(deps.link)
+  for (const path of [primary, alias]) {
+    if ((await linkState(path)) === 'foreign') {
+      return { ok: false, error: `${path} is another program. Classify left it.` }
+    }
   }
-  await mkdir(dirname(deps.link), { recursive: true })
-  const temporary = join(dirname(deps.link), `.maru.new.${String(process.pid)}`)
-  await rm(temporary, { force: true })
-  await symlink(deps.launcher, temporary)
-  await rename(temporary, deps.link)
+  await mkdir(dirname(primary), { recursive: true })
+  for (const path of [primary, alias]) {
+    const temporary = join(dirname(path), `.${basename(path)}.new.${String(process.pid)}`)
+    await rm(temporary, { force: true })
+    await symlink(deps.launcher, temporary)
+    await rename(temporary, path)
+  }
   return { ok: true }
 }
 

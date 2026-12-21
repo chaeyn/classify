@@ -258,7 +258,7 @@ export function createMacServerManager(deps: MacServerManagerDeps): MacServerMan
           ok: false as const,
           error: errorText(error),
         }))
-        if (!linked.ok) log(`maru command not linked: ${linked.error}`)
+        if (!linked.ok) log(`classify command not linked: ${linked.error}`)
       }
       step = plan.role === 'join' ? 'join' : 'connect'
       const role = await runRole(plan.role, plan.bundled)

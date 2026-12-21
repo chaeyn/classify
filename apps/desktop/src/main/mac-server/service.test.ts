@@ -119,11 +119,11 @@ function setup(patch: Partial<World> = {}, prefs = memoryFile()) {
     prefs,
     link,
     cli: {
-      link: join(root, 'bin', 'maru'),
+      link: join(root, 'bin', 'classify'),
       launcher: join(dir, 'bin', 'maru'),
       home: root,
       shell: '/bin/zsh',
-      commandV: async () => join(root, 'bin', 'maru'),
+      commandV: async () => join(root, 'bin', 'classify'),
     },
     role: {
       port: 8787,
@@ -183,7 +183,7 @@ afterEach(async () => {
 })
 
 describe('createMacServerManager', () => {
-  it('copies, starts, and connects a new Mac, then links the maru command', async () => {
+  it('copies, starts, and connects a new Mac, then links the classify command', async () => {
     const { manager, statuses, world } = setup()
     await manager.run()
     expect(statuses).toEqual([
@@ -193,8 +193,9 @@ describe('createMacServerManager', () => {
       { kind: 'ready', version: B, role: 'main', newer: false },
     ])
     expect(world.calls).toContainEqual(['pairAt', JSON.stringify(LOOPBACK), 'PAIR-123'])
+    expect(await readlink(join(root, 'bin', 'classify'))).toBe(join(dir, 'bin', 'maru'))
     expect(await readlink(join(root, 'bin', 'maru'))).toBe(join(dir, 'bin', 'maru'))
-    expect(manager.view().cli).toEqual({ kind: 'linked', path: join(root, 'bin', 'maru') })
+    expect(manager.view().cli).toEqual({ kind: 'linked', path: join(root, 'bin', 'classify') })
     expect(manager.ownsServer()).toBe(true)
   })
 

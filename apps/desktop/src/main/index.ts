@@ -806,7 +806,7 @@ async function runApp(): Promise<void> {
       prefs: settingsFile(join(userData, 'mac-server.json')),
       link: macServerLink(maruServer),
       cli: {
-        link: join(maruBinDir(process.env, home), 'maru'),
+        link: join(maruBinDir(process.env, home), 'classify'),
         launcher: join(macHost.dir, 'bin', 'maru'),
         home,
         shell: process.env['SHELL'] || '/bin/zsh',

@@ -130,7 +130,7 @@ export function createMacServerHost(input: MacServerHostInput): MacServerHost {
 export function loginCommandV(env: NodeJS.ProcessEnv): () => Promise<string | null> {
   const shell = env['SHELL'] || '/bin/zsh'
   return async () => {
-    const result = await runFile(env, shell, ['-lc', 'command -v maru'], COMMAND_V_TIMEOUT_MS)
+    const result = await runFile(env, shell, ['-lc', 'command -v classify'], COMMAND_V_TIMEOUT_MS)
     return result.code === 0 ? parseCommandV(result.stdout) : null
   }
 }
