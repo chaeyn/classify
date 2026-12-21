@@ -156,7 +156,7 @@ test('mapped pairing failures have English and Korean copy', () => {
     assert.ok(key in en, key);
     assert.ok(key in ko, key);
   }
-  for (const text of [en['pair.error.401'], ko['pair.error.401']]) {
-    assert.match(text, /QR|QR 코드/);
+  for (const text of [String(en['pair.error.401']), String(ko['pair.error.401'])]) {
+    assert.match(text, /QR/);
   }
 });
