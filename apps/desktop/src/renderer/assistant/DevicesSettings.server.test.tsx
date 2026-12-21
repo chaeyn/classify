@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { generateKeyPairSync, sign } from 'node:crypto'
+import { parsePairingLink } from '@chaeyn/maru-protocol'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AssistantApi } from '../../shared/assistant'
@@ -87,6 +88,7 @@ const OFF: ServerDevicesApi = {
   oldMain: vi.fn(),
   computer: vi.fn(async () => ({ ok: false as const, error: 'not listed', missing: true })),
   grant: vi.fn(),
+  createPairing: vi.fn(),
   onChange: () => () => undefined,
 }
 
@@ -266,6 +268,36 @@ describe('Settings → Devices on Maru Server', () => {
       if (added) server.setDevice({ ...added, revoked: true })
     })
     await vi.waitFor(() => expect(view.queryByText('Build box')).toBeNull())
+  })
+
+  it('pairs a phone with an address QR code and makes a new code on request', async () => {
+    const server = await startServer()
+    const view = openWindow(
+      <DevicesSettings api={devicesApi((await openClient(server)).devices)} />,
+    )
+    await view.findByText('home-server')
+
+    const address = view.getByRole('textbox', {
+      name: 'Server address for the phone',
+    }) as HTMLInputElement
+    expect(address.value).toBe(server.url)
+    const qr = await view.findByRole('img', { name: 'Pairing QR code' })
+    expect(qr.tagName.toLowerCase()).toBe('svg')
+    const link = view.getByText(/^classify:\/\/pair\?/).textContent ?? ''
+    expect(parsePairingLink(link)).toMatchObject({
+      kind: 'address',
+      address: server.url,
+      name: 'iPhone',
+    })
+    expect(view.getByText(/^Code expires in /)).toBeTruthy()
+    const adds = () => server.requests.filter((frame) => frame.method === 'device.add')
+    expect(adds()).toHaveLength(1)
+    expect(adds()[0]?.params).toMatchObject({ kind: 'client', name: 'iPhone' })
+
+    await act(async () => {
+      fireEvent.click(view.getByRole('button', { name: 'New code' }))
+    })
+    await vi.waitFor(() => expect(adds()).toHaveLength(2))
   })
 })
 

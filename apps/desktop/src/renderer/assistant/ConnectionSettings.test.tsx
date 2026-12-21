@@ -55,10 +55,7 @@ function maruServerApi(initial: MaruServerView = { reach: null, status: { kind: 
     }),
     pairLink: vi.fn(async (link: string) => {
       if (!link.includes('c=ABCDE-FGHJK')) {
-        return {
-          ok: false as const,
-          error: 'Paste a valid pairing link from classify device pair.',
-        }
+        return { ok: false as const, error: 'Paste a valid Classify pairing link.' }
       }
       set({ reach: PAIR_REACH, status: { kind: 'connecting' } })
       return { ok: true as const, view: current }
@@ -314,12 +311,31 @@ describe('Connection settings', () => {
     const input = (await screen.findByRole('textbox', {
       name: 'Pairing link',
     })) as HTMLInputElement
+    expect(screen.getByText(/Address and Connect links both work/)).toBeTruthy()
     fireEvent.change(input, { target: { value: ADDRESS_PAIR_LINK } })
     expect(screen.queryByRole('alert')).toBeNull()
     const pair = screen.getByRole('button', { name: 'Pair with link' }) as HTMLButtonElement
     expect(pair.disabled).toBe(false)
     fireEvent.click(pair)
     await vi.waitFor(() => expect(maruServer.pairLink).toHaveBeenCalledWith(ADDRESS_PAIR_LINK))
+  })
+
+  it('rejects an address pairing link with an unsafe address inline', async () => {
+    const maruServer = maruServerApi()
+    render(<ConnectionSettings api={{ maruServer }} />)
+    const input = (await screen.findByRole('textbox', {
+      name: 'Pairing link',
+    })) as HTMLInputElement
+    const pair = screen.getByRole('button', { name: 'Pair with link' }) as HTMLButtonElement
+
+    fireEvent.change(input, {
+      target: {
+        value: `classify://pair?u=${encodeURIComponent('http://maru.example.com')}&c=ABCDE-FGHJK`,
+      },
+    })
+    expect(screen.getByRole('alert').textContent).toBe('Enter a valid pairing link.')
+    expect(input.getAttribute('aria-invalid')).toBe('true')
+    expect(pair.disabled).toBe(true)
   })
 
   it('fills in a deep-linked pairing link and starts pairing', async () => {

@@ -54,6 +54,7 @@ function stub(previous: MaruServerReach, keepUntil: string, result: OldMainResul
     oldMain,
     computer: vi.fn(async () => ({ ok: false as const, error: 'not listed', missing: true })),
     grant: vi.fn(),
+    createPairing: vi.fn(),
     onChange: () => () => undefined,
   }
   return { api, oldMain }

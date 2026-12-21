@@ -1,5 +1,6 @@
 import { t } from '../i18n';
 import { pairResponse, parse } from '../protocol';
+import { mapPairBodyError, mapPairNetworkError, mapPairStatus, type PairFailure } from './pairLink';
 
 export function pairUrl(url: string): string {
   const parsed = new URL(url);
@@ -10,7 +11,9 @@ export function pairUrl(url: string): string {
   return parsed.toString();
 }
 
-const STATUS_ERRORS = { 401: 'pair.error.401', 409: 'pair.error.409' } as const;
+function failureText(failure: PairFailure): string {
+  return t(failure.key, failure.params);
+}
 
 export async function pairWithServer(input: {
   url: string;
@@ -27,24 +30,19 @@ export async function pairWithServer(input: {
       body: JSON.stringify({ code: input.code, publicKey: input.publicKey, name: input.name, kind: 'client' }),
     });
   } catch (error) {
-    return { ok: false, error: t('pair.error.unreachable', { message: error instanceof Error ? error.message : String(error) }) };
+    return {
+      ok: false,
+      error: failureText(mapPairNetworkError(error instanceof Error ? error.message : String(error))),
+    };
   }
   if (!response.ok) {
-    const known = STATUS_ERRORS[response.status as keyof typeof STATUS_ERRORS];
-    if (known) return { ok: false, error: t(known) };
-    if (response.status === 403 || (response.status >= 300 && response.status < 400)) {
-      return { ok: false, error: t('pair.error.access', { status: response.status }) };
-    }
-    return { ok: false, error: t('pair.error.failed', { status: response.status }) };
+    return { ok: false, error: failureText(mapPairStatus(response.status)) };
   }
   const body: unknown = await response.json().catch(() => null);
   const parsed = parse(pairResponse, body);
   if (!parsed.ok) {
     const type = response.headers.get('content-type') ?? t('common.unknown');
-    return {
-      ok: false,
-      error: t('pair.error.notMaru', { status: response.status, type }),
-    };
+    return { ok: false, error: failureText(mapPairBodyError(response.status, type)) };
   }
   return { ok: true, device: parsed.value.device };
 }

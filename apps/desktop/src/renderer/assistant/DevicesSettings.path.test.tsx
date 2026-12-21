@@ -51,6 +51,7 @@ const api: ServerDevicesApi = {
   oldMain: vi.fn(),
   computer: vi.fn(async () => ({ ok: false as const, error: 'not listed', missing: true })),
   grant: vi.fn(),
+  createPairing: vi.fn(),
   onChange: () => () => undefined,
 }
 

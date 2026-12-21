@@ -1,10 +1,13 @@
 import { Stack } from 'expo-router';
+import * as Linking from 'expo-linking';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useColorScheme } from 'react-native';
 import { useTheme } from '../components/theme';
 import { boot, useMaru, type State } from '../lib/store';
 import { loadLanguagePreference, useT } from '../i18n';
+import { handlePairLink } from '../lib/pairIntake';
+import { isPairLink } from '../lib/pairLink';
 import { loadThemePreference } from '../lib/prefs';
 import { useBadge, usePushTaps } from '../lib/push';
 
@@ -25,6 +28,9 @@ export default function RootLayout() {
   const scheme = useColorScheme();
 
   const { t: tr } = useT();
+  const booted = useMaru((s) => s.booted);
+  const [links, setLinks] = useState<string[]>([]);
+  const handled = useRef(0);
   usePushTaps(useMaru((s) => s.booted && s.pairing !== null));
   useBadge(useMaru(badge));
 
@@ -33,6 +39,30 @@ export default function RootLayout() {
     void loadLanguagePreference();
     void boot();
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    const receive = (url: string | null) => {
+      if (active && url && isPairLink(url)) setLinks((queue) => [...queue, url]);
+    };
+    const subscription = Linking.addEventListener('url', ({ url }) => receive(url));
+    void Linking.getInitialURL()
+      .then(receive)
+      .catch(() => {});
+    return () => {
+      active = false;
+      subscription.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!booted) return;
+    while (handled.current < links.length) {
+      const raw = links[handled.current];
+      handled.current += 1;
+      if (raw) handlePairLink(raw);
+    }
+  }, [booted, links]);
 
   return (
     <>

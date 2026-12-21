@@ -6,8 +6,10 @@ import {
   parseDeviceRename,
   parseMoveInput,
   parseOldMainAction,
+  parsePairingInput,
   parseReconnect,
   SERVER_DEVICES_CHANNELS,
+  type ServerDevicePairingResult,
   type ServerDeviceResult,
   type ServerDevicesSnapshot,
 } from '../../shared/server-devices'
@@ -66,6 +68,16 @@ export function registerServerDevicesIpc({
       if (!fromWindow(event.sender)) return refused('Unknown sender.')
       const input = parseDeviceRename(raw)
       return input ? service.rename(input) : refused('Enter a name.')
+    },
+  )
+  ipc.handle(
+    SERVER_DEVICES_CHANNELS.createPairing,
+    async (event, raw: unknown): Promise<ServerDevicePairingResult> => {
+      if (!fromWindow(event.sender)) {
+        return { ok: false, reason: 'failed', error: 'Unknown sender.' }
+      }
+      const parsed = parsePairingInput(raw)
+      return parsed.ok ? service.createPairing(parsed.input) : parsed
     },
   )
   ipc.handle(
@@ -142,6 +154,7 @@ export function registerServerDevicesIpc({
       SERVER_DEVICES_CHANNELS.snapshot,
       SERVER_DEVICES_CHANNELS.add,
       SERVER_DEVICES_CHANNELS.rename,
+      SERVER_DEVICES_CHANNELS.createPairing,
       SERVER_DEVICES_CHANNELS.revoke,
       SERVER_DEVICES_CHANNELS.revokeMachine,
       SERVER_DEVICES_CHANNELS.stopDaemon,
