@@ -67,25 +67,17 @@ The sign-in callback page, the Google gateway pages, and the project site take t
 
 ## App icon
 
-The four-character Color artwork at [`apps/desktop/build/icon.png`](apps/desktop/build/icon.png)
-is the package icon. Color, [Outline](apps/desktop/build/app-icons/outline.png),
-and [Dark outline](apps/desktop/build/app-icons/dark-outline.png) follow the
-macOS icon grid: a 1024 × 1024 transparent canvas with an 824 × 824 body
-centred in a 100 px margin. The body is a continuous-corner rounded square
-(180 px corner parameter). A 6 px inner outline runs along its edge, black at
-18% on light bodies and white at 28% on dark ones, so the edge reads on both
-Dock backgrounds. A soft shadow (12 px down, 14 px blur, black at 30%) sits
-inside the canvas. Only the artwork differs between icons: the square
-824 px sources live in
-[`apps/desktop/build/app-icons/art/`](apps/desktop/build/app-icons/art/), and
-`node scripts/app-icons.mjs` draws the one shared frame around each and writes
-the three PNGs. A test fails when a committed PNG drifts from the generator.
-General settings on macOS shows each asset as a radio
-preview. The selected tile uses the active surface and a border. The
-selection changes the running app's Dock icon and is saved on this Mac.
-The Dock icon shows only the chosen artwork. It never draws a bot face or
-an unread sender. Unread replies and pending approvals stay in the red
-count badge.
+The Classify artwork at [`apps/desktop/build/icon.png`](apps/desktop/build/icon.png)
+is the package and Dock icon on every platform. It is a 1024 × 1024 RGBA PNG
+that follows the macOS icon grid: a rounded-square body centred inside a
+transparent margin, a thin inner outline around the body, and a soft shadow
+below the body inside the canvas. The server icon, mobile icon, splash icon,
+mobile favicon, Android adaptive layers, and web site icons are derived from
+the same Classify artwork in the formats each platform requires. Settings has
+no app icon picker, and the Dock always shows the package icon. The Dock icon
+never draws a bot face or an unread sender. Unread replies and pending
+approvals stay in the red count badge. The asset tests in
+`scripts/app-icons.test.mjs` check the committed PNG formats and geometry.
 See [spec 0070](docs/specs/0070-desktop-app-icon.md).
 
 ## References
