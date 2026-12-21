@@ -65,7 +65,7 @@ mac:
   gatekeeperAssess: false
   entitlements: build/entitlements.mac.app.plist
   entitlementsInherit: build/entitlements.mac.plist
-  provisioningProfile: build/maru-developer-id.provisionprofile
+  provisioningProfile: build/classify-developer-id.provisionprofile
   sign: scripts/sign-mac-with-hash.cjs
   notarize: true
   extendInfo:

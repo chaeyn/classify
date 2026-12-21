@@ -147,7 +147,7 @@ describe('provisioning profile check', () => {
 
   it('passes for the committed release profile and entitlements', () => {
     const build = join(__dirname, '..', '..', 'build')
-    const profile = join(build, 'maru-developer-id.provisionprofile')
+    const profile = join(build, 'classify-developer-id.provisionprofile')
     const options: SignOptions = {
       app: APP,
       provisioningProfile: profile ?? undefined,
