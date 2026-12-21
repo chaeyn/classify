@@ -84,16 +84,16 @@ public final class ClassifySpeechModule: Module {
         await current.stop()
       }
     }
-  }
 
-  public func willDestroy() {
-    if #available(iOS 26.0, *), let runner = self.analyzer as? ClassifySpeechAnalyzer {
-      analyzer = nil
-      Task { await runner.cancel() }
-    }
-    if let current = capture {
-      capture = nil
-      Task { await current.stop() }
+    OnDestroy {
+      if #available(iOS 26.0, *), let runner = self.analyzer as? ClassifySpeechAnalyzer {
+        self.analyzer = nil
+        Task { await runner.cancel() }
+      }
+      if let current = self.capture {
+        self.capture = nil
+        Task { await current.stop() }
+      }
     }
   }
 }

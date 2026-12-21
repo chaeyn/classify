@@ -16,6 +16,7 @@ final class ClassifySpeechAnalyzer {
   private var outputFormat: AVAudioFormat?
   private var finalText = ""
   private var running = false
+  private var cancelled = false
 
   init(onPartial: @escaping (String) -> Void) {
     self.onPartial = onPartial
@@ -29,8 +30,12 @@ final class ClassifySpeechAnalyzer {
     if running {
       await cancel()
     }
+    lock.lock()
+    cancelled = false
+    lock.unlock()
     let target = Locale(identifier: localeIdentifier)
     let supported = await SpeechTranscriber.supportedLocales
+    try throwIfCancelled()
     let matches = supported.contains { locale in
       locale.language.languageCode == target.language.languageCode &&
         (target.region == nil || locale.region == target.region)
@@ -51,14 +56,17 @@ final class ClassifySpeechAnalyzer {
     } catch {
       throw speechError(SpeechErrorCode.asset, "Speech assets could not be installed.")
     }
+    try throwIfCancelled()
     try await ClassifySpeechPermissions.ensureMicrophone()
+    try throwIfCancelled()
     try ClassifySpeechAudioSession.activate()
     let inputFormat = engine.inputNode.outputFormat(forBus: 0)
     guard inputFormat.sampleRate > 0, inputFormat.channelCount > 0 else {
       ClassifySpeechAudioSession.deactivate()
       throw speechError(SpeechErrorCode.failed, "The microphone is not available.")
     }
-    guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else {
+    let best: AVAudioFormat? = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber])
+    guard let format = best else {
       ClassifySpeechAudioSession.deactivate()
       throw speechError(SpeechErrorCode.failed, "The analyzer audio format is not available.")
     }
@@ -89,7 +97,9 @@ final class ClassifySpeechAnalyzer {
     self.converter = converter
     self.outputFormat = format
     do {
+      try throwIfCancelled()
       try await analyzer.start(inputSequence: stream)
+      try throwIfCancelled()
       installTap(format: format, continuation: continuation)
       engine.prepare()
       try engine.start()
@@ -100,6 +110,15 @@ final class ClassifySpeechAnalyzer {
       throw speechError(SpeechErrorCode.failed, "Could not start speech recognition.")
     }
     running = true
+  }
+
+  private func throwIfCancelled() throws {
+    lock.lock()
+    let flag = cancelled
+    lock.unlock()
+    if flag {
+      throw speechError(SpeechErrorCode.failed, "Speech recognition was cancelled.")
+    }
   }
 
   private func installTap(format: AVAudioFormat, continuation: AsyncStream<AnalyzerInput>.Continuation) {
@@ -170,6 +189,9 @@ final class ClassifySpeechAnalyzer {
   }
 
   func cancel() async {
+    lock.lock()
+    cancelled = true
+    lock.unlock()
     guard running || analyzer != nil else { return }
     running = false
     engine.inputNode.removeTap(onBus: 0)
