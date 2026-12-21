@@ -101,7 +101,6 @@ public final class MaruSelectableTextView: ExpoView, UITextViewDelegate {
     textView.isSelectable = true
     textView.isScrollEnabled = false
     textView.isUserInteractionEnabled = true
-    textView.allowsLinkPreview = false
     textView.scrollsToTop = false
     textView.backgroundColor = .clear
     textView.isOpaque = false
