@@ -9,6 +9,7 @@
     "node": ">=24"
   },
   "bin": {
+    "classify": "./dist/cli/bin.js",
     "maru": "./dist/cli/bin.js"
   },
   "exports": {
