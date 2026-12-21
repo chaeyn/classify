@@ -71,7 +71,7 @@ const MERGED_MAC: ServerMachine = {
 
 const APP_ONLY_MAC: ServerMachine = {
   id: 'm-app-only',
-  name: 'Maru (desktop)',
+  name: 'Classify (desktop)',
   merged: false,
   state: 'online',
   version: VERSION,
@@ -118,7 +118,7 @@ const DEVICES: readonly ServerDevice[] = [
   row({ id: 'dev-primary', kind: 'primary', name: 'Home server' }),
   row({ id: 'dev-gpu', kind: 'ssh', name: 'GPU box', sshAlias: 'gpu-box' }),
   row({ id: 'dev-laptop', kind: 'joined', name: 'Laptop' }),
-  row({ id: 'dev-app', kind: 'client', name: 'Maru (desktop)', self: true }),
+  row({ id: 'dev-app', kind: 'client', name: 'Classify (desktop)', self: true }),
 ]
 
 const CHECK: MainDeviceCheck = {
@@ -141,9 +141,9 @@ const CHECK: MainDeviceCheck = {
   secrets: { carry: false, lost: ['Model account OpenAI key', 'Connection GitHub', 'Hook deploy'] },
   folders: [
     {
-      path: '/home/test/Maru Vault',
+      path: '/home/test/Classify Vault',
       kind: 'vault',
-      fix: `tar -C /home/test -cf - 'Maru Vault' | ssh gpu-box "mkdir -p /home/test && tar -C /home/test -xf -"`,
+      fix: `tar -C /home/test -cf - 'Classify Vault' | ssh gpu-box "mkdir -p /home/test && tar -C /home/test -xf -"`,
     },
     {
       path: '/home/test/code/site',
@@ -177,7 +177,7 @@ const BLOCKED: MainDeviceCheck = {
     { on: 'source', text: 'Turn 4f2a… is running. Wait for it or stop it.' },
     {
       on: 'target',
-      text: 'tmux on GPU box is 3.0. Maru needs 3.2 or newer.',
+      text: 'tmux on GPU box is 3.0. Classify needs 3.2 or newer.',
       fix: 'sudo apt install tmux',
     },
   ],

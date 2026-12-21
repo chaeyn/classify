@@ -1308,7 +1308,7 @@ const SERVER_BOT: Agent = {
   id: 'ops',
   name: 'Operations',
   emoji: '🛠️',
-  title: 'Runs on Maru Server',
+  title: 'Runs on Classify Server',
   isDefault: false,
   status: 'idle',
   unread: 0,
@@ -2358,7 +2358,9 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
   if (!empty && options.newerKind === true) {
     transcripts[LONG_THREAD_KEY] = [
       msg('user', 'Ask the team where to have lunch on Friday.', at(0, 18, 2)),
-      msg('system', 'This needs a newer Maru app. Update Maru.', at(0, 18, 3), { newer: true }),
+      msg('system', 'This needs a newer Classify app. Update Classify.', at(0, 18, 3), {
+        newer: true,
+      }),
       msg('assistant', 'I started a poll for Friday lunch.', at(0, 18, 4)),
     ]
   }

@@ -733,7 +733,7 @@ export function createFakeSubscriptions(
       const target = entries[index]
       if (!target) return { ok: false, error: 'Account not found.' }
       if (fakeSignIn === 'check-timeout') {
-        const text = "Couldn't check. The Maru Server did not answer in 15 seconds."
+        const text = "Couldn't check. The Classify Server did not answer in 15 seconds."
         notices.set(keyOf({ serverId, accountId }), {
           serverId,
           accountId,
@@ -765,7 +765,7 @@ export function createFakeSubscriptions(
       if (label === 'error') {
         return {
           ok: false,
-          error: `Maru Server refused this account: an account named ${input.id} already exists on ${server.deviceName}. Remove it first, or use another label.`,
+          error: `Classify Server refused this account: an account named ${input.id} already exists on ${server.deviceName}. Remove it first, or use another label.`,
         }
       }
       if (input.kind === 'chatgpt') {

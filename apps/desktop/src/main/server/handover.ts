@@ -227,7 +227,7 @@ export function createServerHandover(deps: ServerHandoverDeps): ServerHandover {
     record = { sent, done: waiting === 0 }
     writeRecord(deps.records, server, record)
     state = record.done ? 'done' : 'pending'
-    if (items.length > 0) deps.log?.(`handed over ${String(items.length)} items to Maru Server`)
+    if (items.length > 0) deps.log?.(`handed over ${String(items.length)} items to Classify Server`)
   }
 
   const attempt = () => {

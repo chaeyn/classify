@@ -78,8 +78,8 @@ const PLAN_TEXT = {
 };
 
 const SIGNED_IN_TEXT = {
-  en: "Signed in. Your plan is shared with Maru Server.",
-  ko: "로그인했어요. 요금제를 Maru Server와 공유해요.",
+  en: "Signed in. Your plan is shared with Classify Server.",
+  ko: "로그인했어요. 요금제를 Classify Server와 공유해요.",
 };
 
 function callbackPages(build) {

@@ -169,7 +169,7 @@ describe('parseWorkspaceLayoutPatch', () => {
 describe('describeLayoutNotice', () => {
   it('explains invalid and newer fallbacks', () => {
     expect(describeLayoutNotice({ kind: 'invalid', detail: 'not JSON' })).toContain('reset')
-    expect(describeLayoutNotice({ kind: 'newer', version: 3 })).toContain('newer Maru')
+    expect(describeLayoutNotice({ kind: 'newer', version: 3 })).toContain('newer Classify')
   })
 })
 

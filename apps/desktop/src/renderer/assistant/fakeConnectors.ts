@@ -219,7 +219,7 @@ function catalogPlugin(
     icon: id,
     image: null,
     category: 'more',
-    developer: 'Maru',
+    developer: 'Classify',
     website: '',
     description: summary,
     recommended: false,
@@ -274,7 +274,7 @@ const CATALOG: ServerCatalogPlugin[] = [
     recommended: true,
     website: 'https://www.figma.com',
     description:
-      "Figma only allows approved apps to sign in with one click. Until Maru is approved, connect with a personal access token from Figma's settings. Reads files, frames, images, and comments and posts comments. Cannot edit a design.",
+      "Figma only allows approved apps to sign in with one click. Until Classify is approved, connect with a personal access token from Figma's settings. Reads files, frames, images, and comments and posts comments. Cannot edit a design.",
     connectors: [
       {
         id: 'figma-token',
@@ -424,7 +424,7 @@ const FAKE_IPHONE_ACCESS =
   'The iPhone on Test Mac is ready by USB. Wi-Fi is not set up yet, so it works only by cable. Keep it plugged into Test Mac and test the connection again.'
 
 const FAKE_MAC_ACCESS =
-  'On Test Mac: Calendar allowed, Reminders allowed, Contacts denied, Mail allowed. To allow Contacts, open System Settings → Privacy & Security → Contacts, and turn on Maru.'
+  'On Test Mac: Calendar allowed, Reminders allowed, Contacts denied, Mail allowed. To allow Contacts, open System Settings → Privacy & Security → Contacts, and turn on Classify.'
 
 const DEMO_CONNECTED = new Set(['notes', 'mail', 'chat', 'drive'])
 

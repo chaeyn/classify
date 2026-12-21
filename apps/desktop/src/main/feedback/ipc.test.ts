@@ -31,7 +31,7 @@ function setup({ empty = false }: { empty?: boolean } = {}) {
   const webContents = { capturePage }
   const deliver = vi.fn(async (_bundle: FeedbackBundle) => ({
     ok: true as const,
-    folder: '/downloads/Maru feedback',
+    folder: '/downloads/Classify feedback',
   }))
   let next = 0
   const stop = registerFeedbackIpc({
@@ -77,7 +77,7 @@ describe('registerFeedbackIpc send', () => {
     const draft = await prepare()
     await expect(
       send({ draft: draft.id, text: '  The chat froze  ', logs: true, screenshot: true }),
-    ).resolves.toEqual({ ok: true, folder: '/downloads/Maru feedback' })
+    ).resolves.toEqual({ ok: true, folder: '/downloads/Classify feedback' })
     expect(deliver).toHaveBeenCalledWith({
       text: 'The chat froze',
       versions,

@@ -11,7 +11,7 @@ import {
 import { SERVER_DIR } from '../setup/server-install'
 import type { ServerSettingsSource } from './settings'
 
-const TEST_MESSAGE = 'Maru moved to a new main device. Reply with one short sentence.'
+const TEST_MESSAGE = 'Classify moved to a new main device. Reply with one short sentence.'
 
 const TERMINAL = new Set<Turn['state']>(['done', 'error', 'stopped', 'interrupted'])
 

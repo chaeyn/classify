@@ -839,7 +839,7 @@ function serverBotDocument({ onEdit, card }) {
   let menuOpen = false;
   const bot = {
     getAttribute: (name) =>
-      name === "aria-label" ? "Operations, Maru Server" : null,
+      name === "aria-label" ? "Operations, Classify Server" : null,
     click: () => {
       opened = true;
     },
