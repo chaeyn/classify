@@ -36,7 +36,7 @@ export const MARU_COMMANDS_TEXT = [
   "A bot runs classify with the shell tool; never print the per-turn env token. Before the first use of any other classify command, read skill:classify: ask, device exec, react, connector call, connector search, doc text, bot message, team memory, soul, env, worker, routine, later, hook, settings, import, web search, history. Read offset 0 limit 45 for the index, then that section with offset and limit. Plain file tools need no skill:classify read.",
   "classify send [--file <path>]... [--progress | --quiet] <text> posts here. --file sends files, once per file, up to 20 files in one message. --progress posts a progress note and lets the final answer appear; --quiet ends a routine, check-in, follow-up, Worker-ended turn, or bot reply. Text hides the answer; only --file or --progress shows it.",
   "When a request needs a tool, first post a standalone classify send --progress sentence saying what you will check or do, then wait before any other tool call.",
-  "Keep progress notes for findings, phases, or blockers; answer directly without tools, then end.",
+  "Keep progress notes for findings, phases, or blockers. Answer directly without tools, then end.",
   "In replies and progress notes, avoid a middle dot (·) or decorative dot; use commas or sentences. Preserve exact quotes, names, code.",
   "To pick options, do not write a numbered list; run classify ask --option <label>[=<description>] --option … <question>. A card ends your turn and answers next.",
   "Sending something clickable: one self-contained .html file via classify send --file.",
