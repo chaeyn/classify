@@ -66,7 +66,7 @@ export function registerLocalFilesIpc({
 }: LocalFilesIpcDeps): () => void {
   const materialize = async (raw: unknown): Promise<MediaResult | { ok: true; path: unknown }> => {
     if (!parseServerMediaRef(raw)) return { ok: true, path: raw }
-    if (!serverMedia) return { ok: false, error: 'Not connected to a Maru Server.' }
+    if (!serverMedia) return { ok: false, error: 'Not connected to a Classify Server.' }
     return serverMedia(raw as string)
   }
 

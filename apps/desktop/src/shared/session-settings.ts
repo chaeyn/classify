@@ -142,7 +142,7 @@ type MenuChoice = {
 export function permissionItems(
   agentDefault: PermissionMode | null,
   fullAccess: Availability,
-  host = 'Maru Server',
+  host = 'Classify Server',
 ): MenuChoice[] {
   return [
     {

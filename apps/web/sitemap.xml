@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
-    <loc>https://maru.chaeyn.com/</loc>
+    <loc>https://classify.chaeyn.com/</loc>
   </url>
   <url>
-    <loc>https://maru.chaeyn.com/llms.txt</loc>
+    <loc>https://classify.chaeyn.com/llms.txt</loc>
   </url>
 </urlset>

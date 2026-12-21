@@ -37,7 +37,7 @@ describe('readLocalImageBytes', () => {
   it('fails for refs without a Maru Server, missing files, and relative paths', async () => {
     await expect(readLocalImageBytes(`media://${'a'.repeat(64)}`)).resolves.toEqual({
       ok: false,
-      error: 'Not connected to a Maru Server.',
+      error: 'Not connected to a Classify Server.',
     })
     await expect(readLocalImageBytes('/no/such/file.png')).resolves.toMatchObject({ ok: false })
     await expect(readLocalImageBytes('cat.png')).resolves.toMatchObject({ ok: false })

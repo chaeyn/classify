@@ -88,7 +88,7 @@ describe('installMaruServer', () => {
     const outcome = await installMaruServer(t.deps)
     expect(outcome).toEqual({ kind: 'paired', url: MARU_SERVER_LOCAL_URL, installed: false })
     expect(t.run).not.toHaveBeenCalled()
-    expect(t.lines[0]).toBe('Maru Server is already installed on This Mac (release v0.9.0).')
+    expect(t.lines[0]).toBe('Classify Server is already installed on This Mac (release v0.9.0).')
   })
 
   it('does not pair again when this computer is already paired', async () => {
@@ -133,7 +133,7 @@ describe('installMaruServer', () => {
     const outcome = await installMaruServer(t.deps)
     expect(outcome).toEqual({
       kind: 'failed',
-      reason: 'This build of Maru does not include the installer script.',
+      reason: 'This build of Classify does not include the installer script.',
     })
     expect(t.run).not.toHaveBeenCalled()
   })

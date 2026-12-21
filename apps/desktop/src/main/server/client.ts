@@ -98,11 +98,12 @@ type Pending = {
 const REFUSALS: Record<MaruServerRefusal, string> = {
   unauthorized: 'The server does not know this device. Pair it again.',
   revoked: 'This device was revoked on the server. Pair it again to reconnect.',
-  version_mismatch: 'Maru and the server speak different protocol versions. Update the older one.',
+  version_mismatch:
+    'Classify and the server speak different protocol versions. Update the older one.',
 }
 
 export const UNREADABLE_TEXT =
-  'Maru Server sent data this version of Maru cannot read. Update Maru to reconnect.'
+  'Classify Server sent data this version of Classify cannot read. Update Classify to reconnect.'
 
 function isRefusal(code: ErrorCode): code is MaruServerRefusal {
   return Object.hasOwn(REFUSALS, code)
@@ -272,7 +273,7 @@ export function connectMaruServer(options: MaruServerClientOptions): MaruServerC
     const socket = currentSocket()
     held = []
     enter({ kind: 'moved', moved })
-    failPending(`Maru moved to ${moved.name}`)
+    failPending(`Classify moved to ${moved.name}`)
     socket?.terminate()
   }
 
@@ -505,7 +506,7 @@ export function connectMaruServer(options: MaruServerClientOptions): MaruServerC
     if (!parsed.ok) {
       const issue = parsed.issues[0]
       options.log?.(
-        `the server sent a frame Maru cannot read (${issue ? `${issue.path} ${issue.message}` : 'unknown'})`,
+        `the server sent a frame Classify cannot read (${issue ? `${issue.path} ${issue.message}` : 'unknown'})`,
       )
       blockRelease(UNREADABLE_TEXT)
       return
@@ -568,7 +569,7 @@ export function connectMaruServer(options: MaruServerClientOptions): MaruServerC
     roster,
     async call(method, params, answered) {
       const socket = phase.kind === 'live' ? phase.socket : null
-      if (!socket) throw new MaruServerCallError('unavailable', 'Maru Server is not connected')
+      if (!socket) throw new MaruServerCallError('unavailable', 'Classify Server is not connected')
       if (!supports(serverFeatures, method))
         throw new FeatureMissingError({ side: 'server', feature: method })
       const frame = await new Promise<ResponseFrame>((resolve) => {
@@ -631,7 +632,7 @@ export function connectMaruServer(options: MaruServerClientOptions): MaruServerC
       const socket = currentSocket()
       if (phase.kind === 'waiting') clearTimeout(phase.timer)
       enter({ kind: 'stopped' })
-      failPending('Maru Server was removed')
+      failPending('Classify Server was removed')
       socket?.terminate()
     },
   }

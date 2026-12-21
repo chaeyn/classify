@@ -138,11 +138,11 @@ describe('Discord IPC client', () => {
         args: {
           pid: 4242,
           activity: {
-            details: 'Working with Maru Bots',
+            details: 'Working with Classify Bots',
             state: 'Idle',
             timestamps: { start: OPENED },
-            assets: { large_image: 'maru', large_text: 'Maru' },
-            buttons: [{ label: 'Maru on GitHub', url: 'https://github.com/chaeyn/maru' }],
+            assets: { large_image: 'maru', large_text: 'Classify' },
+            buttons: [{ label: 'Classify on GitHub', url: 'https://github.com/chaeyn/classify' }],
             instance: false,
           },
         },
@@ -209,7 +209,7 @@ describe('Discord IPC client', () => {
     client.setEnabled(true)
     const socket = await ready()
     expect(socket.frames()[1]).toMatchObject({
-      payload: { args: { activity: { state: 'Working', details: 'Working with Maru Bots' } } },
+      payload: { args: { activity: { state: 'Working', details: 'Working with Classify Bots' } } },
     })
 
     presence.noteRun({
@@ -234,7 +234,7 @@ describe('Discord IPC client', () => {
     expect(text).not.toContain(BOT)
     expect(text).not.toContain(MESSAGE)
     expect(text).not.toContain(TITLE)
-    expect(text).toContain('https://github.com/chaeyn/maru')
+    expect(text).toContain('https://github.com/chaeyn/classify')
   })
 
   it('clears the activity when turned off or quit, and does not reconnect while off', async () => {

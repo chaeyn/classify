@@ -93,10 +93,10 @@ describe('parsePlaceProbe and placeBlockers', () => {
     const probe = parsePlaceProbe('os FreeBSD\nnode 20.11.1\ntmux tmux 3.1c\nfree 1000\n')
     expect(probe.port).toBe(8787)
     expect(placeBlockers(probe)).toEqual([
-      'Maru Server runs on Linux or macOS, not FreeBSD.',
-      'Node is 20.11.1; Maru Server needs 24 or newer.',
+      'Classify Server runs on Linux or macOS, not FreeBSD.',
+      'Node is 20.11.1; Classify Server needs 24 or newer.',
       'npm is not installed.',
-      'tmux is 3.1c; Maru Server needs 3.2 or newer.',
+      'tmux is 3.1c; Classify Server needs 3.2 or newer.',
       'Less than 1 GB is free in the home folder.',
     ])
   })
@@ -132,7 +132,7 @@ describe('runPlace', () => {
       kind: 'connected',
     })
     expect(host.run).not.toHaveBeenCalled()
-    expect(notes(t.events)).toEqual(['test-box already runs Maru. This app will pair with it.'])
+    expect(notes(t.events)).toEqual(['test-box already runs Classify. This app will pair with it.'])
     expect(t.pairAt).toHaveBeenCalledWith({ kind: 'ssh', host: 'test-box', port: 8790 }, 'code-1')
   })
 
@@ -151,7 +151,7 @@ describe('runPlace', () => {
     expect(await runPlace({ kind: 'ssh', host: 'test-box' }, 'check', t.value)).toEqual({
       kind: 'failed',
       stage: 'check',
-      reason: 'test-box is a Mac. Install the Maru app there; it runs Maru Server.',
+      reason: 'test-box is a Mac. Install the Classify app there; it runs Classify Server.',
     })
     expect(host.run).not.toHaveBeenCalled()
   })

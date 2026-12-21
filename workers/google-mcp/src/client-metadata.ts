@@ -6,7 +6,7 @@ export const CLIENT_METADATA_PATH = "/oauth/client-metadata.json";
 function clientMetadataDocument(issuer: string): Record<string, unknown> {
   return {
     client_id: `${issuer}${CLIENT_METADATA_PATH}`,
-    client_name: "Maru",
+    client_name: "Classify",
     client_uri: issuer,
     redirect_uris: ["http://127.0.0.1/oauth/callback", "http://localhost/oauth/callback"],
     grant_types: ["authorization_code", "refresh_token"],

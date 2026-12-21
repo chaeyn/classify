@@ -283,7 +283,7 @@ export function createServerDevicesService(deps: ServerDevicesServiceDeps): Serv
   const offline = (): Extract<ServerDeviceResult, { ok: false }> | null =>
     source.isConnected()
       ? null
-      : { ok: false, error: 'Maru Server is not connected.', problem: null }
+      : { ok: false, error: 'Classify Server is not connected.', problem: null }
 
   return {
     snapshot,
@@ -368,7 +368,7 @@ export function createServerDevicesService(deps: ServerDevicesServiceDeps): Serv
       const refused = offline()
       if (refused) return { ok: false, error: refused.error }
       const primary = [...rows.values()].find((row) => row.kind === 'primary' && !row.revoked)
-      if (!primary) return { ok: false, error: 'Maru Server reported no main device.' }
+      if (!primary) return { ok: false, error: 'Classify Server reported no main device.' }
       const id = newKey()
       moving = { id, source: { id: primary.id, name: primary.name } }
       try {

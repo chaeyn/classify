@@ -308,7 +308,7 @@ export function createServerConnectorsService(
   handleStatus()
 
   const offline = (): ServerConnectorResult | null =>
-    source.isConnected() ? null : { ok: false, error: 'Maru Server is not connected.' }
+    source.isConnected() ? null : { ok: false, error: 'Classify Server is not connected.' }
 
   const attempt = async (
     action: () => Promise<ServerConnectorResult>,
@@ -477,7 +477,7 @@ export function createServerConnectorsService(
     update: (input) =>
       attempt(async () => {
         const current = rows.get(input.id)
-        if (!current) return { ok: false, error: 'That connector is no longer on Maru Server.' }
+        if (!current) return { ok: false, error: 'That connector is no longer on Classify Server.' }
         const tool = input.tool
         const toolRules: ToolRule[] | undefined = tool
           ? [
@@ -528,7 +528,7 @@ export function createServerConnectorsService(
           await install(input.plugin)
           connector = rows.get(input.connector)
         }
-        if (!connector) return { ok: false, error: `${input.connector} is not on Maru Server.` }
+        if (!connector) return { ok: false, error: `${input.connector} is not on Classify Server.` }
         if (connector.auth === 'local') {
           return {
             ok: false,

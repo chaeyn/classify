@@ -352,7 +352,7 @@ export function createMacServerManager(deps: MacServerManagerDeps): MacServerMan
     run,
     async setRun(on) {
       if (!deps.supported) {
-        return { ok: false, error: 'This build of Maru does not run Maru Server.' }
+        return { ok: false, error: 'This build of Classify does not run Classify Server.' }
       }
       if (on) {
         deps.prefs.write(`${JSON.stringify({ run: true }, null, 2)}\n`)
@@ -398,7 +398,7 @@ export function createMacServerManager(deps: MacServerManagerDeps): MacServerMan
         case 'waiting':
           return {
             ok: false,
-            message: `Maru Server on this Mac waits for ${String(status.workers)} ${status.workers === 1 ? 'Worker' : 'Workers'} to finish.`,
+            message: `Classify Server on this Mac waits for ${String(status.workers)} ${status.workers === 1 ? 'Worker' : 'Workers'} to finish.`,
           }
         case 'failed':
           return { ok: false, message: status.reason }

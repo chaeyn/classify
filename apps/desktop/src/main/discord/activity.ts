@@ -1,10 +1,10 @@
-const DISCORD_DETAILS = 'Working with Maru Bots'
+const DISCORD_DETAILS = 'Working with Classify Bots'
 const DISCORD_STATE_IDLE = 'Idle'
 const DISCORD_STATE_WORKING = 'Working'
 const DISCORD_LARGE_IMAGE = 'maru'
-const DISCORD_LARGE_TEXT = 'Maru'
-const DISCORD_BUTTON_LABEL = 'Maru on GitHub'
-const DISCORD_BUTTON_URL = 'https://github.com/chaeyn/maru'
+const DISCORD_LARGE_TEXT = 'Classify'
+const DISCORD_BUTTON_LABEL = 'Classify on GitHub'
+const DISCORD_BUTTON_URL = 'https://github.com/chaeyn/classify'
 
 export const DISCORD_UPDATE_INTERVAL_MS = 15_000
 

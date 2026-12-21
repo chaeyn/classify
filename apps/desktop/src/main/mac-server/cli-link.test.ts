@@ -78,7 +78,7 @@ describe('linkCli', () => {
     await writeFile(link, '#!/bin/sh\necho other\n')
     expect(await linkCli(deps())).toEqual({
       ok: false,
-      error: `${link} is another program. Maru left it.`,
+      error: `${link} is another program. Classify left it.`,
     })
     expect(await readFile(link, 'utf8')).toBe('#!/bin/sh\necho other\n')
   })

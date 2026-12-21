@@ -740,7 +740,7 @@ describe('Maru Server chat controls', () => {
     expect(result).toEqual({ ok: false, error: 'no model gone on work' })
     expect(await h.controls.patch('agent:nobody:main', { model: null })).toEqual({
       ok: false,
-      error: 'This chat is not on the Maru Server.',
+      error: 'This chat is not on the Classify Server.',
     })
   })
 

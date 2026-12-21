@@ -9,7 +9,7 @@ import {
 } from '../../shared/mac-computer'
 import type { ServerSettingsSource } from './settings'
 
-const OFFLINE = "Connect to this Mac's Maru server."
+const OFFLINE = "Connect to this Mac's Classify server."
 
 export type MacComputerService = {
   status(): Promise<MacComputerStatus>

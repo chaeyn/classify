@@ -36,7 +36,7 @@ export function startApprovals(
     const agentId = request.agentId
     const notification = create({
       agentId: agentId ?? '',
-      senderName: agentId ? senderName(agentId) : 'Maru',
+      senderName: agentId ? senderName(agentId) : 'Classify',
       title: 'Approval needed',
       body: notificationBody(request),
       silent: false,

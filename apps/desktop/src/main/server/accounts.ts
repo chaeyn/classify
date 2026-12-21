@@ -185,7 +185,7 @@ type ServerSignIn = {
 }
 
 const ON_DEVICE_ERROR =
-  /has no sign-in that Maru Server can run|signs in through Maru Server on the (?:primary|main device) only/i
+  /has no sign-in that (?:Maru|Classify) Server can run|signs in through (?:Maru|Classify) Server on the (?:primary|main device) only/i
 
 function isOnDeviceSignInError(error: unknown, spec: SubscriptionEngineSpec): boolean {
   if (codeOf(error) !== 'unavailable') return false
@@ -346,7 +346,7 @@ export function createServerAccountsService(
   const accountTestMs = deps.accountTestMs ?? ACCOUNT_TEST_MS
   const codexWaitMs = deps.codexWaitMs ?? CODEX_WAIT_MS
   const codexKeyMs = deps.codexKeyMs ?? CODEX_KEY_MS
-  const couldNotCheck = `Couldn't check. The Maru Server did not answer in ${String(Math.round(accountTestMs / 1000))} seconds.`
+  const couldNotCheck = `Couldn't check. The Classify Server did not answer in ${String(Math.round(accountTestMs / 1000))} seconds.`
   const newId = deps.newId ?? randomUUID
   const listeners = new Set<(snapshot: SubscriptionsSnapshot) => void>()
   const tracked = new Map<string, TrackedServer>()
@@ -689,9 +689,9 @@ export function createServerAccountsService(
 
   const requireConnected = (serverId: string): TrackedServer | SubscriptionActionResult => {
     const state = tracked.get(serverId)
-    if (!state) return { ok: false, error: 'That Maru Server is not configured.' }
+    if (!state) return { ok: false, error: 'That Classify Server is not configured.' }
     if (!state.source.isConnected())
-      return { ok: false, error: 'That Maru Server is not connected.' }
+      return { ok: false, error: 'That Classify Server is not connected.' }
     return state
   }
 
@@ -777,7 +777,7 @@ export function createServerAccountsService(
         if (result === null) {
           advanceSignIn(state, entry, {
             phase: 'failed',
-            reason: 'The Maru Server did not answer in time.',
+            reason: 'The Classify Server did not answer in time.',
           })
           void cancelOnServer(state, deviceId, engine)
           return

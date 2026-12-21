@@ -75,7 +75,7 @@ function setup(patch: Partial<World> = {}, prefs = memoryFile()) {
       }
       return { code: 0, stdout: '', stderr: '' }
     },
-    verifyBundle: async () => (world.unsigned ? 'This build of Maru is not signed.' : null),
+    verifyBundle: async () => (world.unsigned ? 'This build of Classify is not signed.' : null),
     agentLoaded: async () => true,
     restart: async () => {
       world.calls.push(['kickstart'])
@@ -232,7 +232,7 @@ describe('createMacServerManager', () => {
     })
     expect(await manager.update()).toEqual({
       ok: false,
-      message: 'Maru Server on this Mac waits for 1 Worker to finish.',
+      message: 'Classify Server on this Mac waits for 1 Worker to finish.',
     })
   })
 
@@ -255,7 +255,7 @@ describe('createMacServerManager', () => {
     expect(manager.view().status).toEqual({
       kind: 'failed',
       step: 'copy',
-      reason: 'This build of Maru is not signed.',
+      reason: 'This build of Classify is not signed.',
     })
     world.unsigned = false
     await manager.run()

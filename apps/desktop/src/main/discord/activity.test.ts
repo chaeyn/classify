@@ -7,11 +7,11 @@ describe('Discord activity payload', () => {
   it('uses the fixed lines, the app-open timer, and one GitHub button', () => {
     const activity = presenceActivity({ working: false, startedAt: OPENED })
     expect(activity).toEqual({
-      details: 'Working with Maru Bots',
+      details: 'Working with Classify Bots',
       state: 'Idle',
       timestamps: { start: OPENED },
-      assets: { large_image: 'maru', large_text: 'Maru' },
-      buttons: [{ label: 'Maru on GitHub', url: 'https://github.com/chaeyn/maru' }],
+      assets: { large_image: 'maru', large_text: 'Classify' },
+      buttons: [{ label: 'Classify on GitHub', url: 'https://github.com/chaeyn/classify' }],
       instance: false,
     })
     expect(presenceActivity({ working: true, startedAt: OPENED }).state).toBe('Working')

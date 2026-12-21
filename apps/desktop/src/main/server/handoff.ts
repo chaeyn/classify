@@ -5,7 +5,7 @@ import type { ServerSettingsSource } from './settings'
 
 export type HandoffSource = Pick<ServerSettingsSource, 'isConnected' | 'call'>
 
-const OFFLINE = { ok: false, code: 'offline', error: 'Maru Server is not connected.' } as const
+const OFFLINE = { ok: false, code: 'offline', error: 'Classify Server is not connected.' } as const
 
 function failure(error: unknown): HandoffResult<never> {
   if (error instanceof FeatureMissingError) {

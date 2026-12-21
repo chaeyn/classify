@@ -355,7 +355,7 @@ describe('server settings service', () => {
     })
     expect(await device.settings.update({ effort: 'low' })).toEqual({
       ok: false,
-      error: 'Maru Server is not connected.',
+      error: 'Classify Server is not connected.',
     })
   })
 })

@@ -38,7 +38,7 @@ export const UPDATER_DEFAULTS: UpdaterSettings = {
   channel: 'stable',
 }
 
-const UPDATE_FEED_BASE = 'https://releases.maru.chaeyn.com/desktop'
+const UPDATE_FEED_BASE = 'https://releases.classify.chaeyn.com/desktop'
 
 const UPDATE_FEED_URLS: Record<UpdateChannel, string> = {
   stable: `${UPDATE_FEED_BASE}/0/latest`,

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { parseClientMetadata } from "@chaeyn/maru-sign-in";
 
 const metadataPath = new URL("../../../web/oauth/client-metadata.json", import.meta.url);
-const SITE_URL = "https://maru.chaeyn.com/oauth/client-metadata.json";
+const SITE_URL = "https://classify.chaeyn.com/oauth/client-metadata.json";
 const GATEWAY_URL = "https://google.maru.chaeyn.com/oauth/client-metadata.json";
 
 function published(): Record<string, unknown> {
@@ -16,7 +16,7 @@ describe("connector client metadata", () => {
       clientId: SITE_URL,
       redirectUris: ["http://127.0.0.1/oauth/callback", "http://localhost/oauth/callback"],
     });
-    expect(published()).toMatchObject({ client_name: "Maru", client_uri: "https://maru.chaeyn.com" });
+    expect(published()).toMatchObject({ client_name: "Classify", client_uri: "https://classify.chaeyn.com" });
   });
 
   it.skipIf(process.env.MARU_OAUTH_METADATA_FETCH !== "1").each([

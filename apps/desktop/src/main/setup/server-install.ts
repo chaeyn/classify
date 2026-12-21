@@ -120,12 +120,15 @@ export async function installMaruServer(deps: ServerInstallDeps): Promise<Server
   let installed = false
   if (found.installed) {
     onLine(
-      `Maru Server is already installed on ${target.label}${found.version ? ` (${found.version})` : ''}.`,
+      `Classify Server is already installed on ${target.label}${found.version ? ` (${found.version})` : ''}.`,
     )
   } else {
     const script = await deps.script()
     if (script === null) {
-      return { kind: 'failed', reason: 'This build of Maru does not include the installer script.' }
+      return {
+        kind: 'failed',
+        reason: 'This build of Classify does not include the installer script.',
+      }
     }
     const result = await target.run(script, SERVER_INSTALL_ARGS, onLine, signal)
     if (signal.aborted) return { kind: 'cancelled' }
@@ -143,13 +146,13 @@ export async function installMaruServer(deps: ServerInstallDeps): Promise<Server
   const existing = deps.paired()
   if (existing) return { kind: 'already-paired', url: existing, installed }
 
-  onLine('Asking Maru Server for a pairing code…')
+  onLine('Asking Classify Server for a pairing code…')
   const code = await issuePairCode({ ...deps, exec: target.exec })
   if (signal.aborted) return { kind: 'cancelled' }
   if (!code) {
     return {
       kind: 'failed',
-      reason: `Maru Server is installed, but it did not give a pairing code. Run maru status on ${target.label}, then pair in Settings → Connection.`,
+      reason: `Classify Server is installed, but it did not give a pairing code. Run maru status on ${target.label}, then pair in Settings → Connection.`,
     }
   }
 
@@ -158,7 +161,7 @@ export async function installMaruServer(deps: ServerInstallDeps): Promise<Server
   if (!paired.ok) {
     return {
       kind: 'failed',
-      reason: `Maru Server is installed, but pairing failed: ${paired.error}`,
+      reason: `Classify Server is installed, but pairing failed: ${paired.error}`,
     }
   }
   return { kind: 'paired', url: MARU_SERVER_LOCAL_URL, installed }

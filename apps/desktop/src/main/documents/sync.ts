@@ -588,12 +588,12 @@ export function createDocumentsSync(options: DocumentsSyncOptions): DocumentsSyn
 
   function revertDocument(input: DocumentRevertInput): Promise<DocumentRevertResult> {
     if (stopped || mode !== 'online') {
-      return Promise.resolve({ ok: false, message: 'Maru Server is not connected' })
+      return Promise.resolve({ ok: false, message: 'Classify Server is not connected' })
     }
     if (!isCacheId(input.id)) return Promise.resolve({ ok: false, message: 'Unknown document.' })
     return afterQueue(async () => {
       if (stopped || mode !== 'online') {
-        return { ok: false, message: 'Maru Server is not connected' }
+        return { ok: false, message: 'Classify Server is not connected' }
       }
       try {
         await call('document.revert', input)
@@ -610,7 +610,7 @@ export function createDocumentsSync(options: DocumentsSyncOptions): DocumentsSyn
     if (stopped) return Promise.resolve({ ok: false, message: 'No documents cache yet.' })
     return afterQueue(async () => {
       if (stopped || mode !== 'online') {
-        return { ok: false, message: 'Maru Server is not connected' }
+        return { ok: false, message: 'Classify Server is not connected' }
       }
       try {
         const document = await run()

@@ -42,7 +42,7 @@ const BYTES_CHUNK = 256 * 1024
 const SIGNED_FOR_SECONDS = Math.floor(MEDIA_URL_TTL_SECONDS / 2)
 const MEDIA_ID = /^[0-9a-f]{64}$/
 const OCTET_STREAM = 'application/octet-stream'
-const NOT_CONNECTED = 'Not connected to a Maru Server.'
+const NOT_CONNECTED = 'Not connected to a Classify Server.'
 
 type ServerMediaTarget = { url: string; device: string }
 
@@ -492,7 +492,7 @@ export function createServerMedia(deps: ServerMediaDeps): ServerMedia {
     },
     async resolve(ref) {
       const id = parseServerMediaRef(ref)
-      if (!id) return { ok: false, error: 'Not a Maru Server media reference.' }
+      if (!id) return { ok: false, error: 'Not a Classify Server media reference.' }
       const cached = await findCached(deps.cacheDir, id)
       if (cached) {
         await touchCached(cached)

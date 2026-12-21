@@ -167,12 +167,12 @@ async function stage(host: MacServerHost): Promise<StepResult> {
   } catch (error) {
     await rm(layout.next, { recursive: true, force: true })
     const reason = error instanceof Error ? error.message : String(error)
-    return { ok: false, reason: `Could not copy Maru Server into ${host.dir}: ${reason}` }
+    return { ok: false, reason: `Could not copy Classify Server into ${host.dir}: ${reason}` }
   }
   const checked = await host.run(host.bundledNode, [layout.cli(layout.next), '--help'])
   if (checked.code === 0) return OK
   await rm(layout.next, { recursive: true, force: true })
-  return { ok: false, reason: `The bundled Maru Server does not start: ${lastLine(checked)}` }
+  return { ok: false, reason: `The bundled Classify Server does not start: ${lastLine(checked)}` }
 }
 
 async function writeInstallFiles(host: MacServerHost): Promise<void> {
@@ -217,7 +217,7 @@ export async function startServer(host: MacServerHost, version: string): Promise
   if (await waitForVersion(host, version)) return OK
   return {
     ok: false,
-    reason: `Maru Server did not answer within ${String(HEALTH_WAIT_MS / 1000)} s.`,
+    reason: `Classify Server did not answer within ${String(HEALTH_WAIT_MS / 1000)} s.`,
   }
 }
 
@@ -229,7 +229,7 @@ async function restartWith(
   const result = await host.restart()
   return result.code === 0
     ? OK
-    : { ok: false, reason: `Maru Server did not restart: ${lastLine(result)}` }
+    : { ok: false, reason: `Classify Server did not restart: ${lastLine(result)}` }
 }
 
 export async function swapServer(
@@ -262,6 +262,6 @@ export async function swapServer(
   const why = restarted.ok ? '' : ` ${restarted.reason}`
   return {
     ok: false,
-    reason: `Maru Server ${version} did not start, so this Mac keeps ${kept}.${why}`,
+    reason: `Classify Server ${version} did not start, so this Mac keeps ${kept}.${why}`,
   }
 }

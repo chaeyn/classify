@@ -52,7 +52,7 @@ describe('mac computer service', () => {
     expect(down).toEqual({
       ok: false,
       connected: false,
-      error: "Connect to this Mac's Maru server.",
+      error: "Connect to this Mac's Classify server.",
     })
     expect(offline.call).not.toHaveBeenCalled()
 

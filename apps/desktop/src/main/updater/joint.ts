@@ -50,13 +50,13 @@ export async function updateServerTo(
   const before = await peer.version().catch(() => null)
   if (before === null) return { ok: true }
   const order = compareReleaseVersions(before, target)
-  if (order === null) return { ok: false, message: `Maru Server reported ${before}.` }
+  if (order === null) return { ok: false, message: `Classify Server reported ${before}.` }
   if (order >= 0) return { ok: true }
   try {
     await peer.update(target)
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error)
-    return { ok: false, message: `Maru Server did not update. ${sentence(reason)}` }
+    return { ok: false, message: `Classify Server did not update. ${sentence(reason)}` }
   }
   const deadline = clock.now() + SERVER_RETURN_MS
   while (clock.now() < deadline) {
@@ -66,7 +66,7 @@ export async function updateServerTo(
   }
   return {
     ok: false,
-    message: `Maru Server did not come back on ${target}, so it keeps ${before}.`,
+    message: `Classify Server did not come back on ${target}, so it keeps ${before}.`,
   }
 }
 

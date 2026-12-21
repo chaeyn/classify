@@ -11,8 +11,8 @@ import {
 const PRELOAD = '/app/out/preload/index.js'
 
 describe('mainWindowOptions', () => {
-  it('titles the window Maru', () => {
-    expect(mainWindowOptions(PRELOAD, 'linux').title).toBe('Maru')
+  it('titles the window Classify', () => {
+    expect(mainWindowOptions(PRELOAD, 'linux').title).toBe('Classify')
   })
 
   it('isolates and sandboxes the renderer and enables webviewTag for browser panes', () => {

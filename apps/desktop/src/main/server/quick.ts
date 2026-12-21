@@ -18,7 +18,7 @@ type QuickService = QuickApi & {
   stopService(): void
 }
 
-const OFFLINE = { ok: false, code: 'offline', error: 'Maru Server is not connected.' } as const
+const OFFLINE = { ok: false, code: 'offline', error: 'Classify Server is not connected.' } as const
 
 const RUN_STATES: Record<Turn['state'], RunState | null> = {
   queued: null,

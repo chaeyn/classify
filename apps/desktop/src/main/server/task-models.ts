@@ -249,7 +249,7 @@ export function createTaskModelsService(deps: TaskModelsServiceDeps): TaskModels
   handleStatus()
 
   const unavailable = (): TaskModelsResult | null =>
-    source.isConnected() ? null : { ok: false, error: 'Maru Server is not connected.' }
+    source.isConnected() ? null : { ok: false, error: 'Classify Server is not connected.' }
 
   const write = async (run: () => Promise<{ tasks?: TaskModels }>): Promise<TaskModelsResult> => {
     const offline = unavailable()

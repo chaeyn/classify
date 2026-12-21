@@ -182,7 +182,7 @@ describe('createUpdaterService', () => {
     await service.check()
     expect(service.snapshot().status).toMatchObject({
       kind: 'error',
-      message: expect.stringMatching(/releases\.maru\.chaeyn\.com/),
+      message: expect.stringMatching(/releases\.classify\.chaeyn\.com/),
     })
   })
 
@@ -213,7 +213,7 @@ describe('createUpdaterService', () => {
       createAutoUpdater: () => auto,
     })
     await service.check()
-    expect(auto.feedUrl).toBe('https://releases.maru.chaeyn.com/desktop/0/latest')
+    expect(auto.feedUrl).toBe('https://releases.classify.chaeyn.com/desktop/0/latest')
     expect(auto.allowPrerelease).toBe(false)
     expect(auto.allowDowngrade).toBe(false)
   })
@@ -227,7 +227,7 @@ describe('createUpdaterService', () => {
       createAutoUpdater: () => auto,
     })
     await service.check()
-    expect(auto.feedUrl).toBe('https://releases.maru.chaeyn.com/desktop/0/beta')
+    expect(auto.feedUrl).toBe('https://releases.classify.chaeyn.com/desktop/0/beta')
     expect(auto.allowPrerelease).toBe(true)
     expect(auto.allowDowngrade).toBe(false)
   })
@@ -250,7 +250,7 @@ describe('createUpdaterService', () => {
     await service.saveSettings({ autoCheck: false, channel: 'stable' })
     await Promise.resolve()
     await Promise.resolve()
-    expect(auto.feedUrl).toBe('https://releases.maru.chaeyn.com/desktop/0/latest')
+    expect(auto.feedUrl).toBe('https://releases.classify.chaeyn.com/desktop/0/latest')
     expect(auto.allowDowngrade).toBe(false)
     expect(checkForUpdates).toHaveBeenCalled()
   })
@@ -703,7 +703,7 @@ describe('joint update', () => {
     expect(outcome).toEqual({
       ok: false,
       message:
-        'Maru Server did not update. The server update failed: no network. Maru Server keeps running 0.3.0. The app was not restarted.',
+        'Classify Server did not update. The server update failed: no network. Maru Server keeps running 0.3.0. The app was not restarted.',
     })
     expect(auto.quitAndInstall).not.toHaveBeenCalled()
     expect(service.snapshot().server).toBe('0.3.0')

@@ -81,7 +81,7 @@ describe('connectThisMac', () => {
     expect(await connectThisMac(deps)).toEqual({
       ok: false,
       step: 'connect',
-      reason: 'Maru Server on this Mac did not give a pairing code.',
+      reason: 'Classify Server on this Mac did not give a pairing code.',
     })
   })
 

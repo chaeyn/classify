@@ -12,7 +12,7 @@ import type { ServerSettingsSource } from './settings'
 
 export type VaultSource = Pick<ServerSettingsSource, 'isConnected' | 'call'>
 
-const OFFLINE = { ok: false, code: 'offline', error: 'Maru Server is not connected.' } as const
+const OFFLINE = { ok: false, code: 'offline', error: 'Classify Server is not connected.' } as const
 
 function failure(error: unknown): VaultResult<never> {
   if (error instanceof FeatureMissingError) {
@@ -33,7 +33,7 @@ export function createVaultService(
     try {
       const value = await work()
       return value === null
-        ? { ok: false, code: 'failed', error: 'Maru Server sent an unexpected answer.' }
+        ? { ok: false, code: 'failed', error: 'Classify Server sent an unexpected answer.' }
         : { ok: true, value }
     } catch (error) {
       return failure(error)

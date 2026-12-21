@@ -95,16 +95,18 @@ function versionAtLeast(version: string, min: readonly number[]): boolean {
 export function placeBlockers(probe: PlaceProbe): string[] {
   const blockers: string[] = []
   if (probe.os !== 'Linux' && probe.os !== 'Darwin') {
-    blockers.push(`Maru Server runs on Linux or macOS, not ${probe.os}.`)
+    blockers.push(`Classify Server runs on Linux or macOS, not ${probe.os}.`)
   }
   if (!probe.node) blockers.push(`Node ${String(MIN_NODE_MAJOR)} or newer is not installed.`)
   else if (!versionAtLeast(probe.node, [MIN_NODE_MAJOR])) {
-    blockers.push(`Node is ${probe.node}; Maru Server needs ${String(MIN_NODE_MAJOR)} or newer.`)
+    blockers.push(
+      `Node is ${probe.node}; Classify Server needs ${String(MIN_NODE_MAJOR)} or newer.`,
+    )
   }
   if (!probe.npm) blockers.push('npm is not installed.')
   if (!probe.tmux) blockers.push('tmux 3.2 or newer is not installed.')
   else if (!versionAtLeast(probe.tmux, MIN_TMUX)) {
-    blockers.push(`tmux is ${probe.tmux}; Maru Server needs 3.2 or newer.`)
+    blockers.push(`tmux is ${probe.tmux}; Classify Server needs 3.2 or newer.`)
   }
   if (!probe.server && probe.freeKb !== null && probe.freeKb < MIN_FREE_KB) {
     blockers.push('Less than 1 GB is free in the home folder.')
@@ -147,7 +149,7 @@ async function probeHost(host: PlaceHost, run: HostRun): Promise<PlaceProbe | st
 }
 
 function macHostRefusal(host: string): string {
-  return `${host} is a Mac. Install the Maru app there; it runs Maru Server.`
+  return `${host} is a Mac. Install the Classify app there; it runs Classify Server.`
 }
 
 async function checkHost(
@@ -169,13 +171,13 @@ async function checkHost(
   if (probe.server) {
     deps.emit({
       kind: 'note',
-      text: `${host.label} already runs Maru. This app will pair with it.`,
+      text: `${host.label} already runs Classify. This app will pair with it.`,
     })
   }
   if (probe.linger === false) {
     deps.emit({
       kind: 'note',
-      text: `Maru Server on ${host.label} stops when you sign out of it. To keep it running, run there: sudo loginctl enable-linger $USER`,
+      text: `Classify Server on ${host.label} stops when you sign out of it. To keep it running, run there: sudo loginctl enable-linger $USER`,
     })
   }
   return OK
@@ -186,12 +188,12 @@ async function installHost(host: PlaceHost, run: HostRun, deps: PlaceDeps): Prom
   if (typeof probe === 'string') return { ok: false, reason: probe }
   const line = (text: string) => deps.emit({ kind: 'line', stage: 'install', line: text })
   if (probe.server) {
-    line(`Maru Server is already installed (${probe.server}).`)
+    line(`Classify Server is already installed (${probe.server}).`)
     return OK
   }
   const script = await deps.script()
   if (script === null) {
-    return { ok: false, reason: 'This build of Maru does not include the installer script.' }
+    return { ok: false, reason: 'This build of Classify does not include the installer script.' }
   }
   const result = await host.run(script, SERVER_INSTALL_ARGS, line, deps.signal)
   if (deps.signal.aborted || result.exitCode === 0) {
@@ -202,12 +204,12 @@ async function installHost(host: PlaceHost, run: HostRun, deps: PlaceDeps): Prom
 }
 
 async function startHost(host: PlaceHost, run: HostRun, deps: PlaceDeps): Promise<StageResult> {
-  deps.emit({ kind: 'line', stage: 'start', line: 'Waiting for Maru Server to answer…' })
+  deps.emit({ kind: 'line', stage: 'start', line: 'Waiting for Classify Server to answer…' })
   run.code = await issuePairCode({ ...deps, exec: host.exec })
   if (run.code || deps.signal.aborted) return OK
   return {
     ok: false,
-    reason: `Maru Server is installed on ${host.label}, but it does not answer. Run maru service install there, then try again.`,
+    reason: `Classify Server is installed on ${host.label}, but it does not answer. Run maru service install there, then try again.`,
   }
 }
 
@@ -215,7 +217,7 @@ async function connectHost(host: PlaceHost, run: HostRun, deps: PlaceDeps): Prom
   run.code ??= await issuePairCode({ ...deps, exec: host.exec })
   if (deps.signal.aborted) return OK
   if (!run.code) {
-    return { ok: false, reason: `Maru Server on ${host.label} did not give a pairing code.` }
+    return { ok: false, reason: `Classify Server on ${host.label} did not give a pairing code.` }
   }
   const probe = await probeHost(host, run)
   if (typeof probe === 'string') return { ok: false, reason: probe }

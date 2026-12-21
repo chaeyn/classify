@@ -349,7 +349,7 @@ describe('Maru Server media: the cache is keyed by media id', () => {
     const h = await setup()
     await expect(h.media.resolve('media://inbound/a.png')).resolves.toEqual({
       ok: false,
-      error: 'Not a Maru Server media reference.',
+      error: 'Not a Classify Server media reference.',
     })
     await expect(h.media.resolve(serverMediaRef('0'.repeat(64)))).resolves.toEqual({
       ok: false,
@@ -471,7 +471,7 @@ describe('Maru Server media: an upload error surfaces', () => {
     })
     expect(result).toEqual({
       ok: false,
-      error: 'Editing a message to a Maru Server bot cannot change its files.',
+      error: 'Editing a message to a Classify Server bot cannot change its files.',
     })
     expect(h.sends()).toEqual([])
   })
@@ -511,7 +511,7 @@ describe('Maru Server media: opening a reference', () => {
       handlers.get(LOCAL_FILE_CHANNELS.open)?.(event, serverMediaRef(sha(PNG))),
     ).resolves.toEqual({
       ok: false,
-      error: 'Not connected to a Maru Server.',
+      error: 'Not connected to a Classify Server.',
       reason: 'remote',
     })
   })

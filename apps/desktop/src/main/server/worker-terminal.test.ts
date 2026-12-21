@@ -19,8 +19,10 @@ describe('createServerWorkerTerminals', () => {
       log: (message) => logs.push(message),
     })
     const result = await terminals.attach(input, { data: () => undefined, status: () => undefined })
-    expect(result).toEqual({ ok: false, error: 'Maru Server is not paired.' })
-    expect(logs).toContain('worker terminal attach for wrk-1 failed: Maru Server is not paired.')
+    expect(result).toEqual({ ok: false, error: 'Classify Server is not paired.' })
+    expect(logs).toContain(
+      'worker terminal attach for wrk-1 failed: Classify Server is not paired.',
+    )
   })
 
   it('returns and logs a failed terminal open call', async () => {

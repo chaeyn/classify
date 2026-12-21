@@ -219,7 +219,7 @@ export function registerSetupIpc({
   handle(SETUP_CHANNELS.serverInstall, async (raw): Promise<ServerInstallOutcome> => {
     const location = parseLocationId(raw)
     if (!location) return { kind: 'failed', reason: 'Unknown location.' }
-    if (running) return { kind: 'failed', reason: 'Maru Server is already being installed.' }
+    if (running) return { kind: 'failed', reason: 'Classify Server is already being installed.' }
 
     const controller = new AbortController()
     running = controller
@@ -280,7 +280,7 @@ export function registerSetupIpc({
     const invalid = placeError(place)
     if (invalid) return { kind: 'failed', stage: 'check', reason: invalid }
     if (placing || running) {
-      return { kind: 'failed', stage: from, reason: 'Maru Server is already being set up.' }
+      return { kind: 'failed', stage: from, reason: 'Classify Server is already being set up.' }
     }
     const controller = new AbortController()
     placing = controller

@@ -97,7 +97,7 @@ export function createMacServerHost(input: MacServerHostInput): MacServerHost {
       ])
       return result.code === 0
         ? null
-        : 'This build of Maru is not signed with its Developer ID, so it does not install Maru Server.'
+        : 'This build of Classify is not signed with its Developer ID, so it does not install Classify Server.'
     },
     agentLoaded: async () => (await run('/bin/launchctl', ['print', label])).code === 0,
     restart: () => run('/bin/launchctl', ['kickstart', '-k', label]),

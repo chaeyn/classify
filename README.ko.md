@@ -7,7 +7,7 @@
 
 Classify는 오픈소스(Apache-2.0) AI 워크스페이스예요. 내가 가진 컴퓨터에서 도는 전용 서버 **Classify Server**가 있고, 데스크톱 앱은 이 서버와 대화해요. 봇, 메모리, 키는 서버에 남아요.
 
-웹사이트: [maru.chaeyn.com](https://maru.chaeyn.com)
+웹사이트: [classify.chaeyn.com](https://classify.chaeyn.com)
 
 ## Demo
 
@@ -63,7 +63,7 @@ Dev 봇에게 테스트가 왜 가끔 실패하는지 물어요. 봇이 파일�
 **Mac(Apple Silicon)에서.** 데스크톱 앱을 설치해요. 앱을 처음 열 때 이 Mac에 Classify Server를 설치하고 실행하므로 Node나 npm이 필요 없어요.
 
 ```sh
-curl -fsSL https://maru.chaeyn.com/install.sh | sh
+curl -fsSL https://classify.chaeyn.com/install.sh | sh
 ```
 
 [`releases.classify.chaeyn.com`](https://releases.classify.chaeyn.com)에서 서명과 공증을 마친 앱을 내려받아 SHA-512를 확인한 뒤 Applications에 설치해요. `MARU_CHANNEL=beta`는 Beta 라인을 설치해요. 직접 설치하려면 [최신 릴리스](https://github.com/chaeyn/classify/releases/latest)에서 안정 DMG를 내려받으세요. Classify를 열고 **Get started**를 따라가요.
@@ -71,7 +71,7 @@ curl -fsSL https://maru.chaeyn.com/install.sh | sh
 **계속 켜 두는 Linux 서버에서.** Node 24+, npm, `make`, `python3`, C++ 컴파일러가 필요해요.
 
 ```sh
-curl -fsSL https://maru.chaeyn.com/install.sh | sh -s -- --server --service
+curl -fsSL https://classify.chaeyn.com/install.sh | sh -s -- --server --service
 maru status
 ```
 

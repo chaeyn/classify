@@ -281,9 +281,9 @@ describe('TokenUsageSection', () => {
   })
 
   it('shows a failed read in the section', async () => {
-    renderTokens(sourceOf({ kind: 'failed', reason: 'Maru Server is not connected' }))
+    renderTokens(sourceOf({ kind: 'failed', reason: 'Classify Server is not connected' }))
     expect((await screen.findByRole('alert')).textContent).toBe(
-      'Couldn’t read token usage: Maru Server is not connected',
+      'Couldn’t read token usage: Classify Server is not connected',
     )
   })
 

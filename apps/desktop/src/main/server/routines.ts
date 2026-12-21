@@ -215,7 +215,7 @@ export function createServerRoutines(deps: ServerRoutinesDeps): ServerRoutines {
     },
     open(id) {
       const routine = rows.get(id)
-      if (!routine) return { ok: false, error: 'This routine is no longer on the Maru Server.' }
+      if (!routine) return { ok: false, error: 'This routine is no longer on the Classify Server.' }
       return { ok: true, sessionKey: mainSessionKey(routine.bot) }
     },
     create(input) {

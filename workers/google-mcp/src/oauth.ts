@@ -348,9 +348,9 @@ function limited(value: string | null): string | null {
 }
 
 function clientName(value: unknown): string {
-  if (typeof value !== "string") return "Maru";
+  if (typeof value !== "string") return "Classify";
   const cleaned = value.replace(/[^\x20-\x7E]/g, "").trim().slice(0, 80);
-  return cleaned.length > 0 ? cleaned : "Maru";
+  return cleaned.length > 0 ? cleaned : "Classify";
 }
 
 function cookieEquals(left: string, right: string): boolean {

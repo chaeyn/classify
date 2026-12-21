@@ -177,7 +177,7 @@ export function readFakeTokens(search: string, now: () => number): TokenSource |
     read: async (since) => {
       if (variant === 'outdated')
         return { kind: 'missing', missing: { side: 'server', feature: 'usage.tokens' } }
-      if (variant === 'error') return { kind: 'failed', reason: 'Maru Server is not connected' }
+      if (variant === 'error') return { kind: 'failed', reason: 'Classify Server is not connected' }
       const usage = previewTokenUsage(since, now())
       return { kind: 'ok', usage: variant === 'empty' ? { ...usage, rows: [] } : usage }
     },

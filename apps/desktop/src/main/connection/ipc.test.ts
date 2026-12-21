@@ -90,7 +90,7 @@ describe('connection IPC', () => {
     const before = await setup()
     expect(await before.invoke(MARU_SERVER_CHANNELS.move, address('ws://127.0.0.1:10'))).toEqual({
       ok: false,
-      error: 'Pair a Maru Server first.',
+      error: 'Pair a Classify Server first.',
     })
     const device = 'dev-test-0001'
     const saved = JSON.stringify({ version: 1, server: { url: 'ws://127.0.0.1:9', device } })

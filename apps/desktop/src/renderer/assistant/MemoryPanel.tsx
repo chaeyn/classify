@@ -356,7 +356,7 @@ export function MemoryPanel() {
       key={agent.id}
       agentId={agent.id}
       api={api}
-      where="Maru Server"
+      where="Classify Server"
       onBudgetWarning={(assessment) => {
         const event = speakUpForBudget(agent.id, assessment)
         if (event) store.dispatch({ type: 'local-events', events: [event] })

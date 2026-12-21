@@ -339,6 +339,7 @@ describe("APNs key from the secret card", () => {
     expect(saved.outcome).toEqual({ by: "saved", last4: "" });
     const [check] = world.production.requests;
     expect(check?.token).toBe(ZERO_TOKEN);
+    expect(check?.headers["apns-topic"]).toBe("com.chaeyn.classify");
     expect(check?.jwt).toMatchObject({ header: { kid: KEY_ID }, claims: { iss: TEAM }, verified: true });
 
     ok<"push.register">(await world.phone.call("push.register", register(TOKEN_A)));
