@@ -166,7 +166,7 @@ describe("Mac computer use: the device side", () => {
     });
     expect(await embeddedDenied.call("mac_list_apps", {})).toEqual({
       ok: false,
-      text: "Accessibility is not allowed for Maru Server. Open Maru Settings > Devices and press Grant for this Mac, then allow Maru Server in System Settings > Privacy & Security.",
+      text: "Accessibility is not allowed for Classify Server. Open Maru Settings > Devices and press Grant for this Mac, then allow Classify Server in System Settings > Privacy & Security.",
       image: null,
     });
   });
