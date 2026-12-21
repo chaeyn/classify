@@ -6194,17 +6194,22 @@ button.library-row:hover {
 }
 
 @container settings-rows (400px <= width <= 520px) {
-  :is(.settings-card, .task-model-block) > .settings-row {
+  :is(.settings-card, .task-model-block)
+    > .settings-row:not(.devices-row):not(:has(> .settings-row-control > .inline-controls)) {
     flex-wrap: nowrap;
     align-items: center;
     gap: var(--space-4);
   }
 
-  :is(.settings-card, .task-model-block) > .settings-row > .settings-row-text {
+  :is(.settings-card, .task-model-block)
+    > .settings-row:not(.devices-row):not(:has(> .settings-row-control > .inline-controls))
+    > .settings-row-text {
     flex-basis: 0;
   }
 
-  :is(.settings-card, .task-model-block) > .settings-row > .settings-row-control {
+  :is(.settings-card, .task-model-block)
+    > .settings-row:not(.devices-row):not(:has(> .settings-row-control > .inline-controls))
+    > .settings-row-control {
     flex: 0 1 52%;
     justify-content: flex-end;
     width: 52%;
@@ -6215,7 +6220,10 @@ button.library-row:hover {
     justify-content: flex-end;
   }
 
-  :is(.settings-card, .task-model-block) > .settings-row > .settings-row-control > .control-chip {
+  :is(.settings-card, .task-model-block)
+    > .settings-row:not(.devices-row):not(:has(> .settings-row-control > .inline-controls))
+    > .settings-row-control
+    > .control-chip {
     margin-inline-start: 0;
   }
 }
@@ -8795,6 +8803,12 @@ p.subscription-add-note {
   align-items: baseline;
   gap: 0 var(--space-2);
   min-width: 0;
+}
+
+.devices-computer > .link-button,
+.devices-mac .link-button {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .devices-computer[data-tone='warn'] {
