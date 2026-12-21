@@ -3,6 +3,10 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-11-25",
   "workers_dev": false,
-  "routes": [{ "pattern": "maru.chaeyn.com", "custom_domain": true }],
+  "routes": [
+    { "pattern": "maru.chaeyn.com", "custom_domain": true },
+    { "pattern": "classify.chaeyn.com", "custom_domain": true },
+    { "pattern": "releases.classify.chaeyn.com", "custom_domain": true }
+  ],
   "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "maru-releases" }]
 }

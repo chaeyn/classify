@@ -3,7 +3,10 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-12-14",
   "workers_dev": false,
-  "routes": [{ "pattern": "relay.maru.chaeyn.com", "custom_domain": true }],
+  "routes": [
+    { "pattern": "relay.maru.chaeyn.com", "custom_domain": true },
+    { "pattern": "relay.classify.chaeyn.com", "custom_domain": true }
+  ],
   "durable_objects": {
     "bindings": [{ "name": "RENDEZVOUS", "class_name": "Rendezvous" }]
   },
