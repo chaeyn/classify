@@ -11,7 +11,8 @@ A person talks to their bots from a phone. An Expo app in `apps/mobile/` pairs w
 
 ## User stories
 
-- On a new phone I type a name for the phone, the server address, and the code from `maru device pair`. The app opens on my bots. Settings → Devices on the desktop shows the phone under that name.
+- On a new phone I type a name for the phone, the server address, and the code from `maru device pair`, or I tap **Scan QR code** and point the camera at the pairing QR code on the desktop, or I open a `classify://pair` link (`maru://pair` also works). The app pairs in one step and opens on my bots. Settings → Devices on the desktop shows the phone under that name.
+- When I scan a QR code, scan something else, or open a pairing link on an already paired phone, the app tells me what happened: it keeps scanning for a non-Classify QR code, keeps my existing pairing with a notice, and explains a Connect key link or a broken link inline.
 - I open a bot and ask something. The reply streams in, with its tool steps folded into one line.
 - A bot waits for an approval. The inbox button shows a count, and I allow or deny the call from the phone.
 - I tap the new chat button and start a quick chat with one bot, a team chat with two to six bots, or a new bot from a template.
@@ -50,6 +51,17 @@ Pairing posts the code, the phone's name, and an Ed25519 public key to `/pair` o
 One WebSocket follows spec 0027 §2.4: `challenge`, then `hello` signed with the key and carrying `lastSeq`, then the replayed and live events. A closed socket reconnects with back-off (1 s doubling to 30 s, with jitter). Returning to the foreground reconnects at once. `version_mismatch`, `unauthorized`, `revoked`, and `moved` stop the retries and show the reason. A `reset` event reloads everything.
 
 Optional headers go with every request and the socket, for a Cloudflare Access service token.
+
+Pairing also accepts a QR code or a `classify://pair` link (`maru://pair` is a compatibility alias), validated by the protocol's `parsePairingLink` (`src/lib/pairLink.ts`):
+
+- An address link (`u` server address, `c` code, optional `n` device name) prefills the form, shows the device name without asking for it again (default `iPhone`), and pairs at once. On failure the fields stay filled and show the inline error. A 401 asks for a new QR code or code; 409, unreachable, Cloudflare Access, and a non-Classify answer map to their own messages.
+- A Connect key link (`s`, `k`, `r`, `c`) is accepted and explained inline: this phone build pairs over the address only, so it asks for an address QR code.
+- A malformed pair link opens the pair screen with an invalid-link error. Other URLs are ignored.
+- When the phone is already paired it keeps the pairing and shows a notice; only disconnecting replaces it.
+
+The pair screen's **Scan QR code** button opens a camera sheet (`src/components/QrScannerSheet.tsx`) that requests camera permission only when opened. Denied permission shows an explanation with **Open Settings**; a simulator or missing camera shows a note; manual entry stays available. The sheet scans QR codes only, debounces repeated payloads, stops on a pair link, and keeps scanning with “Not a Classify pairing QR code” for anything else. Closing the sheet or leaving the screen stops the camera.
+
+Deep links are handled in the root layout for cold starts (`Linking.getInitialURL`) and foreground wakes (`Linking.addEventListener('url')`) after the store has booted, so a cold start cannot bypass the already-paired guard. `+native-intent.ts` returns `null` for pairing links so Expo Router does not show an unmatched route. Link values and codes are never logged or saved before pairing succeeds (`src/lib/pairLink.ts`, `src/lib/pairSession.ts`, `src/lib/pairIntake.ts`). `app.json` declares the `classify` and `maru` schemes and the `expo-camera` plugin with the Classify camera permission sentence.
 
 ### Home
 
@@ -101,15 +113,17 @@ On iOS the app registers its APNs token with Maru Server on every connect, repor
 - `npm run typecheck`, `npm run lint`, and `npx expo-doctor` in `apps/mobile/`.
 - `node --test apps/mobile/src/components/choiceCardState.test.mjs` for the card state derivation and demo answer matching.
 - `node --test apps/mobile/src/i18n/messages.test.ts` for English/Korean key parity and Classify copy.
-- `node --test apps/mobile/app.config.test.ts` for the Classify app identity and development bundle suffix.
+- `node --test apps/mobile/app.config.test.ts` for the Classify app identity, camera plugin options, URL schemes, and development bundle suffix.
+- `node --test apps/mobile/src/lib/pairLink.test.ts` for address and key pairing links, the already-paired guard, malformed and non-pair URLs, scan debounce, native-intent passthrough, and pairing error mapping.
+- `node --test apps/mobile/src/lib/pairSession.test.ts` for delivering a pending link to the pair screen.
 - `npx expo export --platform ios` bundles with the shared protocol.
 - In demo mode, in a browser at phone size: pin and delete by swipe and by long press, a quick chat, a team chat, and a new bot open their chat, and back returns home; choice cards show open, picked after a tap, and answered in chat in both themes.
 - In demo mode, text in chat messages, Markdown blocks and table cells, a work file, and a bot's soul can be selected.
-- Against a server: pairing with a name, a streamed reply, an approval from the phone, a choice card answered by tap and by typed reply, a rename in Settings → General shown in the desktop's device list.
+- Against a server: pairing with a name, scanning a pairing QR code, opening `classify://pair` and `maru://pair` links cold and warm, an expired or used code, denied camera access, the already-paired notice, a streamed reply, an approval from the phone, a choice card answered by tap and by typed reply, a rename in Settings → General shown in the desktop's device list.
 
 ### Not checked yet
 
-Only the choice-card state helpers, the Markdown run conversion check, and the message catalog copy check (`node --test`) have automated tests. Event handling (`message.delta`, replay after reconnect) is the first place for more. It has run on an iPhone through Expo Go and builds as an Android release APK; a full pass against a server is still to do. Native iOS selection needs a dev build with `modules/maru-selectable-text` and an iPhone pass.
+Only the choice-card state helpers, the Markdown run conversion check, the message catalog copy check, and the pairing link helpers (`node --test`) have automated tests. Event handling (`message.delta`, replay after reconnect) is the first place for more. It has run on an iPhone through Expo Go and builds as an Android release APK; a full pass against a server is still to do. Native iOS selection needs a dev build with `modules/maru-selectable-text` and an iPhone pass. The QR scanner and deep-link pairing need the new iOS build with `expo-camera` and an iPhone pass.
 
 ## Open questions
 

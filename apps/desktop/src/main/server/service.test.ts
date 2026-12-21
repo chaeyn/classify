@@ -305,7 +305,7 @@ describe('pairing through a reach', () => {
     const service = h.open()
     expect(await service.pairLink('not a link')).toEqual({
       ok: false,
-      error: 'Paste a valid pairing link from maru device pair.',
+      error: 'Paste a valid Classify pairing link.',
     })
   })
 

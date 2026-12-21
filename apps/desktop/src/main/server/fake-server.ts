@@ -53,6 +53,7 @@ import {
   type Connection,
   type ConnectionTool,
   type Connector,
+  type ConnectInfo,
   type Conversation,
   type Device,
   type DeviceRequestName,
@@ -486,6 +487,8 @@ export class FakeMaruServer {
   readonly upgradeHeaders: Record<string, string | undefined>[] = []
   readonly requests: RequestFrame[] = []
   readonly codes = new Map<string, string>()
+  connectInfo: ConnectInfo | null = null
+  #pairingSeq = 0
   pairRequests = 0
   readonly #http: Server
   readonly #wss: WebSocketServer
@@ -3619,12 +3622,25 @@ export class FakeMaruServer {
         const updated = this.setAgent(device, name, existing.signedIn, existing.version, false)
         return { ok: true, result: updated }
       }
+      case 'connect.info':
+        if (this.connectInfo === null) return fail('not_found', 'connect.info is not in the fake')
+        return { ok: true, result: this.connectInfo }
       case 'device.list':
         if (this.#devices.size === 0) return fail('not_found', 'device.list is not in the fake')
         return { ok: true, result: { devices: [...this.#devices.values()] } }
       case 'device.add': {
         const params = request.params
-        if (params.kind !== 'ssh') return fail('not_found', 'pairing codes are not in the fake')
+        if (params.kind !== 'ssh') {
+          this.#pairingSeq += 1
+          return {
+            ok: true,
+            result: {
+              kind: params.kind,
+              code: fakePairingCode(this.#pairingSeq),
+              expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+            },
+          }
+        }
         const replay = this.#deviceKeys.get(params.key)
         if (replay) return { ok: true, result: { kind: 'ssh', device: replay } }
         const taken = [...this.#devices.values()].some(
@@ -4325,6 +4341,18 @@ export class FakeMaruServer {
       this.#caller = null
     }
   }
+}
+
+const PAIR_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'
+
+function fakePairingCode(seq: number): string {
+  let value = seq
+  let raw = ''
+  for (let index = 0; index < 10; index += 1) {
+    raw = PAIR_ALPHABET[value % PAIR_ALPHABET.length] + raw
+    value = Math.floor(value / PAIR_ALPHABET.length)
+  }
+  return `${raw.slice(0, 5)}-${raw.slice(5)}`
 }
 
 function fakeScreen(text: string, cols: number, rows: number): ScreenState {

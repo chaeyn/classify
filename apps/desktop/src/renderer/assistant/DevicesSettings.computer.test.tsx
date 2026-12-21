@@ -87,6 +87,7 @@ function devicesApi(statuses: Record<string, DeviceComputer[]>) {
     oldMain: vi.fn(),
     computer,
     grant,
+    createPairing: vi.fn(),
     onChange: () => () => undefined,
   }
   return { api, computer, grant }

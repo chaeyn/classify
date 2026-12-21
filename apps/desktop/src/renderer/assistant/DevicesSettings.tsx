@@ -43,6 +43,7 @@ import { useNow, usePortalContainer } from './context'
 import { Icon } from './icons'
 import { MacServerSection } from './MacServerSection'
 import { MainDeviceMove } from './MainDeviceMove'
+import { PairPhone } from './PairPhone'
 import { Group } from './ui'
 import { serverDevicesApi, useServerDevices } from './useServerDevices'
 import { macServerApi, useMacServer } from './useMacServer'
@@ -1143,6 +1144,11 @@ export function DevicesSettings({
         )}
         {notice && <StatusLine notice={notice} />}
       </Group>
+      <PairPhone
+        api={api}
+        disabled={offline}
+        prefill={main?.reach?.kind === 'address' ? main.reach.url : ''}
+      />
       <AddSshDevice api={api} disabled={offline} />
       {moving && main && (
         <MainDeviceMove

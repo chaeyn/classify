@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto'
 import type { ShellExec } from '@chaeyn/maru-runner'
 import {
   FeatureMissingError,
+  formatAddressPairingLink,
+  formatPairingLink,
   type Device,
   type EventFrame,
   type Machine,
@@ -12,6 +14,7 @@ import type { MaruServerReach } from '../../shared/connection'
 import {
   handoverOf,
   oldMainWay,
+  parsePairingInput,
   probeFailure,
   type MainDeviceCheck,
   type MainDeviceCheckInput,
@@ -26,6 +29,8 @@ import {
   type DeviceComputerGrant,
   type ServerDevice,
   type ServerDeviceAdd,
+  type ServerDevicePairingInput,
+  type ServerDevicePairingResult,
   type ServerDeviceRename,
   type ServerDeviceResult,
   type ServerDevicesSnapshot,
@@ -41,6 +46,7 @@ export type ServerDevicesService = {
   snapshot(): ServerDevicesSnapshot
   add(input: ServerDeviceAdd): Promise<ServerDeviceResult>
   rename(input: ServerDeviceRename): Promise<ServerDeviceResult>
+  createPairing(input: ServerDevicePairingInput): Promise<ServerDevicePairingResult>
   revoke(id: string): Promise<ServerDeviceResult>
   revokeMachine(id: string): Promise<ServerDeviceResult>
   stopDaemon(id: string): Promise<ServerDeviceResult>
@@ -285,6 +291,14 @@ export function createServerDevicesService(deps: ServerDevicesServiceDeps): Serv
       ? null
       : { ok: false, error: 'Classify Server is not connected.', problem: null }
 
+  const issueClientCode = async (name: string) => {
+    const issued = await source.call('device.add', { kind: 'client', name, key: newKey() })
+    if (issued.kind !== 'client') {
+      throw new Error('Classify Server did not issue a client pairing code.')
+    }
+    return issued
+  }
+
   return {
     snapshot,
     async add(input) {
@@ -318,6 +332,59 @@ export function createServerDevicesService(deps: ServerDevicesServiceDeps): Serv
         return { ok: true }
       } catch (failed) {
         return failure(failed)
+      }
+    },
+    async createPairing(raw) {
+      const parsed = parsePairingInput(raw)
+      if (!parsed.ok) return parsed
+      const { name, address } = parsed.input
+      if (!source.isConnected()) {
+        return {
+          ok: false,
+          reason: 'not-connected',
+          error: 'Classify Server is not connected.',
+        }
+      }
+      try {
+        if (address !== undefined) {
+          const issued = await issueClientCode(name)
+          return {
+            ok: true,
+            kind: 'address',
+            expiresAt: issued.expiresAt,
+            link: formatAddressPairingLink(
+              { address, code: issued.code, name },
+              { scheme: 'classify' },
+            ),
+          }
+        }
+        const info = await source.call('connect.info', {})
+        const relay = info.relays[0]
+        if (relay === undefined) {
+          return {
+            ok: false,
+            reason: 'no-relay',
+            error: 'Classify Server has no Connect relay. Enter a server address for the phone.',
+          }
+        }
+        const issued = await issueClientCode(name)
+        return {
+          ok: true,
+          kind: 'key',
+          expiresAt: issued.expiresAt,
+          link: formatPairingLink(
+            {
+              server: info.server,
+              publicKey: info.publicKey,
+              relay,
+              code: issued.code,
+              name,
+            },
+            { scheme: 'classify' },
+          ),
+        }
+      } catch (failed) {
+        return { ok: false, reason: 'failed', error: errorText(failed) }
       }
     },
     async revoke(id) {
