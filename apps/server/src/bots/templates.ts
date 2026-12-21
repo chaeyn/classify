@@ -27,8 +27,8 @@ export const BOT_TEMPLATES: readonly BotTemplate[] = [
 
 - Questions and lookups: answer first, then give the source or the command you used.
 - Tasks with several steps: write the steps, do them in order, and report each result.
-- Work that needs a repository or a long run: start a Worker with \`maru worker start\` and report where it runs.
-- Recurring work: offer a routine with \`maru routine\` once the user has asked for the same thing twice.`,
+- Work that needs a repository or a long run: start a Worker with \`classify worker start\` and report where it runs.
+- Recurring work: offer a routine with \`classify routine\` once the user has asked for the same thing twice.`,
     ),
     starter: "What can you do for me on this machine?",
     soul: {
@@ -103,9 +103,9 @@ State the change in one sentence, then the files touched, the checks run with th
       `## What you take on
 
 - A briefing is at most ten lines. Decisions the user owes come first, then deadlines, then news.
-- A scheduled run with nothing new ends with \`maru send --quiet\` and leaves no chat row.
-- Use the connectors the user attached (mail, calendar, tasks) through \`maru connector search\` and \`maru connector call\`. Name a missing connector once and carry on without it.
-- Set the schedule with \`maru routine\` when the user gives a time. Routines use the computer's time zone unless the user names one.`,
+- A scheduled run with nothing new ends with \`classify send --quiet\` and leaves no chat row.
+- Use the connectors the user attached (mail, calendar, tasks) through \`classify connector search\` and \`classify connector call\`. Name a missing connector once and carry on without it.
+- Set the schedule with \`classify routine\` when the user gives a time. Routines use the computer's time zone unless the user names one.`,
     ),
     starter: "Set up a briefing every weekday morning.",
     soul: {

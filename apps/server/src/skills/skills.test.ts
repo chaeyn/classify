@@ -181,14 +181,25 @@ describe("skills", () => {
   it("links shipped skills without replacing a skill the data directory already has", () => {
     expect(shippedSkillsRoot()).not.toBeNull();
     const dataDir = tempDir();
-    mkdirSync(join(dataDir, "skills", "maru"), { recursive: true });
-    writeFileSync(join(dataDir, "skills", "maru", "SKILL.md"), "---\nname: maru\ndescription: Custom copy.\n---\nCUSTOM-BODY\n");
+    mkdirSync(join(dataDir, "skills", "mine"), { recursive: true });
+    writeFileSync(join(dataDir, "skills", "mine", "SKILL.md"), "---\nname: mine\ndescription: Custom copy.\n---\nCUSTOM-BODY\n");
     ensureShippedSkills(dataDir);
-    expect(listSkills(dataDir).find((skill) => skill.name === "maru")?.description).toBe("Custom copy.");
-    expect(readSkill(dataDir, "maru")).toContain("CUSTOM-BODY");
+    expect(listSkills(dataDir).find((skill) => skill.name === "mine")?.description).toBe("Custom copy.");
+    expect(readSkill(dataDir, "mine")).toContain("CUSTOM-BODY");
+    expect(listSkills(dataDir).some((skill) => skill.name === "classify")).toBe(true);
+    expect(readSkill(dataDir, "classify")).toContain("name: classify");
+    expect(listSkills(dataDir).some((skill) => skill.name === "maru")).toBe(false);
+    expect(readSkill(dataDir, "maru")).toContain("name: classify");
     expect(listSkills(dataDir).some((skill) => skill.name === "maru-jobs")).toBe(true);
     expect(readSkill(dataDir, "maru-jobs")).toContain("name: maru-jobs");
     expect(listSkills(dataDir).some((skill) => skill.name === "maru-brief")).toBe(false);
+  });
+
+  it("falls back to a literal maru skill only when classify is missing", () => {
+    const dataDir = tempDir();
+    mkdirSync(join(dataDir, "skills", "maru"), { recursive: true });
+    writeFileSync(join(dataDir, "skills", "maru", "SKILL.md"), "---\nname: maru\n---\nCUSTOM-MARU\n");
+    expect(readSkill(dataDir, "maru")).toContain("CUSTOM-MARU");
   });
 
   it("removes a link to a skill that is no longer shipped and keeps other links", () => {

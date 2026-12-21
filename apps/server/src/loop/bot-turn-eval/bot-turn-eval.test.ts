@@ -68,7 +68,7 @@ describe("bot-turn eval test set", () => {
     expect(isPreamble(call("read", { path: "skill:maru" }), find("skill-knap").expect)).toBe(false);
     const data = prepareData();
     try {
-      expect(toolResultText(data.dataDir, call("read", { path: "skill:maru", offset: 0, limit: 3 }))).toContain("name: maru");
+      expect(toolResultText(data.dataDir, call("read", { path: "skill:maru", offset: 0, limit: 3 }))).toContain("name: classify");
       expect(toolResultText(data.dataDir, call("read", { path: "notes/plan.md", offset: 2, limit: 1 }))).toBe("- draft: budget notes");
     } finally {
       data.cleanup();

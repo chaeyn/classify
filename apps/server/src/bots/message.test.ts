@@ -278,7 +278,7 @@ describe("bot messages", () => {
     await untilCaptured(world.captured, 2);
     const note = world.captured.find(isBotPrompt)?.note ?? "";
     expect(note).toContain("in the language the person uses in this conversation");
-    expect(note).toContain("run maru send --quiet: nothing is sent back");
+    expect(note).toContain("run classify send --quiet: nothing is sent back");
     releaseBotPrompt(world, "Noted, thanks!");
     await untilDone(world.db, sent.turn);
     await pause(30);

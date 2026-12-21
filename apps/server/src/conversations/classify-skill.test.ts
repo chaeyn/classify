@@ -4,9 +4,9 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
-const skill = readFileSync(path.join(root, "skills", "maru", "SKILL.md"), "utf8");
+const skill = readFileSync(path.join(root, "skills", "classify", "SKILL.md"), "utf8");
 
-describe("maru skill", () => {
+describe("classify skill", () => {
   it("names the TypeSafe secret target", () => {
     expect(skill).toContain("account:typesafe/");
   });
@@ -18,7 +18,7 @@ describe("maru skill", () => {
   });
 
   it("documents team handoff", () => {
-    expect(skill).toContain("maru team handoff <bot>");
+    expect(skill).toContain("classify team handoff <bot>");
   });
 
   it("keeps the section line index accurate", () => {
