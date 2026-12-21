@@ -127,6 +127,7 @@ export interface RunResult {
 export type Runner = (engine: EngineBinary, args: readonly string[]) => Promise<RunResult>;
 
 const VERSION_TIMEOUT_MS = 6_000;
+const OUTPUT_LIMIT = 64 * 1024;
 
 export function engineRunner(env: NodeJS.ProcessEnv): Runner {
   return async (engine, args) => {
@@ -162,13 +163,15 @@ function runCommand(
     }, VERSION_TIMEOUT_MS);
     let stdout = "";
     let stderr = "";
+    const append = (current: string, chunk: string): string =>
+      current.length >= OUTPUT_LIMIT ? current : (current + chunk).slice(0, OUTPUT_LIMIT);
     child.stdout.setEncoding("utf8");
     child.stdout.on("data", (chunk: string) => {
-      stdout += chunk;
+      stdout = append(stdout, chunk);
     });
     child.stderr.setEncoding("utf8");
     child.stderr.on("data", (chunk: string) => {
-      stderr += chunk;
+      stderr = append(stderr, chunk);
     });
     child.on("error", () => {
       finish({ code: null, stdout: "" });
