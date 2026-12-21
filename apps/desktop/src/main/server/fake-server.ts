@@ -2661,7 +2661,7 @@ export class FakeMaruServer {
             kind: 'subscription',
             id: params.id,
             label: params.label,
-            status: params.engine === 'antigravity' ? 'signed-out' : 'signed-in',
+            status: 'signed-in',
             skipUntil: null,
             error: null,
             engine: params.engine,
@@ -2706,31 +2706,17 @@ export class FakeMaruServer {
                 `${paste.label} signs in through Maru Server on the main device only; run ${paste.command} on ${device.name}`,
               )
             }
-            const requestedAccount = engine === 'antigravity' ? request.params.account : undefined
-            if (requestedAccount !== undefined) {
-              const account = this.#accounts.get(requestedAccount)
-              if (!account && requestedAccount !== 'engine:antigravity') {
-                return fail('not_found', `no account ${requestedAccount}`)
-              }
-              if (
-                account !== undefined &&
-                (account.kind !== 'subscription' || account.engine !== 'antigravity')
-              ) {
-                return fail('invalid_params', `${requestedAccount} is not an Antigravity account`)
-              }
-            }
-            const target = requestedAccount ?? device.id
             this.#signInSeq += 1
             const signIn = `sgn-test-${String(this.#signInSeq)}`
             const session = {
               url: engine === 'auggie' ? this.auggieSignInUrl : this.antigravitySignInUrl,
               signIn,
             }
-            this.engineSignIns.set(`${engine}:${target}`, session)
-            this.emitSignIn({ signIn, account: target, engine, phase: 'preparing' })
+            this.engineSignIns.set(`${engine}:${device.id}`, session)
+            this.emitSignIn({ signIn, account: device.id, engine, phase: 'preparing' })
             this.emitSignIn({
               signIn,
-              account: target,
+              account: device.id,
               engine,
               phase: 'waiting-for-code',
               url: session.url,
@@ -2791,9 +2777,7 @@ export class FakeMaruServer {
               `${paste.label} signs in through Maru Server on the main device only; run ${paste.command} on ${device.name}`,
             )
           }
-          const target =
-            engine === 'antigravity' ? (request.params.account ?? device.id) : device.id
-          const key = `${engine}:${target}`
+          const key = `${engine}:${device.id}`
           const open = this.engineSignIns.get(key)
           if (!open) {
             return {
@@ -2836,7 +2820,7 @@ export class FakeMaruServer {
             return { ok: true, result: { outcome: 'failed', error: 'that is not a sign-in code' } }
           }
           const signIn = open.signIn ?? 'sgn-test-antigravity'
-          this.emitSignIn({ signIn, account: target, engine, phase: 'verifying' })
+          this.emitSignIn({ signIn, account: device.id, engine, phase: 'verifying' })
           this.engineSignIns.delete(key)
           let extracted: string | null = null
           try {
@@ -2845,27 +2829,12 @@ export class FakeMaruServer {
             extracted = null
           }
           if (raw === this.antigravitySignInCode || extracted === this.antigravitySignInCode) {
-            const targetAccount = this.#accounts.get(target)
-            if (
-              request.params.account !== undefined &&
-              targetAccount?.kind === 'subscription' &&
-              targetAccount.engine === 'antigravity'
-            ) {
-              this.setAccount({
-                ...targetAccount,
-                status: 'signed-in',
-                error: null,
-                skipUntil: null,
-                identity: targetAccount.identity ?? 'person@example.com',
-              })
-            } else if (request.params.account === undefined || targetAccount === undefined) {
-              this.setAgent(device.id, 'antigravity', true, '0.1.0', true, 'person@example.com')
-            }
-            this.emitSignIn({ signIn, account: target, engine, phase: 'done' })
+            this.setAgent(device.id, 'antigravity', true, '0.1.0', true, 'person@example.com')
+            this.emitSignIn({ signIn, account: device.id, engine, phase: 'done' })
             return { ok: true, result: { outcome: 'ok' } }
           }
           const error = 'login failed: the authorization code [redacted] was not accepted'
-          this.emitSignIn({ signIn, account: target, engine, phase: 'failed', reason: error })
+          this.emitSignIn({ signIn, account: device.id, engine, phase: 'failed', reason: error })
           return { ok: true, result: { outcome: 'failed', error } }
         }
         if (engine !== undefined && engine !== 'claude') {
@@ -3020,18 +2989,14 @@ export class FakeMaruServer {
       case 'account.signIn.cancel': {
         const engine = request.params.engine && engineName(request.params.engine)
         if (engine !== undefined && engine !== 'claude') {
-          const target =
-            engine === 'antigravity'
-              ? (request.params.account ?? request.params.id)
-              : request.params.id
-          const key = `${engine}:${target}`
+          const key = `${engine}:${request.params.id}`
           const open = this.engineSignIns.get(key)
           this.engineSignIns.delete(key)
           if (engine === 'codex') this.codexSignIns.delete(request.params.id)
           if (open?.signIn) {
             this.emitSignIn({
               signIn: open.signIn,
-              account: target,
+              account: request.params.id,
               engine,
               phase: 'failed',
               reason: 'the sign-in was cancelled',

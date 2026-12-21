@@ -38,60 +38,6 @@ describe("maru account add", () => {
     expect(parseAccountArgs(["signin", "acct"])).toEqual({ action: "signin-claude", id: "acct" });
   });
 
-  it("defaults Antigravity to the shared account id only when no id is given", () => {
-    expect(parseAccountArgs(["add", "--engine", "antigravity"])).toEqual({
-      action: "add-subscription",
-      id: "engine:antigravity",
-      engine: "antigravity",
-      label: "Antigravity",
-      implicit: true,
-    });
-    expect(parseAccountArgs(["add", "antigravity-2", "--engine", "antigravity"])).toEqual({
-      action: "add-subscription",
-      id: "antigravity-2",
-      engine: "antigravity",
-      label: "Antigravity",
-    });
-  });
-
-  it("reads an Antigravity sign-in and cancel account target", () => {
-    expect(parseAccountArgs(["signin", "primary", "--engine", "antigravity"])).toEqual({
-      action: "signin-engine",
-      id: "primary",
-      engine: "antigravity",
-      apiKey: false,
-    });
-    expect(parseAccountArgs(["signin", "primary", "--engine", "antigravity", "--account", "antigravity-2"])).toEqual({
-      action: "signin-engine",
-      id: "primary",
-      engine: "antigravity",
-      apiKey: false,
-      account: "antigravity-2",
-    });
-    expect(parseAccountArgs(["signin", "primary", "--engine", "antigravity", "--account=antigravity-2", "--cancel"])).toEqual({
-      action: "signin-cancel",
-      id: "primary",
-      engine: "antigravity",
-      account: "antigravity-2",
-    });
-    expect(parseAccountArgs(["signin", "primary", "--engine", "antigravity", "--cancel"])).toEqual({
-      action: "signin-cancel",
-      id: "primary",
-      engine: "antigravity",
-    });
-  });
-
-  it("refuses --account without --engine antigravity or with a missing value", () => {
-    for (const argv of [
-      ["signin", "primary", "--account", "antigravity-2"],
-      ["signin", "primary", "--engine", "codex", "--account", "antigravity-2"],
-      ["signin", "primary", "--engine", "codex", "--account", "antigravity-2", "--cancel"],
-      ["signin", "primary", "--engine", "antigravity", "--account"],
-    ]) {
-      expect(() => parseAccountArgs(argv)).toThrow(UsageError);
-    }
-  });
-
   it("refuses --engine with a provider, a base URL, or an unknown engine", () => {
     const bad = [
       ["add", "acct-plan", "--engine", "claude", "--label", "Plan", "--provider", "anthropic"],

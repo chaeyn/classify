@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { DatabaseSync } from "node:sqlite";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import type { Attempt, EventFrame } from "@chaeyn/maru-protocol";
 import { createBot, listBots, updateBot, updateConversationSettings } from "../bots/bots.js";
 import { callMethod } from "../cli/client.js";
@@ -43,8 +43,6 @@ import {
 import { entrySkipReason, idleFailure, idleOrLimit, withTakeover } from "./fallback.js";
 import { recordAccountUsage } from "../accounts/usage.js";
 import { closeAgentProcesses, createAgentProvider } from "../providers/agent/index.js";
-import { classifyAgent } from "../providers/agent/classify.js";
-import { AgentError } from "../providers/agent/error.js";
 
 const FAKE_AGENT = fileURLToPath(new URL("../providers/agent/fake-agent.ts", import.meta.url));
 const NOW = "2026-01-02T03:04:05.000Z";
@@ -751,86 +749,6 @@ describe("fallback chain", () => {
     expect(calls).toEqual([]);
     const row = listStoredMessages(db, conversationId).find((item) => item.message.turn === skipped.turn && item.message.kind === "event");
     expect(row?.message.kind === "event" ? row.message.text : "").toBe("Work / model-a: sign in\nBackup / model-b: sign in");
-  });
-
-  it("marks only the quota-limited Antigravity account until its reset and continues on the next account in the same request", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date(NOW));
-    try {
-    const db = open();
-    for (const [id, label] of [
-      ["av-a", "Antigravity A"],
-      ["av-b", "Antigravity B"],
-    ] as const) {
-      db.prepare(
-        `INSERT INTO accounts (
-          id, provider, kind, label, base_url, status, skip_until, model_list_state, model_list_error, error
-        ) VALUES (?, 'antigravity', 'agent', ?, NULL, 'signed-in', NULL, 'fresh', NULL, NULL)`,
-      ).run(id, label);
-    }
-    createBot(
-      db,
-      {
-        id: "bot-1",
-        name: "Bot",
-        chain: [
-          { account: "av-a", model: "gemini-4-neon" },
-          { account: "av-b", model: "gemini-4-neon" },
-        ],
-      },
-      NOW,
-    );
-    const { conversationId } = conversationOf(db);
-    const quota =
-      "Third-party quota reached. Please switch to Gemini models or upgrade your subscription to increase your limits. Resets in 15h15m58s";
-    const calls: string[] = [];
-    const providerFor = (id: string): Provider => ({
-      wire: "messages",
-      models: () => Promise.resolve({ models: [], builtIn: false }),
-      stream: () => {
-        calls.push(id);
-        if (id === "av-a") throw new AgentError(quota, -32603, null, undefined, "antigravity");
-        return answer("from-b");
-      },
-      classify: classifyAgent,
-    });
-    let clock = Date.parse(NOW);
-    const host: LoopHost = {
-      ...makeHost(db, answering("unused", []), {
-        loadProvider: (_db, _secrets, accountId) =>
-          Promise.resolve({ provider: providerFor(accountId), account: accountFor("messages") }),
-      }),
-      now: () => new Date(clock),
-    };
-
-    const first = sendConversation(host, { conversation: conversationId, id: "msg-1", text: "hi" });
-    await settle(db, first.turn);
-    expect(calls).toEqual(["av-a", "av-b"]);
-    expect(readTurn(db, conversationId, first.turn).state).toBe("done");
-    expect(texts(db, conversationId)).toContain("from-b");
-    const until = new Date(Date.parse(NOW) + (15 * 3600 + 15 * 60 + 58) * 1000).toISOString();
-    const limited = db.prepare("SELECT status, skip_until FROM accounts WHERE id = 'av-a'").get();
-    expect(limited).toEqual({ status: "usage-limit-reached", skip_until: until });
-    expect(db.prepare("SELECT status, skip_until FROM accounts WHERE id = 'av-b'").get()).toEqual({
-      status: "signed-in",
-      skip_until: null,
-    });
-
-    calls.length = 0;
-    const second = sendConversation(host, { conversation: conversationId, id: "msg-2", text: "again" });
-    await settle(db, second.turn);
-    expect(calls).toEqual(["av-b"]);
-    expect(readTurn(db, conversationId, second.turn).state).toBe("done");
-
-    calls.length = 0;
-    clock = Date.parse(until) + 60_000;
-    const third = sendConversation(host, { conversation: conversationId, id: "msg-3", text: "after reset" });
-    await settle(db, third.turn);
-    expect(calls).toEqual(["av-a", "av-b"]);
-    expect(readTurn(db, conversationId, third.turn).state).toBe("done");
-    } finally {
-      vi.useRealTimers();
-    }
   });
 
   it("registers bot.update on the socket without opening a keychain", async () => {

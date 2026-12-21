@@ -2,7 +2,6 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { ANTIGRAVITY_GEMINI_DIR_ENV } from "../accounts/antigravity-homes.js";
 import { parseClaudeControl, parseCodexRateLimits } from "./parse.js";
 import { grokAuthKey, readAgent, readFailure, systemUsageDeps } from "./read.js";
 
@@ -54,69 +53,6 @@ describe("systemUsageDeps", () => {
 
 });
 
-describe("Antigravity account usage tokens", () => {
-  function writeToken(geminiDir: string, token: string): void {
-    mkdirSync(join(geminiDir, "antigravity-cli"), { recursive: true });
-    writeFileSync(
-      join(geminiDir, "antigravity-cli", "antigravity-oauth-token"),
-      JSON.stringify({ token: { access_token: token, refresh_token: "synthetic-refresh", expiry: "2099-01-01T00:00:00.000Z" } }),
-    );
-  }
-
-  it("reads a managed account token from its gemini dir instead of the default HOME token", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "usage-agy-"));
-    const home = join(dir, "home");
-    const managed = join(dir, "managed");
-    writeToken(join(home, ".gemini"), "default-token");
-    writeToken(managed, "managed-token");
-    let authorization: string | null = null;
-    vi.stubGlobal("fetch", (_url: unknown, init: RequestInit) => {
-      authorization = new Headers(init.headers).get("authorization");
-      return Promise.resolve(new Response(JSON.stringify({ groups: [] }), { status: 200, headers: { "content-type": "application/json" } }));
-    });
-    try {
-      const agy = script(dir, "agy-stand-in", 'if (process.argv[2] === "--version") console.log("1.6.1");');
-      const env = {
-        HOME: home,
-        [ANTIGRAVITY_GEMINI_DIR_ENV]: managed,
-        PATH: `${dirname(process.execPath)}${delimiter}${process.env.PATH ?? ""}`,
-      };
-      const deps = systemUsageDeps(env, () => NOW);
-      expect(deps.antigravityManaged).toBe(true);
-      expect(systemUsageDeps({ HOME: home }, () => NOW).antigravityManaged).toBe(false);
-      await deps.antigravityQuota(agy);
-      expect(authorization).toBe("Bearer managed-token");
-    } finally {
-      vi.unstubAllGlobals();
-    }
-  });
-
-  it("reports a managed account without its own token as signed out without using HOME or agy -p /quota", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "usage-agy-"));
-    const home = join(dir, "home");
-    const managed = join(dir, "managed");
-    const binDir = join(dir, "bin");
-    const marker = join(dir, "called");
-    mkdirSync(binDir, { recursive: true });
-    mkdirSync(managed, { recursive: true });
-    writeToken(join(home, ".gemini"), "default-token");
-    writeFileSync(
-      join(binDir, "agy"),
-      `#!/bin/sh\nif [ "$1" = "--version" ]; then echo 1.6.1; exit 0; fi\nprintf '%s\\n' "$*" >> '${marker}'\nexit 1\n`,
-      { mode: 0o755 },
-    );
-    const env = {
-      HOME: home,
-      [ANTIGRAVITY_GEMINI_DIR_ENV]: managed,
-      PATH: `${binDir}${delimiter}${dirname(process.execPath)}${delimiter}${process.env.PATH ?? ""}`,
-    };
-    const deps = systemUsageDeps(env, () => NOW);
-    const reading = await readAgent("antigravity", deps);
-    expect(reading).toMatchObject({ plan: null, limits: [], unknown: "Not signed in" });
-    expect(existsSync(marker)).toBe(false);
-  });
-});
-
 describe("Antigravity validation required", () => {
   function writeToken(geminiDir: string, token: string): void {
     mkdirSync(join(geminiDir, "antigravity-cli"), { recursive: true });
@@ -132,40 +68,38 @@ describe("Antigravity validation required", () => {
     );
   }
 
-  it("reports verification required for managed and shared accounts without spawning agy -p /quota", async () => {
-    for (const managed of [true, false]) {
-      const dir = mkdtempSync(join(tmpdir(), "usage-agy-"));
-      const home = join(dir, "home");
-      const managedDir = join(dir, "managed");
-      const binDir = join(dir, "bin");
-      const marker = join(dir, "called");
-      mkdirSync(binDir, { recursive: true });
-      mkdirSync(managedDir, { recursive: true });
-      writeToken(managed ? managedDir : join(home, ".gemini"), "fixture-token");
-      writeFileSync(
-        join(binDir, "agy"),
-        `#!/bin/sh\nif [ "$1" = "--version" ]; then echo 1.6.1; exit 0; fi\nprintf '%s\\n' "$*" >> '${marker}'\nexit 1\n`,
-        { mode: 0o755 },
-      );
-      vi.stubGlobal("fetch", validationRequired);
-      try {
-        const env = {
-          HOME: home,
-          PATH: `${binDir}${delimiter}${dirname(process.execPath)}${delimiter}${process.env.PATH ?? ""}`,
-          ...(managed ? { [ANTIGRAVITY_GEMINI_DIR_ENV]: managedDir } : {}),
-        };
-        const deps = systemUsageDeps(env, () => NOW);
-        expect(deps.antigravityManaged).toBe(managed);
-        const reading = await readAgent("antigravity", deps);
-        expect(reading).toEqual({
-          plan: null,
-          limits: [],
-          unknown: "Verify your Google account to view Antigravity usage.",
-        });
-        expect(existsSync(marker)).toBe(false);
-      } finally {
-        vi.unstubAllGlobals();
-      }
+  it("reports verification required for the shared account without spawning agy -p /quota", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "usage-agy-"));
+    const home = join(dir, "home");
+    const binDir = join(dir, "bin");
+    const marker = join(dir, "called");
+    mkdirSync(binDir, { recursive: true });
+    writeToken(join(home, ".gemini"), "fixture-token");
+    writeFileSync(
+      join(binDir, "agy"),
+      `#!/bin/sh
+if [ "$1" = "--version" ]; then echo 1.6.1; exit 0; fi
+printf '%s\n' "$*" >> '${marker}'
+exit 1
+`,
+      { mode: 0o755 },
+    );
+    vi.stubGlobal("fetch", validationRequired);
+    try {
+      const env = {
+        HOME: home,
+        PATH: `${binDir}${delimiter}${dirname(process.execPath)}${delimiter}${process.env.PATH ?? ""}`,
+      };
+      const deps = systemUsageDeps(env, () => NOW);
+      const reading = await readAgent("antigravity", deps);
+      expect(reading).toEqual({
+        plan: null,
+        limits: [],
+        unknown: "Verify your Google account to view Antigravity usage.",
+      });
+      expect(existsSync(marker)).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
     }
   });
 

@@ -14,23 +14,15 @@ import { DaemonError } from "../daemon/errors.js";
 import { readPrimary } from "../devices/devices.js";
 import { commitModelList } from "../models/store.js";
 import { syncTaskModels } from "../models/tasks.js";
-import { ENGINES, engineRunner } from "../engines/worker.js";
 import { MethodError } from "../protocol/errors.js";
 import type { SecretStore } from "../secrets/store.js";
 import { claudeMainRoute } from "../engines/claude-route.js";
 import { CHAT_ENGINES, agentProvider, chatEngineName, closeAgentProcess, subscriptionSignIn } from "../providers/agent/index.js";
 import { AgentError } from "../providers/agent/error.js";
 import { cancelClaudeLogin, claudeSignInProgress, finishClaudeLogin, logOutClaudeFolder, readClaudeAccountIdentity, startClaudeLogin } from "./claude-login.js";
-import {
-  antigravityHomePath,
-  createAntigravityHome,
-  hasAntigravityHome,
-  removeAntigravityHome,
-} from "./antigravity-homes.js";
-import { readAntigravityAccountAuth, readAntigravityAccountIdentity } from "./antigravity-auth.js";
 import { claudeHomePath, createClaudeHome, hasClaudeHome, removeClaudeHome, signOutClaudeHome } from "./claude-homes.js";
-import { engineAuthMethod, engineTokenEnv, engineTokenId } from "./engine-token.js";
-import { closeSignIns, SILENT_PROGRESS, signInKey, type SignInProgress } from "./sign-in.js";
+import { engineAuthMethod, engineTokenEnv } from "./engine-token.js";
+import { SILENT_PROGRESS, type SignInProgress } from "./sign-in.js";
 import { clearAccountUsage, readAccountUsage } from "./usage.js";
 import {
   Cancelled,
@@ -218,9 +210,7 @@ export async function removeAccount(
   clearAccountUsage(db, id);
   if (existing === null) return {};
   const claude = existing.kind === "subscription" && existing.engine === "claude";
-  const antigravity = existing.kind === "subscription" && existing.engine === "antigravity";
   if (claude) cancelClaudeLogin(id);
-  if (antigravity) closeSignIns(signInKey("antigravity", id));
   await closeAgentProcess(id);
   withTransaction(db, () => {
     db.prepare("DELETE FROM models WHERE account_id = ?").run(id);
@@ -228,7 +218,6 @@ export async function removeAccount(
     appendEvent(db, { type: "account", ref: id, createdAt: now });
   });
   if (claude) await signOutClaudeHome(id, (folder) => logOutClaudeFolder(folder));
-  if (antigravity) await removeAntigravityHome(id);
   syncTaskModels(db, now);
   return {};
 }
@@ -270,8 +259,8 @@ export async function testAccount(
       return { outcome: "failed", error: checked.reason ?? "signed out" };
     }
     recordStatus(db, id, "signed-in", null, now);
-    if (row.provider === "claude" || row.provider === "antigravity") {
-      const identity = await accountIdentity(row.provider, id, runEnv).catch(() => null);
+    if (row.provider === "claude") {
+      const identity = await readClaudeAccountIdentity(id, runEnv).catch(() => null);
       if (identity !== null) recordAccountIdentity(db, id, identity, now);
     }
   }
@@ -698,10 +687,8 @@ async function addSubscription(
     if (account === null) throw new MethodError("not_found", `no account ${params.id}`);
     return account;
   }
-  const home = accountHome(engine);
-  const ownHome = home !== null && home.path(params.id) !== null && sharedLoginTaken(db, engine, params.id) && !home.has(params.id) ? home : null;
-  if (ownHome !== null && engine === "antigravity") await requireAntigravityGeminiDir(runEnv);
-  if (ownHome !== null) await ownHome.create(params.id);
+  const ownHome = engine === "claude" && claudeHomePath(params.id) !== null && defaultLoginTaken(db, params.id) && !hasClaudeHome(params.id);
+  if (ownHome) await createClaudeHome(params.id);
   try {
     withTransaction(db, () => {
       db.prepare(
@@ -711,12 +698,12 @@ async function addSubscription(
       ).run(params.id, engine, params.label);
     });
   } catch (error) {
-    if (ownHome !== null) await ownHome.remove(params.id);
+    if (ownHome) await removeClaudeHome(params.id);
     throw error;
   }
   const { signedIn } = await subscriptionCheck(await engineAccount(db, secrets, params.id, engine));
   const status = signedIn ? "signed-in" : "signed-out";
-  const identity = signedIn ? await accountIdentity(engine, params.id, runEnv).catch(() => null) : null;
+  const identity = signedIn && engine === "claude" ? await readClaudeAccountIdentity(params.id, runEnv).catch(() => null) : null;
   withTransaction(db, () => {
     if (status !== "signed-out" || identity !== null) {
       db.prepare("UPDATE accounts SET status = ?, identity = COALESCE(?, identity) WHERE id = ?").run(status, identity, params.id);
@@ -728,41 +715,9 @@ async function addSubscription(
   return account;
 }
 
-async function requireAntigravityGeminiDir(runEnv: NodeJS.ProcessEnv | undefined): Promise<void> {
-  const result = await engineRunner(runEnv ?? process.env)(ENGINES.antigravity, ["acp", "--help"]);
-  if (result.checked !== undefined || result.code === null) return;
-  if (result.stdout.includes("--gemini-dir") || (result.stderr ?? "").includes("--gemini-dir")) return;
-  throw new MethodError("unavailable", "This agy version has no --gemini-dir option. Update agy, then add the account again.");
-}
-
-type AccountHome = {
-  readonly path: (accountId: string) => string | null;
-  readonly has: (accountId: string) => boolean;
-  readonly create: (accountId: string) => Promise<void>;
-  readonly remove: (accountId: string) => Promise<void>;
-};
-
-function accountHome(engine: ChatEngineName): AccountHome | null {
-  if (engine === "claude") {
-    return { path: claudeHomePath, has: hasClaudeHome, create: createClaudeHome, remove: removeClaudeHome };
-  }
-  if (engine === "antigravity") {
-    return { path: antigravityHomePath, has: hasAntigravityHome, create: createAntigravityHome, remove: removeAntigravityHome };
-  }
-  return null;
-}
-
-function sharedLoginTaken(db: DatabaseSync, engine: ChatEngineName, id: string): boolean {
-  const home = accountHome(engine);
-  if (home === null) return false;
-  const rows = db.prepare("SELECT id FROM accounts WHERE kind = 'agent' AND provider = ? AND id <> ?").all(engine, id);
-  return rows.some((row) => !home.has(text(row, "id")));
-}
-
-async function accountIdentity(engine: ChatEngineName, id: string, runEnv?: NodeJS.ProcessEnv): Promise<string | null> {
-  if (engine === "claude") return readClaudeAccountIdentity(id, runEnv);
-  if (engine === "antigravity") return readAntigravityAccountIdentity(id, runEnv);
-  return null;
+function defaultLoginTaken(db: DatabaseSync, id: string): boolean {
+  const rows = db.prepare("SELECT id FROM accounts WHERE kind = 'agent' AND provider = 'claude' AND id <> ?").all(id);
+  return rows.some((row) => !hasClaudeHome(text(row, "id")));
 }
 
 export type AccountLog = (level: "info" | "error", event: string, fields: Readonly<Record<string, string>>) => void;
@@ -781,15 +736,10 @@ async function subscriptionCheck(account: AgentAccount): Promise<{ readonly sign
 export function chatAccountAwaitsSignIn(db: DatabaseSync, engine: string): boolean {
   const name = chatEngineName(engine);
   const chat = name === null ? null : CHAT_ENGINES[name];
-  if (chat === null) return false;
-  if (chat.ownId === null) return chat.name === "antigravity" && !hasAgentAccount(db, "antigravity");
+  if (chat === null || chat.ownId === null) return false;
   const row = readRow(db, chat.ownId);
   if (row === undefined) return true;
   return row.kind === "agent" && row.provider === chat.name && (row.status === "signed-out" || row.status === "needs-sign-in");
-}
-
-function hasAgentAccount(db: DatabaseSync, engine: ChatEngineName): boolean {
-  return db.prepare("SELECT 1 FROM accounts WHERE kind = 'agent' AND provider = ? LIMIT 1").get(engine) !== undefined;
 }
 
 export function syncDefaultClaudeSignIn(db: DatabaseSync, signedIn: boolean, now: string): void {
@@ -801,93 +751,26 @@ export function syncDefaultClaudeSignIn(db: DatabaseSync, signedIn: boolean, now
   }
 }
 
-export function syncAntigravitySignIns(
-  db: DatabaseSync,
-  signedIn: boolean | null,
-  identity: string | null,
-  env: NodeJS.ProcessEnv,
-  now: string,
-): void {
-  const rows = db
-    .prepare("SELECT id, status FROM accounts WHERE kind = 'agent' AND provider = 'antigravity' AND status IN ('signed-in', 'signed-out') ORDER BY id")
-    .all();
-  const at = Date.parse(now);
-  for (const row of rows) {
-    const id = text(row, "id");
-    const status = text(row, "status");
-    let next: "signed-in" | "signed-out" | null = null;
-    let email = identity;
-    if (hasAntigravityHome(id)) {
-      const auth = readAntigravityAccountAuth(id, env, Number.isFinite(at) ? at : Date.now());
-      next = auth.state;
-      email = auth.identity;
-    } else if (signedIn !== null) {
-      next = signedIn ? "signed-in" : "signed-out";
-    }
-    if (next === null) continue;
-    if (next !== status) recordStatus(db, id, next, null, now);
-    if (email !== null) recordAccountIdentity(db, id, email, now);
-  }
-}
-
-function sharedAntigravityAccount(db: DatabaseSync): string | null {
-  const rows = db
-    .prepare("SELECT id FROM accounts WHERE kind = 'agent' AND provider = 'antigravity' ORDER BY rowid ASC")
-    .all();
-  for (const row of rows) {
-    const id = text(row, "id");
-    if (!hasAntigravityHome(id)) return id;
-  }
-  return null;
-}
-
-export function resolveAntigravitySignInAccount(db: DatabaseSync, requested?: string): string {
-  const shared = engineTokenId("antigravity");
-  if (requested !== undefined) {
-    const row = readRow(db, requested);
-    if (row === undefined) {
-      if (requested === shared) return sharedAntigravityAccount(db) ?? shared;
-      throw new MethodError("not_found", `no account ${requested}`);
-    }
-    if (row.kind !== "agent" || row.provider !== "antigravity") {
-      throw new MethodError("invalid_params", `${requested} is not an Antigravity account`);
-    }
-    return requested;
-  }
-  const row = db
-    .prepare(
-      "SELECT id FROM accounts WHERE kind = 'agent' AND provider = 'antigravity' AND status IN ('signed-out', 'needs-sign-in') ORDER BY rowid DESC LIMIT 1",
-    )
-    .get();
-  if (row !== undefined) return text(row, "id");
-  return sharedAntigravityAccount(db) ?? shared;
-}
-
-export async function noteEngineSignedIn(db: DatabaseSync, engine: string, now: string, accountId?: string): Promise<string | null> {
+export async function noteEngineSignedIn(db: DatabaseSync, engine: string, now: string): Promise<string | null> {
   const name = chatEngineName(engine);
   const chat = name === null ? null : CHAT_ENGINES[name];
-  if (chat === null) return null;
-  const id = accountId ?? chat.ownId ?? (chat.name === "antigravity" ? engineTokenId("antigravity") : null);
-  if (id === null) return null;
+  if (chat === null || chat.ownId === null) return null;
+  const id = chat.ownId;
   await closeAgentProcess(id);
   withTransaction(db, () => {
     const row = readRow(db, id);
     if (row !== undefined && (row.kind !== "agent" || row.provider !== chat.name)) return;
     if (row === undefined) {
-      if (chat.name === "antigravity") {
-        if (accountId === undefined && hasAgentAccount(db, "antigravity")) return;
-        if (accountId !== undefined && accountId !== engineTokenId("antigravity")) return;
-      }
       db.prepare(
         `INSERT INTO accounts (
           id, provider, kind, label, base_url, status, skip_until, model_list_state, model_list_error, error
         ) VALUES (?, ?, 'agent', ?, NULL, 'signed-in', NULL, 'stale', NULL, NULL)`,
       ).run(id, chat.name, chat.label);
-      appendEvent(db, { type: "account", ref: id, createdAt: now });
+    } else if (row.status === "signed-out" || row.status === "needs-sign-in") {
+      db.prepare("UPDATE accounts SET status = 'signed-in', error = NULL WHERE id = ?").run(id);
+    } else {
       return;
     }
-    if (row.status === "signed-in" && row.error === null) return;
-    db.prepare("UPDATE accounts SET status = 'signed-in', error = NULL WHERE id = ?").run(id);
     appendEvent(db, { type: "account", ref: id, createdAt: now });
   });
   return id;

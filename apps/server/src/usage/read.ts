@@ -4,7 +4,6 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import type { UsageAgentName, UsageLimit } from "@chaeyn/maru-protocol";
-import { ANTIGRAVITY_GEMINI_DIR_ENV, antigravityTokenIn } from "../accounts/antigravity-homes.js";
 import { resolveEngine, withBinDir } from "../engines/resolve.js";
 import {
   grokFailure,
@@ -35,7 +34,6 @@ export type UsageDeps = {
   readonly claudeControl: (path: string) => Promise<unknown>;
   readonly grokBilling: () => Promise<unknown>;
   readonly antigravityQuota: (path: string) => Promise<unknown>;
-  readonly antigravityManaged?: boolean;
 };
 
 type Source = {
@@ -148,11 +146,6 @@ async function readAntigravity(path: string, deps: UsageDeps): Promise<AgentRead
   if (failure instanceof Error && failure.message === "validation required") {
     return { plan: null, limits: [], unknown: "Verify your Google account to view Antigravity usage." };
   }
-  if (deps.antigravityManaged === true) {
-    if (failure === null) return figures(null, []);
-    const message = failure instanceof Error ? failure.message : "";
-    return { plan: null, limits: [], unknown: /not signed in/i.test(message) ? "Not signed in" : readFailure("antigravity", failure) };
-  }
   return { ...figures(null, parseAntigravityQuota(await deps.exec(path, ["-p", "/quota"]))), spawned: true };
 }
 
@@ -187,13 +180,7 @@ export function systemUsageDeps(env: NodeJS.ProcessEnv, now: () => Date): UsageD
     claudeControl: (path) => claudeControl(path, withBinDir(env, path)),
     grokBilling: () => grokBilling(env),
     antigravityQuota: (path) => antigravityQuota(path, env, now, versions),
-    antigravityManaged: antigravityGeminiDir(env) !== null,
   };
-}
-
-function antigravityGeminiDir(env: NodeJS.ProcessEnv): string | null {
-  const dir = env[ANTIGRAVITY_GEMINI_DIR_ENV]?.trim();
-  return dir !== undefined && dir.length > 0 ? dir : null;
 }
 
 function run(path: string, args: readonly string[], env: NodeJS.ProcessEnv): Promise<string> {
@@ -345,10 +332,8 @@ export function grokAuthKey(env: NodeJS.ProcessEnv, read: (path: string) => stri
   return typeof key === "string" && key.trim().length > 0 ? key.trim() : null;
 }
 
-function antigravityTokenFile(env: NodeJS.ProcessEnv): string {
-  const managed = antigravityGeminiDir(env);
-  if (managed !== null) return antigravityTokenIn(managed);
-  return join(homeOf(env), ".gemini", "antigravity-cli", "antigravity-oauth-token");
+function antigravityTokenFile(home: string): string {
+  return join(home, ".gemini", "antigravity-cli", "antigravity-oauth-token");
 }
 
 function antigravityAccessToken(parsed: unknown, now: Date): string | null {
@@ -370,7 +355,7 @@ function antigravityAgent(version: string): string {
 }
 
 async function antigravityQuota(path: string, env: NodeJS.ProcessEnv, now: () => Date, versions: Map<string, string>): Promise<unknown> {
-  const token = antigravityAccessToken(parseJson(readText(antigravityTokenFile(env))), now());
+  const token = antigravityAccessToken(parseJson(readText(antigravityTokenFile(homeOf(env)))), now());
   if (token === null) throw new Error("not signed in");
   const version = versions.get(path) ?? antigravityVersion(await run(path, ["--version"], withBinDir(env, path)));
   if (version === null) throw new Error("the usage request failed");

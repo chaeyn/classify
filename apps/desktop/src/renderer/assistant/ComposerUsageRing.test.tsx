@@ -131,15 +131,10 @@ afterEach(() => {
   push = null
 })
 
-function renderRing(provider: string, account?: string, identity?: string) {
+function renderRing(provider: string) {
   return render(
     <UiProvider container={document.body}>
-      <ComposerUsageRing
-        provider={provider}
-        account={account}
-        identity={identity}
-        now={() => NOW}
-      />
+      <ComposerUsageRing provider={provider} now={() => NOW} />
     </UiProvider>,
   )
 }
@@ -193,43 +188,6 @@ describe('ComposerUsageRing', () => {
       'Gemini Week 22%, resets Dec 4',
     ])
     expect(lines.slice(2)).toEqual(['Claude and GPT 5h 96%', 'Claude and GPT Week 70%'])
-  })
-
-  it('shows the ring for the selected Antigravity account', async () => {
-    const at = '2026-03-10T08:57:00.000Z'
-    initial = {
-      checkedAt: at,
-      agents: [
-        {
-          agent: 'antigravity',
-          device: 'Test box',
-          name: 'Antigravity',
-          account: 'first@example.com',
-          plan: null,
-          unknown: null,
-          checkedAt: at,
-          limits: [
-            { name: 'Gemini', usedPercent: 25, resetsAt: '2026-03-10T14:30:00.000Z', window: 300 },
-          ],
-        },
-        {
-          agent: 'antigravity',
-          device: 'Test box',
-          name: 'Antigravity 2',
-          account: 'second@example.com',
-          plan: null,
-          unknown: null,
-          checkedAt: at,
-          limits: [
-            { name: 'Gemini', usedPercent: 62, resetsAt: '2026-03-10T14:30:00.000Z', window: 300 },
-          ],
-        },
-      ],
-    }
-    renderRing('antigravity', 'Antigravity 2', 'second@example.com')
-    const ring = await screen.findByRole('button', { name: 'Usage 62%. Open usage settings' })
-    fireEvent.focus(ring)
-    await screen.findByText(/^5h 62%, resets \d{2}:\d{2}$/)
   })
 
   it('keeps Claude and Codex bots on their own windows', async () => {

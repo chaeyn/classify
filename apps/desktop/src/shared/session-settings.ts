@@ -51,7 +51,6 @@ export type ModelOption = {
   group?: string
   provider?: string
   account?: string
-  accountIdentity?: string
   short?: string
   status?: 'current' | 'legacy'
   isNew?: boolean

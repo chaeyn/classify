@@ -2,11 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import type { EventFrame, UsageLimit, UsageList, UsageReading } from "@chaeyn/maru-protocol";
 import { applyAgentReport, connectAgent, disconnectAgent, listAgents } from "../agents/agents.js";
 import type { SshScript } from "../agents/ssh.js";
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { listAccounts } from "../accounts/accounts.js";
-import { ANTIGRAVITY_GEMINI_DIR_ENV, setAntigravityHomesRoot } from "../accounts/antigravity-homes.js";
 import { setClaudeHomesRoot } from "../accounts/claude-homes.js";
 import { appendEvent, migrate, openDatabase } from "../db/database.js";
 import { readPrimary, registerPrimary } from "../devices/devices.js";
@@ -778,67 +777,5 @@ describe("a plan reading releases a Claude usage limit that is not there", () =>
     await settled(services);
     expect(account(services, "second")).toMatchObject({ status: "usage-limit-reached" });
     expect(account(services, "first")).toMatchObject({ status: "signed-in" });
-  });
-});
-
-describe("Antigravity account seats", () => {
-  function antigravitySummary(usedPercent: number): unknown {
-    return {
-      groups: [
-        {
-          displayName: "Gemini",
-          buckets: [{ remainingFraction: (100 - usedPercent) / 100, resetTime: "2096-01-01T00:00:00Z", window: "weekly" }],
-        },
-      ],
-    };
-  }
-
-  function writeAntigravityToken(path: string, email: string): void {
-    mkdirSync(join(path, ".."), { recursive: true });
-    writeFileSync(
-      path,
-      JSON.stringify({
-        token: { access_token: "synthetic", refresh_token: "synthetic-refresh", expiry: "2099-01-01T00:00:00.000000000Z" },
-        id_token_email: email,
-      }),
-    );
-  }
-
-  it("shows one seat per Antigravity account with its own email and quota windows", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "maru-usage-agy-"));
-    const home = join(dir, "home");
-    setAntigravityHomesRoot(dir);
-    const base = setup(["agy"], {}, {}, { antigravityQuota: () => Promise.resolve(antigravitySummary(5)) });
-    writeAntigravityToken(join(home, ".gemini", "antigravity-cli", "antigravity-oauth-token"), "first@example.com");
-    writeAntigravityToken(join(dir, "antigravity-accounts", "antigravity-2", "antigravity-cli", "antigravity-oauth-token"), "second@example.com");
-    for (const [id, label] of [
-      ["engine:antigravity", "Antigravity"],
-      ["antigravity-2", "Antigravity 2"],
-    ] as const) {
-      base.services.db
-        .prepare("INSERT INTO accounts (id, provider, kind, label, status, model_list_state) VALUES (?, 'antigravity', 'agent', ?, 'signed-in', 'fresh')")
-        .run(id, label);
-    }
-    const accountUsage = (env: NodeJS.ProcessEnv): UsageDeps => {
-      const managed = env[ANTIGRAVITY_GEMINI_DIR_ENV] !== undefined;
-      return {
-        ...base.services.usage,
-        antigravityManaged: managed,
-        antigravityQuota: () => Promise.resolve(antigravitySummary(managed ? 20 : 10)),
-        exec: () => Promise.reject(new Error("agy fallback must not run for a managed account")),
-      };
-    };
-    try {
-      const services = { ...base.services, runEnv: { HOME: home }, accountUsage };
-      const { agents } = await settled(services);
-      const rows = agents.filter((agent) => agent.agent === "antigravity");
-      expect(rows).toHaveLength(2);
-      expect(rows).toEqual([
-        expect.objectContaining({ agent: "antigravity", name: "Antigravity", account: "first@example.com", limits: [expect.objectContaining({ usedPercent: 10, window: 10_080 })] }),
-        expect.objectContaining({ agent: "antigravity", name: "Antigravity 2", account: "second@example.com", limits: [expect.objectContaining({ usedPercent: 20, window: 10_080 })] }),
-      ]);
-    } finally {
-      setAntigravityHomesRoot(null);
-    }
   });
 });

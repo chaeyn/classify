@@ -861,12 +861,6 @@ export const STATES = [
     reveal: ".models-row[data-provider='chatgpt']",
   },
   {
-    id: "models-antigravity-accounts",
-    scenario: "antigravity-two",
-    enter: ["models-page"],
-    reveal: ".models-row[data-provider='antigravity']",
-  },
-  {
     id: "models-chatgpt-sign-in-failed",
     scenario: "signin-chatgpt-failed",
     enter: ["models-page", "chatgpt-failed"],
@@ -1912,7 +1906,6 @@ export const SCENARIOS = {
   "signin-install-failed": { messages: 0, query: { fakeSignIn: "install-failed" } },
   "codex-only": { messages: 0, query: { fakeSubscriptions: "codex-only" } },
   "chatgpt-single": { messages: 0, query: { fakeSubscriptions: "chatgpt-single" } },
-  "antigravity-two": { messages: 0, query: { fakeSubscriptions: "antigravity-two" } },
   "first-run": {
     messages: 0,
     empty: true,

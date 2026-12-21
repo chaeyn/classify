@@ -1,7 +1,6 @@
-import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type { Account } from "@chaeyn/maru-protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { callMethod } from "../cli/client.js";
 import { run } from "../cli/run.js";
@@ -22,32 +21,13 @@ afterEach(async () => {
   await closeCopilotWorlds();
 });
 
-function phases(world: CopilotWorld, account = "engine:antigravity"): readonly unknown[] {
+function phases(world: CopilotWorld): readonly unknown[] {
   return world.frames.flatMap((frame) => {
-    if (frame.event !== "account.signIn" || frame.data.account !== account) return [];
-    expect(frame.data.engine).toBe("antigravity");
-    expect(frame.data.signIn).toEqual(expect.stringMatching(/^sgn-/));
+    if (frame.event !== "account.signIn") return [];
+    expect(frame.data).toMatchObject({ account: world.primary, engine: "antigravity", signIn: expect.stringMatching(/^sgn-/) as unknown });
     const { signIn: _id, account: _account, engine: _engine, ...rest } = frame.data;
     return [rest];
   });
-}
-
-async function addAntigravity(world: CopilotWorld, id: string, label = id): Promise<Account> {
-  return callMethod(world.daemon.socketPath, "account.add", {
-    kind: "subscription",
-    id,
-    label,
-    engine: "antigravity",
-  });
-}
-
-async function accountById(world: CopilotWorld, id: string): Promise<Account | undefined> {
-  const { accounts } = await callMethod(world.daemon.socketPath, "account.list", {});
-  return accounts.find((account) => account.id === id);
-}
-
-function folderOf(world: CopilotWorld, id: string): string {
-  return join(world.dataDir, "antigravity-accounts", id);
 }
 
 function filesUnder(dir: string): string[] {
@@ -203,149 +183,6 @@ describe("Antigravity sign-in driven by Maru Server", () => {
     expect(message).not.toContain(missing.home);
     expect(phases(missing)).toEqual([{ phase: "preparing" }, { phase: "failed", reason: message }]);
     await expect(callMethod(missing.daemon.socketPath, "account.signIn", { id: "dev-nowhere", engine: "antigravity" })).rejects.toThrow("no device dev-nowhere");
-  });
-
-  it("signs in a named Antigravity account with its own gemini dir and leaves the shared account alone", async () => {
-    const world = await bootCopilotWorld(true, "hang", "antigravity");
-    expect(await addAntigravity(world, "antigravity-1", "Antigravity 1")).toMatchObject({ id: "antigravity-1", status: "signed-out" });
-    expect(await addAntigravity(world, "antigravity-2", "Antigravity 2")).toMatchObject({ id: "antigravity-2", status: "signed-out" });
-    const folder = folderOf(world, "antigravity-2");
-    const started = await callMethod(world.daemon.socketPath, "account.signIn", { id: world.primary, engine: "antigravity", account: "antigravity-2" }, 30_000);
-    expect(started).toEqual({ url: ANTIGRAVITY_LOGIN_URL, signIn: expect.stringMatching(/^sgn-/) as unknown });
-    expect(world.record.spawned[0]).toMatchObject({ file: join(world.box, "bin", "agy"), args: ["acp", "--login", "--gemini-dir", folder] });
-    const finished = await callMethod(world.daemon.socketPath, "account.signIn.code", { id: world.primary, engine: "antigravity", account: "antigravity-2", code: ` ${ANTIGRAVITY_CODE} ` }, 60_000);
-    expect(finished).toEqual({ outcome: "ok" });
-    expect(await world.record.exits[0]).toBe(0);
-    expect(phases(world, "antigravity-2")).toEqual([
-      { phase: "preparing" },
-      { phase: "waiting-for-code", url: ANTIGRAVITY_LOGIN_URL },
-      { phase: "verifying" },
-      { phase: "done" },
-    ]);
-    expect(phases(world, "engine:antigravity")).toEqual([]);
-    expect(await accountById(world, "antigravity-2")).toMatchObject({ status: "signed-in", identity: "antigravity-2@example.com" });
-    expect(await accountById(world, "antigravity-1")).toMatchObject({ status: "signed-out" });
-    expect(existsSync(join(folder, "antigravity-cli", "antigravity-oauth-token"))).toBe(true);
-    expect(existsSync(join(world.home, ".gemini", "antigravity-cli", "antigravity-oauth-token"))).toBe(false);
-    const database = new DatabaseSync(join(world.dataDir, DATABASE_FILENAME), { readOnly: true });
-    const rows = ["events", "workers", "messages"].map((table) => JSON.stringify(database.prepare(`SELECT * FROM ${table}`).all()));
-    database.close();
-    const text = [readFileSync(join(world.fakeDir, "argv"), "utf8"), ...rows, JSON.stringify(world.frames), world.logs.join("")].join("\n");
-    expect(text).not.toContain(ANTIGRAVITY_CODE);
-    expect(text).not.toContain("synthetic-access-token");
-    expect(text).not.toContain("synthetic-refresh-token");
-  });
-
-  it("targets the newest signed-out Antigravity account when an old client omits account", async () => {
-    const world = await bootCopilotWorld(true, "hang", "antigravity");
-    await addAntigravity(world, "antigravity-1", "Antigravity 1");
-    await addAntigravity(world, "antigravity-2", "Antigravity 2");
-    const started = await callMethod(world.daemon.socketPath, "account.signIn", { id: world.primary, engine: "antigravity" }, 30_000);
-    expect(started).toEqual({ url: ANTIGRAVITY_LOGIN_URL, signIn: expect.stringMatching(/^sgn-/) as unknown });
-    const folder = folderOf(world, "antigravity-2");
-    expect(world.record.spawned[0]).toMatchObject({ args: ["acp", "--login", "--gemini-dir", folder] });
-    expect(phases(world, "antigravity-2").at(-1)).toEqual({ phase: "waiting-for-code", url: ANTIGRAVITY_LOGIN_URL });
-    const finished = await callMethod(world.daemon.socketPath, "account.signIn.code", { id: world.primary, engine: "antigravity", code: ANTIGRAVITY_CODE }, 60_000);
-    expect(finished).toEqual({ outcome: "ok" });
-    expect(phases(world, "antigravity-2").at(-1)).toEqual({ phase: "done" });
-    expect(await accountById(world, "antigravity-2")).toMatchObject({ status: "signed-in", identity: "antigravity-2@example.com" });
-    expect(await accountById(world, "antigravity-1")).toMatchObject({ status: "signed-out" });
-  });
-
-  it("keeps pending sign-ins per account and cancels only the named one", async () => {
-    const world = await bootCopilotWorld(true, "hang", "antigravity");
-    await addAntigravity(world, "antigravity-1", "Antigravity 1");
-    await addAntigravity(world, "antigravity-2", "Antigravity 2");
-    await addAntigravity(world, "antigravity-3", "Antigravity 3");
-    await callMethod(world.daemon.socketPath, "account.signIn", { id: world.primary, engine: "antigravity", account: "antigravity-2" }, 30_000);
-    await callMethod(world.daemon.socketPath, "account.signIn", { id: world.primary, engine: "antigravity", account: "antigravity-3" }, 30_000);
-    expect(world.record.spawned).toHaveLength(2);
-    expect(await callMethod(world.daemon.socketPath, "account.signIn.cancel", { id: world.primary, engine: "antigravity", account: "antigravity-2" })).toEqual({});
-    expect(await world.record.exits[0]).toBe(143);
-    expect(phases(world, "antigravity-2").at(-1)).toEqual({ phase: "failed", reason: "the sign-in was cancelled" });
-    expect(phases(world, "antigravity-3")).toEqual([
-      { phase: "preparing" },
-      { phase: "waiting-for-code", url: ANTIGRAVITY_LOGIN_URL },
-    ]);
-    const finished = await callMethod(world.daemon.socketPath, "account.signIn.code", { id: world.primary, engine: "antigravity", account: "antigravity-3", code: ANTIGRAVITY_CODE }, 60_000);
-    expect(finished).toEqual({ outcome: "ok" });
-    expect(phases(world, "antigravity-3").at(-1)).toEqual({ phase: "done" });
-    expect(await accountById(world, "antigravity-3")).toMatchObject({ status: "signed-in", identity: "antigravity-3@example.com" });
-    expect(await accountById(world, "antigravity-2")).toMatchObject({ status: "signed-out" });
-  });
-
-  it("refuses an unknown, wrong, or misplaced sign-in target account", async () => {
-    const world = await bootCopilotWorld(true, "hang", "antigravity");
-    await addAntigravity(world, "antigravity-1", "Antigravity 1");
-    world.services.db.prepare(
-      "INSERT INTO accounts (id, provider, kind, label, base_url, status, skip_until, model_list_state, model_list_error, error) VALUES ('key-row', 'anthropic', 'api-key', 'Key', NULL, 'unknown', NULL, 'stale', NULL, NULL)",
-    ).run();
-    await expect(callMethod(world.daemon.socketPath, "account.signIn", { id: world.primary, engine: "antigravity", account: "antigravity-9" })).rejects.toThrow("no account antigravity-9");
-    await expect(callMethod(world.daemon.socketPath, "account.signIn", { id: world.primary, engine: "antigravity", account: "key-row" })).rejects.toThrow("key-row is not an Antigravity account");
-    await expect(callMethod(world.daemon.socketPath, "account.signIn", { id: world.primary, engine: "auggie", account: "antigravity-1" })).rejects.toThrow("account is only for Antigravity sign-in");
-    await expect(callMethod(world.daemon.socketPath, "account.signIn.cancel", { id: world.primary, engine: "antigravity", account: "antigravity-9" })).rejects.toThrow("no account antigravity-9");
-  });
-
-  it("refuses a managed Antigravity account when agy has no --gemini-dir, and accepts it after an update", async () => {
-    const world = await bootCopilotWorld(true, "hang", "antigravity");
-    await addAntigravity(world, "antigravity-1", "Antigravity 1");
-    writeFileSync(join(world.fakeDir, "no-gemini-dir"), "");
-    const refused = await run(["account", "add", "antigravity-2", "--engine", "antigravity"], world.cli);
-    expect(refused.exitCode).toBe(1);
-    expect(refused.stderr).toContain("Update agy");
-    expect(await accountById(world, "antigravity-2")).toBeUndefined();
-    expect(existsSync(folderOf(world, "antigravity-2"))).toBe(false);
-    rmSync(join(world.fakeDir, "no-gemini-dir"));
-    const added = await run(["account", "add", "antigravity-2", "--engine", "antigravity"], world.cli);
-    expect(added.exitCode).toBe(0);
-    expect(added.stdout).toContain("added antigravity-2");
-    expect(existsSync(folderOf(world, "antigravity-2"))).toBe(true);
-  });
-
-  it("reads --gemini-dir from stderr when agy prints acp --help there", async () => {
-    const world = await bootCopilotWorld(true, "hang", "antigravity");
-    await addAntigravity(world, "antigravity-1", "Antigravity 1");
-    writeFileSync(join(world.fakeDir, "help-on-stderr"), "");
-    writeFileSync(join(world.fakeDir, "no-gemini-dir"), "");
-    const refused = await run(["account", "add", "antigravity-2", "--engine", "antigravity"], world.cli);
-    expect(refused.exitCode).toBe(1);
-    expect(refused.stderr).toContain("Update agy");
-    expect(await accountById(world, "antigravity-2")).toBeUndefined();
-    expect(existsSync(folderOf(world, "antigravity-2"))).toBe(false);
-    rmSync(join(world.fakeDir, "no-gemini-dir"));
-    const added = await run(["account", "add", "antigravity-2", "--engine", "antigravity"], world.cli);
-    expect(added.exitCode).toBe(0);
-    expect(added.stdout).toContain("added antigravity-2");
-    expect(await accountById(world, "antigravity-2")).toMatchObject({ id: "antigravity-2", status: "signed-out" });
-    expect(existsSync(folderOf(world, "antigravity-2"))).toBe(true);
-  });
-
-  it("signs in and cancels a named Antigravity account from the CLI", async () => {
-    const world = await bootCopilotWorld(true, "hang", "antigravity");
-    await addAntigravity(world, "antigravity-1", "Antigravity 1");
-    await addAntigravity(world, "antigravity-2", "Antigravity 2");
-    const folder = folderOf(world, "antigravity-2");
-    const prompts: string[] = [];
-    const result = await run(["account", "signin", "primary", "--engine", "antigravity", "--account", "antigravity-2"], {
-      ...world.cli,
-      open: () => false,
-      stdinText: `${ANTIGRAVITY_CODE}\n`,
-      stderr: (line) => prompts.push(line),
-    });
-    expect(result).toMatchObject({ exitCode: 0, stdout: "signed in Antigravity on primary\n" });
-    expect(prompts.join("")).toContain(ANTIGRAVITY_LOGIN_URL);
-    expect(world.record.spawned[0]).toMatchObject({ args: ["acp", "--login", "--gemini-dir", folder] });
-    expect(await accountById(world, "antigravity-2")).toMatchObject({ status: "signed-in", identity: "antigravity-2@example.com" });
-    expect(await accountById(world, "antigravity-1")).toMatchObject({ status: "signed-out" });
-
-    const open = await bootCopilotWorld(true, "hang", "antigravity");
-    await addAntigravity(open, "antigravity-1", "Antigravity 1");
-    await addAntigravity(open, "antigravity-2", "Antigravity 2");
-    await callMethod(open.daemon.socketPath, "account.signIn", { id: open.primary, engine: "antigravity", account: "antigravity-2" }, 30_000);
-    const cancelled = await run(["account", "signin", "primary", "--engine", "antigravity", "--account", "antigravity-2", "--cancel"], open.cli);
-    expect(cancelled).toMatchObject({ exitCode: 0, stdout: "cancelled primary\n" });
-    expect(await open.record.exits[0]).toBe(143);
-    expect(phases(open, "antigravity-2").at(-1)).toEqual({ phase: "failed", reason: "the sign-in was cancelled" });
   });
 
   it("signs in from maru account signin --engine antigravity with the code on stdin, and cancels with --cancel", async () => {

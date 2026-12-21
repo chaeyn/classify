@@ -23,8 +23,6 @@ const ACTION: Record<Failure, FailureAction> = {
 export const AUTH_REQUIRED = -32000;
 
 const PLAN_LIMIT = /usage limit|quota exceeded|out of credits|exhausted your quota/i;
-const THIRD_PARTY_QUOTA = /third-party quota reached/i;
-const RESET_IN = /resets in\s+(?:(\d+)\s*d)?\s*(?:(\d+)\s*h)?\s*(?:(\d+)\s*m)?\s*(?:(\d+)\s*s)?/i;
 
 const STOPS = ["end", "tool_use", "max_tokens", "refusal", "context_window", "content_filter", "error"] as const;
 type Stop = (typeof STOPS)[number];
@@ -72,8 +70,6 @@ export function classifyAgent(error: unknown): FailureClass {
     return failure("context_too_long", message, null);
   }
   const now = new Date();
-  const thirdParty = thirdPartyQuotaFailure(message, now);
-  if (thirdParty !== null) return thirdParty;
   const rateLimit = field(dataOf(error), "rateLimit");
   const rejected = claudeLimitFromRateLimit(rateLimit, now);
   if (rejected !== null) return claudeLimitFailure(rejected, now);
@@ -89,27 +85,6 @@ export function classifyAgent(error: unknown): FailureClass {
     return failure("invalid_request", message, null);
   }
   return failure("network", message || "the agent request failed", null);
-}
-
-function thirdPartyQuotaFailure(message: string, now: Date): FailureClass | null {
-  if (!THIRD_PARTY_QUOTA.test(message)) return null;
-  const match = RESET_IN.exec(message);
-  const wait = match === null ? null : durationMs(match[1], match[2], match[3], match[4]);
-  const until = wait === null ? null : new Date(now.getTime() + wait).toISOString();
-  return {
-    failure: "quota",
-    action: "skip",
-    retryAfterSeconds: null,
-    message: shown(message),
-    skip: "ten-minutes",
-    ...(until === null ? {} : { until }),
-  };
-}
-
-function durationMs(days: string | undefined, hours: string | undefined, minutes: string | undefined, seconds: string | undefined): number | null {
-  if (days === undefined && hours === undefined && minutes === undefined && seconds === undefined) return null;
-  const ms = (Number(days ?? 0) * 86_400 + Number(hours ?? 0) * 3_600 + Number(minutes ?? 0) * 60 + Number(seconds ?? 0)) * 1000;
-  return Number.isFinite(ms) && ms > 0 ? ms : null;
 }
 
 function isStepLimitAgentError(error: unknown, message: string): boolean {

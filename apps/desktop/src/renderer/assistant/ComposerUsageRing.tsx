@@ -16,18 +16,16 @@ type Translate = ReturnType<typeof useT>
 export function ComposerUsageRing({
   provider,
   account,
-  identity,
   now = Date.now,
 }: {
   provider?: string
   account?: string
-  identity?: string
   now?: () => number
 }) {
   const t = useT()
   const language = useLanguage()
   const container = usePortalContainer()
-  const usage = composerUsage(useUsageFeed(), provider, account, identity)
+  const usage = composerUsage(useUsageFeed(), provider, account)
   if (usage === null) return null
   const clock = now()
   const percent = Math.round(usage.used)

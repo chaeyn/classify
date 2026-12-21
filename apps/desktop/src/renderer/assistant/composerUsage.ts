@@ -34,7 +34,6 @@ export function composerUsage(
   list: UsageListView | null,
   provider: string | undefined,
   account: string | undefined,
-  identity?: string,
 ): ComposerUsage | null {
   const agent = provider === undefined ? undefined : AGENT_OF[provider]
   if (agent === undefined || list === null) return null
@@ -42,16 +41,8 @@ export function composerUsage(
     (row) => row.agent === agent && row.unknown === null && row.limits.length > 0,
   )
   const wanted = account?.trim().toLowerCase() ?? ''
-  const wantedIdentity = identity?.trim().toLowerCase() ?? ''
   const row =
-    rows.find(
-      (entry) => wantedIdentity.length > 0 && entry.account?.toLowerCase() === wantedIdentity,
-    ) ??
-    rows.find(
-      (entry) =>
-        wanted.length > 0 &&
-        (entry.account?.toLowerCase() === wanted || entry.name?.toLowerCase() === wanted),
-    ) ??
+    rows.find((entry) => wanted.length > 0 && entry.account?.toLowerCase() === wanted) ??
     rows.find((entry) => entry.offline !== true) ??
     rows[0]
   if (row === undefined) return null

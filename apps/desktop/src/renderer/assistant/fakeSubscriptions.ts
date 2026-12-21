@@ -289,83 +289,12 @@ function planEntries(withChatGpt: boolean): ServerAccountEntry[] {
   return entries
 }
 
-function antigravityTwoEntries(): ServerAccountEntry[] {
-  const now = Date.now()
-  const at = new Date(now).toISOString()
-  return [
-    {
-      serverId: 'local',
-      deviceName: 'This Mac',
-      identity: 'first@example.com',
-      account: {
-        kind: 'subscription',
-        id: 'engine:antigravity',
-        label: 'Antigravity',
-        engine: 'antigravity',
-        status: 'signed-in',
-        skipUntil: null,
-        error: null,
-        usage: {
-          windows: [
-            {
-              id: 'gemini-5h',
-              label: 'Gemini (5-hour)',
-              usedPercent: 25,
-              resetsAt: new Date(now + 2 * HOUR_MS).toISOString(),
-            },
-            {
-              id: 'gemini-week',
-              label: 'Gemini (Weekly)',
-              usedPercent: 10,
-              resetsAt: new Date(now + 4 * 24 * HOUR_MS).toISOString(),
-            },
-          ],
-          updatedAt: at,
-        },
-      },
-    },
-    {
-      serverId: 'local',
-      deviceName: 'This Mac',
-      identity: 'second@example.com',
-      account: {
-        kind: 'subscription',
-        id: 'antigravity-2',
-        label: 'Antigravity',
-        engine: 'antigravity',
-        status: 'signed-in',
-        skipUntil: null,
-        error: null,
-        usage: {
-          windows: [
-            {
-              id: 'gemini-5h',
-              label: 'Gemini (5-hour)',
-              usedPercent: 62,
-              resetsAt: new Date(now + 3 * HOUR_MS).toISOString(),
-            },
-            {
-              id: 'gemini-week',
-              label: 'Gemini (Weekly)',
-              usedPercent: 41,
-              resetsAt: new Date(now + 5 * 24 * HOUR_MS).toISOString(),
-            },
-          ],
-          updatedAt: at,
-        },
-      },
-    },
-  ]
-}
-
-type FakeSubscriptionSet =
-  'default' | 'empty' | 'codex-only' | 'chatgpt-single' | 'antigravity-two' | 'demo'
+type FakeSubscriptionSet = 'default' | 'empty' | 'codex-only' | 'chatgpt-single' | 'demo'
 
 export function fakeSubscriptionSetOf(value: string | null): FakeSubscriptionSet {
   return value === 'empty' ||
     value === 'codex-only' ||
     value === 'chatgpt-single' ||
-    value === 'antigravity-two' ||
     value === 'demo'
     ? value
     : 'default'
@@ -451,7 +380,6 @@ function entriesOf(set: FakeSubscriptionSet): ServerAccountEntry[] {
   if (set === 'empty') return []
   if (set === 'codex-only') return withCli(planEntries(false))
   if (set === 'chatgpt-single') return withCli(planEntries(true))
-  if (set === 'antigravity-two') return withCli(antigravityTwoEntries())
   return withCli(initialEntries())
 }
 
@@ -637,15 +565,7 @@ export function createFakeSubscriptions(
         matchesEntry(entry, input) && entry.account.kind === 'subscription'
           ? {
               ...entry,
-              ...(input.engine === 'antigravity'
-                ? {
-                    identity:
-                      entry.identity ??
-                      (entry.account.id === 'antigravity-2'
-                        ? 'second@example.com'
-                        : 'person@example.com'),
-                  }
-                : {}),
+              ...(input.engine === 'antigravity' ? { identity: 'person@example.com' } : {}),
               account: { ...entry.account, status: 'signed-in' as const, error: null },
             }
           : entry,
@@ -865,7 +785,7 @@ export function createFakeSubscriptions(
               id: input.id,
               label,
               engine: input.engine,
-              status: input.engine === 'antigravity' ? 'signed-out' : 'signed-in',
+              status: 'signed-in',
               skipUntil: null,
               error: null,
             },
