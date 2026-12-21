@@ -3,7 +3,10 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-11-25",
   "workers_dev": false,
-  "routes": [{ "pattern": "google.maru.chaeyn.com", "custom_domain": true }],
+  "routes": [
+    { "pattern": "google.maru.chaeyn.com", "custom_domain": true },
+    { "pattern": "google.classify.chaeyn.com", "custom_domain": true }
+  ],
   "vars": { "ISSUER": "https://google.maru.chaeyn.com" },
   "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "replace-with-kv-namespace" }]
 }
