@@ -1,5 +1,5 @@
 import { createPublicKey, generateKeyPairSync, sign } from "node:crypto";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   connectInfo,
   DEVICE_CHUNK_BYTES,
@@ -22,7 +22,7 @@ import { findDeviceByPublicKey, pairDevice } from "../devices/devices.js";
 import { removeTempHomes, tempHome } from "../daemon/temp-home.test-util.js";
 import { deviceAsks } from "../join/ask.js";
 import type { Services } from "../protocol/dispatch.js";
-import { acceptConnect } from "./accept.js";
+import { acceptConnect, SESSION_RESUME_WINDOW_MS } from "./accept.js";
 import { loadOrCreateServerIdentity, type ServerIdentity } from "./keys.js";
 import { ConnectSessionRegistry } from "./sessions.js";
 
@@ -176,7 +176,9 @@ describe("connect sessions", () => {
     const pending = services.pairing.issue("test-box", "joined", "test-key");
     const device = pairDeviceForTest(services, clientIdentity, pending.code);
     const streams = memoryStreamPair();
-    const accepted = acceptConnect(services, streams.b, identity, () => undefined, new ConnectSessionRegistry());
+    const accepted = acceptConnect(services, streams.b, identity, () => undefined, new ConnectSessionRegistry(), {
+      resumeWindowMs: 50,
+    });
     const client = await connectClient(streams.a, clientIdentity, identity);
     const messages = inbox(client);
     await accepted;
@@ -190,6 +192,62 @@ describe("connect sessions", () => {
     streams.a.close(1006, "path lost");
     await waitFor(() => !deviceAsks(services.db).online(device));
     client.close();
+  });
+
+  it("survives 10 s with no path, accepts an attach afterwards, and closes after the resume window", async () => {
+    const { services, identity } = await serve();
+    const clientIdentity = makeClientIdentity();
+    const pending = services.pairing.issue("test-box", "joined", "test-key");
+    const device = pairDeviceForTest(services, clientIdentity, pending.code);
+    const sessions = new ConnectSessionRegistry();
+    const streams = memoryStreamPair();
+    const accepted = acceptConnect(services, streams.b, identity, () => undefined, sessions);
+    const client = await connectClient(streams.a, clientIdentity, identity);
+    const messages = inbox(client);
+    await accepted;
+    await waitFor(() => messages.some((message) => message.includes("challenge")));
+    const challenge = JSON.parse(messages.find((message) => message.includes("challenge")) ?? "{}") as {
+      data: { nonce: string };
+    };
+    hello(client, device, clientIdentity, challenge.data.nonce);
+    await waitFor(() => messages.some((message) => message.includes('"id":1')));
+    const serverSession = sessions.get(client.id ?? "");
+    expect(serverSession).toBeDefined();
+
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      streams.a.close(1006, "path lost");
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(serverSession?.hasPath).toBe(false);
+      expect(serverSession?.closed).toBe(false);
+      expect(sessions.size).toBe(1);
+      expect(deviceAsks(services.db).online(device)).toBe(true);
+
+      const reconnected = memoryStreamPair();
+      const attaching = acceptConnect(services, reconnected.b, identity, () => undefined, sessions);
+      const attached = await client.attach(reconnected.a, { rank: PATH_RANK.relay, kind: "relay" });
+      await attaching;
+      expect(attached).toBeGreaterThan(0);
+      expect(serverSession?.hasPath).toBe(true);
+      expect(sessions.size).toBe(1);
+
+      client.send(0, new TextEncoder().encode(JSON.stringify({ id: 2, method: "features.report", params: {} })));
+      await vi.advanceTimersByTimeAsync(10);
+      expect(messages.some((message) => message.includes('"id":2'))).toBe(true);
+
+      reconnected.a.close(1006, "path lost again");
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(serverSession?.closed).toBe(false);
+      expect(sessions.size).toBe(1);
+
+      await vi.advanceTimersByTimeAsync(SESSION_RESUME_WINDOW_MS - 10_000 + 1);
+      expect(serverSession?.closed).toBe(true);
+      expect(sessions.size).toBe(0);
+      expect(deviceAsks(services.db).online(device)).toBe(false);
+    } finally {
+      vi.useRealTimers();
+      client.close();
+    }
   });
 
   it("attaches a new relay path to an existing session", async () => {

@@ -17,6 +17,8 @@ interface RelayLinkOptions {
     fields: Record<string, string | number>,
   ) => void;
   readonly pollMs?: number;
+  readonly tombstoneMs?: number;
+  readonly now?: () => number;
   readonly createSocket?: (url: string) => WebSocket;
 }
 
@@ -26,6 +28,8 @@ interface RelayLink {
 
 const MIN_BACKOFF_MS = 1_000;
 const MAX_BACKOFF_MS = 30_000;
+const TOMBSTONE_TTL_MS = 60_000;
+const MAX_TOMBSTONES = 1_024;
 
 function rawText(data: RawData): string {
   if (Buffer.isBuffer(data)) return data.toString("utf8");
@@ -67,6 +71,33 @@ export function startRelayLinks(options: RelayLinkOptions): RelayHub {
     let attempt = 0;
     let stage: "nonce" | "ok" | "ready" = "nonce";
     const clients = new Map<number, ConnectStream>();
+    const tombstones = new Map<number, { expiresAt: number; extraCloseSent: boolean }>();
+    const now = options.now ?? Date.now;
+    const tombstoneMs = options.tombstoneMs ?? TOMBSTONE_TTL_MS;
+
+    const sendClose = (id: number): void => {
+      const current = socket;
+      if (current === null || current.readyState !== WebSocket.OPEN) return;
+      const frame = Buffer.alloc(4);
+      frame.writeUInt32BE(id, 0);
+      current.send(frame);
+    };
+
+    const tombstone = (id: number, extraCloseSent: boolean): void => {
+      const currentTime = now();
+      tombstones.delete(id);
+      if (tombstones.size >= MAX_TOMBSTONES) {
+        for (const [entryId, entry] of tombstones) {
+          if (entry.expiresAt <= currentTime) tombstones.delete(entryId);
+        }
+      }
+      while (tombstones.size >= MAX_TOMBSTONES) {
+        const oldest = tombstones.keys().next().value;
+        if (oldest === undefined) break;
+        tombstones.delete(oldest);
+      }
+      tombstones.set(id, { expiresAt: currentTime + tombstoneMs, extraCloseSent });
+    };
 
     const log = (level: "info" | "error", event: string, fields: Record<string, string | number>): void => {
       options.onLog?.(level, event, { url, ...fields });
@@ -127,12 +158,25 @@ export function startRelayLinks(options: RelayLinkOptions): RelayHub {
         if (payload.length === 0) {
           if (existing !== undefined) {
             clients.delete(id);
+            tombstone(id, true);
             existing.onclose?.(1000, "closed");
           }
           return;
         }
         let stream = existing;
         if (stream === undefined) {
+          const closedEntry = tombstones.get(id);
+          if (closedEntry !== undefined) {
+            if (closedEntry.expiresAt <= now()) {
+              tombstones.delete(id);
+            } else {
+              if (!closedEntry.extraCloseSent) {
+                closedEntry.extraCloseSent = true;
+                sendClose(id);
+              }
+              return;
+            }
+          }
           stream = makeStream(id);
           clients.set(id, stream);
           hub.onconnection?.(stream, id);
@@ -141,6 +185,7 @@ export function startRelayLinks(options: RelayLinkOptions): RelayHub {
       });
       ws.on("close", () => {
         if (socket === ws) socket = null;
+        tombstones.clear();
         dropClients(1006, "relay disconnected");
         if (!linkClosed) {
           attempt += 1;
@@ -167,12 +212,8 @@ export function startRelayLinks(options: RelayLinkOptions): RelayHub {
           current.send(frame);
         },
         close(code = 1000, reason = "") {
-          const current = socket;
-          if (current !== null && current.readyState === WebSocket.OPEN) {
-            const frame = Buffer.alloc(4);
-            frame.writeUInt32BE(id, 0);
-            current.send(frame);
-          }
+          tombstone(id, false);
+          sendClose(id);
           if (clients.delete(id)) stream.onclose?.(code, reason);
         },
       };
