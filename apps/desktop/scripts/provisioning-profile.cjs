@@ -18,6 +18,9 @@ function readEntitlements(file) {
 }
 
 function readProfile(file) {
+  if (!fs.existsSync(file)) {
+    throw new Error(`provisioning profile not found: ${file}`)
+  }
   const bytes = fs.readFileSync(file)
   const start = bytes.indexOf('<?xml')
   const end = bytes.indexOf(PLIST_END)
@@ -87,7 +90,9 @@ function checkProvisioningProfile(configuration, certificate, now = new Date()) 
     profile: provisioningProfile ? readProfile(provisioningProfile) : null,
     appEntitlements: readEntitlements(optionsForFile(app).entitlements),
     helperEntitlements: readEntitlements(
-      optionsForFile(path.join(app, 'Contents', 'Frameworks', 'Maru Helper.app')).entitlements,
+      optionsForFile(
+        path.join(app, 'Contents', 'Frameworks', `${path.basename(app, '.app')} Helper.app`),
+      ).entitlements,
     ),
     certificate,
     now,
