@@ -9,7 +9,7 @@ const TERMINAL_OPEN_MARKS = [
   'firstPaint',
 ] as const
 
-export type TerminalOpenMark = (typeof TERMINAL_OPEN_MARKS)[number]
+type TerminalOpenMark = (typeof TERMINAL_OPEN_MARKS)[number]
 
 export type TerminalOpenMarks = Partial<Record<TerminalOpenMark, number>>
 

@@ -8,7 +8,7 @@ const MANIFEST_URL =
   "https://raw.githubusercontent.com/chaeyn/maru/main/catalog/models.json";
 const CACHE_NAME = "model-manifest.json";
 
-export type ModelStatus = "current" | "legacy";
+type ModelStatus = "current" | "legacy";
 
 export type CatalogModel = {
   readonly slug: string;

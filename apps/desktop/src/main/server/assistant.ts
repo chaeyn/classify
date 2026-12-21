@@ -70,7 +70,7 @@ export type ServerAssistantDeps = {
   routineName?: (id: string | null) => string
 }
 
-export type CreateServerBotInput = {
+type CreateServerBotInput = {
   id: string
   name: string
   emoji?: string | null

@@ -1,10 +1,10 @@
-export interface EvalLine {
+interface EvalLine {
   readonly who: "person" | "bot";
   readonly text: string;
   readonly day: string;
 }
 
-export type EvalChat = "main" | "seat";
+type EvalChat = "main" | "seat";
 
 export interface EvalCase {
   readonly id: string;

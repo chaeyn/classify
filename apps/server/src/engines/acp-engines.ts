@@ -1,7 +1,7 @@
 import { engineName } from "@chaeyn/maru-protocol";
 import type { AcpEngineConfig } from "./acp.js";
 
-export interface AcpSignIn {
+interface AcpSignIn {
   readonly deviceArgs: readonly string[] | null;
   readonly pasteCodeArgs?: readonly string[];
   readonly pasteCodeFormat?: "json";

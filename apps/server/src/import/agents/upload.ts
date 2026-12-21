@@ -54,11 +54,11 @@ interface Entry {
   state: State;
 }
 
-export type BeginPut =
+type BeginPut =
   | { readonly ok: true; readonly source: ImportSourceName; readonly dir: string; readonly temp: string }
   | { readonly ok: false; readonly message: string };
 
-export interface StagedUpload {
+interface StagedUpload {
   readonly dir: string;
   readonly relativeDir: string;
 }

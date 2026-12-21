@@ -77,7 +77,7 @@ export type ServerPlace =
   | { readonly kind: 'ssh'; readonly host: string }
   | { readonly kind: 'address'; readonly url: string; readonly code: string }
 
-export const PLACE_STAGES = ['check', 'install', 'start', 'connect'] as const
+const PLACE_STAGES = ['check', 'install', 'start', 'connect'] as const
 
 export type PlaceStage = (typeof PLACE_STAGES)[number]
 
@@ -149,5 +149,3 @@ export function toSetupToolRowView(row: SetupToolRow): SetupToolRowView {
     needsHomebrew: row.needsHomebrew,
   }
 }
-
-export type { SetupProbeResult }

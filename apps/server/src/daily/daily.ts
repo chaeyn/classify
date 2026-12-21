@@ -22,7 +22,7 @@ interface Timer {
 
 type Later = (ms: number, run: () => void) => Timer;
 
-export interface DailyLogger {
+interface DailyLogger {
   warn(message: string): void;
 }
 

@@ -24,7 +24,7 @@ export interface ReadyConversation {
   readonly last: string;
 }
 
-export interface ModelAnswer {
+interface ModelAnswer {
   readonly text: string;
   readonly inputTokens: number;
   readonly outputTokens: number;

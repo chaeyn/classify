@@ -6,7 +6,7 @@ import { botFolder } from "../permissions/paths.js";
 
 const PRECHECK_TIMEOUT_MS = 30_000;
 
-export type PrecheckVerdict = "run" | "skip";
+type PrecheckVerdict = "run" | "skip";
 
 export type RunPrecheck = (command: string, botId: string) => Promise<PrecheckVerdict>;
 

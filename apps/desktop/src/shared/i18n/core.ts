@@ -1,10 +1,10 @@
-export const LANGUAGES = ['en', 'ko'] as const
+const LANGUAGES = ['en', 'ko'] as const
 
 export type Language = (typeof LANGUAGES)[number]
 
 export type LanguagePreference = 'system' | Language
 
-export type Plural = { readonly one: string; readonly other: string }
+type Plural = { readonly one: string; readonly other: string }
 
 export type Message = string | Plural
 

@@ -3,12 +3,12 @@ import { createHash } from "node:crypto";
 import { isPlainObject } from "@chaeyn/maru-protocol";
 import { yaml } from "../lazy/yaml.js";
 
-export interface NoteLink {
+interface NoteLink {
   readonly target: string;
   readonly embed: boolean;
 }
 
-export interface NoteTask {
+interface NoteTask {
   readonly line: number;
   readonly text: string;
   readonly done: boolean;

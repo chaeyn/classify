@@ -3,7 +3,7 @@ import { t } from './i18n'
 
 export const GET_STARTED_FLOW_VERSION = 2
 
-export const GET_STARTED_OUTCOMES = ['completed', 'dismissed'] as const
+const GET_STARTED_OUTCOMES = ['completed', 'dismissed'] as const
 
 export type GetStartedOutcome = (typeof GET_STARTED_OUTCOMES)[number]
 
@@ -53,11 +53,11 @@ export function closedGetStarted(outcome: GetStartedOutcome, now: number): GetSt
   return { flowVersion: GET_STARTED_FLOW_VERSION, closedAt: now, outcome }
 }
 
-export const GET_STARTED_STEP_IDS = ['language', 'server', 'account', 'bot', 'chat'] as const
+const GET_STARTED_STEP_IDS = ['language', 'server', 'account', 'bot', 'chat'] as const
 
 export type GetStartedStepId = (typeof GET_STARTED_STEP_IDS)[number]
 
-export type GetStartedStepState = 'done' | 'current' | 'waiting'
+type GetStartedStepState = 'done' | 'current' | 'waiting'
 
 export interface GetStartedStep {
   readonly id: GetStartedStepId

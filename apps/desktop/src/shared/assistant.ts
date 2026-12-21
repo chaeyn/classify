@@ -38,7 +38,7 @@ export function isBriefingSession(sessionKey: string): boolean {
   return BRIEFING_KEY_MARKERS.some((marker) => sessionKey.includes(marker))
 }
 
-export type AgentStatus = 'idle' | 'thinking' | 'working' | 'waiting' | 'blocked' | 'done'
+type AgentStatus = 'idle' | 'thinking' | 'working' | 'waiting' | 'blocked' | 'done'
 
 export type Agent = {
   id: string
@@ -96,7 +96,7 @@ export type Routine = {
   weekly?: { days: number[]; times: RoutineClockTime[] }
 }
 
-export type RoutineClockTime = { hour: number; minute: number }
+type RoutineClockTime = { hour: number; minute: number }
 
 export type RoutineScheduleInput =
   | { kind?: 'cron'; days: number[]; times: RoutineClockTime[] }
@@ -126,7 +126,7 @@ export type RoutineCard = {
   steps: RunStep[]
 }
 
-export type ConnectReason = 'install' | 'sign-in' | 'permission'
+type ConnectReason = 'install' | 'sign-in' | 'permission'
 
 export type ConnectCard = {
   plugin: string | null
@@ -136,7 +136,7 @@ export type ConnectCard = {
   connected: boolean
 }
 
-export type { ChoiceKey, ChoiceOption }
+export type { ChoiceOption }
 
 export type ChoiceCard = {
   question: string
@@ -144,11 +144,11 @@ export type ChoiceCard = {
   answer: { by: 'option'; key: ChoiceKey } | { by: 'text' } | null
 }
 
-export type { DesignAnswers, DesignCard, DesignOrigin, DesignOverrides, DesignProposal }
+export type { DesignCard, DesignOverrides, DesignProposal }
 
 export type DesignerPackRef = { source: string; device: string }
 
-export type DesignerPack = DesignerPackRef & {
+type DesignerPack = DesignerPackRef & {
   importedAt: string
   projects: readonly SignalProject[]
 }
@@ -176,7 +176,7 @@ export type DesignerApplyInput = {
   key: string
 }
 
-export type DesignerApplyError = { proposal: string; error: string }
+type DesignerApplyError = { proposal: string; error: string }
 
 export type DesignerApplyResult =
   | { ok: true; design: DesignCard; errors: readonly DesignerApplyError[] }
@@ -190,7 +190,7 @@ export type DesignerDismissInput = {
 
 export type DesignerDismissResult = { ok: true; design: DesignCard } | { ok: false; error: string }
 
-export type DesignerWeeklyState = {
+type DesignerWeeklyState = {
   enabled: boolean
   lastRunAt: string | null
   nextRunAt: string | null
@@ -200,7 +200,7 @@ export type DesignerWeeklyState = {
 export type DesignerWeeklyResult =
   { ok: true; state: DesignerWeeklyState } | { ok: false; error: string }
 
-export type { RunOutcome, SecretOutcome }
+export type { SecretOutcome }
 
 export type RunCard = {
   command: string
@@ -220,7 +220,7 @@ export type SecretCard = {
   outcome: SecretOutcome | null
 }
 
-export type DraftState = 'pending' | 'allowed' | 'denied' | 'expired'
+type DraftState = 'pending' | 'allowed' | 'denied' | 'expired'
 
 export type DraftPreview =
   | {
@@ -330,7 +330,7 @@ export type AttachmentInfo = {
   document?: string
 }
 
-export type ToolCall = {
+type ToolCall = {
   tool: string
   title: string
   input: string | null
@@ -342,7 +342,7 @@ export type ToolCall = {
 
 export type ReplyRef = { id: string; text: string; sender: string | null }
 
-export type SenderKind = 'bot' | 'human' | 'unknown'
+type SenderKind = 'bot' | 'human' | 'unknown'
 
 export type MessageProvenance = {
   kind: string
@@ -430,7 +430,7 @@ export type TeamRoutingStatus = {
   bot: string
 }
 
-export type BotExchange = {
+type BotExchange = {
   id: string
   bots: readonly string[]
 }
@@ -447,7 +447,7 @@ export function firstUnreadAfterSeq(messages: readonly Message[], readSeq: numbe
   return index > 0 ? (messages[index]?.id ?? null) : null
 }
 
-export type ReplyDelivery = { toolCallId: string | null; final: boolean }
+type ReplyDelivery = { toolCallId: string | null; final: boolean }
 
 const SYNTHETIC_ID = /^(?:local-\d+|(?:user|assistant|system|tool):\d+)$|:tool:/
 

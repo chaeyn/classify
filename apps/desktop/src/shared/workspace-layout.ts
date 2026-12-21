@@ -77,7 +77,7 @@ type WorkspaceLayoutDocumentV2 = Omit<WorkspaceLayoutDocumentV1, 'version' | 'tr
   readonly tree: LayoutNode
 }
 
-export type WorkspaceLayoutDocumentV6 = Omit<WorkspaceLayoutDocumentV1, 'version' | 'tree'> & {
+type WorkspaceLayoutDocumentV6 = Omit<WorkspaceLayoutDocumentV1, 'version' | 'tree'> & {
   readonly version: 6
   readonly tree: LayoutNode
 }

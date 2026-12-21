@@ -56,24 +56,24 @@ interface LiveQuality {
   readonly p95Ms: number;
 }
 
-export interface BenchRow {
+interface BenchRow {
   readonly id: string;
   readonly broadcast: PostCount;
   readonly maru: PostCount;
 }
 
-export interface LiveRow {
+interface LiveRow {
   readonly id: string;
   readonly count: PostCount;
   readonly result: CaseResult;
 }
 
-export interface ThreadBench {
+interface ThreadBench {
   readonly id: string;
   readonly rows: readonly BenchRow[];
 }
 
-export interface ThreadBenchLive {
+interface ThreadBenchLive {
   readonly id: string;
   readonly rows: readonly LiveRow[];
 }

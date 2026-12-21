@@ -152,7 +152,7 @@ type UnreadMark =
 type OpenSession =
   { kind: 'existing'; key: string; unread: UnreadMark } | { kind: 'draft'; key: string }
 
-export type View =
+type View =
   | { kind: 'agent'; agentId: string; session: OpenSession | null }
   | { kind: 'group'; groupId: string; coordinatorId: string; session: OpenSession }
 
@@ -164,7 +164,7 @@ function normalizeRailTab(tab: string): RailTab {
   return 'workers'
 }
 
-export type Rail = { open: boolean; tab: RailTab; child: string | null }
+type Rail = { open: boolean; tab: RailTab; child: string | null }
 
 export type Transcript =
   | { status: 'loading' }
@@ -175,7 +175,7 @@ export type ComposeIntent =
   | { kind: 'reply'; sessionKey: string; reply: ReplyRef }
   | { kind: 'edit'; sessionKey: string; message: Message }
 
-export type PendingQueueItem = QueuedMessage & {
+type PendingQueueItem = QueuedMessage & {
   settled?: true
 }
 
@@ -208,7 +208,7 @@ export type AssistantState = {
 
 export type SteadyAssistantState = Omit<AssistantState, 'runs'>
 
-export type LocalEvent =
+type LocalEvent =
   | {
       type: 'snapshot'
       index: AssistantIndex

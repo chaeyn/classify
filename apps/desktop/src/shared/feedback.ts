@@ -9,7 +9,7 @@ export const FEEDBACK_TEXT_MAX = 5000
 const ISSUE_URL_MAX = 6000
 const TITLE_MAX = 80
 
-export type FeedbackLogName = 'main.log' | 'daemon.log'
+type FeedbackLogName = 'main.log' | 'daemon.log'
 
 export type FeedbackLog = {
   readonly name: FeedbackLogName

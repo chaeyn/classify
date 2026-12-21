@@ -3,13 +3,13 @@ import type { NoteIndex } from "./note-index.js";
 import { titleOf } from "./note.js";
 import type { LinkFormat } from "./obsidian.js";
 
-export interface NoteChange {
+interface NoteChange {
   readonly path: string;
   readonly text: string;
   readonly links: number;
 }
 
-export interface AmbiguousLink {
+interface AmbiguousLink {
   readonly path: string;
   readonly link: string;
 }

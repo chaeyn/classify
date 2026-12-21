@@ -69,7 +69,7 @@ export const NO_OVERRIDES: SessionSettings = {
   permissionMode: null,
 }
 
-export type AgentDefaults = {
+type AgentDefaults = {
   model: string | null
   thinkingLevel: string | null
   thinkingLevels: Choice[]

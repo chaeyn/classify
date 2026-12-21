@@ -7,7 +7,6 @@ export {
   planMemoryMigration,
   type MemoryType,
   type TurnLoadingAssessment,
-  type MemoryGap,
 } from './memory-layout'
 
 export type MemoryFileKind = 'profile' | 'notes' | 'journal'
@@ -23,7 +22,7 @@ export type MemoryFile = {
   readonly memoryType?: MemoryType | null
 }
 
-export type MemoryAccess =
+type MemoryAccess =
   { readonly canWrite: true } | { readonly canWrite: false; readonly reason: string }
 
 export type MemorySnapshot = {
@@ -74,7 +73,7 @@ export type MemoryDeleteInput = {
   readonly mode?: 'clear'
 }
 
-export type MemoryDeleteResult =
+type MemoryDeleteResult =
   | { readonly ok: true; readonly file: MemoryFile; readonly cleared: true }
   | { readonly ok: false; readonly code: 'conflict'; readonly file: MemoryFile }
   | { readonly ok: false; readonly code: 'forbidden'; readonly reason: string }
@@ -91,7 +90,7 @@ export type MemoryDeleteTypeInput = {
   readonly type: MemoryType
 }
 
-export type MemoryDeleteTypeResult =
+type MemoryDeleteTypeResult =
   | {
       readonly ok: true
       readonly cleared: readonly string[]
@@ -106,7 +105,7 @@ export type MemoryDeleteTypeResult =
     }
   | { readonly ok: false; readonly code: 'error'; readonly reason: string }
 
-export type MemoryMigrateResult = {
+type MemoryMigrateResult = {
   readonly ok: true
   readonly copied: readonly { from: string; to: string }[]
   readonly skipped: readonly { from: string; to: string; reason: string }[]

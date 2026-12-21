@@ -48,7 +48,7 @@ export type ServerBotEdit = {
   colorSlot: number
 }
 
-export type ServerProfile = { text: string; modifiedAt: string | null }
+type ServerProfile = { text: string; modifiedAt: string | null }
 
 export type ServerProfileWrite = { text: string; baseModifiedAt: string | null }
 

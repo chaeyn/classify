@@ -12,7 +12,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const MESSAGE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const RESERVED = new Set(["<", ">", ":", '"', "|", "?", "*", "\\", "/"]);
 
-export type SavedAttachment =
+type SavedAttachment =
   | { readonly ok: true; readonly file: string; readonly path: string; readonly size: number }
   | { readonly ok: false; readonly error: string };
 

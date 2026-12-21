@@ -7,7 +7,7 @@ export const AGENT_LABEL: Record<UsageAgentName, string> = {
   antigravity: 'Antigravity',
 }
 
-export const USAGE_SORTS = ['used', 'resets', 'name'] as const
+const USAGE_SORTS = ['used', 'resets', 'name'] as const
 export type UsageSort = (typeof USAGE_SORTS)[number]
 
 export const WARNING_AT = 90

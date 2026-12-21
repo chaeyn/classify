@@ -33,7 +33,7 @@ export function clip(text: string, max: number): string {
   return `${text.slice(0, max)}…`;
 }
 
-export interface TranscriptLineChange {
+interface TranscriptLineChange {
   readonly index: number;
   readonly row: TranscriptRow;
 }

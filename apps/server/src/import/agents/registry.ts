@@ -32,7 +32,7 @@ const RECORD_KINDS = [
   "connection",
 ] as const;
 
-export type RecordKind = (typeof RECORD_KINDS)[number];
+type RecordKind = (typeof RECORD_KINDS)[number];
 
 export interface AgentRecord {
   readonly kind: RecordKind;

@@ -22,7 +22,7 @@ const RESTART_DELAY_SECONDS = 2;
 const BOOTSTRAP_TRIES = 10;
 const BOOTSTRAP_RETRY_MS = 1000;
 
-export type DetachedRun = (script: string, logPath: string) => void;
+type DetachedRun = (script: string, logPath: string) => void;
 
 export interface InstallServiceOptions {
   readonly platform: NodeJS.Platform;

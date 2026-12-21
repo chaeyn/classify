@@ -18,7 +18,7 @@ export type VaultStatus = {
 
 export type VaultEntry = { kind: 'folder' | 'note'; path: string; title: string }
 
-export type VaultLink = { target: string; path: string | null }
+type VaultLink = { target: string; path: string | null }
 
 export type VaultNote = {
   path: string

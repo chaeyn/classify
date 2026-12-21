@@ -39,9 +39,9 @@ export type Seat = {
   readonly account: SeatAccount | null;
 };
 
-export type SeatAccount = { readonly id: string; readonly label: string; readonly ownHome: boolean };
+type SeatAccount = { readonly id: string; readonly label: string; readonly ownHome: boolean };
 
-export type FixedRow = { readonly device: string; readonly unknown: string };
+type FixedRow = { readonly device: string; readonly unknown: string };
 
 export type AgentPlan = {
   readonly agent: UsageAgentName;

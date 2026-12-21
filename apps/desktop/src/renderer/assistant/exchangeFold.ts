@@ -9,7 +9,7 @@ export type ExchangeWork = {
   work: Work
 }
 
-export type ExchangeLine = {
+type ExchangeLine = {
   id: string
   sender: string
   text: string

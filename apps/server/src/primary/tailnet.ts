@@ -1,7 +1,7 @@
 import { parseJson } from "@chaeyn/maru-protocol";
 import type { CommandRunner } from "../secrets/command.js";
 
-export interface Served {
+interface Served {
   readonly host: string;
   readonly port: number;
   readonly to: number;

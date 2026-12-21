@@ -7,7 +7,7 @@ import { redactStoredText } from "../tools/redact.js";
 import { activeItems, itemKey, parseItems, type MemoryItem } from "./items.js";
 import { ftsQuery, rank, type RankDoc, type Ranked } from "./rank.js";
 
-export type HitSource = "here" | "chat" | "memory" | "superseded" | "team";
+type HitSource = "here" | "chat" | "memory" | "superseded" | "team";
 
 export interface MemoryHit {
   readonly source: HitSource;

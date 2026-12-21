@@ -1,13 +1,7 @@
 import type { WorkerAttach, WorkerView as BaseWorkerView, WorkerWhere } from '@chaeyn/maru-jobs'
 import type { DeviceChoice } from './server-devices'
 
-export type {
-  JobStatus,
-  WorkerAttach,
-  WorkerCapability,
-  WorkerStatus,
-  WorkerWhere,
-} from '@chaeyn/maru-jobs'
+export type { JobStatus, WorkerCapability, WorkerStatus } from '@chaeyn/maru-jobs'
 
 export type WorkerView = BaseWorkerView & {
   readonly conversationId?: string
@@ -79,7 +73,7 @@ export type WorkersReleaseInput = {
   readonly workerId: string
 }
 
-export type WorkerEngineStatus = 'ready' | 'signed-out' | 'unavailable'
+type WorkerEngineStatus = 'ready' | 'signed-out' | 'unavailable'
 
 export type WorkerEngineOption = {
   readonly id: string

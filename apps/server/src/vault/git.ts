@@ -8,7 +8,7 @@ const IDENTITY = ["-c", `user.name=${MARU_AUTHOR}`, "-c", "user.email=maru@maru.
 const TIMEOUT_MS = 30_000;
 const HISTORY_DEPTH = 20;
 
-export interface GitResult {
+interface GitResult {
   readonly ok: boolean;
   readonly stdout: string;
   readonly stderr: string;

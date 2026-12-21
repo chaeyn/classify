@@ -7,7 +7,7 @@ const CALL_TIMEOUT_MS = 60_000;
 const NEW_TERMINAL_TIMEOUT_MS = 30_000;
 const VALUE_FLAGS = ["--run", "--device", "--worker"] as const;
 
-export type TerminalTarget =
+type TerminalTarget =
   | { readonly kind: "run"; readonly device: string; readonly id: string }
   | { readonly kind: "worker"; readonly id: string };
 

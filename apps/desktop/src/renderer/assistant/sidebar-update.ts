@@ -7,7 +7,7 @@ const FAKE_SIDEBAR_UPDATE_VERSION = '0.2.0'
 const FAKE_SIDEBAR_UPDATE_INSTALLED = '0.1.0'
 const FAKE_SIDEBAR_UPDATE_SEEN = '2026-03-04T09:30:00.000Z'
 
-export type SidebarUpdateState =
+type SidebarUpdateState =
   'ready' | 'downloading' | 'updating' | 'offline' | 'queued' | 'busy' | 'old' | 'failed'
 
 export type SidebarUpdateRow = {

@@ -30,7 +30,7 @@ type SdkPermissionResult =
   | { readonly behavior: "allow"; readonly updatedInput?: Record<string, unknown> }
   | { readonly behavior: "deny"; readonly message: string };
 
-export type SdkCanUseTool = (
+type SdkCanUseTool = (
   tool: string,
   input: Record<string, unknown>,
   options: { readonly signal: AbortSignal },

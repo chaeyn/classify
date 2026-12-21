@@ -1,6 +1,6 @@
 export const DEVICE_OFFLINE = "Device offline";
 
-export type UsageDeviceKind = "primary" | "joined" | "ssh" | "client";
+type UsageDeviceKind = "primary" | "joined" | "ssh" | "client";
 
 export type UsageDevice = {
   readonly id: string;

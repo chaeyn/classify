@@ -15,7 +15,7 @@ export interface PushContext {
   readonly badge: number;
 }
 
-export interface ApnsPayload {
+interface ApnsPayload {
   readonly aps: {
     readonly alert: { readonly title: string; readonly body: string };
     readonly "thread-id"?: string;

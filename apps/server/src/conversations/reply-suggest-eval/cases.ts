@@ -1,6 +1,6 @@
 import type { SuggestionKind } from "@chaeyn/maru-protocol";
 
-export interface EvalChatLine {
+interface EvalChatLine {
   readonly role: "person" | "bot";
   readonly text: string;
 }

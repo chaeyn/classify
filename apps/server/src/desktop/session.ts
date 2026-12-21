@@ -5,8 +5,8 @@ import type { DatabaseSync } from "node:sqlite";
 import type { McpClient } from "../connectors/connectors.js";
 import type { CommandRunner } from "./runner.js";
 
-export type DesktopNetwork = "open" | "restricted";
-export type DesktopState = "running" | "stopped";
+type DesktopNetwork = "open" | "restricted";
+type DesktopState = "running" | "stopped";
 
 export type TaskRecord = {
   readonly task: string;
@@ -57,7 +57,7 @@ export type DesktopContext = {
   readonly keepImage?: (imageBase64: string) => void;
 };
 
-export type RemoteReply = { readonly ok: boolean; readonly text: string; readonly imageBase64?: string };
+type RemoteReply = { readonly ok: boolean; readonly text: string; readonly imageBase64?: string };
 
 export interface RemoteDesktop {
   joined(device: string): string | null;

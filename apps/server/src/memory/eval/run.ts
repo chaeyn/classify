@@ -10,7 +10,7 @@ import { relatedItems, storeMemories } from "../capture.js";
 import { ask, BOT, openWorld, say, WORLD_NOW, writeFacts, writeTeamRules, type World } from "../world.test-util.js";
 import type { EvalCase } from "./cases.js";
 
-export interface Outcome {
+interface Outcome {
   readonly inContext: boolean;
   readonly found: boolean;
   readonly stale: boolean;
