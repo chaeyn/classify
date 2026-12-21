@@ -343,6 +343,86 @@ describe('composer controls for a Maru Server bot', () => {
     ).toBeNull()
   })
 
+  it('lists Opus 5.5 and Sonnet 5.5 under Anthropic when Claude subscriptions are absent', async () => {
+    const server = await startServer()
+    server.removeAccount('work')
+    const model = (id: string, label: string) => ({
+      ...SONNET,
+      id,
+      label,
+      name: label,
+      efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+    })
+    server.setAccount({
+      kind: 'subscription',
+      id: 'engine:antigravity',
+      label: 'Antigravity',
+      engine: 'antigravity',
+      status: 'signed-in',
+      skipUntil: null,
+      error: null,
+    })
+    server.setModelList({
+      state: 'fresh',
+      account: 'engine:antigravity',
+      models: [
+        model('gemini-3-pro', 'Gemini 3 Pro'),
+        model('claude-opus-5-5', 'Claude Opus 5.5'),
+        model('claude-sonnet-5-5', 'Claude Sonnet 5.5'),
+        model('gemini-3-flash', 'Gemini 3 Flash'),
+      ],
+      builtIn: false,
+      fetchedAt: null,
+    })
+    server.setAccount({
+      kind: 'api-key',
+      id: 'anthropic',
+      label: 'Anthropic',
+      provider: 'anthropic',
+      baseUrl: null,
+      status: 'ok',
+      skipUntil: null,
+      error: null,
+    })
+    server.setModelList({
+      state: 'fresh',
+      account: 'anthropic',
+      models: [
+        model('claude-opus-5-5', 'Claude Opus 5.5'),
+        model('claude-sonnet-5-5', 'Claude Sonnet 5.5'),
+      ],
+      builtIn: false,
+      fetchedAt: null,
+    })
+    const view = openWindow(windowApi(await openDevice(server)))
+
+    const menu = await openMenu(view, /^Model and effort: Opus 5.5/)
+    const order = [...menu.querySelectorAll('.menu-group-label, .menu-item-title')].map(
+      (node) => node.textContent,
+    )
+    expect(order.slice(0, order.indexOf('Effort'))).toEqual([
+      'Default',
+      'Antigravity',
+      'Gemini 3 Pro',
+      'Gemini 3 Flash',
+      'Anthropic',
+      'Claude Opus 5.5',
+      'Claude Sonnet 5.5',
+    ])
+    expect(
+      within(menu).getByRole('menuitemradio', { name: 'Claude Opus 5.5, Anthropic' }),
+    ).toBeTruthy()
+    expect(
+      within(menu).getByRole('menuitemradio', { name: 'Claude Sonnet 5.5, Anthropic' }),
+    ).toBeTruthy()
+    expect(
+      within(menu).queryByRole('menuitemradio', { name: 'Claude Opus 5.5, Antigravity' }),
+    ).toBeNull()
+    expect(
+      within(menu).queryByRole('menuitemradio', { name: 'Claude Sonnet 5.5, Antigravity' }),
+    ).toBeNull()
+  })
+
   it('switches the chat’s model and shows Switching while the server answers', async () => {
     const server = await startServer()
     const controls = await openDevice(server)

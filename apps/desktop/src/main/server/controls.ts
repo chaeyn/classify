@@ -134,8 +134,14 @@ function nativeProvidersOf(id: string): readonly string[] {
 }
 
 function nativeRank(account: Account, id: string): number {
-  if (account.kind === 'api-key') return Number.POSITIVE_INFINITY
-  const rank = nativeProvidersOf(id).indexOf(providerOfAccount(account))
+  const provider =
+    account.kind === 'api-key'
+      ? account.provider === 'anthropic' && account.baseUrl === null
+        ? 'claude'
+        : null
+      : providerOfAccount(account)
+  if (provider === null) return Number.POSITIVE_INFINITY
+  const rank = nativeProvidersOf(id).indexOf(provider)
   return rank < 0 ? Number.POSITIVE_INFINITY : rank
 }
 
