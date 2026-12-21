@@ -69,7 +69,9 @@ describe('migrateUserData', () => {
       ],
     })
     expect(readFileSync(join(target, 'device.json'), 'utf8')).toBe('{"device":1}')
-    expect(readFileSync(join(target, 'connection.json'), 'utf8')).toBe('{"url":"wss://example.com"}')
+    expect(readFileSync(join(target, 'connection.json'), 'utf8')).toBe(
+      '{"url":"wss://example.com"}',
+    )
     expect(existsSync(join(target, 'gateway-device.json'))).toBe(false)
     expect(existsSync(join(target, 'gateway-connection.json'))).toBe(false)
     expect(readFileSync(join(target, 'audit', 'runs.jsonl'), 'utf8')).toBe('run\n')
