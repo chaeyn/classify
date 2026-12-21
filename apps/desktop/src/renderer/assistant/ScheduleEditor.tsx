@@ -183,19 +183,27 @@ function WeeklyFields({
             {allowMultiple && draft.times.length > 1 && (
               <button
                 type="button"
-                className="schedule-time-remove"
+                className="icon-button schedule-time-remove"
                 aria-label={t('work.schedule.removeTime', { number: index + 1 })}
                 disabled={disabled}
                 onClick={() => removeTime(index)}
               >
-                <Icon name="close" size={14} />
+                <Icon name="close" size={16} />
               </button>
             )}
           </li>
         ))}
       </ul>
       {allowMultiple && (
-        <button type="button" className="schedule-add-time" disabled={disabled} onClick={addTime}>
+        <button
+          type="button"
+          className="text-button schedule-add-time"
+          data-size="sm"
+          data-variant="ghost"
+          disabled={disabled}
+          onClick={addTime}
+        >
+          <Icon name="plus" size={14} />
           {t('work.schedule.addTimeButton')}
         </button>
       )}
@@ -230,7 +238,7 @@ function IntervalFields({
         </label>
         <input
           id={id}
-          className="text-input schedule-interval-amount"
+          className="edit-agent-input schedule-interval-amount"
           inputMode="numeric"
           disabled={disabled}
           value={amount}
@@ -280,7 +288,7 @@ function OnceFields({
         <input
           id={id}
           type="datetime-local"
-          className="text-input schedule-once-input"
+          className="edit-agent-input schedule-once-input"
           disabled={disabled}
           value={value}
           onChange={(event) => onChange(event.target.value)}

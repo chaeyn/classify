@@ -84,63 +84,67 @@ export function RoutineDialog({ agentId, routine, onClose }: Props) {
       <Dialog.Portal container={container}>
         <Dialog.Overlay className="scrim" data-align="center" />
         <Dialog.Content className="schedule-editor-dialog routine-dialog">
-          <Dialog.Title className="schedule-editor-dialog-title">
-            {routine ? t('work.routine.edit', { name: routine.name }) : t('work.routine.new')}
-          </Dialog.Title>
-          <Dialog.Description className="schedule-editor-dialog-description">
-            {t('work.routine.description')}
-          </Dialog.Description>
-          <div className="routine-dialog-fields">
-            <label className="edit-agent-field" htmlFor={nameId}>
-              <span className="edit-agent-label">{t('work.routine.name')}</span>
-              <input
-                id={nameId}
-                className="edit-agent-input"
-                value={name}
-                maxLength={200}
+          <header className="routine-dialog-header">
+            <Dialog.Title className="schedule-editor-dialog-title">
+              {routine ? t('work.routine.edit', { name: routine.name }) : t('work.routine.new')}
+            </Dialog.Title>
+            <Dialog.Description className="schedule-editor-dialog-description">
+              {t('work.routine.description')}
+            </Dialog.Description>
+          </header>
+          <div className="routine-dialog-body">
+            <div className="routine-dialog-fields">
+              <label className="edit-agent-field" htmlFor={nameId}>
+                <span className="edit-agent-label">{t('work.routine.name')}</span>
+                <input
+                  id={nameId}
+                  className="edit-agent-input"
+                  value={name}
+                  maxLength={200}
+                  disabled={saving}
+                  onChange={(event) => setName(event.target.value)}
+                />
+              </label>
+              <label className="edit-agent-field" htmlFor={promptId}>
+                <span className="edit-agent-label">{t('work.routine.prompt')}</span>
+                <textarea
+                  id={promptId}
+                  className="edit-agent-input routine-dialog-prompt"
+                  rows={4}
+                  value={prompt}
+                  disabled={saving}
+                  onChange={(event) => setPrompt(event.target.value)}
+                />
+              </label>
+              {!routine && (
+                <RadioGroup.Root
+                  className="segmented"
+                  aria-label={t('work.routine.scheduleKind')}
+                  orientation="horizontal"
+                  value={kind}
+                  disabled={saving}
+                  onValueChange={(value) => {
+                    const next = ROUTINE_KINDS.find((candidate) => candidate.id === value)
+                    if (next) pickKind(next.id)
+                  }}
+                >
+                  {ROUTINE_KINDS.map((candidate) => (
+                    <RadioGroup.Item key={candidate.id} value={candidate.id} className="segment">
+                      {t(candidate.labelKey)}
+                    </RadioGroup.Item>
+                  ))}
+                </RadioGroup.Root>
+              )}
+              <ScheduleFields
+                editor={editor}
+                draft={draft}
                 disabled={saving}
-                onChange={(event) => setName(event.target.value)}
-              />
-            </label>
-            <label className="edit-agent-field" htmlFor={promptId}>
-              <span className="edit-agent-label">{t('work.routine.prompt')}</span>
-              <textarea
-                id={promptId}
-                className="edit-agent-input routine-dialog-prompt"
-                rows={4}
-                value={prompt}
-                disabled={saving}
-                onChange={(event) => setPrompt(event.target.value)}
-              />
-            </label>
-            {!routine && (
-              <RadioGroup.Root
-                className="segmented"
-                aria-label={t('work.routine.scheduleKind')}
-                orientation="horizontal"
-                value={kind}
-                disabled={saving}
-                onValueChange={(value) => {
-                  const next = ROUTINE_KINDS.find((candidate) => candidate.id === value)
-                  if (next) pickKind(next.id)
+                onChange={(next) => {
+                  setDraft(next)
+                  setError(null)
                 }}
-              >
-                {ROUTINE_KINDS.map((candidate) => (
-                  <RadioGroup.Item key={candidate.id} value={candidate.id} className="segment">
-                    {t(candidate.labelKey)}
-                  </RadioGroup.Item>
-                ))}
-              </RadioGroup.Root>
-            )}
-            <ScheduleFields
-              editor={editor}
-              draft={draft}
-              disabled={saving}
-              onChange={(next) => {
-                setDraft(next)
-                setError(null)
-              }}
-            />
+              />
+            </div>
           </div>
           {error && (
             <p className="schedule-editor-error" role="alert">
@@ -148,7 +152,10 @@ export function RoutineDialog({ agentId, routine, onClose }: Props) {
             </p>
           )}
           {confirmDelete ? (
-            <div className="schedule-editor-dialog-actions">
+            <div
+              className="schedule-editor-dialog-actions routine-dialog-actions"
+              data-confirm="true"
+            >
               <p className="routine-dialog-confirm">
                 {t('work.routine.confirmDelete', { name: routine?.name ?? '' })}
               </p>
@@ -171,7 +178,7 @@ export function RoutineDialog({ agentId, routine, onClose }: Props) {
               </button>
             </div>
           ) : (
-            <div className="schedule-editor-dialog-actions">
+            <div className="schedule-editor-dialog-actions routine-dialog-actions">
               {routine && (
                 <button
                   type="button"
