@@ -81,7 +81,7 @@ Settings keep the desktop's groups and order, minus what only a desktop does. Ea
 
 ### Push notifications
 
-On iOS the app registers its APNs token with Maru Server on every connect, reports the open chat with `push.viewing`, and opens a conversation from a tapped notification ([spec 0082](0082-push-notifications.md)). Settings → Notifications turns notifications and message previews on and off. The bundle id and Android package are `com.chaeyn.maru.mobile`; `APP_VARIANT=development` adds `.dev` (`app.config.ts`, the EAS `development` profile).
+On iOS the app registers its APNs token with Maru Server on every connect, reports the open chat with `push.viewing`, and opens a conversation from a tapped notification ([spec 0082](0082-push-notifications.md)). Settings → Notifications turns notifications and message previews on and off. The bundle id and Android package are `com.chaeyn.classify`; `APP_VARIANT=development` adds `.dev` (`app.config.ts`, the EAS `development` profile).
 
 ### Demo mode
 
@@ -99,6 +99,7 @@ On iOS the app registers its APNs token with Maru Server on every connect, repor
 - `npm run typecheck`, `npm run lint`, and `npx expo-doctor` in `apps/mobile/`.
 - `node --test apps/mobile/src/components/choiceCardState.test.mjs` for the card state derivation and demo answer matching.
 - `node --test apps/mobile/src/i18n/messages.test.ts` for English/Korean key parity and Classify copy.
+- `node --test apps/mobile/app.config.test.ts` for the Classify app identity and development bundle suffix.
 - `npx expo export --platform ios` bundles with the shared protocol.
 - In demo mode, in a browser at phone size: pin and delete by swipe and by long press, a quick chat, a team chat, and a new bot open their chat, and back returns home; choice cards show open, picked after a tap, and answered in chat in both themes.
 - In demo mode, text in chat messages, Markdown blocks and table cells, a work file, and a bot's soul can be selected.
