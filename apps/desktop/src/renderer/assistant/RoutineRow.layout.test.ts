@@ -124,9 +124,8 @@ function fixtureHtml(): string {
   window.measure = () => [...document.querySelectorAll('.right-rail')].map((rail) => {
     const row = rail.querySelector('.routine-row')
     const actions = row.querySelector('.routine-row-actions')
-    const runButtons = actions.querySelectorAll('.routine-run-button')
-    const edit = runButtons[0]
-    const run = runButtons[1]
+    const edit = actions.querySelector('[data-action="edit"]')
+    const run = actions.querySelector('[data-action="run"]')
     const remove = row.querySelector('.routine-delete-button')
     const toggle = row.querySelector('.switch')
     const rect = (el) => {
@@ -254,6 +253,14 @@ describe('routine row rail layout', () => {
         expect(row.actions.scrollWidth, `${row.key} actions overflow`).toBeLessThanOrEqual(
           row.actions.clientWidth + 1,
         )
+        for (const [label, item] of [
+          ['edit', row.edit],
+          ['run', row.run],
+          ['remove', row.remove],
+        ] as const) {
+          expect(item.width, `${row.key} ${label} width`).toBeGreaterThanOrEqual(24)
+          expect(item.height, `${row.key} ${label} height`).toBeGreaterThanOrEqual(24)
+        }
       }
       const narrow = rows[2]
       if (!narrow) throw new Error('narrow rail metrics missing')

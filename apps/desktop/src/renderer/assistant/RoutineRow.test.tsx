@@ -62,6 +62,25 @@ afterEach(() => {
   setCurrentLanguage('en', [])
 })
 
+describe('RoutineRow actions', () => {
+  it('uses the shared compact text button style for Edit, Run now, and Delete', () => {
+    renderRow()
+    const edit = screen.getByRole('button', { name: 'Edit Morning digest' })
+    const run = screen.getByRole('button', { name: 'Run Morning digest now' })
+    const remove = screen.getByRole('button', { name: 'Delete Morning digest' })
+    for (const button of [edit, run, remove]) {
+      expect(button.className).toContain('text-button')
+      expect(button.className).toContain('routine-row-action')
+      expect(button.getAttribute('data-size')).toBe('sm')
+      expect(button.getAttribute('data-action')).toBeTruthy()
+    }
+    expect(edit.getAttribute('data-variant')).toBe('ghost')
+    expect(run.getAttribute('data-variant')).toBeNull()
+    expect(remove.getAttribute('data-variant')).toBe('ghost')
+    expect(remove.className).toContain('routine-delete-button')
+  })
+})
+
 describe('RoutineRow delete', () => {
   it('shows a text-only Delete action and asks once before deleting', async () => {
     renderRow()
