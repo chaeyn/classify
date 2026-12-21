@@ -21,7 +21,6 @@ function loadMermaid(): Promise<Mermaid> {
     mermaid.initialize({
       startOnLoad: false,
       securityLevel: 'strict',
-      htmlLabels: false,
       suppressErrorRendering: true,
       theme: diagramTheme(),
       fontFamily: 'inherit',
