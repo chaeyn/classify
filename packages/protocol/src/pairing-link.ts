@@ -8,6 +8,8 @@ export interface PairingLink {
   readonly code: string;
 }
 
+const PAIRING_LINK_PROTOCOLS = new Set(["maru:", "classify:"]);
+
 export function formatPairingLink(link: PairingLink): string {
   const url = new URL("maru://pair");
   url.searchParams.set("s", link.server);
@@ -24,7 +26,7 @@ export function parsePairingLink(text: string): PairingLink | null {
   } catch {
     return null;
   }
-  if (url.protocol !== "maru:" || url.hostname !== "pair") return null;
+  if (!PAIRING_LINK_PROTOCOLS.has(url.protocol) || url.hostname !== "pair") return null;
   const server = url.searchParams.get("s") ?? "";
   const publicKey = url.searchParams.get("k") ?? "";
   const relay = url.searchParams.get("r") ?? "";
