@@ -176,7 +176,8 @@ describe("Antigravity validation required", () => {
     vi.stubGlobal("fetch", validationRequired);
     try {
       const agy = script(dir, "agy-stand-in", 'if (process.argv[2] === "--version") console.log("1.6.1");');
-      const deps = systemUsageDeps({ HOME: home }, () => NOW);
+      const env = { HOME: home, PATH: `${dirname(process.execPath)}${delimiter}${process.env.PATH ?? ""}` };
+      const deps = systemUsageDeps(env, () => NOW);
       await expect(deps.antigravityQuota(agy)).rejects.toThrow("validation required");
     } finally {
       vi.unstubAllGlobals();
