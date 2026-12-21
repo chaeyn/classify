@@ -443,7 +443,7 @@ function Connection() {
       title: tr('settings.connection.changeAddress'),
       input: {
         initial: moved?.address ?? pairing?.url ?? 'wss://',
-        placeholder: 'wss://maru.example.com',
+        placeholder: 'wss://classify.example.com',
         submit: tr('common.save'),
         onSubmit: (value) => {
           const address = value.trim().replace(/\/+$/, '');
