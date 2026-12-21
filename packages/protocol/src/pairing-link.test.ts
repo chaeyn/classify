@@ -126,6 +126,7 @@ describe("pairing links", () => {
       "wss://user:pass@server.example.com",
       "wss://user@server.example.com",
       "wss://user@server.example.com/ws",
+      "wss://@server.example.com",
       "wss://server.example.com/#frag",
       "wss://server.example.com#",
       "wss://server.example.com/a b",

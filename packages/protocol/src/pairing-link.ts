@@ -37,6 +37,7 @@ function parseAddress(raw: string): string | null {
   const address = raw.trim();
   if (address === "") return null;
   if (address.includes("#")) return null;
+  if (/^wss?:\/\/[^/?#]*@/.test(address)) return null;
   if (!parse(reach, { kind: "address", url: address }).ok) return null;
   let url: URL;
   try {
