@@ -33,3 +33,18 @@ describe("speech native C interface", () => {
     assert.ok(open < first && last < close, "maru_speech exports must be inside extern \"C\"");
   });
 });
+describe("speech module release gate", () => {
+  it("loads the module in node and calls isSupported in ci-mac-verify-speech.sh", () => {
+    const script = readFileSync(new URL("./ci-mac-verify-speech.sh", import.meta.url), "utf8");
+    assert.match(script, /require\(path\.resolve\(file\)\)/, "verify script must load the built module at runtime");
+    assert.match(script, /speech\.isSupported\(\)/, "verify script must call isSupported() so a stub or missing symbol fails");
+    assert.match(script, /nm -gU/, "verify script must check the C symbol is exported");
+  });
+
+  it("runs the verify script from the signed beta and stable macOS jobs", () => {
+    for (const workflow of ["desktop-beta-build.yml", "desktop-build.yml"]) {
+      const yaml = readFileSync(new URL(`../.github/workflows/${workflow}`, import.meta.url), "utf8");
+      assert.match(yaml, /scripts\/ci-mac-verify-speech\.sh/, `${workflow} must verify the speech module`);
+    }
+  });
+});

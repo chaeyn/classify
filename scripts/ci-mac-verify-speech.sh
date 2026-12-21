@@ -13,6 +13,11 @@ check() {
     otool -L "${file}" >&2
     exit 1
   fi
+  if ! nm -gU "${file}" | grep -q '_maru_speech_supported$'; then
+    echo "${file} does not export the C symbol _maru_speech_supported" >&2
+    nm -gU "${file}" | grep -i 'maru_speech\|speech_supported' >&2 || true
+    exit 1
+  fi
   node - "${file}" <<'NODE'
 const path = require('node:path')
 const file = process.argv[2]
