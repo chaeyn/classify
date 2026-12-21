@@ -1,6 +1,6 @@
-# Contributing to Maru
+# Contributing to Classify
 
-Thanks for your interest! Maru is early (stable releases ship, and the project changes quickly) and has one maintainer. Issues and pull requests are welcome.
+Thanks for your interest! Classify is early (stable releases ship, and the project changes quickly) and has one maintainer. Issues and pull requests are welcome.
 
 ## Feedback
 
@@ -10,9 +10,9 @@ Questions, ideas, and first impressions go to [GitHub Discussions](https://githu
 
 Look for issues labeled [`good first issue`](https://github.com/chaeyn/maru/labels/good%20first%20issue): small and clear. [`help wanted`](https://github.com/chaeyn/maru/labels/help%20wanted) marks larger ones. Comment on the issue before you start, so two people do not do the same work.
 
-## Install Maru
+## Install Classify
 
-To use Maru, not change it: `curl -fsSL https://maru.chaeyn.com/install.sh | sh -s -- --server --service` installs the server, `curl -fsSL https://maru.chaeyn.com/install.sh | sh` installs the desktop app, and the stable DMG is on the [latest release](https://github.com/chaeyn/maru/releases/latest). To run your own build, see [From a checkout](docs/install.md#4-from-a-checkout).
+To use Classify, not change it: `curl -fsSL https://maru.chaeyn.com/install.sh | sh -s -- --server --service` installs the server, `curl -fsSL https://maru.chaeyn.com/install.sh | sh` installs the desktop app, and the stable DMG is on the [latest release](https://github.com/chaeyn/maru/releases/latest). To run your own build, see [From a checkout](docs/install.md#4-from-a-checkout).
 
 ## Set up
 
@@ -38,7 +38,7 @@ npm run dev -w @chaeyn/maru-desktop    # the desktop app with hot reload
 
 ## Privacy: never commit personal data
 
-Maru is a public repository. Do not commit:
+Classify is a public repository. Do not commit:
 
 - Real names, email addresses, phone numbers, postal addresses, account IDs.
 - Tokens, keys, passwords, cookies, OAuth grants.
@@ -99,7 +99,7 @@ match the tag.
 
 ### Desktop update channels
 
-Maru follows the common Electron-style channel split. release-please only
+Classify follows the common Electron-style channel split. release-please only
 produces Stable `YYYYMMDD.N.0` tags. Opt-in feeds use SemVer prerelease labels:
 
 | Channel | Version | Feed | Workflow |

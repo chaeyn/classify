@@ -1,6 +1,6 @@
-# Maru
+# Classify
 
-> Maru runs AI bots on the user's own computers. Maru Server (the `maru` command, Node 24, macOS or Linux) keeps the bots, conversations, memory, and secrets, and runs work on the computers the user adds over ssh or joins to it. The Maru desktop app (macOS arm64) is where the user chats with bots, approves actions, watches Workers, and opens artifacts and documents. Open source (Apache-2.0), no hosted part. Status: early. Stable releases are published, and the project changes quickly between them.
+> Classify runs AI bots on the user's own computers. Classify Server (the `maru` command, Node 24, macOS or Linux) keeps the bots, conversations, memory, and secrets, and runs work on the computers the user adds over ssh or joins to it. The Classify desktop app (macOS arm64) is where the user chats with bots, approves actions, watches Workers, and opens artifacts and documents. Open source (Apache-2.0), no hosted part. Status: early. Stable releases are published, and the project changes quickly between them.
 
 This file is also served at https://maru.chaeyn.com/llms.txt. Links to the repository need read access to github.com/chaeyn/maru.
 
@@ -8,9 +8,9 @@ This file is also served at https://maru.chaeyn.com/llms.txt. Links to the repos
 
 The installer is https://maru.chaeyn.com/install.sh. It always installs the newest stable release from https://releases.maru.chaeyn.com/desktop/0/latest/ and needs no GitHub access. Run `sh install.sh --help` for every option.
 
-Requirements: the desktop app needs macOS on Apple Silicon (arm64). On a Mac the app installs and runs Maru Server itself, with no Node or npm. Maru Server on Linux needs Node.js 24 or newer, npm, `make`, `python3`, and a C++ compiler (the installer builds `node-pty`).
+Requirements: the desktop app needs macOS on Apple Silicon (arm64). On a Mac the app installs and runs Classify Server itself, with no Node or npm. Classify Server on Linux needs Node.js 24 or newer, npm, `make`, `python3`, and a C++ compiler (the installer builds `node-pty`).
 
-Desktop app and server on one Mac: install the app, open it, and Get started sets up Maru Server on this Mac. On a Mac, `install.sh --server` only says so.
+Desktop app and server on one Mac: install the app, open it, and Get started sets up Classify Server on this Mac. On a Mac, `install.sh --server` only says so.
 
 ```sh
 curl -fsSL https://maru.chaeyn.com/install.sh | sh
@@ -22,7 +22,7 @@ Server only (Linux), then pair the app on a Mac:
 curl -fsSL https://maru.chaeyn.com/install.sh | sh -s -- --server --service && ~/.local/bin/maru device pair "<device name>"
 ```
 
-Then open Maru, pick that computer in Get started, or go to Settings → Connection, and enter the server address and the pairing code that `maru device pair` printed.
+Then open Classify, pick that computer in Get started, or go to Settings → Connection, and enter the server address and the pairing code that `maru device pair` printed.
 
 - `--service` runs `maru service install`, a systemd user service. The server listens on `127.0.0.1:8787` and keeps its data in `~/.maru`. On a Mac the app runs it as a launchd agent, and links `~/.local/bin/maru`.
 - The Beta line: put `MARU_CHANNEL=beta` before `sh`, for example `curl -fsSL https://maru.chaeyn.com/install.sh | MARU_CHANNEL=beta sh -s -- --server --service`.
@@ -36,12 +36,12 @@ More detail, with a check and a fix for every step:
 
 ## Docs
 
-- [README.md](https://github.com/chaeyn/maru/blob/main/README.md): what Maru does today, requirements, status.
+- [README.md](https://github.com/chaeyn/maru/blob/main/README.md): what Classify does today, requirements, status.
 - [docs/how-maru-works.md](https://github.com/chaeyn/maru/blob/main/docs/how-maru-works.md): the server, devices, bots, SOUL and memory, connectors, Workers, teams, routines, and approvals in plain words.
 - [docs/guide/](https://github.com/chaeyn/maru/blob/main/docs/guide/README.md): one short page per task (connect Gmail, make a routine, run a Worker, use a team, Quick chat, web search keys).
 - [docs/PRODUCT.md](https://github.com/chaeyn/maru/blob/main/docs/PRODUCT.md): product definition and milestones.
-- [docs/specs/0027-maru-server.md](https://github.com/chaeyn/maru/blob/main/docs/specs/0027-maru-server.md): Maru Server, its protocol, the `maru` commands, devices, and remote access.
-- [docs/specs/0038-main-device.md](https://github.com/chaeyn/maru/blob/main/docs/specs/0038-main-device.md): where Maru Server lives, first run, and pairing over ssh.
+- [docs/specs/0027-maru-server.md](https://github.com/chaeyn/maru/blob/main/docs/specs/0027-maru-server.md): Classify Server, its protocol, the `maru` commands, devices, and remote access.
+- [docs/specs/0038-main-device.md](https://github.com/chaeyn/maru/blob/main/docs/specs/0038-main-device.md): where Classify Server lives, first run, and pairing over ssh.
 - [CONTRIBUTING.md](https://github.com/chaeyn/maru/blob/main/CONTRIBUTING.md) and [AGENTS.md](https://github.com/chaeyn/maru/blob/main/AGENTS.md): how to change the code; AGENTS.md has the rules for AI agents.
 
 ## Specs
@@ -52,5 +52,5 @@ More detail, with a check and a fix for every step:
 ## Optional
 
 - [docs/POSITIONING.md](https://github.com/chaeyn/maru/blob/main/docs/POSITIONING.md): positioning and comparison with nearby tools.
-- [skills/](https://github.com/chaeyn/maru/tree/main/skills): skills every Maru Server ships with.
+- [skills/](https://github.com/chaeyn/maru/tree/main/skills): skills every Classify Server ships with.
 - [plugins/](https://github.com/chaeyn/maru/tree/main/plugins): optional plugins, installed with `maru plugin install --folder plugins/<name>`.

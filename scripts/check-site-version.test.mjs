@@ -93,7 +93,7 @@ test('the page names the version in version.txt in every place it shows one', ()
   if (/^\d{8}\.\d+$/.test(version)) {
     assert.ok(html.includes(`releases/tag/v${version}.0"`))
     assert.ok(html.includes(`<span>${version} release notes</span>`))
-    assert.ok(html.includes(`<span>Maru ${version}</span>`))
+    assert.ok(html.includes(`<span>Classify ${version}</span>`))
     return
   }
   assert.match(version, /^\d+\.\d+\.\d+$/)
@@ -101,5 +101,5 @@ test('the page names the version in version.txt in every place it shows one', ()
   assert.ok(html.includes(`releases/tag/v${version}"`))
   assert.ok(html.includes(`<span>v${version} release notes</span>`))
   assert.ok(html.includes(`<h3>${major}.${minor}.x line (v${version})</h3>`))
-  assert.ok(html.includes(`<span>Maru v${version}</span>`))
+  assert.ok(html.includes(`<span>Classify v${version}</span>`))
 })

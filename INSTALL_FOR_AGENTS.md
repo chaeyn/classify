@@ -1,12 +1,12 @@
-# Install Maru: steps for an AI agent
+# Install Classify: steps for an AI agent
 
-You are an AI agent on the user's computer. The user asked you to install Maru, for example with "<repo link> install this on my Mac". This file is everything you need. Follow the steps in order. Every step has a check. Do not go to the next step until the check passes. The install takes about 5 minutes.
+You are an AI agent on the user's computer. The user asked you to install Classify, for example with "<repo link> install this on my Mac". This file is everything you need. Follow the steps in order. Every step has a check. Do not go to the next step until the check passes. The install takes about 5 minutes.
 
 People read the same steps in [docs/install.md](docs/install.md).
 
 ## Rules
 
-- **Never ask for a secret in chat.** No passwords, tokens, API keys, or sign-in codes. Model accounts and app sign-ins happen in the Maru app.
+- **Never ask for a secret in chat.** No passwords, tokens, API keys, or sign-in codes. Model accounts and app sign-ins happen in the Classify app.
 - **No GitHub sign-in is needed.** The repository is public and the installer reads public release files. Do not run `gh auth login` and do not clone the repository.
 - **Ask before `sudo`** and before anything that needs the user's password. Give the user the command and let them run it in their own terminal.
 - **Do not change git config, shell profiles, or ssh config** without asking.
@@ -16,8 +16,8 @@ People read the same steps in [docs/install.md](docs/install.md).
 
 | Part | Where | What it is |
 | --- | --- | --- |
-| Maru desktop app | a Mac, `/Applications/Maru.app` | The app the user works in |
-| Maru Server | the same Mac (the app installs it), or a Linux or Mac computer the user reaches over ssh | Runs the bots and keeps the data. The command is `maru` |
+| Classify desktop app | a Mac, `/Applications/Maru.app` | The app the user works in |
+| Classify Server | the same Mac (the app installs it), or a Linux or Mac computer the user reaches over ssh | Runs the bots and keeps the data. The command is `maru` |
 
 Both come from the stable release feed `https://releases.maru.chaeyn.com/desktop/0/latest/`. The installer is `https://maru.chaeyn.com/install.sh`; run `sh install.sh --help` for every option.
 
@@ -27,13 +27,13 @@ Both come from the stable release feed `https://releases.maru.chaeyn.com/desktop
 uname -sm
 ```
 
-**Check:** prints `Darwin arm64` (the desktop app and the usual path), or `Linux …` (you are installing Maru Server on a Linux computer: skip to Step 4 and run its install command here, without ssh).
+**Check:** prints `Darwin arm64` (the desktop app and the usual path), or `Linux …` (you are installing Classify Server on a Linux computer: skip to Step 4 and run its install command here, without ssh).
 
-**If it prints `Darwin x86_64`:** stop. The desktop app is built for Apple Silicon only. Tell the user Maru does not run on this Mac yet.
+**If it prints `Darwin x86_64`:** stop. The desktop app is built for Apple Silicon only. Tell the user Classify does not run on this Mac yet.
 
 ## Step 2. Install the desktop app
 
-You need only `curl`. You do not need Homebrew, Node, or npm: the app brings its own server runtime, and Maru installs tmux itself in the background.
+You need only `curl`. You do not need Homebrew, Node, or npm: the app brings its own server runtime, and Classify installs tmux itself in the background.
 
 ```sh
 curl -fsSL https://maru.chaeyn.com/install.sh | sh
@@ -57,21 +57,21 @@ Both print the same version (use `~/Applications/Maru.app` if the installer said
 
 The Beta line is optional: put `MARU_CHANNEL=beta` in front of `sh`, and use `…/desktop/0/beta/` in the check above.
 
-## Step 3. Choose where Maru Server lives
+## Step 3. Choose where Classify Server lives
 
 Ask the user one question:
 
-> Maru Server holds your bots and conversations and keeps working while the app is closed. Should it run on **this Mac** (good for trying Maru; bots stop when the Mac sleeps) or on **another computer you sign in to with ssh** (recommended when that computer stays on)?
+> Classify Server holds your bots and conversations and keeps working while the app is closed. Should it run on **this Mac** (good for trying Classify; bots stop when the Mac sleeps) or on **another computer you sign in to with ssh** (recommended when that computer stays on)?
 
 For **this Mac**, go to Step 5. The app installs and starts the server itself when it first opens. Running `install.sh --server` on a Mac only prints a note saying so; do not run it.
 
 For **another computer**, do Step 4 on that computer.
 
-## Step 4. Install Maru Server on a Linux computer
+## Step 4. Install Classify Server on a Linux computer
 
 On the user's Linux computer, either here (if Step 1 printed `Linux`) or through ssh as `<host>`.
 
-For ssh, first check that key login works without a prompt (Maru uses ssh with `BatchMode`):
+For ssh, first check that key login works without a prompt (Classify uses ssh with `BatchMode`):
 
 ```sh
 ssh -o BatchMode=yes <host> 'uname -sm'
@@ -85,7 +85,7 @@ It prints `Linux …` or `Darwin …`. **If it asks for a password or fails:** t
 ssh <host> 'node -p process.versions.node; npm --version; df -h ~'
 ```
 
-Node 24 or newer, npm, and at least 1 GB free. The build also needs `make`, `python3`, and a C++ compiler. If any is missing, give the user the install command for that host (for example `sudo apt-get install -y build-essential python3` on Debian or Ubuntu, and Node 24 from <https://nodejs.org>) and wait. If `node` is installed but not found over ssh, it is only on the interactive `PATH` (nvm, for example); ask the user how they load it, and put that in front of the commands below. tmux is installed by Maru in the background; `maru doctor` shows whether it is ready.
+Node 24 or newer, npm, and at least 1 GB free. The build also needs `make`, `python3`, and a C++ compiler. If any is missing, give the user the install command for that host (for example `sudo apt-get install -y build-essential python3` on Debian or Ubuntu, and Node 24 from <https://nodejs.org>) and wait. If `node` is installed but not found over ssh, it is only on the interactive `PATH` (nvm, for example); ask the user how they load it, and put that in front of the commands below. tmux is installed by Classify in the background; `maru doctor` shows whether it is ready.
 
 **Install and start the server.** The host needs no GitHub sign-in. Run this on the host, or through ssh:
 
@@ -128,7 +128,7 @@ open -a Maru
 
 Ask the user to do this in the app (you cannot click for them):
 
-1. The chat area shows **Get started**. Under **Choose where Maru lives**, pick **This computer** for a server on this Mac, or **Another computer I sign in to over ssh** and then pick or type `<host>`.
+1. The chat area shows **Get started**. Under **Choose where Classify lives**, pick **This computer** for a server on this Mac, or **Another computer I sign in to over ssh** and then pick or type `<host>`.
 2. The dialog lists what it will do. Confirm. It installs the server when it is not there yet, gets a pairing code by itself, and connects.
 
 **Check:** the app shows the server step as done, and the server lists a device of kind `client`:
