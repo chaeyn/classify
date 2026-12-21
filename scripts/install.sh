@@ -5,7 +5,7 @@ set -eu
 MARU_VERSION="${MARU_VERSION:-latest}"
 MARU_CHANNEL="${MARU_CHANNEL:-stable}"
 MARU_INSTALL_DIR="${MARU_INSTALL_DIR:-}"
-MARU_RELEASES_BASE="${MARU_RELEASES_BASE:-https://releases.maru.chaeyn.com/desktop}"
+MARU_RELEASES_BASE="${MARU_RELEASES_BASE:-https://releases.classify.chaeyn.com/desktop}"
 MARU_SERVER_DIR="${MARU_SERVER_DIR:-${XDG_DATA_HOME:-${HOME}/.local/share}/maru-server}"
 MARU_BIN_DIR="${MARU_BIN_DIR:-${HOME}/.local/bin}"
 MARU_SERVER_SOURCE="${MARU_SERVER_SOURCE:-}"
@@ -28,7 +28,7 @@ Env:
   MARU_VERSION         release tag or "latest" (default: latest)
   MARU_CHANNEL         stable (default) or beta (desktop/0/…)
   MARU_INSTALL_DIR     install directory override
-  MARU_RELEASES_BASE   release root (default: https://releases.maru.chaeyn.com/desktop)
+  MARU_RELEASES_BASE   release root (default: https://releases.classify.chaeyn.com/desktop)
 
 Env (--server only):
   MARU_CHANNEL         stable (default) or beta: the server source of the newest release of that line
@@ -674,10 +674,17 @@ install_macos_zip() {
   mkdir -p "${UNPACK_DIR}"
   ditto -x -k "${ARTIFACT_PATH}" "${UNPACK_DIR}" || die "failed to extract ${ZIP_NAME}"
 
-  APP_SRC="${UNPACK_DIR}/Maru.app"
-  [ -d "${APP_SRC}" ] || die "Maru.app not found inside ${ZIP_NAME}"
+  if [ -d "${UNPACK_DIR}/Classify.app" ]; then
+    APP_NAME="Classify.app"
+    APP_SRC="${UNPACK_DIR}/Classify.app"
+  elif [ -d "${UNPACK_DIR}/Maru.app" ]; then
+    APP_NAME="Maru.app"
+    APP_SRC="${UNPACK_DIR}/Maru.app"
+  else
+    die "Classify.app not found inside ${ZIP_NAME}"
+  fi
 
-  DEST_APP="${DEST_DIR}/Maru.app"
+  DEST_APP="${DEST_DIR}/${APP_NAME}"
   if mkdir -p "${DEST_DIR}" 2>/dev/null \
     && rm -rf "${DEST_APP}" \
     && cp -R "${APP_SRC}" "${DEST_APP}"; then
@@ -686,11 +693,15 @@ install_macos_zip() {
     confirm_sudo
     sudo mkdir -p "${DEST_DIR}"
     sudo rm -rf "${DEST_APP}"
-    sudo cp -R "${APP_SRC}" "${DEST_APP}" || die "failed to copy Maru.app to ${DEST_DIR}"
+    sudo cp -R "${APP_SRC}" "${DEST_APP}" || die "failed to copy ${APP_NAME} to ${DEST_DIR}"
   fi
 
   info "installed ${DEST_APP}"
-  info "open with: open -a Maru"
+  if [ "${APP_NAME}" = "Classify.app" ]; then
+    info "open with: open -a Classify"
+  else
+    info "open with: open -a Maru"
+  fi
 }
 
 install_macos_zip

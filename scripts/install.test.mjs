@@ -218,12 +218,12 @@ test('desktop install on Linux points at Maru Server', { skip: skip || !linuxDes
 const ZIP = 'Maru-0.1.0-arm64-mac.zip'
 const ZIP_BYTES = 'signed app zip'
 
-function macBox(t, { sha512 = createHash('sha512').update(ZIP_BYTES).digest('base64'), feedPath } = {}) {
+function macBox(t, { sha512 = createHash('sha512').update(ZIP_BYTES).digest('base64'), feedPath, app = 'Classify.app' } = {}) {
   const box = sandbox(t)
   writeExecutable(join(box.stubs, 'uname'), unameStub('Darwin', 'arm64'))
   writeExecutable(
     join(box.stubs, 'ditto'),
-    '#!/bin/sh\n[ "$1" = -x ] && [ "$2" = -k ] || exit 2\nmkdir -p "$4/Maru.app/Contents" && cp "$3" "$4/Maru.app/Contents/payload"\n',
+    `#!/bin/sh\n[ "$1" = -x ] && [ "$2" = -k ] || exit 2\nmkdir -p "$4/${app}/Contents" && cp "$3" "$4/${app}/Contents/payload"\n`,
   )
   const releases = join(box.root, 'releases')
   const feed = (path) =>
@@ -268,11 +268,36 @@ test('desktop install unpacks the zip the stable feed points at', { skip }, (t) 
   assert.equal(res.status, 0, res.stderr)
   assert.ok(res.stdout.includes(`downloading ${box.base}/v0.1.0/${ZIP}\n`), res.stdout)
   assert.match(res.stdout, /checksum ok/)
-  assert.equal(readFileSync(join(box.apps, 'Maru.app', 'Contents', 'payload'), 'utf8'), ZIP_BYTES)
+  assert.equal(readFileSync(join(box.apps, 'Classify.app', 'Contents', 'payload'), 'utf8'), ZIP_BYTES)
+  assert.match(res.stdout, /open with: open -a Classify/)
 
   const again = install(box, ['--no-deps'], { MARU_RELEASES_BASE: box.base, MARU_INSTALL_DIR: box.apps })
   assert.equal(again.status, 0, again.stderr)
+  assert.deepEqual(readdirSync(box.apps), ['Classify.app'])
+})
+
+test('desktop install falls back to Maru.app in an older zip', { skip }, (t) => {
+  const box = macBox(t, { app: 'Maru.app' })
+  const res = install(box, ['--no-deps'], { MARU_RELEASES_BASE: box.base, MARU_INSTALL_DIR: box.apps })
+  assert.equal(res.status, 0, res.stderr)
+  assert.equal(readFileSync(join(box.apps, 'Maru.app', 'Contents', 'payload'), 'utf8'), ZIP_BYTES)
+  assert.match(res.stdout, /open with: open -a Maru/)
   assert.deepEqual(readdirSync(box.apps), ['Maru.app'])
+})
+
+test('desktop install refuses a zip with neither Classify.app nor Maru.app', { skip }, (t) => {
+  const box = macBox(t, { app: 'Other.app' })
+  const res = install(box, ['--no-deps'], { MARU_RELEASES_BASE: box.base, MARU_INSTALL_DIR: box.apps })
+  assert.notEqual(res.status, 0)
+  assert.match(res.stderr, /Classify\.app not found inside Maru-0\.1\.0-arm64-mac\.zip/)
+  assert.equal(existsSync(box.apps), false)
+})
+
+test('install --help names the Classify release feed default', { skip }, (t) => {
+  const box = sandbox(t)
+  const res = install(box, ['--help'])
+  assert.equal(res.status, 0, res.stderr)
+  assert.match(res.stdout, /MARU_RELEASES_BASE\s+release root \(default: https:\/\/releases\.classify\.chaeyn\.com\/desktop\)/)
 })
 
 test('desktop install leaves host tools to the daemon and never runs a package manager', { skip }, (t) => {
