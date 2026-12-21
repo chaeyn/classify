@@ -7,7 +7,9 @@ export const voice = defineMessages(
     'voice.read.notInstalled':
       'Read aloud needs {program} on Classify Server. The setup guide has the steps.',
     'voice.read.installBuiltin':
-      'Read aloud needs the built-in voice engine. Install it in Settings > Voice.',
+      'Read aloud needs the built-in voice engine. Install it with `classify settings set --voice-install`, or use the setup guide.',
+    'voice.read.installGpu':
+      'Read aloud needs the GPU voice pack. Install it with `classify settings set --voice-install-gpu`, or use the setup guide.',
     'voice.read.noModel':
       'Read aloud needs a {engine} model on Classify Server. The setup guide has the steps.',
     'voice.read.noEngine':
@@ -62,7 +64,9 @@ export const voice = defineMessages(
     'voice.read.notInstalled':
       '소리 내어 읽기에는 Classify Server에 {program}이(가) 필요해요. 설정 가이드에 방법이 있어요.',
     'voice.read.installBuiltin':
-      '소리 내어 읽기에는 내장 음성 엔진이 필요해요. 설정 > 음성에서 설치하세요.',
+      '소리 내어 읽기에는 내장 음성 엔진이 필요해요. `classify settings set --voice-install`로 설치하거나 설정 가이드를 확인하세요.',
+    'voice.read.installGpu':
+      '소리 내어 읽기에는 GPU 음성 팩이 필요해요. `classify settings set --voice-install-gpu`로 설치하거나 설정 가이드를 확인하세요.',
     'voice.read.noModel':
       '소리 내어 읽기에는 Classify Server에 {engine} 모델이 필요해요. 설정 가이드에 방법이 있어요.',
     'voice.read.noEngine':

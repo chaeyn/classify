@@ -1,6 +1,6 @@
 # 0068. Voice: talk to a bot and hear its reply
 
-- Status: accepted (slices 1–9 and 11 implemented; slice 10 designed)
+- Status: accepted (slices 1–11 implemented)
 - Milestone: after M2
 - Issue: #1512, #1603, #1626, #2328
 - Related: [ADR 0034](../adr/0034-voice-engines-on-maru-server.md), [ADR 0036](../adr/0036-built-in-voice-engine-download.md), [ADR 0063](../adr/0063-device-stt-and-server-gpu-tts.md), spec [0009](0009-composer-controls.md) (composer controls), spec [0048](0048-joint-update.md) (feature lists), spec [0091](0091-settings-trim.md) (settings trim), [Set up voice](../voice.md)
@@ -11,9 +11,9 @@ A person cannot talk to a bot or hear its reply. The composer's microphone butto
 
 Maru gets speech-to-text and text-to-speech behind one interface, `VoiceProvider`. Settings > Voice has two choices: a built-in engine that Maru Server downloads on request and runs on its own machine, and one external OpenAI-compatible server the person names.
 
-This spec covers the whole feature. Slices 1 through 9 and 11 in [Delivery](#delivery) are implemented. Slice 7 replaced the engines of slices 1, 3, 5, and 6 ([ADR 0036](../adr/0036-built-in-voice-engine-download.md)). Slice 8 replaced Supertonic 3 with Canora Korean. Slices 10 and 11 ([ADR 0063](../adr/0063-device-stt-and-server-gpu-tts.md)) move speech-to-text to the device on macOS 26+ and iOS 26+ and add a GPU text-to-speech engine on Classify Server with Canora Korean as the CPU fallback. Slice 11 is implemented with MeloTTS; slice 10 is still designed.
+This spec covers the whole feature. Slices 1 through 9 and 11 in [Delivery](#delivery) are implemented. Slice 7 replaced the engines of slices 1, 3, 5, and 6 ([ADR 0036](../adr/0036-built-in-voice-engine-download.md)). Slice 8 replaced Supertonic 3 with Canora Korean. Slices 10 and 11 ([ADR 0063](../adr/0063-device-stt-and-server-gpu-tts.md)) move speech-to-text to the device on macOS 26+ and iOS 26+ and add a GPU text-to-speech engine on Classify Server with Canora Korean as the CPU fallback. Slice 10 is implemented for macOS 26+ and iOS 26+, and slice 11 is implemented with MeloTTS.
 
-> Slice 10–11 update: the desktop **Settings > Voice** section described below was removed by spec 0091. Voice engine setup is now CLI-only (`classify settings set --voice-install`, `--voice-install-gpu`, `--voice-external`, `--voice-key`, `--voice-speaker`); mobile Settings shows voice status. Older app versions may still show the section.
+> Slice 10–11 update: the desktop **Settings > Voice** section described below was removed by spec 0091. Voice engine setup is now CLI-only (`classify settings set --voice-install`, `--voice-install-gpu`, `--voice-external`, `--voice-key`, `--voice-speaker`); mobile Settings shows voice status, including on-device speech on iOS 26+ and GPU read-aloud state. Older app versions may still show the section.
 
 ## User stories
 
@@ -251,7 +251,7 @@ Notices use the title-bar toast, as other composer feedback does:
 | Case | Notice |
 | --- | --- |
 | The server predates `voice.stt.open` | The update notice of spec 0048 |
-| No engine is ready | For the built-in engine, to install it in Settings > Voice. For another engine from an older server, what is missing and that the setup guide has the steps |
+| No engine is ready | For the built-in CPU engine, to install it with `classify settings set --voice-install`; for `gpu-tts`, with `classify settings set --voice-install-gpu`. For another engine from an older server, what is missing and that the setup guide has the steps |
 | The microphone is refused or absent | "Maru cannot use the microphone." with where to allow it |
 | Nothing was heard | "No speech was heard." |
 | Transcription failed | "Voice input failed." with the server's message |
@@ -277,7 +277,7 @@ Notices use the toast the conversation already uses for failed actions:
 
 | Case | Notice |
 | --- | --- |
-| No text-to-speech engine is ready | For the built-in engine, to install it in Settings > Voice. Otherwise what is missing. Both with a **Setup guide** action |
+| No text-to-speech engine is ready | For the built-in engines, to install the CPU engine with `classify settings set --voice-install` or the GPU pack with `classify settings set --voice-install-gpu`. Otherwise what is missing. Both with a **Setup guide** action |
 | Nothing in the reply can be read aloud | "This reply has nothing to read aloud." |
 | Playback failed | "Read aloud failed." with the server's message |
 
@@ -322,7 +322,7 @@ A server without `voice.status` shows the update notice of spec 0048 in place of
 | 7 (implemented) | Two choices ([ADR 0036](../adr/0036-built-in-voice-engine-download.md)): the downloaded built-in engine (`cohere-nano`, `supertonic`) and one External server with an optional key. Removes mlx-audio, whisper.cpp, vLLM, Qwen3-TTS, Soniox, and `voice.api.set`. Migration 66 |
 | 8 (implemented, #1626) | Canora Korean replaces Supertonic 3 and sherpa-onnx as `canora-korean`, with a TypeScript text-to-phoneme port, a resident worker, and the voice choice (`voice.tts.voice.set`, `ttsVoice`) |
 | 9 (implemented, #1921) | Warm the built-in engine on `voice.stt.open`, decode segments while recording, partials during recording, install-time prepare, and cancel while the last segment decodes |
-| 10 (designed, #2328) | On-device speech-to-text on macOS 26+ (desktop native module) and iOS 26+ (Expo module and mobile composer microphone): Apple `SpeechAnalyzer` / `SpeechTranscriber`, partials and final text into the draft, audio never sent to the server, server STT as fallback ([ADR 0063](../adr/0063-device-stt-and-server-gpu-tts.md)) |
+| 10 (implemented, #2328) | On-device speech-to-text on macOS 26+ (desktop native module) and iOS 26+ (Expo module and mobile composer microphone): Apple `SpeechAnalyzer` / `SpeechTranscriber`, partials and final text into the draft, audio never sent to the server, server STT as fallback ([ADR 0063](../adr/0063-device-stt-and-server-gpu-tts.md)) |
 | 11 (implemented, #2328) | GPU text-to-speech on Classify Server: `gpu-tts` engine ahead of `canora-korean`, MeloTTS Korean and English (MIT) pinned by a 30-sentence benchmark, optional pinned `uv` GPU pack install (`voice.install { target: "gpu-tts" }`, `--voice-install-gpu`), `voice.status.gpu`; Canora Korean stays the CPU fallback |
 
 ## Security & approvals

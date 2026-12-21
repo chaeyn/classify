@@ -1077,7 +1077,7 @@ describe('Composer voice input', () => {
           ok: true,
           value: { stt: [{ ...NANO, ready: false, reason: 'not_installed' }] },
         }),
-      text: 'Voice input needs the built-in voice engine. Install it in Settings > Voice.',
+      text: 'Voice input needs the built-in voice engine. Install it with `classify settings set --voice-install`, or use the setup guide.',
     },
     {
       name: 'an older server without whisper-cli',

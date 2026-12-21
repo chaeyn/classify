@@ -50,3 +50,14 @@ test('mobile copy uses classify CLI command examples', () => {
     }
   }
 });
+
+test('voice setup copy points to the CLI install command and the current settings screen', () => {
+  for (const catalog of [en, ko]) {
+    for (const key of ['chat.voice.notInstalled', 'chat.voice.noEngine', 'voice.cliHint'] as const) {
+      assert.match(texts(catalog[key]).join(' '), /classify settings set --voice-install/, key);
+    }
+    for (const text of Object.values(catalog).flatMap((value) => texts(value))) {
+      assert.doesNotMatch(text, /Settings > Voice|설정 > 음성/);
+    }
+  }
+});

@@ -70,3 +70,24 @@ describe('message catalogs', () => {
     expect(bad).toEqual([])
   })
 })
+
+describe('voice engine copy', () => {
+  it('points install notices at the CLI commands, not the removed Settings page', () => {
+    for (const [key, message] of Object.entries({ ...CATALOG.en, ...CATALOG.ko })) {
+      for (const text of texts(message as Message)) {
+        expect(text, key).not.toMatch(/Settings > Voice|설정 > 음성/)
+      }
+    }
+    for (const language of ['en', 'ko'] as const) {
+      expect(CATALOG[language]['composer.voice.installBuiltin']).toContain(
+        'classify settings set --voice-install',
+      )
+      expect(CATALOG[language]['voice.read.installBuiltin']).toContain(
+        'classify settings set --voice-install',
+      )
+      expect(CATALOG[language]['voice.read.installGpu']).toContain(
+        'classify settings set --voice-install-gpu',
+      )
+    }
+  })
+})

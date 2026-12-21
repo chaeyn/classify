@@ -1,17 +1,19 @@
 # Set up voice
 
-Voice input turns speech into text in the composer. **Read aloud** on a bot reply speaks the reply. A bot reply can be read aloud from its speaker button in the app.
+Voice input turns speech into text in the desktop and mobile composers. On macOS 26 and later and on iOS 26 and later, speech-to-text runs on the device with Apple's on-device speech recognition. On other systems, and when the device engine cannot run, Classify Server runs it. **Read aloud** on a bot reply speaks the reply from its speaker button in the desktop app.
 
-Classify Server runs the voice engines. Voice engine setup is CLI-only (`classify settings set ...`); the desktop **Settings > Voice** page was removed by [spec 0091](specs/0091-settings-trim.md). Older apps may still show that page.
+Voice engine setup is CLI-only (`classify settings set ...`); the desktop **Settings > Voice** page was removed by [spec 0091](specs/0091-settings-trim.md). Older apps may still show that page. Mobile Settings > Voice shows the engine states, the GPU state, and the on-device speech state on iOS 26 and later.
 
-- **Built-in** runs on the machine that runs Classify Server. Nothing leaves that machine. Read aloud uses `gpu-tts` when the machine has a supported NVIDIA GPU and the GPU pack is installed, then falls back to `canora-korean`, the CPU Korean engine. Speech-to-text uses `cohere-nano`.
+- **Built-in** runs on the machine that runs Classify Server. Nothing leaves that machine. Read aloud uses `gpu-tts` when the machine has a supported NVIDIA GPU and the GPU pack is installed, then falls back to `canora-korean`, the CPU Korean engine. Speech-to-text falls back to `cohere-nano`.
 - **External** sends audio and reply text to one OpenAI-compatible server that you name.
 
 When External is chosen but unreachable, Classify Server uses the built-in engine with no error in the chat. A sentence that fails on `gpu-tts` goes to `canora-korean` with the same text.
 
 ## Install the built-in engines
 
-Install the CPU built-in engine (speech-to-text and the Canora Korean fallback):
+On macOS 26 and later and on iOS 26 and later, voice input does not need the server speech-to-text engine: the device transcribes on its own. Install `cohere-nano` when you want server speech-to-text for older devices, Windows and Linux desktops, or as the fallback when the on-device engine cannot run. Read aloud always needs a text-to-speech engine on Classify Server.
+
+Install the CPU built-in engine (the `cohere-nano` fallback and Canora Korean read aloud):
 
 ```sh
 classify settings set --voice-install
@@ -23,7 +25,7 @@ On a Linux x64 machine with a supported NVIDIA GPU, install the GPU text-to-spee
 classify settings set --voice-install-gpu
 ```
 
-`classify settings get` prints the GPU availability and install state. `--voice-install` still installs the CPU built-in engine unchanged, and installing either target does not cancel the other. On a machine without a usable GPU, the GPU target reports `unsupported` with a clear error; other platforms keep Canora Korean and External.
+The GPU command sends `voice.install` with `{ target: "gpu-tts" }`; `--voice-install` sends the default `builtin` target. `classify settings get` prints the GPU availability and install state, and `voice.status.gpu` reports `{ available, name, state }`. `voice.status.tts` lists the `gpu-tts` engine with a reason such as `no_gpu` or `not_installed` when it is not ready. `--voice-install` still installs the CPU built-in engine unchanged, and installing either target does not cancel the other. On a machine without a usable GPU, the GPU target reports `unsupported` with a clear error; other platforms keep Canora Korean and External.
 
 Classify Server downloads into the `voice` folder of its data folder and reports progress in `voice.status`. After the install, the engines need no internet.
 
@@ -41,9 +43,9 @@ The CPU built-in engine runs on Linux x64 and macOS on Apple silicon. The GPU en
 
 ### How it runs
 
-- Speech-to-text and read aloud each run in their own child process under Classify Server. The CPU engines use 4 threads on the CPU. The GPU engine runs a Python child process in the pinned `uv` environment on the selected NVIDIA GPU. Classify Server starts a process on first use, or when voice input opens so the model loads while the person speaks, and stops it after 5 minutes without use.
+- All hosts get the same life rules. Speech-to-text and read aloud each run in their own child process under Classify Server. The CPU engines use 4 threads on the CPU. The GPU engine runs a Python child process in the pinned `uv` environment on the selected NVIDIA GPU. Classify Server starts a process on first use, or when voice input opens so the model loads while the person speaks, and unloads it after 5 minutes without use.
 - Install writes a copy of the speech-to-text model that the system can map into memory: `voice/cohere-nano/mapped`, about 1.2 GB on disk. Later starts read the weights from that copy, so most of the model's memory is disk cache the system can reclaim. The copy is made again when the model files, the runtime, or the processor change. If it cannot be made, speech-to-text loads the model the old way.
-- When a process uses more memory than its cap (2 GB for speech-to-text, 1 GB for Canora Korean read aloud, 6 GB for the GPU read-aloud worker), or stops on its own, or takes longer than its request timeout, Classify Server ends it. The next request starts a new one, and a failure fails only the sentence or utterance in flight. The GPU worker handles one request at a time.
+- On every host, when a process uses more memory than its cap (2 GB for speech-to-text, 1 GB for Canora Korean read aloud, 6 GB for the GPU read-aloud worker), stops on its own, or takes longer than its request timeout, Classify Server ends it. The next request starts a new one, and a failure fails only the sentence or utterance in flight. Each engine handles one request at a time.
 - Maru turns the recording's loudest point to -3 dBFS and splits a recording longer than 35 seconds at its quietest moment, so long dictation works. The server also decodes completed passages while the person speaks, so the wait after release is about the last passage, not the whole recording.
 - Read aloud picks `gpu-tts` on a GPU machine when it is installed, then `canora-korean` on the CPU. MeloTTS speaks Korean and English in the same reply: the language is chosen per sentence (Korean when the sentence contains Hangul, English otherwise), and the GPU model's default voice is used for each language. Numbers, dates, times, prices, and units are read as words in each language. The first audio chunk on one RTX 5070 Ti is 172 ms at p50 and 224 ms at p95, with a real-time factor of 0.044 (see [the benchmark](perf/2026-12-voice-gpu-tts.md)).
 - Canora Korean speaks Korean only. On CPU-only machines, English letters are read as Korean letter names, so English text is spelled out. On a GPU machine, `gpu-tts` handles Korean, English, and mixed replies. Use External for other languages.
@@ -51,11 +53,13 @@ The CPU built-in engine runs on Linux x64 and macOS on Apple silicon. The GPU en
 
 The Canora Korean weights are under the Apache-2.0 license. Its model card says the two voices are designed voices, not recordings of a real person, and asks that it not be used to impersonate a person or to hide that speech is synthetic. The MeloTTS Korean and English weights, and the MeloTTS code, are under the MIT license. The GPU worker disables MeloTTS's optional BERT features and uses a deterministic tokenizer, so it needs no additional model weights.
 
-## On-device speech on macOS 26
+## On-device speech on macOS 26 and iOS 26
 
-On macOS 26 and later, the desktop app turns voice input into text on the Mac with Apple's on-device speech recognition. Audio is not sent to Classify Server, and partial text shows while you speak. The language follows the app language: Korean uses `ko-KR` and English uses `en-US`. macOS downloads the speech asset for a language on first use.
+On macOS 26 and later, the desktop app turns voice input into text on the Mac with Apple's on-device speech recognition (`SpeechAnalyzer` / `SpeechTranscriber`). On iOS 26 and later, the iPhone app does the same for the microphone button in the chat composer. Audio is not sent to Classify Server, and partial text shows while you speak. The language follows the app language: Korean uses `ko-KR` and English uses `en-US`. The system downloads the speech asset for a language on first use.
 
-On older macOS, and when the on-device engine cannot run, voice input uses the engine on Classify Server as described above.
+When you stop, the text goes into the draft at the caret and is not sent. On the desktop, push-to-talk and Esc cancellation work as on the server path; on the phone, tap the microphone to start and stop, and use the cancel button to discard the recording. The desktop app shows partial text beside the microphone, and the phone shows it near the input.
+
+On older macOS or iOS, on Android, and when the on-device engine cannot run (an unsupported locale, a speech asset that cannot be installed, or an engine error), voice input silently uses the server engine described above. A refused microphone permission shows the microphone notice instead of falling back.
 
 ## Use an external server
 
@@ -82,7 +86,7 @@ If the server needs a key, pass `--voice-key` to enter it without echoing, or `-
 
 ## Check it
 
-Click the microphone in the composer, speak, and click it again. The text appears in the draft. If the built-in engine is not installed, the notice says so and points to the setup guide. Run `classify settings get` to see the built-in and GPU install states.
+Click the microphone in the composer, speak, and click it again. The text appears in the draft. On macOS 26 and later and on iOS 26 and later, voice input uses the on-device engine first. Elsewhere, if the built-in engine is not installed, the notice says to install it with `classify settings set --voice-install` and points to the setup guide. Run `classify settings get` to see the built-in and GPU install states.
 
 ## Upgrading from an older Maru
 
@@ -94,7 +98,7 @@ Click the microphone in the composer, speak, and click it again. The text appear
 
 ## Privacy
 
-- On macOS 26 and later, the desktop app turns voice input into text on the Mac and does not send the recording to Classify Server. On older macOS, or when the on-device engine cannot run, the desktop app sends the recording to Classify Server and keeps no copy.
+- On macOS 26 and later, the desktop app turns voice input into text on the Mac and does not send the recording to Classify Server. On iOS 26 and later, the iPhone app does the same on the phone. On older macOS or iOS, on Android, or when the on-device engine cannot run, the app sends the recording to Classify Server and keeps no copy.
 - Classify Server holds your recording in memory for one utterance and never writes it to disk.
 - Your recording and reply text go to an external server only after you save its address. No audio leaves your machines otherwise.
 - The install downloads files from Hugging Face, the npm registry, GitHub, NLTK's data repository, and PyPI. It sends them nothing but the requests for those files.
