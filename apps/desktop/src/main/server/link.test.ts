@@ -106,8 +106,8 @@ describe('openReachLink over key reach', () => {
     const device = server.addDevice(keys.publicKey)
     const noise = generateNoiseKeypair()
     const signals: AbortSignal[] = []
-    let triggerNetworkChange: (() => void) | null = null
-    let resolveSecondDial: ((session: ConnectSession) => void) | null = null
+    let triggerNetworkChange: () => void = () => undefined
+    let resolveSecondDial: (session: ConnectSession) => void = () => undefined
     const fakeSession = {
       id: 'session-2',
       closed: false,
@@ -171,11 +171,11 @@ describe('openReachLink over key reach', () => {
 
     await vi.waitFor(() => expect(signals).toHaveLength(1))
     expect(signals[0]?.aborted).toBe(false)
-    triggerNetworkChange?.()
+    triggerNetworkChange()
     await vi.waitFor(() => expect(signals).toHaveLength(2))
     expect(signals[0]?.aborted).toBe(true)
     expect(signals[1]?.aborted).toBe(false)
-    resolveSecondDial?.(fakeSession)
+    resolveSecondDial(fakeSession)
     await vi.waitFor(() => expect(link.status()).toEqual({ kind: 'connected' }))
   })
 
