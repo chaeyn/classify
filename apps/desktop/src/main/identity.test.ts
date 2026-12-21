@@ -92,6 +92,87 @@ describe('migrateUserData', () => {
     expect(readFileSync(join(old, 'gateway-device.json'), 'utf8')).toBe('{"device":1}')
   })
 
+  it('copies desktop config files and migrates from a Maru folder that only has maru-server.json', () => {
+    const root = appData()
+    const maru = join(root, 'Maru')
+    const stamp = Date.UTC(2026, 11, 21, 10, 0, 0)
+    const configs = [
+      'maru-server.json',
+      'maru-server-prefs.json',
+      'maru-server-handover.json',
+      'language.json',
+      'notifications.json',
+      'updater-settings.json',
+      'workspace-layout.json',
+      'workspaces-recent.json',
+      'browser-history.json',
+      'setup-check.json',
+    ]
+    for (const file of configs) put(join(maru, file), `{"file":"${file}"}`, stamp)
+
+    const target = userDataDir(root)
+    expect(migrateUserData(root, target)).toEqual({ from: maru, copied: configs })
+    for (const file of configs) {
+      expect(readFileSync(join(target, file), 'utf8')).toBe(`{"file":"${file}"}`)
+    }
+  })
+
+  it('overwrites a stale pre-rename Classify folder when Maru has newer activity outside identity files', () => {
+    const root = appData()
+    const target = userDataDir(root)
+    const staleStamp = Date.UTC(2026, 11, 17, 0, 0, 0)
+    const deviceStamp = Date.UTC(2026, 11, 21, 0, 0, 0)
+    const activityStamp = Date.UTC(2026, 11, 21, 12, 0, 0)
+    put(join(target, 'device.json'), '{"device":"stale"}', deviceStamp)
+    put(join(target, 'connection.json'), '{"url":"wss://stale.example.com"}', staleStamp)
+    put(join(target, 'workspace-layout.json'), '{"layout":"stale"}', staleStamp)
+    put(join(target, 'browser-history.json'), '[]', staleStamp)
+    put(join(target, 'logs', 'main.log'), 'stale log\n', staleStamp)
+
+    const maru = join(root, 'Maru')
+    put(join(maru, 'device.json'), '{"device":"active"}', staleStamp)
+    put(join(maru, 'connection.json'), '{"url":"wss://active.example.com"}', staleStamp)
+    put(join(maru, 'workspace-layout.json'), '{"layout":"active"}', activityStamp)
+    put(join(maru, 'browser-history.json'), '[{"url":"https://example.com"}]', activityStamp)
+    put(join(maru, 'logs', 'main.log'), 'active log\n', activityStamp)
+
+    expect(migrateUserData(root, target)).toEqual({
+      from: maru,
+      copied: [
+        'device.json',
+        'connection.json',
+        'logs',
+        'workspace-layout.json',
+        'browser-history.json',
+      ],
+    })
+    expect(readFileSync(join(target, 'device.json'), 'utf8')).toBe('{"device":"active"}')
+    expect(readFileSync(join(target, 'workspace-layout.json'), 'utf8')).toBe('{"layout":"active"}')
+    expect(readFileSync(join(target, 'logs', 'main.log'), 'utf8')).toBe('active log\n')
+    expect(existsSync(join(target, MIGRATION_MARKER))).toBe(true)
+    expect(readFileSync(join(maru, 'device.json'), 'utf8')).toBe('{"device":"active"}')
+  })
+
+  it('keeps the Classify folder when its activity is newer than Maru', () => {
+    const root = appData()
+    const target = userDataDir(root)
+    const oldStamp = Date.UTC(2026, 11, 17, 0, 0, 0)
+    const newStamp = Date.UTC(2026, 11, 21, 12, 0, 0)
+    put(join(target, 'device.json'), '{"device":"classify"}', newStamp)
+    put(join(target, 'workspace-layout.json'), '{"layout":"classify"}', newStamp)
+
+    const maru = join(root, 'Maru')
+    put(join(maru, 'device.json'), '{"device":"maru"}', oldStamp)
+    put(join(maru, 'workspace-layout.json'), '{"layout":"maru"}', oldStamp)
+
+    expect(migrateUserData(root, target)).toEqual({ from: null, copied: [] })
+    expect(readFileSync(join(target, 'device.json'), 'utf8')).toBe('{"device":"classify"}')
+    expect(readFileSync(join(target, 'workspace-layout.json'), 'utf8')).toBe(
+      '{"layout":"classify"}',
+    )
+    expect(existsSync(join(target, MIGRATION_MARKER))).toBe(true)
+  })
+
   it('overwrites a stale pre-rename Classify folder when migrating active Maru data', () => {
     const root = appData()
     const target = userDataDir(root)

@@ -78,6 +78,7 @@ function sandbox(t) {
     serverDir: join(home, '.local', 'share', 'maru-server'),
     binDir: join(home, '.local', 'bin'),
     link: join(home, '.local', 'bin', 'maru'),
+    classifyLink: join(home, '.local', 'bin', 'classify'),
   }
 }
 
@@ -98,12 +99,14 @@ test('server dry-run prints the plan and writes nothing', { skip }, (t) => {
   assert.equal(res.status, 0, res.stderr)
   assert.match(res.stdout, /target=server/)
   assert.match(res.stdout, /dry-run: would link .*\.local\/bin\/maru -> .*maru-server\/bin\/maru/)
+  assert.match(res.stdout, /dry-run: would link .*\.local\/bin\/classify -> .*maru-server\/bin\/maru/)
   assert.match(res.stdout, /dry-run: would print the next step: maru service install/)
   assert.equal(existsSync(box.serverDir), false)
   assert.equal(existsSync(box.link), false)
+  assert.equal(existsSync(box.classifyLink), false)
 })
 
-test('server install from a local source is idempotent and leaves one maru', { skip }, (t) => {
+test('server install from a local source is idempotent and leaves maru and classify commands', { skip }, (t) => {
   const box = sandbox(t)
   const first = install(box, ['--server'], { MARU_SERVER_SOURCE: box.source })
   assert.equal(first.status, 0, first.stderr)
@@ -112,16 +115,20 @@ test('server install from a local source is idempotent and leaves one maru', { s
   assert.equal(second.status, 0, second.stderr)
   assert.match(second.stdout, /replacing the installed local source/)
 
-  assert.deepEqual(readdirSync(box.binDir), ['maru'])
+  assert.deepEqual(readdirSync(box.binDir).sort(), ['classify', 'maru'])
   assert.deepEqual(readdirSync(box.serverDir).sort(), ['app', 'bin', 'install.sh', 'version'])
   assert.equal(readFileSync(join(box.serverDir, 'install.sh'), 'utf8'), readFileSync(script, 'utf8'))
   assert.equal(lstatSync(box.link).isSymbolicLink(), true)
   assert.equal(readlinkSync(box.link), join(box.serverDir, 'bin', 'maru'))
+  assert.equal(lstatSync(box.classifyLink).isSymbolicLink(), true)
+  assert.equal(readlinkSync(box.classifyLink), join(box.serverDir, 'bin', 'maru'))
   assert.equal(existsSync(join(box.serverDir, 'app', 'node_modules', 'left-behind')), false)
 
-  const run = spawnSync(box.link, ['status'], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin' } })
-  assert.equal(run.status, 0, run.stderr)
-  assert.equal(run.stdout.trim(), 'maru-stub status')
+  for (const link of [box.link, box.classifyLink]) {
+    const run = spawnSync(link, ['status'], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin' } })
+    assert.equal(run.status, 0, run.stderr)
+    assert.equal(run.stdout.trim(), 'maru-stub status')
+  }
 })
 
 test('server install makes every node-pty spawn-helper executable', { skip }, (t) => {
@@ -184,6 +191,18 @@ test('server install refuses to replace a maru it did not write', { skip }, (t) 
   assert.equal(existsSync(box.serverDir), false)
 })
 
+test('server install refuses to replace a classify it did not write', { skip }, (t) => {
+  const box = sandbox(t)
+  mkdirSync(box.binDir, { recursive: true })
+  writeExecutable(box.classifyLink, '#!/bin/sh\necho other\n')
+  const res = install(box, ['--server'], { MARU_SERVER_SOURCE: box.source })
+  assert.notEqual(res.status, 0)
+  assert.match(res.stderr, /is not the Maru Server command/)
+  assert.equal(readFileSync(box.classifyLink, 'utf8'), '#!/bin/sh\necho other\n')
+  assert.equal(existsSync(box.serverDir), false)
+  assert.equal(existsSync(box.link), false)
+})
+
 test('desktop install on Linux points at Maru Server', { skip: skip || !linuxDesktop }, (t) => {
   const box = sandbox(t)
   const server = install(box, ['--server'], { MARU_SERVER_SOURCE: box.source })
@@ -193,6 +212,7 @@ test('desktop install on Linux points at Maru Server', { skip: skip || !linuxDes
   assert.match(res.stderr, /macOS arm64 only/)
   assert.match(res.stderr, /--server/)
   assert.equal(readlinkSync(box.link), join(box.serverDir, 'bin', 'maru'))
+  assert.equal(readlinkSync(box.classifyLink), join(box.serverDir, 'bin', 'maru'))
 })
 
 const ZIP = 'Maru-0.1.0-arm64-mac.zip'

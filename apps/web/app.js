@@ -119,7 +119,7 @@ async function hydrateGitHubStats() {
   if (!starBadge && !contributorsList) return;
 
   try {
-    const repoRes = await fetch("https://api.github.com/repos/chaeyn/maru", {
+    const repoRes = await fetch("https://api.github.com/repos/chaeyn/classify", {
       headers: { Accept: "application/vnd.github+json" },
     });
     if (repoRes.ok && starBadge) {
@@ -134,7 +134,7 @@ async function hydrateGitHubStats() {
   try {
     if (!contributorsList) return;
     const contribRes = await fetch(
-      "https://api.github.com/repos/chaeyn/maru/contributors?per_page=12",
+      "https://api.github.com/repos/chaeyn/classify/contributors?per_page=12",
       { headers: { Accept: "application/vnd.github+json" } },
     );
     if (!contribRes.ok) return;
