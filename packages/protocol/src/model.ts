@@ -536,11 +536,18 @@ export type VoiceBuiltinState = Infer<typeof voiceBuiltinState>;
 export const voiceExternalState = object({ url, keySaved: boolean });
 export type VoiceExternalState = Infer<typeof voiceExternalState>;
 
+export const voiceGpuState = object({ available: boolean, name: nullable(voiceName), state: voiceBuiltinState });
+export type VoiceGpuState = Infer<typeof voiceGpuState>;
+
 export const voiceApiKey = string({ min: 1, max: 512 });
 
 export const VOICE_TTS_VOICES = ["seoyeon", "minjun"] as const;
 export type VoiceTtsVoice = (typeof VOICE_TTS_VOICES)[number];
 export const voiceTtsVoice = oneOf(VOICE_TTS_VOICES);
+
+export const VOICE_INSTALL_TARGETS = ["builtin", "gpu-tts"] as const;
+export type VoiceInstallTarget = (typeof VOICE_INSTALL_TARGETS)[number];
+export const voiceInstallTarget = oneOf(VOICE_INSTALL_TARGETS);
 
 export const voiceStatus = object(
   { stt: array(voiceEngineState, { max: 32 }) },
@@ -551,6 +558,7 @@ export const voiceStatus = object(
     external: nullable(voiceExternalState),
     notice: voiceName,
     ttsVoice: voiceName,
+    gpu: voiceGpuState,
   },
 );
 export type VoiceStatus = Infer<typeof voiceStatus>;
