@@ -168,7 +168,7 @@ test('the device engine records on device, streams partials, and never opens a s
   assert.deepEqual(voice.getState(), { phase: 'recording', run: 1, engine: 'device', since: 1_000, partial: '일정' });
 
   voice.toggle();
-  await settle(30);
+  await settle();
   assert.deepEqual(device.calls, ['start:ko-KR', 'stop']);
   assert.equal(voice.getState().phase, 'idle');
   assert.deepEqual(transcripts, ['일정 정리해 줘']);
