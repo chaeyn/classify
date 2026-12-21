@@ -15,6 +15,8 @@ type FakeConnectionState =
   | 'relay'
   | 'tailscale'
   | 'relay-limit'
+  | 'pair-error'
+  | 'move-error'
 
 const MOVED_AT = '2026-01-02T03:04:05.000Z'
 
@@ -61,7 +63,7 @@ function initialView(state: FakeConnectionState): MaruServerView {
       path: null,
     }
   }
-  if (state === 'connected') {
+  if (state === 'connected' || state === 'move-error') {
     return {
       reach: REACH,
       status: { kind: 'connected' },
@@ -105,12 +107,18 @@ export function createFakeConnection(state: FakeConnectionState): ConnectionApi 
   return {
     maruServer: {
       get: async () => view,
-      pair: async ({ url }) => ({
-        ok: true,
-        view: set({ reach: { kind: 'address', url }, status: { kind: 'connected' } }),
-      }),
+      pair: async ({ url }) =>
+        state === 'pair-error'
+          ? { ok: false as const, error: 'The pairing code is unknown, used, or expired.' }
+          : {
+              ok: true,
+              view: set({ reach: { kind: 'address', url }, status: { kind: 'connected' } }),
+            },
       remove: async () => set({ reach: null, status: { kind: 'off' } }),
-      move: async (reach) => ({ ok: true, view: set({ reach, status: { kind: 'connected' } }) }),
+      move: async (reach) =>
+        state === 'move-error'
+          ? { ok: false as const, error: 'Could not reach the server: connection refused.' }
+          : { ok: true, view: set({ reach, status: { kind: 'connected' } }) },
       onChange: (listener) => {
         listeners.add(listener)
         return () => {
@@ -144,7 +152,9 @@ export function fakeConnectionState(query: URLSearchParams): FakeConnectionState
     wanted === 'direct' ||
     wanted === 'relay' ||
     wanted === 'tailscale' ||
-    wanted === 'relay-limit'
+    wanted === 'relay-limit' ||
+    wanted === 'pair-error' ||
+    wanted === 'move-error'
   ) {
     return wanted
   }

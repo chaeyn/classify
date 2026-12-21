@@ -1050,6 +1050,16 @@ export const STATES = [
     scenario: "refused",
     enter: ["settings", "Connection"],
   },
+  {
+    id: "settings-connection-pair-error",
+    scenario: "pair-error",
+    enter: ["connection-error", "pair"],
+  },
+  {
+    id: "settings-connection-move-error",
+    scenario: "move-error",
+    enter: ["connection-error", "move"],
+  },
   { id: "chat-server-moved", scenario: "moved", enter: null },
   { id: "chat-server-moved-ssh", scenario: "moved-ssh", enter: null },
   {
@@ -1828,6 +1838,8 @@ export const SCENARIOS = {
     query: { fakeTeam: "1", fakeTeamRouting: "eight", fakeTeamRoutingRow: "1" },
   },
   refused: { messages: 0, query: { fakeConnection: "refused" } },
+  "pair-error": { messages: 0, query: { fakeConnection: "pair-error" } },
+  "move-error": { messages: 0, query: { fakeConnection: "move-error" } },
   moved: { messages: 0, query: { fakeConnection: "moved" } },
   "moved-ssh": { messages: 0, query: { fakeConnection: "moved-ssh" } },
   devices: { messages: 0, query: { fakeServer: "1", fakeDevices: "ready" } },
@@ -5199,6 +5211,55 @@ export async function enterState(action, arg, mac) {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     return true;
   }
+  if (action === "connection-error") {
+    await enterState("settings", "Connection", mac);
+    const setInput = (input, value) => {
+      const setter = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )?.set;
+      if (setter) setter.call(input, value);
+      else input.value = value;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    const findButton = (name) =>
+      wait(
+        () =>
+          [...document.querySelectorAll(".modal button")].find(
+            (el) => el.textContent.trim() === name && !el.disabled,
+          ) ?? null,
+        `${name} button`,
+      );
+    if (arg === "pair") {
+      const address = await wait(
+        () =>
+          document.querySelector(".modal input[aria-label='Classify Server address']"),
+        "server address field",
+      );
+      setInput(address, "wss://maru.example.com");
+      const code = await wait(
+        () => document.querySelector(".modal input[aria-label='Pairing code']"),
+        "pairing code field",
+      );
+      setInput(code, "USED01");
+      (await findButton("Pair")).click();
+    } else {
+      (await findButton("Change address")).click();
+      const address = await wait(
+        () => document.querySelector(".modal input[aria-label='New server address']"),
+        "new address field",
+      );
+      setInput(address, "wss://other.example.com");
+      (await findButton("Save")).click();
+    }
+    await wait(
+      () => document.querySelector(".modal .status-line[data-tone='error']"),
+      "connection error status line",
+    );
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
+    return true;
+  }
   if (action === "connection-change") {
     await enterState("settings", "Connection", mac);
     const change = await wait(
@@ -5362,7 +5423,7 @@ export async function enterState(action, arg, mac) {
       await wait(
         () =>
           [...document.querySelectorAll(".modal .settings-row-description")].some((el) =>
-            el.textContent.includes("Export my bots for Maru"),
+            el.textContent.includes("Export my bots for Classify"),
           ),
         "export skill line",
       );
