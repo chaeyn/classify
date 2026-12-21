@@ -67,7 +67,7 @@ export default function Pair() {
 
         <Group footer={tr('pair.footer')}>
           <InputRow label={tr('pair.name')} value={name} onChangeText={setName} placeholder={tr('pair.namePlaceholder')} autoCapitalize="words" />
-          <InputRow label={tr('pair.address')} value={url} onChangeText={setUrl} keyboardType="url" placeholder="wss://maru.example.com" />
+          <InputRow label={tr('pair.address')} value={url} onChangeText={setUrl} keyboardType="url" placeholder="wss://classify.example.com" />
           <InputRow label={tr('pair.code')} value={code} onChangeText={setCode} placeholder={tr('pair.codePlaceholder')} />
         </Group>
 

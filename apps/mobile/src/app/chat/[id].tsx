@@ -701,7 +701,7 @@ export default function Chat() {
               onChangeText={setText}
               placeholder={
                 connected
-                  ? tr("chat.placeholder", { name: bot?.name ?? "Maru" })
+                  ? tr("chat.placeholder", { name: bot?.name ?? "Classify" })
                   : tr("chat.offlinePlaceholder")
               }
               placeholderTextColor={t.textSecondary}
