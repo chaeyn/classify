@@ -145,6 +145,9 @@ async function readAntigravity(path: string, deps: UsageDeps): Promise<AgentRead
       return [];
     });
   if (limits.length > 0) return figures(null, limits);
+  if (failure instanceof Error && failure.message === "validation required") {
+    return { plan: null, limits: [], unknown: "Verify your Google account to view Antigravity usage." };
+  }
   if (deps.antigravityManaged === true) {
     if (failure === null) return figures(null, []);
     const message = failure instanceof Error ? failure.message : "";
@@ -408,6 +411,7 @@ async function requestJson(
   }
   const text = await response.text();
   if (response.status === 403 && text.includes("WKE=privacy-mode:")) throw new Error("privacy mode");
+  if (response.status === 403 && text.includes("VALIDATION_REQUIRED")) throw new Error("validation required");
   if (response.status === 429) throw new Error("rate limited");
   if (!response.ok) throw new Error("the usage request failed");
   const parsed = parseJson(text);

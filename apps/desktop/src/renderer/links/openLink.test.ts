@@ -76,6 +76,29 @@ describe('openLinkInBrowserPane / openLinkInAside', () => {
     expect(openExternal.mock.calls).toEqual([['https://example.com/'], ['mailto:test@example.com']])
   })
 
+  it('opens Google sign-in links in Aside on a plain click', () => {
+    openLinkFromGesture('https://accounts.google.com/o/oauth2/v2/auth?client_id=test', {
+      shiftKey: false,
+      metaKey: false,
+      ctrlKey: false,
+    })
+    expect(openExternal).toHaveBeenCalledWith(
+      'https://accounts.google.com/o/oauth2/v2/auth?client_id=test',
+    )
+    expect(listPanes(getWorkspaceState().tree).some((pane) => pane.kind === 'browser')).toBe(false)
+  })
+
+  it('keeps other hosts in a browser pane', () => {
+    openLinkFromGesture('https://accounts.google.com.example/docs', {
+      shiftKey: false,
+      metaKey: false,
+      ctrlKey: false,
+    })
+    expect(openExternal).not.toHaveBeenCalled()
+    const browser = listPanes(getWorkspaceState().tree).find((pane) => pane.kind === 'browser')
+    expect(browser?.ref).toBe('https://accounts.google.com.example/docs')
+  })
+
   it('routes shift-click gestures to Aside', () => {
     openLinkFromGesture('https://example.com/', { shiftKey: true, metaKey: false, ctrlKey: false })
     expect(openExternal).toHaveBeenCalledWith('https://example.com/')

@@ -47,7 +47,15 @@ export function linkOpenTarget(event: LinkGesture): 'pane' | 'aside' {
   return event.shiftKey || event.metaKey || event.ctrlKey ? 'aside' : 'pane'
 }
 
+function isGoogleSignInUrl(raw: string): boolean {
+  try {
+    return new URL(raw.trim()).hostname === 'accounts.google.com'
+  } catch {
+    return false
+  }
+}
+
 export function openLinkFromGesture(raw: string, event: LinkGesture): void {
-  if (linkOpenTarget(event) === 'pane') openLinkInBrowserPane(raw)
+  if (linkOpenTarget(event) === 'pane' && !isGoogleSignInUrl(raw)) openLinkInBrowserPane(raw)
   else openLinkInAside(raw)
 }
