@@ -43,7 +43,7 @@ export function modelListStatus(loaded: Loaded, onRetry?: () => void): MenuStatu
 export type ChatControlsModel = {
   loaded: Loaded
   access: ControlAccess
-  host: 'Maru Server'
+  host: 'Classify Server'
   settings: SessionSettings
   error: string | null
   select(patch: SettingsPatch): void
@@ -208,5 +208,5 @@ export function useChatControls(
     )
   }
 
-  return { loaded, access, host: 'Maru Server', settings, error, select, reload, revalidate }
+  return { loaded, access, host: 'Classify Server', settings, error, select, reload, revalidate }
 }

@@ -61,7 +61,7 @@ const NEXT_SORT: Record<UsageSort, UsageSort> = {
   resets: 'used',
 }
 
-const OFFLINE = "Couldn't read usage: Maru Server is not connected"
+const OFFLINE = "Couldn't read usage: Classify Server is not connected"
 
 export function UsageSettings({ source, now = Date.now, onManageAccounts }: UsageSettingsProps) {
   const [fetched, setFetched] = useState<UsageLoad | null>(null)

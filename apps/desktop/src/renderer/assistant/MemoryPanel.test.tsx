@@ -183,7 +183,7 @@ describe('MemoryPanel', () => {
     const dialog = await screen.findByRole('dialog')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
 
-    expect(await within(notes).findByText(/Changed on Maru Server/)).toBeTruthy()
+    expect(await within(notes).findByText(/Changed on Classify Server/)).toBeTruthy()
     expect(within(notes).getByText(/2030-01-15/)).toBeTruthy()
   })
 })
