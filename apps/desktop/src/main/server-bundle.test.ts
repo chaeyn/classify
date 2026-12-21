@@ -70,6 +70,8 @@ function checkout(): { repo: string; resources: string; commit: string } {
   json('apps/desktop/package.json', { name: '@chaeyn/maru-desktop' })
   write(join(repo, 'catalog/models.json'), '{}\n')
   write(join(repo, 'scripts/install.sh'), '# Maru one-line installer\n')
+  write(join(repo, 'apps/server/bench/run.mjs'), 'console.log("bench")\n')
+  write(join(repo, 'apps/server/bench/vault-compare/notes/고객 보고서.md'), 'note\n')
   write(join(repo, '.gitignore'), '.env\nnode_modules/\ndist/\napps/desktop/release/\n')
   git(repo, ['init', '-q'])
   git(repo, ['add', '.'])
@@ -187,6 +189,24 @@ describe('Maru Server inside Maru.app', () => {
     expect(readdirSync(join(app, 'node_modules/node-pty/prebuilds'))).toEqual(['darwin-arm64'])
     expect(existsSync(join(app, 'node_modules/ws/index.js'))).toBe(true)
     expect(existsSync(join(app, 'node_modules/@chaeyn/maru-protocol/dist/index.js'))).toBe(true)
+  })
+
+  it('leaves out the server bench fixtures, including non-ASCII filenames HFS+ decomposes', () => {
+    const { repo, resources } = checkout()
+    const server = buildServerBundle({
+      resources,
+      version: '20261207.1.0',
+      target: 'darwin-arm64',
+      repo,
+      run: fakeNpm(repo).run,
+    })
+    const app = join(server, 'app')
+
+    expect(existsSync(join(app, 'apps/server/bench'))).toBe(false)
+    const nonAscii = readdirSync(app, { recursive: true }).filter((file) =>
+      [...file].some((char) => (char.codePointAt(0) ?? 0) > 0x7f),
+    )
+    expect(nonAscii).toEqual([])
   })
 
   it('writes the Beta label install.sh writes, with the commit it was built from', () => {
