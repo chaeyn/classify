@@ -1,19 +1,17 @@
-# Maru
+# Classify
 
 [English](README.md)
-
-> 마루 — 모든 방이 열려 있는 한옥의 중앙 마루.
 
 **내 컴퓨터에서 도는 나만의 AI 봇.**
 이미 쓰고 있는 구독으로 채팅, 터미널, 파일, 노트를 한 곳에서 써요.
 
-Maru는 오픈소스(Apache-2.0) AI 워크스페이스예요. 내가 가진 컴퓨터에서 도는 전용 서버 **Maru Server**가 있고, 데스크톱 앱은 이 서버와 대화해요. 봇, 메모리, 키는 서버에 남아요.
+Classify는 오픈소스(Apache-2.0) AI 워크스페이스예요. 내가 가진 컴퓨터에서 도는 전용 서버 **Classify Server**가 있고, 데스크톱 앱은 이 서버와 대화해요. 봇, 메모리, 키는 서버에 남아요.
 
 웹사이트: [maru.chaeyn.com](https://maru.chaeyn.com)
 
 ## Demo
 
-![Maru 데모: Dev 봇이 실시간 작업 기록과 함께 불안정한 테스트를 살피는 동안 Worker 세 개가 돌고, 승인 카드가 이메일을 붙잡아 둬요](docs/assets/demo.gif)
+![Classify 데모: Dev 봇이 실시간 작업 기록과 함께 불안정한 테스트를 살피는 동안 Worker 세 개가 돌고, 승인 카드가 이메일을 붙잡아 둬요](docs/assets/demo.gif)
 
 Dev 봇에게 테스트가 왜 가끔 실패하는지 물어요. 봇이 파일을 읽고 테스트를 돌리는 동안 다른 컴퓨터에서는 Worker 세 개가 계속 돌고, 답이 오면 작업 기록에 모든 단계가 남아요. Chief of Staff가 쓴 이메일은 승인 카드에서 내 결정을 기다려요. 데스크톱 앱을 지어낸 영어 데모 데이터로 돌려 녹화했고, `npm run readme:gif`로 다시 녹화해요.
 
@@ -56,19 +54,19 @@ Dev 봇에게 테스트가 왜 가끔 실패하는지 물어요. 봇이 파일�
 
 ## Status
 
-안정 릴리스는 macOS arm64 데스크톱 앱으로 나와요 (현재 버전은 [릴리스](https://releases.maru.chaeyn.com/desktop/0/latest/latest-mac.yml)와 [변경 이력](CHANGELOG.md)을 보세요). Maru Server는 macOS와 Linux에서 돌아요. 상태는 초기예요. 안정 릴리스는 나오지만, 릴리스 사이에 프로젝트가 빠르게 바뀌어요.
+안정 릴리스는 macOS arm64 데스크톱 앱으로 나와요 (현재 버전은 [릴리스](https://releases.maru.chaeyn.com/desktop/0/latest/latest-mac.yml)와 [변경 이력](CHANGELOG.md)을 보세요). Classify Server는 macOS와 Linux에서 돌아요. 상태는 초기예요. 안정 릴리스는 나오지만, 릴리스 사이에 프로젝트가 빠르게 바뀌어요.
 
 ## Install
 
 약 5분이 걸려요. 전체 안내: [docs/install.md](docs/install.md) (영어). AI 코딩 에이전트는 [INSTALL_FOR_AGENTS.md](INSTALL_FOR_AGENTS.md) ([llms.txt](llms.txt))를 따라 할 수 있고, GitHub 로그인이 필요 없어요.
 
-**Mac(Apple Silicon)에서.** 데스크톱 앱을 설치해요. 앱을 처음 열 때 이 Mac에 Maru Server를 설치하고 실행하므로 Node나 npm이 필요 없어요.
+**Mac(Apple Silicon)에서.** 데스크톱 앱을 설치해요. 앱을 처음 열 때 이 Mac에 Classify Server를 설치하고 실행하므로 Node나 npm이 필요 없어요.
 
 ```sh
 curl -fsSL https://maru.chaeyn.com/install.sh | sh
 ```
 
-[`releases.maru.chaeyn.com`](https://releases.maru.chaeyn.com)에서 서명과 공증을 마친 앱을 내려받아 SHA-512를 확인한 뒤 Applications에 설치해요. `MARU_CHANNEL=beta`는 Beta 라인을 설치해요. 직접 설치하려면 [최신 릴리스](https://github.com/chaeyn/maru/releases/latest)에서 안정 DMG를 내려받으세요. Maru를 열고 **Get started**를 따라가요.
+[`releases.maru.chaeyn.com`](https://releases.maru.chaeyn.com)에서 서명과 공증을 마친 앱을 내려받아 SHA-512를 확인한 뒤 Applications에 설치해요. `MARU_CHANNEL=beta`는 Beta 라인을 설치해요. 직접 설치하려면 [최신 릴리스](https://github.com/chaeyn/maru/releases/latest)에서 안정 DMG를 내려받으세요. Classify를 열고 **Get started**를 따라가요.
 
 **계속 켜 두는 Linux 서버에서.** Node 24+, npm, `make`, `python3`, C++ 컴파일러가 필요해요.
 
@@ -87,9 +85,9 @@ maru status
 
 ## Documents
 
-- [Maru는 이렇게 동작해요](docs/ko/how-maru-works.md): 서버, 기기, 봇, SOUL과 메모리, 커넥터, Worker, 팀, Routine, 승인을 쉬운 말로 설명해요.
+- [Classify는 이렇게 동작해요](docs/ko/how-maru-works.md): 서버, 기기, 봇, SOUL과 메모리, 커넥터, Worker, 팀, Routine, 승인을 쉬운 말로 설명해요.
 - [가이드](docs/ko/guide/README.md): Gmail 연결, Routine 만들기, Worker 실행, 팀 쓰기, Quick chat, 웹 검색 키 설정.
-- 영어 문서: [Install Maru](docs/install.md), [set up voice](docs/voice.md), [host your own Google gateway](docs/self-hosting-google-gateway.md).
+- 영어 문서: [Install Classify](docs/install.md), [set up voice](docs/voice.md), [host your own Google gateway](docs/self-hosting-google-gateway.md).
 
 ## How it's built
 
@@ -97,7 +95,7 @@ maru status
 flowchart LR
   App["데스크톱 앱<br/>Electron, React"]
   subgraph Host["내 컴퓨터"]
-    Server["Maru Server<br/>Node, SQLite, 127.0.0.1:8787"]
+    Server["Classify Server<br/>Node, SQLite, 127.0.0.1:8787"]
     Agents["에이전트 CLI<br/>ACP로 연결"]
   end
   Other["다른 기기<br/>Worker, 터미널"]
@@ -105,7 +103,7 @@ flowchart LR
   Apps["연결한 앱<br/>Gmail, Slack 등"]
 
   App <-->|"짝지은 뒤 WebSocket"| Server
-  Server -->|"Maru 도구를 MCP 서버로"| Agents
+  Server -->|"Classify 도구를 MCP 서버로"| Agents
   Server --> Other
   Server --> Models
   Server --> Apps
@@ -114,14 +112,14 @@ flowchart LR
 | 구성 요소                                             | 위치                                       |
 | ----------------------------------------------------- | ------------------------------------------ |
 | 데스크톱 앱 (Electron, React)                         | [`apps/desktop`](apps/desktop)             |
-| Maru Server (Node, SQLite)와 `maru` CLI               | [`apps/server`](apps/server)               |
+| Classify Server (Node, SQLite)와 `maru` CLI           | [`apps/server`](apps/server)               |
 | 프로토콜, runner, 로그인, 공용 패키지                 | [`packages/`](packages)                    |
 | 커넥터 카탈로그                                       | [`catalog/`](catalog)                      |
 | 내장 스킬과 선택 플러그인                             | [`skills/`](skills), [`plugins/`](plugins) |
 | Cloudflare Workers (설치 스크립트, Google 게이트웨이) | [`workers/`](workers)                      |
 | 랜딩 페이지                                           | [`apps/web`](apps/web)                     |
 
-에이전트 CLI는 자체 도구를 끈 채 Agent Client Protocol(ACP)로 구동해요. Maru의 도구는 MCP 서버로 CLI에 전달되므로 모든 행동이 Maru의 권한과 승인을 거쳐요.
+에이전트 CLI는 자체 도구를 끈 채 Agent Client Protocol(ACP)로 구동해요. Classify의 도구는 MCP 서버로 CLI에 전달되므로 모든 행동이 Classify의 권한과 승인을 거쳐요.
 
 설계와 결정: [제품](docs/PRODUCT.md), [스펙](docs/specs/) (코드보다 먼저 써요), [ADR](docs/adr/), [디자인 시스템](DESIGN.md).
 

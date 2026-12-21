@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Maru is pre-release. Only the latest `main` is supported.
+Classify is pre-release. Only the latest `main` is supported.
 
 ## Reporting a vulnerability
 
@@ -10,7 +10,7 @@ Please **do not open a public issue**. Use GitHub's private vulnerability report
 
 ## Scope notes
 
-Maru Server runs on a machine you host and can run tools there: shell commands, connectors, and Workers on paired devices. Treat anything that exposes the server, the remote terminal, credentials, or the approval/audit path as high severity.
+Classify Server runs on a machine you host and can run tools there: shell commands, connectors, and Workers on paired devices. Treat anything that exposes the server, the remote terminal, credentials, or the approval/audit path as high severity.
 
 ## Personal data
 

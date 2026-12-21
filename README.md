@@ -1,19 +1,17 @@
-# Maru
+# Classify
 
 [한국어](README.ko.md)
-
-> 마루 — the central floor of a hanok that every room opens onto.
 
 **Your own AI bots, on your machines.**
 Chat, terminals, files, and notes, with the subscriptions you already have.
 
-Maru is an open-source (Apache-2.0) AI workspace with its own server, **Maru Server**, that runs on a computer you own. The desktop app talks to your server; your bots, memory, and keys stay there.
+Classify is an open-source (Apache-2.0) AI workspace with its own server, **Classify Server**, that runs on a computer you own. The desktop app talks to your server; your bots, memory, and keys stay there.
 
 Website: [maru.chaeyn.com](https://maru.chaeyn.com)
 
 ## Demo
 
-![Maru demo: the Dev bot works through a flaky test with a live work trace while three Workers run, then an approval card holds an email until you decide](docs/assets/demo.gif)
+![Classify demo: the Dev bot works through a flaky test with a live work trace while three Workers run, then an approval card holds an email until you decide](docs/assets/demo.gif)
 
 You ask the Dev bot why a test is flaky. It reads files and runs the tests while three Workers keep running on other machines, then answers, and the trace lists every step. The Chief of Staff's drafted email waits on an approval card. The clip runs the desktop app on its invented English demo dataset; `npm run readme:gif` records it again.
 
@@ -56,19 +54,19 @@ Light theme: [Workers](images/screenshots/workers-light.png), [Models](images/sc
 
 ## Status
 
-Stable releases are published for the macOS arm64 desktop app (current: see [releases](https://releases.maru.chaeyn.com/desktop/0/latest/latest-mac.yml) and the [changelog](CHANGELOG.md)). Maru Server runs on macOS and Linux. Status: early. Stable releases ship, and the project changes quickly between them.
+Stable releases are published for the macOS arm64 desktop app (current: see [releases](https://releases.maru.chaeyn.com/desktop/0/latest/latest-mac.yml) and the [changelog](CHANGELOG.md)). Classify Server runs on macOS and Linux. Status: early. Stable releases ship, and the project changes quickly between them.
 
 ## Install
 
 About 5 minutes. Full guide: [docs/install.md](docs/install.md). An AI coding agent can follow [INSTALL_FOR_AGENTS.md](INSTALL_FOR_AGENTS.md) ([llms.txt](llms.txt)); it needs no GitHub sign-in.
 
-**On a Mac (Apple Silicon).** Install the desktop app. It installs and runs Maru Server on this Mac when it first opens, so you need no Node or npm.
+**On a Mac (Apple Silicon).** Install the desktop app. It installs and runs Classify Server on this Mac when it first opens, so you need no Node or npm.
 
 ```sh
 curl -fsSL https://maru.chaeyn.com/install.sh | sh
 ```
 
-It downloads the signed and notarized app from [`releases.maru.chaeyn.com`](https://releases.maru.chaeyn.com), checks its SHA-512, and installs it into Applications. `MARU_CHANNEL=beta` installs the Beta line. To install by hand, download the stable DMG from the [latest release](https://github.com/chaeyn/maru/releases/latest). Open Maru and follow **Get started**.
+It downloads the signed and notarized app from [`releases.maru.chaeyn.com`](https://releases.maru.chaeyn.com), checks its SHA-512, and installs it into Applications. `MARU_CHANNEL=beta` installs the Beta line. To install by hand, download the stable DMG from the [latest release](https://github.com/chaeyn/maru/releases/latest). Open Classify and follow **Get started**.
 
 **On a Linux server** that stays on. Needs Node 24+, npm, `make`, `python3`, and a C++ compiler.
 
@@ -87,10 +85,10 @@ The app updates itself. If it cannot connect, **Settings → Connection → Diag
 
 ## Documents
 
-- [How Maru works](docs/how-maru-works.md): the server, devices, bots, SOUL and memory, connectors, Workers, teams, routines, and approvals in plain words.
+- [How Classify works](docs/how-maru-works.md): the server, devices, bots, SOUL and memory, connectors, Workers, teams, routines, and approvals in plain words.
 - [Guides](docs/guide/README.md): [connect Gmail](docs/guide/connect-gmail.md), [make a routine](docs/guide/make-a-routine.md), [run a Worker](docs/guide/run-a-worker.md), [use a team](docs/guide/use-a-team.md), [ask in Quick chat](docs/guide/quick-chat.md), and [set up web search keys](docs/guide/web-search-keys.md).
-- [Install Maru](docs/install.md), [set up voice](docs/voice.md), and [host your own Google gateway](docs/self-hosting-google-gateway.md).
-- Korean: [Maru는 이렇게 동작해요](docs/ko/how-maru-works.md) and [가이드](docs/ko/guide/README.md).
+- [Install Classify](docs/install.md), [set up voice](docs/voice.md), and [host your own Google gateway](docs/self-hosting-google-gateway.md).
+- Korean: [Classify는 이렇게 동작해요](docs/ko/how-maru-works.md) and [가이드](docs/ko/guide/README.md).
 
 ## How it's built
 
@@ -98,7 +96,7 @@ The app updates itself. If it cannot connect, **Settings → Connection → Diag
 flowchart LR
   App["Desktop app<br/>Electron, React"]
   subgraph Host["Computer you own"]
-    Server["Maru Server<br/>Node, SQLite, 127.0.0.1:8787"]
+    Server["Classify Server<br/>Node, SQLite, 127.0.0.1:8787"]
     Agents["Agent CLIs<br/>over ACP"]
   end
   Other["Other devices<br/>Workers, terminals"]
@@ -106,7 +104,7 @@ flowchart LR
   Apps["Connected apps<br/>Gmail, Slack, and more"]
 
   App <-->|"WebSocket, after pairing"| Server
-  Server -->|"Maru tools as an MCP server"| Agents
+  Server -->|"Classify tools as an MCP server"| Agents
   Server --> Other
   Server --> Models
   Server --> Apps
@@ -115,7 +113,7 @@ flowchart LR
 | Part                                           | Where                                      |
 | ---------------------------------------------- | ------------------------------------------ |
 | Desktop app (Electron, React)                  | [`apps/desktop`](apps/desktop)             |
-| Maru Server (Node, SQLite) and the `maru` CLI  | [`apps/server`](apps/server)               |
+| Classify Server (Node, SQLite) and the `maru` CLI | [`apps/server`](apps/server)               |
 | Protocol, runner, sign-in, shared packages     | [`packages/`](packages)                    |
 | Connector catalog                              | [`catalog/`](catalog)                      |
 | Built-in skills and optional plugins           | [`skills/`](skills), [`plugins/`](plugins) |
@@ -123,7 +121,7 @@ flowchart LR
 | Landing page                                   | [`apps/web`](apps/web)                     |
 | Mobile app (Expo, iPhone and Android)          | [`apps/mobile`](apps/mobile)               |
 
-Agent CLIs are driven over the Agent Client Protocol (ACP) with their own tools turned off; Maru's tools reach them as an MCP server, so every action goes through Maru's permissions and approvals.
+Agent CLIs are driven over the Agent Client Protocol (ACP) with their own tools turned off; Classify's tools reach them as an MCP server, so every action goes through Classify's permissions and approvals.
 
 Design and decisions: [product](docs/PRODUCT.md), [specs](docs/specs/) (written before code), [ADRs](docs/adr/), [design system](DESIGN.md).
 
