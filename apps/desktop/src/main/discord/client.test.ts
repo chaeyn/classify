@@ -234,7 +234,7 @@ describe('Discord IPC client', () => {
     expect(text).not.toContain(BOT)
     expect(text).not.toContain(MESSAGE)
     expect(text).not.toContain(TITLE)
-    expect(text).toContain('https://github.com/chaeyn/maru')
+    expect(text).toContain('https://github.com/chaeyn/classify')
   })
 
   it('clears the activity when turned off or quit, and does not reconnect while off', async () => {
