@@ -74,7 +74,7 @@ export async function resumeOnJoined(db: DatabaseSync, device: JoinedDevice, req
     return { state: "failed", problem: answer.problem ?? NO_ANSWER };
   } catch (error) {
     if (error instanceof MethodError && error.code === "unavailable") {
-      if (error.message.startsWith("This needs a newer Maru")) return startOnJoined(db, device, request);
+      if (/^This needs a newer (?:Maru|Classify)\b/.test(error.message)) return startOnJoined(db, device, request);
       return { state: "offline", problem: `the device ${device.name} is offline` };
     }
     throw error;

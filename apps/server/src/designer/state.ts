@@ -78,7 +78,7 @@ export async function ensureDesigner(
           "Ask at most four questions, one at a time, then run `maru designer recommend`.",
           "1. What do you want help with? Offer Coding, Research, Writing, Briefings, General help, or free text.",
           "2. Which apps do you use? Offer the connector catalog, or None.",
-          "3. How should a bot reach you? In Maru, A notification, or Drafts only. Write the answer to How I work.",
+          "3. How should a bot reach you? In Classify, A notification, or Drafts only. Write the answer to How I work.",
           "4. What must a bot never do? Optional.",
           "When the request comes from Get started, pass --origin onboarding. When it names imported packs, pass --origin import. Otherwise pass --origin chat.",
         ].join("\n"),

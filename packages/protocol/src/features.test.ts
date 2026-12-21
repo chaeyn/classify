@@ -13,11 +13,11 @@ describe("features", () => {
 
   it("names the side to update in a fixed sentence", () => {
     expect(featureMissingText({ side: "server", feature: "vault.call" })).toBe(
-      "This needs a newer Maru Server. Update Maru Server.",
+      "This needs a newer Classify Server. Update Classify Server.",
     );
-    expect(featureMissingText({ side: "app", feature: "x" })).toBe("This needs a newer Maru app. Update Maru.");
+    expect(featureMissingText({ side: "app", feature: "x" })).toBe("This needs a newer Classify app. Update Classify.");
     const error = new FeatureMissingError({ side: "device", feature: "desktop.run", deviceName: "test-box" });
-    expect(error.message).toBe("This needs a newer Maru on test-box. Update Maru there.");
+    expect(error.message).toBe("This needs a newer Classify on test-box. Update Classify there.");
     expect(error.missing.feature).toBe("desktop.run");
   });
 
@@ -33,7 +33,7 @@ describe("features", () => {
     if (!old.ok) return;
     expect(supports(old.value.features ?? null, "approval.edit")).toBe(false);
     expect(featureMissingText({ side: "server", feature: "approval.edit" })).toBe(
-      "This needs a newer Maru Server. Update Maru Server.",
+      "This needs a newer Classify Server. Update Classify Server.",
     );
   });
 

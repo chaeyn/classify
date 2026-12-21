@@ -145,7 +145,7 @@ describe('voice service', () => {
       expect(await call()).toEqual({
         ok: false,
         code: 'outdated',
-        error: 'This needs a newer Maru Server. Update Maru Server.',
+        error: 'This needs a newer Classify Server. Update Classify Server.',
         missing: { side: 'server', feature: method },
       })
     }

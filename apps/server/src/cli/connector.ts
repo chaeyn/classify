@@ -501,7 +501,7 @@ const NO_BROWSER = "this machine has no browser (an ssh session or no display), 
 
 const CALLBACK_TIMED_OUT =
   "the sign-in callback timed out: the browser never came back to http://127.0.0.1 on this machine. " +
-  "A browser on another computer cannot reach it. Run again with --paste, or sign in from the Maru app: Connect apps";
+  "A browser on another computer cannot reach it. Run again with --paste, or sign in from the Classify app: Connect apps";
 
 function pasteHelp(reason: string | undefined, authorizeUrl: string): string {
   return [
@@ -509,7 +509,7 @@ function pasteHelp(reason: string | undefined, authorizeUrl: string): string {
     "Open this link in a browser and approve:",
     authorizeUrl,
     "The browser then shows a page that does not load. Copy the whole address from its address bar, paste it here, and press Enter.",
-    "Or sign in from the Maru app: Connect apps.",
+    "Or sign in from the Classify app: Connect apps.",
     "",
   ].join("\n");
 }

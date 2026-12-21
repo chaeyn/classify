@@ -18,7 +18,7 @@ const BUSY_PREFIX = "busy: ";
 
 const INSTALLED_BY_FILE = "installed-by";
 
-export const APP_INSTALL = "Maru Server on this Mac updates with the Maru app.";
+export const APP_INSTALL = "Classify Server on this Mac updates with the Classify app.";
 
 export interface ServerInstall {
   readonly by: "install.sh" | "app";
@@ -79,7 +79,7 @@ export function createSelfUpdate(deps: SelfUpdateDeps): SelfUpdate {
     if (order < 0)
       throw new MethodError(
         "invalid_params",
-        `Maru Server is ${displayVersion(from)} and does not move back to ${displayVersion(version)}`,
+        `Classify Server is ${displayVersion(from)} and does not move back to ${displayVersion(version)}`,
       );
     const install = deps.install;
     if (install?.by === "app") throw new MethodError("unavailable", APP_INSTALL);
@@ -116,7 +116,7 @@ export function createSelfUpdate(deps: SelfUpdateDeps): SelfUpdate {
       if (installed.code !== 0) {
         throw new MethodError(
           "unavailable",
-          `The server update failed: ${lastLine(installed.output)}. Maru Server keeps running ${displayVersion(from)}.`,
+          `The server update failed: ${lastLine(installed.output)}. Classify Server keeps running ${displayVersion(from)}.`,
         );
       }
       const service = deps.service;
@@ -129,7 +129,7 @@ export function createSelfUpdate(deps: SelfUpdateDeps): SelfUpdate {
           const reason = error instanceof Error ? error.message : "the service unit could not be updated";
           throw new MethodError(
             "unavailable",
-            `The server update failed: ${reason}. Maru Server keeps running ${displayVersion(from)}.`,
+            `The server update failed: ${reason}. Classify Server keeps running ${displayVersion(from)}.`,
           );
         }
       }

@@ -286,7 +286,10 @@ describe('Workers from Maru Server', () => {
     await vi.waitFor(() => expect(chief.last()).toHaveLength(2))
     await expect(
       h.api.switchAccount?.({ agentId: 'chief', workerId: 'claude-run', account: 'claude-b' }),
-    ).resolves.toEqual({ ok: false, error: 'This needs a newer Maru Server. Update Maru Server.' })
+    ).resolves.toEqual({
+      ok: false,
+      error: 'This needs a newer Classify Server. Update Classify Server.',
+    })
     expect(h.server.requests.some((request) => request.method === 'worker.switch')).toBe(false)
   })
 
@@ -707,7 +710,7 @@ describe('Workers from Maru Server', () => {
       expect(chief.last().find((row) => row.id === 'term')?.serverTerminal).toBe(true),
     )
     expect(featureMissingText({ side: 'server', feature: 'terminal.openState' })).toBe(
-      'This needs a newer Maru Server. Update Maru Server.',
+      'This needs a newer Classify Server. Update Classify Server.',
     )
 
     const attached = await h.api.terminalAttach?.({

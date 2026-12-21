@@ -540,7 +540,7 @@ export function pdfText(bytes: Uint8Array): string {
   }
   const text = pages.join("\n\n").replace(/\n{3,}/g, "\n\n").trim();
   if (text.replace(/\s/g, "").length === 0) {
-    throw new DocTextError("the PDF has no text Maru can read: it may be a scan, or its fonts have no text map");
+    throw new DocTextError("the PDF has no text Classify can read: it may be a scan, or its fonts have no text map");
   }
   return text;
 }

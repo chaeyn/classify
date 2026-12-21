@@ -48,7 +48,7 @@ describe('SOUL service', () => {
     expect(await createSoulService(server).get('bot-1')).toMatchObject({
       ok: false,
       code: 'outdated',
-      error: 'This needs a newer Maru Server. Update Maru Server.',
+      error: 'This needs a newer Classify Server. Update Classify Server.',
     })
   })
 })

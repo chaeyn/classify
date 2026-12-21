@@ -385,7 +385,7 @@ describe("embedded cua-driver daemon", () => {
     const killed: string[] = [];
     const silent = (path: string): DaemonChild => ({ kill: () => killed.push(path), once: () => undefined });
     const socket = embeddedDaemon({ socketPath, spawnDaemon: silent, startMs: 300 });
-    await expect(socket(driver)).rejects.toThrow("The cua-driver bundled with Maru did not start.");
+    await expect(socket(driver)).rejects.toThrow("The cua-driver bundled with Classify did not start.");
     expect(killed).toEqual([driver]);
   });
 });

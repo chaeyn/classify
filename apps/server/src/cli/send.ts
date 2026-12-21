@@ -15,7 +15,7 @@ export const SEND_USAGE = `  send [--file <path>]... [--progress | --quiet] [tex
 `;
 
 const SEVERAL_FILES_NEED_NEWER_SERVER =
-  "This needs a newer Maru server to send several files in one message. Update Maru, or send each file with its own maru send.";
+  "This needs a newer Classify Server to send several files in one message. Update Classify, or send each file with its own maru send.";
 
 export function parseSendArgs(argv: readonly string[]): SendArgs {
   const files: string[] = [];

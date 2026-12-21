@@ -125,7 +125,7 @@ async function prepareApiKeyClaudeHome(
       account: accountId,
       problem: error instanceof Error ? error.message : String(error),
     });
-    throw new MethodError("unavailable", "Maru could not prepare this account's Claude folder.");
+    throw new MethodError("unavailable", "Classify could not prepare this account's Claude folder.");
   }
 }
 

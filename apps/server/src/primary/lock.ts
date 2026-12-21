@@ -24,7 +24,7 @@ const TARGET_METHODS: ReadonlySet<MethodName> = new Set([
 
 export const MOVE_LIMIT_MS = 30 * 60_000;
 
-export const RESTARTED = "Maru Server restarted during the move.";
+export const RESTARTED = "Classify Server restarted during the move.";
 export const TIMED_OUT = "The move took longer than 30 minutes.";
 
 export const KEEP_MS = 7 * 24 * 60 * 60_000;

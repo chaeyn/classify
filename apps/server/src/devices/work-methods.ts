@@ -19,7 +19,7 @@ const AUDIT_MAX = 500;
 export function deviceOffline(device: Pick<Device, "name">): MethodError {
   return new MethodError(
     "unavailable",
-    `device ${device.name} is offline. Maru must be running on it. Ask whether to wait, then run this again with --wait <seconds>.`,
+    `device ${device.name} is offline. Classify must be running on it. Ask whether to wait, then run this again with --wait <seconds>.`,
   );
 }
 
@@ -132,7 +132,7 @@ function workDevice(db: DatabaseSync, id: string): Device {
   const kind = device.kind === "ssh" ? "an ssh" : "a client";
   throw new MethodError(
     "unavailable",
-    `device ${device.name} is ${kind} device. Files need Maru Server on it: run maru serve --join there.`,
+    `device ${device.name} is ${kind} device. Files need Classify Server on it: run maru serve --join there.`,
   );
 }
 

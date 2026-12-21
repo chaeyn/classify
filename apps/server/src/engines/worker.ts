@@ -56,7 +56,7 @@ export const ENGINES: Readonly<Record<WorkerEngineName, WorkerEngine>> = {
       },
       {
         pattern: /Select login method|Paste code here if prompted/,
-        reason: "Claude Code is not signed in for this Worker. Sign in to the account in Maru, then start the Worker again.",
+        reason: "Claude Code is not signed in for this Worker. Sign in to the account in Classify, then start the Worker again.",
       },
       {
         pattern: /Press Enter to continue/,

@@ -124,7 +124,7 @@ describe("speech sessions", () => {
     const missing = setup(fakeTts({ check: { ready: false, reason: "no_model" } })).voice;
     await expect(missing.speakOpen({}, "Hello.")).rejects.toMatchObject({
       code: "unavailable",
-      message: "No text-to-speech engine is ready on Maru Server (canora-korean: no model).",
+      message: "No text-to-speech engine is ready on Classify Server (canora-korean: no model).",
     });
   });
 

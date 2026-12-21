@@ -285,7 +285,7 @@ function engineOf(engine: string | null | undefined): WorkerEngine | null {
 
 function assertTakesEnv(db: DatabaseSync, caller: Caller, params: Params<"worker.start">, now: string): void {
   if (!launchesOnStart(params)) {
-    throw new MethodError("invalid_params", "--env goes only to a terminal or local-agent Worker that Maru launches");
+    throw new MethodError("invalid_params", "--env goes only to a terminal or local-agent Worker that Classify launches");
   }
   assertLendable(
     db,
@@ -301,7 +301,7 @@ function assertTakesAccount(db: DatabaseSync, params: Params<"worker.start">, la
     return;
   }
   if (!launching || isAcpWorker({ engine: params.engine ?? null })) {
-    throw new MethodError("invalid_params", "an account goes only to a Claude Code Worker that Maru launches");
+    throw new MethodError("invalid_params", "an account goes only to a Claude Code Worker that Classify launches");
   }
   claudeLaunchAccountFor(db, params.engine, params.account ?? "");
   if (params.device !== undefined && readDevice(db, params.device)?.kind !== "primary") {
@@ -325,7 +325,7 @@ function assertTakesModel(engine: string | undefined): void {
   const known = engineOf(engine);
   if (known === null) throw new MethodError("invalid_params", "a model needs an engine");
   if (known.modelFlag === undefined && acpEngineEntry(engine)?.sessionModel !== true) {
-    throw new MethodError("invalid_params", `${known.label} takes no model from Maru; choose it in ${known.label}'s own settings`);
+    throw new MethodError("invalid_params", `${known.label} takes no model from Classify; choose it in ${known.label}'s own settings`);
   }
 }
 
@@ -1301,7 +1301,7 @@ export async function stopRun(source: RunsSource, target: TmuxTarget, id: RunId)
   await source.tmux(targetTmuxArgs(target, ["send-keys", "-t", windowArg(target), "C-c"]));
   if (await windowClosed(source, target, STOP_GRACE_MS)) return null;
   await source.tmux(targetTmuxArgs(target, ["kill-window", "-t", windowArg(target)]));
-  return (await isWindowAlive(source.tmux, target)) ? "Maru could not close the worker's terminal." : null;
+  return (await isWindowAlive(source.tmux, target)) ? "Classify could not close the worker's terminal." : null;
 }
 
 async function windowClosed(source: RunsSource, target: TmuxTarget, graceMs: number): Promise<boolean> {
@@ -1314,7 +1314,7 @@ async function windowClosed(source: RunsSource, target: TmuxTarget, graceMs: num
 }
 
 function problemOf(error: unknown): string {
-  return error instanceof Error ? error.message : "Maru could not reach the worker's device.";
+  return error instanceof Error ? error.message : "Classify could not reach the worker's device.";
 }
 
 async function markFollowUp(run: OpenRun): Promise<void> {

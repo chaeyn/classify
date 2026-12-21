@@ -305,7 +305,7 @@ var OPS = {
     return { moved: p.uid, subject: subject, from: p.mailbox, to: p.to };
   },
   mail_delete: function (p) {
-    if (isTrash(p.mailbox)) fail("That message is already in Trash. Maru does not delete mail for good.");
+    if (isTrash(p.mailbox)) fail("That message is already in Trash. Classify does not delete mail for good.");
     var m = mailbox(p.mailbox).messages.byId(p.uid);
     var subject = subjectOf(m), from = m.sender();
     Application("Mail").delete(m);

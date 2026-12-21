@@ -31,7 +31,7 @@ function keptMove(dataDir: string): MoveRecord {
 }
 
 function notToldText(record: MoveRecord): string {
-  return `${record.target.name} could not be told to stop. If it still runs, it keeps acting as a main device. Stop Maru there first.`;
+  return `${record.target.name} could not be told to stop. If it still runs, it keeps acting as a main device. Stop Classify there first.`;
 }
 
 export async function goBack(input: {

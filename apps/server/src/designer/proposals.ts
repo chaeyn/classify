@@ -48,7 +48,7 @@ const STOP_WORDS = new Set(
 );
 
 const REACH_LINES: Readonly<Record<string, string>> = {
-  maru: "Reach me in Maru.",
+  maru: "Reach me in Classify.",
   notification: "Reach me with a notification.",
   drafts: "Leave drafts only; do not send.",
 };

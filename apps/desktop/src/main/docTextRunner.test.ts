@@ -43,7 +43,7 @@ describe('docTextReply', () => {
   it('passes on why a file has no text', () => {
     const reply = docTextReply(new Uint8Array([0, 1, 2]))
     expect(reply.ok).toBe(false)
-    expect(reply).toMatchObject({ reason: expect.stringContaining('Maru reads') })
+    expect(reply).toMatchObject({ reason: expect.stringContaining('Classify reads') })
   })
 })
 

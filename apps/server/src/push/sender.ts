@@ -59,7 +59,7 @@ export function createPushSender(deps: PushDeps): PushSender {
     }
     if (announced.has(approval.id)) return null;
     announced.add(approval.id);
-    return { kind: "approval", approval, title: readBot(db, approval.bot)?.name ?? "Maru" };
+    return { kind: "approval", approval, title: readBot(db, approval.bot)?.name ?? "Classify" };
   };
 
   const badge = (): number => {

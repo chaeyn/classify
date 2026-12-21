@@ -95,7 +95,7 @@ export function requireExecDevice(db: ExecServices["db"], id: string): Device {
   const device = readDevice(db, id);
   if (device === null) throw new MethodError("not_found", `no device ${id}`);
   if (device.revoked) throw new MethodError("conflict", `the device ${device.name} is revoked`);
-  if (device.kind === "client") throw new MethodError("forbidden", `${device.name} only shows Maru; it does not run commands`);
+  if (device.kind === "client") throw new MethodError("forbidden", `${device.name} only shows Classify; it does not run commands`);
   return device;
 }
 
@@ -188,7 +188,7 @@ function offline(device: Device): (error: unknown) => never {
     if (error.message.endsWith(" is offline")) {
       throw new MethodError(
         "unavailable",
-        `device ${device.name} is offline. Maru must be running on it. Ask whether to wait, then run this again with --wait <seconds>.`,
+        `device ${device.name} is offline. Classify must be running on it. Ask whether to wait, then run this again with --wait <seconds>.`,
       );
     }
     if (error.message.endsWith(" disconnected")) {

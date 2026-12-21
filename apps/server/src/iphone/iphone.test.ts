@@ -224,12 +224,12 @@ describe("iPhone: routed to a joined device", () => {
     const offline = await callConnection(db, secrets, mcp, "iphone-here", "iphone_read", {}, NOW);
     expect(offline).toEqual({ ok: true, result: { content: [{ type: "text", text: offlineText("Test Mac") }], isError: true } });
     expect(offlineText("Test Mac")).toBe(
-      "Test Mac is offline, and the iPhone on this connection is reached through that computer. Open Maru on Test Mac or wake it, then try again.",
+      "Test Mac is offline, and the iPhone on this connection is reached through that computer. Open Classify on Test Mac or wake it, then try again.",
     );
     expect(readConnection(db, "iphone-here")?.state).toBe("connected");
     db.prepare("UPDATE devices SET revoked_at = ? WHERE id = ?").run(NOW, "dev-mac");
     const gone = await callConnection(db, secrets, mcp, "iphone-here", "iphone_read", {}, NOW);
-    expect(JSON.stringify(gone)).toContain("no longer joined to Maru");
+    expect(JSON.stringify(gone)).toContain("no longer joined to Classify");
   });
 
   it("runs on the primary itself, and says when the primary cannot run iph", async () => {

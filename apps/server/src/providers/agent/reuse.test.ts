@@ -457,7 +457,7 @@ describe("one Claude Code process per conversation", () => {
   it("retries once with a fresh process when the maru MCP server fails to start, then fails the turn", async () => {
     const fixture = setup({ env: { MARU_FAKE_MCP_FAIL: "1" } });
     await expect(turn(fixture.provider, "conv-1", [user("hello")])).rejects.toThrow(
-      "Maru tools could not start: Its tools are unavailable in this session. Synthetic MCP error.",
+      "Classify tools could not start: Its tools are unavailable in this session. Synthetic MCP error.",
     );
     const sessions = opened(fixture.fakeDir);
     expect(sessions).toHaveLength(2);

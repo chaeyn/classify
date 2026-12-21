@@ -28,7 +28,7 @@ export type TerminalArgs =
 export const TERMINAL_USAGE = `  terminal open (--run <id> --device <id> | --worker <id>) [--control] [--state]
                                        print a terminal path and its expiry
   terminal new --device <id> [--folder <path>] -- <cmd> <args…>
-                                       ask the person, then open a terminal tab in the Maru
+                                       ask the person, then open a terminal tab in the Classify
                                        app or the device's terminal; no shell operators, no sudo
 `;
 
@@ -127,7 +127,7 @@ export async function runTerminal(
       env,
     );
     return opened.opened === "app"
-      ? `Opened in Maru Terminal on ${args.device}.\n`
+      ? `Opened in Classify Terminal on ${args.device}.\n`
       : `Opened in the system terminal on ${args.device}.\n`;
   }
   const opened = await callMethod(

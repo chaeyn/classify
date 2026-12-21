@@ -62,7 +62,7 @@ export async function installService(options: InstallServiceOptions): Promise<In
   if (options.platform === "darwin") return installLaunchd(options, env, run, uid, await servicePath(env, options.capturePath));
   throw new DaemonError(
     "refused",
-    `maru service install does not support ${options.platform}. Run maru serve and maru unlock. Maru does not write a plain-text key file.`,
+    `maru service install does not support ${options.platform}. Run maru serve and maru unlock. Classify does not write a plain-text key file.`,
   );
 }
 
@@ -125,7 +125,7 @@ async function installSystemd(
   if (existing === "empty") {
     throw new DaemonError(
       "refused",
-      "the encrypted credential is empty. Maru will not replace it with a new key, because that would orphan secrets.enc.",
+      "the encrypted credential is empty. Classify will not replace it with a new key, because that would orphan secrets.enc.",
     );
   }
   if (existing === "missing") await encryptKey(run, credentialPath);
@@ -162,7 +162,7 @@ async function ensureLinger(run: CommandRunner, user: string): Promise<string[]>
 }
 
 function warning(user: string): string {
-  return `Maru stops when you sign out of this computer. Run: sudo loginctl enable-linger ${user}`;
+  return `Classify stops when you sign out of this computer. Run: sudo loginctl enable-linger ${user}`;
 }
 
 async function enableSystemd(run: CommandRunner): Promise<void> {
@@ -305,7 +305,7 @@ async function encryptKey(run: CommandRunner, dest: string): Promise<void> {
     if (result.status !== 0) {
       const detail = redact(result.stderr.toString("utf8"), [key]);
       const suffix = detail.length > 0 ? `: ${detail}` : "";
-      throw new DaemonError("refused", `systemd-creds failed${suffix}. Maru will not write a plain-text key file.`);
+      throw new DaemonError("refused", `systemd-creds failed${suffix}. Classify will not write a plain-text key file.`);
     }
   } finally {
     key.fill(0);
@@ -327,7 +327,7 @@ function systemdUnit(options: {
     : [`LoadCredentialEncrypted=${systemdWord(`${CREDENTIAL_NAME}:${options.credentialPath}`)}`];
   return [
     "[Unit]",
-    "Description=Maru Server",
+    "Description=Classify Server",
     "After=default.target",
     "",
     "[Service]",
@@ -422,7 +422,7 @@ async function credentialState(path: string): Promise<"missing" | "ready" | "emp
   try {
     const info = await stat(path);
     if (!info.isFile()) {
-      throw new DaemonError("refused", "the encrypted credential path is not a file. Maru will not replace it.");
+      throw new DaemonError("refused", "the encrypted credential path is not a file. Classify will not replace it.");
     }
     return info.size === 0 ? "empty" : "ready";
   } catch (error) {

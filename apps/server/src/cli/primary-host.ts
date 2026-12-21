@@ -156,7 +156,7 @@ async function waitUntil(done: () => Promise<boolean>): Promise<void> {
     if (Date.now() > deadline)
       throw new DaemonError(
         "unavailable",
-        "Maru Server did not answer in time",
+        "Classify Server did not answer in time",
       );
     await new Promise((resolve) => setTimeout(resolve, 250));
   }

@@ -76,7 +76,7 @@ describe("maru vault", () => {
     try {
       const refused = runVault({ action: "embeddings", url: "http://127.0.0.1:11434", model: null }, socketPath);
       await expect(refused).rejects.toThrow(FeatureMissingError);
-      await expect(refused).rejects.toThrow("This needs a newer Maru Server. Update Maru Server.");
+      await expect(refused).rejects.toThrow("This needs a newer Classify Server. Update Classify Server.");
       expect(methods).toEqual(["vault.embeddings"]);
     } finally {
       await new Promise((resolve) => {

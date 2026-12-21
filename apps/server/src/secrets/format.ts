@@ -75,11 +75,11 @@ export function openSealed(blob: Buffer, key: Buffer): Buffer {
 
 function parseSealed(blob: Buffer): ParsedSealed {
   if (blob.length < HEADER_BYTES + NONCE_BYTES + TAG_BYTES) {
-    throw new DaemonError("malformed", "secrets.enc is not a Maru sealed store");
+    throw new DaemonError("malformed", "secrets.enc is not a Classify sealed store");
   }
   const header = blob.subarray(0, HEADER_BYTES);
   if (!header.subarray(0, 4).equals(MAGIC) || header.readUInt8(4) !== VERSION) {
-    throw new DaemonError("malformed", "secrets.enc is not a Maru sealed store");
+    throw new DaemonError("malformed", "secrets.enc is not a Classify sealed store");
   }
   const kdfByte = header.readUInt8(5);
   const iterations = header.readUInt32BE(6);
@@ -102,7 +102,7 @@ function kdfOf(kdfByte: number, iterations: number): SealKdf {
   if (kdfByte === KDF_PBKDF2 && iterations >= MIN_ITERATIONS && iterations <= MAX_ITERATIONS) {
     return "pbkdf2";
   }
-  throw new DaemonError("malformed", "secrets.enc is not a Maru sealed store");
+  throw new DaemonError("malformed", "secrets.enc is not a Classify sealed store");
 }
 
 function assertKey(key: Buffer): void {

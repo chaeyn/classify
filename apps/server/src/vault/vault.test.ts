@@ -253,9 +253,9 @@ describe("the vault location", () => {
     const host = new VaultHost({ db: database(), dataDir: tempFolder(), home, watch: false });
     hosts.push(host);
     const status = await host.status();
-    expect(status).toEqual({ path: join(home, "Maru Vault"), git: true, notes: 3 });
-    expect(readFileSync(join(home, "Maru Vault", "README.md"), "utf8")).toContain("Obsidian");
-    expect(readFileSync(join(home, "Maru Vault", ".gitignore"), "utf8")).toContain(".trash/");
+    expect(status).toEqual({ path: join(home, "Classify Vault"), git: true, notes: 3 });
+    expect(readFileSync(join(home, "Classify Vault", "README.md"), "utf8")).toContain("Obsidian");
+    expect(readFileSync(join(home, "Classify Vault", ".gitignore"), "utf8")).toContain(".trash/");
     expect(execFileSync("git", ["-C", status.path, "log", "--format=%s"], { encoding: "utf8" }).trim()).toBe("add Home.md and Index.md\nStart the vault");
   });
 

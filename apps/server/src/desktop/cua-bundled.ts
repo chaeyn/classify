@@ -225,7 +225,7 @@ export function embeddedDaemon(options: EmbeddedDaemonOptions): EmbeddedDaemon {
     child.stdin?.end();
     child.kill();
     running = null;
-    throw new Error("The cua-driver bundled with Maru did not start.");
+    throw new Error("The cua-driver bundled with Classify did not start.");
   };
 
   const socket = (path: string): Promise<string> => {

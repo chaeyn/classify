@@ -337,8 +337,8 @@ describe("terminal.new", () => {
     expect(listed.approvals.find((entry) => entry.id === id)).toMatchObject({
       kind: "ask",
       tool: "terminal.new",
-      summary: "Open a Maru Terminal tab on primary in ~/work: gh auth login",
-      detail: "Device: primary\nFolder: ~/work\nOpens in: Maru Terminal tab\nCommand: gh auth login",
+      summary: "Open a Classify Terminal tab on primary in ~/work: gh auth login",
+      detail: "Device: primary\nFolder: ~/work\nOpens in: Classify Terminal tab\nCommand: gh auth login",
       state: "pending",
     });
     await callMethod(world.daemon.socketPath, "approval.resolve", { id, decision: "allow-once", key: randomUUID() });
@@ -386,7 +386,7 @@ describe("terminal.new", () => {
       await refusal(callMethod(world.daemon.socketPath, "terminal.new", { device, command: ["echo", "ok"] }, 30_000, env)),
     ).toMatchObject({
       code: "unavailable",
-      message: "This needs a newer Maru on Maru (desktop). Update Maru there.",
+      message: "This needs a newer Classify on Maru (desktop). Update Classify there.",
     });
     expect((await callMethod(world.daemon.socketPath, "approval.list", {})).approvals).toEqual([]);
     expect(asks).toEqual([]);

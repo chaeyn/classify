@@ -78,13 +78,13 @@ describe("maru team routing on an old server", () => {
       const listed = await run(["team", "routing", "ls"], { env: { MARU_HOME: dir }, home: dir });
       expect(listed.exitCode).toBe(1);
       expect(listed.stdout).toBe("");
-      expect(listed.stderr).toBe("maru: This needs a newer Maru Server. Update Maru Server.\n");
+      expect(listed.stderr).toBe("maru: This needs a newer Classify Server. Update Classify Server.\n");
       const added = await run(["team", "routing", "add", "--bot", "Ada", "upload a beta", "--team", "team-1"], {
         env: { MARU_HOME: dir },
         home: dir,
       });
       expect(added.exitCode).toBe(1);
-      expect(added.stderr).toBe("maru: This needs a newer Maru Server. Update Maru Server.\n");
+      expect(added.stderr).toBe("maru: This needs a newer Classify Server. Update Classify Server.\n");
       expect(methods).toEqual(["team.routing.read", "team.routing.change"]);
     } finally {
       await new Promise<void>((resolve) => {

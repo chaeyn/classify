@@ -912,8 +912,8 @@ function expectedReport(messages: number): string {
     "",
     "Skipped:",
     `- compaction ${BUILD}:4: compacted`,
-    `- session ${MARU}: a Maru Worker`,
-    `- session ${STORED}: a Maru Worker`,
+    `- session ${MARU}: a Classify Worker`,
+    `- session ${STORED}: a Classify Worker`,
     `- subagent ${PARSER}/agent-1: subagents are not imported`,
     `- transcript projects/${PROJECT}/${BUILD}.jsonl:5: did not parse`,
   ].join("\n").concat("\n");

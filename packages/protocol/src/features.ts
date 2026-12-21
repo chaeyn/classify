@@ -16,11 +16,11 @@ export function supports(features: Features, feature: string): boolean {
 export function featureMissingText(missing: FeatureMissing): string {
   switch (missing.side) {
     case "server":
-      return "This needs a newer Maru Server. Update Maru Server.";
+      return "This needs a newer Classify Server. Update Classify Server.";
     case "app":
-      return "This needs a newer Maru app. Update Maru.";
+      return "This needs a newer Classify app. Update Classify.";
     case "device":
-      return `This needs a newer Maru on ${missing.deviceName}. Update Maru there.`;
+      return `This needs a newer Classify on ${missing.deviceName}. Update Classify there.`;
   }
 }
 

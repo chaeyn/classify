@@ -155,12 +155,12 @@ describe('server devices service', () => {
     const status = await client.devices.computer('primary')
     expect(status).toEqual({
       ok: false,
-      error: 'This needs a newer Maru Server. Update Maru Server.',
+      error: 'This needs a newer Classify Server. Update Classify Server.',
       missing: true,
     })
     expect(await client.devices.grant('primary')).toEqual({
       ok: false,
-      text: 'This needs a newer Maru Server. Update Maru Server.',
+      text: 'This needs a newer Classify Server. Update Classify Server.',
     })
   })
 

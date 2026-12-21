@@ -15,7 +15,7 @@ describe("a changed system prompt note", () => {
   });
 
   it("keeps a budget note apart from the commands section", () => {
-    const commands = "# Maru\nRun maru send.";
+    const commands = "# Classify\nRun maru send.";
     const before = `${commands}\n\n[budget] memory is at 80% of the 20000 character budget\n\n# Skills\nmaru`;
     const after = `${commands}\n\n[cut] facts: kept 5800 of 12000 characters\n\n# Skills\nmaru`;
     expect(changedSystemNote(before, after)).toBe(

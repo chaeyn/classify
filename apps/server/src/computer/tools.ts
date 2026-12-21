@@ -33,7 +33,7 @@ function tool(name: string, effect: ToolEffect, description: string, properties:
 
 export const MAC_TOOLS: readonly MacTool[] = [
   tool("mac_list_apps", "read", "List the running apps with their pid. Start here.", {}),
-  tool("mac_open_app", "write", "Open an app by its name, such as Maru or Finder, or bring it to the front.", { app: { type: "string", minLength: 1, maxLength: 64 }, in_use_ok: IN_USE_OK }, ["app"]),
+  tool("mac_open_app", "write", "Open an app by its name, such as Classify or Finder, or bring it to the front.", { app: { type: "string", minLength: 1, maxLength: 64 }, in_use_ok: IN_USE_OK }, ["app"]),
   tool("mac_list_windows", "read", "List an app's windows with their window_id.", { pid: PID }, ["pid"]),
   tool(
     "mac_get_window_state",
@@ -117,7 +117,7 @@ export function planMacCall(name: string, raw: unknown): MacPlan {
       return cua("list_apps", {}, "json");
     case "mac_open_app": {
       const app = typeof args["app"] === "string" ? args["app"].trim() : "";
-      return APP_PATTERN.test(app) ? { kind: "open", app } : refuse("Give the app's name, such as Maru or Finder.");
+      return APP_PATTERN.test(app) ? { kind: "open", app } : refuse("Give the app's name, such as Classify or Finder.");
     }
     case "mac_list_windows": {
       const pid = whole(args["pid"]);

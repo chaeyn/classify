@@ -22,7 +22,7 @@ export const REMOTE_PATH =
   'n=$(ls -d "$HOME"/.nvm/versions/node/*/bin 2>/dev/null | sort -V | tail -n 1); PATH="$HOME/.local/bin:${n:+$n:}$PATH"';
 const MARU = `${REMOTE_PATH} maru`;
 const NODE_HINT =
-  " Maru needs Node 24 or newer, and `node -v` must work over non-interactive ssh (a Node set up only in ~/.zshrc or ~/.bashrc is not found).";
+  " Classify needs Node 24 or newer, and `node -v` must work over non-interactive ssh (a Node set up only in ~/.zshrc or ~/.bashrc is not found).";
 const NOT_FOUND = 127;
 const TIMEOUT_MS = 30 * 60_000;
 
@@ -184,6 +184,6 @@ async function installerCopy(options: SshCarryOptions): Promise<string> {
   }
   throw new DaemonError(
     "refused",
-    `Maru Server is not installed on ${options.host}, and this computer has no installer copy to send. Install it there first.`,
+    `Classify Server is not installed on ${options.host}, and this computer has no installer copy to send. Install it there first.`,
   );
 }

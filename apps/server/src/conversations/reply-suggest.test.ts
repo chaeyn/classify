@@ -781,7 +781,7 @@ describe("suggestion old peers", () => {
     expect(supports(["hello"], "conversation.suggestReply")).toBe(false);
     expect(supports(["hello"], "conversation.suggestReply.mark")).toBe(false);
     expect(featureMissingText({ side: "server", feature: "conversation.suggestReply" })).toBe(
-      "This needs a newer Maru Server. Update Maru Server.",
+      "This needs a newer Classify Server. Update Classify Server.",
     );
   });
 });

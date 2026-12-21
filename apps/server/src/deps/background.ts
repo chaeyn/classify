@@ -203,7 +203,7 @@ class Installer {
       if (before.pinned) {
         return this.settle({ id: "cua-driver", version: before.release, state: "present", reason: null, command: null, bundled: true }, "bundled", CUA_DRIVER_PIN);
       }
-      const reason = `The cua-driver bundled with Maru reports ${before.release ?? "no version"}, not ${CUA_DRIVER_PIN}. Reinstall Maru.`;
+      const reason = `The cua-driver bundled with Classify reports ${before.release ?? "no version"}, not ${CUA_DRIVER_PIN}. Reinstall Classify.`;
       return this.settle({ id: "cua-driver", version: before.release, state: "failed", reason, command: null, bundled: true }, "failed", CUA_DRIVER_PIN);
     }
     if (before.pinned) return this.settle({ id: "cua-driver", version: before.release, state: "present", reason: null, command: null }, "present", CUA_DRIVER_PIN);

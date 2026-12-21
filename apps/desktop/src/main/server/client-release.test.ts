@@ -46,7 +46,7 @@ describe('release check', () => {
     expect(client.status()).toMatchObject({
       kind: 'refused',
       code: 'version_mismatch',
-      reason: expect.stringContaining('Update Maru Server to 0.1.0'),
+      reason: expect.stringContaining('Update Classify Server to 0.1.0'),
     })
   })
 
@@ -59,7 +59,7 @@ describe('release check', () => {
     const status = client.status()
     expect(status.kind).toBe('refused')
     if (status.kind === 'refused') {
-      expect(status.reason).toContain('Update Maru to 0.2.0')
+      expect(status.reason).toContain('Update Classify to 0.2.0')
       expect(status.reason).toContain('This app is 0.1.0')
     }
   })
@@ -101,7 +101,7 @@ describe('feature negotiation', () => {
     await expect(client.call('vault.status', {})).rejects.toMatchObject({
       name: 'FeatureMissingError',
       missing: { side: 'server', feature: 'vault.status' },
-      message: 'This needs a newer Maru Server. Update Maru Server.',
+      message: 'This needs a newer Classify Server. Update Classify Server.',
     })
     expect(server.requests.some((request) => request.method === 'vault.status')).toBe(false)
   })
@@ -114,7 +114,7 @@ describe('feature negotiation', () => {
     await until(() => client.status().kind === 'connected')
     await expect(client.call('vault.status', {})).rejects.toMatchObject({
       name: 'FeatureMissingError',
-      message: 'This needs a newer Maru Server. Update Maru Server.',
+      message: 'This needs a newer Classify Server. Update Classify Server.',
     })
   })
 

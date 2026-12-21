@@ -106,10 +106,10 @@ describe("maru team route-log", () => {
     try {
       const refused = runTeam({ action: "route-log", format: "text" }, socketPath);
       await expect(refused).rejects.toThrow(FeatureMissingError);
-      await expect(refused).rejects.toThrow("This needs a newer Maru Server. Update Maru Server.");
+      await expect(refused).rejects.toThrow("This needs a newer Classify Server. Update Classify Server.");
       const handoff = runTeam({ action: "handoff", bot: "scout" }, socketPath);
       await expect(handoff).rejects.toThrow(FeatureMissingError);
-      await expect(handoff).rejects.toThrow("This needs a newer Maru Server. Update Maru Server.");
+      await expect(handoff).rejects.toThrow("This needs a newer Classify Server. Update Classify Server.");
       expect(methods).toEqual(["team.routeLog", "team.handoff"]);
     } finally {
       await new Promise<void>((resolve) => {

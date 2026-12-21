@@ -38,16 +38,16 @@ export const SERVICE_TITLE: Readonly<Record<ICloudService, string>> = {
 };
 
 export function settingsPath(service: ICloudService): string {
-  if (service === "mail") return "System Settings → Privacy & Security → Automation, and allow Maru to control Mail";
+  if (service === "mail") return "System Settings → Privacy & Security → Automation, and allow Classify to control Mail";
   const pane = service === "calendar" ? "Calendars" : SERVICE_TITLE[service];
-  return `System Settings → Privacy & Security → ${pane}, and turn on Maru`;
+  return `System Settings → Privacy & Security → ${pane}, and turn on Classify`;
 }
 
 export function deniedText(service: ICloudService, state: string): string {
   const title = SERVICE_TITLE[service];
-  if (state === "restricted") return `${title} is restricted on this Mac by a profile or Screen Time, so Maru cannot use it.`;
+  if (state === "restricted") return `${title} is restricted on this Mac by a profile or Screen Time, so Classify cannot use it.`;
   if (state === "not_determined") return `${title} has not been allowed yet. Connect iCloud on this Mac again to see the macOS prompt.`;
-  return `${title} is not allowed for Maru on this Mac. To change it, open ${settingsPath(service)}.`;
+  return `${title} is not allowed for Classify on this Mac. To change it, open ${settingsPath(service)}.`;
 }
 
 function missingText(service: ICloudService): string {

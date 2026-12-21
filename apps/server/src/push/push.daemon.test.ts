@@ -99,7 +99,7 @@ describe("push registration", () => {
     const older = (version.features ?? []).filter((feature) => !feature.startsWith("push."));
     for (const method of methods) {
       expect(supports(older, method)).toBe(false);
-      expect(new FeatureMissingError({ side: "server", feature: method }).message).toBe("This needs a newer Maru Server. Update Maru Server.");
+      expect(new FeatureMissingError({ side: "server", feature: method }).message).toBe("This needs a newer Classify Server. Update Classify Server.");
     }
   });
 });

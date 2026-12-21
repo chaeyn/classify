@@ -103,7 +103,7 @@ function wayTo(route: MacICloudRoute, target: Target): Way {
   const asks = route.asks();
   const device = db === null || target.id === "" ? null : readDevice(db, target.id);
   if (device === null || device.revoked || device.kind !== "joined" || asks === null) {
-    return { ok: false, message: `The Mac for this iCloud connection is no longer joined to Maru. ${PASSWORD_WAY}` };
+    return { ok: false, message: `The Mac for this iCloud connection is no longer joined to Classify. ${PASSWORD_WAY}` };
   }
   if (!asks.online(device.id)) return { ok: false, message: offlineText(device.name) };
   return {
@@ -134,12 +134,12 @@ function wayTo(route: MacICloudRoute, target: Target): Way {
 const PASSWORD_WAY = "To reach iCloud while the Mac is off, connect iCloud with an app-specific password (Connect apps → iCloud → App-specific password).";
 
 export function waitingText(name: string, service: ICloudService): string {
-  const prompt = service === "mail" ? "the prompt to let Maru control Mail" : `the ${SERVICE_TITLE[service]} prompt`;
+  const prompt = service === "mail" ? "the prompt to let Classify control Mail" : `the ${SERVICE_TITLE[service]} prompt`;
   return `Waiting for ${prompt} on ${name}. Answer it on that Mac.`;
 }
 
 export function offlineText(name: string): string {
-  return `${name} is offline, and iCloud on this connection runs on that Mac. Open Maru on ${name} or wake it, then try again. ${PASSWORD_WAY}`;
+  return `${name} is offline, and iCloud on this connection runs on that Mac. Open Classify on ${name} or wake it, then try again. ${PASSWORD_WAY}`;
 }
 
 function failureText(error: unknown, name: string): string {

@@ -573,7 +573,7 @@ describe('Claude sign-in when the CLI is not installed', () => {
           phase: 'not-installed',
           details: '',
           command: 'curl -fsSL https://claude.ai/install.sh | bash',
-          failure: { text: 'This needs a newer Maru Server. Update Maru Server.' },
+          failure: { text: 'This needs a newer Classify Server. Update Classify Server.' },
         }),
       )
     } finally {

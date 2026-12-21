@@ -16,7 +16,7 @@ import { systemPath } from "../test/system-path.test-util.js";
 import { filesHolding } from "../test/files-holding.test-util.js";
 import { bootTmuxWorld, closeTmuxWorlds, until, type TmuxWorld } from "./tmux-world.test-util.js";
 
-const RESTART_PROGRESS = "Maru Server restarted, so the worker's agent process ended";
+const RESTART_PROGRESS = "Classify Server restarted, so the worker's agent process ended";
 
 interface Joined {
   readonly device: string;

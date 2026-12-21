@@ -278,7 +278,7 @@ describe("agent wire", () => {
     const row = fixture.db.prepare("SELECT error FROM turns WHERE id = ?").get(sent.turn);
     if (row === undefined) throw new Error("no turn");
     expect(text(row, "error")).toBe(
-      "Maru tools could not start: Its tools are unavailable in this session. Synthetic MCP error.",
+      "Classify tools could not start: Its tools are unavailable in this session. Synthetic MCP error.",
     );
     const messages = listStoredMessages(fixture.db, fixture.conversationId).map((item) => item.message);
     expect(messages.filter((message) => message.kind === "assistant")).toEqual([]);

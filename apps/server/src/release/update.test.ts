@@ -141,7 +141,7 @@ describe("createSelfUpdate", () => {
       syncService: () => Promise.reject(new Error("service unit: daemon-reload failed")),
     });
     await expect(createSelfUpdate(fake)("0.2.0")).rejects.toThrow(
-      "The server update failed: service unit: daemon-reload failed. Maru Server keeps running 0.1.0.",
+      "The server update failed: service unit: daemon-reload failed. Classify Server keeps running 0.1.0.",
     );
     expect(readFileSync(join(app, "build"), "utf8")).toBe("old\n");
     expect(fake.launched).toEqual([]);
@@ -168,7 +168,7 @@ describe("createSelfUpdate", () => {
     });
     const update = createSelfUpdate(fake);
     await expect(update("0.2.0")).rejects.toThrow(
-      "The server update failed: source download failed. Maru Server keeps running 0.1.0.",
+      "The server update failed: source download failed. Classify Server keeps running 0.1.0.",
     );
     expect(fake.launched).toEqual([]);
   });

@@ -14,7 +14,7 @@ import { lastRun } from "./runs.js";
 import { Vault } from "./vault.js";
 
 const VAULT_SETTING = "vault.path";
-const DEFAULT_VAULT_NAME = "Maru Vault";
+const DEFAULT_VAULT_NAME = "Classify Vault";
 
 interface VaultHostOptions {
   readonly db: DatabaseSync;
@@ -29,9 +29,9 @@ interface VaultHostOptions {
   readonly onSwitch?: (previous: Vault | null, next: Vault) => Promise<void>;
 }
 
-const README = `# Maru Vault
+const README = `# Classify Vault
 
-This folder holds the notes that you and your Maru bots write. Every note is a plain Markdown file.
+This folder holds the notes that you and your Classify bots write. Every note is a plain Markdown file.
 
 - Open this folder in Obsidian to read and edit the notes there too.
 - Each bot keeps its memory under \`Maru/<bot name>/\`.
@@ -126,7 +126,7 @@ export class VaultHost {
     const usesGit = await this.gitAvailable();
     if (usesGit && !(await insideRepository(this.git, folder))) {
       if (!initGit) {
-        throw new MethodError("conflict", "the folder is not a git repository; confirm to let Maru create one");
+        throw new MethodError("conflict", "the folder is not a git repository; confirm to let Classify create one");
       }
       if (!(await initRepository(this.git, folder))) throw new MethodError("internal", "git could not create a repository");
     }

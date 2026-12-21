@@ -166,7 +166,7 @@ describe("Mac computer use: the device side", () => {
     });
     expect(await embeddedDenied.call("mac_list_apps", {})).toEqual({
       ok: false,
-      text: "Accessibility is not allowed for Classify Server. Open Maru Settings > Devices and press Grant for this Mac, then allow Classify Server in System Settings > Privacy & Security.",
+      text: "Accessibility is not allowed for Classify Server. Open Classify Settings > Devices and press Grant for this Mac, then allow Classify Server in System Settings > Privacy & Security.",
       image: null,
     });
   });
@@ -560,8 +560,8 @@ describe("Mac computer use: routed to the Mac", () => {
     online = true;
     const old = withMacComputer(refusingClient(), { db: () => db, asks: () => linkedAsks({}, true), local: null });
     const outdated = await callConnection(db, secrets, old, "mac-dev-mac", "mac_list_apps", {}, NOW);
-    expect(JSON.stringify(outdated)).toContain("This needs a newer Maru on Test Mac. Update Maru there.");
-    await expect(computerStatusOf({ db: () => db, asks: () => linkedAsks({}, true), local: null }, "dev-mac")).rejects.toThrow("This needs a newer Maru on Test Mac. Update Maru there.");
+    expect(JSON.stringify(outdated)).toContain("This needs a newer Classify on Test Mac. Update Classify there.");
+    await expect(computerStatusOf({ db: () => db, asks: () => linkedAsks({}, true), local: null }, "dev-mac")).rejects.toThrow("This needs a newer Classify on Test Mac. Update Classify there.");
   });
 
   it("tells the primary Mac's device row that cua-driver is installing, or why it failed, until it is there", async () => {

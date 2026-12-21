@@ -157,7 +157,7 @@ describe("Antigravity sign-in driven by Maru Server", () => {
     );
     await expect(
       callMethod(world.daemon.socketPath, "account.signIn.key", { id: world.primary, engine: "antigravity", apiKey: "test-gemini-key" }),
-    ).rejects.toThrow("Antigravity takes no key in Maru Server; start its sign-in with account.signIn and paste the code with account.signIn.code");
+    ).rejects.toThrow("Antigravity takes no key in Classify Server; start its sign-in with account.signIn and paste the code with account.signIn.code");
     expect(await callMethod(world.daemon.socketPath, "account.signIn.cancel", { id: world.primary, engine: "antigravity" })).toEqual({});
     expect(await world.record.exits[0]).toBe(143);
     expect(phases(world).at(-1)).toEqual({ phase: "failed", reason: "the sign-in was cancelled" });

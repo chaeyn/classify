@@ -23,7 +23,7 @@ export class McpStartError extends AgentError {
   readonly reason: string;
 
   constructor(reason: string, engine: string) {
-    super(`Maru tools could not start: ${reason}`, null, null, undefined, engine);
+    super(`Classify tools could not start: ${reason}`, null, null, undefined, engine);
     this.name = "McpStartError";
     this.reason = reason;
   }

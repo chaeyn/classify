@@ -21,7 +21,7 @@ import { ownedWorker, readWorker, remember, setWorkerAccount, settleWorker } fro
 
 const SESSION_SUFFIX = ".jsonl";
 const PROGRESS_MAX = 2000;
-const NO_SESSION = "Maru could not find this Worker's Claude session, so it keeps running on its account.";
+const NO_SESSION = "Classify could not find this Worker's Claude session, so it keeps running on its account.";
 
 const switchKeys = new WeakMap<DatabaseSync, Map<string, string>>();
 const switching = new WeakMap<DatabaseSync, Set<string>>();
@@ -133,7 +133,7 @@ async function relaunchOn(host: WorkerHost, id: string, place: WorkerPlace, sess
   try {
     return await launchWorker(host, id, place, { resume: { session, prompt: RESUME_PROMPT } });
   } catch (error) {
-    const progress = error instanceof Error ? error.message : "Maru could not start the Worker on the new account.";
+    const progress = error instanceof Error ? error.message : "Classify could not start the Worker on the new account.";
     const failed = settleWorker(host, id, { status: "failed", progress: progress.slice(0, PROGRESS_MAX), capabilities: [] });
     host.hub.flush();
     return failed;

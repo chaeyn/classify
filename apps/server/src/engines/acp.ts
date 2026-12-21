@@ -294,7 +294,7 @@ async function chooseModel(peer: Peer, state: AcpState, opened: unknown, wanted:
     state.model = current;
     return;
   }
-  if (offered.length === 0) throw new Error(`${state.config.label} did not list its models, so Maru cannot set ${wanted}`);
+  if (offered.length === 0) throw new Error(`${state.config.label} did not list its models, so Classify cannot set ${wanted}`);
   const modelId = acpSessionModel(offered, wanted, effort);
   if (modelId === null) {
     const now = current === null ? "" : ` Without a model it runs ${current}.`;

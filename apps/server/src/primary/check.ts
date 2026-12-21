@@ -108,7 +108,7 @@ function targetBlockers(target: Device): MoveBlocker[] {
     return [
       {
         on: "target",
-        text: `${target.name} is an app, not a computer that runs Maru Server.`,
+        text: `${target.name} is an app, not a computer that runs Classify Server.`,
       },
     ];
   if (target.kind === "joined" && target.state !== "online")

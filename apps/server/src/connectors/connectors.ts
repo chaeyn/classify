@@ -1331,7 +1331,7 @@ function acceptTools(tools: readonly McpToolList[], secrets: readonly string[], 
   if (tools.length > CONNECTION_TOOLS_MAX) {
     return {
       ok: false,
-      error: `the server returned ${String(tools.length)} tools; Maru accepts up to ${String(CONNECTION_TOOLS_MAX)}`,
+      error: `the server returned ${String(tools.length)} tools; Classify accepts up to ${String(CONNECTION_TOOLS_MAX)}`,
     };
   }
   const stored: Connection["tools"][number][] = [];

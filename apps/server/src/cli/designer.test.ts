@@ -203,7 +203,7 @@ describe("maru designer", () => {
     try {
       const sources = runDesigner({ action: "sources" }, socketPath, {});
       await expect(sources).rejects.toThrow(FeatureMissingError);
-      await expect(sources).rejects.toThrow("This needs a newer Maru Server. Update Maru Server.");
+      await expect(sources).rejects.toThrow("This needs a newer Classify Server. Update Classify Server.");
       const forget = runDesigner({ action: "forget", source: "codex" }, socketPath, {});
       await expect(forget).rejects.toThrow(FeatureMissingError);
       const ensure = runDesigner({ action: "ensure" }, socketPath, {});

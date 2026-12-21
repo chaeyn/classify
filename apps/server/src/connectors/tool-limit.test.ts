@@ -62,7 +62,7 @@ describe("the tool count limit", () => {
 
   it("refuses one tool over the limit and names the count and the limit", async () => {
     const over = CONNECTION_TOOLS_MAX + 1;
-    const text = `the server returned ${String(over)} tools; Maru accepts up to ${String(CONNECTION_TOOLS_MAX)}`;
+    const text = `the server returned ${String(over)} tools; Classify accepts up to ${String(CONNECTION_TOOLS_MAX)}`;
     const { outcome, stored } = await connect(over);
     expect(outcome).toMatchObject({ outcome: "failed" });
     expect(stored?.state).toBe("error");

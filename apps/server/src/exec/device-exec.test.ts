@@ -233,7 +233,7 @@ describe("a bot runs a command on a joined device", () => {
     await until(() => !deviceAsks(primary.services.db).online(joined.device));
     expect(await refusal(exec(primary, env, { device: joined.device, command: ["echo", "ok"] }))).toEqual({
       code: "unavailable",
-      message: "device test-box is offline. Maru must be running on it. Ask whether to wait, then run this again with --wait <seconds>.",
+      message: "device test-box is offline. Classify must be running on it. Ask whether to wait, then run this again with --wait <seconds>.",
     });
     expect(await refusal(exec(primary, env, { device: "no-such-device", command: ["echo", "ok"] }))).toEqual({
       code: "not_found",
@@ -401,7 +401,7 @@ describe("a run card with a device", () => {
     const locked = primary.services.db.prepare("SELECT data FROM messages WHERE json_extract(data, '$.run.approval') = ?").get(posted.approval);
     const card = runOfData(locked?.["data"]);
     expect(card.exec).toBeUndefined();
-    expect(card.outcome).toMatchObject({ by: "ran", output: "Opened in Maru Terminal on test-box." });
+    expect(card.outcome).toMatchObject({ by: "ran", output: "Opened in Classify Terminal on test-box." });
     expect(existsSync(join(joined.home, "x-terminal-args.log"))).toBe(false);
     expect(app.device).toBeTruthy();
   });
@@ -433,7 +433,7 @@ describe("a run card with a device", () => {
     expect(card.exec).toBeUndefined();
     expect(card.outcome).toMatchObject({
       by: "ran",
-      output: "No Maru app is connected on test-box; opened in its system terminal.",
+      output: "No Classify app is connected on test-box; opened in its system terminal.",
     });
   });
 
@@ -546,7 +546,7 @@ describe("a run card without a device", () => {
     expect(outcome).toEqual({
       by: "ran",
       exitCode: 0,
-      output: "No Maru app is connected on primary; opened in its system terminal.",
+      output: "No Classify app is connected on primary; opened in its system terminal.",
       result: expect.any(String) as string,
     });
     await until(() => existsSync(join(primary.home, "x-terminal-script.log")));

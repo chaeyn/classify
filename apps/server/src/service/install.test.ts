@@ -858,9 +858,9 @@ describe("lingering after maru service install", () => {
       command === "loginctl" ? { status: 1, stdout: Buffer.alloc(0), stderr: Buffer.from("denied") } : inner(command, args, input);
     const installed = await installService({ ...options(home, dataDir, runner), user: "test-box" });
     expect(installed.warnings).toEqual([
-      "Maru stops when you sign out of this computer. Run: sudo loginctl enable-linger test-box",
+      "Classify stops when you sign out of this computer. Run: sudo loginctl enable-linger test-box",
     ]);
-    expect(installed.summary).toContain("warning: Maru stops when you sign out of this computer. Run: sudo loginctl enable-linger test-box");
+    expect(installed.summary).toContain("warning: Classify stops when you sign out of this computer. Run: sudo loginctl enable-linger test-box");
   });
 
   it("warns when loginctl is missing", async () => {

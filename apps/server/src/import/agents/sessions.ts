@@ -14,7 +14,7 @@ const FALLBACK = "(imported session)";
 const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/u;
 const RUN_ID = /^[A-Za-z0-9._:-]+$/u;
 
-export const MARU_WORKER_REASON = "a Maru Worker";
+export const MARU_WORKER_REASON = "a Classify Worker";
 
 export interface ImportSessionRow {
   readonly sourceId: string;

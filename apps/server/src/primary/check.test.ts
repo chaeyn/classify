@@ -115,7 +115,7 @@ describe("primary.check", () => {
     expect(check(db, {}, "dev-app").blockers).toEqual([
       {
         on: "target",
-        text: "Laptop app is an app, not a computer that runs Maru Server.",
+        text: "Laptop app is an app, not a computer that runs Classify Server.",
       },
     ]);
     expect(check(db, {}, "dev-off").blockers).toEqual([
