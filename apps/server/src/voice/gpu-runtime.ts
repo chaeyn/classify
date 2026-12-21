@@ -38,7 +38,7 @@ export async function prepareGpu(options: {
     UV_NO_PROGRESS: "1",
   };
   try {
-    await runCommand("uv venv", uv, ["venv", "--python", options.pythonVersion ?? GPU_PYTHON_VERSION, "--managed-python", "--clear", venv], {
+    await runCommand("uv venv", uv, ["venv", "--python", options.pythonVersion ?? GPU_PYTHON_VERSION, "--clear", venv], {
       env,
       timeoutMs: options.venvTimeoutMs ?? VENV_TIMEOUT_MS,
       signal,

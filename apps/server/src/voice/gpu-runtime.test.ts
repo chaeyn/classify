@@ -37,7 +37,7 @@ describe("GPU runtime install", () => {
       },
     });
     expect(calls).toEqual([
-      `uv venv:venv --python 3.12.16 --managed-python --clear ${join(runtime, "venv")}`,
+      `uv venv:venv --python 3.12.16 --clear ${join(runtime, "venv")}`,
       `uv pip install:pip install --python ${join(runtime, "venv", "bin", "python")} --require-hashes -r ${requirements}`,
     ]);
     expect(envs[0]).toMatchObject({
@@ -45,5 +45,31 @@ describe("GPU runtime install", () => {
       UV_PYTHON_INSTALL_DIR: join(runtime, "python"),
       UV_PYTHON_PREFERENCE: "only-managed",
     });
+  });
+
+  it("does not pair --managed-python with UV_PYTHON_PREFERENCE for uv venv", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "maru-gpu-runtime-test-"));
+    folders.push(folder);
+    const dataDir = join(folder, "data");
+    const runtime = join(dataDir, "voice", "gpu-runtime");
+    const calls: { args: readonly string[]; env: NodeJS.ProcessEnv }[] = [];
+    await prepareGpu({
+      dataDir,
+      requirements: join(folder, "requirements.txt"),
+      run: (label, _cli, args, options) => {
+        if (label !== "uv venv") return Promise.resolve("");
+        calls.push({ args, env: options.env });
+        const managedFlag = args.includes("--managed-python") || options.env.UV_MANAGED_PYTHON !== undefined;
+        const preference =
+          options.env.UV_PYTHON_PREFERENCE !== undefined || args.some((arg) => arg === "--python-preference" || arg.startsWith("--python-preference="));
+        return managedFlag && preference
+          ? Promise.reject(new Error("uv venv exited with code 2: error: the argument `--managed-python` cannot be used with `--python-preference`"))
+          : Promise.resolve("");
+      },
+    });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.env.UV_PYTHON_PREFERENCE).toBe("only-managed");
+    expect(calls[0]?.env.UV_PYTHON_INSTALL_DIR).toBe(join(runtime, "python"));
+    expect(calls[0]?.args).toEqual(["venv", "--python", "3.12.16", "--clear", join(runtime, "venv")]);
   });
 });
