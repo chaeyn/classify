@@ -38,7 +38,7 @@ describe("designer.ensure", () => {
         name: "Designer",
         builtIn: "designer",
         permission: "guarded",
-        allowlist: ["maru designer recommend", "maru designer sources"],
+        allowlist: ["classify designer recommend", "classify designer sources"],
       });
       expect(readDesignerBotId(db)).toBe("maru-designer");
       const soul = readSoulSnapshot(dataDir, "maru-designer");
@@ -49,7 +49,7 @@ describe("designer.ensure", () => {
       expect(soul["out-of-scope"]).toBe(
         "Creating bots, connecting accounts, reading notes or transcripts.",
       );
-      expect(soul["how-i-work"]).toContain("maru designer recommend");
+      expect(soul["how-i-work"]).toContain("classify designer recommend");
       expect(soul["how-i-work"]).toContain("What do you want help with?");
       expect(soul["how-i-work"]).toContain("Which apps do you use?");
       expect(soul["how-i-work"]).toContain("How should a bot reach you?");

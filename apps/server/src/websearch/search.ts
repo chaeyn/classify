@@ -9,7 +9,7 @@ import { PROVIDERS, SEARCH_COUNT_MAX, SEARCH_RECENCIES, type SearchAnswer, type 
 import { credentialFor, listStoredProviders, recordSearch, searchCounts } from "./store.js";
 
 export const NO_SEARCH_PROVIDER =
-  "No web search provider is set up: tell the person to add one in Settings > Web search, or offer the key card with maru ask --secret \"Exa API key\" --to account:exa/exa --check exa-key \"<why>\" (brave and tavily work the same way).";
+  "No web search provider is set up: tell the person to add one in Settings > Web search, or offer the key card with classify ask --secret \"Exa API key\" --to account:exa/exa --check exa-key \"<why>\" (brave and tavily work the same way).";
 
 const QUERY_MAX = 400;
 const DEFAULT_COUNT = 5;

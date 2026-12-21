@@ -163,7 +163,7 @@ function needsInput(services: Services, id: string, name: AdapterName): void {
     id,
     key: randomUUID(),
     status: "needs-input",
-    progress: `adapter key missing: maru adapter key set ${name}`,
+    progress: `adapter key missing: classify adapter key set ${name}`,
   });
 }
 

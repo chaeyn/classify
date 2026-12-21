@@ -202,7 +202,7 @@ describe("resolveEngine", () => {
     );
     const cut = notInstalledText(ENGINES.claude, checked, 80);
     expect(cut.length).toBeLessThanOrEqual(80);
-    expect(cut).toMatch(/^Claude Code is not installed on this device\. Checked: .*\(full list: maru doctor\)$/);
+    expect(cut).toMatch(/^Claude Code is not installed on this device\. Checked: .*\(full list: classify doctor\)$/);
   });
 
   it("puts the resolved folder first on a child's PATH once", () => {

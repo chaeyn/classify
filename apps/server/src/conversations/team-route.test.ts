@@ -1816,7 +1816,7 @@ describe("routing corrections", () => {
     const teamId = await launchTeam(world);
     await post(world, teamId, "p1", "upload a beta");
     const local = await world.a.call("team.handoff", { bot: "scout", key: "k-local" });
-    expect(local.ok ? null : local.error).toEqual({ code: "forbidden", message: "Use maru team reroute." });
+    expect(local.ok ? null : local.error).toEqual({ code: "forbidden", message: "Use classify team reroute." });
 
     const leadSeat = await seatId(world.a, teamId, "lead");
     const main = ok<"bot.list">(await world.a.call("bot.list", {})).conversations.find((item) => item.bot === "lead")?.id;
@@ -1939,9 +1939,9 @@ describe("routing corrections", () => {
     const handoffNotes = world.turnRequests.filter((request) => request.note?.includes(TEAM_ANSWER_NOTE) === true);
     expect(handoffNotes.length).toBeGreaterThanOrEqual(2);
     const readRequest = world.turnRequests.find((request) => request.note?.includes("shared with you for context only") === true);
-    expect(readRequest?.note).not.toContain("maru team handoff");
+    expect(readRequest?.note).not.toContain("classify team handoff");
     const workRequest = world.turnRequests.find((request) => request.note?.includes("start or continue a task") === true);
-    expect(workRequest?.note).not.toContain("maru team handoff");
+    expect(workRequest?.note).not.toContain("classify team handoff");
   });
 });
 

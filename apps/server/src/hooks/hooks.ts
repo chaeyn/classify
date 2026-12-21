@@ -168,7 +168,7 @@ async function createOne(
   if (caller.kind === "bot") {
     throw new MethodError(
       "forbidden",
-      "a bot cannot add a hook: the signing secret is shown once, to the user. Give the user the maru hook add command to run",
+      "a bot cannot add a hook: the signing secret is shown once, to the user. Give the user the classify hook add command to run",
     );
   }
   const { db, secrets } = store;

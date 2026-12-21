@@ -27,7 +27,7 @@ export function postSecret(
   params: Params<"conversation.post">,
   conversationId: string,
 ): Result<"conversation.post"> {
-  if (params.secret === undefined) throw new MethodError("invalid_params", "maru ask --secret needs a label, a target, and a reason");
+  if (params.secret === undefined) throw new MethodError("invalid_params", "classify ask --secret needs a label, a target, and a reason");
   const request = params.secret;
   if (request.reason.includes("\n")) throw new MethodError("invalid_params", "the reason is one line");
   const target = parseSecretTarget(request.target);

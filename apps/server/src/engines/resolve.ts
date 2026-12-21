@@ -16,7 +16,7 @@ type EngineLocation =
 
 const COMMON_DIRS = ["~/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", "~/.npm-global/bin"] as const;
 const NPM_PREFIX_TIMEOUT_MS = 2_000;
-const FULL_LIST_HINT = " … (full list: maru doctor)";
+const FULL_LIST_HINT = " … (full list: classify doctor)";
 
 const npmPrefixes = new Map<string, Promise<string | undefined>>();
 const npmLookups = new Set<Promise<string | undefined>>();

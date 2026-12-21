@@ -59,7 +59,7 @@ describe("maru unlock", () => {
     expect(body).toMatch(/Unix socket/);
     expect(body).not.toContain(PASSPHRASE);
     expect(daemon.secrets.locked()).toBe(true);
-    await expect(daemon.secrets.get("account")).rejects.toThrow(/maru unlock/);
+    await expect(daemon.secrets.get("account")).rejects.toThrow(/classify unlock/);
 
     const wrong = await run(["unlock"], { env, home, stdinText: `${WRONG}\n` });
     expect(wrong.exitCode).toBe(1);

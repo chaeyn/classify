@@ -50,7 +50,7 @@ function sourceBlockers(source: CheckSource): MoveBlocker[] {
       ? []
       : [blocker("Another move is in progress.")]),
     ...(source.secretsLocked
-      ? [blocker("The secret store is locked. Run maru unlock first.")]
+      ? [blocker("The secret store is locked. Run classify unlock first.")]
       : []),
   ];
 }
@@ -123,7 +123,7 @@ function notes(db: DatabaseSync, devices: readonly Device[], target: Device): st
       return [`${device.name} asks once before it switches to ${target.name}.`];
     if (device.kind === "joined" && device.state !== "online") {
       return [
-        `${device.name} is offline and will not follow by itself. Run maru primary follow there.`,
+        `${device.name} is offline and will not follow by itself. Run classify primary follow there.`,
       ];
     }
     return [];

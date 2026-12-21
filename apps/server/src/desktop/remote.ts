@@ -67,7 +67,7 @@ export async function startRemoteDesktop(
     const index = sessions.findIndex((session) => session.bot === input.bot);
     const existing = index >= 0 ? sessions[index] : undefined;
     if (existing !== undefined && existing.backend !== "remote" && existing.state === "running") {
-      throw new MethodError("conflict", "this bot already has a desktop running here. Stop it first: maru desktop stop <bot>");
+      throw new MethodError("conflict", "this bot already has a desktop running here. Stop it first: classify desktop stop <bot>");
     }
     const kept = existing?.backend === "remote" && existing.device === device.id ? existing : undefined;
     const now = ctx.now().toISOString();

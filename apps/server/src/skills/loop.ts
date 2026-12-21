@@ -917,7 +917,7 @@ export function approveProposal(
     throw new MethodError("conflict", `the proposal is ${proposal.status}`);
   }
   const outcome = activate(host, params.id, decidedBy);
-  if (outcome === "off") throw new MethodError("conflict", "the skill loop is off; turn it on with maru skill loop on");
+  if (outcome === "off") throw new MethodError("conflict", "the skill loop is off; turn it on with classify skill loop on");
   writeAudit(host.db, host.now().toISOString(), decidedBy, "skill.approve", params.id);
   rememberKey(decideKeys, host.db, params.key, params.id);
   return mustProposal(host.db, params.id);

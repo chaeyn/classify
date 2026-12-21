@@ -53,7 +53,7 @@ function grantStepText(target?: string | null): string {
     return `Open Classify Settings > Devices and press Grant for this Mac, then allow ${target} in System Settings > Privacy & Security.`;
   }
   if (target !== null && target !== undefined && target !== "") {
-    return `Open Classify Settings > Devices and press Grant for this Mac, then allow ${target} in System Settings > Privacy & Security (or run maru service install so permissions belong to Classify Server).`;
+    return `Open Classify Settings > Devices and press Grant for this Mac, then allow ${target} in System Settings > Privacy & Security (or run classify service install so permissions belong to Classify Server).`;
   }
   return GRANT_STEP;
 }

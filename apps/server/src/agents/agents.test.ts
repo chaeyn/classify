@@ -208,7 +208,7 @@ describe("agent.connect and agent.disconnect", () => {
       expect(agentProblem(db, device, "claude")).toBe("the agent claude is not signed in on the device primary");
       expect(agentProblem(db, device, "claude", "claude-2")).toBeNull();
       expect(agentProblem(db, device, "claude", "claude-3")).toBe(
-        "the Claude account Test claude-3 (claude-3) is not signed in on the device primary; run maru account signin claude-3",
+        "the Claude account Test claude-3 (claude-3) is not signed in on the device primary; run classify account signin claude-3",
       );
     } finally {
       setClaudeHomesRoot(null);

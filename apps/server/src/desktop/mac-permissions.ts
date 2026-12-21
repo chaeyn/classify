@@ -54,7 +54,7 @@ export function permissionFixText(target?: string | null): string {
     return `Run cua-driver permissions grant, then allow ${target} in System Settings > Privacy & Security.`;
   }
   if (target !== null && target !== undefined && target !== "") {
-    return `Run cua-driver permissions grant, then allow ${target} in System Settings > Privacy & Security (or run maru service install so permissions belong to Classify Server).`;
+    return `Run cua-driver permissions grant, then allow ${target} in System Settings > Privacy & Security (or run classify service install so permissions belong to Classify Server).`;
   }
   return PERMISSION_FIX;
 }

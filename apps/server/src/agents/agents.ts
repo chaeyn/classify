@@ -90,7 +90,7 @@ export function agentProblem(db: DatabaseSync, device: Device, engine: string | 
   if (agent === null) return `the agent ${name} is not installed on the device ${device.name}`;
   if (!agent.connected) return `the agent ${name} is not connected on the device ${device.name}`;
   const named = name === "claude" && device.kind === "primary" && account != null && hasClaudeHome(account) ? accountSignIn(db, account) : null;
-  if (named !== null) return named.signedIn ? null : `the Claude account ${named.label} (${account ?? ""}) is not signed in on the device ${device.name}; run maru account signin ${account ?? ""}`;
+  if (named !== null) return named.signedIn ? null : `the Claude account ${named.label} (${account ?? ""}) is not signed in on the device ${device.name}; run classify account signin ${account ?? ""}`;
   if (agent.signedIn === false) return `the agent ${name} is not signed in on the device ${device.name}`;
   return null;
 }

@@ -168,7 +168,7 @@ export class VaultHost {
     const folder = configured ?? defaultVaultPath(this.options);
     const usesGit = await this.gitAvailable();
     if (configured !== null && !existsSync(folder)) {
-      throw new MethodError("unavailable", "the vault folder is missing; bring it back or run maru vault use <folder>");
+      throw new MethodError("unavailable", "the vault folder is missing; bring it back or run classify vault use <folder>");
     }
     if (!existsSync(folder)) await this.create(folder, usesGit);
     else if (configured === null && usesGit && !(await insideRepository(this.git, folder))) {

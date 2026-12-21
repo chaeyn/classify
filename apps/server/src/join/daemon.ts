@@ -451,7 +451,7 @@ async function joinRecord(paths: DataPaths, options: JoinOptions): Promise<JoinR
   }
   const code = options.code ?? link?.code;
   if (code === undefined) {
-    throw new DaemonError("refused", "this data directory has not joined a main device; add --code <code> from maru device pair <name> --joined");
+    throw new DaemonError("refused", "this data directory has not joined a main device; add --code <code> from classify device pair <name> --joined");
   }
   await ensureLayout(paths);
   const paired = await pairJoined({

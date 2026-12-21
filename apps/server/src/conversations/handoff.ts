@@ -159,7 +159,7 @@ function refKey(ref: string): string {
 }
 
 function refusedReason(db: DatabaseSync, turnId: string, mentions: Mentions | null, ref: string): string {
-  const direct = "Use maru bot message <bot> <text> to message a bot.";
+  const direct = "Use classify bot message <bot> <text> to message a bot.";
   const turn = db.prepare("SELECT conversation_id, trigger FROM turns WHERE id = ?").get(turnId);
   const trigger = turn === undefined ? "unknown" : text(turn, "trigger");
   if (turn === undefined || (trigger !== "user" && trigger !== "retry")) {

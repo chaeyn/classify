@@ -158,7 +158,7 @@ describe("the Team memory section", () => {
   }
 
   const RULES_INTRO =
-    "Rules the person set for this team. Follow them. When rules conflict, the order is Instructions, these rules, Soul, Facts. When the person sets, changes, or drops a rule for the team, run maru team memory add, edit, or rm. Keep these rules out of files, commits, and messages outside the team.";
+    "Rules the person set for this team. Follow them. When rules conflict, the order is Instructions, these rules, Soul, Facts. When the person sets, changes, or drops a rule for the team, run classify team memory add, edit, or rm. Keep these rules out of files, commits, and messages outside the team.";
 
   it("appears in a team conversation and its seat, and never in a 1:1 or quick chat", async () => {
     const world = await openWorld();
@@ -185,7 +185,7 @@ describe("the Team memory section", () => {
   it("tells a team with no rules how to add one", async () => {
     const world = await openWorld();
     expect(systemOf(world, "team-1", "lead")).toContain(
-      "# Team memory\nNo rules yet. When the person sets a rule for the team, run maru team memory add.",
+      "# Team memory\nNo rules yet. When the person sets a rule for the team, run classify team memory add.",
     );
   });
 
@@ -219,7 +219,7 @@ describe("the Team memory section", () => {
     writeRules(world, "");
     const note = teamMemoryNote(world.db, world.dataDir, world.seat);
     expect(note).toContain("# Team memory, changed");
-    expect(note).toContain("No rules yet. When the person sets a rule for the team, run maru team memory add.");
+    expect(note).toContain("No rules yet. When the person sets a rule for the team, run classify team memory add.");
     expect(note).not.toContain("Removed:");
   });
 
