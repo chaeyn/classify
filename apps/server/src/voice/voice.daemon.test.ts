@@ -14,11 +14,12 @@ import { dispatch, type Caller, type Services } from "../protocol/dispatch.js";
 import { newKey, pairOver, TestClient } from "../protocol/test-client.test-util.js";
 import type { Keychain } from "../secrets/keychain.js";
 import { systemPath } from "../test/system-path.test-util.js";
+import type { GpuProbe, GpuInfo } from "./gpu.js";
 import type { Pinned } from "./pinned.js";
 import type { SttEngine } from "./registry.js";
 import { createVoice } from "./sessions.js";
 import { EXTERNAL_SECRET, NOTICE_SETTING, SONIOX_SECRET } from "./settings.js";
-import { writeCanoraStub, writeNanoStub } from "./voice-stubs.test-util.js";
+import { writeCanoraStub, writeGpuStub, writeNanoStub } from "./voice-stubs.test-util.js";
 
 const VOICE_METHODS = [
   "voice.status",
@@ -67,6 +68,9 @@ interface World {
 
 interface ServeOptions {
   readonly voiceFiles?: readonly Pinned[];
+  readonly voiceGpuFiles?: readonly Pinned[];
+  readonly voiceGpuPrepare?: () => Promise<void>;
+  readonly gpu?: GpuProbe;
   readonly home?: { readonly home: string; readonly dataDir: string };
   readonly keychain?: Keychain;
 }
@@ -87,6 +91,10 @@ async function serve(options: ServeOptions = {}): Promise<World> {
     voiceFiles: options.voiceFiles ?? [],
     voiceWorker: join(bin, "nano-stub.mjs"),
     voiceTtsWorker: join(bin, "canora-stub.mjs"),
+    voiceGpuWorker: writeGpuStub(bin),
+    ...(options.voiceGpuFiles === undefined ? {} : { voiceGpuFiles: options.voiceGpuFiles }),
+    ...(options.voiceGpuPrepare === undefined ? {} : { voiceGpuPrepare: options.voiceGpuPrepare }),
+    ...(options.gpu === undefined ? {} : { gpu: options.gpu }),
     stderr: () => undefined,
   });
   running.push(daemon);
@@ -184,12 +192,18 @@ describe("built-in voice on Maru Server", () => {
         ],
         tts: [
           { engine: "external", backend: "external", remote: true, ready: false, reason: "not_chosen" },
+          { engine: "gpu-tts", backend: "builtin", remote: false, ready: false, reason: "no_gpu" },
           { engine: "canora-korean", backend: "builtin", remote: false, ready: true, reason: null },
         ],
         gpuServer: null,
         builtin: { phase: "installed" },
         external: null,
         ttsVoice: "seoyeon",
+        gpu: {
+          available: false,
+          name: null,
+          state: { phase: "unsupported", error: "GPU text-to-speech is not supported on this platform." },
+        },
       },
     });
     expect(await transcribe(app, 64_000)).toMatchObject({ ok: true, result: { text: "Heard 64000 bytes.", engine: "cohere-nano" } });
@@ -263,6 +277,103 @@ describe("built-in voice on Maru Server", () => {
   });
 });
 
+describe("GPU text-to-speech on Classify Server", () => {
+  it("installs the GPU pack on a GPU machine, reads aloud with gpu-tts, and falls back to Canora on a failed sentence", async () => {
+    const body = Buffer.from("gpu model bytes");
+    const files = await listen((_path, _body, response) => {
+      response.end(body);
+    });
+    const gpuFiles: Pinned[] = ["model.safetensors"].map((name) => ({
+      name,
+      url: `${files.url}/${name}`,
+      bytes: body.length,
+      digest: { algorithm: "sha256", hex: createHash("sha256").update(body).digest("hex") },
+      to: `gpu-tts/${name}`,
+    }));
+    let prepared = 0;
+    const region: GpuInfo = { available: true, name: "Test GPU", index: 0 };
+    const { daemon, dataDir, home } = await serve({
+      gpu: () => Promise.resolve(region),
+      voiceGpuFiles: gpuFiles,
+      voiceGpuPrepare: () => {
+        prepared += 1;
+        return Promise.resolve();
+      },
+    });
+    const app = await connectApp(daemon);
+    const read = async (text: string): Promise<unknown[]> => {
+      const opened = await app.call("voice.tts.open", { text });
+      if (!opened.ok) throw new Error(opened.error.message);
+      const { session } = opened.result as { session: string };
+      const pieces: unknown[] = [];
+      for (;;) {
+        const piece = await app.call("voice.tts.read", { session });
+        pieces.push(piece);
+        if (!piece.ok || (piece.result as { done: boolean }).done) return pieces;
+      }
+    };
+
+    expect(await app.call("voice.status", {})).toMatchObject({
+      ok: true,
+      result: {
+        tts: [
+          { engine: "external", ready: false, reason: "not_chosen" },
+          { engine: "gpu-tts", backend: "builtin", remote: false, ready: false, reason: "not_installed" },
+          { engine: "canora-korean", ready: true },
+        ],
+        gpu: { available: true, name: "Test GPU", state: { phase: "missing" } },
+      },
+    });
+    expect(await app.call("voice.install", { target: "gpu-tts" })).toMatchObject({
+      ok: true,
+      result: { gpu: { available: true, name: "Test GPU", state: { phase: "installing" } } },
+    });
+    await expect
+      .poll(async () => ((await app.call("voice.status", {})) as { result?: { gpu?: { state?: { phase?: string } } } }).result?.gpu?.state?.phase)
+      .toBe("installed");
+    expect(prepared).toBe(1);
+    expect(readFileSync(join(dataDir, "voice", "gpu-tts", "model.safetensors"), "utf8")).toBe("gpu model bytes");
+    expect(await app.call("voice.status", {})).toMatchObject({
+      ok: true,
+      result: { tts: [{ engine: "external" }, { engine: "gpu-tts", ready: true, reason: null }, { engine: "canora-korean", ready: true }] },
+    });
+
+    expect(await read("안녕하세요.")).toEqual([
+      expect.objectContaining({ ok: true, result: expect.objectContaining({ rate: 24_000, done: true }) as unknown }),
+    ]);
+    await read("Hello there.");
+    const asked = readFileSync(join(home, "bin", "gpu-asked"), "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line) as { language: string; text: string });
+    expect(asked.map((request) => request.language)).toEqual(["korean", "english"]);
+
+    await read("fail this sentence.");
+    const canora = readFileSync(join(home, "bin", "canora-asked"), "utf8").trim().split("\n");
+    expect(canora.length).toBeGreaterThan(0);
+  });
+
+  it("answers unsupported and keeps Canora ready when an install targets a machine without a GPU", async () => {
+    const { daemon } = await serve({ gpu: () => Promise.resolve({ available: false, name: null, index: null }), voiceGpuFiles: [] });
+    const app = await connectApp(daemon);
+    expect(await app.call("voice.install", { target: "gpu-tts" })).toMatchObject({
+      ok: true,
+      result: {
+        tts: [
+          { engine: "external" },
+          { engine: "gpu-tts", ready: false, reason: "no_gpu" },
+          { engine: "canora-korean", ready: true, reason: null },
+        ],
+        gpu: {
+          available: false,
+          name: null,
+          state: { phase: "unsupported", error: "No supported NVIDIA GPU was found on this machine." },
+        },
+      },
+    });
+  });
+});
+
 describe("an external server for voice", () => {
   it("sends nothing before the address is saved, sends the key, and falls back to built-in when it is down", async () => {
     const external = await fakeExternal();
@@ -281,7 +392,11 @@ describe("an external server for voice", () => {
           { engine: "external", backend: "external", remote: true, ready: true, reason: null },
           { engine: "cohere-nano", ready: true },
         ],
-        tts: [{ engine: "external", ready: true }, { engine: "canora-korean", ready: true }],
+        tts: [
+          { engine: "external", ready: true },
+          { engine: "gpu-tts", ready: false, reason: "no_gpu" },
+          { engine: "canora-korean", ready: true },
+        ],
         gpuServer: external.url,
         external: { url: external.url, keySaved: true },
       },

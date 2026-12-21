@@ -57,6 +57,7 @@ export type SettingsArgs =
         readonly apiKey?: string | null;
         readonly keyPrompt?: true;
         readonly install?: true;
+        readonly installGpu?: true;
       };
       readonly vault?: {
         readonly path?: string;
@@ -88,7 +89,7 @@ export const SETTINGS_USAGE = `  settings get                         print acco
                [--episodic-retention never|<days>]
                [--voice-speaker seoyeon|minjun]
                [--voice-external <url> | --no-voice-external]
-               [--voice-key | --no-voice-key] [--voice-install]
+               [--voice-key | --no-voice-key] [--voice-install] [--voice-install-gpu]
                [--notes <folder> [--notes-init-git] [--notes-bring]]
                [--notes-embeddings <url|off> [--notes-embeddings-model <name>]]
                [--designer-weekly on|off|run]
@@ -228,6 +229,7 @@ export async function runSettings(args: SettingsArgs, socketPath: string, option
       );
     }
     if (args.voice.install === true) await callMethod(socketPath, "voice.install", {}, undefined, env);
+    if (args.voice.installGpu === true) await callMethod(socketPath, "voice.install", { target: "gpu-tts" }, undefined, env);
   }
   if (settings === undefined) settings = await callMethod(socketPath, "settings.get", {}, undefined, env);
   return formatSettings(settings);
@@ -302,13 +304,19 @@ function formatBots(bots: readonly Bot[]): string {
   return `bots:\n${lines.join("\n")}\n`;
 }
 
-function formatVoice(status: VoiceStatus): string {
+export function formatVoice(status: VoiceStatus): string {
   const speaker = status.ttsVoice ?? "-";
   const external = status.external === null || status.external === undefined
     ? "-"
     : `${status.external.url}${status.external.keySaved ? " (key saved)" : ""}`;
   const builtin = status.builtin?.phase ?? "-";
-  return `voice: speaker ${speaker} external ${external} builtin ${builtin}\n`;
+  const gpu =
+    status.gpu === undefined
+      ? "-"
+      : status.gpu.available
+        ? `available ${status.gpu.name ?? "-"} ${status.gpu.state.phase}`
+        : `unavailable ${status.gpu.state.phase}`;
+  return `voice: speaker ${speaker} external ${external} builtin ${builtin} gpu ${gpu}\n`;
 }
 
 function formatVault(status: VaultStatus): string {
@@ -370,6 +378,7 @@ function parseSet(argv: readonly string[]): SetArgs {
   let voiceApiKey: string | null | undefined;
   let voiceKeyPrompt = false;
   let voiceInstall = false;
+  let voiceInstallGpu = false;
   let vaultPath: string | undefined;
   let vaultInitGit = false;
   let vaultBring = false;
@@ -664,6 +673,11 @@ function parseSet(argv: readonly string[]): SetArgs {
       voiceInstall = true;
       continue;
     }
+    if (token === "--voice-install-gpu") {
+      if (voiceInstallGpu) throw new UsageError("--voice-install-gpu was given twice");
+      voiceInstallGpu = true;
+      continue;
+    }
     if (token === "--notes" || token.startsWith("--notes=")) {
       if (vaultPath !== undefined) throw new UsageError("--notes was given twice");
       const read = readValue(argv, index, "--notes");
@@ -733,9 +747,6 @@ function parseSet(argv: readonly string[]): SetArgs {
       else taskChain = chainEntries;
     }
   }
-  if (voiceInstall && voiceExternalUrl === undefined && voiceApiKey === undefined && voiceSpeaker === undefined) {
-    // install is its own action and keeps the set valid
-  }
   if ((voiceExternalUrl === null && voiceKeyPrompt) || ((voiceKeyPrompt || voiceApiKey !== undefined) && voiceExternalUrl === undefined)) {
     throw new UsageError("--voice-key needs --voice-external <url>");
   }
@@ -748,7 +759,7 @@ function parseSet(argv: readonly string[]): SetArgs {
     historyTokens !== undefined || personName !== undefined || replySuggest !== undefined ||
     taskFields || botId !== undefined || botEffort !== undefined || clearBotEffort || chainEntries.length > 0 || clearChain ||
     image !== undefined || clearImage || resetReplyStyle || Object.keys(cleanup).length > 0 ||
-    voiceSpeaker !== undefined || voiceExternalUrl !== undefined || voiceApiKey !== undefined || voiceKeyPrompt || voiceInstall ||
+    voiceSpeaker !== undefined || voiceExternalUrl !== undefined || voiceApiKey !== undefined || voiceKeyPrompt || voiceInstall || voiceInstallGpu ||
     vaultPath !== undefined || vaultEmbeddingsUrl !== undefined || designerWeekly !== undefined;
   if (!ignored && !hasSetting) {
     throw new UsageError("usage: classify settings set needs a setting");
@@ -790,7 +801,7 @@ function parseSet(argv: readonly string[]): SetArgs {
             ...(botEffort !== undefined ? { effort: botEffort } : clearBotEffort ? { effort: null } : {}),
           },
         }),
-    ...(voiceSpeaker === undefined && voiceExternalUrl === undefined && voiceApiKey === undefined && !voiceKeyPrompt && !voiceInstall
+    ...(voiceSpeaker === undefined && voiceExternalUrl === undefined && voiceApiKey === undefined && !voiceKeyPrompt && !voiceInstall && !voiceInstallGpu
       ? {}
       : {
           voice: {
@@ -799,6 +810,7 @@ function parseSet(argv: readonly string[]): SetArgs {
             ...(voiceApiKey === undefined ? {} : { apiKey: voiceApiKey }),
             ...(voiceKeyPrompt ? { keyPrompt: true as const } : {}),
             ...(voiceInstall ? { install: true as const } : {}),
+            ...(voiceInstallGpu ? { installGpu: true as const } : {}),
           },
         }),
     ...(vaultPath === undefined && vaultEmbeddingsUrl === undefined

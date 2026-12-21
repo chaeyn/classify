@@ -1637,11 +1637,15 @@ export const METHOD_SAMPLES: MethodSamples = {
           { engine: "external", backend: "external", remote: true, ready: false, reason: "not_chosen" },
           { engine: "cohere-nano", backend: "builtin", remote: false, ready: true, reason: null },
         ],
-        tts: [{ engine: "canora-korean", backend: "builtin", remote: false, ready: true, reason: null }],
+        tts: [
+          { engine: "gpu-tts", backend: "builtin", remote: false, ready: false, reason: "no_gpu" },
+          { engine: "canora-korean", backend: "builtin", remote: false, ready: true, reason: null },
+        ],
         gpuServer: null,
         builtin: { phase: "installed" },
         external: null,
         ttsVoice: "seoyeon",
+        gpu: { available: false, name: null, state: { phase: "unsupported" } },
       },
       {
         stt: [{ engine: "cohere-nano", backend: "builtin", remote: false, ready: false, reason: "not_installed" }],
@@ -1685,8 +1689,11 @@ export const METHOD_SAMPLES: MethodSamples = {
     result: [{ stt: [], tts: [], gpuServer: "http://gpu-box:8000", external: { url: "http://gpu-box:8000", keySaved: true } }],
   },
   "voice.install": {
-    params: [{}],
-    result: [{ stt: [], builtin: { phase: "installing", done: 0, total: 1_000 } }],
+    params: [{}, { target: "gpu-tts" }],
+    result: [
+      { stt: [], builtin: { phase: "installing", done: 0, total: 1_000 } },
+      { stt: [], gpu: { available: true, name: "Test GPU", state: { phase: "installing", done: 0, total: 2_000 } } },
+    ],
   },
   "voice.tts.voice.set": {
     params: [{ voice: "seoyeon" }, { voice: "minjun" }],

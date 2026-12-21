@@ -41,6 +41,7 @@ import {
   typesafeState,
   WEB_SEARCH_PROVIDERS,
   voiceApiKey,
+  voiceInstallTarget,
   voiceStatus,
   voiceTtsVoice,
   ttsText,
@@ -978,7 +979,7 @@ export const METHODS = {
     result: voiceStatus,
   },
   "voice.install": {
-    params: empty,
+    params: object({}, { target: voiceInstallTarget }),
     result: voiceStatus,
   },
   "voice.tts.voice.set": {
