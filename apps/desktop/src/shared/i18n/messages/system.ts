@@ -38,13 +38,13 @@ export const system = defineMessages(
     'system.connection.pairingLink': 'Pairing link',
     'system.connection.pairingLinkPlaceholder': 'classify://pair?...',
     'system.connection.pairingLinkDescription':
-      'Paste the maru:// or classify:// link from maru device pair on the server. No address is needed.',
+      'Paste the maru:// or classify:// link from classify device pair on the server. No address is needed.',
     'system.connection.pairLink': 'Pair with link',
     'system.connection.alreadyPaired':
       'This device is already paired. Remove the current pairing to pair with a link.',
     'system.connection.pairingCode': 'Pairing code',
     'system.connection.pairingCodeDescription':
-      'Run maru device pair on the server for a one-use, 10-minute code.',
+      'Run classify device pair on the server for a one-use, 10-minute code.',
     'system.connection.pair': 'Pair',
     'system.connection.server': 'Server',
     'system.connection.serverDescription': 'Runs the bots in your sidebar.',
@@ -109,13 +109,13 @@ export const system = defineMessages(
     'system.devices.mac.newer': 'Classify Server {version} on this Mac is newer than this app.',
     'system.devices.mac.off':
       'Classify Server does not run on this Mac. Its files and data are kept.',
-    'system.devices.mac.cli.linked': 'The maru command works in Terminal.',
-    'system.devices.mac.cli.missing': 'The maru command is not linked.',
+    'system.devices.mac.cli.linked': 'The classify command works in Terminal.',
+    'system.devices.mac.cli.missing': 'The classify command is not linked.',
     'system.devices.mac.cli.notOnPath':
-      '{path} is not on your PATH, so Terminal does not find maru.',
-    'system.devices.mac.cli.shadowed': 'Terminal runs another maru first: {first}.',
+      '{path} is not on your PATH, so Terminal does not find classify.',
+    'system.devices.mac.cli.shadowed': 'Terminal runs another classify first: {first}.',
     'system.devices.mac.cli.foreign': '{path} is another program. Classify left it.',
-    'system.devices.mac.cli.link': 'Link the maru command',
+    'system.devices.mac.cli.link': 'Link the classify command',
     'system.devices.mac.cli.addToPath': 'Add to PATH',
     'system.devices.stoppedWorkers': 'Stopped Workers on {name}.',
     'system.devices.couldntStopWorkers': 'Couldn’t stop Workers on {name}: {error}',
@@ -149,7 +149,7 @@ export const system = defineMessages(
     'system.devices.path.sshRtt': 'SSH, {ms} ms',
     'system.devices.relayLimit': 'The relay reached its daily free limit. It resets at {time}.',
     'system.devices.useOwnRelay': 'Use my own relay',
-    'system.devices.relayDeployCopied': 'Copied maru relay deploy.',
+    'system.devices.relayDeployCopied': 'Copied classify relay deploy.',
     'system.devices.computer.summary':
       'Computer use: cua-driver {version}. Accessibility {accessibility}. Screen Recording {screenRecording}.',
     'system.devices.computer.unpinned':
@@ -386,7 +386,7 @@ export const system = defineMessages(
     'system.setup.outcome.alreadyPaired':
       'Classify Server is installed. This computer stays paired with {url}.',
     'system.setup.outcome.installedRemote':
-      'Installed on {label}. It listens on loopback there, so give it an address this computer can reach, run maru device pair on {label}, and pair in Settings → Connection.',
+      'Installed on {label}. It listens on loopback there, so give it an address this computer can reach, run classify device pair on {label}, and pair in Settings → Connection.',
     'system.setup.outcome.cancelled': 'Install cancelled. A previous install stays as it was.',
     'system.setup.serverInstallFailed': 'Could not run the Classify Server installer.',
     'system.setup.serverLocal':
@@ -413,7 +413,7 @@ export const system = defineMessages(
     'system.setup.dontShow': "Don't show on launch",
     'system.setup.showGetStarted': 'Show Get started',
     'system.setup.recheck': 'Recheck',
-    'system.setup.pairingCodeEmpty': 'Enter the pairing code from maru device pair.',
+    'system.setup.pairingCodeEmpty': 'Enter the pairing code from classify device pair.',
     'system.updates.channel.stable': 'Stable',
     'system.updates.channel.beta': 'Beta',
     'system.updates.channelDescription.beta':
@@ -555,13 +555,13 @@ export const system = defineMessages(
     'system.connection.pairingLink': '페어링 링크',
     'system.connection.pairingLinkPlaceholder': 'classify://pair?...',
     'system.connection.pairingLinkDescription':
-      '서버의 maru device pair에서 나온 maru:// 또는 classify:// 링크를 붙여 넣으세요. 주소는 필요 없어요.',
+      '서버의 classify device pair에서 나온 maru:// 또는 classify:// 링크를 붙여 넣으세요. 주소는 필요 없어요.',
     'system.connection.pairLink': '링크로 페어링',
     'system.connection.alreadyPaired':
       '이 기기는 이미 페어링되어 있어요. 링크로 페어링하려면 현재 페어링을 제거하세요.',
     'system.connection.pairingCode': '페어링 코드',
     'system.connection.pairingCodeDescription':
-      '서버에서 maru device pair로 10분짜리 일회용 코드를 받아요.',
+      '서버에서 classify device pair로 10분짜리 일회용 코드를 받아요.',
     'system.connection.pair': '페어링',
     'system.connection.server': '서버',
     'system.connection.serverDescription': '사이드바에 표시되는 봇을 실행해요.',
@@ -624,12 +624,13 @@ export const system = defineMessages(
     'system.devices.mac.newer': '이 Mac의 Classify Server {version}이(가) 이 앱보다 새로워요.',
     'system.devices.mac.off':
       '이 Mac에서 Classify Server가 실행되지 않아요. 파일과 데이터는 그대로 있어요.',
-    'system.devices.mac.cli.linked': '터미널에서 maru 명령을 쓸 수 있어요.',
-    'system.devices.mac.cli.missing': 'maru 명령이 연결되지 않았어요.',
-    'system.devices.mac.cli.notOnPath': '{path}이(가) PATH에 없어서 터미널이 maru를 찾지 못해요.',
-    'system.devices.mac.cli.shadowed': '터미널이 다른 maru를 먼저 실행해요: {first}.',
+    'system.devices.mac.cli.linked': '터미널에서 classify 명령을 쓸 수 있어요.',
+    'system.devices.mac.cli.missing': 'classify 명령이 연결되지 않았어요.',
+    'system.devices.mac.cli.notOnPath':
+      '{path}이(가) PATH에 없어서 터미널이 classify를 찾지 못해요.',
+    'system.devices.mac.cli.shadowed': '터미널이 다른 classify를 먼저 실행해요: {first}.',
     'system.devices.mac.cli.foreign': '{path}은(는) 다른 프로그램이에요. Classify는 그대로 뒀어요.',
-    'system.devices.mac.cli.link': 'maru 명령 연결',
+    'system.devices.mac.cli.link': 'classify 명령 연결',
     'system.devices.mac.cli.addToPath': 'PATH에 추가',
     'system.devices.stoppedWorkers': '{name}에서 Worker를 멈췄어요.',
     'system.devices.couldntStopWorkers': '{name}에서 Worker를 멈추지 못했어요: {error}',
@@ -663,7 +664,7 @@ export const system = defineMessages(
     'system.devices.path.sshRtt': 'SSH, {ms} ms',
     'system.devices.relayLimit': '릴레이의 하루 무료 한도에 도달했어요. {time}에 초기화돼요.',
     'system.devices.useOwnRelay': '내 릴레이 쓰기',
-    'system.devices.relayDeployCopied': 'maru relay deploy 명령을 복사했어요.',
+    'system.devices.relayDeployCopied': 'classify relay deploy 명령을 복사했어요.',
     'system.devices.computer.summary':
       '컴퓨터 사용: cua-driver {version}. 손쉬운 사용 {accessibility}. 화면 기록 {screenRecording}.',
     'system.devices.computer.unpinned':
@@ -903,7 +904,7 @@ export const system = defineMessages(
     'system.setup.outcome.alreadyPaired':
       'Classify Server가 설치되어 있어요. 이 컴퓨터는 {url}과(와) 계속 페어링된 상태예요.',
     'system.setup.outcome.installedRemote':
-      '{label}에 설치했어요. 그곳의 루프백에서만 듣고 있으니, 이 컴퓨터가 연결할 수 있는 주소를 정하고 {label}에서 maru device pair를 실행한 뒤 설정 → 연결에서 페어링하세요.',
+      '{label}에 설치했어요. 그곳의 루프백에서만 듣고 있으니, 이 컴퓨터가 연결할 수 있는 주소를 정하고 {label}에서 classify device pair를 실행한 뒤 설정 → 연결에서 페어링하세요.',
     'system.setup.outcome.cancelled': '설치를 취소했어요. 이전 설치는 그대로 남아 있어요.',
     'system.setup.serverInstallFailed': 'Classify Server 설치 프로그램을 실행하지 못했어요.',
     'system.setup.serverLocal':
@@ -930,7 +931,7 @@ export const system = defineMessages(
     'system.setup.dontShow': '시작할 때 보지 않기',
     'system.setup.showGetStarted': '시작하기 보기',
     'system.setup.recheck': '다시 확인',
-    'system.setup.pairingCodeEmpty': 'maru device pair에서 받은 페어링 코드를 입력하세요.',
+    'system.setup.pairingCodeEmpty': 'classify device pair에서 받은 페어링 코드를 입력하세요.',
     'system.updates.channel.stable': '안정',
     'system.updates.channel.beta': '베타',
     'system.updates.channelDescription.beta':

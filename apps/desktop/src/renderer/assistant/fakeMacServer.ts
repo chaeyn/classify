@@ -1,7 +1,7 @@
 import type { CliLink, MacServerApi, MacServerStatus, MacServerView } from '../../shared/mac-server'
 
 const VERSION = '20261204.1.0'
-const LINK = '/Users/test/.local/bin/maru'
+const LINK = '/Users/test/.local/bin/classify'
 
 const STATUSES = {
   copying: { kind: 'working', step: 'copy', version: VERSION },
@@ -11,7 +11,7 @@ const STATUSES = {
   failed: {
     kind: 'failed',
     step: 'start',
-    reason: 'maru service install failed: launchctl bootstrap gui/501 returned 5.',
+    reason: 'classify service install failed: launchctl bootstrap gui/501 returned 5.',
   },
   ready: { kind: 'ready', version: VERSION, role: 'main', newer: false },
   joined: { kind: 'ready', version: VERSION, role: 'joined', newer: false },
@@ -25,7 +25,7 @@ const CLI = {
   linked: { kind: 'linked', path: LINK },
   missing: { kind: 'missing', path: LINK },
   'not-on-path': { kind: 'not-on-path', path: LINK },
-  shadowed: { kind: 'shadowed', path: LINK, first: '/opt/homebrew/bin/maru' },
+  shadowed: { kind: 'shadowed', path: LINK, first: '/opt/homebrew/bin/classify' },
   foreign: { kind: 'foreign', path: LINK },
 } as const satisfies Record<string, CliLink>
 

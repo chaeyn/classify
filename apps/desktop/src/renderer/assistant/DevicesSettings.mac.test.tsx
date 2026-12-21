@@ -156,7 +156,7 @@ describe('Settings → Devices on this Mac', () => {
         .getAttribute('aria-checked'),
     ).toBe('true')
     expect(row.queryByRole('switch', { name: 'Run Workers on this Mac' })).toBeNull()
-    expect(row.getByText('The maru command works in Terminal.')).toBeTruthy()
+    expect(row.getByText('The classify command works in Terminal.')).toBeTruthy()
     expect(screen.getAllByRole('switch')).toHaveLength(1)
   })
 
@@ -185,7 +185,7 @@ describe('Settings → Devices on this Mac', () => {
   it('shows a failed step with Try again', async () => {
     const { row, macApi } = await open([HOME_SERVER, JOINED_MAC], 'failed')
     expect(
-      row.getByText('maru service install failed: launchctl bootstrap gui/501 returned 5.'),
+      row.getByText('classify service install failed: launchctl bootstrap gui/501 returned 5.'),
     ).toBeTruthy()
     await act(async () => {
       fireEvent.click(row.getByRole('button', { name: 'Try again' }))
@@ -211,26 +211,28 @@ describe('Settings → Devices on this Mac', () => {
   })
 
   it.each<[FakeMacCliMode, string, string | null]>([
-    ['missing', 'The maru command is not linked.', 'Link the maru command'],
+    ['missing', 'The classify command is not linked.', 'Link the classify command'],
     [
       'not-on-path',
-      '/Users/test/.local/bin/maru is not on your PATH, so Terminal does not find maru.',
+      '/Users/test/.local/bin/classify is not on your PATH, so Terminal does not find classify.',
       'Add to PATH',
     ],
-    ['shadowed', 'Terminal runs another maru first: /opt/homebrew/bin/maru.', null],
-    ['foreign', '/Users/test/.local/bin/maru is another program. Classify left it.', null],
-  ])('checks the maru command when it is %s', async (cli, text, action) => {
+    ['shadowed', 'Terminal runs another classify first: /opt/homebrew/bin/classify.', null],
+    ['foreign', '/Users/test/.local/bin/classify is another program. Classify left it.', null],
+  ])('checks the classify command when it is %s', async (cli, text, action) => {
     const { row, macApi } = await open([HOME_SERVER, JOINED_MAC], 'joined', cli)
     expect(row.getByText(text)).toBeTruthy()
     if (action === null) {
-      expect(row.queryByRole('button', { name: /Link the maru command|Add to PATH/ })).toBeNull()
+      expect(
+        row.queryByRole('button', { name: /Link the classify command|Add to PATH/ }),
+      ).toBeNull()
       return
     }
     await act(async () => {
       fireEvent.click(row.getByRole('button', { name: action }))
     })
     expect(cli === 'missing' ? macApi.linkCli : macApi.addToPath).toHaveBeenCalledTimes(1)
-    expect(row.getByText('The maru command works in Terminal.')).toBeTruthy()
+    expect(row.getByText('The classify command works in Terminal.')).toBeTruthy()
   })
 
   it('adds nothing off a Mac', async () => {

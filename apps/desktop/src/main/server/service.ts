@@ -362,7 +362,8 @@ export function createMaruServerService(deps: MaruServerServiceDeps): MaruServer
       return { ok: false, error: error ?? 'Choose how this app reaches the server.' }
     }
     const code = rawCode.trim()
-    if (code === '') return { ok: false, error: 'Enter the pairing code from maru device pair.' }
+    if (code === '')
+      return { ok: false, error: 'Enter the pairing code from classify device pair.' }
     const way = await pairingWay(
       reach,
       deps.forward ?? startSshForward,
@@ -412,7 +413,7 @@ export function createMaruServerService(deps: MaruServerServiceDeps): MaruServer
   const pairLink = async (raw: string): Promise<MaruServerPairResult> => {
     const link = parsePairingLink(raw)
     if (link === null)
-      return { ok: false, error: 'Paste a valid pairing link from maru device pair.' }
+      return { ok: false, error: 'Paste a valid pairing link from classify device pair.' }
     if (link.kind === 'address') return pairAt({ kind: 'address', url: link.address }, link.code)
     const privateKey = deps.identity.privateKey
     const noise = deps.identity.noise

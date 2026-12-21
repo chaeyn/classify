@@ -99,7 +99,7 @@ function oldMainCommand(action: OldMainAction): string {
 }
 
 export function oldMainScript(action: OldMainAction): string {
-  return `"${SERVER_DIR}/bin/maru" ${OLD_MAIN_COMMANDS[action].slice('maru '.length)} --yes 2>&1`
+  return `"${SERVER_DIR}/bin/maru" ${OLD_MAIN_COMMANDS[action].slice('classify '.length)} --yes 2>&1`
 }
 
 export async function runOldMain(

@@ -442,7 +442,7 @@ function historyUnits(entries: TimelineEntry[], claimed: Set<string>, runIds: Se
 }
 
 const PROGRESS_COMMAND =
-  /^(?:maru|"\$HOME\/\.local\/bin\/maru"|(?:\$HOME|~|\/[\w./-]+)\/\.local\/bin\/maru)[ \t]+send[ \t]+--progress[ \t]+(?:'([^']*)'|"([^"$`\\]*)")$/
+  /^(?:classify|maru|"\$HOME\/\.local\/bin\/(?:classify|maru)"|(?:\$HOME|~|\/[\w./-]+)\/\.local\/bin\/(?:classify|maru))[ \t]+send[ \t]+--progress[ \t]+(?:'([^']*)'|"([^"$`\\]*)")$/
 
 function progressCommandText(step: RunStep): string | undefined {
   if (step.tool !== 'shell' || step.input === null) return undefined

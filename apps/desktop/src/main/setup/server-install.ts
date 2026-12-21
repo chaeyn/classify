@@ -152,7 +152,7 @@ export async function installMaruServer(deps: ServerInstallDeps): Promise<Server
   if (!code) {
     return {
       kind: 'failed',
-      reason: `Classify Server is installed, but it did not give a pairing code. Run maru status on ${target.label}, then pair in Settings → Connection.`,
+      reason: `Classify Server is installed, but it did not give a pairing code. Run classify status on ${target.label}, then pair in Settings → Connection.`,
     }
   }
 

@@ -308,7 +308,7 @@ export function createFakeDevices(mode: FakeDevicesMode): ServerDevicesApi {
     },
     oldMain: async (action) =>
       mode === 'moved-far'
-        ? { state: 'manual', command: `maru primary ${action}` }
+        ? { state: 'manual', command: `classify primary ${action}` }
         : { state: 'done' },
     onChange(listener) {
       listeners.add(listener)
