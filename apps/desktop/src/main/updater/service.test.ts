@@ -182,7 +182,7 @@ describe('createUpdaterService', () => {
     await service.check()
     expect(service.snapshot().status).toMatchObject({
       kind: 'error',
-      message: expect.stringMatching(/releases\.maru\.chaeyn\.com/),
+      message: expect.stringMatching(/releases\.classify\.chaeyn\.com/),
     })
   })
 
