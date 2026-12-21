@@ -405,8 +405,7 @@ export function openReachLink(options: ReachLinkOptions): ReachLink {
             const lastError = errors.at(-1)
             const nextAttempt = relayAttempt
             relayAttempt += 1
-            const retryInMs =
-              nextAttempt === 0 ? 200 : backoffDelay(nextAttempt - 1, Math.random)
+            const retryInMs = nextAttempt === 0 ? 200 : backoffDelay(nextAttempt - 1, Math.random)
             const reason =
               lastError instanceof Error
                 ? lastError.message
