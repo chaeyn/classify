@@ -86,7 +86,7 @@ The legacy `address` and `ssh` paths keep today's plain WebSocket and skip layer
 
 ### Pairing by key
 
-1. `maru device pair <name>` and **Add device** in Settings → Devices make the code as today. They also show a QR and a link: `maru://pair?s=<server>&k=<publicKey>&r=<relay>&c=<code>`. The app and CLI accept `classify://pair` with the same parts.
+1. `maru device pair <name>` and **Add device** in Settings → Devices make the code as today. They also show a QR and a link: `maru://pair?s=<server>&k=<publicKey>&r=<relay>&c=<code>`. The app and CLI accept `classify://pair` with the same parts. Pair links also have an address shape, `classify://pair?u=<ws or wss URL>&c=<code>`, which pairs over a server address instead of a Connect key. Both shapes accept an optional `n=<device name>` and reject mixed shapes, credentials, fragments, and non-`ws`/`wss` addresses. `maru://pair` is accepted as an alias for both shapes.
 2. The phone scans the QR. The desktop takes a clicked link from the OS or the pasted link, in Settings → Connection, Settings → Devices, and the **A computer that already runs Maru** card of first run (specs 0038 and 0087). A joined device runs `maru join <link>`.
 3. The peer opens a relay session (below) and checks the server's identity against `k`.
 4. Inside the session, before `hello`, the peer sends the body of today's `POST /pair` as a `pair` frame on the control channel. The server checks the code as `/pair` does. The session accepts nothing else until `pair` or `hello` succeeds.
