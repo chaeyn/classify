@@ -922,7 +922,7 @@ function seedTranscripts(): Record<string, Message[]> {
 
 export const RELEASE_DESK_SEAT = 'agent:trends:seat-conv-release-desk'
 
-function releaseDeskFixture(): {
+function releaseDeskFixture(withDraft = false): {
   team: ServerTeam
   session: SessionSeed
   transcripts: Record<string, Message[]>
@@ -943,6 +943,25 @@ function releaseDeskFixture(): {
   const post = msg('user', question, at(0, 12, 0))
   const tag = { conversation: id, post: post.id, turn: 'turn-release-seat' }
   const choice = choiceCard('release-seat', at(0, 12, 5), null, 'Which PR should go first?')
+  const draft = draftCard('fake-draft-seat', at(0, 12, 3), {
+    state: 'pending',
+    address: 'mail/work',
+    tool: 'send_message',
+    review: 'Matches your request to send the release status.',
+    expiresAt: Date.now() + 20 * 60_000,
+    preview: {
+      form: 'mapped',
+      to: 'release@example.com',
+      subject: 'Release status',
+      body: 'The launch page builds and two PRs are ready for review.',
+      attachments: [],
+    },
+    arguments: {
+      to: 'release@example.com',
+      subject: 'Release status',
+      body: 'The launch page builds and two PRs are ready for review.',
+    },
+  })
   return {
     team,
     session: [team.sessionKey, team.name, choice.text, at(0, 12, 5)],
@@ -950,6 +969,7 @@ function releaseDeskFixture(): {
       [team.sessionKey]: [post],
       [RELEASE_DESK_SEAT]: [
         msg('user', question, at(0, 12, 0), { team: tag }),
+        ...(withDraft ? [draft] : []),
         msg('assistant', 'The page builds. Two PRs are ready.', at(0, 12, 4), { team: tag }),
         { ...choice, team: tag },
       ],
@@ -2046,6 +2066,7 @@ type FakeAssistantOptions = {
   teamCrowd?: boolean
   teamClassify?: boolean
   teamOrigin?: boolean
+  teamDraft?: boolean
   teamImages?: boolean
   teamImageBase?: string
   teamImageDir?: string
@@ -2711,7 +2732,7 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
     serverTeams.push(launchDesk.team)
     sessions.push({ ...toSession(launchDesk.session, true), unreadCount: 2 })
     Object.assign(transcripts, launchDesk.transcripts)
-    const releaseDesk = releaseDeskFixture()
+    const releaseDesk = releaseDeskFixture(options.teamDraft === true)
     serverTeams.push(releaseDesk.team)
     sessions.push(toSession(releaseDesk.session, true))
     Object.assign(transcripts, releaseDesk.transcripts)

@@ -178,6 +178,7 @@ test("every state has a unique id and a known scenario", () => {
         "older",
         "long-routines",
         "team",
+        "team-draft",
         "team-origin",
         "team-crowd",
         "team-classify",
@@ -339,6 +340,11 @@ test("every state has a unique id and a known scenario", () => {
     "team-reroute-menu",
     "leader",
   ]);
+  const teamDraft = STATES.find((state) => state.id === "team-seat-draft-card");
+  assert.equal(teamDraft?.scenario, "team-draft");
+  assert.deepEqual(teamDraft?.enter, ["team-seat"]);
+  assert.equal(teamDraft?.reveal, ".draft-card[data-message-id='draft:fake-draft-seat']");
+  assert.equal(SCENARIOS["team-draft"]?.query?.fakeTeamDraft, "1");
   for (const variant of ["set", "invalid", "outdated"]) {
     assert.equal(SCENARIOS[`typesafe-${variant}`]?.query?.fakeTypesafe, variant);
     assert.deepEqual(

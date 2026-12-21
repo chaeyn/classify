@@ -158,7 +158,7 @@ export function mergeTeamThread(input: {
       message.team?.conversation === team.id && message.provenance?.sourceTool === 'bot.message'
     rows.push({
       message,
-      speakerAgentId: message.role === 'assistant' ? team.coordinatorId : null,
+      speakerAgentId: message.role === 'assistant' || message.draft ? team.coordinatorId : null,
       source: 'group',
       sessionKey: team.sessionKey,
       ...(botReply && message.team ? { postId: message.team.post } : {}),
@@ -171,8 +171,24 @@ export function mergeTeamThread(input: {
     const seat = input.memberKeys?.[agentId]
     const sessionKey = seat ?? mainSessionKey(agentId)
     let postId: string | null = null
+    let seatPostId: string | null = null
     for (const message of input.memberMessages[agentId] ?? []) {
       if (message.planStep || message.planInput) continue
+      const teamPost = message.team?.conversation === team.id ? message.team.post : null
+      if (seat && teamPost) seatPostId = teamPost
+      if (seat && message.draft) {
+        const linkedPost = teamPost ?? seatPostId
+        rows.push({
+          message,
+          speakerAgentId: agentId,
+          source: 'direct',
+          sessionKey,
+          ...(linkedPost ? { postId: linkedPost } : {}),
+          rank: 2,
+          seq: seq++,
+        })
+        continue
+      }
       if (message.team?.role === 'work' || message.team?.role === 'read') continue
       if (
         message.team &&

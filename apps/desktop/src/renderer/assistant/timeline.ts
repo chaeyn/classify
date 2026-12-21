@@ -1095,6 +1095,14 @@ function groupVisible(entry: TimelineEntry, group: TeamThread): GroupVisible | n
   const { message, delivery } = entry
   const handed = handoffEvent(message)
   if (handed) return { kind: 'system-event', message, event: handed }
+  if (message.draft) {
+    return {
+      kind: 'bubble',
+      message,
+      delivery,
+      speakerAgentId: entry.speakerAgentId ?? group.coordinatorId,
+    }
+  }
   if (entry.source === 'direct') {
     if (entry.speakerAgentId === null) {
       return { kind: 'bubble', message: cleanOwnerMessage(message), delivery }
