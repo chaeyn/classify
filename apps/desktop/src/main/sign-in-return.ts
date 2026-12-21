@@ -2,7 +2,7 @@ import { APP_MENU_CHANNELS, type AppMenuAction } from '../shared/app-menu'
 import { parseGatewayUrl } from '../shared/google-workspace'
 
 export const RETURN_SCHEME = 'classify'
-export const LEGACY_RETURN_SCHEMES: readonly string[] = ['maru']
+const LEGACY_RETURN_SCHEMES: readonly string[] = ['maru']
 export const RETURN_SCHEMES: readonly string[] = [RETURN_SCHEME, ...LEGACY_RETURN_SCHEMES]
 
 const RETURN_PROTOCOLS = new Set(RETURN_SCHEMES.map((scheme) => `${scheme}:`))
