@@ -49,7 +49,7 @@ npx expo-doctor
 
 The app id is `com.chaeyn.classify`. With `APP_VARIANT=development` it is `com.chaeyn.classify.dev`, so a development build installs next to a release one: `APP_VARIANT=development npx expo run:ios --device`, or the EAS `development` profile, which sets that variable.
 
-`ios/` and `android/` are generated and ignored. Native settings live in `app.json`; `app.config.ts` adds the `.dev` suffix and registers the local config plugins in `plugins/`. `plugins/with-ios-app-delegate-fix.ts` removes the legacy `sourceURL(for bridge:)` override that Expo SDK 58 prebuild writes into `AppDelegate.swift`, which react-native 0.89 no longer compiles. Prebuild applies the plugin automatically; do not edit the generated file by hand.
+`ios/` and `android/` are generated and ignored. Native settings live in `app.json`; `app.config.ts` only adds the `.dev` suffix.
 
 ## Notifications
 

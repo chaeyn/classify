@@ -5,6 +5,7 @@ import { parseJoinArgs } from "./join.js";
 describe("maru join", () => {
   it("reads a pairing link and its code", () => {
     const link = formatPairingLink({
+      kind: "key",
       server: "abcdefghijklmnopqrstuvwxyz",
       publicKey: "MCowBQYDK2VwAyEA",
       relay: "https://relay.example.com",
@@ -14,6 +15,7 @@ describe("maru join", () => {
     expect(parsed.primary).toBe(link);
     expect(parsed.code).toBe("ABCDE-FGHJK");
     expect(parsed.link).toEqual({
+      kind: "key",
       server: "abcdefghijklmnopqrstuvwxyz",
       publicKey: "MCowBQYDK2VwAyEA",
       relay: "https://relay.example.com",

@@ -39,6 +39,8 @@ A person talks to their bots from a phone. An Expo app in `apps/mobile/` pairs w
 
 `apps/mobile/` has its own `package.json` and lockfile and is not in the root `workspaces` (`!apps/mobile` excludes it from `apps/*`). The root `npm ci` stays free of Expo and React Native, and the root checks do not run in `apps/mobile/`.
 
+`react-native`, `react-native-web`, `react-native-svg`, and the `expo` packages follow the versions pinned by the installed Expo SDK (`npx expo install --check`). Dependabot ignores them so a version bump cannot drift ahead of the prebuilt native frameworks in `ExpoModulesCore.xcframework`.
+
 The app reads the protocol from `packages/protocol/src`, the same source the server and the desktop build from. `src/protocol/index.ts` re-exports it. `metro.config.js` adds that folder to `watchFolders` and resolves its `./x.js` imports to the `.ts` files. A protocol change that breaks the app fails `npm run typecheck` in `apps/mobile/`.
 
 ### Pairing and the connection
@@ -100,7 +102,6 @@ On iOS the app registers its APNs token with Maru Server on every connect, repor
 - `node --test apps/mobile/src/components/choiceCardState.test.mjs` for the card state derivation and demo answer matching.
 - `node --test apps/mobile/src/i18n/messages.test.ts` for English/Korean key parity and Classify copy.
 - `node --test apps/mobile/app.config.test.ts` for the Classify app identity and development bundle suffix.
-- `node --test apps/mobile/plugins/with-ios-app-delegate-fix.test.ts` for the iOS prebuild AppDelegate override patch.
 - `npx expo export --platform ios` bundles with the shared protocol.
 - In demo mode, in a browser at phone size: pin and delete by swipe and by long press, a quick chat, a team chat, and a new bot open their chat, and back returns home; choice cards show open, picked after a tap, and answered in chat in both themes.
 - In demo mode, text in chat messages, Markdown blocks and table cells, a work file, and a bot's soul can be selected.
