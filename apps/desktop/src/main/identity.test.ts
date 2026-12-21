@@ -141,9 +141,9 @@ describe('migrateUserData', () => {
       copied: [
         'device.json',
         'connection.json',
+        'logs',
         'workspace-layout.json',
         'browser-history.json',
-        'logs',
       ],
     })
     expect(readFileSync(join(target, 'device.json'), 'utf8')).toBe('{"device":"active"}')
