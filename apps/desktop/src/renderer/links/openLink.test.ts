@@ -82,7 +82,9 @@ describe('openLinkInBrowserPane / openLinkInAside', () => {
       metaKey: false,
       ctrlKey: false,
     })
-    expect(openExternal).toHaveBeenCalledWith('https://accounts.google.com/o/oauth2/v2/auth?client_id=test')
+    expect(openExternal).toHaveBeenCalledWith(
+      'https://accounts.google.com/o/oauth2/v2/auth?client_id=test',
+    )
     expect(listPanes(getWorkspaceState().tree).some((pane) => pane.kind === 'browser')).toBe(false)
   })
 
