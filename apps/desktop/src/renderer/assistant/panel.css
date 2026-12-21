@@ -8686,6 +8686,10 @@ p.subscription-add-note {
   border-top: var(--hairline) solid var(--border-secondary-translucent);
 }
 
+.subscription-add-actions > .status-line {
+  margin: 0;
+}
+
 @media (forced-colors: active) {
   .subscription-avatar {
     outline: var(--hairline) solid CanvasText;
