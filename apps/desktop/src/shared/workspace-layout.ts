@@ -437,7 +437,7 @@ export function describeLayoutNotice(notice: WorkspaceLayoutLoadNotice): string 
     case 'invalid':
       return `Workspace layout was reset (${notice.detail}).`
     case 'newer':
-      return `Workspace layout was reset (saved by a newer Maru, version ${notice.version}).`
+      return `Workspace layout was reset (saved by a newer Classify, version ${notice.version}).`
     case 'migrated':
       return `Workspace layout was upgraded from version ${notice.fromVersion}.`
   }

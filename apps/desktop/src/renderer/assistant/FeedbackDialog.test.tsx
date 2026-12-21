@@ -24,7 +24,7 @@ const draft: FeedbackDraft = {
 function renderDialog(
   result: FeedbackResult | Error = {
     ok: true,
-    folder: '/home/test-person/Downloads/Maru feedback 2026-12-10 09.30.05',
+    folder: '/home/test-person/Downloads/Classify feedback 2026-12-10 09.30.05',
   },
   shown: FeedbackDraft = draft,
 ) {
@@ -127,7 +127,7 @@ describe('FeedbackDialog', () => {
       screenshot: true,
     })
     expect(listToasts().map((toast) => toast.message)).toEqual([
-      'Saved “Maru feedback 2026-12-10 09.30.05” in Downloads. Finish the issue in your browser.',
+      'Saved “Classify feedback 2026-12-10 09.30.05” in Downloads. Finish the issue in your browser.',
     ])
   })
 

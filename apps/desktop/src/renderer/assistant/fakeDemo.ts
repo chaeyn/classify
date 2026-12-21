@@ -6,7 +6,7 @@ export const demoAgents: Agent[] = [
   ['chief', 'Chief of Staff', '🧭', 'Coordinator', true, 'working'],
   ['research', 'Research', '🔎', 'Market research', false, 'working'],
   ['dev', 'Dev', '💻', 'Code and reviews', false, 'working'],
-  ['ops', 'Ops', '🛠️', 'Runs on Maru Server', false, 'idle'],
+  ['ops', 'Ops', '🛠️', 'Runs on Classify Server', false, 'idle'],
   ['design', 'Design', '🎨', 'Product design', false, 'idle'],
 ].map(([id, name, emoji, title, isDefault, status]) => ({
   id: String(id),

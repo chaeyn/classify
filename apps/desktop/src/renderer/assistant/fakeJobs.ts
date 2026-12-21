@@ -195,7 +195,7 @@ const defaultStartOptions: WorkerStartOptions = {
   ],
   engines: [
     { id: 'claude', label: 'Claude Code', status: 'ready' },
-    { id: 'codex', label: 'Codex', status: 'signed-out', reason: 'Signed out on Maru Server' },
+    { id: 'codex', label: 'Codex', status: 'signed-out', reason: 'Signed out on Classify Server' },
     { id: 'grok', label: 'Grok Build', status: 'unavailable', reason: 'Not installed' },
   ],
   accounts: [
@@ -458,7 +458,7 @@ export function createFakeJobs(
         kind: 'local-agent',
         where: {
           kind: chosen?.kind === 'ssh' ? 'node' : 'unknown',
-          label: chosen?.name ?? 'Maru Server',
+          label: chosen?.name ?? 'Classify Server',
         },
         status: 'running',
         startedAt: now,

@@ -53,7 +53,7 @@ export function createMemoryVault(
 ): MemoryVault {
   let files = new Map<string, { body: string; version: string }>()
   let generation = 0
-  let root = '/vaults/Maru Vault'
+  let root = '/vaults/Classify Vault'
   let git = true
 
   const put = (path: string, body: string) => {
@@ -64,7 +64,7 @@ export function createMemoryVault(
   const reset = () => {
     files = new Map()
     generation = 0
-    root = '/vaults/Maru Vault'
+    root = '/vaults/Classify Vault'
     git = true
     for (const [path, body] of Object.entries(seed)) put(path, body)
   }
@@ -126,7 +126,7 @@ export function createMemoryVault(
         return {
           ok: false,
           code: 'conflict',
-          error: 'the folder is not a git repository; confirm to let Maru create one',
+          error: 'the folder is not a git repository; confirm to let Classify create one',
         }
       }
       root = path

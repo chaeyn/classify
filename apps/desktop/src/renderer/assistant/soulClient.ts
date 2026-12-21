@@ -19,7 +19,7 @@ const SECTIONS: Record<SoulSection, string> = {
   'out-of-scope': '- School assignments\n- Personal mail',
   'ongoing-work': '- Status report every Friday at 5 pm',
   'how-i-work': '- Short weekly reports with links first\n- Ask before restarting a service',
-  outputs: '- work/reports/\n- Maru/Operations/ in the vault',
+  outputs: '- work/reports/\n- Classify/Operations/ in the vault',
 }
 
 function render(sections: Record<SoulSection, string>): string {

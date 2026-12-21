@@ -9,7 +9,7 @@ const versions: FeedbackVersions = {
 }
 
 const files = ['feedback.txt', 'main.log', 'screenshot.png']
-const folder = 'Maru feedback 2026-12-10 09.30.05'
+const folder = 'Classify feedback 2026-12-10 09.30.05'
 
 function parts(url: string) {
   const parsed = new URL(url)

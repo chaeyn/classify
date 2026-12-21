@@ -54,7 +54,7 @@ describe('SOUL tab', () => {
     setSoulApi(api)
     render(<SoulPanel bot="bot-1" />)
     fireEvent.click(await screen.findByRole('button', { name: 'Approve' }))
-    expect(await screen.findByText(/Maru\/Operations\/ in the vault/)).toBeTruthy()
+    expect(await screen.findByText(/Classify\/Operations\/ in the vault/)).toBeTruthy()
   })
 
   it('opens the unified diff dialog from a history row', async () => {

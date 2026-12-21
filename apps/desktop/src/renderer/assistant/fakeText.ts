@@ -1,4 +1,4 @@
-export const REPLY = `Got it. This is **fake mode**, so nothing was sent to Maru Server.
+export const REPLY = `Got it. This is **fake mode**, so nothing was sent to Classify Server.
 
 When the desktop app is connected, this chat streams the agent's real reply instead.`
 

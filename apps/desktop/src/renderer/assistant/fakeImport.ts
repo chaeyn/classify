@@ -50,7 +50,7 @@ function fakeImportApi(): ImportApi {
 }
 
 function disconnectedImportApi(): ImportApi {
-  const error = { ok: false as const, error: 'Not connected to a Maru Server.' }
+  const error = { ok: false as const, error: 'Not connected to a Classify Server.' }
   return {
     run: async () => error,
     saveSkill: async () => error,

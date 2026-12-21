@@ -4,7 +4,7 @@ const FAKE_LOGS: readonly FeedbackLog[] = [
   {
     name: 'main.log',
     text: [
-      '2026-12-10T09:12:03.120Z INFO  [app] start Maru 20261207.1.0 build fake on darwin-arm64, Electron 45.6.1',
+      '2026-12-10T09:12:03.120Z INFO  [app] start Classify 20261207.1.0 build fake on darwin-arm64, Electron 45.6.1',
       '2026-12-10T09:12:03.402Z INFO  [app] window shown 412 ms after launch',
       '2026-12-10T09:12:04.481Z INFO  [maru-server] connected to wss://maru.example.com',
       '2026-12-10T09:14:27.010Z INFO  [updater] enabled',
@@ -64,7 +64,7 @@ export function createFakeFeedbackApi(): FeedbackApi {
     }),
     send: async () => ({
       ok: true,
-      folder: '/Users/test-person/Downloads/Maru feedback 2026-12-10 09.30.05',
+      folder: '/Users/test-person/Downloads/Classify feedback 2026-12-10 09.30.05',
     }),
   }
 }

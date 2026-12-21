@@ -9,12 +9,12 @@ import { isFake } from './demoMode'
 export type FakePlaceMode = 'connected' | 'checking' | 'fail'
 
 const FAIL_REASON =
-  'Maru Server needs Node 24 or newer; /usr/bin/node is 20.11.1. Upgrade Node and re-run.'
+  'Classify Server needs Node 24 or newer; /usr/bin/node is 20.11.1. Upgrade Node and re-run.'
 
 const LINES = {
   check: 'Linux, Node 24.1.0, tmux 3.4.',
   install: 'maru install: done (server)',
-  start: 'Waiting for Maru Server to answer…',
+  start: 'Waiting for Classify Server to answer…',
   connect: 'Pairing this app…',
 } as const
 
@@ -49,7 +49,7 @@ export function createFakePlace(mode: FakePlaceMode): SetupPlaceApi {
           if (stage === 'check' && place.kind === 'ssh') {
             emit({
               kind: 'note',
-              text: `Maru Server on ${place.host} stops when you sign out of it. To keep it running, run there: sudo loginctl enable-linger $USER`,
+              text: `Classify Server on ${place.host} stops when you sign out of it. To keep it running, run there: sudo loginctl enable-linger $USER`,
             })
           }
         }
