@@ -1,4 +1,12 @@
-import { cpSync, existsSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 import { APP_NAME, userDataDir } from './appInfo'
 
@@ -18,29 +26,74 @@ const LEGACY_DIRS: readonly (readonly string[])[] = [
   ['@maru', 'desktop'],
 ]
 
-const MARU_ENTRIES = [
+const IDENTITY_FILES = [
   DEVICE_FILE,
   CONNECTION_FILE,
   ...LEGACY_SETTINGS_FILES,
+  'maru-server.json',
+]
+
+const MARU_ENTRIES = [
+  ...IDENTITY_FILES,
   'runs-settings.json',
   'approvals-audit.jsonl',
   'audit',
   'logs',
 ]
 
-const COPY_ENTRIES = [...MARU_ENTRIES, 'Local Storage']
-const IDENTITY_FILES = [DEVICE_FILE, CONNECTION_FILE, ...LEGACY_SETTINGS_FILES]
+const COPY_ENTRIES = [
+  ...MARU_ENTRIES,
+  'maru-server-prefs.json',
+  'maru-server-handover.json',
+  'language.json',
+  'notifications.json',
+  'updater-settings.json',
+  'workspace-layout.json',
+  'workspaces-recent.json',
+  'browser-history.json',
+  'setup-check.json',
+  'Local Storage',
+]
+
+const ACTIVITY_ENTRIES = [
+  ...MARU_ENTRIES,
+  'workspace-layout.json',
+  'browser-history.json',
+  'logs/main.log',
+]
+
 const DEVICE_FILES = [DEVICE_FILE, 'gateway-device.json']
 
 export type Migration = { from: string | null; copied: string[] }
 
-function newestIdentityMtime(dir: string): number | null {
+function newestFileMtime(path: string): number | null {
+  if (!existsSync(path)) return null
+  let info
+  try {
+    info = statSync(path)
+  } catch {
+    return null
+  }
+  if (!info.isDirectory()) return info.mtimeMs
   let newest: number | null = null
-  for (const file of IDENTITY_FILES) {
-    const path = join(dir, file)
-    if (!existsSync(path)) continue
-    const mtime = statSync(path).mtimeMs
-    if (newest === null || mtime > newest) newest = mtime
+  let children: string[]
+  try {
+    children = readdirSync(path)
+  } catch {
+    return null
+  }
+  for (const child of children) {
+    const mtime = newestFileMtime(join(path, child))
+    if (mtime !== null && (newest === null || mtime > newest)) newest = mtime
+  }
+  return newest
+}
+
+function newestActivityMtime(dir: string): number | null {
+  let newest: number | null = null
+  for (const entry of ACTIVITY_ENTRIES) {
+    const mtime = newestFileMtime(join(dir, entry))
+    if (mtime !== null && (newest === null || mtime > newest)) newest = mtime
   }
   return newest
 }
@@ -48,8 +101,8 @@ function newestIdentityMtime(dir: string): number | null {
 function shouldOverwriteTarget(from: string, isMaruDir: boolean, target: string): boolean {
   if (!isMaruDir) return false
   if (!DEVICE_FILES.some((file) => existsSync(join(target, file)))) return true
-  const sourceMtime = newestIdentityMtime(from)
-  const targetMtime = newestIdentityMtime(target)
+  const sourceMtime = newestActivityMtime(from)
+  const targetMtime = newestActivityMtime(target)
   return sourceMtime !== null && (targetMtime === null || sourceMtime >= targetMtime)
 }
 
