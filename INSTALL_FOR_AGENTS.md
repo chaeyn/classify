@@ -16,10 +16,10 @@ People read the same steps in [docs/install.md](docs/install.md).
 
 | Part | Where | What it is |
 | --- | --- | --- |
-| Classify desktop app | a Mac, `/Applications/Maru.app` | The app the user works in |
+| Classify desktop app | a Mac, `/Applications/Classify.app` | The app the user works in |
 | Classify Server | the same Mac (the app installs it), or a Linux or Mac computer the user reaches over ssh | Runs the bots and keeps the data. The command is `maru` |
 
-Both come from the stable release feed `https://releases.maru.chaeyn.com/desktop/0/latest/`. The installer is `https://maru.chaeyn.com/install.sh`; run `sh install.sh --help` for every option.
+Both come from the stable release feed `https://releases.classify.chaeyn.com/desktop/0/latest/`. The installer is `https://classify.chaeyn.com/install.sh`; run `sh install.sh --help` for every option.
 
 ## Step 1. Check this computer
 
@@ -36,19 +36,19 @@ uname -sm
 You need only `curl`. You do not need Homebrew, Node, or npm: the app brings its own server runtime, and Classify installs tmux itself in the background.
 
 ```sh
-curl -fsSL https://maru.chaeyn.com/install.sh | sh
+curl -fsSL https://classify.chaeyn.com/install.sh | sh
 ```
 
-The installer downloads the stable app zip that `latest-mac.yml` names, checks its SHA-512, and copies `Maru.app` into `/Applications` (or `~/Applications` when `/Applications` is not writable).
+The installer downloads the stable app zip that `latest-mac.yml` names, checks its SHA-512, and copies `Classify.app` into `/Applications` (or `~/Applications` when `/Applications` is not writable).
 
 **Check:** the last line is `maru install: done (channel=0/latest)`, and the app version matches the feed:
 
 ```sh
-curl -fsSL https://releases.maru.chaeyn.com/desktop/0/latest/latest-mac.yml | grep '^version:'
-defaults read /Applications/Maru.app/Contents/Info.plist CFBundleShortVersionString
+curl -fsSL https://releases.classify.chaeyn.com/desktop/0/latest/latest-mac.yml | grep '^version:'
+defaults read /Applications/Classify.app/Contents/Info.plist CFBundleShortVersionString
 ```
 
-Both print the same version (use `~/Applications/Maru.app` if the installer said so).
+Both print the same version (use `~/Applications/Classify.app` if the installer said so).
 
 **If the installer fails:**
 
@@ -90,7 +90,7 @@ Node 24 or newer, npm, and at least 1 GB free. The build also needs `make`, `pyt
 **Install and start the server.** The host needs no GitHub sign-in. Run this on the host, or through ssh:
 
 ```sh
-ssh <host> 'curl -fsSL https://maru.chaeyn.com/install.sh | sh -s -- --server --service'
+ssh <host> 'curl -fsSL https://classify.chaeyn.com/install.sh | sh -s -- --server --service'
 ```
 
 It downloads the release source, builds the server into `~/.local/share/maru-server`, links `~/.local/bin/maru`, and starts a systemd user service. It takes a few minutes.
@@ -113,7 +113,7 @@ If it prints `no`, ask the user to run this on the host: `sudo loginctl enable-l
 
 **If it fails:**
 
-- `Maru Server needs Node 24 or newer`: upgrade Node on the host and run it again.
+- `Classify Server needs Node 24 or newer`: upgrade Node on the host and run it again.
 - `npm ci failed`: the C++ compiler, `make`, or `python3` is missing. Install them and run it again.
 - `maru status` cannot reach the daemon: run `~/.local/bin/maru doctor` and read `~/.maru/logs/daemon.log`. Restart with `systemctl --user restart maru.service`.
 - `add ~/.local/bin to PATH`: this is a note, not an error. Use the full path `~/.local/bin/maru`. Ask before editing the user's shell profile.
@@ -123,7 +123,7 @@ If it prints `no`, ask the user to run this on the host: `sudo loginctl enable-l
 Open the app:
 
 ```sh
-open -a Maru
+open -a Classify
 ```
 
 Ask the user to do this in the app (you cannot click for them):

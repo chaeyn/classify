@@ -7,7 +7,7 @@ Chat, terminals, files, and notes, with the subscriptions you already have.
 
 Classify is an open-source (Apache-2.0) AI workspace with its own server, **Classify Server**, that runs on a computer you own. The desktop app talks to your server; your bots, memory, and keys stay there.
 
-Website: [maru.chaeyn.com](https://maru.chaeyn.com)
+Website: [classify.chaeyn.com](https://classify.chaeyn.com)
 
 ## Demo
 
@@ -63,7 +63,7 @@ About 5 minutes. Full guide: [docs/install.md](docs/install.md). An AI coding ag
 **On a Mac (Apple Silicon).** Install the desktop app. It installs and runs Classify Server on this Mac when it first opens, so you need no Node or npm.
 
 ```sh
-curl -fsSL https://maru.chaeyn.com/install.sh | sh
+curl -fsSL https://classify.chaeyn.com/install.sh | sh
 ```
 
 It downloads the signed and notarized app from [`releases.classify.chaeyn.com`](https://releases.classify.chaeyn.com), checks its SHA-512, and installs it into Applications. `MARU_CHANNEL=beta` installs the Beta line. To install by hand, download the stable DMG from the [latest release](https://github.com/chaeyn/classify/releases/latest). Open Classify and follow **Get started**.
@@ -71,7 +71,7 @@ It downloads the signed and notarized app from [`releases.classify.chaeyn.com`](
 **On a Linux server** that stays on. Needs Node 24+, npm, `make`, `python3`, and a C++ compiler.
 
 ```sh
-curl -fsSL https://maru.chaeyn.com/install.sh | sh -s -- --server --service
+curl -fsSL https://classify.chaeyn.com/install.sh | sh -s -- --server --service
 maru status
 ```
 

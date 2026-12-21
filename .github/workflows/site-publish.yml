@@ -27,7 +27,7 @@ jobs:
         run: |
           set -euo pipefail
           for f in index.html styles.css version.txt; do
-            live="$(curl -fsSL "https://maru.chaeyn.com/${f}?v=${GITHUB_RUN_ID}" | shasum -a 256 | cut -d' ' -f1)"
+            live="$(curl -fsSL "https://classify.chaeyn.com/${f}?v=${GITHUB_RUN_ID}" | shasum -a 256 | cut -d' ' -f1)"
             want="$(shasum -a 256 "apps/web/${f}" | cut -d' ' -f1)"
             echo "${f} live=${live} repo=${want}"
           done

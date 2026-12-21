@@ -4,8 +4,8 @@ import { test } from 'node:test'
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
 
-const desktopCmd = 'curl -fsSL https://maru.chaeyn.com/install.sh | sh'
-const serverCmd = 'curl -fsSL https://maru.chaeyn.com/install.sh | sh -s -- --server --service'
+const desktopCmd = 'curl -fsSL https://classify.chaeyn.com/install.sh | sh'
+const serverCmd = 'curl -fsSL https://classify.chaeyn.com/install.sh | sh -s -- --server --service'
 
 const docs = {
   'README.md': read('README.md'),
@@ -26,7 +26,7 @@ test('every install doc uses the same desktop and server commands', () => {
 
 test('the install commands that remain are the two the installer accepts', () => {
   for (const [name, text] of Object.entries({ ...docs, landing })) {
-    for (const match of text.matchAll(/curl -fsSL https:\/\/maru\.chaeyn\.com\/install\.sh \| (?:MARU_CHANNEL=\w+ )?sh(?: -s --)?((?: --[a-z-]+)*)/g)) {
+    for (const match of text.matchAll(/curl -fsSL https:\/\/classify\.chaeyn\.com\/install\.sh \| (?:MARU_CHANNEL=\w+ )?sh(?: -s --)?((?: --[a-z-]+)*)/g)) {
       assert.ok(['', ' --server --service', ' --dry-run'].includes(match[1]), `${name}: unexpected flags${match[1]}`)
     }
   }
@@ -46,6 +46,20 @@ test('INSTALL_FOR_AGENTS.md matches the public repo and the current installer', 
   assert.ok(!/gh auth login|gh repo (clone|view)|\bprivate\b|pre-alpha/i.test(text.replace(/Do not run `gh auth login`[^\n]*/, '')))
   assert.ok(!text.includes('MARU_CHANNEL=beta sh "'))
   assert.ok(text.includes('maru install: done (channel=0/latest)'))
+})
+
+test('the install docs and landing page name Classify.app, not Maru.app', () => {
+  for (const [name, text] of Object.entries({ ...docs, landing })) {
+    assert.ok(!text.includes('Maru.app'), `${name} still names Maru.app`)
+    assert.ok(!text.includes('https://maru.chaeyn.com'), `${name} still uses the maru.chaeyn.com site host`)
+  }
+  for (const [name, text] of Object.entries({
+    'docs/install.md': docs['docs/install.md'],
+    'INSTALL_FOR_AGENTS.md': docs['INSTALL_FOR_AGENTS.md'],
+    landing,
+  })) {
+    assert.ok(text.includes('Classify.app'), `${name} does not name Classify.app`)
+  }
 })
 
 test('one install time estimate', () => {
