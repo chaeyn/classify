@@ -16,13 +16,13 @@ export function parseReactArgs(argv: readonly string[]): ReactArgs {
   const message = argv[0];
   const emoji = argv[1];
   if (argv.length !== 2 || message === undefined || emoji === undefined || message.length === 0 || emoji.length === 0) {
-    throw new UsageError("usage: maru react <message> <emoji>");
+    throw new UsageError("usage: classify react <message> <emoji>");
   }
   return { message, emoji };
 }
 
 export async function runReact(args: ReactArgs, socketPath: string, env: NodeJS.ProcessEnv): Promise<CliResult> {
-  const missing = missingTurnToken(env, "maru react");
+  const missing = missingTurnToken(env, "classify react");
   if (missing !== null) return missing;
   await callMethod(
     socketPath,

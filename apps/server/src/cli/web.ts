@@ -15,11 +15,11 @@ export const WEB_USAGE = `  web search <query> [--count <1-10>] [--recency day|w
                                        search the web with the person's provider from a bot turn
 `;
 
-const WEB_SEARCH_USAGE = "usage: maru web search <query> [--count <1-10>] [--recency day|week|month|year] [--site <domain>]";
+const WEB_SEARCH_USAGE = "usage: classify web search <query> [--count <1-10>] [--recency day|week|month|year] [--site <domain>]";
 const RECENCIES = ["day", "week", "month", "year"] as const;
 
 export function parseWebArgs(argv: readonly string[]): WebArgs {
-  if (argv[0] !== "search") throw new UsageError("usage: maru web search <query> [--count <1-10>] [--recency day|week|month|year] [--site <domain>]");
+  if (argv[0] !== "search") throw new UsageError("usage: classify web search <query> [--count <1-10>] [--recency day|week|month|year] [--site <domain>]");
   const words: string[] = [];
   let count: number | undefined;
   let recency: WebArgs["recency"];
@@ -67,7 +67,7 @@ export function parseWebArgs(argv: readonly string[]): WebArgs {
 
 export async function runWeb(args: WebArgs, socketPath: string, options: RunOptions): Promise<CliResult> {
   const env = options.env ?? {};
-  const missing = missingTurnToken(env, "maru web search");
+  const missing = missingTurnToken(env, "classify web search");
   if (missing !== null) return missing;
   const params = {
     query: args.query,
@@ -82,7 +82,7 @@ export async function runWeb(args: WebArgs, socketPath: string, options: RunOpti
     throw error;
   });
   if (result.status === "done") return { exitCode: 0, stdout: `${result.text}\n`, stderr: "" };
-  return { exitCode: 1, stdout: "", stderr: `maru: ${result.status}: ${result.text}\n` };
+  return { exitCode: 1, stdout: "", stderr: `classify: ${result.status}: ${result.text}\n` };
 }
 
 function readOption(argv: readonly string[], index: number, flag: string): { readonly value: string; readonly index: number } {

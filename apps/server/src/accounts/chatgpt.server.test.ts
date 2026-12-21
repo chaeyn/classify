@@ -228,12 +228,12 @@ describe("ChatGPT account on the server", () => {
     started.issuer.setMode("no-scope");
     const scope = await run(["account", "signin", "plan", "--label", "Plan"], signOptions(started));
     expect(scope.exitCode).toBe(1);
-    expect(scope.stderr).toBe("maru: the plan was not shared\n");
+    expect(scope.stderr).toBe("classify: the plan was not shared\n");
     started.issuer.setMode("code-invalid-grant");
     const free = await run(["account", "signin", "plan", "--label", "Plan"], signOptions(started));
     expect(free.exitCode).toBe(1);
     expect(free.stderr).toBe(
-      "maru: your ChatGPT plan can't be shared with other apps. Sign in with a Plus or Pro plan, or add an OpenAI API key.\n",
+      "classify: your ChatGPT plan can't be shared with other apps. Sign in with a Plus or Pro plan, or add an OpenAI API key.\n",
     );
     expect((await callMethod(started.daemon.socketPath, "account.list", {})).accounts).toEqual([]);
     expect(await started.daemon.secrets.get("plan")).toBeNull();

@@ -36,7 +36,7 @@ const ROW: TeamRouteLogRow = {
   corrections: [{ bot: "scout", at: "2026-12-15T00:00:01.000Z" }],
 };
 
-describe("maru team route-log", () => {
+describe("classify team route-log", () => {
   it("parses since and the output formats", () => {
     expect(parseTeamArgs(["handoff", "Scout"])).toEqual({ action: "handoff", bot: "Scout" });
     expect(() => parseTeamArgs(["handoff"])).toThrow(UsageError);

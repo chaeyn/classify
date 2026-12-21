@@ -29,7 +29,7 @@ function importFrames(frames: readonly EventFrame[]): Array<EventFrame & { reado
   return frames.filter((frame): frame is EventFrame & { readonly event: "import" } => frame.event === "import");
 }
 
-describe("maru import usage", () => {
+describe("classify import usage", () => {
   afterEach(() => {
     removeTempHomes();
   });

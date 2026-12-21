@@ -36,7 +36,7 @@ afterEach(() => {
   for (const box of boxes.splice(0)) rmSync(box, { recursive: true, force: true });
 });
 
-describe("engine checks in maru doctor", () => {
+describe("engine checks in classify doctor", () => {
   it("finds a CLI in ~/.local/bin while PATH is /usr/bin:/bin, and lists every checked path when one is missing", async () => {
     const box = mkdtempSync(join(tmpdir(), "maru-doctor-"));
     boxes.push(box);
@@ -106,7 +106,7 @@ describe("engine checks in maru doctor", () => {
   });
 });
 
-describe("ssh host checks in maru doctor", () => {
+describe("ssh host checks in classify doctor", () => {
   it("flags an ssh host whose process count shows zombies piling up, in plain words", async () => {
     const answers: Readonly<Record<string, string>> = { "test-box": "789610\n", "small-box": "412\n" };
     const scripts: string[] = [];

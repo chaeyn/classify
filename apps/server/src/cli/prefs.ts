@@ -32,8 +32,8 @@ export const PREFS_USAGE = `  prefs get                            print pinned 
                                        set or clear a bot's icon, colour, and display name
 `;
 
-const TEAMS_USAGE = "usage: maru prefs teams --json <json> | --file <path>";
-const APPEARANCE_USAGE = "usage: maru prefs appearance <bot> [--avatar <id>] [--color <slot>] [--name <text>] | --clear";
+const TEAMS_USAGE = "usage: classify prefs teams --json <json> | --file <path>";
+const APPEARANCE_USAGE = "usage: classify prefs appearance <bot> [--avatar <id>] [--color <slot>] [--name <text>] | --clear";
 
 export function parsePrefsArgs(argv: readonly string[]): PrefsArgs {
   const [action, ...rest] = argv;
@@ -43,17 +43,17 @@ export function parsePrefsArgs(argv: readonly string[]): PrefsArgs {
   }
   if (action === "pin" || action === "unpin") {
     const [bot, ...extra] = rest;
-    if (bot === undefined || bot.startsWith("-") || extra.length > 0) throw new UsageError(`usage: maru prefs ${action} <bot>`);
+    if (bot === undefined || bot.startsWith("-") || extra.length > 0) throw new UsageError(`usage: classify prefs ${action} <bot>`);
     return { action, bot };
   }
   if (action === "pins") {
-    if (rest.some((bot) => bot.startsWith("-"))) throw new UsageError("usage: maru prefs pins [<bot> ...]");
+    if (rest.some((bot) => bot.startsWith("-"))) throw new UsageError("usage: classify prefs pins [<bot> ...]");
     return { action, bots: rest };
   }
   if (action === "hidden") return parseHidden(rest);
   if (action === "teams" || action === "groups") return parseTeams(rest);
   if (action === "appearance") return parseAppearance(rest);
-  throw new UsageError("usage: maru prefs get | pin | unpin | pins | hidden | teams | appearance");
+  throw new UsageError("usage: classify prefs get | pin | unpin | pins | hidden | teams | appearance");
 }
 
 export async function runPrefs(args: PrefsArgs, socketPath: string, env?: NodeJS.ProcessEnv): Promise<string> {
@@ -101,7 +101,7 @@ function parseHidden(argv: readonly string[]): PrefsArgs {
   if (argv.length === 0 || (argv.length === 1 && argv[0] === "ls")) return { action: "hidden.list" };
   const [verb, ...bots] = argv;
   if (verb !== "set" || bots.some((bot) => bot.startsWith("-"))) {
-    throw new UsageError("usage: maru prefs hidden ls | set [<bot> ...]");
+    throw new UsageError("usage: classify prefs hidden ls | set [<bot> ...]");
   }
   return { action: "hidden.set", bots };
 }

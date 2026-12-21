@@ -27,7 +27,7 @@ export function parseRunArgs(argv: readonly string[]): RunArgs {
   if (action === "ls") return parseLs(rest);
   if (action === "start") return parseStart(rest);
   if (action === "stop") return parseStop(rest);
-  throw new UsageError("usage: maru run ls | start | stop");
+  throw new UsageError("usage: classify run ls | start | stop");
 }
 
 export async function runRuns(args: RunArgs, socketPath: string, env?: NodeJS.ProcessEnv): Promise<string> {
@@ -71,7 +71,7 @@ export async function runRuns(args: RunArgs, socketPath: string, env?: NodeJS.Pr
 
 function parseLs(argv: readonly string[]): RunArgs {
   const bag = parseFlags(argv, ["device"]);
-  if (bag.positionals.length > 0) throw new UsageError("usage: maru run ls [--device <id>]");
+  if (bag.positionals.length > 0) throw new UsageError("usage: classify run ls [--device <id>]");
   return bag.device === undefined ? { action: "ls" } : { action: "ls", device: bag.device };
 }
 
@@ -96,7 +96,7 @@ function parseStart(argv: readonly string[]): RunArgs {
 function parseStop(argv: readonly string[]): RunArgs {
   const bag = parseFlags(argv, ["device"]);
   const [id, ...extra] = bag.positionals;
-  if (id === undefined || extra.length > 0) throw new UsageError("usage: maru run stop [--device <id>] <run-id>");
+  if (id === undefined || extra.length > 0) throw new UsageError("usage: classify run stop [--device <id>] <run-id>");
   return bag.device === undefined ? { action: "stop", id } : { action: "stop", id, device: bag.device };
 }
 

@@ -30,8 +30,8 @@ export function parsePluginArgs(argv: readonly string[]): PluginArgs {
     return { action };
   }
   if (action === "install") return parseInstall(rest);
-  if (action === "rm") return { action: "rm", id: oneToken(rest, "usage: maru plugin rm <id>") };
-  throw new UsageError("usage: maru plugin search | ls | install | rm");
+  if (action === "rm") return { action: "rm", id: oneToken(rest, "usage: classify plugin rm <id>") };
+  throw new UsageError("usage: classify plugin search | ls | install | rm");
 }
 
 export async function runPlugin(
@@ -79,7 +79,7 @@ export async function runPlugin(
 
 function parseSearch(argv: readonly string[]): PluginArgs {
   for (const token of argv) rejectSecretFlag(token);
-  if (argv.length > 1) throw new UsageError("usage: maru plugin search [text]");
+  if (argv.length > 1) throw new UsageError("usage: classify plugin search [text]");
   const text = argv[0];
   if (text === undefined) return { action: "search" };
   if (text.startsWith("-")) throw new UsageError(`unknown option ${text}`);
@@ -100,12 +100,12 @@ function parseInstall(argv: readonly string[]): PluginArgs {
       continue;
     }
     if (token.startsWith("-")) throw new UsageError(`unknown option ${token}`);
-    if (id !== undefined) throw new UsageError("usage: maru plugin install <id>");
+    if (id !== undefined) throw new UsageError("usage: classify plugin install <id>");
     id = token;
   }
-  if ((id === undefined) === (folder === undefined)) throw new UsageError("usage: maru plugin install <id>");
+  if ((id === undefined) === (folder === undefined)) throw new UsageError("usage: classify plugin install <id>");
   if (folder !== undefined) return { action: "install-folder", folder };
-  if (id === undefined) throw new UsageError("usage: maru plugin install <id>");
+  if (id === undefined) throw new UsageError("usage: classify plugin install <id>");
   return { action: "install-catalog", id };
 }
 

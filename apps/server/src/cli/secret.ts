@@ -15,7 +15,7 @@ export type SecretArgs = { readonly action: "save" | "cancel"; readonly message:
 export function parseSecretArgs(argv: readonly string[]): SecretArgs {
   const [action, message, ...extra] = argv;
   if ((action !== "save" && action !== "cancel") || message === undefined || extra.length > 0) {
-    throw new UsageError("usage: maru secret save|cancel <message>");
+    throw new UsageError("usage: classify secret save|cancel <message>");
   }
   return { action, message };
 }
@@ -55,17 +55,17 @@ export function parseSecretAsk(argv: readonly string[]): SecretRequest {
     if (token === "--secret" || token === "--to" || token === "--check") {
       const value = argv[index + 1];
       index += 1;
-      if (value === undefined || value.length === 0) throw new UsageError(`maru ask ${token} needs a value`);
+      if (value === undefined || value.length === 0) throw new UsageError(`classify ask ${token} needs a value`);
       if (token === "--secret") {
-        if (label !== undefined) throw new UsageError("maru ask --secret was given twice");
+        if (label !== undefined) throw new UsageError("classify ask --secret was given twice");
         label = value;
       } else if (token === "--check") {
-        if (check !== undefined) throw new UsageError("maru ask --check was given twice");
+        if (check !== undefined) throw new UsageError("classify ask --check was given twice");
         const kind = SECRET_CHECKS.find((item) => item === value);
         if (kind === undefined) throw new UsageError(`unknown --check ${value}; use one of ${SECRET_CHECKS.join(", ")}`);
         check = kind;
       } else {
-        if (target !== undefined) throw new UsageError("maru ask --to was given twice");
+        if (target !== undefined) throw new UsageError("classify ask --to was given twice");
         target = value;
       }
       continue;
@@ -75,14 +75,14 @@ export function parseSecretAsk(argv: readonly string[]): SecretRequest {
   }
   const reason = words.join(" ").trim();
   if (label === undefined || target === undefined || reason.length === 0) {
-    throw new UsageError('usage: maru ask --secret <label> --to <target> "<why>"');
+    throw new UsageError('usage: classify ask --secret <label> --to <target> "<why>"');
   }
   if (reason.includes("\n")) throw new UsageError("the reason is one line");
   return check === undefined ? { label, reason, target } : { label, reason, target, check };
 }
 
 export async function runSecretAsk(request: SecretRequest, socketPath: string, env: NodeJS.ProcessEnv): Promise<CliResult> {
-  const missing = missingTurnToken(env, "maru ask");
+  const missing = missingTurnToken(env, "classify ask");
   if (missing !== null) return missing;
   await callMethod(
     socketPath,

@@ -25,7 +25,7 @@ export function parseHandoffArgs(argv: readonly string[]): HandoffArgs {
   if (action === "undo" && message !== undefined && bot !== undefined && extra.length === 0 && !message.startsWith("-") && !bot.startsWith("-")) {
     return { action, message, bot };
   }
-  throw new UsageError("usage: maru handoff hand|keep|hold|release <message> or maru handoff undo <message> <bot>");
+  throw new UsageError("usage: classify handoff hand|keep|hold|release <message> or classify handoff undo <message> <bot>");
 }
 
 export async function runHandoff(args: HandoffArgs, socketPath: string, options: RunOptions): Promise<CliResult> {

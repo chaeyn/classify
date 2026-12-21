@@ -28,7 +28,7 @@ run(process.argv.slice(2), {
   },
   (error: unknown) => {
     const message = error instanceof Error ? error.message : "unknown error";
-    process.stderr.write(`maru: ${message}\n`);
+    process.stderr.write(`classify: ${message}\n`);
     process.exitCode = 1;
   },
 );

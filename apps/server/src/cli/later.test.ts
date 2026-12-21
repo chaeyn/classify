@@ -3,7 +3,7 @@ import { MARU_COMMANDS, METHOD_NAMES } from "@chaeyn/maru-protocol";
 import { parseBotArgs } from "./bot.js";
 import { parseArgs, USAGE } from "./run.js";
 
-describe("maru later", () => {
+describe("classify later", () => {
   it("parses a follow-up, ls, and rm", () => {
     expect(parseArgs(["later", "--in", "20", "check", "the", "build"])).toEqual({
       command: "later",
@@ -26,7 +26,7 @@ describe("maru later", () => {
     expect(() => parseArgs(["later", "--in", "1.5", "x"])).toThrow(/whole minutes/);
     expect(() => parseArgs(["later", "--at", "tomorrow", "x"])).toThrow(/ISO time/);
     expect(() => parseArgs(["later", "--in", "5", "x".repeat(1001)])).toThrow(/1000/);
-    expect(() => parseArgs(["later", "rm"])).toThrow(/maru later rm/);
+    expect(() => parseArgs(["later", "rm"])).toThrow(/classify later rm/);
   });
 
   it("is in the usage text and covers every wake method", () => {
@@ -37,7 +37,7 @@ describe("maru later", () => {
   });
 });
 
-describe("maru bot check-in and greeting flags", () => {
+describe("classify bot check-in and greeting flags", () => {
   it("sets and clears the check-in, and greets only on add", () => {
     expect(parseBotArgs(["set", "bot-1", "--check-in", "60"])).toEqual({
       action: "set",

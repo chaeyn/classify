@@ -4,13 +4,13 @@ import { callMethod } from "./client.js";
 
 const DESIGNER_TIMEOUT_MS = 60_000;
 
-export const DESIGNER_USAGE = `usage: maru designer ensure
-       maru designer sources
-       maru designer forget [--source <s>] [--device <d>]
-       maru designer recommend [--origin onboarding|import|chat] [--pack <source>/<device>]… [--answers <json>]
-       maru designer apply <message> [--proposal <id> | --all]
-       maru designer skip <message> [--proposal <id>]
-       maru designer weekly [on|off|run]
+export const DESIGNER_USAGE = `usage: classify designer ensure
+       classify designer sources
+       classify designer forget [--source <s>] [--device <d>]
+       classify designer recommend [--origin onboarding|import|chat] [--pack <source>/<device>]… [--answers <json>]
+       classify designer apply <message> [--proposal <id> | --all]
+       classify designer skip <message> [--proposal <id>]
+       classify designer weekly [on|off|run]
 `;
 
 export type DesignerArgs =

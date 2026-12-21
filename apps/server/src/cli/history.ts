@@ -13,7 +13,7 @@ export const HISTORY_USAGE = `  history <query> [--limit <1-20>]
                                        search memory and chats with this person from a bot turn
 `;
 
-const HISTORY_USAGE_LINE = "usage: maru history <query> [--limit <1-20>]";
+const HISTORY_USAGE_LINE = "usage: classify history <query> [--limit <1-20>]";
 
 export function parseHistoryArgs(argv: readonly string[]): HistoryArgs {
   const words: string[] = [];
@@ -40,7 +40,7 @@ export function parseHistoryArgs(argv: readonly string[]): HistoryArgs {
 
 export async function runHistory(args: HistoryArgs, socketPath: string, options: RunOptions): Promise<CliResult> {
   const env = options.env ?? {};
-  const missing = missingTurnToken(env, "maru history");
+  const missing = missingTurnToken(env, "classify history");
   if (missing !== null) return missing;
   const result = await callMethod(
     socketPath,
@@ -55,7 +55,7 @@ export async function runHistory(args: HistoryArgs, socketPath: string, options:
     throw error;
   });
   if (result.status === "done") return { exitCode: 0, stdout: `${result.text}\n`, stderr: "" };
-  return { exitCode: 1, stdout: "", stderr: `maru: ${result.status}: ${result.text}\n` };
+  return { exitCode: 1, stdout: "", stderr: `classify: ${result.status}: ${result.text}\n` };
 }
 
 function readOption(argv: readonly string[], index: number, flag: string): { readonly value: string; readonly index: number } {

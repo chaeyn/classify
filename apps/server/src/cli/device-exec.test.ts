@@ -3,7 +3,7 @@ import { UsageError } from "../daemon/errors.js";
 import { parseRunAsk } from "./ask-run.js";
 import { parseDeviceArgs } from "./device.js";
 
-describe("maru device exec", () => {
+describe("classify device exec", () => {
   it("takes the device, options, and the command after --", () => {
     expect(parseDeviceArgs(["exec", "test-box", "--", "echo", "ok"])).toEqual({
       action: "exec",
@@ -32,7 +32,7 @@ describe("maru device exec", () => {
   });
 });
 
-describe("maru ask --run --device", () => {
+describe("classify ask --run --device", () => {
   it("accepts any program with or without a device, and no shell operators", () => {
     expect(parseRunAsk(["--run", "gh secret set TEST_KEY", "--device", "test-box", "Store", "the", "key"])).toEqual({
       command: "gh secret set TEST_KEY",

@@ -5,7 +5,7 @@ import { UsageError } from "../daemon/errors.js";
 import { callMethod } from "./client.js";
 
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
-const SCHEDULE_USAGE = "usage: maru backup schedule --folder <path> [--at HH:MM] [--keep <n>] | maru backup schedule --off";
+const SCHEDULE_USAGE = "usage: classify backup schedule --folder <path> [--at HH:MM] [--keep <n>] | classify backup schedule --off";
 
 export type BackupCommand =
   | { readonly command: "backup"; readonly file: string }
@@ -21,7 +21,7 @@ export type BackupCommand =
 export function parseBackupFile(argv: readonly string[], command: "backup" | "restore"): string {
   const [file, ...extra] = argv;
   if (file === undefined || file.length === 0 || file.startsWith("-") || extra.length > 0) {
-    throw new UsageError(`usage: maru ${command} <file>`);
+    throw new UsageError(`usage: classify ${command} <file>`);
   }
   return file;
 }
@@ -131,7 +131,7 @@ function parseScheduleFlags(argv: readonly string[]): Omit<Extract<BackupCommand
     throw new UsageError(SCHEDULE_USAGE);
   }
   if (off) {
-    if (folder !== undefined || at !== undefined || keep !== undefined) throw new UsageError("usage: maru backup schedule --off");
+    if (folder !== undefined || at !== undefined || keep !== undefined) throw new UsageError("usage: classify backup schedule --off");
     return { off: true };
   }
   if (folder === undefined) throw new UsageError(SCHEDULE_USAGE);

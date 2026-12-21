@@ -104,13 +104,13 @@ export function parseWorkerArgs(argv: readonly string[]): WorkerArgs {
   if (action === "start") return parseStart(rest);
   if (action === "update") return parseUpdate(rest);
   if (action === "finish") return parseFinish(rest);
-  if (action === "inbox") return { action, id: onlyId(rest, "usage: maru worker inbox --id <id>") };
+  if (action === "inbox") return { action, id: onlyId(rest, "usage: classify worker inbox --id <id>") };
   if (action === "steer") return parseSteer(rest);
-  if (action === "stop") return { action, id: onlyId(rest, "usage: maru worker stop --id <id>") };
-  if (action === "rerun") return { action, id: onlyId(rest, "usage: maru worker rerun --id <id>") };
-  if (action === "dismiss") return { action, id: onlyId(rest, "usage: maru worker dismiss --id <id>") };
+  if (action === "stop") return { action, id: onlyId(rest, "usage: classify worker stop --id <id>") };
+  if (action === "rerun") return { action, id: onlyId(rest, "usage: classify worker rerun --id <id>") };
+  if (action === "dismiss") return { action, id: onlyId(rest, "usage: classify worker dismiss --id <id>") };
   if (action === "switch") return parseSwitch(rest);
-  throw new UsageError("usage: maru worker ls | start | update | finish | inbox | steer | stop | rerun | dismiss | switch");
+  throw new UsageError("usage: classify worker ls | start | update | finish | inbox | steer | stop | rerun | dismiss | switch");
 }
 
 export async function runWorker(args: WorkerArgs, socketPath: string, options: RunOptions): Promise<CliResult> {
@@ -267,9 +267,9 @@ function parseStart(argv: readonly string[]): WorkerArgs {
 function parseUpdate(argv: readonly string[]): WorkerArgs {
   const bag = parseFlags(argv);
   if (bag.positionals.length > 0 || bag.bot !== undefined || bag.team !== undefined || bag.conversation !== undefined || bag.prompt !== undefined || bag.kind !== undefined || bag.engine !== undefined || bag.model !== undefined || bag.folder !== undefined || bag.device !== undefined || bag.finishedBefore !== undefined || bag.adapter !== undefined || bag.adapterArgs !== undefined || bag.env !== undefined || bag.account !== undefined) {
-    throw new UsageError("usage: maru worker update --id <id>");
+    throw new UsageError("usage: classify worker update --id <id>");
   }
-  if (bag.id === undefined) throw new UsageError("usage: maru worker update --id <id>");
+  if (bag.id === undefined) throw new UsageError("usage: classify worker update --id <id>");
   const links = linksOf(bag);
   return {
     action: "update",
@@ -284,8 +284,8 @@ function parseUpdate(argv: readonly string[]): WorkerArgs {
 
 function parseFinish(argv: readonly string[]): WorkerArgs {
   const bag = parseFlags(argv);
-  if (bag.positionals.length > 0 || extra(bag, ["id", "status"])) throw new UsageError("usage: maru worker finish --id <id> --status done|failed|cancelled");
-  if (bag.id === undefined || bag.status === undefined) throw new UsageError("usage: maru worker finish --id <id> --status done|failed|cancelled");
+  if (bag.positionals.length > 0 || extra(bag, ["id", "status"])) throw new UsageError("usage: classify worker finish --id <id> --status done|failed|cancelled");
+  if (bag.id === undefined || bag.status === undefined) throw new UsageError("usage: classify worker finish --id <id> --status done|failed|cancelled");
   const status = FINISH.find((item) => item === bag.status);
   if (status === undefined) throw new UsageError("--status must be done, failed, or cancelled");
   return { action: "finish", id: bag.id, status };
@@ -293,15 +293,15 @@ function parseFinish(argv: readonly string[]): WorkerArgs {
 
 function parseSteer(argv: readonly string[]): WorkerArgs {
   const bag = parseFlags(argv);
-  if (extra(bag, ["id"])) throw new UsageError("usage: maru worker steer --id <id> <text>");
+  if (extra(bag, ["id"])) throw new UsageError("usage: classify worker steer --id <id> <text>");
   const text = bag.positionals.join(" ");
-  if (bag.id === undefined || text.length === 0) throw new UsageError("usage: maru worker steer --id <id> <text>");
+  if (bag.id === undefined || text.length === 0) throw new UsageError("usage: classify worker steer --id <id> <text>");
   return { action: "steer", id: bag.id, text };
 }
 
 function parseSwitch(argv: readonly string[]): WorkerArgs {
   const bag = parseFlags(argv);
-  const usage = "usage: maru worker switch --id <id> --account <id>";
+  const usage = "usage: classify worker switch --id <id> --account <id>";
   if (bag.positionals.length > 0 || extra(bag, ["id", "account"]) || bag.id === undefined || bag.account === undefined) {
     throw new UsageError(usage);
   }

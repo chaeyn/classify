@@ -33,8 +33,8 @@ export const TERMINAL_USAGE = `  terminal open (--run <id> --device <id> | --wor
 `;
 
 const USAGE_LINE =
-  "usage: maru terminal open (--run <id> --device <id> | --worker <id>) [--control] [--state]";
-const NEW_USAGE_LINE = "usage: maru terminal new --device <id> [--folder <path>] -- <cmd> <args…>";
+  "usage: classify terminal open (--run <id> --device <id> | --worker <id>) [--control] [--state]";
+const NEW_USAGE_LINE = "usage: classify terminal new --device <id> [--folder <path>] -- <cmd> <args…>";
 
 export function parseTerminalArgs(argv: readonly string[]): TerminalArgs {
   const [action, ...rest] = argv;

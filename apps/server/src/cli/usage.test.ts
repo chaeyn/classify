@@ -41,14 +41,14 @@ describe("parseUsageCommand", () => {
   it("reads --refresh and refuses anything else", () => {
     expect(parseUsageCommand([])).toEqual({ command: "usage", refresh: false });
     expect(parseUsageCommand(["--refresh"])).toEqual({ command: "usage", refresh: true });
-    expect(() => parseUsageCommand(["--all"])).toThrow("usage: maru usage [--refresh]");
+    expect(() => parseUsageCommand(["--all"])).toThrow("usage: classify usage [--refresh]");
   });
 
   it("reads tokens with an optional number of days", () => {
     expect(parseUsageCommand(["tokens"])).toEqual({ command: "usage-tokens", days: 1 });
     expect(parseUsageCommand(["tokens", "--days", "30"])).toEqual({ command: "usage-tokens", days: 30 });
     for (const bad of [["tokens", "--days", "0"], ["tokens", "--days", "7.5"], ["tokens", "--days"], ["tokens", "--all"]]) {
-      expect(() => parseUsageCommand(bad)).toThrow("usage: maru usage tokens [--days <1-366>]");
+      expect(() => parseUsageCommand(bad)).toThrow("usage: classify usage tokens [--days <1-366>]");
     }
   });
 });

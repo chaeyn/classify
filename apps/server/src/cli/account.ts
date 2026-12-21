@@ -99,12 +99,12 @@ export function parseAccountArgs(argv: readonly string[]): AccountArgs {
     if (rest.length > 0) throw new UsageError("account ls takes no arguments");
     return { action };
   }
-  if (action === "rm") return { action, id: oneId(rest, "usage: maru account rm <id>") };
-  if (action === "test") return { action, id: oneId(rest, "usage: maru account test <id>") };
+  if (action === "rm") return { action, id: oneId(rest, "usage: classify account rm <id>") };
+  if (action === "test") return { action, id: oneId(rest, "usage: classify account test <id>") };
   if (action === "rename") return parseRename(rest);
   if (action === "add") return parseAdd(rest);
   if (action === "signin") return parseSignin(rest);
-  throw new UsageError("usage: maru account ls | add | rm | rename | test | signin");
+  throw new UsageError("usage: classify account ls | add | rm | rename | test | signin");
 }
 
 export async function runAccount(args: AccountArgs, socketPath: string, options: RunOptions): Promise<CliResult> {
@@ -199,7 +199,7 @@ function parseAdd(argv: readonly string[]): AccountArgs {
       continue;
     }
     if (token.startsWith("-")) throw new UsageError(`unknown option ${token}`);
-    if (id !== undefined) throw new UsageError("usage: maru account add <id> --provider <name> [--label <label>]");
+    if (id !== undefined) throw new UsageError("usage: classify account add <id> --provider <name> [--label <label>]");
     id = token;
   }
   if (engine !== undefined) {
@@ -208,13 +208,13 @@ function parseAdd(argv: readonly string[]): AccountArgs {
     const own = chat === null || CHAT_ENGINES[chat].ownId === null ? null : CHAT_ENGINES[chat];
     const accountId = id ?? own?.ownId ?? undefined;
     if (accountId === undefined || provider !== undefined || baseUrl !== undefined) {
-      throw new UsageError("usage: maru account add <id> --engine claude [--label <label>]");
+      throw new UsageError("usage: classify account add <id> --engine claude [--label <label>]");
     }
     if (agent === undefined) throw new UsageError(`unknown engine ${engine}`);
     return { action: "add-subscription", id: accountId, engine: agent, label: label ?? own?.label ?? derivedAccountLabel(agent) };
   }
   if (id === undefined || provider === undefined) {
-    throw new UsageError("usage: maru account add <id> --provider <name> [--label <label>] [--base-url <url>]");
+    throw new UsageError("usage: classify account add <id> --provider <name> [--label <label>] [--base-url <url>]");
   }
   const known = HTTP_PROVIDERS.find((item) => item === provider);
   if (known === undefined) throw new UsageError(`unknown provider ${provider}`);
@@ -225,7 +225,7 @@ function parseAdd(argv: readonly string[]): AccountArgs {
 
 function parseRename(argv: readonly string[]): AccountArgs {
   const [id, label, ...extra] = argv;
-  const usage = "usage: maru account rename <id> <label>";
+  const usage = "usage: classify account rename <id> <label>";
   if (id === undefined || id.startsWith("-") || label === undefined || extra.length > 0) throw new UsageError(usage);
   const trimmed = label.trim();
   if (trimmed.length === 0) throw new UsageError(usage);
@@ -303,10 +303,10 @@ function parseSignin(argv: readonly string[]): AccountArgs {
       continue;
     }
     if (token.startsWith("-")) throw new UsageError(`unknown option ${token}`);
-    if (id !== undefined) throw new UsageError("usage: maru account signin <id> [--label <label>]");
+    if (id !== undefined) throw new UsageError("usage: classify account signin <id> [--label <label>]");
     id = token;
   }
-  if (id === undefined) throw new UsageError("usage: maru account signin <id> [--label <label>] [--engine codex|copilot|auggie|kiro|grok|antigravity] [--cancel]");
+  if (id === undefined) throw new UsageError("usage: classify account signin <id> [--label <label>] [--engine codex|copilot|auggie|kiro|grok|antigravity] [--cancel]");
   if (engine !== undefined && !isSignInEngine(engine)) throw new UsageError(`unknown engine ${engine}`);
   if (engine !== undefined && label !== undefined) throw new UsageError("--engine takes no --label");
   const device = engine === undefined || engine === "claude" ? null : engine;
@@ -337,12 +337,12 @@ async function signInClaude(id: string, socketPath: string, options: RunOptions)
     const code = await (options.readPaste ? options.readPaste() : readRedirectLine(options, abort.signal));
     if (code.trim().length === 0) {
       await callMethod(socketPath, "account.signIn.cancel", { id }, undefined, options.env);
-      return { exitCode: 1, stdout: "", stderr: "maru: no code was pasted\n" };
+      return { exitCode: 1, stdout: "", stderr: "classify: no code was pasted\n" };
     }
     writePhase(options, "verifying");
     const result = await callMethod(socketPath, "account.signIn.code", { id, code: code.trim() }, SIGN_IN_TIMEOUT_MS, options.env);
     writePhase(options, result.outcome === "failed" ? "failed" : "done");
-    if (result.outcome === "failed") return { exitCode: 1, stdout: "", stderr: `maru: ${result.error}\n` };
+    if (result.outcome === "failed") return { exitCode: 1, stdout: "", stderr: `classify: ${result.error}\n` };
     return { exitCode: 0, stdout: `signed in ${id}\n`, stderr: "" };
   } finally {
     abort.abort();
@@ -411,7 +411,7 @@ async function signInEngine(
     writePhase(options, "preparing");
     const result = await callMethod(socketPath, "account.signIn.key", { id, engine, apiKey }, SIGN_IN_TIMEOUT_MS, options.env);
     writePhase(options, result.outcome === "failed" ? "failed" : "done");
-    if (result.outcome === "failed") return { exitCode: 1, stdout: "", stderr: `maru: ${result.error}\n` };
+    if (result.outcome === "failed") return { exitCode: 1, stdout: "", stderr: `classify: ${result.error}\n` };
     const done = engine === "codex" ? `signed in ${label} on ${args.id}` : `sealed the ${label} token on ${args.id}`;
     return { exitCode: 0, stdout: `${done}\n`, stderr: "" };
   }
@@ -430,11 +430,11 @@ async function signInEngine(
     );
     if (result === null) {
       await callMethod(socketPath, "account.signIn.cancel", { id, engine }, undefined, options.env);
-      return { exitCode: 130, stdout: "", stderr: "maru: the sign-in was cancelled\n" };
+      return { exitCode: 130, stdout: "", stderr: "classify: the sign-in was cancelled\n" };
     }
     if (result.outcome === "pending") continue;
     writePhase(options, result.outcome === "failed" ? "failed" : "done");
-    if (result.outcome === "failed") return { exitCode: 1, stdout: "", stderr: `maru: ${result.error}\n` };
+    if (result.outcome === "failed") return { exitCode: 1, stdout: "", stderr: `classify: ${result.error}\n` };
     return { exitCode: 0, stdout: `signed in ${label} on ${args.id}\n`, stderr: "" };
   }
 }
@@ -456,13 +456,13 @@ async function signInPastedCode(id: string, name: string, engine: DeviceEngine, 
     if (code === null || code.trim().length === 0) {
       await callMethod(socketPath, "account.signIn.cancel", { id, engine }, undefined, options.env);
       return code === null
-        ? { exitCode: 130, stdout: "", stderr: "maru: the sign-in was cancelled\n" }
-        : { exitCode: 1, stdout: "", stderr: "maru: no code was pasted\n" };
+        ? { exitCode: 130, stdout: "", stderr: "classify: the sign-in was cancelled\n" }
+        : { exitCode: 1, stdout: "", stderr: "classify: no code was pasted\n" };
     }
     writePhase(options, "verifying");
     const result = await callMethod(socketPath, "account.signIn.code", { id, engine, code: code.trim() }, SIGN_IN_TIMEOUT_MS, options.env);
     writePhase(options, result.outcome === "failed" ? "failed" : "done");
-    if (result.outcome === "failed") return { exitCode: 1, stdout: "", stderr: `maru: ${result.error}\n` };
+    if (result.outcome === "failed") return { exitCode: 1, stdout: "", stderr: `classify: ${result.error}\n` };
     return { exitCode: 0, stdout: `signed in ${label} on ${name}\n`, stderr: "" };
   } finally {
     abort.abort();
@@ -512,13 +512,13 @@ async function signIn(
     return { exitCode: 0, stdout: `signed in ${args.id}\n`, stderr: pasted };
   } catch (error) {
     if (error instanceof ChatGptSignInError && error.code === "scope") {
-      return { exitCode: 1, stdout: "", stderr: "maru: the plan was not shared\n" };
+      return { exitCode: 1, stdout: "", stderr: "classify: the plan was not shared\n" };
     }
     if (error instanceof ChatGptSignInError && error.code === "plan") {
       return {
         exitCode: 1,
         stdout: "",
-        stderr: "maru: your ChatGPT plan can't be shared with other apps. Sign in with a Plus or Pro plan, or add an OpenAI API key.\n",
+        stderr: "classify: your ChatGPT plan can't be shared with other apps. Sign in with a Plus or Pro plan, or add an OpenAI API key.\n",
       };
     }
     throw error;

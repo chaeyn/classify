@@ -21,7 +21,7 @@ const document = (
   trashedAt: string | null = null,
 ): ArtifactLineDocument => ({ id, title, updated, conversation, trashedAt });
 
-describe("maru artifact ls lines", () => {
+describe("classify artifact ls lines", () => {
   it("prints a document and a file newest first, and nothing when both are empty", () => {
     expect(formatCombinedArtifactLines([], [])).toBe("no artifacts\n");
     expect(

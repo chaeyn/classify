@@ -13,7 +13,7 @@ export function isRunRequest(args: { readonly question?: string; readonly comman
 
 export function parseRunAsk(argv: readonly string[]): RunRequest {
   if (argv.some((token) => token === "--option" || token.startsWith("--option="))) {
-    throw new UsageError("maru ask --run cannot be combined with --option");
+    throw new UsageError("classify ask --run cannot be combined with --option");
   }
   let command: string | undefined;
   let device: string | undefined;
@@ -22,7 +22,7 @@ export function parseRunAsk(argv: readonly string[]): RunRequest {
     const token = argv[index];
     if (token === undefined) break;
     if (token === "--run" || token.startsWith("--run=")) {
-      if (command !== undefined) throw new UsageError("maru ask --run was given twice");
+      if (command !== undefined) throw new UsageError("classify ask --run was given twice");
       const inline = token.startsWith("--run=");
       const value = inline ? token.slice("--run=".length) : argv[index + 1];
       if (!inline) index += 1;
@@ -33,7 +33,7 @@ export function parseRunAsk(argv: readonly string[]): RunRequest {
     if (token === "--device") {
       const value = argv[index + 1];
       index += 1;
-      if (value === undefined || value.length === 0 || device !== undefined) throw new UsageError("maru ask --run takes one --device <device>");
+      if (value === undefined || value.length === 0 || device !== undefined) throw new UsageError("classify ask --run takes one --device <device>");
       device = value;
       continue;
     }
@@ -58,7 +58,7 @@ async function runOf(args: RunRequest, socketPath: string, env: NodeJS.ProcessEn
 }
 
 export async function runAskRun(args: RunRequest, socketPath: string, env: NodeJS.ProcessEnv): Promise<CliResult> {
-  const missing = missingTurnToken(env, "maru ask");
+  const missing = missingTurnToken(env, "classify ask");
   if (missing !== null) return missing;
   await callMethod(
     socketPath,

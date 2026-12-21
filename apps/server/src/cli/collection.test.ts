@@ -25,7 +25,7 @@ function createdId(stdout: string): string {
   return id;
 }
 
-describe("maru collection query", () => {
+describe("classify collection query", () => {
   it("parses a view, filters, and sorts", () => {
     expect(USAGE).toContain("collection query <id>");
     expect(

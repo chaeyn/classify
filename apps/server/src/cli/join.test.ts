@@ -2,7 +2,7 @@ import { formatPairingLink } from "@chaeyn/maru-protocol";
 import { describe, expect, it } from "vitest";
 import { parseJoinArgs } from "./join.js";
 
-describe("maru join", () => {
+describe("classify join", () => {
   it("reads a pairing link and its code", () => {
     const link = formatPairingLink({
       kind: "key",
@@ -29,6 +29,6 @@ describe("maru join", () => {
   });
 
   it("refuses a link with a missing code", () => {
-    expect(() => parseJoinArgs(["maru://pair?s=abcdefghijklmnopqrstuvwxyz"])).toThrow("usage: maru join");
+    expect(() => parseJoinArgs(["maru://pair?s=abcdefghijklmnopqrstuvwxyz"])).toThrow("usage: classify join");
   });
 });

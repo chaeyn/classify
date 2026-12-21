@@ -23,8 +23,8 @@ export type DeviceArgs =
   | DeviceExecArgs
   | DeviceWorkArgs;
 
-const PIN_SET_USAGE = "usage: maru device pin set (--bot <id> | --workspace <folder>) <device>";
-const PIN_CLEAR_USAGE = "usage: maru device pin clear (--bot <id> | --workspace <folder>)";
+const PIN_SET_USAGE = "usage: classify device pin set (--bot <id> | --workspace <folder>) <device>";
+const PIN_CLEAR_USAGE = "usage: classify device pin clear (--bot <id> | --workspace <folder>)";
 
 export const DEVICE_USAGE = `  device pair <name> [--joined]        print a one-time pairing code and link (ten minutes)
   device add <name> <host>             add an ssh device and probe it
@@ -56,7 +56,7 @@ export function parseDeviceArgs(argv: readonly string[]): DeviceArgs {
   }
   if (action === "revoke") {
     const [id, ...extra] = rest;
-    if (id === undefined || extra.length > 0) throw new UsageError("usage: maru device revoke <id>");
+    if (id === undefined || extra.length > 0) throw new UsageError("usage: classify device revoke <id>");
     return { action, id };
   }
   if (action === "machines") {
@@ -65,25 +65,25 @@ export function parseDeviceArgs(argv: readonly string[]): DeviceArgs {
   }
   if (action === "revoke-machine" || action === "stop-daemon") {
     const [id, ...extra] = rest;
-    if (id === undefined || extra.length > 0) throw new UsageError(`usage: maru device ${action} <id>`);
+    if (id === undefined || extra.length > 0) throw new UsageError(`usage: classify device ${action} <id>`);
     return { action, id };
   }
   if (action === "skip") {
     const [exec, ...extra] = rest;
-    if (exec === undefined || extra.length > 0) throw new UsageError("usage: maru device skip <exec>");
+    if (exec === undefined || extra.length > 0) throw new UsageError("usage: classify device skip <exec>");
     return { action, exec };
   }
   if (action === "add") {
     const [name, host, ...extra] = rest;
     if (name === undefined || host === undefined || name.startsWith("-") || extra.length > 0) {
-      throw new UsageError("usage: maru device add <name> <host>");
+      throw new UsageError("usage: classify device add <name> <host>");
     }
     return { action, name, host };
   }
   if (action === "rename") {
     const [id, name, ...extra] = rest;
     if (id === undefined || name === undefined || name.startsWith("-") || extra.length > 0) {
-      throw new UsageError("usage: maru device rename <id> <name>");
+      throw new UsageError("usage: classify device rename <id> <name>");
     }
     return { action, id, name };
   }
@@ -92,13 +92,13 @@ export function parseDeviceArgs(argv: readonly string[]): DeviceArgs {
     const names = rest.filter((token) => token !== "--joined");
     const [name, ...extra] = names;
     if (name === undefined || name.startsWith("-") || extra.length > 0) {
-      throw new UsageError("usage: maru device pair <name> [--joined]");
+      throw new UsageError("usage: classify device pair <name> [--joined]");
     }
     return { action, name, kind: joined ? "joined" : "client" };
   }
   if (action === "pin") return parsePinArgs(rest);
   if (action === "exec") return parseDeviceExecArgs(rest);
-  throw new UsageError("usage: maru device pair | add | ls | machines | rename | revoke | revoke-machine | stop-daemon | skip | report | pin | exec | find | read");
+  throw new UsageError("usage: classify device pair | add | ls | machines | rename | revoke | revoke-machine | stop-daemon | skip | report | pin | exec | find | read");
 }
 
 function parsePinArgs(argv: readonly string[]): DeviceArgs {
@@ -121,7 +121,7 @@ function parsePinArgs(argv: readonly string[]): DeviceArgs {
     if (scope === null || target === undefined || extra.length > 0) throw new UsageError(PIN_CLEAR_USAGE);
     return { action: "pin-clear", scope, target };
   }
-  throw new UsageError("usage: maru device pin ls | set | clear");
+  throw new UsageError("usage: classify device pin ls | set | clear");
 }
 
 function pinScope(flag: string | undefined): Pin["scope"] | null {
@@ -223,7 +223,7 @@ export async function runDevice(args: DeviceArgs, socketPath: string, env?: Node
       await callMethod(socketPath, "pin.clear", { scope: args.scope, target: args.target, key: randomUUID() }, undefined, env);
       return `cleared ${args.scope}  ${args.target}\n`;
     case "exec":
-      throw new UsageError("maru device exec answers an exit code; run it through the maru command");
+      throw new UsageError("classify device exec answers an exit code; run it through the classify command");
     case "find":
     case "read":
     case "pull":

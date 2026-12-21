@@ -75,25 +75,25 @@ export function parseBotArgs(argv: readonly string[]): BotArgs {
     if (rest.length > 0) throw new UsageError("bot templates takes no arguments");
     return { action };
   }
-  if (action === "rm") return { action, id: one(rest, "usage: maru bot rm <id>") };
+  if (action === "rm") return { action, id: one(rest, "usage: classify bot rm <id>") };
   if (action === "add") {
     const id = rest[0];
     const name = rest[1];
     if (id === undefined || name === undefined || id.startsWith("-") || name.startsWith("-")) {
-      throw new UsageError("usage: maru bot add <id> <name>");
+      throw new UsageError("usage: classify bot add <id> <name>");
     }
     return { action, id, name, ...parseFlags(rest.slice(2), false) };
   }
   if (action === "set") {
     const id = rest[0];
-    if (id === undefined || id.startsWith("-")) throw new UsageError("usage: maru bot set <id>");
+    if (id === undefined || id.startsWith("-")) throw new UsageError("usage: classify bot set <id>");
     const parsed = parseFlags(rest.slice(1), true);
-    if (!hasField(parsed.fields) && parsed.ignored !== true) throw new UsageError("usage: maru bot set <id> needs a setting");
+    if (!hasField(parsed.fields) && parsed.ignored !== true) throw new UsageError("usage: classify bot set <id> needs a setting");
     return { action, id, ...parsed };
   }
   if (action === "message") return parseMessage(rest);
   if (action === "file") return parseFile(rest);
-  throw new UsageError("usage: maru bot ls | add | templates | set | rm | message | file");
+  throw new UsageError("usage: classify bot ls | add | templates | set | rm | message | file");
 }
 
 export async function runBot(args: BotArgs, socketPath: string, env?: NodeJS.ProcessEnv): Promise<string> {
@@ -348,7 +348,7 @@ function parseFlags(
       continue;
     }
     if (token === "--check-in" || token.startsWith("--check-in=")) {
-      if (!allowName) throw new UsageError("unknown option --check-in: set it with maru bot set");
+      if (!allowName) throw new UsageError("unknown option --check-in: set it with classify bot set");
       if (checkIn !== undefined) throw new UsageError("--check-in was given twice");
       if (clearCheckIn) throw new UsageError("--check-in and --no-check-in cannot be combined");
       const read = readValue(argv, index, "--check-in");
@@ -378,7 +378,7 @@ function parseFlags(
       continue;
     }
     if (token === "--handoff" || token.startsWith("--handoff=")) {
-      if (!allowName) throw new UsageError("unknown option --handoff: set it with maru bot set");
+      if (!allowName) throw new UsageError("unknown option --handoff: set it with classify bot set");
       if (handoff !== undefined) throw new UsageError("--handoff was given twice");
       const read = readValue(argv, index, "--handoff");
       handoff = handoffOf(read.value);
@@ -386,7 +386,7 @@ function parseFlags(
       continue;
     }
     if (token === "--handoff-countdown" || token.startsWith("--handoff-countdown=")) {
-      if (!allowName) throw new UsageError("unknown option --handoff-countdown: set it with maru bot set");
+      if (!allowName) throw new UsageError("unknown option --handoff-countdown: set it with classify bot set");
       if (handoffCountdown !== undefined) throw new UsageError("--handoff-countdown was given twice");
       const read = readValue(argv, index, "--handoff-countdown");
       if (read.value !== "on" && read.value !== "off") throw new UsageError("--handoff-countdown is on or off");
@@ -395,7 +395,7 @@ function parseFlags(
       continue;
     }
     if (token === "--approval-minutes" || token.startsWith("--approval-minutes=")) {
-      if (!allowName) throw new UsageError("unknown option --approval-minutes: set it with maru bot set");
+      if (!allowName) throw new UsageError("unknown option --approval-minutes: set it with classify bot set");
       if (approvalMinutes !== undefined) throw new UsageError("--approval-minutes was given twice");
       const read = readValue(argv, index, "--approval-minutes");
       approvalMinutes = approvalMinutesOf(read.value);
@@ -465,7 +465,7 @@ function approvalMinutesOf(value: string): number | null {
 }
 
 function parseMessage(argv: readonly string[]): BotArgs {
-  const usage = "usage: maru bot message [--urgent] [--handoff | --no-handoff] <bot> <text>";
+  const usage = "usage: classify bot message [--urgent] [--handoff | --no-handoff] <bot> <text>";
   let handoff: "send" | "skip" | undefined;
   let urgent = false;
   let rest = argv;
@@ -499,7 +499,7 @@ function parseFile(argv: readonly string[]): BotArgs {
   const [action, ...rest] = argv;
   if (action === "ls") {
     const bot = rest[0];
-    if (bot === undefined || bot.startsWith("-")) throw new UsageError("usage: maru bot file ls <bot>");
+    if (bot === undefined || bot.startsWith("-")) throw new UsageError("usage: classify bot file ls <bot>");
     let dir: string | undefined;
     for (let index = 1; index < rest.length; index += 1) {
       const token = rest[index];
@@ -519,7 +519,7 @@ function parseFile(argv: readonly string[]): BotArgs {
     const bot = rest[0];
     const path = rest[1];
     if (bot === undefined || path === undefined || bot.startsWith("-") || path.startsWith("-") || rest.length !== 2) {
-      throw new UsageError("usage: maru bot file read <bot> <path>");
+      throw new UsageError("usage: classify bot file read <bot> <path>");
     }
     return { action: "file-read", bot, path };
   }
@@ -527,15 +527,15 @@ function parseFile(argv: readonly string[]): BotArgs {
     const bot = rest[0];
     const path = rest[1];
     if (bot === undefined || path === undefined || bot.startsWith("-") || path.startsWith("-") || rest.length !== 2) {
-      throw new UsageError("usage: maru bot file rm <bot> <path>");
+      throw new UsageError("usage: classify bot file rm <bot> <path>");
     }
     return { action: "file-rm", bot, path };
   }
-  if (action !== "write") throw new UsageError("usage: maru bot file ls | read | write | rm");
+  if (action !== "write") throw new UsageError("usage: classify bot file ls | read | write | rm");
   const bot = rest[0];
   const path = rest[1];
   if (bot === undefined || path === undefined || bot.startsWith("-") || path.startsWith("-")) {
-    throw new UsageError("usage: maru bot file write <bot> <path> --text <text>");
+    throw new UsageError("usage: classify bot file write <bot> <path> --text <text>");
   }
   let text: string | undefined;
   let baseModifiedAt: string | undefined;
@@ -558,7 +558,7 @@ function parseFile(argv: readonly string[]): BotArgs {
     }
     throw new UsageError(`unknown option ${token}`);
   }
-  if (text === undefined) throw new UsageError("usage: maru bot file write <bot> <path> --text <text>");
+  if (text === undefined) throw new UsageError("usage: classify bot file write <bot> <path> --text <text>");
   return baseModifiedAt === undefined
     ? { action: "file-write", bot, path, text }
     : { action: "file-write", bot, path, text, baseModifiedAt };

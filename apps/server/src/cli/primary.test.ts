@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { formatCheck, parsePrimaryArgs, parseReach } from "./primary.js";
 
-describe("maru primary", () => {
+describe("classify primary", () => {
   it("reads a device and an optional reach", () => {
     expect(parsePrimaryArgs(["check", "test-box"])).toEqual({
       action: "check",

@@ -7,6 +7,6 @@ export function missingTurnToken(env: NodeJS.ProcessEnv, command: string): CliRe
   return {
     exitCode: 1,
     stdout: "",
-    stderr: `maru: ${command} needs a bot turn token. Run it through the maru MCP shell tool (the shell tool in the maru MCP server) instead.\n`,
+    stderr: `classify: ${command} needs a bot turn token. Run it through the maru MCP shell tool (the shell tool in the maru MCP server) instead.\n`,
   };
 }

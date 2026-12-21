@@ -12,7 +12,7 @@ export type ComputerArgs = { readonly action: "status" | "grant"; readonly devic
 export function parseComputerArgs(argv: readonly string[]): ComputerArgs {
   const [action, device, ...rest] = argv;
   if ((action !== "status" && action !== "grant") || device === undefined || device.startsWith("-") || rest.length > 0) {
-    throw new UsageError("usage: maru computer status <device> | maru computer grant <device>");
+    throw new UsageError("usage: classify computer status <device> | classify computer grant <device>");
   }
   return { action, device };
 }

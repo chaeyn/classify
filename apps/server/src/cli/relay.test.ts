@@ -19,7 +19,7 @@ afterEach(() => {
   rmSync(home, { recursive: true, force: true });
 });
 
-describe("maru relay", () => {
+describe("classify relay", () => {
   it("adds, lists, and removes a relay", async () => {
     const env = { MARU_HOME: dataDir };
     const added = await run(["relay", "add", "https://relay.example.com"], { env, home });
@@ -77,7 +77,7 @@ describe("maru relay", () => {
       url: "https://relay.example.com",
     });
     expect(parseRelayArgs(["deploy"])).toEqual({ action: "deploy" });
-    expect(() => parseRelayArgs(["add"])).toThrow("usage: maru relay");
+    expect(() => parseRelayArgs(["add"])).toThrow("usage: classify relay");
   });
 
   it("runs the relay command directly", async () => {

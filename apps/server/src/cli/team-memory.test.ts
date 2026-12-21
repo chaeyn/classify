@@ -7,7 +7,7 @@ import { UsageError } from "../daemon/errors.js";
 import { run } from "./run.js";
 import { parseTeamArgs } from "./team.js";
 
-describe("maru team memory arguments", () => {
+describe("classify team memory arguments", () => {
   it("parses ls, add, edit, and rm with --team", () => {
     expect(parseTeamArgs(["memory", "ls"])).toEqual({ action: "memory", memory: { action: "ls" } });
     expect(parseTeamArgs(["memory", "ls", "--team", "team-1"])).toEqual({
@@ -46,7 +46,7 @@ describe("maru team memory arguments", () => {
   });
 });
 
-describe("maru team memory on an old server", () => {
+describe("classify team memory on an old server", () => {
   it("prints the update message for ls, not a raw error", async () => {
     const dir = mkdtempSync(join(tmpdir(), "maru-team-memory-old-"));
     const socketPath = join(dir, "server.sock");
@@ -70,10 +70,10 @@ describe("maru team memory on an old server", () => {
       const result = await run(["team", "memory", "ls"], { env: { MARU_HOME: dir }, home: dir });
       expect(result.exitCode).toBe(1);
       expect(result.stdout).toBe("");
-      expect(result.stderr).toBe("maru: This needs a newer Classify Server. Update Classify Server.\n");
+      expect(result.stderr).toBe("classify: This needs a newer Classify Server. Update Classify Server.\n");
       const changed = await run(["team", "memory", "add", "A test rule.", "--team", "team-1"], { env: { MARU_HOME: dir }, home: dir });
       expect(changed.exitCode).toBe(1);
-      expect(changed.stderr).toBe("maru: This needs a newer Classify Server. Update Classify Server.\n");
+      expect(changed.stderr).toBe("classify: This needs a newer Classify Server. Update Classify Server.\n");
       expect(methods).toEqual(["team.memory.read", "team.memory.change"]);
     } finally {
       await new Promise<void>((resolve) => {

@@ -10,7 +10,7 @@ afterEach(async () => {
   removeTempHomes();
 });
 
-describe("maru skill", () => {
+describe("classify skill", () => {
   it("parses ls, evidence, reflect, proposal, and loop", () => {
     expect(parseArgs(["skill", "ls"])).toEqual({ command: "skill", skill: { action: "ls" } });
     expect(parseArgs(["skill", "evidence", "--conversation", "conv-1", "--limit", "5"])).toEqual({
@@ -55,6 +55,6 @@ describe("maru skill", () => {
     const proposals = await run(["skill", "proposal", "ls"], { env, home });
     expect(proposals.stdout).toBe("no proposals\n");
     const listed = await run(["skill", "ls"], { env, home });
-    expect(listed.stdout).toContain("maru  [shipped]");
+    expect(listed.stdout).toContain("classify  [shipped]");
   });
 });

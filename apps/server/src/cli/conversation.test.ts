@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { UsageError } from "../daemon/errors.js";
 import { parseConversationArgs } from "./conversation.js";
 
-describe("maru conversation search", () => {
+describe("classify conversation search", () => {
   it("joins the words and reads the filters", () => {
     expect(
       parseConversationArgs(["search", "launch", "budget", "--bot", "bot-1", "--from=2026-11-01", "--limit", "5"]),

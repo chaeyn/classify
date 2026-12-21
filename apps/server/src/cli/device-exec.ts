@@ -21,7 +21,7 @@ export const DEVICE_EXEC_USAGE = `  device exec <device> [--cwd <dir>] [--timeou
                                        --interactive opens a terminal the person types secrets into
 `;
 
-const USAGE = "usage: maru device exec <device> [--cwd <dir>] [--timeout <s>] [--stdin-from <command or file>] [--wait <s>] [--interactive] -- <command…>";
+const USAGE = "usage: classify device exec <device> [--cwd <dir>] [--timeout <s>] [--stdin-from <command or file>] [--wait <s>] [--interactive] -- <command…>";
 
 const ANSWER_GRACE_MS = 60_000;
 

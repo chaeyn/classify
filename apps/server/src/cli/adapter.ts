@@ -14,10 +14,10 @@ export const ADAPTER_USAGE = `  adapter key set <name>               read an ada
 
 export function parseAdapterArgs(argv: readonly string[]): AdapterArgs {
   const [action, ...rest] = argv;
-  if (action !== "key") throw new UsageError("usage: maru adapter key set <name> | maru adapter key rm <name>");
+  if (action !== "key") throw new UsageError("usage: classify adapter key set <name> | classify adapter key rm <name>");
   const [sub, ...tail] = rest;
   if (sub !== "set" && sub !== "rm") {
-    throw new UsageError("usage: maru adapter key set <name> | maru adapter key rm <name>");
+    throw new UsageError("usage: classify adapter key set <name> | classify adapter key rm <name>");
   }
   const name = oneName(tail);
   return sub === "set" ? { action: "key-set", name } : { action: "key-rm", name };
@@ -36,7 +36,7 @@ export async function runAdapter(args: AdapterArgs, socketPath: string, options:
 function oneName(argv: readonly string[]): AdapterName {
   const [name, ...extra] = argv;
   if (name === undefined || name.startsWith("-") || extra.length > 0) {
-    throw new UsageError("usage: maru adapter key set <name> | maru adapter key rm <name>");
+    throw new UsageError("usage: classify adapter key set <name> | classify adapter key rm <name>");
   }
   const known = ADAPTER_NAMES.find((item) => item === name);
   if (known === undefined) throw new UsageError(`unknown adapter ${name}`);

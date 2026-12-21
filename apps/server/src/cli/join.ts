@@ -4,7 +4,7 @@ import { UsageError } from "../daemon/errors.js";
 export const JOIN_USAGE = `  join <link|primary> [--code <c>]     join a main device by pairing link or URL and exit
 `;
 
-const USAGE = "usage: maru join <link|primary> [--code <code>]";
+const USAGE = "usage: classify join <link|primary> [--code <code>]";
 
 export interface JoinArgs {
   readonly primary: string;

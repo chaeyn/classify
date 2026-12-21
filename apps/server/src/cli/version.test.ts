@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { serverVersion } from "../release/version.js";
 import { parseArgs, run } from "./run.js";
 
-describe("maru --version", () => {
+describe("classify --version", () => {
   it("prints the shared release version in its short form", async () => {
     expect(parseArgs(["--version"])).toEqual({ command: "version" });
     expect(parseArgs(["-v"])).toEqual({ command: "version" });

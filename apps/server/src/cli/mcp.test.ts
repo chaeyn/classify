@@ -12,7 +12,7 @@ afterEach(async () => {
   removeTempHomes();
 });
 
-describe("maru mcp", () => {
+describe("classify mcp", () => {
   it("parses the stdio server and the token commands", () => {
     expect(parseArgs(["mcp"])).toEqual({ command: "mcp", mcp: { action: "serve" } });
     expect(parseMcpArgs(["token", "ls"])).toEqual({ action: "ls" });

@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { UsageError } from "../daemon/errors.js";
 import { parseEnvArgs, runEnv } from "./env.js";
 
-describe("maru env ls", () => {
+describe("classify env ls", () => {
   it("parses the bot flag", () => {
     expect(parseEnvArgs(["ls"])).toEqual({ action: "ls" });
     expect(parseEnvArgs(["ls", "--bot", "bot-1"])).toEqual({ action: "ls", bot: "bot-1" });

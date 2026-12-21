@@ -236,7 +236,7 @@ describe("teams", () => {
     const env = { MARU_HOME: world.dataDir };
     const bad = await run(["team", "nope"], { env, home: world.home });
     expect(bad.exitCode).toBe(2);
-    expect(bad.stderr).toContain("usage: maru team add | set | rm");
+    expect(bad.stderr).toContain("usage: classify team add | set | rm");
 
     const added = await run(
       ["team", "add", "team-cli", "--title", "Launch", "--coordinator", "lead", "--member", "scout", "--member", "ada"],

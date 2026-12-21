@@ -145,7 +145,7 @@ describe("GitHub Copilot sign-in driven by Maru Server", () => {
         if (line.includes(COPILOT_USER_CODE)) controller.abort();
       },
     });
-    expect(await cancelled).toMatchObject({ exitCode: 130, stderr: "maru: the sign-in was cancelled\n" });
+    expect(await cancelled).toMatchObject({ exitCode: 130, stderr: "classify: the sign-in was cancelled\n" });
     expect(await world.record.exits[1]).toBe(143);
   });
 

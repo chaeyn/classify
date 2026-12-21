@@ -18,7 +18,7 @@ afterEach(async () => {
   removeTempHomes();
 });
 
-describe("maru designer", () => {
+describe("classify designer", () => {
   it("parses ensure, sources, forget, and recommend", () => {
     expect(parseArgs(["designer", "ensure"])).toEqual({ command: "designer", designer: { action: "ensure" } });
     expect(parseArgs(["designer", "sources"])).toEqual({ command: "designer", designer: { action: "sources" } });

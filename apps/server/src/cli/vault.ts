@@ -18,16 +18,16 @@ export const VAULT_USAGE = `  vault                                print the not
 
 export const SEMANTIC_DOWN = "Notes semantic search: the embeddings server does not answer; keyword search is used.";
 
-const EMBEDDINGS_USAGE = "usage: maru vault embeddings <url> [--model <name>] | maru vault embeddings off";
+const EMBEDDINGS_USAGE = "usage: classify vault embeddings <url> [--model <name>] | classify vault embeddings off";
 
 export function parseVaultArgs(argv: readonly string[], cwd: string = process.cwd()): VaultArgs {
   const [action, ...rest] = argv;
   if (action === undefined || action === "status") {
-    if (rest.length > 0) throw new UsageError("maru vault takes no arguments");
+    if (rest.length > 0) throw new UsageError("classify vault takes no arguments");
     return { action: "status" };
   }
   if (action === "embeddings") return parseEmbeddingsArgs(rest);
-  if (action !== "use") throw new UsageError("usage: maru vault | maru vault use <folder> [--init-git] [--bring] | maru vault embeddings <url>");
+  if (action !== "use") throw new UsageError("usage: classify vault | classify vault use <folder> [--init-git] [--bring] | classify vault embeddings <url>");
   let path: string | undefined;
   let initGit = false;
   let bring = false;
@@ -44,7 +44,7 @@ export function parseVaultArgs(argv: readonly string[], cwd: string = process.cw
     if (path !== undefined) throw new UsageError("give one folder");
     path = token;
   }
-  if (path === undefined || path.length === 0) throw new UsageError("usage: maru vault use <folder> [--init-git] [--bring]");
+  if (path === undefined || path.length === 0) throw new UsageError("usage: classify vault use <folder> [--init-git] [--bring]");
   return { action: "use", path: isAbsolute(path) ? path : resolve(cwd, path), initGit, bring };
 }
 
@@ -66,7 +66,7 @@ function parseEmbeddingsArgs(rest: readonly string[]): VaultArgs {
   }
   if (url === undefined) throw new UsageError(EMBEDDINGS_USAGE);
   if (url === "off") {
-    if (model !== null) throw new UsageError("maru vault embeddings off takes no --model");
+    if (model !== null) throw new UsageError("classify vault embeddings off takes no --model");
     return { action: "embeddings", url: null, model: null };
   }
   if (!/^https?:\/\/\S+$/u.test(url)) throw new UsageError("the embeddings server must be an http or https URL");

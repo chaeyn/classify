@@ -135,7 +135,7 @@ function lastLine(text: string): string | null {
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line.length > 0);
-  return lines.at(-1)?.replace(/^maru: /, "") ?? null;
+  return lines.at(-1)?.replace(/^(?:maru|classify): /, "") ?? null;
 }
 
 function shellQuote(value: string): string {

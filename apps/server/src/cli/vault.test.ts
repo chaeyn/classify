@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { UsageError } from "../daemon/errors.js";
 import { embeddingsLines, parseVaultArgs, runLine, runVault, SEMANTIC_DOWN } from "./vault.js";
 
-describe("maru vault", () => {
+describe("classify vault", () => {
   it("prints the status with no arguments and resolves a relative folder for use", () => {
     expect(parseVaultArgs([])).toEqual({ action: "status" });
     expect(parseVaultArgs(["use", "notes", "--init-git"], "/home/test-box")).toEqual({

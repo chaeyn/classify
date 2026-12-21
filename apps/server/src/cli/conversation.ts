@@ -76,13 +76,13 @@ export function parseConversationArgs(argv: readonly string[]): ConversationArgs
   if (action === "read") return parseRead(rest);
   if (action === "search") return parseSearch(rest);
   if (action === "send") return parseSend(rest);
-  if (action === "stop") return { action, id: one(rest, "usage: maru conversation stop <id>") };
+  if (action === "stop") return { action, id: one(rest, "usage: classify conversation stop <id>") };
   if (action === "retry") return parseRetry(rest);
   if (action === "edit") return parseEdit(rest);
   if (action === "settings") return parseSettings(rest);
   if (action === "mark-read") return parseMarkRead(rest);
   if (action === "queue") return parseQueue(rest);
-  throw new UsageError("usage: maru conversation read | search | send | stop | retry | edit | settings | mark-read | queue");
+  throw new UsageError("usage: classify conversation read | search | send | stop | retry | edit | settings | mark-read | queue");
 }
 
 export async function runConversation(args: ConversationArgs, socketPath: string, env?: NodeJS.ProcessEnv): Promise<string> {
@@ -196,7 +196,7 @@ export async function runConversation(args: ConversationArgs, socketPath: string
 
 function parseRead(argv: readonly string[]): ConversationArgs {
   const id = argv[0];
-  if (id === undefined || id.startsWith("-")) throw new UsageError("usage: maru conversation read <id>");
+  if (id === undefined || id.startsWith("-")) throw new UsageError("usage: classify conversation read <id>");
   let before: number | undefined;
   let limit: number | undefined;
   for (let index = 1; index < argv.length; index += 1) {
@@ -247,19 +247,19 @@ function parseSearch(argv: readonly string[]): ConversationArgs {
     if (key === "limit") found.limit = integerOf(read.value, "limit");
     else found[key] = read.value;
   }
-  if (words.length === 0) throw new UsageError("usage: maru conversation search <text>");
+  if (words.length === 0) throw new UsageError("usage: classify conversation search <text>");
   return { action: "search", query: words.join(" "), ...found };
 }
 
 function parseSend(argv: readonly string[]): ConversationArgs {
   const id = argv[0];
-  if (id === undefined || id.startsWith("-")) throw new UsageError("usage: maru conversation send <id> <text>");
+  if (id === undefined || id.startsWith("-")) throw new UsageError("usage: classify conversation send <id> <text>");
   const words: string[] = [];
   for (const token of argv.slice(1)) {
     if (token.startsWith("-")) throw new UsageError(`unknown option ${token}`);
     words.push(token);
   }
-  if (words.length === 0) throw new UsageError("usage: maru conversation send <id> <text>");
+  if (words.length === 0) throw new UsageError("usage: classify conversation send <id> <text>");
   return { action: "send", id, text: words.join(" ") };
 }
 
@@ -267,7 +267,7 @@ function parseRetry(argv: readonly string[]): ConversationArgs {
   const id = argv[0];
   const turn = argv[1];
   if (id === undefined || turn === undefined || id.startsWith("-") || turn.startsWith("-") || argv.length !== 2) {
-    throw new UsageError("usage: maru conversation retry <id> <turn>");
+    throw new UsageError("usage: classify conversation retry <id> <turn>");
   }
   return { action: "retry", id, turn };
 }
@@ -276,7 +276,7 @@ function parseEdit(argv: readonly string[]): ConversationArgs {
   const id = argv[0];
   const message = argv[1];
   if (id === undefined || message === undefined || id.startsWith("-") || message.startsWith("-")) {
-    throw new UsageError("usage: maru conversation edit <id> <message> <text> [--attachments <json>]");
+    throw new UsageError("usage: classify conversation edit <id> <message> <text> [--attachments <json>]");
   }
   let attachments: readonly Attachment[] | undefined;
   const words: string[] = [];
@@ -293,7 +293,7 @@ function parseEdit(argv: readonly string[]): ConversationArgs {
     if (token.startsWith("-")) throw new UsageError(`unknown option ${token}`);
     words.push(token);
   }
-  if (words.length === 0) throw new UsageError("usage: maru conversation edit <id> <message> <text> [--attachments <json>]");
+  if (words.length === 0) throw new UsageError("usage: classify conversation edit <id> <message> <text> [--attachments <json>]");
   return {
     action: "edit",
     id,
@@ -320,7 +320,7 @@ function parseAttachments(value: string): readonly Attachment[] {
 
 function parseSettings(argv: readonly string[]): ConversationArgs {
   const id = argv[0];
-  if (id === undefined || id.startsWith("-")) throw new UsageError("usage: maru conversation settings <id>");
+  if (id === undefined || id.startsWith("-")) throw new UsageError("usage: classify conversation settings <id>");
   let model: ChainEntry | undefined;
   let clearModel = false;
   let effort: string | undefined;
@@ -388,7 +388,7 @@ function parseSettings(argv: readonly string[]): ConversationArgs {
   }
   const ignored = permission !== undefined || confirm !== undefined;
   if (!ignored && model === undefined && !clearModel && effort === undefined && !clearEffort) {
-    throw new UsageError("usage: maru conversation settings <id> needs a setting");
+    throw new UsageError("usage: classify conversation settings <id> needs a setting");
   }
   return {
     action: "settings",
@@ -403,31 +403,31 @@ function parseMarkRead(argv: readonly string[]): ConversationArgs {
   const id = argv[0];
   const seq = argv[1];
   if (id === undefined || seq === undefined || id.startsWith("-") || argv.length !== 2) {
-    throw new UsageError("usage: maru conversation mark-read <id> <seq>");
+    throw new UsageError("usage: classify conversation mark-read <id> <seq>");
   }
   return { action: "mark-read", id, seq: integerOf(seq, "seq") };
 }
 
-const QUEUE_USAGE = "usage: maru conversation queue list | edit | rm | move | send-now";
+const QUEUE_USAGE = "usage: classify conversation queue list | edit | rm | move | send-now";
 
 function parseQueue(argv: readonly string[]): ConversationArgs {
   const [sub, ...rest] = argv;
-  if (sub === "list") return { action: "queue", sub, id: one(rest, "usage: maru conversation queue list <id>") };
+  if (sub === "list") return { action: "queue", sub, id: one(rest, "usage: classify conversation queue list <id>") };
   if (sub === "edit") {
-    const usage = "usage: maru conversation queue edit <id> <turn> <text>";
+    const usage = "usage: classify conversation queue edit <id> <turn> <text>";
     const [id, turn] = turnOf(rest, usage);
     const body = rest[2];
     if (body === undefined || rest.length !== 3) throw new UsageError(usage);
     return { action: "queue", sub, id, turn, text: body };
   }
   if (sub === "rm" || sub === "send-now") {
-    const usage = `usage: maru conversation queue ${sub} <id> <turn>`;
+    const usage = `usage: classify conversation queue ${sub} <id> <turn>`;
     const [id, turn] = turnOf(rest, usage);
     if (rest.length !== 2) throw new UsageError(usage);
     return { action: "queue", sub, id, turn };
   }
   if (sub === "move") {
-    const usage = "usage: maru conversation queue move <id> <turn> <index>";
+    const usage = "usage: classify conversation queue move <id> <turn> <index>";
     const [id, turn] = turnOf(rest, usage);
     const index = rest[2];
     if (index === undefined || rest.length !== 3) throw new UsageError(usage);

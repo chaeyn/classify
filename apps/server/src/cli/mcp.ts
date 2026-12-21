@@ -8,8 +8,8 @@ export const MCP_USAGE = `  mcp                                  serve documents
   mcp token rm <id>                    revoke an agent token
 `;
 
-const ADD_USAGE = "usage: maru mcp token add <name> [--read-only]";
-const RM_USAGE = "usage: maru mcp token rm <id>";
+const ADD_USAGE = "usage: classify mcp token add <name> [--read-only]";
+const RM_USAGE = "usage: classify mcp token rm <id>";
 
 export type McpArgs =
   | { readonly action: "serve" }
@@ -22,7 +22,7 @@ export function parseMcpArgs(argv: readonly string[]): McpArgs {
   const [group, action, ...rest] = argv;
   if (group !== "token") throw new UsageError(MCP_USAGE.trim());
   if (action === "ls") {
-    if (rest.length > 0) throw new UsageError("usage: maru mcp token ls");
+    if (rest.length > 0) throw new UsageError("usage: classify mcp token ls");
     return { action: "ls" };
   }
   if (action === "add") return parseAdd(rest);

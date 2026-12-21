@@ -59,7 +59,7 @@ export function parseHookArgs(argv: readonly string[]): HookArgs {
   if (action === "add") return parseAdd(rest);
   if (action === "set") return parseSet(rest);
   if (action === "rm") return parseRm(rest);
-  throw new UsageError("usage: maru hook ls | add | set | rm");
+  throw new UsageError("usage: classify hook ls | add | set | rm");
 }
 
 export async function runHook(args: HookArgs, socketPath: string, options: RunOptions): Promise<CliResult> {
@@ -167,7 +167,7 @@ function parseSet(argv: readonly string[]): HookArgs {
   if (bag.secretStdin) throw new UsageError("hook set does not take --secret-stdin: remove the hook and add it again");
   if (bag.allEvents && bag.events.length > 0) throw new UsageError("pass --event or --all-events, not both");
   const [id, ...extraIds] = bag.positionals;
-  if (id === undefined || extraIds.length > 0) throw new UsageError("usage: maru hook set <id>");
+  if (id === undefined || extraIds.length > 0) throw new UsageError("usage: classify hook set <id>");
   const events = bag.allEvents ? [] : bag.events.length > 0 ? bag.events : undefined;
   return {
     action: "set",
@@ -180,9 +180,9 @@ function parseSet(argv: readonly string[]): HookArgs {
 }
 
 function parseRm(argv: readonly string[]): HookArgs {
-  if (argv.some((token) => token.startsWith("-"))) throw new UsageError("usage: maru hook rm <id>");
+  if (argv.some((token) => token.startsWith("-"))) throw new UsageError("usage: classify hook rm <id>");
   const [id, ...extra] = argv;
-  if (id === undefined || id.length === 0 || extra.length > 0) throw new UsageError("usage: maru hook rm <id>");
+  if (id === undefined || id.length === 0 || extra.length > 0) throw new UsageError("usage: classify hook rm <id>");
   return { action: "rm", id };
 }
 

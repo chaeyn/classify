@@ -16,9 +16,9 @@ const REFRESH_TIMEOUT_MS = 30_000;
 
 export function parseModelArgs(argv: readonly string[]): ModelArgs {
   const [action, ...rest] = argv;
-  if (action === "ls") return { action, ...optionalAccount(rest, "usage: maru model ls [id]") };
-  if (action === "refresh") return { action, ...optionalAccount(rest, "usage: maru model refresh [id]") };
-  throw new UsageError("usage: maru model ls [id] | refresh [id]");
+  if (action === "ls") return { action, ...optionalAccount(rest, "usage: classify model ls [id]") };
+  if (action === "refresh") return { action, ...optionalAccount(rest, "usage: classify model refresh [id]") };
+  throw new UsageError("usage: classify model ls [id] | refresh [id]");
 }
 
 export async function runModel(args: ModelArgs, socketPath: string, env?: NodeJS.ProcessEnv): Promise<CliResult> {

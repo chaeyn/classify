@@ -100,7 +100,7 @@ export function parseSettingsArgs(argv: readonly string[]): SettingsArgs {
     if (rest.length > 0) throw new UsageError("settings get takes no arguments");
     return { action };
   }
-  if (action !== "set") throw new UsageError("usage: maru settings get | set");
+  if (action !== "set") throw new UsageError("usage: classify settings get | set");
   return { action, ...parseSet(rest) };
 }
 
@@ -529,7 +529,7 @@ function parseSet(argv: readonly string[]): SetArgs {
     if (token === "--soul-apply" || token.startsWith("--soul-apply=")) {
       if (soulApply !== undefined) throw new UsageError("--soul-apply was given twice");
       const read = readValue(argv, index, "--soul-apply");
-      if (read.value !== "auto" && read.value !== "approve") throw new UsageError("usage: maru settings set --soul-apply auto|approve");
+      if (read.value !== "auto" && read.value !== "approve") throw new UsageError("usage: classify settings set --soul-apply auto|approve");
       soulApply = read.value;
       index = read.index;
       continue;
@@ -537,7 +537,7 @@ function parseSet(argv: readonly string[]): SetArgs {
     if (token === "--handoff" || token.startsWith("--handoff=")) {
       if (handoff !== undefined) throw new UsageError("--handoff was given twice");
       const read = readValue(argv, index, "--handoff");
-      if (read.value !== "ask" && read.value !== "auto") throw new UsageError("usage: maru settings set --handoff ask|auto");
+      if (read.value !== "ask" && read.value !== "auto") throw new UsageError("usage: classify settings set --handoff ask|auto");
       handoff = read.value;
       index = read.index;
       continue;
@@ -547,7 +547,7 @@ function parseSet(argv: readonly string[]): SetArgs {
       const read = readValue(argv, index, "--handoff-seconds");
       const seconds = Number(read.value);
       if (!Number.isInteger(seconds) || seconds < 5 || seconds > 300) {
-        throw new UsageError("usage: maru settings set --handoff-seconds 5-300");
+        throw new UsageError("usage: classify settings set --handoff-seconds 5-300");
       }
       handoffSeconds = seconds;
       index = read.index;
@@ -558,7 +558,7 @@ function parseSet(argv: readonly string[]): SetArgs {
       const read = readValue(argv, index, "--history-tokens");
       const tokens = Number(read.value);
       if (!Number.isInteger(tokens) || tokens < 10_000 || tokens > 2_000_000) {
-        throw new UsageError("usage: maru settings set --history-tokens 10000-2000000");
+        throw new UsageError("usage: classify settings set --history-tokens 10000-2000000");
       }
       historyTokens = tokens;
       index = read.index;
@@ -567,7 +567,7 @@ function parseSet(argv: readonly string[]): SetArgs {
     if (token === "--name" || token.startsWith("--name=")) {
       if (personName !== undefined) throw new UsageError("--name was given twice");
       const read = readValue(argv, index, "--name");
-      if (!parse(personNameSchema, read.value).ok) throw new UsageError("usage: maru settings set --name <1-40 characters on one line>");
+      if (!parse(personNameSchema, read.value).ok) throw new UsageError("usage: classify settings set --name <1-40 characters on one line>");
       personName = read.value;
       index = read.index;
       continue;
@@ -580,7 +580,7 @@ function parseSet(argv: readonly string[]): SetArgs {
     if (token === "--reply-suggest" || token.startsWith("--reply-suggest=")) {
       if (replySuggest !== undefined) throw new UsageError("--reply-suggest was given twice");
       const read = readValue(argv, index, "--reply-suggest");
-      if (read.value !== "on" && read.value !== "off") throw new UsageError("usage: maru settings set --reply-suggest on|off");
+      if (read.value !== "on" && read.value !== "off") throw new UsageError("usage: classify settings set --reply-suggest on|off");
       replySuggest = read.value === "on";
       index = read.index;
       continue;
@@ -620,7 +620,7 @@ function parseSet(argv: readonly string[]): SetArgs {
       else {
         const days = Number(read.value);
         if (!Number.isInteger(days) || days < 1 || days > 3650) {
-          throw new UsageError("usage: maru settings set --episodic-retention never|<1-3650 days>");
+          throw new UsageError("usage: classify settings set --episodic-retention never|<1-3650 days>");
         }
         cleanup = { ...cleanup, episodicRetentionDays: days };
       }
@@ -697,7 +697,7 @@ function parseSet(argv: readonly string[]): SetArgs {
       if (designerWeekly !== undefined) throw new UsageError("--designer-weekly was given twice");
       const read = readValue(argv, index, "--designer-weekly");
       if (read.value !== "on" && read.value !== "off" && read.value !== "run") {
-        throw new UsageError("usage: maru settings set --designer-weekly on|off|run");
+        throw new UsageError("usage: classify settings set --designer-weekly on|off|run");
       }
       designerWeekly = read.value;
       index = read.index;
@@ -711,7 +711,7 @@ function parseSet(argv: readonly string[]): SetArgs {
     if (token === "--confirm" || token.startsWith("--confirm=")) {
       if (confirm !== undefined) throw new UsageError("--confirm was given twice");
       const read = readValue(argv, index, "--confirm");
-      if (read.value !== "full-access") throw new UsageError("usage: maru settings set --confirm full-access");
+      if (read.value !== "full-access") throw new UsageError("usage: classify settings set --confirm full-access");
       confirm = "full-access";
       index = read.index;
       continue;
@@ -751,7 +751,7 @@ function parseSet(argv: readonly string[]): SetArgs {
     voiceSpeaker !== undefined || voiceExternalUrl !== undefined || voiceApiKey !== undefined || voiceKeyPrompt || voiceInstall ||
     vaultPath !== undefined || vaultEmbeddingsUrl !== undefined || designerWeekly !== undefined;
   if (!ignored && !hasSetting) {
-    throw new UsageError("usage: maru settings set needs a setting");
+    throw new UsageError("usage: classify settings set needs a setting");
   }
   return {
     ...(ignored ? { ignored: true as const } : {}),

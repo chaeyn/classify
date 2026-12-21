@@ -71,7 +71,7 @@ export function parseRoutineArgs(argv: readonly string[]): RoutineArgs {
   if (action === "edit") return parseEdit(rest);
   if (action === "rm") return parseRm(rest);
   if (action === "run") return parseRun(rest);
-  throw new UsageError("usage: maru routine ls | add | edit | rm | run");
+  throw new UsageError("usage: classify routine ls | add | edit | rm | run");
 }
 
 export async function runRoutine(args: RoutineArgs, socketPath: string, options: RunOptions): Promise<CliResult> {
@@ -176,7 +176,7 @@ function parseEdit(argv: readonly string[]): RoutineArgs {
   if (bag.bot !== undefined) throw new UsageError("routine edit does not take --bot");
   const schedule = scheduleOf(bag);
   const [id, ...extraIds] = bag.positionals;
-  if (id === undefined || extraIds.length > 0) throw new UsageError("usage: maru routine edit <id>");
+  if (id === undefined || extraIds.length > 0) throw new UsageError("usage: classify routine edit <id>");
   return {
     action: "edit",
     id,
@@ -190,16 +190,16 @@ function parseEdit(argv: readonly string[]): RoutineArgs {
 }
 
 function parseRm(argv: readonly string[]): RoutineArgs {
-  if (argv.some((token) => token.startsWith("-"))) throw new UsageError("usage: maru routine rm <id>");
+  if (argv.some((token) => token.startsWith("-"))) throw new UsageError("usage: classify routine rm <id>");
   const [id, ...extra] = argv;
-  if (id === undefined || id.length === 0 || extra.length > 0) throw new UsageError("usage: maru routine rm <id>");
+  if (id === undefined || id.length === 0 || extra.length > 0) throw new UsageError("usage: classify routine rm <id>");
   return { action: "rm", id };
 }
 
 function parseRun(argv: readonly string[]): RoutineArgs {
-  if (argv.some((token) => token.startsWith("-"))) throw new UsageError("usage: maru routine run <id>");
+  if (argv.some((token) => token.startsWith("-"))) throw new UsageError("usage: classify routine run <id>");
   const [id, ...extra] = argv;
-  if (id === undefined || id.length === 0 || extra.length > 0) throw new UsageError("usage: maru routine run <id>");
+  if (id === undefined || id.length === 0 || extra.length > 0) throw new UsageError("usage: classify routine run <id>");
   return { action: "run", id };
 }
 
