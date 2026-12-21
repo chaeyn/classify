@@ -6176,8 +6176,18 @@ button.library-row:hover {
   padding-block: var(--space-4);
 }
 
+.modal-settings-groups .settings-card > .status-line {
+  margin-inline: var(--space-4);
+  padding-inline: 0;
+}
+
+.modal-settings-groups .settings-card > .problem-detail {
+  margin-inline: var(--space-4);
+  padding-inline: calc(var(--size-dot) + var(--space-2)) 0;
+}
+
 .modal-settings-groups
-  .settings-card:has(> .settings-row):not(:has(> :not(.settings-row, .settings-card-note))),
+  .settings-card:has(> .settings-row):not(:has(> :not(.settings-row, .settings-card-note, .status-line, .problem-detail))),
 .modal-settings-groups .chat-model-settings .settings-card:has(> .settings-row),
 .modal-settings-groups .settings-card:has(> .task-model-block) {
   container-name: settings-rows;
@@ -7634,6 +7644,28 @@ button.library-row:hover {
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.inline-controls > .text-button,
+.inline-controls > .link-button,
+.inline-controls > .runs-button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.inline-controls > .text-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.inline-controls > .settings-value {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .form-actions {
@@ -7715,6 +7747,12 @@ button.library-row:hover {
 
 .status-line + .problem-detail {
   margin: var(--space-2) 0 0 calc(var(--space-1) + var(--size-dot) + var(--space-2));
+}
+
+.settings-card > .problem-detail {
+  margin: 0;
+  padding: 0 var(--space-4) var(--space-3)
+    calc(var(--space-4) + var(--size-dot) + var(--space-2));
 }
 
 .conversation-empty .problem-detail {

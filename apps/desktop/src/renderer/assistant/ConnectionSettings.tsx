@@ -16,10 +16,10 @@ import { ProblemDetail } from './ProblemDetail'
 import { Group, Row } from './ui'
 import { useT } from '../i18n'
 
-function StatusLine({ summary }: { summary: Summary }) {
+function StatusLine({ summary, role }: { summary: Summary; role?: 'status' }) {
   return (
     <>
-      <p className="status-line" data-tone={summary.tone}>
+      <p className="status-line" data-tone={summary.tone} role={role}>
         <span className="status-line-dot" aria-hidden="true" />
         {summary.text}
       </p>
@@ -151,11 +151,7 @@ export function ChangeReach({
           </Row>
         </>
       )}
-      {error && (
-        <div role="status">
-          <StatusLine summary={{ tone: 'error', text: error }} />
-        </div>
-      )}
+      {error && <StatusLine summary={{ tone: 'error', text: error }} role="status" />}
     </>
   )
 }
@@ -273,11 +269,7 @@ function MaruServer({ api }: { api: MaruServerApi }) {
             </button>
           </div>
         </Row>
-        {result && (
-          <div role="status">
-            <StatusLine summary={result} />
-          </div>
-        )}
+        {result && <StatusLine summary={result} role="status" />}
       </Group>
     )
   }
@@ -297,7 +289,9 @@ function MaruServer({ api }: { api: MaruServerApi }) {
         description={t('system.connection.serverDescription')}
       >
         <div className="inline-controls">
-          <span className="settings-value">{reachLabel(view.reach)}</span>
+          <span className="settings-value" title={reachLabel(view.reach)}>
+            {reachLabel(view.reach)}
+          </span>
           <button type="button" className="text-button" onClick={() => setMoving(true)}>
             {t('system.connection.changeAddress')}
           </button>
