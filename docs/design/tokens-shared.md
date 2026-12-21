@@ -126,6 +126,7 @@
 | `--size-thumb` | `72px` |
 | `--size-thumb-sm` | `56px` |
 | `--size-image-chat` | `200px` |
+| `--size-pair-qr` | `200px` |
 | `--sidebar-width` | `272px` |
 | `--sidebar-rail-width` | `56px` |
 | `--right-rail-width` | `320px` |

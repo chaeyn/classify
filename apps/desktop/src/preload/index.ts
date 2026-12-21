@@ -445,6 +445,7 @@ const serverDevices: ServerDevicesApi = {
   snapshot: () => ipcRenderer.invoke(SERVER_DEVICES_CHANNELS.snapshot),
   add: (input) => ipcRenderer.invoke(SERVER_DEVICES_CHANNELS.add, input),
   rename: (input) => ipcRenderer.invoke(SERVER_DEVICES_CHANNELS.rename, input),
+  createPairing: (input) => ipcRenderer.invoke(SERVER_DEVICES_CHANNELS.createPairing, input),
   revoke: (id) => ipcRenderer.invoke(SERVER_DEVICES_CHANNELS.revoke, id),
   revokeMachine: (id) => ipcRenderer.invoke(SERVER_DEVICES_CHANNELS.revokeMachine, id),
   stopDaemon: (id) => ipcRenderer.invoke(SERVER_DEVICES_CHANNELS.stopDaemon, id),
