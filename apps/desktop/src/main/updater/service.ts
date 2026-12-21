@@ -532,7 +532,7 @@ function percentOf(progress: unknown): number {
 function friendlyError(message: string): string {
   const lower = message.toLowerCase()
   if (lower.includes('404') || lower.includes('not found')) {
-    return 'No update feed found on releases.maru.chaeyn.com yet.'
+    return 'No update feed found on releases.classify.chaeyn.com yet.'
   }
   if (lower.includes('enotfound') || lower.includes('network') || lower.includes('econnrefused')) {
     return 'Could not reach the public release host to check for updates.'

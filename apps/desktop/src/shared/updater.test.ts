@@ -115,8 +115,8 @@ describe('parseUpdaterSettings', () => {
 
 describe('update channel policy', () => {
   it('maps Stable and Beta to their public feeds', () => {
-    expect(feedUrlForChannel('stable')).toBe('https://releases.maru.chaeyn.com/desktop/0/latest')
-    expect(feedUrlForChannel('beta')).toBe('https://releases.maru.chaeyn.com/desktop/0/beta')
+    expect(feedUrlForChannel('stable')).toBe('https://releases.classify.chaeyn.com/desktop/0/latest')
+    expect(feedUrlForChannel('beta')).toBe('https://releases.classify.chaeyn.com/desktop/0/beta')
   })
 
   it('never enables downgrade; Beta allows prerelease', () => {

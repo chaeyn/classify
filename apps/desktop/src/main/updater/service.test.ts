@@ -213,7 +213,7 @@ describe('createUpdaterService', () => {
       createAutoUpdater: () => auto,
     })
     await service.check()
-    expect(auto.feedUrl).toBe('https://releases.maru.chaeyn.com/desktop/0/latest')
+    expect(auto.feedUrl).toBe('https://releases.classify.chaeyn.com/desktop/0/latest')
     expect(auto.allowPrerelease).toBe(false)
     expect(auto.allowDowngrade).toBe(false)
   })
@@ -227,7 +227,7 @@ describe('createUpdaterService', () => {
       createAutoUpdater: () => auto,
     })
     await service.check()
-    expect(auto.feedUrl).toBe('https://releases.maru.chaeyn.com/desktop/0/beta')
+    expect(auto.feedUrl).toBe('https://releases.classify.chaeyn.com/desktop/0/beta')
     expect(auto.allowPrerelease).toBe(true)
     expect(auto.allowDowngrade).toBe(false)
   })
@@ -250,7 +250,7 @@ describe('createUpdaterService', () => {
     await service.saveSettings({ autoCheck: false, channel: 'stable' })
     await Promise.resolve()
     await Promise.resolve()
-    expect(auto.feedUrl).toBe('https://releases.maru.chaeyn.com/desktop/0/latest')
+    expect(auto.feedUrl).toBe('https://releases.classify.chaeyn.com/desktop/0/latest')
     expect(auto.allowDowngrade).toBe(false)
     expect(checkForUpdates).toHaveBeenCalled()
   })

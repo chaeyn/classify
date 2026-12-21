@@ -43,7 +43,7 @@ extraResources:
 
 publish:
   provider: generic
-  url: https://releases.maru.chaeyn.com/desktop/0/latest
+  url: https://releases.classify.chaeyn.com/desktop/0/latest
 
 dmg:
   writeUpdateInfo: false
