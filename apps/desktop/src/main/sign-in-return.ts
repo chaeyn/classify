@@ -1,3 +1,4 @@
+import { parsePairingLink } from '@chaeyn/maru-protocol'
 import { APP_MENU_CHANNELS, type AppMenuAction } from '../shared/app-menu'
 import { parseGatewayUrl } from '../shared/google-workspace'
 
@@ -39,6 +40,7 @@ type SignInReturn = {
   open(url: string): boolean
   finished(): void
   takeInvite(): string | null
+  takePairLink(): string | null
 }
 
 export function isReturnUrl(raw: string): boolean {
@@ -78,6 +80,10 @@ export function inviteGateway(raw: string): string | null {
   return parseGatewayUrl(url.searchParams.get('gateway') ?? '')
 }
 
+function pairingLinkOf(raw: string): string | null {
+  return parsePairingLink(raw) === null ? null : raw.trim()
+}
+
 export function returnUrlInArgv(argv: readonly string[]): string | null {
   return argv.find((arg) => isReturnUrl(arg)) ?? null
 }
@@ -93,13 +99,17 @@ function bringToFront(window: ReturnWindow | null, focusApp: () => void): boolea
 
 export function createSignInReturn(deps: SignInReturnDeps): SignInReturn {
   let invite: string | null = null
+  let pairLink: string | null = null
   return {
     open(url) {
       if (!isReturnUrl(url)) return false
+      const pairing = pairingLinkOf(url)
+      if (pairing !== null) pairLink = pairing
       const gateway = inviteGateway(url)
       if (gateway !== null) invite = gateway
       const window = deps.getWindow()
       if (!bringToFront(window, deps.focusApp) || !window) return true
+      if (pairing !== null) window.webContents.send(APP_MENU_CHANNELS.pairLink)
       const target = returnTarget(url)
       if (target !== null) window.webContents.send(deps.channel, ACTIONS[target])
       if (gateway !== null) window.webContents.send(APP_MENU_CHANNELS.invite)
@@ -111,6 +121,11 @@ export function createSignInReturn(deps: SignInReturnDeps): SignInReturn {
     takeInvite() {
       const taken = invite
       invite = null
+      return taken
+    },
+    takePairLink() {
+      const taken = pairLink
+      pairLink = null
       return taken
     },
   }

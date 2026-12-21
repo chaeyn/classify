@@ -1046,6 +1046,11 @@ export const STATES = [
     enter: ["connection-change", "ssh"],
   },
   {
+    id: "settings-connection-link-invalid",
+    scenario: "default",
+    enter: ["connection-link", "invalid"],
+  },
+  {
     id: "settings-connection-refused",
     scenario: "refused",
     enter: ["settings", "Connection"],
@@ -5195,6 +5200,25 @@ export async function enterState(action, arg, mac) {
       if (assertUnframedMark(mark, "Team wiki").objectFit !== "contain") {
         throw new Error("custom connector image should fit without stretching");
       }
+    }
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    return true;
+  }
+  if (action === "connection-link") {
+    await enterState("settings", "Connection", mac);
+    const input = await wait(
+      () => document.querySelector("input[aria-label='Pairing link']"),
+      "pairing link field",
+    );
+    const value =
+      arg === "valid"
+        ? "classify://pair?s=abcdefghijklmnopqrstuvwxyz&k=MCowBQYDK2VwAyEA&r=https%3A%2F%2Frelay.example.com&c=ABCDE-FGHJK"
+        : "not a link";
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    setter?.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    if (arg === "invalid") {
+      await wait(() => document.querySelector("[role='alert']"), "link error");
     }
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     return true;

@@ -601,6 +601,11 @@ test("every state has a unique id and a known scenario", () => {
     assert.equal(state?.scenario, scenario, id);
     assert.deepEqual(state?.enter, ["settings", "Connection"]);
   }
+  const linkInvalid = STATES.find(
+    (candidate) => candidate.id === "settings-connection-link-invalid",
+  );
+  assert.equal(linkInvalid?.scenario, "default");
+  assert.deepEqual(linkInvalid?.enter, ["connection-link", "invalid"]);
   for (const [id, enter, reveal] of [
     ["routine-message", ["routine-card", "message"], ".message-routine"],
     ["routine-quiet", ["routine-card", "quiet"], ".message-routine"],

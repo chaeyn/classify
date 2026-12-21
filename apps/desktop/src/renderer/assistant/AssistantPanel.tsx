@@ -3,6 +3,7 @@ import {
   lazy,
   Suspense,
   useEffect,
+  useRef,
   useState,
   useSyncExternalStore,
   type CSSProperties,
@@ -10,7 +11,7 @@ import {
 import { useFreshFileOpener } from '../artifacts/files/freshFiles'
 import type { AssistantApi } from '../../shared/assistant'
 import type { MaruBridge } from '../../shared/bridge'
-import type { ConnectionApi } from '../../shared/connection'
+import type { ConnectionApi, PairLinkRequest } from '../../shared/connection'
 import type { FeedbackApi, FeedbackDraft } from '../../shared/feedback'
 import type { WorkersApi } from '../../shared/jobs'
 import type { MemoryApi } from '../../shared/memory'
@@ -98,7 +99,12 @@ type Overlay =
   | { kind: 'palette' }
   | { kind: 'new-bot' }
   | { kind: 'bot-info'; agentId: string }
-  | { kind: 'settings'; section: SettingsSection; memoryAgentId?: string }
+  | {
+      kind: 'settings'
+      section: SettingsSection
+      memoryAgentId?: string
+      pairLink?: PairLinkRequest
+    }
   | { kind: 'feedback'; api: FeedbackApi; draft: FeedbackDraft }
   | { kind: 'shortcuts' }
   | { kind: 'whats-new' }
@@ -112,6 +118,7 @@ function Panel() {
   const [collapsed, setCollapsed] = useState(false)
   const [resizing, setResizing] = useState(false)
   const [overlay, setOverlay] = useState<Overlay>({ kind: 'none' })
+  const pairLinkRequestId = useRef(0)
   const SettingsModal = useDialogModule(
     overlay.kind === 'settings' ? overlay : null,
     loadSettingsModal,
@@ -324,6 +331,29 @@ function Panel() {
     }
   }, [store, platform])
 
+  useEffect(() => {
+    const menu = window.maru?.appMenu
+    if (!menu) return
+    let live = true
+    const take = () => {
+      void menu.takePairLink().then((link) => {
+        if (!live || link === null) return
+        pairLinkRequestId.current += 1
+        setOverlay({
+          kind: 'settings',
+          section: 'connection',
+          pairLink: { id: pairLinkRequestId.current, link },
+        })
+      })
+    }
+    take()
+    const stop = menu.onPairLink(take)
+    return () => {
+      live = false
+      stop()
+    }
+  }, [])
+
   const openNewBot = () => setOverlay({ kind: 'new-bot' })
   const openDesigner = async () => {
     const design = window.maru?.assistant?.designBots
@@ -505,6 +535,7 @@ function Panel() {
             section: overlay.section,
             memoryAgentId: overlay.memoryAgentId,
             connection,
+            pairLink: overlay.pairLink,
             onSectionChange: openSettings,
             onClose: close,
           })}
