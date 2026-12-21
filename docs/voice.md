@@ -34,6 +34,12 @@ The built-in engine runs on Linux x64 and macOS on Apple silicon. Settings shows
 
 The Canora Korean weights are under the Apache-2.0 license. Its model card says the two voices are designed voices, not recordings of a real person, and asks that it not be used to impersonate a person or to hide that speech is synthetic.
 
+## On-device speech on macOS 26
+
+On macOS 26 and later, the desktop app turns voice input into text on the Mac with Apple's on-device speech recognition. Audio is not sent to Classify Server, and partial text shows while you speak. The language follows the app language: Korean uses `ko-KR` and English uses `en-US`. macOS downloads the speech asset for a language on first use.
+
+On older macOS, and when the on-device engine cannot run, voice input uses the engine on Classify Server as described above.
+
 ## Use an external server
 
 An external server can be your own GPU server or a hosted API. It must answer the OpenAI audio endpoints:
@@ -70,7 +76,7 @@ Click the microphone in the composer, speak, and click it again. The text appear
 
 ## Privacy
 
-- The desktop app sends the recording to Maru Server and keeps no copy.
+- On macOS 26 and later, the desktop app turns voice input into text on the Mac and does not send the recording to Maru Server. On older macOS, or when the on-device engine cannot run, the desktop app sends the recording to Maru Server and keeps no copy.
 - Maru Server holds your recording in memory for one utterance and never writes it to disk.
 - Your recording and reply text go to an external server only after you save its address. No audio leaves your machines otherwise.
 - The install downloads files from Hugging Face, the npm registry, and GitHub. It sends them nothing but the requests for those files.
