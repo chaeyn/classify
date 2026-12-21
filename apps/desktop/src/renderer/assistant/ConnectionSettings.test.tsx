@@ -139,7 +139,10 @@ describe('Connection settings', () => {
     expect(pair.disabled).toBe(true)
     fireEvent.change(address, { target: { value: URL } })
     fireEvent.click(pair)
-    expect(await screen.findByText('The pairing code is unknown, used, or expired.')).toBeTruthy()
+    const pairingError = await screen.findByText('The pairing code is unknown, used, or expired.')
+    expect(pairingError.classList.contains('status-line')).toBe(true)
+    expect(pairingError.getAttribute('role')).toBe('status')
+    expect(pairingError.parentElement?.classList.contains('settings-card')).toBe(true)
 
     fireEvent.change(screen.getByRole('textbox', { name: 'Pairing code' }), {
       target: { value: 'GOOD01' },
@@ -218,6 +221,9 @@ describe('Connection settings', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     const reason = await screen.findByText(/asks for a password/)
+    expect(reason.classList.contains('status-line')).toBe(true)
+    expect(reason.getAttribute('role')).toBe('status')
+    expect(reason.parentElement?.classList.contains('settings-card')).toBe(true)
     expect(reason.closest('[data-tone]')?.getAttribute('data-tone')).toBe('error')
     expect(screen.getByRole('textbox', { name: 'ssh host' })).toBeTruthy()
     expect(screen.queryByText('ssh to password-box')).toBeNull()
