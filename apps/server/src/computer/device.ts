@@ -49,7 +49,7 @@ export function inUseNote(seconds: number): string {
 }
 
 function grantStepText(target?: string | null): string {
-  if (target === "Maru Server" || target === "CuaDriver") {
+  if (target === "Classify Server" || target === "Maru Server" || target === "CuaDriver") {
     return `Open Maru Settings > Devices and press Grant for this Mac, then allow ${target} in System Settings > Privacy & Security.`;
   }
   if (target !== null && target !== undefined && target !== "") {

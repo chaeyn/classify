@@ -127,9 +127,9 @@ jobs:
         run: |
           set -euo pipefail
           shopt -s nullglob
-          APP="$(find apps/desktop/release -name 'Maru.app' -type d | head -n 1)"
+          APP="$(find apps/desktop/release -name 'Classify.app' -type d | head -n 1)"
           if [ -z "$APP" ]; then
-            echo "Expected Maru.app under apps/desktop/release/" >&2
+            echo "Expected Classify.app under apps/desktop/release/" >&2
             ls -laR apps/desktop/release || true
             exit 1
           fi

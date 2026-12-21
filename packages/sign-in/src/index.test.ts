@@ -177,11 +177,14 @@ describe("callback page", () => {
     await expect.poll(() => body).toContain('data-state="ok"');
   });
 
-  it("renders success, picks the language, and drops a return link that is not maru://", () => {
-    const ok = callbackPage({ state: "ok", language: "en", returnUrl: "maru://sign-in?to=connectors" });
+  it("renders success, picks the language, and accepts classify:// and maru:// return links", () => {
+    const ok = callbackPage({ state: "ok", language: "en", returnUrl: "classify://sign-in?to=connectors" });
     expect(ok).toContain('data-state="ok"');
+    expect(ok).toContain('href="classify://sign-in?to=connectors"');
     expect(ok).toContain(CALLBACK_TEXT.en.okTitle);
     expect(ok).toContain(CALLBACK_TEXT.en.open);
+    expect(returnUrlOf("classify://sign-in?to=models")).toBe("classify://sign-in?to=models");
+    expect(returnUrlOf("maru://sign-in?to=connectors")).toBe("maru://sign-in?to=connectors");
     const unsafe = callbackPage({ state: "ok", language: "en", returnUrl: "javascript:alert(1)" });
     expect(unsafe).not.toContain("javascript:");
     expect(unsafe).not.toContain("<script>");

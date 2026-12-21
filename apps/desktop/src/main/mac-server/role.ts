@@ -31,6 +31,10 @@ export type RoleOutcome =
   | { readonly ok: true; readonly role: MacServerRole }
   | { readonly ok: false; readonly step: 'connect' | 'join'; readonly reason: string }
 
+export function matchesKeyReachPrimary(primary: string, server: string): boolean {
+  return primary === `classify://${server}` || primary === `maru://${server}`
+}
+
 export function joinReachText(reach: MaruServerReach): string {
   if (reach.kind === 'ssh') return `ssh:${reach.host}:${String(reach.port)}`
   if (reach.kind === 'key') return `maru://${reach.server}`

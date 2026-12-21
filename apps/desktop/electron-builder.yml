@@ -1,6 +1,6 @@
-appId: com.chaeyn.maru
-productName: Maru
-executableName: Maru
+appId: com.chaeyn.classify
+productName: Classify
+executableName: Classify
 copyright: Copyright © Geunyoung Chae (chaeyn)
 electronVersion: 45.3.2
 
@@ -22,8 +22,9 @@ asarUnpack:
 afterPack: scripts/after-pack.cjs
 
 protocols:
-  - name: Maru
+  - name: Classify
     schemes:
+      - classify
       - maru
 
 extraResources:
@@ -70,10 +71,10 @@ mac:
   extendInfo:
     NSUserActivityTypes:
       - INSendMessageIntent
-    NSCalendarsUsageDescription: Maru reads and changes your iCloud calendar events when a bot asks.
-    NSCalendarsFullAccessUsageDescription: Maru reads and changes your iCloud calendar events when a bot asks.
-    NSRemindersUsageDescription: Maru reads your iCloud reminders, adds new ones, and marks them done when a bot asks.
-    NSRemindersFullAccessUsageDescription: Maru reads your iCloud reminders, adds new ones, and marks them done when a bot asks.
-    NSContactsUsageDescription: Maru searches and reads your iCloud contacts when a bot asks. It does not change them.
-    NSAppleEventsUsageDescription: Maru reads mail in the iCloud account of Mail when a bot asks. It does not send, move, or mark mail.
-    NSMicrophoneUsageDescription: Maru listens while you record voice input in the composer and sends the recording to your Maru Server to turn it into text.
+    NSCalendarsUsageDescription: Classify reads and changes your iCloud calendar events when a bot asks.
+    NSCalendarsFullAccessUsageDescription: Classify reads and changes your iCloud calendar events when a bot asks.
+    NSRemindersUsageDescription: Classify reads your iCloud reminders, adds new ones, and marks them done when a bot asks.
+    NSRemindersFullAccessUsageDescription: Classify reads your iCloud reminders, adds new ones, and marks them done when a bot asks.
+    NSContactsUsageDescription: Classify searches and reads your iCloud contacts when a bot asks. It does not change them.
+    NSAppleEventsUsageDescription: Classify reads mail in the iCloud account of Mail when a bot asks. It does not send, move, or mark mail.
+    NSMicrophoneUsageDescription: Classify listens while you record voice input in the composer and sends the recording to your Classify Server to turn it into text.

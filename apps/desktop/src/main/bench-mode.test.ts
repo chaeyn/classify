@@ -22,16 +22,28 @@ describe('bench mode', () => {
     expect(create).not.toHaveBeenCalled()
   })
 
-  it('registers the scheme and starts the Mac server manager outside bench mode', () => {
+  it('registers both classify and maru schemes and starts the Mac server manager outside bench mode', () => {
     const app = protocolApp()
     const manager = { run: vi.fn(async () => undefined) }
     const create = vi.fn(() => manager)
     expect(benchMode({ MARU_BENCH: '0' })).toBe(false)
     expect(registerReturnScheme(app, {})).toBe(true)
     expect(app.setAsDefaultProtocolClient).toHaveBeenCalledWith(RETURN_SCHEME)
+    expect(app.setAsDefaultProtocolClient).toHaveBeenCalledWith('maru')
     expect(startMacServer({}, create)).toBe(manager)
     expect(create).toHaveBeenCalledOnce()
     expect(manager.run).toHaveBeenCalledOnce()
+  })
+
+  it('registers only unregistered schemes when one is already registered', () => {
+    const app = {
+      isPackaged: true,
+      isDefaultProtocolClient: vi.fn((scheme: string) => scheme === RETURN_SCHEME),
+      setAsDefaultProtocolClient: vi.fn(() => true),
+    }
+    expect(registerReturnScheme(app, {})).toBe(true)
+    expect(app.setAsDefaultProtocolClient).toHaveBeenCalledTimes(1)
+    expect(app.setAsDefaultProtocolClient).toHaveBeenCalledWith('maru')
   })
 
   it('leaves development builds and already registered schemes alone', () => {

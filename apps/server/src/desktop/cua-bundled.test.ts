@@ -46,9 +46,11 @@ function route(
 }
 
 describe("cua-driver bundled with Maru", () => {
-  it("looks in /Applications and ~/Applications", () => {
+  it("looks in /Applications and ~/Applications for Classify.app and legacy Maru.app", () => {
     expect(bundledCuaCandidates("/Users/test-person")).toEqual([
+      "/Applications/Classify.app/Contents/Resources/cua-driver/cua-driver",
       BUNDLED,
+      "/Users/test-person/Applications/Classify.app/Contents/Resources/cua-driver/cua-driver",
       "/Users/test-person/Applications/Maru.app/Contents/Resources/cua-driver/cua-driver",
     ]);
   });
@@ -68,7 +70,9 @@ describe("cua-driver bundled with Maru", () => {
     expect(await findBundledCua([missing ?? "", unsigned ?? "", signed ?? ""], run)).toEqual({ kind: "bundled", path: signed });
     expect(calls.map((call) => call.at(-1))).toEqual([unsigned, signed]);
     expect(calls[0]?.slice(0, 3)).toEqual(["codesign", "--verify", "--strict"]);
-    expect(calls[0]?.[3]).toMatch(/^--test-requirement==identifier "com\.chaeyn\.maru\.cua-driver" and anchor apple generic and /);
+    expect(calls[0]?.[3]).toMatch(
+      /^--test-requirement==\(identifier "com\.chaeyn\.classify\.cua-driver" or identifier "com\.chaeyn\.maru\.cua-driver"\) and anchor apple generic and /,
+    );
   });
 
   it("falls back to the installed cua-driver when no bundled copy passes", async () => {

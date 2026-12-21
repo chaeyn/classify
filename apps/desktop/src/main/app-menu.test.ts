@@ -55,7 +55,7 @@ describe('buildAppMenuTemplate', () => {
       platform: 'darwin',
       getMainWindow: () => null,
     })
-    expect(template[0]?.label).toBe('Maru')
+    expect(template[0]?.label).toBe('Classify')
     const appMenu = Array.isArray(template[0]?.submenu) ? template[0].submenu : []
     const settings = appMenu.find((item) => 'label' in item && item.label === 'Settings…')
     expect(settings && 'accelerator' in settings ? settings.accelerator : null).toBe('CmdOrCtrl+,')

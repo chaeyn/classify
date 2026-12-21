@@ -6,6 +6,7 @@ import {
   createSignInReturn,
   inviteGateway,
   isReturnUrl,
+  RETURN_SCHEME,
   returnTarget,
   returnUrlInArgv,
   SIGN_IN_RETURN_URLS,
@@ -28,19 +29,30 @@ function fakeWindow(state: { minimized?: boolean; visible?: boolean; destroyed?:
 }
 
 describe('sign-in return URL', () => {
-  it('reads the section from maru://sign-in and finds the URL among launch arguments', () => {
+  it('reads the section from classify:// and maru:// sign-in URLs and finds them in launch arguments', () => {
+    expect(RETURN_SCHEME).toBe('classify')
+    expect(SIGN_IN_RETURN_URLS.models).toBe('classify://sign-in?to=models')
+    expect(SIGN_IN_RETURN_URLS.connectors).toBe('classify://sign-in?to=connectors')
     expect(returnTarget(SIGN_IN_RETURN_URLS.models)).toBe('models')
     expect(returnTarget(SIGN_IN_RETURN_URLS.connectors)).toBe('connectors')
+    expect(returnTarget('maru://sign-in?to=models')).toBe('models')
+    expect(returnTarget('maru://sign-in?to=connectors')).toBe('connectors')
+    expect(returnTarget('classify://sign-in?to=elsewhere')).toBeNull()
     expect(returnTarget('maru://sign-in?to=elsewhere')).toBeNull()
+    expect(returnTarget('classify://document/abc')).toBeNull()
     expect(returnTarget('maru://document/abc')).toBeNull()
     expect(returnTarget('https://sign-in?to=models')).toBeNull()
     expect(returnTarget('not a url')).toBeNull()
+    expect(isReturnUrl('classify://document/abc')).toBe(true)
     expect(isReturnUrl('maru://document/abc')).toBe(true)
     expect(isReturnUrl('https://example.com')).toBe(false)
-    expect(returnUrlInArgv(['/app/Maru', '--flag', SIGN_IN_RETURN_URLS.models])).toBe(
+    expect(returnUrlInArgv(['/app/Classify', '--flag', SIGN_IN_RETURN_URLS.models])).toBe(
       SIGN_IN_RETURN_URLS.models,
     )
-    expect(returnUrlInArgv(['/app/Maru', '--flag'])).toBeNull()
+    expect(returnUrlInArgv(['/app/Classify', '--flag', 'maru://sign-in?to=connectors'])).toBe(
+      'maru://sign-in?to=connectors',
+    )
+    expect(returnUrlInArgv(['/app/Classify', '--flag'])).toBeNull()
   })
 
   it('brings a minimized window forward and asks the renderer to show the section', () => {
@@ -82,20 +94,30 @@ describe('sign-in return URL', () => {
     expect(closed.sent).toEqual([])
   })
 
-  it('registers the maru scheme in the packaged app', () => {
+  it('registers both classify and maru schemes in the packaged app', () => {
     const builder = readFileSync(join(__dirname, '../../electron-builder.yml'), 'utf8')
-    expect(builder).toMatch(/protocols:\n\s+- name: Maru\n\s+schemes:\n\s+- maru\n/)
+    expect(builder).toMatch(
+      /protocols:\n\s+- name: Classify\n\s+schemes:\n\s+- classify\n\s+- maru\n/,
+    )
   })
 
-  it('keeps the gateway of an invite link for the renderer and tells it to look', () => {
+  it('keeps the gateway of classify:// and maru:// invite links for the renderer', () => {
+    expect(inviteGateway('classify://connect/google?gateway=https://gateway.example.com')).toBe(
+      'https://gateway.example.com',
+    )
     expect(inviteGateway('maru://connect/google?gateway=https://gateway.example.com')).toBe(
       'https://gateway.example.com',
     )
+    expect(inviteGateway('classify://connect/google?gateway=http://gateway.example.com')).toBeNull()
     expect(inviteGateway('maru://connect/google?gateway=http://gateway.example.com')).toBeNull()
+    expect(inviteGateway('classify://connect/google?gateway=gateway.example.com/mcp')).toBe(
+      'https://gateway.example.com',
+    )
     expect(inviteGateway('maru://connect/google?gateway=gateway.example.com/mcp')).toBe(
       'https://gateway.example.com',
     )
     expect(inviteGateway('maru://connect/slack?gateway=https://gateway.example.com')).toBeNull()
+    expect(inviteGateway('classify://connect/google')).toBeNull()
     expect(inviteGateway('maru://connect/google')).toBeNull()
     const { window, sent } = fakeWindow()
     const handler = createSignInReturn({

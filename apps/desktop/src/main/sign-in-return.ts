@@ -1,7 +1,11 @@
 import { APP_MENU_CHANNELS, type AppMenuAction } from '../shared/app-menu'
 import { parseGatewayUrl } from '../shared/google-workspace'
 
-export const RETURN_SCHEME = 'maru'
+export const RETURN_SCHEME = 'classify'
+const LEGACY_RETURN_SCHEMES: readonly string[] = ['maru']
+export const RETURN_SCHEMES: readonly string[] = [RETURN_SCHEME, ...LEGACY_RETURN_SCHEMES]
+
+const RETURN_PROTOCOLS = new Set(RETURN_SCHEMES.map((scheme) => `${scheme}:`))
 
 type SignInReturnTarget = 'models' | 'connectors'
 
@@ -39,7 +43,7 @@ type SignInReturn = {
 
 export function isReturnUrl(raw: string): boolean {
   try {
-    return new URL(raw).protocol === `${RETURN_SCHEME}:`
+    return RETURN_PROTOCOLS.has(new URL(raw).protocol)
   } catch {
     return false
   }
@@ -52,7 +56,7 @@ export function returnTarget(raw: string): SignInReturnTarget | null {
   } catch {
     return null
   }
-  if (url.protocol !== `${RETURN_SCHEME}:` || url.hostname !== 'sign-in') return null
+  if (!RETURN_PROTOCOLS.has(url.protocol) || url.hostname !== 'sign-in') return null
   const to = url.searchParams.get('to')
   return to === 'models' || to === 'connectors' ? to : null
 }
@@ -65,7 +69,7 @@ export function inviteGateway(raw: string): string | null {
     return null
   }
   if (
-    url.protocol !== `${RETURN_SCHEME}:` ||
+    !RETURN_PROTOCOLS.has(url.protocol) ||
     url.hostname !== 'connect' ||
     url.pathname !== '/google'
   ) {

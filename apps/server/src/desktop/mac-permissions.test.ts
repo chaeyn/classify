@@ -16,8 +16,8 @@ describe("mac permissions", () => {
     expect(permissionText(parsed)).toContain("cua-driver permissions grant");
   });
 
-  it("reads top-level booleans from embedded check_permissions and names the responsible process", () => {
-    const stdout = JSON.stringify({
+  it("reads top-level booleans from embedded check_permissions and names both Classify and legacy Maru bundles", () => {
+    const legacyServer = JSON.stringify({
       accessibility: true,
       screen_recording: false,
       clipboard: "secret-phrase",
@@ -29,13 +29,46 @@ describe("mac permissions", () => {
         responsible_executable: "/Users/test-person/Library/Application Support/Maru/Maru Server.app/Contents/MacOS/Maru Server",
       },
     });
-    const parsed = parsePermissions(stdout);
+    const parsed = parsePermissions(legacyServer);
     expect(parsed).toEqual({ accessibility: "granted", screenRecording: "denied" });
-    expect(parsePermissionTarget(stdout)).toBe("Maru Server");
-    expect(permissionFixText(parsePermissionTarget(stdout))).toBe(
-      "Run cua-driver permissions grant, then allow Maru Server in System Settings > Privacy & Security.",
+    expect(parsePermissionTarget(legacyServer)).toBe("Classify Server");
+    expect(permissionFixText(parsePermissionTarget(legacyServer))).toBe(
+      "Run cua-driver permissions grant, then allow Classify Server in System Settings > Privacy & Security.",
     );
     expect(JSON.stringify(parsed)).not.toContain("secret-phrase");
+
+    const classifyServer = JSON.stringify({
+      source: {
+        attribution: "host",
+        host_bundle_id: "com.chaeyn.classify.server",
+        responsible_bundle_id: "com.chaeyn.classify.server",
+      },
+    });
+    expect(parsePermissionTarget(classifyServer)).toBe("Classify Server");
+
+    const classifyApp = JSON.stringify({
+      source: {
+        attribution: "host",
+        responsible_bundle_id: "com.chaeyn.classify",
+      },
+    });
+    expect(parsePermissionTarget(classifyApp)).toBe("Classify");
+
+    const legacyApp = JSON.stringify({
+      source: {
+        attribution: "host",
+        responsible_bundle_id: "com.chaeyn.maru",
+      },
+    });
+    expect(parsePermissionTarget(legacyApp)).toBe("Classify");
+
+    const hostFallback = JSON.stringify({
+      source: {
+        attribution: "host",
+        host_bundle_id: "com.chaeyn.classify.server",
+      },
+    });
+    expect(parsePermissionTarget(hostFallback)).toBe("Classify Server");
   });
 
   it("identifies standalone CuaDriver and non-helper host processes without leaking paths", () => {

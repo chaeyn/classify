@@ -10,6 +10,7 @@ describe('isExternalWebUrl', () => {
   it('refuses other schemes and text that is not a URL', () => {
     expect(isExternalWebUrl('file:///etc/passwd')).toBe(false)
     expect(isExternalWebUrl('javascript:alert(1)')).toBe(false)
+    expect(isExternalWebUrl('classify://connect/google')).toBe(false)
     expect(isExternalWebUrl('maru://connect/google')).toBe(false)
     expect(isExternalWebUrl('not a url')).toBe(false)
   })

@@ -37,6 +37,7 @@ import {
 import {
   connectThisMac,
   joinThisMac,
+  matchesKeyReachPrimary,
   rejoinThisMac,
   type RoleDeps,
   type RoleOutcome,
@@ -115,7 +116,7 @@ export function joinStateOf(
       : 'other-primary'
   }
   if (reach.kind === 'key') {
-    return record.primary === `maru://${reach.server}` ||
+    return matchesKeyReachPrimary(record.primary, reach.server) ||
       (joined?.kind === 'key' && joined.server === reach.server)
       ? 'this-primary'
       : 'other-primary'

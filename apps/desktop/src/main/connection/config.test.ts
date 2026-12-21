@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { cloudflareAccessHeaders, loadCloudflareAccess, type SecretBox } from './config'
+import {
+  boundedSecrets,
+  cloudflareAccessHeaders,
+  loadCloudflareAccess,
+  type SecretBox,
+} from './config'
 
 const CF_ID = 'cf-client-id.access'
 const CF_SECRET = 'cf-client-secret-value'
@@ -83,6 +88,45 @@ describe('loadCloudflareAccess', () => {
       }),
     ).toBeUndefined()
     expect(logs).toHaveLength(2)
+  })
+
+  it('recovers cleanly on Keychain decrypt failure or timeout without logging ciphertext', async () => {
+    const logs: string[] = []
+    const sealedId = seal(CF_ID)
+    const sealedSecret = seal(CF_SECRET)
+    const decryptFailure = await loadCloudflareAccess({
+      file: file(saved({ cfAccessClientId: sealedId, cfAccessClientSecret: sealedSecret })),
+      secrets: {
+        ...fakeSecrets(),
+        decryptStringAsync: () => Promise.reject(new Error('keychain item unavailable')),
+      },
+      env: {},
+      log: (message) => logs.push(message),
+    })
+    expect(decryptFailure).toBeUndefined()
+    expect(logs.length).toBeGreaterThan(0)
+    for (const line of logs) {
+      expect(line).not.toContain(sealedId)
+      expect(line).not.toContain(sealedSecret)
+      expect(line).not.toContain(CF_ID)
+      expect(line).not.toContain(CF_SECRET)
+    }
+
+    const timeoutLogs: string[] = []
+    const timedOut = await loadCloudflareAccess({
+      file: file(saved({ cfAccessClientId: sealedId, cfAccessClientSecret: sealedSecret })),
+      secrets: boundedSecrets(
+        {
+          ...fakeSecrets(),
+          decryptStringAsync: () => new Promise<never>(() => undefined),
+        },
+        20,
+      ),
+      env: {},
+      log: (message) => timeoutLogs.push(message),
+    })
+    expect(timedOut).toBeUndefined()
+    expect(timeoutLogs.length).toBeGreaterThan(0)
   })
 })
 

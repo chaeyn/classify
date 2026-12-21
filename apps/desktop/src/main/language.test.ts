@@ -43,7 +43,7 @@ describe('language service', () => {
     setCurrentLanguage('ko', ['ko-KR'])
     const template = buildAppMenuTemplate({ platform: 'darwin', getMainWindow: () => null })
     const labels = template.map((item) => item.label)
-    expect(labels).toEqual(['Maru', '파일', '편집', '윈도우', '도움말'])
+    expect(labels).toEqual(['Classify', '파일', '편집', '윈도우', '도움말'])
     const file = template.find((item) => item.label === '파일')
     const submenu = Array.isArray(file?.submenu) ? file.submenu : []
     expect(submenu.map((item) => item.label)).toEqual(['새 탭', '탭 닫기', '닫은 탭 다시 열기'])
