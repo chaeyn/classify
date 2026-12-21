@@ -120,6 +120,7 @@ export const ENGINES: Readonly<Record<WorkerEngineName, WorkerEngine>> = {
 export interface RunResult {
   readonly code: number | null;
   readonly stdout: string;
+  readonly stderr?: string;
   readonly checked?: readonly string[];
 }
 
@@ -154,22 +155,26 @@ function runCommand(
       clearTimeout(timer);
       resolve(result);
     };
-    const child = spawn(bin, [...args], { stdio: ["ignore", "pipe", "ignore"], env });
+    const child = spawn(bin, [...args], { stdio: ["ignore", "pipe", "pipe"], env });
     const timer = setTimeout(() => {
       child.kill("SIGKILL");
       finish({ code: null, stdout: "" });
     }, VERSION_TIMEOUT_MS);
     let stdout = "";
-    const stream = child.stdout;
-    stream.setEncoding("utf8");
-    stream.on("data", (chunk: string) => {
+    let stderr = "";
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk: string) => {
       stdout += chunk;
+    });
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", (chunk: string) => {
+      stderr += chunk;
     });
     child.on("error", () => {
       finish({ code: null, stdout: "" });
     });
     child.on("close", (code) => {
-      finish({ code, stdout });
+      finish({ code, stdout, stderr });
     });
   });
 }
