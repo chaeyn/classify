@@ -731,7 +731,7 @@ async function addSubscription(
 async function requireAntigravityGeminiDir(runEnv: NodeJS.ProcessEnv | undefined): Promise<void> {
   const result = await engineRunner(runEnv ?? process.env)(ENGINES.antigravity, ["acp", "--help"]);
   if (result.checked !== undefined || result.code === null) return;
-  if (result.stdout.includes("--gemini-dir")) return;
+  if (result.stdout.includes("--gemini-dir") || (result.stderr ?? "").includes("--gemini-dir")) return;
   throw new MethodError("unavailable", "This agy version has no --gemini-dir option. Update agy, then add the account again.");
 }
 

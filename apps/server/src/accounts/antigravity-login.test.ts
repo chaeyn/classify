@@ -302,6 +302,24 @@ describe("Antigravity sign-in driven by Maru Server", () => {
     expect(existsSync(folderOf(world, "antigravity-2"))).toBe(true);
   });
 
+  it("reads --gemini-dir from stderr when agy prints acp --help there", async () => {
+    const world = await bootCopilotWorld(true, "hang", "antigravity");
+    await addAntigravity(world, "antigravity-1", "Antigravity 1");
+    writeFileSync(join(world.fakeDir, "help-on-stderr"), "");
+    writeFileSync(join(world.fakeDir, "no-gemini-dir"), "");
+    const refused = await run(["account", "add", "antigravity-2", "--engine", "antigravity"], world.cli);
+    expect(refused.exitCode).toBe(1);
+    expect(refused.stderr).toContain("Update agy");
+    expect(await accountById(world, "antigravity-2")).toBeUndefined();
+    expect(existsSync(folderOf(world, "antigravity-2"))).toBe(false);
+    rmSync(join(world.fakeDir, "no-gemini-dir"));
+    const added = await run(["account", "add", "antigravity-2", "--engine", "antigravity"], world.cli);
+    expect(added.exitCode).toBe(0);
+    expect(added.stdout).toContain("added antigravity-2");
+    expect(await accountById(world, "antigravity-2")).toMatchObject({ id: "antigravity-2", status: "signed-out" });
+    expect(existsSync(folderOf(world, "antigravity-2"))).toBe(true);
+  });
+
   it("signs in and cancels a named Antigravity account from the CLI", async () => {
     const world = await bootCopilotWorld(true, "hang", "antigravity");
     await addAntigravity(world, "antigravity-1", "Antigravity 1");

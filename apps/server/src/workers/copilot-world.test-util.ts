@@ -154,9 +154,14 @@ function fakeCli(engine: AcpEngineName, agent: string): string {
   const paste = pasteArgs === undefined ? "" : `case "$*" in\n  "${pasteArgs}"|"${pasteArgs} "*) exec "${process.execPath}" "$dir/fake-paste-login.mjs" "$@" ;;\nesac\n`;
   const account = engine === "antigravity" ? `if [ "$1" = "acp" ] && [ "$2" = "--help" ]; then
   if [ -f "$dir/no-gemini-dir" ]; then
-    echo "Usage: agy acp [--login]"
+    help="Usage: agy acp [--login]"
   else
-    echo "Usage: agy acp [--login] [--gemini-dir <dir>]"
+    help="Usage: agy acp [--login] [--gemini-dir <dir>]"
+  fi
+  if [ -f "$dir/help-on-stderr" ]; then
+    echo "$help" >&2
+  else
+    echo "$help"
   fi
   exit 0
 fi
