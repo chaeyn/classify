@@ -37,7 +37,7 @@ const steps = [
     command: "actionlint",
     args: [],
     missingMessage:
-      "skip: actionlint not installed (CI uses v1.7.7; cloud-agent-setup.sh installs it on Cursor VMs)",
+      "skip: actionlint not installed (CI uses v1.7.12; cloud-agent-setup.sh installs it on Cursor VMs)",
   },
   {
     group: "static",
