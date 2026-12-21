@@ -4,7 +4,7 @@ import { callMethod } from "./client.js";
 
 const OPERATORS = new Set<string>(FILTER_OPERATORS);
 
-export interface CollectionFilter {
+interface CollectionFilter {
   readonly property: string;
   readonly operator: (typeof FILTER_OPERATORS)[number];
   readonly value?: unknown;

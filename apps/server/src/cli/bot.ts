@@ -6,7 +6,7 @@ import { callMethod } from "./client.js";
 
 type ChainEntry = { readonly account: string; readonly model: string };
 
-export type BotFields = {
+type BotFields = {
   readonly name?: string;
   readonly appearance?: Appearance;
   readonly chain?: readonly ChainEntry[];

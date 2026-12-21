@@ -17,7 +17,7 @@ export type ServerApprovalsSource = Pick<
   'url' | 'isConnected' | 'call' | 'onEvent' | 'onStatusChange'
 >
 
-export type ServerApprovalsSnapshot = {
+type ServerApprovalsSnapshot = {
   state: ServerApprovalsState
   pending: readonly ApprovalRequest[]
 }

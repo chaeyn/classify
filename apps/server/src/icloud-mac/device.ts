@@ -7,7 +7,7 @@ import { PlanError, planCall } from "./plan.js";
 import { ICLOUD_SERVICES, macTool, type ICloudService } from "./tools.js";
 
 export type ICloudAccess = DeviceResult<"icloud.access">;
-export type ICloudCallResult = DeviceResult<"icloud.call">;
+type ICloudCallResult = DeviceResult<"icloud.call">;
 
 export type ICloudWaiting = (service: ICloudService) => void;
 

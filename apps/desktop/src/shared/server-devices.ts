@@ -18,7 +18,7 @@ export type ServerDevice = {
   self: boolean
 }
 
-export type ServerMachineState = 'online' | 'offline'
+type ServerMachineState = 'online' | 'offline'
 
 export type ServerMachinePart = {
   id: string

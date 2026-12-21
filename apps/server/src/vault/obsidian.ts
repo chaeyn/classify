@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { isPlainObject } from "@chaeyn/maru-protocol";
 import { formatDate } from "./moment.js";
 
-export const LINK_FORMATS = ["shortest", "relative", "absolute"] as const;
+const LINK_FORMATS = ["shortest", "relative", "absolute"] as const;
 export type LinkFormat = (typeof LINK_FORMATS)[number];
 
 interface DailyNoteSettings {

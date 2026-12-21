@@ -3,7 +3,7 @@ export const RATE_WINDOW_MS = 60_000;
 export const SEEN_TTL_MS = 600_000;
 export const SEEN_LIMIT = 256;
 
-export type Admission = { readonly ok: true } | { readonly ok: false; readonly retryAfterSeconds: number };
+type Admission = { readonly ok: true } | { readonly ok: false; readonly retryAfterSeconds: number };
 
 export interface HookLimits {
   admit(hookId: string, nowMs: number): Admission;

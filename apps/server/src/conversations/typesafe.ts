@@ -18,7 +18,7 @@ export interface JevAnswer {
   readonly noul?: number;
 }
 
-export interface JevUsage {
+interface JevUsage {
   readonly input: number | null;
   readonly output: number | null;
 }

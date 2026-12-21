@@ -4,7 +4,7 @@ import { joinFrontMatter, type Note, type NoteMeta } from "./note.js";
 import { inFolder } from "./rules.js";
 import { countOf, type Expect, type Vault } from "./vault.js";
 
-export type ProposalKind = "merge" | "edit" | "link" | "empty" | "broken-link";
+type ProposalKind = "merge" | "edit" | "link" | "empty" | "broken-link";
 
 export interface Proposal {
   readonly kind: ProposalKind;

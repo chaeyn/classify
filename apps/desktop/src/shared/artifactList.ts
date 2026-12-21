@@ -1,4 +1,4 @@
-export type ArtifactListSender = { kind: 'user' } | { kind: 'bot'; id: string }
+type ArtifactListSender = { kind: 'user' } | { kind: 'bot'; id: string }
 
 export type ListedArtifact = {
   media: string

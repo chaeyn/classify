@@ -20,9 +20,9 @@ import { errorCode } from "../daemon/errors.js";
 import { MethodError } from "../protocol/errors.js";
 import { skillDescription } from "../skills/skills.js";
 
-export type SkippedKind = "hooks" | "commands" | "agents" | "language-servers";
+type SkippedKind = "hooks" | "commands" | "agents" | "language-servers";
 
-export type PluginSkill = {
+type PluginSkill = {
   readonly name: string;
   readonly description: string;
 };

@@ -36,7 +36,7 @@ type SdkTurn = {
   readonly ttl: CacheTtl;
 };
 
-export type SdkSession = {
+type SdkSession = {
   readonly id: string;
   readonly sent: readonly string[];
   readonly account: string;

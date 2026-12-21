@@ -9,7 +9,7 @@ import {
 
 type StageState = 'waiting' | 'running' | 'done' | 'failed'
 
-export interface StageRow {
+interface StageRow {
   readonly stage: PlaceStage
   readonly state: StageState
   readonly line: string | null

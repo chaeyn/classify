@@ -174,7 +174,7 @@ interface ImportCount {
   readonly imported: number;
 }
 
-export interface ImportCounts {
+interface ImportCounts {
   readonly bots: ImportCount;
   readonly messages: ImportCount;
   readonly cards: ImportCount;

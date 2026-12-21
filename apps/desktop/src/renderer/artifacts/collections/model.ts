@@ -23,7 +23,7 @@ export type FilterOperator = (typeof FILTER_OPERATORS)[number]
 
 export const ROW_HEIGHT = 40
 
-export type OptionDef = {
+type OptionDef = {
   readonly id: string
   readonly name: string
   readonly color: string

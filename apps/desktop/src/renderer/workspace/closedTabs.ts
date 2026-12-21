@@ -2,7 +2,7 @@ import { parseSessionKey } from '../../shared/runs'
 
 export const CLOSED_TAB_LIMIT = 20
 
-export type ClosedTabKind = 'terminal' | 'artifact' | 'browser'
+type ClosedTabKind = 'terminal' | 'artifact' | 'browser'
 
 export type ClosedTab = {
   readonly kind: ClosedTabKind

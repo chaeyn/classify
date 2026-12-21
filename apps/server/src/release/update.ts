@@ -32,7 +32,7 @@ export function busyWorkers(message: string): number | null {
   return Number.isInteger(count) && count > 0 ? count : null;
 }
 
-export type InstallerRun = (
+type InstallerRun = (
   installer: string,
   env: NodeJS.ProcessEnv,
 ) => Promise<{ code: number; output: string }>;

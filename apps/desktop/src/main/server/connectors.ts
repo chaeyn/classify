@@ -36,7 +36,7 @@ import {
 import type { ServerSettingsSource } from './settings'
 import { findThisMac, type ThisMacPlace } from './this-mac'
 
-export type ConnectorSignInInput = {
+type ConnectorSignInInput = {
   serverUrl: string
   clientId?: string
   clientSecret?: string
@@ -45,7 +45,7 @@ export type ConnectorSignInInput = {
   result?: Promise<ServerConnectorResult>
 }
 
-export type ConnectorSignInResult =
+type ConnectorSignInResult =
   | { ok: true; credential: OAuthCredential }
   | { ok: false; reason: 'needs_client' }
   | { ok: false; reason: 'registration_refused'; status: number }

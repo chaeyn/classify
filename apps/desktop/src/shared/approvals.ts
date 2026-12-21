@@ -1,6 +1,6 @@
 import type { DraftPreview as ProtocolDraftPreview } from '@chaeyn/maru-protocol'
 
-export type ApprovalKind = 'exec' | 'plugin'
+type ApprovalKind = 'exec' | 'plugin'
 
 export interface ApprovalRequest {
   readonly id: string

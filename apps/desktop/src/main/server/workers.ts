@@ -47,7 +47,7 @@ type ServerWorkersDeps = {
 
 type Target = { agentId: string; workerId: string }
 
-export type WorkersWatchTarget = {
+type WorkersWatchTarget = {
   readonly agentId: string
   readonly sessionKey: string | null
   readonly teamId?: string | null

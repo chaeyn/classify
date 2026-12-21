@@ -54,7 +54,7 @@ export type UpdateGate =
 
 export const UPDATE_GATE_HIDDEN: UpdateGate = { kind: 'hidden' }
 
-export type UpdateDeviceState = 'updating' | 'busy' | 'queued' | 'old' | 'failed'
+type UpdateDeviceState = 'updating' | 'busy' | 'queued' | 'old' | 'failed'
 
 export type UpdateDeviceResult = {
   readonly state: UpdateDeviceState
@@ -96,7 +96,7 @@ export interface UpdaterApi {
   onChange(listener: (snapshot: UpdaterSnapshot) => void): () => void
 }
 
-export type UpdatePlatform = 'darwin' | 'linux' | 'win32' | string
+type UpdatePlatform = 'darwin' | 'linux' | 'win32' | string
 
 export type UpdateEligibility = {
   readonly isPackaged: boolean

@@ -78,7 +78,7 @@ export type AcpTurn = {
   readonly rows: readonly TranscriptRow[];
 };
 
-export type AcpRowsListener = (rows: readonly TranscriptRow[]) => void;
+type AcpRowsListener = (rows: readonly TranscriptRow[]) => void;
 
 export type AcpWorker = {
   readonly sessionId: string;

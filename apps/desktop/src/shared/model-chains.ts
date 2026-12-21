@@ -37,7 +37,7 @@ export type ModelChainsView =
     }
   | { ok: false; error: string }
 
-export type NewBotModel = {
+type NewBotModel = {
   ref: string
   name: string
   group?: string

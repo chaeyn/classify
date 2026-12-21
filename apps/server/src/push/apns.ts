@@ -8,7 +8,7 @@ export const APPLE_ORIGINS: ApnsOrigins = {
   sandbox: "https://api.sandbox.push.apple.com",
 };
 
-export interface ApnsRequest {
+interface ApnsRequest {
   readonly environment: PushEnvironment;
   readonly token: string;
   readonly topic: string;

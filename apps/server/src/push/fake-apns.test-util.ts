@@ -2,7 +2,7 @@ import { verify, type KeyObject } from "node:crypto";
 import { createServer, type IncomingHttpHeaders, type ServerHttp2Stream } from "node:http2";
 import type { AddressInfo } from "node:net";
 
-export interface RecordedPush {
+interface RecordedPush {
   readonly path: string;
   readonly token: string;
   readonly headers: IncomingHttpHeaders;
@@ -10,7 +10,7 @@ export interface RecordedPush {
   readonly jwt: { readonly header: unknown; readonly claims: unknown; readonly verified: boolean };
 }
 
-export interface ApnsAnswer {
+interface ApnsAnswer {
   readonly status: number;
   readonly reason?: string;
 }

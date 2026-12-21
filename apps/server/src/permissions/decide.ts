@@ -3,14 +3,14 @@ import { notesCallAsks } from "../vault/effects.js";
 import { isPublishShareInvite } from "./effect.js";
 
 const EFFECTS = ["read", "write", "command", "send", "irreversible"] as const;
-export type Effect = (typeof EFFECTS)[number];
+type Effect = (typeof EFFECTS)[number];
 
 export type Decision = "allow" | "deny" | "ask";
 
 export const RESOLVED_MODES = ["read-only", "guarded", "workspace", "full"] as const;
 export type ResolvedMode = (typeof RESOLVED_MODES)[number];
 
-export interface ConnectorSubject {
+interface ConnectorSubject {
   readonly connectorId: string;
   readonly tool: string;
   readonly address: string;

@@ -21,8 +21,8 @@ export const STOPPED_TEXT: Readonly<Record<StopReason, string>> = {
 };
 
 export type SignInEvent = EventData<"account.signIn">;
-export type SignInPhase = SignInEvent["phase"];
-export type SignInDetail = Pick<SignInEvent, "url" | "userCode" | "reason">;
+type SignInPhase = SignInEvent["phase"];
+type SignInDetail = Pick<SignInEvent, "url" | "userCode" | "reason">;
 
 export interface SignInProgress {
   readonly id: string;
@@ -58,12 +58,12 @@ function cleanDetail(detail: SignInDetail): SignInDetail {
   };
 }
 
-export interface LoginHandle {
+interface LoginHandle {
   write(data: string): void;
   kill(): void;
 }
 
-export interface LoginSink {
+interface LoginSink {
   output(text: string): void;
   exit(code: number | null, missing: boolean): void;
 }

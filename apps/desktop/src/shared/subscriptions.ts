@@ -3,7 +3,7 @@ import { t } from './i18n'
 
 export type HttpProvider = (typeof HTTP_PROVIDERS)[number]
 
-export const SUBSCRIPTION_ENGINE_IDS = [
+const SUBSCRIPTION_ENGINE_IDS = [
   'claude',
   'codex',
   'copilot',
@@ -54,18 +54,18 @@ export function engineCliState(
 
 export type DeviceSignInEngine = Exclude<SubscriptionEngine, 'claude'>
 
-export type EngineSignInVariant = 'code-paste' | 'device-code' | 'api-key-only' | 'on-device'
+type EngineSignInVariant = 'code-paste' | 'device-code' | 'api-key-only' | 'on-device'
 
-export type EngineIconName = 'providerClaude' | 'providerChatgpt' | 'providerApiKey'
+type EngineIconName = 'providerClaude' | 'providerChatgpt' | 'providerApiKey'
 
-export type EngineCodePasteSpec = {
+type EngineCodePasteSpec = {
   readonly placeholder: string
   readonly hint: string
   readonly acceptsUrl: boolean
   readonly acceptsJson: boolean
 }
 
-export type EngineApiKeySpec = {
+type EngineApiKeySpec = {
   readonly placeholder: string
   readonly hint: string
 }
@@ -358,10 +358,9 @@ export function isAgentStorageEngine(
   return engine !== undefined && engine !== null && SUBSCRIPTION_ENGINES[engine].storage === 'agent'
 }
 
-export type SubscriptionEngineAccount = Omit<
-  Extract<Account, { kind: 'subscription' }>,
-  'engine'
-> & { readonly engine: SubscriptionEngine }
+type SubscriptionEngineAccount = Omit<Extract<Account, { kind: 'subscription' }>, 'engine'> & {
+  readonly engine: SubscriptionEngine
+}
 
 export type SubscriptionAccount =
   Exclude<Account, { kind: 'subscription' }> | SubscriptionEngineAccount
@@ -468,7 +467,7 @@ export type SignInPhase =
   | { readonly phase: 'done' }
   | { readonly phase: 'failed'; readonly reason: string }
 
-export type DeviceSignIn = {
+type DeviceSignIn = {
   readonly phase: SignInPhase | null
   readonly startedAt: number | null
 }
@@ -550,7 +549,7 @@ export function formatElapsed(ms: number): string {
   return t('models.elapsedSeconds', { count: Math.max(0, Math.floor(ms / 1000)) })
 }
 
-export type SignInRetry = 'sign-in' | 'test'
+type SignInRetry = 'sign-in' | 'test'
 
 export type SignInNoticeText = {
   readonly tone: 'ok' | 'error'
@@ -560,7 +559,7 @@ export type SignInNoticeText = {
   readonly detail?: string
 }
 
-export const CHATGPT_FAILURE_REASONS = [
+const CHATGPT_FAILURE_REASONS = [
   'cancelled',
   'timeout',
   'declined',

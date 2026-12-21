@@ -40,7 +40,7 @@ type DocumentsCacheOptions = {
   now?: () => string
 }
 
-export type PendingMedia = {
+type PendingMedia = {
   id: string
   name: string
   type: string

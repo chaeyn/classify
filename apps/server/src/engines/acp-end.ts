@@ -1,6 +1,6 @@
 import type { TranscriptRow } from "./transcript.js";
 
-export const ACP_END_SIGNALS = ["turn-end", "agent-exit", "transport-close", "relay-eof"] as const;
+const ACP_END_SIGNALS = ["turn-end", "agent-exit", "transport-close", "relay-eof"] as const;
 
 export type AcpEndSignal = (typeof ACP_END_SIGNALS)[number];
 

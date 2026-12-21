@@ -17,7 +17,7 @@ import {
 } from "@chaeyn/maru-protocol/connect";
 import { MethodError } from "../protocol/errors.js";
 
-export interface DeviceBinaryChannel {
+interface DeviceBinaryChannel {
   send(piece: Uint8Array): void;
   read(): Promise<Buffer>;
 }

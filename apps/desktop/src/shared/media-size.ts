@@ -1,6 +1,6 @@
 export const MEDIA_SIZE_CHANNEL = 'media:size'
 
-export type MediaSizeView = {
+type MediaSizeView = {
   readonly files: number
   readonly bytes: number
 }

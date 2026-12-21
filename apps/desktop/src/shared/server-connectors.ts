@@ -1,6 +1,6 @@
 import type { MessageKey } from './i18n'
 
-export const SERVER_CONNECTION_STATES = [
+const SERVER_CONNECTION_STATES = [
   'loading',
   'connected',
   'needs_auth',
@@ -15,7 +15,7 @@ export const SERVER_TOOL_EFFECTS = ['read', 'write', 'send', 'irreversible'] as 
 
 export type ServerToolEffect = (typeof SERVER_TOOL_EFFECTS)[number]
 
-export const SERVER_CONNECTOR_AUTHS = ['oauth', 'key', 'none', 'local'] as const
+const SERVER_CONNECTOR_AUTHS = ['oauth', 'key', 'none', 'local'] as const
 
 export type ServerConnectorAuth = (typeof SERVER_CONNECTOR_AUTHS)[number]
 
@@ -42,7 +42,7 @@ export type ServerConnection = {
   account: string | null
 }
 
-export type ServerKeyField = { id: string; label: string; secret: boolean }
+type ServerKeyField = { id: string; label: string; secret: boolean }
 
 export type ServerConnector = {
   id: string
@@ -96,7 +96,7 @@ export type ServerConnectorResult =
 export type ServerCatalogResult =
   { ok: true; plugins: readonly ServerCatalogPlugin[] } | { ok: false; error: string }
 
-export type ServerFieldValue = { field: string; value: string }
+type ServerFieldValue = { field: string; value: string }
 
 export type ServerThisMac = { device: string; name: string }
 
@@ -111,7 +111,7 @@ export type ServerConnectInput = {
   gateway?: string
 }
 
-export type ServerCustomKeyField = {
+type ServerCustomKeyField = {
   id: string
   label: string
   where: 'header' | 'env'

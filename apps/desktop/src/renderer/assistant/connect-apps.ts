@@ -25,7 +25,7 @@ export const CONNECT_APP_CHIPS = [
 
 export type ConnectAppChip = (typeof CONNECT_APP_CHIPS)[number]['id']
 
-export type AppSection = {
+type AppSection = {
   heading: string
   apps: readonly ServerCatalogPlugin[]
 }

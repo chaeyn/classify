@@ -2,7 +2,7 @@ export type JoinState = "connecting" | "connected" | "offline" | "revoked" | "un
 
 export const JOIN_STATES: readonly JoinState[] = ["connecting", "connected", "offline", "revoked", "unauthorized", "version-mismatch", "moved"];
 
-export interface JoinStatus {
+interface JoinStatus {
   readonly primary: string;
   readonly device: string;
   readonly state: JoinState;

@@ -5,7 +5,7 @@ import { errorCode } from "../daemon/errors.js";
 import { memoryFolderName, OWNER_FILE } from "./memory.js";
 import { folderPath, MEMORY_FOLDER } from "./vault.js";
 
-export interface FolderRule {
+interface FolderRule {
   readonly folder: string;
   readonly name: string;
   readonly botId: string | null;

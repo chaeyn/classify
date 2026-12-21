@@ -32,7 +32,7 @@ export interface DeviceConnection {
   sendFile?(data: Uint8Array): void;
 }
 
-export interface AskOptions<N extends DeviceRequestName> {
+interface AskOptions<N extends DeviceRequestName> {
   readonly timeoutMs?: number | null;
   readonly signal?: AbortSignal;
   readonly onPart?: (part: DevicePart<N>) => void;

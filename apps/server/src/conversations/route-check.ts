@@ -32,7 +32,7 @@ interface RouteInput {
   readonly target: { readonly account: string; readonly model: string; readonly effort: string | null };
 }
 
-export interface RoutePartVerdict {
+interface RoutePartVerdict {
   readonly target: string;
   readonly text: string;
   readonly topic: string;

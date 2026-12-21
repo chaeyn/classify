@@ -15,7 +15,7 @@ export type SearchCredential =
   | { readonly kind: "key"; readonly apiKey: string }
   | { readonly kind: "url"; readonly baseUrl: string; readonly token: string | null };
 
-export interface SearchHit {
+interface SearchHit {
   readonly title: string;
   readonly url: string;
   readonly snippet: string;

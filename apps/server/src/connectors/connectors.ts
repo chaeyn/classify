@@ -59,9 +59,9 @@ export interface McpToolList {
   readonly destructiveHint?: boolean;
 }
 
-export type ListFailureKind = "auth" | "permission" | "error";
+type ListFailureKind = "auth" | "permission" | "error";
 
-export type CallFailureKind = ListFailureKind | "call";
+type CallFailureKind = ListFailureKind | "call";
 
 export const CALL_FAILURES_BEFORE_ERROR = 3;
 

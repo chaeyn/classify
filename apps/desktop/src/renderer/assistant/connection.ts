@@ -12,7 +12,7 @@ import {
 import { t } from '../i18n'
 import { showToast } from './toasts'
 
-export type Tone = 'ok' | 'pending' | 'error'
+type Tone = 'ok' | 'pending' | 'error'
 
 export type Summary = {
   tone: Tone

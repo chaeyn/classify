@@ -41,7 +41,7 @@ export type TimelineEntry = {
   postId?: string
 }
 
-export type WorkProgressNote = { id: string; text: string; at: number; seq?: number }
+type WorkProgressNote = { id: string; text: string; at: number; seq?: number }
 
 export type Work = {
   state: RunState

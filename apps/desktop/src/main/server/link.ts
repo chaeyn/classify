@@ -25,7 +25,7 @@ import {
   type ServerRoster,
 } from './client'
 
-export type LinkSink = {
+type LinkSink = {
   status(status: MaruServerStatus): void
   rtt(rtt: number | null): void
   roster(roster: ServerRoster): void

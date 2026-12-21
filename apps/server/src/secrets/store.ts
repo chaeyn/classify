@@ -40,7 +40,7 @@ function isSecretId(id: string): boolean {
 const MAX_VALUE_CHARS = 65536;
 const MAX_ENTRIES = 256;
 
-export type SealingSource = "systemd" | "keychain" | "unlock" | "none";
+type SealingSource = "systemd" | "keychain" | "unlock" | "none";
 
 export type SecretLog = (
   level: "info" | "error",

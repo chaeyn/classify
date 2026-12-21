@@ -1,4 +1,4 @@
-export type R2Object = {
+type R2Object = {
   readonly httpEtag: string;
   readonly size: number;
 };

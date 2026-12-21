@@ -14,7 +14,7 @@ const KEY_PREFIX = "worker-pr:";
 const PR_URL = /https:\/\/github\.com\/([A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9._-]+)\/pull\/(\d+)/g;
 const LIVE = ["running", "stale", "needs-input", "waiting", "queued", "blocked", "done"];
 
-export type PrChecks = "none" | "pending" | "passed" | "failed";
+type PrChecks = "none" | "pending" | "passed" | "failed";
 type PrWake = "checks-passed" | "checks-failed" | "merged" | "closed";
 
 export interface PrState {

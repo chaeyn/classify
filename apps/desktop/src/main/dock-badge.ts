@@ -1,4 +1,4 @@
-export type DockBadgeSource = 'approvals' | 'unread' | 'server-unread'
+type DockBadgeSource = 'approvals' | 'unread' | 'server-unread'
 
 export type DockBadge = {
   set(source: DockBadgeSource, count: number): void

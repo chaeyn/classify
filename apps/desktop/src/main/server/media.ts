@@ -61,9 +61,9 @@ type ServerMediaDeps = {
   cacheBytes?: number
 }
 
-export type ServerMediaResult = { ok: true; path: string } | { ok: false; error: string }
+type ServerMediaResult = { ok: true; path: string } | { ok: false; error: string }
 
-export type UploadOptions = {
+type UploadOptions = {
   id?: string
   onProgress?: (sent: number, total: number) => void
 }

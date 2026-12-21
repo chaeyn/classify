@@ -33,7 +33,7 @@ import { requestFeedback, requestHelp } from './settingsNav'
 import { selectCurrentAgent, type AssistantStore } from './store'
 import { t } from '../i18n'
 
-export type PaletteActionGroup = 'workspace' | 'open' | 'settings'
+type PaletteActionGroup = 'workspace' | 'open' | 'settings'
 
 export type PaletteNestedKind =
   'focus-pane' | 'move-pane' | 'open-session' | 'open-url' | 'open-artifact'

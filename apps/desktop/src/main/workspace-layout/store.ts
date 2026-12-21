@@ -11,7 +11,7 @@ import {
   type WorkspaceLayoutPatch,
 } from '../../shared/workspace-layout'
 
-export type WorkspaceLayoutLoad = {
+type WorkspaceLayoutLoad = {
   readonly document: WorkspaceLayoutDocument
   readonly notice: WorkspaceLayoutLoadNotice | null
 }

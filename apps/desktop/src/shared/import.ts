@@ -15,7 +15,7 @@ export const IMPORT_CHANNELS = {
   progress: 'import:progress',
 } as const
 
-export type ImportPlace = { kind: 'device'; id: string } | { kind: 'computer' }
+type ImportPlace = { kind: 'device'; id: string } | { kind: 'computer' }
 
 export type ImportRunRequest = {
   source: ImportSourceId

@@ -11,354 +11,6 @@ Production (non-dev) npm dependencies that ship with Maru product packages (`app
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
-| `@antfu/install-pkg` | 2.1.0 | MIT | [https://github.com/antfu-collective/install-pkg](https://github.com/antfu-collective/install-pkg) |
-| `@braintree/sanitize-url` | 7.1.2 | MIT | [https://github.com/braintree/sanitize-url](https://github.com/braintree/sanitize-url) |
-| `@iconify/types` | 2.0.0 | MIT | [https://github.com/iconify/iconify/tree/HEAD/packages/types](https://github.com/iconify/iconify/tree/HEAD/packages/types) |
-| `@iconify/utils` | 3.1.7 | MIT | [https://github.com/iconify/iconify/tree/HEAD/packages/utils](https://github.com/iconify/iconify/tree/HEAD/packages/utils) |
-| `@radix-ui/react-arrow` | 1.1.20 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/arrow](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/arrow) |
-| `@radix-ui/react-collapsible` | 1.2.4 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/collapsible](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/collapsible) |
-| `@radix-ui/react-collection` | 1.2.3 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/collection](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/collection) |
-| `@radix-ui/react-compose-refs` | 1.1.7 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/compose-refs](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/compose-refs) |
-| `@radix-ui/react-context` | 1.3.2 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/context](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/context) |
-| `@radix-ui/react-dialog` | 1.3.4 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/dialog](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/dialog) |
-| `@radix-ui/react-direction` | 1.2.2 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/direction](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/direction) |
-| `@radix-ui/react-dismissable-layer` | 1.2.4 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/dismissable-layer](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/dismissable-layer) |
-| `@radix-ui/react-dropdown-menu` | 2.2.4 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/dropdown-menu](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/dropdown-menu) |
-| `@radix-ui/react-focus-guards` | 1.2.2 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/focus-guards](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/focus-guards) |
-| `@radix-ui/react-focus-scope` | 1.3.4 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/focus-scope](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/focus-scope) |
-| `@radix-ui/react-id` | 1.1.6 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/id](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/id) |
-| `@radix-ui/react-menu` | 2.2.4 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/menu](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/menu) |
-| `@radix-ui/react-popper` | 1.4.3 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/popper](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/popper) |
-| `@radix-ui/react-portal` | 1.2.3 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/portal](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/portal) |
-| `@radix-ui/react-presence` | 1.1.13 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/presence](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/presence) |
-| `@radix-ui/react-primitive` | 2.2.3 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/primitive](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/primitive) |
-| `@radix-ui/react-radio-group` | 1.5.4 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/radio-group](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/radio-group) |
-| `@radix-ui/react-roving-focus` | 1.2.4 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/roving-focus](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/roving-focus) |
-| `@radix-ui/react-slot` | 1.5.3 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/slot](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/slot) |
-| `@radix-ui/react-switch` | 1.4.4 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/switch](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/switch) |
-| `@radix-ui/react-tabs` | 1.2.4 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/tabs](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/tabs) |
-| `@radix-ui/react-tooltip` | 1.4.4 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/tooltip](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/tooltip) |
-| `@radix-ui/react-use-callback-ref` | 1.1.7 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-callback-ref](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-callback-ref) |
-| `@radix-ui/react-use-controllable-state` | 1.3.3 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-controllable-state](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-controllable-state) |
-| `@radix-ui/react-use-effect-event` | 0.0.7 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-effect-event](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-effect-event) |
-| `@radix-ui/react-use-is-hydrated` | 0.1.5 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-is-hydrated](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-is-hydrated) |
-| `@radix-ui/react-use-layout-effect` | 1.1.6 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-layout-effect](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-layout-effect) |
-| `@radix-ui/react-use-size` | 1.1.7 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-size](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-size) |
-| `@radix-ui/react-visually-hidden` | 1.2.16 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/visually-hidden](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/visually-hidden) |
-| `@radix-ui/utils` | 0.0.5 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/core/utils](https://github.com/radix-ui/primitives/tree/HEAD/packages/core/utils) |
-| `@typesafe-ai/sdk` | 0.7.0 | MIT | [https://github.com/typesafe-ai/typesafe-sdk-js](https://github.com/typesafe-ai/typesafe-sdk-js) |
-| `@upsetjs/venn.js` | 2.0.0 | MIT | [https://github.com/upsetjs/venn.js](https://github.com/upsetjs/venn.js) |
-| `cose-base` | 1.0.3 | MIT | [https://github.com/iVis-at-Bilkent/cose-base](https://github.com/iVis-at-Bilkent/cose-base) |
-| `cose-base` | 2.2.0 | MIT | [https://github.com/iVis-at-Bilkent/cose-base](https://github.com/iVis-at-Bilkent/cose-base) |
-| `dayjs` | 1.11.23 | MIT | [https://github.com/iamkun/dayjs](https://github.com/iamkun/dayjs) |
-| `detect-node-es` | 1.1.0 | MIT | [https://github.com/thekashey/detect-node](https://github.com/thekashey/detect-node) |
-| `es-toolkit` | 1.53.2 | MIT | [https://github.com/toss/es-toolkit](https://github.com/toss/es-toolkit) |
-| `eventsource-parser` | 3.1.1 | MIT | [https://github.com/rexxars/eventsource-parser](https://github.com/rexxars/eventsource-parser) |
-| `get-nonce` | 1.0.1 | MIT | [https://github.com/theKashey/get-nonce](https://github.com/theKashey/get-nonce) |
-| `ghostty-web` | 0.4.0 | MIT | [https://github.com/coder/ghostty-web](https://github.com/coder/ghostty-web) |
-| `hachure-fill` | 0.5.2 | MIT | [https://github.com/pshihn/hachure-fill](https://github.com/pshihn/hachure-fill) |
-| `layout-base` | 1.0.2 | MIT | [https://github.com/iVis-at-Bilkent/layout-base](https://github.com/iVis-at-Bilkent/layout-base) |
-| `layout-base` | 2.0.1 | MIT | [https://github.com/iVis-at-Bilkent/layout-base](https://github.com/iVis-at-Bilkent/layout-base) |
-| `lazy-val` | 1.0.5 | MIT | [develar/lazy-val](develar/lazy-val) |
-| `package-manager-detector` | 1.9.0 | MIT | [https://github.com/antfu-collective/package-manager-detector](https://github.com/antfu-collective/package-manager-detector) |
-| `path-data-parser` | 0.1.0 | MIT | [https://github.com/pshihn/path-data-parser](https://github.com/pshihn/path-data-parser) |
-| `pkce-challenge` | 5.0.1 | MIT | [https://github.com/crouchcd/pkce-challenge](https://github.com/crouchcd/pkce-challenge) |
-| `points-on-curve` | 0.2.0 | MIT | [https://github.com/pshihn/bezier-points](https://github.com/pshihn/bezier-points) |
-| `points-on-path` | 0.2.1 | MIT | [https://github.com/pshihn/points-on-path](https://github.com/pshihn/points-on-path) |
-| `react` | 19.3.1 | MIT | [https://github.com/react/react/tree/HEAD/packages/react](https://github.com/react/react/tree/HEAD/packages/react) |
-| `react-dom` | 19.3.1 | MIT | [https://github.com/react/react/tree/HEAD/packages/react-dom](https://github.com/react/react/tree/HEAD/packages/react-dom) |
-| `react-remove-scroll` | 2.7.2 | MIT | [https://github.com/theKashey/react-remove-scroll](https://github.com/theKashey/react-remove-scroll) |
-| `react-remove-scroll-bar` | 2.3.8 | MIT | [https://github.com/theKashey/react-remove-scroll-bar](https://github.com/theKashey/react-remove-scroll-bar) |
-| `react-style-singleton` | 2.2.3 | MIT | [https://github.com/theKashey/react-style-singleton](https://github.com/theKashey/react-style-singleton) |
-| `roughjs` | 4.6.6 | MIT | [https://github.com/pshihn/rough](https://github.com/pshihn/rough) |
-| `safer-buffer` | 2.1.2 | MIT | [https://github.com/ChALkeR/safer-buffer](https://github.com/ChALkeR/safer-buffer) |
-| `scheduler` | 0.28.0 | MIT | [https://github.com/react/react/tree/HEAD/packages/scheduler](https://github.com/react/react/tree/HEAD/packages/scheduler) |
-| `stylis` | 4.4.0 | MIT | [https://github.com/thysultan/stylis.js](https://github.com/thysultan/stylis.js) |
-| `tiny-typed-emitter` | 2.1.0 | MIT | [https://github.com/binier/tiny-typed-emitter](https://github.com/binier/tiny-typed-emitter) |
-| `tinyexec` | 1.3.1 | MIT | [https://github.com/tinylibs/tinyexec](https://github.com/tinylibs/tinyexec) |
-| `ts-dedent` | 2.3.0 | MIT | [https://github.com/tamino-martinius/node-ts-dedent](https://github.com/tamino-martinius/node-ts-dedent) |
-| `use-callback-ref` | 1.3.3 | MIT | [https://github.com/theKashey/use-callback-ref/](https://github.com/theKashey/use-callback-ref/) |
-| `use-sidecar` | 1.1.3 | MIT | [https://github.com/theKashey/use-sidecar](https://github.com/theKashey/use-sidecar) |
-| `zod` | 4.6.7 | MIT | [https://github.com/colinhacks/zod](https://github.com/colinhacks/zod) |
-
-Copyright notices:
-
-- Copyright (c) 2013 Ben Frederickson
-- Copyright (c) 2016-present Sultan Tarimo
-- Copyright (c) 2017 Anton Korzunov
-- Copyright (c) 2017 Braintree
-- Copyright (c) 2017 Ilya Kantor
-- Copyright (c) 2018 Nikita Skovoroda <chalkerx@gmail.com>
-- Copyright (c) 2018 Tamino Martinius
-- Copyright (c) 2018-present, iamkun
-- Copyright (c) 2019
-- Copyright (c) 2019 - present, iVis@Bilkent.
-- Copyright (c) 2019 iVis@Bilkent
-- Copyright (c) 2019 Preet Shihn
-- Copyright (c) 2020 Anton Korzunov
-- Copyright (c) 2020 Preet
-- Copyright (c) 2020 Preet Shihn
-- Copyright (c) 2020 Zurab Benashvili (binier) <zura.bena@gmail.com>
-- Copyright (c) 2020-PRESENT Anthony Fu <https://github.com/antfu>
-- Copyright (c) 2021 - 2022 Vjacheslav Trushkin / Iconify OÜ
-- Copyright (c) 2021 Anthony Fu <https://github.com/antfu>
-- Copyright (c) 2021 Samuel Gratzl
-- Copyright (c) 2021-PRESENT Vjacheslav Trushkin
-- Copyright (c) 2022 WorkOS
-- Copyright (c) 2023 Preet Shihn
-- Copyright (c) 2024 Tinylibs
-- Copyright (c) 2024 Viva Republica, Inc.
-- Copyright (c) 2025 Coder
-- Copyright (c) 2025 Colin McDonnell
-- Copyright (c) 2026 Espen Hovlandsdal <espen@hovlandsdal.com>
-- Copyright (c) 2026 TypeSafe
-- Copyright (c) Anton Korzunov
-- Copyright (c) Meta Platforms, Inc. and affiliates.
-- Copyright (c) Vladimir Krivosheev
-
-<pre>
-MIT License
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-</pre>
-
-### 2. Apache-2.0
-
-| Package | Version | License | Repository |
-| --- | --- | --- | --- |
-| `@chevrotain/cst-dts-gen` | 13.2.0 | Apache-2.0 | [https://github.com/Chevrotain/chevrotain](https://github.com/Chevrotain/chevrotain) |
-| `@chevrotain/gast` | 13.2.0 | Apache-2.0 | [https://github.com/Chevrotain/chevrotain](https://github.com/Chevrotain/chevrotain) |
-| `@chevrotain/regexp-to-ast` | 13.2.0 | Apache-2.0 | [https://github.com/Chevrotain/chevrotain](https://github.com/Chevrotain/chevrotain) |
-| `@chevrotain/types` | 13.2.0 | Apache-2.0 | [https://github.com/Chevrotain/chevrotain](https://github.com/Chevrotain/chevrotain) |
-| `@chevrotain/utils` | 13.2.0 | Apache-2.0 | [https://github.com/Chevrotain/chevrotain](https://github.com/Chevrotain/chevrotain) |
-| `@opentelemetry/api` | 1.9.1 | Apache-2.0 | [open-telemetry/opentelemetry-js](open-telemetry/opentelemetry-js) |
-| `chevrotain` | 13.2.0 | Apache-2.0 | [https://github.com/Chevrotain/chevrotain](https://github.com/Chevrotain/chevrotain) |
-| `dompurify` | 3.5.0 | Apache-2.0 | [https://github.com/cure53/DOMPurify](https://github.com/cure53/DOMPurify) |
-
-<pre>
-Apache License
-                           Version 2.0, January 2004
-                        http://www.apache.org/licenses/
-
-   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
-
-   1. Definitions.
-
-      "License" shall mean the terms and conditions for use, reproduction,
-      and distribution as defined by Sections 1 through 9 of this document.
-
-      "Licensor" shall mean the copyright owner or entity authorized by
-      the copyright owner that is granting the License.
-
-      "Legal Entity" shall mean the union of the acting entity and all
-      other entities that control, are controlled by, or are under common
-      control with that entity. For the purposes of this definition,
-      "control" means (i) the power, direct or indirect, to cause the
-      direction or management of such entity, whether by contract or
-      otherwise, or (ii) ownership of fifty percent (50%) or more of the
-      outstanding shares, or (iii) beneficial ownership of such entity.
-
-      "You" (or "Your") shall mean an individual or Legal Entity
-      exercising permissions granted by this License.
-
-      "Source" form shall mean the preferred form for making modifications,
-      including but not limited to software source code, documentation
-      source, and configuration files.
-
-      "Object" form shall mean any form resulting from mechanical
-      transformation or translation of a Source form, including but
-      not limited to compiled object code, generated documentation,
-      and conversions to other media types.
-
-      "Work" shall mean the work of authorship, whether in Source or
-      Object form, made available under the License, as indicated by a
-      copyright notice that is included in or attached to the work
-      (an example is provided in the Appendix below).
-
-      "Derivative Works" shall mean any work, whether in Source or Object
-      form, that is based on (or derived from) the Work and for which the
-      editorial revisions, annotations, elaborations, or other modifications
-      represent, as a whole, an original work of authorship. For the purposes
-      of this License, Derivative Works shall not include works that remain
-      separable from, or merely link (or bind by name) to the interfaces of,
-      the Work and Derivative Works thereof.
-
-      "Contribution" shall mean any work of authorship, including
-      the original version of the Work and any modifications or additions
-      to that Work or Derivative Works thereof, that is intentionally
-      submitted to Licensor for inclusion in the Work by the copyright owner
-      or by an individual or Legal Entity authorized to submit on behalf of
-      the copyright owner. For the purposes of this definition, "submitted"
-      means any form of electronic, verbal, or written communication sent
-      to the Licensor or its representatives, including but not limited to
-      communication on electronic mailing lists, source code control systems,
-      and issue tracking systems that are managed by, or on behalf of, the
-      Licensor for the purpose of discussing and improving the Work, but
-      excluding communication that is conspicuously marked or otherwise
-      designated in writing by the copyright owner as "Not a Contribution."
-
-      "Contributor" shall mean Licensor and any individual or Legal Entity
-      on behalf of whom a Contribution has been received by Licensor and
-      subsequently incorporated within the Work.
-
-   2. Grant of Copyright License. Subject to the terms and conditions of
-      this License, each Contributor hereby grants to You a perpetual,
-      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
-      copyright license to reproduce, prepare Derivative Works of,
-      publicly display, publicly perform, sublicense, and distribute the
-      Work and such Derivative Works in Source or Object form.
-
-   3. Grant of Patent License. Subject to the terms and conditions of
-      this License, each Contributor hereby grants to You a perpetual,
-      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
-      (except as stated in this section) patent license to make, have made,
-      use, offer to sell, sell, import, and otherwise transfer the Work,
-      where such license applies only to those patent claims licensable
-      by such Contributor that are necessarily infringed by their
-      Contribution(s) alone or by combination of their Contribution(s)
-      with the Work to which such Contribution(s) was submitted. If You
-      institute patent litigation against any entity (including a
-      cross-claim or counterclaim in a lawsuit) alleging that the Work
-      or a Contribution incorporated within the Work constitutes direct
-      or contributory patent infringement, then any patent licenses
-      granted to You under this License for that Work shall terminate
-      as of the date such litigation is filed.
-
-   4. Redistribution. You may reproduce and distribute copies of the
-      Work or Derivative Works thereof in any medium, with or without
-      modifications, and in Source or Object form, provided that You
-      meet the following conditions:
-
-      (a) You must give any other recipients of the Work or
-          Derivative Works a copy of this License; and
-
-      (b) You must cause any modified files to carry prominent notices
-          stating that You changed the files; and
-
-      (c) You must retain, in the Source form of any Derivative Works
-          that You distribute, all copyright, patent, trademark, and
-          attribution notices from the Source form of the Work,
-          excluding those notices that do not pertain to any part of
-          the Derivative Works; and
-
-      (d) If the Work includes a "NOTICE" text file as part of its
-          distribution, then any Derivative Works that You distribute must
-          include a readable copy of the attribution notices contained
-          within such NOTICE file, excluding those notices that do not
-          pertain to any part of the Derivative Works, in at least one
-          of the following places: within a NOTICE text file distributed
-          as part of the Derivative Works; within the Source form or
-          documentation, if provided along with the Derivative Works; or,
-          within a display generated by the Derivative Works, if and
-          wherever such third-party notices normally appear. The contents
-          of the NOTICE file are for informational purposes only and
-          do not modify the License. You may add Your own attribution
-          notices within Derivative Works that You distribute, alongside
-          or as an addendum to the NOTICE text from the Work, provided
-          that such additional attribution notices cannot be construed
-          as modifying the License.
-
-      You may add Your own copyright statement to Your modifications and
-      may provide additional or different license terms and conditions
-      for use, reproduction, or distribution of Your modifications, or
-      for any such Derivative Works as a whole, provided Your use,
-      reproduction, and distribution of the Work otherwise complies with
-      the conditions stated in this License.
-
-   5. Submission of Contributions. Unless You explicitly state otherwise,
-      any Contribution intentionally submitted for inclusion in the Work
-      by You to the Licensor shall be under the terms and conditions of
-      this License, without any additional terms or conditions.
-      Notwithstanding the above, nothing herein shall supersede or modify
-      the terms of any separate license agreement you may have executed
-      with Licensor regarding such Contributions.
-
-   6. Trademarks. This License does not grant permission to use the trade
-      names, trademarks, service marks, or product names of the Licensor,
-      except as required for reasonable and customary use in describing the
-      origin of the Work and reproducing the content of the NOTICE file.
-
-   7. Disclaimer of Warranty. Unless required by applicable law or
-      agreed to in writing, Licensor provides the Work (and each
-      Contributor provides its Contributions) on an "AS IS" BASIS,
-      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
-      implied, including, without limitation, any warranties or conditions
-      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
-      PARTICULAR PURPOSE. You are solely responsible for determining the
-      appropriateness of using or redistributing the Work and assume any
-      risks associated with Your exercise of permissions under this License.
-
-   8. Limitation of Liability. In no event and under no legal theory,
-      whether in tort (including negligence), contract, or otherwise,
-      unless required by applicable law (such as deliberate and grossly
-      negligent acts) or agreed to in writing, shall any Contributor be
-      liable to You for damages, including any direct, indirect, special,
-      incidental, or consequential damages of any character arising as a
-      result of this License or out of the use or inability to use the
-      Work (including but not limited to damages for loss of goodwill,
-      work stoppage, computer failure or malfunction, or any and all
-      other commercial damages or losses), even if such Contributor
-      has been advised of the possibility of such damages.
-
-   9. Accepting Warranty or Additional Liability. While redistributing
-      the Work or Derivative Works thereof, You may choose to offer,
-      and charge a fee for, acceptance of support, warranty, indemnity,
-      or other liability obligations and/or rights consistent with this
-      License. However, in accepting such obligations, You may act only
-      on Your own behalf and on Your sole responsibility, not on behalf
-      of any other Contributor, and only if You agree to indemnify,
-      defend, and hold each Contributor harmless for any liability
-      incurred by, or claims asserted against, such Contributor by reason
-      of your accepting any such warranty or additional liability.
-
-   END OF TERMS AND CONDITIONS
-
-   APPENDIX: How to apply the Apache License to your work.
-
-      To apply the Apache License to your work, attach the following
-      boilerplate notice, with the fields enclosed by brackets "[]"
-      replaced with your own identifying information. (Don't include
-      the brackets!)  The text should be enclosed in the appropriate
-      comment syntax for the file format. We also recommend that a
-      file or class name and description of purpose be included on the
-      same "printed page" as the copyright notice for easier
-      identification within third-party archives.
-
-   Copyright [yyyy] [name of copyright owner]
-
-   Licensed under the Apache License, Version 2.0 (the "License");
-   you may not use this file except in compliance with the License.
-   You may obtain a copy of the License at
-
-       http://www.apache.org/licenses/LICENSE-2.0
-
-   Unless required by applicable law or agreed to in writing, software
-   distributed under the License is distributed on an "AS IS" BASIS,
-   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-   See the License for the specific language governing permissions and
-   limitations under the License.
-</pre>
-
-### 3. MIT
-
-| Package | Version | License | Repository |
-| --- | --- | --- | --- |
 | `@codemirror/autocomplete` | 6.20.4 | MIT | [https://code.haverbeke.berlin/codemirror/autocomplete](https://code.haverbeke.berlin/codemirror/autocomplete) |
 | `@codemirror/commands` | 6.11.2 | MIT | [https://code.haverbeke.berlin/codemirror/commands](https://code.haverbeke.berlin/codemirror/commands) |
 | `@codemirror/lang-angular` | 0.1.4 | MIT | [https://github.com/codemirror/lang-angular](https://github.com/codemirror/lang-angular) |
@@ -389,7 +41,7 @@ Apache License
 | `@codemirror/search` | 6.7.3 | MIT | [https://code.haverbeke.berlin/codemirror/search](https://code.haverbeke.berlin/codemirror/search) |
 | `@codemirror/state` | 6.7.6 | MIT | [https://code.haverbeke.berlin/codemirror/state](https://code.haverbeke.berlin/codemirror/state) |
 | `@codemirror/streamparser` | 6.0.0 | MIT | [https://code.haverbeke.berlin/codemirror/streamparser](https://code.haverbeke.berlin/codemirror/streamparser) |
-| `@codemirror/view` | 6.44.2 | MIT | [https://code.haverbeke.berlin/codemirror/view](https://code.haverbeke.berlin/codemirror/view) |
+| `@codemirror/view` | 6.44.3 | MIT | [https://code.haverbeke.berlin/codemirror/view](https://code.haverbeke.berlin/codemirror/view) |
 | `@lezer/common` | 1.5.6 | MIT | [https://code.haverbeke.berlin/lezer/common](https://code.haverbeke.berlin/lezer/common) |
 | `@lezer/cpp` | 1.1.6 | MIT | [https://code.haverbeke.berlin/lezer/cpp](https://code.haverbeke.berlin/lezer/cpp) |
 | `@lezer/css` | 1.3.9 | MIT | [https://code.haverbeke.berlin/lezer/css](https://code.haverbeke.berlin/lezer/css) |
@@ -444,7 +96,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 </pre>
 
-### 4. MIT
+### 2. MIT
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -478,32 +130,66 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 </pre>
 
-### 5. MIT
+### 3. MIT
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
-| `@mermaid-js/parser` | 2.0.1 | MIT | [https://github.com/mermaid-js/mermaid/tree/HEAD/packages/parser](https://github.com/mermaid-js/mermaid/tree/HEAD/packages/parser) |
+| `@mermaid-js/core` | 13.0.0 | MIT | [https://github.com/mermaid-js/mermaid/tree/HEAD/packages/core](https://github.com/mermaid-js/mermaid/tree/HEAD/packages/core) |
+| `@mermaid-js/diagram-agentflow` | 13.0.0 | MIT | [https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-agentflow](https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-agentflow) |
+| `@mermaid-js/diagram-architecture` | 13.0.0 | MIT | [https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-architecture](https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-architecture) |
+| `@mermaid-js/diagram-block` | 13.0.0 | MIT | [https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-block](https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-block) |
+| `@mermaid-js/diagram-c4` | 13.0.0 | MIT | [https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-c4](https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-c4) |
+| `@mermaid-js/diagram-class` | 13.0.0 | MIT | [https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-class](https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-class) |
+| `@mermaid-js/diagram-cynefin` | 13.0.0 | MIT | [https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-cynefin](https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-cynefin) |
+| `@mermaid-js/diagram-er` | 13.0.0 | MIT | [https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-er](https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-er) |
+| `@mermaid-js/diagram-eventmodeling` | 13.0.0 | MIT | [https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-eventmodeling](https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-eventmodeling) |
+| `@mermaid-js/diagram-flowchart` | 13.0.0 | MIT | [https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-flowchart](https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-flowchart) |
+| `@mermaid-js/diagram-gantt` | 13.0.0 | MIT | [https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-gantt](https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-gantt) |
+| `@mermaid-js/diagram-gitgraph` | 13.0.0 | MIT | [https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-gitgraph](https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-gitgraph) |
+| `@mermaid-js/diagram-info` | 13.0.0 | MIT | [https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-info](https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-info) |
+| `@mermaid-js/diagram-ishikawa` | 13.0.0 | MIT | [https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-ishikawa](https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-ishikawa) |
+| `@mermaid-js/diagram-journey` | 13.0.0 | MIT | [https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-journey](https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-journey) |
+| `@mermaid-js/diagram-json` | 13.0.0 | MIT | [https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-json](https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-json) |
+| `@mermaid-js/diagram-kanban` | 13.0.0 | MIT | [https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-kanban](https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-kanban) |
+| `@mermaid-js/diagram-mindmap` | 13.0.0 | MIT | [https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-mindmap](https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-mindmap) |
+| `@mermaid-js/diagram-packet` | 13.0.0 | MIT | [https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-packet](https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-packet) |
+| `@mermaid-js/diagram-pie` | 13.0.0 | MIT | [https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-pie](https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-pie) |
+| `@mermaid-js/diagram-quadrant` | 13.0.0 | MIT | [https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-quadrant](https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-quadrant) |
+| `@mermaid-js/diagram-radar` | 13.0.0 | MIT | [https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-radar](https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-radar) |
+| `@mermaid-js/diagram-railroad` | 13.0.0 | MIT | [https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-railroad](https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-railroad) |
+| `@mermaid-js/diagram-requirement` | 13.0.0 | MIT | [https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-requirement](https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-requirement) |
+| `@mermaid-js/diagram-sankey` | 13.0.0 | MIT | [https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-sankey](https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-sankey) |
+| `@mermaid-js/diagram-sequence` | 13.0.0 | MIT | [https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-sequence](https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-sequence) |
+| `@mermaid-js/diagram-state` | 13.0.0 | MIT | [https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-state](https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-state) |
+| `@mermaid-js/diagram-timeline` | 13.0.0 | MIT | [https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-timeline](https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-timeline) |
+| `@mermaid-js/diagram-treemap` | 13.0.0 | MIT | [https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-treemap](https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-treemap) |
+| `@mermaid-js/diagram-treeview` | 13.0.0 | MIT | [https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-treeview](https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-treeview) |
+| `@mermaid-js/diagram-usecase` | 13.0.0 | MIT | [https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-usecase](https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-usecase) |
+| `@mermaid-js/diagram-venn` | 13.0.0 | MIT | [https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-venn](https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-venn) |
+| `@mermaid-js/diagram-wardley` | 13.0.0 | MIT | [https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-wardley](https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-wardley) |
+| `@mermaid-js/diagram-xychart` | 13.0.0 | MIT | [https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-xychart](https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-xychart) |
+| `@mermaid-js/diagram-zenuml` | 13.0.0 | MIT | [https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-zenuml](https://github.com/mermaid-js/mermaid/tree/HEAD/packages/diagram-zenuml) |
+| `@mermaid-js/mermaid-base` | 13.0.0 | MIT | [https://github.com/mermaid-js/mermaid/tree/HEAD/packages/mermaid-base](https://github.com/mermaid-js/mermaid/tree/HEAD/packages/mermaid-base) |
+| `@mermaid-js/shared` | 13.0.0 | MIT | [https://github.com/mermaid-js/mermaid/tree/HEAD/packages/shared](https://github.com/mermaid-js/mermaid/tree/HEAD/packages/shared) |
 | `builder-util-runtime` | 9.7.0 | MIT | [https://github.com/electron-userland/electron-builder/tree/HEAD/packages/builder-util-runtime](https://github.com/electron-userland/electron-builder/tree/HEAD/packages/builder-util-runtime) |
 | `electron-updater` | 6.8.11 | MIT | [https://github.com/electron-userland/electron-builder/tree/HEAD/packages/electron-updater](https://github.com/electron-userland/electron-builder/tree/HEAD/packages/electron-updater) |
 | `isomorphic.js` | 0.2.5 | MIT | [https://github.com/dmonad/isomorphic.js](https://github.com/dmonad/isomorphic.js) |
 | `jose` | 6.2.18 | MIT | [panva/jose](panva/jose) |
-| `katex` | 0.18.10 | MIT | [https://github.com/KaTeX/KaTeX](https://github.com/KaTeX/KaTeX) |
 | `katex` | 0.19.1 | MIT | [https://github.com/KaTeX/KaTeX](https://github.com/KaTeX/KaTeX) |
 | `lib0` | 0.2.120 | MIT | [https://github.com/dmonad/lib0](https://github.com/dmonad/lib0) |
-| `mermaid` | 12.4.1 | MIT | [https://github.com/mermaid-js/mermaid](https://github.com/mermaid-js/mermaid) |
+| `mermaid` | 13.0.0 | MIT | [https://github.com/mermaid-js/mermaid/tree/HEAD/packages/mermaid](https://github.com/mermaid-js/mermaid/tree/HEAD/packages/mermaid) |
 | `ms` | 2.1.3 | MIT | [vercel/ms](vercel/ms) |
 | `react-markdown` | 10.1.0 | MIT | [remarkjs/react-markdown](remarkjs/react-markdown) |
 
 Copyright notices:
 
 - Copyright (c) 2013-2020 Khan Academy and other contributors
-- Copyright (c) 2014 - 2022 Knut Sveidqvist
+- Copyright (c) 2014 - 2026 Knut Sveidqvist
 - Copyright (c) 2015 Loopline Systems
 - Copyright (c) 2018 Filip Skokan
 - Copyright (c) 2019 Kevin Jahns <kevin.jahns@protonmail.com>.
 - Copyright (c) 2020 Kevin Jahns <kevin.jahns@protonmail.com>.
 - Copyright (c) 2020 Vercel, Inc.
-- Copyright (c) 2023 Yokozuna59
 - Copyright (c) Espen Hovlandsdal
 
 <pre>
@@ -528,7 +214,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 </pre>
 
-### 6. Apache-2.0
+### 4. Apache-2.0
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -757,45 +443,314 @@ CC-BY-4.0. See https://creativecommons.org/licenses/by/4.0/legalcode for
 the full license text.
 </pre>
 
+### 5. Apache-2.0
+
+| Package | Version | License | Repository |
+| --- | --- | --- | --- |
+| `@opentelemetry/api` | 1.9.1 | Apache-2.0 | [open-telemetry/opentelemetry-js](open-telemetry/opentelemetry-js) |
+
+<pre>
+Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+   1. Definitions.
+
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
+
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
+
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
+
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
+
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
+
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
+
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
+
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
+
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
+
+   2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
+
+   3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
+
+   4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
+
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
+
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
+
+   5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
+
+   6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
+
+   7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
+
+   8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
+
+   9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
+
+   END OF TERMS AND CONDITIONS
+
+   APPENDIX: How to apply the Apache License to your work.
+
+      To apply the Apache License to your work, attach the following
+      boilerplate notice, with the fields enclosed by brackets "[]"
+      replaced with your own identifying information. (Don't include
+      the brackets!)  The text should be enclosed in the appropriate
+      comment syntax for the file format. We also recommend that a
+      file or class name and description of purpose be included on the
+      same "printed page" as the copyright notice for easier
+      identification within third-party archives.
+
+   Copyright [yyyy] [name of copyright owner]
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+</pre>
+
+### 6. MIT
+
+| Package | Version | License | Repository |
+| --- | --- | --- | --- |
+| `@radix-ui/react-arrow` | 1.1.20 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/arrow](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/arrow) |
+| `@radix-ui/react-collapsible` | 1.2.5 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/collapsible](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/collapsible) |
+| `@radix-ui/react-collection` | 1.2.3 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/collection](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/collection) |
+| `@radix-ui/react-compose-refs` | 1.1.7 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/compose-refs](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/compose-refs) |
+| `@radix-ui/react-context` | 1.3.2 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/context](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/context) |
+| `@radix-ui/react-dialog` | 1.3.5 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/dialog](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/dialog) |
+| `@radix-ui/react-direction` | 1.2.2 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/direction](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/direction) |
+| `@radix-ui/react-dismissable-layer` | 1.2.4 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/dismissable-layer](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/dismissable-layer) |
+| `@radix-ui/react-dropdown-menu` | 2.3.0 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/dropdown-menu](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/dropdown-menu) |
+| `@radix-ui/react-focus-guards` | 1.2.2 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/focus-guards](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/focus-guards) |
+| `@radix-ui/react-focus-scope` | 1.3.4 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/focus-scope](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/focus-scope) |
+| `@radix-ui/react-id` | 1.1.7 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/id](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/id) |
+| `@radix-ui/react-menu` | 2.3.0 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/menu](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/menu) |
+| `@radix-ui/react-popper` | 1.5.0 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/popper](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/popper) |
+| `@radix-ui/react-portal` | 1.3.0 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/portal](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/portal) |
+| `@radix-ui/react-presence` | 1.1.14 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/presence](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/presence) |
+| `@radix-ui/react-primitive` | 2.2.3 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/primitive](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/primitive) |
+| `@radix-ui/react-radio-group` | 1.5.5 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/radio-group](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/radio-group) |
+| `@radix-ui/react-roving-focus` | 1.2.5 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/roving-focus](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/roving-focus) |
+| `@radix-ui/react-slot` | 1.5.3 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/slot](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/slot) |
+| `@radix-ui/react-switch` | 1.4.5 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/switch](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/switch) |
+| `@radix-ui/react-tabs` | 1.2.5 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/tabs](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/tabs) |
+| `@radix-ui/react-tooltip` | 1.5.0 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/tooltip](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/tooltip) |
+| `@radix-ui/react-use-callback-ref` | 1.1.7 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-callback-ref](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-callback-ref) |
+| `@radix-ui/react-use-controllable-state` | 1.3.3 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-controllable-state](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-controllable-state) |
+| `@radix-ui/react-use-effect-event` | 0.0.7 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-effect-event](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-effect-event) |
+| `@radix-ui/react-use-is-hydrated` | 0.1.5 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-is-hydrated](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-is-hydrated) |
+| `@radix-ui/react-use-layout-effect` | 1.1.6 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-layout-effect](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-layout-effect) |
+| `@radix-ui/react-use-size` | 1.1.8 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-size](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-size) |
+| `@radix-ui/react-visually-hidden` | 1.2.16 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/visually-hidden](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/visually-hidden) |
+| `@radix-ui/utils` | 0.0.5 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/core/utils](https://github.com/radix-ui/primitives/tree/HEAD/packages/core/utils) |
+| `@typesafe-ai/sdk` | 0.7.0 | MIT | [https://github.com/typesafe-ai/typesafe-sdk-js](https://github.com/typesafe-ai/typesafe-sdk-js) |
+| `detect-node-es` | 1.1.0 | MIT | [https://github.com/thekashey/detect-node](https://github.com/thekashey/detect-node) |
+| `eventsource-parser` | 3.1.1 | MIT | [https://github.com/rexxars/eventsource-parser](https://github.com/rexxars/eventsource-parser) |
+| `get-nonce` | 1.0.1 | MIT | [https://github.com/theKashey/get-nonce](https://github.com/theKashey/get-nonce) |
+| `ghostty-web` | 0.4.0 | MIT | [https://github.com/coder/ghostty-web](https://github.com/coder/ghostty-web) |
+| `lazy-val` | 1.0.5 | MIT | [develar/lazy-val](develar/lazy-val) |
+| `pkce-challenge` | 5.0.1 | MIT | [https://github.com/crouchcd/pkce-challenge](https://github.com/crouchcd/pkce-challenge) |
+| `react` | 19.3.1 | MIT | [https://github.com/react/react/tree/HEAD/packages/react](https://github.com/react/react/tree/HEAD/packages/react) |
+| `react-dom` | 19.3.1 | MIT | [https://github.com/react/react/tree/HEAD/packages/react-dom](https://github.com/react/react/tree/HEAD/packages/react-dom) |
+| `react-remove-scroll` | 2.7.2 | MIT | [https://github.com/theKashey/react-remove-scroll](https://github.com/theKashey/react-remove-scroll) |
+| `react-remove-scroll-bar` | 2.3.8 | MIT | [https://github.com/theKashey/react-remove-scroll-bar](https://github.com/theKashey/react-remove-scroll-bar) |
+| `react-style-singleton` | 2.2.3 | MIT | [https://github.com/theKashey/react-style-singleton](https://github.com/theKashey/react-style-singleton) |
+| `scheduler` | 0.28.0 | MIT | [https://github.com/react/react/tree/HEAD/packages/scheduler](https://github.com/react/react/tree/HEAD/packages/scheduler) |
+| `tiny-typed-emitter` | 2.1.0 | MIT | [https://github.com/binier/tiny-typed-emitter](https://github.com/binier/tiny-typed-emitter) |
+| `use-callback-ref` | 1.3.3 | MIT | [https://github.com/theKashey/use-callback-ref/](https://github.com/theKashey/use-callback-ref/) |
+| `use-sidecar` | 1.1.3 | MIT | [https://github.com/theKashey/use-sidecar](https://github.com/theKashey/use-sidecar) |
+| `zod` | 4.6.7 | MIT | [https://github.com/colinhacks/zod](https://github.com/colinhacks/zod) |
+
+Copyright notices:
+
+- Copyright (c) 2017 Anton Korzunov
+- Copyright (c) 2017 Ilya Kantor
+- Copyright (c) 2019
+- Copyright (c) 2020 Anton Korzunov
+- Copyright (c) 2020 Zurab Benashvili (binier) <zura.bena@gmail.com>
+- Copyright (c) 2022 WorkOS
+- Copyright (c) 2025 Coder
+- Copyright (c) 2025 Colin McDonnell
+- Copyright (c) 2026 Espen Hovlandsdal <espen@hovlandsdal.com>
+- Copyright (c) 2026 TypeSafe
+- Copyright (c) Anton Korzunov
+- Copyright (c) Meta Platforms, Inc. and affiliates.
+- Copyright (c) Vladimir Krivosheev
+
+<pre>
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+</pre>
+
 ### 7. MIT
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
-| `@types/d3` | 7.4.3 | MIT | [https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3) |
-| `@types/d3-array` | 3.2.2 | MIT | [https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-array](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-array) |
-| `@types/d3-axis` | 3.0.6 | MIT | [https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-axis](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-axis) |
-| `@types/d3-brush` | 3.0.6 | MIT | [https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-brush](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-brush) |
-| `@types/d3-chord` | 3.0.6 | MIT | [https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-chord](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-chord) |
-| `@types/d3-color` | 3.1.3 | MIT | [https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-color](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-color) |
-| `@types/d3-contour` | 3.0.6 | MIT | [https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-contour](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-contour) |
-| `@types/d3-delaunay` | 6.0.4 | MIT | [https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-delaunay](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-delaunay) |
-| `@types/d3-dispatch` | 3.0.7 | MIT | [https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-dispatch](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-dispatch) |
-| `@types/d3-drag` | 3.0.7 | MIT | [https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-drag](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-drag) |
-| `@types/d3-dsv` | 3.0.7 | MIT | [https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-dsv](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-dsv) |
-| `@types/d3-ease` | 3.0.2 | MIT | [https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-ease](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-ease) |
-| `@types/d3-fetch` | 3.0.7 | MIT | [https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-fetch](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-fetch) |
-| `@types/d3-force` | 3.0.10 | MIT | [https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-force](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-force) |
-| `@types/d3-format` | 3.0.4 | MIT | [https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-format](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-format) |
-| `@types/d3-geo` | 3.1.1 | MIT | [https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-geo](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-geo) |
-| `@types/d3-hierarchy` | 3.1.7 | MIT | [https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-hierarchy](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-hierarchy) |
-| `@types/d3-interpolate` | 3.0.4 | MIT | [https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-interpolate](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-interpolate) |
-| `@types/d3-path` | 3.1.1 | MIT | [https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-path](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-path) |
-| `@types/d3-polygon` | 3.0.2 | MIT | [https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-polygon](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-polygon) |
-| `@types/d3-quadtree` | 3.0.6 | MIT | [https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-quadtree](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-quadtree) |
-| `@types/d3-random` | 3.0.4 | MIT | [https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-random](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-random) |
-| `@types/d3-scale` | 4.0.9 | MIT | [https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-scale](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-scale) |
-| `@types/d3-scale-chromatic` | 3.1.0 | MIT | [https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-scale-chromatic](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-scale-chromatic) |
-| `@types/d3-selection` | 3.0.13 | MIT | [https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-selection](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-selection) |
-| `@types/d3-shape` | 3.2.0 | MIT | [https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-shape](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-shape) |
-| `@types/d3-time` | 3.0.4 | MIT | [https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-time](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-time) |
-| `@types/d3-time-format` | 4.0.3 | MIT | [https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-time-format](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-time-format) |
-| `@types/d3-timer` | 3.0.2 | MIT | [https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-timer](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-timer) |
-| `@types/d3-transition` | 3.0.9 | MIT | [https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-transition](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-transition) |
-| `@types/d3-zoom` | 3.0.9 | MIT | [https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-zoom](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/d3-zoom) |
 | `@types/debug` | 4.1.13 | MIT | [https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/debug](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/debug) |
 | `@types/estree` | 1.0.10 | MIT | [https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/estree](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/estree) |
 | `@types/estree-jsx` | 1.0.5 | MIT | [https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/estree-jsx](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/estree-jsx) |
-| `@types/geojson` | 7946.0.16 | MIT | [https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/geojson](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/geojson) |
 | `@types/hast` | 3.0.5 | MIT | [https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/hast](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/hast) |
 | `@types/mdast` | 4.0.4 | MIT | [https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/mdast](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/mdast) |
 | `@types/ms` | 2.1.0 | MIT | [https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/ms](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/ms) |
@@ -1166,7 +1121,6 @@ OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 | `character-reference-invalid` | 2.0.1 | MIT | [wooorm/character-reference-invalid](wooorm/character-reference-invalid) |
 | `comma-separated-tokens` | 2.0.3 | MIT | [wooorm/comma-separated-tokens](wooorm/comma-separated-tokens) |
 | `commander` | 15.1.0 | MIT | [https://github.com/tj/commander.js](https://github.com/tj/commander.js) |
-| `commander` | 7.2.0 | MIT | [https://github.com/tj/commander.js](https://github.com/tj/commander.js) |
 | `decode-named-character-reference` | 1.3.0 | MIT | [wooorm/decode-named-character-reference](wooorm/decode-named-character-reference) |
 | `devlop` | 1.1.0 | MIT | [wooorm/devlop](wooorm/devlop) |
 | `estree-util-is-identifier-name` | 3.0.0 | MIT | [syntax-tree/estree-util-is-identifier-name](syntax-tree/estree-util-is-identifier-name) |
@@ -1314,264 +1268,6 @@ THE SOFTWARE.
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
-| `cytoscape` | 3.35.0 | MIT | [https://github.com/cytoscape/cytoscape.js](https://github.com/cytoscape/cytoscape.js) |
-| `cytoscape-cose-bilkent` | 4.1.0 | MIT | [https://github.com/cytoscape/cytoscape.js-cose-bilkent](https://github.com/cytoscape/cytoscape.js-cose-bilkent) |
-| `cytoscape-fcose` | 2.2.0 | MIT | [https://github.com/iVis-at-Bilkent/cytoscape.js-fcose](https://github.com/iVis-at-Bilkent/cytoscape.js-fcose) |
-
-Copyright notices:
-
-- Copyright (c) 2016-2018, The Cytoscape Consortium.
-- Copyright (c) 2016-2026, The Cytoscape Consortium.
-- Copyright (c) 2018 - present, iVis-at-Bilkent.
-
-<pre>
-Permission is hereby granted, free of charge, to any person obtaining a copy of
-this software and associated documentation files (the “Software”), to deal in
-the Software without restriction, including without limitation the rights to
-use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
-of the Software, and to permit persons to whom the Software is furnished to do
-so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-</pre>
-
-### 14. BSD-3-Clause
-
-| Package | Version | License | Repository |
-| --- | --- | --- | --- |
-| `d3-array` | 2.12.1 | BSD-3-Clause | [https://github.com/d3/d3-array](https://github.com/d3/d3-array) |
-| `d3-ease` | 3.0.2 | BSD-3-Clause | [https://github.com/d3/d3-ease](https://github.com/d3/d3-ease) |
-| `d3-path` | 1.0.9 | BSD-3-Clause | [https://github.com/d3/d3-path](https://github.com/d3/d3-path) |
-| `d3-sankey` | 0.12.3 | BSD-3-Clause | [https://github.com/d3/d3-sankey](https://github.com/d3/d3-sankey) |
-| `d3-shape` | 1.3.7 | BSD-3-Clause | [https://github.com/d3/d3-shape](https://github.com/d3/d3-shape) |
-
-Copyright notices:
-
-- Copyright 2001 Robert Penner
-- Copyright 2010-2015 Mike Bostock
-- Copyright 2010-2020 Mike Bostock
-- Copyright 2010-2026 Mike Bostock
-- Copyright 2015-2016 Mike Bostock
-- Copyright 2015, Mike Bostock
-
-<pre>
-All rights reserved.
-
-Redistribution and use in source and binary forms, with or without modification,
-are permitted provided that the following conditions are met:
-
-* Redistributions of source code must retain the above copyright notice, this
-  list of conditions and the following disclaimer.
-
-* Redistributions in binary form must reproduce the above copyright notice,
-  this list of conditions and the following disclaimer in the documentation
-  and/or other materials provided with the distribution.
-
-* Neither the name of the author nor the names of contributors may be used to
-  endorse or promote products derived from this software without specific prior
-  written permission.
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
-ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
-WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR
-ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
-(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
-LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
-ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
-(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
-SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-</pre>
-
-### 15. ISC
-
-| Package | Version | License | Repository |
-| --- | --- | --- | --- |
-| `d3` | 7.9.2 | ISC | [https://github.com/d3/d3](https://github.com/d3/d3) |
-| `d3-array` | 3.2.5 | ISC | [https://github.com/d3/d3-array](https://github.com/d3/d3-array) |
-| `d3-axis` | 3.0.1 | ISC | [https://github.com/d3/d3-axis](https://github.com/d3/d3-axis) |
-| `d3-brush` | 3.0.1 | ISC | [https://github.com/d3/d3-brush](https://github.com/d3/d3-brush) |
-| `d3-chord` | 3.0.2 | ISC | [https://github.com/d3/d3-chord](https://github.com/d3/d3-chord) |
-| `d3-color` | 3.1.1 | ISC | [https://github.com/d3/d3-color](https://github.com/d3/d3-color) |
-| `d3-contour` | 4.0.3 | ISC | [https://github.com/d3/d3-contour](https://github.com/d3/d3-contour) |
-| `d3-delaunay` | 6.0.6 | ISC | [https://github.com/d3/d3-delaunay](https://github.com/d3/d3-delaunay) |
-| `d3-dispatch` | 3.0.2 | ISC | [https://github.com/d3/d3-dispatch](https://github.com/d3/d3-dispatch) |
-| `d3-drag` | 3.0.1 | ISC | [https://github.com/d3/d3-drag](https://github.com/d3/d3-drag) |
-| `d3-dsv` | 3.0.2 | ISC | [https://github.com/d3/d3-dsv](https://github.com/d3/d3-dsv) |
-| `d3-fetch` | 3.0.2 | ISC | [https://github.com/d3/d3-fetch](https://github.com/d3/d3-fetch) |
-| `d3-force` | 3.0.1 | ISC | [https://github.com/d3/d3-force](https://github.com/d3/d3-force) |
-| `d3-format` | 3.1.3 | ISC | [https://github.com/d3/d3-format](https://github.com/d3/d3-format) |
-| `d3-hierarchy` | 3.1.3 | ISC | [https://github.com/d3/d3-hierarchy](https://github.com/d3/d3-hierarchy) |
-| `d3-interpolate` | 3.0.2 | ISC | [https://github.com/d3/d3-interpolate](https://github.com/d3/d3-interpolate) |
-| `d3-path` | 3.1.1 | ISC | [https://github.com/d3/d3-path](https://github.com/d3/d3-path) |
-| `d3-polygon` | 3.0.2 | ISC | [https://github.com/d3/d3-polygon](https://github.com/d3/d3-polygon) |
-| `d3-quadtree` | 3.0.2 | ISC | [https://github.com/d3/d3-quadtree](https://github.com/d3/d3-quadtree) |
-| `d3-random` | 3.0.2 | ISC | [https://github.com/d3/d3-random](https://github.com/d3/d3-random) |
-| `d3-scale` | 4.0.3 | ISC | [https://github.com/d3/d3-scale](https://github.com/d3/d3-scale) |
-| `d3-selection` | 3.0.1 | ISC | [https://github.com/d3/d3-selection](https://github.com/d3/d3-selection) |
-| `d3-shape` | 3.2.1 | ISC | [https://github.com/d3/d3-shape](https://github.com/d3/d3-shape) |
-| `d3-time` | 3.1.1 | ISC | [https://github.com/d3/d3-time](https://github.com/d3/d3-time) |
-| `d3-time-format` | 4.1.1 | ISC | [https://github.com/d3/d3-time-format](https://github.com/d3/d3-time-format) |
-| `d3-timer` | 3.0.2 | ISC | [https://github.com/d3/d3-timer](https://github.com/d3/d3-timer) |
-| `d3-transition` | 3.0.2 | ISC | [https://github.com/d3/d3-transition](https://github.com/d3/d3-transition) |
-| `d3-zoom` | 3.0.1 | ISC | [https://github.com/d3/d3-zoom](https://github.com/d3/d3-zoom) |
-| `internmap` | 1.0.1 | ISC | [https://github.com/mbostock/internmap](https://github.com/mbostock/internmap) |
-| `internmap` | 2.0.3 | ISC | [https://github.com/mbostock/internmap](https://github.com/mbostock/internmap) |
-
-Copyright notices:
-
-- Copyright 2010-2026 Mike Bostock
-- Copyright 2012-2026 Mike Bostock
-- Copyright 2013-2026 Mike Bostock
-- Copyright 2015-2026 Mike Bostock
-- Copyright 2016-2026 Mike Bostock
-- Copyright 2018-2026 Observable, Inc.
-- Copyright 2021 Mapbox
-- Copyright 2021 Mike Bostock
-
-<pre>
-Permission to use, copy, modify, and/or distribute this software for any purpose
-with or without fee is hereby granted, provided that the above copyright notice
-and this permission notice appear in all copies.
-
-THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
-REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
-FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
-INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
-OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
-TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
-THIS SOFTWARE.
-</pre>
-
-### 16. ISC
-
-| Package | Version | License | Repository |
-| --- | --- | --- | --- |
-| `d3-geo` | 3.1.2 | ISC | [https://github.com/d3/d3-geo](https://github.com/d3/d3-geo) |
-
-Copyright notices:
-
-- Copyright 2008-2012 Charles Karney
-- Copyright 2010-2026 Mike Bostock
-
-<pre>
-Permission to use, copy, modify, and/or distribute this software for any purpose
-with or without fee is hereby granted, provided that the above copyright notice
-and this permission notice appear in all copies.
-
-THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
-REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
-FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
-INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
-OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
-TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
-THIS SOFTWARE.
-
-This license applies to GeographicLib, versions 1.12 and later.
-
-Permission is hereby granted, free of charge, to any person obtaining a copy of
-this software and associated documentation files (the "Software"), to deal in
-the Software without restriction, including without limitation the rights to
-use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software is furnished to do so,
-subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
-FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL THE AUTHORS OR
-COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
-IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
-CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-</pre>
-
-### 17. ISC
-
-| Package | Version | License | Repository |
-| --- | --- | --- | --- |
-| `d3-scale-chromatic` | 3.1.1 | ISC | [https://github.com/d3/d3-scale-chromatic](https://github.com/d3/d3-scale-chromatic) |
-
-Copyright notices:
-
-- Copyright 2002 Cynthia Brewer, Mark Harrower, and The Pennsylvania State University
-- Copyright 2010-2026 Mike Bostock
-
-<pre>
-Permission to use, copy, modify, and/or distribute this software for any purpose
-with or without fee is hereby granted, provided that the above copyright notice
-and this permission notice appear in all copies.
-
-THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
-REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
-FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
-INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
-OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
-TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
-THIS SOFTWARE.
-
-Apache-Style Software License for ColorBrewer software and ColorBrewer Color Schemes
-
-Licensed under the Apache License, Version 2.0 (the "License"); you may not use
-this file except in compliance with the License. You may obtain a copy of the
-License at
-
-http://www.apache.org/licenses/LICENSE-2.0
-
-Unless required by applicable law or agreed to in writing, software distributed
-under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
-CONDITIONS OF ANY KIND, either express or implied. See the License for the
-specific language governing permissions and limitations under the License.
-</pre>
-
-### 18. MIT
-
-| Package | Version | License | Repository |
-| --- | --- | --- | --- |
-| `dagre-d3-es` | 7.0.14 | MIT | [https://github.com/tbo47/dagre-es](https://github.com/tbo47/dagre-es) |
-
-Copyright notices:
-
-- Copyright (c) 2022-2024 Thibaut Lassalle, David Newell, Alois Klink, Sidharth Vinod and dagre-es contributors
-
-<pre>
-Original dagre-d3 copyright: Copyright (c) 2013 Chris Pettitt
-Original dagre copyright: Copyright (c) 2012-2014 Chris Pettitt
-Original graphlib copyright: Copyright (c) 2012-2014 Chris Pettitt
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
-</pre>
-
-### 19. MIT
-
-| Package | Version | License | Repository |
-| --- | --- | --- | --- |
 | `debug` | 4.4.3 | MIT | [https://github.com/debug-js/debug](https://github.com/debug-js/debug) |
 
 Copyright notices:
@@ -1598,33 +1294,7 @@ WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN 
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 </pre>
 
-### 20. ISC
-
-| Package | Version | License | Repository |
-| --- | --- | --- | --- |
-| `delaunator` | 5.1.0 | ISC | [https://github.com/mapbox/delaunator](https://github.com/mapbox/delaunator) |
-
-Copyright notices:
-
-- Copyright (c) 2026, Mapbox
-
-<pre>
-ISC License
-
-Permission to use, copy, modify, and/or distribute this software for any purpose
-with or without fee is hereby granted, provided that the above copyright notice
-and this permission notice appear in all copies.
-
-THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
-REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
-FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
-INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
-OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
-TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
-THIS SOFTWARE.
-</pre>
-
-### 21. Apache-2.0
+### 14. Apache-2.0
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -1834,279 +1504,7 @@ Apache License
    limitations under the License.
 </pre>
 
-### 22. EPL-2.0
-
-| Package | Version | License | Repository |
-| --- | --- | --- | --- |
-| `elkjs` | 0.12.1 | EPL-2.0 | [https://github.com/kieler/elkjs](https://github.com/kieler/elkjs) |
-
-<pre>
-# Eclipse Public License - v 2.0
-
-THE ACCOMPANYING PROGRAM IS PROVIDED UNDER THE TERMS OF THIS ECLIPSE
-PUBLIC LICENSE (“AGREEMENT”). ANY USE, REPRODUCTION OR DISTRIBUTION OF
-THE PROGRAM CONSTITUTES RECIPIENT'S ACCEPTANCE OF THIS AGREEMENT.
-
-## 1. DEFINITIONS
-
-“Contribution” means:
-
--   a\) in the case of the initial Contributor, the initial content
-    Distributed under this Agreement, and
--   b\) in the case of each subsequent Contributor:
-    -   i\) changes to the Program, and
-    -   ii\) additions to the Program;
-
-    where such changes and/or additions to the Program originate from
-    and are Distributed by that particular Contributor. A Contribution
-    “originates” from a Contributor if it was added to the Program by
-    such Contributor itself or anyone acting on such Contributor's
-    behalf. Contributions do not include changes or additions to the
-    Program that are not Modified Works.
-
-“Contributor” means any person or entity that Distributes the Program.
-
-“Licensed Patents” mean patent claims licensable by a Contributor which
-are necessarily infringed by the use or sale of its Contribution alone
-or when combined with the Program.
-
-“Program” means the Contributions Distributed in accordance with this
-Agreement.
-
-“Recipient” means anyone who receives the Program under this Agreement
-or any Secondary License (as applicable), including Contributors.
-
-“Derivative Works” shall mean any work, whether in Source Code or other
-form, that is based on (or derived from) the Program and for which the
-editorial revisions, annotations, elaborations, or other modifications
-represent, as a whole, an original work of authorship.
-
-“Modified Works” shall mean any work in Source Code or other form that
-results from an addition to, deletion from, or modification of the
-contents of the Program, including, for purposes of clarity any new file
-in Source Code form that contains any contents of the Program. Modified
-Works shall not include works that contain only declarations,
-interfaces, types, classes, structures, or files of the Program solely
-in each case in order to link to, bind by name, or subclass the Program
-or Modified Works thereof.
-
-“Distribute” means the acts of a) distributing or b) making available in
-any manner that enables the transfer of a copy.
-
-“Source Code” means the form of a Program preferred for making
-modifications, including but not limited to software source code,
-documentation source, and configuration files.
-
-“Secondary License” means either the GNU General Public License, Version
-2.0, or any later versions of that license, including any exceptions or
-additional permissions as identified by the initial Contributor.
-
-## 2. GRANT OF RIGHTS
-
--   a\) Subject to the terms of this Agreement, each Contributor hereby
-    grants Recipient a non-exclusive, worldwide, royalty-free copyright
-    license to reproduce, prepare Derivative Works of, publicly display,
-    publicly perform, Distribute and sublicense the Contribution of such
-    Contributor, if any, and such Derivative Works.
--   b\) Subject to the terms of this Agreement, each Contributor hereby
-    grants Recipient a non-exclusive, worldwide, royalty-free patent license
-    under Licensed Patents to make, use, sell, offer to sell, import and
-    otherwise transfer the Contribution of such Contributor, if any, in
-    Source Code or other form. This patent license shall apply to the
-    combination of the Contribution and the Program if, at the time the
-    Contribution is added by the Contributor, such addition of the
-    Contribution causes such combination to be covered by the
-    Licensed Patents. The patent license shall not apply to any other
-    combinations which include the Contribution. No hardware per se is
-    licensed hereunder.
--   c\) Recipient understands that although each Contributor grants the
-    licenses to its Contributions set forth herein, no assurances are
-    provided by any Contributor that the Program does not infringe the
-    patent or other intellectual property rights of any other entity. Each
-    Contributor disclaims any liability to Recipient for claims brought by
-    any other entity based on infringement of intellectual property rights
-    or otherwise. As a condition to exercising the rights and licenses
-    granted hereunder, each Recipient hereby assumes sole responsibility to
-    secure any other intellectual property rights needed, if any. For
-    example, if a third party patent license is required to allow Recipient
-    to Distribute the Program, it is Recipient's responsibility to acquire
-    that license before distributing the Program.
--   d\) Each Contributor represents that to its knowledge it has sufficient
-    copyright rights in its Contribution, if any, to grant the copyright
-    license set forth in this Agreement.
--   e\) Notwithstanding the terms of any Secondary License, no Contributor
-    makes additional grants to any Recipient (other than those set forth in
-    this Agreement) as a result of such Recipient's receipt of the Program
-    under the terms of a Secondary License (if permitted under the terms of
-    Section 3).
-
-## 3. REQUIREMENTS
-
-3.1 If a Contributor Distributes the Program in any form, then:
-
--   a\) the Program must also be made available as Source Code, in accordance
-    with section 3.2, and the Contributor must accompany the Program with a
-    statement that the Source Code for the Program is available under this
-    Agreement, and informs Recipients how to obtain it in a reasonable
-    manner on or through a medium customarily used for software exchange;
-    and
--   b\) the Contributor may Distribute the Program under a license different
-    than this Agreement, provided that such license:
-    -   i\) effectively disclaims on behalf of all other Contributors all
-        warranties and conditions, express and implied, including warranties or
-        conditions of title and non-infringement, and implied warranties or
-        conditions of merchantability and fitness for a particular purpose;
-    -   ii\) effectively excludes on behalf of all other Contributors all
-        liability for damages, including direct, indirect, special, incidental
-        and consequential damages, such as lost profits;
-    -   iii\) does not attempt to limit or alter the recipients' rights in the
-        Source Code under section 3.2; and
-    -   iv\) requires any subsequent distribution of the Program by any party to
-        be under a license that satisfies the requirements of this section 3.
-
-3.2 When the Program is Distributed as Source Code:
-
--   a\) it must be made available under this Agreement, or if the Program (i)
-    is combined with other material in a separate file or files made
-    available under a Secondary License, and (ii) the initial Contributor
-    attached to the Source Code the notice described in Exhibit A of this
-    Agreement, then the Program may be made available under the terms of
-    such Secondary Licenses, and
--   b\) a copy of this Agreement must be included with each copy of
-    the Program.
-
-3.3 Contributors may not remove or alter any copyright, patent,
-trademark, attribution notices, disclaimers of warranty, or limitations
-of liability (‘notices’) contained within the Program from any copy of
-the Program which they Distribute, provided that Contributors may add
-their own appropriate notices.
-
-## 4. COMMERCIAL DISTRIBUTION
-
-Commercial distributors of software may accept certain responsibilities
-with respect to end users, business partners and the like. While this
-license is intended to facilitate the commercial use of the Program, the
-Contributor who includes the Program in a commercial product offering
-should do so in a manner which does not create potential liability for
-other Contributors. Therefore, if a Contributor includes the Program in
-a commercial product offering, such Contributor (“Commercial
-Contributor”) hereby agrees to defend and indemnify every other
-Contributor (“Indemnified Contributor”) against any losses, damages and
-costs (collectively “Losses”) arising from claims, lawsuits and other
-legal actions brought by a third party against the Indemnified
-Contributor to the extent caused by the acts or omissions of such
-Commercial Contributor in connection with its distribution of the
-Program in a commercial product offering. The obligations in this
-section do not apply to any claims or Losses relating to any actual or
-alleged intellectual property infringement. In order to qualify, an
-Indemnified Contributor must: a) promptly notify the Commercial
-Contributor in writing of such claim, and b) allow the Commercial
-Contributor to control, and cooperate with the Commercial Contributor
-in, the defense and any related settlement negotiations. The Indemnified
-Contributor may participate in any such claim at its own expense.
-
-For example, a Contributor might include the Program in a commercial
-product offering, Product X. That Contributor is then a Commercial
-Contributor. If that Commercial Contributor then makes performance
-claims, or offers warranties related to Product X, those performance
-claims and warranties are such Commercial Contributor's responsibility
-alone. Under this section, the Commercial Contributor would have to
-defend claims against the other Contributors related to those
-performance claims and warranties, and if a court requires any other
-Contributor to pay any damages as a result, the Commercial Contributor
-must pay those damages.
-
-## 5. NO WARRANTY {#warranty}
-
-EXCEPT AS EXPRESSLY SET FORTH IN THIS AGREEMENT, AND TO THE EXTENT
-PERMITTED BY APPLICABLE LAW, THE PROGRAM IS PROVIDED ON AN “AS IS”
-BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR
-IMPLIED INCLUDING, WITHOUT LIMITATION, ANY WARRANTIES OR CONDITIONS OF
-TITLE, NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR
-PURPOSE. Each Recipient is solely responsible for determining the
-appropriateness of using and distributing the Program and assumes all
-risks associated with its exercise of rights under this Agreement,
-including but not limited to the risks and costs of program errors,
-compliance with applicable laws, damage to or loss of data, programs or
-equipment, and unavailability or interruption of operations.
-
-## 6. DISCLAIMER OF LIABILITY {#disclaimer}
-
-EXCEPT AS EXPRESSLY SET FORTH IN THIS AGREEMENT, AND TO THE EXTENT
-PERMITTED BY APPLICABLE LAW, NEITHER RECIPIENT NOR ANY CONTRIBUTORS
-SHALL HAVE ANY LIABILITY FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
-EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING WITHOUT LIMITATION LOST
-PROFITS), HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
-CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
-ARISING IN ANY WAY OUT OF THE USE OR DISTRIBUTION OF THE PROGRAM OR THE
-EXERCISE OF ANY RIGHTS GRANTED HEREUNDER, EVEN IF ADVISED OF THE
-POSSIBILITY OF SUCH DAMAGES.
-
-## 7. GENERAL
-
-If any provision of this Agreement is invalid or unenforceable under
-applicable law, it shall not affect the validity or enforceability of
-the remainder of the terms of this Agreement, and without further action
-by the parties hereto, such provision shall be reformed to the minimum
-extent necessary to make such provision valid and enforceable.
-
-If Recipient institutes patent litigation against any entity (including
-a cross-claim or counterclaim in a lawsuit) alleging that the Program
-itself (excluding combinations of the Program with other software or
-hardware) infringes such Recipient's patent(s), then such Recipient's
-rights granted under Section 2(b) shall terminate as of the date such
-litigation is filed.
-
-All Recipient's rights under this Agreement shall terminate if it fails
-to comply with any of the material terms or conditions of this Agreement
-and does not cure such failure in a reasonable period of time after
-becoming aware of such noncompliance. If all Recipient's rights under
-this Agreement terminate, Recipient agrees to cease use and distribution
-of the Program as soon as reasonably practicable. However, Recipient's
-obligations under this Agreement and any licenses granted by Recipient
-relating to the Program shall continue and survive.
-
-Everyone is permitted to copy and distribute copies of this Agreement,
-but in order to avoid inconsistency the Agreement is copyrighted and may
-only be modified in the following manner. The Agreement Steward reserves
-the right to publish new versions (including revisions) of this
-Agreement from time to time. No one other than the Agreement Steward has
-the right to modify this Agreement. The Eclipse Foundation is the
-initial Agreement Steward. The Eclipse Foundation may assign the
-responsibility to serve as the Agreement Steward to a suitable separate
-entity. Each new version of the Agreement will be given a distinguishing
-version number. The Program (including Contributions) may always be
-Distributed subject to the version of the Agreement under which it was
-received. In addition, after a new version of the Agreement is
-published, Contributor may elect to Distribute the Program (including
-its Contributions) under the new version.
-
-Except as expressly stated in Sections 2(a) and 2(b) above, Recipient
-receives no rights or licenses to the intellectual property of any
-Contributor under this Agreement, whether expressly, by implication,
-estoppel or otherwise. All rights in the Program not expressly granted
-under this Agreement are reserved. Nothing in this Agreement is intended
-to be enforceable by any entity that is not a Contributor or Recipient.
-No third-party beneficiary rights are created under this Agreement.
-
-## Exhibit A – Form of Secondary Licenses Notice {#exhibit-a}
-
-“This Source Code may also be made available under the following
-Secondary Licenses when the conditions for such availability set forth
-in the Eclipse Public License, v. 2.0 are satisfied: GNU General Public License v3.0 or later”
-
-&gt; Simply including a copy of this Agreement, including this Exhibit A is
-&gt; not sufficient to license the Source Code under Secondary Licenses.
-&gt;
-&gt; If it is not possible or desirable to put the notice in a particular
-&gt; file, then You may include the notice in a location (such as a LICENSE
-&gt; file in a relevant directory) where a recipient would be likely to
-&gt; look for such a notice.
-&gt;
-&gt; You may add additional accurate notices of copyright ownership.
-</pre>
-
-### 23. MIT
+### 15. MIT
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -2132,7 +1530,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 </pre>
 
-### 24. MIT
+### 16. MIT
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -2165,7 +1563,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 </pre>
 
-### 25. MIT
+### 17. MIT
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -2200,7 +1598,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 </pre>
 
-### 26. MIT
+### 18. MIT
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -2228,7 +1626,7 @@ OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHE
  ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 </pre>
 
-### 27. BlueOak-1.0.0
+### 19. BlueOak-1.0.0
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -2293,7 +1691,7 @@ will be liable to anyone for any damages related to this
 software or this license, under any kind of legal claim.***
 </pre>
 
-### 28. BSD-3-Clause
+### 20. BSD-3-Clause
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -2334,7 +1732,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 </pre>
 
-### 29. MIT
+### 21. MIT
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -2376,123 +1774,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 </pre>
 
-### 30. MIT
-
-| Package | Version | License | Repository |
-| --- | --- | --- | --- |
-| `iconv-lite` | 0.6.3 | MIT | [https://github.com/ashtuchkin/iconv-lite](https://github.com/ashtuchkin/iconv-lite) |
-
-Copyright notices:
-
-- Copyright (c) 2011 Alexander Shtuchkin
-
-<pre>
-Permission is hereby granted, free of charge, to any person obtaining
-a copy of this software and associated documentation files (the
-"Software"), to deal in the Software without restriction, including
-without limitation the rights to use, copy, modify, merge, publish,
-distribute, sublicense, and/or sell copies of the Software, and to
-permit persons to whom the Software is furnished to do so, subject to
-the following conditions:
-
-The above copyright notice and this permission notice shall be
-included in all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
-EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
-MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
-NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
-LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
-WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-</pre>
-
-### 31. MIT
-
-| Package | Version | License | Repository |
-| --- | --- | --- | --- |
-| `import-meta-resolve` | 4.2.0 | MIT | [wooorm/import-meta-resolve](wooorm/import-meta-resolve) |
-
-Copyright notices:
-
-- Copyright (c) Titus Wormer <mailto:tituswormer@gmail.com>
-
-<pre>
-(The MIT License)
-
-Permission is hereby granted, free of charge, to any person obtaining
-a copy of this software and associated documentation files (the
-'Software'), to deal in the Software without restriction, including
-without limitation the rights to use, copy, modify, merge, publish,
-distribute, sublicense, and/or sell copies of the Software, and to
-permit persons to whom the Software is furnished to do so, subject to
-the following conditions:
-
-The above copyright notice and this permission notice shall be
-included in all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND,
-EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
-MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
-IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
-TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
-SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-
----
-
-This is a derivative work based on:
-&lt;https://github.com/nodejs/node&gt;.
-Which is licensed:
-
-"""
-Copyright Node.js contributors. All rights reserved.
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to
-deal in the Software without restriction, including without limitation the
-rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
-sell copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
-FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
-IN THE SOFTWARE.
-"""
-
-This license applies to parts of Node.js originating from the
-https://github.com/joyent/node repository:
-
-"""
-Copyright Joyent, Inc. and other Node contributors. All rights reserved.
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to
-deal in the Software without restriction, including without limitation the
-rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
-sell copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
-FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
-IN THE SOFTWARE.
-"""
-</pre>
-
-### 32. MIT
+### 22. MIT
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -2512,7 +1794,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 </pre>
 
-### 33. ISC
+### 23. ISC
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -2540,95 +1822,7 @@ ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR
 IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 </pre>
 
-### 34. MIT
-
-| Package | Version | License | Repository |
-| --- | --- | --- | --- |
-| `khroma` | 2.1.0 | MIT | [github:fabiospampinato/khroma](github:fabiospampinato/khroma) |
-
-Copyright notices:
-
-- Copyright (c) 2019-present Fabio Spampinato, Andrew Maney
-
-<pre>
-The MIT License (MIT)
-
-Permission is hereby granted, free of charge, to any person obtaining a
-copy of this software and associated documentation files (the "Software"),
-to deal in the Software without restriction, including without limitation
-the rights to use, copy, modify, merge, publish, distribute, sublicense,
-and/or sell copies of the Software, and to permit persons to whom the
-Software is furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
-FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
-</pre>
-
-### 35. MIT
-
-| Package | Version | License | Repository |
-| --- | --- | --- | --- |
-| `lodash-es` | 4.18.1 | MIT | [lodash/lodash](lodash/lodash) |
-
-<pre>
-Copyright OpenJS Foundation and other contributors &lt;https://openjsf.org/&gt;
-
-Based on Underscore.js, copyright Jeremy Ashkenas,
-DocumentCloud and Investigative Reporters &amp; Editors &lt;http://underscorejs.org/&gt;
-
-This software consists of voluntary contributions made by many
-individuals. For exact contribution history, see the revision history
-available at https://github.com/lodash/lodash
-
-The following license applies to all parts of this software except as
-documented below:
-
-====
-
-Permission is hereby granted, free of charge, to any person obtaining
-a copy of this software and associated documentation files (the
-"Software"), to deal in the Software without restriction, including
-without limitation the rights to use, copy, modify, merge, publish,
-distribute, sublicense, and/or sell copies of the Software, and to
-permit persons to whom the Software is furnished to do so, subject to
-the following conditions:
-
-The above copyright notice and this permission notice shall be
-included in all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
-EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
-MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
-NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
-LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
-WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-
-====
-
-Copyright and related rights for sample code are waived via CC0. Sample
-code is defined as all source code displayed within the prose of the
-documentation.
-
-CC0: http://creativecommons.org/publicdomain/zero/1.0/
-
-====
-
-Files located in the node_modules and vendor directories are externally
-maintained libraries used by this software which have their own
-licenses; we recommend you read them, as their terms may differ from the
-terms above.
-</pre>
-
-### 36. MIT
+### 24. MIT
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -2684,7 +1878,7 @@ licenses; we recommend you read them, as their terms may differ from the
 terms above.
 </pre>
 
-### 37. MIT
+### 25. MIT
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -2740,11 +1934,11 @@ licenses; we recommend you read them, as their terms may differ from the
 terms above.
 </pre>
 
-### 38. ISC
+### 26. ISC
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
-| `lucide-react` | 1.89.0 | ISC | [https://github.com/lucide-icons/lucide/tree/HEAD/packages/lucide-react](https://github.com/lucide-icons/lucide/tree/HEAD/packages/lucide-react) |
+| `lucide-react` | 1.94.0 | ISC | [https://github.com/lucide-icons/lucide/tree/HEAD/packages/lucide-react](https://github.com/lucide-icons/lucide/tree/HEAD/packages/lucide-react) |
 
 Copyright notices:
 
@@ -2793,62 +1987,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 </pre>
 
-### 39. MIT
-
-| Package | Version | License | Repository |
-| --- | --- | --- | --- |
-| `marked` | 16.4.2 | MIT | [https://github.com/markedjs/marked](https://github.com/markedjs/marked) |
-
-Copyright notices:
-
-- Copyright (c) 2011-2018, Christopher Jeffrey (<https://github.com/chjj/>)
-- Copyright (c) 2018+, MarkedJS (<https://github.com/markedjs/>)
-- Copyright © 2004, John Gruber
-
-<pre>
-# License information
-
-## Contribution License Agreement
-
-If you contribute code to this project, you are implicitly allowing your code
-to be distributed under the MIT license. You are also implicitly verifying that
-all code is your original work. `&lt;/legalese&gt;`
-
-## Marked
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
-
-## Markdown
-
-http://daringfireball.net/
-All rights reserved.
-
-Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
-
-* Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
-* Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
-* Neither the name “Markdown” nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
-
-This software is provided by the copyright holders and contributors “as is” and any express or implied warranties, including, but not limited to, the implied warranties of merchantability and fitness for a particular purpose are disclaimed. In no event shall the copyright owner or contributors be liable for any direct, indirect, incidental, special, exemplary, or consequential damages (including, but not limited to, procurement of substitute goods or services; loss of use, data, or profits; or business interruption) however caused and on any theory of liability, whether in contract, strict liability, or tort (including negligence or otherwise) arising in any way out of the use of this software, even if advised of the possibility of such damage.
-</pre>
-
-### 40. MIT
+### 27. MIT
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -2868,7 +2007,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 </pre>
 
-### 41. MPL 2.0
+### 28. MPL 2.0
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -3250,7 +2389,7 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
   defined by the Mozilla Public License, v. 2.0.
 </pre>
 
-### 42. MIT
+### 29. MIT
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -3324,7 +2463,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 </pre>
 
-### 43. Apache-2.0
+### 30. Apache-2.0
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -3509,78 +2648,7 @@ Apache License
    END OF TERMS AND CONDITIONS
 </pre>
 
-### 44. Unlicense
-
-| Package | Version | License | Repository |
-| --- | --- | --- | --- |
-| `robust-predicates` | 3.0.3 | Unlicense | [https://github.com/mourner/robust-predicates](https://github.com/mourner/robust-predicates) |
-
-<pre>
-This is free and unencumbered software released into the public domain.
-
-Anyone is free to copy, modify, publish, use, compile, sell, or
-distribute this software, either in source code form or as a compiled
-binary, for any purpose, commercial or non-commercial, and by any
-means.
-
-In jurisdictions that recognize copyright laws, the author or authors
-of this software dedicate any and all copyright interest in the
-software to the public domain. We make this dedication for the benefit
-of the public at large and to the detriment of our heirs and
-successors. We intend this dedication to be an overt act of
-relinquishment in perpetuity of all present and future rights to this
-software under copyright law.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
-EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
-MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
-IN NO EVENT SHALL THE AUTHORS BE LIABLE FOR ANY CLAIM, DAMAGES OR
-OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
-ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
-OTHER DEALINGS IN THE SOFTWARE.
-
-For more information, please refer to &lt;http://unlicense.org&gt;
-</pre>
-
-### 45. BSD-3-Clause
-
-| Package | Version | License | Repository |
-| --- | --- | --- | --- |
-| `rw` | 1.3.3 | BSD-3-Clause | [http://github.com/mbostock/rw](http://github.com/mbostock/rw) |
-
-Copyright notices:
-
-- Copyright (c) 2014-2016, Michael Bostock
-
-<pre>
-All rights reserved.
-
-Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions are met:
-
-* Redistributions of source code must retain the above copyright notice, this
-  list of conditions and the following disclaimer.
-
-* Redistributions in binary form must reproduce the above copyright notice,
-  this list of conditions and the following disclaimer in the documentation
-  and/or other materials provided with the distribution.
-
-* The name Michael Bostock may not be used to endorse or promote products
-  derived from this software without specific prior written permission.
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
-AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
-IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-DISCLAIMED. IN NO EVENT SHALL MICHAEL BOSTOCK BE LIABLE FOR ANY DIRECT,
-INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING,
-BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
-DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
-OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
-NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE,
-EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-</pre>
-
-### 46. 0BSD
+### 31. 0BSD
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -3603,7 +2671,7 @@ OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
 </pre>
 
-### 47. MIT
+### 32. MIT
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -3636,7 +2704,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 </pre>
 
-### 48. MIT
+### 33. MIT
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -3667,11 +2735,11 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 </pre>
 
-### 49. MIT
+### 34. MIT
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
-| `ws` | 8.23.2 | MIT | [https://github.com/websockets/ws](https://github.com/websockets/ws) |
+| `ws` | 8.23.3 | MIT | [https://github.com/websockets/ws](https://github.com/websockets/ws) |
 
 Copyright notices:
 
@@ -3698,7 +2766,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 </pre>
 
-### 50. MIT
+### 35. MIT
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -3732,7 +2800,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 </pre>
 
-### 51. ISC
+### 36. ISC
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
@@ -3754,7 +2822,7 @@ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
 </pre>
 
-### 52. MIT
+### 37. MIT
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |

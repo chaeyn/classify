@@ -35,7 +35,7 @@ import { startSshForward } from '@chaeyn/maru-runner'
 import { openReachLink, type ReachLink, type ReachLinkOptions } from './link'
 import { pairWithServer, type PairInput } from './pair'
 
-export type PairedServer = { reach: MaruServerReach; device: string }
+type PairedServer = { reach: MaruServerReach; device: string }
 
 export type StoredServer = PairedServer & {
   reaches: readonly MaruServerReach[]

@@ -11,7 +11,7 @@ import { CANORA_DIR, NANO_DIR, RUNTIME_DIR } from "./pinned.js";
 const VOICE_BACKENDS = ["external", "builtin"] as const;
 export type VoiceBackend = (typeof VOICE_BACKENDS)[number];
 
-export type VoiceUnreadyReason = "not_installed" | "no_model" | "not_chosen" | "unreachable";
+type VoiceUnreadyReason = "not_installed" | "no_model" | "not_chosen" | "unreachable";
 
 export type EngineCheck = { readonly ready: true } | { readonly ready: false; readonly reason: VoiceUnreadyReason };
 

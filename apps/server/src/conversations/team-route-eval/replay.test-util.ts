@@ -22,7 +22,7 @@ const CONFLICT_SIMILARITY = 0.6;
 
 type ReplayLabelSource = "labels" | "correction" | "re-mention";
 
-export interface ReplayLabel {
+interface ReplayLabel {
   readonly bot: string;
   readonly source: ReplayLabelSource;
 }
@@ -37,7 +37,7 @@ export type ReplayArm = "A" | "B" | "C" | "D";
 
 export type ReplayBackend = "rules" | "jev";
 
-export interface ReplayOutcomeArms {
+interface ReplayOutcomeArms {
   readonly A: readonly string[];
   readonly B: readonly string[];
   readonly C: readonly string[];

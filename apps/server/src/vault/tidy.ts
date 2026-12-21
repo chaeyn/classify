@@ -14,7 +14,7 @@ export interface WorkNote extends NoteVersion {
   readonly localOnly: boolean;
 }
 
-export interface TidyWork {
+interface TidyWork {
   readonly notes: readonly WorkNote[];
   readonly raw: readonly WorkNote[];
   readonly conversations: readonly ReadyConversation[];

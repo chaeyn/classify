@@ -6,7 +6,7 @@ import { errorCode } from "../daemon/errors.js";
 import { MethodError } from "../protocol/errors.js";
 import { pluginIdentity } from "./read.js";
 
-export type CatalogPart = {
+type CatalogPart = {
   readonly id: string;
   readonly title: string;
   readonly icon: string;
