@@ -7298,6 +7298,10 @@ button.library-row:hover {
   overflow-wrap: anywhere;
 }
 
+.settings-card > .settings-card-note:first-child {
+  padding-top: var(--space-3);
+}
+
 .settings-card-note + .settings-row {
   border-top: var(--hairline) solid var(--border-secondary-translucent);
 }

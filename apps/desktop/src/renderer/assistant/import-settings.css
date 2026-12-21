@@ -58,6 +58,15 @@
   list-style: none;
 }
 
+.import-settings .settings-card > .import-design-packs,
+.import-settings .settings-card > .import-actions {
+  margin-inline: var(--space-4);
+}
+
+.import-settings .settings-card > .import-actions {
+  padding-block: var(--space-3) var(--space-4);
+}
+
 .import-design-check {
   display: flex;
   align-items: center;
