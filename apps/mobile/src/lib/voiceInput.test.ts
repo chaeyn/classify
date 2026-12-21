@@ -245,6 +245,65 @@ test('a refused microphone reports the microphone notice without falling back', 
   assert.deepEqual(transcripts, []);
 });
 
+test('cancelling while the device engine is still starting stops it when it resolves', async () => {
+  let resolveStart: () => void = () => undefined;
+  const calls: string[] = [];
+  const device: VoiceDeviceApi = {
+    available: () => true,
+    start: () =>
+      new Promise<void>((resolve) => {
+        resolveStart = resolve;
+      }),
+    stop: async () => '',
+    cancel: async () => {
+      calls.push('cancel');
+    },
+    onPartial: () => () => undefined,
+  };
+  const server = fakeServer();
+  const { voice, notices, transcripts } = setup({ device, server: server.server });
+
+  voice.toggle();
+  await flush();
+  assert.equal(voice.getState().phase, 'starting');
+  voice.cancel();
+  await settle();
+  assert.deepEqual(calls, ['cancel']);
+  resolveStart();
+  await settle();
+  assert.equal(voice.getState().phase, 'idle');
+  assert.deepEqual(calls, ['cancel', 'cancel']);
+  assert.deepEqual(server.calls, []);
+  assert.deepEqual(transcripts, []);
+  assert.deepEqual(notices, []);
+});
+
+test('the device locale and server language follow the app language', async () => {
+  const device = fakeDevice();
+  const first = setup({ device: device.device, locale: 'en-US', language: 'en' });
+  first.voice.toggle();
+  await settle();
+  assert.deepEqual(device.calls, ['start:en-US']);
+  first.voice.cancel();
+  await settle();
+
+  const unavailable = fakeDevice({ available: false });
+  const server = fakeServer();
+  const capture = fakeCapture();
+  const second = setup({
+    device: unavailable.device,
+    server: server.server,
+    capture: capture.capture,
+    locale: 'en-US',
+    language: 'en',
+  });
+  second.voice.toggle();
+  await settle();
+  assert.deepEqual(server.calls.slice(0, 2), ['status', ['open', 'en']]);
+  second.voice.cancel();
+  await settle();
+});
+
 test('cancelling the device engine discards the recording', async () => {
   const device = fakeDevice();
   const server = fakeServer();
