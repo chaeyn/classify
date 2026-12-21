@@ -35,18 +35,18 @@ test('user-visible mobile copy uses Classify and classifies the server as Classi
   }
 });
 
-test('remaining maru text is limited to CLI command examples', () => {
+test('mobile copy uses classify CLI command examples', () => {
   for (const text of allTexts) {
     assert.doesNotMatch(text, /\bMaru\b/);
     assert.doesNotMatch(text, /마루/);
-    const withoutCommands = text.replace(/\bmaru device (pair|revoke)\b/g, '');
-    assert.doesNotMatch(withoutCommands, /maru/i, text);
+    const withoutCommands = text.replace(/\bclassify device (pair|revoke)\b/g, '');
+    assert.doesNotMatch(withoutCommands, /\bmaru\b/i, text);
   }
   for (const catalog of [en, ko]) {
-    for (const text of texts(catalog['pair.error.401'])) assert.match(text, /maru device pair/);
-    for (const text of texts(catalog['pair.error.409'])) assert.match(text, /maru device revoke/);
+    for (const text of texts(catalog['pair.error.401'])) assert.match(text, /classify device pair/);
+    for (const text of texts(catalog['pair.error.409'])) assert.match(text, /classify device revoke/);
     for (const text of texts(catalog['settings.connection.unpairFooter'])) {
-      assert.match(text, /maru device revoke/);
+      assert.match(text, /classify device revoke/);
     }
   }
 });
