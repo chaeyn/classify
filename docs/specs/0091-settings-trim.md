@@ -10,7 +10,7 @@ Settings has 19 sections and mixes decisions a person makes every week with acco
 
 ## Visible sections
 
-1. General: language, theme, reply suggestions switch, and on macOS the app icon.
+1. General: language, theme, and the reply suggestions switch.
 2. Notifications: desktop alerts on/off, sound, per-bot mute, wait before sending to the phone.
 3. Models: connect accounts, sign in, account usage.
 4. Devices: pair, rename, remove, and computer access.
@@ -32,7 +32,7 @@ Every removed account setting is readable with `maru settings get` and settable 
 | Language | General → Language | Kept in General | app setting |
 | Theme | General → Theme | Kept in General | app setting |
 | Transparency | General → Transparency | Removed, device pref | fixed default `solid`; local value kept |
-| App icon | General → App icon | Kept in General (macOS) | app setting |
+| App icon | General → App icon | Removed; fixed Classify icon | old local value ignored |
 | Effort | General → Default reasoning effort | CLI-only | `--effort <level>` / `--no-effort` |
 | Location | General → Default location | CLI-only | `--device <id>` / `--no-device` |
 | Resume after restart | General → Resume after a restart | CLI-only | `--resume` / `--no-resume` (default on) |

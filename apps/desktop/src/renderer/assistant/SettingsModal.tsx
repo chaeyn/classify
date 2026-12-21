@@ -1,5 +1,4 @@
 import * as Dialog from '@radix-ui/react-dialog'
-import * as RadioGroup from '@radix-ui/react-radio-group'
 import * as Tabs from '@radix-ui/react-tabs'
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
@@ -7,10 +6,6 @@ import { CleanupSettings } from '../runs/CleanupSettings'
 import { MediaSizeSettings } from '../runs/MediaSizeSettings'
 import { WorkspacesSettings } from '../runs/WorkspacesSettings'
 import '../runs/runs.css'
-import colorIcon from '../../../build/icon.png?url'
-import outlineIcon from '../../../build/app-icons/outline.png?url'
-import darkOutlineIcon from '../../../build/app-icons/dark-outline.png?url'
-import { APP_ICONS, isAppIcon, type AppIcon } from '../../shared/app-icon'
 import { Icon, type IconName } from './icons'
 import { appearanceStore, resolveTheme, type ThemePreference } from './settings'
 import type { SettingsSection } from './Sidebar'
@@ -42,12 +37,6 @@ const THEMES: { id: ThemePreference; label: MessageKey }[] = [
   { id: 'light', label: 'settings.theme.light' },
   { id: 'dark', label: 'settings.theme.dark' },
 ]
-
-const APP_ICON_IMAGES: Record<AppIcon, string> = {
-  color: colorIcon,
-  outline: outlineIcon,
-  'dark-outline': darkOutlineIcon,
-}
 
 type NavigationItem = {
   id: SettingsSection
@@ -87,7 +76,6 @@ const NAVIGATION: { label: MessageKey; items: NavigationItem[] }[] = [
         keywords: [
           'settings.language',
           'settings.theme',
-          'settings.appIcon',
           'system.defaults.title',
           'system.defaults.replySuggest',
           'system.defaults.replySuggestDescription',
@@ -158,9 +146,7 @@ function searchText(value: string) {
 }
 
 function matchesSearch(item: NavigationItem, terms: string[], t: T) {
-  const labels = [item.label, ...(item.keywords ?? [])]
-    .filter((key) => key !== 'settings.appIcon' || window.maru?.platform === 'darwin')
-    .map((key) => searchText(t(key)))
+  const labels = [item.label, ...(item.keywords ?? [])].map((key) => searchText(t(key)))
   return terms.every((term) => labels.some((label) => label.includes(term)))
 }
 
@@ -210,26 +196,6 @@ function General() {
             onValueChange={changeTheme}
           />
         </Row>
-        {window.maru?.platform === 'darwin' && (
-          <Row label={t('settings.appIcon')} description={t('settings.appIconDescription')}>
-            <RadioGroup.Root
-              aria-label={t('settings.appIcon')}
-              className="settings-app-icons"
-              orientation="horizontal"
-              value={appearance.appIcon}
-              onValueChange={(appIcon) => {
-                if (isAppIcon(appIcon)) appearanceStore.set({ ...appearanceStore.get(), appIcon })
-              }}
-            >
-              {APP_ICONS.map((icon) => (
-                <RadioGroup.Item className="settings-app-icon" key={icon} value={icon}>
-                  <img src={APP_ICON_IMAGES[icon]} alt="" width={44} height={44} />
-                  {t(`settings.appIcon.${icon}`)}
-                </RadioGroup.Item>
-              ))}
-            </RadioGroup.Root>
-          </Row>
-        )}
       </Group>
       <ServerDefaults />
     </>
