@@ -206,7 +206,7 @@ function MaruServer({ api }: { api: MaruServerApi }) {
 
   if (view.reach === null) {
     return (
-      <Group title="Maru Server">
+      <Group title={t('system.connection.serverTitle')}>
         <Row
           label={t('system.connection.serverAddress')}
           description={t('system.connection.serverAddressDescription')}
@@ -276,14 +276,14 @@ function MaruServer({ api }: { api: MaruServerApi }) {
 
   if (moving ?? view.status.kind === 'moved') {
     return (
-      <Group title="Maru Server">
+      <Group title={t('system.connection.serverTitle')}>
         <ChangeReach api={api} current={view.reach} onDone={() => setMoving(false)} />
       </Group>
     )
   }
 
   return (
-    <Group title="Maru Server">
+    <Group title={t('system.connection.serverTitle')}>
       <Row
         label={t('system.connection.server')}
         description={t('system.connection.serverDescription')}
@@ -318,7 +318,7 @@ export function ConnectionSettings({ api }: { api: ConnectionApi | null }) {
   const t = useT()
   if (!api) {
     return (
-      <Group title="Maru Server">
+      <Group title={t('system.connection.serverTitle')}>
         <Row
           label={t('system.connection.connection')}
           description={t('system.connection.needsDesktop')}

@@ -119,7 +119,7 @@ describe('Connection settings', () => {
     const settings = within(await screen.findByRole('dialog', {}, { timeout: 5000 }))
     expect(await settings.findByRole('textbox', { name: 'Classify Server address' })).toBeTruthy()
     expect(settings.getAllByRole('heading').map((item) => item.textContent)).toContain(
-      'Maru Server',
+      'Classify Server',
     )
     expectNoLegacyRows()
   })
