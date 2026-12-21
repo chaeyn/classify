@@ -1,4 +1,5 @@
 import { generateKeyPairSync, sign } from 'node:crypto'
+import { parsePairingLink } from '@chaeyn/maru-protocol'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ServerDevicesSnapshot } from '../../shared/server-devices'
 import { maruServerAccountSource } from './accounts'
@@ -25,7 +26,7 @@ type Client = {
   snapshots: ServerDevicesSnapshot[]
 }
 
-function openClient(): Client {
+function openClient(log: (message: string) => void = () => undefined): Client {
   let text: string | null = null
   const connection = createMaruServerService({
     file: { read: () => text, write: (next) => (text = next) },
@@ -33,7 +34,7 @@ function openClient(): Client {
     headers: () => undefined,
     fetch: (url, init) => fetch(url, init),
     deviceName: 'Maru (desktop)',
-    log: () => undefined,
+    log,
     client: { delay: () => 5 },
   })
   const devices = createServerDevicesService({
@@ -42,6 +43,7 @@ function openClient(): Client {
     exec: () => {
       throw new Error('no shell in this test')
     },
+    log,
   })
   const snapshots: ServerDevicesSnapshot[] = []
   devices.onChange((snapshot) => snapshots.push(snapshot))
@@ -297,5 +299,134 @@ describe('server devices service', () => {
     if (snap.state !== 'ready') throw new Error('expected ready')
     expect(snap.machines).toBeNull()
     expect(snap.devices).toHaveLength(1)
+  })
+})
+
+describe('phone pairing', () => {
+  it('makes an address link for a client device without asking for a relay', async () => {
+    const server = await startServer()
+    const logs: string[] = []
+    const client = openClient((message) => logs.push(message))
+    await pair(server, client)
+
+    const created = await client.devices.createPairing({
+      name: ' iPhone ',
+      address: ' wss://maru.example.com ',
+    })
+    expect(created).toMatchObject({ ok: true, kind: 'address' })
+    if (!created.ok) throw new Error('expected a pairing link')
+    expect(created.link.startsWith('classify://pair?')).toBe(true)
+    expect(Date.parse(created.expiresAt)).toBeGreaterThan(Date.now())
+    const link = parsePairingLink(created.link)
+    expect(link).toMatchObject({
+      kind: 'address',
+      address: 'wss://maru.example.com',
+      name: 'iPhone',
+    })
+    expect(server.requests.find((frame) => frame.method === 'device.add')?.params).toEqual({
+      kind: 'client',
+      name: 'iPhone',
+      key: expect.any(String),
+    })
+    expect(server.requests.some((frame) => frame.method === 'connect.info')).toBe(false)
+    if (link === null) throw new Error('expected a parsed link')
+    expect(logs.join(' ')).not.toContain(link.code)
+    expect(logs.join(' ')).not.toContain(created.link)
+  })
+
+  it('makes a Connect key link from connect.info when no address is given', async () => {
+    const server = await startServer()
+    server.connectInfo = {
+      server: 'abcdefghijklmnopqrstuvwxyz',
+      publicKey: 'MCowBQYDK2VwAyEA',
+      relays: ['https://relay.example.com'],
+    }
+    const client = openClient()
+    await pair(server, client)
+
+    const created = await client.devices.createPairing({ name: 'iPhone' })
+    expect(created).toMatchObject({ ok: true, kind: 'key' })
+    if (!created.ok) throw new Error('expected a pairing link')
+    expect(created.link.startsWith('classify://pair?')).toBe(true)
+    expect(parsePairingLink(created.link)).toMatchObject({
+      kind: 'key',
+      server: 'abcdefghijklmnopqrstuvwxyz',
+      publicKey: 'MCowBQYDK2VwAyEA',
+      relay: 'https://relay.example.com',
+      name: 'iPhone',
+    })
+    expect(server.requests.some((frame) => frame.method === 'connect.info')).toBe(true)
+    expect(server.requests.some((frame) => frame.method === 'device.add')).toBe(true)
+  })
+
+  it('refuses a key link when the server has no relay and issues no code', async () => {
+    const server = await startServer()
+    server.connectInfo = {
+      server: 'abcdefghijklmnopqrstuvwxyz',
+      publicKey: 'MCowBQYDK2VwAyEA',
+      relays: [],
+    }
+    const client = openClient()
+    await pair(server, client)
+
+    expect(await client.devices.createPairing({ name: 'iPhone' })).toMatchObject({
+      ok: false,
+      reason: 'no-relay',
+    })
+    expect(server.requests.some((frame) => frame.method === 'device.add')).toBe(false)
+  })
+
+  it('rejects an empty name and unsafe addresses before calling the server', async () => {
+    const server = await startServer()
+    const client = openClient()
+    await pair(server, client)
+
+    expect(await client.devices.createPairing({ name: '   ' })).toMatchObject({
+      ok: false,
+      reason: 'invalid-name',
+    })
+    expect(await client.devices.createPairing({ name: 'a'.repeat(65) })).toMatchObject({
+      ok: false,
+      reason: 'invalid-name',
+    })
+    for (const address of [
+      'http://maru.example.com',
+      'wss://user:pass@maru.example.com',
+      'wss://maru.example.com/#fragment',
+      'not a url',
+    ]) {
+      expect(await client.devices.createPairing({ name: 'iPhone', address })).toMatchObject({
+        ok: false,
+        reason: 'invalid-address',
+      })
+    }
+    expect(server.requests.some((frame) => frame.method === 'device.add')).toBe(false)
+  })
+
+  it('says the server is not connected when offline', async () => {
+    const server = await startServer()
+    const client = openClient()
+    await pair(server, client)
+    await server.close()
+    await vi.waitFor(() => expect(client.devices.snapshot().state).toBe('offline'))
+
+    expect(await client.devices.createPairing({ name: 'iPhone' })).toEqual({
+      ok: false,
+      reason: 'not-connected',
+      error: 'Classify Server is not connected.',
+    })
+  })
+
+  it('reports a server without connect.info as a failed key link', async () => {
+    const server = await startServer()
+    server.withoutMethods.add('connect.info')
+    const client = openClient()
+    await pair(server, client)
+
+    const created = await client.devices.createPairing({ name: 'iPhone' })
+    expect(created).toMatchObject({ ok: false, reason: 'failed' })
+    if (created.ok) throw new Error('expected an error')
+    expect(created.error).not.toBe('')
+    expect(server.requests.some((frame) => frame.method === 'device.add')).toBe(false)
   })
 })
