@@ -86,8 +86,8 @@ The native path is used only when the addon loads, macOS is 11 or later, and the
 
 The entitlement is on in every Developer ID signed build (release, Beta, and a signed `npm run mac:local`), and off in dev and unsigned builds. It is a restricted entitlement: macOS refuses to start an app that claims it unless an embedded provisioning profile authorizes the signature, and notarization does not check this. Beta `20261214.0-beta.7` claimed it with a profile for another certificate and did not launch (#1912). So the signed app holds all of these:
 
-- The main app is signed with `build/entitlements.mac.app.plist`: the entitlements of `build/entitlements.mac.plist` plus `com.apple.application-identifier` (`SPT4X66Z4V.com.chaeyn.maru`), `com.apple.developer.team-identifier`, and the communication entitlement.
-- `build/maru-developer-id.provisionprofile` is embedded as `Contents/embedded.provisionprofile`. It lists the Developer ID certificate the build signs with and grants those entitlements.
+- The main app is signed with `build/entitlements.mac.app.plist`: the entitlements of `build/entitlements.mac.plist` plus `com.apple.application-identifier` (`SPT4X66Z4V.com.chaeyn.classify`), `com.apple.developer.team-identifier`, and the communication entitlement.
+- `build/classify-developer-id.provisionprofile` is embedded as `Contents/embedded.provisionprofile`. It lists the Developer ID certificate the build signs with and grants those entitlements.
 - Helpers keep `build/entitlements.mac.plist` and claim no restricted entitlement.
 
 The sign hook checks these before it signs (`apps/desktop/scripts/provisioning-profile.cjs`). The package step fails when the profile does not list the signing certificate (the `CSC_NAME` hash from `CSC_LINK`), has expired, or does not grant an entitlement outside `com.apple.security.*` that the app claims, when the app claims one with no profile, or when a helper would inherit one. A new certificate therefore needs a new profile before the next signed build.

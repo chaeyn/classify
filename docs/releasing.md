@@ -333,7 +333,7 @@ developer Mac. `scripts/ci-mac-signing-cleanup.sh` deletes the key and the
 temporary keychain and restores the keychain search list.
 
 The main app is signed with `build/entitlements.mac.app.plist` and embeds
-`build/maru-developer-id.provisionprofile`, which authorizes its restricted
+`build/classify-developer-id.provisionprofile`, which authorizes its restricted
 entitlements (spec [0024](specs/0024-notifications-and-unread.md#macos-communication-notifications-1899)).
 Before signing, the sign hook runs `apps/desktop/scripts/provisioning-profile.cjs`.
 It fails the package step when the profile does not list the signing certificate
