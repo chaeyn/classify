@@ -9,7 +9,6 @@ import type { MemoryItemSummary } from '../../shared/memory'
 import type { MemoryType } from '../../shared/memory-layout'
 import { useResolvedAppearance } from './botAppearance'
 import { AgentAvatar, Avatar } from './Avatar'
-import { botComputerStore, isComputerActive, useBotComputerStore } from './botComputerModel'
 import { ChoiceMenu } from './ChatControls'
 import { useAssistant, useAssistantState, useNow, usePortalContainer } from './context'
 import { EditBotDialog } from './EditBotDialog'
@@ -254,12 +253,7 @@ export function BotInfoRail({
   onOpenMemory(): void
 }) {
   const t = useT()
-  const state = useAssistantState()
   const appearance = useResolvedAppearance(agent.id, agent.name)
-  const { view, workers } = useBotComputerStore()
-  const computerActive = isComputerActive(agent, Object.values(state.runs), workers[agent.id] ?? [])
-  const previewOpen = view?.agentId === agent.id
-  const computerStatus = t(computerActive ? 'work.computer.inUse' : 'sidebar.info.computerIdle')
   const [editing, setEditing] = useState(false)
 
   return (
@@ -292,29 +286,6 @@ export function BotInfoRail({
         </Tabs.List>
         <Tabs.Content className="rail-scroll bot-info-rail-content" value="activity">
           <BotRoutines agentId={agent.id} />
-          <Section title={t('work.computer.kicker')}>
-            <div className="bot-info-computer">
-              <div>
-                <div>{t('sidebar.info.botComputer')}</div>
-                <span className="bot-info-note">{computerStatus}</span>
-              </div>
-              <IconButton
-                label={
-                  computerActive
-                    ? t(previewOpen ? 'work.computer.hide' : 'work.computer.showPreview')
-                    : computerStatus
-                }
-                icon="computer"
-                iconSize={16}
-                disabled={!computerActive}
-                aria-pressed={previewOpen}
-                onClick={() => botComputerStore.togglePreview(agent.id)}
-              />
-            </div>
-          </Section>
-          <Section title={t('sidebar.info.voiceChat')}>
-            <p className="bot-info-note">{t('sidebar.info.voiceChatSoon')}</p>
-          </Section>
         </Tabs.Content>
         <Tabs.Content className="rail-scroll bot-info-rail-content" value="library">
           <Section title={t('sidebar.info.workFiles')}>

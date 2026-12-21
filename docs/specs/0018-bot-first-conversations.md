@@ -188,7 +188,7 @@ The pane keeps working for Workers. Computer and browser tool sources return whe
 | Routines | Per bot |
 | Work files | Per bot workspace |
 
-- **Bot info** dialog: identity, title, pin state, memory entry points, routines summary, workspace files, link to shared skills/tools. In a focused 1:1 chat, the title bar also toggles a right-hand panel with bot identity, Activity (routines, computer status and preview, and voice availability) and Library (work files and bot memory). It sits beside the chat in wide windows and overlays the edge of the workspace in narrow windows.
+- **Bot info** dialog: identity, title, pin state, memory entry points, routines summary, workspace files, link to shared skills/tools. In a focused 1:1 chat, the title bar also toggles a right-hand panel with bot identity, Activity (routines) and Library (work files and bot memory). It sits beside the chat in wide windows and overlays the edge of the workspace in narrow windows.
 - Long work should leave durable files in the bot workspace (suggested names, not mandatory filenames): brief, decisions, results (and sources when useful). Chat remains the instruction surface; files are what you reopen next week. Aligns with POSITIONING.md (artifact over chat-only) without copying any third-party file layout.
 
 ### Implementation phases (separate PRs)
