@@ -51,4 +51,26 @@ describe('settings status lines and inline controls', () => {
     const modalDetail = block('.modal-settings-groups .settings-card > .problem-detail')
     expect(modalDetail).toContain('margin-inline: var(--space-4)')
   })
+
+  it('leaves device rows and inline-control rows to the stacked narrow layout', () => {
+    expect(css).toContain(
+      ':is(.settings-card, .task-model-block) > .settings-row:not(.devices-row):not(:has(> .settings-row-control > .inline-controls))',
+    )
+  })
+
+  it('keeps device link actions on one line', () => {
+    const actions = blockStarting('.devices-computer > .link-button,')
+    expect(actions).toContain('flex: 0 0 auto')
+    expect(actions).toContain('white-space: nowrap')
+  })
+
+  it('pads a first-child settings card note', () => {
+    const note = block('.settings-card > .settings-card-note:first-child')
+    expect(note).toContain('padding-top: var(--space-3)')
+  })
+
+  it('aligns a status line in subscription add actions', () => {
+    const line = block('.subscription-add-actions > .status-line')
+    expect(line).toContain('margin: 0')
+  })
 })
