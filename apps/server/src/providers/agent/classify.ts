@@ -22,7 +22,26 @@ const ACTION: Record<Failure, FailureAction> = {
 
 export const AUTH_REQUIRED = -32000;
 
-const PLAN_LIMIT = /usage limit|quota exceeded|out of credits|exhausted your quota/i;
+const PLAN_LIMIT = /usage limit|quota exceeded|out of credits|exhausted your quota|quota reached|please upgrade your subscription/i;
+const QUOTA_NOTICE = /\bindividual quota reached\b|\bplease upgrade your subscription\b/i;
+const QUOTA_NOTICE_MAX = 400;
+const QUOTA_RESET = /\bresets in\s+((?:\d+\s*[dhms]\s*)+)/i;
+
+export function isQuotaNotice(reply: string): boolean {
+  const trimmed = reply.trim();
+  return trimmed.length > 0 && trimmed.length <= QUOTA_NOTICE_MAX && QUOTA_NOTICE.test(trimmed);
+}
+
+function quotaReset(message: string, now: Date): string | null {
+  const match = QUOTA_RESET.exec(message);
+  if (match === null) return null;
+  let ms = 0;
+  for (const part of (match[1] ?? "").matchAll(/(\d+)\s*([dhms])/gi)) {
+    const unit = (part[2] ?? "").toLowerCase();
+    ms += Number(part[1]) * (unit === "d" ? 86_400_000 : unit === "h" ? 3_600_000 : unit === "m" ? 60_000 : 1_000);
+  }
+  return ms > 0 ? new Date(now.getTime() + ms).toISOString() : null;
+}
 
 const STOPS = ["end", "tool_use", "max_tokens", "refusal", "context_window", "content_filter", "error"] as const;
 type Stop = (typeof STOPS)[number];
@@ -74,7 +93,17 @@ export function classifyAgent(error: unknown): FailureClass {
   const rejected = claudeLimitFromRateLimit(rateLimit, now);
   if (rejected !== null) return claudeLimitFailure(rejected, now);
   if (isClaudeLimitText(message) || PLAN_LIMIT.test(message)) {
-    if (engineOf(error) !== "claude") return { failure: "quota", action: "skip", retryAfterSeconds: null, message: shown(message), skip: "ten-minutes" };
+    if (engineOf(error) !== "claude") {
+      const until = quotaReset(message, now);
+      return {
+        failure: "quota",
+        action: "skip",
+        retryAfterSeconds: null,
+        message: shown(message),
+        skip: "ten-minutes",
+        ...(until === null ? {} : { until }),
+      };
+    }
     return claudeLimitFailure({ resetsAt: rateLimitReset(rateLimit, now) }, now);
   }
   if (/rate limit/i.test(message)) return failure("rate_limit", message, null);

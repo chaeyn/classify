@@ -170,6 +170,26 @@ describe("agent wire", () => {
     expect(events.some((line) => line.fields["reason"] === "history changed")).toBe(false);
   });
 
+  it("keeps an ordinary Antigravity reply as the answer", async () => {
+    const fixture = await harness({
+      agentProvider: "antigravity",
+      chain: [{ account: "acct-antigravity", model: "gemini-4-neon" }],
+    });
+    const sent = sendConversation(fixture.host, {
+      conversation: fixture.conversationId,
+      id: "msg-ordinary",
+      text: "ordinary question",
+    });
+    expect(await settle(fixture.db, sent.turn)).toBe("done");
+    const assistants = listStoredMessages(fixture.db, fixture.conversationId)
+      .map((row) => row.message)
+      .filter((message) => message.kind === "assistant")
+      .map((message) => message.text);
+    expect(assistants).toEqual(["ok"]);
+    const account = fixture.db.prepare("SELECT status FROM accounts WHERE id = 'acct-antigravity'").get();
+    expect(account === undefined ? null : text(account, "status")).toBe("unknown");
+  });
+
   it("hands a clean history to a Codex model after a model switch, and back to Claude", async () => {
     const codexRequests: ModelRequest[] = [];
     const fixture = await harness({ codexRequests });

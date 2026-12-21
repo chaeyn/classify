@@ -873,6 +873,81 @@ describe("fallback chain", () => {
     expect(db.prepare("SELECT count(*) AS n FROM entry_skips").get()).toEqual({ n: 0 });
   });
 
+  it("falls back to the next entry when Antigravity answers with the quota notice and skips it until the reset", async () => {
+    const db = open();
+    const { dataDir } = tempHome();
+    const fakeDir = mkdtempSync(join(tmpdir(), "maru-agy-quota-"));
+    tempAgentDirs.push(fakeDir);
+    db.prepare(
+      `INSERT INTO accounts (
+        id, provider, kind, label, base_url, status, skip_until, model_list_state, model_list_error, error
+      ) VALUES ('engine:antigravity', 'antigravity', 'agent', 'Antigravity', NULL, 'signed-in', NULL, 'fresh', NULL, NULL)`,
+    ).run();
+    insertAccount(db, "acct-2", "Backup");
+    createBot(
+      db,
+      {
+        id: "bot-1",
+        name: "Bot",
+        chain: [
+          { account: "engine:antigravity", model: "gemini-4-neon" },
+          { account: "acct-2", model: "model-b" },
+        ],
+      },
+      NOW,
+    );
+    const { conversationId } = conversationOf(db);
+    const agent = createAgentProvider({
+      command: [process.execPath, FAKE_AGENT],
+      env: { MARU_FAKE_DIR: fakeDir, MARU_FAKE_USAGE_UPDATE: "1" },
+      idleMs: 60_000,
+      liveIdleMs: 60_000,
+    });
+    const fallbackCalls: string[] = [];
+    const fallback = answering("from-backup", fallbackCalls);
+    const host: LoopHost = {
+      ...makeHost(db, fallback),
+      dataDir,
+      loadProvider: (_db, _secrets, accountId) =>
+        Promise.resolve(
+          accountId === "engine:antigravity"
+            ? { provider: agent, account: { id: "engine:antigravity", provider: "antigravity", wire: "agent" } }
+            : { provider: fallback, account: accountFor("messages") },
+        ),
+    };
+    const sent = sendConversation(host, { conversation: conversationId, id: "msg-1", text: "MARU_FAKE_QUOTA_NOTICE" });
+    await settle(db, sent.turn);
+    expect(fallbackCalls).toEqual(["model-b"]);
+    const turn = readTurn(db, conversationId, sent.turn);
+    expect(turn.state).toBe("done");
+    expect(turn.attempts[0]).toMatchObject({
+      account: "engine:antigravity",
+      accountLabel: "Antigravity",
+      model: "gemini-4-neon",
+      outcome: "failed",
+    });
+    expect(turn.attempts[0]?.error).toContain("Individual quota reached");
+    const assistantTexts = listStoredMessages(db, conversationId)
+      .map((row) => row.message)
+      .filter((message) => message.kind === "assistant")
+      .map((message) => message.text);
+    expect(assistantTexts).toEqual(["from-backup"]);
+    expect(partialOf(db, sent.turn)).toEqual({ message: null, text: null });
+    const account = db.prepare("SELECT status, skip_until FROM accounts WHERE id = 'engine:antigravity'").get();
+    if (account === undefined) throw new Error("missing account");
+    expect(text(account, "status")).toBe("usage-limit-reached");
+    const delay = Date.parse(textOrNull(account, "skip_until") ?? "") - Date.now();
+    expect(delay).toBeGreaterThanOrEqual(59 * 60_000 + 37_000 - 5_000);
+    expect(delay).toBeLessThanOrEqual(59 * 60_000 + 37_000 + 5_000);
+    const second = sendConversation(host, { conversation: conversationId, id: "msg-2", text: "next question" });
+    await settle(db, second.turn);
+    expect(fallbackCalls).toEqual(["model-b", "model-b"]);
+    expect(readTurn(db, conversationId, second.turn).attempts[0]).toMatchObject({
+      account: "engine:antigravity",
+      outcome: "skipped",
+    });
+  });
+
   it("ends in a readable error when Antigravity stops repeatedly with no fallback", async () => {
     const db = open();
     const { dataDir } = tempHome();

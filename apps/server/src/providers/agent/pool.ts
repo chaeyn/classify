@@ -22,7 +22,7 @@ import { MODEL_TOOLS } from "../../tools/catalog.js";
 import { sameModelId } from "../../models/manifest.js";
 import { bindSessionToken, issueSessionToken, TURN_TOKEN_ENV } from "../../approvals/token.js";
 import { CACHE_TTL_MS, endedByBot, type AgentToolCall, type AgentToolResult, type ContentBlock, type ModelContent, type ModelRequest, type OwnToolApproval, type OwnToolRequest, type Usage } from "../types.js";
-import { AUTH_REQUIRED, isAgentAuthError } from "./classify.js";
+import { AUTH_REQUIRED, isAgentAuthError, isQuotaNotice } from "./classify.js";
 import { deltaFrom, digest, firstDifference, messagePrint, type HistoryChange } from "./delta.js";
 import { CHAT_ENGINES, type AfterReply, type ChatEngine } from "./engines.js";
 import { AgentError, McpStartError, STEP_LIMIT_FAILURE, isStepLimitStop, isStepLimitText, lastOutputLine, stepLimitExceededError } from "./error.js";
@@ -616,6 +616,7 @@ async function runTurnAttempt(entry: Entry, input: AgentSession): Promise<AgentT
         current.sent = input.request.messages.map(messagePrint);
         current.settings = picked.settings;
         current.systemText = input.request.system ?? "";
+        if (entry.engine.name === "antigravity" && isQuotaNotice(reply)) throw new AgentError(reply.trim(), null, null);
         clean = !hitLimit() && !isAborted(input.signal) && stopReason !== "cancelled" && stopReason !== "canceled";
         return { stopReason, text: reply, usage, limited: hitLimit() };
       }
