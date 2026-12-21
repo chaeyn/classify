@@ -54,7 +54,7 @@ Light theme: [Workers](images/screenshots/workers-light.png), [Models](images/sc
 
 ## Status
 
-Stable releases are published for the macOS arm64 desktop app (current: see [releases](https://releases.maru.chaeyn.com/desktop/0/latest/latest-mac.yml) and the [changelog](CHANGELOG.md)). Classify Server runs on macOS and Linux. Status: early. Stable releases ship, and the project changes quickly between them.
+Stable releases are published for the macOS arm64 desktop app (current: see [releases](https://releases.classify.chaeyn.com/desktop/0/latest/latest-mac.yml) and the [changelog](CHANGELOG.md)). Classify Server runs on macOS and Linux. Status: early. Stable releases ship, and the project changes quickly between them.
 
 ## Install
 
@@ -66,7 +66,7 @@ About 5 minutes. Full guide: [docs/install.md](docs/install.md). An AI coding ag
 curl -fsSL https://maru.chaeyn.com/install.sh | sh
 ```
 
-It downloads the signed and notarized app from [`releases.maru.chaeyn.com`](https://releases.maru.chaeyn.com), checks its SHA-512, and installs it into Applications. `MARU_CHANNEL=beta` installs the Beta line. To install by hand, download the stable DMG from the [latest release](https://github.com/chaeyn/maru/releases/latest). Open Classify and follow **Get started**.
+It downloads the signed and notarized app from [`releases.classify.chaeyn.com`](https://releases.classify.chaeyn.com), checks its SHA-512, and installs it into Applications. `MARU_CHANNEL=beta` installs the Beta line. To install by hand, download the stable DMG from the [latest release](https://github.com/chaeyn/classify/releases/latest). Open Classify and follow **Get started**.
 
 **On a Linux server** that stays on. Needs Node 24+, npm, `make`, `python3`, and a C++ compiler.
 

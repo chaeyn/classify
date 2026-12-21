@@ -170,4 +170,4 @@ Tell the user:
 
 - where the server runs (this Mac, or `<host>`),
 - the app version from Step 2,
-- that questions and feedback go to [GitHub Discussions](https://github.com/chaeyn/maru/discussions) and bugs to [GitHub issues](https://github.com/chaeyn/maru/issues/new/choose).
+- that questions and feedback go to [GitHub Discussions](https://github.com/chaeyn/classify/discussions) and bugs to [GitHub issues](https://github.com/chaeyn/classify/issues/new/choose).

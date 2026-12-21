@@ -54,7 +54,7 @@ Dev 봇에게 테스트가 왜 가끔 실패하는지 물어요. 봇이 파일�
 
 ## Status
 
-안정 릴리스는 macOS arm64 데스크톱 앱으로 나와요 (현재 버전은 [릴리스](https://releases.maru.chaeyn.com/desktop/0/latest/latest-mac.yml)와 [변경 이력](CHANGELOG.md)을 보세요). Classify Server는 macOS와 Linux에서 돌아요. 상태는 초기예요. 안정 릴리스는 나오지만, 릴리스 사이에 프로젝트가 빠르게 바뀌어요.
+안정 릴리스는 macOS arm64 데스크톱 앱으로 나와요 (현재 버전은 [릴리스](https://releases.classify.chaeyn.com/desktop/0/latest/latest-mac.yml)와 [변경 이력](CHANGELOG.md)을 보세요). Classify Server는 macOS와 Linux에서 돌아요. 상태는 초기예요. 안정 릴리스는 나오지만, 릴리스 사이에 프로젝트가 빠르게 바뀌어요.
 
 ## Install
 
@@ -66,7 +66,7 @@ Dev 봇에게 테스트가 왜 가끔 실패하는지 물어요. 봇이 파일�
 curl -fsSL https://maru.chaeyn.com/install.sh | sh
 ```
 
-[`releases.maru.chaeyn.com`](https://releases.maru.chaeyn.com)에서 서명과 공증을 마친 앱을 내려받아 SHA-512를 확인한 뒤 Applications에 설치해요. `MARU_CHANNEL=beta`는 Beta 라인을 설치해요. 직접 설치하려면 [최신 릴리스](https://github.com/chaeyn/maru/releases/latest)에서 안정 DMG를 내려받으세요. Classify를 열고 **Get started**를 따라가요.
+[`releases.classify.chaeyn.com`](https://releases.classify.chaeyn.com)에서 서명과 공증을 마친 앱을 내려받아 SHA-512를 확인한 뒤 Applications에 설치해요. `MARU_CHANNEL=beta`는 Beta 라인을 설치해요. 직접 설치하려면 [최신 릴리스](https://github.com/chaeyn/classify/releases/latest)에서 안정 DMG를 내려받으세요. Classify를 열고 **Get started**를 따라가요.
 
 **계속 켜 두는 Linux 서버에서.** Node 24+, npm, `make`, `python3`, C++ 컴파일러가 필요해요.
 
