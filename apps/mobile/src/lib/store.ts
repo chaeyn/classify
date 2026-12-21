@@ -85,6 +85,10 @@ export function getClient(): MaruClient {
   return client;
 }
 
+export function isPaired(): boolean {
+  return state.pairing !== null;
+}
+
 export function newId(prefix: string): string {
   const random = Math.random().toString(36).slice(2, 10);
   return `${prefix}-${Date.now().toString(36)}-${random}`;
