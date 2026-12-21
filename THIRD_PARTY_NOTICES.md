@@ -702,6 +702,7 @@ Apache License
 | `react-style-singleton` | 2.2.3 | MIT | [https://github.com/theKashey/react-style-singleton](https://github.com/theKashey/react-style-singleton) |
 | `scheduler` | 0.28.0 | MIT | [https://github.com/react/react/tree/HEAD/packages/scheduler](https://github.com/react/react/tree/HEAD/packages/scheduler) |
 | `tiny-typed-emitter` | 2.1.0 | MIT | [https://github.com/binier/tiny-typed-emitter](https://github.com/binier/tiny-typed-emitter) |
+| `uqr` | 0.1.3 | MIT | [https://github.com/unjs/uqr](https://github.com/unjs/uqr) |
 | `use-callback-ref` | 1.3.3 | MIT | [https://github.com/theKashey/use-callback-ref/](https://github.com/theKashey/use-callback-ref/) |
 | `use-sidecar` | 1.1.3 | MIT | [https://github.com/theKashey/use-sidecar](https://github.com/theKashey/use-sidecar) |
 | `zod` | 4.6.7 | MIT | [https://github.com/colinhacks/zod](https://github.com/colinhacks/zod) |
@@ -714,12 +715,14 @@ Copyright notices:
 - Copyright (c) 2020 Anton Korzunov
 - Copyright (c) 2020 Zurab Benashvili (binier) <zura.bena@gmail.com>
 - Copyright (c) 2022 WorkOS
+- Copyright (c) 2023 Anthony Fu <https://github.com/antfu>
 - Copyright (c) 2025 Coder
 - Copyright (c) 2025 Colin McDonnell
 - Copyright (c) 2026 Espen Hovlandsdal <espen@hovlandsdal.com>
 - Copyright (c) 2026 TypeSafe
 - Copyright (c) Anton Korzunov
 - Copyright (c) Meta Platforms, Inc. and affiliates.
+- Copyright (c) Project Nayuki
 - Copyright (c) Vladimir Krivosheev
 
 <pre>
