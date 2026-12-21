@@ -1,13 +1,60 @@
-import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
 import { DaemonError } from "./errors.js";
 import { assertDataDirAllowed, assertLoopbackHost, resolveDataDir } from "./paths.js";
 
 describe("data directory", () => {
+  const homes: string[] = [];
+  function tempHome(): string {
+    const home = mkdtempSync(join(tmpdir(), "maru-paths-test-"));
+    homes.push(home);
+    return home;
+  }
+
+  afterEach(() => {
+    for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true });
+  });
+
   it("uses MARU_HOME when it is set, and ~/.maru otherwise", () => {
     expect(resolveDataDir({ MARU_HOME: "relative/maru" }, "/home/user")).toMatch(/relative\/maru$/);
     expect(resolveDataDir({ MARU_HOME: "  " }, "/home/user")).toBe("/home/user/.maru");
     expect(resolveDataDir({}, "/home/user")).toBe("/home/user/.maru");
+  });
+
+  it("prefers CLASSIFY_HOME over MARU_HOME and existing directories", () => {
+    const home = tempHome();
+    mkdirSync(join(home, ".classify"));
+    mkdirSync(join(home, ".maru"));
+    expect(resolveDataDir({ CLASSIFY_HOME: "relative/classify", MARU_HOME: "relative/maru" }, home)).toBe(
+      resolve("relative/classify"),
+    );
+  });
+
+  it("uses MARU_HOME when CLASSIFY_HOME is absent or blank", () => {
+    const home = tempHome();
+    mkdirSync(join(home, ".classify"));
+    expect(resolveDataDir({ CLASSIFY_HOME: "  ", MARU_HOME: "relative/maru" }, home)).toBe(resolve("relative/maru"));
+    expect(resolveDataDir({ MARU_HOME: "relative/maru" }, home)).toBe(resolve("relative/maru"));
+  });
+
+  it("uses an existing ~/.classify when no override is set", () => {
+    const home = tempHome();
+    mkdirSync(join(home, ".classify"));
+    mkdirSync(join(home, ".maru"));
+    expect(resolveDataDir({}, home)).toBe(join(home, ".classify"));
+    expect(resolveDataDir({ MARU_HOME: "   " }, home)).toBe(join(home, ".classify"));
+  });
+
+  it("keeps ~/.maru when ~/.classify does not exist", () => {
+    const home = tempHome();
+    mkdirSync(join(home, ".maru"));
+    expect(resolveDataDir({}, home)).toBe(join(home, ".maru"));
+    expect(existsSync(join(home, ".classify"))).toBe(false);
+    const fresh = tempHome();
+    expect(resolveDataDir({}, fresh)).toBe(join(fresh, ".maru"));
+    expect(existsSync(join(fresh, ".classify"))).toBe(false);
   });
 
   it("refuses the OpenClaw directory without creating it", () => {
