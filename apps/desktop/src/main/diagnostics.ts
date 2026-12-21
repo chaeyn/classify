@@ -34,7 +34,7 @@ const yesNo = (value: boolean) => (value ? 'yes' : 'no')
 export function diagnosticsReport(input: DiagnosticsInput): string {
   const { app, device, server } = input
   const lines = [
-    `Maru ${app.version} (build ${app.build}) on ${app.platform}-${app.arch}, Electron ${app.electron}`,
+    `Classify ${app.version} (build ${app.build}) on ${app.platform}-${app.arch}, Electron ${app.electron}`,
     `data folder: ${input.userData}`,
     `migrated: ${input.migration.from ? `${input.migration.copied.join(', ')} from ${input.migration.from}` : 'nothing'}`,
     `maru server: ${server.reach ? maruServerReachLabel(server.reach) : 'none'}`,

@@ -203,7 +203,7 @@ const measureMemoryPanesLean = process.argv.includes('--measure-memory-panes-lea
 const primaryInstance = diagMode || measureMemoryMode ? true : app.requestSingleInstanceLock()
 if (!primaryInstance && returnUrlInArgv(process.argv) !== null) app.exit(0)
 
-const DEVICE_NAME = 'Maru (desktop)'
+const DEVICE_NAME = 'Classify (desktop)'
 const DIAG_WAIT_MS = 10_000
 
 type Identity = { devices: DeviceRegistry; access: CloudflareAccess | undefined }
@@ -418,11 +418,11 @@ async function createMainWindow(): Promise<void> {
       pair: async (input) =>
         maruServerService
           ? maruServerService.pair(input)
-          : { ok: false, error: 'The Maru Server connection is not ready yet.' },
+          : { ok: false, error: 'The Classify Server connection is not ready yet.' },
       pairAt: async (reach, code) =>
         maruServerService
           ? maruServerService.pairAt(reach, code)
-          : { ok: false, error: 'The Maru Server connection is not ready yet.' },
+          : { ok: false, error: 'The Classify Server connection is not ready yet.' },
     },
   })
   const stopCleanupScheduler = startCleanupScheduler({
@@ -478,7 +478,7 @@ function openMaruServer({ devices, access }: Identity): MaruServerService {
   const terminalNew = createTerminalNewHandler({
     openTerminal: (input, command) =>
       runsController === null
-        ? Promise.resolve({ ok: false, reason: 'The Maru window is not open on this device.' })
+        ? Promise.resolve({ ok: false, reason: 'The Classify window is not open on this device.' })
         : runsController.openTerminal(input, command),
     window: () => mainWindow,
   })

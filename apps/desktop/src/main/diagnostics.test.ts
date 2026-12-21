@@ -28,7 +28,7 @@ const input = (extra: Partial<DiagnosticsInput> = {}): DiagnosticsInput => ({
 describe('diagnosticsReport', () => {
   it('states the build, the paired server, its status, and the device', () => {
     const text = diagnosticsReport(input())
-    expect(text).toContain('Maru 0.1.0 (build abc1234def56) on darwin-arm64, Electron 45.3.2')
+    expect(text).toContain('Classify 0.1.0 (build abc1234def56) on darwin-arm64, Electron 45.3.2')
     expect(text).toContain('data folder: ~/Library/Application Support/Maru')
     expect(text).toContain('maru server: wss://maru.example.com')
     expect(text).toContain('status: reconnecting: getaddrinfo ENOTFOUND')

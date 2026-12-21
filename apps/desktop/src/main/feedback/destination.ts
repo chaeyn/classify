@@ -31,7 +31,7 @@ const pad = (value: number) => String(value).padStart(2, '0')
 function folderName(at: Date): string {
   const day = `${String(at.getFullYear())}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`
   const time = `${pad(at.getHours())}.${pad(at.getMinutes())}.${pad(at.getSeconds())}`
-  return `Maru feedback ${day} ${time}`
+  return `Classify feedback ${day} ${time}`
 }
 
 function feedbackText(bundle: FeedbackBundle): string {

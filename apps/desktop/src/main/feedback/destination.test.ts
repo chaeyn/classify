@@ -48,7 +48,7 @@ describe('githubIssueDestination', () => {
   it('saves the text, the logs, and the screenshot in a new folder in Downloads', async () => {
     const { destination } = setup()
     const result = await destination.deliver(bundle)
-    const folder = join(downloads, 'Maru feedback 2026-12-10 09.30.05')
+    const folder = join(downloads, 'Classify feedback 2026-12-10 09.30.05')
     expect(result).toEqual({ ok: true, folder })
     expect(readdirSync(folder).sort()).toEqual([
       'daemon.log',
@@ -69,13 +69,13 @@ describe('githubIssueDestination', () => {
   it('shows the folder and opens a prefilled issue that names the saved files', async () => {
     const { destination, showFolder, openExternal } = setup()
     await destination.deliver(bundle)
-    const folder = join(downloads, 'Maru feedback 2026-12-10 09.30.05')
+    const folder = join(downloads, 'Classify feedback 2026-12-10 09.30.05')
     expect(showFolder).toHaveBeenCalledWith(folder)
     const url = new URL(openExternal.mock.calls[0]?.[0] ?? '')
     expect(`${url.origin}${url.pathname}`).toBe('https://github.com/chaeyn/maru/issues/new')
     expect(url.searchParams.get('title')).toBe('The chat stopped scrolling')
     const body = url.searchParams.get('body') ?? ''
-    expect(body).toContain('Maru feedback 2026-12-10 09.30.05')
+    expect(body).toContain('Classify feedback 2026-12-10 09.30.05')
     expect(body).toContain('feedback.txt, main.log, daemon.log, screenshot.png')
     expect(body).not.toContain(downloads)
   })
@@ -84,7 +84,7 @@ describe('githubIssueDestination', () => {
     const { destination, openExternal } = setup()
     const result = await destination.deliver({ ...bundle, logs: [], screenshot: null })
     expect(result.ok).toBe(true)
-    const folder = join(downloads, 'Maru feedback 2026-12-10 09.30.05')
+    const folder = join(downloads, 'Classify feedback 2026-12-10 09.30.05')
     expect(readdirSync(folder)).toEqual(['feedback.txt'])
     const body = new URL(openExternal.mock.calls[0]?.[0] ?? '').searchParams.get('body') ?? ''
     expect(body).not.toContain('screenshot.png')
