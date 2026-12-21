@@ -73,7 +73,9 @@ test('the native module registers the contract API and gates SpeechAnalyzer to i
   assert.match(analyzer, /AssetInventory/);
   const capture = readFileSync(new URL('../ios/ClassifySpeechCapture.swift', import.meta.url), 'utf8');
   assert.match(capture, /AVAudioEngine/);
-  assert.match(capture, /16000/);
+  const audio = readFileSync(new URL('../ios/ClassifySpeechAudio.swift', import.meta.url), 'utf8');
+  assert.match(audio, /16_000/);
+  assert.match(audio, /pcmFormatInt16/);
   const podspec = readFileSync(new URL('../ios/ClassifySpeech.podspec', import.meta.url), 'utf8');
   assert.match(podspec, /:ios => '16\.4'/);
   const index = readFileSync(new URL('../src/index.ts', import.meta.url), 'utf8');

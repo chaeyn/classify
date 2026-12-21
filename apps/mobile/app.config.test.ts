@@ -41,6 +41,10 @@ test('app.json sets the Classify identity, schemes, and permission copy', () => 
   assert.doesNotMatch(cameraOptions.cameraPermission, /\bMaru\b/);
   assert.equal(cameraOptions.microphonePermission, false);
   assert.equal(cameraOptions.recordAudioAndroid, false);
+  assert.match(expo.ios.infoPlist.NSMicrophoneUsageDescription, /Classify/);
+  assert.match(expo.ios.infoPlist.NSSpeechRecognitionUsageDescription, /Classify/);
+  assert.doesNotMatch(expo.ios.infoPlist.NSMicrophoneUsageDescription, /\bMaru\b/);
+  assert.doesNotMatch(expo.ios.infoPlist.NSSpeechRecognitionUsageDescription, /\bMaru\b/);
   const imagePicker = expo.plugins.find(
     (plugin: unknown) => Array.isArray(plugin) && plugin[0] === 'expo-image-picker',
   );
