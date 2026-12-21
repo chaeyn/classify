@@ -98,9 +98,13 @@ describe('device registry', () => {
     expect(logs).toEqual([expect.stringContaining('secure storage is unavailable')])
   })
 
-  it('creates a new identity when the saved key no longer decrypts', async () => {
+  it('creates a new identity when the saved key no longer decrypts without logging ciphertext', async () => {
     const disk = memoryFile()
     const original = await loadDeviceRegistry({ file: disk.file, secrets: secretBox() })
+    const storedBefore = JSON.parse(disk.text() ?? '{}') as {
+      sealedPrivateKey: string
+      noisePrivateKeyPem: string
+    }
     const logs: string[] = []
 
     const replaced = await loadDeviceRegistry({
@@ -114,7 +118,28 @@ describe('device registry', () => {
     expect(replaced.persistent).toBe(true)
     expect(replaced.deviceId).not.toBe(original.deviceId)
     expect(disk.text()).toContain(replaced.deviceId)
-    expect(logs).toEqual([expect.stringContaining('pair it with Maru Server again')])
+    expect(disk.text()).not.toContain('PRIVATE KEY')
+    expect(logs).toEqual([expect.stringContaining('pair it with Classify Server again')])
+    expect(logs[0]).not.toContain(storedBefore.sealedPrivateKey)
+    expect(logs[0]).not.toContain(storedBefore.noisePrivateKeyPem)
+  })
+
+  it('recovers cleanly when decryptStringAsync times out under boundedSecrets', async () => {
+    const disk = memoryFile()
+    const original = await loadDeviceRegistry({ file: disk.file, secrets: secretBox() })
+    const logs: string[] = []
+    const replaced = await loadDeviceRegistry({
+      file: disk.file,
+      secrets: boundedSecrets(
+        secretBox({ decryptStringAsync: () => new Promise<never>(() => undefined) }),
+        20,
+      ),
+      log: (message) => logs.push(message),
+    })
+
+    expect(replaced.persistent).toBe(true)
+    expect(replaced.deviceId).not.toBe(original.deviceId)
+    expect(logs).toEqual([expect.stringContaining('did not answer within')])
   })
 
   it('creates a new identity when the saved file is not a device identity', async () => {
