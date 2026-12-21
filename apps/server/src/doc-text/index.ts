@@ -31,7 +31,7 @@ export function documentText(bytes: Uint8Array): DocText {
   if (isPdf(bytes)) return { kind: "pdf", text: pdfText(bytes) };
   const text = plainText(bytes);
   if (text !== null) return { kind: "text", text };
-  throw new DocTextError("Maru reads HWP, HWPX, PDF, DOCX, XLSX, PPTX, and plain text; this file is none of them");
+  throw new DocTextError("Classify reads HWP, HWPX, PDF, DOCX, XLSX, PPTX, and plain text; this file is none of them");
 }
 
 function plainText(bytes: Uint8Array): string | null {

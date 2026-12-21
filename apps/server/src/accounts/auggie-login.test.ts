@@ -145,7 +145,7 @@ describe("Auggie sign-in driven by Maru Server", () => {
     expect(phases(world).at(-1)).toEqual({ phase: "failed", reason: "the sign-in was cancelled" });
 
     world.services.db.prepare("INSERT INTO devices (id, name, kind, paired_at) VALUES ('dev-laptop', 'test-box', 'joined', ?)").run("2026-01-02T03:04:05.000Z");
-    const elsewhere = "Auggie signs in through Maru Server on the main device only; run auggie auth login --headless --json on test-box";
+    const elsewhere = "Auggie signs in through Classify Server on the main device only; run auggie auth login --headless --json on test-box";
     await expect(callMethod(world.daemon.socketPath, "account.signIn", { id: "dev-laptop", engine: "auggie" })).rejects.toMatchObject({
       code: "unavailable",
       message: elsewhere,

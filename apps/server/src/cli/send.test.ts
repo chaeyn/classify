@@ -81,7 +81,7 @@ describe("maru send to an older server", () => {
     const old = await olderServer();
     await expect(
       runSend({ text: "", post: "file", files: ["a.png", "b.png"] }, old.socketPath, env, "/bot"),
-    ).rejects.toThrow("This needs a newer Maru server to send several files in one message");
+    ).rejects.toThrow("This needs a newer Classify Server to send several files in one message");
     expect(old.bodies).toMatchObject([{ params: { post: "file", files: ["/bot/a.png", "/bot/b.png"] } }]);
     expect(old.bodies[0]).not.toHaveProperty("params.file");
   });

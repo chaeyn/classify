@@ -159,7 +159,7 @@ describe("iCloud on a joined Mac, for a bot on the home server", () => {
     });
     const contacts = await call(made, id, "icloud_contacts_search", { query: "Test Person" });
     expect(contacts).toMatchObject({ ok: true, result: { isError: true } });
-    expect(JSON.stringify(contacts)).toContain("Contacts is not allowed for Maru on this Mac");
+    expect(JSON.stringify(contacts)).toContain("Contacts is not allowed for Classify on this Mac");
     expect(made.ran.at(-1)?.request).toEqual({ op: "contacts", query: "Test Person", limit: 20 });
     expect(made.ran.every((entry) => entry.args.join(" ") === "-l JavaScript")).toBe(true);
   });

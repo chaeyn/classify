@@ -37,8 +37,8 @@ export async function runCardOnDevice(host: DeviceRunHost, card: DeviceRunCard, 
       exitCode = 0;
       output =
         opened === "app"
-          ? `Opened in Maru Terminal on ${device.name}.`
-          : `No Maru app is connected on ${device.name}; opened in its system terminal.`;
+          ? `Opened in Classify Terminal on ${device.name}.`
+          : `No Classify app is connected on ${device.name}; opened in its system terminal.`;
       audit(host, card, deviceId, opened === "app" ? "opened app" : "opened os");
     } catch (error) {
       if (!(error instanceof NoTerminalError)) throw error;

@@ -274,7 +274,7 @@ describe("voice sessions", () => {
     const { voice } = setup(engine({ ready: false, reason: "not_installed" }));
     await expect(voice.open({}, null)).rejects.toMatchObject({
       code: "unavailable",
-      message: "No speech-to-text engine is ready on Maru Server (cohere-nano: not installed).",
+      message: "No speech-to-text engine is ready on Classify Server (cohere-nano: not installed).",
     });
     await expect(voice.status()).resolves.toEqual({
       stt: [{ engine: "cohere-nano", backend: "builtin", remote: false, ready: false, reason: "not_installed" }],

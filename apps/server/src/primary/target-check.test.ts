@@ -45,11 +45,11 @@ describe("the target section of primary.check", () => {
     ).map((blocker) => blocker.text);
     expect(texts).toEqual([
       "test-box runs win32. The main device must run Linux or macOS.",
-      "test-box has Node 22.3.0. Maru needs Node 24 or newer.",
+      "test-box has Node 22.3.0. Classify needs Node 24 or newer.",
       "test-box needs tmux 3.2 or newer.",
       "test-box has 1.0 GB free. The move needs 3.0 GB.",
-      "Maru on test-box is another version. Install the same line there, then check again.",
-      "test-box already holds a main device with its own data. Maru never overwrites it.",
+      "Classify on test-box is another version. Install the same line there, then check again.",
+      "test-box already holds a main device with its own data. Classify never overwrites it.",
     ]);
   });
 

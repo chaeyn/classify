@@ -133,10 +133,10 @@ describe("Claude Workers on the Agent SDK for an API-key bot", () => {
     const world = await bootSdkWorld();
     await startSdk(world, "wrk-restart", "long task");
     const firstSession = world.sdk.last.options.sessionId;
-    world.services.db.prepare("UPDATE workers SET progress = ? WHERE id = 'wrk-restart'").run("Maru Server restarted, so the worker's agent process ended");
+    world.services.db.prepare("UPDATE workers SET progress = ? WHERE id = 'wrk-restart'").run("Classify Server restarted, so the worker's agent process ended");
     await callMethod(world.daemon.socketPath, "worker.stop", { id: "wrk-restart", key: "k-stop-r" });
     await settled(world, "wrk-restart", (status) => status === "cancelled", "the stop");
-    world.services.db.prepare("UPDATE workers SET progress = ? WHERE id = 'wrk-restart'").run("Maru Server restarted, so the worker's agent process ended");
+    world.services.db.prepare("UPDATE workers SET progress = ? WHERE id = 'wrk-restart'").run("Classify Server restarted, so the worker's agent process ended");
     await callMethod(world.daemon.socketPath, "worker.rerun", { id: "wrk-restart", key: "k-rerun-r" });
     expect(world.sdk.last.options.resume).toBe(firstSession);
   }, 30_000);

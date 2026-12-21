@@ -132,7 +132,7 @@ export async function installEngine(
   if (plan.command === null)
     return {
       outcome: "failed",
-      error: `${engine.label} has no command Maru can run. Use the vendor's install page.`,
+      error: `${engine.label} has no command Classify can run. Use the vendor's install page.`,
       url: plan.url,
     };
   const found = await resolveEngine(engine, env);
@@ -153,7 +153,7 @@ export async function installEngine(
   if (!after.found)
     return {
       outcome: "failed",
-      error: `${engine.label} was installed but Maru could not find it.`,
+      error: `${engine.label} was installed but Classify could not find it.`,
       url: plan.url,
     };
   return { outcome: "ok" };

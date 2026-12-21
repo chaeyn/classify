@@ -181,7 +181,7 @@ function approvalAsker(host: WorkerHost, worker: Worker): AskTool {
 }
 
 function cliFallbackReason(device: string, why: string): string {
-  return `The Claude Agent SDK ${why} (${device}), so this Worker runs Claude Code in a terminal instead. Maru never puts the API key on a command line, so Claude Code uses the sign-in of ${device}.`;
+  return `The Claude Agent SDK ${why} (${device}), so this Worker runs Claude Code in a terminal instead. Classify never puts the API key on a command line, so Claude Code uses the sign-in of ${device}.`;
 }
 
 function fallbackToCli(host: WorkerHost, worker: Worker, place: WorkerPlace, reason: string, launchCli: LaunchCli): Promise<Worker> {

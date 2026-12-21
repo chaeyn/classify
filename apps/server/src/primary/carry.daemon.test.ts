@@ -295,7 +295,7 @@ describe("carrying the main device to a target", () => {
     expect(checked.blockers).toEqual([
       {
         on: "target",
-        text: "test-box already holds a main device with its own data. Maru never overwrites it.",
+        text: "test-box already holds a main device with its own data. Classify never overwrites it.",
       },
     ]);
     await expect(

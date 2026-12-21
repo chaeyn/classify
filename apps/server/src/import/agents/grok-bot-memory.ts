@@ -457,7 +457,7 @@ function cronSchedule(
   ) {
     return { ok: false, reason: "not a five-field cron expression" };
   }
-  if (dayText !== "*" || monthText !== "*") return { ok: false, reason: "a day-of-month or month rule has no Maru form" };
+  if (dayText !== "*" || monthText !== "*") return { ok: false, reason: "a day-of-month or month rule has no Classify form" };
   const minutes = expand(minuteText, MINUTE);
   const hours = expand(hourText, HOUR);
   const weekdays = expand(weekdayText, WEEKDAY);
@@ -465,15 +465,15 @@ function cronSchedule(
   if (hourText === "*" && weekdayText === "*" && (minuteText === "*" || minuteText.startsWith("*/"))) {
     const every = minuteText === "*" ? 1 : Number(minuteText.slice(2));
     if (!Number.isInteger(every) || every < 1 || 60 % every !== 0) {
-      return { ok: false, reason: "an interval that does not divide an hour has no Maru form" };
+      return { ok: false, reason: "an interval that does not divide an hour has no Classify form" };
     }
     return { ok: true, schedule: { kind: "every", minutes: every } };
   }
-  if (hourText.includes("*")) return { ok: false, reason: "a rule that fires every hour has no Maru form" };
-  if (minuteText.includes("*")) return { ok: false, reason: "a rule that fires every minute has no Maru form" };
+  if (hourText.includes("*")) return { ok: false, reason: "a rule that fires every hour has no Classify form" };
+  if (minuteText.includes("*")) return { ok: false, reason: "a rule that fires every minute has no Classify form" };
   const times: { hour: number; minute: number }[] = [];
   for (const hour of hours) for (const minute of minutes) times.push({ hour, minute });
-  if (times.length > CLOCK_LIMIT) return { ok: false, reason: "more times than a Maru schedule holds" };
+  if (times.length > CLOCK_LIMIT) return { ok: false, reason: "more times than a Classify schedule holds" };
   const days = [...new Set(weekdays.map((day) => (day === 7 ? 0 : day)))].sort((left, right) => left - right);
   if (days.length === 0) return { ok: false, reason: "a field of this expression cannot be read" };
   return { ok: true, schedule: { kind: "weekly", days, times, tz: zone } };

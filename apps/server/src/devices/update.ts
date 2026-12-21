@@ -7,7 +7,7 @@ import { listDevices, readDevice, readDeviceRequests } from "./devices.js";
 
 /** An install builds the release, so the ask gets longer than the 30 seconds a request without a part normally has. */
 const DEVICE_UPDATE_ASK_MS = 10 * 60_000;
-const NEEDS_NEWER = "This needs a newer Maru on";
+const NEEDS_NEWER = /^This needs a newer (?:Maru|Classify) on /;
 const LAST_VERSION_WITHOUT_DEVICE_UPDATE = "0.2.5";
 
 type Outcome = Result<"devices.update">["devices"][number];
@@ -43,7 +43,7 @@ async function askUpdate(db: DatabaseSync, device: Device, version: string): Pro
     return { ...base, state: answer.to === answer.from ? "current" : "started" };
   } catch (error) {
     const message = error instanceof MethodError ? error.message : "the update failed";
-    if (error instanceof MethodError && error.code === "unavailable" && message.startsWith(NEEDS_NEWER)) {
+    if (error instanceof MethodError && error.code === "unavailable" && NEEDS_NEWER.test(message)) {
       return { ...base, state: "old", message };
     }
     const workers = error instanceof MethodError && error.code === "conflict" ? busyWorkers(message) : null;

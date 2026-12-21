@@ -177,7 +177,7 @@ describe("carrying over ssh", () => {
     ]);
     const target = sshCarryTarget({ host: "test-box", serverDir, run });
     await expect(target.probe()).rejects.toThrow(
-      /node is required\. Maru needs Node 24 or newer, and `node -v` must work over non-interactive ssh/,
+      /node is required\. Classify needs Node 24 or newer, and `node -v` must work over non-interactive ssh/,
     );
   });
 });

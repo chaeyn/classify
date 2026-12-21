@@ -229,7 +229,7 @@ describe("work on a joined device", () => {
       callMethod(made.primary.socketPath, "device.exec", { device: made.device, command: ["echo", "ok"] }),
     ).rejects.toMatchObject({
       code: "unavailable",
-      message: "device test-mac is offline. Maru must be running on it. Ask whether to wait, then run this again with --wait <seconds>.",
+      message: "device test-mac is offline. Classify must be running on it. Ask whether to wait, then run this again with --wait <seconds>.",
     });
     await expect(
       callMethod(made.primary.socketPath, "device.find", { device: made.device, glob: "*.txt", waitSeconds: 1 }),
@@ -336,7 +336,7 @@ describe("copying files to and from a joined device", () => {
       callMethod(made.primary.socketPath, "device.pull", { device: made.device, path: "~/a.bin", offset: 0 }),
     ).rejects.toMatchObject({
       code: "unavailable",
-      message: "device test-mac is offline. Maru must be running on it. Ask whether to wait, then run this again with --wait <seconds>.",
+      message: "device test-mac is offline. Classify must be running on it. Ask whether to wait, then run this again with --wait <seconds>.",
     });
   });
 });

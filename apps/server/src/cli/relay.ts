@@ -72,7 +72,7 @@ function relayWorkerDir(): string {
   for (const candidate of candidates) {
     if (existsSync(join(candidate, "wrangler.jsonc"))) return candidate;
   }
-  throw new DaemonError("unavailable", "the relay worker files are missing from this Maru Server install");
+  throw new DaemonError("unavailable", "the relay worker files are missing from this Classify Server install");
 }
 
 function formatRelays(relays: readonly string[]): string {
@@ -93,7 +93,7 @@ export async function runRelay(args: RelayArgs, deps: RelayDeps): Promise<CliRes
   const dir = deps.relayDir ?? relayWorkerDir();
   const config = join(dir, "wrangler.jsonc");
   if (!existsSync(config)) {
-    throw new DaemonError("unavailable", "the relay worker files are missing from this Maru Server install");
+    throw new DaemonError("unavailable", "the relay worker files are missing from this Classify Server install");
   }
   const wrangler = wranglerCommand(config);
   const result = await deps.run(wrangler.command, wrangler.args);

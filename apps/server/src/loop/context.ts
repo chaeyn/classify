@@ -141,7 +141,7 @@ function decisionsSection(text: string): ContextSection {
 }
 
 function commandsSection(text: string): ContextSection {
-  return headed("commands", "Maru", text);
+  return headed("commands", "Classify", text);
 }
 
 function budgetNoteSection(note: string): ContextSection {

@@ -86,7 +86,7 @@ describe("installing an engine CLI", () => {
     const outcome = await installEngine("claude", env, run);
     expect(outcome).toMatchObject({
       outcome: "failed",
-      error: "Claude Code was installed but Maru could not find it.",
+      error: "Claude Code was installed but Classify could not find it.",
     });
   });
 

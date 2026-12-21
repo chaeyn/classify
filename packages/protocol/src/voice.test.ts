@@ -75,7 +75,7 @@ describe("voice methods", () => {
     for (const method of VOICE_METHODS) {
       expect(supports(answer.value.features ?? null, method)).toBe(false);
       expect(new FeatureMissingError({ side: "server", feature: method }).message).toBe(
-        "This needs a newer Maru Server. Update Maru Server.",
+        "This needs a newer Classify Server. Update Classify Server.",
       );
     }
   });

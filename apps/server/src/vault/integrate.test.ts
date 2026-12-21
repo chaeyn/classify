@@ -123,13 +123,13 @@ describe("integrate in the tidy job", () => {
     expect(read("Categories/Projects.md")).toBe(
       "---\nmaru: tidy\n---\nWork with a deadline\n\n- [[Ideas/Launch ideas]]: Party ideas for the launch\n- [[Projects/Launch]]: The beta launch plan\n",
     );
-    expect(read("Index.md")).toBe("---\nmaru: tidy\n---\nCategories of this vault. Maru keeps this note.\n\n- [[Categories/Cooking]]: Recipes\n- [[Categories/Projects]]: Work with a deadline\n");
+    expect(read("Index.md")).toBe("---\nmaru: tidy\n---\nCategories of this vault. Classify keeps this note.\n\n- [[Categories/Cooking]]: Recipes\n- [[Categories/Projects]]: Work with a deadline\n");
     expect(read("Home.md")).toBe("---\nmaru: tidy\n---\nA vault about the beta launch. Start with Projects.\n");
     expect(read("Projects/Launch.md")).toBe(NOTES["Projects/Launch.md"]);
     expect(review()).toEqual(["Review/2026-12-12 Link Launch.md"]);
     expect(read("Review/2026-12-12 Link Launch.md")).toContain("kind: link");
     expect(read("Review/2026-12-12 Link Launch.md")).toContain("Add a link from [[Projects/Launch]] to [[Ideas/Launch ideas]].");
-    expect(git(root, "log", "-1", "--format=%an|%s").trim()).toBe("Maru|tidy: 4 notes, 1 proposal");
+    expect(git(root, "log", "-1", "--format=%an|%s").trim()).toBe("Classify|tidy: 4 notes, 1 proposal");
     expect(untidied()).toEqual(["Categories/Cooking.md", "Categories/Projects.md", "Home.md", "Index.md"]);
 
     await tick();

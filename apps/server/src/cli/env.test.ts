@@ -77,7 +77,7 @@ describe("maru env ls", () => {
     try {
       const refused = runEnv({ action: "ls" }, socketPath, {});
       await expect(refused).rejects.toThrow(FeatureMissingError);
-      await expect(refused).rejects.toThrow("This needs a newer Maru Server. Update Maru Server.");
+      await expect(refused).rejects.toThrow("This needs a newer Classify Server. Update Classify Server.");
       expect(methods).toEqual(["env.list"]);
     } finally {
       await new Promise<void>((resolve) => {

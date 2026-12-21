@@ -37,7 +37,7 @@ describe("bot-turn eval test set", () => {
       expect(tools.map((tool) => tool.function?.name)).toEqual(MODEL_TOOLS.map((tool) => tool.name));
       const messages = body["messages"] as readonly { readonly role?: string; readonly content?: unknown }[];
       expect(messages[0]?.role).toBe("system");
-      expect(String(messages[0]?.content)).toContain("# Maru");
+      expect(String(messages[0]?.content)).toContain("# Classify");
       expect(String(messages[0]?.content)).toContain("# Skills");
       expect(String(messages[0]?.content)).toContain("# Routing");
       expect(messages.at(-1)?.role).toBe("user");

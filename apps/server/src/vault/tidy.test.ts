@@ -124,7 +124,7 @@ describe("the tidy job", () => {
       "School/Hidden.md": "Links to [[Secret plan]].\n",
     });
     await tick();
-    expect(commits()).toEqual(["Maru|tidy: 1 note, 2 proposals"]);
+    expect(commits()).toEqual(["Classify|tidy: 1 note, 2 proposals"]);
     const review = vault.index.paths().filter((path) => path.startsWith("Review/")).sort();
     const date = new Date(Date.now() + 2 * 24 * HOUR).toISOString().slice(0, 10);
     expect(review).toEqual([`Review/${date} Broken links in Broken.md`, `Review/${date} Empty note Empty.md`, "Review/Stale tasks.md"]);

@@ -69,15 +69,15 @@ export function displayVersion(version: string): string {
 }
 
 export function desktopUpdateText(minDesktop: string, desktop: string): string {
-  return `Update Maru to ${displayVersion(minDesktop)} or newer. This app is ${displayVersion(desktop)}.`;
+  return `Update Classify to ${displayVersion(minDesktop)} or newer. This app is ${displayVersion(desktop)}.`;
 }
 
 export function serverUpdateText(minServer: string, server: string): string {
-  return `Update Maru Server to ${displayVersion(minServer)} or newer. This server is ${displayVersion(server)}.`;
+  return `Update Classify Server to ${displayVersion(minServer)} or newer. This server is ${displayVersion(server)}.`;
 }
 
 export function missingServerText(minServer: string): string {
-  return `Update Maru Server to ${displayVersion(minServer)} or newer. This server did not report a release version.`;
+  return `Update Classify Server to ${displayVersion(minServer)} or newer. This server did not report a release version.`;
 }
 
 export type PeerCheck = {

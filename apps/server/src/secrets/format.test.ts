@@ -38,8 +38,8 @@ describe("secrets.enc", () => {
     const header = Buffer.from(sealed);
     const version = header[4] ?? 0;
     header[4] = version ^ 0xff;
-    expect(() => openSealed(header, key)).toThrow(/not a Maru sealed store/);
-    expect(() => openSealed(sealed.subarray(0, 8), key)).toThrow(/not a Maru sealed store/);
+    expect(() => openSealed(header, key)).toThrow(/not a Classify sealed store/);
+    expect(() => openSealed(sealed.subarray(0, 8), key)).toThrow(/not a Classify sealed store/);
     expect(() => sealBytes(secret, Buffer.alloc(16), "raw", randomBytes(SALT_BYTES), 0)).toThrow(/32 bytes/);
   });
 });

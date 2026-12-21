@@ -138,7 +138,7 @@ export function engineStates(surveyed: readonly Surveyed<Engine>[]): VoiceEngine
 export function noEngineError(surveyed: readonly Surveyed<Engine>[], kind = "speech-to-text"): MethodError {
   const missing = surveyed.flatMap(({ engine, check }) => (check.ready ? [] : [`${engine.id}: ${REASON_TEXT[check.reason]}`]));
   const detail = missing.length === 0 ? "none is set up" : missing.join("; ");
-  return new MethodError("unavailable", `No ${kind} engine is ready on Maru Server (${detail}).`);
+  return new MethodError("unavailable", `No ${kind} engine is ready on Classify Server (${detail}).`);
 }
 
 export async function transcribe(

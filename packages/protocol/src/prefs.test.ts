@@ -36,7 +36,7 @@ describe("hidden bots compatibility", () => {
     expect(parsed.ok ? parsed.value.hidden : ["unexpected"]).toBeUndefined();
     expect(supports(["prefs.get", "prefs.pins.set"], "prefs.hidden.set")).toBe(false);
     const missing = new FeatureMissingError({ side: "server", feature: "prefs.hidden.set" });
-    expect(missing.message).toBe("This needs a newer Maru Server. Update Maru Server.");
+    expect(missing.message).toBe("This needs a newer Classify Server. Update Classify Server.");
   });
 
   it("parses the hidden prefs event", () => {

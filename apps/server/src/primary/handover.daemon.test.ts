@@ -480,7 +480,7 @@ describe("handing over the main device", () => {
       }),
     ).rejects.toThrow("Not moved back.");
     expect(questions).toEqual([
-      "test-box could not be told to stop. If it still runs, it keeps acting as a main device. Stop Maru there first. Go back anyway? [y/N] ",
+      "test-box could not be told to stop. If it still runs, it keeps acting as a main device. Stop Classify there first. Go back anyway? [y/N] ",
     ]);
     expect(existsSync(movedCopy(source.dataDirPath))).toBe(true);
   });

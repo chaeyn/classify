@@ -98,7 +98,7 @@ function macWay(route: MacRoute, deviceId: string): MacWay {
   const db = route.db();
   const device = db === null || deviceId === "" ? null : readDevice(db, deviceId);
   if (db === null || device === null || device.revoked) {
-    return { ok: false, message: "The Mac for this connection is no longer joined to Maru. Open Maru on that Mac and join it again." };
+    return { ok: false, message: "The Mac for this connection is no longer joined to Classify. Open Classify on that Mac and join it again." };
   }
   if (device.kind === "primary" && readPrimary(db) === device.id) {
     const local = route.local;
@@ -129,7 +129,7 @@ function macWay(route: MacRoute, deviceId: string): MacWay {
 }
 
 export function offlineText(name: string): string {
-  return `${name} is offline. Open Maru on ${name} or wake it, then try again.`;
+  return `${name} is offline. Open Classify on ${name} or wake it, then try again.`;
 }
 
 function failureText(error: unknown, name: string): string {

@@ -951,7 +951,7 @@ function refuseMcpTokenCaller(caller: Caller): void {
   if (caller.kind === "bot") throw new MethodError("forbidden", "a bot cannot manage MCP tokens");
 }
 
-function refuseUnlessPerson(db: DatabaseSync, caller: Caller, action = "update Maru Server"): void {
+function refuseUnlessPerson(db: DatabaseSync, caller: Caller, action = "update Classify Server"): void {
   if (caller.kind === "local") return;
   if (caller.kind === "device" && readDevice(db, caller.id)?.kind === "client") return;
   throw new MethodError("forbidden", `only the person can ${action}`);

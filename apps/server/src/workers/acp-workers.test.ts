@@ -134,7 +134,7 @@ describe("GitHub Copilot Workers over ACP", () => {
     await until(() => mark(world, "prompts"), (value) => value === "1", "the prompt to reach the agent");
     await restartCopilotWorld(world);
     const lost = await settled(world, "wrk-lost", (worker) => worker.capabilities.length === 1, "the lost run to settle");
-    expect(lost).toMatchObject({ status: "done", capabilities: ["rerun"], progress: "Maru Server restarted, so the worker's agent process ended" });
+    expect(lost).toMatchObject({ status: "done", capabilities: ["rerun"], progress: "Classify Server restarted, so the worker's agent process ended" });
   }, 30_000);
 
   it("refuses an agent that is not installed or not connected", async () => {

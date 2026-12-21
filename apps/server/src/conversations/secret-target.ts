@@ -98,7 +98,7 @@ function resolveDevice(db: DatabaseSync, ref: string): Device {
   if (named.length > 1 && direct === null) throw new MethodError("invalid_params", `more than one device is named ${ref}; use its id`);
   if (found === undefined) throw new MethodError("invalid_params", `no device ${ref}`);
   if (found.revoked) throw new MethodError("invalid_params", `the device ${found.name} is revoked`);
-  if (found.kind === "client") throw new MethodError("invalid_params", `${found.name} only shows Maru; it has no files Maru can write`);
+  if (found.kind === "client") throw new MethodError("invalid_params", `${found.name} only shows Classify; it has no files Classify can write`);
   return found;
 }
 

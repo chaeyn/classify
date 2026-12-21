@@ -17,7 +17,7 @@ import { pairWithPrimary } from "./pair.js";
 import { parseJoinReach, parsePrimary, reachText } from "./primary.js";
 
 export const HOLDS_CONVERSATIONS = "This Mac holds conversations. Move the main device in Settings → Devices instead.";
-export const SERVER_RUNNING = "Maru Server is running for this data directory. Stop it before you join again.";
+export const SERVER_RUNNING = "Classify Server is running for this data directory. Stop it before you join again.";
 
 const REPLACED = [
   DATABASE_FILENAME,

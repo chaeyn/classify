@@ -70,10 +70,10 @@ describe("maru team memory on an old server", () => {
       const result = await run(["team", "memory", "ls"], { env: { MARU_HOME: dir }, home: dir });
       expect(result.exitCode).toBe(1);
       expect(result.stdout).toBe("");
-      expect(result.stderr).toBe("maru: This needs a newer Maru Server. Update Maru Server.\n");
+      expect(result.stderr).toBe("maru: This needs a newer Classify Server. Update Classify Server.\n");
       const changed = await run(["team", "memory", "add", "A test rule.", "--team", "team-1"], { env: { MARU_HOME: dir }, home: dir });
       expect(changed.exitCode).toBe(1);
-      expect(changed.stderr).toBe("maru: This needs a newer Maru Server. Update Maru Server.\n");
+      expect(changed.stderr).toBe("maru: This needs a newer Classify Server. Update Classify Server.\n");
       expect(methods).toEqual(["team.memory.read", "team.memory.change"]);
     } finally {
       await new Promise<void>((resolve) => {

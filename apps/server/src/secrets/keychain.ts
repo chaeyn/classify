@@ -60,7 +60,7 @@ export function securityKeychain(run: CommandRunner = runCommand): Keychain {
       if (key === null) {
         throw new DaemonError(
           "keychain",
-          "the Keychain item maru-sealing-key is not a 32-byte key. Maru will not replace it and does not write a plain-text key file.",
+          "the Keychain item maru-sealing-key is not a 32-byte key. Classify will not replace it and does not write a plain-text key file.",
         );
       }
       return key;

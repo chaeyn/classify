@@ -24,7 +24,7 @@ describe("notes MCP over stdio", () => {
     const { home, dataDir } = tempHome();
     const daemon = await startDaemon({ dataDir, port: 0, home, platform: "linux", stderr: () => undefined });
     running.push(daemon);
-    const vault = join(home, "Maru Vault");
+    const vault = join(home, "Classify Vault");
     expect(existsSync(join(vault, "README.md"))).toBe(true);
     const client = await connectStdio(daemon.socketPath);
     const names = (await client.listTools()).tools.map((tool) => tool.name).sort();

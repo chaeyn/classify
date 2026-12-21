@@ -215,7 +215,7 @@ export function resident<Request extends object, Reply extends object>(options: 
     pid: () => worker?.child.pid ?? null,
     stop() {
       stopIdle();
-      if (worker !== null) kill(worker, "Maru Server stopped");
+      if (worker !== null) kill(worker, "Classify Server stopped");
     },
   };
 }

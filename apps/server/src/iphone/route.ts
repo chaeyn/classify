@@ -111,7 +111,7 @@ function wayTo(route: IphoneRoute, target: Target): Way {
   const asks = route.asks();
   const device = db === null || target.id === "" ? null : readDevice(db, target.id);
   if (device === null || device.revoked || device.kind !== "joined" || asks === null) {
-    return { ok: false, message: "The computer for this iPhone connection is no longer joined to Maru. Connect the iPhone again from the computer it plugs into." };
+    return { ok: false, message: "The computer for this iPhone connection is no longer joined to Classify. Connect the iPhone again from the computer it plugs into." };
   }
   if (!asks.online(device.id)) return { ok: false, message: offlineText(device.name) };
   return {
@@ -145,11 +145,11 @@ function wayTo(route: IphoneRoute, target: Target): Way {
 }
 
 export function offlineText(name: string): string {
-  return `${name} is offline, and the iPhone on this connection is reached through that computer. Open Maru on ${name} or wake it, then try again.`;
+  return `${name} is offline, and the iPhone on this connection is reached through that computer. Open Classify on ${name} or wake it, then try again.`;
 }
 
 function notSupportedText(name: string): string {
-  return `${name} cannot reach an iPhone: iph runs only on a Mac or a Windows computer. Connect the iPhone from a Mac that runs Maru.`;
+  return `${name} cannot reach an iPhone: iph runs only on a Mac or a Windows computer. Connect the iPhone from a Mac that runs Classify.`;
 }
 
 function failureText(error: unknown, name: string): string {

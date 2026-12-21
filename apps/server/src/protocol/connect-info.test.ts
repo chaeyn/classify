@@ -39,7 +39,7 @@ describe("connect.info", () => {
     expect(supports(["hello", "app.version"], "connect.info")).toBe(false);
     expect(supports(["hello", "app.version", "connect.info"], "connect.info")).toBe(true);
     expect(featureMissingText({ side: "server", feature: "connect.info" })).toBe(
-      "This needs a newer Maru Server. Update Maru Server.",
+      "This needs a newer Classify Server. Update Classify Server.",
     );
   });
 

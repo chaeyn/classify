@@ -1336,7 +1336,7 @@ describe('team reroute', () => {
     const { chat } = await setup(server)
     expect(await chat.rerouteTeamPost('post-1', 'scout')).toEqual({
       ok: false,
-      error: 'This needs a newer Maru Server. Update Maru Server.',
+      error: 'This needs a newer Classify Server. Update Classify Server.',
     })
   })
 })

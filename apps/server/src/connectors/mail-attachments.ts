@@ -88,7 +88,7 @@ function saved(payload: Record<string, unknown>, saver: AttachmentSaver | undefi
   const rest: Record<string, unknown> = { ...payload };
   delete rest["data"];
   delete rest["encoding"];
-  if (saver === undefined) return { ...rest, error: "Maru could not save the file: this call has no bot folder." };
+  if (saver === undefined) return { ...rest, error: "Classify could not save the file: this call has no bot folder." };
   const bytes = Buffer.from(String(payload["data"]), "base64url");
   const messageId = typeof payload["messageId"] === "string" ? payload["messageId"] : undefined;
   const outcome = saver(messageId, String(payload["name"]), bytes);

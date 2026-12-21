@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
-export const MARU_AUTHOR = "Maru";
+export const MARU_AUTHOR = "Classify";
 
 const IDENTITY = ["-c", `user.name=${MARU_AUTHOR}`, "-c", "user.email=maru@maru.invalid", "-c", "commit.gpgsign=false"];
 const TIMEOUT_MS = 30_000;

@@ -89,7 +89,7 @@ export function answerMoved(
             ok: false,
             error: {
               code: "moved",
-              message: `Maru moved to ${moved.name}.`,
+              message: `Classify moved to ${moved.name}.`,
               moved,
             },
           }),

@@ -301,7 +301,7 @@ function sessionReport(messages: number): string {
     "| skills | 0 | 0 |",
     "",
     "Skipped:",
-    `- session ${MARU_ID}: a Maru Worker`,
+    `- session ${MARU_ID}: a Classify Worker`,
     `- session ${BARE_PATH}: unsupported format`,
     `- transcript ${DESKTOP_PATH}:8: did not parse`,
     "- transcript session_index.jsonl:2: did not parse",
@@ -320,7 +320,7 @@ function fallbackReport(): string {
     "| skills | 0 | 0 |",
     "",
     "Skipped:",
-    `- session ${OWNED_ID}: a Maru Worker`,
+    `- session ${OWNED_ID}: a Classify Worker`,
     `- session ${DUP_ID}: duplicate session`,
     "",
   ].join("\n");

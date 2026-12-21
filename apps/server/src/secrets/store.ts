@@ -19,7 +19,7 @@ import { CREDENTIAL_NAME, CREDENTIALS_DIRECTORY_ENV, isNotionSecretId, SECRETS_F
 export {  SECRETS_FILENAME };
 
 const NO_KEY_LINUX =
-  "no sealing key. On Linux the daemon reads a 32-byte systemd credential named maru-sealing-key from $CREDENTIALS_DIRECTORY, which `maru service install` sets up. That directory is not set, and `maru unlock` has not given a passphrase. Maru does not write a plain-text key file.";
+  "no sealing key. On Linux the daemon reads a 32-byte systemd credential named maru-sealing-key from $CREDENTIALS_DIRECTORY, which `maru service install` sets up. That directory is not set, and `maru unlock` has not given a passphrase. Classify does not write a plain-text key file.";
 
 const SECRET_FIELDS = new Set([
   "secret",
@@ -238,7 +238,7 @@ async function resolveStartup(
   }
   state.reason = platform === "linux"
     ? NO_KEY_LINUX
-    : "no sealing key. This system has no systemd credential and no Keychain. Run `maru unlock` to give a passphrase. Maru does not write a plain-text key file.";
+    : "no sealing key. This system has no systemd credential and no Keychain. Run `maru unlock` to give a passphrase. Classify does not write a plain-text key file.";
 }
 
 async function resolveKeychain(state: State, filePath: string, keychain: Keychain): Promise<void> {
@@ -250,10 +250,10 @@ async function resolveKeychain(state: State, filePath: string, keychain: Keychai
     const header = await headerOrThrow(filePath);
     if (header?.kdf === "raw") {
       state.blockUnlock = true;
-      state.reason = `${detail} secrets.enc was sealed with a device key. Maru will not overwrite it and does not write a plain-text key file.`;
+      state.reason = `${detail} secrets.enc was sealed with a device key. Classify will not overwrite it and does not write a plain-text key file.`;
       return;
     }
-    state.reason = `${detail} Run \`maru unlock\` to give a passphrase for this start. Maru does not write a plain-text key file.`;
+    state.reason = `${detail} Run \`maru unlock\` to give a passphrase for this start. Classify does not write a plain-text key file.`;
     return;
   }
   if (key !== null) {
@@ -269,11 +269,11 @@ async function resolveKeychain(state: State, filePath: string, keychain: Keychai
     return;
   }
   if (header.kdf === "pbkdf2") {
-    state.reason = "no sealing key. The Keychain has no maru-sealing-key item, and secrets.enc was sealed with a passphrase. Run `maru unlock`. Maru does not write a plain-text key file.";
+    state.reason = "no sealing key. The Keychain has no maru-sealing-key item, and secrets.enc was sealed with a passphrase. Run `maru unlock`. Classify does not write a plain-text key file.";
     return;
   }
   state.blockUnlock = true;
-  state.reason = "no sealing key. The Keychain has no maru-sealing-key item, and secrets.enc was sealed with a device key. Maru will not overwrite it and does not write a plain-text key file.";
+  state.reason = "no sealing key. The Keychain has no maru-sealing-key item, and secrets.enc was sealed with a device key. Classify will not overwrite it and does not write a plain-text key file.";
 }
 
 async function acceptDeviceKey(
@@ -287,8 +287,8 @@ async function acceptDeviceKey(
     key.fill(0);
     state.blockUnlock = true;
     state.reason = source === "systemd"
-      ? "the systemd credential maru-sealing-key does not open secrets.enc. Maru will not overwrite it or fall back to another key while that credential is set."
-      : "the Keychain item maru-sealing-key does not open secrets.enc. Maru will not overwrite it or fall back to another key.";
+      ? "the systemd credential maru-sealing-key does not open secrets.enc. Classify will not overwrite it or fall back to another key while that credential is set."
+      : "the Keychain item maru-sealing-key does not open secrets.enc. Classify will not overwrite it or fall back to another key.";
     return;
   }
   state.key = key;
@@ -431,24 +431,24 @@ function decodePayload(plaintext: Buffer): Map<string, string> {
   try {
     value = JSON.parse(plaintext.toString("utf8")) as unknown;
   } catch (error) {
-    throw new DaemonError("malformed", "secrets.enc is not a Maru sealed store", { cause: error });
+    throw new DaemonError("malformed", "secrets.enc is not a Classify sealed store", { cause: error });
   }
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw new DaemonError("malformed", "secrets.enc is not a Maru sealed store");
+    throw new DaemonError("malformed", "secrets.enc is not a Classify sealed store");
   }
   const record = value as Record<string, unknown>;
   if (record.v !== 1 || typeof record.entries !== "object" || record.entries === null || Array.isArray(record.entries)) {
-    throw new DaemonError("malformed", "secrets.enc is not a Maru sealed store");
+    throw new DaemonError("malformed", "secrets.enc is not a Classify sealed store");
   }
   for (const key of Object.keys(record)) {
     if (key !== "v" && key !== "entries") {
-      throw new DaemonError("malformed", "secrets.enc is not a Maru sealed store");
+      throw new DaemonError("malformed", "secrets.enc is not a Classify sealed store");
     }
   }
   const entries = new Map<string, string>();
   for (const [id, secret] of Object.entries(record.entries as Record<string, unknown>)) {
     if (!isSecretId(id) || typeof secret !== "string") {
-      throw new DaemonError("malformed", "secrets.enc is not a Maru sealed store");
+      throw new DaemonError("malformed", "secrets.enc is not a Classify sealed store");
     }
     entries.set(id, secret);
   }
@@ -471,19 +471,19 @@ async function readCredential(env: NodeJS.ProcessEnv): Promise<
       return {
         status: "invalid",
         reason:
-          "no sealing key. CREDENTIALS_DIRECTORY is set but does not contain maru-sealing-key. The systemd unit is supposed to load that credential. Maru will not fall back to a plain-text key file.",
+          "no sealing key. CREDENTIALS_DIRECTORY is set but does not contain maru-sealing-key. The systemd unit is supposed to load that credential. Classify will not fall back to a plain-text key file.",
       };
     }
     return {
       status: "invalid",
       reason:
-        "no sealing key. The systemd credential maru-sealing-key could not be read. Maru will not fall back to a plain-text key file.",
+        "no sealing key. The systemd credential maru-sealing-key could not be read. Classify will not fall back to a plain-text key file.",
     };
   }
   if (bytes.length !== KEY_BYTES) {
     return {
       status: "invalid",
-      reason: `no sealing key. The systemd credential maru-sealing-key must be exactly ${String(KEY_BYTES)} bytes. Maru will not fall back to a plain-text key file.`,
+      reason: `no sealing key. The systemd credential maru-sealing-key must be exactly ${String(KEY_BYTES)} bytes. Classify will not fall back to a plain-text key file.`,
     };
   }
   return { status: "ready", key: bytes };

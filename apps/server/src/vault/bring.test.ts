@@ -82,7 +82,7 @@ describe("maru vault use --bring", () => {
     expect(status.notes).toBeGreaterThanOrEqual(6);
     expect(snapshot(old)).toEqual(before);
     const subjects = execFileSync("git", ["-C", target, "log", "--format=%an %s"], { encoding: "utf8" });
-    expect(subjects).toContain(`Maru bring notes from ${basename(old)}`);
+    expect(subjects).toContain(`Classify bring notes from ${basename(old)}`);
     const found = (await host.current()).search("marigold", 5, undefined, undefined);
     expect(found.map((hit) => hit.path)).toContain("Projects/Garden.md");
   });

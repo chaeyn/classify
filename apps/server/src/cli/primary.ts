@@ -277,7 +277,7 @@ async function defaultReach(
   if (device?.kind === "ssh")
     return { kind: "ssh", host: device.sshAlias, port: DEFAULT_PORT };
   throw new UsageError(
-    `give --reach for ${device?.name ?? id}: how will Maru reach it?`,
+    `give --reach for ${device?.name ?? id}: how will Classify reach it?`,
   );
 }
 

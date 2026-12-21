@@ -52,7 +52,7 @@ describe("a Worker's model", () => {
         engine: "grok",
         model: "model-a",
       }),
-    ).rejects.toMatchObject({ code: "invalid_params", message: "Grok Build takes no model from Maru; choose it in Grok Build's own settings" });
+    ).rejects.toMatchObject({ code: "invalid_params", message: "Grok Build takes no model from Classify; choose it in Grok Build's own settings" });
     await expect(
       callMethod(daemon.socketPath, "worker.start", {
         id: "wrk-4",

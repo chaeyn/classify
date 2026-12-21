@@ -143,7 +143,7 @@ describe("an offline device that cannot update itself", () => {
     ]);
     const { devices } = await updateJoinedDevices(db, { version: "0.4.0" });
     const by = (id: string) => devices.find((device) => device.device === id);
-    expect(by("dev-list")).toMatchObject({ state: "old", message: "This needs a newer Maru on name-dev-list. Update Maru there." });
+    expect(by("dev-list")).toMatchObject({ state: "old", message: "This needs a newer Classify on name-dev-list. Update Classify there." });
     expect(by("dev-beta")).toMatchObject({ state: "old" });
     expect(by("dev-new")).toMatchObject({ state: "queued" });
     expect(db.prepare("SELECT id, update_target FROM devices WHERE id LIKE 'dev-%' AND kind = 'joined' ORDER BY id").all()).toEqual([

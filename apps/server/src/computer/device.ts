@@ -25,7 +25,7 @@ interface MacComputerOptions {
 
 const IN_USE_SECONDS = 30;
 export const NOT_A_MAC = "Computer use runs on a Mac with cua-driver.";
-export const GRANT_STEP = "Open Maru Settings > Devices and press Grant for this Mac, then allow Maru Server (or CuaDriver, for a cua-driver installed on its own) in System Settings > Privacy & Security.";
+export const GRANT_STEP = "Open Classify Settings > Devices and press Grant for this Mac, then allow Classify Server (or CuaDriver, for a cua-driver installed on its own) in System Settings > Privacy & Security.";
 const TEXT_MAX = 100_000;
 const CHUNK = 699_052;
 const OWN_INPUT_MS = 2_000;
@@ -50,10 +50,10 @@ export function inUseNote(seconds: number): string {
 
 function grantStepText(target?: string | null): string {
   if (target === "Classify Server" || target === "Maru Server" || target === "CuaDriver") {
-    return `Open Maru Settings > Devices and press Grant for this Mac, then allow ${target} in System Settings > Privacy & Security.`;
+    return `Open Classify Settings > Devices and press Grant for this Mac, then allow ${target} in System Settings > Privacy & Security.`;
   }
   if (target !== null && target !== undefined && target !== "") {
-    return `Open Maru Settings > Devices and press Grant for this Mac, then allow ${target} in System Settings > Privacy & Security (or run maru service install so permissions belong to Maru Server).`;
+    return `Open Classify Settings > Devices and press Grant for this Mac, then allow ${target} in System Settings > Privacy & Security (or run maru service install so permissions belong to Classify Server).`;
   }
   return GRANT_STEP;
 }

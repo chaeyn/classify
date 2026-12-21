@@ -223,7 +223,7 @@ describe("iCloud on a Mac: the helper", () => {
     });
     expect(await mac.call("icloud_contacts_search", { query: "x" })).toEqual({
       ok: false,
-      text: "Contacts is not allowed for Maru on this Mac. To change it, open System Settings → Privacy & Security → Contacts, and turn on Maru.",
+      text: "Contacts is not allowed for Classify on this Mac. To change it, open System Settings → Privacy & Security → Contacts, and turn on Classify.",
     });
     const mail = await mac.call("icloud_mail_list_mailboxes", {});
     expect(mail.text).toContain("Privacy & Security → Automation");
@@ -334,7 +334,7 @@ describe("iCloud on a Mac: the macOS prompts", () => {
     await until(() => held.release !== undefined);
     expect(readConnection(db, "icloud-mac-here")).toMatchObject({ state: "loading", detail: waitingText(name, "calendar") });
     expect(waitingText(name, "calendar")).toBe(`Waiting for the Calendar prompt on ${name}. Answer it on that Mac.`);
-    expect(waitingText(name, "mail")).toContain("the prompt to let Maru control Mail");
+    expect(waitingText(name, "mail")).toContain("the prompt to let Classify control Mail");
     held.release?.();
     expect(await testing).toEqual({ outcome: "ok", tools: MAC_TOOLS.length });
     expect(readConnection(db, "icloud-mac-here")).toMatchObject({ state: "connected", detail: null });
@@ -384,7 +384,7 @@ describe("iCloud on a Mac: the primary is the Mac", () => {
     const stored = readConnection(db, "icloud-mac-here");
     expect(stored?.state).toBe("connected");
     expect(stored?.detail).toContain("Calendar allowed, Reminders allowed, Contacts denied, Mail allowed.");
-    expect(stored?.detail).toContain("To allow Contacts, open System Settings → Privacy & Security → Contacts, and turn on Maru.");
+    expect(stored?.detail).toContain("To allow Contacts, open System Settings → Privacy & Security → Contacts, and turn on Classify.");
     expect(ran.slice(0, 2).map((entry) => entry.request)).toEqual([{ op: "access" }, { op: "ask", service: "mail", seconds: 120 }]);
     const effects = Object.fromEntries((stored?.tools ?? []).map((tool) => [tool.name, tool.effect]));
     expect(effects.icloud_calendar_delete_event).toBe("irreversible");

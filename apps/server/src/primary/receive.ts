@@ -39,7 +39,7 @@ export async function receiveBundle(
   if (holds === "primary")
     throw new DaemonError(
       "refused",
-      "this computer already holds a main device with its own data. Maru never overwrites it.",
+      "this computer already holds a main device with its own data. Classify never overwrites it.",
     );
   if (holds === "joined")
     throw new DaemonError(

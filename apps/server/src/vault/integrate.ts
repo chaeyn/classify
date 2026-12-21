@@ -160,7 +160,7 @@ async function applyPlan(vault: Vault, writer: TidyWriter, plan: Plan): Promise<
   if (plan.categories.length > 0) {
     const index = listOf(await bodyOf(vault, INDEX_NOTE));
     for (const category of plan.categories) index.set(`${folder}/${category.name}`, category.description);
-    await change(vault, writer, INDEX_NOTE, jobNote(`Categories of this vault. Maru keeps this note.\n\n${capped(render(index), INDEX_CHARS)}`), "Index");
+    await change(vault, writer, INDEX_NOTE, jobNote(`Categories of this vault. Classify keeps this note.\n\n${capped(render(index), INDEX_CHARS)}`), "Index");
   }
   if (plan.home !== null) await change(vault, writer, HOME_NOTE, jobNote(plan.home), "Home");
   for (const link of plan.links) {
@@ -189,7 +189,7 @@ async function change(
   path: string,
   text: string,
   title: string,
-  proposal: { readonly kind: Proposal["kind"]; readonly body: string } = { kind: "edit", body: `Maru would write this note as:\n\n${fenced(text)}` },
+  proposal: { readonly kind: Proposal["kind"]; readonly body: string } = { kind: "edit", body: `Classify would write this note as:\n\n${fenced(text)}` },
 ): Promise<void> {
   const current = vault.index.get(path);
   if (current !== undefined && (await vault.fullNote(path))?.text === text) return;

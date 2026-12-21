@@ -69,7 +69,7 @@ describe("date versions", () => {
   it("check peers across the switch from 0.x", () => {
     const verdict = checkPeers({ desktop: "20261204.0.0", minServer: "20261204.0.0", server: "0.2.5", minDesktop: MIN_DESKTOP_VERSION });
     expect(verdict).toEqual({ kind: "update", text: serverUpdateText("20261204.0.0", "0.2.5") });
-    expect(serverUpdateText("20261204.0.0", "0.2.5")).toBe("Update Maru Server to 20261204.0 or newer. This server is 0.2.5.");
+    expect(serverUpdateText("20261204.0.0", "0.2.5")).toBe("Update Classify Server to 20261204.0 or newer. This server is 0.2.5.");
     expect(checkPeers({ desktop: "0.2.5", minServer: MIN_SERVER_VERSION, server: "20261204.0.0", minDesktop: MIN_DESKTOP_VERSION })).toEqual({ kind: "ok" });
   });
 });
@@ -125,7 +125,7 @@ describe("checkPeers", () => {
       minDesktop: "0.2.0",
     });
     expect(verdict.kind).toBe("update");
-    if (verdict.kind === "update") expect(verdict.text).toContain("Update Maru to 0.2.0");
+    if (verdict.kind === "update") expect(verdict.text).toContain("Update Classify to 0.2.0");
   });
 
   it("names the server when the server version cannot be read", () => {

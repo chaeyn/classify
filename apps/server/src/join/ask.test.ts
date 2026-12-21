@@ -227,7 +227,7 @@ describe("asking a joined device", () => {
     });
     expect(await refusal(primary.asks.ask(device, "terminal.new", { folder: "~", command: ["echo", "ok"] }))).toEqual({
       code: "unavailable",
-      message: "This needs a newer Maru on test-box. Update Maru there.",
+      message: "This needs a newer Classify on test-box. Update Classify there.",
     });
     expect(client.asks).toEqual([]);
 
@@ -285,7 +285,7 @@ describe("asking a joined device", () => {
     primary.asks.advertise(joined.device, ["import.files"]);
     expect(await refusal(primary.asks.ask(joined.device, "device.ping", {}))).toEqual({
       code: "unavailable",
-      message: "This needs a newer Maru on test-box. Update Maru there.",
+      message: "This needs a newer Classify on test-box. Update Classify there.",
     });
     expect(pings).toBe(0);
     primary.asks.advertise(joined.device, ["device.ping"]);
@@ -310,7 +310,7 @@ describe("asking a joined device", () => {
       ),
     ).toEqual({
       code: "unavailable",
-      message: "This needs a newer Maru on test-box. Update Maru there.",
+      message: "This needs a newer Classify on test-box. Update Classify there.",
     });
   });
 
@@ -323,7 +323,7 @@ describe("asking a joined device", () => {
     });
     expect(await refusal(primary.asks.ask(joined.device, "device.ping", {}))).toEqual({
       code: "unavailable",
-      message: "This needs a newer Maru on test-box. Update Maru there.",
+      message: "This needs a newer Classify on test-box. Update Classify there.",
     });
   });
 
@@ -377,7 +377,7 @@ describe("asking a joined device", () => {
     primary.asks.advertise(joined.device, ["device.ping"]);
     expect(await refusal(primary.asks.ask(joined.device, "device.update", { version: "0.2.5" }))).toEqual({
       code: "unavailable",
-      message: "This needs a newer Maru on test-box. Update Maru there.",
+      message: "This needs a newer Classify on test-box. Update Classify there.",
     });
     expect(updates).toBe(0);
   });

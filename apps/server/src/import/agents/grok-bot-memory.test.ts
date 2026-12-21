@@ -92,7 +92,7 @@ describe("grok bot memory", () => {
       expect(dry.report).toContain("| routines | 7 | 4 |");
       expect(dry.report).toContain("- routine planner/Weekday note: on");
       expect(dry.report).toContain("- routine planner/Chicago check: off");
-      expect(dry.report).toContain("- routine planner/Month rule: a day-of-month or month rule has no Maru form");
+      expect(dry.report).toContain("- routine planner/Month rule: a day-of-month or month rule has no Classify form");
       expect(dry.report).toContain("- routine planner/Both clocks: two schedules");
       expect(dry.report).toContain("- routine planner/Bad zone: the export's time zone is not an IANA name");
       expect(dry.report).toContain("- trigger planner/Inbox: no equivalent");

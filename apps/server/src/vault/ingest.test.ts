@@ -115,7 +115,7 @@ describe("ingest of raw files", () => {
     expect(summary).not.toContain("sk-test-123");
     expect(read("raw/Launch call.md")).toBe(raw);
     expect(vault.index.get("Notes/Launch plan.md")?.links.map((link) => link.target)).toEqual([]);
-    expect(commits()).toEqual(["Maru|tidy: 1 note, 0 proposals"]);
+    expect(commits()).toEqual(["Classify|tidy: 1 note, 0 proposals"]);
   });
 
   it("does not summarize a raw file twice, and rewrites its own summary when the raw file changes", async () => {

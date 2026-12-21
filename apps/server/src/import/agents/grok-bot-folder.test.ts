@@ -61,7 +61,7 @@ describe("grok bot folder", () => {
         "- routine news/Mail alert: a mail event trigger; wire a connector and write the routine by hand (spec 0028)",
       );
       expect(dry.report).toContain(
-        "- routine news/Vague reminder: the Grok schedule text names no time Maru can store; set the time by hand",
+        "- routine news/Vague reminder: the Grok schedule text names no time Classify can store; set the time by hand",
       );
       expect(dry.report).toContain("- skill summarize: Summarize a thread.");
       expect([...staged].sort()).toEqual([

@@ -39,7 +39,7 @@ describe("the commands text", () => {
   const skill = readFileSync(join(shippedSkillsRoot() ?? "missing", "maru", "SKILL.md"), "utf8");
 
   it("stays within 600 tokens", () => {
-    expect(estimateTokens(`# Maru\n${MARU_COMMANDS_TEXT}`)).toBeLessThanOrEqual(600);
+    expect(estimateTokens(`# Classify\n${MARU_COMMANDS_TEXT}`)).toBeLessThanOrEqual(600);
   });
 
   it("documents team memory in the skill", () => {
@@ -126,8 +126,8 @@ describe("composeSystem", () => {
     });
     expect(system.indexOf("# Instructions")).toBeLessThan(system.indexOf("# Profile"));
     expect(system.indexOf("# Profile")).toBeLessThan(system.indexOf("# Facts"));
-    expect(system.indexOf("# Facts")).toBeLessThan(system.indexOf("# Maru"));
-    expect(system.indexOf("# Maru")).toBeLessThan(system.indexOf("# Skills"));
+    expect(system.indexOf("# Facts")).toBeLessThan(system.indexOf("# Classify"));
+    expect(system.indexOf("# Classify")).toBeLessThan(system.indexOf("# Skills"));
     expect(system).toContain("The sky is green.");
     expect(system).toContain("# Skills\nmaru\nRead skill: to list what each one is for.");
     expect(system).not.toContain("Commands a bot can run.");
@@ -220,7 +220,7 @@ describe("composeSystem", () => {
       "For a service, use its connector first (maru connector search, then maru connector propose), then maru web search, then the browser. Report a failing connector with its state; do not route around it.";
     expect(system).toContain("# Routing");
     expect(system).toContain(paragraph);
-    expect(system.indexOf("# Maru")).toBeLessThan(system.indexOf("# Routing"));
+    expect(system.indexOf("# Classify")).toBeLessThan(system.indexOf("# Routing"));
     expect(system.indexOf("# Routing")).toBeLessThan(system.indexOf("# Connectors"));
     expect(system).not.toContain("# Team memory");
   });

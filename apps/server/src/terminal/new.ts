@@ -20,7 +20,7 @@ import { TerminalCommandError, terminalCommandLine, terminalFolder } from "./com
 
 export class NoTerminalError extends MethodError {
   constructor(deviceName: string) {
-    super("unavailable", `No terminal app is available on ${deviceName}. Open Maru there to use a terminal tab.`);
+    super("unavailable", `No terminal app is available on ${deviceName}. Open Classify there to use a terminal tab.`);
   }
 }
 
@@ -239,9 +239,9 @@ async function allowForBot(
   if (mode === "full" && decision === "allow") return;
   const redacted = redactStoredText(display);
   const app = connectedAppFor(services.db, device) !== null;
-  const summaryTarget = app ? `a Maru Terminal tab on ${device.name}` : `the system terminal on ${device.name}`;
+  const summaryTarget = app ? `a Classify Terminal tab on ${device.name}` : `the system terminal on ${device.name}`;
   const place = folder === "~" ? "" : ` in ${folder}`;
-  const detailTarget = app ? "Maru Terminal tab" : "system terminal";
+  const detailTarget = app ? "Classify Terminal tab" : "system terminal";
   const answer = await requestApproval({
     db: services.db,
     hub: services.hub,

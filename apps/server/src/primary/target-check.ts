@@ -133,7 +133,7 @@ export function installCommand(version: string): string {
 export function lingerNotes(name: string, facts: TargetFacts): string[] {
   return facts.linger === false
     ? [
-        `Maru Server on ${name} stops when you sign out of it. The move turns on lingering there; if that is refused, run on ${name}: ${LINGER_FIX}`,
+        `Classify Server on ${name} stops when you sign out of it. The move turns on lingering there; if that is refused, run on ${name}: ${LINGER_FIX}`,
       ]
     : [];
 }
@@ -196,7 +196,7 @@ export function factBlockers(
     add(`${name} runs ${facts.platform}. The main device must run Linux or macOS.`);
   if (major(facts.node) < 24)
     add(
-      `${name} has Node ${facts.node}. Maru needs Node 24 or newer.`,
+      `${name} has Node ${facts.node}. Classify needs Node 24 or newer.`,
       mac ? "brew install node@24" : "nvm install 24 && nvm alias default 24",
     );
   if (facts.tmux === null || older(facts.tmux, [3, 2]))
@@ -208,11 +208,11 @@ export function factBlockers(
     add(`${name} has ${gib(facts.freeBytes)} free. The move needs ${gib(neededBytes)}.`);
   if (facts.protocol !== PROTOCOL_VERSION || facts.schema < SCHEMA_VERSION)
     add(
-      `Maru on ${name} is another version. Install the same line there, then check again.`,
+      `Classify on ${name} is another version. Install the same line there, then check again.`,
       install,
     );
   if (facts.holds === "primary")
-    add(`${name} already holds a main device with its own data. Maru never overwrites it.`);
+    add(`${name} already holds a main device with its own data. Classify never overwrites it.`);
   if (facts.holds === "joined")
     add(`${name} runs as a joined device. Moving to a joined device is not built yet.`);
   return blockers;

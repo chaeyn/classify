@@ -7,7 +7,7 @@ const SECTION_TITLES = new Set([
   "Vault",
   "Brief",
   "Decisions",
-  "Maru",
+  "Classify",
   "Skills",
   "Routing",
   "Connectors",

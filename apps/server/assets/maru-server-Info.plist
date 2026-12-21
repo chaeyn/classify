@@ -21,16 +21,16 @@
 <key>LSUIElement</key>
 <true/>
 <key>NSLocalNetworkUsageDescription</key>
-<string>Maru Server finds and talks to your other devices and local services on your network when a bot asks.</string>
+<string>Classify Server finds and talks to your other devices and local services on your network when a bot asks.</string>
 <key>NSAppleEventsUsageDescription</key>
-<string>Maru Server drives Mac apps such as Mail, Calendar, and Notes when a bot asks.</string>
+<string>Classify Server drives Mac apps such as Mail, Calendar, and Notes when a bot asks.</string>
 <key>NSDesktopFolderUsageDescription</key>
-<string>Maru Server reads and writes files in your Desktop folder when a bot asks.</string>
+<string>Classify Server reads and writes files in your Desktop folder when a bot asks.</string>
 <key>NSDocumentsFolderUsageDescription</key>
-<string>Maru Server reads and writes files in your Documents folder when a bot asks.</string>
+<string>Classify Server reads and writes files in your Documents folder when a bot asks.</string>
 <key>NSDownloadsFolderUsageDescription</key>
-<string>Maru Server reads and writes files in your Downloads folder when a bot asks.</string>
+<string>Classify Server reads and writes files in your Downloads folder when a bot asks.</string>
 <key>NSRemovableVolumesUsageDescription</key>
-<string>Maru Server reads and writes files on external drives when a bot asks.</string>
+<string>Classify Server reads and writes files on external drives when a bot asks.</string>
 </dict>
 </plist>

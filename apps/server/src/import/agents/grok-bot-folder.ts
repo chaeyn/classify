@@ -470,9 +470,9 @@ function routineReason(routine: RoutinePlan): string {
   const automation = routine.automation;
   switch (automation.kind) {
     case "cron":
-      return automation.note ?? "this expression has no Maru form";
+      return automation.note ?? "this expression has no Classify form";
     case "one-shot":
-      return "the Grok schedule text names no time Maru can store; set the time by hand";
+      return "the Grok schedule text names no time Classify can store; set the time by hand";
     case "gmail-hook":
       return "a mail event trigger; wire a connector and write the routine by hand (spec 0028)";
     case "webhook":

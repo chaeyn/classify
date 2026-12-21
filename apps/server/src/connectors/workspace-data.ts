@@ -4,7 +4,7 @@ import { appendEvent } from "../db/database.js";
 import { text } from "../db/rows.js";
 
 export const WORKSPACE_DATA_DAYS = 30;
-export const WORKSPACE_DATA_REMOVED = "Removed. Maru keeps data from Google Workspace for at most 30 days.";
+export const WORKSPACE_DATA_REMOVED = "Removed. Classify keeps data from Google Workspace for at most 30 days.";
 
 const SWEEP_AGE_DAYS = WORKSPACE_DATA_DAYS - 1;
 const DAY_MS = 24 * 60 * 60 * 1000;

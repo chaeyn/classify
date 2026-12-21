@@ -90,7 +90,7 @@ async function writeStaleTasks(vault: Vault, writer: TidyWriter, stale: readonly
   if (current === undefined && stale.length === 0) return;
   if (current !== undefined && !jobOwns(vault, current)) return;
   const lines = stale.length === 0 ? ["No open task is more than 30 days old."] : stale.map((task) => `- [[${linkName(task.path)}]] (${task.date})`);
-  const text = joinFrontMatter({ maru: "tidy" }, `Open tasks dated more than 30 days ago. Maru rewrites this note each day.\n\n${lines.join("\n")}\n`);
+  const text = joinFrontMatter({ maru: "tidy" }, `Open tasks dated more than 30 days ago. Classify rewrites this note each day.\n\n${lines.join("\n")}\n`);
   if (current !== undefined && (await vault.fullNote(path))?.text === text) return;
   await writer.write(path, text, current === undefined ? { kind: "new" } : { kind: "version", version: current.version });
 }

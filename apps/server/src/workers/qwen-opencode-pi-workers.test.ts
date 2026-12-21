@@ -116,7 +116,7 @@ describe.each(ENGINES)("$label Workers over ACP", ({ engine, label, argv, signIn
       progress: `${label} is not signed in on the device ${device}; run ${signIn} there`,
     });
     await expect(callMethod(world.daemon.socketPath, "account.signIn", { id: world.primary, engine })).rejects.toThrow(
-      `${label} has no sign-in that Maru Server can run; run ${signIn} on ${device}`,
+      `${label} has no sign-in that Classify Server can run; run ${signIn} on ${device}`,
     );
   }, 30_000);
 

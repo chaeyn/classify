@@ -115,7 +115,7 @@ async function refuseOnDeviceSignIn(services: SignInServices, id: string, engine
   const device = readDevice(services.db, id);
   if (device === null) throw new MethodError("not_found", `no device ${id}`);
   if (readPrimary(services.db) === id) await requireEngineCommand(engineOf(engine), services.runEnv);
-  throw new MethodError("unavailable", `${engineOf(engine).label} has no sign-in that Maru Server can run; run ${command} on ${device.name}`);
+  throw new MethodError("unavailable", `${engineOf(engine).label} has no sign-in that Classify Server can run; run ${command} on ${device.name}`);
 }
 
 function requirePrimaryDevice(services: SignInServices, id: string, engine: WorkerEngine): void {
@@ -124,7 +124,7 @@ function requirePrimaryDevice(services: SignInServices, id: string, engine: Work
   if (device === null) throw new MethodError("not_found", `no device ${id}`);
   throw new MethodError(
     "unavailable",
-    `${engine.label} signs in through Maru Server on the main device only; run ${loginCommandText(engine)} on ${device.name}`,
+    `${engine.label} signs in through Classify Server on the main device only; run ${loginCommandText(engine)} on ${device.name}`,
   );
 }
 
@@ -198,7 +198,7 @@ export async function signInWithKey(services: SignInServices, raw: Params<"accou
   const tokenEnv = acpEngineEntry(params.engine)?.signIn.tokenEnv ?? null;
   const pasted = pasteCodeRecipe(params.engine);
   if (pasted !== null && tokenEnv === null) {
-    throw new MethodError("invalid_params", `${pasted.engine.label} takes no key in Maru Server; start its sign-in with account.signIn and paste the code with account.signIn.code`);
+    throw new MethodError("invalid_params", `${pasted.engine.label} takes no key in Classify Server; start its sign-in with account.signIn and paste the code with account.signIn.code`);
   }
   if (params.engine !== "codex" && tokenEnv === null) {
     throw new MethodError("invalid_params", `only ${listText(KEY_ENGINES)} sign in with a key`);
