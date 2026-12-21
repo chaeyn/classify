@@ -203,7 +203,7 @@ describe('Maru Server inside Maru.app', () => {
     const app = join(server, 'app')
 
     expect(existsSync(join(app, 'apps/server/bench'))).toBe(false)
-    const nonAscii = readdirSync(app, { recursive: true }).filter((file) =>
+    const nonAscii = readdirSync(app, { recursive: true, encoding: 'utf8' }).filter((file) =>
       [...file].some((char) => (char.codePointAt(0) ?? 0) > 0x7f),
     )
     expect(nonAscii).toEqual([])
