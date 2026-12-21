@@ -182,7 +182,7 @@ export type ServerDevicePairingInput = { name: string; address?: string }
 
 export type ServerDevicePairingKind = 'address' | 'key'
 
-export type ServerDevicePairingFailure =
+type ServerDevicePairingFailure =
   'not-connected' | 'invalid-name' | 'invalid-address' | 'no-relay' | 'failed'
 
 export type ServerDevicePairingResult =
