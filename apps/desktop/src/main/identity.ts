@@ -26,12 +26,7 @@ const LEGACY_DIRS: readonly (readonly string[])[] = [
   ['@maru', 'desktop'],
 ]
 
-const IDENTITY_FILES = [
-  DEVICE_FILE,
-  CONNECTION_FILE,
-  ...LEGACY_SETTINGS_FILES,
-  'maru-server.json',
-]
+const IDENTITY_FILES = [DEVICE_FILE, CONNECTION_FILE, ...LEGACY_SETTINGS_FILES, 'maru-server.json']
 
 const MARU_ENTRIES = [
   ...IDENTITY_FILES,

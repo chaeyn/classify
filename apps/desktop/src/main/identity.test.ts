@@ -167,7 +167,9 @@ describe('migrateUserData', () => {
 
     expect(migrateUserData(root, target)).toEqual({ from: null, copied: [] })
     expect(readFileSync(join(target, 'device.json'), 'utf8')).toBe('{"device":"classify"}')
-    expect(readFileSync(join(target, 'workspace-layout.json'), 'utf8')).toBe('{"layout":"classify"}')
+    expect(readFileSync(join(target, 'workspace-layout.json'), 'utf8')).toBe(
+      '{"layout":"classify"}',
+    )
     expect(existsSync(join(target, MIGRATION_MARKER))).toBe(true)
   })
 
