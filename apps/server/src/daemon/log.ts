@@ -12,7 +12,7 @@ export interface Logger {
 export async function createLogger(filePath: string, sink: (line: string) => void): Promise<Logger> {
   const stream = createWriteStream(filePath, { flags: "a", mode: FILE_MODE });
   stream.on("error", (error: Error) => {
-    sink(`maru: log write failed: ${error.message}\n`);
+    sink(`classify: log write failed: ${error.message}\n`);
   });
   await opened(stream);
   await chmod(filePath, FILE_MODE);

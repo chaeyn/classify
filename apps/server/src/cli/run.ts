@@ -643,7 +643,7 @@ async function serviceInstallCommand(
 ): Promise<CliResult & { readonly warnings: readonly string[] }> {
   const program = options.program ?? { execPath: process.execPath, scriptPath: process.argv[1] ?? "" };
   if (program.scriptPath.length === 0) {
-    throw new DaemonError("internal", "cannot find the maru program path");
+    throw new DaemonError("internal", "cannot find the classify program path");
   }
   const { readJoin } = await import("../join/files.js");
   const { installService } = await import("../service/install.js");
@@ -812,7 +812,7 @@ function parsePort(value: string): number {
 
 function untilAbort(signal: AbortSignal | undefined): Promise<void> {
   if (signal === undefined) {
-    throw new DaemonError("internal", "maru serve needs a stop signal");
+    throw new DaemonError("internal", "classify serve needs a stop signal");
   }
   if (signal.aborted) return Promise.resolve();
   return new Promise((resolve) => {
