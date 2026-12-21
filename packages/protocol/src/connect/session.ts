@@ -26,7 +26,11 @@ const REKEY_AFTER_FRAMES = 2 ** 32;
 export const SESSION_ID_BYTES = 16;
 const PING_INTERVAL_MS = 1_000;
 const MIN_PING_TIMEOUT_MS = 300;
+const MIN_RELAY_PING_TIMEOUT_MS = 1_500;
 const DEFAULT_PING_RTT_MS = 300;
+const RELAY_STALE_MISSES = 2;
+const DEFAULT_STALE_LIMIT_MS = 30_000;
+const MAX_RECENT_PROBES = 16;
 
 const INTERNAL_PREFIX = 0x00;
 const INTERNAL_SESSION = 0x01;
@@ -48,6 +52,7 @@ export interface ConnectPathInfo {
   readonly rank: number;
   readonly kind: string;
   readonly rtt: number | null;
+  readonly stale?: boolean;
 }
 
 export interface ConnectPathOptions {
@@ -98,6 +103,7 @@ export interface ConnectSessionOptions {
   readonly pathKind?: string;
   readonly pingIntervalMs?: number;
   readonly pingTimeoutMs?: number;
+  readonly staleLimitMs?: number;
   readonly now?: () => number;
   readonly randomBytes?: (length: number) => Uint8Array;
 }
@@ -112,6 +118,7 @@ interface ResolvedOptions {
   readonly pathKind: string;
   readonly pingIntervalMs: number;
   readonly pingTimeoutMs: number | null;
+  readonly staleLimitMs: number;
   readonly now: () => number;
   readonly randomBytes: (length: number) => Uint8Array;
 }
@@ -130,6 +137,9 @@ interface Path {
   readonly token: string | null;
   rtt: number | null;
   probe: PathProbe | null;
+  missedPings: number;
+  staleSince: number | null;
+  readonly recentProbes: Map<string, number>;
 }
 
 interface Unacked {
@@ -195,6 +205,7 @@ function resolveOptions(options: ConnectSessionOptions): ResolvedOptions {
     pathKind: options.pathKind ?? "relay",
     pingIntervalMs: options.pingIntervalMs ?? PING_INTERVAL_MS,
     pingTimeoutMs: options.pingTimeoutMs ?? null,
+    staleLimitMs: options.staleLimitMs ?? DEFAULT_STALE_LIMIT_MS,
     now: options.now ?? Date.now,
     randomBytes: options.randomBytes ?? ((length) => new Uint8Array(nodeRandomBytes(length))),
   };
@@ -360,7 +371,10 @@ export class ConnectSession {
   #rekeyNotified = false;
   #readyResolve: (() => void) | null = null;
   #readyReject: ((error: Error) => void) | null = null;
-  #attachWaiter: { readonly pathId: number; readonly resolve: () => void; readonly reject: (error: Error) => void } | null = null;
+  readonly #attachWaiters = new Map<
+    number,
+    { readonly resolve: () => void; readonly reject: (error: Error) => void }
+  >();
   readonly #channelListeners = new Map<ChannelId, Set<(data: Uint8Array) => void>>();
   readonly #closeListeners = new Set<(code: number, reason: string) => void>();
   readonly #pathListeners = new Set<(path: ConnectPathInfo | null) => void>();
@@ -437,7 +451,9 @@ export class ConnectSession {
 
   get path(): ConnectPathInfo | null {
     const path = this.#activePath();
-    return path === null ? null : { id: path.id, rank: path.rank, kind: path.kind, rtt: path.rtt };
+    return path === null
+      ? null
+      : { id: path.id, rank: path.rank, kind: path.kind, rtt: path.rtt, stale: path.staleSince !== null };
   }
 
   get paths(): readonly ConnectPathInfo[] {
@@ -446,6 +462,7 @@ export class ConnectSession {
       rank: path.rank,
       kind: path.kind,
       rtt: path.rtt,
+      stale: path.staleSince !== null,
     }));
   }
 
@@ -635,7 +652,6 @@ export class ConnectSession {
   async attach(stream: ConnectStream, options: ConnectPathOptions = {}): Promise<number> {
     if (this.#closed) throw new Error("connect: the session is closed");
     if (this.#id === null) throw new Error("connect: the session has no id yet");
-    if (this.#attachWaiter !== null) throw new Error("connect: an attach is already running");
     const nonce = this.#options.randomBytes(16);
     const tokenBytes = this.#options.randomBytes(8);
     const token = base64url(tokenBytes);
@@ -644,12 +660,13 @@ export class ConnectSession {
     const path = this.#addPath(stream, options.rank ?? PATH_RANK.relay, options.kind ?? "relay", false, token);
     const started = this.#options.now();
     const attached = new Promise<void>((resolve, reject) => {
-      this.#attachWaiter = { pathId: path.id, resolve, reject };
+      this.#attachWaiters.set(path.id, { resolve, reject });
     });
     try {
       stream.send(wire);
       await attached;
     } catch (error) {
+      this.#attachWaiters.delete(path.id);
       this.#removePath(path, 1006, "attach failed", false);
       this.#announceAbandoned(path);
       throw error;
@@ -717,8 +734,10 @@ export class ConnectSession {
     this.#closed = true;
     this.#clearAckTimer();
     this.#clearProbeTimer();
-    this.#attachWaiter?.reject(new Error("connect: the session closed while attaching"));
-    this.#attachWaiter = null;
+    for (const waiter of this.#attachWaiters.values()) {
+      waiter.reject(new Error("connect: the session closed while attaching"));
+    }
+    this.#attachWaiters.clear();
     this.#readyReject?.(new Error("connect: the session closed before it was ready"));
     const paths = [...this.#paths.values()];
     for (const path of paths) this.#clearPathProbe(path);
@@ -744,7 +763,18 @@ export class ConnectSession {
   }
 
   #addPath(stream: ConnectStream, rank: number, kind: string, activate: boolean, token: string | null = null): Path {
-    const path: Path = { id: this.#nextPathId, stream, rank, kind, token, rtt: null, probe: null };
+    const path: Path = {
+      id: this.#nextPathId,
+      stream,
+      rank,
+      kind,
+      token,
+      rtt: null,
+      probe: null,
+      missedPings: 0,
+      staleSince: null,
+      recentProbes: new Map(),
+    };
     this.#nextPathId += 1;
     this.#paths.set(path.id, path);
     stream.onmessage = (data) => {
@@ -796,13 +826,20 @@ export class ConnectSession {
     const payload = this.#options.randomBytes(8);
     const token = base64url(payload);
     const sentAt = this.#options.now();
+    path.recentProbes.set(token, sentAt);
+    while (path.recentProbes.size > MAX_RECENT_PROBES) {
+      const oldest = path.recentProbes.keys().next().value;
+      if (oldest === undefined) break;
+      path.recentProbes.delete(oldest);
+    }
+    const minTimeout = path.kind === "relay" ? MIN_RELAY_PING_TIMEOUT_MS : MIN_PING_TIMEOUT_MS;
     const timeoutMs =
       this.#options.pingTimeoutMs ??
-      Math.max(3 * (path.rtt ?? DEFAULT_PING_RTT_MS), MIN_PING_TIMEOUT_MS);
+      Math.max(3 * (path.rtt ?? DEFAULT_PING_RTT_MS), minTimeout);
     const timer = setTimeout(() => {
       if (path.probe?.token !== token) return;
       path.probe = null;
-      this.dropPath(path.id, 1006, "ping timed out");
+      this.#handleProbeTimeout(path);
     }, timeoutMs);
     timer.unref();
     path.probe = { token, sentAt, timer };
@@ -811,6 +848,28 @@ export class ConnectSession {
     } catch {
       this.#clearPathProbe(path);
     }
+  }
+
+  #handleProbeTimeout(path: Path): void {
+    if (this.#closed || this.#paths.get(path.id) !== path) return;
+    path.missedPings += 1;
+    const hasAlternative = this.#paths.size > 1;
+    if (hasAlternative) {
+      this.dropPath(path.id, 1006, "ping timed out");
+      return;
+    }
+    const staleMisses = path.kind === "relay" ? RELAY_STALE_MISSES : 1;
+    if (path.missedPings >= staleMisses) {
+      const now = this.#options.now();
+      if (path.staleSince === null) {
+        path.staleSince = now;
+        this.#emitPathChange();
+      } else if (now - path.staleSince >= this.#options.staleLimitMs) {
+        this.dropPath(path.id, 1006, "ping timed out");
+        return;
+      }
+    }
+    if (this.#activePathId === path.id) this.#scheduleProbe(this.#options.pingIntervalMs);
   }
 
   #clearPathProbe(path: Path): void {
@@ -846,9 +905,16 @@ export class ConnectSession {
     path.stream.onmessage = null;
     path.stream.onclose = null;
     path.stream.close(code, reason);
-    if (this.#attachWaiter?.pathId === path.id) {
-      this.#attachWaiter.reject(new Error("connect: the path closed while attaching"));
-      this.#attachWaiter = null;
+    const attachWaiter = this.#attachWaiters.get(path.id);
+    if (attachWaiter !== undefined) {
+      this.#attachWaiters.delete(path.id);
+      const error = new Error("connect: the path closed while attaching") as Error & {
+        code?: number;
+        reason?: string;
+      };
+      error.code = code;
+      if (reason !== "") error.reason = reason;
+      attachWaiter.reject(error);
     }
     let switched = false;
     if (this.#activePathId === path.id) {
@@ -916,13 +982,11 @@ export class ConnectSession {
         return;
       }
       if (opened.counter > expected) {
-        if (
-          opened.channel === 0 &&
-          opened.plaintext.length >= 2 &&
-          opened.plaintext[0] === INTERNAL_PREFIX &&
-          opened.plaintext[1] === INTERNAL_ATTACHED
-        ) {
-          this.#handleInternal(INTERNAL_ATTACHED, opened.plaintext.subarray(2), path);
+        if (opened.channel === 0 && opened.plaintext.length >= 2 && opened.plaintext[0] === INTERNAL_PREFIX) {
+          const type = opened.plaintext[1] ?? -1;
+          if (type === INTERNAL_ATTACHED || type === INTERNAL_PING || type === INTERNAL_PONG) {
+            this.#handleInternal(type, opened.plaintext.subarray(2), path);
+          }
         }
         return;
       }
@@ -966,9 +1030,21 @@ export class ConnectSession {
         return;
       }
       case INTERNAL_ATTACHED: {
-        const waiter = this.#attachWaiter;
-        this.#attachWaiter = null;
-        waiter?.resolve();
+        if (path !== undefined) {
+          const waiter = this.#attachWaiters.get(path.id);
+          if (waiter !== undefined) {
+            this.#attachWaiters.delete(path.id);
+            waiter.resolve();
+          }
+          return;
+        }
+        if (this.#attachWaiters.size === 1) {
+          const first = this.#attachWaiters.entries().next().value;
+          if (first !== undefined) {
+            this.#attachWaiters.delete(first[0]);
+            first[1].resolve();
+          }
+        }
         return;
       }
       case INTERNAL_RESET: {
@@ -1011,14 +1087,26 @@ export class ConnectSession {
       case INTERNAL_PONG: {
         const token = base64url(payload);
         for (const candidate of this.#paths.values()) {
-          if (candidate.probe === null || candidate.probe.token !== token) continue;
-          const probe = candidate.probe;
-          candidate.probe = null;
-          clearTimeout(probe.timer);
-          const measured = Math.max(0, this.#options.now() - probe.sentAt);
+          const currentProbe = candidate.probe?.token === token ? candidate.probe : null;
+          const recentSentAt = currentProbe !== null ? currentProbe.sentAt : candidate.recentProbes.get(token);
+          if (recentSentAt === undefined) continue;
+          candidate.recentProbes.delete(token);
+          if (candidate.probe !== null) {
+            clearTimeout(candidate.probe.timer);
+            candidate.probe = null;
+          }
+          const wasStale = candidate.missedPings > 0 || candidate.staleSince !== null;
+          const hadStaleFlag = candidate.staleSince !== null;
+          candidate.missedPings = 0;
+          candidate.staleSince = null;
+          const measured = Math.max(0, this.#options.now() - recentSentAt);
           candidate.rtt =
             candidate.rtt === null ? measured : Math.round(candidate.rtt * 0.75 + measured * 0.25);
-          if (this.#activePathId === candidate.id) this.#scheduleProbe(this.#options.pingIntervalMs);
+          if (hadStaleFlag) this.#emitPathChange();
+          if (this.#activePathId === candidate.id) {
+            this.#scheduleProbe(this.#options.pingIntervalMs);
+            if (wasStale && this.#unackedBytes > 0) this.#resend();
+          }
           break;
         }
         this.onpong?.(payload);

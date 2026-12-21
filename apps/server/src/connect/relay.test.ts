@@ -211,4 +211,65 @@ describe("server relay links", () => {
     await waitFor(() => closed === 1);
     expect(wss.clients.size).toBe(0);
   });
+
+  it("drops 20 late frames for a closed client id without creating a new connection while still accepting a new id", async () => {
+    const serverIdentity = await identity();
+    let serverSocket: WebSocket | undefined;
+    let registered = false;
+    const binary: Buffer[] = [];
+    const http = createServer();
+    const wss = new WebSocketServer({ server: http, maxPayload: 1_048_576, perMessageDeflate: false });
+    servers.push(wss);
+    httpServers.push(http);
+    const port = await listen(http);
+    wss.on("connection", (socket) => {
+      serverSocket = socket;
+      socket.send(JSON.stringify({ nonce: "test-nonce" }));
+      socket.on("message", (data, isBinary) => {
+        if (isBinary) {
+          binary.push(bytes(data));
+          return;
+        }
+        const parsed = JSON.parse(text(data)) as { key: string; sig: string };
+        if (!validSignature(parsed.key, "test-nonce", parsed.sig)) return;
+        registered = true;
+        socket.send(JSON.stringify({ ok: true }));
+      });
+    });
+    const connections: number[] = [];
+    const receivedByNew: string[] = [];
+    let firstStream: { close: (code?: number, reason?: string) => void } | null = null;
+    const hub = startRelayLinks({
+      identity: serverIdentity,
+      readRelays: () => Promise.resolve([relayUrl(port)]),
+      pollMs: 20,
+    });
+    hubs.push(hub);
+    hub.onconnection = (stream, id) => {
+      connections.push(id);
+      if (id === 42) {
+        firstStream = stream;
+      } else {
+        stream.onmessage = (data) => {
+          receivedByNew.push(new TextDecoder().decode(data));
+        };
+      }
+    };
+    await waitFor(() => registered);
+    const socket = serverSocket;
+    if (socket === undefined) throw new Error("the relay server did not connect");
+    socket.send(tagged(42, "hello"));
+    await waitFor(() => firstStream !== null);
+    (firstStream as { close: (code?: number, reason?: string) => void } | null)?.close(1006, "dropped");
+    await waitFor(() => binary.length === 1);
+    for (let index = 0; index < 20; index += 1) {
+      socket.send(tagged(42, `late-${String(index)}`));
+    }
+    socket.send(tagged(43, "fresh"));
+    await waitFor(() => receivedByNew.length === 1);
+    expect(connections).toEqual([42, 43]);
+    expect(receivedByNew).toEqual(["fresh"]);
+    const closesFor42 = binary.filter((frame) => frame.length === 4 && frame.readUInt32BE(0) === 42);
+    expect(closesFor42).toHaveLength(2);
+  });
 });

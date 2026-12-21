@@ -328,6 +328,120 @@ describe("connect session", () => {
     expect(await rekey).toBe(4001);
     server.close();
   });
+
+  it("keeps the only path open through a 5 s stall and delivers every frame when it answers again", async () => {
+    vi.useFakeTimers();
+    try {
+      let stalled = false;
+      const { client, server } = await connectPair({
+        client: { pathKind: "relay", now: () => Date.now() },
+        server: { pathKind: "relay", now: () => Date.now() },
+        wrapClient: (stream) =>
+          intercept(stream, (data) => (stalled ? null : data)),
+        wrapServer: (stream) =>
+          intercept(stream, (data) => (stalled ? null : data)),
+      });
+      const receivedByServer: string[] = [];
+      const receivedByClient: string[] = [];
+      server.onmessage = (_channel, data) => {
+        receivedByServer.push(text(data));
+      };
+      client.onmessage = (_channel, data) => {
+        receivedByClient.push(text(data));
+      };
+      let lost = 0;
+      client.onpathlost = () => {
+        lost += 1;
+      };
+      server.onpathlost = () => {
+        lost += 1;
+      };
+      await vi.advanceTimersByTimeAsync(100);
+      stalled = true;
+      client.send(0, new TextEncoder().encode("during-stall-c2s"));
+      server.send(0, new TextEncoder().encode("during-stall-s2c"));
+      await vi.advanceTimersByTimeAsync(5_500);
+      expect(client.closed).toBe(false);
+      expect(server.closed).toBe(false);
+      expect(client.hasPath).toBe(true);
+      expect(server.hasPath).toBe(true);
+      expect(lost).toBe(0);
+      stalled = false;
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(receivedByServer).toEqual(["during-stall-c2s"]);
+      expect(receivedByClient).toEqual(["during-stall-s2c"]);
+      expect(client.closed).toBe(false);
+      expect(server.closed).toBe(false);
+      client.close();
+      server.close();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("drops a stalled path in under 1 s when a second path exists", async () => {
+    vi.useFakeTimers();
+    try {
+      const { client, server } = await connectPair({
+        client: { pathKind: "relay", pathRank: 2, now: () => Date.now() },
+        server: { pathKind: "relay", pathRank: 2, now: () => Date.now() },
+      });
+      const direct = memoryStreamPair();
+      const accepted = acceptSessionPath(direct.b, new Map([[server.id ?? "", server]]), {
+        rank: 1,
+        kind: "direct",
+      });
+      await client.attach(direct.a, { rank: 1, kind: "direct" });
+      await accepted;
+      expect(client.path?.kind).toBe("direct");
+      direct.a.send = () => undefined;
+      direct.b.send = () => undefined;
+      await vi.advanceTimersByTimeAsync(950);
+      expect(client.path?.kind).toBe("relay");
+      client.close();
+      server.close();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("drops the only path after the stale limit and propagates attach close codes", async () => {
+    vi.useFakeTimers();
+    try {
+      let stalled = false;
+      const { client, server } = await connectPair({
+        client: { pathKind: "relay", staleLimitMs: 10_000, now: () => Date.now() },
+        server: { pathKind: "relay", staleLimitMs: 10_000, now: () => Date.now() },
+        wrapClient: (stream) => intercept(stream, (data) => (stalled ? null : data)),
+        wrapServer: (stream) => intercept(stream, (data) => (stalled ? null : data)),
+      });
+      let lost = 0;
+      server.onpathlost = () => {
+        lost += 1;
+      };
+      await vi.advanceTimersByTimeAsync(100);
+      stalled = true;
+      await vi.advanceTimersByTimeAsync(17_000);
+      expect(lost).toBe(1);
+      expect(server.hasPath).toBe(false);
+
+      const bad = memoryStreamPair();
+      bad.b.onmessage = () => {
+        bad.b.close(4404, "no session");
+      };
+      let errorCode: number | undefined;
+      try {
+        await client.attach(bad.a);
+      } catch (error) {
+        errorCode = (error as { code?: number }).code;
+      }
+      expect(errorCode).toBe(4404);
+      client.close();
+      server.close();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe("ReplayWindow", () => {

@@ -84,8 +84,12 @@ function startProtocol(
   return session;
 }
 
-const PATH_LOST_GRACE_MS = 1_000;
+export const SESSION_RESUME_WINDOW_MS = 30_000;
 const NOISE_FIRST_MESSAGE_BYTES = 32;
+
+export interface AcceptConnectOptions {
+  readonly resumeWindowMs?: number;
+}
 
 interface BufferedInput {
   first(): Promise<Uint8Array | null>;
@@ -166,7 +170,9 @@ export async function acceptConnect(
   identity: ServerIdentity,
   log: ConnectLog,
   sessions: ConnectSessionRegistry,
+  options: AcceptConnectOptions = {},
 ): Promise<void> {
+  const resumeWindowMs = options.resumeWindowMs ?? SESSION_RESUME_WINDOW_MS;
   const input = bufferedStream(stream);
   const first = await input.first();
   if (first === null) return;
@@ -230,7 +236,7 @@ export async function acceptConnect(
       pathLostTimer = null;
       if (session.closed || session.hasPath) return;
       control.close(code, reason);
-    }, PATH_LOST_GRACE_MS);
+    }, resumeWindowMs);
     pathLostTimer.unref();
   };
   let protocol: Session | null = null;

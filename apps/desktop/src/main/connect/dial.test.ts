@@ -137,8 +137,61 @@ describe('key relay reattach', () => {
   })
 })
 
+async function silentRelay(): Promise<string> {
+  const http = createServer()
+  const sockets = new WebSocketServer({ server: http })
+  await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve))
+  const address = http.address()
+  if (address === null || typeof address === 'string') throw new Error('no port')
+  cleanups.push(async () => {
+    for (const socket of sockets.clients) socket.terminate()
+    await new Promise<void>((resolve) => sockets.close(() => resolve()))
+    http.closeAllConnections()
+    await new Promise<void>((resolve) => http.close(() => resolve()))
+  })
+  return `http://127.0.0.1:${String(address.port)}`
+}
+
 describe('dialKeyReach', () => {
-  it('is still exported', () => {
-    expect(typeof dialKeyReach).toBe('function')
+  it('fails after the handshake timeout when the peer never answers', async () => {
+    const relay = await silentRelay()
+    const client = makeIdentity()
+    const server = makeIdentity()
+    const started = Date.now()
+    await expect(
+      dialKeyReach(
+        {
+          kind: 'key',
+          server: SERVER_ID,
+          publicKey: Buffer.from(server.ed25519PublicKey).toString('base64url'),
+          relays: [relay],
+        },
+        client.ed25519PrivateKey,
+        client.noise,
+        { handshakeTimeoutMs: 60 },
+      ),
+    ).rejects.toThrow(/handshake timed out/i)
+    expect(Date.now() - started).toBeLessThan(1_000)
+  })
+
+  it('cancels an in-flight dial when the abort signal fires', async () => {
+    const relay = await silentRelay()
+    const client = makeIdentity()
+    const server = makeIdentity()
+    const controller = new AbortController()
+    setTimeout(() => controller.abort(), 30)
+    await expect(
+      dialKeyReach(
+        {
+          kind: 'key',
+          server: SERVER_ID,
+          publicKey: Buffer.from(server.ed25519PublicKey).toString('base64url'),
+          relays: [relay],
+        },
+        client.ed25519PrivateKey,
+        client.noise,
+        { handshakeTimeoutMs: 5_000, signal: controller.signal },
+      ),
+    ).rejects.toThrow(/cancel|closed/i)
   })
 })

@@ -213,7 +213,9 @@ interface DirectPathOptions {
   readonly iceServers?: readonly string[]
   readonly onPath?: (path: ConnectPathInfo | null) => void
   readonly networkPollMs?: number
+  readonly networkDebounceMs?: number
   readonly networkRead?: () => string
+  readonly watchNetwork?: boolean
   readonly onNetworkChange?: () => void
   readonly createPeer?: (label: string) => WebRtcPeer
   readonly report?: NativeErrorReporter
@@ -252,16 +254,22 @@ export function startDirectPath(
       options.onPath?.(session.path)
     },
   })
-  const stopWatching = watchNetwork(
-    () => {
-      options.onNetworkChange?.()
-      void link.restart().catch(() => undefined)
-    },
-    {
-      intervalMs: options.networkPollMs ?? 1_000,
-      ...(options.networkRead === undefined ? {} : { read: options.networkRead }),
-    },
-  )
+  const stopWatching =
+    options.watchNetwork === false
+      ? () => undefined
+      : watchNetwork(
+          () => {
+            options.onNetworkChange?.()
+            void link.restart().catch(() => undefined)
+          },
+          {
+            intervalMs: options.networkPollMs ?? 1_000,
+            ...(options.networkDebounceMs === undefined
+              ? {}
+              : { debounceMs: options.networkDebounceMs }),
+            ...(options.networkRead === undefined ? {} : { read: options.networkRead }),
+          },
+        )
   const unsubscribe = session.addPathListener((path) => {
     options.onPath?.(path)
   })
