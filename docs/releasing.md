@@ -304,6 +304,8 @@ the built commit (`scripts/pack-server-source.sh`) and publishes it before the B
 `desktop/0/beta/support.json` has `serverArchive` and that the archive downloads. A dispatch without Apple secrets still packages an
 unsigned build for that workflow. Unsigned builds do not update themselves.
 
+Before announcing a Beta, install it on the owner Mac and launch the app once. Confirm the log shows the new version and `window shown` / `status connected`, the Dock icon and window open, and no new crash report appears in `~/Library/Logs/DiagnosticReports`. The build job already loads the packaged `macos-speech.node` and calls `isSupported()` in `scripts/ci-mac-verify-speech.sh`; the launch check catches startup failures that happen only inside the signed Electron app. Stop the rollout if the app crashes or the window does not show.
+
 After a successful Beta publish, the build runs
 `scripts/prune-desktop-r2.mjs --channel beta`, which keeps the newest three Beta
 version folders and never touches a stable version or a version a feed yml names.
