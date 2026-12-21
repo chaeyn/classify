@@ -48,8 +48,21 @@ function refused(sent: string): Response {
   return json({ error: { type: "authentication_error", message: `Invalid or missing API key: ${sent}` } }, 401);
 }
 
-function fakeGateway(): { readonly fetch: FetchLike; readonly calls: Call[] } {
+type GatewayOptions = {
+  readonly auth?: "bearer-only" | "x-api-key-only" | "both";
+  readonly apiKeyModels?: readonly unknown[];
+  readonly bearerModels?: readonly unknown[];
+};
+
+const RESTRICTED_MODELS = [
+  { id: PREFIXED, object: "model", owned_by: "anthropic", status: "active", endpoints: ["chat_completions", "messages", "responses"], name: "Gateway Opus" },
+  { id: "anthropic/claude-retired-1", object: "model", owned_by: "anthropic", status: "retired", endpoints: ["messages"] },
+  { id: "openai/gpt-synthetic", object: "model", owned_by: "openai", status: "active", endpoints: ["chat_completions", "responses"] },
+];
+
+function fakeGateway(options: GatewayOptions = {}): { readonly fetch: FetchLike; readonly calls: Call[] } {
   const calls: Call[] = [];
+  const auth = options.auth ?? "bearer-only";
   const answer = (input: Parameters<FetchLike>[0], init: Parameters<FetchLike>[1]): Response => {
     const headers = new Headers(init?.headers);
     const body = typeof init?.body === "string" ? init.body : "";
@@ -60,16 +73,14 @@ function fakeGateway(): { readonly fetch: FetchLike; readonly calls: Call[] } {
       if (call.apiKey !== KEY) return refused(call.apiKey ?? call.bearer ?? "");
       return json({ data: [{ id: "claude-synthetic", display_name: "Claude Synthetic" }] });
     }
-    if (call.bearer !== `Bearer ${KEY}`) return refused(call.apiKey ?? call.bearer ?? "");
+    const bearerAccepted = call.bearer === `Bearer ${KEY}`;
+    const apiKeyAccepted = call.apiKey === KEY;
+    if (auth === "bearer-only" && !bearerAccepted) return refused(call.apiKey ?? call.bearer ?? "");
+    if (auth === "x-api-key-only" && !apiKeyAccepted) return refused(call.apiKey ?? call.bearer ?? "");
+    if (auth === "both" && !bearerAccepted && !apiKeyAccepted) return refused(call.apiKey ?? call.bearer ?? "");
     if (call.method === "GET" && url.pathname === "/v1/models") {
-      return json({
-        object: "list",
-        data: [
-          { id: PREFIXED, object: "model", owned_by: "anthropic", status: "active", endpoints: ["chat_completions", "messages", "responses"], name: "Gateway Opus" },
-          { id: "anthropic/claude-retired-1", object: "model", owned_by: "anthropic", status: "retired", endpoints: ["messages"] },
-          { id: "openai/gpt-synthetic", object: "model", owned_by: "openai", status: "active", endpoints: ["chat_completions", "responses"] },
-        ],
-      });
+      const data = call.bearer === null ? (options.apiKeyModels ?? RESTRICTED_MODELS) : (options.bearerModels ?? RESTRICTED_MODELS);
+      return json({ object: "list", data });
     }
     if (call.method === "POST" && url.pathname === "/v1/messages") {
       const model = (JSON.parse(body) as { model?: unknown }).model;
@@ -102,13 +113,13 @@ function filesUnder(dir: string): string[] {
   return found;
 }
 
-async function boot(): Promise<{ daemon: RunningDaemon; services: Services; calls: Call[]; logs: string[]; cli: { env: Record<string, string>; home: string }; dataDir: string; home: string; work: string }> {
+async function boot(options: GatewayOptions = {}): Promise<{ daemon: RunningDaemon; services: Services; calls: Call[]; logs: string[]; cli: { env: Record<string, string>; home: string }; dataDir: string; home: string; work: string }> {
   const { home, dataDir } = tempHome();
   const box = mkdtempSync(join(tmpdir(), "test-box-"));
   boxes.push(box);
   const work = join(box, "work");
   mkdirSync(work, { recursive: true });
-  const gateway = fakeGateway();
+  const gateway = fakeGateway(options);
   const logs: string[] = [];
   const held: { services?: Services } = {};
   const daemon = await startDaemon({
@@ -215,6 +226,55 @@ describe("an Anthropic-format gateway account", () => {
     for (const root of [world.dataDir, world.home]) {
       for (const file of filesUnder(root)) expect(readFileSync(file).includes(KEY), file).toBe(false);
     }
+  }, 60_000);
+
+  it("lists only the models bearer can use when x-api-key returns a larger catalog", async () => {
+    const globalModels = [
+      ...RESTRICTED_MODELS,
+      { id: "acme/global-only-model", object: "model", owned_by: "acme", status: "active", endpoints: ["messages"], name: "Global Only" },
+    ];
+    const world = await boot({ auth: "both", apiKeyModels: globalModels, bearerModels: RESTRICTED_MODELS });
+    await run(["account", "add", "og", "--provider", "anthropic", "--label", "Gateway", "--base-url", GATEWAY], { ...world.cli, stdinText: KEY });
+    expect((await run(["account", "test", "og"], world.cli)).exitCode).toBe(0);
+
+    await callMethod(world.daemon.socketPath, "model.refresh", { key: "refresh-og-1", account: "og" });
+    const ids = await modelIds(world.daemon, "og");
+    expect(ids).toContain("claude-opus-5-5");
+    expect(ids).not.toContain("acme/global-only-model");
+    const listings = world.calls.filter((call) => call.method === "GET" && new URL(call.url).pathname === "/v1/models");
+    expect(listings.length).toBeGreaterThan(0);
+    expect(listings.every((call) => call.apiKey === null && call.bearer === `Bearer ${KEY}`)).toBe(true);
+  }, 60_000);
+
+  it("falls back to x-api-key when the gateway refuses bearer and keeps turns on x-api-key", async () => {
+    const world = await boot({ auth: "x-api-key-only" });
+    await run(["account", "add", "og", "--provider", "anthropic", "--label", "Gateway", "--base-url", GATEWAY], { ...world.cli, stdinText: KEY });
+    const tested = await run(["account", "test", "og"], world.cli);
+    expect(tested.stdout).toBe("ok\n");
+    expect(tested.exitCode).toBe(0);
+    expect(world.calls.some((call) => call.bearer === `Bearer ${KEY}` && call.apiKey === null)).toBe(true);
+    expect(world.calls.some((call) => call.apiKey === KEY && call.bearer === null)).toBe(true);
+
+    await callMethod(world.daemon.socketPath, "model.refresh", { key: "refresh-og-1", account: "og" });
+    const ids = await modelIds(world.daemon, "og");
+    expect(ids).toContain("claude-opus-5-5");
+
+    const sdk = new FakeSdk();
+    sdk.onQuery = (query) => {
+      query.push(assistantText("gateway says hi"), success("gateway says hi"));
+    };
+    setSdkLoader(() => Promise.resolve(sdk));
+    setWorkerSdk(sdk);
+    await callMethod(world.daemon.socketPath, "bot.create", { id: "bot-og", name: "Ada", conversation: "conv-og", chain: [{ account: "og", model: "claude-opus-5-5" }] });
+    await callMethod(world.daemon.socketPath, "conversation.send", { conversation: "conv-og", id: "msg-og-1", text: "hello" });
+    await until(
+      () => callMethod(world.daemon.socketPath, "conversation.read", { conversation: "conv-og" }),
+      (value) => value.messages.some((message) => message.kind === "assistant"),
+      "the gateway answer",
+    );
+    const turn = sdk.queries[0];
+    expect(turn?.options.env["ANTHROPIC_API_KEY"]).toBe(KEY);
+    expect(turn?.options.env["ANTHROPIC_AUTH_TOKEN"]).toBeUndefined();
   }, 60_000);
 
   it("streams an HTTP model call to the gateway with bearer auth and the prefixed ID", async () => {
