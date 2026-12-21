@@ -5,13 +5,13 @@ export const voice = defineMessages(
     'voice.readAloud': 'Read aloud',
     'voice.stopReading': 'Stop reading',
     'voice.read.notInstalled':
-      'Read aloud needs {program} on Maru Server. The setup guide has the steps.',
+      'Read aloud needs {program} on Classify Server. The setup guide has the steps.',
     'voice.read.installBuiltin':
       'Read aloud needs the built-in voice engine. Install it in Settings > Voice.',
     'voice.read.noModel':
-      'Read aloud needs a {engine} model on Maru Server. The setup guide has the steps.',
+      'Read aloud needs a {engine} model on Classify Server. The setup guide has the steps.',
     'voice.read.noEngine':
-      'No text-to-speech engine is ready on Maru Server. The setup guide has the steps.',
+      'No text-to-speech engine is ready on Classify Server. The setup guide has the steps.',
     'voice.read.unspeakable': 'This reply has nothing to read aloud.',
     'voice.read.failed': 'Read aloud failed. {error}',
     'voice.section': 'Voice',
@@ -34,7 +34,7 @@ export const voice = defineMessages(
     'voice.engine.loadFailed': 'Couldn’t read the voice settings: {error}',
     'voice.builtin.label': 'Built-in engine',
     'voice.builtin.description':
-      'Runs on Maru Server with no internet after the install. About 1 GB to download.',
+      'Runs on Classify Server with no internet after the install. About 1 GB to download.',
     'voice.builtin.fallback': 'Takes over when the external server is unreachable.',
     'voice.builtin.install': 'Install',
     'voice.builtin.installing': 'Installing…',
@@ -44,7 +44,7 @@ export const voice = defineMessages(
     'voice.builtin.failed': 'The install failed: {error}',
     'voice.external.address': 'Server address',
     'voice.external.about':
-      'An OpenAI-compatible server, such as your own GPU server or a hosted API. Maru sends audio to /v1/audio/transcriptions and reply text to /v1/audio/speech. Nothing is sent before you save.',
+      'An OpenAI-compatible server, such as your own GPU server or a hosted API. Classify sends audio to /v1/audio/transcriptions and reply text to /v1/audio/speech. Nothing is sent before you save.',
     'voice.external.invalid': 'Enter an address that starts with http:// or https://.',
     'voice.external.key': 'API key (optional)',
     'voice.external.replaceKey': 'Replace API key',
@@ -54,19 +54,19 @@ export const voice = defineMessages(
     'voice.external.unreachable': 'Unreachable, using the built-in engine',
     'voice.external.failed': 'Couldn’t change the voice engine: {error}',
     'voice.notice.sonioxRemoved':
-      'Soniox is no longer supported. Maru deleted the saved Soniox key.',
+      'Soniox is no longer supported. Classify deleted the saved Soniox key.',
   },
   {
     'voice.readAloud': '소리 내어 읽기',
     'voice.stopReading': '읽기 중지',
     'voice.read.notInstalled':
-      '소리 내어 읽기에는 Maru Server에 {program}이(가) 필요해요. 설정 가이드에 방법이 있어요.',
+      '소리 내어 읽기에는 Classify Server에 {program}이(가) 필요해요. 설정 가이드에 방법이 있어요.',
     'voice.read.installBuiltin':
       '소리 내어 읽기에는 내장 음성 엔진이 필요해요. 설정 > 음성에서 설치하세요.',
     'voice.read.noModel':
-      '소리 내어 읽기에는 Maru Server에 {engine} 모델이 필요해요. 설정 가이드에 방법이 있어요.',
+      '소리 내어 읽기에는 Classify Server에 {engine} 모델이 필요해요. 설정 가이드에 방법이 있어요.',
     'voice.read.noEngine':
-      'Maru Server에 준비된 음성 합성 엔진이 없어요. 설정 가이드에 방법이 있어요.',
+      'Classify Server에 준비된 음성 합성 엔진이 없어요. 설정 가이드에 방법이 있어요.',
     'voice.read.unspeakable': '이 답장에는 소리 내어 읽을 내용이 없어요.',
     'voice.read.failed': '소리 내어 읽기에 실패했어요. {error}',
     'voice.section': '음성',
@@ -89,7 +89,7 @@ export const voice = defineMessages(
     'voice.engine.loadFailed': '음성 설정을 읽지 못했어요: {error}',
     'voice.builtin.label': '내장 엔진',
     'voice.builtin.description':
-      'Maru Server에서 돌아가고, 설치한 뒤에는 인터넷이 필요 없어요. 내려받는 크기는 약 1 GB예요.',
+      'Classify Server에서 돌아가고, 설치한 뒤에는 인터넷이 필요 없어요. 내려받는 크기는 약 1 GB예요.',
     'voice.builtin.fallback': '외부 서버에 연결할 수 없을 때 대신 맡아요.',
     'voice.builtin.install': '설치',
     'voice.builtin.installing': '설치 중…',

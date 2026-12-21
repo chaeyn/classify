@@ -391,7 +391,7 @@ describe('createServerAccountsService', () => {
       expect(added).toEqual({
         ok: false,
         error:
-          'Adding another Antigravity account needs a newer Maru Server. Update Maru Server, then try again.',
+          'Adding another Antigravity account needs a newer Classify Server. Update Classify Server, then try again.',
       })
       expect(box.server.requests.some((request) => request.method === 'account.add')).toBe(false)
 

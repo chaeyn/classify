@@ -126,7 +126,7 @@ describe('approvals for Maru Server bots', () => {
     if (!card) throw new Error('no card')
     server.dropNext = 1000
     await act(async () => server.cut())
-    expect(await screen.findByText('Maru Server is offline. Reconnecting…')).toBeTruthy()
+    expect(await screen.findByText('Classify Server is offline. Reconnecting…')).toBeTruthy()
     expect(
       within(card).getByRole<HTMLButtonElement>('button', { name: 'Approve once' }).disabled,
     ).toBe(true)

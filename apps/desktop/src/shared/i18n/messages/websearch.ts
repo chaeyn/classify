@@ -4,7 +4,7 @@ export const websearch = defineMessages(
   {
     'websearch.section': 'Web search',
     'websearch.intro':
-      'Bots search the web with your own provider keys. Keys stay on Maru Server, and Maru pays for no searches.',
+      'Bots search the web with your own provider keys. Keys stay on Classify Server, and Classify pays for no searches.',
     'websearch.providers': 'Search providers',
     'websearch.order': 'Bots try them in this order. The first one is the default.',
     'websearch.empty': 'No provider yet. Add one below so bots can search the web.',
@@ -51,7 +51,7 @@ export const websearch = defineMessages(
   {
     'websearch.section': '웹 검색',
     'websearch.intro':
-      '봇이 내 검색 API 키로 웹을 검색해요. 키는 Maru Server에만 두고, Maru는 검색 비용을 내지 않아요.',
+      '봇이 내 검색 API 키로 웹을 검색해요. 키는 Classify Server에만 두고, Classify는 검색 비용을 내지 않아요.',
     'websearch.providers': '검색 제공자',
     'websearch.order': '봇은 이 순서대로 시도해요. 첫 번째가 기본이에요.',
     'websearch.empty': '아직 제공자가 없어요. 봇이 웹을 검색하도록 아래에서 하나를 추가해 주세요.',

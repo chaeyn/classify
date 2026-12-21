@@ -165,7 +165,7 @@ describe('Conversation connection gate', () => {
       makeIndex({ kind: 'reconnecting', retryInMs: 2000, reason: 'socket closed' }),
     )
     expect(send.disabled).toBe(true)
-    expect(banner()).toContain('Maru Server is offline. Reconnecting…')
+    expect(banner()).toContain('Classify Server is offline. Reconnecting…')
     expect(banner()).toContain('socket closed')
   })
 
@@ -179,7 +179,7 @@ describe('Conversation connection gate', () => {
       }),
     )
     expect(send.disabled).toBe(true)
-    expect(banner()).toContain('Maru Server refused this device.')
+    expect(banner()).toContain('Classify Server refused this device.')
     expect(screen.getByRole('button', { name: 'Connection settings' })).toBeTruthy()
   })
 
@@ -193,9 +193,9 @@ describe('Conversation connection gate', () => {
 describe('Conversation empty state', () => {
   it('shows offline status and all setup actions with primary create when no bots exist', async () => {
     const handlers = await openEmpty({ kind: 'off' })
-    expect(screen.getByRole('status').textContent).toContain('Maru Server offline')
+    expect(screen.getByRole('status').textContent).toContain('Classify Server offline')
     expect(
-      screen.getByRole('heading', { name: 'Maru Server is not paired on this device.' }),
+      screen.getByRole('heading', { name: 'Classify Server is not paired on this device.' }),
     ).toBeTruthy()
     expect(document.querySelector('.connection-banner')).toBeNull()
 
@@ -213,16 +213,18 @@ describe('Conversation empty state', () => {
 
   it('shows why Maru Server refused this device', async () => {
     await openEmpty({ kind: 'refused', code: 'revoked', reason: 'This device was removed.' })
-    expect(screen.getByRole('heading', { name: 'Maru Server refused this device.' })).toBeTruthy()
+    expect(
+      screen.getByRole('heading', { name: 'Classify Server refused this device.' }),
+    ).toBeTruthy()
     expect(document.body.textContent).toContain('This device was removed.')
     expect(screen.getByRole('button', { name: 'Open Connection settings' })).toBeTruthy()
   })
 
   it('shows connected status without connection shortcut and primary create when no bots exist', async () => {
     const handlers = await openEmpty({ kind: 'connected' })
-    expect(screen.getByRole('status').textContent).toContain('Maru Server connected')
+    expect(screen.getByRole('status').textContent).toContain('Classify Server connected')
     expect(screen.queryByRole('button', { name: 'Open Connection settings' })).toBeNull()
-    expect(screen.getByRole('heading', { name: 'No bots on Maru Server yet' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'No bots on Classify Server yet' })).toBeTruthy()
 
     const createButton = screen.getByRole('button', { name: 'Create your first bot' })
     expect(createButton.getAttribute('data-variant')).toBe('primary')
@@ -235,8 +237,8 @@ describe('Conversation empty state', () => {
 
   it('shows connecting status and connection settings shortcut while Maru Server connects', async () => {
     const handlers = await openEmpty({ kind: 'connecting' })
-    expect(screen.getByRole('status').textContent).toContain('Maru Server connecting…')
-    expect(screen.getByRole('heading', { name: 'Connecting to Maru Server…' })).toBeTruthy()
+    expect(screen.getByRole('status').textContent).toContain('Classify Server connecting…')
+    expect(screen.getByRole('heading', { name: 'Connecting to Classify Server…' })).toBeTruthy()
     expect(document.querySelector('.connection-banner')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Open Connection settings' }))
     expect(handlers.onOpenConnection).toHaveBeenCalledTimes(1)
@@ -244,7 +246,7 @@ describe('Conversation empty state', () => {
 
   it('keeps create a bot secondary and shows status and account shortcut when bots exist and connected', async () => {
     const handlers = await openEmpty({ kind: 'connected' }, [bot('chief', 'Chief')])
-    expect(screen.getByRole('status').textContent).toContain('Maru Server connected')
+    expect(screen.getByRole('status').textContent).toContain('Classify Server connected')
     expect(screen.queryByRole('button', { name: 'Open Connection settings' })).toBeNull()
     expect(screen.getByRole('heading', { name: 'Select a bot or Team' })).toBeTruthy()
     expect(document.body.textContent).not.toContain('Group')
@@ -263,9 +265,9 @@ describe('Conversation empty state', () => {
       { kind: 'reconnecting', retryInMs: 2000, reason: 'socket closed' },
       [bot('chief', 'Chief')],
     )
-    expect(screen.getByRole('status').textContent).toContain('Maru Server offline')
+    expect(screen.getByRole('status').textContent).toContain('Classify Server offline')
     expect(
-      screen.getByRole('heading', { name: 'Maru Server is offline. Reconnecting…' }),
+      screen.getByRole('heading', { name: 'Classify Server is offline. Reconnecting…' }),
     ).toBeTruthy()
     expect(document.body.textContent).toContain('socket closed')
 
@@ -355,6 +357,6 @@ describe('Conversation after creating a bot', () => {
     await waitFor(() =>
       expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Send' }).disabled).toBe(true),
     )
-    expect(banner()).toContain('Maru Server is offline. Reconnecting…')
+    expect(banner()).toContain('Classify Server is offline. Reconnecting…')
   })
 })

@@ -179,7 +179,7 @@ describe('JobsPanel', () => {
       server: { kind: 'reconnecting', retryInMs: 2000, reason: 'socket closed' },
       error: OFFLINE,
     })
-    expect(screen.getByRole('status').textContent).toBe('Maru Server is offline. Reconnecting…')
+    expect(screen.getByRole('status').textContent).toBe('Classify Server is offline. Reconnecting…')
     expect(screen.queryByText('No Workers yet.')).toBeNull()
   })
 

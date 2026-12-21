@@ -117,7 +117,7 @@ describe('Connection settings', () => {
     )
     fireEvent.click(await screen.findByRole('button', { name: 'Open Connection settings' }))
     const settings = within(await screen.findByRole('dialog', {}, { timeout: 5000 }))
-    expect(await settings.findByRole('textbox', { name: 'Maru Server address' })).toBeTruthy()
+    expect(await settings.findByRole('textbox', { name: 'Classify Server address' })).toBeTruthy()
     expect(settings.getAllByRole('heading').map((item) => item.textContent)).toContain(
       'Maru Server',
     )
@@ -127,7 +127,7 @@ describe('Connection settings', () => {
   it('pairs a Maru Server while off and shows a refused code', async () => {
     const maruServer = maruServerApi()
     render(<ConnectionSettings api={{ maruServer }} />)
-    const address = await screen.findByRole('textbox', { name: 'Maru Server address' })
+    const address = await screen.findByRole('textbox', { name: 'Classify Server address' })
     expect(screen.getByText('Pair a server to see its bots.')).toBeTruthy()
     const pair = screen.getByRole('button', { name: 'Pair' }) as HTMLButtonElement
     expect(pair.disabled).toBe(true)
@@ -167,7 +167,7 @@ describe('Connection settings', () => {
     expect(screen.getByText('Reconnecting in 4 s')).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
-    expect(await screen.findByRole('textbox', { name: 'Maru Server address' })).toBeTruthy()
+    expect(await screen.findByRole('textbox', { name: 'Classify Server address' })).toBeTruthy()
     expect(maruServer.remove).toHaveBeenCalledTimes(1)
   })
 

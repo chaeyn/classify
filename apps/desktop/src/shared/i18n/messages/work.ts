@@ -37,14 +37,14 @@ export const work = defineMessages(
     'work.schedule.error.maxWeek': 'Pick an interval of a week or less.',
     'work.schedule.error.pickDateTime': 'Pick a date and time.',
     'work.schedule.error.future': 'Pick a time in the future.',
-    'work.schedule.readonly.system': 'System job. Maru cannot change its schedule.',
+    'work.schedule.readonly.system': 'System job. Classify cannot change its schedule.',
     'work.schedule.readonly.customCron':
-      'Custom cron expression ({expr}). Maru cannot edit this schedule.',
-    'work.schedule.readonly.noCron': 'This cron job has no expression Maru can read.',
+      'Custom cron expression ({expr}). Classify cannot edit this schedule.',
+    'work.schedule.readonly.noCron': 'This cron job has no expression Classify can read.',
     'work.schedule.readonly.interval':
-      'This interval is shorter than a minute or uneven. Maru cannot edit this schedule.',
+      'This interval is shorter than a minute or uneven. Classify cannot edit this schedule.',
     'work.schedule.readonly.trigger':
-      'This routine runs on a trigger, not a clock. Maru cannot edit this schedule.',
+      'This routine runs on a trigger, not a clock. Classify cannot edit this schedule.',
     'work.schedule.hour': '{label} hour',
     'work.schedule.minute': '{label} minute',
     'work.schedule.daysOfWeek': 'Days of the week',
@@ -59,7 +59,7 @@ export const work = defineMessages(
     'work.schedule.intervalUnit': 'Interval unit',
     'work.schedule.runsOnceAt': 'Runs once at',
     'work.schedule.localTimeZone': "In this computer's time zone.",
-    'work.schedule.hint.weekly': 'Pick the days and times. Maru saves a cron expression.',
+    'work.schedule.hint.weekly': 'Pick the days and times. Classify saves a cron expression.',
     'work.schedule.hint.weeklyIn': 'Pick the days and times in {tz}.',
     'work.schedule.hint.interval': 'Pick how often it repeats.',
     'work.schedule.hint.once': 'Pick when it runs.',
@@ -85,7 +85,7 @@ export const work = defineMessages(
     'work.routine.deleteLabel': 'Delete {name}',
     'work.routine.deleteTitle': 'Delete {name}?',
     'work.routine.deleteDescription':
-      'This removes the routine from Maru Server. Its past cards stay in the chat.',
+      'This removes the routine from Classify Server. Its past cards stay in the chat.',
     'work.routine.create': 'Create routine',
     'work.routine.lastOk': 'Last run ok',
     'work.routine.lastError': 'Last run failed',
@@ -96,7 +96,7 @@ export const work = defineMessages(
     'work.routine.runNow': 'Run now',
     'work.routine.runNowTitle': 'Run {name} now?',
     'work.routine.runNowDescription':
-      'Maru asks the Maru Server to start this routine now. Its card lands in the chat.',
+      'Classify asks the Classify Server to start this routine now. Its card lands in the chat.',
     'work.routine.enabled': '{name} enabled',
 
     'work.computer.kind.browser': 'Browser',
@@ -183,7 +183,7 @@ export const work = defineMessages(
     'work.memory.reset': 'Reset',
     'work.memory.saveTitle': 'Save {name}?',
     'work.memory.saveDescription':
-      'Maru writes this file through {where}. A change there since you opened it will reload instead of overwriting.',
+      'Classify writes this file through {where}. A change there since you opened it will reload instead of overwriting.',
     'work.memory.noJournals': 'No recent journal entries.',
     'work.memory.emptyJournal': 'Empty journal day.',
     'work.memory.loading': 'Loading memory…',
@@ -207,7 +207,7 @@ export const work = defineMessages(
     'work.start.automaticNote': 'Pins or free memory',
     'work.start.engine': 'Engine',
     'work.start.ready': 'Ready',
-    'work.start.noEngine': 'No Worker engine is ready on Maru Server.',
+    'work.start.noEngine': 'No Worker engine is ready on Classify Server.',
     'work.start.folder': 'Folder',
     'work.start.folderPlaceholder': 'Default folder (~)',
     'work.start.account': 'Claude account',
@@ -304,14 +304,14 @@ export const work = defineMessages(
     'work.schedule.error.maxWeek': '간격은 1주 이하로 고르세요.',
     'work.schedule.error.pickDateTime': '날짜와 시간을 고르세요.',
     'work.schedule.error.future': '앞으로 올 시간을 고르세요.',
-    'work.schedule.readonly.system': '시스템 작업이에요. Maru에서 일정을 바꿀 수 없어요.',
+    'work.schedule.readonly.system': '시스템 작업이에요. Classify에서 일정을 바꿀 수 없어요.',
     'work.schedule.readonly.customCron':
-      '사용자 지정 cron 표현식({expr})이에요. Maru에서 이 일정을 편집할 수 없어요.',
-    'work.schedule.readonly.noCron': '이 cron 작업에는 Maru가 읽을 수 있는 표현식이 없어요.',
+      '사용자 지정 cron 표현식({expr})이에요. Classify에서 이 일정을 편집할 수 없어요.',
+    'work.schedule.readonly.noCron': '이 cron 작업에는 Classify가 읽을 수 있는 표현식이 없어요.',
     'work.schedule.readonly.interval':
-      '간격이 1분보다 짧거나 분 단위로 딱 떨어지지 않아요. Maru에서 이 일정을 편집할 수 없어요.',
+      '간격이 1분보다 짧거나 분 단위로 딱 떨어지지 않아요. Classify에서 이 일정을 편집할 수 없어요.',
     'work.schedule.readonly.trigger':
-      '이 Routine은 시간이 아니라 트리거로 실행돼요. Maru에서 이 일정을 편집할 수 없어요.',
+      '이 Routine은 시간이 아니라 트리거로 실행돼요. Classify에서 이 일정을 편집할 수 없어요.',
     'work.schedule.hour': '{label} 시',
     'work.schedule.minute': '{label} 분',
     'work.schedule.daysOfWeek': '요일',
@@ -326,7 +326,7 @@ export const work = defineMessages(
     'work.schedule.intervalUnit': '간격 단위',
     'work.schedule.runsOnceAt': '실행 시각',
     'work.schedule.localTimeZone': '이 컴퓨터의 시간대 기준이에요.',
-    'work.schedule.hint.weekly': '요일과 시간을 고르세요. Maru가 cron 표현식으로 저장해요.',
+    'work.schedule.hint.weekly': '요일과 시간을 고르세요. Classify가 cron 표현식으로 저장해요.',
     'work.schedule.hint.weeklyIn': '{tz} 기준으로 요일과 시간을 고르세요.',
     'work.schedule.hint.interval': '얼마나 자주 반복할지 고르세요.',
     'work.schedule.hint.once': '언제 실행할지 고르세요.',
@@ -351,7 +351,7 @@ export const work = defineMessages(
     'work.routine.deleteLabel': '{name} 삭제',
     'work.routine.deleteTitle': '{name} Routine을 삭제할까요?',
     'work.routine.deleteDescription':
-      'Maru Server에서 이 Routine을 지워요. 지난 카드는 채팅에 그대로 남아요.',
+      'Classify Server에서 이 Routine을 지워요. 지난 카드는 채팅에 그대로 남아요.',
     'work.routine.create': 'Routine 만들기',
     'work.routine.lastOk': '최근 실행 성공',
     'work.routine.lastError': '최근 실행 실패',
@@ -362,7 +362,7 @@ export const work = defineMessages(
     'work.routine.runNow': '지금 실행',
     'work.routine.runNowTitle': '{name} Routine을 지금 실행할까요?',
     'work.routine.runNowDescription':
-      'Maru Server에 이 Routine을 지금 시작해 달라고 요청해요. 카드는 채팅에 올라와요.',
+      'Classify Server에 이 Routine을 지금 시작해 달라고 요청해요. 카드는 채팅에 올라와요.',
     'work.routine.enabled': '{name} 사용',
 
     'work.computer.kind.browser': '브라우저',
@@ -449,7 +449,7 @@ export const work = defineMessages(
     'work.memory.reset': '되돌리기',
     'work.memory.saveTitle': '{name} 파일을 저장할까요?',
     'work.memory.saveDescription':
-      'Maru가 {where}를 통해 이 파일을 저장해요. 파일을 연 뒤 그쪽에서 바뀐 내용이 있으면 덮어쓰지 않고 다시 불러와요.',
+      'Classify가 {where}를 통해 이 파일을 저장해요. 파일을 연 뒤 그쪽에서 바뀐 내용이 있으면 덮어쓰지 않고 다시 불러와요.',
     'work.memory.noJournals': '최근 일지가 없어요.',
     'work.memory.emptyJournal': '이날 일지는 비어 있어요.',
     'work.memory.loading': '메모리 불러오는 중…',
@@ -473,7 +473,7 @@ export const work = defineMessages(
     'work.start.automaticNote': '고정 설정이나 남은 메모리로 결정',
     'work.start.engine': '엔진',
     'work.start.ready': '준비됨',
-    'work.start.noEngine': 'Maru Server에 준비된 Worker 엔진이 없어요.',
+    'work.start.noEngine': 'Classify Server에 준비된 Worker 엔진이 없어요.',
     'work.start.folder': '폴더',
     'work.start.folderPlaceholder': '기본 폴더 (~)',
     'work.start.account': 'Claude 계정',

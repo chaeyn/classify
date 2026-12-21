@@ -456,7 +456,7 @@ describe('Maru Server media: an upload error surfaces', () => {
     })
     await expect(media(null).upload(png())).resolves.toEqual({
       ok: false,
-      error: 'Not connected to a Maru Server.',
+      error: 'Not connected to a Classify Server.',
     })
     await expect(readdir(cacheDir)).rejects.toThrow()
   })

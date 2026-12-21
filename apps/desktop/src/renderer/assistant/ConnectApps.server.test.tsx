@@ -229,11 +229,11 @@ describe('Connect apps dialog', () => {
     expect(view.queryByRole('button', { name: 'Google Calendar' })).toBeNull()
 
     await click(view.getByRole('button', { name: 'Gmail' }))
-    expect(await view.findByText(/Choose Advanced, then Go to Maru/)).toBeTruthy()
+    expect(await view.findByText(/Choose Advanced, then Go to Classify/)).toBeTruthy()
     expect(view.queryByLabelText('Client ID')).toBeNull()
     await click(await view.findByRole('button', { name: 'Connect Gmail' }))
     expect((await view.findByRole('alert')).textContent).toBe(
-      'This build of Maru has no built-in Google client. Use your own Google client below.',
+      'This build of Classify has no built-in Google client. Use your own Google client below.',
     )
     expect(await view.findByRole('link', { name: 'Open Google Cloud console' })).toBeTruthy()
     expect(urls).toEqual([GMAIL_URL])
@@ -316,7 +316,7 @@ describe('Connect apps dialog', () => {
     await view.findByRole('button', { name: 'Gmail' })
     await click(view.getByRole('button', { name: 'Gmail' }))
     const connect = await view.findByRole('button', { name: 'Connect Gmail' })
-    expect(view.queryByText(/Choose Advanced, then Go to Maru/)).toBeNull()
+    expect(view.queryByText(/Choose Advanced, then Go to Classify/)).toBeNull()
     expect(view.queryByRole('switch', { name: 'Use my own Google client' })).toBeNull()
     await click(connect)
     expect((await view.findByRole('alert')).textContent).toBe(

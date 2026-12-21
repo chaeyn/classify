@@ -139,7 +139,7 @@ describe('computer use on a device row', () => {
     if (!(row instanceof HTMLElement)) throw new Error('no row')
     fireEvent.click(within(row).getByRole('button', { name: 'Grant computer use on Test Mac' }))
     await within(row).findByText(
-      'The permission prompts opened on Test Mac. Allow Maru Server (or CuaDriver, when cua-driver was installed on its own) under Accessibility and Screen Recording in System Settings > Privacy & Security, then check again.',
+      'The permission prompts opened on Test Mac. Allow Classify Server (or CuaDriver, when cua-driver was installed on its own) under Accessibility and Screen Recording in System Settings > Privacy & Security, then check again.',
     )
     const calls = computer.mock.calls.length
     fireEvent.click(within(row).getByRole('button', { name: 'Check again' }))

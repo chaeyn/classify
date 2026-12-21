@@ -167,7 +167,7 @@ describe('chat controls', () => {
 
     const model = screen.getByRole('button', { name: /^Model and effort:/ })
     expect(model.getAttribute('aria-disabled')).toBe('true')
-    expect(model.getAttribute('aria-label')).toContain('Connect to Maru Server to change this.')
+    expect(model.getAttribute('aria-label')).toContain('Connect to Classify Server to change this.')
     expect(api.controls).not.toHaveBeenCalled()
   })
 

@@ -75,7 +75,7 @@ describe('GetStarted', () => {
     fireEvent.click(screen.getByRole('radio', { name: '한국어' }))
 
     expect(screen.getByRole('heading', { name: '시작하기' })).toBeTruthy()
-    expect(serverStep()?.textContent).toContain('Maru를 둘 곳 고르기')
+    expect(serverStep()?.textContent).toContain('Classify를 둘 곳 고르기')
     expect(serverStep()?.getAttribute('aria-current')).toBe('step')
     expect(screen.getByRole('textbox', { name: 'What should your bots call you?' })).toBe(name)
     expect((name as HTMLInputElement).value).toBe('Test Person')
@@ -95,8 +95,8 @@ describe('GetStarted', () => {
     expect(screen.queryByRole('button', { name: 'Connect an account' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Create your first bot' })).toBeNull()
 
-    expect(items[1]?.textContent).toContain('Choose where Maru lives')
-    const cards = within(screen.getByRole('group', { name: 'Where Maru lives' }))
+    expect(items[1]?.textContent).toContain('Choose where Classify lives')
+    const cards = within(screen.getByRole('group', { name: 'Where Classify lives' }))
     expect(cards.getAllByRole('button').map((card) => card.getAttribute('data-choice'))).toEqual([
       'local',
       'ssh',
@@ -108,7 +108,7 @@ describe('GetStarted', () => {
 
   it('points at Connection settings while the server connects', () => {
     renderSteps({ kind: 'connecting' })
-    expect(screen.queryByRole('group', { name: 'Where Maru lives' })).toBeNull()
+    expect(screen.queryByRole('group', { name: 'Where Classify lives' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Open Connection settings' })).toBeTruthy()
   })
 
@@ -160,8 +160,8 @@ describe('Choose where Maru lives', () => {
     expect(ssh.dialog.getByRole('note').textContent).toContain('enable-linger')
     cleanup()
 
-    const address = pick(/^A computer that already runs Maru/)
-    fireEvent.change(address.dialog.getByLabelText('Maru Server address'), {
+    const address = pick(/^A computer that already runs Classify/)
+    fireEvent.change(address.dialog.getByLabelText('Classify Server address'), {
       target: { value: 'wss://maru.example.com' },
     })
     fireEvent.change(address.dialog.getByLabelText('Pairing code'), {
@@ -181,7 +181,7 @@ describe('Choose where Maru lives', () => {
     await t.dialog.findByRole('alert')
     fireEvent.click(t.dialog.getByRole('button', { name: 'Choose another place' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-    expect(screen.getByRole('group', { name: 'Where Maru lives' })).toBeTruthy()
+    expect(screen.getByRole('group', { name: 'Where Classify lives' })).toBeTruthy()
   })
 })
 
@@ -331,13 +331,15 @@ describe('GetStarted on a Mac that runs Maru Server', () => {
 
   it('shows the setup rows instead of the place cards while it installs', () => {
     renderMac({ kind: 'working', step: 'copy', version: '0.4.0' })
-    expect(screen.getAllByRole('listitem')[1]?.textContent).toContain('Setting up Maru on this Mac')
+    expect(screen.getAllByRole('listitem')[1]?.textContent).toContain(
+      'Setting up Classify on this Mac',
+    )
     expect(rows()).toEqual([
-      'running: Install Maru Server, running',
-      'waiting: Start Maru Server, waiting',
+      'running: Install Classify Server, running',
+      'waiting: Start Classify Server, waiting',
       'waiting: Connect this app, waiting',
     ])
-    expect(screen.queryByRole('group', { name: 'Where Maru lives' })).toBeNull()
+    expect(screen.queryByRole('group', { name: 'Where Classify lives' })).toBeNull()
   })
 
   it('shows the reason of a failed step and runs the plan again on Try again', () => {
@@ -347,8 +349,8 @@ describe('GetStarted on a Mac that runs Maru Server', () => {
       reason: 'maru service install failed: launchctl bootstrap returned 5.',
     })
     expect(rows().slice(0, 2)).toEqual([
-      'done: Install Maru Server, done',
-      'failed: !Start Maru Server, failedmaru service install failed: launchctl bootstrap returned 5.',
+      'done: Install Classify Server, done',
+      'failed: !Start Classify Server, failedmaru service install failed: launchctl bootstrap returned 5.',
     ])
     expect(screen.getByRole('alert').textContent).toContain('launchctl bootstrap returned 5.')
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
@@ -357,7 +359,9 @@ describe('GetStarted on a Mac that runs Maru Server', () => {
 
   it('says how many Workers an update waits for', () => {
     renderMac({ kind: 'waiting', version: '0.4.0', workers: 2 })
-    expect(rows()[0]).toBe('running: Update Maru Server, runningWaiting for 2 Workers to finish.')
+    expect(rows()[0]).toBe(
+      'running: Update Classify Server, runningWaiting for 2 Workers to finish.',
+    )
   })
 
   it('opens the ssh and address cards for a main device on another computer', () => {
@@ -374,8 +378,8 @@ describe('GetStarted on a Mac that runs Maru Server', () => {
 
   it('shows the three cards with the switch off, and This computer turns it back on', () => {
     const macApi = renderMac({ kind: 'off' })
-    expect(screen.getAllByRole('listitem')[1]?.textContent).toContain('Choose where Maru lives')
-    const cards = within(screen.getByRole('group', { name: 'Where Maru lives' }))
+    expect(screen.getAllByRole('listitem')[1]?.textContent).toContain('Choose where Classify lives')
+    const cards = within(screen.getByRole('group', { name: 'Where Classify lives' }))
     fireEvent.click(cards.getAllByRole('button')[0] as HTMLElement)
     expect(macApi.setRun).toHaveBeenCalledWith(true)
     expect(screen.queryByRole('dialog')).toBeNull()

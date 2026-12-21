@@ -338,7 +338,7 @@ describe('Upcoming routines for a Maru Server bot', () => {
     const api = serverApi([serverRoutine])
     await renderPanel(api)
     fireEvent.click(screen.getByRole('button', { name: 'Run Server brief now' }))
-    expect(screen.getByText(/asks the Maru Server to start this routine now/)).toBeTruthy()
+    expect(screen.getByText(/asks the Classify Server to start this routine now/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Run now' }))
     await waitFor(() => expect(api.runRoutine).toHaveBeenCalledWith('srv-brief'))
 

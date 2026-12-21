@@ -177,7 +177,7 @@ describe('Make this the main device', () => {
     )
 
     const dialog = within(await screen.findByRole('dialog'))
-    expect(dialog.getByText('How will Maru reach Home server?')).toBeTruthy()
+    expect(dialog.getByText('How will Classify reach Home server?')).toBeTruthy()
     expect((dialog.getByLabelText('ssh host') as HTMLInputElement).value).toBe('home-server')
     await press(dialog.getByRole('radio', { name: 'At an address' }))
     fireEvent.change(dialog.getByLabelText('Address'), { target: { value: target.url } })
@@ -282,7 +282,7 @@ describe('Make this the main device', () => {
     }
     await press(dialog.getByRole('button', { name: 'Try again' }))
     expect(await dialog.findByRole('alert', { name: 'Blockers' })).toBeTruthy()
-    expect(dialog.getByText('How will Maru reach Home server?')).toBeTruthy()
+    expect(dialog.getByText('How will Classify reach Home server?')).toBeTruthy()
     expect(dialog.getByRole('button', { name: 'Move' })).toHaveProperty('disabled', true)
   })
 

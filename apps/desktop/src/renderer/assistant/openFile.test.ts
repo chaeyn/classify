@@ -79,7 +79,7 @@ describe('openFile', () => {
     await openFile(ref, 'a.pdf')
 
     const [toast] = listToasts()
-    expect(toast?.message).toBe('This file is on your Maru Server.')
+    expect(toast?.message).toBe('This file is on your Classify Server.')
     expect(toast?.action?.label).toBe('Download and open')
     toast?.action?.run()
     await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(2))

@@ -120,7 +120,7 @@ describe('sidebarUpdate', () => {
       retry: null,
     })
     expect(text(state({ state: 'old' }))).toMatchObject({
-      state: 'Update Maru on Test Mac',
+      state: 'Update Classify on Test Mac',
       retry: null,
     })
     expect(text(state({ state: 'failed', message: 'No network.' }))).toMatchObject({
