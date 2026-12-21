@@ -130,26 +130,59 @@ export async function listAccountModels(
   loaded: { readonly provider: Provider; readonly account: ProviderAccount },
   fetchImpl: FetchLike,
 ): Promise<ModelCatalog> {
+  const account = loaded.account;
+  const gateway = isAnthropicGatewayAccount(account);
+  const preferred = gateway && account.bearer !== true ? withCredential(account, true) : account;
   try {
-    return await loaded.provider.models(loaded.account, { fetch: fetchImpl });
+    const catalog = await loaded.provider.models(preferred, { fetch: fetchImpl });
+    persistCredential(db, account, preferred);
+    return catalog;
   } catch (error) {
-    const retry = bearerRetry(loaded.account, error);
-    if (retry === null) throw error;
+    const fallback = credentialFallback(account, preferred, error);
+    if (fallback === null) throw error;
     let catalog: ModelCatalog;
     try {
-      catalog = await loaded.provider.models(retry, { fetch: fetchImpl });
+      catalog = await loaded.provider.models(fallback, { fetch: fetchImpl });
     } catch {
       throw error;
     }
-    db.prepare("UPDATE accounts SET auth = 'bearer' WHERE id = ?").run(retry.id);
+    persistCredential(db, account, fallback);
     return catalog;
   }
 }
 
-function bearerRetry(account: ProviderAccount, error: unknown): HttpAccount | null {
+function isAnthropicGatewayAccount(account: ProviderAccount): account is HttpAccount {
+  return (
+    isHttpAccount(account) &&
+    account.wire === "messages" &&
+    account.baseUrl !== DEFAULT_BASE_URL.anthropic
+  );
+}
+
+function withCredential(account: HttpAccount, bearer: boolean): HttpAccount {
+  if (bearer) return { ...account, bearer: true };
+  const copy: { -readonly [K in keyof HttpAccount]: HttpAccount[K] } = { ...account };
+  delete copy.bearer;
+  return copy;
+}
+
+function credentialFallback(
+  account: ProviderAccount,
+  attempted: ProviderAccount,
+  error: unknown,
+): HttpAccount | null {
   if (!(error instanceof ProviderError) || error.status !== 401) return null;
-  if (!isHttpAccount(account) || account.wire !== "messages" || account.bearer === true) return null;
-  return account.baseUrl === DEFAULT_BASE_URL.anthropic ? null : { ...account, bearer: true };
+  if (!isAnthropicGatewayAccount(account) || !isHttpAccount(attempted)) return null;
+  if (attempted.bearer !== true) return null;
+  return withCredential(account, false);
+}
+
+function persistCredential(db: DatabaseSync, account: ProviderAccount, used: ProviderAccount): void {
+  if (!isAnthropicGatewayAccount(account) || !isHttpAccount(used)) return;
+  const wasBearer = account.bearer === true;
+  const isBearer = used.bearer === true;
+  if (wasBearer === isBearer) return;
+  db.prepare("UPDATE accounts SET auth = ? WHERE id = ?").run(isBearer ? "bearer" : null, account.id);
 }
 
 function messagesBaseUrl(stored: string | null): string {

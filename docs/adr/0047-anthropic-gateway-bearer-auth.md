@@ -26,3 +26,11 @@ These gateways also name models with a creator prefix, such as `anthropic/claude
 - A gateway that refuses both headers still fails, with the first error.
 - Prefixed IDs do not match the bundled model manifest, so a gateway model gets a name made from its gateway ID and no manifest tier.
 - A turn that reaches the gateway before any model-list call fails once with 401. The next **Test** or model-list retry records bearer auth.
+
+## Amendment: prefer bearer for gateway model lists (#2321, 2026-12-21)
+
+A gateway can answer `x-api-key` with 200 and a wider catalog than the key can use, so a 401-only switch still listed models that failed turns with 401.
+
+- For an `anthropic` account with a non-default base URL, a model-list call (`account.test` or a refresh) now sends `Authorization: Bearer` first.
+- On a 401 it tries once with `x-api-key`. If that works, it clears `accounts.auth` so turns and Workers use `x-api-key`. If both fail, the first error stands.
+- Whichever header succeeded is stored, so turns and Workers use the same credential as the model list. The default Anthropic base URL still never uses bearer.
