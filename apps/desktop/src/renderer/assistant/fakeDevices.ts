@@ -1,9 +1,12 @@
-import type { Move } from '@chaeyn/maru-protocol'
+import { formatAddressPairingLink, formatPairingLink, type Move } from '@chaeyn/maru-protocol'
+import {
+  parsePairingInput,
+  type ServerDevice,
+  type ServerDevicesApi,
+} from '../../shared/server-devices'
 import type {
   MainDeviceCheck,
   MainDeviceView,
-  ServerDevice,
-  ServerDevicesApi,
   ServerDevicesSnapshot,
   ServerMachine,
   ServerMachinePart,
@@ -22,6 +25,7 @@ type FakeDevicesMode =
   | 'app-only'
   | 'cua-warning'
   | 'unmerged'
+  | 'pair-key'
 
 const AT = '2026-01-02T03:04:05.000Z'
 const VERSION = '20261204.1.0'
@@ -201,7 +205,15 @@ export function createFakeDevices(mode: FakeDevicesMode): ServerDevicesApi {
   let granted = mode === 'computer-ready'
   const after = mode === 'moved' || mode === 'moved-far'
   let main: MainDeviceView = {
-    reach: { kind: 'address', url: 'wss://maru-home-primary.example.com:8443' },
+    reach:
+      mode === 'pair-key'
+        ? {
+            kind: 'key',
+            server: 'abcdefghijklmnopqrstuvwxyz',
+            publicKey: 'MCowBQYDK2VwAyEA',
+            relays: ['https://relay.example.com'],
+          }
+        : { kind: 'address', url: 'wss://maru-home-primary.example.com:8443' },
     previous:
       mode === 'moved'
         ? { kind: 'address', url: 'ws://127.0.0.1:8787' }
@@ -231,6 +243,36 @@ export function createFakeDevices(mode: FakeDevicesMode): ServerDevicesApi {
     snapshot: async () => snapshot(),
     add: async () => ({ ok: true }),
     rename: async () => ({ ok: true }),
+    createPairing: async (input) => {
+      const parsed = parsePairingInput(input)
+      if (!parsed.ok) return parsed
+      const { name, address } = parsed.input
+      const expiresAt = new Date(Date.now() + 10 * 60_000).toISOString()
+      const code = 'ABCDE-FGHJK'
+      if (address !== undefined) {
+        return {
+          ok: true,
+          kind: 'address',
+          expiresAt,
+          link: formatAddressPairingLink({ address, code, name }, { scheme: 'classify' }),
+        }
+      }
+      return {
+        ok: true,
+        kind: 'key',
+        expiresAt,
+        link: formatPairingLink(
+          {
+            server: 'abcdefghijklmnopqrstuvwxyz',
+            publicKey: 'MCowBQYDK2VwAyEA',
+            relay: 'https://relay.example.com',
+            code,
+            name,
+          },
+          { scheme: 'classify' },
+        ),
+      }
+    },
     revoke: async () => ({ ok: true }),
     revokeMachine: async (id) => {
       if (machines) {
@@ -330,7 +372,8 @@ export function fakeDevicesMode(query: URLSearchParams): FakeDevicesMode | null 
     wanted === 'merged' ||
     wanted === 'app-only' ||
     wanted === 'cua-warning' ||
-    wanted === 'unmerged'
+    wanted === 'unmerged' ||
+    wanted === 'pair-key'
     ? wanted
     : null
 }

@@ -203,6 +203,7 @@ function makeApi({
     oldMain: vi.fn(),
     computer,
     grant: vi.fn(async () => ({ ok: true, text: 'ok' })),
+    createPairing: vi.fn(),
     onChange(listener) {
       listeners.add(listener)
       return () => listeners.delete(listener)

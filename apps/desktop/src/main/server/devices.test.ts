@@ -308,6 +308,7 @@ describe('phone pairing', () => {
     const logs: string[] = []
     const client = openClient((message) => logs.push(message))
     await pair(server, client)
+    server.requests.length = 0
 
     const created = await client.devices.createPairing({
       name: ' iPhone ',
@@ -391,6 +392,7 @@ describe('phone pairing', () => {
     })
     for (const address of [
       'http://maru.example.com',
+      'WSS://maru.example.com',
       'wss://user:pass@maru.example.com',
       'wss://maru.example.com/#fragment',
       'not a url',
@@ -419,6 +421,11 @@ describe('phone pairing', () => {
 
   it('reports a server without connect.info as a failed key link', async () => {
     const server = await startServer()
+    server.connectInfo = {
+      server: 'abcdefghijklmnopqrstuvwxyz',
+      publicKey: 'MCowBQYDK2VwAyEA',
+      relays: ['https://relay.example.com'],
+    }
     server.withoutMethods.add('connect.info')
     const client = openClient()
     await pair(server, client)

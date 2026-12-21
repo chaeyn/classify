@@ -176,10 +176,24 @@ export type ServerDeviceRename = { id: string; name: string }
 export type ServerDeviceResult =
   { ok: true } | { ok: false; error: string; problem: SshProbeProblem | null }
 
+export const PAIRING_NAME_MAX = 64
+
+export type ServerDevicePairingInput = { name: string; address?: string }
+
+export type ServerDevicePairingKind = 'address' | 'key'
+
+export type ServerDevicePairingFailure =
+  'not-connected' | 'invalid-name' | 'invalid-address' | 'no-relay' | 'failed'
+
+export type ServerDevicePairingResult =
+  | { ok: true; kind: ServerDevicePairingKind; expiresAt: string; link: string }
+  | { ok: false; reason: ServerDevicePairingFailure; error: string }
+
 export const SERVER_DEVICES_CHANNELS = {
   snapshot: 'server-devices:snapshot',
   add: 'server-devices:add',
   rename: 'server-devices:rename',
+  createPairing: 'server-devices:create-pairing',
   revoke: 'server-devices:revoke',
   revokeMachine: 'server-devices:revoke-machine',
   stopDaemon: 'server-devices:stop-daemon',
@@ -218,6 +232,7 @@ export type ServerDevicesApi = {
   snapshot(): Promise<ServerDevicesSnapshot>
   add(input: ServerDeviceAdd): Promise<ServerDeviceResult>
   rename(input: ServerDeviceRename): Promise<ServerDeviceResult>
+  createPairing(input: ServerDevicePairingInput): Promise<ServerDevicePairingResult>
   revoke(id: string): Promise<ServerDeviceResult>
   revokeMachine(id: string): Promise<ServerDeviceResult>
   stopDaemon(id: string): Promise<ServerDeviceResult>
@@ -361,6 +376,66 @@ export function parseDeviceAdd(raw: unknown): ServerDeviceAdd | null {
   if (!isSshHost(host)) return null
   const name = value.name === undefined || value.name === '' ? host : deviceName(value.name)
   return name ? { name, host } : null
+}
+
+export function isPairingAddress(raw: string): boolean {
+  const address = raw.trim()
+  if (address === '' || address.length > 2048) return false
+  if (!/^wss?:\/\//.test(address)) return false
+  if (address.includes('#') || /\s/.test(address)) return false
+  if (/^wss?:\/\/[^/?#]*@/.test(address)) return false
+  let url: URL
+  try {
+    url = new URL(address)
+  } catch {
+    return false
+  }
+  return (
+    (url.protocol === 'ws:' || url.protocol === 'wss:') &&
+    url.hostname !== '' &&
+    url.username === '' &&
+    url.password === '' &&
+    url.hash === ''
+  )
+}
+
+export type PairingInputParse =
+  | { ok: true; input: ServerDevicePairingInput }
+  | { ok: false; reason: 'invalid-name' | 'invalid-address'; error: string }
+
+export function parsePairingInput(raw: unknown): PairingInputParse {
+  const value = record(raw)
+  if (!value || typeof value.name !== 'string') {
+    return {
+      ok: false,
+      reason: 'invalid-name',
+      error: 'Enter a device name of 1 to 64 characters.',
+    }
+  }
+  const name = value.name.trim()
+  if (name === '' || name.length > PAIRING_NAME_MAX) {
+    return {
+      ok: false,
+      reason: 'invalid-name',
+      error: 'Enter a device name of 1 to 64 characters.',
+    }
+  }
+  if (value.address !== undefined && value.address !== null && typeof value.address !== 'string') {
+    return {
+      ok: false,
+      reason: 'invalid-address',
+      error: 'Enter a ws:// or wss:// address with no user name or #fragment.',
+    }
+  }
+  const address = typeof value.address === 'string' ? value.address.trim() : ''
+  if (address !== '' && !isPairingAddress(address)) {
+    return {
+      ok: false,
+      reason: 'invalid-address',
+      error: 'Enter a ws:// or wss:// address with no user name or #fragment.',
+    }
+  }
+  return { ok: true, input: address === '' ? { name } : { name, address } }
 }
 
 export function parseDeviceRename(raw: unknown): ServerDeviceRename | null {

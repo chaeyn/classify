@@ -109,6 +109,7 @@ function devicesApi(machines: readonly ServerMachine[]): ServerDevicesApi {
       reason: null,
     })),
     grant: vi.fn(),
+    createPairing: vi.fn(),
     onChange: () => () => undefined,
   }
 }
