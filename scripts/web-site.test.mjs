@@ -44,5 +44,6 @@ test("the generated site icons are square PNGs at the linked sizes", () => {
     const image = decodePng(readFileSync(path.join(web, name)));
     assert.equal(image.width, size, name);
     assert.equal(image.height, size, name);
+    assert.equal(image.colorType, 6, name);
   }
 });
