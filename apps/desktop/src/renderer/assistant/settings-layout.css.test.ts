@@ -40,8 +40,8 @@ describe('settings status lines and inline controls', () => {
   })
 
   it('keeps status lines and problem details direct children of settings cards', () => {
-    expect(css).toContain(
-      '.settings-card:has(> .settings-row):not(:has(> :not(.settings-row, .settings-card-note, .status-line, .problem-detail)))',
+    expect(css).toMatch(
+      /\.settings-card:has\(> \.settings-row\):not\(\s*:has\(> :not\(\.settings-row, \.settings-card-note, \.status-line, \.problem-detail\)\)\s*\)/,
     )
     const modalStatus = block('.modal-settings-groups .settings-card > .status-line')
     expect(modalStatus).toContain('margin-inline: var(--space-4)')

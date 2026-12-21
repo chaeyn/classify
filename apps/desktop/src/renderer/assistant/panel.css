@@ -6187,7 +6187,9 @@ button.library-row:hover {
 }
 
 .modal-settings-groups
-  .settings-card:has(> .settings-row):not(:has(> :not(.settings-row, .settings-card-note, .status-line, .problem-detail))),
+  .settings-card:has(> .settings-row):not(
+    :has(> :not(.settings-row, .settings-card-note, .status-line, .problem-detail))
+  ),
 .modal-settings-groups .chat-model-settings .settings-card:has(> .settings-row),
 .modal-settings-groups .settings-card:has(> .task-model-block) {
   container-name: settings-rows;
@@ -7763,8 +7765,7 @@ button.library-row:hover {
 
 .settings-card > .problem-detail {
   margin: 0;
-  padding: 0 var(--space-4) var(--space-3)
-    calc(var(--space-4) + var(--size-dot) + var(--space-2));
+  padding: 0 var(--space-4) var(--space-3) calc(var(--space-4) + var(--size-dot) + var(--space-2));
 }
 
 .conversation-empty .problem-detail {
