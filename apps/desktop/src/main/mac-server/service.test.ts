@@ -426,17 +426,32 @@ describe('joinStateOf', () => {
     ],
     [
       record({ primary: 'classify://server-key-1' }),
-      { kind: 'key', server: 'server-key-1', relay: 'https://relay.example.com' },
+      {
+        kind: 'key',
+        server: 'server-key-1',
+        publicKey: 'test-public-key',
+        relays: ['https://relay.example.com'],
+      },
       'this-primary',
     ],
     [
       record({ primary: 'maru://server-key-1' }),
-      { kind: 'key', server: 'server-key-1', relay: 'https://relay.example.com' },
+      {
+        kind: 'key',
+        server: 'server-key-1',
+        publicKey: 'test-public-key',
+        relays: ['https://relay.example.com'],
+      },
       'this-primary',
     ],
     [
       record({ primary: 'classify://other-server' }),
-      { kind: 'key', server: 'server-key-1', relay: 'https://relay.example.com' },
+      {
+        kind: 'key',
+        server: 'server-key-1',
+        publicKey: 'test-public-key',
+        relays: ['https://relay.example.com'],
+      },
       'other-primary',
     ],
   ])('%j with %j is %s', (joined, reach, state) => {
