@@ -638,6 +638,12 @@ export const STATES = [
   },
   { id: "team-seat-approval-and-ask", scenario: "team", enter: ["team-seat"] },
   {
+    id: "team-seat-draft-card",
+    scenario: "team-draft",
+    enter: ["team-seat"],
+    reveal: ".draft-card[data-message-id='draft:fake-draft-seat']",
+  },
+  {
     id: "team-answered-line",
     scenario: "team",
     enter: ["team-answered"],
@@ -1784,6 +1790,7 @@ export const SCENARIOS = {
   older: { messages: 300, query: { fakeOlder: "1" } },
   "long-routines": { messages: 0, query: { fakeLongRoutines: "1" } },
   team: { messages: 0, query: { fakeTeam: "1" } },
+  "team-draft": { messages: 0, query: { fakeTeam: "1", fakeTeamDraft: "1" } },
   "team-origin": { messages: 0, query: { fakeTeam: "1", fakeTeamOrigin: "1" } },
   "team-workers": { messages: 0, query: { fakeTeam: "1", fakeTeamWorkers: "1" } },
   "team-crowd": { messages: 0, query: { fakeTeam: "crowd" } },
