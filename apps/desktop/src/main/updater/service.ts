@@ -349,7 +349,7 @@ export function createUpdaterService(deps: UpdaterServiceDeps): UpdaterService {
 
   async function updateJoined(target: string, only?: string): Promise<UpdateRestart> {
     const peer = deps.peer
-    if (!peer) return { ok: false, message: 'No Maru Server is paired.' }
+    if (!peer) return { ok: false, message: 'No Classify Server is paired.' }
     const asking = devices.filter((device) =>
       only === undefined ? isBehind(device.version, target) : device.id === only,
     )
@@ -392,7 +392,7 @@ export function createUpdaterService(deps: UpdaterServiceDeps): UpdaterService {
 
   async function restartToUpdate(): Promise<UpdateRestart> {
     if (status.kind === 'updating-server') {
-      return { ok: false, message: 'Maru Server is already updating.' }
+      return { ok: false, message: 'Classify Server is already updating.' }
     }
     if (status.kind !== 'ready') {
       throw new Error('No update is ready to install.')
@@ -430,7 +430,7 @@ export function createUpdaterService(deps: UpdaterServiceDeps): UpdaterService {
   }
 
   async function updateServer(): Promise<UpdateRestart> {
-    if (!deps.peer) return { ok: false, message: 'No Maru Server is paired.' }
+    if (!deps.peer) return { ok: false, message: 'No Classify Server is paired.' }
     const outcome = deps.ownServer?.owns()
       ? await deps.ownServer.update()
       : await updateServerTo(deps.peer, deps.currentVersion, deps.clock ?? realClock)

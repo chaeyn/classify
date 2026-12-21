@@ -13,7 +13,7 @@ import { basename, dirname, join } from 'node:path'
 import type { CliLink, MacServerResult } from '../../shared/mac-server'
 import { LAUNCHER_MARK } from './install'
 
-export const PATH_LINE = 'export PATH="$HOME/.local/bin:$PATH" # added by Maru'
+export const PATH_LINE = 'export PATH="$HOME/.local/bin:$PATH" # added by Classify'
 
 export type CliDeps = {
   readonly link: string
@@ -57,10 +57,10 @@ export async function checkCli(deps: CliDeps): Promise<CliLink> {
 
 export async function linkCli(deps: CliDeps): Promise<MacServerResult> {
   if ((await lstat(deps.launcher).catch(() => null)) === null) {
-    return { ok: false, error: 'Maru Server is not installed on this Mac.' }
+    return { ok: false, error: 'Classify Server is not installed on this Mac.' }
   }
   if ((await linkState(deps.link)) === 'foreign') {
-    return { ok: false, error: `${deps.link} is another program. Maru left it.` }
+    return { ok: false, error: `${deps.link} is another program. Classify left it.` }
   }
   await mkdir(dirname(deps.link), { recursive: true })
   const temporary = join(dirname(deps.link), `.maru.new.${String(process.pid)}`)

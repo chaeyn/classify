@@ -392,7 +392,7 @@ describe('server connectors service', () => {
     expect(snapshot.state === 'offline' && snapshot.connectors?.[0]?.id).toBe('notes')
     expect(await client.connectors.test('notes-work')).toEqual({
       ok: false,
-      error: 'Maru Server is not connected.',
+      error: 'Classify Server is not connected.',
     })
   })
 })

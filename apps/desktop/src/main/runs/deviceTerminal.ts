@@ -36,7 +36,7 @@ export function createTerminalNewHandler(deps: TerminalNewDeps) {
       throw askError('unavailable', 'the terminal request was cancelled')
     const window = deps.window()
     if (window === null || window.isDestroyed?.() === true || window.webContents.isDestroyed()) {
-      throw askError('unavailable', 'The Maru window is not open on this device.')
+      throw askError('unavailable', 'The Classify window is not open on this device.')
     }
     const result = await deps.openTerminal(
       { location: LOCAL_LOCATION, folder: params.folder },
@@ -49,7 +49,7 @@ export function createTerminalNewHandler(deps: TerminalNewDeps) {
       throw askError(code, result.reason)
     }
     if (window.webContents.isDestroyed()) {
-      throw askError('unavailable', 'The Maru window closed before the terminal opened.')
+      throw askError('unavailable', 'The Classify window closed before the terminal opened.')
     }
     window.webContents.send(RUNS_CHANNEL.requestedTerminal, result.terminal.key)
     if (window.isMinimized?.() === true) window.restore?.()

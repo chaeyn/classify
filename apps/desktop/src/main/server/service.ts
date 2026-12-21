@@ -117,7 +117,7 @@ function verdictOf(link: ReachLink, reach: MaruServerReach): Verdict | null {
       return link.client()
         ? {
             ok: false,
-            error: `Maru Server did not answer through ssh to ${reach.host}: ${status.reason}`,
+            error: `Classify Server did not answer through ssh to ${reach.host}: ${status.reason}`,
           }
         : { ok: false, error: status.reason }
     default:
@@ -416,7 +416,7 @@ export function createMaruServerService(deps: MaruServerServiceDeps): MaruServer
     const privateKey = deps.identity.privateKey
     const noise = deps.identity.noise
     if (privateKey === undefined || noise === undefined) {
-      return { ok: false, error: 'This app has no key identity. Restart Maru and try again.' }
+      return { ok: false, error: 'This app has no key identity. Restart Classify and try again.' }
     }
     let session: ConnectSession
     try {
@@ -501,7 +501,7 @@ export function createMaruServerService(deps: MaruServerServiceDeps): MaruServer
     stored: () => paired,
     async move(input, handover) {
       const current = paired
-      if (!current) return { ok: false, error: 'Pair a Maru Server first.' }
+      if (!current) return { ok: false, error: 'Pair a Classify Server first.' }
       const reach = parseMaruServerReach(input)
       if (!reach) {
         const error = maruServerReachError(input)
@@ -567,7 +567,7 @@ export function createMaruServerService(deps: MaruServerServiceDeps): MaruServer
     call(method, params, answered) {
       const client = link?.client()
       if (!client) {
-        const message = link ? 'Maru Server is not connected' : 'No Maru Server is paired'
+        const message = link ? 'Classify Server is not connected' : 'No Classify Server is paired'
         return Promise.reject(new MaruServerCallError('unavailable', message))
       }
       return client.call(method, params, answered)

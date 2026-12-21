@@ -944,7 +944,7 @@ describe('Maru Server chat: send, queue, interrupt, stop', () => {
       await h.chat.send({ sessionKey: KEY, text: 'x', attachments: [file], replaceId: 'q' }),
     ).toEqual({
       ok: false,
-      error: 'Editing a message to a Maru Server bot cannot change its files.',
+      error: 'Editing a message to a Classify Server bot cannot change its files.',
     })
     expect(
       await h.chat.send({ sessionKey: KEY, text: 'x', attachments: [], replaceId: 'q' }),

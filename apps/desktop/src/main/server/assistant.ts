@@ -457,7 +457,7 @@ export function createServerAssistant(deps: ServerAssistantDeps): ServerAssistan
 
   const require = (sessionKey: string) => {
     const conversation = conversationOf(sessionKey)
-    if (!conversation) throw new Error('This chat is not on the Maru Server.')
+    if (!conversation) throw new Error('This chat is not on the Classify Server.')
     return conversation
   }
 
@@ -1058,7 +1058,7 @@ export function createServerAssistant(deps: ServerAssistantDeps): ServerAssistan
         if (input.replaceId && attachments.length > 0) {
           return {
             ok: false,
-            error: 'Editing a message to a Maru Server bot cannot change its files.',
+            error: 'Editing a message to a Classify Server bot cannot change its files.',
           }
         }
         if (input.replaceId) {

@@ -132,9 +132,9 @@ export function createServerWorkerTerminals(
       const base = deps.serverUrl()
       if (!base) {
         deps.log?.(
-          `worker terminal attach for ${input.workerId} failed: Maru Server is not paired.`,
+          `worker terminal attach for ${input.workerId} failed: Classify Server is not paired.`,
         )
-        return { ok: false, error: 'Maru Server is not paired.' }
+        return { ok: false, error: 'Classify Server is not paired.' }
       }
       const useState = deps.hasFeature?.('terminal.openState') ?? false
       const target = input.execId

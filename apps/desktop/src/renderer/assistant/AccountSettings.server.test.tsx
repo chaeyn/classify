@@ -114,7 +114,7 @@ async function pick(view: ReturnType<typeof within>, name: RegExp, item: RegExp)
   })
 }
 
-describe('Settings → Account on Maru Server', () => {
+describe('Settings → Account on Classify Server', () => {
   it('adds, tests, and removes an API-key account', async () => {
     const server = await startServer()
     const connection = await pair(server)
@@ -737,7 +737,7 @@ describe('Claude sign-in when the server is slow', () => {
     expect(button(card, 'Test').disabled).toBe(true)
     await advance(100)
 
-    const notice = "Couldn't check. The Maru Server did not answer in 15 seconds."
+    const notice = "Couldn't check. The Classify Server did not answer in 15 seconds."
     await settle(() => expect(within(card).getByText(notice)).toBeTruthy())
     expect(within(card).getAllByText(notice)).toHaveLength(1)
     expect(button(card, 'Test').disabled).toBe(false)
@@ -771,7 +771,7 @@ describe('Claude sign-in when the server is slow', () => {
     await advance(15_000)
     await settle(() =>
       expect(
-        within(card).getByText("Couldn't check. The Maru Server did not answer in 15 seconds."),
+        within(card).getByText("Couldn't check. The Classify Server did not answer in 15 seconds."),
       ).toBeTruthy(),
     )
     expect(button(card, 'Check again').disabled).toBe(false)
@@ -808,7 +808,7 @@ async function startCodexServer(signedIn: boolean | null = false) {
   return server
 }
 
-describe('Codex sign-in on Maru Server', () => {
+describe('Codex sign-in on Classify Server', () => {
   it('shows the verification URL and user code with Copy buttons and finishes the wait loop', async () => {
     const server = await startCodexServer(false)
     server.codexVerificationUrl = 'https://auth.openai.com/codex/device'
@@ -936,7 +936,7 @@ describe('Codex sign-in on Maru Server', () => {
       fireEvent.click(button(card, 'Sign in'))
     })
 
-    expect(await within(card).findByText('The Maru Server did not answer in time.')).toBeTruthy()
+    expect(await within(card).findByText('The Classify Server did not answer in time.')).toBeTruthy()
     expect(button(card, 'Sign in').disabled).toBe(false)
     expect(button(card, 'Use an API key').disabled).toBe(false)
     expect(button(card, 'Retry').disabled).toBe(false)
@@ -1021,7 +1021,7 @@ async function startEngineServer(
   return server
 }
 
-describe('Copilot, Kiro and Auggie accounts on Maru Server', () => {
+describe('Copilot, Kiro and Auggie accounts on Classify Server', () => {
   it.each([
     ['copilot', 'GitHub Copilot', 'GitHub Copilot CLI'],
     ['kiro', 'Kiro', 'Kiro CLI'],
@@ -1324,7 +1324,7 @@ describe('Copilot, Kiro and Auggie accounts on Maru Server', () => {
     server.engineSignInErrors.set('copilot', {
       code: 'unavailable',
       message:
-        'GitHub Copilot signs in through Maru Server on the main device only; run copilot login on Home server',
+        'GitHub Copilot signs in through Classify Server on the main device only; run copilot login on Home server',
     })
     const { view } = await settings(server)
     const card = await cardOf(view, 'GitHub Copilot')
@@ -1335,7 +1335,7 @@ describe('Copilot, Kiro and Auggie accounts on Maru Server', () => {
 
     expect(
       await within(card).findByText(
-        /GitHub Copilot signs in through Maru Server on the main device only/,
+        /GitHub Copilot signs in through Classify Server on the main device only/,
       ),
     ).toBeTruthy()
     expect(within(card).getByText(/Sign in on that device/)).toBeTruthy()
@@ -1345,7 +1345,7 @@ describe('Copilot, Kiro and Auggie accounts on Maru Server', () => {
   })
 })
 
-describe('Grok Build and Antigravity accounts on Maru Server', () => {
+describe('Grok Build and Antigravity accounts on Classify Server', () => {
   it('adds Grok Build from Settings → Account with a neutral unreported status', async () => {
     const server = await startServer()
     server.setPrimaryDevice('This Mac', 'dev-primary')
@@ -1579,7 +1579,7 @@ describe('Grok Build and Antigravity accounts on Maru Server', () => {
   })
 })
 
-describe('Grok Build account on an older Maru Server', () => {
+describe('Grok Build account on an older Classify Server', () => {
   it('shows a Cursor CLI agent the server still reports as the one Grok Build row', async () => {
     const server = await startEngineServer('cursor', false)
     const { view } = await settings(server)
@@ -1596,7 +1596,7 @@ describe('Grok Build account on an older Maru Server', () => {
   })
 })
 
-describe('OpenCode and Pi accounts on Maru Server', () => {
+describe('OpenCode and Pi accounts on Classify Server', () => {
   it.each([
     [
       'opencode',
@@ -1640,7 +1640,7 @@ describe('OpenCode and Pi accounts on Maru Server', () => {
       })
 
       expect(await within(card).findByText(step)).toBeTruthy()
-      expect(within(card).queryByText(/has no sign-in that Maru Server can run/)).toBeNull()
+      expect(within(card).queryByText(/has no sign-in that Classify Server can run/)).toBeNull()
       expect(within(card).getByText(/Sign in on that device/)).toBeTruthy()
       expect((await within(card).findByLabelText('Sign-in command for This Mac')).textContent).toBe(
         command,

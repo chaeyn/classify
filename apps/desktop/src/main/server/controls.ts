@@ -78,7 +78,7 @@ function levels(efforts: readonly string[]): Choice[] {
 }
 
 function unavailable(account: Account | undefined): string | null {
-  if (!account) return 'This account is not on Maru Server.'
+  if (!account) return 'This account is not on Classify Server.'
   if (READY_STATUSES.has(account.status)) return null
   return `${account.label}: ${STATUS_TEXT[account.status] ?? account.status}`
 }
@@ -90,7 +90,7 @@ function listNotes(lists: readonly ModelList[], accounts: ReadonlyMap<string, Ac
   const errors = failed.map((list) => `${name(list)}: ${list.error}`)
   if (lists.length === 0) {
     return {
-      modelsError: 'No model accounts on Maru Server. Add one in Settings → Account.',
+      modelsError: 'No model accounts on Classify Server. Add one in Settings → Account.',
       modelsNotice: null,
     }
   }
@@ -407,7 +407,7 @@ export function createServerControls(deps: ServerControlsDeps): ServerControls {
     deps.roster().conversations.find((conversation) => keyOf(conversation) === sessionKey) ?? null
   const botOf = (id: string): Bot => {
     const bot = deps.roster().bots.find((candidate) => candidate.id === id)
-    if (!bot) throw new Error('This bot is not on the Maru Server.')
+    if (!bot) throw new Error('This bot is not on the Classify Server.')
     return bot
   }
 
@@ -470,7 +470,7 @@ export function createServerControls(deps: ServerControlsDeps): ServerControls {
     },
     async patch(sessionKey, patch) {
       const conversation = conversationOf(sessionKey)
-      if (!conversation) return { ok: false, error: 'This chat is not on the Maru Server.' }
+      if (!conversation) return { ok: false, error: 'This chat is not on the Classify Server.' }
       const model =
         patch.model === undefined ? undefined : patch.model ? parseModelRef(patch.model) : null
       if (patch.model && !model) return { ok: false, error: 'Choose a model from the list.' }

@@ -7,7 +7,7 @@ type VoiceSource = Pick<ServerSettingsSource, 'isConnected' | 'call'> & {
   readonly onEvent?: ServerSettingsSource['onEvent']
 }
 
-const OFFLINE = { ok: false, code: 'offline', error: 'Maru Server is not connected.' } as const
+const OFFLINE = { ok: false, code: 'offline', error: 'Classify Server is not connected.' } as const
 
 function failure(error: unknown): VoiceResult<never> {
   if (error instanceof FeatureMissingError) {

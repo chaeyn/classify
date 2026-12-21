@@ -85,7 +85,7 @@ export async function runComputerImport(
   if (!packed.ok) return packed
   try {
     const target = deps.target()
-    if (target === null) return { ok: false, error: 'Not connected to a Maru Server.' }
+    if (target === null) return { ok: false, error: 'Not connected to a Classify Server.' }
     onProgress('Uploading…')
     let started: Result<'import.upload.start'>
     try {

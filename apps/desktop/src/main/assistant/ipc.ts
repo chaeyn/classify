@@ -166,7 +166,7 @@ export function startAssistant(
           activityMissing = true
           return
         }
-        if (error instanceof Error && error.message === 'Maru Server is not connected') return
+        if (error instanceof Error && error.message === 'Classify Server is not connected') return
         warn(
           `desktop activity report failed: ${error instanceof Error ? error.message : String(error)}`,
         )

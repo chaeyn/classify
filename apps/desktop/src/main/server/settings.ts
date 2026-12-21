@@ -147,7 +147,7 @@ export function createServerSettingsService(
   handleStatus()
 
   const unavailable = (): ServerSettingsResult | null =>
-    source.isConnected() ? null : { ok: false, error: 'Maru Server is not connected.' }
+    source.isConnected() ? null : { ok: false, error: 'Classify Server is not connected.' }
 
   const profileCall = async (
     run: () => Promise<{ text: string; modifiedAt: string | null }>,

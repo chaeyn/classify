@@ -41,7 +41,7 @@ describe('createArtifactList', () => {
       call: () => {
         calls += 1
         return Promise.reject(
-          new MaruServerCallError('unavailable', 'Maru Server is not connected'),
+          new MaruServerCallError('unavailable', 'Classify Server is not connected'),
         )
       },
     })

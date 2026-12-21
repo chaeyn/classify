@@ -53,7 +53,7 @@ export async function connectThisMac(deps: RoleDeps): Promise<RoleOutcome> {
     return {
       ok: false,
       step: 'connect',
-      reason: 'Maru Server on this Mac did not give a pairing code.',
+      reason: 'Classify Server on this Mac did not give a pairing code.',
     }
   }
   const paired = await deps.server.pairAt(

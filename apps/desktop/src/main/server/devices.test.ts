@@ -205,7 +205,7 @@ describe('server devices service', () => {
 
     expect(await client.devices.add({ name: 'x', host: 'x' })).toEqual({
       ok: false,
-      error: 'Maru Server is not connected.',
+      error: 'Classify Server is not connected.',
       problem: null,
     })
   })

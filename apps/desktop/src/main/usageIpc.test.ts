@@ -104,13 +104,13 @@ describe('usage ipc', () => {
 
   it('hides a disconnected server and an unknown sender', async () => {
     const call = vi.fn(async () => {
-      throw new MaruServerCallError('unavailable', 'Maru Server is not connected')
+      throw new MaruServerCallError('unavailable', 'Classify Server is not connected')
     })
     const t = setup(call)
     try {
       await expect(t.invoke()).resolves.toEqual({
         ok: false,
-        reason: 'Maru Server is not connected',
+        reason: 'Classify Server is not connected',
       })
       await expect(t.invoke({ id: 99 }, true)).resolves.toEqual({
         ok: false,

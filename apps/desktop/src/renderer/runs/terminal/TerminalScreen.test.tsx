@@ -16,9 +16,9 @@ describe('TerminalScreen', () => {
         linkMenu={null}
         dropStatus={null}
         label="Terminal"
-        error="Maru Server is not paired."
+        error="Classify Server is not paired."
       />,
     )
-    expect(screen.getByRole('alert').textContent).toBe('Maru Server is not paired.')
+    expect(screen.getByRole('alert').textContent).toBe('Classify Server is not paired.')
   })
 })

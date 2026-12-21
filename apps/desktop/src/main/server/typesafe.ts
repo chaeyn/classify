@@ -12,7 +12,7 @@ export type TypesafeSource = Pick<ServerSettingsSource, 'isConnected' | 'call'>
 
 type IpcMainLike = Pick<IpcMain, 'handle' | 'removeHandler'>
 
-const OFFLINE = { ok: false, code: 'offline', error: 'Maru Server is not connected.' } as const
+const OFFLINE = { ok: false, code: 'offline', error: 'Classify Server is not connected.' } as const
 
 function failure(error: unknown): TypesafeResult {
   if (error instanceof FeatureMissingError) {

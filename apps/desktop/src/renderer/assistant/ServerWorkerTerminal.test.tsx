@@ -88,11 +88,11 @@ describe('ServerWorkerTerminal', () => {
   })
 
   it('turns a rejected attach call into a visible error result', async () => {
-    workersApi.terminalAttach.mockRejectedValueOnce(new Error('Maru Server is not paired.'))
+    workersApi.terminalAttach.mockRejectedValueOnce(new Error('Classify Server is not paired.'))
     const onError = vi.fn()
     render(view(onError, () => undefined))
     const result = await transports[0]?.attach(80, 24)
-    expect(result).toEqual({ kind: 'error', reason: 'Maru Server is not paired.' })
-    expect(onError).toHaveBeenCalledWith('Maru Server is not paired.')
+    expect(result).toEqual({ kind: 'error', reason: 'Classify Server is not paired.' })
+    expect(onError).toHaveBeenCalledWith('Classify Server is not paired.')
   })
 })

@@ -145,7 +145,7 @@ export function toWorkerView(
   const device = worker.device ? devices?.get(worker.device) : undefined
   const deviceName = device?.name
   const whereKind = cloud ? 'cloud' : device?.kind === 'ssh' ? 'node' : 'unknown'
-  const whereLabel = deviceName ?? (worker.device ? 'Device' : 'Maru Server')
+  const whereLabel = deviceName ?? (worker.device ? 'Device' : 'Classify Server')
   const terminal = hasLiveTerminal(worker)
   const teamId = teamsByConversation?.get(worker.conversation)
   return {
@@ -223,7 +223,7 @@ function engineOptionsFromAccounts(accounts: readonly Account[]): WorkerEngineOp
       id: engine.id,
       label: engine.label,
       status: unavailable ? 'unavailable' : 'signed-out',
-      reason: detail ?? 'Signed out on Maru Server',
+      reason: detail ?? 'Signed out on Classify Server',
     }
   })
 }
@@ -510,7 +510,7 @@ export function createServerWorkers(deps: ServerWorkersDeps): ServerWorkers {
     },
     resume,
     async start(input) {
-      if (!deps.connected()) return { ok: false, error: 'Maru Server is not connected.' }
+      if (!deps.connected()) return { ok: false, error: 'Classify Server is not connected.' }
       const prompt = input.prompt.trim()
       if (!prompt) return { ok: false, error: 'Enter a prompt for the Worker.' }
       const engine = input.engine.trim()
@@ -544,7 +544,7 @@ export function createServerWorkers(deps: ServerWorkersDeps): ServerWorkers {
             id: engine.id,
             label: engine.label,
             status: 'unavailable',
-            reason: 'Maru Server is offline',
+            reason: 'Classify Server is offline',
           })),
           accounts: [],
           defaultDevice: null,

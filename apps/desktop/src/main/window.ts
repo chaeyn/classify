@@ -115,7 +115,7 @@ export function mainWindowOptions(
     height: DEFAULT_WINDOW_HEIGHT,
   }
   const options: BrowserWindowConstructorOptions = {
-    title: 'Maru',
+    title: 'Classify',
     x: bounds ? size.x : undefined,
     y: bounds ? size.y : undefined,
     width: size.width,

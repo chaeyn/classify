@@ -2695,7 +2695,7 @@ export class FakeMaruServer {
           if (onDevice) {
             return fail(
               'unavailable',
-              `${onDevice.label} has no sign-in that Maru Server can run; run ${onDevice.command} on ${device.name}`,
+              `${onDevice.label} has no sign-in that Classify Server can run; run ${onDevice.command} on ${device.name}`,
             )
           }
           if (engine === 'antigravity' || engine === 'auggie') {
@@ -2703,7 +2703,7 @@ export class FakeMaruServer {
             if (device.kind !== 'primary') {
               return fail(
                 'unavailable',
-                `${paste.label} signs in through Maru Server on the main device only; run ${paste.command} on ${device.name}`,
+                `${paste.label} signs in through Classify Server on the main device only; run ${paste.command} on ${device.name}`,
               )
             }
             this.#signInSeq += 1
@@ -2727,7 +2727,7 @@ export class FakeMaruServer {
           if (device.kind !== 'primary') {
             return fail(
               'unavailable',
-              `${meta.label} signs in through Maru Server on the main device only; run ${meta.bin} login on ${device.name}`,
+              `${meta.label} signs in through Classify Server on the main device only; run ${meta.bin} login on ${device.name}`,
             )
           }
           this.#signInSeq += 1
@@ -2774,7 +2774,7 @@ export class FakeMaruServer {
           if (device.kind !== 'primary') {
             return fail(
               'unavailable',
-              `${paste.label} signs in through Maru Server on the main device only; run ${paste.command} on ${device.name}`,
+              `${paste.label} signs in through Classify Server on the main device only; run ${paste.command} on ${device.name}`,
             )
           }
           const key = `${engine}:${device.id}`
@@ -2884,7 +2884,7 @@ export class FakeMaruServer {
         if (device.kind !== 'primary') {
           return fail(
             'unavailable',
-            `${meta.label} signs in through Maru Server on the main device only; run ${meta.bin} login on ${device.name}`,
+            `${meta.label} signs in through Classify Server on the main device only; run ${meta.bin} login on ${device.name}`,
           )
         }
         const key = `${engine}:${device.id}`
@@ -2940,7 +2940,7 @@ export class FakeMaruServer {
         if (engine === 'antigravity') {
           return fail(
             'invalid_params',
-            'Antigravity takes no key in Maru Server; start its sign-in with account.signIn and paste the code with account.signIn.code',
+            'Antigravity takes no key in Classify Server; start its sign-in with account.signIn and paste the code with account.signIn.code',
           )
         }
         const device = this.#devices.get(request.params.id)
@@ -2952,7 +2952,7 @@ export class FakeMaruServer {
         if (device.kind !== 'primary') {
           return fail(
             'unavailable',
-            `${label} signs in through Maru Server on the main device only; run ${command} on ${device.name}`,
+            `${label} signs in through Classify Server on the main device only; run ${command} on ${device.name}`,
           )
         }
         if (engine === 'auggie') {

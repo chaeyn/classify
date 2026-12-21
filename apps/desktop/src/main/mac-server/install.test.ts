@@ -67,7 +67,7 @@ function fakeHost(options: FakeOptions = {}) {
     },
     verifyBundle: async () =>
       options.unsigned
-        ? 'This build of Maru is not signed, so it does not install Maru Server.'
+        ? 'This build of Classify is not signed, so it does not install Classify Server.'
         : null,
     agentLoaded: async () => options.agent ?? true,
     restart: async () => {
@@ -134,7 +134,7 @@ describe('copyServer', () => {
     })
     expect(await copyServer(host)).toEqual({
       ok: false,
-      reason: 'The bundled Maru Server does not start: Error: Cannot find module node-pty',
+      reason: 'The bundled Classify Server does not start: Error: Cannot find module node-pty',
     })
     expect(await present(join(dir, 'app.next'))).toBe(false)
     expect(await present(join(dir, 'app'))).toBe(false)
@@ -172,7 +172,7 @@ describe('startServer', () => {
     await copyServer(host)
     expect(await startServer(host, B)).toEqual({
       ok: false,
-      reason: 'Maru Server did not answer within 90 s.',
+      reason: 'Classify Server did not answer within 90 s.',
     })
     expect(elapsed()).toBeGreaterThanOrEqual(HEALTH_WAIT_MS)
   })
@@ -209,7 +209,7 @@ describe('swapServer', () => {
     const { host, calls } = fakeHost({ health: () => ({ version: '0.3.9', workers: 0 }) })
     expect(await swapServer(host, { step: 'swap', restart: 'start' }, B)).toEqual({
       ok: false,
-      reason: 'Maru Server 0.4.0 did not start, so this Mac keeps 0.3.9.',
+      reason: 'Classify Server 0.4.0 did not start, so this Mac keeps 0.3.9.',
     })
     expect(await cliOf(join(dir, 'app'))).toBe('old')
     expect(await text(join(dir, 'version'))).toBe('release v0.3.9\n')

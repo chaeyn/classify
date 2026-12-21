@@ -12,7 +12,7 @@ export async function readLocalImageBytes(
 ): Promise<LocalImageBytes> {
   let path: unknown = raw
   if (parseServerMediaRef(raw)) {
-    if (!serverMedia) return { ok: false, error: 'Not connected to a Maru Server.' }
+    if (!serverMedia) return { ok: false, error: 'Not connected to a Classify Server.' }
     const cached = await serverMedia(raw)
     if (!cached.ok) return cached
     path = cached.path

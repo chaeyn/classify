@@ -90,7 +90,7 @@ describe('the desktop terminal.new handler', () => {
     })
     await expect(closed({ folder: '~', command: ['echo', 'ok'] })).rejects.toMatchObject({
       code: 'unavailable',
-      message: 'The Maru window is not open on this device.',
+      message: 'The Classify window is not open on this device.',
     })
 
     const failed = createTerminalNewHandler({

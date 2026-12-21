@@ -703,7 +703,7 @@ describe('joint update', () => {
     expect(outcome).toEqual({
       ok: false,
       message:
-        'Maru Server did not update. The server update failed: no network. Maru Server keeps running 0.3.0. The app was not restarted.',
+        'Classify Server did not update. The server update failed: no network. Maru Server keeps running 0.3.0. The app was not restarted.',
     })
     expect(auto.quitAndInstall).not.toHaveBeenCalled()
     expect(service.snapshot().server).toBe('0.3.0')
