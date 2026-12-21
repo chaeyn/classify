@@ -12,7 +12,7 @@ export interface LineCommand {
   readonly env?: NodeJS.ProcessEnv;
 }
 
-export interface LineChunk {
+interface LineChunk {
   readonly audio: Uint8Array;
   readonly rate: number;
 }

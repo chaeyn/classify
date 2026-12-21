@@ -7,7 +7,7 @@ import { run } from "./program.js";
 
 const VENV_TIMEOUT_MS = 600_000;
 const INSTALL_TIMEOUT_MS = 1_800_000;
-export const GPU_PYTHON_VERSION = "3.12.16";
+const GPU_PYTHON_VERSION = "3.12.16";
 
 export function gpuAsset(name: string): string {
   return join(dirname(fileURLToPath(import.meta.url)), name);
