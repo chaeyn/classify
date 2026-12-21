@@ -207,6 +207,14 @@ export function demoCall(method: string, params: unknown): unknown {
         gpuServer: 'http://gpu.local:9000',
         api: { configured: true, enabled: false, last4: '9k2a' },
       };
+    case 'voice.stt.open':
+      return { session: 'demo-stt' };
+    case 'voice.stt.push':
+      return {};
+    case 'voice.stt.close':
+      return { text: 'Summarize today’s schedule.', engine: 'whisper' };
+    case 'voice.stt.cancel':
+      return {};
     case 'device.list':
       return { devices: demoDevices };
     case 'device.rename': {
