@@ -13,9 +13,7 @@ import type { FetchLike } from "../providers/index.js";
 import type { SecretStore } from "../secrets/store.js";
 import { loadNodePty } from "../terminal/attach.js";
 import { usageChanged } from "../usage/list.js";
-import { cancelSignInAccount, lockedError, noteEngineSignedIn, recordAccountIdentity, rethrowSeal, resolveAntigravitySignInAccount, signInAccount, signInAccountCode } from "./accounts.js";
-import { readAntigravityAccountIdentity } from "./antigravity-auth.js";
-import { antigravityAccountArgs } from "./antigravity-homes.js";
+import { cancelSignInAccount, lockedError, noteEngineSignedIn, rethrowSeal, signInAccount, signInAccountCode } from "./accounts.js";
 import { hasClaudeHome } from "./claude-homes.js";
 import { CODEX_DEVICE_CODE, signInCodexWithKey } from "./codex-login.js";
 import {
@@ -135,50 +133,12 @@ function loginCommandText(engine: WorkerEngine): string {
   return args === undefined ? `${engine.bin} login` : [engine.bin, ...args].join(" ");
 }
 
-function signInHost(
-  services: SignInServices,
-  id: string,
-  engine: SignInEngine,
-  signedIn: () => Promise<void> = engineSignedIn(services, engine),
-): DeviceCodeHost {
+function signInHost(services: SignInServices, id: string, engine: SignInEngine): DeviceCodeHost {
   return {
     runEnv: services.runEnv,
     loadPty: services.loadPty ?? loadNodePty,
     progress: progressFor(services, id, engine),
-    signedIn,
-  };
-}
-
-function refuseAccount(params: { readonly engine?: SignInEngine | undefined; readonly account?: string | undefined }): void {
-  if (params.account !== undefined && params.engine !== "antigravity") {
-    throw new MethodError("invalid_params", "account is only for Antigravity sign-in");
-  }
-}
-
-function signInTarget(services: SignInServices, engine: SignInEngine, account: string | undefined): string | undefined {
-  if (engine !== "antigravity") return undefined;
-  return resolveAntigravitySignInAccount(services.db, account);
-}
-
-function withAccountArgs(recipe: DeviceCodeRecipe, accountId: string | undefined): DeviceCodeRecipe {
-  if (accountId === undefined || recipe.engine.name !== "antigravity") return recipe;
-  return { ...recipe, args: [...recipe.args, ...antigravityAccountArgs(accountId)] };
-}
-
-function antigravityAccountSignedIn(services: SignInServices, accountId: string): () => Promise<void> {
-  return async () => {
-    const now = services.now();
-    const at = now.toISOString();
-    const id = await noteEngineSignedIn(services.db, "antigravity", at, accountId);
-    if (id === null) {
-      await refreshOwnAgents(services).catch(() => undefined);
-      return;
-    }
-    const identity = readAntigravityAccountIdentity(id, services.runEnv, now.getTime());
-    if (identity !== null) recordAccountIdentity(services.db, id, identity, at);
-    services.hub.flush();
-    noteAccountSignedIn(services, id);
-    await refreshOwnAgents(services).catch(() => undefined);
+    signedIn: engineSignedIn(services, engine),
   };
 }
 
@@ -190,31 +150,23 @@ async function noteOutcome<T extends SignInOutcome | { readonly outcome: "pendin
 
 export async function signIn(services: SignInServices, raw: Params<"account.signIn">): Promise<Result<"account.signIn">> {
   const params = currentEngine(raw);
-  refuseAccount(params);
   if (params.engine === undefined || isAccountEngine(params.engine)) {
     return signInAccount(services.db, params.id, services.runEnv, progressFor(services, params.id, "claude"));
   }
-  const target = signInTarget(services, params.engine, params.account);
   await refuseOnDeviceSignIn(services, params.id, params.engine);
-  const recipe = withAccountArgs(deviceRecipe(params.engine), target);
+  const recipe = deviceRecipe(params.engine);
   requirePrimaryDevice(services, params.id, recipe.engine);
-  const account = target ?? params.id;
-  const host = signInHost(services, account, params.engine, target === undefined ? undefined : antigravityAccountSignedIn(services, target));
-  if (pasteCodeRecipe(params.engine) !== null) return startPasteCodeLogin(host, recipe, account);
-  return startDeviceCodeLogin(host, recipe, account);
+  const host = signInHost(services, params.id, params.engine);
+  if (pasteCodeRecipe(params.engine) !== null) return startPasteCodeLogin(host, recipe, params.id);
+  return startDeviceCodeLogin(host, recipe, params.id);
 }
 
 export async function signInCode(services: SignInServices, raw: Params<"account.signIn.code">): Promise<Result<"account.signIn.code">> {
   const params = currentEngine(raw);
-  refuseAccount(params);
   const pasted = pasteCodeRecipe(params.engine);
   if (pasted !== null) {
-    const target = params.engine === undefined ? undefined : signInTarget(services, params.engine, params.account);
-    const recipe = withAccountArgs(pasted, target);
-    requirePrimaryDevice(services, params.id, recipe.engine);
-    const account = target ?? params.id;
-    const signedIn = target === undefined ? engineSignedIn(services, recipe.engine.name) : antigravityAccountSignedIn(services, target);
-    return finishPasteCodeLogin(recipe, account, params.code, signedIn);
+    requirePrimaryDevice(services, params.id, pasted.engine);
+    return finishPasteCodeLogin(pasted, params.id, params.code, engineSignedIn(services, pasted.engine.name));
   }
   if (params.engine !== undefined && !isAccountEngine(params.engine)) {
     throw new MethodError("invalid_params", `the ${engineOf(params.engine).label} device sign-in takes no code; wait for it with account.signIn.wait`);
@@ -298,12 +250,10 @@ async function storeEngineToken(secrets: SecretStore, engine: string, token: str
 
 export function signInCancel(services: SignInServices, raw: Params<"account.signIn.cancel">): Record<string, never> {
   const params = currentEngine(raw);
-  refuseAccount(params);
   if (params.engine === undefined || isAccountEngine(params.engine)) return cancelSignInAccount(services.db, params.id);
-  const target = signInTarget(services, params.engine, params.account);
-  const recipe = withAccountArgs(deviceRecipe(params.engine), target);
+  const recipe = deviceRecipe(params.engine);
   requirePrimaryDevice(services, params.id, recipe.engine);
-  cancelDeviceCodeLogin(recipe, target ?? params.id);
+  cancelDeviceCodeLogin(recipe, params.id);
   return {};
 }
 

@@ -35,5 +35,3 @@ export class FeatureMissingError extends Error {
 }
 
 export const MODEL_ONLY_CHAIN_FEATURE = "model-only-chain";
-
-export const ANTIGRAVITY_ACCOUNTS_FEATURE = "antigravity-accounts";

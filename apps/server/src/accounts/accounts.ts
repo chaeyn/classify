@@ -14,7 +14,6 @@ import { DaemonError } from "../daemon/errors.js";
 import { readPrimary } from "../devices/devices.js";
 import { commitModelList } from "../models/store.js";
 import { syncTaskModels } from "../models/tasks.js";
-import { ENGINES, engineRunner } from "../engines/worker.js";
 import { MethodError } from "../protocol/errors.js";
 import type { SecretStore } from "../secrets/store.js";
 import { claudeMainRoute } from "../engines/claude-route.js";
@@ -700,7 +699,6 @@ async function addSubscription(
   }
   const home = accountHome(engine);
   const ownHome = home !== null && home.path(params.id) !== null && sharedLoginTaken(db, engine, params.id) && !home.has(params.id) ? home : null;
-  if (ownHome !== null && engine === "antigravity") await requireAntigravityGeminiDir(runEnv);
   if (ownHome !== null) await ownHome.create(params.id);
   try {
     withTransaction(db, () => {
@@ -726,13 +724,6 @@ async function addSubscription(
   const account = readAccount(db, params.id);
   if (account === null) throw new Error("account insert did not return a row");
   return account;
-}
-
-async function requireAntigravityGeminiDir(runEnv: NodeJS.ProcessEnv | undefined): Promise<void> {
-  const result = await engineRunner(runEnv ?? process.env)(ENGINES.antigravity, ["acp", "--help"]);
-  if (result.checked !== undefined || result.code === null) return;
-  if (result.stdout.includes("--gemini-dir")) return;
-  throw new MethodError("unavailable", "This agy version has no --gemini-dir option. Update agy, then add the account again.");
 }
 
 type AccountHome = {
@@ -830,64 +821,28 @@ export function syncAntigravitySignIns(
   }
 }
 
-function sharedAntigravityAccount(db: DatabaseSync): string | null {
-  const rows = db
-    .prepare("SELECT id FROM accounts WHERE kind = 'agent' AND provider = 'antigravity' ORDER BY rowid ASC")
-    .all();
-  for (const row of rows) {
-    const id = text(row, "id");
-    if (!hasAntigravityHome(id)) return id;
-  }
-  return null;
-}
-
-export function resolveAntigravitySignInAccount(db: DatabaseSync, requested?: string): string {
-  const shared = engineTokenId("antigravity");
-  if (requested !== undefined) {
-    const row = readRow(db, requested);
-    if (row === undefined) {
-      if (requested === shared) return sharedAntigravityAccount(db) ?? shared;
-      throw new MethodError("not_found", `no account ${requested}`);
-    }
-    if (row.kind !== "agent" || row.provider !== "antigravity") {
-      throw new MethodError("invalid_params", `${requested} is not an Antigravity account`);
-    }
-    return requested;
-  }
-  const row = db
-    .prepare(
-      "SELECT id FROM accounts WHERE kind = 'agent' AND provider = 'antigravity' AND status IN ('signed-out', 'needs-sign-in') ORDER BY rowid DESC LIMIT 1",
-    )
-    .get();
-  if (row !== undefined) return text(row, "id");
-  return sharedAntigravityAccount(db) ?? shared;
-}
-
-export async function noteEngineSignedIn(db: DatabaseSync, engine: string, now: string, accountId?: string): Promise<string | null> {
+export async function noteEngineSignedIn(db: DatabaseSync, engine: string, now: string): Promise<string | null> {
   const name = chatEngineName(engine);
   const chat = name === null ? null : CHAT_ENGINES[name];
   if (chat === null) return null;
-  const id = accountId ?? chat.ownId ?? (chat.name === "antigravity" ? engineTokenId("antigravity") : null);
+  const id = chat.ownId ?? (chat.name === "antigravity" ? engineTokenId("antigravity") : null);
   if (id === null) return null;
   await closeAgentProcess(id);
   withTransaction(db, () => {
     const row = readRow(db, id);
     if (row !== undefined && (row.kind !== "agent" || row.provider !== chat.name)) return;
+    if (row === undefined && chat.name === "antigravity" && hasAgentAccount(db, "antigravity")) return;
     if (row === undefined) {
-      if (chat.name === "antigravity") {
-        if (accountId === undefined && hasAgentAccount(db, "antigravity")) return;
-        if (accountId !== undefined && accountId !== engineTokenId("antigravity")) return;
-      }
       db.prepare(
         `INSERT INTO accounts (
           id, provider, kind, label, base_url, status, skip_until, model_list_state, model_list_error, error
         ) VALUES (?, ?, 'agent', ?, NULL, 'signed-in', NULL, 'stale', NULL, NULL)`,
       ).run(id, chat.name, chat.label);
-      appendEvent(db, { type: "account", ref: id, createdAt: now });
+    } else if (row.status === "signed-out" || row.status === "needs-sign-in") {
+      db.prepare("UPDATE accounts SET status = 'signed-in', error = NULL WHERE id = ?").run(id);
+    } else {
       return;
     }
-    if (row.status === "signed-in" && row.error === null) return;
-    db.prepare("UPDATE accounts SET status = 'signed-in', error = NULL WHERE id = ?").run(id);
     appendEvent(db, { type: "account", ref: id, createdAt: now });
   });
   return id;
