@@ -99,7 +99,9 @@ export function placeBlockers(probe: PlaceProbe): string[] {
   }
   if (!probe.node) blockers.push(`Node ${String(MIN_NODE_MAJOR)} or newer is not installed.`)
   else if (!versionAtLeast(probe.node, [MIN_NODE_MAJOR])) {
-    blockers.push(`Node is ${probe.node}; Classify Server needs ${String(MIN_NODE_MAJOR)} or newer.`)
+    blockers.push(
+      `Node is ${probe.node}; Classify Server needs ${String(MIN_NODE_MAJOR)} or newer.`,
+    )
   }
   if (!probe.npm) blockers.push('npm is not installed.')
   if (!probe.tmux) blockers.push('tmux 3.2 or newer is not installed.')

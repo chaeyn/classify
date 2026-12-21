@@ -98,7 +98,8 @@ type Pending = {
 const REFUSALS: Record<MaruServerRefusal, string> = {
   unauthorized: 'The server does not know this device. Pair it again.',
   revoked: 'This device was revoked on the server. Pair it again to reconnect.',
-  version_mismatch: 'Classify and the server speak different protocol versions. Update the older one.',
+  version_mismatch:
+    'Classify and the server speak different protocol versions. Update the older one.',
 }
 
 export const UNREADABLE_TEXT =

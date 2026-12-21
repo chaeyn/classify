@@ -125,7 +125,10 @@ export async function installMaruServer(deps: ServerInstallDeps): Promise<Server
   } else {
     const script = await deps.script()
     if (script === null) {
-      return { kind: 'failed', reason: 'This build of Classify does not include the installer script.' }
+      return {
+        kind: 'failed',
+        reason: 'This build of Classify does not include the installer script.',
+      }
     }
     const result = await target.run(script, SERVER_INSTALL_ARGS, onLine, signal)
     if (signal.aborted) return { kind: 'cancelled' }

@@ -936,7 +936,9 @@ describe('Codex sign-in on Classify Server', () => {
       fireEvent.click(button(card, 'Sign in'))
     })
 
-    expect(await within(card).findByText('The Classify Server did not answer in time.')).toBeTruthy()
+    expect(
+      await within(card).findByText('The Classify Server did not answer in time.'),
+    ).toBeTruthy()
     expect(button(card, 'Sign in').disabled).toBe(false)
     expect(button(card, 'Use an API key').disabled).toBe(false)
     expect(button(card, 'Retry').disabled).toBe(false)
