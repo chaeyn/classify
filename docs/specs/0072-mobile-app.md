@@ -39,6 +39,8 @@ A person talks to their bots from a phone. An Expo app in `apps/mobile/` pairs w
 
 `apps/mobile/` has its own `package.json` and lockfile and is not in the root `workspaces` (`!apps/mobile` excludes it from `apps/*`). The root `npm ci` stays free of Expo and React Native, and the root checks do not run in `apps/mobile/`.
 
+`react-native`, `react-native-web`, `react-native-svg`, and the `expo` packages follow the versions pinned by the installed Expo SDK (`npx expo install --check`). Dependabot ignores them so a version bump cannot drift ahead of the prebuilt native frameworks in `ExpoModulesCore.xcframework`.
+
 The app reads the protocol from `packages/protocol/src`, the same source the server and the desktop build from. `src/protocol/index.ts` re-exports it. `metro.config.js` adds that folder to `watchFolders` and resolves its `./x.js` imports to the `.ts` files. A protocol change that breaks the app fails `npm run typecheck` in `apps/mobile/`.
 
 ### Pairing and the connection
