@@ -12,7 +12,7 @@ const HEALTH_TIMEOUT_MS = 2000
 const COMMAND_V_TIMEOUT_MS = 5000
 
 const APP_REQUIREMENT = [
-  'identifier "com.chaeyn.maru"',
+  '(identifier "com.chaeyn.classify" or identifier "com.chaeyn.maru")',
   'anchor apple generic',
   'certificate 1[field.1.2.840.113635.100.6.2.6]',
   'certificate leaf[field.1.2.840.113635.100.6.1.13]',

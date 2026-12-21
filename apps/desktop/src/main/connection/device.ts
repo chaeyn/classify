@@ -143,7 +143,7 @@ async function restore(
     }
   } catch (error) {
     deps.log?.(
-      `the saved device identity could not be read (${messageOf(error)}), so Maru created a new one; pair it with Maru Server again`,
+      `the saved device identity could not be read (${messageOf(error)}), so Classify created a new one; pair it with Classify Server again`,
     )
     return null
   }
@@ -199,7 +199,7 @@ export async function loadDeviceRegistry(deps: DeviceRegistryDeps): Promise<Devi
     .catch((error: unknown) => messageOf(error))
   if (available !== null) {
     deps.log?.(
-      `${available}, so this device identity lasts until Maru quits and Maru Server asks to pair it again next time`,
+      `${available}, so this device identity lasts until Classify quits and Classify Server asks to pair it again next time`,
     )
     return registry(createIdentity(), available)
   }
@@ -210,7 +210,7 @@ export async function loadDeviceRegistry(deps: DeviceRegistryDeps): Promise<Devi
         await persist(deps, restored.identity, restored.createdAtMs)
       } catch (error) {
         const reason = `the device identity could not be saved: ${messageOf(error)}`
-        deps.log?.(`${reason}, so it lasts until Maru quits`)
+        deps.log?.(`${reason}, so it lasts until Classify quits`)
         return registry(restored.identity, reason)
       }
     }
@@ -223,7 +223,7 @@ export async function loadDeviceRegistry(deps: DeviceRegistryDeps): Promise<Devi
     return registry(identity, null)
   } catch (error) {
     const reason = `the device identity could not be saved: ${messageOf(error)}`
-    deps.log?.(`${reason}, so it lasts until Maru quits`)
+    deps.log?.(`${reason}, so it lasts until Classify quits`)
     return registry(identity, reason)
   }
 }

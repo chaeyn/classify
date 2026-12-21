@@ -7,11 +7,11 @@ import { resolveDataDir } from "../daemon/paths.js";
 import { allPermissionsGranted, parsePermissions } from "./mac-permissions.js";
 import type { CommandResult, CommandRunner } from "./runner.js";
 
-const CUA_DRIVER_IDENTIFIER = "com.chaeyn.maru.cua-driver";
+const CUA_DRIVER_IDENTIFIERS = ["com.chaeyn.classify.cua-driver", "com.chaeyn.maru.cua-driver"] as const;
 const CUA_HOST_BUNDLE_ID = "com.chaeyn.maru.server";
 
 const REQUIREMENT = [
-  `identifier "${CUA_DRIVER_IDENTIFIER}"`,
+  `(${CUA_DRIVER_IDENTIFIERS.map((id) => `identifier "${id}"`).join(" or ")})`,
   "anchor apple generic",
   "certificate 1[field.1.2.840.113635.100.6.2.6]",
   "certificate leaf[field.1.2.840.113635.100.6.1.13]",
@@ -60,7 +60,9 @@ interface EmbeddedDaemonOptions {
 const INSTALLED: CuaDriverSource = { kind: "installed" };
 
 export function bundledCuaCandidates(home: string): readonly string[] {
-  return ["/Applications", join(home, "Applications")].map((dir) => join(dir, "Maru.app", "Contents", "Resources", "cua-driver", "cua-driver"));
+  return ["/Applications", join(home, "Applications")].flatMap((dir) =>
+    ["Classify.app", "Maru.app"].map((app) => join(dir, app, "Contents", "Resources", "cua-driver", "cua-driver")),
+  );
 }
 
 export async function findBundledCua(candidates: readonly string[], run: CommandRunner): Promise<CuaDriverSource> {

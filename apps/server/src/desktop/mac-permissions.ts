@@ -10,7 +10,10 @@ const STATES = new Set<PermissionState>(["granted", "denied", "not_required", "u
 const GUIDE = new Set(["started", "already_running", "not_needed"]);
 
 const PERMISSION_FIX =
-  "Run cua-driver permissions grant, then allow Maru Server (or CuaDriver, for a cua-driver installed on its own) in System Settings > Privacy & Security.";
+  "Run cua-driver permissions grant, then allow Classify Server (or CuaDriver, for a cua-driver installed on its own) in System Settings > Privacy & Security.";
+
+const SERVER_BUNDLE_IDS = new Set(["com.chaeyn.classify.server", "com.chaeyn.maru.server"]);
+const APP_BUNDLE_IDS = new Set(["com.chaeyn.classify", "com.chaeyn.maru"]);
 
 const DISPLAY_NAME = /^[\x20-\x7e]{1,80}$/;
 
@@ -36,22 +39,22 @@ export function parsePermissionTarget(stdout: string): string | null {
   if (source["attribution"] === "driver-daemon") return "CuaDriver";
   if (source["attribution"] !== "host") return null;
   const bundleId = typeof source["responsible_bundle_id"] === "string" ? source["responsible_bundle_id"] : null;
-  if (bundleId === "com.chaeyn.maru.server") return "Maru Server";
-  if (bundleId === "com.chaeyn.maru") return "Maru";
+  if (bundleId !== null && SERVER_BUNDLE_IDS.has(bundleId)) return "Classify Server";
+  if (bundleId !== null && APP_BUNDLE_IDS.has(bundleId)) return "Classify";
   const executable = typeof source["responsible_executable"] === "string" ? source["responsible_executable"] : null;
   const fromExecutable = executable === null ? null : executableDisplayName(executable);
   if (fromExecutable !== null) return fromExecutable;
   const hostBundleId = typeof source["host_bundle_id"] === "string" ? source["host_bundle_id"] : null;
-  if (hostBundleId === "com.chaeyn.maru.server") return "Maru Server";
+  if (hostBundleId !== null && SERVER_BUNDLE_IDS.has(hostBundleId)) return "Classify Server";
   return null;
 }
 
 export function permissionFixText(target?: string | null): string {
-  if (target === "Maru Server" || target === "CuaDriver") {
+  if (target === "Classify Server" || target === "Maru Server" || target === "CuaDriver") {
     return `Run cua-driver permissions grant, then allow ${target} in System Settings > Privacy & Security.`;
   }
   if (target !== null && target !== undefined && target !== "") {
-    return `Run cua-driver permissions grant, then allow ${target} in System Settings > Privacy & Security (or run maru service install so permissions belong to Maru Server).`;
+    return `Run cua-driver permissions grant, then allow ${target} in System Settings > Privacy & Security (or run maru service install so permissions belong to Classify Server).`;
   }
   return PERMISSION_FIX;
 }
