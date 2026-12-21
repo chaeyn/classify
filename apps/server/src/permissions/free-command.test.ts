@@ -10,6 +10,9 @@ const CONTEXT: FreeCommandContext = {
 describe("runsFree", () => {
   it.each([
     "maru send hi",
+    "classify send hi",
+    "classify worker ls && classify routine ls || classify bot ls",
+    "classify worker ls 2>/dev/null",
     "maru worker ls; maru routine ls",
     "maru worker ls && maru routine ls || maru bot ls",
     "maru worker start --help 2>&1 | head -40",

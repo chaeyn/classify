@@ -89,7 +89,7 @@ function ask(
   conversationId: string,
 ): Result<"conversation.post"> {
   if (params.choice === undefined) {
-    throw new MethodError("invalid_params", "maru ask needs a question and two to six options");
+    throw new MethodError("invalid_params", "classify ask needs a question and two to six options");
   }
   const card = keyedChoice(params.choice);
   withTransaction(services.db, () => {

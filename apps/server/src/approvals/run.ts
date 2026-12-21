@@ -39,7 +39,7 @@ export function postRun(
   params: Params<"conversation.post">,
   conversationId: string,
 ): Result<"conversation.post"> {
-  if (params.run === undefined) throw new MethodError("invalid_params", "maru ask --run needs a command and a one-line reason");
+  if (params.run === undefined) throw new MethodError("invalid_params", "classify ask --run needs a command and a one-line reason");
   const checked = prepareOrThrow(params.run.command, params.run.reason);
   const device = params.run.device ?? (isMaruCommand(checked.command) ? undefined : mainDevice(host));
   if (device !== undefined) refuseUnrunnable(requireCardDevice(host, device), checked.command);

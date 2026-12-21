@@ -74,15 +74,15 @@ describe("convert", () => {
     expect(files.get("routines.md")).toContain("## beta: <withheld: looks like a secret>");
   });
 
-  it("proposes a maru routine add command per routine without creating anything", () => {
+  it("proposes a classify routine add command per routine without creating anything", () => {
     const report = run().files.get("routines.md") ?? "";
     expect(report).toContain(
-      "`maru routine add --bot alpha --name 'Morning brief' --prompt 'Send the morning brief.' --days mon,tue,wed,thu,fri --at 08:00 --tz Asia/Seoul`",
+      "`classify routine add --bot alpha --name 'Morning brief' --prompt 'Send the morning brief.' --days mon,tue,wed,thu,fri --at 08:00 --tz Asia/Seoul`",
     );
     expect(report).toContain("--days sun,mon,tue,wed,thu,fri,sat --at 20:00 --tz Etc/UTC --enabled false");
-    expect(report).toContain("`maru routine add --bot alpha --name 'Hourly check' --prompt 'Check the queue.' --every 30`");
+    expect(report).toContain("`classify routine add --bot alpha --name 'Hourly check' --prompt 'Check the queue.' --every 30`");
     expect(report).toContain(
-      "`maru routine add --bot alpha --name 'Reminder' --prompt 'Ping me once.' --once '2030-06-01T09:00:00Z'`",
+      "`classify routine add --bot alpha --name 'Reminder' --prompt 'Ping me once.' --once '2030-06-01T09:00:00Z'`",
     );
     expect(report).toContain("## alpha: Vague reminder");
     expect(report).toMatch(/## alpha: Vague reminder[\s\S]*?- No command: the Grok schedule text names no time Maru can store/);

@@ -27,7 +27,7 @@ export function runsFree(command: string, context: FreeCommandContext): boolean 
   for (const [index, stage] of stages.entries()) {
     const name = stage.argv[0];
     const args = stage.argv.slice(1);
-    if (name === "maru") continue;
+    if (name === "classify" || name === "maru") continue;
     if (stage.expands) return false;
     if (name === "cd") {
       if (stage.piped || stages[index + 1]?.piped === true || args.length > 1 || args[0] === "-") return false;

@@ -33,7 +33,7 @@ function scheduleFlags(a: Extract<Automation, { kind: "cron" }>): string | null 
 
 function proposedCommand(r: RoutinePlan): string | null {
   const a = r.automation;
-  const base = ["maru routine add", `--bot ${r.agent}`, `--name ${shellQuote(r.name)}`];
+  const base = ["classify routine add", `--bot ${r.agent}`, `--name ${shellQuote(r.name)}`];
   const prompt = `--prompt ${shellQuote(r.prompt ?? "<rewrite the prompt; the original contains a secret>")}`;
   const enabled = a.disabled ? ["--enabled false"] : [];
   switch (a.kind) {

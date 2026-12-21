@@ -30,14 +30,26 @@ describe("run command", () => {
     expect(runText(prepared.reason, prepared.command)).toBe(`Save a preference\n\n${COMMAND}`);
   });
 
-  it("accepts any program on a card, and tells a maru command apart", () => {
+  it("accepts any program on a card, and tells a classify or maru command apart", () => {
     const prepared = prepareRun("crontab -l", "Show the scheduled jobs");
     expect(prepared.command).toBe("crontab -l");
     expect(prepared.binding).toBe(runBindingOf("crontab -l"));
     expect(isMaruCommand(COMMAND)).toBe(true);
+    expect(isMaruCommand("classify profile write --text hi")).toBe(true);
     expect(isMaruCommand("crontab -l")).toBe(false);
     expect(isMaruCommand("maru")).toBe(false);
+    expect(isMaruCommand("classify")).toBe(false);
     expect(isMaruCommand("maruish status")).toBe(false);
+    expect(isMaruCommand("classifish status")).toBe(false);
+  });
+
+  it("keeps the classify command name and arguments when posted on a card", () => {
+    const command = 'classify profile write --text "Likes tea"';
+    expect(commandArgv(command)).toEqual(["classify", "profile", "write", "--text", "Likes tea"]);
+    const prepared = prepareRun(command, "Save a preference");
+    expect(prepared.command).toBe(command);
+    expect(prepared.binding).toBe(runBindingOf(command));
+    expect(runBindingOf(command)).not.toBe(runBindingOf(COMMAND));
   });
 
   it("refuses shell operators, an unmatched quote, and a non-maru command run in process", () => {

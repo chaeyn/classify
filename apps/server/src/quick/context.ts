@@ -9,7 +9,7 @@ import type { ModelTool } from "../providers/index.js";
 export const QUICK_REFUSAL = "Quick chat is read-only. To change anything, continue in the main chat.";
 
 export const QUICK_COMMANDS_TEXT =
-  "maru doc text <file> prints the text of an HWP, HWPX, PDF, DOCX, XLSX, or PPTX file in your folder, such as a mail attachment a connector saved. maru web search, maru history, maru connector search, and read-only maru connector call also run here. Other maru commands do not.";
+  "classify doc text <file> prints the text of an HWP, HWPX, PDF, DOCX, XLSX, or PPTX file in your folder, such as a mail attachment a connector saved. classify web search, classify history, classify connector search, and read-only classify connector call also run here. Other classify commands do not.";
 
 const QUICK_NOTE = [
   "# Quick chat",
@@ -32,11 +32,11 @@ const QUICK_TOOL_NAMES: ReadonlySet<string> = new Set([
 const RECAP_MESSAGES = 6;
 const RECAP_CLIP = 600;
 const QUICK_SHELL_COMMANDS: readonly RegExp[] = [
-  /^maru doc text [\w./@+:=-]+$/u,
-  /^maru history [^;&|<>`$()\n]+$/u,
-  /^maru web search [^;&|<>`$()\n]+$/u,
-  /^maru connector search [^;&|<>`$()\n]+$/u,
-  /^maru connector call [^;&|<>`$()\n]+$/u,
+  /^(?:classify|maru) doc text [\w./@+:=-]+$/u,
+  /^(?:classify|maru) history [^;&|<>`$()\n]+$/u,
+  /^(?:classify|maru) web search [^;&|<>`$()\n]+$/u,
+  /^(?:classify|maru) connector search [^;&|<>`$()\n]+$/u,
+  /^(?:classify|maru) connector call [^;&|<>`$()\n]+$/u,
 ];
 
 export function isQuickConversation(db: DatabaseSync, conversationId: string): boolean {

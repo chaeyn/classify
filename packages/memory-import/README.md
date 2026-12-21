@@ -26,14 +26,14 @@ The command prints counts only.
 | `profile.md` | Shared profile candidates from `user_facts`: preferences and profile lines in imperative form, each followed by `<!-- observed: DATE \| status: active -->` and the source bots |
 | `bots/<bot>/memory/facts.md` | That bot's memories and non-profile facts, each with its as-of date |
 | `bots/<bot>/memory/episodic/YYYY-MM-DD.md` | `[journal]` memories and `[shared_journal via …]` facts |
-| `routines.md` | One proposed `maru routine add` command per Grok routine, or the reason a routine has no Maru form. Nothing is created. |
+| `routines.md` | One proposed `classify routine add` command per Grok routine, or the reason a routine has no Maru form. Nothing is created. |
 | `skills.md` | A deduplicated skill inventory |
 | `redactions.md` | File and field of every value that looks like a secret. Values are never written. |
 | `summary.json` | Input and output counts |
 
-`<bot>` is the export name as a slug, matching what `maru bot add` would generate.
+`<bot>` is the export name as a slug, matching what `classify bot add` would generate.
 
-A routine becomes a `maru routine add` line only when it fits one structured schedule.
+A routine becomes a `classify routine add` line only when it fits one structured schedule.
 A cron expression becomes `--days … --at … --tz` or `--every <minutes>`.
 A one-shot whose schedule text is an ISO 8601 timestamp becomes `--once <timestamp>`.
 A day-of-month rule, a month rule, a named weekday, an interval that does not divide an hour, or any other schedule text stays in `routines.md` with the reason, and the original expression is kept in the report.
