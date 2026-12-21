@@ -110,7 +110,7 @@ export const composer = defineMessages(
     'composer.voice.noModel':
       'Voice input needs a {engine} model on Classify Server. The setup guide has the steps.',
     'composer.voice.installBuiltin':
-      'Voice input needs the built-in voice engine. Install it in Settings > Voice.',
+      'Voice input needs the built-in voice engine. Install it with `classify settings set --voice-install`, or use the setup guide.',
     'composer.voice.noEngine':
       'No speech engine is ready on Classify Server. The setup guide has the steps.',
     'composer.voice.guide': 'Setup guide',
@@ -270,7 +270,7 @@ export const composer = defineMessages(
     'composer.voice.noModel':
       '음성 입력에는 Classify Server에 {engine} 모델이 필요해요. 설정 가이드에 방법이 있어요.',
     'composer.voice.installBuiltin':
-      '음성 입력에는 내장 음성 엔진이 필요해요. 설정 > 음성에서 설치하세요.',
+      '음성 입력에는 내장 음성 엔진이 필요해요. `classify settings set --voice-install`로 설치하거나 설정 가이드를 확인하세요.',
     'composer.voice.noEngine':
       'Classify Server에 준비된 음성 인식 엔진이 없어요. 설정 가이드에 방법이 있어요.',
     'composer.voice.guide': '설정 가이드',
