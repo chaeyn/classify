@@ -39,7 +39,7 @@ interface Signed {
 
 const JWT_TTL_MS = 40 * 60 * 1000;
 const CHECK_TOKEN = "0".repeat(64);
-const CHECK_TOPIC = "com.chaeyn.maru.mobile";
+const CHECK_TOPIC = "com.chaeyn.classify";
 const GONE_REASONS = new Set(["BadDeviceToken", "DeviceTokenNotForTopic", "Unregistered"]);
 
 export function createPushSender(deps: PushDeps): PushSender {
