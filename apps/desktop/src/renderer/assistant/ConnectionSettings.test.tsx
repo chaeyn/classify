@@ -55,7 +55,7 @@ function maruServerApi(initial: MaruServerView = { reach: null, status: { kind: 
     }),
     pairLink: vi.fn(async (link: string) => {
       if (!link.includes('c=ABCDE-FGHJK')) {
-        return { ok: false as const, error: 'Paste a valid pairing link from maru device pair.' }
+        return { ok: false as const, error: 'Paste a valid Classify pairing link.' }
       }
       set({ reach: PAIR_REACH, status: { kind: 'connecting' } })
       return { ok: true as const, view: current }

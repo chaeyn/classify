@@ -1443,6 +1443,18 @@ export const STATES = [
     enter: ["settings", "Devices"],
   },
   {
+    id: "settings-devices-pair",
+    scenario: "devices",
+    enter: ["settings", "Devices"],
+    reveal: ".pair-phone-qr",
+  },
+  {
+    id: "settings-devices-pair-key",
+    scenario: "devices-pair-key",
+    enter: ["settings", "Devices"],
+    reveal: ".pair-phone-qr",
+  },
+  {
     id: "chat-relay-limit",
     scenario: "devices-relay-limit",
     enter: null,
@@ -2346,6 +2358,10 @@ export const SCENARIOS = {
   "devices-unmerged": {
     messages: 0,
     query: { fakeServer: "1", fakeDevices: "unmerged" },
+  },
+  "devices-pair-key": {
+    messages: 0,
+    query: { fakeServer: "1", fakeDevices: "pair-key" },
   },
   imported: { messages: 0, query: { fakeImported: "1" } },
   "signin-preparing": { messages: 0, query: { fakeSignIn: "preparing" } },

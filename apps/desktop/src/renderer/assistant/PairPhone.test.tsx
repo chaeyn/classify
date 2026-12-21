@@ -37,26 +37,18 @@ describe('Pair a phone', () => {
     const writeText = vi.fn(async () => undefined)
     ;(window as { maru?: unknown }).maru = { clipboard: { writeText } }
     const link = addressLink('ABCDE-FGHJK')
-    const createPairing = vi.fn(
-      async (): Promise<ServerDevicePairingResult> => ({
-        ok: true,
-        kind: 'address',
-        expiresAt: expiresInTenMinutes(),
-        link,
-      }),
-    )
-    render(
-      <PairPhone
-        api={{ createPairing }}
-        disabled={false}
-        prefill={ADDRESS}
-      />,
-    )
+    const createPairing = vi.fn(async (): Promise<ServerDevicePairingResult> => ({
+      ok: true,
+      kind: 'address',
+      expiresAt: expiresInTenMinutes(),
+      link,
+    }))
+    render(<PairPhone api={{ createPairing }} disabled={false} prefill={ADDRESS} />)
 
     expect(screen.getByText('Pair a phone')).toBeTruthy()
-    expect(
-      (screen.getByRole('textbox', { name: 'Device name' }) as HTMLInputElement).value,
-    ).toBe('iPhone')
+    expect((screen.getByRole('textbox', { name: 'Device name' }) as HTMLInputElement).value).toBe(
+      'iPhone',
+    )
     expect(
       (
         screen.getByRole('textbox', {
@@ -112,14 +104,12 @@ describe('Pair a phone', () => {
   })
 
   it('explains that a key link needs an address for current phone builds', async () => {
-    const createPairing = vi.fn(
-      async (): Promise<ServerDevicePairingResult> => ({
-        ok: true,
-        kind: 'key',
-        expiresAt: expiresInTenMinutes(),
-        link: KEY_LINK,
-      }),
-    )
+    const createPairing = vi.fn(async (): Promise<ServerDevicePairingResult> => ({
+      ok: true,
+      kind: 'key',
+      expiresAt: expiresInTenMinutes(),
+      link: KEY_LINK,
+    }))
     render(<PairPhone api={{ createPairing }} disabled={false} />)
 
     await screen.findByRole('img', { name: 'Pairing QR code' })
@@ -133,17 +123,15 @@ describe('Pair a phone', () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-12-21T12:00:00.000Z'))
     let issued = 0
-    const createPairing = vi.fn(
-      async (): Promise<ServerDevicePairingResult> => {
-        issued += 1
-        return {
-          ok: true,
-          kind: 'address',
-          expiresAt: expiresInTenMinutes(),
-          link: addressLink(issued === 1 ? 'ABCDE-FGHJK' : 'FGHJK-MNPQR'),
-        }
-      },
-    )
+    const createPairing = vi.fn(async (): Promise<ServerDevicePairingResult> => {
+      issued += 1
+      return {
+        ok: true,
+        kind: 'address',
+        expiresAt: expiresInTenMinutes(),
+        link: addressLink(issued === 1 ? 'ABCDE-FGHJK' : 'FGHJK-MNPQR'),
+      }
+    })
     render(<PairPhone api={{ createPairing }} disabled={false} prefill={ADDRESS} />)
     await act(async () => {
       await Promise.resolve()
@@ -163,20 +151,21 @@ describe('Pair a phone', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'New code' }))
     })
+    await act(async () => {
+      await Promise.resolve()
+    })
     expect(createPairing).toHaveBeenCalledTimes(2)
-    expect(await screen.findByText(/c=FGHJK-MNPQR/)).toBeTruthy()
+    expect(screen.getByText(/c=FGHJK-MNPQR/)).toBeTruthy()
     expect(screen.getByText('Code expires in 10:00')).toBeTruthy()
   })
 
   it('keeps creation off for invalid fields and marks them invalid', async () => {
-    const createPairing = vi.fn(
-      async (): Promise<ServerDevicePairingResult> => ({
-        ok: true,
-        kind: 'key',
-        expiresAt: expiresInTenMinutes(),
-        link: KEY_LINK,
-      }),
-    )
+    const createPairing = vi.fn(async (): Promise<ServerDevicePairingResult> => ({
+      ok: true,
+      kind: 'key',
+      expiresAt: expiresInTenMinutes(),
+      link: KEY_LINK,
+    }))
     render(<PairPhone api={{ createPairing }} disabled={false} />)
     await screen.findByRole('img', { name: 'Pairing QR code' })
     const name = screen.getByRole('textbox', { name: 'Device name' })
@@ -198,13 +187,11 @@ describe('Pair a phone', () => {
   })
 
   it('shows a clear error and a create button when no code was made', async () => {
-    const createPairing = vi.fn(
-      async (): Promise<ServerDevicePairingResult> => ({
-        ok: false,
-        reason: 'no-relay',
-        error: 'Classify Server has no relay.',
-      }),
-    )
+    const createPairing = vi.fn(async (): Promise<ServerDevicePairingResult> => ({
+      ok: false,
+      reason: 'no-relay',
+      error: 'Classify Server has no relay.',
+    }))
     render(<PairPhone api={{ createPairing }} disabled={false} />)
 
     expect(

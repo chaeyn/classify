@@ -38,7 +38,7 @@ export const system = defineMessages(
     'system.connection.pairingLink': 'Pairing link',
     'system.connection.pairingLinkPlaceholder': 'classify://pair?...',
     'system.connection.pairingLinkDescription':
-      'Paste the maru:// or classify:// link from maru device pair on the server. No address is needed.',
+      'Paste a pairing link from the Pair a phone QR code or from maru device pair on the server. Address and Connect links both work.',
     'system.connection.pairLink': 'Pair with link',
     'system.connection.alreadyPaired':
       'This device is already paired. Remove the current pairing to pair with a link.',
@@ -205,6 +205,29 @@ export const system = defineMessages(
     'system.devices.title': 'Devices',
     'system.devices.offline': 'Classify Server is not connected. Reconnect to change devices.',
     'system.devices.newMainFallback': 'the new main device',
+    'system.devices.pair.title': 'Pair a phone',
+    'system.devices.pair.name': 'Device name',
+    'system.devices.pair.nameDescription': 'The name the phone shows in Devices.',
+    'system.devices.pair.address': 'Server address for the phone',
+    'system.devices.pair.addressDescription':
+      'Leave blank to make a Connect key link. Prefilled from this connection when it uses an address.',
+    'system.devices.pair.create': 'Create code',
+    'system.devices.pair.newCode': 'New code',
+    'system.devices.pair.creating': 'Creating…',
+    'system.devices.pair.copyLink': 'Copy link',
+    'system.devices.pair.copied': 'Copied',
+    'system.devices.pair.qrLabel': 'Pairing QR code',
+    'system.devices.pair.expiresIn': 'Code expires in {time}',
+    'system.devices.pair.expired': 'This code expired. Create a new code.',
+    'system.devices.pair.keyNotice':
+      'This link uses a Connect key. Current phone builds need an address QR, so enter a server address above or use a newer phone build. The key link still works when pasted into the desktop app.',
+    'system.devices.pair.offline': 'Classify Server is not connected. Reconnect to pair a phone.',
+    'system.devices.pair.error.invalidName': 'Enter a device name of 1 to 64 characters.',
+    'system.devices.pair.error.invalidAddress':
+      'Enter a ws:// or wss:// address with no user name or #fragment.',
+    'system.devices.pair.error.noRelay':
+      'This server has no Connect relay. Enter a server address for the phone.',
+    'system.devices.pair.error.failed': 'Couldn’t create a pairing code: {error}',
     'system.move.phase.lock': 'Lock',
     'system.move.phase.carry': 'Carry',
     'system.move.phase.handOver': 'Hand over',
@@ -555,7 +578,7 @@ export const system = defineMessages(
     'system.connection.pairingLink': '페어링 링크',
     'system.connection.pairingLinkPlaceholder': 'classify://pair?...',
     'system.connection.pairingLinkDescription':
-      '서버의 maru device pair에서 나온 maru:// 또는 classify:// 링크를 붙여 넣으세요. 주소는 필요 없어요.',
+      '휴대폰 페어링 QR 코드나 서버의 maru device pair에서 나온 페어링 링크를 붙여 넣으세요. 주소 링크와 Connect 링크 모두 돼요.',
     'system.connection.pairLink': '링크로 페어링',
     'system.connection.alreadyPaired':
       '이 기기는 이미 페어링되어 있어요. 링크로 페어링하려면 현재 페어링을 제거하세요.',
@@ -719,6 +742,30 @@ export const system = defineMessages(
     'system.devices.offline':
       'Classify Server에 연결되어 있지 않아요. 기기를 바꾸려면 다시 연결하세요.',
     'system.devices.newMainFallback': '새 주 기기',
+    'system.devices.pair.title': '휴대폰 페어링',
+    'system.devices.pair.name': '기기 이름',
+    'system.devices.pair.nameDescription': '기기 목록에 휴대폰이 표시되는 이름이에요.',
+    'system.devices.pair.address': '휴대폰이 연결할 서버 주소',
+    'system.devices.pair.addressDescription':
+      '비우면 Connect 키 링크를 만들어요. 이 연결이 주소를 쓰고 있으면 미리 채워요.',
+    'system.devices.pair.create': '코드 만들기',
+    'system.devices.pair.newCode': '새 코드',
+    'system.devices.pair.creating': '만드는 중…',
+    'system.devices.pair.copyLink': '링크 복사',
+    'system.devices.pair.copied': '복사됨',
+    'system.devices.pair.qrLabel': '페어링 QR 코드',
+    'system.devices.pair.expiresIn': '코드 만료까지 {time}',
+    'system.devices.pair.expired': '코드가 만료됐어요. 새 코드를 만드세요.',
+    'system.devices.pair.keyNotice':
+      '이 링크는 Connect 키를 사용해요. 지금 휴대폰 앱은 주소 QR만 읽을 수 있어서 위에 서버 주소를 입력하거나 휴대폰 앱을 업데이트하세요. 키 링크는 데스크톱 앱에 붙여 넣으면 계속 작동해요.',
+    'system.devices.pair.offline':
+      'Classify Server에 연결되어 있지 않아요. 휴대폰을 연결하려면 다시 연결하세요.',
+    'system.devices.pair.error.invalidName': '기기 이름은 1자부터 64자까지 입력하세요.',
+    'system.devices.pair.error.invalidAddress':
+      '사용자 이름이나 #조각 없는 ws:// 또는 wss:// 주소를 입력하세요.',
+    'system.devices.pair.error.noRelay':
+      '이 서버에는 Connect 릴레이가 없어요. 휴대폰이 연결할 서버 주소를 입력하세요.',
+    'system.devices.pair.error.failed': '페어링 코드를 만들지 못했어요: {error}',
     'system.move.phase.lock': '잠금',
     'system.move.phase.carry': '옮기기',
     'system.move.phase.handOver': '넘겨주기',

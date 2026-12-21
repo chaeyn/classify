@@ -238,6 +238,7 @@ test("every state has a unique id and a known scenario", () => {
         "devices-app-only",
         "devices-cua-warning",
         "devices-unmerged",
+        "devices-pair-key",
         "devices-mac",
         "devices-mac-missing",
         "devices-mac-not-on-path",
@@ -707,6 +708,8 @@ test("every state has a unique id and a known scenario", () => {
   for (const [id, scenario, enter] of [
     ["settings-devices-merged", "devices-merged", ["settings", "Devices"]],
     ["settings-devices-app-only", "devices-app-only", ["settings", "Devices"]],
+    ["settings-devices-pair", "devices", ["settings", "Devices"]],
+    ["settings-devices-pair-key", "devices-pair-key", ["settings", "Devices"]],
     [
       "settings-devices-cua-warning",
       "devices-cua-warning",
