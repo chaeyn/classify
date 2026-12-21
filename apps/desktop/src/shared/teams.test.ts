@@ -288,6 +288,27 @@ describe('teamSessionKey', () => {
   })
 })
 
+function draftRow(id: string, at: number): Message {
+  return {
+    ...row(id, 'system', '', at),
+    draft: {
+      approval: id.replace(/^draft:/, ''),
+      state: 'pending',
+      address: 'mail/work',
+      tool: 'send_message',
+      review: null,
+      expiresAt: at + 600_000,
+      preview: {
+        form: 'mapped',
+        to: 'staff@example.com',
+        subject: 'Release status',
+        body: 'The launch page builds.',
+        attachments: [],
+      },
+    },
+  }
+}
+
 describe('team seats', () => {
   const seatTeam: ServerTeam = {
     id: 'desk',
@@ -334,6 +355,56 @@ describe('team seats', () => {
         { ...row('s-read', 'user', 'deadline moved to Monday', 2501), team: passive },
       ]),
     ]).toEqual([])
+  })
+
+  it('shows a seat draft card under its member linked to the post, keeping other filters', () => {
+    const tag = { conversation: 'desk', post: 't1', turn: 'turn-1' }
+    const thread = mergeTeamThread({
+      team: seatTeam,
+      members: ROSTER,
+      teamMessages: [row('t1', 'user', '@scout send it', 1000)],
+      memberMessages: {
+        scout: [
+          { ...row('s1', 'user', '@scout send it', 1001), team: tag },
+          { ...row('s-silent', 'assistant', 'NO_REPLY', 1500), team: tag },
+          {
+            ...row('s-work', 'assistant', 'worker note', 1600),
+            team: { ...tag, role: 'work' as const },
+          },
+          draftRow('draft:seat-1', 2100),
+          { ...row('s2', 'assistant', 'Done.', 3000), team: tag },
+          row('s3', 'assistant', 'Which file?', 3100),
+        ],
+      },
+      memberKeys: seatTeam.seatKeys,
+    })
+    expect(
+      thread.map((entry) => [
+        entry.message.id,
+        entry.speakerAgentId,
+        entry.sessionKey,
+        entry.postId,
+      ]),
+    ).toEqual([
+      ['t1', null, seatTeam.sessionKey, undefined],
+      ['draft:seat-1', 'scout', 'agent:scout:seat-desk', 't1'],
+      ['s2', 'scout', 'agent:scout:seat-desk', 't1'],
+      ['s3', 'scout', 'agent:scout:seat-desk', undefined],
+    ])
+  })
+
+  it('shows the coordinator draft from the team conversation under the coordinator', () => {
+    const thread = mergeTeamThread({
+      team: seatTeam,
+      members: ROSTER,
+      teamMessages: [row('t1', 'user', 'send the report', 1000), draftRow('draft:team-1', 1500)],
+      memberMessages: {},
+      memberKeys: seatTeam.seatKeys,
+    })
+    expect(thread.map((entry) => [entry.message.id, entry.speakerAgentId, entry.source])).toEqual([
+      ['t1', null, 'group'],
+      ['draft:team-1', 'lead', 'group'],
+    ])
   })
 
   it('lists the team and its seats as the chat keys, and never a member main', () => {

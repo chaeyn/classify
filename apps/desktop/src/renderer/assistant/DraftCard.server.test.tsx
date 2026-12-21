@@ -11,7 +11,9 @@ import { createServerAssistant } from '../../main/server/assistant'
 import { connectMaruServer } from '../../main/server/client'
 import { createServerControls } from '../../main/server/controls'
 import { FakeMaruServer, SONNET, testApiAccount } from '../../main/server/fake-server'
+import { SERVER_TEAM, seatSessionKey, teamSessionKey, type ServerTeam } from '../../shared/teams'
 import { AssistantApp } from './AssistantPanel'
+import { resetBotTeamsCache } from './teams'
 
 const KEY = 'agent:scout:main'
 const CONVERSATION = 'scout-main'
@@ -25,6 +27,7 @@ beforeEach(async () => {
 afterEach(async () => {
   cleanup()
   Reflect.deleteProperty(window, 'maru')
+  resetBotTeamsCache()
   for (const step of cleanups.splice(0).reverse()) await step()
 })
 
@@ -85,7 +88,10 @@ async function startServer() {
   return server
 }
 
-async function openPanel(server: FakeMaruServer) {
+async function openPanel(
+  server: FakeMaruServer,
+  options: { panelIndex?: AssistantIndex; bots?: number } = {},
+) {
   const keys = testDevice()
   const device = server.addDevice(keys.publicKey)
   const pushes = new Set<(push: AssistantPush) => void>()
@@ -131,7 +137,7 @@ async function openPanel(server: FakeMaruServer) {
     },
   })
   cleanups.push(() => approvals.stop())
-  await vi.waitFor(() => expect(client.roster().bots).toHaveLength(1))
+  await vi.waitFor(() => expect(client.roster().bots).toHaveLength(options.bots ?? 1))
   await vi.waitFor(() => expect(approvals.snapshot().state).toBe('connected'))
   const snapshot = (): ApprovalsSnapshot => {
     const fromServer = approvals.snapshot()
@@ -166,7 +172,7 @@ async function openPanel(server: FakeMaruServer) {
     roster: () => client.roster(),
   })
   const api = {
-    snapshot: async () => ({ index, runs: [], subagents: [] }),
+    snapshot: async () => ({ index: options.panelIndex ?? index, runs: [], subagents: [] }),
     openSession: (sessionKey: string | null) =>
       sessionKey ? serverChat.openSession(sessionKey) : Promise.resolve([]),
     readSession: (sessionKey: string) => serverChat.openSession(sessionKey),
@@ -215,6 +221,63 @@ async function press(element: HTMLElement) {
   await act(async () => {
     fireEvent.click(element)
   })
+}
+
+function teamIndex(team: {
+  readonly id: string
+  readonly title: string | null
+  readonly bot: string
+  readonly seats?: readonly { readonly bot: string; readonly conversation: string }[]
+}): AssistantIndex {
+  const sessionKey = teamSessionKey(team.bot, team.id)
+  const seatKeys = Object.fromEntries(
+    (team.seats ?? []).map((seat) => [seat.bot, seatSessionKey(seat.bot, team.id)]),
+  )
+  const serverTeam: ServerTeam = {
+    id: team.id,
+    name: team.title ?? 'Team',
+    sessionKey,
+    coordinatorId: team.bot,
+    memberIds: [team.bot, ...Object.keys(seatKeys).filter((bot) => bot !== team.bot)],
+    createdAt: 0,
+    updatedAt: 0,
+    backend: SERVER_TEAM,
+    seatKeys,
+  }
+  const agent = (id: string, name: string, isDefault: boolean) => ({
+    id,
+    name,
+    emoji: null,
+    title: null,
+    isDefault,
+    status: 'idle' as const,
+    unread: 0,
+    activity: null,
+  })
+  return {
+    agents: [
+      agent(team.bot, team.bot === 'lead' ? 'Lead' : team.bot, true),
+      agent('scout', 'Scout', false),
+    ],
+    sessions: [
+      {
+        key: sessionKey,
+        agentId: team.bot,
+        title: serverTeam.name,
+        preview: '',
+        updatedAt: Date.now(),
+        unread: false,
+        unreadCount: 0,
+        readThrough: null,
+        running: false,
+        briefing: false,
+      },
+    ],
+    routines: [],
+    serverPaired: true,
+    server: { kind: 'connected' },
+    serverTeams: [serverTeam],
+  }
 }
 
 describe('draft cards in a Maru Server conversation', () => {
@@ -744,5 +807,126 @@ describe('draft cards in a Maru Server conversation', () => {
     expect(editCalls(server)).toEqual([])
     expect(resolveCalls(server)).toEqual([])
     expect(server.approval('draft-keyboard')?.state).toBe('pending')
+  })
+})
+
+describe('draft cards in a team thread', () => {
+  async function startTeam() {
+    const server = await FakeMaruServer.start()
+    cleanups.push(() => server.close())
+    server.createBot('lead', 'Lead')
+    server.createBot('scout', 'Scout')
+    server.setAccount(testApiAccount('work', 'Work key'))
+    server.setModelList({
+      state: 'fresh',
+      account: 'work',
+      models: [SONNET],
+      builtIn: false,
+      fetchedAt: '2026-01-02T03:04:05.000Z',
+    })
+    server.userMessage('lead-main', 'lead-seed', 'Hello')
+    const team = server.createTeam('desk', 'Release desk', 'lead', ['lead', 'scout'])
+    const seat = team.seats?.find((entry) => entry.bot === 'scout')?.conversation
+    if (!seat) throw new Error('missing scout seat')
+    return { server, team, seat }
+  }
+
+  async function openTeam(server: FakeMaruServer, team: Parameters<typeof teamIndex>[0]) {
+    const { approvals } = await openPanel(server, { panelIndex: teamIndex(team), bots: 2 })
+    await act(async () => {
+      fireEvent.click(await screen.findByRole('button', { name: /^Release desk, 2 bots$/ }))
+    })
+    const log = await screen.findByRole('log', { name: 'Conversation' })
+    return { log, approvals }
+  }
+
+  function cardFollowsPost(log: HTMLElement, draftId: string, postId: string): boolean {
+    const post = log.querySelector<HTMLElement>(`[data-message-id="${postId}"]`)
+    const card = log.querySelector<HTMLElement>(`.draft-card[data-message-id="draft:${draftId}"]`)
+    return Boolean(
+      post && card && (post.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+    )
+  }
+
+  it('shows a live seat draft card with its turn and sends after an edit', async () => {
+    const { server, team, seat } = await startTeam()
+    server.userMessage('desk', 'post-1', '@scout send the release note')
+    server.addRow({
+      kind: 'user',
+      id: 'seat-post',
+      conversation: seat,
+      turn: null,
+      text: '@scout send the release note',
+      attachments: [],
+      team: { conversation: 'desk', post: 'post-1' },
+    })
+    const seatRow = server.messages(seat)[0]
+    if (!seatRow) throw new Error('missing seat post')
+    const seatAt = Date.parse(seatRow.createdAt)
+    server.addRow({
+      kind: 'assistant',
+      id: 'seat-reply',
+      conversation: seat,
+      turn: null,
+      text: 'The page builds.',
+      post: 'reply',
+      attachments: [],
+      model: null,
+      team: { conversation: 'desk', post: 'post-1' },
+    })
+    const { log } = await openTeam(server, team)
+    await within(log).findByText('The page builds.')
+    await act(async () => {
+      server.requestDraft({
+        id: 'draft-seat',
+        bot: 'scout',
+        conversation: seat,
+        summary: 'Matches the request. mail/school send_message',
+        preview: MAPPED,
+        createdAt: new Date(seatAt + 500).toISOString(),
+      })
+    })
+
+    const card = await findCard(log, 'Draft to staff@example.com')
+    expect(cardFollowsPost(log, 'draft-seat', 'post-1')).toBe(true)
+    const body = (await card.findByRole('textbox', { name: 'Message' })) as HTMLTextAreaElement
+    await act(async () => {
+      fireEvent.change(body, { target: { value: 'Updated release note.' } })
+    })
+    await press(card.getByRole('button', { name: 'Send' }))
+
+    await vi.waitFor(() => expect(server.approval('draft-seat')?.state).toBe('allowed'))
+    const sent = await findCard(log, 'Draft to staff@example.com')
+    expect(await sent.findByText('Updated release note.')).toBeTruthy()
+    expect(sent.getByText('Edited')).toBeTruthy()
+    expect(sent.getByText('Sent')).toBeTruthy()
+    expect(sent.queryByRole('button', { name: 'Send' })).toBeNull()
+  })
+
+  it('shows the coordinator team draft card and settles it on Discard', async () => {
+    const { server, team } = await startTeam()
+    server.userMessage('desk', 'post-1', '@lead send the release note')
+    const teamRow = server.messages('desk')[0]
+    if (!teamRow) throw new Error('missing team post')
+    const at = Date.parse(teamRow.createdAt) + 500
+    server.requestDraft({
+      id: 'draft-team',
+      bot: 'lead',
+      conversation: 'desk',
+      summary: 'Matches the request. mail/school send_message',
+      preview: MAPPED,
+      createdAt: new Date(at).toISOString(),
+    })
+    const { log } = await openTeam(server, team)
+
+    const card = await findCard(log, 'Draft to staff@example.com')
+    expect(cardFollowsPost(log, 'draft-team', 'post-1')).toBe(true)
+    await press(card.getByRole('button', { name: 'Discard' }))
+
+    await vi.waitFor(() => expect(server.approval('draft-team')?.state).toBe('denied'))
+    const discarded = await findCard(log, 'Draft to staff@example.com')
+    expect(await discarded.findByText('Discarded. Nothing was sent.')).toBeTruthy()
+    expect(discarded.queryByRole('button', { name: 'Discard' })).toBeNull()
+    expect(discarded.queryByRole('button', { name: 'Send' })).toBeNull()
   })
 })

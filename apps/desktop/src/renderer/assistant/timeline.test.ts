@@ -1719,6 +1719,69 @@ describe('team seat cards', () => {
     expect(card?.kind === 'choice-card' && card.keys).toBe(true)
   })
 
+  it('draws a member seat draft and the coordinator team draft as draft cards', () => {
+    const draft: NonNullable<Message['draft']> = {
+      approval: 'seat-draft',
+      state: 'pending',
+      address: 'mail/work',
+      tool: 'send_message',
+      review: null,
+      expiresAt: at(15, 10, 0),
+      preview: {
+        form: 'mapped',
+        to: 'staff@example.com',
+        subject: 'Release status',
+        body: 'The launch page builds.',
+        attachments: [],
+      },
+    }
+    const post = message('post', 'user', at(15, 9, 0))
+    const seatDraft: Message = {
+      ...message('draft:seat', 'system', at(15, 9, 1)),
+      text: '',
+      draft,
+    }
+    const coordinatorDraft: Message = {
+      ...message('draft:team', 'system', at(15, 9, 2)),
+      text: '',
+      draft: { ...draft, approval: 'team-draft' },
+    }
+    const items = buildTimeline({
+      entries: [
+        { message: post, delivery: { state: 'delivered' }, source: 'group', speakerAgentId: null },
+        {
+          message: seatDraft,
+          delivery: { state: 'delivered' },
+          source: 'direct',
+          speakerAgentId: 'ada',
+          sessionKey: 'agent:ada:seat-desk',
+        },
+        {
+          message: coordinatorDraft,
+          delivery: { state: 'delivered' },
+          source: 'group',
+          speakerAgentId: 'chief',
+        },
+      ],
+      firstUnreadId: null,
+      runs: [],
+      draft: null,
+      subagents: [],
+      now,
+      group: { coordinatorId: 'chief' },
+    })
+    expect(items.map((item) => item.kind)).toEqual([
+      'day-stamp',
+      'bubble',
+      'draft-card',
+      'draft-card',
+    ])
+    expect(items.flatMap((item) => (item.kind === 'draft-card' ? [item.message.id] : []))).toEqual([
+      'draft:seat',
+      'draft:team',
+    ])
+  })
+
   describe('speaker runs in a team chat', () => {
     const post = (id: string, speaker: string | null, timestamp: number, senderName?: string) => ({
       message: {
