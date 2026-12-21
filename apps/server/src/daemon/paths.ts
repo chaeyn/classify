@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve, sep } from "node:path";
 import { DaemonError } from "./errors.js";
@@ -30,8 +31,10 @@ export interface DataPaths {
 }
 
 export function resolveDataDir(env: NodeJS.ProcessEnv, home: string = homedir()): string {
-  const override = env.MARU_HOME?.trim();
+  const override = env.CLASSIFY_HOME?.trim() || env.MARU_HOME?.trim();
   if (override !== undefined && override.length > 0) return resolve(override);
+  const classify = join(home, ".classify");
+  if (existsSync(classify)) return classify;
   return join(home, ".maru");
 }
 
