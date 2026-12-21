@@ -6,6 +6,7 @@ import { test } from 'node:test';
 type Resolved = {
   ios: { bundleIdentifier?: string };
   android: { package?: string };
+  plugins?: unknown[];
 };
 
 const appJson = JSON.parse(readFileSync(new URL('./app.json', import.meta.url), 'utf8'));
@@ -49,4 +50,10 @@ test('app.config.ts resolves the release and development app ids', async () => {
   } finally {
     delete process.env.APP_VARIANT;
   }
+});
+
+test('app.config.ts registers the iOS AppDelegate fix plugin', async () => {
+  const release = await resolveConfig();
+  assert.ok(release.plugins?.includes('./plugins/with-ios-app-delegate-fix'));
+  assert.ok(release.plugins?.includes('expo-router'));
 });
