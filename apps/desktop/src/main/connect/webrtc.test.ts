@@ -134,6 +134,7 @@ describe('desktop WebRTC peer', () => {
     }
     const direct = startDirectPath(session, {
       networkPollMs: 5,
+      networkDebounceMs: 0,
       networkRead: () => signature,
       onNetworkChange: () => {
         events.push('network')
