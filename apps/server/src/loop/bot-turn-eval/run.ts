@@ -413,7 +413,7 @@ function connectorSearchText(command: string): string {
 function shellResult(command: string): string {
   if (/(?:^|[\s;&|(])(?:classify|maru)\s+connector\s+search\b/u.test(command)) return connectorSearchText(command);
   if (PROGRESS_COMMAND.test(command)) return "Posted.";
-  if (/(?:^|[\s;&|(])(?:classify|maru)\s+\S+.*--help\b/u.test(command)) return "usage: classify <command> [options]";
+  if (/(?:^|[\s;&|(])(?:classify|maru)\s+(?:[^;&|\n]*\s)?--help\b/u.test(command)) return "usage: classify <command> [options]";
   if (/(?:^|[\s;&|(])(?:classify|maru)\s+ask\s+--secret\b/u.test(command)) return "Saved.";
   if (/(?:^|[\s;&|(])(?:classify|maru)\s+ask\b/u.test(command)) return "The card was posted.";
   if (/(?:^|[\s;&|(])(?:classify|maru)\s+soul\s+set\b/u.test(command)) return "Updated.";
