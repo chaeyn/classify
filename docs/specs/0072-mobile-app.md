@@ -100,7 +100,6 @@ On iOS the app registers its APNs token with Maru Server on every connect, repor
 - `node --test apps/mobile/src/components/choiceCardState.test.mjs` for the card state derivation and demo answer matching.
 - `node --test apps/mobile/src/i18n/messages.test.ts` for English/Korean key parity and Classify copy.
 - `node --test apps/mobile/app.config.test.ts` for the Classify app identity and development bundle suffix.
-- `node --test apps/mobile/plugins/with-ios-app-delegate-fix.test.ts` for the iOS prebuild AppDelegate override patch.
 - `npx expo export --platform ios` bundles with the shared protocol.
 - In demo mode, in a browser at phone size: pin and delete by swipe and by long press, a quick chat, a team chat, and a new bot open their chat, and back returns home; choice cards show open, picked after a tap, and answered in chat in both themes.
 - In demo mode, text in chat messages, Markdown blocks and table cells, a work file, and a bot's soul can be selected.
