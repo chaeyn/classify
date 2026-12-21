@@ -81,8 +81,12 @@ function deviceMock(
   }
 }
 
-function setup(deviceOptions: Parameters<typeof deviceMock>[0] = {}) {
+function setup(
+  deviceOptions: Parameters<typeof deviceMock>[0] = {},
+  serverOptions: { open?: VoiceInputApi['open'] } = {},
+) {
   const server = serverApi()
+  if (serverOptions.open) server.api.open = serverOptions.open
   const device = deviceMock(deviceOptions)
   let onAudio: (chunk: Uint8Array) => void = () => undefined
   const capture: VoiceCapture = {
@@ -224,6 +228,37 @@ describe('voice input on the device engine', () => {
     )
     expect(onTranscript).toHaveBeenCalledExactlyOnceWith('server transcript')
     expect(onNotice).not.toHaveBeenCalled()
+  })
+
+  it('keeps audio captured while the server fallback opens', async () => {
+    let openServer: (() => void) | null = null
+    const { voice, server, onTranscript, speak } = setup(
+      {
+        push: async () => ({ ok: false, code: 'failed', error: 'speech analyzer stopped' }),
+      },
+      {
+        open: () =>
+          new Promise((resolve) => {
+            openServer = () => resolve({ ok: true, value: { session: 'stt-1' } })
+          }),
+      },
+    )
+    voice.toggle()
+    await settle()
+    const first = bytes(8_192, 1)
+    const second = bytes(8_192, 2)
+    speak(first)
+    await settle()
+    expect(openServer).not.toBeNull()
+    speak(second)
+    openServer?.()
+    await settle()
+    voice.toggle()
+    await settle()
+    expect(server.pushes.reduce((sum, push) => sum + push.audio.byteLength, 0)).toBe(
+      first.byteLength + second.byteLength,
+    )
+    expect(onTranscript).toHaveBeenCalledExactlyOnceWith('server transcript')
   })
 
   it('closes on the server with retained audio when the device finish fails', async () => {

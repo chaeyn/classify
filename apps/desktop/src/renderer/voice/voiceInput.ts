@@ -223,7 +223,8 @@ export function createVoiceInput(
   }
 
   const onAudio = (target: Run, chunk: Uint8Array) => {
-    if (!current(target.id) || !target.session) return
+    if (!current(target.id)) return
+    if (!target.session && target.mode !== 'server') return
     const room = VOICE_SESSION_MAX_BYTES - target.bytes
     if (room <= 0) return
     const kept = chunk.byteLength > room ? chunk.subarray(0, room) : chunk
