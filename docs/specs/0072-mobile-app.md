@@ -98,6 +98,7 @@ On iOS the app registers its APNs token with Maru Server on every connect, repor
 
 - `npm run typecheck`, `npm run lint`, and `npx expo-doctor` in `apps/mobile/`.
 - `node --test apps/mobile/src/components/choiceCardState.test.mjs` for the card state derivation and demo answer matching.
+- `node --test apps/mobile/src/i18n/messages.test.ts` for English/Korean key parity and Classify copy.
 - `npx expo export --platform ios` bundles with the shared protocol.
 - In demo mode, in a browser at phone size: pin and delete by swipe and by long press, a quick chat, a team chat, and a new bot open their chat, and back returns home; choice cards show open, picked after a tap, and answered in chat in both themes.
 - In demo mode, text in chat messages, Markdown blocks and table cells, a work file, and a bot's soul can be selected.
@@ -105,7 +106,7 @@ On iOS the app registers its APNs token with Maru Server on every connect, repor
 
 ### Not checked yet
 
-Only the choice-card state helpers and the Markdown run conversion check (`node --test`) have automated tests. Event handling (`message.delta`, replay after reconnect) is the first place for more. It has run on an iPhone through Expo Go and builds as an Android release APK; a full pass against a server is still to do. Native iOS selection needs a dev build with `modules/maru-selectable-text` and an iPhone pass.
+Only the choice-card state helpers, the Markdown run conversion check, and the message catalog copy check (`node --test`) have automated tests. Event handling (`message.delta`, replay after reconnect) is the first place for more. It has run on an iPhone through Expo Go and builds as an Android release APK; a full pass against a server is still to do. Native iOS selection needs a dev build with `modules/maru-selectable-text` and an iPhone pass.
 
 ## Open questions
 
