@@ -117,6 +117,73 @@ describe("Antigravity account usage tokens", () => {
   });
 });
 
+describe("Antigravity validation required", () => {
+  function writeToken(geminiDir: string, token: string): void {
+    mkdirSync(join(geminiDir, "antigravity-cli"), { recursive: true });
+    writeFileSync(
+      join(geminiDir, "antigravity-cli", "antigravity-oauth-token"),
+      JSON.stringify({ token: { access_token: token, refresh_token: "synthetic-refresh", expiry: "2099-01-01T00:00:00.000Z" } }),
+    );
+  }
+
+  function validationRequired(): Promise<Response> {
+    return Promise.resolve(
+      new Response(JSON.stringify({ error: { status: "VALIDATION_REQUIRED" } }), { status: 403 }),
+    );
+  }
+
+  it("reports verification required for managed and shared accounts without spawning agy -p /quota", async () => {
+    for (const managed of [true, false]) {
+      const dir = mkdtempSync(join(tmpdir(), "usage-agy-"));
+      const home = join(dir, "home");
+      const managedDir = join(dir, "managed");
+      const binDir = join(dir, "bin");
+      const marker = join(dir, "called");
+      mkdirSync(binDir, { recursive: true });
+      mkdirSync(managedDir, { recursive: true });
+      writeToken(managed ? managedDir : join(home, ".gemini"), "fixture-token");
+      writeFileSync(
+        join(binDir, "agy"),
+        `#!/bin/sh\nif [ "$1" = "--version" ]; then echo 1.6.1; exit 0; fi\nprintf '%s\\n' "$*" >> '${marker}'\nexit 1\n`,
+        { mode: 0o755 },
+      );
+      vi.stubGlobal("fetch", validationRequired);
+      try {
+        const env = {
+          HOME: home,
+          PATH: `${binDir}${delimiter}${dirname(process.execPath)}${delimiter}${process.env.PATH ?? ""}`,
+          ...(managed ? { [ANTIGRAVITY_GEMINI_DIR_ENV]: managedDir } : {}),
+        };
+        const deps = systemUsageDeps(env, () => NOW);
+        expect(deps.antigravityManaged).toBe(managed);
+        const reading = await readAgent("antigravity", deps);
+        expect(reading).toEqual({
+          plan: null,
+          limits: [],
+          unknown: "Verify your Google account to view Antigravity usage.",
+        });
+        expect(existsSync(marker)).toBe(false);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    }
+  });
+
+  it("throws a specific error for HTTP 403 VALIDATION_REQUIRED", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "usage-agy-"));
+    const home = join(dir, "home");
+    writeToken(join(home, ".gemini"), "fixture-token");
+    vi.stubGlobal("fetch", validationRequired);
+    try {
+      const agy = script(dir, "agy-stand-in", 'if (process.argv[2] === "--version") console.log("1.6.1");');
+      const deps = systemUsageDeps({ HOME: home }, () => NOW);
+      await expect(deps.antigravityQuota(agy)).rejects.toThrow("validation required");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
 function script(dir: string, name: string, body: string): string {
   const path = join(dir, name);
   writeFileSync(path, `#!/usr/bin/env node\n${body}\n`, { mode: 0o755 });
