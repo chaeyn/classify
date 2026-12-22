@@ -183,6 +183,9 @@ unset _maru_saved
 cd ${shellFolder(target.folder)} || exit 1
 ${loginPathPrelude()}
 ${exports}
+mkdir -m 700 -p ${dir}/tmp 2>/dev/null || mkdir -p ${dir}/tmp
+TMPDIR=${dir}/tmp
+export TMPDIR
 exec 3<> ${dir}/to-agent
 if command -v setsid >/dev/null 2>&1; then
   setsid ${args} <&3 >> ${dir}/from-agent 2>/dev/null &

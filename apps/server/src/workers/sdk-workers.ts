@@ -10,6 +10,7 @@ import { recordModelUsage } from "../usage/model-usage.js";
 import { agentsReady } from "../agents/detect.js";
 import { requestApproval } from "../approvals/store.js";
 import { readBot } from "../bots/bots.js";
+import { ensureScratchDir, scratchName } from "../daemon/paths.js";
 import { text } from "../db/rows.js";
 import { CLAUDE_SDK_ENGINE, claudeMainRoute, claudeWorkerRoute, isSdkWorkerEngine } from "../engines/claude-route.js";
 import { CLAUDE_ENGINE } from "../engines/claude.js";
@@ -122,11 +123,13 @@ export async function launchSdkWorker(host: WorkerHost, worker: Worker, place: W
   const earlier = cut ? lastSdkSession(host.db, worker) : null;
   const config = sdkConfigDir(known.id);
   const lent = await readLent(host.db, host.secrets, lentNamesOf(host.db, worker.id));
+  const scratch = await ensureScratchDir(host.dataDir, "workers", scratchName(worker.id));
   const env = sdkRunEnv(host.runEnv, credential, {
     ...lent,
     ...CLAUDE_ENGINE.env,
     ...(config === null ? {} : { CLAUDE_CONFIG_DIR: config }),
     ...(known.baseUrl === null ? {} : { ANTHROPIC_BASE_URL: known.baseUrl.replace(/\/v1\/?$/, "") }),
+    TMPDIR: scratch,
   });
   const sessionId = randomUUID();
   const sdk = sdkOverride ?? undefined;

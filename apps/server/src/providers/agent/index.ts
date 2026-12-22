@@ -142,6 +142,11 @@ async function* streamAgent(
     await mkdir(callOptions.cwd, { recursive: true, mode: DIRECTORY_MODE });
     await chmod(callOptions.cwd, DIRECTORY_MODE);
   }
+  const scratch = callOptions?.scratchDir;
+  if (scratch !== undefined) {
+    await mkdir(scratch, { recursive: true, mode: DIRECTORY_MODE });
+    await chmod(scratch, DIRECTORY_MODE);
+  }
   const queue: ModelEvent[] = [];
   let wake: (() => void) | undefined;
   let failure: unknown;
@@ -156,6 +161,7 @@ async function* streamAgent(
   const command = await agentCommand(provider, account);
   const task = runAgentSession({
     ...command,
+    ...(scratch === undefined ? {} : { scratchDir: scratch }),
     cwd,
     ...(provider.liveIdleMs === undefined ? {} : { liveIdleMs: provider.liveIdleMs }),
     maxLive: provider.maxLive,

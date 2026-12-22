@@ -146,6 +146,7 @@ if (fakeDir !== undefined && fakeDir.length > 0) {
   writeFileSync(join(fakeDir, "pid"), String(process.pid));
   writeFileSync(join(fakeDir, "argv.json"), JSON.stringify(process.argv));
   writeFileSync(join(fakeDir, "exec-argv.json"), JSON.stringify(process.execArgv));
+  writeFileSync(join(fakeDir, "tmpdir"), process.env.TMPDIR ?? "");
 }
 
 const sessions = new Map<string, Session>();

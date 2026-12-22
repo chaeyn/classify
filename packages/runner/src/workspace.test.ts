@@ -54,7 +54,7 @@ exit 0`,
   await fakeBin(
     'claude',
     `[ "$1" = -- ] || exit 9
-printf '%s' "$2" > "$HOME/claude-prompt.txt"; pwd > "$HOME/claude-cwd.txt"; exit 3`,
+printf '%s' "$2" > "$HOME/claude-prompt.txt"; pwd > "$HOME/claude-cwd.txt"; printf '%s' "\${TMPDIR-}" > "$HOME/claude-tmpdir.txt"; exit 3`,
   )
   exec = createLocalExec({ PATH: `${bin}:/usr/bin:/bin`, HOME: home })
 })
@@ -150,6 +150,18 @@ describe('launch script', () => {
     expect(existsSync(envFile)).toBe(false)
   })
 
+  it('runs the agent with a scratch TMPDIR inside the run folder even when env names another one', async () => {
+    const plan = { place, key, engine: 'claude-code', folder: '~/code/app', prompt: 'Say hello', ownerSession: null, notify: true } as const
+    const result = await exec('sh -s', launchScript({ ...plan, key: parseRunId('20261116-0900-scratch-it') as RunId, env: { TMPDIR: '/tmp/elsewhere' } }))
+    expect(result.ok).toBe(true)
+    const dir = join(home, 'runs', '20261116-0900-scratch-it')
+    await fakeBin('claude', 'printf "%s" "${TMPDIR-}" > "$HOME/claude-tmpdir.txt"; exit 0')
+    const ran = await exec(`sh '${dir}/run.sh' '${dir}' '${join(home, 'code', 'app')}' '${join(bin, 'claude')}'`)
+    expect(ran.ok).toBe(true)
+    expect(await readFile(join(home, 'claude-tmpdir.txt'), 'utf8')).toBe(join(dir, 'tmp'))
+    expect((await stat(join(dir, 'tmp'))).mode & 0o777).toBe(0o700)
+  })
+
   it('runs a given absolute CLI path with its folder on PATH, and reports a missing one', async () => {
     const plan = { place, key, engine: 'codex', folder: '~/code/app', prompt: 'Say hello', ownerSession: null, notify: true } as const
     const elsewhere = join(home, 'tools dir & 100%')
@@ -217,8 +229,9 @@ describe('launch script', () => {
 
     const dir = join(home, 'runs', key)
     expect((await readdir(dir)).sort()).toEqual(
-      ['meta.txt', 'prompt.txt', 'run.sh', 'started_at', 'tmux_target'].sort(),
+      ['meta.txt', 'prompt.txt', 'run.sh', 'started_at', 'tmp', 'tmux_target'].sort(),
     )
+    expect((await stat(join(dir, 'tmp'))).mode & 0o777).toBe(0o700)
     expect(await readFile(join(dir, 'started_at'), 'utf8')).toMatch(
       /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\n$/,
     )
@@ -273,7 +286,8 @@ describe('launch script', () => {
     expect((await readFile(join(home, 'claude-cwd.txt'), 'utf8')).trim()).toBe(
       join(home, 'code', 'app'),
     )
-    expect(await readFile(join(dir, 'exit_code'), 'utf8')).toBe('3\n')
+    expect(await readFile(join(home, 'claude-tmpdir.txt'), 'utf8')).toBe(join(dir, 'tmp'))
+    expect((await readFile(join(dir, 'exit_code'), 'utf8'))).toBe('3\n')
     expect(await readFile(join(dir, 'ended_at'), 'utf8')).toMatch(/^\d{4}-\d\d-\d\dT/)
   })
 

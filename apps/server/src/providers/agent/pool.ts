@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { chmod, mkdtemp, rm } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { createServer, type Server, type Socket } from "node:net";
 import type { Readable } from "node:stream";
 import { tmpdir } from "node:os";
@@ -100,6 +100,7 @@ export type AgentCommand = {
   readonly command: readonly string[];
   readonly env: Readonly<Record<string, string>>;
   readonly cwd: string;
+  readonly scratchDir?: string;
   readonly idleMs: number;
   readonly liveIdleMs?: number;
   readonly maxLive?: number;
@@ -1001,6 +1002,12 @@ async function retireOthers(accountId: string, configKey: string, keep: string):
   await Promise.all(stale);
 }
 
+async function scratchDirectory(base: string | undefined): Promise<string> {
+  if (base === undefined) return mkdtemp(join(tmpdir(), "maru-agent-"));
+  await mkdir(base, { recursive: true, mode: 0o700 });
+  return mkdtemp(join(base, "maru-agent-"));
+}
+
 async function startEntry(
   input: AgentCommand,
   starting?: AbortSignal,
@@ -1011,9 +1018,10 @@ async function startEntry(
     throw new AgentError("empty agent command", null, null);
   const sessionToken = issueSessionToken();
   const env = childEnv(input.env);
+  if (input.scratchDir !== undefined) env["TMPDIR"] = input.scratchDir;
   if (engine.ownShell) env[TURN_TOKEN_ENV] = sessionToken;
   const launch = await agentLaunch(engine, bin, env);
-  const dir = await mkdtemp(join(tmpdir(), "maru-agent-"));
+  const dir = await scratchDirectory(input.scratchDir);
   const child = spawn(launch.path, nodeArgs(launch.path, command.slice(1)), {
     env: launch.env,
     stdio: ["pipe", "pipe", "pipe"],

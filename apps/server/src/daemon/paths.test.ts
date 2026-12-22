@@ -1,9 +1,9 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { DaemonError } from "./errors.js";
-import { assertDataDirAllowed, assertLoopbackHost, resolveDataDir } from "./paths.js";
+import { assertDataDirAllowed, assertLoopbackHost, ensureScratchDir, resolveDataDir, scratchName, scratchPath, scratchRoot } from "./paths.js";
 
 describe("data directory", () => {
   const homes: string[] = [];
@@ -55,6 +55,19 @@ describe("data directory", () => {
     const fresh = tempHome();
     expect(resolveDataDir({}, fresh)).toBe(join(fresh, ".maru"));
     expect(existsSync(join(fresh, ".classify"))).toBe(false);
+  });
+
+  it("keeps scratch folders and tools under the data directory", async () => {
+    const home = tempHome();
+    const dataDir = join(home, "data");
+    expect(scratchRoot(dataDir)).toBe(join(resolve(dataDir), "tmp"));
+    expect(scratchPath(dataDir, "bots", "bot-1")).toBe(join(resolve(dataDir), "tmp", "bots", "bot-1"));
+    expect(scratchName("wrk:one/two")).toBe("wrk_one_two");
+    expect(scratchName("...")).toBe("_");
+    expect(scratchName("")).toBe("scratch");
+    const dir = await ensureScratchDir(dataDir, "bots", "bot-1");
+    expect(dir).toBe(join(resolve(dataDir), "tmp", "bots", "bot-1"));
+    expect(statSync(dir).mode & 0o777).toBe(0o700);
   });
 
   it("refuses the OpenClaw directory without creating it", () => {

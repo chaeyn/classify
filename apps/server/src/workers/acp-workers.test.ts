@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Message, Worker } from "@chaeyn/maru-protocol";
@@ -171,6 +171,17 @@ describe("GitHub Copilot Workers over ACP", () => {
     );
     expect(result.exitCode).toBe(0);
     await settled(world, "wrk-cli", (worker) => worker.status === "done", "the CLI worker to finish its turn");
+  }, 30_000);
+
+  it("points an ACP Worker's scratch TMPDIR at the data directory", async () => {
+    const world = await bootCopilotWorld(true, "hang", "copilot", { ACP_FAKE_ENV: "TMPDIR" });
+    await start(world, "wrk-acp-tmp", "hello");
+    const seen = await until(() => mark(world, "env"), (value) => value !== null, "the ACP Worker TMPDIR");
+    const scratch = join(world.dataDir, "tmp", "workers", "wrk-acp-tmp");
+    expect(seen).toBe(scratch);
+    expect(existsSync(scratch)).toBe(true);
+    expect(statSync(scratch).mode & 0o777).toBe(0o700);
+    await settled(world, "wrk-acp-tmp", (worker) => worker.status === "done", "the turn to end");
   }, 30_000);
 
   it("lends an env setting named with --env to the agent process and keeps it out of rows, transcripts, logs, and files", async () => {
