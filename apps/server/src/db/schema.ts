@@ -2349,6 +2349,21 @@ CREATE TABLE worker_defaults (
 );
 `,
   },
+  {
+    version: 99,
+    name: "worker_tokens",
+    sql: `
+CREATE TABLE IF NOT EXISTS worker_tokens (
+  worker_id TEXT PRIMARY KEY REFERENCES workers (id) ON DELETE CASCADE,
+  token_hash TEXT NOT NULL,
+  bot_id TEXT NOT NULL,
+  conversation_id TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  revoked_at TEXT
+);
+CREATE INDEX IF NOT EXISTS worker_tokens_hash ON worker_tokens (token_hash);
+`,
+  },
 ];
 
 const latestMigration = MIGRATIONS.at(-1);

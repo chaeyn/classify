@@ -2,12 +2,14 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Message, Worker } from "@chaeyn/maru-protocol";
+import { TURN_TOKEN_ENV, workerGrantForToken } from "../approvals/token.js";
 import { agentProblem } from "../agents/agents.js";
 import { putEnvSetting } from "../envsettings/env-settings.js";
 import { filesHolding } from "../test/files-holding.test-util.js";
 import { callMethod } from "../cli/client.js";
 import { run } from "../cli/run.js";
 import { watchAcpProgress } from "./acp-workers.js";
+import { promptWithWorkerHint } from "./worker-hint.js";
 import { STALL_MS } from "./stall.js";
 import { readWorker, settleWorker } from "./workers.js";
 import { bootCopilotWorld, closeCopilotWorlds, restartCopilotWorld, until, type CopilotWorld } from "./copilot-world.test-util.js";
@@ -71,7 +73,7 @@ describe("GitHub Copilot Workers over ACP", () => {
     expect(done.capabilities).toEqual(LIVE);
     const rows = await until(() => transcript(world, "wrk-acp"), (messages) => messages.length === 4, "the transcript rows");
     expect(rows.map((message) => message.kind)).toEqual(["user", "assistant", "step", "assistant"]);
-    expect(rows[0]).toMatchObject({ kind: "user", text: "TOOL please" });
+    expect(rows[0]).toMatchObject({ kind: "user", text: promptWithWorkerHint("TOOL please", true) });
     expect(rows[1]).toMatchObject({ kind: "assistant", text: "working " });
     expect(rows[2]).toMatchObject({ kind: "step", tool: "Read", status: "done" });
     expect(rows[3]).toMatchObject({ kind: "assistant", text: "done" });
@@ -96,6 +98,25 @@ describe("GitHub Copilot Workers over ACP", () => {
     expect(rerun).toMatchObject({ status: "running", stopRequested: false, capabilities: LIVE, tmux: null });
     const again = await settled(world, "wrk-acp", (worker) => worker.status === "done", "the rerun to end");
     expect(again.capabilities).toEqual(LIVE);
+  }, 60_000);
+
+  it("gives a main-device ACP Worker a worker token and the classify hint, and revokes the token when it ends", async () => {
+    const world = await bootCopilotWorld(true, "hang", "copilot", { ACP_FAKE_ENV: TURN_TOKEN_ENV });
+    const started = await start(world, "wrk-acp-token", "SLOW and search");
+    const token = await until(() => mark(world, "env"), (value) => value !== null && value.length > 0, "the agent to see the token");
+    if (token === null) throw new Error("the agent did not see a worker token");
+    expect(token).toMatch(/^maru_wrk_[A-Za-z0-9_-]{43}$/);
+    expect(workerGrantForToken(world.services.db, token)).toEqual({
+      workerId: "wrk-acp-token",
+      botId: "bot-1",
+      conversationId: started.conversation,
+    });
+    expect(started.prompt).toBe("SLOW and search");
+    const rows = await until(() => transcript(world, "wrk-acp-token"), (messages) => messages.some((message) => message.kind === "user"), "the prompt row");
+    expect(rows[0]).toMatchObject({ kind: "user", text: promptWithWorkerHint("SLOW and search", true) });
+    await callMethod(world.daemon.socketPath, "worker.stop", { id: "wrk-acp-token", key: "k-stop-token" });
+    await settled(world, "wrk-acp-token", (worker) => worker.status === "cancelled", "the token Worker stop");
+    expect(workerGrantForToken(world.services.db, token)).toBeNull();
   }, 60_000);
 
   it("marks an ACP Worker stale after ten quiet minutes, and running again when it moves", async () => {

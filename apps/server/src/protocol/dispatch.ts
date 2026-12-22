@@ -228,6 +228,7 @@ export type Caller =
       readonly conversationId: string;
       readonly turnId: string;
       readonly orchestrator: boolean;
+      readonly workerId?: string;
     };
 
 type Handler<M extends MethodName> = (

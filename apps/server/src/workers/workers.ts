@@ -11,6 +11,7 @@ import {
   type WorkerLinks,
   type WorkerRequest,
 } from "@chaeyn/maru-protocol";
+import { revokeWorkerToken } from "../approvals/worker-tokens.js";
 import { readBot } from "../bots/bots.js";
 import { insertMessage } from "../conversations/messages.js";
 import { appendEvent, withTransaction } from "../db/database.js";
@@ -225,6 +226,7 @@ export function dismissWorker(host: LoopHost, caller: Caller, params: Params<"wo
   const begun = withTransaction(host.db, () => {
     const owned = ownedWorker(host.db, caller, params.id);
     const now = host.now().toISOString();
+    revokeWorkerToken(host.db, owned.id, now);
     const cancelled = neverStarted(owned) ? patchWorker(host.db, owned, { status: "cancelled" }, now, true) : null;
     const current = cancelled?.worker ?? owned;
     if (!current.seen) {
@@ -349,6 +351,7 @@ function patchWorker(db: DatabaseSync, current: Worker, patch: WorkerPatch, now:
     JSON.stringify(capabilities) === JSON.stringify(current.capabilities);
   if (patch.followUp === true || tmux !== current.tmux) wokeFor.get(db)?.delete(current.id);
   if (same) return { worker: current, start: null };
+  if (ENDED.has(status) && !ENDED.has(current.status)) revokeWorkerToken(db, current.id, now);
   db.prepare(
     `UPDATE workers SET status = ?, title = ?, progress = ?, activity = ?, links = ?, device_id = ?, folder = ?,
        placement_reason = ?, model = ?, tmux_target = ?, capabilities = ?, stop_requested = ?, seen = ?, updated_at = ? WHERE id = ?`,

@@ -132,6 +132,7 @@ describe("migrate from an empty file", () => {
       expect(names.has("client_prefs_hidden")).toBe(true);
       expect(names.has("pins")).toBe(true);
       expect(names.has("worker_defaults")).toBe(true);
+      expect(names.has("worker_tokens")).toBe(true);
       expect(names.has("agents")).toBe(true);
       expect(names.has("device_workers")).toBe(true);
       expect(names.has("worker_outbox")).toBe(true);
@@ -248,8 +249,9 @@ describe("migrate from an empty file", () => {
         { version: 96, name: "team_member_seats" },
         { version: 97, name: "approval_edit" },
         { version: 98, name: "worker_defaults" },
+        { version: 99, name: "worker_tokens" },
       ]);
-      expect(SCHEMA_VERSION).toBe(98);
+      expect(SCHEMA_VERSION).toBe(99);
       expect(tableNames(db).has("summary_chunks")).toBe(true);
       expect(tableNames(db).has("vault_notes")).toBe(true);
       expect(tableNames(db).has("vault_runs")).toBe(true);
@@ -533,6 +535,7 @@ describe("migrate from an empty file", () => {
         { version: 96, name: "team_member_seats" },
         { version: 97, name: "approval_edit" },
         { version: 98, name: "worker_defaults" },
+        { version: 99, name: "worker_tokens" },
       ]);
       expect(tableNames(db).has("entry_skips")).toBe(true);
       expect(columnNames(db, "turns")).toEqual(expect.arrayContaining(["partial_text", "prompt", "routine_id"]));
@@ -992,6 +995,7 @@ describe("migrate from an empty file", () => {
         { version: 96, name: "team_member_seats" },
         { version: 97, name: "approval_edit" },
         { version: 98, name: "worker_defaults" },
+        { version: 99, name: "worker_tokens" },
       ]);
       db.prepare(
         `INSERT INTO entry_skips (account_id, model_id, skip_until, error)

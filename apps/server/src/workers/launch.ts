@@ -29,6 +29,7 @@ import type { Caller } from "../protocol/dispatch.js";
 import { MethodError } from "../protocol/errors.js";
 import { resolveWorkerModel } from "../models/tasks.js";
 import { readBot } from "../bots/bots.js";
+import { issueWorkerToken, TURN_TOKEN_ENV } from "../approvals/token.js";
 import { text } from "../db/rows.js";
 import { refreshSshCapacity, sshCapacityProbe, type CapacityProbe } from "../devices/capacity.js";
 import { availableMemory } from "../devices/available-memory.js";
@@ -63,6 +64,7 @@ import {
   workerLaunchEnv,
 } from "./worker-account.js";
 import { quietFor, type Quiet } from "./stall.js";
+import { promptWithWorkerHint } from "./worker-hint.js";
 import { claudeWatch, readClaudeError, readClaudeScreen, type ClaudeScreen, type TurnSignal } from "./claude-turn.js";
 import { watchWorkerPrs } from "./pr-watch.js";
 import { nextWorkerStatus, type RunFact } from "./status.js";
@@ -535,7 +537,7 @@ export async function launchWorker(host: WorkerHost, id: string, place: WorkerPl
   const device = requireWorkerDevice(host.db, place.device);
   if (worker.account !== undefined && device.kind === "primary") await prepareAccount(host, worker.account);
   const accountEnv = await workerLaunchEnv(host, worker);
-  const env = { ...(await readLent(host.db, host.secrets, lentNamesOf(host.db, id))), ...accountEnv.env };
+  const env: Record<string, string> = { ...(await readLent(host.db, host.secrets, lentNamesOf(host.db, id))), ...accountEnv.env };
   await agentsReady(host);
   const signIn = await codexSignInNeeded(host, device, worker.engine);
   if (signIn !== null) {
@@ -556,6 +558,13 @@ export async function launchWorker(host: WorkerHost, id: string, place: WorkerPl
     const problem = worker.model === undefined ? agentProblem(host.db, device, worker.engine, worker.account) : NO_MODEL_ON_JOINED;
     return launchOnJoined(host, worker, engine, device, place, problem, env, options.previous);
   }
+  if (device.kind === "primary") {
+    env[TURN_TOKEN_ENV] = issueWorkerToken(
+      host.db,
+      { workerId: worker.id, botId: worker.bot, conversationId: worker.conversation },
+      host.now().toISOString(),
+    );
+  }
   const local = device.kind === "primary" ? await locateLocalEngine(worker.engine, host.runEnv) : {};
   const problem = local.problem ?? agentProblem(host.db, device, worker.engine, worker.account);
   const opened = openSource(device, host.dataDir, host.runEnv);
@@ -569,7 +578,10 @@ export async function launchWorker(host: WorkerHost, id: string, place: WorkerPl
   const input = {
     engine,
     folder: place.folder,
-    prompt: options.resume !== undefined ? options.resume.prompt : (options.prompt ?? worker.prompt),
+    prompt: promptWithWorkerHint(
+      options.resume !== undefined ? options.resume.prompt : (options.prompt ?? worker.prompt),
+      device.kind === "primary",
+    ),
     notify: false,
     ...(Object.keys(env).length === 0 ? {} : { env }),
     ...(accountEnv.envUnset === undefined ? {} : { envUnset: accountEnv.envUnset }),

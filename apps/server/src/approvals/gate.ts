@@ -113,6 +113,8 @@ const QUICK_SEARCH_METHODS: ReadonlySet<string> = new Set([
   "history.search",
 ]);
 
+export const WORKER_REFUSAL = "A Worker can call only read-only search tools.";
+
 const BOT_MANAGE_METHODS: ReadonlySet<string> = new Set([
   "bot.create",
   "bot.update",
@@ -125,6 +127,10 @@ const BOT_MANAGE_METHODS: ReadonlySet<string> = new Set([
 
 export async function gateBot(services: Services, caller: Caller, method: string, params: unknown): Promise<void> {
   if (caller.kind !== "bot") return;
+  if (caller.workerId !== undefined) {
+    if (!QUICK_SEARCH_METHODS.has(method)) throw new MethodError("forbidden", WORKER_REFUSAL);
+    return;
+  }
   if (isQuickConversation(services.db, caller.conversationId)) {
     if (!QUICK_SEARCH_METHODS.has(method)) throw new MethodError("forbidden", QUICK_REFUSAL);
     return;

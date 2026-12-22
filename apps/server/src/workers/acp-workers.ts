@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import type { Params, PermissionMode, Worker } from "@chaeyn/maru-protocol";
 import { engineAuthMethod, engineTokenEnv } from "../accounts/engine-token.js";
+import { issueWorkerToken, TURN_TOKEN_ENV } from "../approvals/token.js";
 import { agentProblem } from "../agents/agents.js";
 import { agentsReady } from "../agents/detect.js";
 import { text } from "../db/rows.js";
@@ -29,6 +30,7 @@ import { cancelWorkerStream, streamWorkerAssistant } from "./stream.js";
 import { storeTranscriptRows, transcriptOffset } from "./transcript.js";
 import { FINISHED_WORKER_STATUSES, ownedWorker, readWorker, remember, requireCapability, settleWorker, stopWorker, type WorkerPatch } from "./workers.js";
 import { resolveWorkerRun } from "../models/tasks.js";
+import { promptWithWorkerHint } from "./worker-hint.js";
 
 const ACP_LIVE_CAPABILITIES: Worker["capabilities"] = ["steer", "stop", "rerun"];
 
@@ -85,8 +87,12 @@ export async function launchAcpWorker(host: WorkerHost, worker: Worker, place: W
     ...(place.reason === undefined ? {} : { placement: place.reason }),
   };
   if (device.kind === "joined") return launchJoinedAcp(host, worker, place, device, entry, base);
+  const primary = device.kind === "primary";
+  const turnToken = primary
+    ? issueWorkerToken(host.db, { workerId: worker.id, botId: worker.bot, conversationId: worker.conversation }, host.now().toISOString())
+    : null;
   const lent = await readLent(host.db, host.secrets, lentNamesOf(host.db, worker.id));
-  const env = await workerEnv(host, entry, lent);
+  const env = await workerEnv(host, entry, lent, turnToken);
   const ssh = device.kind === "ssh";
   if (!ssh) env["TMPDIR"] = await ensureScratchDir(host.dataDir, "workers", scratchName(worker.id));
   const folder = ssh ? place.folder : expandHome(place.folder, homeOf(host));
@@ -101,7 +107,7 @@ export async function launchAcpWorker(host: WorkerHost, worker: Worker, place: W
       device.kind === "ssh" ? await openSshAcpTransport(sshTarget(host, worker, device, entry, place.folder, env, lent)) : undefined;
     agent = await startAcpWorker(entry, {
       folder,
-      prompt: worker.prompt,
+      prompt: promptWithWorkerHint(worker.prompt, primary),
       mode: modeOf(host.db, worker.bot),
       env,
       ...(authMethod === undefined ? {} : { authMethod }),
@@ -447,8 +453,18 @@ async function missingEngine(entry: AcpEngineEntry, env: NodeJS.ProcessEnv): Pro
   return located.found ? null : notInstalledText(engine, located.checked, PROGRESS_MAX);
 }
 
-async function workerEnv(host: WorkerHost, entry: AcpEngineEntry, lent: Readonly<Record<string, string>>): Promise<NodeJS.ProcessEnv> {
-  return { ...host.runEnv, ...lent, ...(await engineTokenEnv(host.secrets, entry)) };
+async function workerEnv(
+  host: WorkerHost,
+  entry: AcpEngineEntry,
+  lent: Readonly<Record<string, string>>,
+  turnToken: string | null = null,
+): Promise<NodeJS.ProcessEnv> {
+  return {
+    ...host.runEnv,
+    ...lent,
+    ...(await engineTokenEnv(host.secrets, entry)),
+    ...(turnToken === null ? {} : { [TURN_TOKEN_ENV]: turnToken }),
+  };
 }
 
 function modeOf(_db: DatabaseSync, _botId: string): PermissionMode {

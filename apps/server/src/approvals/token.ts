@@ -3,8 +3,10 @@ import type { DatabaseSync } from "node:sqlite";
 import { readBot } from "../bots/bots.js";
 import { MethodError } from "../protocol/errors.js";
 import type { Caller } from "../protocol/dispatch.js";
+import { workerGrantForToken } from "./worker-tokens.js";
 
 export {   TURN_TOKEN_ENV, TURN_TOKEN_HEADER } from "./constants.js";
+export { issueWorkerToken, workerGrantForToken } from "./worker-tokens.js";
 
 interface TurnGrant {
   readonly token: string;
@@ -133,14 +135,27 @@ export function callerFromToken(db: DatabaseSync, header: string | null): Caller
   if (header === null) return { kind: "local" };
   if (header.length === 0) throw new MethodError("unauthorized", "the turn token is not valid");
   const grant = grantForToken(header);
-  if (grant === null) throw new MethodError("unauthorized", "the turn token is not valid");
-  const bot = readBot(db, grant.botId);
+  if (grant !== null) {
+    const bot = readBot(db, grant.botId);
+    if (bot === null) throw new MethodError("unauthorized", "the turn token is not valid");
+    return {
+      kind: "bot",
+      botId: grant.botId,
+      conversationId: grant.conversationId,
+      turnId: grant.turnId,
+      orchestrator: bot.orchestrator,
+    };
+  }
+  const worker = workerGrantForToken(db, header);
+  if (worker === null) throw new MethodError("unauthorized", "the turn token is not valid");
+  const bot = readBot(db, worker.botId);
   if (bot === null) throw new MethodError("unauthorized", "the turn token is not valid");
   return {
     kind: "bot",
-    botId: grant.botId,
-    conversationId: grant.conversationId,
-    turnId: grant.turnId,
+    botId: worker.botId,
+    conversationId: worker.conversationId,
+    turnId: `worker-${worker.workerId}`,
     orchestrator: bot.orchestrator,
+    workerId: worker.workerId,
   };
 }

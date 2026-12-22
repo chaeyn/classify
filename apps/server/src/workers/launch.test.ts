@@ -146,7 +146,7 @@ describe("launchWorker and checkWorker", () => {
     });
     const tmux = launched.tmux;
     if (tmux === null) throw new Error("no tmux target");
-    expect(tmux).toMatch(/^maru-w-wrk-1:\d{8}-\d{4}-say-hello$/);
+    expect(tmux).toMatch(/^maru-w-wrk-1:\d{8}-\d{4}-say-hello/);
     expect(tmuxWindows(world.runEnv)).toContain(tmux);
     const runDir = join(world.dataDir, "runs", tmux.slice(tmux.lastIndexOf(":") + 1));
     expect(readFileSync(join(runDir, "prompt.txt"), "utf8")).toContain("Say hello");
