@@ -6,7 +6,7 @@ import { test } from 'node:test'
 const root = new URL('..', import.meta.url).pathname
 const read = (path) => readFileSync(join(root, path), 'utf8')
 const guides = readdirSync(join(root, 'docs/guide')).filter((name) => name.endsWith('.md'))
-const english = ['docs/how-maru-works.md', ...guides.map((name) => `docs/guide/${name}`)]
+const english = ['docs/how-classify-works.md', ...guides.map((name) => `docs/guide/${name}`)]
 const korean = english.map((path) => path.replace('docs/', 'docs/ko/'))
 
 test('every guide has a Korean twin that links back to it', () => {
@@ -14,7 +14,7 @@ test('every guide has a Korean twin that links back to it', () => {
   for (const [i, path] of english.entries()) {
     assert.ok(existsSync(join(root, korean[i])), `${korean[i]} is missing`)
     assert.ok(read(korean[i]).includes('[English]'), `${korean[i]} lacks a link to the English page`)
-    assert.ok(read(path).includes('[한국어]') || path.endsWith('how-maru-works.md'), `${path} lacks a link to the Korean page`)
+    assert.ok(read(path).includes('[한국어]') || path.endsWith('how-classify-works.md'), `${path} lacks a link to the Korean page`)
   }
 })
 
@@ -29,22 +29,22 @@ test('every relative link in the user docs points at a file', () => {
 })
 
 test('the concept page names every part the issue lists', () => {
-  const text = read('docs/how-maru-works.md')
-  for (const word of ['Maru Server', 'main device', 'Bots', 'SOUL', 'Memory', 'Connectors', 'Workers', 'Teams', 'Routines', 'Approvals', 'mermaid']) {
-    assert.ok(text.includes(word), `how-maru-works.md lacks ${word}`)
+  const text = read('docs/how-classify-works.md')
+  for (const word of ['Classify Server', 'main device', 'Bots', 'SOUL', 'Memory', 'Connectors', 'Workers', 'Teams', 'Routines', 'Approvals', 'mermaid']) {
+    assert.ok(text.includes(word), `how-classify-works.md lacks ${word}`)
   }
 })
 
 test('every common task has a page that the README, the landing page, and llms.txt reach', () => {
   const readme = read('README.md')
   const landing = read('apps/web/index.html')
-  assert.ok(readme.includes('docs/how-maru-works.md') && readme.includes('docs/guide/README.md'))
+  assert.ok(readme.includes('docs/how-classify-works.md') && readme.includes('docs/guide/README.md'))
   assert.ok(read('llms.txt').includes('docs/guide/README.md'))
   for (const name of ['connect-gmail', 'make-a-routine', 'run-a-worker', 'use-a-team', 'quick-chat', 'web-search-keys']) {
     assert.ok(guides.includes(`${name}.md`), `${name}.md is missing`)
     assert.ok(read('docs/guide/README.md').includes(`${name}.md`), `${name}.md is not in the guide index`)
   }
-  assert.ok(landing.includes('docs/how-maru-works.md') && landing.includes('docs/guide/'))
+  assert.ok(landing.includes('docs/how-classify-works.md') && landing.includes('docs/guide/'))
 })
 
 test('the landing pages link to user docs, not specs or pull requests', () => {
@@ -62,7 +62,7 @@ test('the Korean landing page links to the Korean twin of every user doc that ha
     assert.ok(existsSync(join(root, path)), `ko.html links to missing ${path}`)
     assert.ok(!english.includes(path), `ko.html links to ${path}, which has a Korean twin`)
   }
-  assert.ok(linked.includes('docs/ko/how-maru-works.md') && linked.includes('docs/ko/guide/README.md'))
+  assert.ok(linked.includes('docs/ko/how-classify-works.md') && linked.includes('docs/ko/guide/README.md'))
 })
 
 test('README.ko.md keeps the section headings of README.md and links both ways', () => {

@@ -30,4 +30,4 @@ Each row in **Routines** shows the last result (**Last run ok**, **Last run fail
 
 A routine that runs on a trigger, or on a schedule Maru cannot read (a custom cron expression, or an interval under a minute), can be run and switched but not edited here.
 
-If the main device is asleep or off, nothing runs. See [How Maru works](../how-maru-works.md#the-parts).
+If the main device is asleep or off, nothing runs. See [How Maru works](../how-classify-works.md#the-parts).
