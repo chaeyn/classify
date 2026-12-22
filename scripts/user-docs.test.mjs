@@ -80,3 +80,62 @@ test('both READMEs show the demo GIF, and it stays small', () => {
     assert.ok(read(path).includes('](docs/assets/demo.gif)'), `${path} does not show the demo GIF`)
   assert.ok(statSync(join(root, 'docs/assets/demo.gif')).size < 3 * 1024 * 1024)
 })
+
+const userDocs = [
+  'README.md',
+  'README.ko.md',
+  'INSTALL_FOR_AGENTS.md',
+  'CONTRIBUTING.md',
+  'llms.txt',
+  'docs/install.md',
+  'docs/voice.md',
+  'docs/self-hosting-google-gateway.md',
+  ...english,
+  ...korean,
+  'apps/web/index.html',
+  'apps/web/ko.html',
+  'apps/web/app.js',
+]
+
+const historicalMaruLines = new Map([
+  ['docs/voice.md', new Set(['## Upgrading from an older Maru'])],
+])
+
+test('user-facing docs name Classify and keep Maru only as history or a compatibility alias', () => {
+  const found = []
+  for (const path of userDocs) {
+    const allowed = historicalMaruLines.get(path) ?? new Set()
+    read(path)
+      .split('\n')
+      .forEach((line, index) => {
+        if (/\bMaru\b/.test(line) && !allowed.has(line.trim())) {
+          found.push(`${path}:${index + 1}: ${line.trim()}`)
+        }
+      })
+  }
+  assert.deepEqual(found, [])
+})
+
+test('user-facing docs link to the Classify repository and the renamed how-it-works pages', () => {
+  const stale = ['github.com/chaeyn/maru', 'maru.chaeyn.com', 'how-maru-works']
+  const found = []
+  for (const path of userDocs) {
+    const text = read(path)
+    for (const token of stale) {
+      if (text.includes(token)) found.push(`${path}: ${token}`)
+    }
+  }
+  assert.deepEqual(found, [])
+})
+
+test('the app help and feedback links point at the Classify repository', () => {
+  for (const path of [
+    'apps/desktop/src/shared/app-menu.ts',
+    'apps/desktop/src/renderer/voice/VoiceButton.tsx',
+    'apps/desktop/src/shared/feedback.ts',
+  ]) {
+    const text = read(path)
+    assert.ok(text.includes('https://github.com/chaeyn/classify/'), `${path} does not link to github.com/chaeyn/classify`)
+    assert.ok(!text.includes('github.com/chaeyn/maru'), `${path} still links to github.com/chaeyn/maru`)
+  }
+})
