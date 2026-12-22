@@ -82,7 +82,7 @@ describe("bot message args", () => {
     expect(() => parseBotArgs(["message"])).toThrow(new UsageError("usage: classify bot message [--urgent] [--handoff | --no-handoff] <bot> <text>"));
     expect(() => parseBotArgs(["message", "bot-2"])).toThrow(new UsageError("usage: classify bot message [--urgent] [--handoff | --no-handoff] <bot> <text>"));
     expect(() => parseBotArgs(["message", "bot-2", "--file", "x"])).toThrow(new UsageError("unknown option --file"));
-    expect(() => parseBotArgs(["nope"])).toThrow(new UsageError("usage: classify bot ls | add | templates | set | rm | message | file"));
+    expect(() => parseBotArgs(["nope"])).toThrow(new UsageError("usage: classify bot ls | add | templates | set | rm | apply | message | file"));
   });
 });
 
