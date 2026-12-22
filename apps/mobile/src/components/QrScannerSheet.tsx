@@ -2,7 +2,7 @@ import { PermissionStatus } from 'expo';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useT } from '../i18n';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Linking, Modal, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, AppState, Linking, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createScanGate } from '../lib/pairLink';
 import { Text } from './Text';
@@ -12,7 +12,7 @@ export function QrScannerSheet({ onClose, onScan }: { onClose: () => void; onSca
   const insets = useSafeAreaInsets();
   const { t: tr } = useT();
   const [permission, requestPermission, getPermission] = useCameraPermissions();
-  const [available, setAvailable] = useState<boolean | null>(null);
+  const [available, setAvailable] = useState<boolean | null>(Platform.OS !== 'web');
   const [done, setDone] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const asked = useRef(false);
@@ -20,13 +20,14 @@ export function QrScannerSheet({ onClose, onScan }: { onClose: () => void; onSca
   const gate = useRef(createScanGate()).current;
 
   useEffect(() => {
+    if (Platform.OS !== 'web') return;
     let alive = true;
     void CameraView.isAvailableAsync()
       .then((ok) => {
-        if (alive) setAvailable(ok);
+        if (alive) setAvailable(ok === true);
       })
       .catch(() => {
-        if (alive) setAvailable(false);
+        if (alive) setAvailable(true);
       });
     return () => {
       alive = false;
