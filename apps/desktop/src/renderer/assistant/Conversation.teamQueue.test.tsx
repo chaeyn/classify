@@ -353,4 +353,29 @@ describe('team queue with a routed seat copy', () => {
       h.stop()
     }
   })
+
+  it('hides a seat queue row when the reloaded seat transcript leaves its queued message out', async () => {
+    const postText = 'Check the deploy'
+    const h = await openTeam({
+      [TEAM_KEY]: [teamPost('p1', postText, 1_000)],
+      [ADA_SEAT]: [],
+      [LEAD_SEAT]: [],
+    })
+    try {
+      act(() => {
+        h.push({
+          type: 'queue',
+          sessionKey: ADA_SEAT,
+          items: [{ turnId: 'seat-turn-1', messageId: 's1', text: postText }],
+        })
+      })
+      renderConversation(h.store)
+
+      const log = await screen.findByRole('log', { name: 'Conversation' })
+      expect(within(log).getAllByText(postText)).toHaveLength(1)
+      expect(screen.queryByTestId('message-queue')).toBeNull()
+    } finally {
+      h.stop()
+    }
+  })
 })
