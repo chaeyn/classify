@@ -231,9 +231,9 @@ describe("task model resolution", () => {
     insertAccount(db, account, "claude");
     insertModel(db, account, "opus");
     insertModel(db, account, "sonnet");
-    insertModel(db, account, "claude-opus-5-5");
-    const primary = { account, model: "claude-opus-5-5" };
-    const fallback = { account, model: "claude-sonnet-5-5" };
+    insertModel(db, account, "claude-opus-5-6");
+    const primary = { account, model: "claude-opus-5-6" };
+    const fallback = { account, model: "claude-sonnet-5-6" };
     updateSettings(db, { key: "pick", task: { tier: "default", model: primary, chain: [fallback] } }, NOW);
     syncTaskModels(db, NOW);
     expect(readTaskModels(db).default.chain).toEqual([fallback]);

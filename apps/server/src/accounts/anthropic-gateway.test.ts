@@ -177,7 +177,7 @@ describe("an Anthropic-format gateway account", () => {
       id: "claude-opus-5-5",
       label: "Gateway Opus",
       name: "Claude Opus 5.5",
-      status: "current",
+      status: "legacy",
     });
 
     const before = world.calls.length;

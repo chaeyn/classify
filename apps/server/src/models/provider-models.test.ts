@@ -12,6 +12,7 @@ import { removeTempHomes, tempHome } from "../daemon/temp-home.test-util.js";
 import { openDatabase } from "../db/database.js";
 import { closeAgentProcesses, setAgentRuntime } from "../providers/agent/index.js";
 import type { FetchLike } from "../providers/index.js";
+import { bundledManifest } from "./manifest.js";
 import { CATALOG_UPDATED_REASON } from "./store.js";
 
 const CANARY = "sk-test-provider-models-0001";
@@ -47,7 +48,11 @@ function modelsFetch(models: readonly string[]): FetchLike {
   };
 }
 
-async function boot(fetchImpl: FetchLike, reuse?: { readonly home: string; readonly dataDir: string }) {
+async function boot(
+  fetchImpl: FetchLike,
+  reuse?: { readonly home: string; readonly dataDir: string },
+  now?: () => Date,
+) {
   const temp = reuse ?? tempHome();
   const daemon = await startDaemon({
     dataDir: temp.dataDir,
@@ -56,6 +61,7 @@ async function boot(fetchImpl: FetchLike, reuse?: { readonly home: string; reado
     env: {},
     fetch: fetchImpl,
     stderr: () => undefined,
+    ...(now === undefined ? {} : { now }),
   });
   running.push(daemon);
   if (reuse === undefined) {
@@ -106,7 +112,9 @@ describe("provider model lists", () => {
 
 
   it("refreshes an official Anthropic API-key list early when the manifest is newer than the stored list", async () => {
-    const first = await boot(modelsFetch(["claude-synthetic-6.0"]));
+    const catalogAt = Date.parse(bundledManifest().updatedAt);
+    const now = () => new Date(catalogAt + 12 * 60 * 60 * 1000);
+    const first = await boot(modelsFetch(["claude-synthetic-6.0"]), undefined, now);
     await callMethod(first.daemon.socketPath, "account.add", {
       kind: "api-key",
       id: "work",
@@ -117,8 +125,9 @@ describe("provider model lists", () => {
     const before = await waitFresh(first.daemon.socketPath);
     expect(before.models.map((model) => model.id)).toEqual(["claude-synthetic-6.0"]);
 
+    const storedBeforeCatalog = new Date(catalogAt - 6 * 60 * 60 * 1000).toISOString();
     const side = openDatabase(join(first.dataDir, DATABASE_FILENAME));
-    side.prepare("UPDATE models SET fetched_at = ? WHERE account_id = 'work'").run("2026-12-20T00:00:00.000Z");
+    side.prepare("UPDATE models SET fetched_at = ? WHERE account_id = 'work'").run(storedBeforeCatalog);
     side.close();
     const stale = await oneList(first.daemon.socketPath);
     expect(stale.state).toBe("stale");
@@ -127,10 +136,11 @@ describe("provider model lists", () => {
     await first.daemon.close();
     const index = running.indexOf(first.daemon);
     if (index >= 0) running.splice(index, 1);
-    const second = await boot(modelsFetch(["claude-opus-5-6", "claude-sonnet-5-6"]), {
-      home: first.home,
-      dataDir: first.dataDir,
-    });
+    const second = await boot(
+      modelsFetch(["claude-opus-5-6", "claude-sonnet-5-6"]),
+      { home: first.home, dataDir: first.dataDir },
+      now,
+    );
     expect(
       (await run(["unlock"], { env: { MARU_HOME: first.dataDir }, home: first.home, stdinText: PASSPHRASE })).exitCode,
     ).toBe(0);
@@ -206,10 +216,10 @@ describe("provider model lists", () => {
     });
     const list = await waitFresh(world.daemon.socketPath, "claude");
     const ids = list.models.map((model) => model.id);
-    expect(ids).toContain("claude-opus-5-5");
-    expect(ids).toContain("claude-sonnet-5-5");
-    expect(list.models.find((model) => model.id === "claude-opus-5-5")).toMatchObject({
-      name: "Claude Opus 5.5",
+    expect(ids).toContain("claude-opus-5-6");
+    expect(ids).toContain("claude-sonnet-5-6");
+    expect(list.models.find((model) => model.id === "claude-opus-5-6")).toMatchObject({
+      name: "Claude Opus 5.6",
       status: "current",
     });
     expect(list.models.find((model) => model.id === "claude-synthetic-6.0")).toMatchObject({

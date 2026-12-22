@@ -191,7 +191,7 @@ describe('composer controls for a Maru Server bot', () => {
     })
     const view = openWindow(windowApi(await openDevice(server)))
 
-    const menu = await openMenu(view, /^Model and effort: Opus 5.5/)
+    const menu = await openMenu(view, /^Model and effort: Opus 5.6/)
     const order = [...menu.querySelectorAll('.menu-group-label, .menu-item-title')].map(
       (node) => node.textContent,
     )
@@ -313,7 +313,7 @@ describe('composer controls for a Maru Server bot', () => {
     })
     const view = openWindow(windowApi(await openDevice(server)))
 
-    const menu = await openMenu(view, /^Model and effort: Opus 5.5/)
+    const menu = await openMenu(view, /^Model and effort: Opus 5.6/)
     const order = [...menu.querySelectorAll('.menu-group-label, .menu-item-title')].map(
       (node) => node.textContent,
     )
@@ -396,7 +396,7 @@ describe('composer controls for a Maru Server bot', () => {
     })
     const view = openWindow(windowApi(await openDevice(server)))
 
-    const menu = await openMenu(view, /^Model and effort: Opus 5.5/)
+    const menu = await openMenu(view, /^Model and effort: Opus 5.6/)
     const order = [...menu.querySelectorAll('.menu-group-label, .menu-item-title')].map(
       (node) => node.textContent,
     )
@@ -495,7 +495,7 @@ describe('composer controls for a Maru Server bot', () => {
       })
     const view = openWindow(windowApi(await openDevice(server)))
 
-    const menu = await openMenu(view, /^Model and effort: Opus 5.5/)
+    const menu = await openMenu(view, /^Model and effort: Opus 5.6/)
     expect(within(menu).getByRole('status').textContent).toBe(
       'Couldn’t load models. Work key: HTTP 401',
     )
@@ -563,7 +563,7 @@ describe('composer controls for a Maru Server bot', () => {
     )
     expect(
       await view.findByRole('button', {
-        name: 'Model and effort: Opus 5.5 Medium. Connect to Classify Server to change this.',
+        name: 'Model and effort: Opus 5.6 Medium. Connect to Classify Server to change this.',
       }),
     ).toBeTruthy()
   })

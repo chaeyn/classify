@@ -271,18 +271,18 @@ describe('Maru Server chat controls', () => {
   const rawClaudeModels = ['claude-fable-5', 'claude-opus-5', 'claude-sonnet-5', 'default'].map(
     (id) => info(id, id),
   )
-  async function addTwoBots(h: Awaited<ReturnType<typeof setup>>) {
+  async function addTwoBots(h: Awaited<ReturnType<typeof setup>>, model = 'claude-opus-5-5') {
     h.server.createBot('problem', 'InnoLive PM')
     h.server.createBot('normal', 'Normal')
     h.server.updateBot('problem', {
-      chain: [{ account: 'claude', model: 'claude-opus-5-5' }],
+      chain: [{ account: 'claude', model }],
       effort: null,
     })
     h.server.updateBot('normal', {
       chain: [
-        { account: 'claude-2', model: 'claude-opus-5-5' },
-        { account: 'claude-3', model: 'claude-opus-5-5' },
-        { account: 'claude', model: 'claude-opus-5-5' },
+        { account: 'claude-2', model },
+        { account: 'claude-3', model },
+        { account: 'claude', model },
       ],
       effort: 'medium',
     })
@@ -352,17 +352,17 @@ describe('Maru Server chat controls', () => {
   it('offers the current model, effort levels, and pinned ref when no account list has it', async () => {
     const h = await setup()
     addClaudeAccounts(h, rawClaudeModels)
-    await addTwoBots(h)
+    await addTwoBots(h, 'claude-opus-5-6')
     const problem = await h.controls.controls({
       agentId: 'problem',
       sessionKey: 'agent:problem:main',
     })
-    const option = problem.models.find((item) => item.ref === '@auto/claude-opus-5-5')
+    const option = problem.models.find((item) => item.ref === '@auto/claude-opus-5-6')
     expect(option).toMatchObject({
       group: 'Claude',
       provider: 'claude',
       account: 'Claude',
-      name: 'Claude Opus 5.5',
+      name: 'Claude Opus 5.6',
       unavailable: null,
     })
     expect(option?.thinkingLevels.map((level) => level.id)).toEqual([
@@ -372,7 +372,7 @@ describe('Maru Server chat controls', () => {
       'xhigh',
       'max',
     ])
-    expect(problem.defaults.model).toBe('@auto/claude-opus-5-5')
+    expect(problem.defaults.model).toBe('@auto/claude-opus-5-6')
     expect(problem.defaults.thinkingLevels.map((level) => level.id)).toEqual([
       'low',
       'medium',
@@ -385,16 +385,16 @@ describe('Maru Server chat controls', () => {
       sessionKey: 'agent:problem:main',
       advanced: true,
     })
-    expect(advanced.models.find((item) => item.ref === 'claude/claude-opus-5-5')).toMatchObject({
+    expect(advanced.models.find((item) => item.ref === 'claude/claude-opus-5-6')).toMatchObject({
       group: 'Claude',
-      name: 'Claude Opus 5.5',
+      name: 'Claude Opus 5.6',
     })
     h.server.createBot('auto', 'Auto')
-    h.server.updateBot('auto', { chain: [{ model: 'claude-opus-5-5' }], effort: null })
+    h.server.updateBot('auto', { chain: [{ model: 'claude-opus-5-6' }], effort: null })
     await vi.waitFor(() => expect(h.client.roster().bots).toHaveLength(4))
     const auto = await h.controls.controls({ agentId: 'auto', sessionKey: 'agent:auto:main' })
-    expect(auto.models.find((item) => item.ref === '@auto/claude-opus-5-5')).toMatchObject({
-      name: 'Claude Opus 5.5',
+    expect(auto.models.find((item) => item.ref === '@auto/claude-opus-5-6')).toMatchObject({
+      name: 'Claude Opus 5.6',
       unavailable: null,
     })
   })

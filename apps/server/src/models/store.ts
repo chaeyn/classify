@@ -23,6 +23,7 @@ export const EMPTY_LIST_ERROR = "the provider returned no models";
 export const NO_ENDPOINT_ERROR = "this provider has no model list endpoint";
 export const INTERRUPTED_REASON = "the refresh was interrupted";
 export const TIMEOUT_ERROR = "the provider did not answer";
+export const CATALOG_UPDATED_REASON = "the model catalog was updated";
 
 const MAX_MODELS = 2000;
 const MAX_EFFORTS = 16;
@@ -170,6 +171,8 @@ export function normalizeModels(models: readonly ModelInfo[], fetchedAt: string)
 
 function present(db: DatabaseSync, header: ListHeader, models: readonly StoredModel[], now: Date): ModelList {
   const fetchedAt = latestOf(models);
+  const aged = fetchedAt === null || olderThan(fetchedAt, now, MODEL_LIST_MAX_AGE_MS);
+  const catalogNewer = catalogNewerThanList(header, fetchedAt);
   const builtIn =
     header.builtIn || (wireForProvider(header.provider) === undefined && shippedModels(header.provider) !== null && models.length > 0);
   const info = modelChoices(header.provider, models, now, {
@@ -184,8 +187,12 @@ function present(db: DatabaseSync, header: ListHeader, models: readonly StoredMo
       : { state: "stale", ...base, reason: withDetail(INTERRUPTED_REASON, header.error) };
   } else if (header.state === "failed") {
     value = { state: "failed", ...base, error: header.error && header.error.length > 0 ? header.error : "the model list could not be loaded" };
-  } else if (header.state === "stale" || fetchedAt === null || olderThan(fetchedAt, now, MODEL_LIST_MAX_AGE_MS)) {
-    value = { state: "stale", ...base, reason: staleReason(fetchedAt, header.error, now) };
+  } else if (header.state === "stale" || aged || catalogNewer) {
+    value = {
+      state: "stale",
+      ...base,
+      reason: catalogNewer && !aged ? CATALOG_UPDATED_REASON : staleReason(fetchedAt, header.error, now),
+    };
   } else {
     value = { state: "fresh", ...base };
   }
@@ -231,6 +238,20 @@ export function readModelChoices(db: DatabaseSync, account: string): ModelChoice
 
 function isSubscriptionAccount(header: Pick<ListHeader, "kind">): boolean {
   return header.kind === "agent" || header.kind === "chatgpt";
+}
+
+export function isOfficialAnthropicApiKey(header: Pick<ListHeader, "kind" | "provider" | "baseUrl">): boolean {
+  return header.kind === "api-key" && header.provider === "anthropic" && header.baseUrl === null;
+}
+
+export function catalogNewerThanList(
+  header: Pick<ListHeader, "kind" | "provider" | "baseUrl">,
+  fetchedAt: string | null,
+): boolean {
+  if (!isOfficialAnthropicApiKey(header) || fetchedAt === null) return false;
+  const updated = Date.parse(currentManifest().updatedAt);
+  const fetched = Date.parse(fetchedAt);
+  return Number.isFinite(updated) && Number.isFinite(fetched) && updated > fetched;
 }
 
 export function isAnthropicGateway(header: Pick<ListHeader, "provider" | "baseUrl">): boolean {
