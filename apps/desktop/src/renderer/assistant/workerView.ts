@@ -47,7 +47,8 @@ export function isLiveWorker(worker: WorkerView): boolean {
 }
 
 export function showsWorkerDeviceChip(worker: WorkerView): boolean {
-  return Boolean(worker.deviceName || worker.deviceId)
+  // docs/design/components-chat-work.md: only a Worker on another device shows the chip.
+  return !worker.devicePrimary && Boolean(worker.deviceName || worker.deviceId)
 }
 
 export function workerStatusLabel(worker: WorkerView): string {
