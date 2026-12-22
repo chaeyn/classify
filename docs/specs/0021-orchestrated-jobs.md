@@ -155,6 +155,20 @@ The daemon is the only writer of a Worker's status (spec 0027 §2.3): a tmux win
 - Stop / steer run through `worker.stop` / `worker.steer` with audit ([0003](0003-approvals-and-safety.md)).
 - Fixtures use synthetic ids (`test-box`, `example.com`).
 
+### Bot-managed bots and teams (#2390)
+
+Owner decision on #2390 (2026-12-22, option A). The approval shape is the `ask` approval of [0003](0003-approvals-and-safety.md); spec 0027 §2.6 holds the same rule for Maru Server.
+
+| Acting bot | `bot.create`, `bot.update`, `team.create`, `team.update` | `bot.delete`, `team.delete`, `team.update` that removes a member |
+| --- | --- | --- |
+| permission `full` | allowed with no approval card | one approval card |
+| any other permission mode, or no bot row | forbidden | forbidden |
+
+- **Batch card.** `bot.apply` takes `{ key, changes }`, where each change is `bot.delete`, `team.delete`, or `team.update` (without its own key). One `ask` approval card lists every change in `summary` and `detail`; `allow-once` applies them in order, `deny` and expiry apply none. The result is `{ applied }`, one entry per change (`bot.delete { id }`, `team.delete { id }`, `team.update { id, team }`), and a repeated key replays the stored result. Single-call `bot.delete`, `team.delete`, and `team.update` keep their own cards. The `ask` shape does not change, so older apps show and answer the batch card.
+- **Guard rails.** The server reads the acting bot's real record, not a caller-supplied value, and rejects before a card is made: changing its own permission mode, fallback chain, task tier, effort, allowlist, or orchestrator flag; creating or updating a bot with a permission mode broader than its own; updating or deleting a bot whose permission mode is broader than its own; deleting itself; deleting the last orchestrator bot (also across the items of a batch); and removing a bot with broader permissions from a team. Rank order is `read-only` < `guarded` < `workspace` < `full`; a missing permission mode reads as `full`.
+- **Audit and notice.** Every applied bot-initiated change writes an audit row with actor `bot:<id>`, action equal to the method, and the readable change as its target. One visible `bot-change` event message names the actor bot and every change. It lands in the team conversation when the actor works in a team or seat, else in the actor's conversation, or the actor's main conversation when the acting conversation was deleted.
+- **CLI.** `classify bot rm <id> [<id> ...]` and `classify team rm <id> [<id> ...]` use `bot.delete` / `team.delete` for one id and `bot.apply` for several. `classify bot apply --json <json> | --file <path>` sends a JSON array of `bot.delete`, `team.delete`, and `team.update` changes (id and fields, no keys) to `bot.apply`. A server without `bot.apply` shows the update-needed error.
+
 ## Ship order
 
 | Part | Delivers | Base |
