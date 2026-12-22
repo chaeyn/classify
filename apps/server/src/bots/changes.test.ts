@@ -496,31 +496,37 @@ describe("bot and team management", () => {
     };
     const db = world.services.db;
 
-    expect(() => guardBotCreate(db, caller, { id: "new", name: "New" })).toThrow("broader permissions than itself");
-    expect(() => guardBotCreate(db, caller, { id: "new", name: "New", permission: "full" })).toThrow(
-      "broader permissions than itself",
-    );
-    expect(() => guardBotCreate(db, caller, { id: "new", name: "New", permission: "guarded" })).not.toThrow();
-    expect(() => guardBotUpdate(db, caller, { id: "full-bot", key: "k", name: "Renamed" })).toThrow(
-      "a bot cannot modify a bot with broader permissions than itself",
-    );
-    expect(() => guardBotUpdate(db, caller, { id: "guarded-two", key: "k", permission: "full" })).toThrow(
-      "broader permissions than itself",
-    );
-    expect(() => guardBotUpdate(db, caller, { id: "guarded-two", key: "k", name: "Renamed" })).not.toThrow();
-    expect(() => guardBotDelete(db, caller, { id: "full-bot", key: "k" })).toThrow(
-      "a bot cannot delete a bot with broader permissions than itself",
-    );
-    expect(() =>
+    expect(() => {
+      guardBotCreate(db, caller, { id: "new", name: "New" });
+    }).toThrow("broader permissions than itself");
+    expect(() => {
+      guardBotCreate(db, caller, { id: "new", name: "New", permission: "full" });
+    }).toThrow("broader permissions than itself");
+    expect(() => {
+      guardBotCreate(db, caller, { id: "new", name: "New", permission: "guarded" });
+    }).not.toThrow();
+    expect(() => {
+      guardBotUpdate(db, caller, { id: "full-bot", key: "k", name: "Renamed" });
+    }).toThrow("a bot cannot modify a bot with broader permissions than itself");
+    expect(() => {
+      guardBotUpdate(db, caller, { id: "guarded-two", key: "k", permission: "full" });
+    }).toThrow("broader permissions than itself");
+    expect(() => {
+      guardBotUpdate(db, caller, { id: "guarded-two", key: "k", name: "Renamed" });
+    }).not.toThrow();
+    expect(() => {
+      guardBotDelete(db, caller, { id: "full-bot", key: "k" });
+    }).toThrow("a bot cannot delete a bot with broader permissions than itself");
+    expect(() => {
       guardTeamUpdate(db, caller, {
         id: "team-1",
         coordinator: "guarded-bot",
         members: ["guarded-bot", "guarded-two"],
-      }),
-    ).toThrow("a bot cannot remove a bot with broader permissions from a team");
-    expect(() => guardBotApply(db, caller, [{ method: "bot.delete", id: "full-bot" }])).toThrow(
-      "a bot cannot delete a bot with broader permissions than itself",
-    );
+      });
+    }).toThrow("a bot cannot remove a bot with broader permissions from a team");
+    expect(() => {
+      guardBotApply(db, caller, [{ method: "bot.delete", id: "full-bot" }]);
+    }).toThrow("a bot cannot delete a bot with broader permissions than itself");
   });
 
   it("asks one approval for a single bot deletion and runs it only after allow", async () => {
