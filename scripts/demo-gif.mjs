@@ -21,7 +21,7 @@ const rendererDir = path.join(root, "apps", "desktop", "out", "renderer");
 
 export const WINDOW = { width: 1280, height: 800 };
 const GIF = { width: 960, fps: 12, colors: 128 };
-const WEBP = { width: 1280, fps: 12, quality: 72, posterAt: 1 };
+const VIDEO = { fps: 30, crf: 20, posterQuality: 86 };
 const MAC_AGENT =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
 
@@ -259,7 +259,29 @@ export async function record(cdp, framesDir, play) {
   return { frames, end: Date.now() / 1000 };
 }
 
-export function encode(frames, end, out, work, posterAt = WEBP.posterAt) {
+export async function recordSharp(cdp, framesDir, play) {
+  const frames = [];
+  let playing = true;
+  const shoot = async () => {
+    while (playing) {
+      const at = Date.now() / 1000;
+      const { data } = await cdp.send("Page.captureScreenshot", { format: "jpeg", quality: 95, optimizeForSpeed: true });
+      const file = path.join(framesDir, `${String(frames.length).padStart(5, "0")}.jpg`);
+      writeFileSync(file, Buffer.from(data, "base64"));
+      frames.push({ file, at });
+    }
+  };
+  const shooting = shoot();
+  try {
+    await play();
+  } finally {
+    playing = false;
+    await shooting;
+  }
+  return { frames, end: Date.now() / 1000 };
+}
+
+export function encode(frames, end, out, work) {
   const list = path.join(work, "frames.txt");
   writeFileSync(list, frameList(frames, end));
   const run = (args) => {
@@ -269,13 +291,17 @@ export function encode(frames, end, out, work, posterAt = WEBP.posterAt) {
     if (result.status !== 0)
       throw new Error(`ffmpeg failed: ${args.join(" ")}`);
   };
-  if (path.extname(out) === ".webp") {
+  if (path.extname(out) === ".mp4") {
     const input = ["-f", "concat", "-safe", "0", "-i", list];
-    const scale = `scale=${WEBP.width}:-1:flags=lanczos`;
-    const quality = ["-quality", String(WEBP.quality)];
-    run([...input, "-vf", `fps=${WEBP.fps},${scale}`, "-c:v", "libwebp_anim", ...quality, "-loop", "1", out]);
-    const poster = out.replace(/\.webp$/, "-poster.webp");
-    run([...input, "-ss", String(posterAt), "-vf", scale, "-frames:v", "1", "-c:v", "libwebp", ...quality, poster]);
+    run([
+      ...input,
+      ...["-vf", `fps=${VIDEO.fps},scale=out_color_matrix=bt709:out_range=tv,format=yuv420p`],
+      ...["-c:v", "libx264", "-preset", "veryslow", "-tune", "animation", "-crf", String(VIDEO.crf)],
+      ...["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"],
+      ...["-an", "-movflags", "+faststart", out],
+    ]);
+    const poster = out.replace(/\.mp4$/, "-poster.webp");
+    run(["-sseof", "-0.5", "-i", out, "-frames:v", "1", "-c:v", "libwebp", "-quality", String(VIDEO.posterQuality), poster]);
     return;
   }
   const filters = `fps=${GIF.fps},scale=${GIF.width}:-1:flags=lanczos`;

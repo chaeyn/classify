@@ -74,31 +74,11 @@ export function seat(bot) {
   return `${TEAM.id}-${bot}`;
 }
 
-const WORK = ["research", "design"];
-const ROLES = [
-  { bot: "chief", role: "answer" },
-  ...WORK.map((bot) => ({ bot, role: "work" })),
-  { bot: "dev", role: "read" },
-];
+export const ASKED = ["research", "design", "ops"];
 
-function teamPost(text, done) {
-  const over = done.length === WORK.length;
-  return {
-    teamRoute: { backend: "jev", roles: ROLES, done: over ? ["chief", ...done] : done },
-    teamPlan: {
-      answerer: "chief",
-      source: "jev",
-      state: over ? "done" : "running",
-      steps: WORK.map((bot) => ({
-        id: `step-${bot}`,
-        bot,
-        task: text.room.tasks[bot],
-        after: [],
-        ...(done.includes(bot) ? { state: "done", result: text.room.results[bot] } : { state: "running" }),
-      })),
-    },
-  };
-}
+const answering = (bots, done) => ({
+  teamRoute: { backend: "jev", roles: bots.map((bot) => ({ bot, role: "answer" })), done },
+});
 
 export async function seed(server, vault, { lang = "en", phase = "done", now = Date.now() } = {}) {
   const text = TEXT[lang];
@@ -213,7 +193,7 @@ export async function seed(server, vault, { lang = "en", phase = "done", now = D
       updatedAt: ago(0),
     });
   };
-  worker("tests", "dev", "dev-main", DEVICES.gpu.id, 14);
+  worker("training", "dev", "dev-main", DEVICES.gpu.id, 14);
   worker("package", "dev", "dev-main", DEVICES.primary.id, 9);
   worker("screens", "dev", "dev-main", DEVICES.mac.id, 5);
 
@@ -329,55 +309,44 @@ export async function seed(server, vault, { lang = "en", phase = "done", now = D
     say(seat(bot), "assistant", reply, replyMinutes, { team: { conversation: TEAM.id, post: id } });
   };
   asked(text.room.copy, 92, "design", text.room.copyReply, 91);
-  asked(text.room.status, 53, "ops", text.room.statusReply, 52);
+  asked(text.room.backup, 53, "ops", text.room.backupReply, 52);
 
   let post = `${TEAM.id}-post`;
+  let bots = ASKED;
   let done = [];
   const tag = () => ({ team: { conversation: TEAM.id, post } });
   const room = {
     id: TEAM.id,
-    open(id = post, minutes = null) {
+    open(words, id = post, minutes = null) {
       post = id;
-      server.addRow({ kind: "user", id, conversation: TEAM.id, turn: null, text: text.room.post, attachments: [], ...tag() });
+      server.addRow({ kind: "user", id, conversation: TEAM.id, turn: null, text: words, attachments: [], ...tag() });
       server.updateRow(id, { createdAt: minutes === null ? new Date().toISOString() : ago(minutes) });
     },
     classify(bot) {
       server.emitTeamClassifying({ conversation: TEAM.id, post, bot });
     },
-    route() {
+    route(answerers) {
+      bots = answerers;
       done = [];
-      server.updateRow(post, teamPost(text, done));
+      server.updateRow(post, answering(bots, done));
     },
-    done(bot) {
-      done = [...done, bot];
-      server.updateRow(post, teamPost(text, done));
-    },
-    report(turn, id) {
-      server.addRow({
-        kind: "assistant",
-        id,
-        conversation: TEAM.id,
-        turn,
-        text: text.room.report,
-        post: "reply",
-        attachments: [],
-        model: null,
-        ...tag(),
-      });
+    reply(bot, turn, id, words) {
+      server.addRow({ kind: "assistant", id, conversation: seat(bot), turn, text: words, post: "reply", attachments: [], model: null, ...tag() });
       server.updateRow(id, { createdAt: new Date().toISOString() });
       server.endTurn(turn, "done");
+      done = [...done, bot];
+      server.updateRow(post, answering(bots, done));
     },
   };
   if (phase === "done") {
-    room.open(post, 24);
-    room.route();
-    for (const bot of WORK) room.done(bot);
-    say(TEAM.id, "assistant", text.room.report, 6, tag());
+    room.open(text.room.post, post, 24);
+    server.updateRow(post, answering(ASKED, ASKED));
+    for (const [index, bot] of ASKED.entries()) say(seat(bot), "assistant", text.room.replies[bot], 18 - index * 6, tag());
   }
-  if (phase === "routing") room.open(post, 0);
+  if (phase === "routing") room.open(text.room.page, post, 0);
   if (phase === "working") {
-    room.open(post, 6);
-    room.route();
+    room.open(text.room.post, post, 6);
+    room.route(ASKED);
     worker("prices", "research", seat("research"), DEVICES.primary.id, 5);
     worker("page", "design", seat("design"), DEVICES.mac.id, 5);
     worker("pictures", "design", seat("design"), DEVICES.mac.id, 21);

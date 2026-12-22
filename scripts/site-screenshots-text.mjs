@@ -6,20 +6,22 @@ const en = {
   room: {
     copy: "Morning. Where are we on the onboarding copy?",
     copyReply: "The final copy is in the file. Two screens still need a screenshot, and I will add them before lunch.",
-    status: "@Operations is the status page ready for Friday?",
-    statusReply: "Yes. It is live, and the on-call rota covers Friday and Saturday.",
-    post: "Friday is launch day. Check how competitors price, and refresh our pricing page.",
-    tasks: { research: "Check how competitors price", design: "Refresh the pricing page" },
-    results: {
-      research: "Two of three competitors charge per seat. The third bills per shipment, from $0.40.",
-      design: "The pricing page has three tiers and a yearly switch. Contrast passes in light and dark.",
+    backup: "Did the backup finish last night?",
+    backupReply: "Yes, at 03:12. The checksum matches too.",
+    page: "The yearly switch is hard to find on a small phone.",
+    pageReply: "You are right, it sat below the fold. I moved it above the prices and checked it at 360 px.",
+    pageSteps: ["Read Pricing page.md", "Checked the page at 360 px"],
+    post: "Friday is launch day. @Research check how competitors price. @Design refresh our pricing page. @Operations open the status page.",
+    replies: {
+      research: "I compared three competitors. Two charge per seat, and one bills per shipment, from $0.40.",
+      design: "The pricing page now has three tiers and a yearly switch. Should the yearly price show first?",
+      ops: "The status page is live. The on-call rota covers Friday and Saturday.",
     },
     steps: {
-      research: ["Searched the web for logistics software pricing", "Read three pricing pages"],
-      design: ["Read Pricing page.md", "Edited the pricing page draft"],
+      research: "Read three pricing pages",
+      design: "Edited the pricing page draft",
+      ops: "Published the status page",
     },
-    report:
-      "Both parts are done.\n\n- **Research** compared three competitors. Two charge per seat, and one bills per shipment from $0.40.\n- **Design** refreshed the pricing page with three tiers and a yearly switch.\n\nOne decision for you: should the yearly price show first?",
   },
   chief: {
     before: "What is on for today?",
@@ -43,9 +45,9 @@ const en = {
     before: "Review the export feature branch and fix anything small.",
     beforeReply:
       "I opened a pull request with 2 fixes and 4 review comments: https://github.com/example/app/pull/128\n\nThe CSV header was missing a column, and the PDF export ignored the chosen dates.",
-    ask: "Good. The checkout test fails one run in ten. Can you find out why? Get the release build going too.",
+    ask: "Good. Train the delivery time model on the June data, and get the release build going too.",
     reply:
-      "Three Workers are on it. The test fix runs on the GPU box, the Linux package on the home server, and the onboarding check on your Mac. I will report here when each one is done.",
+      "Three Workers are on it. The training runs on the GPU box, the Linux package on the home server, and the onboarding check on your Mac. I will report here when each one is done.",
   },
   ops: {
     digest:
@@ -62,12 +64,12 @@ const en = {
     reply: "Two of nine. The invite screen needs a new picture, and the last one is too long for a small phone.",
   },
   workers: {
-    tests: {
-      title: "Fix the flaky checkout test",
-      progress: "Re-running the suite 20 times. 17 of 20 passed so far.",
-      placement: "pinned for this job: the test suite needs the GPU box",
-      prompt: "Find why checkout.spec.ts fails one run in ten and fix it.",
-      notes: "The test reads the cart total before the discount request returns.\n\n- Waited for the response instead of a fixed 200 ms\n- Added a slow-network case\n\nNow I am running the suite 20 times to be sure.",
+    training: {
+      title: "Train the delivery time model",
+      progress: "Epoch 14 of 20. Validation error is down to 6.1%.",
+      placement: "pinned for this job: training needs the GPU box",
+      prompt: "Train the delivery time model on the June data and compare it with the current one.",
+      notes: "The new model is ahead of the current one on the held-out week.\n\n- Removed 312 rows with no arrival time\n- Lowered the learning rate after epoch 8\n\nSix epochs are left. I will compare both models when they finish.",
     },
     package: {
       title: "Build the Linux package",
@@ -112,20 +114,22 @@ const ko = {
   room: {
     copy: "좋은 아침! 온보딩 문구는 어디까지 됐어?",
     copyReply: "문구는 다 정리해서 파일에 넣어 뒀어요. 화면 두 개에 들어갈 이미지만 남았는데, 점심 전에 넣을게요.",
-    status: "@운영 금요일에 쓸 상태 페이지 준비됐어?",
-    statusReply: "네, 지금 열려 있어요. 금요일과 토요일 당직도 정해 뒀어요.",
-    post: "금요일에 출시하자. 경쟁사 가격 좀 알아보고, 우리 가격 페이지도 새로 다듬어 줘.",
-    tasks: { research: "경쟁사 가격 알아보기", design: "가격 페이지 다듬기" },
-    results: {
-      research: "세 곳 중 두 곳은 인원수대로 받아요. 나머지 한 곳은 배송 건당 500원부터예요.",
-      design: "가격 페이지를 세 가지 요금제로 정리하고 연간 결제 버튼을 넣었어요.",
+    backup: "어젯밤 백업은 잘 끝났어?",
+    backupReply: "네, 03:12에 끝났어요. 체크섬도 맞아요.",
+    page: "작은 폰에서 연간 결제 버튼이 잘 안 보여.",
+    pageReply: "맞아요, 화면 아래로 밀려 있었어요. 가격 위로 올리고 360px에서도 확인했어요.",
+    pageSteps: ["가격 페이지.md 읽기", "360px 화면에서 확인하기"],
+    post: "금요일에 출시하자. @리서치 경쟁사 가격 좀 알아봐 줘. @디자인 우리 가격 페이지 새로 다듬어 줘. @운영 상태 페이지 열어 줘.",
+    replies: {
+      research: "경쟁사 세 곳을 비교했어요. 두 곳은 인원수대로 받고, 한 곳은 배송 건당 500원부터 받아요.",
+      design: "가격 페이지를 요금제 세 개로 정리하고 연간 결제 버튼을 넣었어요. 연간 가격을 먼저 보여 줄까요?",
+      ops: "상태 페이지를 열었어요. 금요일과 토요일 당직도 정해 뒀어요.",
     },
     steps: {
-      research: ["물류 소프트웨어 가격 검색", "가격 페이지 세 곳 읽기"],
-      design: ["가격 페이지.md 읽기", "가격 페이지 초안 고치기"],
+      research: "가격 페이지 세 곳 읽기",
+      design: "가격 페이지 초안 고치기",
+      ops: "상태 페이지 공개하기",
     },
-    report:
-      "두 가지 다 끝났어요.\n\n- **리서치**가 경쟁사 세 곳을 비교했어요. 두 곳은 인원수대로 받고, 한 곳은 배송 건당 500원부터 받아요.\n- **디자인**이 가격 페이지를 요금제 세 개로 정리하고 연간 결제 버튼을 넣었어요.\n\n하나만 정해 주세요. 연간 가격을 먼저 보여 줄까요?",
   },
   chief: {
     before: "오늘 뭐 있어?",
@@ -149,9 +153,9 @@ const ko = {
     before: "내보내기 기능 브랜치 리뷰하고, 작은 건 바로 고쳐 줘.",
     beforeReply:
       "두 군데를 고치고 리뷰를 네 개 남겨서 PR을 올렸어요: https://github.com/example/app/pull/128\n\nCSV 머리글에 열이 하나 빠져 있었고, PDF는 고른 날짜를 무시하고 있었어요.",
-    ask: "좋아. 결제 테스트가 열 번에 한 번은 실패하던데 왜 그런지 찾아 줘. 릴리스 빌드도 돌려 주고.",
+    ask: "좋아. 6월 데이터로 배송 시간 예측 모델 학습 돌려 줘. 릴리스 빌드도 돌려 주고.",
     reply:
-      "Worker 셋이 나눠서 하고 있어요. 테스트는 GPU 박스에서, Linux 패키지는 홈 서버에서, 온보딩 확인은 Mac에서 해요. 하나씩 끝날 때마다 여기에 알려 드릴게요.",
+      "Worker 셋이 나눠서 하고 있어요. 학습은 GPU 박스에서, Linux 패키지는 홈 서버에서, 온보딩 확인은 Mac에서 해요. 하나씩 끝날 때마다 여기에 알려 드릴게요.",
   },
   ops: {
     digest:
@@ -168,12 +172,12 @@ const ko = {
     reply: "아홉 개 중 두 개 남았어요. 초대 화면은 이미지를 바꿔야 하고, 마지막 화면은 작은 폰에서 글이 넘쳐요.",
   },
   workers: {
-    tests: {
-      title: "가끔 실패하는 결제 테스트 고치기",
-      progress: "테스트를 20번 다시 돌리는 중. 지금까지 17번 통과했어요.",
-      placement: "이 작업은 GPU 박스로 지정: 테스트에 GPU가 필요해요",
-      prompt: "checkout.spec.ts가 열 번에 한 번 실패하는 이유를 찾아서 고쳐 줘.",
-      notes: "할인 요청이 끝나기 전에 테스트가 장바구니 합계를 읽고 있었어요.\n\n- 200ms를 기다리는 대신 응답을 기다리게 바꿨어요\n- 네트워크가 느린 경우도 추가했어요\n\n확실히 하려고 테스트를 20번 돌리고 있어요.",
+    training: {
+      title: "배송 시간 예측 모델 학습하기",
+      progress: "20에폭 중 14번째예요. 검증 오차가 6.1%까지 내려갔어요",
+      placement: "이 작업은 GPU 박스로 지정: 학습에 GPU가 필요해요",
+      prompt: "6월 데이터로 배송 시간 예측 모델을 학습하고 지금 쓰는 모델과 비교해 줘.",
+      notes: "따로 떼어 둔 한 주로 재 보니 새 모델이 지금 모델보다 잘 맞아요.\n\n- 도착 시간이 없는 312줄을 뺐어요\n- 8에폭 뒤에 학습률을 낮췄어요\n\n여섯 에폭 남았어요. 끝나면 두 모델을 비교할게요.",
     },
     package: {
       title: "Linux 패키지 빌드하기",
