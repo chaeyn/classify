@@ -1,4 +1,4 @@
-export type PrWakeState = "checks-passed" | "checks-failed" | "merged" | "closed";
+type PrWakeState = "checks-passed" | "checks-failed" | "merged" | "closed";
 
 export interface WakeEvent {
   readonly workerId: string;
@@ -30,11 +30,11 @@ export function parseWakeEvent(line: string): WakeEvent | null {
   return { workerId: worker[1], prNumber: null, prState: null };
 }
 
-export function terminalPrWake(state: PrWakeState): boolean {
+function terminalPrWake(state: PrWakeState): boolean {
   return state === "merged" || state === "closed";
 }
 
-export function prStateSupersedes(next: PrWakeState, previous: PrWakeState): boolean {
+function prStateSupersedes(next: PrWakeState, previous: PrWakeState): boolean {
   if (next === previous) return false;
   if (terminalPrWake(next)) return true;
   return !terminalPrWake(previous);
