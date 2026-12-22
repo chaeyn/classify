@@ -110,13 +110,13 @@ before the first step of "Promote a Beta to v0.1.0" or "Every later release".
 
 1. Set the short version (`20261204.0`) in `apps/web/version.txt` and in
    `apps/web/index.html`: the release notes link (`releases/tag/v20261204.0.0`) and
-   label (`20261204.0 release notes`) in the hero, the roadmap, and the footer
-   (`Maru 20261204.0`). Search the page for the previous version to find every place. A script test
+   label (`20261204.0 release notes`) in the hero, and the footer
+   (`Classify 20261204.0`). Search the page for the previous version to find every place. A script test
    fails when `index.html` and `version.txt` disagree. The version text is not
    generated at build time: the site is deployed before the release-please pull
    request bumps the app version, so no build input names the new version yet.
-2. Write the "what's new" copy from the `## [YYYYMMDD.N]` section of `CHANGELOG.md`.
-   Check that the install command, the license text (Apache-2.0), and the
+2. Read the `## [YYYYMMDD.N]` section of `CHANGELOG.md` and update any claim on the
+   page that the release changes. Check that the install command, the license text (Apache-2.0), and the
    download links still match the release, and that nothing names a removed
    channel or Discord.
 3. Merge the change to `main`, then deploy the site: run the `Site publish`

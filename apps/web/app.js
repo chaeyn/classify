@@ -1,56 +1,81 @@
 document.documentElement.classList.add("has-js");
 
-function initInstallTabs() {
-  const widgets = document.querySelectorAll("[data-install-widget]");
-  for (const widget of widgets) {
-    const tabs = Array.from(widget.querySelectorAll('[role="tab"]'));
-    const panels = Array.from(widget.querySelectorAll('[role="tabpanel"]'));
-    const note = widget.querySelector("[data-install-note]");
+function initTabs() {
+  for (const group of document.querySelectorAll("[data-tabs]")) {
+    const tabs = Array.from(group.querySelectorAll('[role="tab"]'));
 
-    function activate(targetId, focusTab) {
+    const activate = (chosen) => {
       for (const tab of tabs) {
-        const selected = tab.getAttribute("aria-controls") === targetId;
-        tab.setAttribute("aria-selected", selected ? "true" : "false");
+        const selected = tab === chosen;
+        tab.setAttribute("aria-selected", String(selected));
         tab.tabIndex = selected ? 0 : -1;
-        if (selected && focusTab) tab.focus();
-        if (selected && note) {
-          note.textContent = tab.dataset.note || "";
-        }
+        document.getElementById(tab.getAttribute("aria-controls")).hidden = !selected;
       }
-      for (const panel of panels) {
-        panel.hidden = panel.id !== targetId;
-      }
-    }
+    };
 
-    for (const tab of tabs) {
-      tab.addEventListener("click", () => {
-        const controls = tab.getAttribute("aria-controls");
-        if (controls) activate(controls, false);
-      });
+    for (const [index, tab] of tabs.entries()) {
+      tab.addEventListener("click", () => activate(tab));
       tab.addEventListener("keydown", (event) => {
-        const index = tabs.indexOf(tab);
-        let next = -1;
-        if (event.key === "ArrowRight") next = (index + 1) % tabs.length;
-        else if (event.key === "ArrowLeft")
-          next = (index - 1 + tabs.length) % tabs.length;
-        else if (event.key === "Home") next = 0;
-        else if (event.key === "End") next = tabs.length - 1;
-        if (next >= 0) {
-          event.preventDefault();
-          const controls = tabs[next].getAttribute("aria-controls");
-          if (controls) activate(controls, true);
-        }
+        const next = {
+          ArrowDown: (index + 1) % tabs.length,
+          ArrowUp: (index - 1 + tabs.length) % tabs.length,
+          Home: 0,
+          End: tabs.length - 1,
+        }[event.key];
+        if (next === undefined) return;
+        event.preventDefault();
+        activate(tabs[next]);
+        tabs[next].focus();
       });
     }
 
-    const initial =
-      tabs.find((tab) => tab.getAttribute("aria-selected") === "true") ||
-      tabs[0];
-    if (initial) {
-      const controls = initial.getAttribute("aria-controls");
-      if (controls) activate(controls, false);
-    }
+    activate(tabs[0]);
   }
+}
+
+function initDemo() {
+  for (const demo of document.querySelectorAll("[data-demo]")) {
+    const image = demo.querySelector("img");
+    const button = demo.querySelector("[data-demo-button]");
+    const label = demo.querySelector("[data-demo-label]");
+    const poster = image.getAttribute("src");
+    const idle = label.textContent;
+    let timer = 0;
+
+    const show = (playing) => {
+      window.clearTimeout(timer);
+      demo.toggleAttribute("data-playing", playing);
+      image.src = playing ? image.dataset.clip : poster;
+      label.textContent = playing ? "Stop" : idle;
+    };
+
+    image.addEventListener("load", () => {
+      if (!demo.hasAttribute("data-playing")) return;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => show(false), Number(image.dataset.seconds) * 1000);
+    });
+    button.hidden = false;
+    button.addEventListener("click", () => show(!demo.hasAttribute("data-playing")));
+  }
+}
+
+function initMenu() {
+  const menu = document.querySelector(".menu");
+  if (!menu) return;
+  const close = () => {
+    menu.open = false;
+  };
+  menu.addEventListener("click", (event) => {
+    if (event.target.closest("a")) close();
+  });
+  document.addEventListener("click", (event) => {
+    if (!menu.contains(event.target)) close();
+  });
+  menu.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !menu.open) return;
+    close();
+    menu.querySelector("summary").focus();
+  });
 }
 
 function fallbackCopy(text) {
@@ -85,84 +110,29 @@ async function copyText(text) {
 
 function initCopyButtons() {
   const live = document.getElementById("copy-status");
-  const buttons = document.querySelectorAll("[data-copy-text]");
-  for (const button of buttons) {
-    const label = button.querySelector("[data-copy-label]") || button;
-    const defaultLabel = label.textContent || "Copy";
+  for (const button of document.querySelectorAll("[data-copy-text]")) {
+    const label = button.querySelector("[data-copy-label]");
+    const idle = label.textContent;
     let timer = 0;
 
     button.addEventListener("click", async () => {
-      const text = button.dataset.copyText || "";
-      if (!text) return;
-      const ok = await copyText(text);
-      if (!ok) return;
-      button.dataset.copied = "true";
-      label.textContent = "Copied";
-      if (live) live.textContent = "Command copied to clipboard.";
+      const ok = await copyText(button.dataset.copyText);
+      label.textContent = ok ? "Copied" : "Select it";
+      live.textContent = ok
+        ? "Command copied to clipboard."
+        : "Could not copy. Select the command and copy it.";
+      if (ok) button.dataset.copied = "true";
       window.clearTimeout(timer);
       timer = window.setTimeout(() => {
         delete button.dataset.copied;
-        label.textContent = defaultLabel;
+        label.textContent = idle;
+        live.textContent = "";
       }, 1800);
     });
   }
 }
 
-async function hydrateGitHubStats() {
-  if (
-    window.location.protocol !== "https:" &&
-    window.location.protocol !== "http:"
-  )
-    return;
-  const starBadge = document.getElementById("github-stars");
-  const contributorsList = document.getElementById("contributors-list");
-  if (!starBadge && !contributorsList) return;
-
-  try {
-    const repoRes = await fetch("https://api.github.com/repos/chaeyn/classify", {
-      headers: { Accept: "application/vnd.github+json" },
-    });
-    if (repoRes.ok && starBadge) {
-      const repo = await repoRes.json();
-      if (typeof repo.stargazers_count === "number") {
-        starBadge.textContent = repo.stargazers_count.toLocaleString("en-US");
-        starBadge.hidden = false;
-      }
-    }
-  } catch {}
-
-  try {
-    if (!contributorsList) return;
-    const contribRes = await fetch(
-      "https://api.github.com/repos/chaeyn/classify/contributors?per_page=12",
-      { headers: { Accept: "application/vnd.github+json" } },
-    );
-    if (!contribRes.ok) return;
-    const contributors = await contribRes.json();
-    if (!Array.isArray(contributors) || contributors.length === 0) return;
-    const humans = contributors.filter((item) => item && item.type === "User");
-    if (humans.length === 0) return;
-
-    contributorsList.replaceChildren();
-    for (const person of humans) {
-      const link = document.createElement("a");
-      link.className = "contributor-chip";
-      link.href = person.html_url;
-      link.rel = "noopener noreferrer";
-      const avatar = document.createElement("img");
-      avatar.src = person.avatar_url;
-      avatar.alt = "";
-      avatar.width = 22;
-      avatar.height = 22;
-      avatar.loading = "lazy";
-      const name = document.createElement("span");
-      name.textContent = `@${person.login}`;
-      link.append(avatar, name);
-      contributorsList.appendChild(link);
-    }
-  } catch {}
-}
-
-initInstallTabs();
+initTabs();
+initDemo();
+initMenu();
 initCopyButtons();
-void hydrateGitHubStats();
