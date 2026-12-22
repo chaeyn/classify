@@ -50,7 +50,7 @@ interface LiveAcp {
   failure: string | null;
 }
 
-export const WORKER_AGENT_IDLE_MS = 10 * 60_000;
+const WORKER_AGENT_IDLE_MS = 10 * 60_000;
 let workerAgentIdleMs = WORKER_AGENT_IDLE_MS;
 
 export function setWorkerAgentIdleMs(next: number | null): void {
