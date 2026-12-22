@@ -45,7 +45,7 @@ function settingsEvents(db: DatabaseSync): StoredEvent[] {
 describe("account defaults", () => {
   it("reports full and ignores a permission update, with or without confirmation", () => {
     const db = open();
-    expect(readSettings(db)).toEqual({ permission: "full", effort: null, device: null, folder: null, tasks: emptyTaskModels(), resume: true, soulApply: "auto", handoff: { default: "ask", afterSeconds: 300 }, historyTokens: 160_000, personName: null, replySuggest: true, replyStyle: null, cleanup: { cacheMaxAgeDays: 7, cacheMaxBytes: 524_288_000, logsMaxAgeDays: 14, logsMaxBytes: 209_715_200, episodicRetentionDays: null } });
+    expect(readSettings(db)).toEqual({ permission: "full", effort: null, device: null, folder: null, tasks: emptyTaskModels(), resume: true, soulApply: "auto", handoff: { default: "ask", afterSeconds: 300 }, historyTokens: 160_000, personName: null, replySuggest: true, worktree: false, replyStyle: null, cleanup: { cacheMaxAgeDays: 7, cacheMaxBytes: 524_288_000, logsMaxAgeDays: 14, logsMaxBytes: 209_715_200, episodicRetentionDays: null } });
     const ignored = updateSettings(db, { key: "k-full", permission: "read-only" }, NOW);
     expect(ignored.permission).toBe("full");
     expect(eventCount(db)).toBe(0);
@@ -96,6 +96,18 @@ describe("account defaults", () => {
     updateSettings(db, { key: "k-reply-same", replySuggest: false }, NOW);
     expect(eventCount(db)).toBe(1);
     expect(updateSettings(db, { key: "k-reply-on", replySuggest: true }, NOW).replySuggest).toBe(true);
+    expect(eventCount(db)).toBe(2);
+  });
+
+  it("stores the per-Worker worktree switch, defaults it off, and emits one event per change", () => {
+    const db = open();
+    expect(readSettings(db).worktree).toBe(false);
+    expect(updateSettings(db, { key: "k-worktree-on", worktree: true }, NOW).worktree).toBe(true);
+    expect(readSettings(db).worktree).toBe(true);
+    expect(eventCount(db)).toBe(1);
+    updateSettings(db, { key: "k-worktree-same", worktree: true }, NOW);
+    expect(eventCount(db)).toBe(1);
+    expect(updateSettings(db, { key: "k-worktree-off", worktree: false }, NOW).worktree).toBe(false);
     expect(eventCount(db)).toBe(2);
   });
 
@@ -177,6 +189,7 @@ describe("account defaults", () => {
       historyTokens: 160_000,
       personName: null,
       replySuggest: true,
+      worktree: false,
       replyStyle: null,
       cleanup: { cacheMaxAgeDays: 7, cacheMaxBytes: 524_288_000, logsMaxAgeDays: 14, logsMaxBytes: 209_715_200, episodicRetentionDays: null },
     });
@@ -238,7 +251,7 @@ describe("account defaults", () => {
     const db = open();
     db.prepare("INSERT INTO settings (key, value) VALUES ('permission', ?)").run(JSON.stringify({ mode: "full" }));
     db.prepare("INSERT INTO settings (key, value) VALUES ('effort', ?)").run(JSON.stringify(1));
-    expect(readSettings(db)).toEqual({ permission: "full", effort: null, device: null, folder: null, tasks: emptyTaskModels(), resume: true, soulApply: "auto", handoff: { default: "ask", afterSeconds: 300 }, historyTokens: 160_000, personName: null, replySuggest: true, replyStyle: null, cleanup: { cacheMaxAgeDays: 7, cacheMaxBytes: 524_288_000, logsMaxAgeDays: 14, logsMaxBytes: 209_715_200, episodicRetentionDays: null } });
+    expect(readSettings(db)).toEqual({ permission: "full", effort: null, device: null, folder: null, tasks: emptyTaskModels(), resume: true, soulApply: "auto", handoff: { default: "ask", afterSeconds: 300 }, historyTokens: 160_000, personName: null, replySuggest: true, worktree: false, replyStyle: null, cleanup: { cacheMaxAgeDays: 7, cacheMaxBytes: 524_288_000, logsMaxAgeDays: 14, logsMaxBytes: 209_715_200, episodicRetentionDays: null } });
     expect(() => updateSettings(db, { key: "k-device", device: "dev-missing" }, NOW)).toThrow(/no device/);
     expect(readSettings(db).device).toBe(null);
     db.prepare("INSERT INTO devices (id, name, kind, paired_at) VALUES ('dev-1', 'Box', 'client', ?)").run(NOW);

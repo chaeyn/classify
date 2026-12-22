@@ -49,8 +49,9 @@ import { isSdkWorkerEngine } from "../engines/claude-route.js";
 import { NO_MODEL_ON_JOINED, closeAcpWorkers, isAcpSession, isAcpWorker, launchAcpWorker, settleLostAcpWorkers, steerAcpWorker, stopAcpWorker, watchAcpProgress } from "./acp-workers.js";
 import { joinedDeviceOf, requireWorkerDevice, resumeOnJoined, startOnJoined, steerAcpOnJoined, steerOnJoined, stopAcpOnJoined, stopOnJoined, type JoinedDevice } from "./joined.js";
 import { devicesWithRunningWorker, pullWorkerEvents } from "./joined-events.js";
-import { placeWorker, type PlaceDevice, type PlaceInput, type Placement } from "./place.js";
+import { activeFolderWorker, placeWorker, type PlaceDevice, type PlaceInput, type Placement } from "./place.js";
 import { workerDefaultsFor } from "./defaults.js";
+import { createWorkerWorktree } from "./worktree.js";
 import { applyRunFact, ENDED_CAPABILITIES } from "./apply.js";
 import { continueOnLimit } from "./switch.js";
 import {
@@ -296,7 +297,47 @@ async function placeStart(
   const jobDevice = params.device ?? (params.account === undefined ? null : primaryDeviceId(host.db));
   const placement = placeWorker(placeInputOf(host, bot, folder, jobDevice, settings.device, params.engine ?? null, params.account ?? null));
   if (params.device !== undefined && !placement.placed) throw new MethodError("conflict", waitingProgressOf(placement));
+  if (!placement.placed) return { folder, placement };
+  const device = requireWorkerDevice(host.db, placement.device);
+  const launched = await worktreeFolderFor(host, device, folder, params, settings.worktree === true);
+  if (launched !== null) return { folder: launched, placement };
+  const occupant = activeFolderWorker(activeWorkersWithFolder(host.db, device.id), device.id, folder);
+  if (occupant !== null) {
+    throw new MethodError(
+      "conflict",
+      `a Worker ${occupant.id} is already running in ${folder} on the device ${device.name}. Start with worktree to use its own git worktree, or choose another folder.`,
+    );
+  }
   return { folder, placement };
+}
+
+async function worktreeFolderFor(
+  host: WorkerHost,
+  device: Awaited<ReturnType<typeof requireWorkerDevice>>,
+  folder: string,
+  params: Params<"worker.start">,
+  byDefault: boolean,
+): Promise<string | null> {
+  if (params.worktree === false || (params.worktree === undefined && !byDefault)) return null;
+  if (device.kind === "joined") {
+    if (params.worktree === true) throw new MethodError("invalid_params", "a worktree needs the main device or an ssh device");
+    return null;
+  }
+  const source = openSource(device, host.dataDir, host.runEnv).source;
+  const worktree = await createWorkerWorktree(source, folder, params.id);
+  if (worktree.created) return worktree.folder;
+  if (params.worktree === true) throw new MethodError("invalid_params", `the folder ${folder} is not a git repository`);
+  return null;
+}
+
+function activeWorkersWithFolder(db: DatabaseSync, device: string) {
+  return db
+    .prepare(
+      `SELECT id, device_id, folder FROM workers
+       WHERE device_id = ? AND folder IS NOT NULL AND status NOT IN ('done', 'failed', 'cancelled', 'stale')`,
+    )
+    .all(device)
+    .map((row) => ({ id: text(row, "id"), device: text(row, "device_id"), folder: text(row, "folder") }));
 }
 
 function engineOf(engine: string | null | undefined): WorkerEngine | null {
@@ -463,11 +504,11 @@ function problemWith(device: Device): string | null {
 }
 
 export function launchesOnStart(
-  params: Pick<Params<"worker.start">, "kind" | "engine" | "status" | "folder" | "device" | "adapter">,
+  params: Pick<Params<"worker.start">, "kind" | "engine" | "status" | "folder" | "device" | "adapter" | "worktree">,
 ): boolean {
-  const asked = params.folder !== undefined || params.device !== undefined;
+  const asked = params.folder !== undefined || params.device !== undefined || params.worktree !== undefined;
   if (!LAUNCH_KINDS.has(params.kind) || params.status !== undefined || params.adapter !== undefined) {
-    if (asked) throw new MethodError("invalid_params", "only a terminal or local-agent worker with no status and no adapter takes a folder or a device");
+    if (asked) throw new MethodError("invalid_params", "only a terminal or local-agent worker with no status and no adapter takes a folder, a device, or a worktree");
     return false;
   }
   if (asked && !hasLauncher(params.engine)) runEngineOf(params.engine ?? null);

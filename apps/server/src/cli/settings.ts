@@ -35,6 +35,7 @@ export type SettingsArgs =
       readonly historyTokens?: number;
       readonly personName?: string | null;
       readonly replySuggest?: boolean;
+      readonly worktree?: boolean;
       readonly cleanup?: CleanupPolicyPatch;
       readonly image?: ChainEntry | null;
       readonly resetReplyStyle?: true;
@@ -75,7 +76,7 @@ export const SETTINGS_USAGE = `  settings get                         print acco
                [--resume | --no-resume] [--soul-apply auto|approve]
                [--handoff ask|auto] [--handoff-seconds <5-300>]
                [--history-tokens <10000-2000000>]
-               [--name <text> | --no-name] [--reply-suggest on|off]
+               [--name <text> | --no-name] [--reply-suggest on|off] [--worktree on|off]
                [--task <tier> [--model <account> <model> | --no-model]
                  [--task-effort <level> | --no-task-effort]
                  [--chain <account> <model>]... [--no-chain]
@@ -132,6 +133,7 @@ export async function runSettings(args: SettingsArgs, socketPath: string, option
   if (args.historyTokens !== undefined) update["historyTokens"] = args.historyTokens;
   if (args.personName !== undefined) update["personName"] = args.personName;
   if (args.replySuggest !== undefined) update["replySuggest"] = args.replySuggest;
+  if (args.worktree !== undefined) update["worktree"] = args.worktree;
   if (args.task !== undefined) {
     update["task"] = {
       tier: args.task.tier,
@@ -273,7 +275,7 @@ function formatSettings(settings: Settings): string {
       ? "-"
       : `built ${settings.replyStyle.builtAt} from ${String(settings.replyStyle.fromCount)}`;
   const image = settings.tasks?.image;
-  const head = `permission: ${settings.permission}\neffort: ${settings.effort ?? "-"}\ndevice: ${settings.device ?? "-"}\nfolder: ${settings.folder ?? "-"}\nresume: ${settings.resume === false ? "off" : "on"}\nsoul-apply: ${settings.soulApply ?? "auto"}\nhandoff: ${settings.handoff?.default ?? "ask"}\nhandoff-seconds: ${String(handoffSeconds)}\nhistory-tokens: ${String(settings.historyTokens ?? 160_000)}\nname: ${settings.personName ?? "-"}\nreply suggestions: ${settings.replySuggest === false ? "off" : "on"}\nreply-style: ${replyStyle}\nimage: ${image === undefined || image === null ? "-" : formatEntry(image)}\n${cleanupLine}`;
+  const head = `permission: ${settings.permission}\neffort: ${settings.effort ?? "-"}\ndevice: ${settings.device ?? "-"}\nfolder: ${settings.folder ?? "-"}\nresume: ${settings.resume === false ? "off" : "on"}\nsoul-apply: ${settings.soulApply ?? "auto"}\nhandoff: ${settings.handoff?.default ?? "ask"}\nhandoff-seconds: ${String(handoffSeconds)}\nhistory-tokens: ${String(settings.historyTokens ?? 160_000)}\nname: ${settings.personName ?? "-"}\nreply suggestions: ${settings.replySuggest === false ? "off" : "on"}\nworktree: ${settings.worktree === true ? "on" : "off"}\nreply-style: ${replyStyle}\nimage: ${image === undefined || image === null ? "-" : formatEntry(image)}\n${cleanupLine}`;
   if (settings.tasks === undefined) return head;
   const lines = TASK_TIERS.map((tier) => {
     const row = settings.tasks?.[tier];
@@ -370,6 +372,7 @@ function parseSet(argv: readonly string[]): SetArgs {
   let historyTokens: number | undefined;
   let personName: string | null | undefined;
   let replySuggest: boolean | undefined;
+  let worktree: boolean | undefined;
   let resetReplyStyle = false;
   let reset = false;
   let cleanup: CleanupPolicyPatch = {};
@@ -594,6 +597,14 @@ function parseSet(argv: readonly string[]): SetArgs {
       index = read.index;
       continue;
     }
+    if (token === "--worktree" || token.startsWith("--worktree=")) {
+      if (worktree !== undefined) throw new UsageError("--worktree was given twice");
+      const read = readValue(argv, index, "--worktree");
+      if (read.value !== "on" && read.value !== "off") throw new UsageError("usage: classify settings set --worktree on|off");
+      worktree = read.value === "on";
+      index = read.index;
+      continue;
+    }
     if (token === "--reset-reply-style") {
       if (resetReplyStyle) throw new UsageError("--reset-reply-style was given twice");
       resetReplyStyle = true;
@@ -756,7 +767,7 @@ function parseSet(argv: readonly string[]): SetArgs {
   const hasSetting =
     effort !== undefined || clearEffort || device !== undefined || clearDevice || folder !== undefined || clearFolder ||
     resume !== undefined || soulApply !== undefined || handoff !== undefined || handoffSeconds !== undefined ||
-    historyTokens !== undefined || personName !== undefined || replySuggest !== undefined ||
+    historyTokens !== undefined || personName !== undefined || replySuggest !== undefined || worktree !== undefined ||
     taskFields || botId !== undefined || botEffort !== undefined || clearBotEffort || chainEntries.length > 0 || clearChain ||
     image !== undefined || clearImage || resetReplyStyle || Object.keys(cleanup).length > 0 ||
     voiceSpeaker !== undefined || voiceExternalUrl !== undefined || voiceApiKey !== undefined || voiceKeyPrompt || voiceInstall || voiceInstallGpu ||
@@ -776,6 +787,7 @@ function parseSet(argv: readonly string[]): SetArgs {
     ...(historyTokens === undefined ? {} : { historyTokens }),
     ...(personName === undefined ? {} : { personName }),
     ...(replySuggest === undefined ? {} : { replySuggest }),
+    ...(worktree === undefined ? {} : { worktree }),
     ...(Object.keys(cleanup).length === 0 ? {} : { cleanup }),
     ...(image !== undefined ? { image } : clearImage ? { image: null } : {}),
     ...(resetReplyStyle ? { resetReplyStyle: true as const } : {}),

@@ -289,6 +289,8 @@ async function startSsh(
   id: string,
   prompt: string,
 ): Promise<void> {
+  const folder = join(world.work, id);
+  mkdirSync(folder, { recursive: true });
   await callMethod(world.daemon.socketPath, "worker.start", {
     id,
     title: id,
@@ -296,7 +298,7 @@ async function startSsh(
     prompt,
     bot: "bot-1",
     engine: "grok",
-    folder: world.work,
+    folder,
     device: "dev-ssh",
   });
 }

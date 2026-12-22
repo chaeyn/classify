@@ -35,6 +35,10 @@ describe("classify settings set --reply-suggest", () => {
   it("sets reply suggestions on and off", () => {
     expect(parseSettingsArgs(["set", "--reply-suggest", "on"])).toMatchObject({ action: "set", replySuggest: true });
     expect(parseSettingsArgs(["set", "--reply-suggest=off"])).toMatchObject({ action: "set", replySuggest: false });
+    expect(parseSettingsArgs(["set", "--worktree", "on"])).toMatchObject({ action: "set", worktree: true });
+    expect(parseSettingsArgs(["set", "--worktree=off"])).toMatchObject({ action: "set", worktree: false });
+    expect(() => parseSettingsArgs(["set", "--worktree", "maybe"])).toThrow(UsageError);
+    expect(() => parseSettingsArgs(["set", "--worktree", "on", "--worktree", "off"])).toThrow(UsageError);
   });
 
   it("refuses a bad value or a repeated flag", () => {
