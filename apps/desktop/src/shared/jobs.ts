@@ -4,6 +4,7 @@ import type { DeviceChoice } from './server-devices'
 export type { JobStatus, WorkerCapability, WorkerStatus } from '@chaeyn/maru-jobs'
 
 export type WorkerView = BaseWorkerView & {
+  readonly activity?: string
   readonly conversationId?: string
   readonly teamId?: string
   readonly deviceId?: string

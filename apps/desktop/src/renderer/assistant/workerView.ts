@@ -228,13 +228,14 @@ export function workerActivityLine(worker: WorkerView): string | null {
   const live = isLiveWorker(worker)
   const lastStep = worker.transcript?.findLast((turn) => turn.kind === 'tool')
   const step = lastStep?.kind === 'tool' ? stepLine(lastStep, live) : null
+  const activity = worker.activity?.trim() || null
   const progress = worker.progress?.trim() || null
   const output =
     worker.output
       ?.split('\n')
       .map(meaningfulLine)
       .findLast((line) => line !== null) ?? null
-  return (live ? (step ?? progress) : (progress ?? step)) ?? output
+  return (live ? (step ?? activity ?? progress) : (progress ?? activity ?? step)) ?? output
 }
 
 export function workerActivityTitle(worker: WorkerView): string | undefined {

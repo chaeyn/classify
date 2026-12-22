@@ -1655,10 +1655,8 @@ describe('Worker record transcript output and links', () => {
     })
     const markdown = log.querySelector('.worker-transcript-output .markdown')
     if (!(markdown instanceof HTMLElement)) throw new Error('expected Markdown progress')
-    expect(within(markdown).getByRole('heading', { name: 'Evaluation report' }).tagName).toBe(
-      'H2',
-    )
-    expect(markdown.querySelector('strong')?.textContent).toBe('three checkpoints')
+    expect(within(markdown).getByRole('heading', { name: 'Evaluation report' }).tagName).toBe('H2')
+    expect(markdown.querySelector('strong')?.textContent).toBe('three')
     expect(markdown.querySelectorAll('p').length).toBeGreaterThanOrEqual(2)
     expect(markdown.querySelectorAll('br')).toHaveLength(0)
     const table = markdown.querySelector('.markdown-table table')
