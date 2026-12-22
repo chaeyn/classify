@@ -15,7 +15,7 @@ import {
 } from 'react'
 import { avatarColor } from '../../shared/bot-appearance'
 import { mainSessionKey, type Agent, type Session } from '../../shared/assistant'
-import type { BotTeam } from '../../shared/teamModel'
+import { normalizeTeamMembers, type BotTeam } from '../../shared/teamModel'
 import { useResolvedAppearance } from './botAppearance'
 import {
   loadBotOrder,
@@ -53,6 +53,7 @@ import { SidebarUpdateButton } from './SidebarUpdateButton'
 import { ManageTeamDialog } from './ManageTeamDialog'
 import { setAgentMuted, setGroupMuted, useNotificationSettings } from './notificationPrefs'
 import { NewTeamDialog } from './NewTeamDialog'
+import { updateTeamOptimistic } from './teamMutations'
 import { loadPinnedBots, pinBot, savePinnedBots, subscribePinnedBots, unpinBot } from './pinnedBots'
 import { PanelResizeHandle } from './PanelResizeHandle'
 import { useServerConnectors, useServerConnectorsApi } from './useServerConnectors'
@@ -158,11 +159,13 @@ type DragPayload = {
   agentId: string
 }
 
-type BotDropTarget = DragPayload & { position: BotDropPosition }
+type BotRowDropZone = BotDropPosition | 'add'
+
+type BotDropTarget = DragPayload & { position: BotRowDropZone }
 
 type BotReorderProps = {
   dragging: boolean
-  dropPosition?: BotDropPosition
+  dropPosition?: BotRowDropZone
   onDragStart(event: DragEvent<HTMLButtonElement>): void
   onDragOver(event: DragEvent<HTMLButtonElement>): void
   onDragLeave(event: DragEvent<HTMLButtonElement>): void
@@ -171,16 +174,31 @@ type BotReorderProps = {
   onKeyDown(event: KeyboardEvent<HTMLButtonElement>): void
 }
 
-function botDropPosition(
+type TeamDropProps = {
+  dropTarget: boolean
+  onDragOver(event: DragEvent<HTMLButtonElement>): void
+  onDragLeave(event: DragEvent<HTMLButtonElement>): void
+  onDrop(event: DragEvent<HTMLButtonElement>): void
+}
+
+function botDropZone(
   event: DragEvent<HTMLButtonElement>,
   section: BotSection,
   layout: RosterLayout,
-): BotDropPosition {
+): BotRowDropZone {
   const { left, width, top, height } = event.currentTarget.getBoundingClientRect()
   if (section === 'pinned' && layout !== 'rail') {
-    return event.clientX >= left + width / 2 ? 'after' : 'before'
+    const edge = width / 3
+    const x = event.clientX - left
+    if (x < edge) return 'before'
+    if (x > width - edge) return 'after'
+    return 'add'
   }
-  return event.clientY >= top + height / 2 ? 'after' : 'before'
+  const edge = height / 3
+  const y = event.clientY - top
+  if (y < edge) return 'before'
+  if (y > height - edge) return 'after'
+  return 'add'
 }
 
 function crossSectionAllowed(from: BotSection, to: BotSection): boolean {
@@ -231,6 +249,7 @@ function GroupRow({
   selected,
   unread,
   layout,
+  drop,
   onSelect,
   onEdit,
   onDelete,
@@ -241,6 +260,7 @@ function GroupRow({
   selected: boolean
   unread: number
   layout: RosterLayout
+  drop: TeamDropProps
   onSelect(): void
   onEdit(): void
   onDelete(): void
@@ -275,10 +295,14 @@ function GroupRow({
             type="button"
             className={compact ? 'team-row team-row-rail' : 'team-row'}
             data-pending={pending || undefined}
+            data-drop-target={drop.dropTarget ? 'add' : undefined}
             aria-busy={pending || undefined}
             aria-pressed={selected}
             aria-label={`${group.name}, ${botCount}`}
             onClick={onSelect}
+            onDragOver={drop.onDragOver}
+            onDragLeave={drop.onDragLeave}
+            onDrop={drop.onDrop}
           >
             <GroupAvatars memberIds={group.memberIds} agents={agents} />
             {!compact && (
@@ -786,17 +810,20 @@ export function Sidebar({
   }, [agents, hiddenIds, pinnedSet])
   const [editing, setEditing] = useState<Agent | null>(null)
   const [deleting, setDeleting] = useState<Agent | null>(null)
-  const [creatingGroup, setCreatingGroup] = useState(false)
+  const [creatingGroup, setCreatingGroup] = useState<{
+    memberIds: readonly string[]
+    leaderId: string | null
+  } | null>(null)
   const [createdOpen, setCreatedOpen] = useState(true)
   const [groupsOpen, setGroupsOpen] = useState(true)
   const [hiddenOpen, setHiddenOpen] = useState(false)
   const [firstSection, setFirstSection] = useState<SidebarSection>(() => {
     try {
-      return window.localStorage.getItem(SIDEBAR_FIRST_SECTION_KEY) === 'groups'
-        ? 'groups'
-        : 'created'
+      return window.localStorage.getItem(SIDEBAR_FIRST_SECTION_KEY) === 'created'
+        ? 'created'
+        : 'groups'
     } catch {
-      return 'created'
+      return 'groups'
     }
   })
   const [managingGroup, setManagingGroup] = useState<{
@@ -843,6 +870,7 @@ export function Sidebar({
   const dragRef = useRef<DragPayload | null>(null)
   const [dragging, setDragging] = useState<DragPayload | null>(null)
   const [dropTarget, setDropTarget] = useState<BotDropTarget | null>(null)
+  const [teamDropTarget, setTeamDropTarget] = useState<string | null>(null)
   const [hiddenHeaderTarget, setHiddenHeaderTarget] = useState<BotDropPosition | null>(null)
   const hiddenOpenTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const sectionDragRef = useRef<SidebarSection | null>(null)
@@ -907,6 +935,7 @@ export function Sidebar({
     dragRef.current = null
     setDragging(null)
     setDropTarget(null)
+    setTeamDropTarget(null)
     setHiddenHeaderTarget(null)
     clearHiddenOpenTimer()
   }
@@ -988,29 +1017,33 @@ export function Sidebar({
       dragRef.current = payload
       setDragging(payload)
       setDropTarget(null)
+      setTeamDropTarget(null)
       setHiddenHeaderTarget(null)
       if (event.dataTransfer) {
-        event.dataTransfer.effectAllowed = 'move'
+        event.dataTransfer.effectAllowed = 'copyMove'
         event.dataTransfer.setData(BOT_DRAG_MIME, JSON.stringify(payload))
         event.dataTransfer.setData('text/plain', agentId)
       }
     },
     onDragOver: (event) => {
       const active = dragRef.current ?? parseDragPayload(event.dataTransfer)
-      if (!active || (active.section !== section && !crossSectionAllowed(active.section, section)))
-        return
+      if (!active) return
+      const zone = botDropZone(event, section, layout)
+      const sameSection = active.section === section
+      if (!sameSection && !crossSectionAllowed(active.section, section) && zone !== 'add') return
       event.preventDefault()
-      if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
-      if (active.section === section && active.agentId === agentId) {
+      if (event.dataTransfer) event.dataTransfer.dropEffect = zone === 'add' ? 'copy' : 'move'
+      setHiddenHeaderTarget(null)
+      setTeamDropTarget(null)
+      clearHiddenOpenTimer()
+      if (sameSection && active.agentId === agentId) {
         setDropTarget(null)
         return
       }
-      const position = botDropPosition(event, section, layout)
-      setHiddenHeaderTarget(null)
       setDropTarget((current) =>
-        current?.section === section && current.agentId === agentId && current.position === position
+        current?.section === section && current.agentId === agentId && current.position === zone
           ? current
-          : { section, agentId, position },
+          : { section, agentId, position: zone },
       )
     },
     onDragLeave: (event) => {
@@ -1022,18 +1055,22 @@ export function Sidebar({
     },
     onDrop: (event) => {
       const active = dragRef.current ?? parseDragPayload(event.dataTransfer)
-      const position = botDropPosition(event, section, layout)
+      const zone = botDropZone(event, section, layout)
       clearDrag()
-      if (!active) return
-      if (active.section === section) {
-        if (active.agentId === agentId) return
+      if (!active || active.agentId === agentId) return
+      if (zone === 'add') {
         event.preventDefault()
-        reorderSection(section, active.agentId, agentId, position)
+        setCreatingGroup({ memberIds: [active.agentId, agentId], leaderId: agentId })
+        return
+      }
+      if (active.section === section) {
+        event.preventDefault()
+        reorderSection(section, active.agentId, agentId, zone)
         return
       }
       if (!crossSectionAllowed(active.section, section)) return
       event.preventDefault()
-      moveAcross(active, section, agentId, position)
+      moveAcross(active, section, agentId, zone)
     },
     onDragEnd: clearDrag,
     onKeyDown: (event) => {
@@ -1053,6 +1090,38 @@ export function Sidebar({
     },
   })
 
+  const teamMemberAddition = (group: BotTeam, agentId: string): string[] | null => {
+    if (group.memberIds.includes(agentId)) return null
+    return normalizeTeamMembers(group.coordinatorId, [...group.memberIds, agentId])
+  }
+
+  const teamDropPropsFor = (group: BotTeam): TeamDropProps => ({
+    dropTarget: teamDropTarget === group.id,
+    onDragOver: (event) => {
+      const active = dragRef.current ?? parseDragPayload(event.dataTransfer)
+      if (!active || !teamMemberAddition(group, active.agentId)) return
+      event.preventDefault()
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'
+      setDropTarget(null)
+      setHiddenHeaderTarget(null)
+      clearHiddenOpenTimer()
+      setTeamDropTarget((current) => (current === group.id ? current : group.id))
+    },
+    onDragLeave: (event) => {
+      const related = event.relatedTarget as Node | null
+      if (related && event.currentTarget.contains(related)) return
+      setTeamDropTarget((current) => (current === group.id ? null : current))
+    },
+    onDrop: (event) => {
+      const active = dragRef.current ?? parseDragPayload(event.dataTransfer)
+      const memberIds = active ? teamMemberAddition(group, active.agentId) : null
+      clearDrag()
+      if (!active || !memberIds) return
+      event.preventDefault()
+      void updateTeamOptimistic(store, group.id, { name: group.name, memberIds })
+    },
+  })
+
   const hiddenHeaderDropProps = {
     onDragOver: (event: DragEvent<HTMLDivElement>) => {
       const active = dragRef.current ?? parseDragPayload(event.dataTransfer)
@@ -1061,6 +1130,7 @@ export function Sidebar({
       event.preventDefault()
       if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
       setDropTarget(null)
+      setTeamDropTarget(null)
       setHiddenHeaderTarget('after')
       if (!hiddenOpen && hidden.length > 0 && hiddenOpenTimer.current === null) {
         hiddenOpenTimer.current = setTimeout(() => {
@@ -1231,7 +1301,7 @@ export function Sidebar({
             icon="plus"
             size="sm"
             hintSide="right"
-            onClick={() => setCreatingGroup(true)}
+            onClick={() => setCreatingGroup({ memberIds: [], leaderId: null })}
           />
         </div>
       )}
@@ -1247,6 +1317,7 @@ export function Sidebar({
                   selected={view?.kind === 'group' && view.groupId === group.id}
                   unread={teamUnread(sessions, group.sessionKey, view?.session?.key ?? null)}
                   layout={layout}
+                  drop={teamDropPropsFor(group)}
                   onSelect={() => {
                     store.dispatch({
                       type: 'select-group',
@@ -1345,7 +1416,7 @@ export function Sidebar({
               label={t('sidebar.newTeam')}
               icon="plus"
               hintSide="right"
-              onClick={() => setCreatingGroup(true)}
+              onClick={() => setCreatingGroup({ memberIds: [], leaderId: null })}
             />
             <IconButton
               label={connectAppsLabel(t, attention)}
@@ -1396,7 +1467,14 @@ export function Sidebar({
       {deleting && (
         <DeleteBotDialog key={deleting.id} agent={deleting} onClose={() => setDeleting(null)} />
       )}
-      {creatingGroup && <NewTeamDialog agents={agents} onClose={() => setCreatingGroup(false)} />}
+      {creatingGroup && (
+        <NewTeamDialog
+          agents={agents}
+          initialMemberIds={creatingGroup.memberIds}
+          initialLeaderId={creatingGroup.leaderId}
+          onClose={() => setCreatingGroup(null)}
+        />
+      )}
       {managingGroup && (
         <ManageTeamDialog
           key={`${managingGroup.group.id}:${managingGroup.mode}`}

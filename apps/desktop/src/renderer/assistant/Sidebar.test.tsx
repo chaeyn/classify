@@ -275,17 +275,17 @@ describe('Sidebar roster', () => {
     await renderSidebar()
     const createdToggle = screen.getByRole('button', { name: 'Bots' })
     const groupsToggle = screen.getByRole('button', { name: 'Teams' })
-    const created = createdToggle.closest('.sidebar-category')
-    const groupsHeader = groupsToggle.closest('.sidebar-section-header')
-    if (!created || !groupsHeader) throw new Error('Sidebar categories are missing')
+    const groups = groupsToggle.closest('.sidebar-category')
+    const createdHeader = createdToggle.closest('.sidebar-section-header')
+    if (!groups || !createdHeader) throw new Error('Sidebar categories are missing')
 
     fireEvent.click(createdToggle)
-    fireEvent.dragStart(groupsHeader)
-    fireEvent.dragOver(created)
-    expect(created.getAttribute('data-drop-target')).toBe('before')
-    fireEvent.drop(created)
+    fireEvent.dragStart(createdHeader)
+    fireEvent.dragOver(groups)
+    expect(groups.getAttribute('data-drop-target')).toBe('before')
+    fireEvent.drop(groups)
     expect(
-      groupsToggle.compareDocumentPosition(createdToggle) & Node.DOCUMENT_POSITION_FOLLOWING,
+      createdToggle.compareDocumentPosition(groupsToggle) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
     expect(createdToggle.getAttribute('aria-expanded')).toBe('false')
 
@@ -293,7 +293,7 @@ describe('Sidebar roster', () => {
     await renderSidebar()
     expect(
       screen.getAllByRole('button', { name: /^(Bots|Teams)$/ }).map((button) => button.textContent),
-    ).toEqual(['Teams', 'Bots'])
+    ).toEqual(['Bots', 'Teams'])
   })
 
   it('badges each bot with the unread replies across its chats', async () => {
@@ -842,7 +842,7 @@ describe('Sidebar roster', () => {
       )
 
     setCollapsed(true)
-    expect(railLists()).toEqual(['Bots', 'Teams'])
+    expect(railLists()).toEqual(['Teams', 'Bots'])
     expect(railBotNames()[0]).toMatch(/^Writing/)
 
     setCollapsed(false)
@@ -857,7 +857,7 @@ describe('Sidebar roster', () => {
     fireEvent.drop(createdCategory)
 
     setCollapsed(true)
-    expect(railLists()).toEqual(['Teams', 'Bots'])
+    expect(railLists()).toEqual(['Bots', 'Teams'])
     expect(railBotNames()[0]).toMatch(/^Writing/)
   })
 
@@ -916,6 +916,87 @@ describe('Sidebar roster', () => {
     expect(botNames()).toEqual(['Writing', 'Chief', 'Research'])
   })
 
+  it('reorders bots at row edges and opens New team from the row body', async () => {
+    await renderSidebar({ width: 272 })
+    const unpinnedList = () => screen.getByRole('list', { name: 'Bots' })
+    const botNames = () =>
+      Array.from(unpinnedList().querySelectorAll('.bot-row-name'), (name) => name.textContent)
+    const writing = within(unpinnedList()).getByRole('button', { name: /Writing/ })
+    const chief = within(unpinnedList()).getByRole('button', { name: /Chief/ })
+    vi.spyOn(chief, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 30))
+
+    fireEvent.dragStart(writing)
+    fireEvent(chief, new MouseEvent('dragover', { bubbles: true, cancelable: true, clientY: 8 }))
+    expect(chief.getAttribute('data-drop-target')).toBe('before')
+    fireEvent(chief, new MouseEvent('drop', { bubbles: true, cancelable: true, clientY: 8 }))
+    fireEvent.dragEnd(writing)
+    expect(screen.queryByRole('dialog', { name: 'New team' })).toBeNull()
+    expect(botNames()).toEqual(['Writing', 'Chief', 'Research'])
+
+    const research = within(unpinnedList()).getByRole('button', { name: /Research/ })
+    vi.spyOn(research, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 30))
+    fireEvent.dragStart(chief)
+    fireEvent(
+      research,
+      new MouseEvent('dragover', { bubbles: true, cancelable: true, clientY: 15 }),
+    )
+    expect(research.getAttribute('data-drop-target')).toBe('add')
+    fireEvent(research, new MouseEvent('drop', { bubbles: true, cancelable: true, clientY: 15 }))
+    fireEvent.dragEnd(chief)
+
+    const dialog = screen.getByRole('dialog', { name: 'New team' })
+    const checked = (name: string) =>
+      (within(dialog).getByRole('checkbox', { name: new RegExp(name) }) as HTMLInputElement).checked
+    expect(checked('Chief')).toBe(true)
+    expect(checked('Research')).toBe(true)
+    expect(checked('Writing')).toBe(false)
+    expect(
+      (within(dialog).getByRole('radio', { name: /Research/ }) as HTMLInputElement).checked,
+    ).toBe(true)
+  })
+
+  it('reorders rail bots at the edges and opens New team from the rail body', async () => {
+    await renderSidebar({ collapsed: true, width: 272 })
+    const rail = screen.getByRole('navigation', { name: 'Bots' })
+    const railNames = () =>
+      Array.from(
+        rail.querySelectorAll('.bot-rail-item'),
+        (item) => item.getAttribute('aria-label')?.split(',')[0],
+      )
+    const writing = within(rail).getByRole('button', { name: /Writing/ })
+    const chief = within(rail).getByRole('button', { name: /Chief/ })
+    vi.spyOn(chief, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 40, 40))
+
+    fireEvent.dragStart(writing)
+    fireEvent(chief, new MouseEvent('dragover', { bubbles: true, cancelable: true, clientY: 5 }))
+    expect(chief.getAttribute('data-drop-target')).toBe('before')
+    fireEvent(chief, new MouseEvent('drop', { bubbles: true, cancelable: true, clientY: 5 }))
+    fireEvent.dragEnd(writing)
+    expect(screen.queryByRole('dialog', { name: 'New team' })).toBeNull()
+    expect(railNames()).toEqual(['Writing', 'Chief', 'Research'])
+
+    const research = within(rail).getByRole('button', { name: /Research/ })
+    vi.spyOn(research, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 40, 40))
+    const movedChief = within(rail).getByRole('button', { name: /Chief/ })
+    fireEvent.dragStart(movedChief)
+    fireEvent(
+      research,
+      new MouseEvent('dragover', { bubbles: true, cancelable: true, clientY: 20 }),
+    )
+    expect(research.getAttribute('data-drop-target')).toBe('add')
+    fireEvent(research, new MouseEvent('drop', { bubbles: true, cancelable: true, clientY: 20 }))
+    fireEvent.dragEnd(movedChief)
+
+    const dialog = screen.getByRole('dialog', { name: 'New team' })
+    const checked = (name: string) =>
+      (within(dialog).getByRole('checkbox', { name: new RegExp(name) }) as HTMLInputElement).checked
+    expect(checked('Chief')).toBe(true)
+    expect(checked('Research')).toBe(true)
+    expect(
+      (within(dialog).getByRole('radio', { name: /Research/ }) as HTMLInputElement).checked,
+    ).toBe(true)
+  })
+
   it('reorders pinned bots among pins, blocks cross-section drags, and survives reload', async () => {
     savePinnedBots(['chief', 'research'])
     await renderSidebar({ width: 272 })
@@ -931,10 +1012,11 @@ describe('Sidebar roster', () => {
     const writing = within(screen.getByRole('list', { name: 'Bots' })).getByRole('button', {
       name: /Writing/,
     })
+    vi.spyOn(writing, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 30))
 
     fireEvent.dragStart(research)
-    fireEvent.dragOver(writing)
-    fireEvent.drop(writing)
+    fireEvent(writing, new MouseEvent('dragover', { bubbles: true, cancelable: true, clientY: 8 }))
+    fireEvent(writing, new MouseEvent('drop', { bubbles: true, cancelable: true, clientY: 8 }))
     fireEvent.dragEnd(research)
     expect(pinnedNames()).toEqual(['Chief', 'Research'])
     expect(loadPinnedBots()).toEqual(['chief', 'research'])
@@ -1030,7 +1112,7 @@ describe('Sidebar roster', () => {
           .querySelectorAll('.sidebar-section-toggle'),
         (button) => button.textContent,
       )
-    expect(sectionOrder()).toEqual(['Bots', 'Teams', 'Hidden bots 1'])
+    expect(sectionOrder()).toEqual(['Teams', 'Bots', 'Hidden bots 1'])
 
     const createdToggle = screen.getByRole('button', { name: 'Bots' })
     const groupsToggle = screen.getByRole('button', { name: 'Teams' })
@@ -1042,11 +1124,11 @@ describe('Sidebar roster', () => {
     fireEvent.dragOver(hiddenGroup)
     expect(hiddenGroup.getAttribute('data-drop-target')).toBeNull()
     fireEvent.drop(hiddenGroup)
-    expect(sectionOrder()).toEqual(['Bots', 'Teams', 'Hidden bots 1'])
+    expect(sectionOrder()).toEqual(['Teams', 'Bots', 'Hidden bots 1'])
 
     fireEvent.dragOver(createdCategory)
     fireEvent.drop(createdCategory)
-    expect(sectionOrder()).toEqual(['Teams', 'Bots', 'Hidden bots 1'])
+    expect(sectionOrder()).toEqual(['Bots', 'Teams', 'Hidden bots 1'])
 
     fireEvent.click(toggle)
     expect(toggle.getAttribute('aria-expanded')).toBe('true')
@@ -1057,7 +1139,7 @@ describe('Sidebar roster', () => {
       screen.getByRole('navigation', { name: 'Bots' }).querySelectorAll('ul.bot-rail-stack'),
       (list) => list.getAttribute('aria-label'),
     )
-    expect(railLists).toEqual(['Teams', 'Bots'])
+    expect(railLists).toEqual(['Bots', 'Teams'])
     expect(screen.queryByRole('button', { name: /Writing/ })).toBeNull()
     expect(screen.queryByRole('list', { name: 'Hidden bots' })).toBeNull()
 
