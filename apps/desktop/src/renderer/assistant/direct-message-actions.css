@@ -48,11 +48,28 @@
   min-height: 0;
 }
 
-.message[data-actions-aside][data-role='user'] {
+.message[data-actions-aside][data-role='user']:has(> .bubble) {
+  align-self: stretch;
+  width: auto;
+  anchor-scope: --message-bubble;
+}
+
+.message[data-actions-aside][data-role='user']:has(> .bubble) > .bubble {
+  anchor-name: --message-bubble;
+}
+
+.message[data-actions-aside=''][data-role='user']:has(> .bubble) > .message-actions {
+  position-anchor: --message-bubble;
+  inset-block-end: anchor(bottom);
+  inset-inline-start: auto;
+  inset-inline-end: anchor(start);
+}
+
+.message[data-actions-aside][data-role='user']:not(:has(> .bubble)) {
   align-self: flex-end;
 }
 
-.message[data-actions-aside=''][data-role='user'] > .message-actions {
+.message[data-actions-aside=''][data-role='user']:not(:has(> .bubble)) > .message-actions {
   inset-inline-start: auto;
   inset-inline-end: 100%;
 }
