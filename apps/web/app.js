@@ -2,14 +2,12 @@ document.documentElement.classList.add("has-js");
 
 const TEXT = {
   en: {
-    stop: "Stop",
     copied: "Copied",
     copyFailed: "Select it",
     copiedStatus: "Command copied to clipboard.",
     copyFailedStatus: "Could not copy. Select the command and copy it.",
   },
   ko: {
-    stop: "멈추기",
     copied: "복사됨",
     copyFailed: "직접 선택",
     copiedStatus: "명령을 클립보드에 복사했어요.",
@@ -60,28 +58,81 @@ function initTabs() {
 
 function initDemo() {
   for (const demo of document.querySelectorAll("[data-demo]")) {
-    const image = demo.querySelector("img");
+    const video = demo.querySelector("video");
     const button = demo.querySelector("[data-demo-button]");
-    const label = demo.querySelector("[data-demo-label]");
-    const poster = image.getAttribute("src");
-    const idle = label.textContent;
-    let timer = 0;
-
-    const show = (playing) => {
-      window.clearTimeout(timer);
-      demo.toggleAttribute("data-playing", playing);
-      image.src = playing ? image.dataset.clip : poster;
-      label.textContent = playing ? TEXT.stop : idle;
+    const rest = () => {
+      video.controls = false;
+      button.hidden = false;
     };
-
-    image.addEventListener("load", () => {
-      if (!demo.hasAttribute("data-playing")) return;
-      window.clearTimeout(timer);
-      timer = window.setTimeout(() => show(false), Number(image.dataset.seconds) * 1000);
+    rest();
+    button.addEventListener("click", () => {
+      button.hidden = true;
+      video.controls = true;
+      video.focus();
+      video.play().catch(() => {});
     });
-    button.hidden = false;
-    button.addEventListener("click", () => show(!demo.hasAttribute("data-playing")));
+    video.addEventListener("ended", () => {
+      const inside = demo.contains(document.activeElement);
+      rest();
+      if (inside) button.focus({ preventScroll: true });
+    });
   }
+}
+
+function initScene() {
+  const scene = document.querySelector("[data-scene]");
+  const stage = scene.querySelector(".stage");
+  const beats = Array.from(scene.querySelectorAll(".beats li"));
+  const turns = Array.from(scene.querySelectorAll(".turn"));
+  const seats = Array.from(scene.querySelectorAll(".seat"));
+  const words = scene.querySelector(".seats").dataset;
+  const roomy = window.matchMedia("(prefers-reduced-motion: no-preference) and (min-height: 35rem)");
+  const last = turns.length * beats.length - 1;
+  let shown = -1;
+  let frame = 0;
+
+  const show = (beat) => {
+    if (beat === shown) return;
+    shown = beat;
+    const round = Math.floor(beat / beats.length);
+    const phase = beat % beats.length;
+    scene.dataset.phase = String(phase);
+    for (const [index, item] of beats.entries()) item.toggleAttribute("data-on", index === phase);
+    for (const [index, turn] of turns.entries()) {
+      const answered = index < round || (index === round && phase === 3);
+      turn.dataset.state = index > round ? "ahead" : answered ? "answered" : "asked";
+      turn.toggleAttribute("data-now", index === round);
+    }
+    const { answer, read } = turns[round].dataset;
+    for (const seat of seats) {
+      const bot = seat.dataset.seat;
+      const role = bot === answer ? "answer" : bot === read ? "read" : "skip";
+      seat.dataset.role = phase < 2 ? "waiting" : role;
+      seat.querySelector(".role").textContent = words[role];
+    }
+  };
+
+  const follow = () => {
+    frame = 0;
+    if (!roomy.matches) return;
+    const room = scene.offsetHeight - stage.offsetHeight;
+    const gone = parseFloat(getComputedStyle(stage).top) - scene.getBoundingClientRect().top;
+    const progress = Math.min(1, Math.max(0, gone / room));
+    scene.style.setProperty("--progress", progress.toFixed(4));
+    show(Math.min(last, Math.floor(progress * (last + 1))));
+  };
+  const queue = () => {
+    if (!frame) frame = window.requestAnimationFrame(follow);
+  };
+  const arrange = () => {
+    scene.toggleAttribute("data-live", roomy.matches);
+    if (!roomy.matches) show(last);
+    queue();
+  };
+  roomy.addEventListener("change", arrange);
+  window.addEventListener("scroll", queue, { passive: true });
+  window.addEventListener("resize", queue);
+  arrange();
 }
 
 function initFix() {
@@ -197,21 +248,8 @@ function initEntrances() {
     for (const target of document.querySelectorAll(selector)) observer.observe(target);
     return observer;
   };
-  observe("[data-enter]:not(.plan, .flow-step)", 8);
+  observe("[data-enter]:not(.plan)", 8);
   observe(".plan[data-enter]", 30);
-  const flow = observe(".flow-step", 35);
-
-  const stage = document.querySelector("[data-routing]");
-  const replay = stage.querySelector("[data-replay]");
-  replay.hidden = false;
-  replay.addEventListener("click", () => {
-    const steps = stage.querySelectorAll(".flow-step");
-    for (const step of steps) step.dataset.enter = "wait";
-    if (stage.getBoundingClientRect().top < 0) stage.scrollIntoView({ block: "start", behavior: "instant" });
-    window.requestAnimationFrame(() => {
-      for (const step of steps) flow.observe(step);
-    });
-  });
 }
 
 function initGaze() {
@@ -246,6 +284,7 @@ function initGaze() {
 
 initTabs();
 initDemo();
+initScene();
 initFix();
 initMenu();
 initCopyButtons();

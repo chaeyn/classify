@@ -140,12 +140,29 @@ for (const name of pages) test(`${name}: team routing comes first after the hero
   assert.doesNotMatch(html, /Your own AI bots, <span>on your machines|testimonial|TODO/i);
 });
 
-for (const name of pages) test(`${name}: the routing diagram shows four steps and every role`, () => {
+for (const name of pages) test(`${name}: in the routing scene each post is answered by the bot it is for`, () => {
   const html = read(name);
-  assert.equal(count(html, /class="flow-step /g), 4);
-  assert.deepEqual([...html.matchAll(/class="member is-(\w+)"/g)].map((match) => match[1]), ["work", "work", "answer", "read", "skip"]);
+  const scene = html.slice(html.indexOf("data-scene"), html.indexOf('class="tries"'));
+  assert.equal(count(scene.slice(scene.indexOf('class="beats"'), scene.indexOf('class="scene-body"')), /<li>/g), 4);
+  const names = Object.fromEntries([...scene.matchAll(/data-seat="(\w+)".*?<b>([^<]+)<\/b>/g)].map(([, bot, label]) => [bot, label]));
+  assert.deepEqual(Object.keys(names).sort(), ["chief", "design", "dev", "ops", "research"]);
+  const turns = [...scene.matchAll(/class="turn" data-answer="(\w+)" data-read="(\w*)">[\s\S]*?class="reply">.*?<b>([^<]+)<\/b>/g)];
+  assert.deepEqual(turns.map(([, bot]) => bot), ["research", "design", "ops"]);
+  for (const [, bot, reader, speaker] of turns) {
+    assert.equal(speaker, names[bot]);
+    assert.ok(reader === "" || (reader in names && reader !== bot));
+  }
   assert.equal(count(html, /type="radio" name="mention"/g), 3);
-  assert.ok(html.includes("data-fix-button") && html.includes("data-replay"));
+  assert.ok(html.includes("data-fix-button"));
+});
+
+for (const name of pages) test(`${name}: the demo is an MP4 that waits for a click`, () => {
+  const [tag] = /<video[^>]*>/.exec(read(name));
+  assert.match(tag, /preload="none" controls muted playsinline/);
+  for (const [, file] of tag.matchAll(/(?:src|poster)="\.\/([^"]+)"/g)) assert.ok(existsSync(path.join(web, file)), file);
+  const clip = readFileSync(path.join(web, /src="\.\/([^"]+\.mp4)"/.exec(tag)[1]));
+  assert.ok(clip.length < 2 * 1024 * 1024);
+  assert.ok(clip.indexOf("moov") < clip.indexOf("mdat"), "the index comes before the frames");
 });
 
 test("the page names the routing controls as the app does", () => {

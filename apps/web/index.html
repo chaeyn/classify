@@ -21,7 +21,7 @@
     <meta property="og:image" content="https://classify.chaeyn.com/assets/og-image.png" />
     <meta property="og:image:width" content="1280" />
     <meta property="og:image:height" content="800" />
-    <meta property="og:image:alt" content="The Launch week team chat in Classify. One post asks for competitor prices and a new pricing page, a plan shows Research and Design are done, and the Chief of Staff reports both results." />
+    <meta property="og:image:alt" content="The Launch week team chat in Classify. One post gives Research, Design, and Operations a job each, and all three reply with their own results." />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Classify: Your own team of AI bots, in one chat" />
     <meta name="twitter:description" content="Post once in a team chat and only the right AI bots answer or work. Classify runs on a computer you own, with the AI accounts you already have. Free and open source." />
@@ -136,7 +136,7 @@
           <div class="window">
             <picture>
               <source media="(max-width: 39.99rem)" srcset="./assets/team-narrow.png" width="1280" height="1520" />
-              <img src="./assets/team-room.png" width="1400" height="1600" fetchpriority="high" alt="The Launch week team chat in Classify. One post asks for competitor prices and a new pricing page, a plan shows Research and Design are done, and the Chief of Staff reports both results." />
+              <img src="./assets/team-room.png" width="1400" height="1600" fetchpriority="high" alt="The Launch week team chat in Classify. One post gives Research, Design, and Operations a job each, and all three reply with their own results." />
             </picture>
           </div>
         </div>
@@ -150,79 +150,45 @@
           <p>Most posts in a team chat are meant for one or two bots. So a judge model reads each post first and decides who it is for.</p>
         </header>
 
-        <div class="stage" data-routing>
-          <div class="flow">
-            <div class="flow-step flow-post">
-              <div class="flow-head">
-                <h3><span>1</span> You post once</h3>
-                <p>No need to name anyone.</p>
-              </div>
-              <div class="flow-body">
-                <p class="said" data-beat="1">Friday is launch day. Check how competitors price, and refresh our pricing page.</p>
-              </div>
-            </div>
-            <div class="flow-step flow-judge">
-              <div class="flow-head">
-                <h3><span>2</span> Jev reads it</h3>
-                <p>Once, for the whole team.</p>
-              </div>
-              <div class="flow-body">
-                <div class="judge" data-beat="2">
+        <div class="scene" data-scene>
+          <div class="stage">
+            <ol class="beats">
+              <li><span>1</span> You post</li>
+              <li><span>2</span> Jev reads it</li>
+              <li><span>3</span> The right bot moves</li>
+              <li><span>4</span> That bot answers</li>
+            </ol>
+            <div class="scene-body">
+              <ol class="talk">
+                <li class="turn" data-answer="research" data-read="design">
+                  <p class="said">Did any competitor cut prices this year?</p>
+                  <p class="reply"><svg class="bot bot-mint" aria-hidden="true"><use href="#bot-pebble" /></svg><span><b>Research</b> One did. The one that bills per shipment went down to $0.40.</span></p>
+                </li>
+                <li class="turn" data-answer="design" data-read="dev">
+                  <p class="said">The yearly switch is hard to find on a small phone.</p>
+                  <p class="reply"><svg class="bot bot-butter" aria-hidden="true"><use href="#bot-hex" /></svg><span><b>Design</b> You are right, it sat below the fold. I moved it above the prices.</span></p>
+                </li>
+                <li class="turn" data-answer="ops" data-read="">
+                  <p class="said">Did the backup finish last night?</p>
+                  <p class="reply"><svg class="bot bot-lilac" aria-hidden="true"><use href="#bot-block" /></svg><span><b>Operations</b> Yes, at 03:12. The checksum matches too.</span></p>
+                </li>
+              </ol>
+              <div class="desk">
+                <div class="judge">
                   <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 6 58 32 32 58 6 32Z" /><circle cx="32" cy="32" r="11" /><circle class="judge-pupil" cx="32" cy="32" r="5" /></svg>
                   <b>Jev</b>
                   <span>judge model</span>
                 </div>
-              </div>
-            </div>
-            <div class="flow-step flow-team">
-              <div class="flow-head">
-                <h3><span>3</span> The right bots move</h3>
-                <p>The others stay out of it.</p>
-              </div>
-              <ul class="flow-body members">
-                <li class="member is-work" style="--at: 0">
-                  <svg class="bot bot-mint" aria-hidden="true"><use href="#bot-pebble" /></svg>
-                  <p><b>Research</b> <span>Compares competitor prices</span></p>
-                  <strong class="role">Work</strong>
-                </li>
-                <li class="member is-work" style="--at: 1">
-                  <svg class="bot bot-butter" aria-hidden="true"><use href="#bot-hex" /></svg>
-                  <p><b>Design</b> <span>Refreshes the pricing page</span></p>
-                  <strong class="role">Work</strong>
-                </li>
-                <li class="member is-answer" style="--at: 2">
-                  <svg class="bot bot-ink" aria-hidden="true"><use href="#bot-flower" /></svg>
-                  <p><b>Chief of Staff</b> <span>Waits for both, then reports</span></p>
-                  <strong class="role">Answer</strong>
-                </li>
-                <li class="member is-read" style="--at: 3">
-                  <svg class="bot bot-sky" aria-hidden="true"><use href="#bot-cloud" /></svg>
-                  <p><b>Dev</b> <span>Gets one line, keeps working</span></p>
-                  <strong class="role">Read</strong>
-                </li>
-                <li class="member is-skip" style="--at: 4">
-                  <svg class="bot bot-lilac" aria-hidden="true"><use href="#bot-block" /></svg>
-                  <p><b>Operations</b> <span>Gets nothing</span></p>
-                  <strong class="role">Skip</strong>
-                </li>
-              </ul>
-            </div>
-            <div class="flow-step flow-report">
-              <div class="flow-head">
-                <h3><span>4</span> One bot reports</h3>
-                <p>You get a single answer.</p>
-              </div>
-              <div class="flow-body">
-                <div class="report" data-beat="4">
-                  <p><svg class="bot bot-ink" aria-hidden="true"><use href="#bot-flower" /></svg><b>Chief of Staff</b></p>
-                  <p>Both parts are done. Two competitors charge per seat, one per shipment. The pricing page now has three tiers. Should the yearly price show first?</p>
-                </div>
+                <ul class="seats" data-answer="Answer" data-read="Read" data-skip="Skip">
+                  <li class="seat" data-seat="chief" data-role="skip"><svg class="bot bot-ink" aria-hidden="true"><use href="#bot-flower" /></svg><b>Chief of Staff</b><strong class="role">Skip</strong></li>
+                  <li class="seat" data-seat="research" data-role="skip"><svg class="bot bot-mint" aria-hidden="true"><use href="#bot-pebble" /></svg><b>Research</b><strong class="role">Skip</strong></li>
+                  <li class="seat" data-seat="design" data-role="skip"><svg class="bot bot-butter" aria-hidden="true"><use href="#bot-hex" /></svg><b>Design</b><strong class="role">Skip</strong></li>
+                  <li class="seat" data-seat="dev" data-role="skip"><svg class="bot bot-sky" aria-hidden="true"><use href="#bot-cloud" /></svg><b>Dev</b><strong class="role">Skip</strong></li>
+                  <li class="seat" data-seat="ops" data-role="answer"><svg class="bot bot-lilac" aria-hidden="true"><use href="#bot-block" /></svg><b>Operations</b><strong class="role">Answer</strong></li>
+                </ul>
               </div>
             </div>
           </div>
-          <button type="button" class="replay" data-replay hidden>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V1L7 6l5 5V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z" /></svg>Play again
-          </button>
         </div>
 
         <div class="tries">
@@ -271,13 +237,13 @@
           <article class="try-card try-app">
             <h3>What the app shows</h3>
             <figure>
-              <div class="crop crop-strip" style="--zoom: 3.7; --x: 33.4; --y: 70">
+              <div class="crop crop-strip" style="--zoom: 2; --x: 34; --y: 70">
               <img src="./assets/team-routing.png" width="1440" height="900" loading="lazy" alt="The team chat right after a post: a row with the Chief of Staff and the word Classifying." />
             </div>
               <figcaption>While a post is being read, one row says <b>Classifying...</b></figcaption>
             </figure>
             <figure>
-              <div class="crop crop-menu" style="--zoom: 2.6; --x: 60.3; --y: 46.8">
+              <div class="crop crop-menu" style="--zoom: 2.6; --x: 60.5; --y: 36">
               <img src="./assets/team-menu.png" width="1440" height="900" loading="lazy" alt="The menu of a team post, open on Let another bot answer, with one entry for each other bot." />
             </div>
               <figcaption>The correction sits in the menu of the post itself.</figcaption>
@@ -291,8 +257,8 @@
               <dd>A bot gets a post only when it has a part in it. Posts are never sent to every bot.</dd>
             </div>
             <div>
-              <dt>One bot reports</dt>
-              <dd>When several bots work on a post, one of them collects the results and answers you.</dd>
+              <dt>The bot on the job answers</dt>
+              <dd>Research answers for research, Design for design. Name several bots and each replies for itself.</dd>
             </div>
             <div>
               <dt>No key required</dt>
@@ -327,10 +293,10 @@
         <h2 id="team-title">A team that splits the work</h2>
         <div class="cards">
           <article class="card card-butter" data-enter>
-            <h3>Several tasks, one message</h3>
-            <p>Each task goes to the bot it suits. When one needs the result of another, they run in order.</p>
-            <div class="crop" style="--zoom: 3.3; --x: 33.9; --y: 43.2">
-              <img src="./assets/team-plan.png" width="1440" height="900" loading="lazy" alt="A plan card under the post: Research running, Design running." />
+            <h3>Ask for several things at once</h3>
+            <p>Put every request in one post. Each bot does its part and answers for itself.</p>
+            <div class="crop crop-asks" style="--y: 21">
+              <img src="./assets/team-asks.png" width="1040" height="1440" loading="lazy" alt="One post asks Research, Design, and Operations for three things. Each of the three bots replies with its own result." />
             </div>
           </article>
           <article class="card card-lilac" data-enter>
@@ -354,15 +320,15 @@
 
       <section class="film" id="demo" aria-labelledby="demo-title">
         <div class="film-frame" data-demo>
-          <img src="./assets/demo-poster.webp" data-clip="./assets/demo.webp" data-seconds="20.1" width="1280" height="800" loading="lazy" alt="Classify demo: a post in the Launch week team chat is classified, Research and Design work on it, and the Chief of Staff posts one report." />
+          <video src="./assets/demo.mp4" poster="./assets/demo-poster.webp" width="1920" height="1200" preload="none" controls muted playsinline aria-label="Classify demo video. Design fixes a button on a small phone, then Research, Design, and Operations each answer the next post."></video>
           <button type="button" class="play" data-demo-button hidden>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path data-icon="play" d="M8 5v14l11-7z" /><path data-icon="stop" d="M7 7h10v10H7z" /></svg>
-            <span data-demo-label>Play the demo</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+            <span>Play the demo</span>
           </button>
         </div>
         <div class="film-caption">
-          <h2 id="demo-title">One post, start to finish</h2>
-          <p>One message goes in. Research and Design do the work, and the Chief of Staff reports back. Recorded in the real app, with scripted bots and invented data.</p>
+          <h2 id="demo-title">Four requests, answered by three bots</h2>
+          <p>Design fixes a button. Then one post gives three bots a job, and each one answers. Recorded in the real app, with scripted bots and invented data.</p>
         </div>
       </section>
 
@@ -382,8 +348,7 @@
               <li data-enter><img src="./assets/marks/cloudflare.svg" width="36" height="36" alt="" /><span>Cloudflare</span></li>
               <li data-enter><img src="./assets/marks/icloud.svg" width="36" height="36" alt="" /><span>iCloud</span></li>
               <li data-enter><img src="./assets/marks/flow.svg" width="36" height="36" alt="" /><span>Flow</span></li>
-              <li data-enter><img src="./assets/marks/apple.svg" width="36" height="36" alt="" /><span>Mac</span></li>
-              <li data-enter><img src="./assets/marks/apple.svg" width="36" height="36" alt="" /><span>iPhone</span></li>
+              <li class="tile-wide" data-enter><img src="./assets/marks/apple.svg" width="36" height="36" alt="" /><span>Mac, iPhone</span></li>
           </ul>
         </div>
         <div class="tool-pair">
@@ -482,7 +447,7 @@
               <h3>Other machines</h3>
               <p>Joined, or reached over ssh. Long jobs run here as Workers.</p>
               <ul class="chips">
-                <li><b>GPU box</b> Fix the flaky checkout test</li>
+                <li><b>GPU box</b> Train the delivery time model</li>
                 <li><b>Mac</b> Check the onboarding screens</li>
               </ul>
             </div>
@@ -614,10 +579,10 @@
             </button>
           </div>
           <div class="job" role="tabpanel" id="job-1" aria-labelledby="job-tab-1" tabindex="0">
-            <p class="ask">Friday is launch day. Check how competitors price, and refresh our pricing page.</p>
+            <p class="ask">Friday is launch day. @Research check how competitors price. @Design refresh our pricing page.</p>
             <dl>
-              <div><dt>Runs on</dt><dd>A team: Research and Design do the work, and the leader reports</dd></div>
-              <div><dt>You get</dt><dd>One summary in the team chat, with each bot’s work a click away</dd></div>
+              <div><dt>Runs on</dt><dd>A team: Research and Design each take their part</dd></div>
+              <div><dt>You get</dt><dd>A reply from each bot in the team chat, as it finishes</dd></div>
               <div><dt>You decide</dt><dd>What happens next. Name a bot to ask it directly</dd></div>
             </dl>
             <a href="https://github.com/chaeyn/classify/blob/main/docs/guide/use-a-team.md">Use a team</a>
@@ -669,7 +634,7 @@
           </div>
           <div>
             <dt>Optional</dt>
-            <dd>A TypeSafe key, if you want Jev to route team posts</dd>
+            <dd>A TypeSafe key, if you want Jev to route team posts <small>Strongly recommended. Jev then picks the bot without spending a turn of your leader bot’s model.</small></dd>
           </div>
           <div>
             <dt>At a usage limit</dt>
