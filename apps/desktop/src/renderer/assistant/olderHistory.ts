@@ -12,14 +12,16 @@ export function asSessionHistory(value: Message[] | SessionHistory | null | unde
   messages: Message[]
   hasMore?: boolean
   replace: boolean
+  keepOlder: boolean
 } {
   if (!value || Array.isArray(value)) {
-    return { messages: Array.isArray(value) ? value : [], replace: false }
+    return { messages: Array.isArray(value) ? value : [], replace: false, keepOlder: false }
   }
   return {
     messages: Array.isArray(value.messages) ? value.messages : [],
     hasMore: value.hasMore === true,
     replace: value.replace === true,
+    keepOlder: value.keepOlder === true,
   }
 }
 

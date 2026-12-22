@@ -232,7 +232,10 @@ const assistant: AssistantApi = {
   cancelUpload: (upload) => ipcRenderer.invoke(MEDIA_UPLOAD_CHANNELS.cancel, upload),
   snapshot: () => ipcRenderer.invoke(ASSISTANT_CHANNELS.snapshot),
   openSession: (sessionKey) => ipcRenderer.invoke(ASSISTANT_CHANNELS.openSession, sessionKey),
-  readSession: (sessionKey) => ipcRenderer.invoke(ASSISTANT_CHANNELS.readSession, sessionKey),
+  noteOpen: (sessionKey, newestSeq) =>
+    ipcRenderer.invoke(ASSISTANT_CHANNELS.noteOpen, sessionKey, newestSeq),
+  readSession: (sessionKey, options) =>
+    ipcRenderer.invoke(ASSISTANT_CHANNELS.readSession, sessionKey, options),
   loadOlder: (sessionKey) => ipcRenderer.invoke(ASSISTANT_CHANNELS.loadOlder, sessionKey),
   searchMessages: (input) => ipcRenderer.invoke(ASSISTANT_CHANNELS.searchMessages, input),
   reading: (sessionKey, atBottom) =>

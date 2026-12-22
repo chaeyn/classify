@@ -527,6 +527,7 @@ export type SessionHistory = {
   messages: Message[]
   hasMore: boolean
   replace?: boolean
+  keepOlder?: boolean
 }
 
 export type AssistantPush =
@@ -541,6 +542,8 @@ export type AssistantPush =
       messages: Message[]
       hasMore?: boolean
       replace?: boolean
+      keepOlder?: boolean
+      reset?: boolean
     }
   | { type: 'open-session'; sessionKey: string }
   | { type: 'reactions'; sessionKey: string; messageId: string; reactions: ReactionSummary[] }
@@ -587,7 +590,11 @@ export interface AssistantApi extends Partial<MediaUploadApi> {
     routing?: TeamRoutingStatus[]
   }>
   openSession(sessionKey: string | null): Promise<Message[] | SessionHistory>
-  readSession(sessionKey: string): Promise<Message[] | SessionHistory>
+  noteOpen?(sessionKey: string | null, newestSeq?: number): Promise<void>
+  readSession(
+    sessionKey: string,
+    options?: { keepOlder?: boolean },
+  ): Promise<Message[] | SessionHistory>
   loadOlder?(sessionKey: string): Promise<SessionHistory>
   searchMessages?(input: MessageSearchInput): Promise<MessageSearchResult>
   reading?(sessionKey: string, atBottom: boolean): Promise<void>
@@ -628,6 +635,7 @@ export interface AssistantApi extends Partial<MediaUploadApi> {
 export const ASSISTANT_CHANNELS = {
   snapshot: 'assistant:snapshot',
   openSession: 'assistant:open-session',
+  noteOpen: 'assistant:note-open',
   readSession: 'assistant:read-session',
   loadOlder: 'assistant:load-older',
   searchMessages: 'assistant:search-messages',

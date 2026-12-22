@@ -253,9 +253,20 @@ export function startAssistant(
       return history
     })
   })
-  ipcMain.handle(ASSISTANT_CHANNELS.readSession, (_event, raw: unknown) => {
+  ipcMain.handle(ASSISTANT_CHANNELS.noteOpen, (_event, raw: unknown, rawSeq: unknown) => {
     const sessionKey = sessionKeyOf(raw)
-    return sessionKey ? chat.openSession(sessionKey) : { messages: [], hasMore: false }
+    unread.open(sessionKey)
+    const newestSeq = typeof rawSeq === 'number' && Number.isFinite(rawSeq) ? rawSeq : null
+    if (sessionKey && newestSeq !== null) unread.shown(sessionKey, [{ seq: newestSeq }])
+  })
+  ipcMain.handle(ASSISTANT_CHANNELS.readSession, (_event, raw: unknown, rawOptions: unknown) => {
+    const sessionKey = sessionKeyOf(raw)
+    if (!sessionKey) return { messages: [], hasMore: false }
+    const keepOlder =
+      typeof rawOptions === 'object' &&
+      rawOptions !== null &&
+      (rawOptions as { keepOlder?: unknown }).keepOlder === true
+    return chat.openSession(sessionKey, { keepOlder })
   })
   ipcMain.handle(ASSISTANT_CHANNELS.loadOlder, (_event, raw: unknown) => {
     const sessionKey = sessionKeyOf(raw)
