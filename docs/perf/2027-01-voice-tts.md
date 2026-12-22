@@ -5,7 +5,7 @@ Issue #2328, slice 11 of [spec 0068](../specs/0068-voice.md) and [ADR 0063](../a
 ## Machine and model pin
 
 - Machine: Linux x86_64 host with an AMD Ryzen 9 9900X (12 cores, 24 threads), 58 GB RAM, and two NVIDIA GeForce RTX 5070 Ti 16 GB GPUs on driver 595.112.07. Node 24.24.0, uv 0.13.14, Python 3.12.16.
-- GPU load: two training jobs ran throughout the measurements, one per GPU, using about 5.97 GB VRAM and 100% GPU utilization each. `gpuTts` picks the GPU with the most free memory and selected GPU 0, which also ran one training job. Load average was about 2.0 on 24 cores. The latency and VRAM numbers below for `gpu-tts` share that GPU with the training job, and the VRAM numbers count only the `gpu-tts` worker PID.
+- GPU load: two training jobs ran on the two GPUs during the measurements, one per GPU, each using about 5.97 GB VRAM. `nvidia-smi` reported 100% GPU utilization on both GPUs before and after the runs. `gpuTts` picks the GPU with the most free memory and selected GPU 0, which also ran one training job. Load average was about 2.0 on 24 cores. The latency and VRAM numbers below for `gpu-tts` share GPU 0 with the training job, and the VRAM numbers count only the `gpu-tts` worker PID.
 - Models: MeloTTS (MIT). The pinned files come from [pinned.ts](../../apps/server/src/voice/pinned.ts).
 
 | File | Source and revision | SHA-256 |
@@ -50,7 +50,7 @@ Median (min to max) across 5 runs per engine. Rows without a target are context.
 
 Pooled over all 150 sentences, `p50` and `p95` were 175.7 ms and 381.7 ms for `gpu-tts`, and 549.0 ms and 1343.8 ms for `canora-korean`. Warm-only `gpu-tts` sentences had median RTF 0.044, p95 RTF 0.055, max RTF 0.072, and overall RTF 0.042.
 
-The cold first sentence is 10.1 s for `gpu-tts` on this machine. A separate phase timing in the same environment measured about 1.0 s for Python interpreter start, 2.6 s for worker imports (worker module 0.62 s, stubs 0.46 s, MeloTTS 1.49 s), 6.8 s for loading both checkpoints (3.48 s and 3.34 s), and 0.92 s for the first synthesis, for 11.36 s wall time. The [December model selection](2026-12-voice-gpu-tts.md) reported 3.7 to 4.4 s for model load only, inside an already running Python process after imports. The server starts the TTS worker on the first sentence, so this wait lands on the first sentence after a cold start or a 5-minute idle unload. One cold sentence out of 30 does not enter the per-run p50 or p95.
+The cold first sentence is 10.1 s for `gpu-tts` on this machine. A one-off phase timing in the same environment, run outside the 5 measured runs, measured about 1.0 s for Python interpreter start, 2.6 s for worker imports (worker module 0.62 s, stubs 0.46 s, MeloTTS 1.49 s), 6.8 s for loading both checkpoints (3.48 s and 3.34 s), and 0.92 s for the first synthesis, for 11.36 s wall time. The [December model selection](2026-12-voice-gpu-tts.md) reported 3.7 to 4.4 s for model load only, inside an already running Python process after imports. The server starts the TTS worker on the first sentence, so this wait lands on the first sentence after a cold start or a 5-minute idle unload. One cold sentence out of 30 does not enter the per-run p50 or p95.
 
 ## Pronunciation and mixed-language observations
 
