@@ -122,6 +122,14 @@ describe("install worker", () => {
     },
   );
 
+  it.each(["/ko", "/ko/"])("sends %s to the Korean page", async (path) => {
+    const b = bucket();
+    const res = await handle(req(path), b);
+    expect(res.status).toBe(301);
+    expect(res.headers.get("location")).toBe("/ko.html");
+    expect(b.calls).toEqual([]);
+  });
+
   it("answers 404 when the object is missing", async () => {
     const empty = fakeBucket({});
     expect((await handle(req("/install.sh"), empty)).status).toBe(404);
