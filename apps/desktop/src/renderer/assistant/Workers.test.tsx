@@ -1464,7 +1464,11 @@ describe('Worker record transcript output and links', () => {
         browser: {
           openExternal,
           defaultBrowserName: async () => 'Chrome',
+          historyList: async () => [],
+          onHistoryChange: () => () => undefined,
           onAppShortcut: () => () => undefined,
+          onDownload: () => () => undefined,
+          onGuestCrashed: () => () => undefined,
         },
         clipboard: {
           writeText: vi.fn(async () => undefined),
@@ -1502,6 +1506,12 @@ describe('Worker record transcript output and links', () => {
         '| --- | --- |',
         '| unit | pass |',
         '| e2e | pass |',
+        '',
+        'Run `npm test` locally.',
+        '',
+        '```text',
+        '12 passing',
+        '```',
         '',
         'Read the [release notes](https://example.com/notes).',
       ].join('\n'),
@@ -1542,6 +1552,8 @@ describe('Worker record transcript output and links', () => {
         .getAllByRole('cell')
         .map((cell) => cell.textContent),
     ).toEqual(['unit', 'pass', 'e2e', 'pass'])
+    expect(markdown.querySelector('p code')?.textContent).toBe('npm test')
+    expect(markdown.querySelector('pre code')?.textContent).toBe('12 passing\n')
     expect(log.querySelector('pre.worker-transcript-output')).toBeNull()
   })
 
