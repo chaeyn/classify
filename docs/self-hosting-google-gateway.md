@@ -1,6 +1,6 @@
 # Host your own Google gateway
 
-Maru's Gmail, Google Calendar, and Google Drive connectors can sign in through a Google gateway: the Cloudflare Worker in `workers/google-mcp`. Maru does not use any gateway until you give it one. This guide deploys the gateway to your own Cloudflare account and connects Maru to it. The design is spec [0046](specs/0046-google-mcp-gateway.md), section "Gateway access".
+Classify's Gmail, Google Calendar, and Google Drive connectors can sign in through a Google gateway: the Cloudflare Worker in `workers/google-mcp`. Classify does not use any gateway until you give it one. This guide deploys the gateway to your own Cloudflare account and connects Classify to it. The design is spec [0046](specs/0046-google-mcp-gateway.md), section "Gateway access".
 
 You need a Cloudflare account with a domain on it, a Google Cloud project, Node 24, and Wrangler (`npx wrangler`). Run every command from `workers/google-mcp`.
 
@@ -47,20 +47,20 @@ npx wrangler deploy
 
 Open `https://<your gateway host>/` to check that the Worker answers.
 
-## 6. Connect Maru
+## 6. Connect Classify
 
-In Maru, open Connect apps, then Gmail, Google Calendar, or Google Drive. Paste `https://<your gateway host>` into **Gateway URL** and press Connect. Each Google account signs in once per app.
+In Classify, open Connect apps, then Gmail, Google Calendar, or Google Drive. Paste `https://<your gateway host>` into **Gateway URL** and press Connect. Each Google account signs in once per app.
 
 To invite someone, add their account to the allow list, then send them this link:
 
 ```text
-maru://connect/google?gateway=https://<your gateway host>
+classify://connect/google?gateway=https://<your gateway host>
 ```
 
 It opens Connect apps with the Gateway URL filled. They still press Connect themselves.
 
 ## What passes through the gateway
 
-Mail, events, and file content pass through the gateway on their way between Google and the person's Maru. The gateway stores no content. Google's tokens are kept only in an encrypted grant that the token in the person's Maru unlocks. As the owner, you can see the hashed allow list and Cloudflare's request logs. Tell the people you invite this before they connect.
+Mail, events, and file content pass through the gateway on their way between Google and the person's Classify Server. The gateway stores no content. Google's tokens are kept only in an encrypted grant that the token in the person's Classify Server unlocks. As the owner, you can see the hashed allow list and Cloudflare's request logs. Tell the people you invite this before they connect.
 
 The gateway's Google routes stop on 2027-02-01, when Google requires agents to use its own Workspace MCP servers (spec [0046](specs/0046-google-mcp-gateway.md), "The cut-over on 2027-02-01").
