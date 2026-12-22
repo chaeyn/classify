@@ -12,15 +12,15 @@ Classify is free and open source (Apache-2.0). The desktop app is a window onto 
 
 1. **You post in the team chat.** You do not have to name anyone.
 2. **A judge model reads it once** and decides who it is for.
-3. **Only the right bot moves.** The others skip the post, or get one line to read.
-4. **That bot answers.** Name several bots with `@`, and each one answers for its own part.
+3. **Only the right bots move.** Each bot gets one role: answer, work, read, or skip. Skip is the default. A bot marked read gets one line of context and usually takes no turn.
+4. **The right bot answers.** If another bot did part of the work, the answer includes its result. Name bots with `@`, or reply to one, and only those bots answer.
 
 | 57 labelled test posts | With the judge model, Jev | Every bot gets every post (computed) |
 | --- | --- | --- |
 | Bot turns per post | 1.1 | 3.7 |
 | Team text that was not meant for the bot reading it | 7.4% | 58% |
 
-See [how this was measured](docs/benchmarks/team-routing.md). Jev needs your own TypeSafe key, and we strongly recommend one. Without a key, the team's leader bot decides, and if that fails, fixed rules do.
+See [how this was measured](docs/benchmarks/team-routing.md). Jev needs your own TypeSafe key (**Settings → Keys**), and we strongly recommend one. Without a key, the team's leader bot decides, and if that fails, fixed rules do.
 
 Wrong bot? Pick **Let another bot answer** in the menu of your post. Classify learns a rule for similar posts, and you can undo it.
 
@@ -111,15 +111,15 @@ flowchart LR
   App["Desktop app<br/>Electron, React"]
   subgraph Host["Computer you own"]
     Server["Classify Server<br/>Node, SQLite, 127.0.0.1:8787"]
-    Agents["Agent CLIs<br/>over ACP"]
+    Agents["Agent CLIs for chat<br/>Claude Code and others"]
   end
-  Other["Other devices<br/>Workers, terminals"]
+  Workers["Workers and terminals<br/>on this computer or your other devices"]
   Models["Model accounts<br/>subscription or API key"]
   Apps["Connected apps<br/>Gmail, Slack, and more"]
 
   App <-->|"WebSocket, after pairing"| Server
-  Server -->|"Classify tools as an MCP server"| Agents
-  Server --> Other
+  Server <-->|"ACP, with Classify tools over MCP"| Agents
+  Server -->|"starts and follows"| Workers
   Server --> Models
   Server --> Apps
 ```

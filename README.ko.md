@@ -12,15 +12,15 @@ Classify는 무료 오픈소스(Apache-2.0)예요. 봇, 대화, 메모리, 키�
 
 1. **팀 채팅에 글을 올려요.** 누구를 부르지 않아도 돼요.
 2. **판단하는 모델이 한 번 읽고** 누가 맡을지 정해요.
-3. **맡을 봇만 움직여요.** 다른 봇은 건너뛰거나 한 줄만 받아 읽어요.
-4. **맡은 봇이 직접 답해요.** `@`로 여러 봇을 부르면 각자 맡은 일에 답해요.
+3. **맡을 봇만 움직여요.** 봇마다 답하기, 일하기, 읽기만, 건너뛰기 중 하나가 정해져요. 기본은 건너뛰기예요. 읽기만 하는 봇은 한 줄만 받아 두고, 보통은 따로 움직이지 않아요.
+4. **맡은 봇이 직접 답해요.** 다른 봇이 일을 나눠 했다면 그 결과까지 담아 답해요. `@`로 봇을 부르거나 봇의 글에 답장하면 그 봇만 답해요.
 
 | 정답을 붙인 시험용 글 57개 | 판단하는 모델 Jev가 나눌 때 | 모든 봇이 모든 글을 받을 때(계산값) |
 | --- | --- | --- |
 | 글 하나에 봇이 움직인 횟수 | 1.1번 | 3.7번 |
 | 봇이 읽은 팀 글 가운데 자기와 상관없는 내용 | 7.4% | 58% |
 
-[어떻게 쟀는지 보기 (English)](docs/benchmarks/team-routing.md). Jev를 쓰려면 내 TypeSafe 키가 필요하고, 넣어 두기를 강력히 권장해요. 키가 없으면 팀 리더 봇이 정하고, 그것도 안 되면 정해진 규칙을 따라요.
+[어떻게 쟀는지 보기 (English)](docs/benchmarks/team-routing.md). Jev를 쓰려면 내 TypeSafe 키가 필요하고(**설정 → 키**), 넣어 두기를 강력히 권장해요. 키가 없으면 팀 리더 봇이 정하고, 그것도 안 되면 정해진 규칙을 따라요.
 
 엉뚱한 봇이 답했다면 글 메뉴에서 **다른 봇에게 답변 맡기기**를 고르세요. 비슷한 글에 쓸 규칙을 배우고, 되돌릴 수도 있어요.
 
@@ -110,15 +110,15 @@ flowchart LR
   App["데스크톱 앱<br/>Electron, React"]
   subgraph Host["내 컴퓨터"]
     Server["Classify Server<br/>Node, SQLite, 127.0.0.1:8787"]
-    Agents["에이전트 CLI<br/>ACP로 연결"]
+    Agents["채팅용 에이전트 CLI<br/>Claude Code 등"]
   end
-  Other["다른 기기<br/>Worker, 터미널"]
+  Workers["Worker와 터미널<br/>이 컴퓨터나 다른 기기에서"]
   Models["모델 계정<br/>구독 또는 API 키"]
   Apps["연결한 앱<br/>Gmail, Slack 등"]
 
   App <-->|"짝지은 뒤 WebSocket"| Server
-  Server -->|"Classify 도구를 MCP 서버로"| Agents
-  Server --> Other
+  Server <-->|"ACP, Classify 도구는 MCP로"| Agents
+  Server -->|"시작하고 지켜봐요"| Workers
   Server --> Models
   Server --> Apps
 ```
