@@ -104,10 +104,12 @@ The five bots have the same names, shapes, and colours in the scene and in the c
 
 Motion shows how the product works: the app window settles into the hero and the bots come up behind it, a post goes through the routing scene as the page scrolls, the server's doors open to the other rooms, and cards arrive in reading order. The rules:
 
-- Animate only `transform`, `translate`, `scale`, `rotate`, and `opacity`. Nothing changes layout.
-- Headings outside cards, paragraphs, commands, and buttons never start hidden. The first screen moves but does not fade, so the title and the install button are usable at the first paint.
+- Animate only `transform`, `translate`, `scale`, `rotate`, and `opacity`. Nothing changes layout. The one exception is `--beam`, the angle of the light on the demo frame, which only repaints.
+- Headings outside cards, paragraphs, commands, and buttons never start hidden. Section titles wait a little lower and rise word by word, always at full opacity. The first screen moves but does not fade, so the title and the install button are usable at the first paint.
 - Nothing repeats forever. Bots blink two or three times when they come into view, then rest. In the hero and the last group their eyes follow a mouse pointer.
 - Every rule sits in one `@media screen and (prefers-reduced-motion: no-preference)` block, so with reduced motion, and in print, the page is at rest.
+
+With a mouse, `initPointer` tilts and lights the cards, grows the app tiles near the pointer, and pulls the main buttons a few pixels toward it. A press squashes a hero or closing bot (`initJelly`). These are written for this page; no effect library is loaded.
 
 Content is visible by default. An element with `data-enter` is hidden only by the script, and only after an `IntersectionObserver` has reported that it is below the window (`data-enter="wait"`). When it comes in, the value becomes `in` and the entrance plays once. When its animations have finished it becomes `done`, so a later window resize cannot start them again. Without JavaScript, or when the observer never reports, nothing is hidden. Elements of one list or grid that come in together follow each other by `--cl-stagger`.
 
