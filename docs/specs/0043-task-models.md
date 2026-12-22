@@ -7,6 +7,8 @@
 
 Updated 2026-12-14 for issue #1887: an automatic tier stores a model-only primary and model-only fallbacks. The server expands them across accounts at turn time. A hand-set or old explicit account entry stays pinned.
 
+Updated 2026-12-22 for issue #2381: a bot or a folder can hold a standing default Worker engine and model, applied when `worker.start` omits those flags.
+
 ## Goal
 
 Give every bot, chat, and background job one shared place to choose a model. Five tiers cover the work: Default, Fast, Standard, Deep, and Visual. A person connects an account once and each tier fills itself. Changing a tier updates every bot, routine, and worker that names it.
@@ -100,13 +102,19 @@ A worker `model` that is a tier name resolves to that tier's model id at launch.
 
 Check-in scheduling treats Fast as a configured model, so a check-in still runs when the bot chain is empty and Fast is set. A greeting wake does not use Fast.
 
+### Worker defaults
+
+A bot or a folder can hold one standing default Worker engine and model, applied when `worker.start` omits those flags. The record is `{ scope, target, engine?, model? }` with scope `bot` (target: the bot id) or `workspace` (target: the folder). At least one of `engine` and `model` is set. `model` is a tier name or a model id. `worker.default.list`, `worker.default.set`, and `worker.default.clear` read and change them, each change is idempotent on `key`, and `maru worker default ls|set|clear` are the commands. `set` replaces the record of that target, `clear` removes it, and a bot target must be an existing bot.
+
+`worker.start` resolves defaults for fresh launching starts (kind `terminal` or `local-agent`, no status, no adapter) before model validation, engine routing, and placement. For each of `engine` and `model`, an explicit parameter wins; otherwise the deepest workspace default covering the Worker's effective folder (the `folder` parameter, else the settings folder, else `~`) wins; otherwise the bot default. A model default applies only when the resolved engine is set. With no default, a start behaves as before. The resolved engine and model are stored on the Worker, and a re-run keeps them.
+
 ### Desktop
 
 Settings, Account, under the model accounts: a Task models group. Each row has a title, one line of description, a model menu (provider icon and the manifest model name, connected accounts only), and a more button for effort, fallbacks, and Reset to automatic. The menu folds legacy models under More models and keeps a selected legacy model visible. Default's more button also switches "use the last model chosen in a chat". A tier shows `change` under the row. A stored account that is no longer connected shows a warning that turns use the default model. The image generation row renders only when `imageTool` is true.
 
 ### CLI
 
-`maru settings get` prints the four account lines, then one line per tier. `maru settings set --task <tier>` sets that tier (`--model`, `--task-effort`, `--reset`, `--follow-chat`, `--no-follow-chat`). `maru bot add|set` takes `--tier` and `--no-tier`. `maru routine add|edit` takes the same. `maru worker` already accepts `--model`, including a tier name.
+`maru settings get` prints the four account lines, then one line per tier. `maru settings set --task <tier>` sets that tier (`--model`, `--task-effort`, `--reset`, `--follow-chat`, `--no-follow-chat`). `maru bot add|set` takes `--tier` and `--no-tier`. `maru routine add|edit` takes the same. `maru worker` already accepts `--model`, including a tier name. `maru worker default ls` lists the standing Worker defaults, `set (--bot <id> | --workspace <folder>) [--engine <name>] [--model <tier or model id>]` sets one, and `clear (--bot <id> | --workspace <folder>)` removes one.
 
 ## Security and approvals
 
@@ -118,6 +126,7 @@ Tiers store account ids and model ids, never secrets. The model menu lists only 
 - A second provider adds fallbacks and does not replace a usable automatic primary. A first fill with both accounts present picks the rule's primary.
 - Removing an account re-picks only tiers that named it. A hand-set tier is kept and does not gain fallbacks. A dead hand-set model is re-picked and `change` is set.
 - Resolution: a Deep bot uses Deep's model and effort; a concrete chain wins; a routine tier wins over the bot chain; a conversation override is the head; a removed provider falls back to Default; an image on a model with `images: false` uses Visual; Fast is the compaction model; a check-in uses Fast and a greeting does not.
+- Worker defaults: a bot default engine and tier model apply to a start that omits both flags, and a folder default covers a subfolder and beats the bot default. Explicit flags win, a model-only default pairs with an explicit engine, and clearing the defaults returns the old behavior.
 - The desktop section lists the five rows, shows `change`, hides the image generation row, and reset calls the server.
 
 ## Open questions
