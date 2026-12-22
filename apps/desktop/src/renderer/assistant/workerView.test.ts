@@ -188,6 +188,14 @@ describe('workerActivityLine', () => {
     expect(line('mcp__brain__search', 'mcp__brain__search notes')).toBe('Brain: search notes')
   })
 
+  it('prefers live activity over a longer progress report', () => {
+    expect(
+      workerActivityLine(
+        worker('a', { progress: '## Report\n\nModel | F1\nY5 | 0.9', activity: 'Writing eval.md' }),
+      ),
+    ).toBe('Writing eval.md')
+  })
+
   it('prefers progress over the last step once the Worker is finished', () => {
     const transcript = steps(['Edit', 'Edit launch.mjs'])
     expect(workerActivityLine(worker('a', { status: 'done', transcript }))).toBe('Edit launch.mjs')

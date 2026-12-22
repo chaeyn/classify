@@ -37,6 +37,7 @@ import { t as translate, useT, type MessageKey } from '../i18n'
 import { useServerFeature } from '../update/useServerFeature'
 import { WorkerDeviceChip, WorkerDot, WorkerList } from './WorkerRows'
 import { workerRunKey } from './workerRun'
+import { isWorkerProgressReport, formatWorkerReport } from './workerReport'
 import { workerStopButton, type WorkerStopButton } from './workerStop'
 import { workerTimeline } from './workerTimeline'
 import { withWorkerDraft } from './workerStream'
@@ -320,6 +321,8 @@ function RecordTranscript({ worker }: { worker: WorkerView }) {
   const links = [worker.links?.prUrl, worker.links?.url].filter((link): link is string =>
     Boolean(link),
   )
+  const report = worker.output ?? (isWorkerProgressReport(worker.progress) ? worker.progress : null)
+  const formatted = useMemo(() => (report === null ? null : formatWorkerReport(report)), [report])
   return (
     <div
       className="thread worker-transcript"
@@ -332,10 +335,10 @@ function RecordTranscript({ worker }: { worker: WorkerView }) {
         </div>
       </div>
       <WorkedLine worker={worker} />
-      {worker.output ? (
+      {formatted ? (
         <div className="worker-transcript-output">
-          <Suspense fallback={<p className="plain-text">{worker.output}</p>}>
-            <Markdown text={worker.output} breaks />
+          <Suspense fallback={<p className="plain-text">{report}</p>}>
+            <Markdown text={formatted} breaks />
           </Suspense>
         </div>
       ) : (

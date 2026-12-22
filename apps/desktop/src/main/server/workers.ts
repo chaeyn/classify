@@ -106,8 +106,6 @@ const WORKER_ENGINES = [
 
 const DEVICE_RETRY_MS = 5_000
 
-const ENDED = new Set<Worker['status']>(['done', 'failed', 'cancelled', 'stale'])
-
 function hasLiveTerminal(worker: Worker): boolean {
   return worker.tmux !== null && worker.capabilities.includes('terminal')
 }
@@ -139,8 +137,7 @@ export function toWorkerView(
   devices?: ReadonlyMap<string, Device>,
   teamsByConversation?: ReadonlyMap<string, string>,
 ): WorkerView {
-  const live = !ENDED.has(worker.status)
-  const line = live ? (worker.activity ?? worker.progress) : (worker.progress ?? worker.activity)
+  const progress = worker.progress || worker.activity || null
   const cloud = worker.kind === 'cloud-agent' || worker.kind === 'ci' || worker.kind === 'pr'
   const device = worker.device ? devices?.get(worker.device) : undefined
   const deviceName = device?.name
@@ -157,7 +154,8 @@ export function toWorkerView(
     status: STATUSES[worker.status],
     startedAt: worker.startedAt,
     updatedAt: worker.updatedAt,
-    ...(line ? { progress: line } : {}),
+    ...(progress ? { progress } : {}),
+    ...(worker.activity ? { activity: worker.activity } : {}),
     instruction: worker.prompt,
     ...(worker.engine ? { engine: engineName(worker.engine) } : {}),
     ...(worker.links ? { links: worker.links } : {}),
