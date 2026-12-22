@@ -11,7 +11,7 @@ export const BOTS = [
   { id: "chief", name: "Chief of Staff", role: "Coordinator", avatar: "avatar-04", orchestrator: true },
   { id: "research", name: "Research", role: "Market research", avatar: "avatar-02" },
   { id: "dev", name: "Dev", role: "Code and reviews", avatar: "avatar-07" },
-  { id: "ops", name: "Operations", role: "Runs on Maru Server", avatar: "avatar-09" },
+  { id: "ops", name: "Operations", role: "Runs on Classify Server", avatar: "avatar-09" },
   { id: "design", name: "Design", role: "Product design", avatar: "avatar-11" },
 ];
 

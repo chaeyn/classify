@@ -145,11 +145,11 @@ function enter(name) {
       await wait(() => document.body.textContent.includes("GPU box"), "the devices");
     },
     async "get-started"() {
-      await wait(() => document.body.textContent.includes("Choose where Maru lives"), "Get started");
+      await wait(() => document.body.textContent.includes("Choose where Classify lives"), "Get started");
     },
     async pair() {
       await states["get-started"]();
-      (await wait(() => worded(document, "A computer that already runs Maru"), "the pair choice")).click();
+      (await wait(() => worded(document, "A computer that already runs Classify"), "the pair choice")).click();
       await wait(() => document.querySelector("input"), "the pair fields");
     },
   };
@@ -257,8 +257,8 @@ async function main() {
       ["-a", "-s", `-screen 0 ${SIZE.width}x${SIZE.height}x24`, process.execPath, ...process.execArgv, ...process.argv.slice(1)],
       { stdio: "inherit" },
     );
-    if (rerun.error) throw new Error("no display: install xvfb (xvfb-run) or set DISPLAY");
-    process.exit(rerun.status ?? 1);
+    if (!rerun.error) process.exit(rerun.status ?? 1);
+    console.log("no xvfb-run: using Electron's headless platform");
   }
   if (!options.skipBuild) {
     for (const workspace of ["@chaeyn/maru-protocol", "@chaeyn/maru-desktop"]) {
