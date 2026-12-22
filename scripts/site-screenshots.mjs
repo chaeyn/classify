@@ -13,20 +13,36 @@ const screenshots = path.join(root, "images", "screenshots");
 const assets = path.join(root, "apps", "web", "assets");
 
 export const SIZE = { width: 1440, height: 900, scale: 2 };
-export const OG_WIDTH = 1280;
 
 export const SHOTS = [
-  { name: "workers", data: "demo", themes: ["dark", "light"], site: "hero-workspace", og: true },
-  { name: "approval", data: "demo", themes: ["dark"], site: "showcase-approval" },
-  { name: "team", data: "demo", themes: ["dark"], site: "step-chat" },
-  { name: "models", data: "demo", themes: ["dark", "light"], site: "step-models" },
-  { name: "connect-apps", data: "demo", themes: ["dark"], site: "pillar-connectors" },
-  { name: "notes", data: "demo", themes: ["dark", "light"], site: "pillar-workspace" },
-  { name: "routine", data: "demo", themes: ["dark"], site: "pillar-routine" },
-  { name: "devices", data: "demo", themes: ["dark"], site: "pillar-devices" },
-  { name: "get-started", data: "none", themes: ["dark"], site: "step-setup" },
-  { name: "pair", data: "none", themes: ["dark"], site: "step-pair" },
+  {
+    name: "workers",
+    data: "demo",
+    themes: ["dark", "light"],
+    site: [
+      { file: "product-window", width: 2400 },
+      { file: "worker-dock", crop: [274, 396, 668, 404], width: 1336 },
+    ],
+  },
+  { name: "approval", data: "demo", themes: ["dark"], site: [{ file: "approval-card", crop: [470, 285, 756, 480], width: 1512 }] },
+  { name: "team", data: "demo", themes: ["dark"], site: [{ file: "team-chat", crop: [470, 344, 756, 440], width: 1512 }] },
+  { name: "models", data: "demo", themes: ["dark", "light"] },
+  { name: "connect-apps", data: "demo", themes: ["dark"] },
+  { name: "notes", data: "demo", themes: ["dark", "light"], site: [{ file: "notes-pane", crop: [940, 44, 500, 560], width: 1000 }] },
+  { name: "routine", data: "demo", themes: ["dark"], site: [{ file: "routine-digest", crop: [470, 424, 756, 356], width: 1512 }] },
+  { name: "devices", data: "demo", themes: ["dark"], site: [{ file: "devices", crop: [474, 105, 712, 530], width: 1424 }] },
+  { name: "get-started", data: "none", themes: ["dark"], site: [{ file: "get-started", crop: [510, 170, 680, 560], width: 1360 }] },
+  { name: "pair", data: "none", themes: ["dark"] },
 ];
+
+export function webpArgs(source, image, out) {
+  const [x, y, width, height] = (image.crop ?? [0, 0, SIZE.width, SIZE.height]).map((value) => value * SIZE.scale);
+  return [
+    ...["-v", "error", "-y", "-i", source],
+    ...["-vf", `crop=${width}:${height}:${x}:${y},scale=${image.width}:-2:flags=lanczos`],
+    ...["-c:v", "libwebp", "-quality", "88", "-compression_level", "6", out],
+  ];
+}
 
 const PAGE_INIT = `
   addEventListener("DOMContentLoaded", () => {
@@ -233,14 +249,6 @@ async function capture(shots, profile, out) {
         const { data } = await cdp.send("Page.captureScreenshot", { format: "png" });
         writeFileSync(path.join(out, file), Buffer.from(data, "base64"));
         console.log(`  ${file}`);
-        if (shot.og && theme === "dark") {
-          await cdp.send("Emulation.setDeviceMetricsOverride", { ...METRICS, deviceScaleFactor: OG_WIDTH / SIZE.width });
-          await cdp.evaluate(settle);
-          const og = await cdp.send("Page.captureScreenshot", { format: "png" });
-          writeFileSync(path.join(out, "og-image.png"), Buffer.from(og.data, "base64"));
-          await cdp.send("Emulation.setDeviceMetricsOverride", METRICS);
-          console.log("  og-image.png");
-        }
       }
     }
   } finally {
@@ -287,8 +295,11 @@ async function main() {
       const file = `${shot.name}-${theme}.png`;
       copyFileSync(path.join(out, file), path.join(screenshots, file));
     }
-    if (shot.site) copyFileSync(path.join(out, `${shot.name}-dark.png`), path.join(assets, `${shot.site}.png`));
-    if (shot.og) copyFileSync(path.join(out, "og-image.png"), path.join(assets, "og-image.png"));
+    for (const image of shot.site ?? []) {
+      const args = webpArgs(path.join(out, `${shot.name}-dark.png`), image, path.join(assets, `${image.file}.webp`));
+      const made = spawnSync("ffmpeg", args, { stdio: "inherit" });
+      if (made.status !== 0) throw new Error(`ffmpeg could not write ${image.file}.webp`);
+    }
   }
 }
 

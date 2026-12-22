@@ -21,6 +21,7 @@ const rendererDir = path.join(root, "apps", "desktop", "out", "renderer");
 
 const WINDOW = { width: 1280, height: 800 };
 const GIF = { width: 960, fps: 12, colors: 128 };
+const WEBP = { width: 1280, fps: 12, quality: 80 };
 const MAC_AGENT =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
 
@@ -254,7 +255,7 @@ async function record(cdp, story, framesDir) {
   return { frames, end: Date.now() / 1000 };
 }
 
-function encode(frames, end, out, work) {
+function encode(frames, end, out, work, webp) {
   const list = path.join(work, "frames.txt");
   writeFileSync(list, frameList(frames, end));
   const filters = `fps=${GIF.fps},scale=${GIF.width}:-1:flags=lanczos`;
@@ -292,12 +293,21 @@ function encode(frames, end, out, work) {
     "0",
     out,
   ]);
+  if (!webp) return;
+  run([
+    ...["-f", "concat", "-safe", "0", "-i", list],
+    ...["-vf", `fps=${WEBP.fps},scale=${WEBP.width}:-1:flags=lanczos`],
+    ...["-c:v", "libwebp_anim", "-quality", String(WEBP.quality), "-loop", "0", webp],
+  ]);
 }
 
 async function main() {
   const out = path.resolve(
     process.argv[2] ?? path.join(root, "docs", "assets", "demo.gif"),
   );
+  const webp = process.argv[2]
+    ? null
+    : path.join(root, "apps", "web", "assets", "demo.webp");
   if (!existsSync(path.join(rendererDir, "index.html")))
     throw new Error(
       "Build the desktop app first: npm run build -w @chaeyn/maru-desktop",
@@ -335,7 +345,7 @@ async function main() {
     await sleep(500);
     const { frames, end } = await record(cdp, STORY, framesDir);
     mkdirSync(path.dirname(out), { recursive: true });
-    encode(frames, end, out, work);
+    encode(frames, end, out, work, webp);
     console.log(
       `${out}: ${frames.length} frames, ${(statSync(out).size / 1024).toFixed(0)} KiB`,
     );

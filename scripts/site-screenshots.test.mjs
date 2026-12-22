@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { parseArgs, SHOTS, SIZE } from "./site-screenshots.mjs";
+import { parseArgs, SHOTS, SIZE, webpArgs } from "./site-screenshots.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -13,12 +13,23 @@ test("screenshots are 1440x900 at 2x", () => {
 
 test("every shot is committed, and every site image comes from a shot", () => {
   const html = readFileSync(path.join(root, "apps", "web", "index.html"), "utf8");
-  const used = [...html.matchAll(/src="\.\/assets\/([a-z-]+)\.png"/g)].map((match) => match[1]);
-  const sites = SHOTS.flatMap((shot) => (shot.site ? [shot.site] : []));
+  const used = [...html.matchAll(/src="\.\/assets\/([a-z-]+)\.webp"/g)].map((match) => match[1]);
+  const sites = SHOTS.flatMap((shot) => (shot.site ?? []).map((image) => image.file));
   assert.deepEqual([...new Set(used)].sort(), [...sites].sort());
   for (const shot of SHOTS)
     for (const theme of shot.themes)
       assert.ok(existsSync(path.join(root, "images", "screenshots", `${shot.name}-${theme}.png`)), shot.name);
+});
+
+test("a site image is cut from the 2x screenshot", () => {
+  const args = webpArgs("in.png", { file: "a", crop: [10, 20, 300, 200], width: 600 }, "a.webp");
+  assert.ok(args.includes("crop=600:400:20:40,scale=600:-2:flags=lanczos"));
+  for (const shot of SHOTS)
+    for (const { file, crop, width } of shot.site ?? []) {
+      if (!crop) continue;
+      assert.ok(crop[0] + crop[2] <= SIZE.width && crop[1] + crop[3] <= SIZE.height, file);
+      assert.ok(width <= crop[2] * SIZE.scale, `${file} is scaled up`);
+    }
 });
 
 test("the dataset has no fake-mode query and only invented addresses", () => {
