@@ -393,6 +393,8 @@ describe("a turn woken by a Worker that ended", () => {
     await settleAll(db);
     expect(text(must(db.prepare("SELECT status FROM turns WHERE trigger = 'worker'").get()), "status")).toBe("done");
     expect(notes).toEqual([expect.stringContaining(WORKER_TURN_NOTE)]);
+    expect(notes[0]).toContain("final answer is not shown");
+    expect(notes[0]).toContain("classify send <text>");
     expect(countOf(db, "SELECT count(*) AS n FROM messages WHERE COALESCE(json_extract(data, '$.turnPrompt'), 0) = 0")).toBe(0);
     expect(countOf(db, "SELECT count(*) AS n FROM events WHERE type = 'notice'")).toBe(0);
     expect(unreadOf(db, conversationId)).toBe(before);
