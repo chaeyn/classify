@@ -7,6 +7,7 @@
 - Updated 2026-11-22 for Maru Server (ADR 0013, spec 0027): Gateway mechanisms in this spec are replaced as noted in each section.
 - Updated 2026-11-23: the Runs list and the New run button were removed from Desktop because Workers cover them. A Worker showed up in both lists, the Runs list was per device rather than per bot, and New run did the same job as New Worker. The run machinery (run folders, tmux targets, attach, watching and control, the runner package) stays under Workers and terminals.
 - Updated 2026-12-15: each Worker now runs on its own tmux server and session `maru-w-<worker id>` (spec [0093](0093-worker-tmux-server-and-resume.md)). Non-Worker runs and old Workers on `maru-runs` use the default server as described here; a target whose session starts with `maru-w-` selects `tmux -L <session>`.
+- Updated 2026-12-22 (issue #2389): local desktop terminals use the `maru-term` session on their own tmux socket `-L maru-term`; remote terminals stay on the default server.
 
 ## Goal
 
@@ -153,7 +154,7 @@ Decision record: [ADR 0008](../adr/0008-workspace-locations.md)
 
 #### New terminal
 
-- "New terminal" in the Workers tab takes a location and a working folder (with a list of recent folders) and opens a terminal. The terminal is one window of the `maru-term` tmux session at that location. It attaches through a view session like a run, but it is the user's own shell, so it starts in control. It survives an app restart.
+- "New terminal" in the Workers tab takes a location and a working folder (with a list of recent folders) and opens a terminal. The terminal is one window of the `maru-term` tmux session at that location. On this computer the session lives on its own tmux socket `-L maru-term`, so a stale or background-priority default tmux server never slows it down; remote terminals keep the default server. It attaches through a view session like a run, but it is the user's own shell, so it starts in control. It survives an app restart.
 - ⌘T starts that IPC and the Ghostty WASM load together. The WASM module is compiled once per window, when the window opens; each terminal still gets its own instance (a shared instance in ghostty-web 0.4.0 stalls on resize). The pane draws its cursor before the shell prompt, so a slow login shell does not leave the pane blank. `tmux -V` for the app's tmux is logged after the open returns and is cached per location. Dev builds log the key press, IPC, shell, WASM, attach, first byte, and first paint (spec [0027](0027-desktop-performance.md)).
 - When the location has no tmux, a login shell is started directly in a pty (local) or with `ssh -tt` (remote). This shell ends when it is closed or when Maru quits, and the screen says so.
 - Close ends the window or the shell after a confirmation.
