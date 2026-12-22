@@ -66,8 +66,42 @@
 }
 
 .worker-dock .worker-list {
-  max-height: calc(var(--size-control) * 6);
+  max-height: calc(var(--size-control) * 7);
   overflow: auto;
+}
+
+@supports selector(::-webkit-scrollbar) {
+  .worker-dock .worker-list {
+    scrollbar-color: auto;
+    scrollbar-width: auto;
+  }
+
+  .worker-dock .worker-list::-webkit-scrollbar {
+    width: var(--space-2);
+    height: var(--space-2);
+  }
+
+  .worker-dock .worker-list::-webkit-scrollbar-button {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+
+  .worker-dock .worker-list::-webkit-scrollbar-thumb {
+    border: var(--hairline) solid transparent;
+    border-radius: var(--radius-full);
+    background: var(--border-primary-translucent);
+    background-clip: content-box;
+  }
+
+  .worker-dock .worker-list::-webkit-scrollbar-thumb:hover {
+    background: var(--text-quaternary);
+    background-clip: content-box;
+  }
+
+  .worker-dock .worker-list::-webkit-scrollbar-track {
+    background: transparent;
+  }
 }
 
 .worker-list {

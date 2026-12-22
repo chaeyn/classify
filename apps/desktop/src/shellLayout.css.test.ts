@@ -257,6 +257,18 @@ describe('shell layout CSS contracts', () => {
     ).toBe(true)
   })
 
+  it('caps the Worker dock at three rows and hides scrollbar arrow buttons', () => {
+    const list = blockBody(workersCss, '.worker-dock .worker-list')
+    expect(hasDecl(list, 'max-height', 'calc(var(--size-control) * 7)')).toBe(true)
+    expect(hasDecl(list, 'overflow', 'auto')).toBe(true)
+    const squashed = squash(workersCss)
+    expect(squashed).toContain('@supports selector(::-webkit-scrollbar)')
+    expect(squashed).toContain(
+      '.worker-dock .worker-list::-webkit-scrollbar-button { display: none; width: 0; height: 0; }',
+    )
+    expect(squashed).toContain('scrollbar-width: auto')
+  })
+
   it('uses solid elevated surfaces on cards and banners and sidebar-matched hover/selected rows everywhere', () => {
     for (const selector of [
       '.connection-banner',
