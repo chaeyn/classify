@@ -40,6 +40,7 @@ const EditBotDialog = lazy(() =>
   import('./EditBotDialog').then((mod) => ({ default: mod.EditBotDialog })),
 )
 import { loadBotTeams, loadPendingBotTeams, subscribeBotTeams } from './teams'
+import { loadTeamOrder, orderTeams, saveTeamOrder, subscribeTeamOrder } from './teamOrder'
 import { revealChatPane } from '../workspace/workspaceStore'
 import {
   hideBot,
@@ -148,6 +149,7 @@ function useUnreadBadgeCount(agentId: string, unread: number): number {
 }
 
 const BOT_DRAG_MIME = 'application/x-maru-bot'
+const TEAM_DRAG_MIME = 'application/x-maru-team'
 const SIDEBAR_SECTION_DRAG_MIME = 'application/x-maru-sidebar-section'
 const SIDEBAR_FIRST_SECTION_KEY = 'maru.sidebar-first-section'
 
@@ -159,13 +161,18 @@ type DragPayload = {
   agentId: string
 }
 
-type BotRowDropZone = BotDropPosition | 'add'
+type RowDropZone = BotDropPosition | 'add'
 
-type BotDropTarget = DragPayload & { position: BotRowDropZone }
+type BotDropTarget = DragPayload & { position: RowDropZone }
+
+type TeamDropTarget = {
+  teamId: string
+  position: RowDropZone
+}
 
 type BotReorderProps = {
   dragging: boolean
-  dropPosition?: BotRowDropZone
+  dropPosition?: RowDropZone
   onDragStart(event: DragEvent<HTMLButtonElement>): void
   onDragOver(event: DragEvent<HTMLButtonElement>): void
   onDragLeave(event: DragEvent<HTMLButtonElement>): void
@@ -174,18 +181,22 @@ type BotReorderProps = {
   onKeyDown(event: KeyboardEvent<HTMLButtonElement>): void
 }
 
-type TeamDropProps = {
-  dropTarget: boolean
+type TeamRowDragProps = {
+  dragging: boolean
+  dropPosition?: RowDropZone
+  onDragStart(event: DragEvent<HTMLButtonElement>): void
   onDragOver(event: DragEvent<HTMLButtonElement>): void
   onDragLeave(event: DragEvent<HTMLButtonElement>): void
   onDrop(event: DragEvent<HTMLButtonElement>): void
+  onDragEnd(): void
+  onKeyDown(event: KeyboardEvent<HTMLButtonElement>): void
 }
 
 function botDropZone(
   event: DragEvent<HTMLButtonElement>,
   section: BotSection,
   layout: RosterLayout,
-): BotRowDropZone {
+): RowDropZone {
   const { left, width, top, height } = event.currentTarget.getBoundingClientRect()
   if (section === 'pinned' && layout !== 'rail') {
     const edge = width / 3
@@ -199,6 +210,18 @@ function botDropZone(
   if (y < edge) return 'before'
   if (y > height - edge) return 'after'
   return 'add'
+}
+
+function teamDropPosition(event: DragEvent<HTMLButtonElement>): BotDropPosition {
+  const { top, height } = event.currentTarget.getBoundingClientRect()
+  return event.clientY - top < height / 2 ? 'before' : 'after'
+}
+
+function parseTeamDrag(dataTransfer: DataTransfer | null): string | null {
+  const raw = dataTransfer?.getData(TEAM_DRAG_MIME)
+  if (!raw) return null
+  const id = raw.trim()
+  return id || null
 }
 
 function crossSectionAllowed(from: BotSection, to: BotSection): boolean {
@@ -249,7 +272,7 @@ function GroupRow({
   selected,
   unread,
   layout,
-  drop,
+  drag,
   onSelect,
   onEdit,
   onDelete,
@@ -260,7 +283,7 @@ function GroupRow({
   selected: boolean
   unread: number
   layout: RosterLayout
-  drop: TeamDropProps
+  drag: TeamRowDragProps
   onSelect(): void
   onEdit(): void
   onDelete(): void
@@ -294,15 +317,21 @@ function GroupRow({
           <button
             type="button"
             className={compact ? 'team-row team-row-rail' : 'team-row'}
+            draggable
             data-pending={pending || undefined}
-            data-drop-target={drop.dropTarget ? 'add' : undefined}
+            data-dragging={drag.dragging || undefined}
+            data-drop-target={drag.dropPosition}
             aria-busy={pending || undefined}
             aria-pressed={selected}
             aria-label={`${group.name}, ${botCount}`}
+            aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
             onClick={onSelect}
-            onDragOver={drop.onDragOver}
-            onDragLeave={drop.onDragLeave}
-            onDrop={drop.onDrop}
+            onDragStart={drag.onDragStart}
+            onDragOver={drag.onDragOver}
+            onDragLeave={drag.onDragLeave}
+            onDrop={drag.onDrop}
+            onDragEnd={drag.onDragEnd}
+            onKeyDown={drag.onKeyDown}
           >
             <GroupAvatars memberIds={group.memberIds} agents={agents} />
             {!compact && (
@@ -778,11 +807,13 @@ export function Sidebar({
   const hiddenIds = useSyncExternalStore(subscribeHiddenBots, loadHiddenBots, loadHiddenBots)
   const botOrder = useSyncExternalStore(subscribeBotOrder, loadBotOrder, loadBotOrder)
   const groups = useSyncExternalStore(subscribeBotTeams, loadBotTeams, loadBotTeams)
+  const teamOrder = useSyncExternalStore(subscribeTeamOrder, loadTeamOrder, loadTeamOrder)
   const pendingGroups = useSyncExternalStore(
     subscribeBotTeams,
     loadPendingBotTeams,
     loadPendingBotTeams,
   )
+  const orderedGroups = useMemo(() => orderTeams(groups, teamOrder), [groups, teamOrder])
   const pinnedSet = useMemo(() => new Set(pinnedIds), [pinnedIds])
   const hiddenSet = useMemo(() => new Set(hiddenIds), [hiddenIds])
   const pinned = useMemo(() => {
@@ -868,10 +899,13 @@ export function Sidebar({
     }
   }, [])
   const dragRef = useRef<DragPayload | null>(null)
+  const teamDragRef = useRef<string | null>(null)
   const [dragging, setDragging] = useState<DragPayload | null>(null)
+  const [draggingTeam, setDraggingTeam] = useState<string | null>(null)
   const [dropTarget, setDropTarget] = useState<BotDropTarget | null>(null)
-  const [teamDropTarget, setTeamDropTarget] = useState<string | null>(null)
+  const [teamDropTarget, setTeamDropTarget] = useState<TeamDropTarget | null>(null)
   const [hiddenHeaderTarget, setHiddenHeaderTarget] = useState<BotDropPosition | null>(null)
+  const [moveAnnouncement, setMoveAnnouncement] = useState('')
   const hiddenOpenTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const sectionDragRef = useRef<SidebarSection | null>(null)
   const [sectionDropTarget, setSectionDropTarget] = useState<SidebarSection | null>(null)
@@ -933,7 +967,9 @@ export function Sidebar({
 
   const clearDrag = () => {
     dragRef.current = null
+    teamDragRef.current = null
     setDragging(null)
+    setDraggingTeam(null)
     setDropTarget(null)
     setTeamDropTarget(null)
     setHiddenHeaderTarget(null)
@@ -1015,7 +1051,9 @@ export function Sidebar({
     onDragStart: (event) => {
       const payload: DragPayload = { section, agentId }
       dragRef.current = payload
+      teamDragRef.current = null
       setDragging(payload)
+      setDraggingTeam(null)
       setDropTarget(null)
       setTeamDropTarget(null)
       setHiddenHeaderTarget(null)
@@ -1090,35 +1128,114 @@ export function Sidebar({
     },
   })
 
+  const reorderTeam = (fromId: string, toId: string, position: BotDropPosition) => {
+    const visible = orderedGroups.map((group) => group.id)
+    const next = reorderIds(visible, fromId, toId, position)
+    if (next.every((id, index) => id === visible[index])) return
+    saveTeamOrder(next)
+  }
+
+  const moveTeamBy = (teamId: string, delta: -1 | 1) => {
+    const visible = orderedGroups.map((group) => group.id)
+    const next = moveIdBy(visible, teamId, delta)
+    if (next.every((id, index) => id === visible[index])) return null
+    saveTeamOrder(next)
+    return { position: next.indexOf(teamId) + 1, count: next.length }
+  }
+
   const teamMemberAddition = (group: BotTeam, agentId: string): string[] | null => {
     if (group.memberIds.includes(agentId)) return null
     return normalizeTeamMembers(group.coordinatorId, [...group.memberIds, agentId])
   }
 
-  const teamDropPropsFor = (group: BotTeam): TeamDropProps => ({
-    dropTarget: teamDropTarget === group.id,
-    onDragOver: (event) => {
-      const active = dragRef.current ?? parseDragPayload(event.dataTransfer)
-      if (!active || !teamMemberAddition(group, active.agentId)) return
-      event.preventDefault()
-      if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'
+  const teamDragPropsFor = (group: BotTeam): TeamRowDragProps => ({
+    dragging: draggingTeam === group.id,
+    dropPosition: teamDropTarget?.teamId === group.id ? teamDropTarget.position : undefined,
+    onDragStart: (event) => {
+      teamDragRef.current = group.id
+      dragRef.current = null
+      setDraggingTeam(group.id)
+      setDragging(null)
+      setTeamDropTarget(null)
       setDropTarget(null)
       setHiddenHeaderTarget(null)
       clearHiddenOpenTimer()
-      setTeamDropTarget((current) => (current === group.id ? current : group.id))
+      if (event.dataTransfer) {
+        event.dataTransfer.effectAllowed = 'move'
+        event.dataTransfer.setData(TEAM_DRAG_MIME, group.id)
+        event.dataTransfer.setData('text/plain', group.id)
+      }
+    },
+    onDragOver: (event) => {
+      const activeBot = dragRef.current ?? parseDragPayload(event.dataTransfer)
+      if (activeBot) {
+        if (!teamMemberAddition(group, activeBot.agentId)) return
+        event.preventDefault()
+        if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'
+        setDropTarget(null)
+        setHiddenHeaderTarget(null)
+        clearHiddenOpenTimer()
+        setTeamDropTarget((current) =>
+          current?.teamId === group.id && current.position === 'add'
+            ? current
+            : { teamId: group.id, position: 'add' },
+        )
+        return
+      }
+      const activeTeam = teamDragRef.current ?? parseTeamDrag(event.dataTransfer)
+      if (!activeTeam) return
+      if (activeTeam === group.id) {
+        setTeamDropTarget((current) => (current?.teamId === group.id ? null : current))
+        return
+      }
+      const position = teamDropPosition(event)
+      event.preventDefault()
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
+      setDropTarget(null)
+      setHiddenHeaderTarget(null)
+      clearHiddenOpenTimer()
+      setTeamDropTarget((current) =>
+        current?.teamId === group.id && current.position === position
+          ? current
+          : { teamId: group.id, position },
+      )
     },
     onDragLeave: (event) => {
       const related = event.relatedTarget as Node | null
       if (related && event.currentTarget.contains(related)) return
-      setTeamDropTarget((current) => (current === group.id ? null : current))
+      setTeamDropTarget((current) => (current?.teamId === group.id ? null : current))
     },
     onDrop: (event) => {
-      const active = dragRef.current ?? parseDragPayload(event.dataTransfer)
-      const memberIds = active ? teamMemberAddition(group, active.agentId) : null
+      const activeBot = dragRef.current ?? parseDragPayload(event.dataTransfer)
+      const activeTeam = teamDragRef.current ?? parseTeamDrag(event.dataTransfer)
+      const position = teamDropPosition(event)
       clearDrag()
-      if (!active || !memberIds) return
+      if (activeBot) {
+        const memberIds = teamMemberAddition(group, activeBot.agentId)
+        if (!memberIds) return
+        event.preventDefault()
+        void updateTeamOptimistic(store, group.id, { name: group.name, memberIds })
+        return
+      }
+      if (!activeTeam || activeTeam === group.id) return
       event.preventDefault()
-      void updateTeamOptimistic(store, group.id, { name: group.name, memberIds })
+      reorderTeam(activeTeam, group.id, position)
+    },
+    onDragEnd: clearDrag,
+    onKeyDown: (event) => {
+      if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+      const delta = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : null
+      if (delta === null) return
+      event.preventDefault()
+      const target = event.currentTarget
+      const moved = moveTeamBy(group.id, delta)
+      if (!moved) return
+      setMoveAnnouncement(
+        t('sidebar.moved', { name: group.name, position: moved.position, count: moved.count }),
+      )
+      queueMicrotask(() => {
+        if (target.isConnected && document.activeElement !== target) target.focus()
+      })
     },
   })
 
@@ -1279,7 +1396,7 @@ export function Sidebar({
       </Collapsible.Content>
     </Collapsible.Root>
   )
-  const groupsSection = (!rail || groups.length > 0) && (
+  const groupsSection = (!rail || orderedGroups.length > 0) && (
     <Collapsible.Root
       key="groups"
       className={rail ? undefined : 'teams-section sidebar-category'}
@@ -1291,9 +1408,12 @@ export function Sidebar({
     >
       {!rail && (
         <div className="sidebar-section-header" {...sectionHeaderDragProps('groups')}>
-          <Collapsible.Trigger className="sidebar-section-toggle" disabled={groups.length === 0}>
+          <Collapsible.Trigger
+            className="sidebar-section-toggle"
+            disabled={orderedGroups.length === 0}
+          >
             {t('sidebar.teams')}
-            {groups.length > 0 && <Icon name="chevronRight" size={12} />}
+            {orderedGroups.length > 0 && <Icon name="chevronRight" size={12} />}
           </Collapsible.Trigger>
           <IconButton
             className="icon-button sidebar-section-action"
@@ -1305,10 +1425,10 @@ export function Sidebar({
           />
         </div>
       )}
-      {groups.length > 0 && (
+      {orderedGroups.length > 0 && (
         <Collapsible.Content asChild>
           <ul className={rail ? 'bot-rail-stack' : 'team-list'} aria-label={t('sidebar.teams')}>
-            {groups.map((group) => (
+            {orderedGroups.map((group) => (
               <li key={group.id}>
                 <GroupRow
                   group={group}
@@ -1317,7 +1437,7 @@ export function Sidebar({
                   selected={view?.kind === 'group' && view.groupId === group.id}
                   unread={teamUnread(sessions, group.sessionKey, view?.session?.key ?? null)}
                   layout={layout}
-                  drop={teamDropPropsFor(group)}
+                  drag={teamDragPropsFor(group)}
                   onSelect={() => {
                     store.dispatch({
                       type: 'select-group',
@@ -1408,6 +1528,9 @@ export function Sidebar({
             ? [groupsSection, createdSection, hiddenSection]
             : [createdSection, groupsSection, hiddenSection]}
       </nav>
+      <span className="sr-only" aria-live="polite" aria-atomic="true">
+        {moveAnnouncement}
+      </span>
 
       <div className="sidebar-bottom">
         {layout === 'rail' ? (

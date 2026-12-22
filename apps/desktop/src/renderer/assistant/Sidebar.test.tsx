@@ -8,6 +8,7 @@ import { AssistantContext } from './context'
 import { NOTIFICATION_DEFAULTS } from '../../shared/notifications'
 import { BOT_ORDER_KEY, loadBotOrder, resetBotOrderCache } from './botOrder'
 import { resetBotTeamsCache, seedBotTeams } from './teams'
+import { resetTeamOrderCache } from './teamOrder'
 import { hideBot, loadHiddenBots, resetHiddenBotsCache, saveHiddenBots } from './hiddenBots'
 import { notificationSettingsStore } from './notificationPrefs'
 import { SIDEBAR_WIDTH } from './panelWidths'
@@ -179,6 +180,7 @@ describe('Sidebar roster', () => {
     resetHiddenBotsCache()
     resetBotOrderCache()
     resetBotTeamsCache()
+    resetTeamOrderCache()
   })
 
   afterEach(() => {
@@ -188,6 +190,7 @@ describe('Sidebar roster', () => {
     resetHiddenBotsCache()
     resetBotOrderCache()
     resetBotTeamsCache()
+    resetTeamOrderCache()
   })
 
   it('opens New bot from the Bots section action', async () => {
