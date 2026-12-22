@@ -90,9 +90,10 @@ There is no testimonial section until there are real, approved quotes. It would 
 
 The scene explains what the server does. The app shows no routing row, so it is drawn outside any app frame, and app frames hold only captures.
 
-- **Three posts, four beats each**: posted, read by the judge model, routed, answered. Each post fits one bot, and that bot answers it.
+- **Four steps**: the post, the judge model, the five members with a role each, the answer. From 60rem they run left to right with wires between them; below that they stack in the same order.
+- **One post**: it fits Research, and Research answers it. The answering bot is the middle row, so its wire runs straight to its answer.
 - **Roles**: Answer, Read, and Skip, as in [spec 0083](../specs/0083-team-routing-skip-by-default.md). A skipped bot sleeps. A role is always written, never shown by colour alone.
-- **Scroll**: `.scene` is tall and its `.stage` sticks in the window. `initScene` maps the scroll position to a beat, so scrolling back runs the scene backwards. Below 60rem only the current post and beat show. With reduced motion, in print, in a window under 35rem high, or without a script, the scene is a normal block with every post and answer.
+- **Scroll**: `initScene` sets `--p` from 0 to 1 on each `.flow-step`, and the styles draw the wires, the roles, and the answer from it, so scrolling back runs it backwards. Side by side, `.scene` is tall and its `.stage` sticks in the window while the steps play one after another. A stage taller than the window does not stick. Stacked, each step follows its own place in the window. Step titles stay visible. With reduced motion, in print, or without a script, the diagram is complete.
 - **Each bot answers for its own part**, here, in the captures, and in the clip. Use only posts where the app does that: a post that fits one bot, or a post that names several. A post that names nobody and splits across bots still ends in one report from the answerer (spec 0084), so do not show it as separate replies.
 - **Two things to try**: naming a bot is a group of radio buttons that works without JavaScript (`:has()`; a browser without it shows all three examples). Correcting the answerer is one button that uses the app's own label. Without JavaScript the corrected state shows.
 - **Numbers** appear only in the note under the section, with a link to the benchmark. A test compares them with `docs/benchmarks/team-routing.md`.
@@ -101,7 +102,7 @@ The five bots have the same names, shapes, and colours in the scene and in the c
 
 ### Motion
 
-Motion shows how the product works: the app window settles into the hero and the bots come up behind it, posts go through the routing scene as the page scrolls, the server's doors open to the other rooms, and cards arrive in reading order. The rules:
+Motion shows how the product works: the app window settles into the hero and the bots come up behind it, a post goes through the routing scene as the page scrolls, the server's doors open to the other rooms, and cards arrive in reading order. The rules:
 
 - Animate only `transform`, `translate`, `scale`, `rotate`, and `opacity`. Nothing changes layout.
 - Headings outside cards, paragraphs, commands, and buttons never start hidden. The first screen moves but does not fade, so the title and the install button are usable at the first paint.
