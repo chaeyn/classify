@@ -31,7 +31,7 @@ In a 1:1 or team chat, typing `#` opens a picker of teams, inserts a team mentio
 
 `MentionPicker` accepts a target kind. The team picker uses the same listbox, keyboard navigation, active descendant, click-to-pick, Esc dismissal, and one-line ellipsized option layout as the bot picker. Each team option shows a `#` mark and the team's display name, never an id or handle. The picker lists the teams from `BotTeam` records, so server teams and local legacy teams work alike.
 
-`tokenizeTeamMentions` recognises `#Team Name` (and keeps `@Team Name` for existing text) as a team mention with `target: 'team'`, while `@` bot mentions still win a name tie with a team. `MentionText` renders both forms as `.mention-chip` with `data-team-id`, using `--accent-text`; the composer mirror colours the token through `.mention-ink` with the same fallback.
+`tokenizeTeamMentions` recognises `#Team Name` (and keeps `@Team Name` for existing text) as a team mention with `target: 'team'`, while `@` bot mentions still win a name tie with a team. `MentionText` renders both forms as `.mention-chip` with `data-team-id`, using `--accent-text`; the composer mirror keeps one text run and colours the token through a CSS Custom Highlight range with the same fallback (`.mention-ink` spans only when Custom Highlight is unavailable), so its line breaks match the textarea and the caret stays on the rendered text.
 
 ### Routing
 
