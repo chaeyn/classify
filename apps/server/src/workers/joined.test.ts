@@ -136,6 +136,7 @@ describe("a Worker on a joined device", () => {
     expect(tmux).toMatch(/^maru-w-wrk-far:/);
     expect(tmuxWindows(joined.runEnv)).toContain(tmux);
     expect(tmuxWindows(world.runEnv)).toEqual([]);
+    expect(world.services.db.prepare("SELECT count(*) AS n FROM worker_tokens").get()).toEqual({ n: 0 });
 
     await callMethod(socket, "worker.steer", { id: "wrk-far", key: "k-steer", text: "keep going" });
     await until(() => inputOf(joined), (log) => log.includes("keep going"), "the steer text to reach the agent");

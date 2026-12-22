@@ -2,6 +2,7 @@ import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Message } from "@chaeyn/maru-protocol";
+import { TURN_TOKEN_ENV, workerGrantForToken } from "../approvals/token.js";
 import { callMethod } from "../cli/client.js";
 import { apiError, assistantText, init, success, tick, toolResult, toolUse } from "../engines/claude-sdk-fake.test-util.js";
 import { until } from "./copilot-world.test-util.js";
@@ -10,6 +11,7 @@ import { DATABASE_FILENAME } from "../daemon/paths.js";
 import { openDatabase } from "../db/database.js";
 import { putEnvSetting } from "../envsettings/env-settings.js";
 import { routeClaudeWorker } from "./sdk-workers.js";
+import { promptWithWorkerHint } from "./worker-hint.js";
 import { setWorkerAgentIdleMs } from "./acp-workers.js";
 import { bootSdkWorld, closeSdkWorlds, readWorker, startSdk, type SdkWorld } from "./sdk-world.test-util.js";
 
@@ -53,7 +55,7 @@ describe("Claude Workers on the Agent SDK for an API-key bot", () => {
     await callMethod(world.daemon.socketPath, "worker.steer", { id: "wrk-sdk", key: "k-steer-1", text: "also add a test" });
     expect((await readWorker(world, "wrk-sdk")).status).toBe("running");
     await tick(5);
-    expect(world.sdk.last.inputs).toEqual(["fix the build", "also add a test"]);
+    expect(world.sdk.last.inputs).toEqual([promptWithWorkerHint("fix the build", true), "also add a test"]);
     expect(world.sdk.queries).toHaveLength(1);
     world.sdk.last.push(success("tested"));
     await settled(world, "wrk-sdk", (status) => status === "done", "the steered turn");
@@ -62,6 +64,25 @@ describe("Claude Workers on the Agent SDK for an API-key bot", () => {
     const stopped = await settled(world, "wrk-sdk", (status) => status === "cancelled", "the stop");
     expect(stopped.capabilities).toEqual(["rerun"]);
     expect(world.sdk.last.interrupts).toBe(1);
+  }, 30_000);
+
+  it("gives a main-device SDK Worker a worker token and the classify hint, and revokes the token when it ends", async () => {
+    const world = await bootSdkWorld();
+    const started = await startSdk(world, "wrk-token", "look it up");
+    const token = world.sdk.last.options.env[TURN_TOKEN_ENV];
+    if (token === undefined) throw new Error("the SDK process had no worker token");
+    expect(token).toMatch(/^maru_wrk_[A-Za-z0-9_-]{43}$/);
+    expect(workerGrantForToken(world.services.db, token)).toEqual({
+      workerId: "wrk-token",
+      botId: "bot-1",
+      conversationId: started.conversation,
+    });
+    expect(world.sdk.last.inputs[0]).toContain("classify web search");
+    expect(started.prompt).toBe("look it up");
+    expect(JSON.stringify(await readWorker(world, "wrk-token"))).not.toContain(token);
+    world.sdk.last.push(init(), assistantText("found it"), success("found it"));
+    await settled(world, "wrk-token", (status) => status === "done", "the token Worker turn");
+    expect(workerGrantForToken(world.services.db, token)).toBeNull();
   }, 30_000);
 
   it("closes the agent of a finished Worker after it has been idle", async () => {
@@ -144,7 +165,7 @@ describe("Claude Workers on the Agent SDK for an API-key bot", () => {
     await callMethod(world.daemon.socketPath, "worker.rerun", { id: "wrk-resume", key: "k-rerun-1" });
     expect(world.sdk.queries).toHaveLength(2);
     expect(world.sdk.last.options.resume).toBe(firstSession);
-    expect(world.sdk.last.inputs).toEqual(["Continue the task where you left off."]);
+    expect(world.sdk.last.inputs).toEqual([promptWithWorkerHint("Continue the task where you left off.", true)]);
     world.sdk.last.push(success());
     await settled(world, "wrk-resume", (status) => status === "done", "the resumed run");
   }, 30_000);
@@ -200,6 +221,7 @@ describe("Claude Workers on the Agent SDK for an API-key bot", () => {
     expect(after.account).toBeUndefined();
     expect(after.placement ?? "").toContain("The Claude Agent SDK runs only on the main device for now (test-box)");
     expect(after.placement ?? "").toContain("never puts the API key on a command line");
+    expect(world.services.db.prepare("SELECT count(*) AS n FROM worker_tokens").get()).toEqual({ n: 0 });
   }, 30_000);
 });
 

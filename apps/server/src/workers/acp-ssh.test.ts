@@ -352,6 +352,7 @@ describe("ACP Workers on an ssh device", () => {
       "the remote agent to read its environment",
     );
     expect(mark(world, "env")).toBe(value);
+    expect(world.services.db.prepare("SELECT count(*) AS n FROM worker_tokens").get()).toEqual({ n: 0 });
     const done = await settled(
       world,
       "wrk-ssh-env",

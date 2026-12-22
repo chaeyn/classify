@@ -169,7 +169,9 @@ describe("an ACP Worker on a joined device", () => {
     });
     await until(() => mark(joined.marks, "env"), (seen) => seen !== null, "the agent on the joined device to read its environment");
     expect(mark(joined.marks, "env")).toBe(value);
+    expect(world.services.db.prepare("SELECT count(*) AS n FROM worker_tokens").get()).toEqual({ n: 0 });
     expect(await transcriptText(world, "wrk-joined-env")).not.toContain(value);
+    expect(await transcriptText(world, "wrk-joined-env")).not.toContain("classify web search");
     expect(JSON.stringify(world.services.db.prepare("SELECT * FROM workers").all())).not.toContain(value);
     expect([...filesHolding(world.dataDir, value), ...filesHolding(joined.dataDir, value)]).toEqual([]);
   }, 60_000);
