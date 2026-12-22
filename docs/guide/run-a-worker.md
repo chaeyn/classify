@@ -15,7 +15,7 @@ A Worker is a long job that a coding tool, such as Claude Code, runs in a termin
    - **Folder**: where it works. The default is `~`.
 4. Click **Start Worker**.
 
-If the dialog says **No Worker engine is ready on Maru Server**, run `maru doctor` on the server or open Get started. It lists the tools each computer needs, with an Install or Copy command.
+If the dialog says **No Worker engine is ready on Classify Server.** Run `classify doctor` on the server (`maru doctor` is still a compatibility alias) or open **Settings → Setup check**. It lists the tools each computer needs, with an Install or Copy command.
 
 ## Watch it
 

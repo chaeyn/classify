@@ -1,12 +1,12 @@
 # Set up web search keys
 
-Bots search the web with your own provider keys. Keys stay on Maru Server, and Maru pays for no searches. Until you add a provider, bots cannot search the web. [한국어](../ko/guide/web-search-keys.md)
+Bots search the web with your own provider keys. Keys stay on Classify Server, and Classify pays for no searches. Until you add a provider, bots cannot search the web. [한국어](../ko/guide/web-search-keys.md)
 
 ## Add a provider
 
 1. Open **Settings** from the account menu at the bottom of the sidebar, then **Web search** (under **Bots**).
 2. Under **Add a provider**, pick one and click **Add**.
-3. Paste the key and click **Save**. Maru shows **Checking…** while it tests the key.
+3. Paste the key and click **Save**. Classify shows **Checking…** while it tests the key.
 
 | Provider | What it is | You need |
 | --- | --- | --- |

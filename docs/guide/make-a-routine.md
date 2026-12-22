@@ -1,6 +1,6 @@
 # Make a routine
 
-A routine runs a prompt for a bot on a schedule and posts a card in the bot's chat. Maru Server runs it, so it runs while the app is closed. [한국어](../ko/guide/make-a-routine.md)
+A routine runs a prompt for a bot on a schedule and posts a card in the bot's chat. Classify Server runs it, so it runs while the app is closed. [한국어](../ko/guide/make-a-routine.md)
 
 ## Steps
 
@@ -28,6 +28,6 @@ Each row in **Routines** shows the last result (**Last run ok**, **Last run fail
 - Click **Run now** to start it once and see its card in the chat.
 - Open the row to edit it. **Delete routine** removes it and keeps its past cards.
 
-A routine that runs on a trigger, or on a schedule Maru cannot read (a custom cron expression, or an interval under a minute), can be run and switched but not edited here.
+A routine that runs on a trigger, or on a schedule Classify cannot read (a custom cron expression, or an interval under a minute), can be run and switched but not edited here.
 
-If the main device is asleep or off, nothing runs. See [How Maru works](../how-classify-works.md#the-parts).
+If the main device is asleep or off, nothing runs. See [How Classify works](../how-classify-works.md#the-parts).
