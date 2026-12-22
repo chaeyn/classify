@@ -310,6 +310,42 @@ export function createTeam(db: DatabaseSync, params: Params<"team.create">, now:
   });
 }
 
+export type TeamUpdateRequest = Omit<Params<"team.update">, "key">;
+
+export interface TeamUpdatePlan {
+  readonly current: Conversation;
+  readonly title: string | null;
+  readonly coordinator: string;
+  readonly memberIds: readonly string[];
+  readonly nextMembers: readonly TeamMember[];
+  readonly sameTitle: boolean;
+  readonly sameOwner: boolean;
+  readonly sameMembers: boolean;
+  readonly membersChanged: boolean;
+  readonly changed: boolean;
+  readonly removed: readonly string[];
+}
+
+export function planTeamUpdate(db: DatabaseSync, params: TeamUpdateRequest): TeamUpdatePlan {
+  const current = readConversation(db, params.id);
+  if (current === null || current.kind !== "team") throw new MethodError("not_found", `no team ${params.id}`);
+  const title = params.title === undefined ? current.title : params.title;
+  const coordinator = params.coordinator ?? current.bot;
+  const memberIds =
+    params.members === undefined ? (current.members ?? []).map((member) => member.bot) : uniqueBots(params.members);
+  requireTeamSet(memberIds, coordinator);
+  for (const botId of memberIds) requireLiveBot(db, botId);
+  const nextMembers = rolesFor(coordinator, memberIds);
+  const sameTitle = current.title === title;
+  const sameOwner = current.bot === coordinator;
+  const sameMembers = sameMembership(current.members ?? [], nextMembers);
+  const membersChanged = !sameOwner || !sameMembers;
+  const changed = !sameTitle || membersChanged;
+  const remaining = new Set(memberIds);
+  const removed = (current.members ?? []).map((member) => member.bot).filter((botId) => !remaining.has(botId));
+  return { current, title, coordinator, memberIds, nextMembers, sameTitle, sameOwner, sameMembers, membersChanged, changed, removed };
+}
+
 export function updateTeam(db: DatabaseSync, params: Params<"team.update">, now: string): Conversation {
   const remembered = updateKeys.get(db)?.get(params.key);
   if (remembered !== undefined) {
@@ -318,25 +354,13 @@ export function updateTeam(db: DatabaseSync, params: Params<"team.update">, now:
     return conversation;
   }
   const conversation = withTransaction(db, () => {
-    const current = readConversation(db, params.id);
-    if (current === null || current.kind !== "team") throw new MethodError("not_found", `no team ${params.id}`);
-    const title = params.title === undefined ? current.title : params.title;
-    const coordinator = params.coordinator ?? current.bot;
-    const memberIds =
-      params.members === undefined ? (current.members ?? []).map((member) => member.bot) : uniqueBots(params.members);
-    requireTeamSet(memberIds, coordinator);
-    for (const botId of memberIds) requireLiveBot(db, botId);
-    const nextMembers = rolesFor(coordinator, memberIds);
-    const sameTitle = current.title === title;
-    const sameOwner = current.bot === coordinator;
-    const sameMembers = sameMembership(current.members ?? [], nextMembers);
-    const membersChanged = !sameOwner || !sameMembers;
-    const changed = !sameTitle || membersChanged;
-    if (changed) {
-      db.prepare("UPDATE conversations SET title = ?, bot_id = ? WHERE id = ?").run(title, coordinator, current.id);
-      if (membersChanged) writeMembers(db, current.id, coordinator, memberIds);
+    const plan = planTeamUpdate(db, params);
+    const current = plan.current;
+    if (plan.changed) {
+      db.prepare("UPDATE conversations SET title = ?, bot_id = ? WHERE id = ?").run(plan.title, plan.coordinator, current.id);
+      if (plan.membersChanged) writeMembers(db, current.id, plan.coordinator, plan.memberIds);
     }
-    if (ensureSeats(db, current.id, memberIds, now) || changed) {
+    if (ensureSeats(db, current.id, plan.memberIds, now) || plan.changed) {
       appendEvent(db, { type: "conversation", ref: current.id, createdAt: now });
     }
     const stored = readConversation(db, current.id);
@@ -347,8 +371,12 @@ export function updateTeam(db: DatabaseSync, params: Params<"team.update">, now:
   return conversation;
 }
 
-export function deleteTeam(db: DatabaseSync, params: Params<"team.delete">): void {
-  if (deleteKeys.get(db)?.get(params.key) === params.id) return;
+export function teamDeletedWithKey(db: DatabaseSync, key: string, id: string): boolean {
+  return deleteKeys.get(db)?.get(key) === id;
+}
+
+export function deleteTeam(db: DatabaseSync, params: Params<"team.delete">): boolean {
+  if (teamDeletedWithKey(db, params.key, params.id)) return false;
   withTransaction(db, () => {
     const existing = db.prepare("SELECT kind FROM conversations WHERE id = ?").get(params.id);
     if (existing === undefined || text(existing, "kind") !== "team") {
@@ -357,6 +385,7 @@ export function deleteTeam(db: DatabaseSync, params: Params<"team.delete">): voi
     dropConversation(db, params.id);
   });
   remember(deleteKeys, db, params.key, params.id);
+  return true;
 }
 
 function writeMembers(db: DatabaseSync, conversationId: string, coordinator: string, memberIds: readonly string[]): void {
