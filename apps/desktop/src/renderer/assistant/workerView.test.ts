@@ -10,6 +10,7 @@ import {
   placeWorkerStarts,
   RECENT_WORKER_MS,
   settleWorker,
+  showsWorkerDeviceChip,
   TEAM_FINISHED_WORKER_TTL_MS,
   workerActivityLine,
   workerActivityTitle,
@@ -48,6 +49,31 @@ const bubble = (id: string, role: Message['role'], at: string): ThreadItem => ({
     error: false,
     tool: null,
   },
+})
+
+describe('showsWorkerDeviceChip', () => {
+  it('shows no chip for a Worker on the main device', () => {
+    expect(
+      showsWorkerDeviceChip(
+        worker('main', {
+          deviceId: 'dev-primary',
+          deviceName: 'Home server',
+          devicePrimary: true,
+        }),
+      ),
+    ).toBe(false)
+  })
+
+  it('shows the chip for a Worker on another device', () => {
+    expect(
+      showsWorkerDeviceChip(worker('joined', { deviceId: 'dev-mac', deviceName: 'Studio' })),
+    ).toBe(true)
+    expect(showsWorkerDeviceChip(worker('ssh', { deviceId: 'dev-ssh' }))).toBe(true)
+  })
+
+  it('shows no chip when the Worker has no device', () => {
+    expect(showsWorkerDeviceChip(worker('local'))).toBe(false)
+  })
 })
 
 describe('workerDock', () => {

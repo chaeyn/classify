@@ -12,7 +12,7 @@ const worker = (change: Partial<WorkerView>) =>
   ({ id: 'job', status: 'running', ...change }) as WorkerView
 
 describe('Worker device chip', () => {
-  it('shows the device name for a Worker on the main device', () => {
+  it('shows no chip for a Worker on the main device', () => {
     const { container } = render(
       <WorkerDeviceChip
         worker={worker({
@@ -23,9 +23,7 @@ describe('Worker device chip', () => {
         })}
       />,
     )
-    const chip = container.querySelector('.worker-device-chip')
-    expect(chip?.querySelector('.worker-device-name')?.textContent).toBe('test-box')
-    expect(chip?.getAttribute('title')).toBe('test-box · the main device')
+    expect(container.querySelector('.worker-device-chip')).toBeNull()
   })
 
   it('shows no chip when the Worker has no device name or id', () => {

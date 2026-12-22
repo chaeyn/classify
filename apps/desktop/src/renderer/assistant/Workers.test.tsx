@@ -975,7 +975,7 @@ describe('Workers of a Maru Server bot', () => {
     expect(within(opened).getByText('pinned for this job')).toBeTruthy()
   })
 
-  it('shows the device chip for a Worker on the main device', async () => {
+  it('shows no device chip for a Worker on the main device', async () => {
     const onMain = serverWorker('on-main', {
       title: 'Deploy release',
       deviceId: 'dev-primary',
@@ -984,13 +984,11 @@ describe('Workers of a Maru Server bot', () => {
       devicePrimary: true,
     })
     await renderApp([onMain], serverIndex)
-    expect(
-      within(dock()).getByText('Home server').closest('.worker-device-chip')?.getAttribute('title'),
-    ).toBe('Home server · the main device')
+    expect(within(dock()).queryByText('Home server')).toBeNull()
     const opened = await openWorker(/Deploy release/)
-    expect(within(opened).getByText('Home server')).toBeTruthy()
-    expect(within(opened).getByText('the main device')).toBeTruthy()
-    expect(opened.querySelector('.worker-device-chip')?.textContent).toBe('Home server')
+    expect(within(opened).queryByText('Home server')).toBeNull()
+    expect(within(opened).queryByText('the main device')).toBeTruthy()
+    expect(opened.querySelector('.worker-device-chip')).toBeNull()
   })
 
   it('starts a Worker from the app naming the bot, device and engine, disabling unavailable or signed-out engines', async () => {
@@ -1280,7 +1278,7 @@ describe('Workers of a Maru Server bot', () => {
     await renderApp([chiefJob], twoServerBots, { writer: [writerJob] })
 
     expect(within(dock()).getByRole('button', { name: /Chief server job/ })).toBeTruthy()
-    expect(within(dock()).getByText('Home server')).toBeTruthy()
+    expect(within(dock()).queryByText('Home server')).toBeNull()
     expect(within(dock()).queryByText('Writer server job')).toBeNull()
     expect(outsideRoster('Writer server job')).toEqual([])
 
