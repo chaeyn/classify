@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { Worker } from "@chaeyn/maru-protocol";
 import { callMethod } from "../cli/client.js";
+import { insertMessage } from "../conversations/messages.js";
 import { bootCopilotWorld, closeCopilotWorlds, until, type CopilotWorld } from "./copilot-world.test-util.js";
 import { settleWorker } from "./workers.js";
 import { prsIn, wakeFor, watchWorkerPrs, PR_POLL_MS, type PrState } from "./pr-watch.js";
@@ -123,6 +124,112 @@ describe("PR watch for a Worker that keeps running", () => {
     await tick();
     await tick();
     expect(wakes(world, worker)).toEqual(["Worker wrk-close PR #7 checks failed. Fix the build", "Worker wrk-close PR #7 closed. Fix the build"]);
+  }, 30_000);
+
+  it("keeps checks wakes but skips a merged wake when the owner bot handled the PR since tracking began", async () => {
+    const world = await bootCopilotWorld();
+    const worker = await startOpening(world, "wrk-handled", PR);
+    const { github, readPr } = fakeGithub(worker);
+    let at = Date.now() + PR_POLL_MS + 1;
+    const host = { ...world.services, now: () => new Date(at), readPr };
+    const tick = async (): Promise<void> => {
+      at += PR_POLL_MS + 1;
+      await watchWorkerPrs(host);
+    };
+    await watchWorkerPrs(host);
+    expect((await read(world, "wrk-handled")).links?.prUrl).toBe(PR);
+    insertMessage(world.services.db, {
+      id: "handled-step",
+      conversationId: worker.conversation,
+      kind: "step",
+      authorBotId: worker.bot,
+      turnId: null,
+      text: "Merged PR #7",
+      data: {
+        tool: "shell",
+        status: "done",
+        summary: "Merged PR #7",
+        narration: null,
+        callId: "call-handled",
+        arguments: "{\"command\":\"gh pr merge 7\"}",
+        batch: "batch-handled",
+        result: "merged #7",
+      },
+      createdAt: new Date(at + 1).toISOString(),
+      unread: false,
+    });
+    github.state = { ...github.state, checks: "failed" };
+    await tick();
+    expect(wakes(world, worker)).toEqual(["Worker wrk-handled PR #7 checks failed. Fix the build"]);
+    github.state = { ...github.state, checks: "passed" };
+    await tick();
+    expect(wakes(world, worker)).toEqual([
+      "Worker wrk-handled PR #7 checks failed. Fix the build",
+      "Worker wrk-handled PR #7 checks passed. Fix the build",
+    ]);
+    github.state = { ...github.state, state: "merged" };
+    await tick();
+    await tick();
+    expect(wakes(world, worker)).toEqual([
+      "Worker wrk-handled PR #7 checks failed. Fix the build",
+      "Worker wrk-handled PR #7 checks passed. Fix the build",
+    ]);
+  }, 30_000);
+
+  it("skips a closed wake when the owner bot handled the PR since tracking began", async () => {
+    const world = await bootCopilotWorld();
+    const worker = await startOpening(world, "wrk-closed", PR);
+    const { github, readPr } = fakeGithub(worker);
+    let at = Date.now() + PR_POLL_MS + 1;
+    const host = { ...world.services, now: () => new Date(at), readPr };
+    const tick = async (): Promise<void> => {
+      at += PR_POLL_MS + 1;
+      await watchWorkerPrs(host);
+    };
+    await watchWorkerPrs(host);
+    insertMessage(world.services.db, {
+      id: "new-closed",
+      conversationId: worker.conversation,
+      kind: "assistant",
+      authorBotId: worker.bot,
+      turnId: null,
+      text: "Closed #7",
+      data: { post: "reply", attachments: [] },
+      createdAt: new Date(at + 1).toISOString(),
+      unread: false,
+    });
+    github.state = { ...github.state, state: "closed" };
+    await tick();
+    await tick();
+    expect(wakes(world, worker)).toEqual([]);
+  }, 30_000);
+
+  it("wakes on a closed PR when the only message for it came before tracking began", async () => {
+    const world = await bootCopilotWorld();
+    const worker = await startOpening(world, "wrk-old", PR);
+    const { github, readPr } = fakeGithub(worker);
+    let at = Date.now() + PR_POLL_MS + 1;
+    const host = { ...world.services, now: () => new Date(at), readPr };
+    const tick = async (): Promise<void> => {
+      at += PR_POLL_MS + 1;
+      await watchWorkerPrs(host);
+    };
+    insertMessage(world.services.db, {
+      id: "old-closed",
+      conversationId: worker.conversation,
+      kind: "assistant",
+      authorBotId: worker.bot,
+      turnId: null,
+      text: "Closed #7",
+      data: { post: "reply", attachments: [] },
+      createdAt: new Date(at - 1_000_000).toISOString(),
+      unread: false,
+    });
+    await watchWorkerPrs(host);
+    github.state = { ...github.state, state: "closed" };
+    await tick();
+    await tick();
+    expect(wakes(world, worker)).toEqual(["Worker wrk-old PR #7 closed. Fix the build"]);
   }, 30_000);
 
   it("sends no extra wake when the Worker also ends, and ignores a PR older than the Worker", async () => {

@@ -126,6 +126,14 @@ A control shows only when the Worker has the capability; the others are hidden, 
 
 Agents and launchers report through the CLI: `maru worker start / update / finish / inbox / ls / steer / stop / rerun` (spec 0027 §2.1). The server owns the row; a remote client reads the same row through `worker.list`.
 
+### Wake turns and coalescing
+
+A Worker that ends, fails, or goes stale, and a tracked PR that changes state, start a `worker` turn for the owner bot in the Worker's conversation. A `worker` turn's final answer stays in the turn record (`turns.answer`) and is never written as an assistant message. A worker turn that posts nothing therefore leaves no assistant message, no unread count, no notice, and no "Worked for" row. To report something, the bot runs `classify send <text>`, which posts a visible message in a 1:1 or team chat; `classify send --quiet` ends the turn with nothing posted. The system note for a `worker` turn says the final answer is not shown and that reports use `classify send`.
+
+While a work turn is active in the conversation, Worker and PR wake events coalesce into one queued `worker` turn. Its `turns.prompt` holds the event lines joined by newlines, and each later event appends a line to that prompt instead of starting another turn. An event already superseded by a step or message for that Worker or PR in the running turn is dropped, and a newer PR state replaces the queued line for the same PR. Non-worker turns keep their existing queue behavior.
+
+The PR watch keeps the `checks-failed` and `checks-passed` wakes from #1442. A `merged` or `closed` state starts no wake turn when the owner bot already handled that PR in the Worker's conversation since tracking began: a bot-authored step or message there mentions the PR number or its URL.
+
 ### Finishing without a supervisor
 
 The daemon is the only writer of a Worker's status (spec 0027 §2.3): a tmux window that is gone or an agent that exited ends the Worker as `done` (`failed` on a non-zero exit). A Claude Code turn ends when `result.md` or `.done` is present, or when the transcript says the turn ended and the screen shows the empty input box with no spinner. For any other engine, an agent turn that ended marks the Worker `done`. The launcher's detached supervisor and its `job.mjs reconcile` pass are no longer needed, because the server survives a desktop restart and reattaches by tmux target.
