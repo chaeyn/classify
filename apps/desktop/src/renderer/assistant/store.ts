@@ -188,6 +188,8 @@ export type AssistantState = {
   stopping: Record<string, string | true>
   subagents: Record<string, Subagent>
   transcripts: Record<string, Transcript>
+  transcriptOrder: string[]
+  serverDataId?: string
   historyReads: Record<string, { pending: number; live: Message[] }>
   historyPaging: Record<string, { older: 'more' | 'start' | 'loading'; epoch: number }>
   memberMarkerSearch: Record<string, boolean>
@@ -228,12 +230,14 @@ type LocalEvent =
   | { type: 'transcript'; sessionKey: string; transcript: Transcript; hasMore?: boolean }
   | { type: 'history-requested'; sessionKey: string }
   | { type: 'history-stale'; sessionKey: string }
+  | { type: 'history-forget'; sessionKey: string }
   | {
       type: 'history'
       sessionKey: string
       transcript: Transcript
       hasMore?: boolean
       keepNewerLive?: boolean
+      keepOlder?: boolean
     }
   | { type: 'member-marker-search'; sessionKey: string; active: boolean }
   | { type: 'history-older-requested'; sessionKey: string }
@@ -276,6 +280,8 @@ const MAX_LOCAL_EVENTS = 200
 const MAX_MEMBER_OLDER_PAGES = 3
 const OLDER_LOAD_TIMEOUT_MS = 20_000
 const LIVE_DUPLICATE_WINDOW_MS = 10_000
+export const MAX_CACHED_TRANSCRIPTS = 12
+export const MAX_CACHED_MESSAGES = 4000
 
 export const initialState: AssistantState = {
   index: { agents: [], sessions: [], routines: [] },
@@ -285,6 +291,7 @@ export const initialState: AssistantState = {
   stopping: {},
   subagents: {},
   transcripts: {},
+  transcriptOrder: [],
   historyReads: {},
   historyPaging: {},
   memberMarkerSearch: {},
@@ -752,18 +759,91 @@ function withLoading(
     : { ...transcripts, [sessionKey]: { status: 'loading' } }
 }
 
+function touchTranscriptOrder(order: readonly string[], sessionKey: string): string[] {
+  if (order.at(-1) === sessionKey) return order as string[]
+  return [...order.filter((key) => key !== sessionKey), sessionKey]
+}
+
+function dropTranscriptOrder(order: readonly string[], sessionKey: string): string[] {
+  return order.includes(sessionKey)
+    ? order.filter((key) => key !== sessionKey)
+    : (order as string[])
+}
+
+function newestSeq(messages: readonly Message[]): number | undefined {
+  let newest: number | undefined
+  for (const message of messages) {
+    if (typeof message.seq !== 'number') continue
+    if (newest === undefined || message.seq > newest) newest = message.seq
+  }
+  return newest
+}
+
+function protectedTranscriptKeys(state: AssistantState): Set<string> {
+  const keys = new Set<string>()
+  const session = state.view?.session
+  if (session?.kind === 'existing') keys.add(session.key)
+  if (state.view?.kind === 'group') {
+    for (const key of teamMemberKeys(getBotTeam(state.view.groupId))) keys.add(key)
+  }
+  if (state.rail.child) keys.add(state.rail.child)
+  return keys
+}
+
+function pruneTranscripts(state: AssistantState): AssistantState {
+  const ready = Object.entries(state.transcripts).flatMap(([key, transcript]) =>
+    transcript.status === 'ready' ? [[key, transcript.messages.length] as const] : [],
+  )
+  let count = ready.length
+  let messages = ready.reduce((sum, [, size]) => sum + size, 0)
+  if (count <= MAX_CACHED_TRANSCRIPTS && messages <= MAX_CACHED_MESSAGES) return state
+  const present = new Set(ready.map(([key]) => key))
+  const ordered = [
+    ...state.transcriptOrder.filter((key) => present.has(key)),
+    ...ready.map(([key]) => key).filter((key) => !state.transcriptOrder.includes(key)),
+  ]
+  const protectedKeys = protectedTranscriptKeys(state)
+  const evict: string[] = []
+  for (const key of ordered) {
+    if (count <= MAX_CACHED_TRANSCRIPTS && messages <= MAX_CACHED_MESSAGES) break
+    if (protectedKeys.has(key)) continue
+    const transcript = state.transcripts[key]
+    if (transcript?.status !== 'ready') continue
+    if ((state.historyReads[key]?.pending ?? 0) > 0) continue
+    evict.push(key)
+    count -= 1
+    messages -= transcript.messages.length
+  }
+  if (evict.length === 0) return state
+  const removed = new Set(evict)
+  return {
+    ...state,
+    transcripts: Object.fromEntries(
+      Object.entries(state.transcripts).filter(([key]) => !removed.has(key)),
+    ),
+    historyPaging: Object.fromEntries(
+      Object.entries(state.historyPaging).filter(([key]) => !removed.has(key)),
+    ),
+    transcriptOrder: state.transcriptOrder.filter((key) => !removed.has(key)),
+  }
+}
+
 function withView(state: AssistantState, view: View | null): AssistantState {
-  let { transcripts, rail } = state
+  let { transcripts, rail, transcriptOrder } = state
   const entering = view?.session
   if (entering?.kind === 'draft' && !transcripts[entering.key]) {
     transcripts = { ...transcripts, [entering.key]: { status: 'ready', messages: [] } }
+    transcriptOrder = touchTranscriptOrder(transcriptOrder, entering.key)
   } else if (entering) {
     transcripts = withLoading(transcripts, entering.key)
+    if (transcripts[entering.key]?.status === 'ready') {
+      transcriptOrder = touchTranscriptOrder(transcriptOrder, entering.key)
+    }
   }
   const child = rail.child ? state.subagents[rail.child] : undefined
   if (rail.child && child?.parentSessionKey !== entering?.key) rail = { ...rail, child: null }
   const compose = state.compose?.sessionKey === entering?.key ? state.compose : null
-  return { ...state, view, transcripts, rail, compose }
+  return { ...state, view, transcripts, rail, compose, transcriptOrder }
 }
 
 function selectSubagent(state: AssistantState, sessionKey: string | null): AssistantState {
@@ -817,19 +897,39 @@ function withOptimisticView(state: AssistantState, optimistic: OptimisticOverlay
   return withView(fallback, defaultView({ ...fallback, index: projected }))
 }
 
-export function applyPush(state: AssistantState, event: StoreEvent): AssistantState {
+function reducePush(state: AssistantState, event: StoreEvent): AssistantState {
   switch (event.type) {
     case 'index': {
-      const optimistic = reconcileOverlay(state.optimistic, event.index)
-      const rosterOrder = nextRosterOrder(state.rosterOrder ?? [], event.index.agents)
-      const view = mapViewSession(state.view, (session) =>
+      const lastDataId = state.serverDataId ?? state.index.serverDataId
+      const incomingDataId = event.index.serverDataId
+      const serverDataId = incomingDataId ?? lastDataId
+      const resetCache =
+        incomingDataId !== undefined && lastDataId !== undefined && incomingDataId !== lastDataId
+      const base = resetCache
+        ? {
+            ...state,
+            transcripts: {},
+            transcriptOrder: [],
+            historyPaging: {},
+            historyReads: {},
+            reactions: {},
+            queues: {},
+            pendingQueues: {},
+          }
+        : state
+      const optimistic = reconcileOverlay(base.optimistic, event.index)
+      const rosterOrder = nextRosterOrder(base.rosterOrder ?? [], event.index.agents)
+      const view = mapViewSession(base.view, (session) =>
         session.kind === 'existing' &&
         session.unread.kind !== 'none' &&
         event.index.sessions.some((row) => row.key === session.key && !row.unread)
           ? { ...session, unread: { kind: 'none' } }
           : session,
       )
-      const next = withRoutineDiffs({ ...state, optimistic, rosterOrder, view }, event.index)
+      const next = withRoutineDiffs(
+        { ...base, optimistic, rosterOrder, view, serverDataId },
+        event.index,
+      )
       const projected = projectIndex(event.index, optimistic)
       const agentId = viewAgentId(next.view)
       const stale =
@@ -849,7 +949,7 @@ export function applyPush(state: AssistantState, event: StoreEvent): AssistantSt
             : { ...state.stopping, [event.sessionKey]: event.runId },
       }
     case 'snapshot': {
-      const indexed = applyPush({ ...state, synced: true }, { type: 'index', index: event.index })
+      const indexed = reducePush({ ...state, synced: true }, { type: 'index', index: event.index })
       const applied = (event.subagents ?? []).reduce(
         applySubagent,
         event.runs.reduce(applyRun, indexed),
@@ -926,26 +1026,28 @@ export function applyPush(state: AssistantState, event: StoreEvent): AssistantSt
       }
       const previousIds = new Set(transcript.messages.map((message) => message.id))
       const reads = base.historyReads[event.sessionKey]
-      const messages = event.replace
-        ? upsertMessages(event.messages, reads?.live ?? [])
-        : upsertMessages(transcript.messages, event.messages)
-      return withOlderPage(
-        {
-          ...base,
-          transcripts: {
-            ...state.transcripts,
-            [event.sessionKey]: { status: 'ready', messages },
-          },
-          pendingQueues: reconcilePendingTeamPosts(
-            state.pendingQueues,
-            event.sessionKey,
-            event.messages,
-          ),
-          outbox: reconcileOutbox(state.outbox, event.sessionKey, event.messages, { previousIds }),
+      const messages = event.keepOlder
+        ? (() => {
+            const merged = upsertMessages(transcript.messages, event.messages)
+            return reads ? upsertMessages(merged, reads.live) : merged
+          })()
+        : event.replace
+          ? upsertMessages(event.messages, reads?.live ?? [])
+          : upsertMessages(transcript.messages, event.messages)
+      const next = {
+        ...base,
+        transcripts: {
+          ...state.transcripts,
+          [event.sessionKey]: { status: 'ready' as const, messages },
         },
-        event.sessionKey,
-        event.hasMore,
-      )
+        pendingQueues: reconcilePendingTeamPosts(
+          state.pendingQueues,
+          event.sessionKey,
+          event.messages,
+        ),
+        outbox: reconcileOutbox(state.outbox, event.sessionKey, event.messages, { previousIds }),
+      }
+      return event.keepOlder ? next : withOlderPage(next, event.sessionKey, event.hasMore)
     }
     case 'open-session':
     case 'select-session':
@@ -991,6 +1093,18 @@ export function applyPush(state: AssistantState, event: StoreEvent): AssistantSt
           : omit(state.historyReads, event.sessionKey)
       return { ...state, historyReads }
     }
+    case 'history-forget': {
+      if (!state.transcripts[event.sessionKey] && !state.historyPaging[event.sessionKey]) {
+        return state
+      }
+      return {
+        ...state,
+        transcripts: omit(state.transcripts, event.sessionKey),
+        transcriptOrder: dropTranscriptOrder(state.transcriptOrder, event.sessionKey),
+        historyPaging: omit(state.historyPaging, event.sessionKey),
+        historyReads: omit(state.historyReads, event.sessionKey),
+      }
+    }
     case 'history': {
       const reads = state.historyReads[event.sessionKey]
       const historyReads =
@@ -1003,16 +1117,20 @@ export function applyPush(state: AssistantState, event: StoreEvent): AssistantSt
         let messages = reads
           ? upsertMessages(event.transcript.messages, reads.live)
           : event.transcript.messages
-        if (event.keepNewerLive && previous?.status === 'ready') {
+        if (previous?.status === 'ready' && event.keepOlder) {
+          messages = upsertMessages(previous.messages, messages)
+        } else if (event.keepNewerLive && previous?.status === 'ready') {
           messages = mergeNewerLiveMessages(previous.messages, messages)
         }
         transcript = { status: 'ready', messages }
       }
-      const next = applyPush(
+      const next = reducePush(
         { ...state, historyReads },
         { type: 'transcript', sessionKey: event.sessionKey, transcript },
       )
-      return withOlderPage(next, event.sessionKey, event.hasMore)
+      return previous?.status === 'ready' && event.keepOlder && event.transcript.status === 'ready'
+        ? next
+        : withOlderPage(next, event.sessionKey, event.hasMore)
     }
     case 'member-marker-search': {
       const current = state.memberMarkerSearch[event.sessionKey] === true
@@ -1079,6 +1197,10 @@ export function applyPush(state: AssistantState, event: StoreEvent): AssistantSt
           ? previous
           : event.transcript
       const transcripts = { ...state.transcripts, [event.sessionKey]: transcript }
+      const transcriptOrder =
+        event.transcript.status === 'ready'
+          ? touchTranscriptOrder(state.transcriptOrder, event.sessionKey)
+          : state.transcriptOrder
       const view = mapViewSession(state.view, (session) =>
         session.kind === 'existing' && session.key === event.sessionKey
           ? { ...session, unread: resolveMark(session.unread, transcript) }
@@ -1093,7 +1215,7 @@ export function applyPush(state: AssistantState, event: StoreEvent): AssistantSt
           ? reconcilePendingTeamPosts(state.pendingQueues, event.sessionKey, transcript.messages)
           : state.pendingQueues
       return withOlderPage(
-        { ...state, transcripts, view, pendingQueues, outbox },
+        { ...state, transcripts, transcriptOrder, view, pendingQueues, outbox },
         event.sessionKey,
         event.hasMore,
       )
@@ -1241,7 +1363,7 @@ export function applyPush(state: AssistantState, event: StoreEvent): AssistantSt
     }
     case 'reactions': {
       const previous = state.reactions[event.sessionKey]?.[event.messageId] ?? []
-      return applyPush(state, {
+      return reducePush(state, {
         type: 'reactions-set',
         sessionKey: event.sessionKey,
         messageId: event.messageId,
@@ -1269,7 +1391,11 @@ export function applyPush(state: AssistantState, event: StoreEvent): AssistantSt
       if (messages === transcript.messages) return state
       return {
         ...state,
-        transcripts: { ...state.transcripts, [event.sessionKey]: { status: 'ready', messages } },
+        transcripts: {
+          ...state.transcripts,
+          [event.sessionKey]: { status: 'ready', messages },
+        },
+        transcriptOrder: touchTranscriptOrder(state.transcriptOrder, event.sessionKey),
       }
     }
     case 'outbox-settled': {
@@ -1307,6 +1433,13 @@ export function applyPush(state: AssistantState, event: StoreEvent): AssistantSt
       }
     }
   }
+}
+
+export function applyPush(state: AssistantState, event: StoreEvent): AssistantState {
+  const next = reducePush(state, event)
+  return next.transcripts === state.transcripts && next.view === state.view
+    ? next
+    : pruneTranscripts(next)
 }
 
 export function openSessionKey(state: SteadyAssistantState): string | null {
@@ -2001,7 +2134,13 @@ export function createAssistantStore(
     )
   }
 
-  function load(sessionKey: string | null): void {
+  function noteOpen(sessionKey: string | null, seq?: number): void {
+    const request = sessionKey === null ? api.noteOpen?.(null) : api.noteOpen?.(sessionKey, seq)
+    request?.catch(() => undefined)
+  }
+
+  function load(sessionKey: string | null, force = false): void {
+    if (sessionKey && force) dispatch({ type: 'history-forget', sessionKey })
     if (sessionKey) dispatch({ type: 'history-requested', sessionKey })
     api.openSession(sessionKey).then(
       (result) => {
@@ -2132,8 +2271,9 @@ export function createAssistantStore(
   function loadMember(sessionKey: string): void {
     const seq = (memberReadSeq.get(sessionKey) ?? 0) + 1
     memberReadSeq.set(sessionKey, seq)
+    const requestKeepOlder = state.transcripts[sessionKey]?.status === 'ready'
     dispatch({ type: 'history-requested', sessionKey })
-    api.readSession(sessionKey).then(
+    api.readSession(sessionKey, { keepOlder: requestKeepOlder }).then(
       (result) => {
         if (memberReadSeq.get(sessionKey) !== seq) {
           dispatch({ type: 'history-stale', sessionKey })
@@ -2158,6 +2298,7 @@ export function createAssistantStore(
           transcript: { status: 'ready', messages: page.messages },
           ...(page.hasMore === undefined ? {} : { hasMore: page.hasMore }),
           keepNewerLive: true,
+          keepOlder: page.keepOlder,
         })
         if (needsOlder) {
           const epoch = state.historyPaging[sessionKey]?.epoch
@@ -2224,7 +2365,21 @@ export function createAssistantStore(
   function dispatch(event: StoreEvent): void {
     if (event.type === 'send-checked' && event.stored) unsent.delete(event.clientKey)
     const previous = state
+    const incomingIndex = event.type === 'index' || event.type === 'snapshot' ? event.index : null
+    const cacheInvalidated =
+      incomingIndex !== null &&
+      incomingIndex.serverDataId !== undefined &&
+      (previous.serverDataId ?? previous.index.serverDataId) !== undefined &&
+      incomingIndex.serverDataId !== (previous.serverDataId ?? previous.index.serverDataId)
     state = applyPush(state, event)
+    if (
+      event.type === 'backfill' &&
+      event.reset === true &&
+      event.keepOlder === true &&
+      state.transcripts[event.sessionKey]?.status === 'ready'
+    ) {
+      loadReactions(event.sessionKey)
+    }
     if (state === previous) return
     if (state.index !== previous.index) followServerTeams(state.index.serverTeams ?? [])
     settleRestore(event)
@@ -2238,8 +2393,21 @@ export function createAssistantStore(
     const placeholderNow = isPlaceholderSession(state, nextKey)
     const placeholderBefore = isPlaceholderSession(previous, prevKey)
     if (nextKey !== prevKey) {
-      if (!placeholderNow) load(nextKey)
+      if (!nextKey || placeholderNow) {
+        noteOpen(null)
+      } else {
+        const cached = cacheInvalidated ? undefined : previous.transcripts[nextKey]
+        if (cached?.status === 'ready') noteOpen(nextKey, newestSeq(cached.messages))
+        else if (cached?.status !== 'loading') load(nextKey)
+      }
     } else if (nextKey && placeholderBefore && !placeholderNow) {
+      load(nextKey)
+    } else if (
+      nextKey &&
+      (event.type === 'index' || event.type === 'snapshot') &&
+      cacheInvalidated &&
+      !placeholderNow
+    ) {
       load(nextKey)
     } else if (
       nextKey &&
@@ -2264,7 +2432,7 @@ export function createAssistantStore(
       const reconnected =
         previous.index.server?.kind !== 'connected' && state.index.server?.kind === 'connected'
       if (groupId !== openGroupId(previous) || event.type === 'snapshot' || reconnected) {
-        refreshTeamMembers()
+        refreshTeamMembers(true)
       } else {
         const memberKeys = openGroupMemberKeys(state)
         if (event.type === 'run' && memberKeys.includes(event.run.sessionKey)) {
@@ -2447,7 +2615,7 @@ export function createAssistantStore(
         ...(replaceId ? { replaceId } : {}),
         ...(clientKey ? { clientKey } : {}),
       }))
-      if (replaceId && delivery.state === 'failed') load(sessionKey)
+      if (replaceId && delivery.state === 'failed') load(sessionKey, true)
     },
     async upload(request, onProgress) {
       if (!api.upload) return { ok: false, error: t('composer.upload.unavailable') }
