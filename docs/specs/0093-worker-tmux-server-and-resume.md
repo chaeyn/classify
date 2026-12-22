@@ -40,6 +40,10 @@ Local terminal creation, listing, attach, input, resize, close, stale-viewer rea
 
 The launch script receives the Worker session as `place.session`. It writes `tmux_target` as `<session>:<key>` as before and uses `tmux -L <session>` for `has-session`, `new-session`, `new-window`, `wait-for`, `pipe-pane`, and `kill-window`. The cleanup trap and `abandonLaunch` use the same socket. The stop path already kills the window; the server exits when its last window closes.
 
+### Scratch TMPDIR
+
+Every run folder has a `tmp/` folder (mode 0700). `run.sh` exports `TMPDIR` to that folder after it sources `env.sh`, so a tmux Worker keeps scratch with its run under the runs root even when the inherited environment sets another `TMPDIR`. Local ACP and SDK Workers use `<data dir>/tmp/workers/<worker id>` and each bot run uses `<data dir>/tmp/bots/<bot id>` (ADR 0064).
+
 ### Clients and compatibility
 
 - `worker.tmux` still holds `<session>:<window>`. Old apps and servers read it as before.
