@@ -3,35 +3,28 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Classify: Your own AI bots, on your machines</title>
-    <meta
-      name="description"
-      content="Give each AI bot a job and run it from a computer you own, with the AI subscriptions you already pay for. Free and open source, for Mac and Linux servers."
-    />
+    <title>Classify: Your own team of AI bots, in one chat</title>
+    <meta name="description" content="Post once in a team chat and only the right AI bots answer or work. Classify runs on a computer you own, with the AI accounts you already have. Free and open source." />
     <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f5f3f7" />
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#141017" />
     <link rel="canonical" href="https://classify.chaeyn.com/" />
+    <link rel="alternate" hreflang="en" href="https://classify.chaeyn.com/" />
+    <link rel="alternate" hreflang="ko" href="https://classify.chaeyn.com/ko.html" />
+    <link rel="alternate" hreflang="x-default" href="https://classify.chaeyn.com/" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Classify" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:locale:alternate" content="ko_KR" />
     <meta property="og:url" content="https://classify.chaeyn.com/" />
-    <meta property="og:title" content="Classify: Your own AI bots, on your machines" />
-    <meta
-      property="og:description"
-      content="Give each AI bot a job and run it from a computer you own, with the AI subscriptions you already pay for. Free and open source."
-    />
+    <meta property="og:title" content="Classify: Your own team of AI bots, in one chat" />
+    <meta property="og:description" content="Post once in a team chat and only the right AI bots answer or work. Classify runs on a computer you own, with the AI accounts you already have. Free and open source." />
     <meta property="og:image" content="https://classify.chaeyn.com/assets/og-image.png" />
     <meta property="og:image:width" content="1280" />
     <meta property="og:image:height" content="800" />
-    <meta
-      property="og:image:alt"
-      content="The Classify app with the Dev bot's chat and three Workers running on different machines."
-    />
+    <meta property="og:image:alt" content="The Launch week team chat in Classify. One post asks for competitor prices and a new pricing page, a plan shows Research and Design are done, and the Chief of Staff reports both results." />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Classify: Your own AI bots, on your machines" />
-    <meta
-      name="twitter:description"
-      content="Give each AI bot a job and run it from a computer you own, with the AI subscriptions you already pay for. Free and open source."
-    />
+    <meta name="twitter:title" content="Classify: Your own team of AI bots, in one chat" />
+    <meta name="twitter:description" content="Post once in a team chat and only the right AI bots answer or work. Classify runs on a computer you own, with the AI accounts you already have. Free and open source." />
     <meta name="twitter:image" content="https://classify.chaeyn.com/assets/og-image.png" />
     <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png" />
     <link rel="icon" type="image/png" sizes="192x192" href="./favicon-192.png" />
@@ -45,38 +38,48 @@
     <svg class="sprite" aria-hidden="true" focusable="false">
       <symbol id="bot-pebble" viewBox="0 0 100 100">
         <path class="bot-body" d="M49.58 93.73C44.13 93.22 36.02 90.01 30.9 86.34C30.54 86.08 29.6 85.42 28.81 84.87C22.22 80.23 17.61 75 14.89 69.08C13.32 65.66 12.54 63.23 12.04 60.12C11.93 59.46 11.8 58.6 11.73 58.2C11.17 54.67 11.66 47.1 12.82 41.43C13.29 39.15 13.84 36.85 15.06 32.15C15.61 30.04 17.37 24.63 18.36 22C21.42 13.88 24.66 9.27 28.68 7.33C30.44 6.49 31.24 6.33 33.75 6.33C36.8 6.32 38.18 6.6 42.04 8C44.83 9 50.87 11.93 53.15 13.38C53.51 13.61 54.4 14.14 55.12 14.57C56.35 15.3 59.93 17.53 61.78 18.73C72.91 25.93 81.33 34.65 85.13 42.92C87.66 48.43 88.55 52.26 88.55 57.74C88.55 63.58 87.44 68.16 84.63 73.93C78.46 86.58 63.51 95.03 49.58 93.73Z" />
-        <ellipse class="bot-eye" cx="40.49" cy="43.85" rx="4.77" ry="7.63" />
-        <circle class="bot-glint" cx="40.5" cy="40.22" r="0.94" />
-        <ellipse class="bot-eye" cx="59.53" cy="43.85" rx="4.77" ry="7.63" />
-        <circle class="bot-glint" cx="59.54" cy="40.22" r="0.94" />
+        <g class="bot-face">
+          <ellipse class="bot-eye" cx="40.49" cy="43.85" rx="4.77" ry="7.63" />
+          <circle class="bot-glint" cx="40.5" cy="40.22" r="0.94" />
+          <ellipse class="bot-eye" cx="59.53" cy="43.85" rx="4.77" ry="7.63" />
+          <circle class="bot-glint" cx="59.54" cy="40.22" r="0.94" />
+        </g>
       </symbol>
       <symbol id="bot-block" viewBox="0 0 100 100">
         <path class="bot-body" d="M60.46 89.78C59.25 89.63 58.85 89.56 53.25 88.48C51.28 88.1 47.97 87.47 45.88 87.08C43.79 86.68 40.94 86.13 39.54 85.86C38.14 85.59 36.46 85.27 35.8 85.15C29.45 84.05 25.94 83.25 24.67 82.61C24.38 82.47 23.89 82.25 23.57 82.13C22.21 81.63 19.39 79.66 17.77 78.08C12.67 73.13 10.43 66.32 11.62 59.38C11.76 58.51 11.92 57.54 11.95 57.21C11.99 56.88 12.26 55.34 12.55 53.79C12.84 52.24 13.13 50.59 13.2 50.11C13.34 49.24 13.91 45.89 14.3 43.77C14.42 43.14 14.6 42.02 14.71 41.27C14.92 39.88 15.13 38.71 15.7 35.75C15.87 34.82 16.09 33.51 16.18 32.82C16.34 31.69 16.59 30.28 17.39 26.15C18.23 21.76 20.38 18.13 24.01 14.94C28.08 11.37 34.3 9.54 39.54 10.37C41.57 10.69 43.48 11.03 46.65 11.64C48.62 12.02 50.33 12.33 50.45 12.33C50.58 12.33 52.15 12.63 53.95 12.98C55.75 13.34 57.48 13.66 57.79 13.7C58.32 13.76 59.05 13.9 63.54 14.77C64.61 14.98 65.6 15.15 65.75 15.15C66.07 15.15 70.47 15.99 72.84 16.5C80.39 18.13 86.74 24.74 88.31 32.6C88.94 35.71 88.99 37.48 88.53 39.92C88.41 40.58 88.26 41.45 88.2 41.87C88.03 43.09 87.89 43.88 87.34 46.75C87.05 48.24 86.78 49.75 86.74 50.11C86.7 50.47 86.5 51.66 86.29 52.76C85.57 56.63 85.49 57.05 85.33 58.18C85.23 58.81 85.09 59.66 85.01 60.08C84.93 60.5 84.76 61.4 84.63 62.09C84.51 62.77 84.28 63.95 84.14 64.7C83.99 65.46 83.87 66.22 83.87 66.39C83.87 66.66 83.5 68.7 82.85 71.95C82.76 72.4 82.61 73.23 82.52 73.81C81.86 77.99 79.06 82.61 75.47 85.44C71.25 88.76 65.57 90.41 60.46 89.78Z" />
-        <ellipse class="bot-eye" cx="41.34" cy="44.4" rx="4.35" ry="6.95" />
-        <circle class="bot-glint" cx="41.35" cy="41.09" r="0.86" />
-        <ellipse class="bot-eye" cx="58.68" cy="44.4" rx="4.35" ry="6.95" />
-        <circle class="bot-glint" cx="58.69" cy="41.09" r="0.86" />
+        <g class="bot-face">
+          <ellipse class="bot-eye" cx="41.34" cy="44.4" rx="4.35" ry="6.95" />
+          <circle class="bot-glint" cx="41.35" cy="41.09" r="0.86" />
+          <ellipse class="bot-eye" cx="58.68" cy="44.4" rx="4.35" ry="6.95" />
+          <circle class="bot-glint" cx="58.69" cy="41.09" r="0.86" />
+        </g>
       </symbol>
       <symbol id="bot-flower" viewBox="0 0 100 100">
         <path class="bot-body" d="M47.47 94.17C42.97 93.36 39.13 90.55 36.72 86.28C35.58 84.27 34.93 80.66 35.26 78.17C35.34 77.57 35.43 76.89 35.46 76.66C35.5 76.37 35.46 76.18 35.33 76.08C35.11 75.89 34.95 75.97 33.9 76.76C27.84 81.35 19.13 80.58 13.95 75.01C10.51 71.31 9.1 65.89 10.38 61.24C10.76 59.84 11.47 58.04 11.96 57.23C13.49 54.69 16.61 52.02 19.29 50.96C21 50.28 21 50.03 19.29 49.35C15.77 47.93 12.45 44.71 11.14 41.45C9.32 36.9 9.49 32.98 11.69 28.57C14.7 22.56 22.8 19.2 29.23 21.31C30.68 21.78 33.1 23.03 34.05 23.8C35.45 24.94 35.78 24.8 35.43 23.25C35.17 22.11 35.13 19.18 35.35 18.1C36.08 14.68 37.33 12.31 39.57 10.09C44.64 5.09 52.29 4.33 58.37 8.22C63.03 11.22 65.73 17.05 64.93 22.37C64.54 24.93 64.61 25 66.26 23.74C68.12 22.34 70.75 21.22 73.02 20.86C78.59 19.98 84.58 22.58 87.65 27.2C92.32 34.22 90.59 43.3 83.71 47.83C82.23 48.81 81.48 49.21 80.56 49.51C79.23 49.94 79.32 50.3 80.92 50.94C84.36 52.33 87.8 55.72 89.1 59.03C92.01 66.37 89.16 74.49 82.49 77.9C79.77 79.28 78.01 79.73 75.28 79.73C71.61 79.72 68.68 78.65 65.57 76.17C65.35 75.99 65.18 75.94 64.99 76C64.69 76.1 64.69 76.33 65 78.35C65.53 81.87 64.1 86.26 61.42 89.33C58.08 93.14 52.53 95.07 47.47 94.17Z" />
-        <ellipse class="bot-eye" cx="40.38" cy="43.78" rx="4.83" ry="7.71" />
-        <circle class="bot-glint" cx="40.39" cy="40.11" r="0.95" />
-        <ellipse class="bot-eye" cx="59.64" cy="43.78" rx="4.83" ry="7.71" />
-        <circle class="bot-glint" cx="59.65" cy="40.11" r="0.95" />
+        <g class="bot-face">
+          <ellipse class="bot-eye" cx="40.38" cy="43.78" rx="4.83" ry="7.71" />
+          <circle class="bot-glint" cx="40.39" cy="40.11" r="0.95" />
+          <ellipse class="bot-eye" cx="59.64" cy="43.78" rx="4.83" ry="7.71" />
+          <circle class="bot-glint" cx="59.65" cy="40.11" r="0.95" />
+        </g>
       </symbol>
       <symbol id="bot-cloud" viewBox="0 0 100 100">
         <path class="bot-body" d="M27.9 84.54C27.59 84.49 26.77 84.38 26.06 84.29C23.6 84 20 82.84 17.61 81.57C12.95 79.09 9.56 75.8 7.39 71.65C2.75 62.76 5.25 51.97 13.24 46.36C14.47 45.49 14.51 45.42 14.59 43.87C14.93 37.39 19.36 31.85 25.66 30.03C27.17 29.59 28.84 29.31 29.94 29.31C30.93 29.31 31.18 29.08 31.69 27.72C35.6 17.36 48.54 12.48 58.88 17.45C63.01 19.44 66.65 23.16 68.19 26.98C69.14 29.33 69.12 29.3 70.29 29.31C70.71 29.31 71.56 29.39 72.17 29.48C79.69 30.62 85.11 36.44 85.56 43.84C85.66 45.57 85.59 45.45 87.15 46.54C90.94 49.17 93.93 53.88 94.77 58.51C97.05 71.03 87.67 82.47 73.58 84.35C71.33 84.65 71.33 84.65 49.89 84.64C38.1 84.63 28.2 84.58 27.9 84.54Z" />
-        <ellipse class="bot-eye" cx="40.22" cy="45.15" rx="4.91" ry="7.85" />
-        <circle class="bot-glint" cx="40.22" cy="41.39" r="0.97" />
-        <ellipse class="bot-eye" cx="59.81" cy="45.15" rx="4.91" ry="7.85" />
-        <circle class="bot-glint" cx="59.82" cy="41.39" r="0.97" />
+        <g class="bot-face">
+          <ellipse class="bot-eye" cx="40.22" cy="45.15" rx="4.91" ry="7.85" />
+          <circle class="bot-glint" cx="40.22" cy="41.39" r="0.97" />
+          <ellipse class="bot-eye" cx="59.81" cy="45.15" rx="4.91" ry="7.85" />
+          <circle class="bot-glint" cx="59.82" cy="41.39" r="0.97" />
+        </g>
       </symbol>
       <symbol id="bot-hex" viewBox="0 0 100 100">
         <path class="bot-body" d="M38.42 91.16C35.85 90.57 34.6 90 33.16 88.77C32.43 88.15 30.17 86.29 29.36 85.65C29.17 85.49 28.44 84.89 27.73 84.29C27.02 83.7 25.79 82.7 24.99 82.06C24.19 81.42 23.31 80.69 23.03 80.44C22.56 80.01 21.8 79.37 19.16 77.25C15.77 74.51 14.88 73.77 14.58 73.43C13.98 72.76 13.18 71.46 12.78 70.55C11.99 68.71 12.02 69.68 12.02 51.06C12.02 34.33 12.02 34.33 12.27 33.3C12.89 30.66 14.55 28.4 16.88 27.03C17.46 26.69 18.17 26.27 18.44 26.11C18.72 25.94 19.42 25.53 20.01 25.19C20.59 24.85 21.93 24.07 22.97 23.45C24.02 22.84 25.1 22.21 25.38 22.06C25.66 21.9 26.26 21.55 26.72 21.27C27.62 20.74 31.81 18.29 33.49 17.32C34.05 17 34.75 16.59 35.06 16.4C35.68 16.03 38.9 14.13 41.94 12.34C43.02 11.71 44.33 10.93 44.85 10.61C46.9 9.34 48.1 8.97 50.11 8.95C52.2 8.94 53.05 9.25 56.54 11.33C57.65 11.99 59.32 12.98 60.24 13.52C61.16 14.06 62.57 14.89 63.37 15.37C64.17 15.84 65.43 16.58 66.17 17.01C66.91 17.44 69.18 18.76 71.21 19.94C73.24 21.13 75.23 22.29 75.63 22.52C76.03 22.76 76.91 23.27 77.59 23.67C78.26 24.07 80.01 25.09 81.48 25.95C85.7 28.41 87.12 30.02 87.89 33.2C88.16 34.36 88.16 34.36 88.13 51.41C88.1 68.46 88.1 68.46 87.79 69.51C87.31 71.17 86.25 72.93 85.17 73.88C84.3 74.64 81.91 76.61 78.96 78.99C77.62 80.07 76.5 81 76.47 81.05C76.44 81.1 75.54 81.84 74.48 82.69C73.42 83.54 72.05 84.67 71.43 85.2C70.44 86.04 68.02 88.03 66.48 89.25C65.72 89.85 64.09 90.63 62.98 90.92C62.03 91.18 62.03 91.18 50.34 91.2C43.9 91.21 38.54 91.19 38.42 91.16Z" />
-        <ellipse class="bot-eye" cx="41.11" cy="44.22" rx="4.49" ry="7.17" />
-        <circle class="bot-glint" cx="41.12" cy="40.81" r="0.89" />
-        <ellipse class="bot-eye" cx="59.02" cy="44.22" rx="4.49" ry="7.17" />
-        <circle class="bot-glint" cx="59.03" cy="40.81" r="0.89" />
+        <g class="bot-face">
+          <ellipse class="bot-eye" cx="41.11" cy="44.22" rx="4.49" ry="7.17" />
+          <circle class="bot-glint" cx="41.12" cy="40.81" r="0.89" />
+          <ellipse class="bot-eye" cx="59.02" cy="44.22" rx="4.49" ry="7.17" />
+          <circle class="bot-glint" cx="59.03" cy="40.81" r="0.89" />
+        </g>
       </symbol>
     </svg>
 
@@ -87,95 +90,373 @@
           <span>Classify</span>
         </a>
         <nav class="site-nav" aria-label="Primary">
-          <a href="#features">Features</a>
+          <a href="#routing">Team routing</a>
           <a href="#jobs">Use cases</a>
           <a href="#cost">Cost</a>
           <a href="#faq">FAQ</a>
           <a href="https://github.com/chaeyn/classify/blob/main/docs/guide/README.md">Docs</a>
           <a href="https://github.com/chaeyn/classify">GitHub</a>
+          <a href="./ko.html" lang="ko" hreflang="ko">한국어</a>
         </nav>
         <a class="button button-primary button-small" href="#try">Install</a>
         <details class="menu">
           <summary>Menu</summary>
           <nav class="menu-panel" aria-label="Menu">
-            <a href="#features">Features</a>
-            <a href="#jobs">Use cases</a>
-            <a href="#cost">Cost</a>
-            <a href="#faq">FAQ</a>
-            <a href="https://github.com/chaeyn/classify/blob/main/docs/guide/README.md">Docs</a>
-            <a href="https://github.com/chaeyn/classify">GitHub</a>
+          <a href="#routing">Team routing</a>
+          <a href="#jobs">Use cases</a>
+          <a href="#cost">Cost</a>
+          <a href="#faq">FAQ</a>
+          <a href="https://github.com/chaeyn/classify/blob/main/docs/guide/README.md">Docs</a>
+          <a href="https://github.com/chaeyn/classify">GitHub</a>
+          <a href="./ko.html" lang="ko" hreflang="ko">한국어</a>
           </nav>
         </details>
       </header>
 
       <div class="hero-body">
-        <h1>Your own AI bots, <span>on your machines.</span></h1>
         <div class="hero-copy">
-          <p class="hero-lead">
-            Give each bot a job. It works from a computer you own, on the AI
-            subscriptions you already pay for, and shows you every message
-            before it goes to someone else.
-          </p>
+          <h1>Your own team of AI bots, <span>in one chat.</span></h1>
+          <p class="hero-lead">Put your bots in one room and write the way you talk. Each post is read once: the right bots answer or get to work, and the rest skip it. It all runs on a computer you own.</p>
           <div class="actions">
             <a class="button button-primary" href="#try">Install Classify</a>
             <a class="button button-secondary" href="#demo">See it work</a>
           </div>
           <p class="hero-note">
             Free for Apple Silicon Macs and Linux servers.
-            <a href="https://github.com/chaeyn/classify/releases/tag/v20261218.0.0"
-              ><span>20261218.0 release notes</span></a
-            >
+            <a href="https://github.com/chaeyn/classify/releases/tag/v20261218.0.0"><span>20261218.0 release notes</span></a>
           </p>
         </div>
         <div class="hero-visual">
           <div class="hero-bots" aria-hidden="true">
-            <svg class="bot bot-ink"><use href="#bot-flower" /></svg>
-            <svg class="bot bot-mint"><use href="#bot-pebble" /></svg>
-            <svg class="bot bot-lilac"><use href="#bot-block" /></svg>
-            <svg class="bot bot-butter"><use href="#bot-hex" /></svg>
+              <svg class="bot bot-ink"><use href="#bot-flower" /></svg>
+              <svg class="bot bot-mint"><use href="#bot-pebble" /></svg>
+              <svg class="bot bot-lilac"><use href="#bot-block" /></svg>
+              <svg class="bot bot-butter"><use href="#bot-hex" /></svg>
           </div>
           <div class="window">
-            <img
-              src="./assets/hero-workspace.png"
-              width="1440"
-              height="900"
-              fetchpriority="high"
-              alt="The Classify app: five bots in the sidebar, the Dev bot's chat with three Workers running on a Mac and a GPU box, and one Worker open beside the chat."
-            />
+            <picture>
+              <source media="(max-width: 39.99rem)" srcset="./assets/team-narrow.png" width="1280" height="1520" />
+              <img src="./assets/team-room.png" width="1400" height="1600" fetchpriority="high" alt="The Launch week team chat in Classify. One post asks for competitor prices and a new pricing page, a plan shows Research and Design are done, and the Chief of Staff reports both results." />
+            </picture>
           </div>
         </div>
       </div>
     </div>
 
     <main id="main">
+      <section class="routing" id="routing" aria-labelledby="routing-title">
+        <header class="routing-head">
+          <h2 id="routing-title">Send one message. <span>Only the right bots move.</span></h2>
+          <p>Most posts in a team chat are meant for one or two bots. So a judge model reads each post first and decides who it is for.</p>
+        </header>
+
+        <div class="stage" data-routing>
+          <div class="flow">
+            <div class="flow-step flow-post">
+              <div class="flow-head">
+                <h3><span>1</span> You post once</h3>
+                <p>No need to name anyone.</p>
+              </div>
+              <div class="flow-body">
+                <p class="said" data-beat="1">Friday is launch day. Check how competitors price, and refresh our pricing page.</p>
+              </div>
+            </div>
+            <div class="flow-step flow-judge">
+              <div class="flow-head">
+                <h3><span>2</span> Jev reads it</h3>
+                <p>Once, for the whole team.</p>
+              </div>
+              <div class="flow-body">
+                <div class="judge" data-beat="2">
+                  <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 6 58 32 32 58 6 32Z" /><circle cx="32" cy="32" r="11" /><circle class="judge-pupil" cx="32" cy="32" r="5" /></svg>
+                  <b>Jev</b>
+                  <span>judge model</span>
+                </div>
+              </div>
+            </div>
+            <div class="flow-step flow-team">
+              <div class="flow-head">
+                <h3><span>3</span> The right bots move</h3>
+                <p>The others stay out of it.</p>
+              </div>
+              <ul class="flow-body members">
+                <li class="member is-work" style="--at: 0">
+                  <svg class="bot bot-mint" aria-hidden="true"><use href="#bot-pebble" /></svg>
+                  <p><b>Research</b> <span>Compares competitor prices</span></p>
+                  <strong class="role">Work</strong>
+                </li>
+                <li class="member is-work" style="--at: 1">
+                  <svg class="bot bot-butter" aria-hidden="true"><use href="#bot-hex" /></svg>
+                  <p><b>Design</b> <span>Refreshes the pricing page</span></p>
+                  <strong class="role">Work</strong>
+                </li>
+                <li class="member is-answer" style="--at: 2">
+                  <svg class="bot bot-ink" aria-hidden="true"><use href="#bot-flower" /></svg>
+                  <p><b>Chief of Staff</b> <span>Waits for both, then reports</span></p>
+                  <strong class="role">Answer</strong>
+                </li>
+                <li class="member is-read" style="--at: 3">
+                  <svg class="bot bot-sky" aria-hidden="true"><use href="#bot-cloud" /></svg>
+                  <p><b>Dev</b> <span>Gets one line, keeps working</span></p>
+                  <strong class="role">Read</strong>
+                </li>
+                <li class="member is-skip" style="--at: 4">
+                  <svg class="bot bot-lilac" aria-hidden="true"><use href="#bot-block" /></svg>
+                  <p><b>Operations</b> <span>Gets nothing</span></p>
+                  <strong class="role">Skip</strong>
+                </li>
+              </ul>
+            </div>
+            <div class="flow-step flow-report">
+              <div class="flow-head">
+                <h3><span>4</span> One bot reports</h3>
+                <p>You get a single answer.</p>
+              </div>
+              <div class="flow-body">
+                <div class="report" data-beat="4">
+                  <p><svg class="bot bot-ink" aria-hidden="true"><use href="#bot-flower" /></svg><b>Chief of Staff</b></p>
+                  <p>Both parts are done. Two competitors charge per seat, one per shipment. The pricing page now has three tiers. Should the yearly price show first?</p>
+                </div>
+              </div>
+            </div>
+          </div>
+          <button type="button" class="replay" data-replay hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V1L7 6l5 5V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z" /></svg>Play again
+          </button>
+        </div>
+
+        <div class="tries">
+          <article class="try-card">
+            <h3>Name a bot, and only it answers</h3>
+            <p>Type @ and pick a bot. Nobody else takes a turn.</p>
+            <fieldset class="mention">
+              <legend class="sr-only">Choose a bot to name</legend>
+              <div class="mention-picks">
+                <label><input type="radio" name="mention" value="ops" checked /><svg class="bot bot-lilac" aria-hidden="true"><use href="#bot-block" /></svg><span>@Operations</span></label>
+                <label><input type="radio" name="mention" value="research" /><svg class="bot bot-mint" aria-hidden="true"><use href="#bot-pebble" /></svg><span>@Research</span></label>
+                <label><input type="radio" name="mention" value="design" /><svg class="bot bot-butter" aria-hidden="true"><use href="#bot-hex" /></svg><span>@Design</span></label>
+              </div>
+              <div class="mention-asks">
+                <div class="ask-ops">
+                  <p class="said"><b>@Operations</b> is the status page ready for Friday?</p>
+                  <p class="reply"><svg class="bot bot-lilac" aria-hidden="true"><use href="#bot-block" /></svg><span><b>Operations</b> Yes. It is live, and the on-call rota covers Friday and Saturday.</span></p>
+                </div>
+                <div class="ask-research">
+                  <p class="said"><b>@Research</b> what does the third competitor charge?</p>
+                  <p class="reply"><svg class="bot bot-mint" aria-hidden="true"><use href="#bot-pebble" /></svg><span><b>Research</b> It bills per shipment, from $0.40 each.</span></p>
+                </div>
+                <div class="ask-design">
+                  <p class="said"><b>@Design</b> can the yearly price go first?</p>
+                  <p class="reply"><svg class="bot bot-butter" aria-hidden="true"><use href="#bot-hex" /></svg><span><b>Design</b> Yes. I moved it to the left and kept the monthly switch.</span></p>
+                </div>
+              </div>
+              <p class="mention-room" aria-hidden="true"><span class="rest-chief"><svg class="bot bot-ink" aria-hidden="true"><use href="#bot-flower" /></svg></span> <span class="rest-research"><svg class="bot bot-mint" aria-hidden="true"><use href="#bot-pebble" /></svg></span> <span class="rest-design"><svg class="bot bot-butter" aria-hidden="true"><use href="#bot-hex" /></svg></span> <span class="rest-dev"><svg class="bot bot-sky" aria-hidden="true"><use href="#bot-cloud" /></svg></span> <span class="rest-ops"><svg class="bot bot-lilac" aria-hidden="true"><use href="#bot-block" /></svg></span> <small>stay out of it</small></p>
+            </fieldset>
+          </article>
+          <article class="try-card">
+            <h3>Wrong bot? Correct it once</h3>
+            <p>Pick <b>Let another bot answer</b> in the post’s menu. Classify learns a rule for similar posts, and you can undo it.</p>
+            <div class="fix" data-fix="on">
+              <p class="said">How much did our hosting cost in May?</p>
+              <button type="button" class="fix-button" data-fix-button data-undo="Undo" hidden>Let another bot answer</button>
+              <div class="fix-answer" aria-live="polite">
+                <p class="reply fix-before"><svg class="bot bot-ink" aria-hidden="true"><use href="#bot-flower" /></svg><span><b>Chief of Staff</b> I do not track that. Let me look around.</span></p>
+                <div class="fix-after">
+                  <p class="reply"><svg class="bot bot-lilac" aria-hidden="true"><use href="#bot-block" /></svg><span><b>Operations</b> $212, up $9 from April. The new backup disk explains it.</span></p>
+                  <p class="rule">Learned: posts like “How much did our hosting cost in May?” go to Operations.</p>
+                </div>
+              </div>
+            </div>
+          </article>
+          <article class="try-card try-app">
+            <h3>What the app shows</h3>
+            <figure>
+              <div class="crop crop-strip" style="--zoom: 3.7; --x: 33.4; --y: 70">
+              <img src="./assets/team-routing.png" width="1440" height="900" loading="lazy" alt="The team chat right after a post: a row with the Chief of Staff and the word Classifying." />
+            </div>
+              <figcaption>While a post is being read, one row says <b>Classifying...</b></figcaption>
+            </figure>
+            <figure>
+              <div class="crop crop-menu" style="--zoom: 2.6; --x: 60.3; --y: 43.6">
+              <img src="./assets/team-menu.png" width="1440" height="900" loading="lazy" alt="The menu of a team post, open on Let another bot answer, with one entry for each other bot." />
+            </div>
+              <figcaption>The correction sits in the menu of the post itself.</figcaption>
+            </figure>
+          </article>
+        </div>
+
+        <dl class="routing-facts">
+            <div>
+              <dt>Skip is the default</dt>
+              <dd>A bot gets a post only when it has a part in it. Posts are never sent to every bot.</dd>
+            </div>
+            <div>
+              <dt>One bot reports</dt>
+              <dd>When several bots work on a post, one of them collects the results and answers you.</dd>
+            </div>
+            <div>
+              <dt>No key required</dt>
+              <dd>Jev needs your own TypeSafe key. Without one, the team’s leader bot decides. If that fails, fixed rules do.</dd>
+            </div>
+        </dl>
+        <p class="routing-note">Measured on 57 labelled test posts: 1.1 bot turns per post with Jev, against 3.7 if every bot got every post. The share of team text that was not meant for the bot reading it fell from 58% to 7.4%. A typical decision took 0.16 seconds. The every-bot figures are computed. <a href="https://github.com/chaeyn/classify/blob/main/docs/benchmarks/team-routing.md">How this was measured</a></p>
+      </section>
+
       <section class="proof" aria-label="Facts you can check">
         <ul>
           <li>
-            <a href="https://github.com/chaeyn/classify">Open source</a>
-            <span>Every part is on GitHub under Apache-2.0.</span>
+            <a href="https://github.com/chaeyn/classify/blob/main/docs/how-maru-works.md">On your own machines</a>
+            <span>The server runs on your Mac or Linux computer. Bots, chats, and memory stay there.</span>
           </li>
           <li>
-            <a href="https://github.com/chaeyn/classify/blob/main/docs/install.md">Signed Mac app</a>
-            <span>Notarized by Apple, SHA-512 checked on install.</span>
+            <a href="https://github.com/chaeyn/classify/blob/main/docs/how-maru-works.md">Subscription or API key</a>
+            <span>Use the Claude or ChatGPT plan you already pay for, or paste a key.</span>
           </li>
           <li>
-            <a href="https://github.com/chaeyn/classify/tree/main/catalog">12 apps to connect</a>
-            <span>Gmail, Slack, Notion, GitHub, and more.</span>
+            <a href="https://github.com/chaeyn/classify">Free and open source</a>
+            <span>Apache-2.0. Every part of it is on GitHub.</span>
           </li>
           <li>
-            <a href="https://github.com/chaeyn/classify/blob/main/docs/guide/run-a-worker.md">10 agent CLIs</a>
-            <span>Claude Code, Codex, Copilot, and seven others.</span>
+            <a href="https://github.com/chaeyn/classify/blob/main/docs/install.md">A signed Mac app</a>
+            <span>For Apple Silicon, notarized by Apple. The server also runs on Linux.</span>
+          </li>
+        </ul>
+      </section>
+
+      <section class="features" aria-labelledby="team-title">
+        <h2 id="team-title">A team that splits the work</h2>
+        <div class="cards">
+          <article class="card card-butter" data-enter>
+            <h3>Several tasks, one message</h3>
+            <p>Each task goes to the bot it suits. When one needs the result of another, they run in order.</p>
+            <div class="crop" style="--zoom: 3.3; --x: 33.9; --y: 45">
+              <img src="./assets/team-plan.png" width="1440" height="900" loading="lazy" alt="A plan card under the post: Research running, Design running." />
+            </div>
+          </article>
+          <article class="card card-lilac" data-enter>
+            <h3>A memory for each bot</h3>
+            <p>Bots share the room, not their memory. Each one keeps its own notes and conversation.</p>
+            <ul class="shelves">
+              <li><svg class="bot bot-mint" aria-hidden="true"><use href="#bot-pebble" /></svg><span>Buyers rank integrations above price</span></li>
+              <li><svg class="bot bot-butter" aria-hidden="true"><use href="#bot-hex" /></svg><span>Three tiers, yearly switch on the left</span></li>
+              <li><svg class="bot bot-lilac" aria-hidden="true"><use href="#bot-block" /></svg><span>Backups finish at 03:12</span></li>
+            </ul>
+          </article>
+          <article class="card card-mint" data-enter>
+            <h3>Every Worker in one list</h3>
+            <p>Workers show which bot started them. Filter the list to follow one bot.</p>
+            <div class="crop" style="--zoom: 2.75; --x: 66; --y: 12.5">
+              <img src="./assets/team-workers.png" width="1440" height="900" loading="lazy" alt="The team’s Workers with filters for Research, Design, and Dev, and each Worker’s progress." />
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section class="film" id="demo" aria-labelledby="demo-title">
+        <div class="film-frame" data-demo>
+          <img src="./assets/demo-poster.webp" data-clip="./assets/demo.webp" data-seconds="20.1" width="1280" height="800" loading="lazy" alt="Classify demo: a post in the Launch week team chat is classified, Research and Design work on it, and the Chief of Staff posts one report." />
+          <button type="button" class="play" data-demo-button hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path data-icon="play" d="M8 5v14l11-7z" /><path data-icon="stop" d="M7 7h10v10H7z" /></svg>
+            <span data-demo-label>Play the demo</span>
+          </button>
+        </div>
+        <div class="film-caption">
+          <h2 id="demo-title">One post, start to finish</h2>
+          <p>One message goes in. Research and Design do the work, and the Chief of Staff reports back. Recorded in the real app, with scripted bots and invented data.</p>
+        </div>
+      </section>
+
+      <section class="tools" aria-labelledby="tools-title">
+        <h2 id="tools-title">Works with what <span>you already use</span></h2>
+        <div class="tool-group">
+          <h3>Apps</h3>
+          <p>Connect an account once and every bot can use it. Add others over MCP.</p>
+          <ul class="tiles">
+              <li data-enter><img src="./assets/marks/gmail.svg" width="36" height="36" alt="" /><span>Gmail</span></li>
+              <li data-enter><img src="./assets/marks/google-calendar.svg" width="36" height="36" alt="" /><span>Calendar</span></li>
+              <li data-enter><img src="./assets/marks/google-drive.svg" width="36" height="36" alt="" /><span>Drive</span></li>
+              <li data-enter><img src="./assets/marks/slack.svg" width="36" height="36" alt="" /><span>Slack</span></li>
+              <li data-enter><img src="./assets/marks/notion.svg" width="36" height="36" alt="" /><span>Notion</span></li>
+              <li data-enter><img src="./assets/marks/github.svg" width="36" height="36" alt="" /><span>GitHub</span></li>
+              <li data-enter><img src="./assets/marks/figma.svg" width="36" height="36" alt="" /><span>Figma</span></li>
+              <li data-enter><img src="./assets/marks/cloudflare.svg" width="36" height="36" alt="" /><span>Cloudflare</span></li>
+              <li data-enter><img src="./assets/marks/icloud.svg" width="36" height="36" alt="" /><span>iCloud</span></li>
+              <li data-enter><img src="./assets/marks/flow.svg" width="36" height="36" alt="" /><span>Flow</span></li>
+              <li data-enter><img src="./assets/marks/apple.svg" width="36" height="36" alt="" /><span>Mac</span></li>
+              <li data-enter><img src="./assets/marks/apple.svg" width="36" height="36" alt="" /><span>iPhone</span></li>
+          </ul>
+        </div>
+        <div class="tool-pair">
+          <div class="tool-group">
+            <h3>Model accounts</h3>
+            <p>Chat on a subscription you have.</p>
+            <ul class="marks">
+              <li><img src="./assets/marks/p-claude.svg" width="24" height="24" alt="" /><span>Claude</span></li>
+              <li><img src="./assets/marks/p-openai.svg" width="24" height="24" alt="" /><span>ChatGPT</span></li>
+              <li><img src="./assets/marks/p-grok-build.svg" width="24" height="24" alt="" /><span>Grok Build</span></li>
+              <li><img src="./assets/marks/p-gemini.svg" width="24" height="24" alt="" /><span>Antigravity</span></li>
+            </ul>
+            <p>Or use an API key.</p>
+            <ul class="marks">
+              <li><img src="./assets/marks/p-claude.svg" width="24" height="24" alt="" /><span>Anthropic</span></li>
+              <li><img src="./assets/marks/p-openai.svg" width="24" height="24" alt="" /><span>OpenAI</span></li>
+              <li><img src="./assets/marks/p-google.svg" width="24" height="24" alt="" /><span>Google</span></li>
+              <li><img src="./assets/marks/p-grok.svg" width="24" height="24" alt="" /><span>xAI</span></li>
+              <li><img src="./assets/marks/p-openrouter.svg" width="24" height="24" alt="" /><span>OpenRouter</span></li>
+              <li><img src="./assets/marks/p-compatible.svg" width="24" height="24" alt="" /><span>OpenAI-compatible</span></li>
+            </ul>
+          </div>
+          <div class="tool-group">
+            <h3>Worker agents</h3>
+            <p>A Worker runs one of these on your machine.</p>
+            <ul class="marks">
+              <li><img src="./assets/marks/p-claude.svg" width="24" height="24" alt="" /><span>Claude Code</span></li>
+              <li><img src="./assets/marks/p-codex.svg" width="24" height="24" alt="" /><span>Codex</span></li>
+              <li><img src="./assets/marks/p-github.svg" width="24" height="24" alt="" /><span>GitHub Copilot</span></li>
+              <li><img src="./assets/marks/p-kiro.svg" width="24" height="24" alt="" /><span>Kiro</span></li>
+              <li><img src="./assets/marks/p-auggie.svg" width="24" height="24" alt="" /><span>Auggie</span></li>
+              <li><img src="./assets/marks/p-grok-build.svg" width="24" height="24" alt="" /><span>Grok Build</span></li>
+              <li><img src="./assets/marks/p-gemini.svg" width="24" height="24" alt="" /><span>Antigravity</span></li>
+              <li><img src="./assets/marks/p-qwen.svg" width="24" height="24" alt="" /><span>Qwen Code</span></li>
+              <li><img src="./assets/marks/p-opencode.svg" width="24" height="24" alt="" /><span>OpenCode</span></li>
+              <li><img src="./assets/marks/p-pi.svg" width="24" height="24" alt="" /><span>Pi</span></li>
+            </ul>
+          </div>
+        </div>
+        <p class="tools-note">Sign-ins stay sealed on your server and are never sent to a bot. Gmail, Calendar, and Drive connect only through a <a href="https://github.com/chaeyn/classify/blob/main/docs/self-hosting-google-gateway.md">Google gateway</a> that you host or were invited to. There is no direct Google sign-in yet.</p>
+      </section>
+
+      <section class="hand" aria-labelledby="hand-title">
+        <h2 id="hand-title">Other ways to hand over work</h2>
+        <ul class="hand-list">
+          <li data-enter>
+            <div class="crop" style="--zoom: 2.2; --x: 20.2; --y: 54">
+              <img src="./assets/workers.png" width="1440" height="900" loading="lazy" alt="Three running Workers with their task, progress, and machine." />
+            </div>
+            <h3>Long jobs go to Workers</h3>
+            <p>Watch a Worker, send it a follow-up, or take over its terminal.</p>
+          </li>
+          <li data-enter>
+            <div class="crop" style="--zoom: 1.95; --x: 33.8; --y: 48.2">
+              <img src="./assets/approval.png" width="1440" height="900" loading="lazy" alt="A draft email with its subject, text, two attachments, and Discard and Send buttons." />
+            </div>
+            <h3>Mail waits for your OK</h3>
+            <p>A message to another person stops at a card. Edit it, send it, or discard it.</p>
+          </li>
+          <li data-enter>
+            <div class="crop" style="--zoom: 2.7; --x: 33.6; --y: 45.5">
+              <img src="./assets/routine.png" width="1440" height="900" loading="lazy" alt="A Morning digest routine that lists disk alerts, an open incident, and a finished backup." />
+            </div>
+            <h3>Routines run on time</h3>
+            <p>The server runs them with the app closed and puts the result in the chat.</p>
           </li>
         </ul>
       </section>
 
       <section class="home" aria-labelledby="home-title">
         <h2 id="home-title" class="statement">One server <span>holds it all</span></h2>
-        <p class="home-lead">
-          Classify Server runs on a computer you own. The app is a window onto
-          it, so the work carries on when you close the app.
-        </p>
-        <div class="plan">
+        <p class="home-lead">Classify Server runs on a computer you own. The app is a window onto it, so the work carries on when you close the app.</p>
+        <div class="plan" data-enter>
           <div class="plan-house">
             <p class="plan-label">Your machines</p>
             <div class="room room-app">
@@ -190,15 +471,12 @@
               <div class="hall-bots" aria-hidden="true">
                 <svg class="bot bot-ink"><use href="#bot-flower" /></svg>
                 <svg class="bot bot-mint"><use href="#bot-pebble" /></svg>
-                <svg class="bot bot-green"><use href="#bot-cloud" /></svg>
+                <svg class="bot bot-sky"><use href="#bot-cloud" /></svg>
                 <svg class="bot bot-lilac"><use href="#bot-block" /></svg>
                 <svg class="bot bot-butter"><use href="#bot-hex" /></svg>
               </div>
               <h3>Classify Server</h3>
-              <p>
-                Bots, conversations, memory, routines, approvals, and sealed
-                keys. Best on the computer that stays on.
-              </p>
+              <p>Bots, conversations, memory, routines, approvals, and sealed keys. Best on the computer that stays on.</p>
             </div>
             <div class="room room-machines">
               <h3>Other machines</h3>
@@ -220,138 +498,24 @@
             </div>
           </div>
         </div>
-      </section>
-
-      <section class="film" id="demo" aria-labelledby="demo-title">
-        <div class="film-frame" data-demo>
-          <img
-            src="./assets/demo-poster.webp"
-            data-clip="./assets/demo.webp"
-            data-seconds="20.5"
-            width="1280"
-            height="800"
-            loading="lazy"
-            alt="Classify demo: the Dev bot reads files and runs tests to explain a flaky test, its work trace lists every step, and an email draft waits for approval."
-          />
-          <button type="button" class="play" data-demo-button hidden>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path data-icon="play" d="M8 5v14l11-7z" /><path data-icon="stop" d="M7 7h10v10H7z" /></svg>
-            <span data-demo-label>Play the demo</span>
-          </button>
-        </div>
-        <div class="film-caption">
-          <h2 id="demo-title">Twenty seconds with the Dev bot</h2>
-          <p>
-            It gets asked why a test fails one run in ten, reads the code, runs
-            the suite, and answers. Every step stays in the trace. Recorded in
-            the app with invented data.
-          </p>
-        </div>
-      </section>
-
-      <section class="tools" aria-labelledby="tools-title">
-        <h2 id="tools-title">
-          <span class="tools-tag"
-            ><svg class="bot bot-butter" aria-hidden="true"><use href="#bot-hex" /></svg>Connect Gmail,</span
-          >
-          Slack, and ten more. <span class="quiet">Add your own over MCP.</span>
-        </h2>
-        <ul class="tiles">
-          <li><img src="./assets/marks/gmail.svg" width="36" height="36" alt="" /><span>Gmail</span></li>
-          <li><img src="./assets/marks/google-calendar.svg" width="36" height="36" alt="" /><span>Calendar</span></li>
-          <li><img src="./assets/marks/google-drive.svg" width="36" height="36" alt="" /><span>Drive</span></li>
-          <li><img src="./assets/marks/slack.svg" width="36" height="36" alt="" /><span>Slack</span></li>
-          <li><img src="./assets/marks/notion.svg" width="36" height="36" alt="" /><span>Notion</span></li>
-          <li><img src="./assets/marks/github.svg" width="36" height="36" alt="" /><span>GitHub</span></li>
-          <li><img src="./assets/marks/figma.svg" width="36" height="36" alt="" /><span>Figma</span></li>
-          <li><img src="./assets/marks/cloudflare.svg" width="36" height="36" alt="" /><span>Cloudflare</span></li>
-          <li><img src="./assets/marks/icloud.svg" width="36" height="36" alt="" /><span>iCloud</span></li>
-          <li><img src="./assets/marks/flow.svg" width="36" height="36" alt="" /><span>Flow</span></li>
-          <li><img src="./assets/marks/apple.svg" width="36" height="36" alt="" /><span>Mac</span></li>
-          <li><img src="./assets/marks/apple.svg" width="36" height="36" alt="" /><span>iPhone</span></li>
-        </ul>
-        <p class="tools-note">
-          Sign-ins stay sealed on your server and are never sent to a bot.
-          Gmail, Calendar, and Drive sign in through a
-          <a href="https://github.com/chaeyn/classify/blob/main/docs/self-hosting-google-gateway.md"
-            >Google gateway</a
-          >
-          that you host or were invited to.
-        </p>
-      </section>
-
-      <section class="features" id="features" aria-labelledby="features-title">
-        <header class="split-head">
-          <h2 id="features-title">Work you can see, stop, and steer</h2>
-          <p>
-            Each bot has its own chat, memory, and model. Long jobs, schedules,
-            and teams all report back to the same place.
-          </p>
-        </header>
-        <div class="cards">
-          <article class="card card-mint">
-            <h3>Hand off the long jobs</h3>
-            <p>
-              A refactor, a test run, or a build runs as a Worker, using Claude
-              Code, Codex, or another agent CLI on one of your machines. Watch
-              it, send a follow-up, or take control of its terminal.
-            </p>
-            <div class="crop" style="--zoom: 2.15; --x: 20; --y: 44">
-              <img
-                src="./assets/hero-workspace.png"
-                width="1440"
-                height="900"
-                loading="lazy"
-                alt="Three running Workers listed above the Dev bot's composer, each with its task, its progress, and the machine it runs on."
-              />
+        <div class="rows">
+          <article class="row">
+            <div class="row-copy">
+              <h3>All your computers, one set of bots</h3>
+              <p>Keep the server on the machine that stays on and add the rest over ssh or by joining them. A Worker goes to the machine you pin, or to one with free memory.</p>
+              <a href="https://github.com/chaeyn/classify/blob/main/docs/how-maru-works.md">How Classify works</a>
+            </div>
+            <div class="crop crop-wide" style="--zoom: 1.9; --x: 32.4; --y: 11.5">
+              <img src="./assets/devices.png" width="1440" height="900" loading="lazy" alt="Settings, Devices: a home server as the main device, a GPU box over ssh, and a laptop and a Mac that run Workers." />
             </div>
           </article>
-          <article class="card card-coral">
-            <h3>Read it before it goes</h3>
-            <p>
-              Mail and messages to other people stop as a draft in every
-              permission mode. Edit it, send it, or discard it. A draft you
-              leave alone expires.
-            </p>
-            <div class="crop" style="--zoom: 1.86; --x: 32.6; --y: 41">
-              <img
-                src="./assets/showcase-approval.png"
-                width="1440"
-                height="900"
-                loading="lazy"
-                alt="A draft email to dana.lee@example.com in the chat, with its subject, body, two attachments, an expiry timer, and Discard and Send buttons."
-              />
+          <article class="row row-flip">
+            <div class="row-copy">
+              <h3>Notes you and your bots both keep</h3>
+              <p>Edit a note beside the chat, or open the same folder in Obsidian. Bots read and write it too, and ask before they move or delete a note.</p>
             </div>
-          </article>
-          <article class="card card-lilac">
-            <h3>Put a bot on a schedule</h3>
-            <p>
-              Run a prompt every week, at an interval, or once. The server runs
-              it with the app closed, and the result lands in the bot's chat.
-            </p>
-            <div class="crop" style="--zoom: 1.86; --x: 32.6; --y: 45.5">
-              <img
-                src="./assets/pillar-routine.png"
-                width="1440"
-                height="900"
-                loading="lazy"
-                alt="A Morning digest routine in the Operations bot's chat, listing two disk alerts, one open incident, and a finished backup."
-              />
-            </div>
-          </article>
-          <article class="card card-butter">
-            <h3>Put several bots in one room</h3>
-            <p>
-              A team is two to six bots with a leader. Post once, and the bots
-              that fit the job answer. Each one keeps its own memory.
-            </p>
-            <div class="crop" style="--zoom: 1.86; --x: 32.6; --y: 38">
-              <img
-                src="./assets/step-chat.png"
-                width="1440"
-                height="900"
-                loading="lazy"
-                alt="The Launch week team chat: the Chief of Staff splits the work, Research and Design answer, and the Chief of Staff sums up."
-              />
+            <div class="crop crop-wide" style="--zoom: 2.9; --x: 65.4; --y: 40.5">
+              <img src="./assets/notes.png" width="1440" height="900" loading="lazy" alt="The Weekly report note with a task list, links to other notes, and its backlinks." />
             </div>
           </article>
         </div>
@@ -360,27 +524,19 @@
       <section class="start" id="try" aria-labelledby="try-title">
         <header class="split-head">
           <h2 id="try-title">Try it in 5 minutes</h2>
-          <p>
-            One Mac is enough to begin. Move to a computer that stays on
-            whenever you like.
-          </p>
+          <p>One Mac is enough to begin. Move to a computer that stays on whenever you like.</p>
         </header>
-        <ol class="steps">
-          <li class="step step-install">
+        <div class="places" data-tabs>
+          <div class="places-tabs" role="tablist" aria-label="Where the server runs">
+            <button type="button" role="tab" id="place-tab-mac" aria-controls="place-mac" aria-selected="true">On a Mac</button>
+            <button type="button" role="tab" id="place-tab-linux" aria-controls="place-linux" aria-selected="false">On a Linux server</button>
+          </div>
+          <div class="place" role="tabpanel" id="place-mac" aria-labelledby="place-tab-mac" tabindex="0">
             <h3>Install the app</h3>
-            <p>
-              Paste this into Terminal on an Apple Silicon Mac. It checks the
-              download and puts Classify.app in Applications. You need no Node
-              or npm.
-            </p>
+            <p>Paste this into Terminal on an Apple Silicon Mac. It checks the download and puts Classify.app in Applications. You need no Node or npm.</p>
             <div class="command">
               <code>curl -fsSL https://classify.chaeyn.com/install.sh | sh</code>
-              <button
-                type="button"
-                class="copy"
-                data-copy-text="curl -fsSL https://classify.chaeyn.com/install.sh | sh"
-                aria-label="Copy the Mac install command"
-              >
+              <button type="button" class="copy" data-copy-text="curl -fsSL https://classify.chaeyn.com/install.sh | sh" aria-label="Copy the Mac install command">
                 <span data-copy-label>Copy</span>
               </button>
             </div>
@@ -388,172 +544,56 @@
               <a href="https://github.com/chaeyn/classify/releases/latest">Download the DMG instead</a>
               <a href="https://github.com/chaeyn/classify/blob/main/docs/install.md">Install guide</a>
             </p>
-          </li>
-          <li class="step">
-            <div class="crop" style="--zoom: 2.1; --x: 35.7; --y: 19">
-              <img
-                src="./assets/step-setup.png"
-                width="1440"
-                height="900"
-                loading="lazy"
-                alt="Get started, on the step Choose where Classify lives: This computer, another computer over ssh, or a computer that already runs Classify."
-              />
-            </div>
-            <h3>Choose where it lives</h3>
-            <p>
-              This Mac is fine for a first try. Bots stop when it sleeps, so a
-              computer that stays on is better later.
-            </p>
-          </li>
-          <li class="step">
-            <div class="crop" style="--zoom: 2.1; --x: 34.4; --y: 11">
-              <img
-                src="./assets/step-models.png"
-                width="1440"
-                height="900"
-                loading="lazy"
-                alt="Settings, Models: two ChatGPT and two Claude subscriptions with usage rings, and an Anthropic API key."
-              />
-            </div>
-            <h3>Connect a model</h3>
-            <p>
-              Sign in to a subscription such as Claude or ChatGPT, or paste an
-              API key.
-            </p>
-          </li>
-          <li class="step">
-            <div class="crop" style="--zoom: 2.1; --x: 26.2; --y: 15">
-              <img
-                src="./assets/step-bot.png"
-                width="1440"
-                height="900"
-                loading="lazy"
-                alt="The New bot dialog with a blue round bot, a name field, a model picker, and a choice of shapes and colours."
-              />
-            </div>
-            <h3>Make a bot, say hello</h3>
-            <p>
-              Pick a face, a name, and a model. Then give it something small to
-              do.
-            </p>
-          </li>
-        </ol>
-        <div class="server">
-          <div class="server-copy">
-            <h3>Have a Linux server that stays on?</h3>
-            <p>
-              Run this there. It builds Classify Server and starts it as a user
-              service. It needs Node.js 24 or newer, npm, <code>make</code>,
-              <code>python3</code>, and a C++ compiler.
-            </p>
+          </div>
+          <div class="place" role="tabpanel" id="place-linux" aria-labelledby="place-tab-linux" tabindex="0">
+            <h3>Install the server</h3>
+            <p>Run this on the server. It builds Classify Server and starts it as a user service. It needs Node.js 24 or newer, npm, <code>make</code>, <code>python3</code>, and a C++ compiler.</p>
             <div class="command">
-              <code
-                >curl -fsSL https://classify.chaeyn.com/install.sh |
-                <span class="nowrap">sh -s -- --server --service</span></code
-              >
-              <button
-                type="button"
-                class="copy"
-                data-copy-text="curl -fsSL https://classify.chaeyn.com/install.sh | sh -s -- --server --service"
-                aria-label="Copy the Linux server install command"
-              >
+              <code>curl -fsSL https://classify.chaeyn.com/install.sh |
+                <span class="nowrap">sh -s -- --server --service</span></code>
+              <button type="button" class="copy" data-copy-text="curl -fsSL https://classify.chaeyn.com/install.sh | sh -s -- --server --service" aria-label="Copy the Linux server install command">
                 <span data-copy-label>Copy</span>
               </button>
             </div>
-            <p>
-              Then print a one-time pairing code and type it into the app.
-            </p>
+            <p>Install the app on your Mac too. Then print a one-time pairing code here and type it into the app.</p>
             <div class="command">
               <code>~/.local/bin/classify device pair "My Mac"</code>
-              <button
-                type="button"
-                class="copy"
-                data-copy-text='~/.local/bin/classify device pair "My Mac"'
-                aria-label="Copy the pairing command"
-              >
+              <button type="button" class="copy" data-copy-text='~/.local/bin/classify device pair "My Mac"' aria-label="Copy the pairing command">
                 <span data-copy-label>Copy</span>
               </button>
             </div>
           </div>
-          <div class="crop" style="--zoom: 2.6; --x: 30.8; --y: 31">
-            <img
-              src="./assets/step-pair.png"
-              width="1440"
-              height="900"
-              loading="lazy"
-              alt="The dialog A computer that already runs Classify, with an address field, a pairing code field, and a Pair button."
-            />
-          </div>
         </div>
-      </section>
-
-      <section class="deep" aria-label="More of what you get">
-        <article class="row">
-          <div class="row-copy">
-            <h2>Notes you and your bots both keep</h2>
-            <p>
-              The vault is a folder of Markdown files. Edit a note beside the
-              chat, or open the same folder in Obsidian. Bots read and write it
-              too, and each note shows what links to it.
-            </p>
-            <p>
-              Moving or deleting a note asks you first.
-            </p>
-          </div>
-          <div class="crop crop-wide" style="--zoom: 1.24; --x: 19.3; --y: 19.3">
-            <img
-              src="./assets/pillar-workspace.png"
-              width="1440"
-              height="900"
-              loading="lazy"
-              alt="The Research bot's chat beside the notes vault, with the Weekly report note open and its backlinks listed."
-            />
-          </div>
-        </article>
-        <article class="row row-flip">
-          <div class="row-copy">
-            <h2>Use every computer you own</h2>
-            <p>
-              Keep the server on the machine that stays on and add the rest over
-              ssh or by joining them. A Worker goes to the machine you pin, or
-              to one with free memory.
-            </p>
-            <a href="https://github.com/chaeyn/classify/blob/main/docs/how-maru-works.md"
-              >How Classify works</a
-            >
-          </div>
-          <div class="crop crop-wide" style="--zoom: 1.9; --x: 32.4; --y: 11.5">
-            <img
-              src="./assets/pillar-devices.png"
-              width="1440"
-              height="900"
-              loading="lazy"
-              alt="Settings, Devices: a home server as the main device, a GPU box over ssh, and a laptop and a Mac that run Workers."
-            />
-          </div>
-        </article>
-        <article class="row">
-          <div class="row-copy">
-            <h2>Connect an app once, set the rules</h2>
-            <p>
-              Every bot can use an account you add. Each tool has its own
-              permission: reading runs freely, and tools that write or send ask
-              first unless you change that.
-            </p>
-            <a href="https://github.com/chaeyn/classify/blob/main/docs/guide/connect-gmail.md"
-              >Connect Gmail</a
-            >
-          </div>
-          <div class="crop crop-wide" style="--zoom: 1.92; --x: 24.4; --y: 13.5">
-            <img
-              src="./assets/pillar-connectors.png"
-              width="1440"
-              height="900"
-              loading="lazy"
-              alt="Connect apps: Gmail, Google Drive, Notion, and Slack connected, with Figma, Google Calendar, Cloudflare, and Flow ready to connect."
-            />
-          </div>
-        </article>
+        <ol class="steps">
+          <li class="step">
+            <div class="crop" style="--zoom: 2.1; --x: 35.2; --y: 21" data-enter>
+              <img src="./assets/get-started.png" width="1440" height="900" loading="lazy" alt="Get started, on the step Choose where Classify lives, with three kinds of computer to pick from." />
+            </div>
+            <h3>Choose where it lives</h3>
+            <p>This Mac is fine for a first try. Bots stop when it sleeps.</p>
+          </li>
+          <li class="step">
+            <div class="crop" style="--zoom: 2.1; --x: 34.4; --y: 11" data-enter>
+              <img src="./assets/models.png" width="1440" height="900" loading="lazy" alt="Settings, Models: ChatGPT and Claude subscriptions with their usage, and an API key." />
+            </div>
+            <h3>Connect a model</h3>
+            <p>Sign in to Claude or ChatGPT, or paste an API key.</p>
+          </li>
+          <li class="step">
+            <div class="crop" style="--zoom: 2.75; --x: 33.5; --y: 14.5" data-enter>
+              <img src="./assets/new-bot.png" width="1440" height="900" loading="lazy" alt="The New bot dialog with a green bot named Research." />
+            </div>
+            <h3>Make a bot</h3>
+            <p>Pick a name, a face, and a model. With two bots you can form a team.</p>
+          </li>
+          <li class="step">
+            <div class="crop" style="--zoom: 2.6; --x: 33.6; --y: 58" data-enter>
+              <img src="./assets/team-routing.png" width="1440" height="900" loading="lazy" alt="A post in a team chat with the row Classifying under it." />
+            </div>
+            <h3>Say hello</h3>
+            <p>Start with something small and see who picks it up.</p>
+          </li>
+        </ol>
       </section>
 
       <section class="jobs" id="jobs" aria-labelledby="jobs-title">
@@ -561,40 +601,46 @@
         <div class="jobs-body" data-tabs>
           <div class="jobs-list" role="tablist" aria-label="Example jobs" aria-orientation="vertical">
             <button type="button" role="tab" id="job-tab-1" aria-controls="job-1" aria-selected="true">
-              <svg class="bot bot-lilac" aria-hidden="true"><use href="#bot-block" /></svg>Morning digest
+              <svg class="bot bot-ink" aria-hidden="true"><use href="#bot-flower" /></svg>Launch prep
             </button>
             <button type="button" role="tab" id="job-tab-2" aria-controls="job-2" aria-selected="false">
-              <svg class="bot bot-ink" aria-hidden="true"><use href="#bot-flower" /></svg>Email replies
+              <svg class="bot bot-lilac" aria-hidden="true"><use href="#bot-block" /></svg>Morning digest
             </button>
             <button type="button" role="tab" id="job-tab-3" aria-controls="job-3" aria-selected="false">
-              <svg class="bot bot-green" aria-hidden="true"><use href="#bot-cloud" /></svg>Flaky tests
+              <svg class="bot bot-butter" aria-hidden="true"><use href="#bot-hex" /></svg>Email replies
             </button>
             <button type="button" role="tab" id="job-tab-4" aria-controls="job-4" aria-selected="false">
-              <svg class="bot bot-mint" aria-hidden="true"><use href="#bot-pebble" /></svg>Research briefs
-            </button>
-            <button type="button" role="tab" id="job-tab-5" aria-controls="job-5" aria-selected="false">
-              <svg class="bot bot-butter" aria-hidden="true"><use href="#bot-hex" /></svg>Launch week
+              <svg class="bot bot-sky" aria-hidden="true"><use href="#bot-cloud" /></svg>Flaky tests
             </button>
           </div>
           <div class="job" role="tabpanel" id="job-1" aria-labelledby="job-tab-1" tabindex="0">
+            <p class="ask">Friday is launch day. Check how competitors price, and refresh our pricing page.</p>
+            <dl>
+              <div><dt>Runs on</dt><dd>A team: Research and Design do the work, and the leader reports</dd></div>
+              <div><dt>You get</dt><dd>One summary in the team chat, with each bot’s work a click away</dd></div>
+              <div><dt>You decide</dt><dd>What happens next. Name a bot to ask it directly</dd></div>
+            </dl>
+            <a href="https://github.com/chaeyn/classify/blob/main/docs/guide/use-a-team.md">Use a team</a>
+          </div>
+          <div class="job" role="tabpanel" id="job-2" aria-labelledby="job-tab-2" tabindex="0">
             <p class="ask">Every weekday at 8, check my calendar and unread mail. Tell me what needs me today.</p>
             <dl>
               <div><dt>Runs on</dt><dd>A weekly routine, with Google Calendar and Gmail connected</dd></div>
-              <div><dt>You get</dt><dd>One card in the bot's chat. Reply under it to ask for more</dd></div>
+              <div><dt>You get</dt><dd>One message in the bot’s chat. Reply under it to ask for more</dd></div>
               <div><dt>You decide</dt><dd>Nothing. It only reads</dd></div>
             </dl>
             <a href="https://github.com/chaeyn/classify/blob/main/docs/guide/make-a-routine.md">Make a routine</a>
           </div>
-          <div class="job" role="tabpanel" id="job-2" aria-labelledby="job-tab-2" tabindex="0">
+          <div class="job" role="tabpanel" id="job-3" aria-labelledby="job-tab-3" tabindex="0">
             <p class="ask">Send Dana the Q3 report with the summary attached.</p>
             <dl>
-              <div><dt>Runs on</dt><dd>Your connected Gmail account and the bot's own files</dd></div>
+              <div><dt>Runs on</dt><dd>Your connected Gmail account and the bot’s own files</dd></div>
               <div><dt>You get</dt><dd>A draft in the chat with recipients, text, and attachments</dd></div>
               <div><dt>You decide</dt><dd>Edit, send, or discard it</dd></div>
             </dl>
             <a href="https://github.com/chaeyn/classify/blob/main/docs/guide/connect-gmail.md">Connect Gmail</a>
           </div>
-          <div class="job" role="tabpanel" id="job-3" aria-labelledby="job-tab-3" tabindex="0">
+          <div class="job" role="tabpanel" id="job-4" aria-labelledby="job-tab-4" tabindex="0">
             <p class="ask">Find why checkout.spec.ts fails one run in ten and fix it.</p>
             <dl>
               <div><dt>Runs on</dt><dd>A Worker with Claude Code, on the machine you pin</dd></div>
@@ -603,147 +649,95 @@
             </dl>
             <a href="https://github.com/chaeyn/classify/blob/main/docs/guide/run-a-worker.md">Run a Worker</a>
           </div>
-          <div class="job" role="tabpanel" id="job-4" aria-labelledby="job-tab-4" tabindex="0">
-            <p class="ask">Draft a two-page brief on the mid-size logistics software market.</p>
-            <dl>
-              <div><dt>Runs on</dt><dd>Web search and your notes vault</dd></div>
-              <div><dt>You get</dt><dd>A Markdown note, linked to the ones it belongs with</dd></div>
-              <div><dt>You decide</dt><dd>Edit it in place, or ask for another pass</dd></div>
-            </dl>
-            <a href="https://github.com/chaeyn/classify/blob/main/docs/guide/web-search-keys.md">Set up web search</a>
-          </div>
-          <div class="job" role="tabpanel" id="job-5" aria-labelledby="job-tab-5" tabindex="0">
-            <p class="ask">Get ready for Friday's launch: check how competitors price, and refresh the pricing page.</p>
-            <dl>
-              <div><dt>Runs on</dt><dd>A team of three: a leader, Research, and Design</dd></div>
-              <div><dt>You get</dt><dd>Each bot's answer in one room, then a summary from the leader</dd></div>
-              <div><dt>You decide</dt><dd>Who works on it next. Mention a bot to ask it directly</dd></div>
-            </dl>
-            <a href="https://github.com/chaeyn/classify/blob/main/docs/guide/use-a-team.md">Use a team</a>
-          </div>
         </div>
       </section>
 
       <section class="cost" id="cost" aria-labelledby="cost-title">
         <div class="cost-main">
           <h2 id="cost-title">Classify is free. Bring your own models.</h2>
-          <p>
-            There is no Classify plan and no seat fee. You pay your model
-            provider as you do now, and you run it on hardware you have.
-          </p>
+          <p>It is open source under Apache-2.0, with no paid plan and no seat fee. You pay your model provider as you do now and run Classify on hardware you have.</p>
           <a class="button button-primary" href="#try">Install Classify</a>
         </div>
         <dl class="cost-list">
           <div>
-            <dt>Chat with a subscription</dt>
-            <dd>Claude, ChatGPT, Grok Build, or Antigravity</dd>
+            <dt>Free</dt>
+            <dd>The app, the server, and every feature on this page</dd>
           </div>
           <div>
-            <dt>Or with an API key</dt>
-            <dd>Anthropic, OpenAI, Google, xAI, OpenRouter, or any OpenAI-compatible endpoint</dd>
+            <dt>You pay for</dt>
+            <dd>Your model subscription or API use</dd>
           </div>
           <div>
-            <dt>Run Workers with</dt>
-            <dd>
-              Claude Code, Codex, GitHub Copilot, Kiro, Auggie, Grok Build,
-              Antigravity, Qwen Code, OpenCode, or Pi
-            </dd>
+            <dt>Optional</dt>
+            <dd>A TypeSafe key, if you want Jev to route team posts</dd>
           </div>
           <div>
-            <dt>When an account hits its limit</dt>
-            <dd>The bot moves to the next one in the order you set</dd>
+            <dt>At a usage limit</dt>
+            <dd>The bot moves to the next account in the order you set</dd>
           </div>
         </dl>
       </section>
 
       <section class="faq" id="faq" aria-labelledby="faq-title">
-        <div class="faq-head">
+        <div class="faq-head" data-enter>
           <h2 id="faq-title">Before you install</h2>
           <svg class="bot bot-ink" aria-hidden="true"><use href="#bot-flower" /></svg>
         </div>
         <div class="faq-list">
           <details class="faq-item" open>
+            <summary>Does team routing need a key?</summary>
+            <p>No. With your own TypeSafe key, Jev reads each team post. Without a key, the team’s leader bot reads it on its own model and decides. If that fails too, fixed rules apply: a post goes to the bot you named or replied to, and otherwise to the leader, unless a rule you taught fits.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Does every bot see every post?</summary>
+            <p>No. A skipped bot gets nothing. A bot marked Read gets one line and usually takes no turn. It takes one only when the post clearly changes what it is working on. When a bot is called in, it also gets the last few messages of the room, so it can follow the conversation.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Do the bots share a memory?</summary>
+            <p>No. Each bot keeps its own memory and conversation. A team can also have a short list of rules that every member follows, and you can delete them.</p>
+          </details>
+          <details class="faq-item">
+            <summary>How do I correct who answers?</summary>
+            <p>Open the menu of your post and pick <b>Let another bot answer</b>. Classify learns a rule from it and shows the rule in the chat with an Undo button. It learns nothing from a very short post, or one that names a bot.</p>
+          </details>
+          <details class="faq-item">
             <summary>What leaves my machines?</summary>
-            <p>
-              Bots, conversations, memory, and keys stay on your server, which
-              listens on its own computer only. Prompts go from it to the model
-              provider you chose, and a bot's app calls go to that app. Gmail,
-              Calendar, and Drive traffic passes through the Google gateway you
-              sign in to, which stores no content.
-            </p>
+            <p>Bots, conversations, memory, and keys stay on your server, which listens on its own computer only. Prompts go to the model provider you chose, and a bot’s app calls go to that app. Gmail, Calendar, and Drive traffic passes through the Google gateway you use, which stores no content. If you add a TypeSafe key, each team post goes to TypeSafe with its recent thread, short notes on what each bot does, your routing rules, and recent corrections.</p>
           </details>
           <details class="faq-item">
             <summary>Do I need a server?</summary>
-            <p>
-              No. On a Mac the app installs and runs Classify Server for you.
-              Bots stop while that Mac sleeps, so move the server to a computer
-              that stays on when you want routines to run overnight.
-            </p>
+            <p>No. On a Mac the app installs and runs Classify Server for you. Bots stop while that Mac sleeps, so move the server to a computer that stays on when you want routines to run overnight.</p>
           </details>
           <details class="faq-item">
-            <summary>Which computers does it run on?</summary>
-            <p>
-              The desktop app is released for Macs with Apple Silicon. Classify
-              Server runs on macOS and Linux. There is no Windows release.
-            </p>
+            <summary>Which devices does it run on?</summary>
+            <p>The app is released for Macs with Apple Silicon. Classify Server runs on macOS and Linux. There is no Windows or Linux desktop release. The iPhone and Android app is not in the stores yet. Its source is in the repository if you want to build it.</p>
           </details>
           <details class="faq-item">
             <summary>What can a bot do without asking?</summary>
-            <p>
-              That depends on its permission mode: Read only, Ask first, Auto
-              review, or Full access. A message to another person waits for you
-              in all four.
-            </p>
-          </details>
-          <details class="faq-item">
-            <summary>Can a bot use apps that have no connector?</summary>
-            <p>
-              Yes. It can operate a Linux desktop inside a Docker container on a
-              device you pick, or apps on your Mac once you allow it. You can
-              watch the Linux desktop live and take over.
-            </p>
+            <p>That depends on its permission mode: Read only, Ask first, Auto review, or Full access. A message to another person waits for you in all four.</p>
           </details>
           <details class="faq-item">
             <summary>Is it finished?</summary>
-            <p>
-              No. Classify is early. Stable releases ship, and it changes
-              quickly between them. The
-              <a href="https://github.com/chaeyn/classify/blob/main/CHANGELOG.md">changelog</a>
-              lists every release.
-            </p>
-          </details>
-          <details class="faq-item">
-            <summary>What is the license?</summary>
-            <p>
-              Apache-2.0. Read the
-              <a href="https://github.com/chaeyn/classify/blob/main/LICENSE">license</a>
-              and the
-              <a href="https://github.com/chaeyn/classify/blob/main/THIRD_PARTY_NOTICES.md">third-party notices</a>.
-            </p>
+            <p>No. Classify is early. Stable releases ship, and it changes quickly between them. The <a href="https://github.com/chaeyn/classify/blob/main/CHANGELOG.md">changelog</a> lists every release.</p>
           </details>
         </div>
       </section>
 
       <section class="final" aria-labelledby="final-title">
-        <div class="fan" aria-hidden="true">
+        <div class="fan" aria-hidden="true" data-enter>
           <svg class="bot bot-lilac"><use href="#bot-block" /></svg>
-          <svg class="bot bot-green"><use href="#bot-cloud" /></svg>
+          <svg class="bot bot-sky"><use href="#bot-cloud" /></svg>
           <svg class="bot bot-ink"><use href="#bot-flower" /></svg>
           <svg class="bot bot-mint"><use href="#bot-pebble" /></svg>
           <svg class="bot bot-butter"><use href="#bot-hex" /></svg>
         </div>
-        <h2 id="final-title">Give your first bot a job</h2>
+        <h2 id="final-title">Give your team its first job</h2>
         <div class="command">
-          <code>curl -fsSL https://classify.chaeyn.com/install.sh | sh</code>
-          <button
-            type="button"
-            class="copy"
-            data-copy-text="curl -fsSL https://classify.chaeyn.com/install.sh | sh"
-            aria-label="Copy the Mac install command again"
-          >
-            <span data-copy-label>Copy</span>
-          </button>
-        </div>
+              <code>curl -fsSL https://classify.chaeyn.com/install.sh | sh</code>
+              <button type="button" class="copy" data-copy-text="curl -fsSL https://classify.chaeyn.com/install.sh | sh" aria-label="Copy the Mac install command again">
+                <span data-copy-label>Copy</span>
+              </button>
+            </div>
         <div class="actions">
           <a class="button button-primary" href="https://github.com/chaeyn/classify/releases/latest">Download for Mac</a>
           <a class="button button-secondary" href="https://github.com/chaeyn/classify">View on GitHub</a>
@@ -760,7 +754,7 @@
         <nav class="footer-links" aria-label="Footer">
           <div>
             <h2>Product</h2>
-            <a href="#features">Features</a>
+            <a href="#routing">Team routing</a>
             <a href="#try">Install</a>
             <a href="#cost">Cost</a>
             <a href="https://github.com/chaeyn/classify/blob/main/CHANGELOG.md">Changelog</a>
@@ -778,7 +772,7 @@
             <a href="https://github.com/chaeyn/classify/discussions">Discussions</a>
             <a href="https://github.com/chaeyn/classify/blob/main/CONTRIBUTING.md">Contributing</a>
             <a href="https://github.com/chaeyn/classify/blob/main/SECURITY.md">Security</a>
-            <a href="https://github.com/chaeyn/classify/blob/main/README.ko.md" lang="ko">한국어 README</a>
+            <a href="./ko.html" lang="ko" hreflang="ko">한국어</a>
           </div>
         </nav>
       </div>

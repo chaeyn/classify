@@ -46,7 +46,7 @@ States: `ok`, `failed`, and `received` (the result did not reach the page within
 
 ## Project site
 
-The site at `apps/web` is one static page: `index.html`, `styles.css`, and `app.js`, with no build step. It does not use the app's tokens. The app is neutral so that work stands out; the page has to introduce the product, so it has its own colours, display face, and larger scale. `apps/web/tokens.css` is still generated and tested with the other copy, but the page does not link it.
+The site at `apps/web` is two static pages, `index.html` in English and `ko.html` in Korean, that share `styles.css` and `app.js`, with no build step. It does not use the app's tokens. The app is neutral so that work stands out; the page has to introduce the product, so it has its own colours, display face, and larger scale. `apps/web/tokens.css` is still generated and tested with the other copy, but the page does not link it.
 
 ### Landing tokens
 
@@ -57,38 +57,84 @@ Every landing token is a CSS variable with the `--cl-` prefix in the `:root` blo
 | Page | `--cl-page`, `--cl-surface`, `--cl-line` | Cool plum-tinted grey, raised panels, hairlines |
 | Text | `--cl-ink`, `--cl-ink-soft`, `--cl-ink-faint`, `--cl-link`, `--cl-focus` | `--cl-ink-faint` is only for large text (24 px and up) |
 | Hero | `--cl-hero`, `--cl-hero-ink` | The coral panel; deep wine in dark |
-| Tints | `--cl-coral`, `--cl-mint`, `--cl-lilac`, `--cl-butter`, with `--cl-card-ink` and `--cl-card-ink-soft` on them | Feature cards, the server room, the FAQ shape |
+| Routing stage | `--cl-stage`, `--cl-stage-ink`, `--cl-stage-soft` | The dark panel of the routing diagram, its text, and its wires. Dark in both themes |
+| Tints | `--cl-coral`, `--cl-mint`, `--cl-lilac`, `--cl-butter`, with `--cl-card-ink` and `--cl-card-ink-soft` on them | Role labels in the diagram, team cards, the server room, the FAQ shape |
 | Actions | `--cl-action`, `--cl-action-hover`, `--cl-action-ink`, `--cl-signal`, `--cl-signal-hover`, `--cl-signal-ink` | Primary buttons; `signal` is for buttons on dark media and command blocks, and is the same in both themes |
 | Media | `--cl-shot`, `--cl-code`, `--cl-code-ink`, `--cl-tile`, `--cl-tile-ink` | Behind screenshots, command blocks, app tiles |
-| Bots | `--cl-bot-ink`, `--cl-bot-mint`, `--cl-bot-green`, `--cl-bot-lilac`, `--cl-bot-butter`, `--cl-bot-eye`, `--cl-bot-glint` | Bot drawings |
+| Bots | `--cl-bot-ink`, `--cl-bot-mint`, `--cl-bot-sky`, `--cl-bot-lilac`, `--cl-bot-butter`, `--cl-bot-eye`, `--cl-bot-glint` | Bot drawings |
 | Type | `--cl-font-display` (Gabarito), `--cl-font-body` (Geist), `--cl-font-code` (Geist Mono), `--cl-text-xs` to `--cl-text-lg`, `--cl-title-sm` to `--cl-title-statement`, `--cl-leading-*` | Titles scale with the window through `clamp()` |
 | Space | `--cl-space-1` to `--cl-space-8`, `--cl-section`, `--cl-gutter`, `--cl-inset`, `--cl-width` | `--cl-section` separates sections, `--cl-inset` is the gap around the hero panel |
 | Shape | `--cl-radius-sm` to `--cl-radius-xl`, `--cl-radius-full`, `--cl-shadow-window`, `--cl-shadow-tile` | |
-| Motion | `--cl-quick`, `--cl-settle`, `--cl-ease`, `--cl-spring` | Hover changes and the hero bots rising once |
+| Motion | `--cl-quick`, `--cl-arrive`, `--cl-settle`, `--cl-draw`, `--cl-stagger`, `--cl-ease`, `--cl-spring` | See [Motion](#motion) |
 
 ### Layout
 
-The page is mobile first, with steps at 40rem and 60rem. In order:
+The page's one message is team routing: one post, read once, and only the right bots move. Everything below the routing section supports it and stays short. The page is mobile first, with steps at 40rem and 60rem. In order:
 
-1. Hero: a rounded panel that holds the header, the title, one primary and one secondary action, and the app window with bots behind its top edge. Below 60rem the links move into a Menu disclosure.
-2. Facts: four claims a visitor can check, each with a link.
-3. One server: a floor plan of what runs on the person's machines, with model accounts and connected apps outside the walls.
-4. Demo: a clip that plays only when asked and returns to its poster at the end or on Stop.
-5. Apps: one tile per entry in `catalog/catalog.json`.
-6. Features: four tinted cards, each with a crop of a real screen.
-7. Install (`#try`): the Mac command, three steps, then the Linux server path.
-8. Three longer features: notes, devices, connectors.
-9. Example jobs: vertical tabs. Without JavaScript every job shows in a stack.
-10. Cost, FAQ, last action, footer.
+1. Hero: a rounded panel with the header, a headline that says who Classify is, one primary and one secondary action, and a team chat with bots behind its top edge. Below 60rem the links move into a Menu disclosure.
+2. Team routing (`#routing`): the largest section. See [Routing section](#routing-section).
+3. Facts: four claims a visitor can check, each with a link.
+4. Three team cards: several tasks in one message, a memory for each bot, Workers by member.
+5. Demo (`#demo`): a clip of one team post, that plays only when asked and returns to its poster at the end or on Stop.
+6. Logos in three groups: one tile per entry in `catalog/catalog.json`, model accounts, and Worker agents.
+7. Three short cards: Workers, the approval card, routines.
+8. Where it runs: a floor plan of what is on the person's machines, with model accounts and connected apps outside the walls, then devices and notes.
+9. Install (`#try`): tabs for a Mac and a Linux server, then four steps. Without JavaScript both show.
+10. Example jobs: vertical tabs, a team job first. Without JavaScript every job shows in a stack.
+11. Cost, FAQ, last action, footer.
 
 There is no testimonial section until there are real, approved quotes. It would go between the example jobs and the cost.
 
+### Routing section
+
+The diagram explains what the server does. The app shows no routing row, so the diagram is drawn outside any app frame, and app frames hold only captures.
+
+- **Four steps**: the post, the judge model, the five members with a role each, the one report. From 60rem they run left to right with wires between them; below that they stack in the same order. All four steps and every role are readable at rest.
+- **Roles**: Work, Answer, Read, and Skip, as in [spec 0083](../specs/0083-team-routing-skip-by-default.md). Read and Skip have a dashed outline, and the skipped bot sleeps. A role is always written, never shown by colour alone.
+- **Two things to try**: naming a bot is a group of radio buttons that works without JavaScript (`:has()`; a browser without it shows all three examples). Correcting the answerer is one button that uses the app's own label. Without JavaScript the corrected state shows.
+- **Numbers** appear only in the note under the section, with a link to the benchmark. A test compares them with `docs/benchmarks/team-routing.md`.
+
+The five bots have the same names, shapes, and colours in the diagram and in the captures.
+
+### Motion
+
+Motion shows how the product works: the app window settles into the hero and the bots come up behind it, a post travels through the routing diagram, the server's doors open to the other rooms, and cards arrive in reading order. The rules:
+
+- Animate only `transform`, `translate`, `scale`, `rotate`, and `opacity`. Nothing changes layout.
+- Headings outside cards, paragraphs, commands, and buttons never start hidden. The first screen moves but does not fade, so the title and the install button are usable at the first paint.
+- Nothing repeats forever. The routing sequence takes about eight seconds, plays once, and has a Play again button. Its step titles are always visible. Bots blink two or three times when they come into view, then rest. In the hero and the last group their eyes follow a mouse pointer.
+- Every rule sits in one `@media screen and (prefers-reduced-motion: no-preference)` block, so with reduced motion, and in print, the page is at rest.
+
+Content is visible by default. An element with `data-enter` is hidden only by the script, and only after an `IntersectionObserver` has reported that it is below the window (`data-enter="wait"`). When it comes in, the value becomes `in` and the entrance plays once. When its animations have finished it becomes `done`, so a later window resize cannot start them again. Without JavaScript, or when the observer never reports, nothing is hidden. In the routing diagram each `.flow-step` is such an element. Side by side they come in together, and `--start` spaces them out; stacked, each plays when it is reached. Elements of one list or grid that come in together follow each other by `--cl-stagger`.
+
+Movement tied to scrolling uses CSS view timelines inside `@supports (animation-timeline: view())`: the hero bots duck behind the window, the two lines of the statement slide into line, the demo frame grows to full size, the long feature images catch up with their text, and the FAQ bot leans. A browser without view timelines shows the resting state. The hero uses `overflow: clip`, because `hidden` would make it the scroll container of those timelines.
+
+### Korean page
+
+`ko.html` has the same sections, classes, ids, and media as `index.html`; `scripts/web-site.test.mjs` compares them. The words are written in Korean from the facts of each section, in 해요체, not translated line by line. When a fact changes, change both pages, and write the Korean sentence anew. Names of features and settings follow the Korean app strings, and links go to `docs/ko` where a Korean page exists. Links to English documents say (영어).
+
+The Worker serves only paths with a file extension, so the address is `/ko.html`. Each page links to the other in the header, the phone menu, and the footer, in the other language's own name. Text that `app.js` writes is in its `TEXT` table, by the page's `lang`.
+
+Gabarito and Geist have no Hangul. The Korean page adds Wanted Sans for Hangul only, behind them in the font stacks, so Latin letters and digits keep the same faces. `:root:lang(ko)` sets the stacks, slightly smaller large titles, and looser line heights. `word-break: keep-all` keeps words whole; `.line` marks a sentence of a title that starts its own line.
+
+`fonts/WantedSans-Hangul.woff2` holds only the syllables used in `ko.html` and `app.js`, about 54 KB instead of 1.3 MB. A test fails when a syllable is missing. To rebuild it, download the source font named in [PROVENANCE.md](../PROVENANCE.md) and run:
+
+```sh
+grep -ohP '[가-힣]' apps/web/ko.html apps/web/app.js | sort -u | tr -d '\n' > /tmp/hangul.txt
+uvx --from 'fonttools[woff]' pyftsubset WantedSansVariable.woff2 --text-file=/tmp/hangul.txt \
+  --flavor=woff2 --output-file=apps/web/fonts/WantedSans-Hangul.woff2
+```
+
 ### Media
 
-Screens come from `npm run ui:screenshots`, and the clip and its poster from `node scripts/demo-gif.mjs apps/web/assets/demo.webp` after a desktop build. A `.crop` box shows part of a screen: `--zoom` is the image width as a multiple of the box, and `--x` and `--y` are the left and top offsets in percent of the image. Check each crop after a retake, because a layout change in the app moves it. The page shows dark screens in both themes.
+Every screen and the clip come from one command, `npm run ui:screenshots`, which builds the app and retakes the English and Korean sets. It needs `ffmpeg`, and on Linux an installed Korean font. `--only team,film` retakes some of them, `--skip-build` uses the last build, and `--out <folder>` writes somewhere else to compare first. `SHOTS` in `scripts/site-screenshots.mjs` lists them; `site: true` publishes a shot to `apps/web/assets/` and `apps/web/assets/ko/` under its own name.
+
+The dataset is one working day in `scripts/site-screenshots-seed.mjs`, with its words per language in `scripts/site-screenshots-text.mjs`. It has phases: `done`, `routing` (the post is being classified), `working` (the plan runs), and `morning` (before the post, for the clip). It has to match what the server does: a post with work shows a plan card and one report, not a message from each worker.
+
+A `.crop` box shows part of a screen: `--zoom` is the image width as a multiple of the box, and `--x` and `--y` are the left and top offsets in percent of the image. Check each crop after a retake, because a layout change in the app moves it. The page shows dark screens in both themes.
 
 The clip is an animated WebP because the Worker that serves the site has no video type and no range requests.
 
-Bot drawings are the built-in avatars, inlined once as SVG symbols and coloured with `currentColor`. They blink; `prefers-reduced-motion: reduce` turns off every animation and transition. App marks in `apps/web/assets/marks/` are copies of the app's vendored marks, on white tiles in both themes. The page loads nothing from another host.
+Bot drawings are the built-in avatars, inlined once as SVG symbols and coloured with `currentColor`. Marks in `apps/web/assets/marks/` are copies of the app's vendored marks, `p-*.svg` for providers and agents, on white tiles in both themes. The page loads nothing from another host.
 
 The favicon (`favicon-32.png`, `favicon-192.png`), the touch icon (`apple-touch-icon.png`), and the header mark (`brand-mark.png`) are downscaled from the Classify mobile icon, `apps/mobile/assets/icon.png`.

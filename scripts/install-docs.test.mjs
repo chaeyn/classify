@@ -14,18 +14,21 @@ const docs = {
   'llms.txt': read('llms.txt'),
 }
 const landing = read('apps/web/index.html').replace(/\s+/g, ' ')
+const landingKo = read('apps/web/ko.html').replace(/\s+/g, ' ')
 
 test('every install doc uses the same desktop and server commands', () => {
   for (const [name, text] of Object.entries(docs)) {
     assert.ok(text.includes(desktopCmd), `${name} lacks the desktop install command`)
     assert.ok(text.includes(serverCmd), `${name} lacks the server install command`)
   }
-  assert.ok(landing.includes(`data-copy-text="${desktopCmd}"`))
-  assert.ok(landing.includes(`data-copy-text="${serverCmd}"`))
+  for (const [name, html] of Object.entries({ landing, landingKo })) {
+    assert.ok(html.includes(`data-copy-text="${desktopCmd}"`), `${name} lacks the desktop install command`)
+    assert.ok(html.includes(`data-copy-text="${serverCmd}"`), `${name} lacks the server install command`)
+  }
 })
 
 test('the install commands that remain are the two the installer accepts', () => {
-  for (const [name, text] of Object.entries({ ...docs, landing })) {
+  for (const [name, text] of Object.entries({ ...docs, landing, landingKo })) {
     for (const match of text.matchAll(/curl -fsSL https:\/\/classify\.chaeyn\.com\/install\.sh \| (?:MARU_CHANNEL=\w+ )?sh(?: -s --)?((?: --[a-z-]+)*)/g)) {
       assert.ok(['', ' --server --service', ' --dry-run'].includes(match[1]), `${name}: unexpected flags${match[1]}`)
     }
@@ -49,7 +52,7 @@ test('INSTALL_FOR_AGENTS.md matches the public repo and the current installer', 
 })
 
 test('the install docs and landing page name Classify.app, not Maru.app', () => {
-  for (const [name, text] of Object.entries({ ...docs, landing })) {
+  for (const [name, text] of Object.entries({ ...docs, landing, landingKo })) {
     assert.ok(!text.includes('Maru.app'), `${name} still names Maru.app`)
     assert.ok(!text.includes('https://maru.chaeyn.com'), `${name} still uses the maru.chaeyn.com site host`)
   }
@@ -57,6 +60,7 @@ test('the install docs and landing page name Classify.app, not Maru.app', () => 
     'docs/install.md': docs['docs/install.md'],
     'INSTALL_FOR_AGENTS.md': docs['INSTALL_FOR_AGENTS.md'],
     landing,
+    landingKo,
   })) {
     assert.ok(text.includes('Classify.app'), `${name} does not name Classify.app`)
   }
@@ -67,7 +71,9 @@ test('one install time estimate', () => {
   assert.ok(docs['INSTALL_FOR_AGENTS.md'].includes('about 5 minutes'))
   assert.ok(docs['README.md'].includes('About 5 minutes'))
   assert.ok(landing.includes('Try it in 5 minutes'))
-  for (const [name, text] of Object.entries({ ...docs, landing })) {
+  assert.ok(landingKo.includes('5분이면'))
+  assert.ok(!/(?<!\d)(?:3|15)분(?!기)/.test(landingKo), 'landingKo has another install time')
+  for (const [name, text] of Object.entries({ ...docs, landing, landingKo })) {
     assert.ok(!/\b(3|15) minutes\b/.test(text), `${name} has another install time`)
   }
 })

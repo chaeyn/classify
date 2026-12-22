@@ -109,14 +109,16 @@ the version being released before that stable is published, never after. Do this
 before the first step of "Promote a Beta to v0.1.0" or "Every later release".
 
 1. Set the short version (`20261204.0`) in `apps/web/version.txt` and in
-   `apps/web/index.html`: the release notes link (`releases/tag/v20261204.0.0`) and
-   label (`20261204.0 release notes`) in the hero, and the footer
-   (`Classify 20261204.0`). Search the page for the previous version to find every place. A script test
-   fails when `index.html` and `version.txt` disagree. The version text is not
+   both pages, `apps/web/index.html` and `apps/web/ko.html`: the release notes link
+   (`releases/tag/v20261204.0.0`) and label (`20261204.0 release notes`, in Korean
+   `20261204.0 릴리스 노트`) in the hero, and the footer (`Classify 20261204.0`).
+   Search both pages for the previous version to find every place. A script test
+   fails when either page and `version.txt` disagree. The version text is not
    generated at build time: the site is deployed before the release-please pull
    request bumps the app version, so no build input names the new version yet.
 2. Read the `## [YYYYMMDD.N]` section of `CHANGELOG.md` and update any claim on the
-   page that the release changes. Check that the install command, the license text (Apache-2.0), and the
+   two pages that the release changes. After a change to the Korean text, rebuild its
+   font file ([web pages](design/web-pages.md#korean-page)). Check that the install command, the license text (Apache-2.0), and the
    download links still match the release, and that nothing names a removed
    channel or Discord.
 3. Merge the change to `main`, then deploy the site: run the `Site publish`
