@@ -269,7 +269,8 @@
 }
 
 .file-docx-pages {
-  zoom: var(--file-docx-scale, 1);
+  --file-docx-scale: 1;
+  zoom: var(--file-docx-scale);
 }
 
 .file-docx-styles {
