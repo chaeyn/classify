@@ -625,6 +625,11 @@ test("every state has a unique id and a known scenario", () => {
   );
   assert.equal(workerTerminal?.scenario, "server");
   assert.deepEqual(workerTerminal?.enter, ["server-workers", "terminal"]);
+  const workerReport = STATES.find(
+    (candidate) => candidate.id === "worker-progress-report",
+  );
+  assert.equal(workerReport?.scenario, "server");
+  assert.deepEqual(workerReport?.enter, ["server-workers", "report"]);
   const status = STATES.find((state) => state.id === "models-needs-sign-in");
   assert.equal(status?.scenario, "default");
   assert.deepEqual(status?.enter, ["models-page", "status"]);
