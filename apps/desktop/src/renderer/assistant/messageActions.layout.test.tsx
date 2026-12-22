@@ -372,7 +372,8 @@ app.whenReady().then(async () => {
   if (result.status !== 0)
     throw new Error(`direct spacing layout render failed\n${spawnDetail(result)}`)
   const line = result.stdout.split('\n').find((entry) => entry.startsWith('DIRECT_LAYOUT '))
-  if (!line) throw new Error(`direct spacing layout render returned no probe\n${spawnDetail(result)}`)
+  if (!line)
+    throw new Error(`direct spacing layout render returned no probe\n${spawnDetail(result)}`)
   return JSON.parse(line.slice('DIRECT_LAYOUT '.length)) as {
     before: MountSample
     after: MountSample
@@ -432,7 +433,8 @@ describe('team message action row layout', () => {
 
 describe('message action mounting', () => {
   it.skipIf(electronLibraries !== null)(
-    'keeps direct message spacing even and reveals its action bar without shifting', () => {
+    'keeps direct message spacing even and reveals its action bar without shifting',
+    () => {
       const { before, after, reveal } = measureDirect()
       const detail = JSON.stringify({ before, after, reveal })
       expect(before.aside, detail).toBeNull()
@@ -449,7 +451,8 @@ describe('message action mounting', () => {
   )
 
   it.skipIf(electronLibraries !== null)(
-    'keeps team message spacing even and reveals a user action bar without shifting', () => {
+    'keeps team message spacing even and reveals a user action bar without shifting',
+    () => {
       const probe = measureActions()
       expect(probe).not.toHaveProperty('error')
       if ('error' in probe) return

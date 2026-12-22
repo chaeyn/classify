@@ -291,7 +291,7 @@ export const Bubble = memo(function Bubble({
         (role === 'user' ? userBubbleName(message) : t('chat.message.assistant')))
   const actionsAside = Boolean(
     (speakerAgentId && role === 'assistant' && !compactDirectActions && !persistentActions) ||
-      (teamThread && role === 'user' && delivered && !persistentActions),
+    (teamThread && role === 'user' && delivered && !persistentActions),
   )
   const showActions = actionsMounted || recent || active || Boolean(persistentActions)
   const actionsInCorner = useActionsInCorner(messageElement, actionsAside, showActions)

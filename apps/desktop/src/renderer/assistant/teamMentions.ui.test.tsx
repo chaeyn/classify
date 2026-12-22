@@ -1253,8 +1253,6 @@ describe('Conversation group vs 1:1 mention wiring', () => {
     })
     renderConversation(store)
     await vi.waitFor(() => expect(store.getState().view?.kind).toBe('group'))
-    expect(screen.getByRole<HTMLTextAreaElement>('textbox').placeholder).toBe(
-      '팀에 메시지 보내기',
-    )
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox').placeholder).toBe('팀에 메시지 보내기')
   })
 })

@@ -155,8 +155,14 @@ describe('draft card layout', () => {
       const metrics = measureLayout()
       const detail = JSON.stringify(metrics)
       expect(metrics.labelLefts).toHaveLength(3)
-      expect(Math.max(...metrics.labelLefts) - Math.min(...metrics.labelLefts), detail).toBeLessThanOrEqual(0.5)
-      expect(Math.max(...metrics.valueLefts) - Math.min(...metrics.valueLefts), detail).toBeLessThanOrEqual(0.5)
+      expect(
+        Math.max(...metrics.labelLefts) - Math.min(...metrics.labelLefts),
+        detail,
+      ).toBeLessThanOrEqual(0.5)
+      expect(
+        Math.max(...metrics.valueLefts) - Math.min(...metrics.valueLefts),
+        detail,
+      ).toBeLessThanOrEqual(0.5)
       expect(metrics.toolVisible, detail).toBe(true)
       expect(metrics.fieldSizing, detail).toBe('content')
       expect(metrics.bodyClientHeight, detail).toBeGreaterThanOrEqual(metrics.bodyScrollHeight - 1)
