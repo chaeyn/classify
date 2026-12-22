@@ -50,7 +50,7 @@ The site at `apps/web` is two static pages, `index.html` in English and `ko.html
 
 ### Landing tokens
 
-Every landing token is a CSS variable with the `--cl-` prefix in the `:root` block of [`apps/web/styles.css`](../../apps/web/styles.css). The page has one bright theme. It does not follow `prefers-color-scheme`, because the tints turned brown and wine in the dark and the page lost its character. Rules below the token block use tokens, not colour literals.
+Every landing token is a CSS variable with the `--cl-` prefix in the `:root` block of [`apps/web/styles.css`](../../apps/web/styles.css). The page follows `prefers-color-scheme`: a light theme with bright tints, and a dark theme with a wine hero and deep tints. The dark values sit in one block after `:root`. Rules below the token block use tokens, not colour literals.
 
 | Group | Tokens | Use |
 | --- | --- | --- |
@@ -135,9 +135,9 @@ Every screen and the clip come from one command, `npm run ui:screenshots`, which
 
 The dataset is one working day in `scripts/site-screenshots-seed.mjs`, with its words per language in `scripts/site-screenshots-text.mjs`. It has phases: `done`, `routing` (a post is being classified), `working` (three named bots are on it), and `morning` (before the posts, for the clip).
 
-A `.crop` box shows part of a screen: `--zoom` is the image width as a multiple of the box, and `--x` and `--y` are the left and top offsets in percent of the image. Check each crop after a retake, because a layout change in the app moves it. The page shows light screens; the dark ones in `images/screenshots/` are for the READMEs.
+A `.crop` box shows part of a screen: `--zoom` is the image width as a multiple of the box, and `--x` and `--y` are the left and top offsets in percent of the image. Check each crop after a retake, because a layout change in the app moves it. Each site shot is taken in both themes. The page picks `<name>-dark.png` with a `<picture>` source when the system is dark.
 
-The clip is `demo.mp4`, H.264 at 1920x1200 with no sound, and `demo-poster.webp` is its last frame. It loads only after a click. The Worker that serves the site (`workers/install`) answers byte ranges for video, which Safari needs. Deploy that Worker before publishing a page with a video.
+The clip is `demo.mp4`, H.264 at 1920x1200 with no sound, and `demo-poster.webp` is its last frame. `demo-dark.mp4` and its poster are the dark pair, which `initDemo` puts in place. Without JavaScript the light clip shows. It loads only after a click. The Worker that serves the site (`workers/install`) answers byte ranges for video, which Safari needs. Deploy that Worker before publishing a page with a video.
 
 Bot drawings are the built-in avatars, inlined once as SVG symbols and coloured with `currentColor`. Marks in `apps/web/assets/marks/` are copies of the app's vendored marks, `p-*.svg` for providers and agents, on white tiles. The page loads one thing from another host: `initStars` asks the GitHub API for the star count. Until it answers, and when it fails, the Star buttons show no number.
 

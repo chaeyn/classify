@@ -38,7 +38,8 @@ export const SHOTS = [
   { name: "team-workers", data: "working", themes: ["light"], site: true },
   { name: "get-started", data: "none", themes: ["light"], site: true },
   { name: "pair", data: "none", themes: ["dark"] },
-  { name: "film", data: "morning", themes: ["light"], film: true },
+  { name: "film", data: "morning", themes: ["light"], film: "demo" },
+  { name: "film-dark", data: "morning", themes: ["dark"], film: "demo-dark" },
 ];
 
 const LABELS = {
@@ -403,7 +404,7 @@ async function shootFilm(cdp, { server, room }, lang, out) {
     await sleep(3000);
   });
   console.log(`  ${frames.length} frames in ${(end - frames[0].at).toFixed(1)} s`);
-  encode(frames, end, path.join(out, "demo.mp4"), work);
+  encode(frames, end, out, work);
   rmSync(work, { recursive: true, force: true });
 }
 
@@ -423,13 +424,13 @@ async function capture(shots, profile, { day, lang, out }) {
         await cdp.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
         await cdp.send("Emulation.setEmulatedMedia", { features: [] });
       }
-      for (const theme of shot.themes) {
+      for (const theme of shot.site ? ["dark", "light"] : shot.themes) {
         await cdp.send("Emulation.setDeviceMetricsOverride", METRICS);
         await reload(cdp, theme, lang);
         if (shot.data !== "none") await cdp.evaluate(pageReady);
-        const file = shot.film ? "demo.mp4" : fileName(shot, theme);
+        const file = shot.film ? `${shot.film}.mp4` : fileName(shot, theme);
         try {
-          if (shot.film) await shootFilm(cdp, day, lang, out);
+          if (shot.film) await shootFilm(cdp, day, lang, path.join(out, file));
           else {
             await cdp.evaluate(enter, shot.name, TEXT[lang], labels(lang));
             if (shot.size) await cdp.send("Emulation.setDeviceMetricsOverride", { ...METRICS, ...shot.size });
@@ -479,12 +480,15 @@ function publish(shots, lang, taken) {
   mkdirSync(site, { recursive: true });
   for (const shot of shots) {
     if (shot.film) {
-      for (const file of ["demo.mp4", "demo-poster.webp"]) copyFileSync(path.join(taken, file), path.join(site, file));
+      for (const file of [`${shot.film}.mp4`, `${shot.film}-poster.webp`]) copyFileSync(path.join(taken, file), path.join(site, file));
       continue;
     }
     if (lang === "en")
       for (const theme of shot.themes) copyFileSync(path.join(taken, fileName(shot, theme)), path.join(screenshots, fileName(shot, theme)));
-    if (shot.site) copyFileSync(path.join(taken, fileName(shot, "light")), path.join(site, `${shot.name}.png`));
+    if (shot.site) {
+      copyFileSync(path.join(taken, fileName(shot, "light")), path.join(site, `${shot.name}.png`));
+      copyFileSync(path.join(taken, fileName(shot, "dark")), path.join(site, fileName(shot, "dark")));
+    }
     if (shot.og) copyFileSync(path.join(taken, "og-image.png"), path.join(site, "og-image.png"));
   }
 }
@@ -519,10 +523,13 @@ async function main() {
     rmSync(taken, { recursive: true, force: true });
     mkdirSync(taken, { recursive: true });
     const inLanguage = wanted.filter((shot) => lang === "en" || forKorean(shot));
-    for (const data of new Set(inLanguage.map((shot) => shot.data))) {
+    // A clip posts to its room, so each one starts from fresh data.
+    const day = (shot) => shot.film ?? shot.data;
+    for (const key of new Set(inLanguage.map(day))) {
       const shots = inLanguage
-        .filter((shot) => shot.data === data)
-        .map((shot) => (lang === "en" ? shot : { ...shot, themes: ["light"] }));
+        .filter((shot) => day(shot) === key)
+        .map((shot) => (lang === "en" || shot.film ? shot : { ...shot, themes: ["light"] }));
+      const { data } = shots[0];
       failed.push(
         ...(await withData(data, lang, fakes, (profile, day) => capture(shots, profile, { day, lang, out: taken }))),
       );

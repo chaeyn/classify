@@ -32,7 +32,7 @@
 }
 
 :root {
-  color-scheme: light;
+  color-scheme: light dark;
 
   --cl-page: #f7f5fa;
   --cl-surface: #ffffff;
@@ -118,6 +118,46 @@
   --cl-stagger: 80ms;
   --cl-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --cl-spring: cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --cl-page: #141017;
+    --cl-surface: #1f1924;
+    --cl-line: #3a3142;
+    --cl-ink: #f6f1f8;
+    --cl-ink-soft: #b9adc1;
+    --cl-ink-faint: #85798e;
+    --cl-link: #ff9f84;
+    --cl-focus: #ffb39d;
+    --cl-hero: #4a1d1c;
+    --cl-hero-ink: #ffe9e2;
+    --cl-coral: #4a2420;
+    --cl-mint: #173a2b;
+    --cl-lilac: #32264f;
+    --cl-butter: #43350f;
+    --cl-card-ink: #f6f1f8;
+    --cl-card-ink-soft: #cfc4d4;
+    --cl-action: #ff8a68;
+    --cl-action-hover: #ffa489;
+    --cl-action-ink: #1d1420;
+    --cl-code: #0c090e;
+    --cl-stage: #0c090e;
+    --cl-bot-ink: #6d6478;
+    --cl-stage-ink: #f6f1f8;
+    --cl-stage-soft: #b9adc1;
+    --cl-shot: #161616;
+    --cl-signal: #ff7f5c;
+    --cl-signal-hover: #ffa489;
+    --cl-bot-mint: #8ff0bb;
+    --cl-bot-sky: #66cdf9;
+    --cl-bot-lilac: #c4a4ff;
+    --cl-bot-butter: #ffd84d;
+    --cl-code-ink: #f5f0f7;
+    --cl-bubble: #141017;
+    --cl-shadow-window: 0 2.5rem 5rem -1.5rem rgb(0 0 0 / 0.7);
+    --cl-shadow-tile: 0 0.75rem 1.5rem -0.75rem rgb(0 0 0 / 0.6);
+  }
 }
 
 *,
@@ -562,6 +602,10 @@ h1 span {
   border-radius: var(--cl-radius-md) var(--cl-radius-md) 0 0;
   background: var(--cl-shot);
   box-shadow: var(--cl-shadow-window);
+}
+
+picture {
+  display: contents;
 }
 
 .window img {
