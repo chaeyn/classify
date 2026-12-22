@@ -100,7 +100,7 @@ test('searching finds matching teams once without showing the Teams section', ()
   const byBot = buildHomeSections({ conversations, bots, query: 'Gamma', showSide: false });
   assert.deepEqual(
     byBot.items.map((item) => (item.type === 'row' ? item.conversation.id : item.type)),
-    ['teamTwo', 'mainC'],
+    ['mainC', 'teamTwo'],
   );
   const none = buildHomeSections({ conversations, bots, query: 'nothing matches', showSide: false });
   assert.deepEqual(none.items, []);
