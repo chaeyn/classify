@@ -216,6 +216,7 @@ prompt=""`);
     expect(started).toMatchObject({ status: "running", engine: "claude", model: "deep", device: world.primary });
     await until(() => existsSync(argsLog), Boolean, "the fake CLI arguments");
     expect(readFileSync(argsLog, "utf8")).toContain("--model\nsonnet\n");
+    await callMethod(socket, "worker.finish", { id: "wrk-default", key: "k-default-done", status: "done" });
     const explicit = await callMethod(socket, "worker.start", {
       id: "wrk-explicit", title: "Hello", kind: "local-agent", prompt: "Say hello", bot: "bot-1", folder: world.work,
       engine: "claude-code", model: "custom-model",
@@ -242,11 +243,13 @@ prompt=""`);
       id: "wrk-work", title: "Hello", kind: "local-agent", prompt: "Say hello", bot: "bot-1", folder: world.work,
     });
     expect(workspace).toMatchObject({ status: "running", engine: "claude", model: "work-model" });
+    await callMethod(socket, "worker.finish", { id: "wrk-work", key: "k-work-done", status: "done" });
     await callMethod(socket, "worker.default.clear", { scope: "workspace", target: world.work, key: "k-clear-work" });
     const bot = await callMethod(socket, "worker.start", {
       id: "wrk-bot-def", title: "Hello", kind: "local-agent", prompt: "Say hello", bot: "bot-1", folder: world.work,
     });
     expect(bot).toMatchObject({ status: "running", engine: "claude", model: "bot-model" });
+    await callMethod(socket, "worker.finish", { id: "wrk-bot-def", key: "k-bot-def-done", status: "done" });
     await callMethod(socket, "worker.default.clear", { scope: "bot", target: "bot-1", key: "k-clear-bot" });
     await callMethod(socket, "worker.default.set", {
       scope: "workspace", target: world.work, model: "only-model", key: "k-def-model",
@@ -255,6 +258,7 @@ prompt=""`);
       id: "wrk-model", title: "Hello", kind: "local-agent", prompt: "Say hello", bot: "bot-1", folder: world.work, engine: "claude",
     });
     expect(explicitEngine).toMatchObject({ status: "running", engine: "claude", model: "only-model" });
+    await callMethod(socket, "worker.finish", { id: "wrk-model", key: "k-model-done", status: "done" });
     await callMethod(socket, "worker.default.clear", { scope: "workspace", target: world.work, key: "k-clear-model" });
     const plain = await refusal(() =>
       callMethod(socket, "worker.start", {
