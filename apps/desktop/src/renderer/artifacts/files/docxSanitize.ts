@@ -350,7 +350,7 @@ function scopeCss(css: string, scope: string): string {
   return out
 }
 
-export function sanitizeDocxCss(css: string, scope = '.file-docx-pages'): string {
+function sanitizeDocxCss(css: string, scope = '.file-docx-pages'): string {
   return scopeCss(stripComments(css), scope)
 }
 
