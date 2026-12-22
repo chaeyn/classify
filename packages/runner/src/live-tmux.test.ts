@@ -213,7 +213,8 @@ echo 'Said hello.' > "$dir/result.md"
 
   afterAll(async () => {
     await tmux(['kill-session', '-t', `=${runsSession}`])
-    if (terminalId) await tmux(['kill-window', '-t', `=${TERMINAL_SESSION}:=${terminalId}`])
+    if (terminalId)
+      await tmux(['-L', TERMINAL_SESSION, 'kill-window', '-t', `=${TERMINAL_SESSION}:=${terminalId}`])
     await rm(home, { recursive: true, force: true })
   })
 
@@ -303,7 +304,10 @@ echo 'Said hello.' > "$dir/result.md"
       { tmux, exec: createLocalExec(process.env) },
     )
     terminalId = newTerminalId()
-    const opened = await local.exec('sh -s', openTerminalScript(terminalId, join(home, 'work')))
+    const opened = await local.exec(
+      'sh -s',
+      openTerminalScript(terminalId, join(home, 'work'), undefined, undefined, true),
+    )
     expect(opened.ok && parseOpenTerminal(opened.stdout)).toMatchObject({ ok: true })
     const find = async () =>
       (await listTerminals(local))?.find((t) => t.key.endsWith(terminalId ?? ''))
@@ -346,14 +350,19 @@ echo 'Said hello.' > "$dir/result.md"
       { tmux: createTmux(dockEnv), exec: createLocalExec(dockEnv) },
     )
     const id = newTerminalId()
-    const opened = await local.exec('sh -s', openTerminalScript(id, join(home, 'work')))
+    const opened = await local.exec(
+      'sh -s',
+      openTerminalScript(id, join(home, 'work'), undefined, undefined, true),
+    )
     expect(opened.ok && parseOpenTerminal(opened.stdout)).toMatchObject({ ok: true })
     try {
       const found = (await listTerminals(local))?.find((terminal) => terminal.key.endsWith(id))
       expect(found).toMatchObject({ persistent: true })
-      expect(await liveWindows(local.tmux)).toContain(windowKey(TERMINAL_SESSION, id))
+      expect(await liveWindows(local.tmux, TERMINAL_SESSION)).toContain(
+        windowKey(TERMINAL_SESSION, id),
+      )
     } finally {
-      await tmux(['kill-window', '-t', `=${TERMINAL_SESSION}:=${id}`])
+      await tmux(['-L', TERMINAL_SESSION, 'kill-window', '-t', `=${TERMINAL_SESSION}:=${id}`])
     }
   })
 
@@ -363,9 +372,14 @@ echo 'Said hello.' > "$dir/result.md"
       { tmux, exec: createLocalExec(process.env) },
     )
     const id = newTerminalId()
-    const opened = await local.exec('sh -s', openTerminalScript(id, join(home, 'work')))
+    const opened = await local.exec(
+      'sh -s',
+      openTerminalScript(id, join(home, 'work'), undefined, undefined, true),
+    )
     expect(opened.ok && parseOpenTerminal(opened.stdout)).toMatchObject({ ok: true })
     const wid = await run(
+      '-L',
+      TERMINAL_SESSION,
       'display-message',
       '-p',
       '-t',
@@ -373,11 +387,11 @@ echo 'Said hello.' > "$dir/result.md"
       '#{window_id}',
     )
     try {
-      await run('rename-window', '-t', wid, 'zsh')
+      await run('-L', TERMINAL_SESSION, 'rename-window', '-t', wid, 'zsh')
       const found = (await listTerminals(local))?.find((terminal) => terminal.key.endsWith(id))
       expect(found).toMatchObject({ persistent: true, cwd: join(home, 'work') })
     } finally {
-      await tmux(['kill-window', '-t', wid])
+      await tmux(['-L', TERMINAL_SESSION, 'kill-window', '-t', wid])
     }
   })
 })

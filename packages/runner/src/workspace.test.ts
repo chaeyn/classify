@@ -3,7 +3,7 @@ import { chmod, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'n
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { LOCAL_LOCATION, parseRunId, type RunId } from './model.js'
+import { LOCAL_LOCATION, parseRunId, sshLocation, type RunId } from './model.js'
 import { createLocalExec, type ShellExec } from './shell.js'
 import type { RunsSource } from './source.js'
 import {
@@ -48,7 +48,7 @@ beforeEach(async () => {
   await fakeBin(
     'tmux',
     `for a in "$@"; do printf '%s\\n' "$a"; done >> "$HOME/tmux.log"; printf -- '--\\n' >> "$HOME/tmux.log"
-[ "$1" = has-session ] && exit 1
+case " $* " in *" has-session "*) exit 1 ;; esac
 exit 0`,
   )
   await fakeBin(
@@ -501,13 +501,15 @@ describe('launch cleanup after exec failure', () => {
 describe('terminal script', () => {
   it('opens a window of the maru-term session in the folder', async () => {
     const id = parseRunId('term-abc-123') as RunId
-    const result = await exec('sh -s', openTerminalScript(id, '~/code/app'))
+    const result = await exec('sh -s', openTerminalScript(id, '~/code/app', undefined, undefined, true))
 
     expect(result.ok && parseOpenTerminal(result.stdout)).toEqual({
       ok: true,
       cwd: join(home, 'code', 'app'),
     })
-    expect((await tmuxCalls()).find((call) => call[0] === 'new-session')).toEqual([
+    expect((await tmuxCalls()).find((call) => call[2] === 'new-session')).toEqual([
+      '-L',
+      'maru-term',
       'new-session',
       '-d',
       '-s',
@@ -520,9 +522,22 @@ describe('terminal script', () => {
     ])
   })
 
+  it('uses the dedicated socket for local terminals and the default server for remote ones', () => {
+    const id = parseRunId('term-abc-123') as RunId
+    const local = openTerminalScript(id, '~/code/app', undefined, undefined, true)
+    expect(local).toContain('tmux -L maru-term has-session')
+    expect(local).toContain('tmux -L maru-term new-session')
+    expect(local).toContain('tmux -L maru-term set-option')
+    expect(local).toContain('tmux -L maru-term respawn-window')
+    expect(local).not.toContain('tmux -L maru-term -V')
+    const remote = openTerminalScript(id, '~/code/app', undefined, undefined, false)
+    expect(remote).toContain('if tmux has-session')
+    expect(remote).not.toContain('-L maru-term')
+  })
+
   it('turns rename off and stores the id on the new window', () => {
     const id = parseRunId('term-abc-123') as RunId
-    const script = openTerminalScript(id, '~/code/app')
+    const script = openTerminalScript(id, '~/code/app', undefined, undefined, true)
     expect(script).toContain('automatic-rename off')
     expect(script).toContain('allow-rename off')
     expect(script).toContain(`@maru-id ${id}`)
@@ -532,35 +547,39 @@ describe('terminal script', () => {
     await fakeBin(
       'tmux',
       `printf '%s|' "$@" >> "$HOME/send-keys.log"; printf '\\n' >> "$HOME/send-keys.log"
-[ "$1" = has-session ] && exit 1
+case " $* " in *" has-session "*) exit 1 ;; esac
 exit 0`,
     )
     const id = parseRunId('term-abc-123') as RunId
-    const result = await exec('sh -s', openTerminalScript(id, '~/code/app', undefined, ['echo', 'hi there']))
+    const result = await exec(
+      'sh -s',
+      openTerminalScript(id, '~/code/app', undefined, ['echo', 'hi there'], true),
+    )
     expect(result.ok && parseOpenTerminal(result.stdout)).toEqual({
       ok: true,
       cwd: join(home, 'code', 'app'),
     })
     const log = (await readFile(join(home, 'send-keys.log'), 'utf8')).split('\n')
-    expect(log).toContain(`send-keys|-t|=maru-term:=${id}|-l|--|echo 'hi there'|`)
-    expect(log).toContain(`send-keys|-t|=maru-term:=${id}|Enter|`)
-  });
+    expect(log).toContain(`-L|maru-term|send-keys|-t|=maru-term:=${id}|-l|--|echo 'hi there'|`)
+    expect(log).toContain(`-L|maru-term|send-keys|-t|=maru-term:=${id}|Enter|`)
+  })
 
   it('still opens when tmux rejects the rename lock', async () => {
     await fakeBin(
       'tmux',
       `for a in "$@"; do printf '%s\\n' "$a"; done >> "$HOME/tmux.log"; printf -- '--\\n' >> "$HOME/tmux.log"
-[ "$1" = has-session ] && exit 1
-[ "$1" = set-option ] && exit 1
+case " $* " in *" has-session "*) exit 1 ;; *" set-option "*) exit 1 ;; esac
 exit 0`,
     )
     const id = parseRunId('term-abc-123') as RunId
-    const result = await exec('sh -s', openTerminalScript(id, '~/code/app'))
+    const result = await exec('sh -s', openTerminalScript(id, '~/code/app', undefined, undefined, true))
     expect(result.ok && parseOpenTerminal(result.stdout)).toEqual({
       ok: true,
       cwd: join(home, 'code', 'app'),
     })
-    const locks = (await tmuxCalls()).filter((call) => call[0] === 'set-option')
+    const locks = (await tmuxCalls()).filter(
+      (call) => (call[0] === '-L' ? call[2] : call[0]) === 'set-option',
+    )
     expect(locks.map((call) => call.slice(-2))).toEqual([
       ['remain-on-exit', 'on'],
       ['automatic-rename', 'off'],
@@ -573,7 +592,10 @@ exit 0`,
   it('checks the folder before tmux, so a plain shell never starts in a missing folder', async () => {
     await rm(join(bin, 'tmux'))
     const bare = createLocalExec({ PATH: bin, HOME: home })
-    const result = await bare('/bin/sh -s', openTerminalScript('term-x' as RunId, '~/nope'))
+    const result = await bare(
+      '/bin/sh -s',
+      openTerminalScript('term-x' as RunId, '~/nope', undefined, undefined, true),
+    )
     expect(result.ok && parseOpenTerminal(result.stdout)).toEqual({ ok: false, missing: 'folder' })
   })
 
@@ -585,7 +607,10 @@ exit 0`,
     async () => {
       await rm(join(bin, 'tmux'))
       const bare = createLocalExec({ PATH: bin, HOME: home })
-      const result = await bare('/bin/sh -s', openTerminalScript('term-x' as RunId, '~'))
+      const result = await bare(
+        '/bin/sh -s',
+        openTerminalScript('term-x' as RunId, '~', undefined, undefined, true),
+      )
       expect(result.ok && parseOpenTerminal(result.stdout)).toEqual({ ok: false, missing: 'tmux' })
     },
   )
@@ -595,9 +620,11 @@ describe('listTerminals', () => {
   it('keeps a renamed window by @maru-id and a term- name that has none', async () => {
     const renamed = 'term-mwmz97bn-74eecd'
     const legacy = 'term-old-1'
+    const calls: string[][] = []
     const source = {
       location: { id: LOCAL_LOCATION, kind: 'local' as const, label: 'This computer' },
       tmux: (args: readonly string[]) => {
+        calls.push([...args])
         const format = args[args.indexOf('-F') + 1] ?? ''
         if (!format.includes('@maru-id')) {
           return Promise.resolve({ ok: true as const, stdout: 'zsh\t/home/work\n' })
@@ -632,6 +659,7 @@ describe('listTerminals', () => {
       cwd: '/home/work',
       name: 'work',
     })
+    expect(calls[0]?.slice(0, 3)).toEqual(['-L', 'maru-term', 'list-windows'])
   })
 
   it('reports a dead window with its exit code and last output', async () => {
@@ -640,7 +668,7 @@ describe('listTerminals', () => {
       location: { id: LOCAL_LOCATION, kind: 'local' as const, label: 'This computer' },
       tmux: (args: readonly string[]) => {
         calls.push([...args])
-        if (args[0] === 'capture-pane') {
+        if ((args[0] === '-L' ? args[2] : args[0]) === 'capture-pane') {
           return Promise.resolve({ ok: true as const, stdout: 'bye now\n\n' })
         }
         return Promise.resolve({ ok: true as const, stdout: `term-dead-1\twork\t/tmp\t1\t3\n` })
@@ -663,7 +691,9 @@ describe('listTerminals', () => {
         ended: { code: 3, output: 'bye now' },
       },
     ])
-    expect(calls.find((call) => call[0] === 'capture-pane')).toEqual([
+    expect(calls.find((call) => (call[0] === '-L' ? call[2] : call[0]) === 'capture-pane')).toEqual([
+      '-L',
+      'maru-term',
       'capture-pane',
       '-p',
       '-S',
@@ -672,6 +702,36 @@ describe('listTerminals', () => {
       '-',
       '-t',
       '=maru-term:=term-dead-1',
+    ])
+  })
+
+  it('keeps remote terminals on the default tmux server', async () => {
+    const calls: string[][] = []
+    const source = {
+      location: { id: sshLocation('test-box'), kind: 'ssh' as const, label: 'test-box' },
+      tmux: (args: readonly string[]) => {
+        calls.push([...args])
+        return Promise.resolve({ ok: true as const, stdout: 'term-remote-1\twork\t/home/work\t\t\n' })
+      },
+      exec: () => Promise.resolve({ ok: true as const, stdout: '' }),
+      list: () => Promise.resolve({ records: [], problem: null }),
+      find: () => Promise.resolve(null),
+      readLog: () => Promise.resolve(''),
+      markStopped: () => Promise.resolve(),
+      markReported: () => Promise.resolve(true),
+      ptyCommand: () => ['ssh', []] as [string, string[]],
+      plainShell: () => ({ file: 'ssh', args: [] }),
+      closeWindowAfterStop: false,
+    } satisfies RunsSource
+
+    const listed = await listTerminals(source)
+    expect(listed).toMatchObject([{ key: 'term/ssh:test-box/term-remote-1' }])
+    expect(calls[0]).toEqual([
+      'list-windows',
+      '-t',
+      '=maru-term',
+      '-F',
+      '#{@maru-id}\t#{window_name}\t#{pane_current_path}\t#{pane_dead}\t#{pane_dead_status}',
     ])
   })
 })

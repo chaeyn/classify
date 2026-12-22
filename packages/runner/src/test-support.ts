@@ -35,7 +35,7 @@ function parseWindow(entry: string): { readonly socket: string | null; readonly 
   const colon = rest.lastIndexOf(':')
   const session = colon < 0 ? rest : rest.slice(0, colon)
   return {
-    socket: bar < 0 ? socketOfSession(session) : entry.slice(0, bar),
+    socket: bar < 0 ? socketOfSession(session, true) : entry.slice(0, bar),
     key: colon < 0 ? rest.replace(':', '\t') : windowKey(session, rest.slice(colon + 1)),
   }
 }
@@ -43,11 +43,26 @@ function parseWindow(entry: string): { readonly socket: string | null; readonly 
 export function createFakeTmux(windows: string[] = []) {
   const defaultWindows = new Set<string>()
   const bySocket = new Map<string | null, Set<string>>([[null, defaultWindows]])
+  const sessionsBySocket = new Map<string | null, string[]>()
+  const windowsOn = (socket: string | null): Set<string> => {
+    let set = bySocket.get(socket)
+    if (!set) {
+      set = new Set<string>()
+      bySocket.set(socket, set)
+    }
+    return set
+  }
+  const sessionsOn = (socket: string | null): string[] => {
+    let list = sessionsBySocket.get(socket)
+    if (!list) {
+      list = []
+      sessionsBySocket.set(socket, list)
+    }
+    return list
+  }
   for (const entry of windows) {
     const { socket, key } = parseWindow(entry)
-    const set = bySocket.get(socket) ?? new Set<string>()
-    bySocket.set(socket, set)
-    set.add(key)
+    windowsOn(socket).add(key)
   }
   const state = {
     windows: defaultWindows,
@@ -55,6 +70,8 @@ export function createFakeTmux(windows: string[] = []) {
     pane: '',
     calls: [] as string[][],
   }
+  const sessionsFor = (socket: string | null): string[] =>
+    socket === null ? state.sessions : (sessionsBySocket.get(socket) ?? [])
   const tmux: Tmux = (args) => {
     state.calls.push([...args])
     const socket = socketOf(args)
@@ -88,7 +105,7 @@ export function createFakeTmux(windows: string[] = []) {
       case 'list-clients':
         return ok('/dev/pts/9\n')
       case 'list-sessions':
-        return ok(state.sessions.map((s) => `${s}\n`).join(''))
+        return ok(sessionsFor(socket).map((s) => `${s}\n`).join(''))
       case 'display-message':
         if (rest.at(-1)?.includes('pane_current_command')) return ok(state.pane)
         return ok('')
@@ -97,7 +114,7 @@ export function createFakeTmux(windows: string[] = []) {
     }
   }
   const callsTo = (command: string) => state.calls.filter((call) => commandOf(call)[0] === command)
-  return { tmux, state, callsTo }
+  return { tmux, state, callsTo, windowsOn, sessionsOn }
 }
 
 const FAKE_SSH = `

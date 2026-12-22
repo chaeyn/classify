@@ -1,7 +1,13 @@
 import { TERMINAL_SESSION, type ConnectionStatus, type RunControl, type SessionKey } from './model.js'
 import type { RunsAudit } from './audit.js'
 import type { RunsSource } from './source.js'
-import { isWindowAlive, targetTmuxArgs, windowArg, type TmuxTarget } from './tmux-target.js'
+import {
+  isWindowAlive,
+  targetTmuxArgs,
+  windowArg,
+  withTmuxSocket,
+  type TmuxTarget,
+} from './tmux-target.js'
 
 export type Pty = {
   readonly pid: number
@@ -104,8 +110,12 @@ export function createAttachments(deps: AttachmentDeps) {
     return next
   }
 
+  const localOf = (att: Attachment): boolean => att.source.location.kind === 'local'
+  const tmuxArgs = (att: Attachment, args: readonly string[]): readonly string[] =>
+    targetTmuxArgs(att.target, args, localOf(att))
+
   const killViewer = (att: Attachment, viewer: string) =>
-    att.source.tmux(targetTmuxArgs(att.target, ['kill-session', '-t', `=${viewer}`]))
+    att.source.tmux(tmuxArgs(att, ['kill-session', '-t', `=${viewer}`]))
 
   const stopMonitor = (att: Attachment) => {
     if (att.monitor !== null) clearInterval(att.monitor)
@@ -120,7 +130,7 @@ export function createAttachments(deps: AttachmentDeps) {
     att.monitor = setInterval(() => {
       if (att.phase !== phase) return
       void att.source
-        .tmux(targetTmuxArgs(att.target, ['display-message', '-p', '-t', windowArg(att.target), '#{pane_dead}']))
+        .tmux(tmuxArgs(att, ['display-message', '-p', '-t', windowArg(att.target), '#{pane_dead}']))
         .then((result) => {
           if (att.phase !== phase) return
           if (result.ok && result.stdout.trim() === '1') close(att, 'disconnected')
@@ -143,14 +153,14 @@ export function createAttachments(deps: AttachmentDeps) {
     ]
     try {
       for (const args of steps) {
-        const result = await att.source.tmux(targetTmuxArgs(att.target, args))
+        const result = await att.source.tmux(tmuxArgs(att, args))
         if (!result.ok) {
           throw new Error(`tmux ${String(args[0])} failed: ${result.error ?? 'no detail'}`)
         }
       }
 
       const flags = att.control === 'watching' ? 'ignore-size,read-only' : 'ignore-size'
-      const [file, args] = att.source.ptyCommand(targetTmuxArgs(att.target, [
+      const [file, args] = att.source.ptyCommand(tmuxArgs(att, [
         'attach-session',
         '-f',
         flags,
@@ -217,7 +227,7 @@ export function createAttachments(deps: AttachmentDeps) {
     stopMonitor(att)
     const streak = livedMs >= STABLE_MS ? 0 : retries
     att.phase = { kind: 'reconnecting', retries: streak, timer: null }
-    const alive = await isWindowAlive(att.source.tmux, att.target)
+    const alive = await isWindowAlive(att.source.tmux, att.target, localOf(att))
     const phase = phaseOf(att)
     if (phase.kind !== 'reconnecting') return
     const delay = RECONNECT_BACKOFF_MS[streak]
@@ -273,9 +283,9 @@ export function createAttachments(deps: AttachmentDeps) {
 
   async function redraw(att: Attachment, viewer: string): Promise<void> {
     const { tmux } = att.source
-    const clients = await tmux(targetTmuxArgs(att.target, ['list-clients', '-t', `=${viewer}`, '-F', '#{client_tty}']))
+    const clients = await tmux(tmuxArgs(att, ['list-clients', '-t', `=${viewer}`, '-F', '#{client_tty}']))
     const tty = clients.ok ? clients.stdout.split('\n')[0] : undefined
-    if (tty) await tmux(targetTmuxArgs(att.target, ['refresh-client', '-t', tty]))
+    if (tty) await tmux(tmuxArgs(att, ['refresh-client', '-t', tty]))
   }
 
   function subscribe(att: Attachment, sink: RunSink): void {
@@ -383,7 +393,7 @@ export function createAttachments(deps: AttachmentDeps) {
       const run = async (): Promise<void> => {
         if (cancel) {
           await enqueueTmux(att, async () => {
-            await att.source.tmux(targetTmuxArgs(att.target, ['send-keys', '-t', `=${phase.viewer}:`, '-X', 'cancel']))
+            await att.source.tmux(tmuxArgs(att, ['send-keys', '-t', `=${phase.viewer}:`, '-X', 'cancel']))
           }).catch(() => undefined)
         }
         write()
@@ -412,20 +422,26 @@ export function createAttachments(deps: AttachmentDeps) {
       const up = lines < 0
       if (up) live.att.copyMode = true
       await enqueueTmux(live.att, async () => {
-        if (up) await tmux(targetTmuxArgs(live.att.target, ['copy-mode', '-e', '-t', pane]))
-        await tmux(targetTmuxArgs(live.att.target, ['send-keys', '-t', pane, '-X', '-N', count, up ? 'scroll-up' : 'scroll-down']))
+        if (up) await tmux(tmuxArgs(live.att, ['copy-mode', '-e', '-t', pane]))
+        await tmux(tmuxArgs(live.att, ['send-keys', '-t', pane, '-X', '-N', count, up ? 'scroll-up' : 'scroll-down']))
       })
     },
 
     
-    async reapStaleViewers(tmux: RunsSource['tmux']): Promise<void> {
+    async reapStaleViewers(tmux: RunsSource['tmux'], local = false): Promise<void> {
       const own = `${VIEWER_PREFIX}${String(deps.pid)}-`
-      const result = await tmux(['list-sessions', '-F', '#{session_name}\t#{session_attached}'])
+      const result = await tmux(
+        withTmuxSocket(
+          TERMINAL_SESSION,
+          ['list-sessions', '-F', '#{session_name}\t#{session_attached}'],
+          local,
+        ),
+      )
       if (!result.ok) return
       for (const line of result.stdout.split('\n')) {
         const [name = '', attached] = line.split('\t')
         if (name.startsWith(VIEWER_PREFIX) && !name.startsWith(own) && attached === '0') {
-          await tmux(['kill-session', '-t', `=${name}`])
+          await tmux(withTmuxSocket(TERMINAL_SESSION, ['kill-session', '-t', `=${name}`], local))
         }
       }
     },
