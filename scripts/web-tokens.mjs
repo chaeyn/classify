@@ -113,7 +113,6 @@ export function webTokenSheet(source) {
 export function webTokenFiles(source) {
   const sheet = webTokenSheet(source);
   return [
-    { path: "apps/web/tokens.css", text: sheet },
     { path: "packages/sign-in/src/web-tokens.ts", text: `export const WEB_TOKENS = ${JSON.stringify(sheet)};\n` },
   ];
 }

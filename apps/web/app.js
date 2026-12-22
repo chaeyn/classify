@@ -119,9 +119,12 @@ async function hydrateGitHubStats() {
   if (!starBadge && !contributorsList) return;
 
   try {
-    const repoRes = await fetch("https://api.github.com/repos/chaeyn/classify", {
-      headers: { Accept: "application/vnd.github+json" },
-    });
+    const repoRes = await fetch(
+      "https://api.github.com/repos/chaeyn/classify",
+      {
+        headers: { Accept: "application/vnd.github+json" },
+      },
+    );
     if (repoRes.ok && starBadge) {
       const repo = await repoRes.json();
       if (typeof repo.stargazers_count === "number") {
@@ -163,6 +166,62 @@ async function hydrateGitHubStats() {
   } catch {}
 }
 
+function initLineup() {
+  const hero = document.querySelector("[data-hero]");
+  const stage = hero?.querySelector(".lineup-stage");
+  if (!hero || !stage) return;
+  const buttons = Array.from(stage.querySelectorAll("[data-bot]"));
+  const name = stage.querySelector("[data-bubble-name]");
+  const line = stage.querySelector("[data-bubble-line]");
+  for (const [index, button] of buttons.entries()) {
+    button.addEventListener("click", () => {
+      for (const other of buttons)
+        other.setAttribute("aria-pressed", String(other === button));
+      hero.className = `hero-panel c-${button.dataset.bot}`;
+      stage.style.setProperty("--i", String(index));
+      name.textContent = button.dataset.name;
+      line.textContent = button.dataset.line;
+    });
+  }
+
+  const still = window.matchMedia(
+    "(prefers-reduced-motion: reduce), (pointer: coarse)",
+  );
+  let frame = 0;
+  hero.addEventListener("pointermove", (event) => {
+    if (still.matches || frame) return;
+    frame = window.requestAnimationFrame(() => {
+      frame = 0;
+      for (const button of buttons) {
+        const box = button.getBoundingClientRect();
+        const x = event.clientX - (box.left + box.width / 2);
+        const y = event.clientY - (box.top + box.height / 3);
+        const reach = Math.hypot(x, y) || 1;
+        const pull = Math.min(1, reach / 160) * 5;
+        button.style.setProperty("--look-x", `${(x / reach) * pull}px`);
+        button.style.setProperty("--look-y", `${(y / reach) * pull}px`);
+      }
+    });
+  });
+}
+
+function initPlayer() {
+  for (const player of document.querySelectorAll("[data-player]")) {
+    const image = player.querySelector("img");
+    const button = player.querySelector("[data-play]");
+    const label = player.querySelector("[data-play-label]");
+    const poster = image.getAttribute("src");
+    button.addEventListener("click", () => {
+      const playing = player.dataset.playing !== "true";
+      player.dataset.playing = String(playing);
+      image.src = playing ? image.dataset.demo : poster;
+      label.textContent = playing ? "Stop" : "Play the demo";
+    });
+  }
+}
+
+initLineup();
+initPlayer();
 initInstallTabs();
 initCopyButtons();
 void hydrateGitHubStats();

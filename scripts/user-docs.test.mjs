@@ -47,15 +47,10 @@ test('every common task has a page that the README, the landing page, and llms.t
   assert.ok(landing.includes('docs/how-maru-works.md') && landing.includes('docs/guide/'))
 })
 
-test('the landing page usage sections link to user docs, not specs or pull requests', () => {
+test('the landing page links to user docs, not specs or pull requests', () => {
   const landing = read('apps/web/index.html')
-  const usage = landing.slice(landing.indexOf('id="try"'), landing.indexOf('class="extend-grid"'))
-  const head = landing.slice(0, landing.indexOf('id="try"'))
-  const faq = landing.slice(landing.indexOf('faq-item'))
-  for (const [name, part] of Object.entries({ head, usage, faq })) {
-    assert.ok(!/docs\/specs\/\d{4}/.test(part), `${name} links to a numbered spec`)
-    assert.ok(!/\/pull\/\d+/.test(part), `${name} links to a pull request`)
-  }
+  assert.ok(!/docs\/specs\/\d{4}/.test(landing), 'the page links to a numbered spec')
+  assert.ok(!/\/pull\/\d+/.test(landing), 'the page links to a pull request')
 })
 
 test('README.ko.md keeps the section headings of README.md and links both ways', () => {
