@@ -133,6 +133,12 @@ export async function handle(
   bucket: R2Bucket,
 ): Promise<Response> {
   const path = new URL(request.url).pathname;
+  if (path === "/ko" || path === "/ko/") {
+    return plain(301, "moved to /ko.html\n", {
+      location: "/ko.html",
+      "cache-control": CACHE_CONTROL,
+    });
+  }
   const found = target(path);
   if (found === undefined) return plain(404, "not found\n");
   const key = found.key;

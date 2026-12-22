@@ -56,6 +56,18 @@ function initTabs() {
   }
 }
 
+function initLanguage() {
+  for (const link of document.querySelectorAll("body a[hreflang]")) {
+    const keep = () => {
+      try {
+        localStorage.setItem("language", link.hreflang);
+      } catch {}
+    };
+    link.addEventListener("click", keep);
+    link.addEventListener("auxclick", keep);
+  }
+}
+
 function initDemo() {
   const night = window.matchMedia("(prefers-color-scheme: dark)");
   for (const demo of document.querySelectorAll("[data-demo]")) {
@@ -302,6 +314,7 @@ function initGaze() {
 }
 
 initTabs();
+initLanguage();
 initDemo();
 initScene();
 initFix();

@@ -17,8 +17,8 @@ const assets = path.join(root, "apps", "web", "assets");
 
 export const SIZE = { width: 1440, height: 900, scale: 2 };
 export const OG_WIDTH = 1280;
-const FILM_ZOOM = 1.875;
-const FILM_VIEW = { width: 1024, height: 640 };
+const FILM_VIEW = { width: 1152, height: 648 };
+const FILM_ZOOM = 1920 / FILM_VIEW.width;
 
 export const SHOTS = [
   { name: "team", data: "done", themes: ["dark", "light"], og: true, folded: true },

@@ -4,6 +4,18 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Classify: Your own team of AI bots, in one chat</title>
+    <script>
+      (() => {
+        let picked = null;
+        try {
+          picked = localStorage.getItem("language");
+        } catch {}
+        const korean = new URL("ko.html", location.href).href;
+        if (document.referrer.split(/[?#]/)[0] === korean) return;
+        if ((picked ?? navigator.language).toLowerCase().split("-")[0] !== "ko") return;
+        location.replace(korean + location.search + location.hash);
+      })();
+    </script>
     <meta name="description" content="Post once in a team chat and only the right AI bots answer or work. Classify runs on a computer you own, with the AI accounts you already have. Free and open source." />
     <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f7f5fa" />
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#141017" />
@@ -368,7 +380,7 @@
 
       <section class="film" id="demo" aria-labelledby="demo-title">
         <div class="film-frame" data-demo>
-          <video src="./assets/demo.mp4" poster="./assets/demo-poster.webp" width="1920" height="1200" preload="none" controls muted playsinline aria-label="Classify demo video. Design fixes a button on a small phone, then Research, Design, and Operations each answer the next post."></video>
+          <video src="./assets/demo.mp4" poster="./assets/demo-poster.webp" width="1920" height="1080" preload="none" controls muted playsinline aria-label="Classify demo video. Design fixes a button on a small phone, then Research, Design, and Operations each answer the next post."></video>
           <button type="button" class="play" data-demo-button hidden>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
             <span>Play the demo</span>

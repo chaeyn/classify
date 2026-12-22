@@ -75,7 +75,7 @@ The page's one message is team routing: one post, read once, and only the right 
 2. Team routing (`#routing`): the largest section. See [Routing section](#routing-section).
 3. Facts: four claims a visitor can check, each with a link.
 4. Three team cards: several tasks in one message, a memory for each bot, Workers by member.
-5. Demo (`#demo`): a video of two team posts. It loads and plays only when asked, and returns to its poster at the end.
+5. Demo (`#demo`): a video of two team posts. It loads and plays only when asked, and returns to its poster at the end. Clips are 16:9, and the frame narrows so the whole picture fits in the window.
 6. Logos in three groups: one tile per entry in `catalog/catalog.json`, model accounts, and Worker agents.
 7. Three short cards: Workers, the approval card, routines.
 8. Where it runs: a floor plan of what is on the person's machines, with model accounts and connected apps outside the walls, then devices and notes.
@@ -117,7 +117,7 @@ Movement tied to scrolling uses CSS view timelines inside `@supports (animation-
 
 `ko.html` has the same sections, classes, ids, and media as `index.html`; `scripts/web-site.test.mjs` compares them. The words are written in Korean from the facts of each section, in 해요체, not translated line by line. When a fact changes, change both pages, and write the Korean sentence anew. Names of features and settings follow the Korean app strings, and links go to `docs/ko` where a Korean page exists. Links to English documents say (영어).
 
-The Worker serves only paths with a file extension, so the address is `/ko.html`. Each page links to the other in the header, the phone menu, and the footer, in the other language's own name. Text that `app.js` writes is in its `TEXT` table, by the page's `lang`.
+The Worker serves only paths with a file extension, so the address is `/ko.html`; it sends `/ko` there. A short script in the head of `index.html` opens the Korean page when the browser's language is Korean. A language picked with a link is kept in `localStorage` as `language` and wins from then on. `ko.html` never redirects, and `index.html` stays put when the visitor comes from `ko.html`, so the two cannot loop even with storage blocked. Without JavaScript `/` is English. Each page links to the other in the header, the phone menu, and the footer, in the other language's own name. Text that `app.js` writes is in its `TEXT` table, by the page's `lang`.
 
 Gabarito and Geist have no Hangul. The Korean page adds Wanted Sans for Hangul only, behind them in the font stacks, so Latin letters and digits keep the same faces. `:root:lang(ko)` sets the stacks, slightly smaller large titles, and looser line heights. `word-break: keep-all` keeps words whole; `.line` marks a sentence of a title that starts its own line.
 
