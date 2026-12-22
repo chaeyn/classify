@@ -36,6 +36,8 @@ type ListMetrics = {
   readonly offsetWidth: number
   readonly maxHeight: string
   readonly overflowY: string
+  readonly scrollbarWidth: string
+  readonly scrollbarButton: string
   readonly rows: readonly RowMetrics[]
 }
 
@@ -182,6 +184,8 @@ app.whenReady().then(async () => {
           offsetWidth: list.offsetWidth,
           maxHeight: style.maxHeight,
           overflowY: style.overflowY,
+          scrollbarWidth: getComputedStyle(list, '::-webkit-scrollbar').width,
+          scrollbarButton: getComputedStyle(list, '::-webkit-scrollbar-button').display,
           rows: [...list.querySelectorAll('.worker-row')].map((row) => {
             const chip = row.querySelector('.worker-device-chip')
             const text = row.querySelector('.worker-row-text')
@@ -331,5 +335,24 @@ describe.skipIf(electronLibraries !== null)('Worker dock layout', () => {
       expect(row.chip?.height ?? 0).toBeGreaterThan(0)
     }
     expect(three.scrollWidth).toBeLessThanOrEqual(three.clientWidth + 0.5)
+  })
+
+  it('fits three Workers without scrolling and caps lists with more', async () => {
+    const { three, many } = await probe()
+    expect(three.overflowY).toBe('auto')
+    expect(parseFloat(three.maxHeight)).toBeGreaterThanOrEqual(three.scrollHeight)
+    expect(three.scrollHeight).toBeLessThanOrEqual(three.clientHeight + 0.5)
+    expect(three.scrollHeight).toBeGreaterThan(three.rows[0]?.rect.height ?? 0)
+
+    expect(many.rows).toHaveLength(8)
+    expect(many.scrollHeight).toBeGreaterThan(many.clientHeight + 0.5)
+    expect(many.clientHeight).toBeLessThanOrEqual(parseFloat(many.maxHeight) + 0.5)
+    expect(many.scrollWidth).toBeLessThanOrEqual(many.clientWidth + 0.5)
+  })
+
+  it('styles the overflow scrollbar thin without arrow buttons', async () => {
+    const { many } = await probe()
+    expect(many.scrollbarWidth).toBe('8px')
+    expect(many.scrollbarButton).toBe('none')
   })
 })
