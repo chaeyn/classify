@@ -2393,6 +2393,7 @@ export function createAssistantStore(
     for (const listener of listeners) listener()
     const prevKey = subscribedKey(previous)
     const nextKey = subscribedKey(state)
+    const nextPending = nextKey !== null && (state.historyReads[nextKey]?.pending ?? 0) > 0
     const placeholderNow = isPlaceholderSession(state, nextKey)
     const placeholderBefore = isPlaceholderSession(previous, prevKey)
     if (nextKey !== prevKey) {
@@ -2401,7 +2402,7 @@ export function createAssistantStore(
       } else {
         const cached = cacheInvalidated ? undefined : previous.transcripts[nextKey]
         if (cached?.status === 'ready') noteOpen(nextKey, newestSeq(cached.messages))
-        else if (cached?.status !== 'loading') load(nextKey)
+        else if (cached?.status !== 'loading' || !nextPending) load(nextKey)
       }
     } else if (nextKey && placeholderBefore && !placeholderNow) {
       load(nextKey)
@@ -2418,6 +2419,13 @@ export function createAssistantStore(
       state.transcripts[nextKey]?.status === 'failed' &&
       !previous.index.sessions.some((session) => session.key === nextKey) &&
       state.index.sessions.some((session) => session.key === nextKey)
+    ) {
+      load(nextKey)
+    } else if (
+      nextKey &&
+      !placeholderNow &&
+      state.transcripts[nextKey]?.status === 'loading' &&
+      !nextPending
     ) {
       load(nextKey)
     }
