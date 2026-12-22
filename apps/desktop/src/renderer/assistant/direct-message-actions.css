@@ -48,6 +48,15 @@
   min-height: 0;
 }
 
+.message[data-actions-aside][data-role='user'] {
+  align-self: flex-end;
+}
+
+.message[data-actions-aside=''][data-role='user'] > .message-actions {
+  inset-inline-start: auto;
+  inset-inline-end: 100%;
+}
+
 .message[data-actions-aside='corner'] {
   anchor-scope: --message-bubble;
 }

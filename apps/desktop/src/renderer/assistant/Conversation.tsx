@@ -554,6 +554,7 @@ function ConversationThread({
       label={t('chat.thread.label')}
       actions={actions}
       compactDirectActions={compactDirectActions}
+      teamThread={isGroup}
       compactWorkTrace={compactWorkTrace}
       mentionMembers={mentionMembers}
       mentionTeams={mentionTeams}
