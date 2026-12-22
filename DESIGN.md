@@ -67,22 +67,23 @@ The sign-in callback page and the Google gateway pages take their tokens from a 
 
 ## App icon
 
-The four-character Color artwork at [`apps/desktop/build/icon.png`](apps/desktop/build/icon.png)
-is the package icon. Color, [Outline](apps/desktop/build/app-icons/outline.png),
-and [Dark outline](apps/desktop/build/app-icons/dark-outline.png) revive the
-original four-character artwork in the current Classify line-art style:
-Color keeps the four character colors on the dark rounded square, Outline uses
-dark line art on a light background, and Dark outline uses light line art on
-the dark background. They follow the macOS icon grid: a 1024 × 1024 transparent
-canvas with an 824 × 824 body centred in a 100 px margin. The body is a
-continuous-corner rounded square (180 px corner parameter). A 6 px inner
-outline runs along its edge, black at 18% on light bodies and white at 28% on
-dark ones, so the edge reads on both Dock backgrounds. A soft shadow (12 px
-down, 14 px blur, black at 30%) sits inside the canvas. Only the artwork
-differs between icons: the square 824 px sources live in
+The original four-character Color artwork at
+[`apps/desktop/build/icon.png`](apps/desktop/build/icon.png) is the package
+icon. Color, [Outline](apps/desktop/build/app-icons/outline.png), and
+[Dark outline](apps/desktop/build/app-icons/dark-outline.png) follow the macOS
+icon grid: a 1024 × 1024 transparent canvas with an 824 × 824 body centred in a
+100 px margin. Color keeps the original four-character artwork and colors on a
+light body. Outline draws the same characters as dark line art on the light
+body. Dark outline keeps the previous Classify icon: light line art on the
+dark body. The body is a continuous-corner rounded square (180 px corner
+parameter). A 6 px inner outline runs along its edge, black at 18% on light
+bodies and white at 28% on dark ones, so the edge reads on both Dock
+backgrounds. A soft shadow (12 px down, 14 px blur, black at 30%) sits inside
+the canvas. The square 824 px sources for Color and Outline live in
 [`apps/desktop/build/app-icons/art/`](apps/desktop/build/app-icons/art/), and
-`node scripts/app-icons.mjs` draws the one shared frame around each and writes
-the three PNGs. A test fails when a committed PNG drifts from the generator.
+`node scripts/app-icons.mjs` draws the one shared frame around them. Dark
+outline is bundled as its complete 1024 px icon and passed through by the
+script. A test fails when a committed PNG drifts from the generator.
 General settings on macOS shows each asset as a radio preview. The selected
 tile uses the active surface and a border. The selection changes the running
 app's Dock icon and is saved on this Mac. The server icon, mobile icon, splash
