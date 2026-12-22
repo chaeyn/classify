@@ -44,9 +44,17 @@ interface LiveAcp {
   ids: readonly string[];
   stored: readonly TranscriptRow[];
   turns: number;
+  lastUsedAt: number;
   stopping: boolean;
   closing: boolean;
   failure: string | null;
+}
+
+export const WORKER_AGENT_IDLE_MS = 10 * 60_000;
+let workerAgentIdleMs = WORKER_AGENT_IDLE_MS;
+
+export function setWorkerAgentIdleMs(next: number | null): void {
+  workerAgentIdleMs = next ?? WORKER_AGENT_IDLE_MS;
 }
 
 const lives = new WeakMap<DatabaseSync, Map<string, LiveAcp>>();
@@ -107,7 +115,7 @@ export async function launchAcpWorker(host: WorkerHost, worker: Worker, place: W
 }
 
 export function adoptLiveAgent(host: WorkerHost, worker: Worker, base: WorkerPatch, agent: AcpWorker, label: string, run: string): Worker {
-  const live: LiveAcp = { agent, label, run, ids: [], stored: [], turns: 0, stopping: false, closing: false, failure: null };
+  const live: LiveAcp = { agent, label, run, ids: [], stored: [], turns: 0, lastUsedAt: host.now().getTime(), stopping: false, closing: false, failure: null };
   liveMap(host.db).set(worker.id, live);
   const ran = agent.model ?? worker.model;
   const settled = settleWorker(host, worker.id, {
@@ -136,6 +144,7 @@ export function steerAcpWorker(host: WorkerHost, caller: Caller, params: Params<
   const live = liveMap(host.db).get(worker.id);
   if (live === undefined || live.stopping) throw new MethodError("unavailable", PROCESS_GONE);
   remember(steerKeys, host.db, params.key, params.id);
+  live.lastUsedAt = host.now().getTime();
   track(host, worker.id, live, live.agent.steer(params.text));
   const status = nextWorkerStatus({ status: worker.status, stopRequested: worker.stopRequested, run: "running", turnEnded: false, followUp: true });
   if (status === null) return;
@@ -201,6 +210,22 @@ function quietMarks(db: DatabaseSync): Map<string, Quiet> {
   const known = quiets.get(db) ?? new Map<string, Quiet>();
   quiets.set(db, known);
   return known;
+}
+
+export function reapIdleWorkerAgents(host: WorkerHost): void {
+  const now = host.now().getTime();
+  for (const [id, live] of [...liveMap(host.db)]) {
+    if (live.closing || live.stopping || live.turns > 0) continue;
+    if (now - live.lastUsedAt < workerAgentIdleMs) continue;
+    let worker: Worker | null;
+    try {
+      worker = readWorker(host.db, id);
+    } catch {
+      continue;
+    }
+    if (worker !== null && !FINISHED_WORKER_STATUSES.has(worker.status)) continue;
+    void endLiveAgent(host.db, id).catch(() => undefined);
+  }
 }
 
 export async function closeAcpWorkers(db: DatabaseSync): Promise<void> {
@@ -282,9 +307,11 @@ function track(host: WorkerHost, id: string, live: LiveAcp, turn: Promise<AcpTur
   live.turns += 1;
   turn.then(
     () => {
+      live.lastUsedAt = host.now().getTime();
       turnEnded(host, id, live);
     },
     (error: unknown) => {
+      live.lastUsedAt = host.now().getTime();
       turnFailed(live, error);
     },
   );
@@ -397,6 +424,7 @@ function startSignal(problem: string): AcpEndSignal {
 }
 
 function storeLive(host: WorkerHost, id: string, live: LiveAcp, rows: readonly TranscriptRow[], all: boolean): void {
+  live.lastUsedAt = host.now().getTime();
   if (live.closing) {
     cancelWorkerStream(host.db, id, host.now().toISOString());
     return;

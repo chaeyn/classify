@@ -10,11 +10,13 @@ import { DATABASE_FILENAME } from "../daemon/paths.js";
 import { openDatabase } from "../db/database.js";
 import { putEnvSetting } from "../envsettings/env-settings.js";
 import { routeClaudeWorker } from "./sdk-workers.js";
+import { setWorkerAgentIdleMs } from "./acp-workers.js";
 import { bootSdkWorld, closeSdkWorlds, readWorker, startSdk, type SdkWorld } from "./sdk-world.test-util.js";
 
 const LIVE = ["steer", "stop", "rerun"];
 
 afterEach(async () => {
+  setWorkerAgentIdleMs(null);
   await closeSdkWorlds();
 });
 
@@ -60,6 +62,19 @@ describe("Claude Workers on the Agent SDK for an API-key bot", () => {
     const stopped = await settled(world, "wrk-sdk", (status) => status === "cancelled", "the stop");
     expect(stopped.capabilities).toEqual(["rerun"]);
     expect(world.sdk.last.interrupts).toBe(1);
+  }, 30_000);
+
+  it("closes the agent of a finished Worker after it has been idle", async () => {
+    setWorkerAgentIdleMs(1);
+    const world = await bootSdkWorld();
+    await startSdk(world, "wrk-idle", "finish");
+    world.sdk.last.push(init(), assistantText("done"), success("done"));
+    await settled(world, "wrk-idle", (status) => status === "done", "the turn");
+    const query = world.sdk.last;
+    await until(() => query.closed, (closed) => closed, "the idle agent close");
+    await expect(callMethod(world.daemon.socketPath, "worker.steer", { id: "wrk-idle", key: "k-steer-idle", text: "more" })).rejects.toThrow(
+      "the worker's agent process is gone",
+    );
   }, 30_000);
 
   it("lends an env setting named with --env to the SDK process and keeps it out of rows and logs", async () => {
