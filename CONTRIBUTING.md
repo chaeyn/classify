@@ -26,6 +26,19 @@ npm run dev -w @chaeyn/maru-desktop    # the desktop app with hot reload
 
 `npm test` runs the full test suite; `npm run check` runs only the tests your change affects (`npm run test:changed`). On Linux, if Electron stops with a `chrome-sandbox` error, make `node_modules/electron/dist/chrome-sandbox` owned by root with mode 4755. Background runs and lasting terminals need tmux on each runs location ([spec 0022](docs/specs/0022-required-tools-setup.md)).
 
+## Mobile app
+
+[`apps/mobile`](apps/mobile) is an Expo (React Native) app and is not an npm workspace: it has its own `package.json` and lockfile. The root `npm ci`, `npm run check`, and workspace commands do not cover it. From `apps/mobile`:
+
+```sh
+npm ci
+npx expo start
+npm run typecheck
+npm run lint
+```
+
+See [apps/mobile/README.md](apps/mobile/README.md) for demo mode, connecting to Classify Server, and builds.
+
 ## Workflow
 
 1. **Fork** the repository and clone your fork.
