@@ -16,7 +16,7 @@ import { applyCollectionPlan, applyDocPatch, planCollection } from "./collection
 import { deriveDocument } from "./derive.js";
 import { replaceProps } from "./derive-props.js";
 import { recordDerivedRows } from "./links.js";
-import { DocCache, loadDocumentDoc } from "./docs.js";
+import { DOC_SWEEP_MS, DocCache, loadDocumentDoc } from "./docs.js";
 import { BODY_LIMIT_BYTES, BODY_LIMIT_REASON, COMPACT_AT, DERIVE_MAX_WAIT_MS, DERIVE_QUIET_MS, PUSH_LIMIT_BYTES, PUSH_LIMIT_REASON, SYNC_LIMIT_BYTES } from "./limits.js";
 import { connectionOf, originOf } from "./origin.js";
 import { countDocumentUpdates, listDocumentRows, readDocumentRow, readDocumentUpdates, toDocumentRecord, type DocumentRow } from "./record.js";
@@ -70,16 +70,22 @@ class DocumentStore {
   readonly #restoreKeys = new Map<string, string>();
   readonly #revertKeys = new Map<string, number>();
   readonly #dirty = new Map<string, Dirty>();
+  readonly #sweep: ReturnType<typeof setInterval>;
   #closed = false;
 
   constructor(db: DatabaseSync, now: () => Date, hub: Hub) {
     this.#db = db;
     this.#now = now;
     this.#hub = hub;
+    this.#sweep = setInterval(() => {
+      this.#docs.evictIdle(this.#now().getTime());
+    }, DOC_SWEEP_MS);
+    this.#sweep.unref();
   }
 
   close(): void {
     this.#closed = true;
+    clearInterval(this.#sweep);
     for (const dirty of this.#dirty.values()) clearTimeout(dirty.timer);
     this.#dirty.clear();
     this.#docs.clear();

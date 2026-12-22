@@ -27,6 +27,15 @@ describe("DocCache", () => {
     expect(cache.peek("n1", DOC_IDLE_MS - 1)).toBe(first);
   });
 
+  it("evicts idle documents on a sweep without waiting for a read", () => {
+    const cache = new DocCache();
+    cache.insert("n1", saved("old"), 0);
+    cache.insert("n2", saved("recent"), DOC_IDLE_MS - 1);
+    expect(cache.evictIdle(DOC_IDLE_MS)).toBe(1);
+    expect(cache.peek("n1", DOC_IDLE_MS)).toBeNull();
+    expect(cache.peek("n2", DOC_IDLE_MS + 1)?.getText("body").toJSON()).toBe("recent");
+  });
+
   it("reloads a document after 10 idle minutes and drops unsaved edits", () => {
     const cache = new DocCache();
     let loads = 0;
