@@ -14,6 +14,7 @@ import type {
 } from '../../shared/assistant'
 import { withDirectTeamPreamble } from '../../shared/teamRouting'
 import { NO_OVERRIDES } from '../../shared/session-settings'
+import type { LastChatStore } from './lastChat'
 import { seedBotTeams } from './teams'
 import {
   applyPush,
@@ -1551,6 +1552,80 @@ describe('createAssistantStore', () => {
       'recovered',
     ])
     expect(api.openSession.mock.calls.filter(([key]) => key === mainKey)).toHaveLength(2)
+  })
+
+  it('loads the default transcript left loading when the saved chat opens another agent', async () => {
+    const savedKey = 'agent:research:main'
+    const restoredIndex: AssistantIndex = {
+      ...index,
+      sessions: [...index.sessions, session(savedKey, 'research')],
+    }
+    const api = {
+      ...stubApi(),
+      snapshot: vi.fn(async () => ({ index: restoredIndex, runs: [] })),
+      openSession: vi.fn(async (key: string | null) => [
+        message(`m-${key ?? 'none'}`, 'assistant', 'Loaded', 10),
+      ]),
+    } satisfies AssistantApi
+    const lastChat: LastChatStore = {
+      read: () => ({
+        dataId: null,
+        target: { kind: 'agent', agentId: 'research', sessionKey: savedKey },
+      }),
+      write: () => undefined,
+    }
+    const store = createAssistantStore(api, undefined, lastChat)
+    store.start()
+    await vi.waitFor(() => expect(store.getState().view?.session?.key).toBe(savedKey))
+    await vi.waitFor(() => expect(store.getState().transcripts[savedKey]?.status).toBe('ready'))
+    expect(store.getState().transcripts[mainKey]).toEqual({ status: 'loading' })
+
+    store.dispatch({ type: 'select-agent', agentId: 'chief' })
+    await vi.waitFor(() => expect(store.getState().transcripts[mainKey]?.status).toBe('ready'))
+
+    expect(api.openSession.mock.calls.map(([key]) => key)).toEqual([savedKey, mainKey])
+  })
+
+  it('does not request a transcript again while its history read is pending', async () => {
+    const savedKey = 'agent:research:main'
+    const restoredIndex: AssistantIndex = {
+      ...index,
+      sessions: [...index.sessions, session(savedKey, 'research')],
+    }
+    let resolveChief: (messages: Message[]) => void = () => undefined
+    const api = {
+      ...stubApi(),
+      snapshot: vi.fn(async () => ({ index: restoredIndex, runs: [] })),
+      openSession: vi.fn((key: string | null) => {
+        if (key !== mainKey) return Promise.resolve([])
+        return new Promise<Message[]>((resolve) => {
+          resolveChief = resolve
+        })
+      }),
+    } satisfies AssistantApi
+    const lastChat: LastChatStore = {
+      read: () => ({
+        dataId: null,
+        target: { kind: 'agent', agentId: 'research', sessionKey: savedKey },
+      }),
+      write: () => undefined,
+    }
+    const store = createAssistantStore(api, undefined, lastChat)
+    store.start()
+    await vi.waitFor(() => expect(store.getState().view?.session?.key).toBe(savedKey))
+    await vi.waitFor(() => expect(store.getState().transcripts[savedKey]?.status).toBe('ready'))
+
+    store.dispatch({ type: 'select-agent', agentId: 'chief' })
+    store.dispatch({ type: 'select-agent', agentId: 'chief' })
+    store.dispatch({ type: 'select-agent', agentId: 'research' })
+    store.dispatch({ type: 'select-agent', agentId: 'chief' })
+
+    expect(store.getState().transcripts[mainKey]).toEqual({ status: 'loading' })
+    expect(store.getState().historyReads[mainKey]?.pending).toBe(1)
+    expect(api.openSession.mock.calls.filter(([key]) => key === mainKey)).toHaveLength(1)
+
+    resolveChief([message('chief-1', 'assistant', 'Back', 10)])
+    await vi.waitFor(() => expect(store.getState().transcripts[mainKey]?.status).toBe('ready'))
   })
 
   it('reads fresh and resets paging when a failed edit forces a reload', async () => {
