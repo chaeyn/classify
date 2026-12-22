@@ -365,7 +365,7 @@ describe("agent wire", () => {
        VALUES (?, 'sonnet', 'sonnet', '[]', NULL, ?)`,
     ).run(account, NOW);
     updateSettings(fixture.db, {
-      key: "model", task: { tier: "default", model: { account, model: "claude-sonnet-5-5" } },
+      key: "model", task: { tier: "default", model: { account, model: "claude-sonnet-5-6" } },
     }, NOW);
     const sent = sendConversation(fixture.host, {
       conversation: fixture.conversationId, id: "msg-model", text: "Hello",

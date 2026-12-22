@@ -221,7 +221,7 @@ describe("one Claude Code process per conversation", () => {
 
   it("keeps the process when the model changes to another id of the same model", async () => {
     const fixture = setup({});
-    await turn(fixture.provider, "conv-1", [user("hello")], { model: "claude-sonnet-5-5" });
+    await turn(fixture.provider, "conv-1", [user("hello")], { model: "claude-sonnet-5-6" });
     await turn(fixture.provider, "conv-1", [user("hello"), assistant("ok"), user("again")], { model: "sonnet" });
     expect(opened(fixture.fakeDir)).toHaveLength(1);
     expect(closed(fixture.fakeDir)).toHaveLength(0);
