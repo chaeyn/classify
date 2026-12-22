@@ -4,30 +4,49 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { FilePreviewTarget } from '../../../shared/file-preview'
 import { UiProvider } from '../../assistant/ui'
 import { FilePane } from './FilePane'
+import { buildDocx, paragraph } from './docx.test-util'
 
 const encoder = new TextEncoder()
+
+const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 
 function target(name: string, mimeType: string, size = 10): FilePreviewTarget {
   return { mediaId: 'cd'.repeat(32), name, mimeType, size }
 }
 
+function docxBytes(): Uint8Array {
+  return buildDocx({
+    body: [
+      paragraph('Quarterly plan', 'Heading1'),
+      '<w:p><w:r><w:t xml:space="preserve">Owner: </w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>Test Person</w:t></w:r></w:p>',
+      '<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tr><w:tc><w:p><w:r><w:t>Item</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>Budget</w:t></w:r></w:p></w:tc></w:tr><w:tr><w:tc><w:p><w:r><w:t>Design</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>12,000</w:t></w:r></w:p></w:tc></w:tr></w:tbl>',
+    ].join(''),
+  })
+}
+
 function bridge(
-  bytes: string | null,
+  bytes: string | Uint8Array | null,
   docText?: { ok: true; text: string } | { ok: false; error: string; tooLarge?: true },
 ) {
+  const data = typeof bytes === 'string' ? encoder.encode(bytes) : bytes
   const readBytes = vi.fn(async () =>
-    bytes === null
+    data === null
       ? { ok: false as const, error: 'The server is offline.' }
-      : { ok: true as const, bytes: encoder.encode(bytes) },
+      : { ok: true as const, bytes: data },
   )
   const readDocText = vi.fn(async () => docText ?? { ok: false as const, error: 'No text.' })
   const open = vi.fn(async () => ({ ok: true as const }))
   const save = vi.fn(async () => ({ ok: true as const }))
+  const writeText = vi.fn(async () => {})
   Object.defineProperty(window, 'maru', {
     configurable: true,
-    value: { artifacts: { readBytes, readDocText }, localFiles: { open, save, reveal: vi.fn() } },
+    value: {
+      artifacts: { readBytes, readDocText },
+      localFiles: { open, save, reveal: vi.fn() },
+      clipboard: { writeText },
+    },
   })
-  return { readBytes, readDocText, open, save }
+  return { readBytes, readDocText, open, save, writeText }
 }
 
 function show(file: FilePreviewTarget) {
@@ -117,13 +136,53 @@ describe('FilePane', () => {
       ok: true,
       text: 'Quarterly plan\nOwner: Test Person',
     })
-    show(target('plan.docx', ''))
+    show(target('plan.hwp', ''))
     expect(await screen.findByText(/Quarterly plan/)).toBeTruthy()
     expect(screen.getByText('Text only. Layout, images, and formatting are not kept.')).toBeTruthy()
     expect(readDocText).toHaveBeenCalledWith('cd'.repeat(32))
     expect(readBytes).not.toHaveBeenCalled()
     expect(screen.getByText('Document text · 10 B')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Copy text' })).toBeTruthy()
+  })
+
+  it('renders a DOCX document with layout and copies its text', async () => {
+    const { readBytes, readDocText, writeText } = bridge(docxBytes())
+    show(target('plan.docx', DOCX_MIME))
+    expect(await screen.findByText('Quarterly plan')).toBeTruthy()
+    expect(screen.getByText('Test Person')).toBeTruthy()
+    expect(screen.getByText('Design')).toBeTruthy()
+    expect(screen.queryByText('Text only. Layout, images, and formatting are not kept.')).toBeNull()
+    expect(readBytes).toHaveBeenCalledWith('cd'.repeat(32), 32 * 1024 * 1024)
+    expect(readDocText).not.toHaveBeenCalled()
+    expect(screen.getByText('Document text · 10 B')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Copy text' }))
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalled())
+    expect(writeText.mock.calls[0]?.[0]).toContain('Quarterly plan')
+    expect(writeText.mock.calls[0]?.[0]).toContain('Design')
+  })
+
+  it('falls back to extracted text when a DOCX cannot be rendered', async () => {
+    const { readBytes, readDocText, writeText } = bridge(new Uint8Array([1, 2, 3]), {
+      ok: true,
+      text: 'Fallback text\nOwner: Test Person',
+    })
+    show(target('plan.docx', DOCX_MIME))
+    expect(await screen.findByText(/Fallback text/)).toBeTruthy()
+    expect(screen.getByText('Text only. Layout, images, and formatting are not kept.')).toBeTruthy()
+    expect(readBytes).toHaveBeenCalledWith('cd'.repeat(32), 32 * 1024 * 1024)
+    expect(readDocText).toHaveBeenCalledWith('cd'.repeat(32))
+    expect(screen.getByRole('button', { name: 'Copy text' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Copy text' }))
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalled())
+    expect(writeText.mock.calls[0]?.[0]).toContain('Fallback text')
+  })
+
+  it('shows the error card when a DOCX renders and extracts no text', async () => {
+    bridge(new Uint8Array([1, 2, 3]), { ok: false, error: 'This zip is not a document.' })
+    show(target('broken.docx', DOCX_MIME))
+    expect(
+      await screen.findByText('This file could not be shown. This zip is not a document.'),
+    ).toBeTruthy()
   })
 
   it('says when an office file has no text, and why extraction failed', async () => {
