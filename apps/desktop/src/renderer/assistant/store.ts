@@ -73,6 +73,7 @@ import {
   hasSeats,
   isServerTeam,
   mergeTeamThread,
+  teamChatKeys,
   teamMemberKey,
   teamMemberKeys,
   teamTurnIds,
@@ -1419,6 +1420,58 @@ export function selectKeyedQueueFrom(
   return sessionKeys.flatMap((sessionKey) =>
     queueOf(queues, pendingQueues, sessionKey).map((item) => ({ sessionKey, item })),
   )
+}
+
+export function selectTeamKeyedQueue(
+  queues: AssistantState['queues'],
+  pendingQueues: AssistantState['pendingQueues'],
+  team: BotTeam | null | undefined,
+  transcripts: AssistantState['transcripts'],
+): KeyedQueueItem[] {
+  const entries = selectKeyedQueueFrom(queues, pendingQueues, teamChatKeys(team))
+  if (!team || !hasSeats(team)) return entries
+  const teamTranscript = transcripts[team.sessionKey]
+  if (teamTranscript?.status !== 'ready') return entries
+  const storedPosts = new Map(
+    teamTranscript.messages.flatMap((message) =>
+      message.team?.conversation === team.id &&
+      message.team.post === message.id &&
+      message.team.turn === null
+        ? [[message.id, message] as const]
+        : [],
+    ),
+  )
+  if (storedPosts.size === 0) return entries
+  const pendingTexts = new Map<string, string[]>()
+  for (const post of storedPosts.values()) {
+    const route = post.teamRoute
+    if (!route || post.text.length === 0) continue
+    for (const role of route.roles) {
+      if (role.role === 'work' || route.done.includes(role.bot)) continue
+      const texts = pendingTexts.get(role.bot) ?? []
+      texts.push(post.text)
+      pendingTexts.set(role.bot, texts)
+    }
+  }
+  const memberBySeat = new Map(
+    Object.entries(team.seatKeys).map(([memberId, seatKey]) => [seatKey, memberId] as const),
+  )
+  return entries.filter(({ sessionKey, item }) => {
+    const memberId = memberBySeat.get(sessionKey)
+    if (!memberId || item.waitingFor !== undefined) return true
+    const transcript = transcripts[sessionKey]
+    const message =
+      transcript?.status === 'ready'
+        ? transcript.messages.find((row) => row.id === item.messageId)
+        : undefined
+    if (message) {
+      const tag = message.team
+      if (message.planStep || !tag || tag.role === 'work') return true
+      return !(tag.conversation === team.id && storedPosts.has(tag.post))
+    }
+    const texts = pendingTexts.get(memberId) ?? []
+    return !texts.some((text) => item.text === text || item.text.endsWith(text))
+  })
 }
 
 export function keyedQueueAction(

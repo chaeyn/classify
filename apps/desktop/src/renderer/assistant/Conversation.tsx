@@ -80,6 +80,7 @@ import {
   keyedQueueAction,
   selectKeyedQueueFrom,
   selectRowSessionKeys,
+  selectTeamKeyedQueue,
   selectTeamRegenerable,
   selectRunningSubagentCount,
   selectStopping,
@@ -725,9 +726,13 @@ export function Conversation({
   )
   const queues = useAssistantSelector((current) => current.queues)
   const pendingQueues = useAssistantSelector((current) => current.pendingQueues)
+  const transcripts = state.transcripts
   const keyedQueue = useMemo(
-    () => selectKeyedQueueFrom(queues, pendingQueues, chatKeys),
-    [queues, pendingQueues, chatKeys],
+    () =>
+      isGroup && activeGroup
+        ? selectTeamKeyedQueue(queues, pendingQueues, activeGroup, transcripts)
+        : selectKeyedQueueFrom(queues, pendingQueues, chatKeys),
+    [isGroup, activeGroup, queues, pendingQueues, transcripts, chatKeys],
   )
   const queued = useMemo(() => keyedQueue.map((entry) => entry.item), [keyedQueue])
   const rowKeys = useMemo(
