@@ -47,13 +47,32 @@ MARU_SERVER_SOURCE="$HOME/maru-source" sh "$HOME/maru-source/scripts/install.sh"
 
 ## 4. Pair the app
 
-Open Classify. The chat area shows **Get started**.
+Open Classify. The chat area shows **Get started**. Each step ticks off by itself.
 
-1. Under **Choose where Classify lives**, pick **This computer** or **Another computer I sign in to over ssh** (then pick your host). The app finds the server you installed, gets a pairing code from it, and connects.
-2. **Connect an account** opens **Settings → Models**. Add an API key or sign in to a subscription. A Claude subscription uses Claude Code on the server computer.
-3. **Create your first bot**, and send it a message.
+1. **Language.** Pick the language the app shows.
+2. **Choose where Classify lives.** Pick where Classify Server runs.
+   - **This computer** is good for trying Classify; bots stop when this computer sleeps. Press **Install and connect**. The app installs Classify Server if it is not there, starts it, pairs this app, and connects. The dialog shows each stage as it runs: Check, Install, Start, Connect.
+   - **Another computer I sign in to over ssh** is recommended when a computer stays on. Enter the host or an ssh config alias as **ssh host**, then press **Install and connect**. The app checks the host over ssh, installs Classify Server there when needed, gets a pairing code over ssh, and pairs this app through an ssh port forward.
+   - **A computer that already runs Classify** pairs with its address and a code. Enter the server **Address** and the **Pairing code** from `classify device pair` on that computer, then press **Pair**. The code works once, for ten minutes.
 
-To pair by hand instead, run `classify device pair "My Mac"` on the server. It prints a code that works once, for ten minutes. In **Settings → Connection**, enter the server address (`ws://127.0.0.1:8787` when the server runs on this Mac) and the code, and press **Pair**.
+   On a Mac where the app runs Classify Server itself, the step is titled **Setting up Classify on this Mac** and lists **Setup steps**: **Install Classify Server**, **Update Classify Server**, **Start Classify Server**, **Connect this app**, and **Join the main device**. **Use a main device on another computer** shows the other two places instead.
+3. **Connect a model account.** Press **Connect an account** and add an API key or sign in to a subscription in the panel. You can also do this in **Settings → Models**. A Claude subscription uses Claude Code on the server computer. When Classify finds a local model on this computer, **Use a model on this computer** adds it with one button.
+4. **Create your first bot.** Press **Create your first bot** and name the bot, or press **Design my bots** to have a Designer bot make your first bots.
+5. **Bring your history from …** appears when Classify finds history from Claude Code, Codex, or Grok Bot on this computer. Classify reads it without changing it and never copies sign-ins. Press **Choose what to import** to open **Settings → Import**, or **Not now**.
+6. **Say hello to your new bot** (shown as **Say hello to `<name>`** once the bot has a name). Press **Open `<name>`**, or pick the bot in the sidebar, and send the suggested message or write your own. The step finishes when the bot replies.
+
+Get started also asks **What should your bots call you?** with **Not now**, and **Skip setup** closes the panel.
+
+### Pair by hand
+
+Run `classify device pair "My Mac"` on the server. It prints a one-time pairing code and pairing link that work for ten minutes. In **Settings → Connection**:
+
+- Enter the **Server address** (`ws://127.0.0.1:8787` when the server runs on this Mac) and the **Pairing code**, then press **Pair**.
+- Or paste a pairing link into **Pairing link** and press **Pair with link**. The link can come from the **Pair a phone** QR code or from `classify device pair` on the server. Address links and Connect links both work.
+
+### Pair a phone
+
+In **Settings → Devices**, the **Pair a phone** card makes a code for the Classify phone app. Set **Device name** (default `iPhone`) and **Server address for the phone**, which is prefilled when this app reaches the server by address; leave it blank to make a Connect key link. The card then shows a QR code and a `classify://pair?...` link, with **Copy link** and **New code**. Scan the QR code with the phone or paste the link. Current phone builds need an address QR, so enter a server address when the card asks for one; the card says when only a Connect key link was made. The code counts down its expiry, and **New code** makes another.
 
 ## 5. Stay up to date
 
@@ -73,6 +92,6 @@ The installer prints the command that restarts the service.
 - **From a terminal**, `/Applications/Classify.app/Contents/MacOS/Classify --diag` prints the build, the connection without secrets, and the result of one connect attempt.
 - **The server.** `classify status` and `classify doctor`. The server log is `~/.maru/logs/daemon.log`. Restart it with `launchctl kickstart -k gui/$(id -u)/com.maru.server` (macOS) or `systemctl --user restart maru.service` (Linux).
 - **A missing tool.** `classify doctor` lists the tools each computer needs, with an Install or Copy command. Classify installs tmux (and cua-driver on a Mac) in the background the first time it starts, when that needs no prompt. Pass `--no-deps` to the installer, or set `MARU_NO_DEPS=1` for the server, to turn the background install off.
-- **Remove a paired device.** `classify device ls`, then `classify device revoke <id>`.
+- **Remove a paired device or phone.** `classify device ls`, then `classify device revoke <id>`.
 
 Still stuck? Ask in [GitHub Discussions](https://github.com/chaeyn/classify/discussions) or [open an issue](https://github.com/chaeyn/classify/issues/new/choose).
