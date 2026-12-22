@@ -229,7 +229,7 @@ export function PairPhone({
               className="text-input"
               autoComplete="off"
               spellCheck={false}
-              placeholder="wss://maru.example.com"
+              placeholder="wss://classify.example.com"
               value={address}
               aria-invalid={addressInvalid}
               onChange={(event) => setAddress(event.target.value)}

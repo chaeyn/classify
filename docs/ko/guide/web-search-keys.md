@@ -1,6 +1,6 @@
 # 웹 검색 키 설정하기
 
-봇은 내 검색 API 키로 웹을 검색해요. 키는 Maru Server에만 두고, Maru는 검색 비용을 내지 않아요. 제공자를 추가하기 전에는 봇이 웹을 검색하지 못해요. [English](../../guide/web-search-keys.md)
+봇은 내 검색 API 키로 웹을 검색해요. 키는 Classify Server에만 두고, Classify는 검색 비용을 내지 않아요. 제공자를 추가하기 전에는 봇이 웹을 검색하지 못해요. [English](../../guide/web-search-keys.md)
 
 ## 제공자 추가하기
 

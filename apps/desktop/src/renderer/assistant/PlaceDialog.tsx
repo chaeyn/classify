@@ -121,7 +121,7 @@ function PlaceFields({
             aria-label={t('sidebar.place.serverAddress')}
             spellCheck={false}
             autoComplete="off"
-            placeholder="wss://maru.example.com"
+            placeholder="wss://classify.example.com"
             value={place.url}
             onChange={(event) => onChange({ ...place, url: event.target.value })}
           />

@@ -78,7 +78,7 @@ describe('main device wording', () => {
       'apps/web/ko.html',
       'README.md',
       'docs/PRODUCT.md',
-      'docs/how-maru-works.md',
+      'docs/how-classify-works.md',
       ...readdirSync(join(root, 'docs/guide')).map((name) => `docs/guide/${name}`),
       'apps/server/src/cli/primary.ts',
       'apps/server/src/cli/run.ts',

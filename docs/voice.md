@@ -46,7 +46,7 @@ The CPU built-in engine runs on Linux x64 and macOS on Apple silicon. The GPU en
 - All hosts get the same life rules. Speech-to-text and read aloud each run in their own child process under Classify Server. The CPU engines use 4 threads on the CPU. The GPU engine runs a Python child process in the pinned `uv` environment on the selected NVIDIA GPU. Classify Server starts a process on first use, or when voice input opens so the model loads while the person speaks, and unloads it after 5 minutes without use.
 - Install writes a copy of the speech-to-text model that the system can map into memory: `voice/cohere-nano/mapped`, about 1.2 GB on disk. Later starts read the weights from that copy, so most of the model's memory is disk cache the system can reclaim. The copy is made again when the model files, the runtime, or the processor change. If it cannot be made, speech-to-text loads the model the old way.
 - On every host, when a process uses more memory than its cap (2 GB for speech-to-text, 1 GB for Canora Korean read aloud, 6 GB for the GPU read-aloud worker), stops on its own, or takes longer than its request timeout, Classify Server ends it. The next request starts a new one, and a failure fails only the sentence or utterance in flight. Each engine handles one request at a time.
-- Maru turns the recording's loudest point to -3 dBFS and splits a recording longer than 35 seconds at its quietest moment, so long dictation works. The server also decodes completed passages while the person speaks, so the wait after release is about the last passage, not the whole recording.
+- Classify Server turns the recording's loudest point to -3 dBFS and splits a recording longer than 35 seconds at its quietest moment, so long dictation works. The server also decodes completed passages while the person speaks, so the wait after release is about the last passage, not the whole recording.
 - Read aloud picks `gpu-tts` on a GPU machine when it is installed, then `canora-korean` on the CPU. MeloTTS speaks Korean and English in the same reply: the language is chosen per sentence (Korean when the sentence contains Hangul, English otherwise), and the GPU model's default voice is used for each language. Numbers, dates, times, prices, and units are read as words in each language. The first audio chunk on one RTX 5070 Ti is 172 ms at p50 and 224 ms at p95, with a real-time factor of 0.044 (see [the benchmark](perf/2026-12-voice-gpu-tts.md)).
 - Canora Korean speaks Korean only. On CPU-only machines, English letters are read as Korean letter names, so English text is spelled out. On a GPU machine, `gpu-tts` handles Korean, English, and mixed replies. Use External for other languages.
 - The voice choice (`seoyeon` or `minjun`, set by `classify settings set --voice-speaker`) keeps selecting Canora Korean voices; `gpu-tts` uses its default voice per language in this version. The choice is kept on Classify Server, so every app that uses it hears the same voice.
@@ -67,7 +67,7 @@ An external server can be your own GPU server or a hosted API. It must answer th
 
 - `POST /v1/audio/transcriptions` for voice input
 - `POST /v1/audio/speech` for read aloud
-- `GET /v1/models`, which Maru reads to pick a model whose name suggests speech-to-text or text-to-speech
+- `GET /v1/models`, which Classify Server reads to pick a model whose name suggests speech-to-text or text-to-speech
 
 For example, [vLLM](https://docs.vllm.ai) serves a speech-to-text model this way:
 
@@ -91,9 +91,9 @@ Click the microphone in the composer, speak, and click it again. The text appear
 ## Upgrading from an older Maru
 
 - A GPU server address you saved before becomes the External address.
-- Maru no longer supports Soniox. Classify Server deletes a saved Soniox key, and `voice.status` reports the notice once.
-- Maru no longer runs mlx-audio, whisper.cpp, or a Qwen3-TTS–specific engine. Uninstall them if nothing else uses them, and remove the old `MARU_VOICE_*` settings for them.
-- An app older than Classify Server still shows the GPU server field, which sets the External address. An app newer than Classify Server shows **Update Maru Server** in place of the engine choice or the voice choice.
+- Classify no longer supports Soniox. Classify Server deletes a saved Soniox key, and `voice.status` reports the notice once.
+- Classify no longer runs mlx-audio, whisper.cpp, or a Qwen3-TTS–specific engine. Uninstall them if nothing else uses them, and remove the old `MARU_VOICE_*` settings for them.
+- An app older than Classify Server still shows the GPU server field, which sets the External address. An app newer than Classify Server shows **Update Classify Server** in place of the engine choice or the voice choice.
 - Read aloud used Supertonic 3 through sherpa-onnx before. It now uses Canora Korean on the CPU, and MeloTTS on a GPU machine when the GPU pack is installed. The install downloads only the Canora Korean files (about 116 MB) for `--voice-install` and deletes the `voice/sherpa-onnx` and `voice/supertonic` folders. Voice input keeps working while read aloud waits for the install. `MARU_VOICE_SHERPA_TTS` and `MARU_VOICE_SUPERTONIC_DIR` are no longer read.
 
 ## Privacy

@@ -4,15 +4,15 @@ Thanks for your interest! Classify is early (stable releases ship, and the proje
 
 ## Feedback
 
-Questions, ideas, and first impressions go to [GitHub Discussions](https://github.com/chaeyn/maru/discussions). Bugs and feature requests go to [GitHub issues](https://github.com/chaeyn/maru/issues/new/choose) (bug, feature, and task templates).
+Questions, ideas, and first impressions go to [GitHub Discussions](https://github.com/chaeyn/classify/discussions). Bugs and feature requests go to [GitHub issues](https://github.com/chaeyn/classify/issues/new/choose) (bug, feature, and task templates).
 
 ## Find something to work on
 
-Look for issues labeled [`good first issue`](https://github.com/chaeyn/maru/labels/good%20first%20issue): small and clear. [`help wanted`](https://github.com/chaeyn/maru/labels/help%20wanted) marks larger ones. Comment on the issue before you start, so two people do not do the same work.
+Look for issues labeled [`good first issue`](https://github.com/chaeyn/classify/labels/good%20first%20issue): small and clear. [`help wanted`](https://github.com/chaeyn/classify/labels/help%20wanted) marks larger ones. Comment on the issue before you start, so two people do not do the same work.
 
 ## Install Classify
 
-To use Classify, not change it: `curl -fsSL https://maru.chaeyn.com/install.sh | sh -s -- --server --service` installs the server, `curl -fsSL https://maru.chaeyn.com/install.sh | sh` installs the desktop app, and the stable DMG is on the [latest release](https://github.com/chaeyn/maru/releases/latest). To run your own build, see [From a checkout](docs/install.md#4-from-a-checkout).
+To use Classify, not change it: `curl -fsSL https://classify.chaeyn.com/install.sh | sh -s -- --server --service` installs the server, `curl -fsSL https://classify.chaeyn.com/install.sh | sh` installs the desktop app, and the stable DMG is on the [latest release](https://github.com/chaeyn/classify/releases/latest). To run your own build, see [From a checkout](docs/install.md#4-from-a-checkout).
 
 ## Set up
 
@@ -118,7 +118,7 @@ and [docs/specs/0045-shared-release.md](docs/specs/0045-shared-release.md).
 
 ### Desktop Mac packaging
 
-- **Dev / dogfood** (`npm run dist:mac:dev`, or the same script via `-w @chaeyn/maru-desktop`): always recompiles (deletes `apps/desktop/out/` first), Developer ID **sign only**, notarization off. Writes `apps/desktop/release/Maru-<version>-arm64-mac.zip`, `Maru-<version>-arm64.dmg`, and `apps/desktop/release/mac-arm64/Maru.app`. Installs via `curl | sh` carry no quarantine flag, so Gatekeeper does not require notarization; signing keeps a stable Keychain identity for `safeStorage` and device pairing. A non-notarized zip downloaded in a browser is blocked by Gatekeeper.
+- **Dev / dogfood** (`npm run dist:mac:dev`, or the same script via `-w @chaeyn/maru-desktop`): always recompiles (deletes `apps/desktop/out/` first), Developer ID **sign only**, notarization off. Writes `apps/desktop/release/Classify-<version>-arm64-mac.zip`, `Classify-<version>-arm64.dmg`, and `apps/desktop/release/mac-arm64/Classify.app`. Installs via `curl | sh` carry no quarantine flag, so Gatekeeper does not require notarization; signing keeps a stable Keychain identity for `safeStorage` and device pairing. A non-notarized zip downloaded in a browser is blocked by Gatekeeper.
 - **Release / tagged** (`npm run dist:mac -w @chaeyn/maru-desktop` and CI `desktop-build`): always recompiles the same way, then **sign + notarize**. `desktop-build` fails if the Apple secrets are missing.
 - **CI runners:** every workflow runs on a GitHub-hosted runner. `desktop-build` and `desktop-beta-build` package on `macos-15` (Apple Silicon); the other jobs run on `ubuntu-24.04`, and the arm64 desktop image on `ubuntu-24.04-arm`. Notes on signing: [docs/releasing.md](docs/releasing.md#ci-runners-and-signing).
 

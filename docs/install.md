@@ -15,7 +15,7 @@ Using an AI coding agent? Give it the repository link and ask it to install Clas
 curl -fsSL https://classify.chaeyn.com/install.sh | sh
 ```
 
-The installer reads the stable feed at `https://releases.classify.chaeyn.com/desktop/0/latest/`, downloads the app zip it names, checks its SHA-512, and copies `Classify.app` into `/Applications`. Add `--dry-run` (after `sh -s --`) to see the plan without installing. `MARU_CHANNEL=beta` installs the Beta line instead. You need no Node, npm, or Homebrew: Maru installs tmux itself in the background.
+The installer reads the stable feed at `https://releases.classify.chaeyn.com/desktop/0/latest/`, downloads the app zip it names, checks its SHA-512, and copies `Classify.app` into `/Applications`. Add `--dry-run` (after `sh -s --`) to see the plan without installing. `MARU_CHANNEL=beta` installs the Beta line instead. You need no Node, npm, or Homebrew: Classify installs tmux itself in the background.
 
 Prefer to download it yourself? Get the stable DMG from the [latest release](https://github.com/chaeyn/classify/releases/latest).
 

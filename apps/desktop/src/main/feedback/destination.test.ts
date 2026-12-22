@@ -72,7 +72,7 @@ describe('githubIssueDestination', () => {
     const folder = join(downloads, 'Classify feedback 2026-12-10 09.30.05')
     expect(showFolder).toHaveBeenCalledWith(folder)
     const url = new URL(openExternal.mock.calls[0]?.[0] ?? '')
-    expect(`${url.origin}${url.pathname}`).toBe('https://github.com/chaeyn/maru/issues/new')
+    expect(`${url.origin}${url.pathname}`).toBe('https://github.com/chaeyn/classify/issues/new')
     expect(url.searchParams.get('title')).toBe('The chat stopped scrolling')
     const body = url.searchParams.get('body') ?? ''
     expect(body).toContain('Classify feedback 2026-12-10 09.30.05')

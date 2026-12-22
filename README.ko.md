@@ -99,7 +99,7 @@ classify status
 
 ## Documents
 
-- [Classify는 이렇게 동작해요](docs/ko/how-maru-works.md): 서버, 기기, 봇, SOUL과 메모리, 커넥터, Worker, 팀, Routine, 승인을 쉬운 말로 설명해요.
+- [Classify는 이렇게 동작해요](docs/ko/how-classify-works.md): 서버, 기기, 봇, SOUL과 메모리, 커넥터, Worker, 팀, Routine, 승인을 쉬운 말로 설명해요.
 - [가이드](docs/ko/guide/README.md): Gmail 연결, Routine 만들기, Worker 실행, 팀 쓰기, Quick chat, 웹 검색 키 설정.
 - 영어 문서: [Install Classify](docs/install.md), [set up voice](docs/voice.md), [host your own Google gateway](docs/self-hosting-google-gateway.md).
 

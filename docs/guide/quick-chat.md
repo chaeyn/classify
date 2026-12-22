@@ -16,4 +16,4 @@ The bot cannot change anything from here. If it needs to, Quick chat tells you: 
 
 Click **Continue in main chat** to copy the question and its answer into the bot's main conversation. The bot answers there and can act.
 
-Quick chat needs a connection to Maru Server. Offline, it says **Connect to Maru Server to use Quick chat.**
+Quick chat needs a connection to Classify Server. Offline, it says **Connect to Classify Server to use Quick chat.**

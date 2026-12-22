@@ -99,10 +99,10 @@ Early. Stable releases ship, and the project changes quickly between them: see t
 
 ## Documents
 
-- [How Classify works](docs/how-maru-works.md): the server, devices, bots, SOUL and memory, connectors, Workers, teams, routines, and approvals in plain words.
+- [How Classify works](docs/how-classify-works.md): the server, devices, bots, SOUL and memory, connectors, Workers, teams, routines, and approvals in plain words.
 - [Guides](docs/guide/README.md): [connect Gmail](docs/guide/connect-gmail.md), [make a routine](docs/guide/make-a-routine.md), [run a Worker](docs/guide/run-a-worker.md), [use a team](docs/guide/use-a-team.md), [ask in Quick chat](docs/guide/quick-chat.md), and [set up web search keys](docs/guide/web-search-keys.md).
 - [Install Classify](docs/install.md), [set up voice](docs/voice.md), and [host your own Google gateway](docs/self-hosting-google-gateway.md).
-- Korean: [Classify는 이렇게 동작해요](docs/ko/how-maru-works.md) and [가이드](docs/ko/guide/README.md).
+- Korean: [Classify는 이렇게 동작해요](docs/ko/how-classify-works.md) and [가이드](docs/ko/guide/README.md).
 
 ## How it's built
 
