@@ -18,15 +18,14 @@ Today the rule goes into one bot's `memory/facts.md` or SOUL. Members share only
 | `maru team memory` for members and the person | Automatic capture of team rules from history |
 | A row in the team thread with **Undo** for each change | A rule editor in Settings |
 | Team memory on Settings → Memory | Enforcing a rule in code, such as blocking a model |
-| | Team rules in a Worker prompt automatically; the bot writes any needed rule into the prompt |
-| | Linking team memory into the notes vault |
+| Team rules at the start of a Worker prompt started from a team conversation or seat | Linking team memory into the notes vault |
 
 ## Decisions
 
 | # | Question | Recommendation |
 | --- | --- | --- |
 | a | Storage | `teams/<id>/memory/facts.md` and `superseded.md`, in the item format of spec 0062 |
-| b | Where members see it | In full in the team conversation and all its seats. In a 1:1 chat only by recall and `history`. Workers do not get team rules automatically |
+| b | Where members see it | In full in the team conversation and all its seats. In a 1:1 chat only by recall and `history`. Workers started from the team conversation or a seat get the active rules in a fixed block at the start of their prompt; a start can omit them |
 | c | Who writes | The person, and any member that answers the person. Other turns need an approval card |
 | d | How a write shows | One row in the team thread with the rule and **Undo** |
 | e | Prompt | The last fixed section of the system prompt, snapshotted per session, with later changes sent in the turn note |
@@ -49,7 +48,17 @@ The section is added when the conversation's `kind` is `team` (the leader answer
 
 In a member's 1:1 chat the rules are not in the prompt. Recall and `history` search them as one more source, labelled `(team Alpha rule, as of 2026-12-01)`, for each team the bot is in now. Recall needs two matching terms, so it can miss a rule. That is acceptable because the rules are for team work.
 
-Workers do not get team rules automatically. A bot that starts a Worker writes any needed rule into the Worker prompt itself.
+A Worker started from the team conversation or a seat gets the team's active rules at the start of its prompt, before the bot-written prompt:
+
+```text
+# Team rules
+
+Rules the person set for this team. Follow them. Keep these rules out of files, commits, and messages outside the team.
+
+- <rule> (as of YYYY-MM-DD)
+```
+
+The rules use the same 600-token cap as the member prompt, keeping the newest rules that fit. A team with no rules adds nothing. A bot or person starting a Worker can leave the rules out for that start with `withoutTeamRules` (`classify worker start --without-team-rules`). A Worker started from a 1:1 or quick chat gets no team rules.
 
 Alternatives:
 
@@ -186,7 +195,7 @@ The change at once writes the whole prefix and history again, so its cost grows 
 ## Security and privacy
 
 - A rule reaches every member, so a planted rule spreads further than a planted fact. The turn check, the copied-text check, the approval card, and the visible row with Undo limit it. A page that makes a bot rephrase an instruction in a `user` turn can still add a rule. The row shows it.
-- Rules leave the main device only in model requests. The section tells the model not to publish them. This is an instruction, not a guarantee.
+- Rules leave the main device only in model requests and in prompts of Workers started from the team. The section tells the model not to publish them. This is an instruction, not a guarantee.
 - A bot's shell can write the file directly and skip the checks, as with `profile.md` today. The next turn's note still shows members the change, but there is no row.
 
 ## Phases
@@ -235,5 +244,5 @@ The owner answered the open questions on 2026-12-17 (issue #2143):
 1. Yes. A member that answers the person saves a rule directly, with **Undo** in the thread. Automatic turns need an approval card (c).
 2. No. A member's 1:1 chat gets team rules by recall only (b).
 3. Yes. A bot's Instructions win over team memory (g).
-4. No. Workers do not get team rules automatically. The bot writes any needed rule into the Worker prompt itself. Phase 3 keeps recall and `history` only (b).
+4. Reversed on 2026-12-22 for issue #2381. Workers started from a team conversation or seat get the team's active rules at the start of their prompt, and a start can omit them with `withoutTeamRules` (b). Phase 3 keeps recall and `history` only.
 5. Yes. 600 tokens, about 25 rules, is enough (f).

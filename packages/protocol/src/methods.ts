@@ -727,6 +727,7 @@ export const METHODS = {
         model: workerModel,
         env: array(envSettingName, { max: 8 }),
         account: id,
+        withoutTeamRules: onlyTrue,
       },
     ),
     result: worker,
