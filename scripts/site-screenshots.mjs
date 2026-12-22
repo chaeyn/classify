@@ -150,6 +150,10 @@ function enter(name, text, ui) {
     async team() {
       await bot(text.team);
       await said(text.room.report.split("\n")[0]);
+      await wait(
+        () => !(document.querySelector(".thread-scroll")?.textContent || "").includes("**"),
+        "the report's Markdown",
+      );
     },
     async "team-narrow"() {
       await states.team();
