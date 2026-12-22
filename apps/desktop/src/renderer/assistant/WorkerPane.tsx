@@ -10,6 +10,8 @@ import type {
 import { codexSignInDevice, deviceActionInput } from '../../shared/provider-rows'
 import { workerTranscriptKey } from '../../shared/worker-transcript'
 import type { RunControl, SessionKey } from '../../shared/runs'
+import { MarkdownLink } from '../links/MarkdownLink'
+import { openLinkFromGesture } from '../links/openLink'
 import { requestRunControl } from '../runs/controlRequests'
 import { useRuns } from '../runs/useRuns'
 import { AgentAvatar } from './Avatar'
@@ -53,6 +55,7 @@ import {
 import { openWorkersTab } from '../workspace/workspaceStore'
 import './workers.css'
 
+const Markdown = lazy(() => import('./Markdown').then((mod) => ({ default: mod.Markdown })))
 const ServerWorkerTerminal = lazy(() =>
   import('./ServerWorkerTerminal').then((mod) => ({ default: mod.ServerWorkerTerminal })),
 )
@@ -273,11 +276,12 @@ function WorkerMenu({
             <SwitchAccountMenu worker={worker} agentId={agentId} onNotice={onNotice} />
           ) : null}
           {can('open') && url ? (
-            <DropdownMenu.Item className="menu-item" asChild>
-              <a href={url} target="_blank" rel="noreferrer">
-                <Icon name="globe" />
-                {t('work.pane.openLink')}
-              </a>
+            <DropdownMenu.Item
+              className="menu-item"
+              onClick={(event) => openLinkFromGesture(url, event)}
+            >
+              <Icon name="globe" />
+              {t('work.pane.openLink')}
             </DropdownMenu.Item>
           ) : null}
           <DropdownMenu.Item
@@ -329,7 +333,11 @@ function RecordTranscript({ worker }: { worker: WorkerView }) {
       </div>
       <WorkedLine worker={worker} />
       {worker.output ? (
-        <pre className="worker-transcript-output">{worker.output}</pre>
+        <div className="worker-transcript-output">
+          <Suspense fallback={<p className="plain-text">{worker.output}</p>}>
+            <Markdown text={worker.output} breaks />
+          </Suspense>
+        </div>
       ) : (
         <p className="worker-transcript-note">
           {worker.progress ??
@@ -340,9 +348,7 @@ function RecordTranscript({ worker }: { worker: WorkerView }) {
         <ul className="worker-transcript-links">
           {links.map((link) => (
             <li key={link}>
-              <a href={link} target="_blank" rel="noreferrer">
-                {link}
-              </a>
+              <MarkdownLink href={link}>{link}</MarkdownLink>
             </li>
           ))}
         </ul>
