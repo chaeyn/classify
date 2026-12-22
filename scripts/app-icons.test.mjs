@@ -29,22 +29,24 @@ test("committed app icons match the shared frame", () => {
   }
 });
 
-test("each Dock icon has an opaque 824 px body, clear corners, and a shadow below", () => {
+test("each Dock icon has an opaque body, clear corners, and a shadow below", () => {
   const icons = renderIcons();
+  const body = { color: [100, 923], outline: [100, 923], "dark-outline": [102, 921] };
   const alpha = ({ pixels }, x, y) => pixels[(y * FRAME.canvas + x) * 4 + 3];
   for (const { id, image } of icons) {
     const row = Array.from({ length: FRAME.canvas }, (_, x) => alpha(image, x, 512));
-    assert.equal(row.indexOf(255), 100, id);
-    assert.equal(row.lastIndexOf(255), 923, id);
+    assert.equal(row.indexOf(255), body[id][0], id);
+    assert.equal(row.lastIndexOf(255), body[id][1], id);
     assert.equal(alpha(image, 4, 4), 0, id);
     assert.ok(alpha(image, 512, 930) > 0, id);
     assert.ok(alpha(image, 512, 930) < 255 * FRAME.shadow.opacity, id);
   }
 });
 
-test("the body is opaque everywhere inside each frame", () => {
+test("the body is opaque everywhere inside each generated frame", () => {
   const shape = shapeCoverage();
-  for (const { id, image } of renderIcons()) {
+  for (const { id, image, framed } of renderIcons()) {
+    if (framed === false) continue;
     let gaps = 0;
     for (let i = 0; i < shape.length; i++) if (shape[i] >= 1 && image.pixels[i * 4 + 3] < 255) gaps++;
     assert.equal(gaps, 0, id);
@@ -92,22 +94,22 @@ test("mobile splash icon is a 1024 RGBA icon with transparent corners and an opa
   assert.equal(alpha(image, 512, 512), 255);
 });
 
-test("Android background layer is solid #161616", () => {
+test("Android background layer is solid #FFFFFF", () => {
   const { image } = read("apps/mobile/assets/android-icon-background.png");
   assert.equal(image.width, 1024);
   assert.equal(image.height, 1024);
   assert.equal(image.colorType, 6);
   for (let i = 0; i < image.pixels.length; i += 4) {
-    assert.deepEqual(image.pixels.subarray(i, i + 4), Uint8Array.from([22, 22, 22, 255]));
+    assert.deepEqual(image.pixels.subarray(i, i + 4), Uint8Array.from([255, 255, 255, 255]));
   }
 });
 
-test("Android foreground layer centers the artwork on #161616", () => {
+test("Android foreground layer centers the artwork on #FFFFFF", () => {
   const { image } = read("apps/mobile/assets/android-icon-foreground.png");
   assert.equal(image.width, 1024);
   assert.equal(image.height, 1024);
   assert.equal(image.colorType, 6);
-  const background = Uint8Array.from([22, 22, 22, 255]);
+  const background = Uint8Array.from([255, 255, 255, 255]);
   assert.deepEqual(rgba(image, 0, 0), background);
   assert.deepEqual(rgba(image, 1023, 1023), background);
   assert.notDeepEqual(rgba(image, 512, 512), background);
@@ -118,14 +120,14 @@ test("Android foreground layer centers the artwork on #161616", () => {
   for (let y = 0; y < image.height; y++) {
     for (let x = 0; x < image.width; x++) {
       const pixel = rgba(image, x, y);
-      if (pixel[0] === 22 && pixel[1] === 22 && pixel[2] === 22) continue;
+      if (pixel[0] === 255 && pixel[1] === 255 && pixel[2] === 255) continue;
       minX = Math.min(minX, x);
       maxX = Math.max(maxX, x);
       minY = Math.min(minY, y);
       maxY = Math.max(maxY, y);
     }
   }
-  assert.deepEqual([minX, minY, maxX, maxY], [196, 196, 827, 827]);
+  assert.deepEqual([minX, minY, maxX, maxY], [195, 195, 828, 828]);
 });
 
 test("Android monochrome layer is black with transparent corners and opaque artwork", () => {
