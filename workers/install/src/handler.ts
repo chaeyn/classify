@@ -7,8 +7,13 @@ export type R2ObjectBody = R2Object & {
   readonly body: ReadableStream<Uint8Array>;
 };
 
+export type ByteRange = { readonly offset: number; readonly length: number };
+
 export type R2Bucket = {
-  get(key: string): Promise<R2ObjectBody | null>;
+  get(
+    key: string,
+    options?: { readonly range: ByteRange },
+  ): Promise<R2ObjectBody | null>;
   head(key: string): Promise<R2Object | null>;
 };
 
@@ -36,6 +41,7 @@ const SITE_TYPES: ReadonlyMap<string, string> = new Map([
   ["png", "image/png"],
   ["jpg", "image/jpeg"],
   ["webp", "image/webp"],
+  ["mp4", "video/mp4"],
   ["ico", "image/x-icon"],
   ["woff2", "font/woff2"],
   ["txt", CONTENT_TYPE],
@@ -97,11 +103,28 @@ function etagMatches(header: string | null, etag: string): boolean {
     .some((tag) => tag.trim() === "*" || bare(tag) === bare(etag));
 }
 
+function byteRange(
+  header: string,
+  size: number,
+): ByteRange | "unsatisfiable" | null {
+  const match = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
+  if (match === null) return null;
+  const [, first = "", last = ""] = match;
+  if (first === "" && last === "") return null;
+  if (first !== "" && last !== "" && Number(last) < Number(first)) return null;
+  const offset =
+    first === "" ? Math.max(0, size - Number(last)) : Number(first);
+  const end =
+    first === "" || last === "" ? size - 1 : Math.min(Number(last), size - 1);
+  return offset > end ? "unsatisfiable" : { offset, length: end - offset + 1 };
+}
+
 function served(object: R2Object, found: Target): Record<string, string> {
   return {
     "content-type": found.type,
     "cache-control": found.cache,
     etag: object.httpEtag,
+    ...(found.type.startsWith("video/") ? { "accept-ranges": "bytes" } : {}),
   };
 }
 
@@ -128,6 +151,40 @@ export async function handle(
         "content-length": String(object.size),
       },
     });
+  }
+  const wanted = request.headers.get("range");
+  if (
+    wanted !== null &&
+    ifNoneMatch === null &&
+    found.type.startsWith("video/")
+  ) {
+    const whole = await bucket.head(key);
+    if (whole === null) return plain(404, "not found\n");
+    const ifRange = request.headers.get("if-range");
+    const range =
+      ifRange === null || ifRange === whole.httpEtag
+        ? byteRange(wanted, whole.size)
+        : null;
+    if (range === "unsatisfiable") {
+      return plain(416, "range not satisfiable\n", {
+        "content-range": `bytes */${whole.size}`,
+      });
+    }
+    if (range !== null) {
+      const part = await bucket.get(key, { range });
+      if (part === null) return plain(404, "not found\n");
+      if (part.httpEtag === whole.httpEtag) {
+        return new Response(part.body, {
+          status: 206,
+          headers: {
+            ...served(part, found),
+            "content-length": String(range.length),
+            "content-range": `bytes ${range.offset}-${range.offset + range.length - 1}/${whole.size}`,
+          },
+        });
+      }
+      await part.body.cancel();
+    }
   }
   const object = await bucket.get(key);
   if (object === null) return plain(404, "not found\n");
