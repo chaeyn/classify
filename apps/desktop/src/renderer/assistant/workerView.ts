@@ -47,7 +47,7 @@ export function isLiveWorker(worker: WorkerView): boolean {
 }
 
 export function showsWorkerDeviceChip(worker: WorkerView): boolean {
-  return !worker.devicePrimary && Boolean(worker.deviceName || worker.deviceId)
+  return Boolean(worker.deviceName || worker.deviceId)
 }
 
 export function workerStatusLabel(worker: WorkerView): string {

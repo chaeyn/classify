@@ -2,8 +2,10 @@ import {
   useEffect,
   useId,
   useImperativeHandle,
+  useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type ClipboardEvent,
   type KeyboardEvent,
   type ReactNode,
@@ -27,6 +29,13 @@ import { AttachmentList } from './Attachments'
 import { composerActivity } from './composerActivity'
 import { composerAttachments } from './composerAttachments'
 import { composerDrafts } from './composerDrafts'
+import {
+  applyMentionHighlights,
+  mentionHighlights,
+  nextMentionHighlightOwner,
+  supportsMentionHighlights,
+} from './composerHighlight'
+import { botAppearanceStore } from './botAppearance'
 import { applyComposerTextEdit, continueComposerList } from './composerListContinue'
 import { fit, matchesPrefix } from './composerSuggestion'
 import { hasBlockingOverlay, isImeComposing, isPlainEscape } from './escapeStop'
@@ -232,6 +241,13 @@ export function Composer({
   const showMentionColor = hasMentionPicker
   const members = mentionMembers ?? NO_MENTIONS
   const teams = mentionTeams ?? NO_MENTIONS
+  const appearances = useSyncExternalStore(
+    botAppearanceStore.subscribe,
+    botAppearanceStore.getMap,
+    botAppearanceStore.getMap,
+  )
+  const [highlightOwner] = useState(nextMentionHighlightOwner)
+  const canHighlightMentions = supportsMentionHighlights()
 
   const syncHighlight = () => {
     const element = input.current
@@ -347,6 +363,26 @@ export function Composer({
   useEffect(() => {
     syncHighlight()
   }, [ghostVisible])
+
+  useLayoutEffect(() => {
+    if (!canHighlightMentions || ghostVisible || !showMentionColor) return
+    const node = highlightRef.current?.firstChild
+    if (!node || node.nodeType !== Node.TEXT_NODE) return
+    return applyMentionHighlights(
+      highlightOwner,
+      node as Text,
+      mentionHighlights(text, members, teams, appearances),
+    )
+  }, [
+    canHighlightMentions,
+    ghostVisible,
+    showMentionColor,
+    text,
+    members,
+    teams,
+    appearances,
+    highlightOwner,
+  ])
 
   const reportSuggestion = (event: SuggestionEvent, current: ReplySuggestion) => {
     const key = `${current.id}:${event}`
@@ -854,7 +890,11 @@ export function Composer({
                 ) : (
                   showMentionColor && (
                     <>
-                      <MentionText text={text} members={members} teams={teams} plain />
+                      {canHighlightMentions ? (
+                        text
+                      ) : (
+                        <MentionText text={text} members={members} teams={teams} plain />
+                      )}
                       {text.endsWith('\n') ? <br /> : null}
                     </>
                   )

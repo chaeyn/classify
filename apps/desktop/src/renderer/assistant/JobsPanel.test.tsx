@@ -219,7 +219,7 @@ describe('JobsPanel', () => {
     expect(await screen.findByRole('dialog', { name: 'New Worker' })).toBeTruthy()
   })
 
-  it('shows no device chip for a Worker on the main device', () => {
+  it('shows the device chip for a Worker on the main device', () => {
     const onMain: JobView = {
       ...build,
       id: 'main',
@@ -234,8 +234,9 @@ describe('JobsPanel', () => {
     }
     renderPanel([onMain], [], { server: { kind: 'connected' } })
     expect(screen.getByText('Deploy release')).toBeTruthy()
-    expect(screen.queryByText('Home server')).toBeNull()
     expect(screen.queryByText('the main device')).toBeNull()
-    expect(document.querySelector('.worker-device-chip')).toBeNull()
+    const chip = screen.getByText('Home server').closest('.worker-device-chip')
+    expect(chip?.getAttribute('title')).toBe('Home server · the main device')
+    expect(document.querySelectorAll('.worker-device-chip')).toHaveLength(1)
   })
 })

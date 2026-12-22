@@ -1221,15 +1221,17 @@ html:lang(ko)
 .team-row-name {
   overflow: hidden;
   color: var(--text-primary);
-  font-size: var(--tab-pane-team-header);
+  font-size: var(--text-sm);
   font-weight: var(--weight-medium);
+  line-height: var(--leading-tight);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .team-row-count {
   color: var(--text-quaternary);
-  font-size: var(--tab-pane-team-header);
+  font-size: var(--text-xs);
+  line-height: var(--leading-tight);
 }
 
 .team-dialog {
@@ -1385,6 +1387,7 @@ html:lang(ko)
 }
 
 .team-plan-title {
+  padding-inline: var(--space-1);
   color: var(--text-tertiary);
   font-size: var(--text-2xs);
   font-weight: var(--weight-medium);
@@ -6502,7 +6505,7 @@ button.library-row:hover {
   flex-wrap: wrap;
   justify-content: center;
   gap: var(--space-2) var(--space-3);
-  width: calc(4 * var(--size-avatar-md) + 3 * var(--space-3));
+  width: calc(5 * var(--size-avatar-md) + 4 * var(--space-3));
   max-inline-size: 100%;
   margin-inline: auto;
 }
