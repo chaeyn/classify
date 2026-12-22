@@ -73,6 +73,7 @@ import {
   hasSeats,
   isServerTeam,
   mergeTeamThread,
+  teamChatKeys,
   teamMemberKey,
   teamMemberKeys,
   teamTurnIds,
@@ -1419,6 +1420,38 @@ export function selectKeyedQueueFrom(
   return sessionKeys.flatMap((sessionKey) =>
     queueOf(queues, pendingQueues, sessionKey).map((item) => ({ sessionKey, item })),
   )
+}
+
+export function selectTeamKeyedQueue(
+  queues: AssistantState['queues'],
+  pendingQueues: AssistantState['pendingQueues'],
+  team: BotTeam | null | undefined,
+  transcripts: AssistantState['transcripts'],
+): KeyedQueueItem[] {
+  const entries = selectKeyedQueueFrom(queues, pendingQueues, teamChatKeys(team))
+  if (!team || !hasSeats(team)) return entries
+  const teamTranscript = transcripts[team.sessionKey]
+  if (teamTranscript?.status !== 'ready') return entries
+  const storedPosts = new Set(
+    teamTranscript.messages.flatMap((message) =>
+      message.team?.conversation === team.id &&
+      message.team.post === message.id &&
+      message.team.turn === null
+        ? [message.id]
+        : [],
+    ),
+  )
+  if (storedPosts.size === 0) return entries
+  const seats = new Set(Object.values(team.seatKeys))
+  return entries.filter(({ sessionKey, item }) => {
+    if (!seats.has(sessionKey) || item.waitingFor !== undefined) return true
+    const transcript = transcripts[sessionKey]
+    if (transcript?.status !== 'ready') return true
+    const message = transcript.messages.find((row) => row.id === item.messageId)
+    const tag = message?.team
+    if (!message || message.planStep || !tag || tag.role === 'work') return true
+    return !(tag.conversation === team.id && storedPosts.has(tag.post))
+  })
 }
 
 export function keyedQueueAction(
