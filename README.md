@@ -2,12 +2,23 @@
 
 [한국어](README.ko.md)
 
-**Your own AI bots, on your machines.**
-Chat, terminals, files, and notes, with the subscriptions you already have.
+**Your own team of AI bots, in one chat.**
+Post once, and only the right bots answer or work. Classify runs on a computer you own, with the AI accounts you already have.
+
+![A team chat where Design, Operations, and Research each answer the post that is for them](images/screenshots/team-dark.png)
 
 Classify is an open-source (Apache-2.0) AI workspace with its own server, **Classify Server**, that runs on a computer you own. The desktop app talks to your server; your bots, memory, and keys stay there.
 
-Website: [classify.chaeyn.com](https://classify.chaeyn.com)
+Website: [classify.chaeyn.com](https://classify.chaeyn.com). If Classify is useful to you, a star on this repository helps other people find it.
+
+## How a team works
+
+1. You post in the team chat. You do not have to name anyone.
+2. A judge model reads the post once and decides who it is for.
+3. The right bot moves. The others skip the post, or get one line to read.
+4. That bot answers. Name several bots with `@`, and each one answers for its own part.
+
+The judge model, Jev, needs your own TypeSafe key. Without one, the team leader decides, and fixed rules are the last fallback. In a benchmark of 57 labelled posts, Jev started 1.1 bot turns per post, against 3.7 (calculated) when every bot gets every post: [how it was measured](docs/benchmarks/team-routing.md).
 
 ## Demo
 
@@ -25,12 +36,18 @@ All screenshots use an invented English demo dataset (`npm run ui:screenshots` r
 | ![Workers](images/screenshots/workers-dark.png)                                           | ![Approval card](images/screenshots/approval-dark.png)    |
 | **Models**: subscriptions, an API key, usage rings                                        | **Connect apps**: four connected, more to add             |
 | ![Models](images/screenshots/models-dark.png)                                             | ![Connect apps](images/screenshots/connect-apps-dark.png) |
-| **Notes vault** with backlinks                                                            | **Team**: the lead hands work to its members              |
+| **Notes vault** with backlinks                                                            | **Team**: each bot answers for its own part               |
 | ![Notes vault](images/screenshots/notes-dark.png)                                         | ![Team chat](images/screenshots/team-dark.png)            |
 
 Light theme: [Workers](images/screenshots/workers-light.png), [Models](images/screenshots/models-light.png), [Notes](images/screenshots/notes-light.png).
 
 ## What you get
+
+**A team of bots**
+
+- Bots share one team chat, and each keeps its own memory, model, and role.
+- Wrong bot? Pick **Let another bot answer** in the post's menu. Classify learns a rule for similar posts, and you can undo it.
+- Import from Claude Code, Codex, and Grok Bot: memory files, skills you wrote, and past sessions, or whole Grok Bot bots with their routines turned off. Classify only reads the originals and never copies sign-ins.
 
 **AI workspace**
 
@@ -58,7 +75,13 @@ Stable releases are published for the macOS arm64 desktop app (current: see [rel
 
 ## Install
 
-About 5 minutes. Full guide: [docs/install.md](docs/install.md). An AI coding agent can follow [INSTALL_FOR_AGENTS.md](INSTALL_FOR_AGENTS.md) ([llms.txt](llms.txt)); it needs no GitHub sign-in.
+About 5 minutes. Full guide: [docs/install.md](docs/install.md).
+
+**With the AI you already use.** Paste this into Claude Code, Codex, or any agent that can run commands on your computer. It needs no GitHub sign-in, and it leaves model sign-ins to you ([llms.txt](llms.txt)).
+
+```text
+Install Classify on this computer. Follow https://github.com/chaeyn/classify/blob/main/INSTALL_FOR_AGENTS.md
+```
 
 **On a Mac (Apple Silicon).** Install the desktop app. It installs and runs Classify Server on this Mac when it first opens, so you need no Node or npm.
 

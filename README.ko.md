@@ -2,12 +2,23 @@
 
 [English](README.md)
 
-**내 컴퓨터에서 도는 나만의 AI 봇.**
-이미 쓰고 있는 구독으로 채팅, 터미널, 파일, 노트를 한 곳에서 써요.
+**한 방에 모인 내 AI 봇 팀.**
+한마디만 남기면 맡을 봇만 답하고 일해요. Classify는 내 컴퓨터에서 돌고, 쓰던 AI 계정을 그대로 써요.
+
+![팀 채팅에서 Design, Operations, Research가 각자 맡은 글에 직접 답해요](images/screenshots/team-dark.png)
 
 Classify는 오픈소스(Apache-2.0) AI 워크스페이스예요. 내가 가진 컴퓨터에서 도는 전용 서버 **Classify Server**가 있고, 데스크톱 앱은 이 서버와 대화해요. 봇, 메모리, 키는 서버에 남아요.
 
-웹사이트: [classify.chaeyn.com](https://classify.chaeyn.com)
+웹사이트: [classify.chaeyn.com](https://classify.chaeyn.com). Classify가 쓸 만했다면 이 저장소에 Star를 눌러 주세요. 다른 사람이 찾는 데 도움이 돼요.
+
+## How a team works
+
+1. 팀 채팅에 글을 올려요. 누구를 부르지 않아도 돼요.
+2. 판단하는 모델이 글을 한 번 읽고 누가 맡을지 정해요.
+3. 맡을 봇만 움직여요. 다른 봇은 건너뛰거나 한 줄만 받아 읽어요.
+4. 맡은 봇이 직접 답해요. `@`로 여러 봇을 부르면 각자 맡은 일에 답해요.
+
+판단하는 모델 Jev를 쓰려면 내 TypeSafe 키가 필요해요. 키가 없으면 팀 리더가 정하고, 그것도 안 되면 정해진 규칙을 따라요. 정답을 붙인 시험용 글 57개에서 Jev는 글 하나에 봇을 1.1번 움직였어요. 모든 봇이 모든 글을 받으면 3.7번이에요(계산값). [어떻게 쟀는지 보기 (English)](docs/benchmarks/team-routing.md)
 
 ## Demo
 
@@ -25,12 +36,18 @@ Dev 봇에게 테스트가 왜 가끔 실패하는지 물어요. 봇이 파일�
 | ![Workers](images/screenshots/workers-dark.png)               | ![Approval card](images/screenshots/approval-dark.png)    |
 | **Models**: 구독, API 키, 사용량 링                           | **Connect apps**: 연결된 앱 넷과 더 연결할 앱             |
 | ![Models](images/screenshots/models-dark.png)                 | ![Connect apps](images/screenshots/connect-apps-dark.png) |
-| **노트 보관함**과 백링크                                      | **Team**: 리더가 멤버들에게 일을 나눠요                   |
+| **노트 보관함**과 백링크                                      | **Team**: 봇마다 맡은 일에 직접 답해요                    |
 | ![Notes vault](images/screenshots/notes-dark.png)             | ![Team chat](images/screenshots/team-dark.png)            |
 
 라이트 테마: [Workers](images/screenshots/workers-light.png), [Models](images/screenshots/models-light.png), [Notes](images/screenshots/notes-light.png).
 
 ## What you get
+
+**봇 팀**
+
+- 봇들이 팀 채팅방 하나를 같이 쓰고, 메모리와 모델, 역할은 봇마다 따로 가져요.
+- 엉뚱한 봇이 답했다면 글 메뉴에서 **다른 봇에게 답변 맡기기**를 고르세요. 비슷한 글에 쓸 규칙을 배우고, 되돌릴 수도 있어요.
+- Claude Code, Codex, Grok Bot에서 가져와요. 메모리 파일, 직접 만든 스킬, 지난 작업 기록을 옮기고, Grok Bot은 봇째로 옮겨요(루틴은 꺼진 채로 와요). 원본은 읽기만 하고 로그인 정보는 복사하지 않아요.
 
 **AI 워크스페이스**
 
@@ -58,7 +75,13 @@ Dev 봇에게 테스트가 왜 가끔 실패하는지 물어요. 봇이 파일�
 
 ## Install
 
-약 5분이 걸려요. 전체 안내: [docs/install.md](docs/install.md) (영어). AI 코딩 에이전트는 [INSTALL_FOR_AGENTS.md](INSTALL_FOR_AGENTS.md) ([llms.txt](llms.txt))를 따라 할 수 있고, GitHub 로그인이 필요 없어요.
+약 5분이 걸려요. 전체 안내: [docs/install.md](docs/install.md) (영어).
+
+**쓰던 AI에게 맡기기.** Claude Code나 Codex처럼 내 컴퓨터에서 명령을 실행할 수 있는 AI에게 붙여넣으세요. GitHub 로그인은 필요 없고, 모델 로그인만 직접 하면 돼요 ([llms.txt](llms.txt)).
+
+```text
+이 컴퓨터에 Classify를 설치해 줘. 이 문서대로 하면 돼: https://github.com/chaeyn/classify/blob/main/INSTALL_FOR_AGENTS.md
+```
 
 **Mac(Apple Silicon)에서.** 데스크톱 앱을 설치해요. 앱을 처음 열 때 이 Mac에 Classify Server를 설치하고 실행하므로 Node나 npm이 필요 없어요.
 
