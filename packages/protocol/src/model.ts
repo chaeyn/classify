@@ -1870,6 +1870,12 @@ export const workerModel = string({
   message: "must be a model id of letters, digits, and . _ : / @ -",
 });
 
+export const workerDefault = object(
+  { scope: oneOf(["workspace", "bot"]), target: string({ min: 1, max: 4096 }) },
+  { engine: workerEngine, model: workerModel },
+);
+export type WorkerDefault = Infer<typeof workerDefault>;
+
 export const worker = object(
   {
   id,

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { ADAPTER_NAMES, type Worker, type WorkerAdapter, type WorkerLinks } from "@chaeyn/maru-protocol";
+import { ADAPTER_NAMES, type Worker, type WorkerAdapter, type WorkerDefault, type WorkerLinks } from "@chaeyn/maru-protocol";
 import { UsageError } from "../daemon/errors.js";
 import { deviceIdFor } from "./device-ref.js";
 import { callMethod } from "./client.js";
@@ -51,7 +51,19 @@ export type WorkerArgs =
   | { readonly action: "stop"; readonly id: string }
   | { readonly action: "rerun"; readonly id: string }
   | { readonly action: "dismiss"; readonly id: string }
-  | { readonly action: "switch"; readonly id: string; readonly account: string };
+  | { readonly action: "switch"; readonly id: string; readonly account: string }
+  | { readonly action: "default-ls" }
+  | {
+      readonly action: "default-set";
+      readonly scope: WorkerDefault["scope"];
+      readonly target: string;
+      readonly engine?: string;
+      readonly model?: string;
+    }
+  | { readonly action: "default-clear"; readonly scope: WorkerDefault["scope"]; readonly target: string };
+
+const DEFAULT_SET_USAGE = "usage: classify worker default set (--bot <id> | --workspace <folder>) [--engine <name>] [--model <tier or model id>]";
+const DEFAULT_CLEAR_USAGE = "usage: classify worker default clear (--bot <id> | --workspace <folder>)";
 
 export const WORKER_USAGE = `  worker ls [--bot <id> | --team <id>] [--finished-before <iso>]
   worker start --title <title> --kind <kind> --prompt <text>
@@ -70,10 +82,16 @@ export const WORKER_USAGE = `  worker ls [--bot <id> | --team <id>] [--finished-
   worker rerun --id <id>
   worker dismiss --id <id>
   worker switch --id <id> --account <id>
+  worker default ls                    list the standing Worker defaults
+  worker default set (--bot <id> | --workspace <folder>) [--engine <name>] [--model <tier or model id>]
+                                       set a Worker engine and model default for a bot or folder
+  worker default clear (--bot <id> | --workspace <folder>)
+                                       remove a standing Worker default
 `;
 
 type Bag = {
   bot?: string;
+  workspace?: string;
   team?: string;
   conversation?: string;
   title?: string;
@@ -110,7 +128,8 @@ export function parseWorkerArgs(argv: readonly string[]): WorkerArgs {
   if (action === "rerun") return { action, id: onlyId(rest, "usage: classify worker rerun --id <id>") };
   if (action === "dismiss") return { action, id: onlyId(rest, "usage: classify worker dismiss --id <id>") };
   if (action === "switch") return parseSwitch(rest);
-  throw new UsageError("usage: classify worker ls | start | update | finish | inbox | steer | stop | rerun | dismiss | switch");
+  if (action === "default") return parseDefault(rest);
+  throw new UsageError("usage: classify worker ls | start | update | finish | inbox | steer | stop | rerun | dismiss | switch | default");
 }
 
 export async function runWorker(args: WorkerArgs, socketPath: string, options: RunOptions): Promise<CliResult> {
@@ -213,6 +232,30 @@ export async function runWorker(args: WorkerArgs, socketPath: string, options: R
       }
       return { exitCode: 0, stdout: `switched ${moved.id} to ${args.account}\n`, stderr: "" };
     }
+    case "default-ls": {
+      const { defaults } = await callMethod(socketPath, "worker.default.list", {}, undefined, env);
+      return { exitCode: 0, stdout: formatWorkerDefaults(defaults), stderr: "" };
+    }
+    case "default-set": {
+      const set = await callMethod(
+        socketPath,
+        "worker.default.set",
+        {
+          scope: args.scope,
+          target: args.target,
+          key: randomUUID(),
+          ...(args.engine === undefined ? {} : { engine: args.engine }),
+          ...(args.model === undefined ? {} : { model: args.model }),
+        },
+        undefined,
+        env,
+      );
+      return { exitCode: 0, stdout: `set ${formatWorkerDefault(set)}\n`, stderr: "" };
+    }
+    case "default-clear": {
+      await callMethod(socketPath, "worker.default.clear", { scope: args.scope, target: args.target, key: randomUUID() }, undefined, env);
+      return { exitCode: 0, stdout: `cleared ${args.scope}  ${args.target}\n`, stderr: "" };
+    }
   }
 }
 
@@ -266,7 +309,7 @@ function parseStart(argv: readonly string[]): WorkerArgs {
 
 function parseUpdate(argv: readonly string[]): WorkerArgs {
   const bag = parseFlags(argv);
-  if (bag.positionals.length > 0 || bag.bot !== undefined || bag.team !== undefined || bag.conversation !== undefined || bag.prompt !== undefined || bag.kind !== undefined || bag.engine !== undefined || bag.model !== undefined || bag.folder !== undefined || bag.device !== undefined || bag.finishedBefore !== undefined || bag.adapter !== undefined || bag.adapterArgs !== undefined || bag.env !== undefined || bag.account !== undefined) {
+  if (bag.positionals.length > 0 || bag.bot !== undefined || bag.workspace !== undefined || bag.team !== undefined || bag.conversation !== undefined || bag.prompt !== undefined || bag.kind !== undefined || bag.engine !== undefined || bag.model !== undefined || bag.folder !== undefined || bag.device !== undefined || bag.finishedBefore !== undefined || bag.adapter !== undefined || bag.adapterArgs !== undefined || bag.env !== undefined || bag.account !== undefined) {
     throw new UsageError("usage: classify worker update --id <id>");
   }
   if (bag.id === undefined) throw new UsageError("usage: classify worker update --id <id>");
@@ -314,9 +357,45 @@ function onlyId(argv: readonly string[], usage: string): string {
   return bag.id;
 }
 
+function parseDefault(argv: readonly string[]): WorkerArgs {
+  const [action, ...rest] = argv;
+  if (action === "ls") {
+    if (rest.length > 0) throw new UsageError("worker default ls takes no arguments");
+    return { action: "default-ls" };
+  }
+  if (action === "set") {
+    const bag = parseFlags(rest);
+    if (bag.positionals.length > 0 || extra(bag, ["bot", "workspace", "engine", "model"])) {
+      throw new UsageError(DEFAULT_SET_USAGE);
+    }
+    const target = defaultTarget(bag, DEFAULT_SET_USAGE);
+    if (bag.engine === undefined && bag.model === undefined) throw new UsageError(DEFAULT_SET_USAGE);
+    return {
+      action: "default-set",
+      scope: target.scope,
+      target: target.target,
+      ...(bag.engine === undefined ? {} : { engine: bag.engine }),
+      ...(bag.model === undefined ? {} : { model: bag.model }),
+    };
+  }
+  if (action === "clear") {
+    const bag = parseFlags(rest);
+    if (bag.positionals.length > 0 || extra(bag, ["bot", "workspace"])) throw new UsageError(DEFAULT_CLEAR_USAGE);
+    return { action: "default-clear", ...defaultTarget(bag, DEFAULT_CLEAR_USAGE) };
+  }
+  throw new UsageError("usage: classify worker default ls | set | clear");
+}
+
+function defaultTarget(bag: Bag, usage: string): { readonly scope: WorkerDefault["scope"]; readonly target: string } {
+  if (bag.bot !== undefined && bag.workspace === undefined) return { scope: "bot", target: bag.bot };
+  if (bag.workspace !== undefined && bag.bot === undefined) return { scope: "workspace", target: bag.workspace };
+  throw new UsageError(usage);
+}
+
 function extra(bag: Bag, allowed: readonly (keyof Bag)[]): boolean {
   const keys: (keyof Bag)[] = [
     "bot",
+    "workspace",
     "team",
     "conversation",
     "title",
@@ -423,7 +502,7 @@ function parseFlags(argv: readonly string[]): Bag {
 }
 
 function flagValue(token: string): { flag: string; inline: string | null } | null {
-  const known = ["--bot", "--team", "--conversation", "--title", "--prompt", "--id", "--kind", "--engine", "--model", "--folder", "--device", "--status", "--progress", "--activity", "--finished-before", "--url", "--pr", "--log", "--adapter", "--adapter-arg", "--env", "--account"];
+  const known = ["--bot", "--workspace", "--team", "--conversation", "--title", "--prompt", "--id", "--kind", "--engine", "--model", "--folder", "--device", "--status", "--progress", "--activity", "--finished-before", "--url", "--pr", "--log", "--adapter", "--adapter-arg", "--env", "--account"];
   for (const flag of known) {
     if (token === flag) return { flag, inline: null };
     const prefix = `${flag}=`;
@@ -450,6 +529,7 @@ function take(
 function assign(bag: Bag, flag: string, value: string): void {
   if (value.length === 0) throw new UsageError(`missing value for ${flag}`);
   if (flag === "--bot") bag.bot = single(bag.bot, flag, value);
+  else if (flag === "--workspace") bag.workspace = single(bag.workspace, flag, value);
   else if (flag === "--team") bag.team = single(bag.team, flag, value);
   else if (flag === "--conversation") bag.conversation = single(bag.conversation, flag, value);
   else if (flag === "--title") bag.title = single(bag.title, flag, value);
@@ -490,6 +570,15 @@ function oneOf<T extends string>(allowed: readonly T[], value: string, message: 
   const found = allowed.find((item) => item === value);
   if (found === undefined) throw new UsageError(message);
   return found;
+}
+
+function formatWorkerDefaults(defaults: readonly WorkerDefault[]): string {
+  if (defaults.length === 0) return "no Worker defaults\n";
+  return defaults.map((entry) => `${formatWorkerDefault(entry)}\n`).join("");
+}
+
+function formatWorkerDefault(entry: WorkerDefault): string {
+  return `${entry.scope}  ${entry.target}  engine ${entry.engine ?? "-"}  model ${entry.model ?? "-"}`;
 }
 
 function formatWorkers(workers: readonly Worker[]): string {
