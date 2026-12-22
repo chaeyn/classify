@@ -8,6 +8,35 @@ and release versions are dates, `YYYYMMDD.N` ([ADR 0028](docs/adr/0028-date-vers
 Pull requests are merged with a merge commit, and release-please lists both the PR title (with its `#N` link) and each `feat`, `fix`, and `perf` commit from the branch. A change can therefore appear more than once.
 The steps that publish this version are in [docs/releasing.md](docs/releasing.md).
 
+## [20261222.2](https://github.com/chaeyn/classify/compare/v20261222.1.0...v20261222.2.0) (2026-12-22)
+
+
+### Features
+
+* **desktop:** add local team order storage ([9f0b5ae](https://github.com/chaeyn/classify/commit/9f0b5ae55cc85e2e253c774f413ca29c4842485a))
+* **desktop:** reorder teams in the sidebar ([7fede64](https://github.com/chaeyn/classify/commit/7fede6459d082087052fbd75b33847d538bb8250))
+* **desktop:** reorder teams in the sidebar and save the order ([#2418](https://github.com/chaeyn/classify/issues/2418)) ([fdcf10b](https://github.com/chaeyn/classify/commit/fdcf10b8e7a99f8ac391b98f162c7e044b0c4b69))
+* **mobile:** add Read aloud to chat replies ([a104eac](https://github.com/chaeyn/classify/commit/a104eac382d811e1f23631d452cd91036059f59f))
+* **mobile:** add Teams section and Read aloud to match desktop ([#2420](https://github.com/chaeyn/classify/issues/2420)) ([b8a3daa](https://github.com/chaeyn/classify/commit/b8a3daa014564db18faacc8d2c95fcdbd0550103)), refs [#2412](https://github.com/chaeyn/classify/issues/2412)
+* **mobile:** add Teams section to home screen ([e6f5838](https://github.com/chaeyn/classify/commit/e6f583890f9fe4d3bfce66ad1852d9ff46a60599))
+* **web:** add pointer and entrance interactions to the landing page ([#2405](https://github.com/chaeyn/classify/issues/2405)) ([7ca2fe3](https://github.com/chaeyn/classify/commit/7ca2fe37941ae03fd151a3e2d9b001fa95302234))
+* **web:** draw a link preview card from the hero ([0009646](https://github.com/chaeyn/classify/commit/00096462a94d29734e9d0ac87ae98d2997e0d71e))
+* **web:** make the link preview look like the hero ([#2414](https://github.com/chaeyn/classify/issues/2414)) ([e525f88](https://github.com/chaeyn/classify/commit/e525f8881ba633f2cb8db347dc210c2a04490b77))
+* **web:** use the new card as the link preview ([e7d8ff1](https://github.com/chaeyn/classify/commit/e7d8ff104e88b12f1eb4570e77eece8e8278ac85))
+
+
+### Bug Fixes
+
+* **desktop:** avoid a second status role in the sidebar ([b3ae905](https://github.com/chaeyn/classify/commit/b3ae9054d531860bb5655bef4ff35a95a69f2911))
+* **desktop:** hide the Worker device chip for main-device Workers ([07aaae1](https://github.com/chaeyn/classify/commit/07aaae1bd03c9a2ca5f74ef0f48c3afafc6e6a91))
+* **desktop:** hide the Worker device chip for main-device Workers ([#2419](https://github.com/chaeyn/classify/issues/2419)) ([f657f64](https://github.com/chaeyn/classify/commit/f657f64c64b8daac20f122d16ce51ad29a2d74d1))
+* **desktop:** keep the right rail open when focus leaves chat ([79382c2](https://github.com/chaeyn/classify/commit/79382c2b5175f3b46af2cff81841fab0e1b9a338))
+* **desktop:** load a chat left loading by the default view ([cb39936](https://github.com/chaeyn/classify/commit/cb399364c7ae31eb1bf58ab70292cfe1e4b3d280))
+* **desktop:** load a chat left loading by the default view ([#2424](https://github.com/chaeyn/classify/issues/2424)) ([e419880](https://github.com/chaeyn/classify/commit/e41988075c701a18653c54caa093e1bd3f971e7b)), refs [#2423](https://github.com/chaeyn/classify/issues/2423)
+* **desktop:** stop focus changes from opening the right rail ([#2422](https://github.com/chaeyn/classify/issues/2422)) ([38b0340](https://github.com/chaeyn/classify/commit/38b0340757d9ab3d317f8c8a6808d089b8c88faf))
+* **mobile:** add expo-asset peer dependency for expo-audio ([97098d1](https://github.com/chaeyn/classify/commit/97098d1199dae24648b7c1cfb7396f14649bcb40))
+* **mobile:** keep read aloud typecheck and lint clean ([f6f2702](https://github.com/chaeyn/classify/commit/f6f2702c3eb1a7ce5425d3588142ae99ac5c784d))
+
 ## [20261222.1](https://github.com/chaeyn/classify/compare/v20261222.0.0...v20261222.1.0) (2026-12-22)
 
 
