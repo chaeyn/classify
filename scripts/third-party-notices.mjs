@@ -237,9 +237,13 @@ function licenseChoices(raw) {
     .filter(Boolean);
 }
 
+function licenseTokens(raw) {
+  return raw.replace(/[()]/g, "").split(/\s+(?:OR|AND)\s+|\/|\s+/).filter(Boolean);
+}
+
 function chooseLicense(raw, licenseText) {
   if (ALLOWED_LICENSES.has(raw)) return raw;
-  const tokens = raw.split(/\s+(?:OR|AND)\s+|\/|\s+/).filter(Boolean);
+  const tokens = licenseTokens(raw);
   const already =
     !DISALLOWED_PATTERN.test(raw) &&
     tokens.length > 0 &&
@@ -350,7 +354,7 @@ function assertAllowedLicenses(packages) {
       bad.push(`${id}: disallowed or unknown license "${p.license}"`);
       continue;
     }
-    const tokens = p.license.split(/\s+(?:OR|AND)\s+|\/|\s+/).filter(Boolean);
+    const tokens = licenseTokens(p.license);
     const ok =
       ALLOWED_LICENSES.has(p.license) ||
       (tokens.length > 0 && tokens.every((t) => ALLOWED_LICENSES.has(t)));

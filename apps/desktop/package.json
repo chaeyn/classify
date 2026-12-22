@@ -42,6 +42,7 @@
     "@radix-ui/react-tabs": "^1.2.5",
     "@radix-ui/react-tooltip": "^1.5.0",
     "codemirror": "^6.0.2",
+    "docx-preview": "^0.4.1",
     "electron-updater": "^6.8.11",
     "ghostty-web": "0.4.0",
     "hast-util-to-jsx-runtime": "^2.3.7",
