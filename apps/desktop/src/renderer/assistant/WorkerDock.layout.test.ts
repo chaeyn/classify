@@ -95,10 +95,9 @@ const worker = (index: number): WorkerView =>
     progress: 'Editing release-notes-' + index + '.md',
     agentId: 'research',
     engine: 'claude',
-    deviceId: 'dev-primary',
+    deviceId: 'dev-joined',
     deviceName: 'Home server',
-    placement: 'the main device',
-    devicePrimary: true,
+    placement: 'pinned for this job',
   }) as unknown as WorkerView
 
 const state = {
