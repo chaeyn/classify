@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { FeatureMissingError, type Conversation, type TeamRoute, type TeamRouteLogRow } from "@chaeyn/maru-protocol";
+import { FeatureMissingError, type BotApplyChange, type Conversation, type TeamRoute, type TeamRouteLogRow } from "@chaeyn/maru-protocol";
 import { DaemonError, UsageError } from "../daemon/errors.js";
 import { callMethod } from "./client.js";
 import {
@@ -30,7 +30,7 @@ export type TeamArgs =
       readonly coordinator?: string;
       readonly members?: readonly string[];
     }
-  | { readonly action: "rm"; readonly id: string }
+  | { readonly action: "rm"; readonly ids: readonly string[] }
   | { readonly action: "reroute"; readonly post: string; readonly bot: string }
   | { readonly action: "handoff"; readonly bot: string }
   | {
@@ -45,7 +45,7 @@ export const TEAM_USAGE = `  team add <id> --title <title> --coordinator <bot> -
                                        add a team
   team set <id> [--title <title>] [--coordinator <bot>] [--member <bot> ...]
                                        change a team
-  team rm <id>                         delete a team
+  team rm <id> [<id> ...]              delete teams; several ids share one approval card
   team reroute <post> <bot>            let another member answer a team post
   team handoff <bot>                   hand the team post you answer to another member
   team route-log [--since <date>] [--json|--jsonl]
@@ -54,7 +54,7 @@ ${TEAM_MEMORY_USAGE}${TEAM_ROUTING_USAGE}`;
 
 const ADD_USAGE = "usage: classify team add <id> --title <title> --coordinator <bot> --member <bot>";
 const SET_USAGE = "usage: classify team set <id> [--title <title>] [--coordinator <bot>] [--member <bot>]";
-const RM_USAGE = "usage: classify team rm <id>";
+const RM_USAGE = "usage: classify team rm <id> [<id> ...]";
 const REROUTE_USAGE = "usage: classify team reroute <post> <bot>";
 const HANDOFF_USAGE = "usage: classify team handoff <bot>";
 const ROUTE_LOG_USAGE = "usage: classify team route-log [--since <date>] [--json | --jsonl]";
@@ -136,8 +136,23 @@ export async function runTeam(args: TeamArgs, socketPath: string, env?: NodeJS.P
     });
     return formatRouteLog(rows, args.format);
   }
-  await callMethod(socketPath, "team.delete", { id: args.id, key: randomUUID() }, undefined, env);
-  return `removed ${args.id}\n`;
+  if (args.ids.length === 1) {
+    const id = args.ids[0] ?? "";
+    await callMethod(socketPath, "team.delete", { id, key: randomUUID() }, undefined, env);
+    return `removed ${id}\n`;
+  }
+  const changes: readonly BotApplyChange[] = args.ids.map((id) => ({ method: "team.delete", id }));
+  try {
+    const result = await callMethod(socketPath, "bot.apply", { key: randomUUID(), changes }, undefined, env);
+    return result.applied
+      .map((entry) => (entry.method === "team.update" ? `updated ${entry.id}\n` : `removed ${entry.id}\n`))
+      .join("");
+  } catch (error) {
+    if (error instanceof DaemonError && error.code === "unknown_method") {
+      throw new FeatureMissingError({ side: "server", feature: "bot.apply" });
+    }
+    throw error;
+  }
 }
 
 function parseAdd(argv: readonly string[]): TeamArgs {
@@ -168,9 +183,8 @@ function parseSet(argv: readonly string[]): TeamArgs {
 }
 
 function parseRm(argv: readonly string[]): TeamArgs {
-  const [id, ...extra] = argv;
-  if (id === undefined || id.startsWith("-") || extra.length > 0) throw new UsageError(RM_USAGE);
-  return { action: "rm", id };
+  if (argv.length === 0 || argv.some((id) => id.startsWith("-"))) throw new UsageError(RM_USAGE);
+  return { action: "rm", ids: argv };
 }
 
 function parseReroute(argv: readonly string[]): TeamArgs {

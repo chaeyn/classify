@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { APPROVAL_MINUTES_MAX, HANDOFF_MODES, PERMISSION_MODES, TASK_TIERS, type Appearance, type HandoffMode, type PermissionMode, type TaskTierName } from "@chaeyn/maru-protocol";
+import { readFile } from "node:fs/promises";
+import { APPROVAL_MINUTES_MAX, FeatureMissingError, HANDOFF_MODES, PERMISSION_MODES, TASK_TIERS, botApplyChanges, parse, type Appearance, type BotApplyChange, type HandoffMode, type PermissionMode, type TaskTierName } from "@chaeyn/maru-protocol";
 import { formatBotMessageResult } from "../bots/exchange-cap-text.js";
-import { UsageError } from "../daemon/errors.js";
+import { DaemonError, UsageError } from "../daemon/errors.js";
 import { callMethod } from "./client.js";
 
 type ChainEntry = { readonly account: string; readonly model: string };
@@ -26,7 +27,8 @@ export type BotArgs =
   | { readonly action: "templates" }
   | { readonly action: "add"; readonly id: string; readonly name: string; readonly fields: BotFields; readonly ignored?: true }
   | { readonly action: "set"; readonly id: string; readonly fields: BotFields; readonly ignored?: true }
-  | { readonly action: "rm"; readonly id: string }
+  | { readonly action: "rm"; readonly ids: readonly string[] }
+  | { readonly action: "apply"; readonly source: { readonly json: string } | { readonly file: string } }
   | {
       readonly action: "message";
       readonly bot: string;
@@ -50,7 +52,10 @@ export const BOT_USAGE = `  bot ls                               list bots
                [--handoff ask|auto|off|default]  hand over out-of-scope requests
                [--handoff-countdown on|off]      hand over after the countdown when nobody answers
                [--approval-minutes <1-60>|default]  how long an approval waits before it expires
-  bot rm <id>                          archive a bot
+  bot rm <id> [<id> ...]               archive bots; several ids share one approval card
+  bot apply --json <json> | --file <path>
+                                       apply a JSON array of bot.delete, team.delete, and
+                                       team.update changes under one approval card
   bot message [--urgent] <bot> <text>  message another bot; prints started, queued (position N)
                                        or refused. It waits behind that bot's running turn;
                                        --urgent stops that turn and starts now (only for an
@@ -75,7 +80,13 @@ export function parseBotArgs(argv: readonly string[]): BotArgs {
     if (rest.length > 0) throw new UsageError("bot templates takes no arguments");
     return { action };
   }
-  if (action === "rm") return { action, id: one(rest, "usage: classify bot rm <id>") };
+  if (action === "rm") {
+    if (rest.length === 0 || rest.some((id) => id.startsWith("-"))) {
+      throw new UsageError("usage: classify bot rm <id> [<id> ...]");
+    }
+    return { action, ids: rest };
+  }
+  if (action === "apply") return parseApply(rest);
   if (action === "add") {
     const id = rest[0];
     const name = rest[1];
@@ -93,7 +104,51 @@ export function parseBotArgs(argv: readonly string[]): BotArgs {
   }
   if (action === "message") return parseMessage(rest);
   if (action === "file") return parseFile(rest);
-  throw new UsageError("usage: classify bot ls | add | templates | set | rm | message | file");
+  throw new UsageError("usage: classify bot ls | add | templates | set | rm | apply | message | file");
+}
+
+const APPLY_USAGE = "usage: classify bot apply --json <json> | --file <path>";
+
+function parseApply(argv: readonly string[]): BotArgs {
+  const [flag, value, ...extra] = argv;
+  if (value === undefined || value.length === 0 || extra.length > 0) throw new UsageError(APPLY_USAGE);
+  if (flag === "--json") return { action: "apply", source: { json: value } };
+  if (flag === "--file") return { action: "apply", source: { file: value } };
+  throw new UsageError(APPLY_USAGE);
+}
+
+async function readApplyChanges(source: { readonly json: string } | { readonly file: string }): Promise<readonly BotApplyChange[]> {
+  const raw = "json" in source ? source.json : await readFile(source.file, "utf8");
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    throw new UsageError("bot apply needs a JSON array of changes");
+  }
+  const parsed = parse(botApplyChanges, value);
+  if (!parsed.ok) {
+    const issue = parsed.issues[0];
+    throw new UsageError(issue === undefined ? "bot apply needs a JSON array of changes" : `changes${issue.path}: ${issue.message}`);
+  }
+  return parsed.value;
+}
+
+async function applyBotChanges(
+  socketPath: string,
+  changes: readonly BotApplyChange[],
+  env?: NodeJS.ProcessEnv,
+): Promise<string> {
+  try {
+    const result = await callMethod(socketPath, "bot.apply", { key: randomUUID(), changes }, undefined, env);
+    return result.applied
+      .map((entry) => (entry.method === "team.update" ? `updated ${entry.id}\n` : `removed ${entry.id}\n`))
+      .join("");
+  } catch (error) {
+    if (error instanceof DaemonError && error.code === "unknown_method") {
+      throw new FeatureMissingError({ side: "server", feature: "bot.apply" });
+    }
+    throw error;
+  }
 }
 
 export async function runBot(args: BotArgs, socketPath: string, env?: NodeJS.ProcessEnv): Promise<string> {
@@ -132,9 +187,20 @@ export async function runBot(args: BotArgs, socketPath: string, env?: NodeJS.Pro
       );
       return `${bot.id}\n`;
     }
-    case "rm":
-      await callMethod(socketPath, "bot.delete", { id: args.id, key: randomUUID() }, undefined, env);
-      return `removed ${args.id}\n`;
+    case "rm": {
+      if (args.ids.length === 1) {
+        const id = args.ids[0] ?? "";
+        await callMethod(socketPath, "bot.delete", { id, key: randomUUID() }, undefined, env);
+        return `removed ${id}\n`;
+      }
+      return applyBotChanges(
+        socketPath,
+        args.ids.map((id) => ({ method: "bot.delete" as const, id })),
+        env,
+      );
+    }
+    case "apply":
+      return applyBotChanges(socketPath, await readApplyChanges(args.source), env);
     case "message": {
       const result = await callMethod(
         socketPath,
@@ -562,12 +628,6 @@ function parseFile(argv: readonly string[]): BotArgs {
   return baseModifiedAt === undefined
     ? { action: "file-write", bot, path, text }
     : { action: "file-write", bot, path, text, baseModifiedAt };
-}
-
-function one(argv: readonly string[], usage: string): string {
-  const [id, ...extra] = argv;
-  if (id === undefined || id.startsWith("-") || extra.length > 0) throw new UsageError(usage);
-  return id;
 }
 
 function permissionOf(value: string): PermissionMode {
