@@ -1,6 +1,6 @@
 {
   "name": "@chaeyn/maru-server",
-  "version": "20261222.1.0",
+  "version": "20261222.2.0",
   "private": true,
   "description": "Maru Server: the daemon, the maru CLI, the SQLite database and event log, and the provider wire-format proofs.",
   "license": "Apache-2.0",
@@ -50,7 +50,7 @@
     "postbuild": "node scripts/copy-relay.ts"
   },
   "dependencies": {
-    "@chaeyn/maru-memory-import": "20261222.1.0",
+    "@chaeyn/maru-memory-import": "20261222.2.0",
     "@chaeyn/maru-protocol": "0.1.0",
     "@chaeyn/maru-runner": "0.1.0",
     "@chaeyn/maru-sign-in": "0.1.0",
