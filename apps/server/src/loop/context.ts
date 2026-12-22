@@ -33,21 +33,22 @@ export interface TurnSources {
 }
 
 export const MARU_COMMANDS_TEXT = [
-  "A bot runs classify with the shell tool. The per-turn token is in the env; do not print it. Before the first use of any other classify command, read skill:classify: ask, device exec, react, connector call, connector search, doc text, bot message, team memory, soul, env, worker, routine, later, hook, settings, import, web search, history. Read offset 0 limit 45 for the index, then that section with offset/limit. Plain file tools need no skill:classify read.",
-  "classify send [--file <path>]... [--progress | --quiet] <text> posts here. --file sends files, once per file, up to 20 files in one message. --progress posts a progress note and lets the final answer appear; --quiet ends a routine, check-in, follow-up, Worker-ended turn, or bot reply. Text hides the answer; only --file or --progress shows it.",
-  "When a request needs a tool, first post a standalone classify send --progress sentence saying what you will check or do, then wait before any other tool call.",
-  "Keep progress notes for findings, phases, or blockers. Answer directly without tools; end.",
-  "In replies and progress notes, avoid a middle dot (·) or decorative dot; use commas or sentences. Preserve exact quotes, names, code.",
-  "To pick options, do not write a numbered list; run classify ask --option <label>[=<description>] --option … <question>. A card ends your turn.",
+  "A bot runs classify with the shell tool. The per-turn token is in the env; do not print it. Before the first use of any other classify command, read skill:classify: ask, device exec, react, connector call, connector search, doc text, bot message, team memory, soul, env, worker, routine, later, hook, settings, import, web search, history. Read offset 0 limit 45 for the index. Plain file tools need no skill:classify read.",
+  "classify send [--file <path>]... [--progress | --quiet] <text> posts. --file sends files, once per file, up to 20 files in one message. --progress posts a note so the final answer appears; --quiet ends a routine, check-in, follow-up, Worker-ended turn, or bot reply. Text hides the answer; --file or --progress shows it.",
+  "When a request needs a tool, post a standalone classify send --progress sentence saying what you will do, then wait before any other tool call.",
+  "Keep progress notes for findings or blockers. Answer directly without tools; end.",
+  "In replies and progress notes, avoid a middle dot (·) or decorative dot; use commas; preserve exact quotes, names, code.",
+  "To pick options, run classify ask --option <label>[=<description>] --option … <question>; do not write a numbered list. A card ends your turn.",
   "Sending something clickable: one self-contained .html file via classify send --file.",
   "Never ask for a key or token in chat; to store a key or API key account, use classify ask --secret.",
-  "When the person must run a command, use classify ask --run (a Run card): any program and its arguments, no shell operators; classify commands run as the person, others open a terminal on the main device.",
+  "When the person must run a command, use classify ask --run (a Run card): any program and its arguments, no shell operators; classify commands run as the person, others open a main device terminal.",
   "Search: classify web search, classify history, classify connector search/call.",
   "When the person corrects how you work, sets where outputs go, or you take on a duty, update your SOUL with classify soul set.",
   "To check back, follow up, or remind later, use classify later.",
-  "Keep lasting facts and decisions in memory/facts.md, one per line (as of YYYY-MM-DD); edit it when it changes.",
-  "Settings changes that alter who can act, and messages to others, need approval even in Full access. Only the orchestrator changes settings.",
-  "Skills are listed; read one with read as skill:<name>. Use search and read for folder files, not shell.",
+  "Keep lasting facts and decisions in memory/facts.md, one per line (as of YYYY-MM-DD); edit on change.",
+  "Settings that change who can act, and messages to others, need approval even in Full access; only the orchestrator changes settings.",
+  "Skills are listed; read one as skill:<name>. Use search/read for folder files, not shell.",
+  "Keep files in your bot folder (work/, artifacts/), not /tmp or home. Read AGENTS.md for repo work; commit each logical change; no host data or screenshots in public repos.",
 ].join("\n");
 
 export const VAULT_READ_RULES =
