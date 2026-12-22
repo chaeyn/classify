@@ -152,6 +152,45 @@ describe("the vault index", () => {
     expect(after - before).toBeLessThan(3 * 1024 * 1024);
   });
 
+  it("keeps many tasks and links compact in the index", async () => {
+    const root = tempFolder();
+    const tasks = Array.from({ length: 40 }, (_, index) => `- [ ] follow up ${String(index)} with a longer task line`).join("\n");
+    const links = Array.from({ length: 15 }, (_, index) => `[[Note ${String((index + 1) % 300)}]]`).join(" ");
+    const body = `${links}\n${tasks}\n`;
+    for (let index = 0; index < 300; index += 1) writeFileSync(join(root, `Note ${String(index)}.md`), `# Note ${String(index)}\n\n${body}`);
+    const before = settledHeap();
+    const vault = await openVault(root, false);
+    const after = settledHeap();
+    expect(vault.index.get("Note 0.md")?.tasks).toHaveLength(40);
+    expect(vault.index.get("Note 0.md")?.links).toHaveLength(15);
+    expect(after - before).toBeLessThan(1.5 * 1024 * 1024);
+  });
+
+  it("does not watch ignored folders one file at a time", async () => {
+    const root = tempFolder();
+    writeFileSync(join(root, "Note.md"), "note");
+    mkdirSync(join(root, ".git", "objects"), { recursive: true });
+    for (let index = 0; index < 3000; index += 1) writeFileSync(join(root, ".git", "objects", `object-${String(index)}`), "x");
+    const vault = await openVault(root, false);
+    const before = settledHeap();
+    vault.watch();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const after = settledHeap();
+    expect(after - before).toBeLessThan(1024 * 1024);
+  });
+
+  it("watches folders created after the vault opens", async () => {
+    const root = tempFolder();
+    writeFileSync(join(root, "Note.md"), "note");
+    const vault = await openVault(root, false);
+    vault.watch();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    mkdirSync(join(root, "Folder", "Nested"), { recursive: true });
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    writeFileSync(join(root, "Folder", "Nested", "Deep.md"), "marigold grows here");
+    await expect.poll(() => vault.index.get("Folder/Nested/Deep.md") !== undefined, { timeout: 5000 }).toBe(true);
+  });
+
   it("updates the index when a file changes on disk", async () => {
     const root = tempFolder();
     const vault = await openVault(root, false);

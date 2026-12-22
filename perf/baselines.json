@@ -5,9 +5,9 @@
     "totalJsKb": { "value": 15116.7, "marginPct": 5 }
   },
   "server": {
-    "idleRssMb": { "value": 160.5, "marginPct": 25 },
-    "busyRssMb": { "value": 223.6, "marginPct": 25 },
-    "turnStartMs": { "value": 26.9, "marginPct": 200 }
+    "idleRssMb": { "value": 108.2, "marginPct": 25 },
+    "busyRssMb": { "value": 132.6, "marginPct": 25 },
+    "turnStartMs": { "value": 22.7, "marginPct": 200 }
   },
   "tokens": {
     "marginPct": 1,

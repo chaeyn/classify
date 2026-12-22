@@ -1,4 +1,4 @@
-import { readFileSync, watch, type FSWatcher } from "node:fs";
+import { readFileSync, readdirSync, realpathSync, statSync, watch, type FSWatcher } from "node:fs";
 import { lstat, mkdir, readdir, readFile, realpath, rename, stat, writeFile } from "node:fs/promises";
 import { dirname, join, relative, sep } from "node:path";
 import { randomBytes } from "node:crypto";
@@ -88,7 +88,8 @@ export class Vault {
   private readonly rewrite: QueryRewriter | null;
   private readonly committer: Committer | null;
   private readonly log: (message: string) => void;
-  private watcher: FSWatcher | null = null;
+  private watching = false;
+  private readonly watchers = new Map<string, FSWatcher>();
   private readonly pending = new Map<string, NodeJS.Timeout>();
   private readonly memoryPending = new Map<string, Set<string>>();
   private memoryTimer: NodeJS.Timeout | null = null;
@@ -143,6 +144,7 @@ export class Vault {
     flush();
     for (const path of this.index.paths()) if (!found.has(path)) this.index.delete(path);
     indexed.push(...this.fts.sync([], found));
+    this.syncWatchers();
     return indexed;
   }
 
@@ -154,6 +156,7 @@ export class Vault {
     await this.walk(join(this.root, ...folder.split("/")), new Set<string>(), new Set<string>(), batch, flush);
     flush();
     await this.reloadRules();
+    this.syncWatchers();
   }
 
   search(query: string, limit: number, folder?: string, index: NoteIndex = this.index): SearchHit[] {
@@ -315,27 +318,102 @@ export class Vault {
   }
 
   watch(): void {
-    if (this.watcher !== null || this.closed) return;
+    if (this.watching || this.closed) return;
+    this.watching = true;
     try {
-      this.watcher = watch(this.root, { recursive: true }, (_event, name) => {
-        if (name === null) {
-          this.schedule("");
-          return;
-        }
-        this.schedule(nfc(name.split(sep).join("/")));
-      });
-      this.watcher.on("error", (error) => {
-        this.log(`vault watcher failed: ${error.message}`);
-      });
+      this.syncWatchers();
     } catch (error) {
       this.log(`vault watcher did not start: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 
+  private syncWatchers(): void {
+    if (!this.watching || this.closed) return;
+    const dirs = this.watchDirs();
+    for (const [dir, watcher] of this.watchers) {
+      if (dirs.has(dir)) continue;
+      watcher.close();
+      this.watchers.delete(dir);
+    }
+    for (const dir of dirs) {
+      if (this.watchers.has(dir)) continue;
+      try {
+        const watcher = watch(dir, (_event, name) => {
+          this.onWatchChange(dir, name);
+        });
+        watcher.on("error", (error) => {
+          this.log(`vault watcher failed: ${error.message}`);
+        });
+        this.watchers.set(dir, watcher);
+      } catch (error) {
+        this.log(`${dir === this.root ? "vault watcher did not start" : "vault watcher failed"}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+  }
+
+  private watchDirs(): Set<string> {
+    const dirs = new Set<string>();
+    const visited = new Set<string>();
+    const rulesDir = RULES_FILE.split("/")[0] ?? "";
+    const visit = (dir: string): void => {
+      let real: string;
+      try {
+        real = realpathSync(dir);
+      } catch {
+        return;
+      }
+      if (visited.has(real)) return;
+      visited.add(real);
+      dirs.add(dir);
+      let entries;
+      try {
+        entries = readdirSync(dir, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const entry of entries) {
+        const absolute = join(dir, entry.name);
+        if (isSkippedSegment(entry.name)) {
+          if (dir === this.root && entry.name === rulesDir && entry.isDirectory()) dirs.add(absolute);
+          continue;
+        }
+        if (entry.isSymbolicLink() && !contained(absolute, [this.root])) continue;
+        let isDir = entry.isDirectory();
+        if (entry.isSymbolicLink()) {
+          try {
+            isDir = statSync(absolute).isDirectory();
+          } catch {
+            continue;
+          }
+        }
+        if (isDir) visit(absolute);
+      }
+    };
+    visit(this.root);
+    return dirs;
+  }
+
+  private onWatchChange(dir: string, filename: string | Buffer | null): void {
+    if (this.closed) return;
+    if (filename === null) {
+      this.syncWatchers();
+      this.schedule("");
+      return;
+    }
+    const name = nfc(relative(this.root, join(dir, filename.toString())).split(sep).join("/"));
+    if (!name.toLowerCase().endsWith(".md")) {
+      const rulesDir = RULES_FILE.split("/")[0] ?? "";
+      if (name === rulesDir || name === RULES_FILE || !name.split("/").some(isSkippedSegment)) this.syncWatchers();
+      if (name === rulesDir) this.schedule(RULES_FILE);
+    }
+    this.schedule(name);
+  }
+
   async close(): Promise<void> {
     this.closed = true;
-    this.watcher?.close();
-    this.watcher = null;
+    this.watching = false;
+    for (const watcher of this.watchers.values()) watcher.close();
+    this.watchers.clear();
     for (const timer of this.pending.values()) clearTimeout(timer);
     this.pending.clear();
     if (this.memoryTimer !== null) clearTimeout(this.memoryTimer);
