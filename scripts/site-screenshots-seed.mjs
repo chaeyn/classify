@@ -1,32 +1,32 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { TEXT } from "./site-screenshots-text.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const MINUTE = 60_000;
 
-export const PERSON = "Alex Kim";
+export const LANGUAGES = Object.keys(TEXT);
 
 export const BOTS = [
-  { id: "chief", name: "Chief of Staff", role: "Coordinator", avatar: "avatar-04", orchestrator: true },
-  { id: "research", name: "Research", role: "Market research", avatar: "avatar-02" },
-  { id: "dev", name: "Dev", role: "Code and reviews", avatar: "avatar-07" },
-  { id: "ops", name: "Operations", role: "Runs on Maru Server", avatar: "avatar-09" },
-  { id: "design", name: "Design", role: "Product design", avatar: "avatar-11" },
+  { id: "chief", avatar: "flower", color: 7 },
+  { id: "research", avatar: "teardrop", color: 3 },
+  { id: "dev", avatar: "cloud", color: 1 },
+  { id: "ops", avatar: "square", color: 2 },
+  { id: "design", avatar: "gem", color: 4 },
 ];
 
 export const TEAM = {
   id: "launch-week",
-  name: "Launch week",
   coordinator: "chief",
-  members: ["research", "design"],
+  members: ["research", "design", "dev", "ops"],
 };
 
 export const DEVICES = {
-  primary: { id: "home-primary", name: "Home server" },
-  gpu: { id: "dev-gpu", name: "GPU box", sshAlias: "gpu-box" },
-  laptop: { id: "dev-laptop", name: "Laptop" },
-  mac: { id: "dev-mac", name: "Mac" },
+  primary: { id: "home-primary" },
+  gpu: { id: "dev-gpu", sshAlias: "gpu-box" },
+  laptop: { id: "dev-laptop" },
+  mac: { id: "dev-mac" },
 };
 
 const MAIL = "alex@example.com";
@@ -70,19 +70,50 @@ function catalogEntries() {
   }));
 }
 
-export async function seed(server, vault, now = Date.now()) {
+export function seat(bot) {
+  return `${TEAM.id}-${bot}`;
+}
+
+const WORK = ["research", "design"];
+const ROLES = [
+  { bot: "chief", role: "answer" },
+  ...WORK.map((bot) => ({ bot, role: "work" })),
+  { bot: "dev", role: "read" },
+];
+
+function teamPost(text, done) {
+  const over = done.length === WORK.length;
+  return {
+    teamRoute: { backend: "jev", roles: ROLES, done: over ? ["chief", ...done] : done },
+    teamPlan: {
+      answerer: "chief",
+      source: "jev",
+      state: over ? "done" : "running",
+      steps: WORK.map((bot) => ({
+        id: `step-${bot}`,
+        bot,
+        task: text.room.tasks[bot],
+        after: [],
+        ...(done.includes(bot) ? { state: "done", result: text.room.results[bot] } : { state: "running" }),
+      })),
+    },
+  };
+}
+
+export async function seed(server, vault, { lang = "en", phase = "done", now = Date.now() } = {}) {
+  const text = TEXT[lang];
   const ago = (minutes) => new Date(now - minutes * MINUTE).toISOString();
   const ahead = (minutes) => new Date(now + minutes * MINUTE).toISOString();
   let rows = 0;
-  const say = (conversation, kind, text, minutes, extra = {}) => {
+  const say = (conversation, kind, words, minutes, extra = {}) => {
     rows += 1;
-    const id = `row-${rows}`;
+    const id = extra.id ?? `row-${rows}`;
     server.addRow({
       kind,
       id,
       conversation,
       turn: null,
-      text,
+      text: words,
       attachments: [],
       ...(kind === "assistant" ? { post: "reply", model: null } : {}),
       ...extra,
@@ -93,13 +124,13 @@ export async function seed(server, vault, now = Date.now()) {
     return id;
   };
 
-  server.setSettings({ personName: PERSON });
-  server.setPrimaryDevice(DEVICES.primary.name, DEVICES.primary.id);
-  server.addSshDevice(DEVICES.gpu.name, DEVICES.gpu.sshAlias, DEVICES.gpu.id);
+  server.setSettings({ personName: text.person });
+  server.setPrimaryDevice(text.devices.primary, DEVICES.primary.id);
+  server.addSshDevice(text.devices.gpu, DEVICES.gpu.sshAlias, DEVICES.gpu.id);
   for (const key of ["laptop", "mac"])
     server.setDevice({
       id: DEVICES[key].id,
-      name: DEVICES[key].name,
+      name: text.devices[key],
       kind: "joined",
       pairedAt: ago(60 * 24 * 12),
       lastSeenAt: ago(1),
@@ -108,72 +139,59 @@ export async function seed(server, vault, now = Date.now()) {
     });
 
   for (const bot of BOTS) {
-    server.createBot(bot.id, bot.name);
-    server.setAppearance({ bot: bot.id, avatarId: bot.avatar });
+    server.createBot(bot.id, text.bots[bot.id]);
+    server.setAppearance({ bot: bot.id, avatarId: bot.avatar, colorSlot: bot.color });
   }
 
-  say("chief-main", "user", "Send Dana the Q3 report with the summary attached.", 6);
-  say(
-    "chief-main",
-    "assistant",
-    "I drafted the email to Dana with both files attached. It needs your approval before it goes out.",
-    5,
-  );
+  say("chief-main", "user", text.chief.before, 95);
+  say("chief-main", "assistant", text.chief.beforeReply, 94);
+  say("chief-main", "user", text.chief.ask, 6);
+  say("chief-main", "assistant", text.chief.reply, 5);
   server.requestDraft({
     id: "approval-gmail",
     bot: "chief",
-    summary: "Send the Q3 report to Dana",
+    summary: text.chief.summary,
     createdAt: ago(5),
     expiresAt: ahead(20),
     preview: {
       form: "mapped",
       address: "gmail/work",
-      to: "dana.lee@example.com",
-      subject: "Q3 report and summary",
-      body: "Hi Dana,\n\nHere is the Q3 report with a one-page summary. Revenue is up 12% on the quarter, and the three open risks are listed on page 2.\n\nBest,\nAlex",
+      to: text.chief.to,
+      subject: text.chief.subject,
+      body: text.chief.body,
       attachments: ["q3-report.pdf", "q3-summary.md"],
     },
   });
 
-  say("research-main", "user", "Draft a two-page brief on the mid-size logistics software market.", 40);
-  say(
-    "research-main",
-    "assistant",
-    "The brief is in your notes under Research: **Logistics market brief**. The market grows about 9% a year, and buyers rank integrations above price.",
-    12,
-  );
+  say("research-main", "user", text.research.ask, 88);
+  say("research-main", "assistant", text.research.reply, 61);
+  say("research-main", "user", text.research.more, 40);
+  say("research-main", "assistant", text.research.moreReply, 38);
 
-  say("dev-main", "user", "Review the export feature branch and fix anything small.", 32);
-  say(
-    "dev-main",
-    "assistant",
-    "Opened a pull request with 2 fixes and 4 review comments: https://github.com/example/app/pull/128",
-    3,
-  );
+  say("dev-main", "user", text.dev.before, 74);
+  say("dev-main", "assistant", text.dev.beforeReply, 45);
+  say("dev-main", "user", text.dev.ask, 16);
+  say("dev-main", "assistant", text.dev.reply, 15);
 
-  say(
-    "ops-main",
-    "assistant",
-    "**Overnight**\n\n- Two disk alerts on the build runners, both cleared by 03:10.\n- One open incident: search latency, owner on call.\n- The nightly backup finished at 03:12.\n\nNothing needs you before the 10:00 sync.",
-    150,
-    { routine: "srv-digest", routineName: "Morning digest" },
-  );
-  say("ops-main", "user", "Check the archive checksum for last night's backup too.", 44);
-  say("ops-main", "assistant", "The checksum matches the one recorded at 03:12, and the archive restores cleanly on the GPU box.", 42);
+  say("ops-main", "assistant", text.ops.digest, 150, { routine: "srv-digest", routineName: text.ops.digestName });
+  say("ops-main", "user", text.ops.ask, 44);
+  say("ops-main", "assistant", text.ops.reply, 42);
 
-  say("design-main", "user", "Refresh the pricing page mock for the launch.", 70);
-  say(
-    "design-main",
-    "assistant",
-    "The new pricing page mock has three tiers and a monthly or yearly switch. Contrast passes in both themes.",
-    30,
-  );
+  say("design-main", "user", text.design.ask, 70);
+  say("design-main", "assistant", text.design.reply, 68);
 
-  const worker = (id, title, device, minutes, progress, placement, prompt) =>
+  const worker = (key, bot, conversation, device, minutes) => {
+    const { title, progress, placement, prompt, notes } = text.workers[key];
+    const id = `worker-${key}`;
+    if (notes) {
+      server.createWorkerConversation(`${id}-chat`, bot, title);
+      say(`${id}-chat`, "user", prompt, minutes);
+      say(`${id}-chat`, "assistant", notes, 3);
+    }
     server.setWorker({
       id,
-      bot: "dev",
-      conversation: "dev-main",
+      bot,
+      conversation,
       turn: null,
       kind: "local-agent",
       engine: "claude",
@@ -188,39 +206,16 @@ export async function seed(server, vault, now = Date.now()) {
       folder: null,
       placement,
       tmux: null,
-      transcript: null,
+      transcript: notes ? `${id}-chat` : null,
       capabilities: ["steer", "stop", "rerun"],
       links: null,
       startedAt: ago(minutes),
       updatedAt: ago(0),
     });
-  worker(
-    "worker-tests",
-    "Fix the flaky checkout test",
-    DEVICES.gpu.id,
-    14,
-    "Re-running the suite 20 times · 17 of 20 passed",
-    "pinned for this job: the test suite needs the GPU box",
-    "Find why checkout.spec.ts fails one run in ten and fix it.",
-  );
-  worker(
-    "worker-package",
-    "Build the Linux package",
-    DEVICES.primary.id,
-    9,
-    "Packaging the AppImage · step 3 of 5",
-    "the main device",
-    "Build the Linux AppImage from the release branch and run the smoke test.",
-  );
-  worker(
-    "worker-screens",
-    "Check the onboarding screens on macOS",
-    DEVICES.mac.id,
-    5,
-    "Capturing screen 4 of 9",
-    "pinned for this job: needs a macOS desktop",
-    "Open the onboarding flow on macOS and capture every screen.",
-  );
+  };
+  worker("tests", "dev", "dev-main", DEVICES.gpu.id, 14);
+  worker("package", "dev", "dev-main", DEVICES.primary.id, 9);
+  worker("screens", "dev", "dev-main", DEVICES.mac.id, 5);
 
   const windows = (short, week) => ({
     windows: [
@@ -299,8 +294,8 @@ export async function seed(server, vault, now = Date.now()) {
   server.setRoutine({
     id: "srv-digest",
     bot: "ops",
-    name: "Morning digest",
-    prompt: "Summarize overnight alerts, open incidents, and what needs me before the first meeting.",
+    name: text.ops.digestName,
+    prompt: text.ops.digestPrompt,
     schedule: { kind: "weekly", days: [1, 2, 3, 4, 5], times: [{ hour: 8, minute: 0 }], tz: "America/New_York" },
     enabled: true,
     lastRunAt: ago(150),
@@ -310,8 +305,8 @@ export async function seed(server, vault, now = Date.now()) {
   server.setRoutine({
     id: "srv-backup",
     bot: "ops",
-    name: "Nightly backup check",
-    prompt: "Verify the nightly backup finished and the archive checksum matches.",
+    name: text.ops.backupName,
+    prompt: text.ops.backupPrompt,
     schedule: { kind: "weekly", days: [0, 1, 2, 3, 4, 5, 6], times: [{ hour: 3, minute: 30 }], tz: "America/New_York" },
     enabled: true,
     lastRunAt: ago(420),
@@ -319,35 +314,74 @@ export async function seed(server, vault, now = Date.now()) {
     lastRun: { at: ago(420), result: "ok" },
   });
 
-  const team = server.createTeam(TEAM.id, TEAM.name, TEAM.coordinator, TEAM.members);
-  const seats = TEAM.members.map((bot) => ({ bot, conversation: `${TEAM.id}-${bot}` }));
-  for (const seat of seats) {
-    server.importTeam(seat.conversation, TEAM.name, seat.bot);
-    server.updateConversation(seat.conversation, { kind: "seat", team: TEAM.id, title: null });
+  const members = [TEAM.coordinator, ...TEAM.members];
+  const team = server.createTeam(TEAM.id, text.team, TEAM.coordinator, TEAM.members);
+  for (const bot of members) {
+    server.importTeam(seat(bot), text.team, bot);
+    server.updateConversation(seat(bot), { kind: "seat", team: TEAM.id, title: null });
   }
-  server.updateConversation(team.id, { seats });
-  const post = say(
-    TEAM.id,
-    "user",
-    "Get ready for Friday's launch: check how competitors price, and refresh the pricing page.",
-    20,
-    {
-      teamRoute: {
-        backend: "leader",
-        roles: [
-          { bot: "chief", role: "answer" },
-          { bot: "research", role: "work" },
-          { bot: "design", role: "work" },
-        ],
-        done: ["chief", "research", "design"],
-      },
+  server.updateConversation(team.id, { seats: members.map((bot) => ({ bot, conversation: seat(bot) })) });
+  const asked = (words, minutes, bot, reply, replyMinutes) => {
+    const id = say(TEAM.id, "user", words, minutes, {
+      teamRoute: { backend: "jev", roles: [{ bot, role: "answer" }], done: [bot] },
+    });
+    server.updateRow(id, { team: { conversation: TEAM.id, post: id } });
+    say(seat(bot), "assistant", reply, replyMinutes, { team: { conversation: TEAM.id, post: id } });
+  };
+  asked(text.room.copy, 92, "design", text.room.copyReply, 91);
+  asked(text.room.status, 53, "ops", text.room.statusReply, 52);
+
+  let post = `${TEAM.id}-post`;
+  let done = [];
+  const tag = () => ({ team: { conversation: TEAM.id, post } });
+  const room = {
+    id: TEAM.id,
+    open(id = post, minutes = null) {
+      post = id;
+      server.addRow({ kind: "user", id, conversation: TEAM.id, turn: null, text: text.room.post, attachments: [], ...tag() });
+      server.updateRow(id, { createdAt: minutes === null ? new Date().toISOString() : ago(minutes) });
     },
-  );
-  const tag = { team: { conversation: TEAM.id, post } };
-  say(TEAM.id, "assistant", "I will split this. Research checks competitor pricing, and Design refreshes the pricing page mock.", 19, tag);
-  say(seats[0].conversation, "assistant", "Two of three competitors charge per seat. The third bills by shipments, from $0.40 each.", 9, tag);
-  say(seats[1].conversation, "assistant", "The new mock has three tiers and a monthly or yearly switch. Contrast passes in light and dark.", 6, tag);
-  say(TEAM.id, "assistant", "Both are back. Competitors split between per-seat and per-shipment pricing, and the new mock offers three tiers with a yearly switch. I can send the summary to the team channel.", 4, tag);
+    classify(bot) {
+      server.emitTeamClassifying({ conversation: TEAM.id, post, bot });
+    },
+    route() {
+      done = [];
+      server.updateRow(post, teamPost(text, done));
+    },
+    done(bot) {
+      done = [...done, bot];
+      server.updateRow(post, teamPost(text, done));
+    },
+    report(turn, id) {
+      server.addRow({
+        kind: "assistant",
+        id,
+        conversation: TEAM.id,
+        turn,
+        text: text.room.report,
+        post: "reply",
+        attachments: [],
+        model: null,
+        ...tag(),
+      });
+      server.updateRow(id, { createdAt: new Date().toISOString() });
+      server.endTurn(turn, "done");
+    },
+  };
+  if (phase === "done") {
+    room.open(post, 24);
+    room.route();
+    for (const bot of WORK) room.done(bot);
+    say(TEAM.id, "assistant", text.room.report, 6, tag());
+  }
+  if (phase === "routing") room.open(post, 0);
+  if (phase === "working") {
+    room.open(post, 6);
+    room.route();
+    worker("prices", "research", seat("research"), DEVICES.primary.id, 5);
+    worker("page", "design", seat("design"), DEVICES.mac.id, 5);
+    worker("pictures", "design", seat("design"), DEVICES.mac.id, 21);
+  }
 
   const folders = new Set([""]);
   const notes = new Map();
@@ -374,4 +408,5 @@ export async function seed(server, vault, now = Date.now()) {
     return { result: { documents: [] } };
   });
   server.answers.set("usage.list", () => ({ agents: [], checkedAt: ago(1) }));
+  return room;
 }

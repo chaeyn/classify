@@ -1,10 +1,13 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { launch, loadServerFakes, pageReady, pairServer } from "./bench-desktop.mjs";
-import { seed } from "./site-screenshots-seed.mjs";
+import { collapseDock, encode, pressEnter, record, typeText, WINDOW as FILM } from "./demo-gif.mjs";
+import { LANGUAGES, seat, seed } from "./site-screenshots-seed.mjs";
+import { TEXT } from "./site-screenshots-text.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const desktop = path.join(root, "apps", "desktop");
@@ -14,20 +17,62 @@ const assets = path.join(root, "apps", "web", "assets");
 
 export const SIZE = { width: 1440, height: 900, scale: 2 };
 export const OG_WIDTH = 1280;
+const FILM_ZOOM = 1.25;
 
 export const SHOTS = [
-  { name: "workers", data: "demo", themes: ["dark", "light"], site: "hero-workspace", og: true },
-  { name: "approval", data: "demo", themes: ["dark"], site: "showcase-approval" },
-  { name: "team", data: "demo", themes: ["dark"], site: "step-chat" },
-  { name: "models", data: "demo", themes: ["dark", "light"], site: "step-models" },
-  { name: "connect-apps", data: "demo", themes: ["dark"], site: "pillar-connectors" },
-  { name: "notes", data: "demo", themes: ["dark", "light"], site: "pillar-workspace" },
-  { name: "routine", data: "demo", themes: ["dark"], site: "pillar-routine" },
-  { name: "devices", data: "demo", themes: ["dark"], site: "pillar-devices" },
-  { name: "get-started", data: "none", themes: ["dark"], site: "step-setup" },
-  { name: "pair", data: "none", themes: ["dark"], site: "step-pair" },
-  { name: "new-bot", data: "demo", themes: ["dark"], site: "step-bot" },
+  { name: "team", data: "done", themes: ["dark", "light"], og: true, folded: true },
+  { name: "team-room", data: "done", themes: ["dark"], site: true, folded: true, size: { width: 700, height: 800 } },
+  { name: "team-narrow", data: "done", themes: ["dark"], site: true, folded: true, size: { width: 640, height: 760 } },
+  { name: "team-menu", data: "done", themes: ["dark"], site: true },
+  { name: "workers", data: "done", themes: ["dark", "light"], site: true },
+  { name: "approval", data: "done", themes: ["dark"], site: true },
+  { name: "routine", data: "done", themes: ["dark"], site: true },
+  { name: "models", data: "done", themes: ["dark", "light"], site: true },
+  { name: "connect-apps", data: "done", themes: ["dark"] },
+  { name: "notes", data: "done", themes: ["dark", "light"], site: true },
+  { name: "devices", data: "done", themes: ["dark"], site: true },
+  { name: "new-bot", data: "done", themes: ["dark"], site: true },
+  { name: "team-routing", data: "routing", themes: ["dark"], site: true, folded: true },
+  { name: "team-plan", data: "working", themes: ["dark"], site: true },
+  { name: "team-workers", data: "working", themes: ["dark"], site: true },
+  { name: "get-started", data: "none", themes: ["dark"], site: true },
+  { name: "pair", data: "none", themes: ["dark"] },
+  { name: "film", data: "morning", themes: ["dark"], film: true },
 ];
+
+const LABELS = {
+  account: "sidebar.accountMenu",
+  settings: "sidebar.settings",
+  models: "settings.section.models",
+  devices: "settings.section.devices",
+  apps: "sidebar.connectApps",
+  search: "sidebar.titlebar.search",
+  notes: "notes.open",
+  bot: "sidebar.newBot",
+  place: "sidebar.getStarted.step.server",
+  address: "sidebar.getStarted.place.address",
+  answer: "chat.teamRoute.letAnswer",
+  classifying: "chat.thread.classifying",
+  back: "work.pane.back",
+  fold: "sidebar.collapseSidebar",
+  shape: "sidebar.avatar.teardrop",
+  colour: "sidebar.avatarColor.mint",
+};
+
+export function labels(lang) {
+  const folder = path.join(desktop, "src", "shared", "i18n", "messages");
+  const source = readdirSync(folder)
+    .map((file) => readFileSync(path.join(folder, file), "utf8"))
+    .join("\n");
+  return Object.fromEntries(
+    Object.entries(LABELS).map(([name, key]) => {
+      const found = [...source.matchAll(new RegExp(`'${key.replaceAll(".", "\\.")}':\\s*(['"])(.*?)\\1`, "g"))];
+      const words = found[LANGUAGES.indexOf(lang)]?.[2];
+      if (!words) throw new Error(`no ${lang} text for ${key}`);
+      return [name, words.split(" ({")[0]];
+    }),
+  );
+}
 
 const PAGE_INIT = `
   addEventListener("DOMContentLoaded", () => {
@@ -37,7 +82,7 @@ const PAGE_INIT = `
   });
 `;
 
-function enter(name) {
+function enter(name, text, ui) {
   const wait = (test, label, ms = 8000) =>
     new Promise((resolve, reject) => {
       const deadline = performance.now() + ms;
@@ -70,8 +115,8 @@ function enter(name) {
       await wait(() => labelled(label, document.querySelector(".sidebar")), `the ${label} row`)
     ).click();
   const settings = async (tab) => {
-    press(await wait(() => labelled("Account menu"), "the account menu"));
-    (await wait(() => worded(document, "Settings"), "the Settings item")).click();
+    press(await wait(() => labelled(ui.account), "the account menu"));
+    (await wait(() => worded(document, ui.settings), "the Settings item")).click();
     const item = await wait(() => worded(document.querySelector(".modal") ?? document, tab), `the ${tab} tab`);
     press(item);
     await wait(() => item.getAttribute("aria-selected") === "true", `${tab} selected`);
@@ -84,88 +129,153 @@ function enter(name) {
   };
   const states = {
     async workers() {
-      await bot("Dev");
+      await bot(text.bots.dev);
       const row = await wait(
         () =>
           [...document.querySelectorAll(".worker-dock .worker-row")].find((item) =>
-            (item.textContent || "").includes("Fix the flaky checkout test"),
+            (item.textContent || "").includes(text.workers.tests.title),
           ),
         "the worker dock",
       );
       (row.querySelector("button") ?? row).click();
       await wait(
-        () => document.body.textContent.includes("Find why checkout.spec.ts fails"),
+        () => document.body.textContent.includes(text.workers.tests.prompt),
         "the worker panel",
       );
     },
     async approval() {
-      await bot("Chief of Staff");
+      await bot(text.bots.chief);
       await wait(() => document.querySelector(".thread-scroll .draft-card"), "the draft card");
     },
     async team() {
-      await bot("Launch week");
-      await said("Both are back.");
-      await said("Two of three competitors");
+      await bot(text.team);
+      await said(text.room.report.split("\n")[0]);
+    },
+    async "team-narrow"() {
+      await states.team();
+      (await wait(() => labelled(ui.fold), "the sidebar button")).click();
+    },
+    async "team-room"() {
+      await states["team-narrow"]();
+    },
+    async "team-menu"() {
+      await states.team();
+      document.querySelector(".worker-dock .worker-dock-toggle[aria-expanded='true']")?.click();
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      const bubble = [...document.querySelectorAll(".thread-scroll article")].find((item) =>
+        (item.textContent || "").includes(text.room.post),
+      );
+      const box = bubble.getBoundingClientRect();
+      bubble.dispatchEvent(
+        new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: box.right - 330, clientY: box.top + 24 }),
+      );
+      const item = await wait(() => worded(document, ui.answer), "the reroute item");
+      item.focus();
+      item.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+      await wait(() => document.querySelectorAll("[role='menu']").length > 1, "the bot list");
+      return "menu";
+    },
+    async "team-routing"() {
+      await bot(text.team);
+      await said(text.room.post);
+    },
+    async "team-plan"() {
+      await bot(text.team);
+      await wait(() => document.querySelector(".team-plan"), "the plan card");
+    },
+    async "team-workers"() {
+      await states["team-plan"]();
+      const row = await wait(
+        () =>
+          [...document.querySelectorAll(".worker-dock .worker-row")].find((item) =>
+            (item.textContent || "").includes(text.workers.prices.title),
+          ),
+        "the team's Workers",
+      );
+      (row.querySelector("button") ?? row).click();
+      (await wait(() => labelled(ui.back), "the way back to every Worker")).click();
+      await wait(() => document.querySelector(".worker-member-filters"), "the member filter");
+    },
+    async film() {
+      await bot(text.team);
+      await said(text.room.statusReply);
     },
     async models() {
-      await bot("Chief of Staff");
-      await settings("Models");
+      await bot(text.bots.chief);
+      await settings(ui.models);
       await wait(() => document.body.textContent.includes("team@example.com"), "the providers");
     },
     async "connect-apps"() {
-      await bot("Chief of Staff");
-      (await wait(() => labelled("Connect apps"), "Connect apps")).click();
+      await bot(text.bots.chief);
+      (await wait(() => labelled(ui.apps), "Connect apps")).click();
       await wait(() => document.body.textContent.includes("Google Calendar"), "the app grid");
     },
     async notes() {
-      await bot("Research");
-      await said("Logistics market brief");
-      press(await wait(() => labelled("Search (") , "the search button"));
+      await bot(text.bots.research);
+      await said(text.research.more);
+      press(await wait(() => labelled(ui.search), "the search button"));
       const input = await wait(() => document.querySelector("[cmdk-input], [role='combobox'], .palette input"), "the palette");
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "Notes");
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, ui.notes);
       input.dispatchEvent(new Event("input", { bubbles: true }));
       const item = await wait(
-        () => worded(document, "Open notes"),
+        () => worded(document, ui.notes),
         "the Notes action",
       );
       item.click();
       const note = await wait(
-        () => [...document.querySelectorAll("button, [role='treeitem']")].find((entry) => (entry.textContent || "").trim() === "Weekly report"),
-        "the Weekly report entry",
+        () => [...document.querySelectorAll("button, [role='treeitem']")].find((entry) => (entry.textContent || "").trim() === text.note),
+        "the note entry",
       );
       note.click();
-      await wait(() => document.querySelector(".notes-note-title")?.textContent === "Weekly report", "the note");
+      await wait(() => document.querySelector(".notes-note-title")?.textContent === text.note, "the note");
     },
     async routine() {
-      await bot("Operations");
-      await said("Overnight");
+      await bot(text.bots.ops);
+      await said(text.ops.reply.slice(0, 20));
     },
     async devices() {
-      await bot("Chief of Staff");
-      await settings("Devices");
-      await wait(() => document.body.textContent.includes("GPU box"), "the devices");
+      await bot(text.bots.chief);
+      await settings(ui.devices);
+      await wait(() => document.body.textContent.includes(text.devices.gpu), "the devices");
     },
     async "new-bot"() {
-      await bot("Chief of Staff");
-      press(await wait(() => labelled("New bot"), "New bot"));
-      await wait(() => document.querySelector(".modal input, [role='dialog'] input"), "the New bot form");
+      await bot(text.bots.chief);
+      press(await wait(() => labelled(ui.bot), "New bot"));
+      const input = await wait(() => document.querySelector(".modal input, [role='dialog'] input"), "the New bot form");
+      const form = input.closest(".modal, [role='dialog']");
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, text.bots.research);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      for (const label of [ui.shape, ui.colour])
+        [...form.querySelectorAll("button, [role='radio'], input")].find((item) => (item.getAttribute("aria-label") || "").startsWith(label))?.click();
     },
     async "get-started"() {
-      await wait(() => document.body.textContent.includes("Choose where Classify lives"), "Get started");
+      await wait(() => document.body.textContent.includes(ui.place), "Get started");
     },
     async pair() {
       await states["get-started"]();
-      (await wait(() => worded(document, "A computer that already runs Classify"), "the pair choice")).click();
+      (await wait(() => worded(document, ui.address), "the pair choice")).click();
       await wait(() => document.querySelector("input"), "the pair fields");
     },
   };
-  return states[name]().then(rest);
+  return states[name]().then((open) => open === "menu" || rest());
 }
 
 function settle() {
   return new Promise((resolve) =>
     requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 250))),
   );
+}
+
+function waitText(words, ms = 8000) {
+  return new Promise((resolve, reject) => {
+    const deadline = performance.now() + ms;
+    const tick = () => {
+      if ((document.querySelector(".thread-scroll")?.textContent || "").includes(words)) resolve(true);
+      else if (performance.now() > deadline) reject(new Error(`never appeared: ${words}`));
+      else setTimeout(tick, 20);
+    };
+    tick();
+  });
 }
 
 const METRICS = { width: SIZE.width, height: SIZE.height, deviceScaleFactor: SIZE.scale, mobile: false };
@@ -186,66 +296,148 @@ export function parseArgs(argv) {
   return options;
 }
 
-async function withData(data, fakes, work) {
+async function withData(data, lang, fakes, work) {
   if (data === "none") return work({ fake: false });
   const server = await fakes.FakeMaruServer.start();
   let home = null;
   try {
     const { version } = JSON.parse(readFileSync(path.join(desktop, "package.json"), "utf8"));
     server.peer = { version, minDesktop: "0.1.0" };
-    {
-      const [{ createMemoryVault }, { DEMO_SEED }] = await Promise.all([
-        import(pathToFileURL(path.join(renderer, "notes", "memory.ts")).href),
-        import(pathToFileURL(path.join(renderer, "notes", "demoVault.ts")).href),
-      ]);
-      await seed(server, createMemoryVault(DEMO_SEED));
-    }
+    const [{ createMemoryVault }, { DEMO_SEED }] = await Promise.all([
+      import(pathToFileURL(path.join(renderer, "notes", "memory.ts")).href),
+      import(pathToFileURL(path.join(renderer, "notes", "demoVault.ts")).href),
+    ]);
+    const room = await seed(server, createMemoryVault(TEXT[lang].notes ?? DEMO_SEED), { lang, phase: data });
     home = await pairServer(server);
-    return await work({ fake: false, home });
+    return await work({ fake: false, home }, { server, room });
   } finally {
     await server.close();
     if (home) rmSync(home, { recursive: true, force: true, maxRetries: 3 });
   }
 }
 
-async function capture(shots, profile, out) {
+const fileName = (shot, theme) => `${shot.name}-${theme}.png`;
+
+async function reload(cdp, theme, lang) {
+  await cdp.evaluate(
+    (look, language) => {
+      localStorage.setItem("maru.appearance", JSON.stringify({ theme: look }));
+      localStorage.setItem("maru.language", language);
+      localStorage.removeItem("maru.last-chat");
+    },
+    theme,
+    lang,
+  );
+  await cdp.send("Page.reload", { ignoreCache: false });
+  await sleep(300);
+}
+
+async function still(cdp, file, change = {}) {
+  await cdp.send("Emulation.setDeviceMetricsOverride", { ...METRICS, ...change });
+  await cdp.evaluate(settle);
+  const { data } = await cdp.send("Page.captureScreenshot", { format: "png" });
+  writeFileSync(file, Buffer.from(data, "base64"));
+}
+
+async function shootFilm(cdp, { server, room }, lang, out) {
+  const text = TEXT[lang];
+  const work = mkdtempSync(path.join(tmpdir(), "classify-film-"));
+  const turns = {};
+  const act = async (bot, at, status) => {
+    server.step(turns[bot].id, `film-${bot}-${at}`, at === 0 ? "read" : "shell", text.room.steps[bot][at], status);
+  };
+  server.answers.set("conversation.send", (params) => {
+    room.open(params.id);
+    room.classify("chief");
+    return { message: params.id, turn: `turn-${params.id}` };
+  });
+  await cdp.send("Emulation.setDeviceMetricsOverride", {
+    width: FILM.width / FILM_ZOOM,
+    height: FILM.height / FILM_ZOOM,
+    deviceScaleFactor: FILM_ZOOM,
+    mobile: false,
+  });
+  await cdp.evaluate(enter, "film", text, labels(lang));
+  await cdp.evaluate(collapseDock);
+  await cdp.evaluate(settle);
+  const { frames, end } = await record(cdp, work, async () => {
+    await sleep(1200);
+    await cdp.evaluate(() => {
+      document.querySelector(".composer-input").focus();
+      return true;
+    });
+    await typeText(cdp, text.room.post, 3000 / text.room.post.length);
+    await sleep(500);
+    await pressEnter(cdp);
+    await sleep(2000);
+    for (const bot of ["research", "design"]) turns[bot] = server.startTurn(seat(bot), "user");
+    room.route();
+    room.classify(null);
+    await sleep(900);
+    for (const at of [0, 1]) {
+      for (const bot of ["research", "design"]) {
+        await act(bot, at, "running");
+        await sleep(1100);
+        await act(bot, at, "done");
+      }
+    }
+    for (const bot of ["research", "design"]) {
+      server.endTurn(turns[bot].id, "done");
+      room.done(bot);
+      await sleep(900);
+    }
+    const report = server.startTurn(room.id, "wake");
+    for (const word of text.room.report.split(/(?<=\s)/)) {
+      server.delta(report.id, "film-report", word);
+      await sleep(55);
+    }
+    room.report(report.id, "film-report");
+    await sleep(3200);
+  });
+  encode(frames, end, path.join(out, "demo.webp"), work, 17);
+  rmSync(work, { recursive: true, force: true });
+}
+
+async function capture(shots, profile, { day, lang, out }) {
   const app = await launch(profile);
   const failed = [];
   try {
     const { cdp } = app;
     await cdp.send("Page.enable");
-    await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: PAGE_INIT });
+    const { identifier } = await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: PAGE_INIT });
     await cdp.send("Emulation.setEmulatedMedia", {
       features: [{ name: "prefers-reduced-motion", value: "reduce" }],
     });
     await cdp.send("Emulation.setDeviceMetricsOverride", METRICS);
     for (const shot of shots) {
+      if (shot.film) {
+        await cdp.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+        await cdp.send("Emulation.setEmulatedMedia", { features: [] });
+      }
       for (const theme of shot.themes) {
-        await cdp.evaluate((value) => {
-          localStorage.setItem("maru.appearance", JSON.stringify({ theme: value }));
-          localStorage.setItem("maru.language", "en");
-          localStorage.removeItem("maru.last-chat");
-        }, theme);
-        await cdp.send("Page.reload", { ignoreCache: false });
-        await sleep(300);
-        if (shot.data === "demo") await cdp.evaluate(pageReady);
-        const file = `${shot.name}-${theme}.png`;
+        await cdp.send("Emulation.setDeviceMetricsOverride", METRICS);
+        await reload(cdp, theme, lang);
+        if (shot.data !== "none") await cdp.evaluate(pageReady);
+        const file = shot.film ? "demo.webp" : fileName(shot, theme);
         try {
-          await cdp.evaluate(enter, shot.name);
+          if (shot.film) await shootFilm(cdp, day, lang, out);
+          else {
+            await cdp.evaluate(enter, shot.name, TEXT[lang], labels(lang));
+            if (shot.size) await cdp.send("Emulation.setDeviceMetricsOverride", { ...METRICS, ...shot.size });
+            if (shot.folded) await cdp.evaluate(collapseDock);
+            if (shot.name === "team-routing") {
+              day.room.classify("chief");
+              await cdp.evaluate(waitText, labels(lang).classifying);
+            }
+          }
         } catch (error) {
-          failed.push(`${file}: ${String(error.message || error).split("\n")[0]}`);
+          failed.push(`${lang} ${file}: ${String(error.message || error).split("\n")[0]}`);
         }
-        await cdp.evaluate(settle);
-        const { data } = await cdp.send("Page.captureScreenshot", { format: "png" });
-        writeFileSync(path.join(out, file), Buffer.from(data, "base64"));
-        console.log(`  ${file}`);
+        if (!shot.film) await still(cdp, path.join(out, file), shot.size);
+        console.log(`  ${lang} ${file}`);
         if (shot.og && theme === "dark") {
-          await cdp.send("Emulation.setDeviceMetricsOverride", { ...METRICS, deviceScaleFactor: OG_WIDTH / SIZE.width });
-          await cdp.evaluate(settle);
-          const og = await cdp.send("Page.captureScreenshot", { format: "png" });
-          writeFileSync(path.join(out, "og-image.png"), Buffer.from(og.data, "base64"));
-          await cdp.send("Emulation.setDeviceMetricsOverride", METRICS);
-          console.log("  og-image.png");
+          await still(cdp, path.join(out, "og-image.png"), { deviceScaleFactor: OG_WIDTH / SIZE.width });
+          console.log(`  ${lang} og-image.png`);
         }
       }
     }
@@ -253,6 +445,39 @@ async function capture(shots, profile, out) {
     await app.close();
   }
   return failed;
+}
+
+const forKorean = (shot) => Boolean(shot.site || shot.og || shot.film);
+
+function workdayZone(now = new Date()) {
+  const behind = (now.getUTCHours() - 11 + 24) % 24;
+  return behind > 12 ? `Etc/GMT-${24 - behind}` : `Etc/GMT+${behind}`;
+}
+
+function shareFonts() {
+  if (process.platform !== "linux") return null;
+  const listed = spawnSync("fc-list", [":lang=ko"], { encoding: "utf8" });
+  if (listed.error || !listed.stdout.trim()) throw new Error("Install a Korean font first, such as Noto Sans KR.");
+  const home = process.env.XDG_DATA_HOME ?? path.join(homedir(), ".local", "share");
+  const data = mkdtempSync(path.join(tmpdir(), "classify-fonts-"));
+  if (existsSync(path.join(home, "fonts"))) symlinkSync(path.join(home, "fonts"), path.join(data, "fonts"));
+  process.env.XDG_DATA_HOME = data;
+  return data;
+}
+
+function publish(shots, lang, taken) {
+  const site = lang === "en" ? assets : path.join(assets, lang);
+  mkdirSync(site, { recursive: true });
+  for (const shot of shots) {
+    if (shot.film) {
+      for (const file of ["demo.webp", "demo-poster.webp"]) copyFileSync(path.join(taken, file), path.join(site, file));
+      continue;
+    }
+    if (lang === "en")
+      for (const theme of shot.themes) copyFileSync(path.join(taken, fileName(shot, theme)), path.join(screenshots, fileName(shot, theme)));
+    if (shot.site) copyFileSync(path.join(taken, fileName(shot, "dark")), path.join(site, `${shot.name}.png`));
+    if (shot.og) copyFileSync(path.join(taken, "og-image.png"), path.join(site, "og-image.png"));
+  }
 }
 
 async function main() {
@@ -274,29 +499,34 @@ async function main() {
     }
   }
   const out = options.out ?? path.join(root, ".ui-audit", "screenshots");
-  rmSync(out, { recursive: true, force: true });
-  mkdirSync(out, { recursive: true });
+  process.env.TZ = workdayZone();
+  delete process.env.CLAUDE_CONFIG_DIR;
+  const fonts = shareFonts();
   const wanted = SHOTS.filter((shot) => !options.only || options.only.includes(shot.name));
   const fakes = await loadServerFakes();
   const failed = [];
-  for (const data of ["demo", "none"]) {
-    const shots = wanted.filter((shot) => shot.data === data);
-    if (shots.length === 0) continue;
-    failed.push(...(await withData(data, fakes, (profile) => capture(shots, profile, out))));
+  for (const lang of LANGUAGES) {
+    const taken = path.join(out, lang);
+    rmSync(taken, { recursive: true, force: true });
+    mkdirSync(taken, { recursive: true });
+    const inLanguage = wanted.filter((shot) => lang === "en" || forKorean(shot));
+    for (const data of new Set(inLanguage.map((shot) => shot.data))) {
+      const shots = inLanguage
+        .filter((shot) => shot.data === data)
+        .map((shot) => (lang === "en" ? shot : { ...shot, themes: ["dark"] }));
+      failed.push(
+        ...(await withData(data, lang, fakes, (profile, day) => capture(shots, profile, { day, lang, out: taken }))),
+      );
+    }
   }
+  if (fonts) rmSync(fonts, { recursive: true, force: true });
   if (failed.length > 0) {
     console.error(`\n${failed.length} shot(s) did not reach their screen:\n${failed.join("\n")}`);
     process.exit(1);
   }
   if (options.out) return;
-  for (const shot of wanted) {
-    for (const theme of shot.themes) {
-      const file = `${shot.name}-${theme}.png`;
-      copyFileSync(path.join(out, file), path.join(screenshots, file));
-    }
-    if (shot.site) copyFileSync(path.join(out, `${shot.name}-dark.png`), path.join(assets, `${shot.site}.png`));
-    if (shot.og) copyFileSync(path.join(out, "og-image.png"), path.join(assets, "og-image.png"));
-  }
+  for (const lang of LANGUAGES)
+    publish(wanted.filter((shot) => lang === "en" || forKorean(shot)), lang, path.join(out, lang));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();

@@ -19,7 +19,7 @@ import { connect } from "./bench-desktop.mjs";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const rendererDir = path.join(root, "apps", "desktop", "out", "renderer");
 
-const WINDOW = { width: 1280, height: 800 };
+export const WINDOW = { width: 1280, height: 800 };
 const GIF = { width: 960, fps: 12, colors: 128 };
 const WEBP = { width: 1280, fps: 12, quality: 72, posterAt: 1 };
 const MAC_AGENT =
@@ -162,14 +162,14 @@ function closeRail() {
   return true;
 }
 
-async function typeText(cdp, text, delay = 45) {
+export async function typeText(cdp, text, delay = 45) {
   for (const char of text) {
     await cdp.send("Input.insertText", { text: char });
     await sleep(delay);
   }
 }
 
-async function pressEnter(cdp) {
+export async function pressEnter(cdp) {
   const key = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 };
   await cdp.send("Input.dispatchKeyEvent", {
     type: "keyDown",
@@ -189,7 +189,7 @@ function expandTrace() {
   return true;
 }
 
-function collapseDock() {
+export function collapseDock() {
   const toggle = document.querySelector(
     ".worker-dock .worker-dock-toggle[aria-expanded='true']",
   );
@@ -220,7 +220,22 @@ const STORY = [
   { eval: [clickBot, "Chief"], wait: ".thread-scroll .draft-card", hold: 2400 },
 ];
 
-async function record(cdp, story, framesDir) {
+async function tell(cdp, story) {
+  for (const step of story) {
+    if (step.eval) await cdp.evaluate(...step.eval);
+    if (step.focus)
+      await cdp.evaluate((selector) => {
+        document.querySelector(selector).focus();
+        return true;
+      }, step.focus);
+    if (step.type) await typeText(cdp, step.type);
+    if (step.enter) await pressEnter(cdp);
+    if (step.wait) await cdp.evaluate(waitFor, step.wait);
+    if (step.hold) await sleep(step.hold);
+  }
+}
+
+export async function record(cdp, framesDir, play) {
   const frames = [];
   const onFrame = async ({ data, metadata, sessionId }) => {
     const file = path.join(
@@ -239,23 +254,12 @@ async function record(cdp, story, framesDir) {
     maxHeight: WINDOW.height,
     everyNthFrame: 1,
   });
-  for (const step of story) {
-    if (step.eval) await cdp.evaluate(...step.eval);
-    if (step.focus)
-      await cdp.evaluate((selector) => {
-        document.querySelector(selector).focus();
-        return true;
-      }, step.focus);
-    if (step.type) await typeText(cdp, step.type);
-    if (step.enter) await pressEnter(cdp);
-    if (step.wait) await cdp.evaluate(waitFor, step.wait);
-    if (step.hold) await sleep(step.hold);
-  }
+  await play();
   await cdp.send("Page.stopScreencast");
   return { frames, end: Date.now() / 1000 };
 }
 
-function encode(frames, end, out, work) {
+export function encode(frames, end, out, work, posterAt = WEBP.posterAt) {
   const list = path.join(work, "frames.txt");
   writeFileSync(list, frameList(frames, end));
   const run = (args) => {
@@ -271,7 +275,7 @@ function encode(frames, end, out, work) {
     const quality = ["-quality", String(WEBP.quality)];
     run([...input, "-vf", `fps=${WEBP.fps},${scale}`, "-c:v", "libwebp_anim", ...quality, "-loop", "1", out]);
     const poster = out.replace(/\.webp$/, "-poster.webp");
-    run([...input, "-ss", String(WEBP.posterAt), "-vf", scale, "-frames:v", "1", "-c:v", "libwebp", ...quality, poster]);
+    run([...input, "-ss", String(posterAt), "-vf", scale, "-frames:v", "1", "-c:v", "libwebp", ...quality, poster]);
     return;
   }
   const filters = `fps=${GIF.fps},scale=${GIF.width}:-1:flags=lanczos`;
@@ -343,7 +347,7 @@ async function main() {
     await cdp.evaluate(waitFor, ".composer-input");
     await cdp.evaluate(closeRail);
     await sleep(500);
-    const { frames, end } = await record(cdp, STORY, framesDir);
+    const { frames, end } = await record(cdp, framesDir, () => tell(cdp, STORY));
     mkdirSync(path.dirname(out), { recursive: true });
     encode(frames, end, out, work);
     console.log(
