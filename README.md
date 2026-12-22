@@ -1,83 +1,62 @@
 # Classify
 
-[한국어](README.ko.md)
+**Your own team of AI bots, in one chat.** Post once, and only the right bots answer or work. Classify runs on a computer you own, with the AI accounts you already have.
 
-**Your own team of AI bots, in one chat.**
-Post once, and only the right bots answer or work. Classify runs on a computer you own, with the AI accounts you already have.
+[Website](https://classify.chaeyn.com) | [Install](#install) | [Guides](docs/guide/README.md) | [한국어](README.ko.md)
 
-![A team chat where Design, Operations, and Research each answer the post that is for them](images/screenshots/team-dark.png)
+![Classify demo: Design fixes a button, then one post gives Research, Design, and Operations a job each, and each one answers](docs/assets/demo.gif)
 
-Classify is an open-source (Apache-2.0) AI workspace with its own server, **Classify Server**, that runs on a computer you own. The desktop app talks to your server; your bots, memory, and keys stay there.
-
-Website: [classify.chaeyn.com](https://classify.chaeyn.com). If Classify is useful to you, a star on this repository helps other people find it.
+Classify is free and open source (Apache-2.0). The desktop app is a window onto **Classify Server**, which holds your bots, chats, memory, and keys on your own Mac or Linux computer. If you like it, please star this repository.
 
 ## How a team works
 
-1. You post in the team chat. You do not have to name anyone.
-2. A judge model reads the post once and decides who it is for.
-3. The right bot moves. The others skip the post, or get one line to read.
-4. That bot answers. Name several bots with `@`, and each one answers for its own part.
+1. **You post in the team chat.** You do not have to name anyone.
+2. **A judge model reads it once** and decides who it is for.
+3. **Only the right bot moves.** The others skip the post, or get one line to read.
+4. **That bot answers.** Name several bots with `@`, and each one answers for its own part.
 
-The judge model, Jev, needs your own TypeSafe key. Without one, the team leader decides, and fixed rules are the last fallback. In a benchmark of 57 labelled posts, Jev started 1.1 bot turns per post, against 3.7 (calculated) when every bot gets every post: [how it was measured](docs/benchmarks/team-routing.md).
+| 57 labelled test posts | With the judge model, Jev | Every bot gets every post (computed) |
+| --- | --- | --- |
+| Bot turns per post | 1.1 | 3.7 |
+| Team text that was not meant for the bot reading it | 7.4% | 58% |
 
-## Demo
+See [how this was measured](docs/benchmarks/team-routing.md). Jev needs your own TypeSafe key, and we strongly recommend one. Without a key, the team's leader bot decides, and if that fails, fixed rules do.
 
-![Classify demo: the Dev bot works through a flaky test with a live work trace while three Workers run, then an approval card holds an email until you decide](docs/assets/demo.gif)
-
-You ask the Dev bot why a test is flaky. It reads files and runs the tests while three Workers keep running on other machines, then answers, and the trace lists every step. The Chief of Staff's drafted email waits on an approval card. The clip runs the desktop app on its invented English demo dataset; `npm run readme:gif` records it again.
-
-## Screenshots
-
-All screenshots use an invented English demo dataset (`npm run ui:screenshots` retakes them).
-
-|                                                                                           |                                                           |
-| ----------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| **Workers** on a Mac, the main device, and a GPU box, with one open beside the chat       | **Approval card**: a Gmail send waits for you             |
-| ![Workers](images/screenshots/workers-dark.png)                                           | ![Approval card](images/screenshots/approval-dark.png)    |
-| **Models**: subscriptions, an API key, usage rings                                        | **Connect apps**: four connected, more to add             |
-| ![Models](images/screenshots/models-dark.png)                                             | ![Connect apps](images/screenshots/connect-apps-dark.png) |
-| **Notes vault** with backlinks                                                            | **Team**: each bot answers for its own part               |
-| ![Notes vault](images/screenshots/notes-dark.png)                                         | ![Team chat](images/screenshots/team-dark.png)            |
-
-Light theme: [Workers](images/screenshots/workers-light.png), [Models](images/screenshots/models-light.png), [Notes](images/screenshots/notes-light.png).
+Wrong bot? Pick **Let another bot answer** in the menu of your post. Classify learns a rule for similar posts, and you can undo it.
 
 ## What you get
 
-**A team of bots**
+| | |
+| --- | --- |
+| **Long jobs go to Workers.** Watch one, send a follow-up, or take over its terminal. | **Mail waits for your OK.** Edit it, send it, or discard it. |
+| ![Three Workers running on a Mac, a home server, and a GPU box](images/screenshots/workers-light.png) | ![An email draft with Discard and Send buttons](images/screenshots/approval-light.png) |
+| **Use the plan you already pay for,** or an API key. | **Notes you and your bots both keep,** in a folder Obsidian can open. |
+| ![Model accounts with their usage](images/screenshots/models-light.png) | ![A note open beside its folder](images/screenshots/notes-light.png) |
 
-- Bots share one team chat, and each keeps its own memory, model, and role.
-- Wrong bot? Pick **Let another bot answer** in the post's menu. Classify learns a rule for similar posts, and you can undo it.
-- Import from Claude Code, Codex, and Grok Bot: memory files, skills you wrote, and past sessions, or whole Grok Bot bots with their routines turned off. Classify only reads the originals and never copies sign-ins.
+- **A memory for each bot.** Bots share the room, not their memory. Each has its own notes, conversation, model, and role.
+- **Workers on any of your machines.** A Worker runs Claude Code, Codex, GitHub Copilot, Kiro, Auggie, Grok Build, Antigravity, Qwen Code, OpenCode, or Pi. It goes to the machine you pin, or to one with free memory.
+- **Routines that run on time.** The server runs them with the app closed and puts the result in the chat.
+- **Your apps.** Gmail, Google Calendar, Google Drive, Slack, Notion, GitHub, Figma, Cloudflare, Flow, iCloud, and an iPhone through a paired Mac. Add others over MCP.
+- **Your model accounts.** Sign in with Claude, ChatGPT, Copilot, Kiro, Auggie, Grok Build, or Antigravity, or add API keys. At a usage limit, a bot moves to the next account in the order you set.
+- **Terminals that survive quitting the app,** on this computer and over ssh.
 
-**AI workspace**
+The screenshots and the clip show the real app with invented data.
 
-- Chat with bots, with live work traces, attachments up to 1 GiB, and an artifact pane.
-- Terminals that survive quitting the app (tmux), locally and over ssh.
-- Notes in an Obsidian-compatible vault, readable and writable by every bot.
+## Bring what your AI already knows
 
-**Personal assistant**
+Open **Settings → Import**. Classify only reads the originals and never copies your sign-ins.
 
-- Routines on a schedule, and Workers for long jobs on any of your machines. A Worker runs Claude Code, Codex, Copilot, Kiro, Auggie, Grok Build, Antigravity, Qwen Code, OpenCode, or Pi.
-- Connectors: Gmail, Google Calendar, Google Drive, Notion, GitHub, Slack, Figma, Cloudflare, Flow, iCloud, and an iPhone through a paired Mac.
-- Approval cards: sending mail, posting, deleting, and other outward actions wait for you.
-- Each bot keeps a SOUL (role, scope, duties) and offers out-of-scope requests to the bot they fit.
-- Computer use on a Linux desktop container and on macOS.
-
-**Many devices, many subscriptions**
-
-- One server, many devices: a home server, a GPU box, your Mac. Workers go to the device with free memory.
-- Sign in with the subscriptions you have (Claude, ChatGPT/Codex, Copilot, Kiro, Auggie, Grok Build (formerly Cursor), Antigravity) or add API keys. Each bot has a fallback chain, so a usage limit moves to the next account.
-- Task models (Fast, Standard, Deep, Visual) pick a model per kind of work.
-
-## Status
-
-Stable releases are published for the macOS arm64 desktop app (current: see [releases](https://releases.classify.chaeyn.com/desktop/0/latest/latest-mac.yml) and the [changelog](CHANGELOG.md)). Classify Server runs on macOS and Linux. Status: early. Stable releases ship, and the project changes quickly between them.
+| From | What comes along |
+| --- | --- |
+| Claude Code, Codex | Memory files, instructions, and skills you wrote. Past sessions open as finished Workers. |
+| Grok Bot | Bots with their memory, profile, skills, and routines, from one export file. Routines stay off until you turn them on. |
+| OpenClaw | Bots, conversations, routines, and media, with `classify import openclaw`. It has a dry run and a report. |
 
 ## Install
 
 About 5 minutes. Full guide: [docs/install.md](docs/install.md).
 
-**With the AI you already use.** Paste this into Claude Code, Codex, or any agent that can run commands on your computer. It needs no GitHub sign-in, and it leaves model sign-ins to you ([llms.txt](llms.txt)).
+**Let your AI set it up.** Paste this into Claude Code, Codex, or any AI agent that can run commands on your computer. It follows [our install steps](INSTALL_FOR_AGENTS.md), checks each one, and leaves the sign-ins to you.
 
 ```text
 Install Classify on this computer. Follow https://github.com/chaeyn/classify/blob/main/INSTALL_FOR_AGENTS.md
@@ -105,6 +84,18 @@ The installer downloads the release source from GitHub, builds the server into `
 **Pair and sign in.** In **Get started**, pick **This computer** or your server over ssh. To pair by hand, run `classify device pair <name>` on the server and enter the code in the app. Then connect a model account on the **Models** page and send your first message.
 
 The app updates itself. If it cannot connect, **Settings → Connection → Diagnostics** names the cause and has **Copy diagnostics**.
+
+## Questions
+
+- **What does it cost?** Classify is free, with no paid plan. You pay your model provider as you do now.
+- **Do I need a server?** No. On a Mac the app installs and runs Classify Server for you. Bots stop while that Mac sleeps, so use a computer that stays on for overnight routines.
+- **What leaves my machines?** Prompts go to the model provider you chose, and app calls go to that app. Gmail, Calendar, and Drive traffic passes through the Google gateway you use, which stores no content. With a TypeSafe key, each team post goes to TypeSafe with its recent thread, short notes on what each bot does, your routing rules, and recent corrections.
+- **What can a bot do without asking?** That depends on its permission mode: Read only, Ask first, Auto review, or Full access. A message to another person waits for you in all four.
+- **Is it finished?** No. See [Status](#status).
+
+## Status
+
+Early. Stable releases ship, and the project changes quickly between them: see the [changelog](CHANGELOG.md). The app is released for Macs with Apple Silicon. Classify Server runs on macOS and Linux. There is no Windows or Linux desktop release. The iPhone and Android app is not in the stores yet, and its source is in [`apps/mobile`](apps/mobile).
 
 ## Documents
 
@@ -161,8 +152,6 @@ npm run dev -w @chaeyn/maru-desktop    # the desktop app with hot reload
 On Linux, if Electron aborts with a `chrome-sandbox` error, make `node_modules/electron/dist/chrome-sandbox` owned by root with mode 4755.
 
 How to check a change without cutting a release, and how releases are made: [docs/releasing.md](docs/releasing.md).
-
-Coming from OpenClaw: `classify import openclaw` imports bots, conversations, routines, and media, with a dry run and a report.
 
 ## Contributing
 
