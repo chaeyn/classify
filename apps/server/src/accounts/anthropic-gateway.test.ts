@@ -164,6 +164,8 @@ describe("an Anthropic-format gateway account", () => {
     await callMethod(world.daemon.socketPath, "model.refresh", { key: "refresh-og-1", account: "og" });
     const ids = await modelIds(world.daemon, "og");
     expect(ids).toContain("claude-opus-5-5");
+    expect(ids).not.toContain("claude-opus-5-6");
+    expect(ids).not.toContain("claude-sonnet-5-6");
     expect(ids).not.toContain(PREFIXED);
     expect(ids).not.toContain("openai/gpt-synthetic");
     expect(ids).not.toContain("anthropic/claude-retired-1");
@@ -175,7 +177,7 @@ describe("an Anthropic-format gateway account", () => {
       id: "claude-opus-5-5",
       label: "Gateway Opus",
       name: "Claude Opus 5.5",
-      status: "current",
+      status: "legacy",
     });
 
     const before = world.calls.length;

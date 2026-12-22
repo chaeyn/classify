@@ -1,6 +1,6 @@
 export const MANIFEST_DEFAULT_CHAT = {
-  slug: 'claude-opus-5-5',
-  name: 'Claude Opus 5.5',
+  slug: 'claude-opus-5-6',
+  name: 'Claude Opus 5.6',
   efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
 } as const
 

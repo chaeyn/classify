@@ -176,7 +176,7 @@ describe("launchWorker and checkWorker", () => {
        VALUES ('acct-claude', 'sonnet', 'sonnet', '[]', NULL, ?)`,
     ).run(PAIRED_AT);
     updateSettings(db, {
-      key: "model", task: { tier: "default", model: { account: "acct-claude", model: "claude-sonnet-5-5" } },
+      key: "model", task: { tier: "default", model: { account: "acct-claude", model: "claude-sonnet-5-6" } },
     }, PAIRED_AT);
     const bin = (world.runEnv.PATH ?? "").split(delimiter)[0] ?? "";
     const argsLog = join(world.work, "model-args.log");

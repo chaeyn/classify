@@ -184,7 +184,7 @@ describe("one Claude Agent SDK session per conversation", () => {
 
   it("resumes the session when the model id changes to another id of the same model", async () => {
     const sdk = engine();
-    await turn(sdk, { ...FIRST, model: "claude-sonnet-5-5" });
+    await turn(sdk, { ...FIRST, model: "claude-sonnet-5-6" });
     await turn(sdk, { ...SECOND, model: "sonnet" });
     const [first, second] = [query(sdk, 0), query(sdk, 1)];
     expect(second.options.resume).toBe(first.options.sessionId);
