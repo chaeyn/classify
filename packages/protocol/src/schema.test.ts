@@ -77,6 +77,19 @@ describe("field rules", () => {
     expect(parse(METHODS["settings.update"].params, { key: "k-rs", replySuggest: false }).ok).toBe(true);
   });
 
+  it("takes an optional worktree flag on worker.start and on settings", () => {
+    const start = METHODS["worker.start"].params;
+    const base = { id: "worker-1", title: "Worktree", kind: "local-agent", prompt: "Say hello" };
+    expect(parse(start, { ...base, worktree: true }).ok).toBe(true);
+    expect(parse(start, { ...base, worktree: false }).ok).toBe(true);
+    expect(parse(start, { ...base, worktree: "yes" }).ok).toBe(false);
+    const older = { permission: "guarded", effort: null, device: null, folder: "/srv/work" };
+    expect(parse(METHODS["settings.get"].result, older, "open").ok).toBe(true);
+    expect(parse(METHODS["settings.get"].result, { ...older, worktree: true }).ok).toBe(true);
+    expect(parse(METHODS["settings.update"].params, { key: "k-wt", worktree: true }).ok).toBe(true);
+    expect(parse(METHODS["settings.update"].params, { key: "k-wt", worktree: "on" }).ok).toBe(false);
+  });
+
   it("lets an old app ignore cleanup policy and a new app read settings without it", () => {
     const oldSettings = object(
       { permission: permissionMode, effort: nullable(effort), device: nullable(id), folder: nullable(filePath) },
