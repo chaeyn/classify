@@ -1528,7 +1528,7 @@ export function Sidebar({
             ? [groupsSection, createdSection, hiddenSection]
             : [createdSection, groupsSection, hiddenSection]}
       </nav>
-      <span className="sr-only" role="status" aria-live="polite">
+      <span className="sr-only" aria-live="polite" aria-atomic="true">
         {moveAnnouncement}
       </span>
 

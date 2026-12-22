@@ -661,13 +661,13 @@ describe('Sidebar groups', () => {
     fireEvent.keyDown(launch, { key: 'ArrowUp', altKey: true })
     expect(teamNames()).toEqual(['Launch', 'Desk', 'Ops'])
     expect(loadTeamOrder()).toEqual(['launch', 'desk', 'ops'])
-    expect(screen.getByRole('status').textContent).toBe('Moved Launch to position 1 of 3')
+    expect(screen.getByText('Moved Launch to position 1 of 3')).toBeTruthy()
 
     const desk = screen.getByRole('button', { name: 'Desk, 2 bots' })
     desk.focus()
     fireEvent.keyDown(desk, { key: 'ArrowDown', altKey: true })
     expect(teamNames()).toEqual(['Launch', 'Ops', 'Desk'])
-    expect(screen.getByRole('status').textContent).toBe('Moved Desk to position 3 of 3')
+    expect(screen.getByText('Moved Desk to position 3 of 3')).toBeTruthy()
 
     cleanup()
     resetBotTeamsCache()
@@ -696,7 +696,7 @@ describe('Sidebar groups', () => {
     fireEvent.keyDown(desk, { key: 'ArrowDown', altKey: true })
     expect(teamNames()).toEqual(['Ops', 'Desk', 'Launch'])
     expect(loadTeamOrder()).toEqual(['ops', 'desk', 'launch'])
-    expect(screen.getByRole('status').textContent).toBe('Moved Desk to position 2 of 3')
+    expect(screen.getByText('Moved Desk to position 2 of 3')).toBeTruthy()
   })
 
   it('applies saved team order, ignores unknown ids, and appends new teams', async () => {
