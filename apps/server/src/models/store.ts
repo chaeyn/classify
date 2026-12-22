@@ -240,7 +240,7 @@ function isSubscriptionAccount(header: Pick<ListHeader, "kind">): boolean {
   return header.kind === "agent" || header.kind === "chatgpt";
 }
 
-export function isOfficialAnthropicApiKey(header: Pick<ListHeader, "kind" | "provider" | "baseUrl">): boolean {
+function isOfficialAnthropicApiKey(header: Pick<ListHeader, "kind" | "provider" | "baseUrl">): boolean {
   return header.kind === "api-key" && header.provider === "anthropic" && header.baseUrl === null;
 }
 
