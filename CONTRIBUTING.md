@@ -12,7 +12,7 @@ Look for issues labeled [`good first issue`](https://github.com/chaeyn/classify/
 
 ## Install Classify
 
-To use Classify, not change it: `curl -fsSL https://classify.chaeyn.com/install.sh | sh -s -- --server --service` installs the server, `curl -fsSL https://classify.chaeyn.com/install.sh | sh` installs the desktop app, and the stable DMG is on the [latest release](https://github.com/chaeyn/classify/releases/latest). To run your own build, see [From a checkout](docs/install.md#4-from-a-checkout).
+To use Classify, not change it: `curl -fsSL https://classify.chaeyn.com/install.sh | sh -s -- --server --service` installs the server, `curl -fsSL https://classify.chaeyn.com/install.sh | sh` installs the desktop app, and the stable DMG is on the [latest release](https://github.com/chaeyn/classify/releases/latest). To run your own build, see [From a checkout](docs/install.md#3-from-a-checkout).
 
 ## Set up
 
