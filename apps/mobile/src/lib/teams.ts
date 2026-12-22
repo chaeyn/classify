@@ -12,6 +12,16 @@ export type ThreadMessage = Message & {
   readonly senderName?: string;
 };
 
+export function teamMemberIds(team: Pick<Conversation, 'members' | 'seats'>): string[] {
+  const ids: string[] = [];
+  const add = (id: string) => {
+    if (!ids.includes(id)) ids.push(id);
+  };
+  for (const member of team.members ?? []) add(member.bot);
+  for (const seat of team.seats ?? []) add(seat.bot);
+  return ids;
+}
+
 export type TeamThreadEntry = {
   readonly message: ThreadMessage;
   readonly speakerId: string | null;

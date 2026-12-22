@@ -20,19 +20,16 @@ import { ConnectionBanner } from '../components/ConnectionBanner';
 import { Glass } from '../components/Glass';
 import { IconButton } from '../components/IconButton';
 import { SwipeRow, type SwipeAction } from '../components/SwipeRow';
+import { TeamAvatar } from '../components/TeamAvatar';
 import { Text } from '../components/Text';
 import { radius, useTheme } from '../components/theme';
+import { buildHomeSections, mainConversations, splitBots } from '../lib/homeSections';
 import { canDeleteConversation, deleteBot, deleteConversation, reconnect, togglePin, useMaru } from '../lib/store';
 import { useT } from '../i18n';
 import { initials } from '../lib/initials';
+import { teamMemberIds } from '../lib/teams';
 import { shortTime } from '../lib/time';
 import type { Bot, Conversation } from '../protocol';
-
-type Item = { type: 'row'; conversation: Conversation } | { type: 'more'; count: number; open: boolean };
-
-const byRecent = (a: Conversation, b: Conversation) => (b.lastAt ?? '').localeCompare(a.lastAt ?? '');
-const isSide = (c: Conversation) => c.kind === 'quick' || c.kind === 'briefing';
-const SHOWN_KINDS: Conversation['kind'][] = ['main', 'team', 'quick', 'briefing'];
 
 function openConversation(id: string) {
   router.push({ pathname: '/chat/[id]', params: { id } });
@@ -53,41 +50,14 @@ export default function Home() {
   const [showSide, setShowSide] = useState(false);
   const [sheet, setSheet] = useState<Sheet | null>(null);
 
-  const mainOf = useMemo(() => {
-    const map: Record<string, Conversation> = {};
-    for (const c of Object.values(conversations)) if (c.kind === 'main') map[c.bot] = c;
-    return map;
-  }, [conversations]);
+  const mainOf = useMemo(() => mainConversations(conversations), [conversations]);
 
-  const pinned = useMemo(() => pins.map((id) => bots[id]).filter((b): b is Bot => !!b), [pins, bots]);
-  const others = useMemo(
-    () =>
-      Object.values(bots)
-        .filter((b) => !pins.includes(b.id))
-        .sort((a, b) => (mainOf[b.id]?.lastAt ?? '').localeCompare(mainOf[a.id]?.lastAt ?? '')),
-    [bots, pins, mainOf],
+  const { pinned, others } = useMemo(() => splitBots(bots, pins, mainOf), [bots, pins, mainOf]);
+
+  const { searching, teams, items } = useMemo(
+    () => buildHomeSections({ conversations, bots, query, showSide }),
+    [conversations, bots, query, showSide],
   );
-
-  const items = useMemo((): Item[] => {
-    const q = query.trim().toLowerCase();
-    const all = Object.values(conversations).filter((c) => bots[c.bot] && SHOWN_KINDS.includes(c.kind));
-    if (q) {
-      return all
-        .filter((c) => [c.title, bots[c.bot]?.name, c.preview].some((s) => s?.toLowerCase().includes(q)))
-        .sort(byRecent)
-        .map((conversation) => ({ type: 'row', conversation }));
-    }
-    const out: Item[] = all
-      .filter((c) => !isSide(c))
-      .sort(byRecent)
-      .map((conversation) => ({ type: 'row', conversation }));
-    const side = all.filter(isSide).sort(byRecent);
-    if (side.length) {
-      out.push({ type: 'more', count: side.length, open: showSide });
-      if (showSide) out.push(...side.map((conversation): Item => ({ type: 'row', conversation })));
-    }
-    return out;
-  }, [conversations, bots, query, showSide]);
 
   const pending = useMemo(() => Object.values(approvals).filter((a) => a.state === 'pending').length, [approvals]);
 
@@ -96,7 +66,6 @@ export default function Home() {
 
   const barTop = insets.top + 6;
   const listTop = barTop + 44 + 4;
-  const searching = query.trim().length > 0;
 
   const next = (sheetFor: () => Sheet) => setTimeout(() => setSheet(sheetFor()), 320);
   const fail = (title: string) => (e: unknown) => next(() => ({ title, message: e instanceof Error ? e.message : String(e), actions: [] }));
@@ -159,6 +128,19 @@ export default function Home() {
     <>
       <ConnectionBanner />
       {!searching && pinned.length > 0 && <Pinned bots={pinned} mainOf={mainOf} onMenu={botMenu} />}
+      {!searching && teams.length > 0 && (
+        <>
+          <SectionTitle title={tr('home.teams')} />
+          {teams.map((team) => (
+            <SwipeRow
+              key={team.id}
+              right={{ label: tr('home.delete'), icon: Trash2, color: t.danger, onPress: () => setSheet(deleteRoomSheet(team)) }}
+            >
+              <TeamRow team={team} bots={bots} onLongPress={() => roomMenu(team)} />
+            </SwipeRow>
+          ))}
+        </>
+      )}
       {!searching && others.length > 0 && (
         <>
           <SectionTitle title={tr('home.bots')} />
@@ -201,9 +183,11 @@ export default function Home() {
         refreshControl={<RefreshControl refreshing={connecting} onRefresh={reconnect} tintColor={t.textTertiary} progressViewOffset={listTop} />}
         ListHeaderComponent={header}
         ListEmptyComponent={
-          <Text variant="subhead" tone="tertiary" style={styles.empty}>
-            {searching ? tr('home.noResults') : tr('home.empty')}
-          </Text>
+          searching || teams.length === 0 ? (
+            <Text variant="subhead" tone="tertiary" style={styles.empty}>
+              {searching ? tr('home.noResults') : tr('home.empty')}
+            </Text>
+          ) : null
         }
         renderItem={({ item }) => {
           if (item.type === 'more') {
@@ -317,6 +301,46 @@ function Pinned({ bots, mainOf, onMenu }: { bots: Bot[]; mainOf: Record<string, 
   );
 }
 
+function TeamRow({ team, bots, onLongPress }: { team: Conversation; bots: Record<string, Bot>; onLongPress: () => void }) {
+  const t = useTheme();
+  const { t: tr } = useT();
+  const memberIds = teamMemberIds(team);
+  const members = memberIds.map((id) => bots[id]).filter((b): b is Bot => !!b);
+  const name = team.title ?? members[0]?.name ?? '';
+  const count = memberIds.length;
+  const countLabel = tr('home.teamMembers', { count });
+  return (
+    <Pressable
+      onPress={() => openConversation(team.id)}
+      onLongPress={onLongPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${name}, ${countLabel}`}
+      style={({ pressed }) => [styles.row, { backgroundColor: pressed ? t.elevated : t.pane }]}
+    >
+      <TeamAvatar bots={members} />
+      <View style={styles.rowBody}>
+        <View style={styles.rowLine}>
+          <Text variant="headline" weight="semibold" numberOfLines={1} style={{ flexShrink: 1 }}>
+            {name}
+          </Text>
+        </View>
+        <View style={styles.rowLine}>
+          <Text variant="subhead" tone="secondary" numberOfLines={1} style={{ flex: 1 }}>
+            {countLabel}
+          </Text>
+          {team.unread > 0 && (
+            <View style={[styles.unreadBadge, { backgroundColor: t.accentBlue }]}>
+              <Text variant="caption" weight="semibold" style={{ color: '#fff' }}>
+                {team.unread}
+              </Text>
+            </View>
+          )}
+        </View>
+      </View>
+    </Pressable>
+  );
+}
+
 function Row({ conversation, bots, pinned, onLongPress }: { conversation: Conversation; bots: Record<string, Bot>; pinned: boolean; onLongPress: () => void }) {
   const t = useTheme();
   const bot = bots[conversation.bot];
@@ -387,6 +411,7 @@ const styles = StyleSheet.create({
   rowBody: { flex: 1, gap: 3 },
   rowLine: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   dot: { width: 9, height: 9, borderRadius: 5 },
+  unreadBadge: { minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' },
   more: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 20, paddingVertical: 16 },
   bottomBar: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingTop: 8 },
   search: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, height: 48, borderRadius: radius.pill, paddingHorizontal: 18 },
