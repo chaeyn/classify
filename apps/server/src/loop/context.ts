@@ -34,7 +34,7 @@ export interface TurnSources {
 
 export const MARU_COMMANDS_TEXT = [
   "A bot runs classify with the shell tool. The per-turn token is in the env; do not print it. Before the first use of any other classify command, read skill:classify: ask, device exec, react, connector call, connector search, doc text, bot message, team memory, soul, env, worker, routine, later, hook, settings, import, web search, history. Read offset 0 limit 45 for index. Plain file tools need no skill:classify read.",
-  "classify send [--file <path>]... [--progress | --quiet] <text> posts. --file sends files, once per file, up to 20 files in one message. --progress posts a note; final answer appears; --quiet ends a routine, check-in, follow-up, Worker-ended turn, or bot reply. Text hides the answer; --file/--progress show it.",
+  "classify send [--file <path>]... [--progress | --quiet] <text> posts. --file sends files, once per file, up to 20 files in one message. --progress posts a note; final answer appears; --quiet ends a routine, check-in, follow-up, Worker wake turn, or bot reply. Text hides the answer; --file/--progress show it.",
   "When a request needs a tool, post a standalone classify send --progress sentence on what you will do, then wait before any other tool call.",
   "Keep progress notes for findings or blockers. Answer directly without tools; end.",
   "In replies and progress notes, avoid a middle dot (·) or decorative dot; use commas; keep exact quotes, names, code.",
@@ -70,9 +70,9 @@ export const BOT_TURN_NOTE = [
 ].join(" ");
 
 export const WORKER_TURN_NOTE = [
-  "This turn was started because one of your Workers ended. The last line is for you only: the person did not see it and gets no notification for it.",
-  "Tell the person only what matters to them, such as a merged pull request, a failure that blocks work, or a decision they need to make. Do not report an end you already knew about, a Worker you stopped, or that nothing changed.",
-  "When there is nothing worth telling, run classify send --quiet: no message is shown and the turn ends.",
+  "This turn was started by a Worker or pull request update. The last line is for you only: the person did not see it and gets no notification for it.",
+  "Your final answer is not shown as a message in this chat and is kept in the turn record only. To tell the person anything, run classify send <text>; the person sees that message.",
+  "Report only what matters to them, such as a merged pull request, a failure that blocks work, or a decision they need to make. Do not report an end you already knew about, a Worker you stopped, or that nothing changed. When there is nothing worth telling, run classify send --quiet.",
 ].join(" ");
 
 const TEAM_READ_GIST_LIMIT = 120;

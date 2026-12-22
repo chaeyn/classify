@@ -110,6 +110,7 @@ import {
   type TurnSources,
 } from "./context.js";
 import { quietAnswer } from "./quiet-answer.js";
+import { mentionsPr, mentionsWorker, parseWakeEvent, wakeEventSupersededBy, wakeEventSupersedes } from "./wake-events.js";
 import { dropPartial, holdPartial, livePartial } from "./partials.js";
 import { estimateTokens } from "./tokens.js";
 import { STEP_LIMIT_NOTE } from "./step-limit.js";
@@ -875,6 +876,15 @@ export function startTurn(
       throw new MethodError("invalid_params", "a routine runs in the bot's main conversation");
     }
     const interrupted = input.interrupt === true ? interruptActive(host, input.conversationId) : [];
+    if (
+      input.trigger === "worker" &&
+      input.prompt !== undefined &&
+      input.prompt.length > 0 &&
+      (input.attachments === undefined || input.attachments.length === 0)
+    ) {
+      const queuedId = queueWorkerEvent(host, turnId, input.conversationId, input.prompt);
+      if (queuedId !== null) return { turnId: queuedId, launchNow: false, interrupted };
+    }
     const queued = input.trigger !== "routine" && hasActiveWorkTurn(host.db, input.conversationId);
     insertTurn(
       host,
@@ -907,12 +917,78 @@ export function startTurn(
       appendEvent(host.db, { type: "message", ref: messageId, createdAt: nowIso(host) });
     }
     appendEvent(host.db, { type: "turn", ref: turnId, createdAt: nowIso(host) });
-    return { launchNow: !queued, interrupted };
+    return { turnId, launchNow: !queued, interrupted };
   });
   for (const id of started.interrupted) controllerFor(host.db, id)?.abort();
   host.hub.flush();
-  if (started.launchNow) launch(host, turnId);
-  return { turn: turnId };
+  if (started.launchNow) launch(host, started.turnId);
+  return { turn: started.turnId };
+}
+
+function queueWorkerEvent(host: LoopHost, turnId: string, conversationId: string, prompt: string): string | null {
+  const active = activeWorkTurnId(host.db, conversationId);
+  if (active === null) return null;
+  const existing = host.db
+    .prepare(
+      `SELECT id, prompt FROM turns
+       WHERE conversation_id = ? AND status = 'running' AND queued = 1 AND trigger = 'worker'
+       ORDER BY ${QUEUE_ORDER} LIMIT 1`,
+    )
+    .get(conversationId);
+  if (existing === undefined) {
+    if (wakeSupersededByTurn(host.db, active, prompt)) return active;
+    insertTurn(host, turnId, conversationId, "worker", true, null, prompt);
+    appendEvent(host.db, { type: "turn", ref: turnId, createdAt: nowIso(host) });
+    return turnId;
+  }
+  const id = text(existing, "id");
+  if (wakeSupersededByTurn(host.db, active, prompt)) return id;
+  const current = textOrNull(existing, "prompt") ?? "";
+  const lines = current.length === 0 ? [] : current.split("\n");
+  if (lines.includes(prompt) || lines.some((line) => wakeEventSupersededBy(prompt, line))) return id;
+  const kept = lines.filter((line) => !wakeEventSupersedes(prompt, line));
+  const next = [...kept, prompt].join("\n");
+  if (next !== current) {
+    host.db
+      .prepare("UPDATE turns SET prompt = ? WHERE id = ? AND status = 'running' AND queued = 1")
+      .run(next, id);
+    appendEvent(host.db, { type: "turn", ref: id, createdAt: nowIso(host) });
+  }
+  return id;
+}
+
+function wakeSupersededByTurn(db: DatabaseSync, turnId: string, line: string): boolean {
+  const event = parseWakeEvent(line);
+  if (event === null) return false;
+  const rows = db
+    .prepare(
+      `SELECT kind, text, data FROM messages
+       WHERE turn_id = ? AND replaced_by IS NULL AND kind IN ('step', 'assistant', 'progress', 'file')`,
+    )
+    .all(turnId);
+  for (const row of rows) {
+    if (text(row, "kind") === "step" && workerStartStep(row)) continue;
+    const value = `${textOrNull(row, "text") ?? ""}\n${textOrNull(row, "data") ?? ""}`;
+    if (event.prNumber !== null) {
+      if (mentionsPr(value, event.prNumber)) return true;
+    } else if (mentionsWorker(value, event.workerId)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function workerStartStep(row: Row): boolean {
+  const raw = textOrNull(row, "data");
+  if (raw === null) return false;
+  try {
+    const data = JSON.parse(raw) as unknown;
+    if (typeof data !== "object" || data === null || Array.isArray(data)) return false;
+    const value = data as Record<string, unknown>;
+    return value["tool"] === "worker" && value["summary"] === "Started Worker";
+  } catch {
+    return false;
+  }
 }
 
 export function stopConversation(host: LoopHost, params: Params<"conversation.stop">): Record<string, never> {
@@ -2011,7 +2087,7 @@ function endTurn(host: LoopHost, turnId: string, options: EndOptions, claim = tr
   const ended = withTransaction(host.db, () => endTurnRow(host.db, turnId, options, nowIso(host)));
   if (ended === null) return;
   host.hub.flush();
-  if (claim) claimNext(host, ended.conversationId);
+  if (claim) claimNext(host, ended.conversationId, turnId);
   try {
     turnEndListeners.get(host.db)?.(turnId, ended.conversationId);
   } catch {} // oxlint-disable-line no-empty
@@ -2515,34 +2591,58 @@ function failOpenSteps(db: DatabaseSync, turnId: string, reason: string, now: st
   }
 }
 
-function claimNext(host: LoopHost, conversationId: string): void {
-  const next = withTransaction(host.db, () => {
-    if (hasActiveWorkTurn(host.db, conversationId)) return null;
-    const row = host.db
-      .prepare(
-        `SELECT id, trigger FROM turns
-         WHERE conversation_id = ? AND status = 'running' AND queued = 1
-         ORDER BY ${QUEUE_ORDER} LIMIT 1`,
-      )
-      .get(conversationId);
-    if (row === undefined) return null;
-    const id = text(row, "id");
-    const updated = host.db
-      .prepare("UPDATE turns SET queued = 0, started_at = ? WHERE id = ? AND status = 'running' AND queued = 1")
-      .run(nowIso(host), id);
-    if (Number(updated.changes) === 0) return null;
-    markPromoted(host.db, id);
-    placeQueuedMessage(host.db, id, nowIso(host));
-    appendEvent(host.db, { type: "turn", ref: id, createdAt: nowIso(host) });
-    noteQueueMoved(host.db, conversationId, nowIso(host));
-    if (text(row, "trigger") === "user") {
-      appendEvent(host.db, { type: "queue", ref: conversationId, createdAt: nowIso(host) });
+function claimNext(host: LoopHost, conversationId: string, finishedTurnId?: string): void {
+  const claimed = withTransaction(host.db, () => {
+    let changed = false;
+    for (;;) {
+      if (hasActiveWorkTurn(host.db, conversationId)) return { next: null, changed };
+      const row = host.db
+        .prepare(
+          `SELECT id, trigger, prompt FROM turns
+           WHERE conversation_id = ? AND status = 'running' AND queued = 1
+           ORDER BY ${QUEUE_ORDER} LIMIT 1`,
+        )
+        .get(conversationId);
+      if (row === undefined) return { next: null, changed };
+      const id = text(row, "id");
+      const trigger = text(row, "trigger");
+      if (trigger === "worker" && finishedTurnId !== undefined) {
+        const prompt = textOrNull(row, "prompt") ?? "";
+        const kept = prompt.split("\n").filter((line) => !wakeSupersededByTurn(host.db, finishedTurnId, line));
+        if (kept.length === 0) {
+          host.db
+            .prepare(
+              "UPDATE turns SET status = 'done', queued = 0, ended_at = ?, prompt = NULL WHERE id = ? AND status = 'running' AND queued = 1",
+            )
+            .run(nowIso(host), id);
+          appendEvent(host.db, { type: "turn", ref: id, createdAt: nowIso(host) });
+          noteQueueMoved(host.db, conversationId, nowIso(host));
+          changed = true;
+          continue;
+        }
+        const nextPrompt = kept.join("\n");
+        if (nextPrompt !== prompt) {
+          host.db.prepare("UPDATE turns SET prompt = ? WHERE id = ?").run(nextPrompt, id);
+          changed = true;
+        }
+      }
+      const updated = host.db
+        .prepare("UPDATE turns SET queued = 0, started_at = ? WHERE id = ? AND status = 'running' AND queued = 1")
+        .run(nowIso(host), id);
+      if (Number(updated.changes) === 0) return { next: null, changed };
+      markPromoted(host.db, id);
+      placeQueuedMessage(host.db, id, nowIso(host));
+      appendEvent(host.db, { type: "turn", ref: id, createdAt: nowIso(host) });
+      noteQueueMoved(host.db, conversationId, nowIso(host));
+      if (trigger === "user") {
+        appendEvent(host.db, { type: "queue", ref: conversationId, createdAt: nowIso(host) });
+      }
+      return { next: id, changed: true };
     }
-    return id;
   });
-  if (next === null) return;
+  if (claimed.next === null && !claimed.changed) return;
   host.hub.flush();
-  launch(host, next);
+  if (claimed.next !== null) launch(host, claimed.next);
 }
 
 function loadActive(host: LoopHost, turnId: string): ActiveTurn | null {
@@ -2609,16 +2709,19 @@ function insertTurn(
     );
 }
 
+function activeWorkTurnId(db: DatabaseSync, conversationId: string): string | null {
+  const row = db
+    .prepare(
+      `SELECT id FROM turns
+       WHERE conversation_id = ? AND status = 'running' AND queued = 0 AND trigger != 'routine'
+       ORDER BY rowid DESC LIMIT 1`,
+    )
+    .get(conversationId);
+  return row === undefined ? null : text(row, "id");
+}
+
 function hasActiveWorkTurn(db: DatabaseSync, conversationId: string): boolean {
-  return (
-    db
-      .prepare(
-        `SELECT 1 FROM turns
-         WHERE conversation_id = ? AND status = 'running' AND queued = 0 AND trigger != 'routine'
-         LIMIT 1`,
-      )
-      .get(conversationId) !== undefined
-  );
+  return activeWorkTurnId(db, conversationId) !== null;
 }
 
 function stillRunning(db: DatabaseSync, turnId: string): boolean {
@@ -2934,9 +3037,10 @@ function clearHandedOff(db: DatabaseSync, turnId: string): void {
 
 function silentBotAnswer(db: DatabaseSync, turnId: string, trigger: TurnTrigger, answer: string): boolean {
   if (handedOffTurn(db, turnId)) return true;
+  if (trigger === "worker") return true;
   const role = teamRoleOf(db, turnId);
   if (role === "read") return !TEAM_FLAG.test(answer);
-  if (trigger === "worker" || role === "work") return quietAnswer(answer);
+  if (role === "work") return quietAnswer(answer);
   if (trigger !== "bot" || !quietAnswer(answer)) return false;
   const relayed = db
     .prepare(
