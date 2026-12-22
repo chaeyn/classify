@@ -22,6 +22,7 @@ export const ICONS = [
     id: "dark-outline",
     art: "app-icons/art/dark-outline.png",
     out: "app-icons/dark-outline.png",
+    framed: false,
   },
 ];
 
@@ -330,10 +331,15 @@ export function frameIcon(source, frame = FRAME) {
 }
 
 export function renderIcons() {
-  return ICONS.map((icon) => ({
-    ...icon,
-    image: frameIcon(decodePng(readFileSync(path.join(build, icon.art)))),
-  }));
+  return ICONS.map((icon) => {
+    const source = decodePng(readFileSync(path.join(build, icon.art)));
+    if (icon.framed === false) {
+      if (source.width !== FRAME.canvas || source.height !== FRAME.canvas)
+        throw new Error(`${icon.id}: expected a ${FRAME.canvas} px icon`);
+      return { ...icon, image: source };
+    }
+    return { ...icon, image: frameIcon(source) };
+  });
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
