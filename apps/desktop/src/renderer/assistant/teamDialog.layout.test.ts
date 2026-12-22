@@ -300,11 +300,11 @@ function measureDialogScroll(size: { width: number; height: number }): DialogScr
 
 describe('team dialog and team row typography layout', () => {
   it.skipIf(electronLibraries !== null)(
-    'renders team rows and dialog rows at 14px and wraps a long team title to two lines',
+    'renders sidebar team rows at bot row sizes and dialog rows at 14px, wrapping a long team title to two lines',
     () => {
       const metrics = measureLayout()
-      expect(metrics.rowName).toBeCloseTo(14, 1)
-      expect(metrics.rowCount).toBeCloseTo(14, 1)
+      expect(metrics.rowName).toBeCloseTo(12, 1)
+      expect(metrics.rowCount).toBeCloseTo(11, 1)
       expect(metrics.memberName).toBeCloseTo(14, 1)
       expect(metrics.memberTitle).toBeCloseTo(14, 1)
       expect(metrics.memberNote).toBeCloseTo(14, 1)

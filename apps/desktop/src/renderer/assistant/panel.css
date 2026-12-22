@@ -1221,15 +1221,17 @@ html:lang(ko)
 .team-row-name {
   overflow: hidden;
   color: var(--text-primary);
-  font-size: var(--tab-pane-team-header);
+  font-size: var(--text-sm);
   font-weight: var(--weight-medium);
+  line-height: var(--leading-tight);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .team-row-count {
   color: var(--text-quaternary);
-  font-size: var(--tab-pane-team-header);
+  font-size: var(--text-xs);
+  line-height: var(--leading-tight);
 }
 
 .team-dialog {

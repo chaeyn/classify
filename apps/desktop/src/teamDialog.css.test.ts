@@ -46,13 +46,14 @@ describe('team dialog scrolling CSS contracts', () => {
 })
 
 describe('team dialog and team row typography CSS contracts', () => {
-  it('uses the 14px team title and status step on team rows and dialog rows', () => {
-    for (const selector of [
-      '.team-row-name',
-      '.team-row-count',
-      '.team-member-name',
-      '.team-member-title, .team-member-note',
-    ]) {
+  it('matches sidebar team rows to bot rows and keeps the 14px step on dialog rows', () => {
+    expect(
+      hasDecl(blockBody(panelCss, '.team-row-name'), 'font-size', 'var(--text-sm)'),
+    ).toBe(true)
+    expect(
+      hasDecl(blockBody(panelCss, '.team-row-count'), 'font-size', 'var(--text-xs)'),
+    ).toBe(true)
+    for (const selector of ['.team-member-name', '.team-member-title, .team-member-note']) {
       const body = blockBody(panelCss, selector)
       expect(hasDecl(body, 'font-size', 'var(--tab-pane-team-header)'), selector).toBe(true)
     }
