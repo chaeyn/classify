@@ -683,6 +683,15 @@ describe('Workers pane', () => {
         .map((row) => row.textContent?.split('·')[0])
     expect(titles('Running Workers')).toEqual([expect.stringMatching(/^Fix login test/)])
     expect(titles('Finished Workers')).toEqual([expect.stringMatching(/^Research/)])
+    const runningRow = within(
+      within(pane()).getByRole('list', { name: 'Running Workers' }),
+    ).getByRole('button')
+    expect(runningRow.textContent).toMatch(/\d+s/)
+    expect(runningRow.textContent).not.toContain('just now')
+    const finishedRow = within(
+      within(pane()).getByRole('list', { name: 'Finished Workers' }),
+    ).getByRole('button')
+    expect(finishedRow.textContent).toContain('just now')
   })
 
   it("reads a subagent Worker's conversation from its session", async () => {

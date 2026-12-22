@@ -29,8 +29,20 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-describe('WorkerList elapsed label', () => {
-  it('advances the label without rendering the row', () => {
+describe('WorkerList time label', () => {
+  const store = {
+    getState: () => ({ subagents: {} }),
+    subscribe: () => () => undefined,
+  } as unknown as AssistantStore
+
+  const renderList = (worker: WorkerView) =>
+    render(
+      <AssistantContext.Provider value={{ store } as unknown as AssistantEnvironment}>
+        <WorkerList agentId="chief" workers={[worker]} label="Workers" />
+      </AssistantContext.Provider>,
+    )
+
+  it('advances a live Worker elapsed label without rendering the row', () => {
     let titleReads = 0
     const worker = {
       id: 'worker-1',
@@ -46,15 +58,7 @@ describe('WorkerList elapsed label', () => {
         return 'Fix login'
       },
     } as unknown as WorkerView
-    const store = {
-      getState: () => ({ subagents: {} }),
-      subscribe: () => () => undefined,
-    } as unknown as AssistantStore
-    const { container } = render(
-      <AssistantContext.Provider value={{ store } as unknown as AssistantEnvironment}>
-        <WorkerList agentId="chief" workers={[worker]} label="Workers" time="elapsed" />
-      </AssistantContext.Provider>,
-    )
+    const { container } = renderList(worker)
     expect(container.textContent).toContain('10s')
     titleReads = 0
     act(() => {
@@ -62,6 +66,23 @@ describe('WorkerList elapsed label', () => {
     })
     expect(container.textContent).toContain('11s')
     expect(titleReads).toBe(0)
+  })
+
+  it('shows relative time for a finished Worker', () => {
+    const worker = {
+      id: 'worker-2',
+      kind: 'local-agent',
+      status: 'done',
+      startedAt: '2025-12-31T23:50:10.000Z',
+      updatedAt: '2025-12-31T23:55:10.000Z',
+      stale: false,
+      capabilities: [],
+      where: { kind: 'node', label: 'this computer' },
+      title: 'Fix login',
+    } as unknown as WorkerView
+    const { container } = renderList(worker)
+    expect(container.textContent).toContain('5m ago')
+    expect(container.textContent).not.toContain('10m')
   })
 })
 
