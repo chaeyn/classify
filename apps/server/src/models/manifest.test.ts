@@ -18,6 +18,7 @@ import {
 } from "./manifest.js";
 
 const NOW = new Date("2026-11-25T12:00:00.000Z");
+const RELEASE_NOW = new Date("2026-12-22T12:00:00.000Z");
 const dirs: string[] = [];
 
 afterEach(() => {
@@ -85,14 +86,42 @@ function fetchOf(
 
 describe("canonical model ids", () => {
   it("map manifest aliases and gateway source ids to the catalog slug and keep unknown ids", () => {
-    expect(canonicalModelId("sonnet")).toBe("claude-sonnet-5-5");
+    expect(canonicalModelId("sonnet")).toBe("claude-sonnet-5-6");
+    expect(canonicalModelId("claude-sonnet-5-6")).toBe("claude-sonnet-5-6");
     expect(canonicalModelId("claude-sonnet-5-5")).toBe("claude-sonnet-5-5");
+    expect(canonicalModelId("anthropic/claude-opus-5-6")).toBe("claude-opus-5-6");
     expect(canonicalModelId("anthropic/claude-opus-5-5")).toBe("claude-opus-5-5");
     expect(canonicalModelId("custom-model")).toBe("custom-model");
   });
 
+  it("catalogs Claude Opus 5.6 and Sonnet 5.6 as current and marks 5.5 legacy", () => {
+    const claude = bundledManifest().providers["claude"] ?? [];
+    expect(bundledManifest().currentModels["claude"]).toEqual([
+      "claude-fable-5-2",
+      "claude-opus-5-6",
+      "claude-sonnet-5-6",
+      "claude-haiku-5-5",
+    ]);
+    expect(claude.find((model) => model.slug === "claude-opus-5-6")).toEqual({
+      slug: "claude-opus-5-6",
+      name: "Claude Opus 5.6",
+      aliases: ["opus", "opus-5.6", "claude-opus-5.6"],
+      status: "current",
+      releasedAt: "2026-12-21T00:00:00.000Z",
+    });
+    expect(claude.find((model) => model.slug === "claude-sonnet-5-6")).toEqual({
+      slug: "claude-sonnet-5-6",
+      name: "Claude Sonnet 5.6",
+      aliases: ["sonnet", "sonnet-5.6", "claude-sonnet-5.6"],
+      status: "current",
+      releasedAt: "2026-12-21T00:00:00.000Z",
+    });
+    expect(claude.find((model) => model.slug === "claude-opus-5-5")?.status).toBe("legacy");
+    expect(claude.find((model) => model.slug === "claude-sonnet-5-5")?.status).toBe("legacy");
+  });
+
   it("treat only ids of the same catalog model as the same model", () => {
-    expect(sameModelId("claude-sonnet-5-5", "sonnet")).toBe(true);
+    expect(sameModelId("claude-sonnet-5-6", "sonnet")).toBe(true);
     expect(sameModelId("sonnet", "opus")).toBe(false);
     expect(sameModelId("custom-model", "custom-model")).toBe(true);
     expect(sameModelId("custom-model", "other-model")).toBe(false);
@@ -107,23 +136,41 @@ describe("resolveAccountModels", () => {
       "anthropic",
       [
         row("opus", "Opus", ["low"]),
-        row("claude-opus-5-5-20260301", null, ["high"]),
+        row("claude-opus-5-6-20261221", null, ["high"]),
       ],
       manifest,
       NOW,
     );
     expect(resolved).toEqual([
       {
-        id: "claude-opus-5-5",
-        sourceIds: ["opus", "claude-opus-5-5-20260301"],
+        id: "claude-opus-5-6",
+        sourceIds: ["opus", "claude-opus-5-6-20261221"],
         label: "Opus",
         efforts: ["low", "high"],
         contextWindow: null,
-        name: "Claude Opus 5.5",
+        name: "Claude Opus 5.6",
         status: "current",
-        isNew: true,
+        isNew: false,
       },
     ]);
+  });
+
+  it("lists Claude Opus 5.6 and Sonnet 5.6 in catalog order and marks them new", () => {
+    const resolved = resolveAccountModels(
+      "claude",
+      [row("fable"), row("opus"), row("sonnet"), row("haiku")],
+      manifest,
+      RELEASE_NOW,
+    );
+    expect(resolved.map((model) => [model.id, model.name, model.status])).toEqual([
+      ["claude-fable-5-2", "Claude Fable 5.2", "current"],
+      ["claude-opus-5-6", "Claude Opus 5.6", "current"],
+      ["claude-sonnet-5-6", "Claude Sonnet 5.6", "current"],
+      ["claude-haiku-5-5", "Claude Haiku 5.5", "current"],
+    ]);
+    expect(resolved.find((model) => model.id === "claude-opus-5-6")?.isNew).toBe(true);
+    expect(resolved.find((model) => model.id === "claude-sonnet-5-6")?.isNew).toBe(true);
+    expect(resolved.find((model) => model.id === "claude-fable-5-2")?.isNew).toBe(false);
   });
 
   it("names an unknown id and marks an older release of that line as legacy", () => {
@@ -223,10 +270,11 @@ describe("resolveAccountModels", () => {
     );
     expect(resolved.map((model) => model.name)).toEqual([
       "Claude Fable 5.2",
-      "Claude Opus 5.5",
-      "Claude Sonnet 5.5",
+      "Claude Opus 5.6",
+      "Claude Sonnet 5.6",
       "Claude Haiku 5.5",
       "Claude Haiku 4.5",
+      "Claude Opus 5.5",
       "Claude Opus 4.6",
     ]);
     expect(new Set(resolved.map((model) => model.id)).size).toBe(
@@ -236,7 +284,7 @@ describe("resolveAccountModels", () => {
       resolved.find((model) => model.id === "claude-fable-5-2")?.isNew,
     ).toBe(true);
     expect(
-      resolved.find((model) => model.id === "claude-sonnet-5-5")?.isNew,
+      resolved.find((model) => model.id === "claude-sonnet-5-6")?.isNew,
     ).toBe(false);
     expect(
       resolved.find((model) => model.id === "claude-haiku-4-5")?.status,
@@ -427,19 +475,19 @@ describe("resolveAccountModels", () => {
   it("matches a gateway id without its creator prefix and keeps the gateway id for turns", () => {
     const resolved = resolveAccountModels(
       "anthropic",
-      [row("anthropic/claude-opus-5-5", "Gateway Opus")],
+      [row("anthropic/claude-opus-5-6", "Gateway Opus")],
       manifest,
-      NOW,
+      RELEASE_NOW,
       { gateway: true },
     );
     expect(resolved).toEqual([
       {
-        id: "claude-opus-5-5",
-        sourceIds: ["anthropic/claude-opus-5-5"],
+        id: "claude-opus-5-6",
+        sourceIds: ["anthropic/claude-opus-5-6"],
         label: "Gateway Opus",
         efforts: [],
         contextWindow: null,
-        name: "Claude Opus 5.5",
+        name: "Claude Opus 5.6",
         status: "current",
         isNew: true,
       },
@@ -561,7 +609,7 @@ describe("resolveAccountModels", () => {
 describe("refreshManifest", () => {
   it("fetches, caches, and falls back when the network fails", async () => {
     const dir = tempDir();
-    const remote = extraManifest(bundledManifest(), "2026-12-18T00:00:00.000Z");
+    const remote = extraManifest(bundledManifest(), "2026-12-23T00:00:00.000Z");
     const ok = fetchOf(remote);
     const first = await refreshManifest({
       dataDir: dir,
@@ -607,7 +655,7 @@ describe("refreshManifest", () => {
         currentManifest(),
         NOW,
       )[0]?.id,
-    ).toBe("claude-opus-5-5");
+    ).toBe("claude-opus-5-6");
 
     resetManifestForTests();
     const cachedDir = tempDir();
@@ -669,6 +717,6 @@ describe("refreshManifest", () => {
         currentManifest(),
         NOW,
       )[0]?.id,
-    ).toBe("claude-opus-5-5");
+    ).toBe("claude-opus-5-6");
   });
 });

@@ -6,10 +6,13 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { ModelList } from "@chaeyn/maru-protocol";
 import { callMethod } from "../cli/client.js";
 import { run } from "../cli/run.js";
+import { DATABASE_FILENAME } from "../daemon/paths.js";
 import { startDaemon, type RunningDaemon } from "../daemon/serve.js";
 import { removeTempHomes, tempHome } from "../daemon/temp-home.test-util.js";
+import { openDatabase } from "../db/database.js";
 import { closeAgentProcesses, setAgentRuntime } from "../providers/agent/index.js";
 import type { FetchLike } from "../providers/index.js";
+import { CATALOG_UPDATED_REASON } from "./store.js";
 
 const CANARY = "sk-test-provider-models-0001";
 const PASSPHRASE = "passphrase-provider-models-11";
@@ -99,6 +102,51 @@ describe("provider model lists", () => {
       status: "current",
       isNew: true,
     });
+  });
+
+
+  it("refreshes an official Anthropic API-key list early when the manifest is newer than the stored list", async () => {
+    const first = await boot(modelsFetch(["claude-synthetic-6.0"]));
+    await callMethod(first.daemon.socketPath, "account.add", {
+      kind: "api-key",
+      id: "work",
+      label: "Work",
+      provider: "anthropic",
+      apiKey: CANARY,
+    });
+    const before = await waitFresh(first.daemon.socketPath);
+    expect(before.models.map((model) => model.id)).toEqual(["claude-synthetic-6.0"]);
+
+    const side = openDatabase(join(first.dataDir, DATABASE_FILENAME));
+    side.prepare("UPDATE models SET fetched_at = ? WHERE account_id = 'work'").run("2026-12-20T00:00:00.000Z");
+    side.close();
+    const stale = await oneList(first.daemon.socketPath);
+    expect(stale.state).toBe("stale");
+    if (stale.state === "stale") expect(stale.reason).toBe(CATALOG_UPDATED_REASON);
+
+    await first.daemon.close();
+    const index = running.indexOf(first.daemon);
+    if (index >= 0) running.splice(index, 1);
+    const second = await boot(modelsFetch(["claude-opus-5-6", "claude-sonnet-5-6"]), {
+      home: first.home,
+      dataDir: first.dataDir,
+    });
+    expect(
+      (await run(["unlock"], { env: { MARU_HOME: first.dataDir }, home: first.home, stdinText: PASSPHRASE })).exitCode,
+    ).toBe(0);
+    const deadline = Date.now() + 8_000;
+    let after = await oneList(second.daemon.socketPath);
+    while (
+      (after.state !== "fresh" || !after.models.some((model) => model.id === "claude-opus-5-6")) &&
+      Date.now() < deadline
+    ) {
+      await new Promise((resolve) => {
+        setTimeout(resolve, 25);
+      });
+      after = await oneList(second.daemon.socketPath);
+    }
+    expect(after.state).toBe("fresh");
+    expect(after.models.map((model) => model.id)).toEqual(["claude-opus-5-6", "claude-sonnet-5-6"]);
   });
 
   it("names a dotted model an OpenAI-compatible endpoint reports", async () => {
