@@ -59,6 +59,7 @@
   --cl-stage-ink: #1d1420;
   --cl-stage-soft: #465663;
   --cl-shot: #ffffff;
+  --cl-glow: rgb(255 255 255 / 0.5);
   --cl-bubble: #f3eefb;
   --cl-tile: #ffffff;
   --cl-tile-ink: #1d1420;
@@ -154,6 +155,7 @@
     --cl-bot-lilac: #c4a4ff;
     --cl-bot-butter: #ffd84d;
     --cl-code-ink: #f5f0f7;
+    --cl-glow: rgb(255 255 255 / 0.1);
     --cl-bubble: #141017;
     --cl-shadow-window: 0 2.5rem 5rem -1.5rem rgb(0 0 0 / 0.7);
     --cl-shadow-tile: 0 0.75rem 1.5rem -0.75rem rgb(0 0 0 / 0.6);
@@ -1374,8 +1376,8 @@ main > section,
   color: var(--cl-ink-soft);
 }
 
-.tools h2 span,
-.routing-head h2 span {
+.tools h2 span:not(.word),
+.routing-head h2 span:not(.word) {
   display: block;
 }
 
@@ -2506,6 +2508,41 @@ main > section,
   }
 }
 
+@property --beam {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@keyframes beam {
+  0% {
+    --beam: 0deg;
+    opacity: 0;
+  }
+
+  8%,
+  88% {
+    opacity: 1;
+  }
+
+  100% {
+    --beam: 720deg;
+    opacity: 0;
+  }
+}
+
+@keyframes lift {
+  from {
+    transform: translateY(0.55em) rotate(3deg);
+  }
+}
+
+@keyframes nod {
+  40% {
+    scale: 1.1;
+  }
+}
+
 @keyframes blink {
   0%,
   92%,
@@ -2717,6 +2754,102 @@ main > section,
     animation: pop var(--cl-arrive) var(--cl-spring) calc(var(--place, 0) * var(--cl-stagger)) backwards;
   }
 
+  h2 .word {
+    display: inline-block;
+    transform-origin: 0 100%;
+  }
+
+  h2[data-enter="wait"] .word {
+    transform: translateY(0.55em) rotate(3deg);
+  }
+
+  h2[data-enter="in"] .word {
+    animation: lift 700ms var(--cl-spring) calc(var(--word, 0) * 60ms) backwards;
+  }
+
+  .film-frame::after {
+    position: absolute;
+    inset: 0;
+    padding: 3px;
+    border-radius: inherit;
+    background: conic-gradient(
+      from var(--beam),
+      transparent 0 62%,
+      var(--cl-bot-lilac) 74%,
+      var(--cl-bot-sky) 84%,
+      var(--cl-bot-mint) 92%,
+      var(--cl-signal) 98%,
+      transparent
+    );
+    mask:
+      linear-gradient(#000 0 0) content-box exclude,
+      linear-gradient(#000 0 0);
+    opacity: 0;
+    content: "";
+    pointer-events: none;
+  }
+
+  .film-frame[data-enter="in"]::after {
+    animation: beam 6s linear 300ms;
+  }
+
+  .copy[data-copied] {
+    animation: nod 320ms var(--cl-ease);
+  }
+
+  .star svg {
+    transition: rotate var(--cl-arrive) var(--cl-spring);
+  }
+
+  .star:hover svg {
+    rotate: 72deg;
+  }
+
+  .hero-bots .bot,
+  .fan .bot {
+    transform-origin: 50% 100%;
+    cursor: pointer;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .card {
+      position: relative;
+      isolation: isolate;
+      transform: perspective(60rem) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+      transition: transform 260ms var(--cl-ease);
+    }
+
+    .card::after {
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      background: radial-gradient(18rem circle at var(--light-x, 50%) var(--light-y, 50%), var(--cl-glow), transparent);
+      opacity: 0;
+      transition: opacity 260ms var(--cl-ease);
+      content: "";
+      pointer-events: none;
+    }
+
+    .card:hover::after {
+      opacity: 1;
+    }
+
+    .tiles li {
+      position: relative;
+      z-index: calc(var(--near, 0) * 10);
+      scale: calc(1 + var(--near, 0) * 0.14);
+      transition: scale 140ms var(--cl-ease);
+    }
+
+    .button-primary {
+      translate: var(--pull-x, 0) var(--pull-y, 0);
+      transition:
+        background-color var(--cl-quick) var(--cl-ease),
+        transform var(--cl-quick) var(--cl-ease),
+        translate 220ms var(--cl-ease);
+    }
+  }
+
   .plan {
     --shut: 0 1;
   }
@@ -2882,6 +3015,12 @@ main > section,
     }
 
     @media (min-width: 60rem) {
+      /* Beside the text the bots start near the top, so they duck with the first scroll instead. */
+      .hero-bots .bot {
+        animation-timeline: auto, scroll(root);
+        animation-range: normal, calc(2rem + var(--place, 0) * 1.5rem) calc(12rem + var(--place, 0) * 1.5rem);
+      }
+
       .window img {
         animation: pan linear both;
         animation-timeline: --hero-visual;

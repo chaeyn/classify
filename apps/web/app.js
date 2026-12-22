@@ -313,6 +313,118 @@ function initGaze() {
   document.documentElement.addEventListener("pointerleave", () => follow(null));
 }
 
+// Titles move word by word. They are never hidden, only lower until they come in.
+function initTitles() {
+  if (!("IntersectionObserver" in window) || stillness.matches) return;
+  for (const title of document.querySelectorAll("main section h2:not(.statement)")) {
+    let place = 0;
+    const walker = document.createTreeWalker(title, NodeFilter.SHOW_TEXT);
+    const texts = [];
+    while (walker.nextNode()) texts.push(walker.currentNode);
+    for (const text of texts) {
+      const parts = text.data.split(/([ \n]+)/).map((part) => {
+        if (part.trim() === "") return part;
+        const word = document.createElement("span");
+        word.className = "word";
+        word.textContent = part;
+        word.style.setProperty("--word", String(place));
+        place += 1;
+        return word;
+      });
+      text.replaceWith(...parts);
+    }
+    title.dataset.enter = "";
+  }
+}
+
+function initPointer() {
+  if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+
+  // Calls move once per frame with the last pointer position, and leave when the pointer goes.
+  const track = (area, move, leave) => {
+    let frame = 0;
+    let last = null;
+    area.addEventListener(
+      "pointermove",
+      (event) => {
+        if (stillness.matches) return;
+        last = { x: event.clientX, y: event.clientY };
+        frame ||= window.requestAnimationFrame(() => {
+          frame = 0;
+          move(last);
+        });
+      },
+      { passive: true },
+    );
+    area.addEventListener("pointerleave", () => {
+      window.cancelAnimationFrame(frame);
+      frame = 0;
+      leave();
+    });
+  };
+  const clear = (target, names) => {
+    for (const name of names) target.style.removeProperty(name);
+  };
+
+  for (const card of document.querySelectorAll(".card")) {
+    track(
+      card,
+      ({ x, y }) => {
+        const box = card.getBoundingClientRect();
+        const across = portion((x - box.left) / box.width);
+        const down = portion((y - box.top) / box.height);
+        card.style.setProperty("--tilt-x", `${((0.5 - down) * 5).toFixed(2)}deg`);
+        card.style.setProperty("--tilt-y", `${((across - 0.5) * 7).toFixed(2)}deg`);
+        card.style.setProperty("--light-x", `${(across * 100).toFixed(1)}%`);
+        card.style.setProperty("--light-y", `${(down * 100).toFixed(1)}%`);
+      },
+      () => clear(card, ["--tilt-x", "--tilt-y"]),
+    );
+  }
+
+  for (const shelf of document.querySelectorAll(".tiles")) {
+    const tiles = Array.from(shelf.children);
+    track(
+      shelf,
+      ({ x, y }) => {
+        const { left, top } = shelf.getBoundingClientRect();
+        // Offsets, not boxes: a box grows with the tile and would feed back.
+        for (const tile of tiles) {
+          const far = Math.hypot(
+            x - left - (tile.offsetLeft - shelf.offsetLeft + tile.offsetWidth / 2),
+            y - top - (tile.offsetTop - shelf.offsetTop + tile.offsetHeight / 2),
+          );
+          tile.style.setProperty("--near", portion(1 - far / 280).toFixed(3));
+        }
+      },
+      () => {
+        for (const tile of tiles) clear(tile, ["--near"]);
+      },
+    );
+  }
+
+  for (const button of document.querySelectorAll(".button-primary")) {
+    track(
+      button,
+      ({ x, y }) => {
+        const box = button.getBoundingClientRect();
+        button.style.setProperty("--pull-x", `${((portion((x - box.left) / box.width) - 0.5) * 12).toFixed(1)}px`);
+        button.style.setProperty("--pull-y", `${((portion((y - box.top) / box.height) - 0.5) * 8).toFixed(1)}px`);
+      },
+      () => clear(button, ["--pull-x", "--pull-y"]),
+    );
+  }
+}
+
+function initJelly() {
+  for (const bot of document.querySelectorAll(".hero-bots .bot, .fan .bot")) {
+    bot.addEventListener("pointerdown", () => {
+      if (stillness.matches) return;
+      bot.animate({ scale: ["1 1", "1.22 0.74", "0.86 1.18", "1.08 0.93", "0.98 1.03", "1 1"] }, { duration: 620, easing: "ease-out" });
+    });
+  }
+}
+
 initTabs();
 initLanguage();
 initDemo();
@@ -321,5 +433,8 @@ initFix();
 initMenu();
 void initStars();
 initCopyButtons();
+initTitles();
 initEntrances();
 initGaze();
+initPointer();
+initJelly();
