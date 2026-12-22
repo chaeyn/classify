@@ -1385,6 +1385,7 @@ html:lang(ko)
 }
 
 .team-plan-title {
+  padding-inline: var(--space-1);
   color: var(--text-tertiary);
   font-size: var(--text-2xs);
   font-weight: var(--weight-medium);
