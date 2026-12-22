@@ -1,17 +1,14 @@
 # Maru design: web pages outside the app
 
-Some Maru pages open in the person's browser, not in the app: the sign-in callback page, the Google gateway's consent, home, and privacy pages, and the project site. They follow the app tokens through one generated sheet.
+Some Maru pages open in the person's browser, not in the app: the sign-in callback page, the Google gateway's consent, home, and privacy pages, and the project site. The pages built in code follow the app tokens through one generated sheet. The project site has its own tokens.
 
 ## Web token sheet
 
-`node scripts/web-tokens.mjs` reads [`tokens.css`](../../apps/desktop/src/renderer/assistant/tokens.css) and writes the same sheet to two files:
-
-- [`apps/web/tokens.css`](../../apps/web/tokens.css), which the site links before its own `styles.css`.
-- `packages/sign-in/src/web-tokens.ts`, which exports it as `WEB_TOKENS` for pages built in code.
+`node scripts/web-tokens.mjs` reads [`tokens.css`](../../apps/desktop/src/renderer/assistant/tokens.css) and writes one sheet to `packages/sign-in/src/web-tokens.ts`, which exports it as `WEB_TOKENS` for pages built in code. The project site does not use it; see [Project site](#project-site).
 
 The sheet holds what a page outside the app needs: the font stacks, the type scale with its line heights, weights, spacing, radius, the hairline, the button size and padding, focus ring sizes, `--dialog-width`, `--column-width`, motion, and the neutral, success, danger, accent-blue, text, and border colours. The light theme is the default and the dark theme comes from `prefers-color-scheme: dark`. Every `var()` is resolved to its value, so the sheet stands alone. Names are the app's names.
 
-Change a value in `tokens.css`, then run the script. `scripts/web-tokens.test.mjs` fails when either committed copy differs from the generator, and when a listed token is missing from `tokens.css`. A page needs a token the sheet lacks: add its name to the script's list, not a value to the page.
+Change a value in `tokens.css`, then run the script. `scripts/web-tokens.test.mjs` fails when the committed copy differs from the generator, and when a listed token is missing from `tokens.css`. A page needs a token the sheet lacks: add its name to the script's list, not a value to the page.
 
 ## Pages built in code
 
@@ -46,4 +43,13 @@ States: `ok`, `failed`, and `received` (the result did not reach the page within
 
 ## Project site
 
-The site at `apps/web` links `tokens.css` before `styles.css` and uses the app's token names for colour, type, spacing, radius, and motion. Links, step numbers, and the active tab use `--text-accent-primary`. Focus outlines use `--border-focus-primary`. `styles.css` keeps only what the app has no token for: the screenshot backdrop (`--bg-shot`), its two shadows, the larger section spacing (`--space-10` to `--space-32`), the page width, and the header height. It keeps its own `@font-face` rules for the bundled Geist files. The favicon (`favicon-32.png`, `favicon-192.png`), the touch icon (`apple-touch-icon.png`), and the header mark (`brand-mark.png`) are downscaled from the Classify mobile icon, `apps/mobile/assets/icon.png`.
+The site at `apps/web` has its own look. It introduces the bots, so it uses their shapes and one flat colour per example bot, and it takes no colour or type token from the app.
+
+- **Tokens** are the custom properties at the top of `apps/web/styles.css`. `--bot-chief`, `--bot-research`, `--bot-dev`, `--bot-ops`, and `--bot-design` fill panels, and text on them is always `--on-bot`. `--paper`, `--mist`, `--ink`, `--ink-soft`, and `--rule` follow the light or dark theme. `--stage` is the dark panel, and `--code` is behind commands.
+- **Type** is Gabarito for headings and names, Geist for text, and Geist Mono for commands. All three are bundled in `apps/web/fonts/`.
+- **Bots** are the built-in avatar shapes, inlined once as SVG symbols and coloured with `--c` and `--eye`. In the hero, choosing a bot changes the panel colour and the line it says.
+- **Motion** is the bots standing up on load, blinking, and looking at the pointer. `prefers-reduced-motion` turns all of it off. The demo recording plays only after a click.
+- **Screenshots** come from `npm run ui:screenshots`, which crops and writes the WebP files in `apps/web/assets/`. `npm run readme:gif` writes `demo.webp`. Do not edit them by hand.
+- **Copy** states what the README and the user docs state. No testimonial, customer logo, or usage number goes on the page without a source.
+
+The favicon (`favicon-32.png`, `favicon-192.png`), the touch icon (`apple-touch-icon.png`), and the header mark (`brand-mark.png`) are downscaled from the Classify mobile icon, `apps/mobile/assets/icon.png`.

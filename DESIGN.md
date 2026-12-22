@@ -48,7 +48,7 @@ A working bot's pending row uses its animated character avatar (`--size-avatar-x
 
 ## Web pages outside the app
 
-The sign-in callback page, the Google gateway pages, and the project site take their tokens from a sheet generated from `tokens.css`. See [`docs/design/web-pages.md`](docs/design/web-pages.md).
+The sign-in callback page and the Google gateway pages take their tokens from a sheet generated from `tokens.css`. The project site has its own tokens. See [`docs/design/web-pages.md`](docs/design/web-pages.md).
 
 ## Accessibility
 
