@@ -57,9 +57,17 @@ function initTabs() {
 }
 
 function initDemo() {
+  const night = window.matchMedia("(prefers-color-scheme: dark)");
   for (const demo of document.querySelectorAll("[data-demo]")) {
     const video = demo.querySelector("video");
     const button = demo.querySelector("[data-demo-button]");
+    const clip = { src: video.getAttribute("src"), poster: video.getAttribute("poster") };
+    const dress = () => {
+      if (!video.paused || video.currentTime > 0) return;
+      for (const [name, file] of Object.entries(clip)) video.setAttribute(name, night.matches ? file.replace("demo", "demo-dark") : file);
+    };
+    dress();
+    night.addEventListener("change", dress);
     const rest = () => {
       video.controls = false;
       button.hidden = false;

@@ -5,7 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Classify: Your own team of AI bots, in one chat</title>
     <meta name="description" content="Post once in a team chat and only the right AI bots answer or work. Classify runs on a computer you own, with the AI accounts you already have. Free and open source." />
-    <meta name="theme-color" content="#f7f5fa" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f7f5fa" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#141017" />
     <link rel="canonical" href="https://classify.chaeyn.com/" />
     <link rel="alternate" hreflang="en" href="https://classify.chaeyn.com/" />
     <link rel="alternate" hreflang="ko" href="https://classify.chaeyn.com/ko.html" />
@@ -135,7 +136,9 @@
           </div>
           <div class="window">
             <picture>
+              <source media="(max-width: 39.99rem) and (prefers-color-scheme: dark)" srcset="./assets/team-narrow-dark.png" width="1280" height="1520" />
               <source media="(max-width: 39.99rem)" srcset="./assets/team-narrow.png" width="1280" height="1520" />
+              <source media="(prefers-color-scheme: dark)" srcset="./assets/team-room-dark.png" />
               <img src="./assets/team-room.png" width="1400" height="1600" fetchpriority="high" alt="The Launch week team chat in Classify. One post gives Research, Design, and Operations a job each, and all three reply with their own results." />
             </picture>
           </div>
@@ -271,13 +274,19 @@
             <h3>What the app shows</h3>
             <figure>
               <div class="crop crop-strip" style="--zoom: 2; --x: 34; --y: 70">
-              <img src="./assets/team-routing.png" width="1440" height="900" loading="lazy" alt="The team chat right after a post: a row with the Chief of Staff and the word Classifying." />
+              <picture>
+                <source media="(prefers-color-scheme: dark)" srcset="./assets/team-routing-dark.png" />
+                <img src="./assets/team-routing.png" width="1440" height="900" loading="lazy" alt="The team chat right after a post: a row with the Chief of Staff and the word Classifying." />
+              </picture>
             </div>
               <figcaption>While a post is being read, one row says <b>Classifying...</b></figcaption>
             </figure>
             <figure>
               <div class="crop crop-menu" style="--zoom: 2.6; --x: 60.5; --y: 36">
-              <img src="./assets/team-menu.png" width="1440" height="900" loading="lazy" alt="The menu of a team post, open on Let another bot answer, with one entry for each other bot." />
+              <picture>
+                <source media="(prefers-color-scheme: dark)" srcset="./assets/team-menu-dark.png" />
+                <img src="./assets/team-menu.png" width="1440" height="900" loading="lazy" alt="The menu of a team post, open on Let another bot answer, with one entry for each other bot." />
+              </picture>
             </div>
               <figcaption>The correction sits in the menu of the post itself.</figcaption>
             </figure>
@@ -329,7 +338,10 @@
             <h3>Ask for several things at once</h3>
             <p>Put every request in one post. Each bot does its part and answers for itself.</p>
             <div class="crop crop-asks" style="--y: 21">
-              <img src="./assets/team-asks.png" width="1040" height="1440" loading="lazy" alt="One post asks Research, Design, and Operations for three things. Each of the three bots replies with its own result." />
+              <picture>
+                <source media="(prefers-color-scheme: dark)" srcset="./assets/team-asks-dark.png" />
+                <img src="./assets/team-asks.png" width="1040" height="1440" loading="lazy" alt="One post asks Research, Design, and Operations for three things. Each of the three bots replies with its own result." />
+              </picture>
             </div>
           </article>
           <article class="card card-lilac" data-enter>
@@ -345,7 +357,10 @@
             <h3>Every Worker in one list</h3>
             <p>Workers show which bot started them. Filter the list to follow one bot.</p>
             <div class="crop" style="--zoom: 2.75; --x: 66; --y: 12.5">
-              <img src="./assets/team-workers.png" width="1440" height="900" loading="lazy" alt="The team’s Workers with filters for Research, Design, and Dev, and each Worker’s progress." />
+              <picture>
+                <source media="(prefers-color-scheme: dark)" srcset="./assets/team-workers-dark.png" />
+                <img src="./assets/team-workers.png" width="1440" height="900" loading="lazy" alt="The team’s Workers with filters for Research, Design, and Dev, and each Worker’s progress." />
+              </picture>
             </div>
           </article>
         </div>
@@ -429,21 +444,30 @@
         <ul class="hand-list">
           <li data-enter>
             <div class="crop" style="--zoom: 2.2; --x: 20.2; --y: 54">
-              <img src="./assets/workers.png" width="1440" height="900" loading="lazy" alt="Three running Workers with their task, progress, and machine." />
+              <picture>
+                <source media="(prefers-color-scheme: dark)" srcset="./assets/workers-dark.png" />
+                <img src="./assets/workers.png" width="1440" height="900" loading="lazy" alt="Three running Workers with their task, progress, and machine." />
+              </picture>
             </div>
             <h3>Long jobs go to Workers</h3>
             <p>Watch a Worker, send it a follow-up, or take over its terminal.</p>
           </li>
           <li data-enter>
             <div class="crop" style="--zoom: 1.95; --x: 33.8; --y: 37.5">
-              <img src="./assets/approval.png" width="1440" height="900" loading="lazy" alt="A draft email with its subject, text, two attachments, and Discard and Send buttons." />
+              <picture>
+                <source media="(prefers-color-scheme: dark)" srcset="./assets/approval-dark.png" />
+                <img src="./assets/approval.png" width="1440" height="900" loading="lazy" alt="A draft email with its subject, text, two attachments, and Discard and Send buttons." />
+              </picture>
             </div>
             <h3>Mail waits for your OK</h3>
             <p>A message to another person stops at a card. Edit it, send it, or discard it.</p>
           </li>
           <li data-enter>
             <div class="crop" style="--zoom: 3.4; --x: 33.6; --y: 47.4">
-              <img src="./assets/routine.png" width="1440" height="900" loading="lazy" alt="A Morning digest routine that lists disk alerts, an open incident, and a finished backup." />
+              <picture>
+                <source media="(prefers-color-scheme: dark)" srcset="./assets/routine-dark.png" />
+                <img src="./assets/routine.png" width="1440" height="900" loading="lazy" alt="A Morning digest routine that lists disk alerts, an open incident, and a finished backup." />
+              </picture>
             </div>
             <h3>Routines run on time</h3>
             <p>The server runs them with the app closed and puts the result in the chat.</p>
@@ -504,7 +528,10 @@
               <a href="https://github.com/chaeyn/classify/blob/main/docs/how-maru-works.md">How Classify works</a>
             </div>
             <div class="crop crop-wide" style="--zoom: 2.05; --x: 33.4; --y: 11.5">
-              <img src="./assets/devices.png" width="1440" height="900" loading="lazy" alt="Settings, Devices: a home server as the main device, a GPU box over ssh, and a laptop and a Mac that run Workers." />
+              <picture>
+                <source media="(prefers-color-scheme: dark)" srcset="./assets/devices-dark.png" />
+                <img src="./assets/devices.png" width="1440" height="900" loading="lazy" alt="Settings, Devices: a home server as the main device, a GPU box over ssh, and a laptop and a Mac that run Workers." />
+              </picture>
             </div>
           </article>
           <article class="row row-flip">
@@ -513,7 +540,10 @@
               <p>Edit a note beside the chat, or open the same folder in Obsidian. Bots read and write it too, and ask before they move or delete a note.</p>
             </div>
             <div class="crop crop-wide" style="--zoom: 2.9; --x: 65.4; --y: 40.5">
-              <img src="./assets/notes.png" width="1440" height="900" loading="lazy" alt="The Weekly report note with a task list, links to other notes, and its backlinks." />
+              <picture>
+                <source media="(prefers-color-scheme: dark)" srcset="./assets/notes-dark.png" />
+                <img src="./assets/notes.png" width="1440" height="900" loading="lazy" alt="The Weekly report note with a task list, links to other notes, and its backlinks." />
+              </picture>
             </div>
           </article>
         </div>
@@ -579,28 +609,40 @@
         <ol class="steps">
           <li class="step">
             <div class="crop" style="--zoom: 2.1; --x: 35.2; --y: 21" data-enter>
-              <img src="./assets/get-started.png" width="1440" height="900" loading="lazy" alt="Get started, on the step Choose where Classify lives, with three kinds of computer to pick from." />
+              <picture>
+                <source media="(prefers-color-scheme: dark)" srcset="./assets/get-started-dark.png" />
+                <img src="./assets/get-started.png" width="1440" height="900" loading="lazy" alt="Get started, on the step Choose where Classify lives, with three kinds of computer to pick from." />
+              </picture>
             </div>
             <h3>Choose where it lives</h3>
             <p>This Mac is fine for a first try. Bots stop when it sleeps.</p>
           </li>
           <li class="step">
             <div class="crop" style="--zoom: 2.1; --x: 34.4; --y: 11" data-enter>
-              <img src="./assets/models.png" width="1440" height="900" loading="lazy" alt="Settings, Models: ChatGPT and Claude subscriptions with their usage, and an API key." />
+              <picture>
+                <source media="(prefers-color-scheme: dark)" srcset="./assets/models-dark.png" />
+                <img src="./assets/models.png" width="1440" height="900" loading="lazy" alt="Settings, Models: ChatGPT and Claude subscriptions with their usage, and an API key." />
+              </picture>
             </div>
             <h3>Connect a model</h3>
             <p>Sign in to Claude or ChatGPT, or paste an API key.</p>
           </li>
           <li class="step">
             <div class="crop" style="--zoom: 3.55; --x: 35.9; --y: 17.9" data-enter>
-              <img src="./assets/new-bot.png" width="1440" height="900" loading="lazy" alt="The New bot dialog with a green bot named Research." />
+              <picture>
+                <source media="(prefers-color-scheme: dark)" srcset="./assets/new-bot-dark.png" />
+                <img src="./assets/new-bot.png" width="1440" height="900" loading="lazy" alt="The New bot dialog with a green bot named Research." />
+              </picture>
             </div>
             <h3>Make a bot</h3>
             <p>Pick a name, a face, and a model. With two bots you can form a team.</p>
           </li>
           <li class="step">
             <div class="crop" style="--zoom: 2.6; --x: 33.6; --y: 58" data-enter>
-              <img src="./assets/team-routing.png" width="1440" height="900" loading="lazy" alt="A post in a team chat with the row Classifying under it." />
+              <picture>
+                <source media="(prefers-color-scheme: dark)" srcset="./assets/team-routing-dark.png" />
+                <img src="./assets/team-routing.png" width="1440" height="900" loading="lazy" alt="A post in a team chat with the row Classifying under it." />
+              </picture>
             </div>
             <h3>Say hello</h3>
             <p>Start with something small and see who picks it up.</p>
