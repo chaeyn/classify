@@ -16,12 +16,11 @@ const screenshots = path.join(root, "images", "screenshots");
 const assets = path.join(root, "apps", "web", "assets");
 
 export const SIZE = { width: 1440, height: 900, scale: 2 };
-export const OG_WIDTH = 1280;
 const FILM_VIEW = { width: 1152, height: 648 };
 const FILM_ZOOM = 1920 / FILM_VIEW.width;
 
 export const SHOTS = [
-  { name: "team", data: "done", themes: ["dark", "light"], og: true, folded: true },
+  { name: "team", data: "done", themes: ["dark", "light"], folded: true },
   { name: "team-room", data: "done", themes: ["light"], site: true, folded: true, size: { width: 700, height: 800 } },
   { name: "team-narrow", data: "done", themes: ["light"], site: true, folded: true, size: { width: 640, height: 760 } },
   { name: "team-menu", data: "done", themes: ["light"], site: true },
@@ -445,10 +444,6 @@ async function capture(shots, profile, { day, lang, out }) {
         }
         if (!shot.film) await still(cdp, path.join(out, file), shot.size);
         console.log(`  ${lang} ${file}`);
-        if (shot.og && theme === "light") {
-          await still(cdp, path.join(out, "og-image.png"), { deviceScaleFactor: OG_WIDTH / SIZE.width });
-          console.log(`  ${lang} og-image.png`);
-        }
       }
     }
   } finally {
@@ -457,7 +452,7 @@ async function capture(shots, profile, { day, lang, out }) {
   return failed;
 }
 
-const forKorean = (shot) => Boolean(shot.site || shot.og || shot.film);
+const forKorean = (shot) => Boolean(shot.site || shot.film);
 
 function workdayZone(now = new Date()) {
   const behind = (now.getUTCHours() - 11 + 24) % 24;
@@ -489,7 +484,6 @@ function publish(shots, lang, taken) {
       copyFileSync(path.join(taken, fileName(shot, "light")), path.join(site, `${shot.name}.png`));
       copyFileSync(path.join(taken, fileName(shot, "dark")), path.join(site, fileName(shot, "dark")));
     }
-    if (shot.og) copyFileSync(path.join(taken, "og-image.png"), path.join(site, "og-image.png"));
   }
 }
 

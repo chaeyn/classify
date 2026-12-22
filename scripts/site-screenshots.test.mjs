@@ -23,7 +23,7 @@ test("every shot is committed, and each page uses exactly the site shots in its 
     const used = [...html.matchAll(/(?:src|srcset)="\.\/(assets(?:\/ko)?)\/([a-z-]+)\.png"/g)];
     assert.deepEqual([...new Set(used.map((match) => match[1]))], [folder], page);
     assert.deepEqual([...new Set(used.map((match) => match[2]))].sort(), wanted, page);
-    for (const file of [...wanted.map((name) => `${name}.png`), "og-image.png", ...["demo", "demo-dark"].flatMap((clip) => [`${clip}.mp4`, `${clip}-poster.webp`])])
+    for (const file of [...wanted.map((name) => `${name}.png`), "share-card.png", ...["demo", "demo-dark"].flatMap((clip) => [`${clip}.mp4`, `${clip}-poster.webp`])])
       assert.ok(existsSync(path.join(web, folder, file)), `${folder}/${file}`);
   }
   for (const shot of SHOTS)

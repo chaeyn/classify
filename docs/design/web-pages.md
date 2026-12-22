@@ -135,6 +135,8 @@ uvx --from 'fonttools[woff]' pyftsubset WantedSansVariable.woff2 --text-file=/tm
 
 Every screen and the clip come from one command, `npm run ui:screenshots`, which builds the app and retakes the English and Korean sets. It needs `ffmpeg`, and on Linux an installed Korean font. `--only team,film` retakes some of them, `--skip-build` uses the last build, and `--out <folder>` writes somewhere else to compare first. `SHOTS` in `scripts/site-screenshots.mjs` lists them; `site: true` publishes a shot to `apps/web/assets/` and `apps/web/assets/ko/` under its own name.
 
+The link preview is `share-card.png`, one per language, drawn by `npm run web:card` at 2400x1260. It is a small version of the hero, not a screen: chat apps show it about 300 px wide, where only the name, the title, and a few large words can be read. `CARDS` in `scripts/share-card.mjs` holds its words. Run it again after the title, the icon, a bot, or the light colours change. Chat apps keep a preview by its URL, so give the file a new name when it must change everywhere.
+
 The dataset is one working day in `scripts/site-screenshots-seed.mjs`, with its words per language in `scripts/site-screenshots-text.mjs`. It has phases: `done`, `routing` (a post is being classified), `working` (three named bots are on it), and `morning` (before the posts, for the clip).
 
 A `.crop` box shows part of a screen: `--zoom` is the image width as a multiple of the box, and `--x` and `--y` are the left and top offsets in percent of the image. Check each crop after a retake, because a layout change in the app moves it. Each site shot is taken in both themes. The page picks `<name>-dark.png` with a `<picture>` source when the system is dark.
