@@ -1607,6 +1607,17 @@ html:lang(ko)
   background: color-mix(in srgb, var(--accent) 20%, transparent);
 }
 
+:is(.pinned-bot-row, .bot-row, .bot-rail-item, .team-row)[data-drop-target='add'] {
+  --team-avatar-ring: var(--bg-sidebar-hover);
+
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+:is(.pinned-bot-row, .bot-row, .bot-rail-item)[data-drop-target='add']::after {
+  content: none;
+}
+
 .bot-rail-avatar {
   position: relative;
   display: inline-flex;

@@ -25,7 +25,10 @@ const agent = (id: string): Agent => ({
   activity: null,
 })
 
-function open(ids: readonly string[]) {
+function open(
+  ids: readonly string[],
+  initial: { memberIds?: readonly string[]; leaderId?: string | null } = {},
+) {
   const store = createAssistantStore({} as never)
   render(
     <AssistantContext.Provider
@@ -41,7 +44,12 @@ function open(ids: readonly string[]) {
       }}
     >
       <UiProvider container={document.body}>
-        <NewTeamDialog agents={ids.map(agent)} onClose={() => undefined} />
+        <NewTeamDialog
+          agents={ids.map(agent)}
+          initialMemberIds={initial.memberIds}
+          initialLeaderId={initial.leaderId}
+          onClose={() => undefined}
+        />
       </UiProvider>
     </AssistantContext.Provider>,
   )
@@ -72,6 +80,29 @@ describe('NewTeamDialog', () => {
     expect(within(dialog).queryByText('Leader')).toBeNull()
     fillName(dialog)
     expect(create(dialog).hasAttribute('disabled')).toBe(true)
+  })
+
+  it('opens with the given members and leader selected', () => {
+    const dialog = open(['chief', 'research', 'scout'], {
+      memberIds: ['scout', 'research'],
+      leaderId: 'research',
+    })
+    expect(within(dialog).getByText('Members (2/6)')).toBeTruthy()
+    expect(box(dialog, 'research').checked).toBe(true)
+    expect(box(dialog, 'scout').checked).toBe(true)
+    expect(box(dialog, 'chief').checked).toBe(false)
+    expect(
+      (within(dialog).getByRole('radio', { name: /research/ }) as HTMLInputElement).checked,
+    ).toBe(true)
+    fillName(dialog)
+    expect(create(dialog).hasAttribute('disabled')).toBe(false)
+    fireEvent.click(create(dialog))
+    expect(createTeamOptimistic).toHaveBeenCalledTimes(1)
+    expect(createTeamOptimistic.mock.calls[0]?.[1]).toEqual({
+      name: 'Desk',
+      coordinatorId: 'research',
+      memberIds: ['scout', 'research'],
+    })
   })
 
   it('enables Create after two bots are picked and makes the first one leader', () => {

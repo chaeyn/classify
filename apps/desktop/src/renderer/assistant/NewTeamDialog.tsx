@@ -10,6 +10,8 @@ import { useT } from '../i18n'
 
 type Props = {
   agents: readonly Agent[]
+  initialMemberIds?: readonly string[]
+  initialLeaderId?: string | null
   onClose(): void
 }
 
@@ -61,16 +63,29 @@ function MemberToggle({
   )
 }
 
-export function NewTeamDialog({ agents: roster, onClose }: Props) {
+export function NewTeamDialog({
+  agents: roster,
+  initialMemberIds,
+  initialLeaderId = null,
+  onClose,
+}: Props) {
   const t = useT()
   const { store } = useAssistant()
   const container = usePortalContainer()
   const membersLabelId = useId()
   const agents = useMemo(() => roster.filter((agent) => !agent.id.startsWith('pending:')), [roster])
   const [name, setName] = useState('')
-  const [picked, setPicked] = useState<{ selected: string[]; leaderId: string | null }>({
-    selected: [],
-    leaderId: null,
+  const [picked, setPicked] = useState<{ selected: string[]; leaderId: string | null }>(() => {
+    const known = new Set(agents.map((agent) => agent.id))
+    const selected = [...new Set((initialMemberIds ?? []).filter((id) => known.has(id)))].slice(
+      0,
+      MAX_TEAM_MEMBERS,
+    )
+    const leaderId =
+      initialLeaderId && selected.includes(initialLeaderId)
+        ? initialLeaderId
+        : (selected[0] ?? null)
+    return { selected, leaderId }
   })
   const [error, setError] = useState<string | null>(null)
 

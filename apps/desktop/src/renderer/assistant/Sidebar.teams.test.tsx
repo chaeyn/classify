@@ -415,6 +415,55 @@ describe('Sidebar groups', () => {
     )
   })
 
+  it('ignores dropping a bot on a team that already has it or is full', async () => {
+    const updateTeam = vi.fn(async () => ({ ok: true as const }))
+    const index: AssistantIndex = {
+      ...makeIndex(['chief', 'research', 'writing', 'study', 'art', 'ops', 'sales']),
+      serverTeams: [
+        {
+          id: 'desk',
+          name: 'Desk',
+          coordinatorId: 'chief',
+          memberIds: ['chief', 'research'],
+          sessionKey: 'agent:chief:group-desk',
+          createdAt: 1,
+          updatedAt: 1,
+          backend: SERVER_TEAM,
+        },
+        {
+          id: 'full',
+          name: 'Full',
+          coordinatorId: 'chief',
+          memberIds: ['chief', 'research', 'writing', 'study', 'art', 'ops'],
+          sessionKey: 'agent:chief:group-full',
+          createdAt: 2,
+          updatedAt: 2,
+          backend: SERVER_TEAM,
+        },
+      ],
+    }
+    await renderSidebar(index, { updateTeam })
+    const bots = screen.getByRole('list', { name: 'Bots' })
+    const research = within(bots).getByRole('button', { name: /^research/ })
+    const desk = await screen.findByRole('button', { name: 'Desk, 2 bots' })
+    fireEvent.dragStart(research)
+    fireEvent.dragOver(desk)
+    expect(desk.hasAttribute('data-drop-target')).toBe(false)
+    fireEvent.drop(desk)
+    fireEvent.dragEnd(research)
+
+    const sales = within(bots).getByRole('button', { name: /^sales/ })
+    const full = await screen.findByRole('button', { name: 'Full, 6 bots' })
+    fireEvent.dragStart(sales)
+    fireEvent.dragOver(full)
+    expect(full.hasAttribute('data-drop-target')).toBe(false)
+    fireEvent.drop(full)
+    fireEvent.dragEnd(sales)
+
+    await Promise.resolve()
+    expect(updateTeam).not.toHaveBeenCalled()
+  })
+
   it('opens New team with the dragged and target bots when a bot is dropped on a bot row', async () => {
     const createTeam = vi.fn(async () => ({ ok: true as const }))
     await renderSidebar(makeIndex(['chief', 'research', 'writing']), { createTeam })
@@ -424,7 +473,10 @@ describe('Sidebar groups', () => {
     vi.spyOn(research, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 30))
 
     fireEvent.dragStart(writing)
-    fireEvent(research, new MouseEvent('dragover', { bubbles: true, cancelable: true, clientY: 15 }))
+    fireEvent(
+      research,
+      new MouseEvent('dragover', { bubbles: true, cancelable: true, clientY: 15 }),
+    )
     fireEvent(research, new MouseEvent('drop', { bubbles: true, cancelable: true, clientY: 15 }))
     fireEvent.dragEnd(writing)
 
@@ -438,9 +490,11 @@ describe('Sidebar groups', () => {
       (within(dialog).getByRole('radio', { name: /research/ }) as HTMLInputElement).checked,
     ).toBe(true)
     expect(within(dialog).getByText('Members (2/6)')).toBeTruthy()
-    expect(
-      Array.from(bots.querySelectorAll('.bot-row-name'), (name) => name.textContent),
-    ).toEqual(['chief', 'research', 'writing'])
+    expect(Array.from(bots.querySelectorAll('.bot-row-name'), (name) => name.textContent)).toEqual([
+      'chief',
+      'research',
+      'writing',
+    ])
     expect(createTeam).not.toHaveBeenCalled()
     expect(research.hasAttribute('data-drop-target')).toBe(false)
 
