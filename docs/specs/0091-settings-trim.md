@@ -32,7 +32,7 @@ Every removed account setting is readable with `maru settings get` and settable 
 | Language | General → Language | Kept in General | app setting |
 | Theme | General → Theme | Kept in General | app setting |
 | Transparency | General → Transparency | Removed, device pref | fixed default `solid`; local value kept |
-| App icon | General → App icon | Removed; fixed Classify icon | old local value ignored |
+| App icon | General → App icon | Kept in General (macOS) | app setting |
 | Effort | General → Default reasoning effort | CLI-only | `--effort <level>` / `--no-effort` |
 | Location | General → Default location | CLI-only | `--device <id>` / `--no-device` |
 | Resume after restart | General → Resume after a restart | CLI-only | `--resume` / `--no-resume` (default on) |

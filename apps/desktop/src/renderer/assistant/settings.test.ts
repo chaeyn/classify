@@ -17,40 +17,27 @@ describe('appearance settings', () => {
     expect(window.localStorage.getItem('maru.show-test-sessions')).toBeNull()
   })
 
-  it.each(['outline', 'dark-outline', 'unsupported'])(
-    'ignores a saved appIcon value (%s) on startup',
-    async (appIcon) => {
-      window.localStorage.setItem(
-        'maru.appearance',
-        JSON.stringify({ theme: 'dark', material: 'transparent', appIcon }),
-      )
-      const setAppIcon = vi.fn()
-      vi.stubGlobal('maru', { platform: 'darwin', setWindowMaterial: vi.fn(), setAppIcon })
-      const { appearanceStore } = await import('./settings')
-
-      const stop = appearanceStore.start()
-      try {
-        const appearance = appearanceStore.get()
-        expect(appearance).toEqual({ theme: 'dark', material: 'transparent' })
-        expect(appearance).not.toHaveProperty('appIcon')
-        expect(setAppIcon).not.toHaveBeenCalled()
-      } finally {
-        stop()
-      }
-    },
-  )
-
-  it('writes only theme and material when appearance changes', async () => {
+  it.each([
+    [{ theme: 'dark', material: 'transparent' }, 'color'],
+    [{ theme: 'dark', material: 'transparent', appIcon: 'outline' }, 'outline'],
+    [{ theme: 'dark', material: 'transparent', appIcon: 'dark-outline' }, 'dark-outline'],
+    [{ theme: 'dark', material: 'transparent', appIcon: 'unsupported' }, 'color'],
+  ])('applies the saved Dock icon on startup (%j)', async (saved, expected) => {
+    window.localStorage.setItem('maru.appearance', JSON.stringify(saved))
     const setAppIcon = vi.fn()
     vi.stubGlobal('maru', { platform: 'darwin', setWindowMaterial: vi.fn(), setAppIcon })
     const { appearanceStore } = await import('./settings')
 
-    appearanceStore.set({ ...appearanceStore.get(), theme: 'dark', material: 'transparent' })
-
-    expect(JSON.parse(window.localStorage.getItem('maru.appearance') ?? 'null')).toEqual({
-      theme: 'dark',
-      material: 'transparent',
-    })
-    expect(setAppIcon).not.toHaveBeenCalled()
+    const stop = appearanceStore.start()
+    try {
+      expect(appearanceStore.get()).toMatchObject({
+        theme: 'dark',
+        material: 'transparent',
+        appIcon: expected,
+      })
+      expect(setAppIcon).toHaveBeenCalledExactlyOnceWith(expected)
+    } finally {
+      stop()
+    }
   })
 })

@@ -24,6 +24,10 @@ import { createRequire } from 'node:module'
 import { homedir, hostname } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import colorIconPath from '../../build/icon.png?asset'
+import outlineIconPath from '../../build/app-icons/outline.png?asset'
+import darkOutlineIconPath from '../../build/app-icons/dark-outline.png?asset'
+import { APP_ICON_CHANNEL, isAppIcon, type AppIcon } from '../shared/app-icon'
 import { LOCAL_ACCOUNT_NAME_CHANNEL } from '../shared/bridge'
 import {
   isLoopbackUrl,
@@ -141,6 +145,7 @@ import { serverMediaRef } from '../shared/local-files'
 import { createMaruServerService, type MaruServerService } from './server/service'
 import { diagnosticsReport } from './diagnostics'
 import { createDockBadge } from './dock-badge'
+import { createDockIcon } from './dock-icon'
 import { APP_NAME, migrateUserData, userDataDir, type Migration } from './identity'
 import { createMainReady } from './mainReady'
 import { CONNECTION_FILE, DEVICE_FILE, migrateSettingsFileNames } from './connection/settings-files'
@@ -1236,6 +1241,33 @@ async function runApp(): Promise<void> {
     },
   })
   app.on('will-quit', stopWindowMaterialIpc)
+  const appIconPaths: Record<AppIcon, string> = {
+    color: colorIconPath,
+    outline: outlineIconPath,
+    'dark-outline': darkOutlineIconPath,
+  }
+  const fromMainFrame = (
+    sender: Electron.WebContents,
+    senderFrame: Electron.WebFrameMain | null,
+  ) => {
+    const window = mainWindow
+    return (
+      !!window &&
+      !window.isDestroyed() &&
+      sender === window.webContents &&
+      senderFrame === sender.mainFrame
+    )
+  }
+  const dockIcon = createDockIcon({
+    apply: (icon) => {
+      const image = nativeImage.createFromPath(appIconPaths[icon])
+      if (!image.isEmpty()) app.dock?.setIcon(image)
+    },
+  })
+  ipcMain.handle(APP_ICON_CHANNEL, ({ sender, senderFrame }, icon: unknown) => {
+    if (!app.dock || !fromMainFrame(sender, senderFrame) || !isAppIcon(icon)) return
+    dockIcon.choose(icon)
+  })
   const dockBadge = createDockBadge((count) => app.setBadgeCount(count))
   const nativeNotifications = loadNativeNotifier({
     platform: process.platform,
