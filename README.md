@@ -37,7 +37,7 @@ Wrong bot? Pick **Let another bot answer** in the menu of your post. Classify le
 - **Workers on any of your machines.** A Worker runs Claude Code, Codex, GitHub Copilot, Kiro, Auggie, Grok Build, Antigravity, Qwen Code, OpenCode, or Pi. It goes to the machine you pin, or to one with free memory.
 - **Routines that run on time.** The server runs them with the app closed and puts the result in the chat.
 - **Your apps.** Gmail, Google Calendar, Google Drive, Slack, Notion, GitHub, Figma, Cloudflare, Flow, iCloud, and an iPhone through a paired Mac. Add others over MCP.
-- **Your model accounts.** Sign in with Claude, ChatGPT, Copilot, Kiro, Auggie, Grok Build, or Antigravity, or add API keys. At a usage limit, a bot moves to the next account in the order you set.
+- **Your model accounts.** Bots chat on a Claude, ChatGPT, Grok Build, or Antigravity subscription, or on an API key. At a usage limit, a bot moves to the next account in the order you set.
 - **Terminals that survive quitting the app,** on this computer and over ssh.
 
 The screenshots and the clip show the real app with invented data.
@@ -135,7 +135,7 @@ flowchart LR
 | Landing page                                   | [`apps/web`](apps/web)                     |
 | Mobile app (Expo, iPhone and Android)          | [`apps/mobile`](apps/mobile)               |
 
-With a subscription, Classify Server drives the provider's agent CLI over the Agent Client Protocol (ACP) and gives it Classify's tools as an MCP server. Claude Code and Grok Build run with their own tools turned off. Antigravity keeps its own tools, under the bot's permission mode. With an API key, the server calls the model directly with the same tools.
+With a Claude, Grok Build, or Antigravity subscription, Classify Server drives that agent's CLI over the Agent Client Protocol (ACP) and gives it Classify's tools as an MCP server. Claude Code and Grok Build run with their own tools turned off. Antigravity keeps its own tools, under the bot's permission mode. With a ChatGPT sign-in or an API key, the server calls the model directly with Classify's tools.
 
 Design and decisions: [product](docs/PRODUCT.md), [specs](docs/specs/) (written before code), [ADRs](docs/adr/), [design system](DESIGN.md).
 

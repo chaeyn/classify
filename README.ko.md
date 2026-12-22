@@ -37,7 +37,7 @@ Classify는 무료 오픈소스(Apache-2.0)예요. 봇, 대화, 메모리, 키�
 - **내 어떤 컴퓨터에서든 도는 Worker:** Claude Code, Codex, GitHub Copilot, Kiro, Auggie, Grok Build, Antigravity, Qwen Code, OpenCode, Pi 중 하나를 실행해요. 정해 둔 컴퓨터나 메모리가 남는 컴퓨터로 가요.
 - **제시간에 도는 루틴:** 앱을 닫아도 서버가 실행하고 결과를 채팅에 올려요.
 - **쓰던 앱:** Gmail, Google Calendar, Google Drive, Slack, Notion, GitHub, Figma, Cloudflare, Flow, iCloud, 그리고 짝지은 Mac을 거치는 iPhone을 연결해요. 다른 앱은 MCP로 더해요.
-- **쓰던 모델 계정:** Claude, ChatGPT, Copilot, Kiro, Auggie, Grok Build, Antigravity로 로그인하거나 API 키를 넣어요. 사용 한도에 닿으면 정해 둔 순서대로 다음 계정으로 넘어가요.
+- **쓰던 모델 계정:** 봇은 Claude, ChatGPT, Grok Build, Antigravity 구독이나 API 키로 대화해요. 사용 한도에 닿으면 정해 둔 순서대로 다음 계정으로 넘어가요.
 - **앱을 꺼도 살아 있는 터미널:** 이 컴퓨터와 ssh로 접속한 컴퓨터에서 써요.
 
 스크린샷과 영상은 실제 앱에 지어낸 영어 데이터를 넣어 찍었어요.
@@ -133,7 +133,7 @@ flowchart LR
 | Cloudflare Workers (설치 스크립트, Google 게이트웨이) | [`workers/`](workers)                      |
 | 랜딩 페이지                                           | [`apps/web`](apps/web)                     |
 
-구독 계정을 쓰면 Classify Server가 그 회사의 에이전트 CLI를 Agent Client Protocol(ACP)로 구동하고, Classify의 도구를 MCP 서버로 넘겨줘요. Claude Code와 Grok Build는 자체 도구를 끈 채 돌아요. Antigravity는 자체 도구도 쓰고, 봇의 권한 모드를 따라요. API 키를 쓰면 서버가 같은 도구를 넘기며 모델을 직접 호출해요.
+Claude, Grok Build, Antigravity 구독을 쓰면 Classify Server가 그 에이전트 CLI를 Agent Client Protocol(ACP)로 구동하고, Classify의 도구를 MCP 서버로 넘겨줘요. Claude Code와 Grok Build는 자체 도구를 끈 채 돌아요. Antigravity는 자체 도구도 쓰고, 봇의 권한 모드를 따라요. ChatGPT 로그인이나 API 키를 쓰면 서버가 Classify의 도구를 넘기며 모델을 직접 호출해요.
 
 설계와 결정: [제품](docs/PRODUCT.md), [스펙](docs/specs/) (코드보다 먼저 써요), [ADR](docs/adr/), [디자인 시스템](DESIGN.md).
 
