@@ -26,6 +26,7 @@ export const SHOTS = [
   { name: "devices", data: "demo", themes: ["dark"], site: "pillar-devices" },
   { name: "get-started", data: "none", themes: ["dark"], site: "step-setup" },
   { name: "pair", data: "none", themes: ["dark"], site: "step-pair" },
+  { name: "new-bot", data: "demo", themes: ["dark"], site: "step-bot" },
 ];
 
 const PAGE_INIT = `
@@ -144,12 +145,17 @@ function enter(name) {
       await settings("Devices");
       await wait(() => document.body.textContent.includes("GPU box"), "the devices");
     },
+    async "new-bot"() {
+      await bot("Chief of Staff");
+      press(await wait(() => labelled("New bot"), "New bot"));
+      await wait(() => document.querySelector(".modal input, [role='dialog'] input"), "the New bot form");
+    },
     async "get-started"() {
-      await wait(() => document.body.textContent.includes("Choose where Maru lives"), "Get started");
+      await wait(() => document.body.textContent.includes("Choose where Classify lives"), "Get started");
     },
     async pair() {
       await states["get-started"]();
-      (await wait(() => worded(document, "A computer that already runs Maru"), "the pair choice")).click();
+      (await wait(() => worded(document, "A computer that already runs Classify"), "the pair choice")).click();
       await wait(() => document.querySelector("input"), "the pair fields");
     },
   };
@@ -257,8 +263,9 @@ async function main() {
       ["-a", "-s", `-screen 0 ${SIZE.width}x${SIZE.height}x24`, process.execPath, ...process.execArgv, ...process.argv.slice(1)],
       { stdio: "inherit" },
     );
-    if (rerun.error) throw new Error("no display: install xvfb (xvfb-run) or set DISPLAY");
-    process.exit(rerun.status ?? 1);
+    if (!rerun.error) process.exit(rerun.status ?? 1);
+    if (rerun.error.code !== "ENOENT") throw rerun.error;
+    console.log("xvfb-run not found: capturing with Electron's headless display");
   }
   if (!options.skipBuild) {
     for (const workspace of ["@chaeyn/maru-protocol", "@chaeyn/maru-desktop"]) {
