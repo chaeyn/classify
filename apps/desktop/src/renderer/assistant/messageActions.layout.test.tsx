@@ -24,6 +24,23 @@ const desktopRoot = join(here, '../../..')
 const nodeRequire = createRequire(join(desktopRoot, 'package.json'))
 
 type Box = { left: number; top: number; right: number; bottom: number }
+type PlanBox = Box & { width: number; height: number }
+type PlanOwnerSample = {
+  aside: string | null
+  thread: PlanBox
+  row: PlanBox
+  bubble: PlanBox
+  plan: PlanBox
+  actions: PlanBox
+  answer: PlanBox
+  prev: PlanBox
+  next: PlanBox
+}
+type PlanControlSample = { aside: string | null; bubble: PlanBox }
+type PlanProbe = {
+  team: PlanOwnerSample | { error: string }
+  control: PlanControlSample | { error: string }
+}
 type MountSample = {
   row: Box
   bubble: Box
@@ -114,7 +131,9 @@ function stubbedThreadHtml(ownerActive = false, direct = false): string {
     this: HTMLElement,
   ) {
     if (this.classList.contains('message-actions')) return 120
-    return this.dataset.messageId === 'owner-2' ? 200 : 560
+    if (this.classList.contains('bubble') && this.closest('.message[data-role="user"]')) return 200
+    if (this.dataset.role === 'user') return 200
+    return 560
   })
   const client = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(600)
   let html = ''
@@ -144,6 +163,100 @@ function stubbedThreadHtml(ownerActive = false, direct = false): string {
                 active={false}
                 persistentActions
                 speakerAgentId={direct ? undefined : 'research'}
+                onActivate={() => undefined}
+              />
+            </LoadedContext.Provider>
+          </ThreadContext.Provider>
+        </UiProvider>
+      </AssistantContext.Provider>,
+    )
+    html = view.container.innerHTML
+  } finally {
+    offset.mockRestore()
+    client.mockRestore()
+  }
+  return html
+}
+
+const OWNER_PLAN_TEXT = 'Thanks. I will read the summary and reply with the next post numbers.'
+
+function ownerPlanMessage(): Message {
+  return {
+    id: 'owner-plan',
+    role: 'user',
+    text: OWNER_PLAN_TEXT,
+    timestamp: Date.parse('2026-12-14T02:01:00.000Z'),
+    attachments: [],
+    error: false,
+    tool: null,
+    team: { conversation: 'team-1', post: 'owner-plan', turn: null },
+    teamPlan: {
+      answerer: 'research',
+      state: 'running',
+      source: 'jev',
+      steps: [
+        { id: 's0', bot: 'research', task: 'Check the launch numbers', after: [], state: 'done' },
+        {
+          id: 's1',
+          bot: 'writing',
+          task: 'Write the weekly report',
+          after: ['s0'],
+          state: 'running',
+        },
+      ],
+    },
+  }
+}
+
+function stubbedPlanThreadHtml(aside: boolean): string {
+  const store = {
+    getState: () => ({ index: { agents: [] } }),
+    subscribe: () => () => undefined,
+  } as unknown as AssistantStore
+  const services: ThreadServices = {
+    actions: null,
+    compactDirectActions: false,
+    teamThread: aside,
+    mentionMembers: [],
+    mentionTeams: [],
+    artifactVersions: EMPTY_ARTIFACT_VERSIONS,
+    jumpTo: () => undefined,
+    announce: () => undefined,
+  }
+  const offset = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    if (this.classList.contains('message-actions')) return 120
+    if (this.classList.contains('bubble') && this.closest('.message[data-role="user"]')) return 200
+    if (this.dataset.role === 'user') return 200
+    return 560
+  })
+  const client = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(600)
+  let html = ''
+  try {
+    const view = render(
+      <AssistantContext.Provider value={{ store } as AssistantEnvironment}>
+        <UiProvider container={null}>
+          <ThreadContext.Provider value={services}>
+            <LoadedContext.Provider value={() => true}>
+              <Bubble
+                message={memberMessage('answer-before')}
+                delivery={{ state: 'delivered' }}
+                active={false}
+                speakerAgentId="research"
+                onActivate={() => undefined}
+              />
+              <Bubble
+                message={ownerPlanMessage()}
+                delivery={{ state: 'delivered' }}
+                active={false}
+                onActivate={() => undefined}
+              />
+              <Bubble
+                message={memberMessage('answer-after')}
+                delivery={{ state: 'delivered' }}
+                active={false}
+                speakerAgentId="research"
                 onActivate={() => undefined}
               />
             </LoadedContext.Provider>
@@ -237,6 +350,43 @@ function fixtureHtml(thread: string, kind = 'group'): string {
     const unplaced = box(next)
     message.setAttribute('data-actions-aside', 'corner')
     return { ...before, reveal, unplaced, mount: { before: window.measureOwner() } }
+  }
+  window.measurePlanOwner = () => {
+    const thread = document.querySelector('.thread')
+    const owner = document.querySelector('.thread > .message[data-message-id="owner-plan"]')
+    if (!thread || !owner) return { error: 'missing plan rows' }
+    const box = (el) => {
+      const r = el.getBoundingClientRect()
+      return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height }
+    }
+    const bubble = owner.querySelector(':scope > .bubble')
+    const plan = owner.querySelector(':scope > .team-plan')
+    const actions = owner.querySelector(':scope > .message-actions')
+    const answer = document.querySelector('.thread > .message[data-role="assistant"] > .bubble')
+    const prev = owner.previousElementSibling
+    const next = owner.nextElementSibling
+    if (!bubble || !plan || !actions || !answer || !prev || !next) return { error: 'missing plan parts' }
+    return {
+      aside: owner.getAttribute('data-actions-aside'),
+      thread: box(thread),
+      row: box(owner),
+      bubble: box(bubble),
+      plan: box(plan),
+      actions: box(actions),
+      answer: box(answer),
+      prev: box(prev),
+      next: box(next),
+    }
+  }
+  window.measurePlanControl = () => {
+    const owner = document.querySelector('.thread > .message[data-message-id="owner-plan"]')
+    const bubble = owner && owner.querySelector(':scope > .bubble')
+    if (!owner || !bubble) return { error: 'missing control owner' }
+    const r = bubble.getBoundingClientRect()
+    return {
+      aside: owner.getAttribute('data-actions-aside'),
+      bubble: { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height },
+    }
   }
 </script>`
 }
@@ -381,6 +531,63 @@ app.whenReady().then(async () => {
   }
 }
 
+function measurePlan(): PlanProbe {
+  const dir = mkdtempSync(join(tmpdir(), 'maru-plan-owner-layout-'))
+  const htmlPath = join(dir, 'fixture.html')
+  const controlPath = join(dir, 'fixture-control.html')
+  const scriptPath = join(dir, 'measure.cjs')
+  writeFileSync(htmlPath, fixtureHtml(stubbedPlanThreadHtml(true)))
+  writeFileSync(controlPath, fixtureHtml(stubbedPlanThreadHtml(false)))
+  writeFileSync(
+    scriptPath,
+    `const { app, BrowserWindow } = require('electron')
+app.disableHardwareAcceleration()
+app.on('window-all-closed', () => undefined)
+app.whenReady().then(async () => {
+  try {
+    const win = new BrowserWindow({ show: false, width: 1280, height: 800, webPreferences: { offscreen: true } })
+    await win.loadFile(process.env.PLAN_HTML)
+    const team = await win.webContents.executeJavaScript('measurePlanOwner()')
+    await win.loadFile(process.env.PLAN_CONTROL_HTML)
+    const control = await win.webContents.executeJavaScript('measurePlanControl()')
+    process.stdout.write('PLAN_LAYOUT ' + JSON.stringify({ team, control }) + '\\n')
+    win.destroy()
+    app.exit(0)
+  } catch (error) {
+    process.stderr.write(String(error) + '\\n')
+    app.exit(1)
+  }
+})
+`,
+  )
+  const result = spawnSync(
+    electronBinary(),
+    [
+      '--no-sandbox',
+      '--disable-gpu',
+      '--disable-dev-shm-usage',
+      '--ozone-platform=headless',
+      `--user-data-dir=${join(dir, 'user-data')}`,
+      scriptPath,
+    ],
+    {
+      env: {
+        ...process.env,
+        PLAN_HTML: htmlPath,
+        PLAN_CONTROL_HTML: controlPath,
+      },
+      encoding: 'utf8',
+      timeout: 90_000,
+    },
+  )
+  rmSync(dir, { recursive: true, force: true })
+  if (result.status !== 0)
+    throw new Error(`plan owner layout render failed\n${spawnDetail(result)}`)
+  const line = result.stdout.split('\n').find((entry) => entry.startsWith('PLAN_LAYOUT '))
+  if (!line) throw new Error(`plan owner layout render returned no probe\n${spawnDetail(result)}`)
+  return JSON.parse(line.slice('PLAN_LAYOUT '.length)) as PlanProbe
+}
+
 function overlaps(a: Box, b: Box): boolean {
   return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
 }
@@ -426,6 +633,35 @@ describe('team message action row layout', () => {
       expect(Math.abs(row.left - bubble.left) <= 1, detail).toBe(true)
       expect(row.right < bubble.right, detail).toBe(true)
       expect(row.bottom <= message.bottom, detail).toBe(true)
+    },
+    120_000,
+  )
+})
+
+describe('team owner plan post layout', () => {
+  it.skipIf(electronLibraries !== null)(
+    'aligns the plan card with bot answers and keeps the owner bubble width and spacing',
+    () => {
+      const probe = measurePlan()
+      expect(probe.team).not.toHaveProperty('error')
+      expect(probe.control).not.toHaveProperty('error')
+      if ('error' in probe.team || 'error' in probe.control) return
+      const { team, control } = probe
+      const detail = JSON.stringify(probe)
+      expect(team.aside, detail).toBe('')
+      expect(control.aside, detail).toBeNull()
+      expect(Math.abs(team.plan.left - team.answer.left), detail).toBeLessThanOrEqual(0.5)
+      expect(Math.abs(team.bubble.width - control.bubble.width), detail).toBeLessThanOrEqual(0.5)
+      const gapBefore = team.row.top - team.prev.bottom
+      const gapAfter = team.next.top - team.row.bottom
+      expect(gapBefore, detail).toBeGreaterThan(0)
+      expect(Math.abs(gapAfter - gapBefore), detail).toBeLessThanOrEqual(0.5)
+      expect(team.actions.right, detail).toBeLessThanOrEqual(team.bubble.left + 0.5)
+      expect(Math.abs(team.actions.bottom - team.bubble.bottom), detail).toBeLessThanOrEqual(1)
+      expect(team.actions.left >= team.thread.left, detail).toBe(true)
+      expect(team.actions.right <= team.thread.right, detail).toBe(true)
+      expect(overlaps(team.actions, team.plan), detail).toBe(false)
+      expect(overlaps(team.actions, team.bubble), detail).toBe(false)
     },
     120_000,
   )

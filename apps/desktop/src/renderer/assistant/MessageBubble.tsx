@@ -190,9 +190,12 @@ function useActionsInCorner(
     if (!enabled || !ready || !message || !thread) return
     const measure = () => {
       const row = message.querySelector<HTMLElement>(':scope > .message-actions')
+      const bubble = message.querySelector<HTMLElement>(':scope > .bubble')
+      const occupied =
+        message.dataset.role === 'user' && bubble ? bubble.offsetWidth : message.offsetWidth
       const style = getComputedStyle(thread)
       const padding = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0)
-      const room = thread.clientWidth - padding - message.offsetWidth
+      const room = thread.clientWidth - padding - occupied
       setCorner(room < (row?.offsetWidth ?? 0))
     }
     measure()
