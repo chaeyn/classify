@@ -35,8 +35,7 @@ const ALLOWED_LICENSES = new Set([
   "MPL 2.0",
 ]);
 
-const DISALLOWED_PATTERN =
-  /\b(GPL|AGPL|LGPL|SSPL|COPYLEFT)\b|UNKNOWN|^$/i;
+const DISALLOWED_PATTERN = /\b(GPL|AGPL|LGPL|SSPL|COPYLEFT)\b|UNKNOWN|^$/i;
 
 /**
  * @typedef {{
@@ -114,9 +113,7 @@ function collectProductionDeps(lock) {
     for (const depName of Object.keys(ws.dependencies)) {
       if (isWorkspacePackage(depName, lock)) {
         const targetKey = Object.keys(packages).find(
-          (k) =>
-            !k.includes("node_modules") &&
-            packages[k]?.name === depName,
+          (k) => !k.includes("node_modules") && packages[k]?.name === depName,
         );
         if (targetKey && packages[targetKey]?.dependencies) {
           for (const nested of Object.keys(packages[targetKey].dependencies)) {
@@ -135,7 +132,9 @@ function collectProductionDeps(lock) {
 
     const depKey = resolveDepKey(fromKey, name, packages);
     if (!depKey) {
-      throw new Error(`Could not resolve production dependency ${name} from ${fromKey || "(root)"}`);
+      throw new Error(
+        `Could not resolve production dependency ${name} from ${fromKey || "(root)"}`,
+      );
     }
     const pkg = packages[depKey];
     if (!pkg || pkg.dev === true) continue;
@@ -238,7 +237,10 @@ function licenseChoices(raw) {
 }
 
 function licenseTokens(raw) {
-  return raw.replace(/[()]/g, "").split(/\s+(?:OR|AND)\s+|\/|\s+/).filter(Boolean);
+  return raw
+    .replace(/[()]/g, "")
+    .split(/\s+(?:OR|AND)\s+|\/|\s+/)
+    .filter(Boolean);
 }
 
 function chooseLicense(raw, licenseText) {
@@ -249,7 +251,9 @@ function chooseLicense(raw, licenseText) {
     tokens.length > 0 &&
     tokens.every((token) => ALLOWED_LICENSES.has(token));
   if (already) return raw;
-  const allowed = licenseChoices(raw).find((choice) => ALLOWED_LICENSES.has(choice));
+  const allowed = licenseChoices(raw).find((choice) =>
+    ALLOWED_LICENSES.has(choice),
+  );
   if (allowed) return allowed;
   if (
     raw === "UNKNOWN" &&
@@ -295,7 +299,9 @@ SOFTWARE.
 function authorName(packageJson) {
   const author = packageJson.author;
   const raw = typeof author === "object" && author ? author.name : author;
-  return typeof raw === "string" ? raw.replace(/<[^>]*>|\([^)]*\)/g, "").trim() : "";
+  return typeof raw === "string"
+    ? raw.replace(/<[^>]*>|\([^)]*\)/g, "").trim()
+    : "";
 }
 
 function standardLicenseText(id, license, packageJson) {
@@ -323,14 +329,19 @@ function enrichPackages(deps) {
       throw new Error(`Missing package.json for ${id} at ${dir}`);
     }
     const packageJson = readJson(packageJsonPath);
-    const licenseFile = findLicenseFile(dir) ?? LICENSE_OVERRIDES.get(id) ?? null;
+    const licenseFile =
+      findLicenseFile(dir) ?? LICENSE_OVERRIDES.get(id) ?? null;
     const licenseText =
       licenseFile && fs.existsSync(licenseFile)
-        ? fs.readFileSync(licenseFile, "utf8").replace(/\r\n/g, "\n").trimEnd() + "\n"
+        ? fs
+            .readFileSync(licenseFile, "utf8")
+            .replace(/\r\n/g, "\n")
+            .trimEnd() + "\n"
         : null;
     const license = chooseLicense(spdxOf(pkg, packageJson), licenseText ?? "");
     const text = licenseText ?? standardLicenseText(id, license, packageJson);
-    const repository = normalizeRepoUrl(packageJson.repository) ||
+    const repository =
+      normalizeRepoUrl(packageJson.repository) ||
       (packageJson.homepage ? String(packageJson.homepage) : "");
     out.push({
       name,
@@ -350,7 +361,10 @@ function assertAllowedLicenses(packages) {
   const bad = [];
   for (const p of packages) {
     const id = `${p.name}@${p.version}`;
-    if (DISALLOWED_PATTERN.test(p.license) && !ALLOWED_LICENSES.has(p.license)) {
+    if (
+      DISALLOWED_PATTERN.test(p.license) &&
+      !ALLOWED_LICENSES.has(p.license)
+    ) {
       bad.push(`${id}: disallowed or unknown license "${p.license}"`);
       continue;
     }
@@ -363,7 +377,10 @@ function assertAllowedLicenses(packages) {
     }
   }
   if (bad.length > 0) {
-    const msg = ["License allowlist check failed:", ...bad.map((b) => `  - ${b}`)].join("\n");
+    const msg = [
+      "License allowlist check failed:",
+      ...bad.map((b) => `  - ${b}`),
+    ].join("\n");
     throw new Error(msg);
   }
 }
@@ -463,7 +480,10 @@ function extractMarkedSection(markdown, start, end) {
   if (startIdx === -1 || endIdx === -1 || endIdx < startIdx) {
     return null;
   }
-  return markdown.slice(startIdx + start.length, endIdx).replace(/^\n/, "").replace(/\n$/, "");
+  return markdown
+    .slice(startIdx + start.length, endIdx)
+    .replace(/^\n/, "")
+    .replace(/\n$/, "");
 }
 
 function buildDocument(bundledMarkdown, copiedMarkdown) {
@@ -526,7 +546,9 @@ function main() {
   }
 
   fs.writeFileSync(NOTICES_PATH, next);
-  console.log(`Wrote ${path.relative(ROOT, NOTICES_PATH)} (${packages.length} bundled packages)`);
+  console.log(
+    `Wrote ${path.relative(ROOT, NOTICES_PATH)} (${packages.length} bundled packages)`,
+  );
 }
 
 try {
