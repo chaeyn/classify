@@ -57,7 +57,7 @@ test('the landing pages link to user docs, not specs or pull requests', () => {
 
 test('the Korean landing page links to the Korean twin of every user doc that has one', () => {
   const landing = read('apps/web/ko.html')
-  const linked = [...landing.matchAll(/\/blob\/main\/([^"#]+)"/g)].map((match) => match[1])
+  const linked = [...landing.matchAll(/\/blob\/main\/([^"#<]+)"/g)].map((match) => match[1])
   for (const path of linked) {
     assert.ok(existsSync(join(root, path)), `ko.html links to missing ${path}`)
     assert.ok(!english.includes(path), `ko.html links to ${path}, which has a Korean twin`)

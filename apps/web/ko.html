@@ -5,8 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Classify: 한 방에 모인 내 AI 봇 팀</title>
     <meta name="description" content="팀 채팅방에 한마디 남기면 맡을 AI 봇만 답하고 일해요. 쓰던 AI 계정으로 내 컴퓨터에서 돌리는 무료 오픈소스 앱이에요." />
-    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f5f3f7" />
-    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#141017" />
+    <meta name="theme-color" content="#fbf8ff" />
     <link rel="canonical" href="https://classify.chaeyn.com/ko.html" />
     <link rel="alternate" hreflang="en" href="https://classify.chaeyn.com/" />
     <link rel="alternate" hreflang="ko" href="https://classify.chaeyn.com/ko.html" />
@@ -99,6 +98,7 @@
           <a href="https://github.com/chaeyn/classify">GitHub</a>
           <a href="./" lang="en" hreflang="en">English</a>
         </nav>
+        <a class="button button-secondary button-small star" href="https://github.com/chaeyn/classify" aria-label="GitHub에서 Classify에 Star 누르기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2.6 2.9 6 6.5.9-4.7 4.6 1.1 6.5L12 17.5l-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9z" /></svg><span>Star</span><b data-stars hidden></b></a>
         <a class="button button-primary button-small" href="#try">설치하기</a>
         <details class="menu">
           <summary>메뉴</summary>
@@ -410,7 +410,7 @@
             <p>남에게 가는 메시지는 카드에서 멈춰요. 고치거나, 보내거나, 버리세요.</p>
           </li>
           <li data-enter>
-            <div class="crop" style="--zoom: 2.7; --x: 33.6; --y: 45.5">
+            <div class="crop" style="--zoom: 3.4; --x: 33.6; --y: 47.4">
               <img src="./assets/ko/routine.png" width="1440" height="900" loading="lazy" alt="아침 브리핑 Routine이 올린 글이에요. 디스크 경고와 남은 문제, 끝난 백업이 적혀 있어요." />
             </div>
             <h3>정해 둔 시간에 알아서 해요</h3>
@@ -471,7 +471,7 @@
               <p>서버는 늘 켜 두는 컴퓨터에 두고, 나머지는 ssh로 연결하거나 합류시키세요. Worker는 내가 정한 컴퓨터에서 일해요. 따로 정하지 않으면 메모리가 남는 컴퓨터를 골라요.</p>
               <a href="https://github.com/chaeyn/classify/blob/main/docs/ko/how-maru-works.md">Classify는 이렇게 동작해요</a>
             </div>
-            <div class="crop crop-wide" style="--zoom: 1.9; --x: 32.4; --y: 11.5">
+            <div class="crop crop-wide" style="--zoom: 2.05; --x: 33.4; --y: 11.5">
               <img src="./assets/ko/devices.png" width="1440" height="900" loading="lazy" alt="설정의 기기 화면이에요. 주 기기인 홈 서버, ssh로 연결한 GPU 박스, Worker를 실행하는 노트북과 Mac이 있어요." />
             </div>
           </article>
@@ -496,6 +496,7 @@
           <div class="places-tabs" role="tablist" aria-label="서버를 둘 곳">
             <button type="button" role="tab" id="place-tab-mac" aria-controls="place-mac" aria-selected="true">Mac에서</button>
             <button type="button" role="tab" id="place-tab-linux" aria-controls="place-linux" aria-selected="false">Linux 서버에서</button>
+            <button type="button" role="tab" id="place-tab-ai" aria-controls="place-ai" aria-selected="false">AI에게 맡기기</button>
           </div>
           <div class="place" role="tabpanel" id="place-mac" aria-labelledby="place-tab-mac" tabindex="0">
             <h3>앱을 설치하세요</h3>
@@ -529,6 +530,19 @@
               </button>
             </div>
           </div>
+          <div class="place" role="tabpanel" id="place-ai" aria-labelledby="place-tab-ai" tabindex="0">
+            <h3>원래 쓰던 AI에게 세팅을 맡기세요</h3>
+            <p>Claude Code나 Codex처럼 내 컴퓨터에서 명령을 실행할 수 있는 AI에게 붙여넣으세요. 설치 문서를 따라 단계마다 확인하면서 설치해요. 로그인은 직접 하면 돼요.</p>
+            <div class="command command-words">
+              <code>이 컴퓨터에 Classify를 설치해 줘. 이 문서대로 하면 돼: https://github.com/chaeyn/classify/blob/main/INSTALL_FOR_AGENTS.md</code>
+              <button type="button" class="copy" data-copy-text="이 컴퓨터에 Classify를 설치해 줘. 이 문서대로 하면 돼: https://github.com/chaeyn/classify/blob/main/INSTALL_FOR_AGENTS.md" aria-label="AI에게 보낼 부탁 복사">
+                <span data-copy-label>복사</span>
+              </button>
+            </div>
+            <p class="step-links">
+              <a href="https://github.com/chaeyn/classify/blob/main/INSTALL_FOR_AGENTS.md">설치 문서 보기 (English)</a>
+            </p>
+          </div>
         </div>
         <ol class="steps">
           <li class="step">
@@ -546,7 +560,7 @@
             <p>Claude나 ChatGPT로 로그인하거나 API 키를 넣으세요.</p>
           </li>
           <li class="step">
-            <div class="crop" style="--zoom: 2.75; --x: 33.5; --y: 14.5" data-enter>
+            <div class="crop" style="--zoom: 3.55; --x: 35.9; --y: 17.9" data-enter>
               <img src="./assets/ko/new-bot.png" width="1440" height="900" loading="lazy" alt="새 봇 창이에요. 리서치라는 이름의 초록색 봇을 만들고 있어요." />
             </div>
             <h3>봇을 만드세요</h3>
@@ -560,6 +574,30 @@
             <p>작은 일부터 부탁하고, 누가 나서는지 보세요.</p>
           </li>
         </ol>
+      </section>
+
+      <section class="bring" id="bring" aria-labelledby="bring-title">
+        <header class="split-head">
+          <h2 id="bring-title">쓰던 AI의 기억도 데려오세요</h2>
+          <p>전에 쓰던 AI가 있다면 설정의 가져오기에서 옮길 수 있어요. 원본은 읽기만 하고, 로그인 정보는 복사하지 않아요.</p>
+        </header>
+        <div class="cards">
+          <article class="card card-butter" data-enter>
+            <img src="./assets/marks/p-claude.svg" width="40" height="40" alt="" />
+            <h3>Claude Code</h3>
+            <p>메모리와 지침 파일, 직접 만든 스킬을 가져와요. 지난 작업은 끝난 Worker로 다시 열어 볼 수 있어요.</p>
+          </article>
+          <article class="card card-mint" data-enter>
+            <img src="./assets/marks/p-codex.svg" width="40" height="40" alt="" />
+            <h3>Codex</h3>
+            <p>메모리와 지침 파일, 직접 만든 스킬을 가져와요. 지난 작업 기록도 함께 와요.</p>
+          </article>
+          <article class="card card-lilac" data-enter>
+            <img src="./assets/marks/p-grok.svg" width="40" height="40" alt="" />
+            <h3>Grok Bot</h3>
+            <p>내보낸 파일 하나로 봇과 메모리, 프로필, 스킬, 루틴을 옮겨요. 루틴은 직접 켜기 전까지 꺼져 있어요.</p>
+          </article>
+        </div>
       </section>
 
       <section class="jobs" id="jobs" aria-labelledby="jobs-title">
@@ -706,7 +744,7 @@
             </div>
         <div class="actions">
           <a class="button button-primary" href="https://github.com/chaeyn/classify/releases/latest">Mac용 내려받기</a>
-          <a class="button button-secondary" href="https://github.com/chaeyn/classify">GitHub에서 보기</a>
+          <a class="button button-secondary star" href="https://github.com/chaeyn/classify"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2.6 2.9 6 6.5.9-4.7 4.6 1.1 6.5L12 17.5l-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9z" /></svg><span>GitHub Star 눌러 주기</span><b data-stars hidden></b></a>
         </div>
       </section>
     </main>

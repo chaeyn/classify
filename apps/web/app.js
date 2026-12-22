@@ -149,6 +149,22 @@ function initFix() {
   }
 }
 
+async function initStars() {
+  const places = document.querySelectorAll("[data-stars]");
+  try {
+    const answer = await fetch("https://api.github.com/repos/chaeyn/classify");
+    if (!answer.ok) return;
+    const { stargazers_count: stars } = await answer.json();
+    if (!Number.isInteger(stars)) return;
+    for (const place of places) {
+      place.textContent = stars.toLocaleString(document.documentElement.lang);
+      place.hidden = false;
+    }
+  } catch {
+    // The link works without a number.
+  }
+}
+
 function initMenu() {
   const menu = document.querySelector(".menu");
   if (!menu) return;
@@ -287,6 +303,7 @@ initDemo();
 initScene();
 initFix();
 initMenu();
+void initStars();
 initCopyButtons();
 initEntrances();
 initGaze();

@@ -5,8 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Classify: Your own team of AI bots, in one chat</title>
     <meta name="description" content="Post once in a team chat and only the right AI bots answer or work. Classify runs on a computer you own, with the AI accounts you already have. Free and open source." />
-    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f5f3f7" />
-    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#141017" />
+    <meta name="theme-color" content="#fbf8ff" />
     <link rel="canonical" href="https://classify.chaeyn.com/" />
     <link rel="alternate" hreflang="en" href="https://classify.chaeyn.com/" />
     <link rel="alternate" hreflang="ko" href="https://classify.chaeyn.com/ko.html" />
@@ -98,6 +97,7 @@
           <a href="https://github.com/chaeyn/classify">GitHub</a>
           <a href="./ko.html" lang="ko" hreflang="ko">한국어</a>
         </nav>
+        <a class="button button-secondary button-small star" href="https://github.com/chaeyn/classify" aria-label="Star Classify on GitHub"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2.6 2.9 6 6.5.9-4.7 4.6 1.1 6.5L12 17.5l-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9z" /></svg><span>Star</span><b data-stars hidden></b></a>
         <a class="button button-primary button-small" href="#try">Install</a>
         <details class="menu">
           <summary>Menu</summary>
@@ -409,7 +409,7 @@
             <p>A message to another person stops at a card. Edit it, send it, or discard it.</p>
           </li>
           <li data-enter>
-            <div class="crop" style="--zoom: 2.7; --x: 33.6; --y: 45.5">
+            <div class="crop" style="--zoom: 3.4; --x: 33.6; --y: 47.4">
               <img src="./assets/routine.png" width="1440" height="900" loading="lazy" alt="A Morning digest routine that lists disk alerts, an open incident, and a finished backup." />
             </div>
             <h3>Routines run on time</h3>
@@ -470,7 +470,7 @@
               <p>Keep the server on the machine that stays on and add the rest over ssh or by joining them. A Worker goes to the machine you pin, or to one with free memory.</p>
               <a href="https://github.com/chaeyn/classify/blob/main/docs/how-maru-works.md">How Classify works</a>
             </div>
-            <div class="crop crop-wide" style="--zoom: 1.9; --x: 32.4; --y: 11.5">
+            <div class="crop crop-wide" style="--zoom: 2.05; --x: 33.4; --y: 11.5">
               <img src="./assets/devices.png" width="1440" height="900" loading="lazy" alt="Settings, Devices: a home server as the main device, a GPU box over ssh, and a laptop and a Mac that run Workers." />
             </div>
           </article>
@@ -495,6 +495,7 @@
           <div class="places-tabs" role="tablist" aria-label="Where the server runs">
             <button type="button" role="tab" id="place-tab-mac" aria-controls="place-mac" aria-selected="true">On a Mac</button>
             <button type="button" role="tab" id="place-tab-linux" aria-controls="place-linux" aria-selected="false">On a Linux server</button>
+            <button type="button" role="tab" id="place-tab-ai" aria-controls="place-ai" aria-selected="false">With your AI</button>
           </div>
           <div class="place" role="tabpanel" id="place-mac" aria-labelledby="place-tab-mac" tabindex="0">
             <h3>Install the app</h3>
@@ -528,6 +529,19 @@
               </button>
             </div>
           </div>
+          <div class="place" role="tabpanel" id="place-ai" aria-labelledby="place-tab-ai" tabindex="0">
+            <h3>Let your AI set it up</h3>
+            <p>Paste this into Claude Code, Codex, or any AI agent that can run commands on your computer. It follows our install steps, checks each one, and leaves the sign-ins to you.</p>
+            <div class="command command-words">
+              <code>Install Classify on this computer. Follow https://github.com/chaeyn/classify/blob/main/INSTALL_FOR_AGENTS.md</code>
+              <button type="button" class="copy" data-copy-text="Install Classify on this computer. Follow https://github.com/chaeyn/classify/blob/main/INSTALL_FOR_AGENTS.md" aria-label="Copy the request for your AI">
+                <span data-copy-label>Copy</span>
+              </button>
+            </div>
+            <p class="step-links">
+              <a href="https://github.com/chaeyn/classify/blob/main/INSTALL_FOR_AGENTS.md">Read what it will do</a>
+            </p>
+          </div>
         </div>
         <ol class="steps">
           <li class="step">
@@ -545,7 +559,7 @@
             <p>Sign in to Claude or ChatGPT, or paste an API key.</p>
           </li>
           <li class="step">
-            <div class="crop" style="--zoom: 2.75; --x: 33.5; --y: 14.5" data-enter>
+            <div class="crop" style="--zoom: 3.55; --x: 35.9; --y: 17.9" data-enter>
               <img src="./assets/new-bot.png" width="1440" height="900" loading="lazy" alt="The New bot dialog with a green bot named Research." />
             </div>
             <h3>Make a bot</h3>
@@ -559,6 +573,30 @@
             <p>Start with something small and see who picks it up.</p>
           </li>
         </ol>
+      </section>
+
+      <section class="bring" id="bring" aria-labelledby="bring-title">
+        <header class="split-head">
+          <h2 id="bring-title">Bring what your AI already knows</h2>
+          <p>Used another AI before? Import it in Settings. Classify only reads the originals and never copies your sign-ins.</p>
+        </header>
+        <div class="cards">
+          <article class="card card-butter" data-enter>
+            <img src="./assets/marks/p-claude.svg" width="40" height="40" alt="" />
+            <h3>Claude Code</h3>
+            <p>Memory files, instructions, and the skills you wrote. Past sessions open as finished Workers.</p>
+          </article>
+          <article class="card card-mint" data-enter>
+            <img src="./assets/marks/p-codex.svg" width="40" height="40" alt="" />
+            <h3>Codex</h3>
+            <p>Memory files, instructions, and your own skills. Past sessions come along too.</p>
+          </article>
+          <article class="card card-lilac" data-enter>
+            <img src="./assets/marks/p-grok.svg" width="40" height="40" alt="" />
+            <h3>Grok Bot</h3>
+            <p>Bots with their memory, profile, skills, and routines, from one export file. Routines stay off until you turn them on.</p>
+          </article>
+        </div>
       </section>
 
       <section class="jobs" id="jobs" aria-labelledby="jobs-title">
@@ -705,7 +743,7 @@
             </div>
         <div class="actions">
           <a class="button button-primary" href="https://github.com/chaeyn/classify/releases/latest">Download for Mac</a>
-          <a class="button button-secondary" href="https://github.com/chaeyn/classify">View on GitHub</a>
+          <a class="button button-secondary star" href="https://github.com/chaeyn/classify"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2.6 2.9 6 6.5.9-4.7 4.6 1.1 6.5L12 17.5l-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9z" /></svg><span>Star us on GitHub</span><b data-stars hidden></b></a>
         </div>
       </section>
     </main>

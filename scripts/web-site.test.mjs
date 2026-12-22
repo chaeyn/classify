@@ -135,7 +135,7 @@ for (const name of pages) test(`${name}: team routing comes first after the hero
   const html = read(name);
   const main = html.slice(html.indexOf('<main id="main">'));
   const sections = [...main.matchAll(/<section class="([^"]+)"/g)].map((match) => match[1]);
-  assert.deepEqual(sections, ["routing", "proof", "features", "film", "tools", "hand", "home", "start", "jobs", "cost", "faq", "final"]);
+  assert.deepEqual(sections, ["routing", "proof", "features", "film", "tools", "hand", "home", "start", "bring", "jobs", "cost", "faq", "final"]);
   assert.match(html, /<h1>[^<]+<span>[^<]+<\/span><\/h1>/);
   assert.doesNotMatch(html, /Your own AI bots, <span>on your machines|testimonial|TODO/i);
 });
