@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { runInNewContext } from "node:vm";
 import { brotliDecompressSync } from "node:zlib";
 import { decodePng } from "./app-icons.mjs";
 import { labels } from "./site-screenshots.mjs";
@@ -158,6 +159,37 @@ for (const name of pages) test(`${name}: the demo is an MP4 that waits for a cli
   const clip = readFileSync(path.join(web, /src="\.\/([^"]+\.mp4)"/.exec(tag)[1]));
   assert.ok(clip.length < 2 * 1024 * 1024);
   assert.ok(clip.indexOf("moov") < clip.indexOf("mdat"), "the index comes before the frames");
+});
+
+test("only the English page opens the visitor's language, and a picked one wins", () => {
+  assert.doesNotMatch(read("ko.html"), /location\.replace/);
+  const [, script] = /<script>([\s\S]*?)<\/script>/.exec(read("index.html"));
+  const visit = ({ language, picked = null, referrer = "", blocked = false, at = "https://example.com/" }) => {
+    let went = null;
+    const url = new URL(at);
+    runInNewContext(script, {
+      URL,
+      navigator: { language },
+      document: { referrer },
+      location: { href: url.href, search: url.search, hash: url.hash, replace: (to) => (went = to) },
+      localStorage: {
+        getItem: () => {
+          if (blocked) throw new Error("blocked");
+          return picked;
+        },
+      },
+    });
+    return went;
+  };
+  const korean = "https://example.com/ko.html";
+  assert.equal(visit({ language: "ko-KR" }), korean);
+  assert.equal(visit({ language: "ko", at: "https://example.com/index.html?a=1#start" }), `${korean}?a=1#start`);
+  assert.equal(visit({ language: "en-US" }), null);
+  assert.equal(visit({ language: "kok-IN" }), null);
+  assert.equal(visit({ language: "ko-KR", picked: "en" }), null);
+  assert.equal(visit({ language: "en-US", picked: "ko" }), korean);
+  assert.equal(visit({ language: "ko-KR", blocked: true }), korean);
+  assert.equal(visit({ language: "ko-KR", blocked: true, referrer: korean }), null);
 });
 
 test("the page names the routing controls as the app does", () => {
