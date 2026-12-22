@@ -832,6 +832,27 @@ export const METHOD_SAMPLES: MethodSamples = {
     result: [sampleBot, sampleBotWithCheckIn, { ...sampleBot, checkIn: null }, { ...sampleBot, approvalMinutes: 60 }],
   },
   "bot.delete": { params: [{ id: "bot-test", key: "k-2" }], result: [{}] },
+  "bot.apply": {
+    params: [
+      { key: "k-apply", changes: [{ method: "bot.delete", id: "bot-test" }] },
+      {
+        key: "k-apply-2",
+        changes: [
+          { method: "team.update", id: "conv-team", coordinator: "lead", members: ["lead", "scout"] },
+          { method: "team.delete", id: "conv-team" },
+        ],
+      },
+    ],
+    result: [
+      { applied: [{ method: "bot.delete", id: "bot-test" }] },
+      {
+        applied: [
+          { method: "team.update", id: "conv-team", team: sampleTeam },
+          { method: "team.delete", id: "conv-team" },
+        ],
+      },
+    ],
+  },
   "bot.message": {
     params: [
       { bot: "bot-test", text: "Hello", key: "k-msg", from: "bot-other" },
