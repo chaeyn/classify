@@ -8,6 +8,69 @@ and release versions are dates, `YYYYMMDD.N` ([ADR 0028](docs/adr/0028-date-vers
 Pull requests are merged with a merge commit, and release-please lists both the PR title (with its `#N` link) and each `feat`, `fix`, and `perf` commit from the branch. A change can therefore appear more than once.
 The steps that publish this version are in [docs/releasing.md](docs/releasing.md).
 
+## [20261222.1](https://github.com/chaeyn/classify/compare/v20261222.0.0...v20261222.1.0) (2026-12-22)
+
+
+### Features
+
+* **assistant:** add per-bot and per-folder Worker defaults ([#2387](https://github.com/chaeyn/classify/issues/2387)) ([0964968](https://github.com/chaeyn/classify/commit/09649684311eef1096e538b067f2a683bad1065a))
+* **assistant:** carry team rules into Worker prompts ([#2385](https://github.com/chaeyn/classify/issues/2385)) ([a687792](https://github.com/chaeyn/classify/commit/a687792aada8e1ef1b4362a3297620cd7ee253d5))
+* **assistant:** guard same-folder Workers with git worktrees ([#2388](https://github.com/chaeyn/classify/issues/2388)) ([f1b8a54](https://github.com/chaeyn/classify/commit/f1b8a547d9aac5b02084d23678489cdff9f044a9))
+* **assistant:** keep Worker and bot scratch under the data directory ([#2391](https://github.com/chaeyn/classify/issues/2391)) ([f16b5d1](https://github.com/chaeyn/classify/commit/f16b5d1dcdd7f28eb03d16735ae860fbdb1c43f8))
+* **assistant:** pass team rules to Workers from a team ([12096d9](https://github.com/chaeyn/classify/commit/12096d9c8b7176fee8ded59b601301258096fe20))
+* **assistant:** ship general working rules as product defaults ([#2386](https://github.com/chaeyn/classify/issues/2386)) ([345b9ef](https://github.com/chaeyn/classify/commit/345b9ef9f8da0e3cde0e298829163fbeaef67501))
+* **assistant:** ship general working rules in bot guidance ([8d0b542](https://github.com/chaeyn/classify/commit/8d0b542dd5ab44f9c9996b7bb9f8219235c2d06c))
+* **desktop:** add sidebar bot drops and put Teams above Bots ([000bd89](https://github.com/chaeyn/classify/commit/000bd893b4e30c2be03535bf0ad361452043a0c6))
+* **desktop:** add sidebar bot drops and put Teams above Bots ([#2384](https://github.com/chaeyn/classify/issues/2384)) ([7344b0c](https://github.com/chaeyn/classify/commit/7344b0c1cee38d3e9b88e908e7764e106200d000))
+* **icons:** use the original Color icon and the previous Classify Dark icon ([#2383](https://github.com/chaeyn/classify/issues/2383)) ([48b9280](https://github.com/chaeyn/classify/commit/48b9280695febc0377022af8c625cd5b727c36ce))
+* **icons:** use the original color icon and the previous dark Classify icon ([460f2fe](https://github.com/chaeyn/classify/commit/460f2fe2e70420aaaae47755d8355155163d72c4))
+* **protocol:** accept a worktree option for Workers and settings ([4f2d3cd](https://github.com/chaeyn/classify/commit/4f2d3cd6259fe3e3b4614bdfc29acd55c955748b))
+* **protocol:** add bot.apply batch method for bot and team changes ([360dc92](https://github.com/chaeyn/classify/commit/360dc9249a5cf86363476b5b71b3703648b976a3))
+* **server:** add per-bot and per-folder Worker defaults ([232f99b](https://github.com/chaeyn/classify/commit/232f99be20ff1b4b4c155a18fff8380347285e3c))
+* **server:** batch bot and team deletions and document the CLI ([905aa02](https://github.com/chaeyn/classify/commit/905aa02b74bab472b1dcb25f376a71223c8ddf01))
+* **server:** give Workers and bots scratch TMPDIR under the data directory ([9b68a65](https://github.com/chaeyn/classify/commit/9b68a65c56cc727e429d9f3b2d5dfa4305d704a5))
+* **server:** guard same-folder Workers and add git worktrees ([9d0df2e](https://github.com/chaeyn/classify/commit/9d0df2edcd3f393d82f88d0accd06daab32f6730))
+* **server:** let full-permission bots manage bots and teams with guarded approvals ([#2402](https://github.com/chaeyn/classify/issues/2402)) ([b33401d](https://github.com/chaeyn/classify/commit/b33401d7182a9385eb024a734c053cb97b336d11))
+* **server:** let full-permission bots manage bots and teams with guards ([6168072](https://github.com/chaeyn/classify/commit/61680728b9a84f4b6dbc4bf7d0970e6968b4ebb9))
+* **server:** move server scratch paths under the data directory ([2b63429](https://github.com/chaeyn/classify/commit/2b63429c139ae2f36839dd4e2a9d34416f850492))
+* **web:** open the landing page in the visitor's language and make the demo 16:9 ([#2378](https://github.com/chaeyn/classify/issues/2378)) ([4379c80](https://github.com/chaeyn/classify/commit/4379c8056be9c40ed85a17965a9b9d1983d2daff))
+* **web:** open the visitor's language and make the demo 16:9 ([b7ba75b](https://github.com/chaeyn/classify/commit/b7ba75b6e5ac5fd62e2de52045d4f35f2ee3e9eb))
+* **workers:** send /ko to the Korean page ([7d451e9](https://github.com/chaeyn/classify/commit/7d451e98e087399d6d70725276af22df6edb76db))
+
+
+### Bug Fixes
+
+* **bench:** read silent Worker wake turns from the database ([faf44bd](https://github.com/chaeyn/classify/commit/faf44bd4b94037ea8d1b0ef187767d75c5027e28))
+* **cli:** report a missing Worker defaults feature ([17bd9e7](https://github.com/chaeyn/classify/commit/17bd9e75ebdd3077d44b085cf5eb61279f8388e6))
+* **desktop:** omit keepOlder option for fresh member reads ([b97752c](https://github.com/chaeyn/classify/commit/b97752cca98ddcfb30d7bfa3b905505cfdf78e33))
+* **desktop:** point help links and address placeholders at Classify ([3d50bed](https://github.com/chaeyn/classify/commit/3d50bedcf470efb0bbc9c7224f558ba6a24b7771))
+* **desktop:** replace undefined --accent-soft with an existing accent token ([4067219](https://github.com/chaeyn/classify/commit/406721908a24a4b13af764bb38841a5692a6c1c8))
+* **desktop:** replace undefined --accent-soft with an existing accent token ([#2393](https://github.com/chaeyn/classify/issues/2393)) ([2652df1](https://github.com/chaeyn/classify/commit/2652df1f2cb54fc8163d46ecae580b679d19583d))
+* **desktop:** use an app-owned tmux socket for local terminals ([#2392](https://github.com/chaeyn/classify/issues/2392)) ([0651086](https://github.com/chaeyn/classify/commit/06510867909e302cb12bffc4965ed129849ecba4))
+* **desktop:** use the dedicated tmux socket for local terminals ([2d90280](https://github.com/chaeyn/classify/commit/2d902808f728790ea3ff3a12404bdab5e780825e))
+* **mobile:** request camera permission when QR scanner opens ([ef94dcc](https://github.com/chaeyn/classify/commit/ef94dcc4f2fe358ca952f3dec0caf2f04eb7b010))
+* **mobile:** request camera permission when the QR scanner opens ([#2397](https://github.com/chaeyn/classify/issues/2397)) ([3d95d4c](https://github.com/chaeyn/classify/commit/3d95d4c22fe58c9f36eebc1088bec4ff1b6cdc28)), refs [#2395](https://github.com/chaeyn/classify/issues/2395)
+* **runner:** give local terminals a dedicated tmux socket ([c8269ec](https://github.com/chaeyn/classify/commit/c8269ecdb710a72a5da33859df262276e3fd497e))
+* **server:** keep the commands text at its baseline length ([0ef61a7](https://github.com/chaeyn/classify/commit/0ef61a768a929365135a30b8af2dba95626098a4))
+* **server:** keep the Worker turn note within the token baseline ([f0e9db4](https://github.com/chaeyn/classify/commit/f0e9db4b7c602d5d260d61c0c05fbaefb2a0bd17))
+* **server:** keep the worktree helper private ([6471f6c](https://github.com/chaeyn/classify/commit/6471f6c5fb622a775ea1be7bb1188f8aa115da5d))
+* **server:** keep wake helper types private for knip ([7d35999](https://github.com/chaeyn/classify/commit/7d359990f1ae2177d52ad81324e0bf346908c744))
+* **server:** keep Worker wake turns silent and coalesce wake events ([d999b87](https://github.com/chaeyn/classify/commit/d999b87d0acdf3256b3dac044a81ae779ed373e2))
+* **server:** keep Worker wake turns silent and coalesce wake events ([#2399](https://github.com/chaeyn/classify/issues/2399)) ([f9e9dfb](https://github.com/chaeyn/classify/commit/f9e9dfb8fd502d32e1baa73e3f10db34c58bb07e))
+* **server:** trim unused exports in bot management helpers ([8086581](https://github.com/chaeyn/classify/commit/80865816d8787cd91e5ea5f8848978bf957474fa))
+* **workers:** close idle finished worker agents ([03bc466](https://github.com/chaeyn/classify/commit/03bc4661cfa93ad3d152c2f498587bbeddeac3b2))
+* **workers:** keep the worker idle constant private ([b744cba](https://github.com/chaeyn/classify/commit/b744cba7558253799bfd9a486b5a9e8a2d5096f6))
+
+
+### Performance Improvements
+
+* **connectors:** compute OAuth scope union without the CJS MCP client ([73c9b9a](https://github.com/chaeyn/classify/commit/73c9b9aa17d99cbfc530bbc2e09585ad6e501e8a))
+* **desktop:** cache loaded chat transcripts across session switches ([#2400](https://github.com/chaeyn/classify/issues/2400)) ([51fec00](https://github.com/chaeyn/classify/commit/51fec003783afee5e9a54f204a2ea1d3abb97f75))
+* **desktop:** cache loaded chat transcripts across switches ([ddc44a2](https://github.com/chaeyn/classify/commit/ddc44a2be7880d053a286bf3794f85a09a0a3b86))
+* **documents:** evict idle cached documents ([2149654](https://github.com/chaeyn/classify/commit/21496544ac693ea607b496778cc3508eb9490ceb))
+* **server:** reduce remaining live memory retention ([#2403](https://github.com/chaeyn/classify/issues/2403)) ([741b1e3](https://github.com/chaeyn/classify/commit/741b1e3c0d8fbcded92463da14e7f3781c1f697c))
+* **service:** cap glibc malloc arenas for the daemon ([a0babb1](https://github.com/chaeyn/classify/commit/a0babb1cc87687ed6501ecb4cb15531d5c4912fb))
+
 ## [20261222.0](https://github.com/chaeyn/classify/compare/v20261218.0.0...v20261222.0.0) (2026-12-22)
 
 
