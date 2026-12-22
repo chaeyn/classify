@@ -1,6 +1,10 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
+import { featureMissingText } from "@chaeyn/maru-protocol";
 import { callMethod } from "./client.js";
 import { startDaemon, type RunningDaemon } from "../daemon/serve.js";
 import { removeTempHomes, tempHome } from "../daemon/temp-home.test-util.js";
@@ -397,6 +401,52 @@ describe("classify worker", () => {
     const unknownBot = await cli(["worker", "default", "set", "--bot", "bot-none", "--engine", "claude"]);
     expect(unknownBot.exitCode).toBe(1);
     expect(unknownBot.stderr).toContain("no bot bot-none");
+  });
+});
+
+describe("classify worker defaults on an old server", () => {
+  it("prints the update message for ls, set, and clear, not a raw error", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "maru-worker-default-old-"));
+    const socketPath = join(dir, "server.sock");
+    const methods: string[] = [];
+    const server = createServer((req, res) => {
+      let body = "";
+      req.on("data", (chunk: Buffer) => {
+        body += chunk.toString("utf8");
+      });
+      req.on("end", () => {
+        const { id, method } = JSON.parse(body) as { id: number; method: string };
+        methods.push(method);
+        res.setHeader("content-type", "application/json");
+        res.end(JSON.stringify({ id, ok: false, error: { code: "unknown_method", message: `unknown method ${method}` } }));
+      });
+    });
+    await new Promise<void>((resolve) => {
+      server.listen(socketPath, resolve);
+    });
+    try {
+      const listed = await run(["worker", "default", "ls"], { env: { MARU_HOME: dir }, home: dir });
+      expect(listed.exitCode).toBe(1);
+      expect(listed.stdout).toBe("");
+      expect(listed.stderr).toBe(`classify: ${featureMissingText({ side: "server", feature: "worker.default.list" })}\n`);
+      const set = await run(["worker", "default", "set", "--bot", "bot-1", "--engine", "claude"], {
+        env: { MARU_HOME: dir },
+        home: dir,
+      });
+      expect(set.exitCode).toBe(1);
+      expect(set.stderr).toBe(`classify: ${featureMissingText({ side: "server", feature: "worker.default.set" })}\n`);
+      const clear = await run(["worker", "default", "clear", "--bot", "bot-1"], { env: { MARU_HOME: dir }, home: dir });
+      expect(clear.exitCode).toBe(1);
+      expect(clear.stderr).toBe(`classify: ${featureMissingText({ side: "server", feature: "worker.default.clear" })}\n`);
+      expect(methods).toEqual(["worker.default.list", "worker.default.set", "worker.default.clear"]);
+    } finally {
+      await new Promise<void>((resolve) => {
+        server.close(() => {
+          resolve();
+        });
+      });
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

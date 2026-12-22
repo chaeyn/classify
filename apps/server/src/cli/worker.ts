@@ -1,6 +1,15 @@
 import { randomUUID } from "node:crypto";
-import { ADAPTER_NAMES, type Worker, type WorkerAdapter, type WorkerDefault, type WorkerLinks } from "@chaeyn/maru-protocol";
-import { UsageError } from "../daemon/errors.js";
+import {
+  ADAPTER_NAMES,
+  FeatureMissingError,
+  type Params,
+  type Result,
+  type Worker,
+  type WorkerAdapter,
+  type WorkerDefault,
+  type WorkerLinks,
+} from "@chaeyn/maru-protocol";
+import { DaemonError, UsageError } from "../daemon/errors.js";
 import { deviceIdFor } from "./device-ref.js";
 import { callMethod } from "./client.js";
 import type { CliResult, RunOptions } from "./run.js";
@@ -233,11 +242,11 @@ export async function runWorker(args: WorkerArgs, socketPath: string, options: R
       return { exitCode: 0, stdout: `switched ${moved.id} to ${args.account}\n`, stderr: "" };
     }
     case "default-ls": {
-      const { defaults } = await callMethod(socketPath, "worker.default.list", {}, undefined, env);
+      const { defaults } = await defaultCall(socketPath, "worker.default.list", {}, env);
       return { exitCode: 0, stdout: formatWorkerDefaults(defaults), stderr: "" };
     }
     case "default-set": {
-      const set = await callMethod(
+      const set = await defaultCall(
         socketPath,
         "worker.default.set",
         {
@@ -247,13 +256,12 @@ export async function runWorker(args: WorkerArgs, socketPath: string, options: R
           ...(args.engine === undefined ? {} : { engine: args.engine }),
           ...(args.model === undefined ? {} : { model: args.model }),
         },
-        undefined,
         env,
       );
       return { exitCode: 0, stdout: `set ${formatWorkerDefault(set)}\n`, stderr: "" };
     }
     case "default-clear": {
-      await callMethod(socketPath, "worker.default.clear", { scope: args.scope, target: args.target, key: randomUUID() }, undefined, env);
+      await defaultCall(socketPath, "worker.default.clear", { scope: args.scope, target: args.target, key: randomUUID() }, env);
       return { exitCode: 0, stdout: `cleared ${args.scope}  ${args.target}\n`, stderr: "" };
     }
   }
@@ -390,6 +398,22 @@ function defaultTarget(bag: Bag, usage: string): { readonly scope: WorkerDefault
   if (bag.bot !== undefined && bag.workspace === undefined) return { scope: "bot", target: bag.bot };
   if (bag.workspace !== undefined && bag.bot === undefined) return { scope: "workspace", target: bag.workspace };
   throw new UsageError(usage);
+}
+
+async function defaultCall<M extends "worker.default.list" | "worker.default.set" | "worker.default.clear">(
+  socketPath: string,
+  method: M,
+  params: Params<M>,
+  env: NodeJS.ProcessEnv | undefined,
+): Promise<Result<M>> {
+  try {
+    return await callMethod(socketPath, method, params, undefined, env);
+  } catch (error) {
+    if (error instanceof DaemonError && error.code === "unknown_method") {
+      throw new FeatureMissingError({ side: "server", feature: method });
+    }
+    throw error;
+  }
 }
 
 function extra(bag: Bag, allowed: readonly (keyof Bag)[]): boolean {
