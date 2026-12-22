@@ -38,6 +38,38 @@ describe("bot templates", () => {
     }
   });
 
+  it("ships the general working rules in the Coder template and shared bot guidance", () => {
+    const coder = BOT_TEMPLATES.find((template) => template.id === "coder");
+    expect(coder).toBeDefined();
+    const instructions = coder?.instructions ?? "";
+    for (const line of [
+      "AGENTS.md",
+      "CONTRIBUTING.md",
+      "Commit each logical change",
+      "squash or rebase",
+      "AI co-author",
+      "Generated with",
+      "not in `/tmp` or the home folder",
+      "worktree",
+      "leave the full suite to CI",
+      "public repository",
+      "cheaper model for routine work",
+    ]) {
+      expect(instructions, line).toContain(line);
+    }
+    for (const template of BOT_TEMPLATES) {
+      expect(template.instructions).toContain("Keep files you make for the user in `work/` or `artifacts/`");
+    }
+  });
+
+  it("keeps personal data and secrets out of the product guidance", () => {
+    for (const template of BOT_TEMPLATES) {
+      const text = `${template.instructions}\n${template.soul.howIWork.join("\n")}`;
+      expect(text).not.toMatch(/[\w.+-]+@[\w-]+\.[a-z]{2,}/i);
+      expect(text).not.toContain("Co-Authored-By:");
+    }
+  });
+
   it("writes the name on one line in place of the placeholder", () => {
     expect(namedInstructions("# {{name}}\n\nYou are {{name}}.\n", "Test\nBot")).toBe("# Test Bot\n\nYou are Test Bot.\n");
   });

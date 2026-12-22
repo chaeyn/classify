@@ -22,6 +22,20 @@ You need at least two bots. Create another with **New bot** in the sidebar if yo
 
 Routing runs in three steps. With your own TypeSafe key in **Settings → Keys → Team routing**, Jev picks first, and each team post goes to TypeSafe with its recent thread, the team's routing rules, and recent corrections. When Jev is not set, is unsure, or fails, the team's leader bot picks. If the routers do not settle the post, the fixed rules apply: named members and replies first, then matching routing rules and recent corrections, then the leader.
 
+## Working rules
+
+Every team starts with the same general working rules built into Classify. They are product defaults, so you do not need to add them to team memory.
+
+- Read the repository's own rules first (`AGENTS.md`, `CONTRIBUTING.md`, the README) and follow them.
+- Commit each logical change on its own. Do not squash or rebase unless you ask, and never add an AI co-author line or a `Generated with` trailer.
+- Keep files a bot makes for you in its `work/` or `artifacts/` folder, not in `/tmp` or the home folder. Workers keep their files in their own folder.
+- Give each Worker its own branch, worktree, or folder when Workers run in parallel.
+- Run the checks for the files that changed and leave the full suite to CI.
+- Keep real hostnames, IP addresses, personal data, and screenshots of the real app out of a public repository. Use invented data, and put screenshots in a private gist or a pull request attachment.
+- Use a cheaper model for routine work and a stronger one for hard design or implementation.
+
+Team memory is for your own rules for the team, such as a release process, a language, or a model to avoid. Set one with `classify team memory add <rule>`, or ask a member to save it. Team rules add to the defaults above and never change them. Permissions and approvals stay in code, and a rule cannot waive a card.
+
 ## Change or delete a team
 
 Open the team's menu in the sidebar: **Edit team** (name and members) or **Delete team**. The leader stays in the team. Deleting a team removes the team's room and member list. Each bot keeps its own conversation and memory.

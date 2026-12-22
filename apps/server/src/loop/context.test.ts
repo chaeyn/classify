@@ -50,6 +50,19 @@ describe("the commands text", () => {
     expect(MARU_COMMANDS_TEXT).toContain("Plain file tools need no skill:classify read.");
   });
 
+  it("names the general working rules for repository and team work", () => {
+    for (const line of [
+      "work/, artifacts/",
+      "/tmp or home",
+      "Read AGENTS.md for repo work",
+      "commit each logical change",
+      "host data or screenshots in public repos",
+    ]) {
+      expect(MARU_COMMANDS_TEXT, line).toContain(line);
+    }
+    expect(MARU_COMMANDS_TEXT).not.toMatch(/[\w.+-]+@[\w-]+\.[a-z]{2,}/i);
+  });
+
   it("documents team memory in the skill", () => {
     expect(skill).toContain("## classify team memory");
     expect(skill).toContain("classify team memory add");

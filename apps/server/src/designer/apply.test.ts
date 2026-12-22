@@ -55,6 +55,8 @@ describe("designer.apply", () => {
       expect(soul["in-scope"]).toContain("Planning and running code changes");
       expect(soul["out-of-scope"]).toContain("Do not touch production.");
       expect(soul["how-i-work"]).toContain("Read the repository's own rules first.");
+      expect(soul["how-i-work"]).toContain("Commit each logical change");
+      expect(soul["how-i-work"]).toContain("worktree");
       expect(readFileSync(`${botFolder(dataDir, botId)}/instructions.md`, "utf8")).toContain("# demo Coder");
       const conversation = mainConversation(db, botId);
       expect(count(db, `SELECT count(*) AS n FROM messages WHERE conversation_id = '${conversation}' AND kind = 'connect'`)).toBe(1);
