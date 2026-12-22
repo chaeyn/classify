@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import type { DatabaseSync } from "node:sqlite";
 import { OAUTH_SCOPES_MAX, parseParams, parseResult } from "@chaeyn/maru-protocol";
 import { afterEach, describe, expect, it } from "vitest";
@@ -234,6 +235,15 @@ describe("oauth connections", () => {
     expect(unionScopes(current, "extra")).toEqual([...current, "extra"]);
     const full = Array.from({ length: OAUTH_SCOPES_MAX }, (_, index) => `scope.${String(index)}`);
     expect(unionScopes(full, `extra ${"x".repeat(257)}`)).toEqual(full);
+  });
+
+  it("computes the scope union without loading the CJS MCP client", () => {
+    const require = createRequire(import.meta.url);
+    const loaded = (): string[] =>
+      Object.keys(require.cache).filter((key) => key.split("/").includes("@modelcontextprotocol"));
+    expect(loaded()).toEqual([]);
+    expect(unionScopes(["files.read"], "files.write files.read")).toEqual(["files.read", "files.write"]);
+    expect(loaded()).toEqual([]);
   });
 
   it("keeps the previous refresh token when refresh cannot reach the network", async () => {
