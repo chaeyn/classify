@@ -135,7 +135,7 @@ flowchart LR
 | Landing page                                   | [`apps/web`](apps/web)                     |
 | Mobile app (Expo, iPhone and Android)          | [`apps/mobile`](apps/mobile)               |
 
-Agent CLIs are driven over the Agent Client Protocol (ACP) with their own tools turned off; Classify's tools reach them as an MCP server, so every action goes through Classify's permissions and approvals.
+With a subscription, Classify Server drives the provider's agent CLI over the Agent Client Protocol (ACP) and gives it Classify's tools as an MCP server. Claude Code and Grok Build run with their own tools turned off. Antigravity keeps its own tools, under the bot's permission mode. With an API key, the server calls the model directly with the same tools.
 
 Design and decisions: [product](docs/PRODUCT.md), [specs](docs/specs/) (written before code), [ADRs](docs/adr/), [design system](DESIGN.md).
 

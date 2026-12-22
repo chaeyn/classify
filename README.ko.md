@@ -133,7 +133,7 @@ flowchart LR
 | Cloudflare Workers (설치 스크립트, Google 게이트웨이) | [`workers/`](workers)                      |
 | 랜딩 페이지                                           | [`apps/web`](apps/web)                     |
 
-에이전트 CLI는 자체 도구를 끈 채 Agent Client Protocol(ACP)로 구동해요. Classify의 도구는 MCP 서버로 CLI에 전달되므로 모든 행동이 Classify의 권한과 승인을 거쳐요.
+구독 계정을 쓰면 Classify Server가 그 회사의 에이전트 CLI를 Agent Client Protocol(ACP)로 구동하고, Classify의 도구를 MCP 서버로 넘겨줘요. Claude Code와 Grok Build는 자체 도구를 끈 채 돌아요. Antigravity는 자체 도구도 쓰고, 봇의 권한 모드를 따라요. API 키를 쓰면 서버가 같은 도구를 넘기며 모델을 직접 호출해요.
 
 설계와 결정: [제품](docs/PRODUCT.md), [스펙](docs/specs/) (코드보다 먼저 써요), [ADR](docs/adr/), [디자인 시스템](DESIGN.md).
 
