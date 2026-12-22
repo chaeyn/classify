@@ -24,7 +24,7 @@ export async function createWorkerWorktree(source: RunsSource, folder: string, w
   return { created: true, ...place };
 }
 
-export function worktreePlace(root: string, workerId: string): { readonly folder: string; readonly branch: string } {
+function worktreePlace(root: string, workerId: string): { readonly folder: string; readonly branch: string } {
   const name = worktreeName(workerId);
   return { folder: posix.join(posix.dirname(root), "wt", name), branch: `worker/${name}` };
 }
