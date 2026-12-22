@@ -1,15 +1,15 @@
 # Classify Mobile
 
-An Expo (React Native) client for Classify Server, for iPhone and Android. The phone pairs as one more `client` device, the same way the desktop app does. Classify Server needs no change. Design: spec [0072](../docs/specs/0072-mobile-app.md).
+An Expo (React Native) client for Classify Server, for iPhone and Android. The phone pairs as one more `client` device, the same way the desktop app does. Classify Server needs no change. Design: spec [0072](../../docs/specs/0072-mobile-app.md).
 
-`mobile/` is not an npm workspace. It has its own `package.json` and lockfile, so the root `npm ci` does not install Expo or React Native. The protocol comes from [`packages/protocol/src`](../packages/protocol/src) through `src/protocol/index.ts`; there is no copy.
+`apps/mobile/` is not an npm workspace (`!apps/mobile` in the root `workspaces`). It has its own `package.json` and lockfile, so the root `npm ci` and checks do not install or cover it. The protocol comes from [`packages/protocol/src`](../../packages/protocol/src) through `src/protocol/index.ts`; there is no copy.
 
 ## Run
 
-Node 24 or newer.
+Node 24 or newer. From the repository root:
 
 ```sh
-cd mobile
+cd apps/mobile
 npm ci
 npx expo start
 ```
@@ -18,7 +18,7 @@ Open the QR code with Expo Go on the phone. Expo Go and the Expo CLI must be sig
 
 ## Look at it without a server
 
-The demo mode answers every call from fixtures in `src/lib/demo.ts`:
+The demo mode answers every call from fixtures in `src/lib/demo.ts`. From `apps/mobile`:
 
 ```sh
 EXPO_PUBLIC_DEMO=1 npx expo start --web --port 8090
@@ -35,6 +35,8 @@ Then run `classify device pair "My Phone"` on the server and type the code in th
 
 ## Checks
 
+From `apps/mobile`:
+
 ```sh
 npm run typecheck
 npm run lint
@@ -42,6 +44,8 @@ npx expo-doctor
 ```
 
 ## Build
+
+From `apps/mobile`:
 
 - iOS on this computer: `npx expo prebuild -p ios`, then open `ios/Classify.xcworkspace` in Xcode.
 - Android APK on this computer: `npx expo prebuild -p android`, then `./gradlew assembleRelease` in `android/`.
