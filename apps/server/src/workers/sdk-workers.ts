@@ -9,6 +9,7 @@ import { costDelta } from "../accounts/spend.js";
 import { recordModelUsage } from "../usage/model-usage.js";
 import { agentsReady } from "../agents/detect.js";
 import { requestApproval } from "../approvals/store.js";
+import { issueWorkerToken, TURN_TOKEN_ENV } from "../approvals/token.js";
 import { readBot } from "../bots/bots.js";
 import { ensureScratchDir, scratchName } from "../daemon/paths.js";
 import { text } from "../db/rows.js";
@@ -24,6 +25,7 @@ import { isHttpAccount } from "../providers/index.js";
 import { redactStoredText } from "../tools/redact.js";
 import { ACP_RESTART_PROGRESS, adoptLiveAgent, endLiveAgent } from "./acp-workers.js";
 import type { WorkerHost, WorkerPlace } from "./launch.js";
+import { promptWithWorkerHint } from "./worker-hint.js";
 import { FINISHED_WORKER_STATUSES, readWorker, settleWorker, type WorkerPatch } from "./workers.js";
 
 const PROGRESS_MAX = 2000;
@@ -124,12 +126,18 @@ export async function launchSdkWorker(host: WorkerHost, worker: Worker, place: W
   const config = sdkConfigDir(known.id);
   const lent = await readLent(host.db, host.secrets, lentNamesOf(host.db, worker.id));
   const scratch = await ensureScratchDir(host.dataDir, "workers", scratchName(worker.id));
+  const turnToken = issueWorkerToken(
+    host.db,
+    { workerId: worker.id, botId: worker.bot, conversationId: worker.conversation },
+    host.now().toISOString(),
+  );
   const env = sdkRunEnv(host.runEnv, credential, {
     ...lent,
     ...CLAUDE_ENGINE.env,
     ...(config === null ? {} : { CLAUDE_CONFIG_DIR: config }),
     ...(known.baseUrl === null ? {} : { ANTHROPIC_BASE_URL: known.baseUrl.replace(/\/v1\/?$/, "") }),
     TMPDIR: scratch,
+    [TURN_TOKEN_ENV]: turnToken,
   });
   const sessionId = randomUUID();
   const sdk = sdkOverride ?? undefined;
@@ -138,7 +146,7 @@ export async function launchSdkWorker(host: WorkerHost, worker: Worker, place: W
     const model = resolveWorkerModel(host.db, worker.model, known.id);
     const agent = await startSdkWorker({
       folder,
-      prompt: earlier === null ? worker.prompt : SDK_RESUME_PROMPT,
+      prompt: promptWithWorkerHint(earlier === null ? worker.prompt : SDK_RESUME_PROMPT, true),
       mode: modeOf(host.db, worker.bot),
       env,
       sessionId,
