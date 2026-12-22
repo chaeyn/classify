@@ -1,4 +1,5 @@
-import { encodeBase64 } from './base64';
+import { decodeBase64, encodeBase64 } from './base64';
+import type { ReadAloudApi } from './readAloud';
 import { call } from './server';
 import { onServerEvent } from './store';
 import type { VoiceServerApi, VoiceServerResult } from './voiceInput';
@@ -26,11 +27,11 @@ function speechLanguage(language: string | null): string | null {
   return typeof language === 'string' && /^[a-z]{2}$/.test(language) ? language : null;
 }
 
-export const voiceServer: VoiceServerApi = {
+export const voiceServer: VoiceServerApi & ReadAloudApi = {
   status: () =>
     request(async () => {
       const result = await call('voice.status', {});
-      return { stt: result.stt };
+      return { stt: result.stt, ...(result.tts ? { tts: result.tts } : {}) };
     }),
   open: (language) =>
     request(async () => {
@@ -50,6 +51,21 @@ export const voiceServer: VoiceServerApi = {
   cancel: (session) =>
     request(async () => {
       await call('voice.stt.cancel', { session });
+      return null;
+    }),
+  ttsOpen: (text) =>
+    request(async () => {
+      const result = await call('voice.tts.open', { text });
+      return { session: result.session };
+    }),
+  ttsRead: (session) =>
+    request(async () => {
+      const result = await call('voice.tts.read', { session });
+      return { audio: decodeBase64(result.audio), rate: result.rate, done: result.done };
+    }),
+  ttsCancel: (session) =>
+    request(async () => {
+      await call('voice.tts.cancel', { session });
       return null;
     }),
   onPartial(listener) {

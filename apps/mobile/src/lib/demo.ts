@@ -1,4 +1,5 @@
 import { HANDOFF_SECONDS_DEFAULT, type Approval, type Bot, type Choice, type Conversation, type Message } from '../protocol';
+import { encodeBase64 } from './base64';
 
 export const DEMO = process.env.EXPO_PUBLIC_DEMO === '1';
 
@@ -137,6 +138,23 @@ let demoDevices = [
   { kind: 'joined', id: 'dev-pc', name: 'Studio PC', pairedAt: ago(20_000), lastSeenAt: ago(3000), revoked: false, state: 'offline' },
 ];
 
+let demoTtsPiece: string | null = null;
+
+function ttsPiece(): string {
+  if (demoTtsPiece === null) {
+    const rate = 24_000;
+    const count = Math.floor(rate * 0.25);
+    const pcm = new Uint8Array(count * 2);
+    const view = new DataView(pcm.buffer);
+    for (let index = 0; index < count; index += 1) {
+      const sample = Math.sin((index / rate) * 2 * Math.PI * 440) * 0.15;
+      view.setInt16(index * 2, Math.round(sample * 0x7fff), true);
+    }
+    demoTtsPiece = encodeBase64(pcm);
+  }
+  return demoTtsPiece;
+}
+
 export function demoCall(method: string, params: unknown): unknown {
   const p = (params ?? {}) as Record<string, unknown>;
   switch (method) {
@@ -203,7 +221,7 @@ export function demoCall(method: string, params: unknown): unknown {
     case 'voice.status':
       return {
         stt: [{ engine: 'whisper', backend: 'mlx', remote: false, ready: true, reason: null }],
-        tts: [{ engine: 'kokoro', backend: 'gpu', remote: true, ready: false, reason: 'gpu-offline' }],
+        tts: [{ engine: 'canora-korean', backend: 'builtin', remote: false, ready: true, reason: null }],
         gpuServer: 'http://gpu.local:9000',
         api: { configured: true, enabled: false, last4: '9k2a' },
       };
@@ -214,6 +232,16 @@ export function demoCall(method: string, params: unknown): unknown {
     case 'voice.stt.close':
       return { text: 'Summarize today’s schedule.', engine: 'whisper' };
     case 'voice.stt.cancel':
+      return {};
+    case 'voice.tts.open': {
+      if (typeof p.text !== 'string' || !/[\p{L}\p{N}]/u.test(p.text)) {
+        throw Object.assign(new Error('nothing in the text can be spoken'), { code: 'invalid_params' });
+      }
+      return { session: 'demo-tts' };
+    }
+    case 'voice.tts.read':
+      return { audio: ttsPiece(), rate: 24_000, done: true };
+    case 'voice.tts.cancel':
       return {};
     case 'device.list':
       return { devices: demoDevices };

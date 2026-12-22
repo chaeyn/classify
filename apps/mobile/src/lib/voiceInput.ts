@@ -94,7 +94,7 @@ export type VoiceServerResult<T> =
   | { readonly ok: false; readonly error: string; readonly code?: string };
 
 export type VoiceServerApi = {
-  status(): Promise<VoiceServerResult<{ stt: readonly VoiceEngineStatus[] }>>;
+  status(): Promise<VoiceServerResult<{ stt: readonly VoiceEngineStatus[]; tts?: readonly VoiceEngineStatus[] }>>;
   open(language: string | null): Promise<VoiceServerResult<{ session: string }>>;
   push(session: string, audio: Uint8Array): Promise<VoiceServerResult<null>>;
   close(session: string): Promise<VoiceServerResult<{ text: string; engine: string }>>;

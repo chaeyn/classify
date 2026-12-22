@@ -67,6 +67,8 @@ import {
 } from "../../lib/store";
 import { useViewing } from "../../lib/push";
 import { mergeTeamThread } from "../../lib/teams";
+import { useReadAloud } from "../../lib/useReadAloud";
+import { useServerFeature } from "../../lib/server";
 import { useVoiceInput } from "../../lib/useVoiceInput";
 import { insertTranscriptAt } from "../../lib/voiceInput";
 
@@ -150,6 +152,8 @@ export default function Chat() {
     });
     requestAnimationFrame(() => input.current?.focus());
   });
+  const speech = useServerFeature("voice.tts.open");
+  const readAloud = useReadAloud(id);
   const [composerHeight, setComposerHeight] = useState(72);
   const [picks, setPicks] = useState<Pick[]>([]);
   const [sheet, setSheet] = useState<Sheet | null>(null);
@@ -495,7 +499,7 @@ export default function Chat() {
         ? "chat.voice.transcribing"
         : "chat.voice.listening",
   );
-  const banner = error ?? voice.notice;
+  const banner = error ?? voice.notice ?? readAloud.notice;
 
   return (
     <View style={{ flex: 1, backgroundColor: t.pane }}>
@@ -559,6 +563,7 @@ export default function Chat() {
                       speaker={item.speaker}
                       connected={connected}
                       onPickChoice={pickChoice}
+                      readAloud={speech === "ready" ? readAloud.reader : null}
                     />
                   );
                 case "steps":

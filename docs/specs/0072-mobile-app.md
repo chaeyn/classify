@@ -65,7 +65,7 @@ Deep links are handled in the root layout for cold starts (`Linking.getInitialUR
 
 ### Home
 
-Pinned bots sit on top: one large hero, or a centered grid. The pins are the desktop's `prefs.pins`, so both apps show the same order. The other bots follow in a strip, then the chats by last activity: main and team chats, then quick chats and briefings folded under one row.
+Pinned bots sit on top: one large hero, or a centered grid. The pins are the desktop's `prefs.pins`, so both apps show the same order. Teams sit above Bots: each team row shows the composed member avatars, the team name, the member count, and an unread count like the desktop team row. Tapping a team row opens the team chat. The other bots follow in a strip, then the chats by last activity: main chats, then quick chats and briefings folded under one row. Team chats live only under Teams and are left out of the Chats list. Search still finds matching teams and chats together, with no Teams section while searching. Team order follows the server order for now; desktop team ordering (#2409) can share its ordering helper when it lands.
 
 Swiping a chat right pins or unpins its bot. Swiping left deletes a quick chat (`quick.clear`) or a team (`team.delete`); a main chat has no delete. Every delete asks first in a sheet. A long press opens the same actions, plus Bot info.
 
@@ -80,6 +80,8 @@ The new chat opens on top of home, so back returns home.
 ### Chat
 
 The thread is an inverted list of stored messages, plus the streaming draft from `message.delta`. Tool steps fold into one line per run. Approval cards show inline. In a team chat, each bot's name shows when the speaker changes. The title opens Bot info, except in a team.
+
+Finished assistant replies with text show a speaker button, "Read aloud", when the server lists `voice.tts.open`; while loading or playing it shows a spinner or stop icon labelled "Stop reading". A press opens a server text-to-speech session (`voice.tts.open`, `voice.tts.read`, `voice.tts.cancel`) and plays the PCM pieces in order, reading one piece ahead. A second press, another reply's button, or leaving the conversation stops playback and cancels the session. The button is hidden when the server does not list `voice.tts.open`. Failures show the desktop notices in the chat banner: missing or unready engine with the install command, nothing to read aloud, update needed, or "Read aloud failed." with the server's message. Native playback writes each short piece to a temporary WAV in the cache folder through `expo-audio` and deletes it after playing; the web build plays through the Web Audio API. Demo mode answers the `voice.tts.*` calls with a short tone.
 
 Choice cards (`message.choice` on an assistant message, spec [0039](0039-choice-card.md)) draw in place of the message text: the question, then one row per option with its key badge (`A` to `F`), label, and optional description. Tapping a row sends the label as the next message with `replyTo` set to the card, like the desktop and the CLI, and locks the card at once. A failed send unlocks the card and shows the reason under the options. The answered card drops its raised surface: the picked row gets a hairline hover fill and a filled badge with a check, the other rows dim, and every row stays disabled. A card answered by a typed message shows “Answered in chat” on the right and no chosen row. Cards are disabled while offline. In a team chat the reply goes to the active conversation with `replyTo` set to the card's message id; the server routes it to the seat that holds the card. The optimistic picked key and the server answer come from `choiceCardState.ts` (`shownOf`).
 
@@ -116,6 +118,8 @@ On iOS the app registers its APNs token with Maru Server on every connect, repor
 - `node --test apps/mobile/app.config.test.ts` for the Classify app identity, camera plugin options, URL schemes, and development bundle suffix.
 - `node --test apps/mobile/src/lib/pairLink.test.ts` for address and key pairing links, the already-paired guard, malformed and non-pair URLs, scan debounce, native-intent passthrough, and pairing error mapping.
 - `node --test apps/mobile/src/lib/pairSession.test.ts` for delivering a pending link to the pair screen.
+- `node --test apps/mobile/src/lib/homeSections.test.ts` for the Teams section, its exclusion from Chats, search results, pinned/other bot order, and team member counts.
+- `node --test apps/mobile/src/lib/readAloud.test.ts` and `node --test apps/mobile/src/lib/audio.test.ts` for the Read aloud controller, notices, feature check, PCM decoding, and WAV encoding.
 - `npx expo export --platform ios` bundles with the shared protocol.
 - In demo mode, in a browser at phone size: pin and delete by swipe and by long press, a quick chat, a team chat, and a new bot open their chat, and back returns home; choice cards show open, picked after a tap, and answered in chat in both themes.
 - In demo mode, text in chat messages, Markdown blocks and table cells, a work file, and a bot's soul can be selected.
@@ -129,3 +133,4 @@ Only the choice-card state helpers, the Markdown run conversion check, the messa
 
 - Android push needs an FCM client on the server (spec 0082 leaves the seam).
 - Connecting apps from the phone needs an OAuth redirect to the app instead of a loopback address.
+- Team reorder on mobile can reuse the desktop team-order helper once #2409 lands.
