@@ -187,7 +187,7 @@ export default function Home() {
             <Text variant="subhead" tone="tertiary" style={styles.empty}>
               {searching ? tr('home.noResults') : tr('home.empty')}
             </Text>
-          ) : null
+          ) : undefined
         }
         renderItem={({ item }) => {
           if (item.type === 'more') {

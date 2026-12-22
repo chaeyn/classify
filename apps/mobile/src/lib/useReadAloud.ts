@@ -34,10 +34,7 @@ export function useReadAloud(conversation: string): ReadAloudHandle {
       },
     } satisfies ReadAloud;
   }, []);
-  useEffect(() => {
-    setNotice(null);
-    return () => reader?.stop();
-  }, [reader, conversation]);
+  useEffect(() => () => reader?.stop(), [reader, conversation]);
   return {
     reader,
     notice: notice ? readAloudNoticeText(tr, notice) : null,

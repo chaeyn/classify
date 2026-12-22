@@ -1,6 +1,6 @@
 import { VOICE_TTS_TEXT_MAX } from '../protocol';
 import type { T } from '../i18n';
-import { unreadyNotice, type VoiceEngineStatus, type VoiceServerApi, type VoiceServerResult } from './voiceInput';
+import { unreadyNotice, type VoiceServerApi, type VoiceServerResult } from './voiceInput';
 import {
   READ_ALOUD_IDLE,
   readAloudReducer,

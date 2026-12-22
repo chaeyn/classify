@@ -2,7 +2,8 @@ import { Square, Volume2 } from 'lucide-react-native';
 import { useSyncExternalStore } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet } from 'react-native';
 import { useT } from '../i18n';
-import { replyPhase, type ReadAloud } from '../lib/readAloud';
+import type { ReadAloud } from '../lib/readAloud';
+import { replyPhase } from '../lib/readAloudMachine';
 import { useTheme } from './theme';
 
 export function ReadAloudButton({ reader, reply, text }: { reader: ReadAloud; reply: string; text: string }) {

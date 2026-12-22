@@ -55,7 +55,8 @@ function setup(reads: ({ ok: true; value: ReadAloudPiece } | { ok: false; code?:
   const pending = [...reads];
   const openedTexts: string[] = [];
   const cancelled: string[] = [];
-  let status = { ok: true as const, value: { stt: [] as const, tts: [SUPERTONIC] as const } };
+  type StatusResult = Awaited<ReturnType<ReadAloudApi['status']>>;
+  let status: StatusResult = { ok: true, value: { stt: [], tts: [SUPERTONIC] } };
   const api: ReadAloudApi = {
     status: async () => status,
     ttsOpen: async (text) => {
@@ -99,7 +100,7 @@ function setup(reads: ({ ok: true; value: ReadAloudPiece } | { ok: false; code?:
     openedTexts,
     cancelled,
     stopped: () => stopped,
-    setStatus(next: typeof status) {
+    setStatus(next: StatusResult) {
       status = next;
     },
     endPiece: async () => {
