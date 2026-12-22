@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { FakeSdk, apiError, assistantText, callMcpServer, init, success, tick } from "../../engines/claude-sdk-fake.test-util.js";
 import { agentProvider } from "./index.js";
@@ -27,6 +30,22 @@ describe("the API-key main model on the Agent SDK", () => {
     expect(events[1]).toEqual({ type: "usage", input: 13, output: 5, cacheRead: 2, cacheWrite: 1, costUsd: 0.01 });
     expect(events[2]).toMatchObject({ type: "done", stop: "end" });
     expect(sdk.last.inputs).toEqual(["hello"]);
+  });
+
+  it("gives an SDK turn its scratch TMPDIR when the caller names one", async () => {
+    const root = mkdtempSync(join(tmpdir(), "maru-sdk-scratch-"));
+    try {
+      const scratch = join(root, "tmp", "bots", "bot-1");
+      const sdk = new FakeSdk();
+      sdk.onQuery = (query) => {
+        query.push(success("ok"));
+      };
+      await collect(streamSdk(REQUEST, ACCOUNT, { cwd: join(root, "bot"), scratchDir: scratch }, { sdk, env: {} }));
+      expect(sdk.last.options.env["TMPDIR"]).toBe(scratch);
+      expect(statSync(scratch).mode & 0o777).toBe(0o700);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("sends an attached image to the model as a picture", async () => {

@@ -8,6 +8,7 @@ import { engineAuthMethod, engineTokenEnv } from "../accounts/engine-token.js";
 import { agentProblem } from "../agents/agents.js";
 import { agentsReady } from "../agents/detect.js";
 import { text } from "../db/rows.js";
+import { ensureScratchDir, scratchName } from "../daemon/paths.js";
 import { acpEngine, isAcpSignInNeeded, startAcpWorker, type AcpTurn, type AcpWorker } from "../engines/acp.js";
 import { decideAcpEnd, openStepIds, type AcpEndSignal } from "../engines/acp-end.js";
 import { CLAUDE_SDK_ENGINE } from "../engines/claude-route.js";
@@ -79,6 +80,7 @@ export async function launchAcpWorker(host: WorkerHost, worker: Worker, place: W
   const lent = await readLent(host.db, host.secrets, lentNamesOf(host.db, worker.id));
   const env = await workerEnv(host, entry, lent);
   const ssh = device.kind === "ssh";
+  if (!ssh) env["TMPDIR"] = await ensureScratchDir(host.dataDir, "workers", scratchName(worker.id));
   const folder = ssh ? place.folder : expandHome(place.folder, homeOf(host));
   const missing = ssh ? null : await missingEngine(entry, env);
   const problem = missing ?? agentProblem(host.db, device, worker.engine, worker.account) ?? (ssh ? null : folderProblem(host, place.folder));

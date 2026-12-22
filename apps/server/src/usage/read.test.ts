@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -51,6 +51,21 @@ describe("systemUsageDeps", () => {
     expect(parseClaudeControl(control)).toMatchObject({ answered: true, plan: "Pro", limits: [{ usedPercent: 4 }] });
   });
 
+  it("runs commands with a scratch cwd and TMPDIR under the data directory", async () => {
+    const root = mkdtempSync(join(tmpdir(), "usage-scratch-"));
+    try {
+      const dataDir = join(root, "data");
+      const probe = script(root, "probe-stand-in", 'process.stdout.write(process.cwd() + "\\n" + (process.env.TMPDIR ?? ""));');
+      const env = { PATH: `${dirname(process.execPath)}${delimiter}${process.env.PATH ?? ""}` };
+      const deps = systemUsageDeps(env, () => NOW, dataDir);
+      const output = await deps.exec(probe, []);
+      const expected = join(dataDir, "tmp", "usage");
+      expect(output.split("\n")).toEqual([expected, expected]);
+      expect(statSync(expected).mode & 0o777).toBe(0o700);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("Antigravity validation required", () => {

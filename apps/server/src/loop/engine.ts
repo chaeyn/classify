@@ -57,6 +57,7 @@ import { backgroundTarget, effortFor, type BackgroundTarget } from "../models/ta
 import { bindAttachments } from "../media/store.js";
 import type { InterruptReason, TurnTrigger } from "../db/schema.js";
 import { botFolder } from "../permissions/paths.js";
+import { scratchPath, scratchName } from "../daemon/paths.js";
 import { MethodError } from "../protocol/errors.js";
 import type { Hub } from "../protocol/hub.js";
 import type { QuietGc } from "../daemon/quiet-gc.js";
@@ -1620,6 +1621,7 @@ async function collect(
         ? {}
         : {
             cwd: agent.cwd,
+            scratchDir: agent.scratchDir,
             runTool: agent.runTool,
             conversation: { id: active.conversationId, bot: active.botId },
             permissionMode,
@@ -1706,6 +1708,7 @@ function agentCall(
   const dataDir = host.dataDir;
   if (dataDir === undefined) throw new Error("an agent turn needs a data directory");
   const cwd = botFolder(dataDir, active.botId);
+  const scratchDir = scratchPath(dataDir, "bots", scratchName(active.botId));
   const batch = randomUUID();
   const budget: ToolBudget = { n: 0 };
   const work = trackStreamWork();
@@ -1728,6 +1731,7 @@ function agentCall(
   };
   return {
     cwd,
+    scratchDir,
     work,
     textTaken: drafts.give,
     approveOwnTool,
@@ -1758,6 +1762,7 @@ function ownToolDetail(request: OwnToolRequest): string {
 
 type AgentCall = {
   readonly cwd: string;
+  readonly scratchDir: string;
   readonly work: StreamWork;
   readonly textTaken: (draft: string | null) => void;
   readonly approveOwnTool: (request: OwnToolRequest) => Promise<boolean>;
@@ -3024,6 +3029,7 @@ function compactionRequest(
     conversationId: active.conversationId,
     turnId: active.id,
     botId: active.botId,
+    ...(host.dataDir === undefined ? {} : { dataDir: host.dataDir }),
     now: host.now,
     account: fast?.account ?? account,
     model: fast?.model ?? model,

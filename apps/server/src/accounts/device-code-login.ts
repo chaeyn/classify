@@ -43,6 +43,7 @@ export interface DeviceCodeRecipe {
 
 export interface DeviceCodeHost {
   readonly runEnv: NodeJS.ProcessEnv;
+  readonly dataDir?: string;
   readonly loadPty: () => Promise<SpawnPty>;
   readonly progress?: SignInProgress;
   readonly signedIn?: () => Promise<void>;
@@ -117,9 +118,10 @@ export async function confirmSignedIn(
   runEnv: NodeJS.ProcessEnv,
   progress: SignInProgress = SILENT_PROGRESS,
   signedIn?: () => Promise<void>,
+  dataDir?: string,
 ): Promise<SignInOutcome> {
   progress.emit("verifying");
-  const problem = engine.signInArgs === null ? null : signInProblem(engine, await readSignIn(engine, engineRunner(runEnv)));
+  const problem = engine.signInArgs === null ? null : signInProblem(engine, await readSignIn(engine, engineRunner(runEnv, dataDir)));
   if (problem !== null) return failedWith(progress, problem);
   await signedIn?.().catch(() => undefined);
   progress.emit("done");
@@ -196,7 +198,7 @@ async function settleDeviceLogin(host: DeviceCodeHost, recipe: DeviceCodeRecipe,
     const detail = signInFailureLine(session.output);
     return failedWith(session.progress, detail.length > 0 ? detail : `the ${recipe.engine.label} sign-in failed`);
   }
-  return confirmSignedIn(recipe.engine, host.runEnv, session.progress, host.signedIn);
+  return confirmSignedIn(recipe.engine, host.runEnv, session.progress, host.signedIn, host.dataDir);
 }
 
 export async function waitDeviceCodeLogin(recipe: DeviceCodeRecipe, deviceId: string, waitMs = DEVICE_WAIT_MS): Promise<DeviceWaitOutcome> {

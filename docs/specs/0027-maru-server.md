@@ -840,6 +840,8 @@ This read runs in the background. It is not the account-card usage in spec [0034
     memory/sites/  work/  artifacts/  shared/     # spec 0020
   media/<aa>/<sha256>
   runs/<run id>/             # spec 0005 run folders (already the Worker default)
+    tmp/                     # per-run scratch, TMPDIR of the run (ADR 0064)
+  tmp/                       # daemon scratch, excluded from backup (ADR 0064)
   logs/                      # daemon.log, one JSON object per line
   import/openclaw-<date>/    # import report and anything that was not mapped
 ```
@@ -872,7 +874,7 @@ The tables and their migrations are in `apps/server/src/db/schema.ts`. The decis
 - An import records every row it wrote (`import_sources`), so it can find them again.
 - `events` is the outbound log that resume reads, trimmed to its newest 1,000 events. `audit` keeps metadata only.
 
-Backup is `maru backup <file>`: a consistent SQLite copy plus the data directory without `secrets.enc`, `server.sock`, `logs/`, `runs/tmp-*`, and `.staging` folders. Links stay links, and long paths use PAX headers (ADR 0038). `maru restore <file>` puts that copy back. It refuses while the server is running, and it refuses a backup whose schema version is newer than this build. It checks integrity before it replaces the data directory. Secrets stay out, so the user adds accounts again.
+Backup is `maru backup <file>`: a consistent SQLite copy plus the data directory without `secrets.enc`, `server.sock`, `logs/`, `tmp/`, `runs/tmp-*`, `runs/*/tmp`, and `.staging` folders. Links stay links, and long paths use PAX headers (ADR 0038). `maru restore <file>` puts that copy back. It refuses while the server is running, and it refuses a backup whose schema version is newer than this build. It checks integrity before it replaces the data directory. Secrets stay out, so the user adds accounts again.
 
 A daily backup is `maru backup schedule --folder <path> [--at HH:MM] [--keep <n>]`. The default time is 03:00 local and the default keep count is 14. `maru backup schedule --off` turns it off. The job writes the same archive as `maru backup <file>` into that folder, records a `backups` row whose document_seq is the highest `document_updates.seq` in the copy, keeps only that many archives, and sends a `backup` event. The folder has to sit on a different file system from the data directory. The schedule still runs when it does not, `backup.status` reports that the backups are on the same disk as the data, and documents do not show Backed up. A failed run stores the error on its row and raises one `notice`. After a move of the main device the schedule is off, and the move check notes that the owner should choose a backup folder on the target.
 

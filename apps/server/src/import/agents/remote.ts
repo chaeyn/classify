@@ -9,7 +9,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { ImportSourceName } from "@chaeyn/maru-protocol";
 import { describeSshFailure, shellJoin, shellQuote, sshOptions } from "@chaeyn/maru-runner";
 import { errorCode } from "../../daemon/errors.js";
-import { DIRECTORY_MODE, FILE_MODE } from "../../daemon/paths.js";
+import { DIRECTORY_MODE, FILE_MODE, ensureScratchDir } from "../../daemon/paths.js";
 import { ASK_TIMEOUT_MS, deviceAsks } from "../../join/ask.js";
 import type { DeviceRequestHandler } from "../../join/requests.js";
 import { isInsideDirectory } from "../model.js";
@@ -49,6 +49,7 @@ export async function stageFromDevice(input: {
 export function importFilesHandler(
   env: NodeJS.ProcessEnv,
   platform: NodeJS.Platform = process.platform,
+  dataDir?: string,
 ): DeviceRequestHandler<"import.files"> {
   return async (params, context) => {
     const source = agentSource(params.source);
@@ -59,9 +60,10 @@ export function importFilesHandler(
     const files = await listAllowlisted(root, source.allow);
     if (context.signal.aborted) throw new MethodError("unavailable", "the ask was cancelled");
     if (files.length === 0) return { files: 0, bytes: 0 };
+    const scratch = dataDir === undefined ? undefined : await ensureScratchDir(dataDir, "import");
     const bytes = await streamTar(root, files, env, context.signal, (chunk) => {
       context.part({ data: chunk.toString("base64") });
-    });
+    }, scratch);
     return { files: files.length, bytes };
   };
 }
@@ -248,8 +250,9 @@ async function streamTar(
   env: NodeJS.ProcessEnv,
   signal: AbortSignal,
   emit: (chunk: Buffer) => void,
+  scratch?: string,
 ): Promise<number> {
-  const list = join(tmpdir(), `maru-import-${randomUUID()}`);
+  const list = join(scratch ?? tmpdir(), `maru-import-${randomUUID()}`);
   await writeFile(list, Buffer.concat(files.map((file) => Buffer.from(`${file}\0`))), { mode: FILE_MODE });
   await chmod(list, FILE_MODE);
   try {

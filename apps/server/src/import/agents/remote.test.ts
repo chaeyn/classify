@@ -157,6 +157,39 @@ describe("ssh staging", () => {
   });
 });
 
+describe("import list scratch", () => {
+  it("writes and removes the tar list file under the data directory", async () => {
+    const { home, dataDir } = tempHome();
+    mkdirSync(dataDir, { recursive: true });
+    const root = join(home, "source");
+    writeFixture(root);
+    const bin = join(home, "bin");
+    mkdirSync(bin, { recursive: true });
+    const listLog = join(home, "list.txt");
+    writeFileSync(
+      join(bin, "tar"),
+      `#!/bin/sh
+prev=""
+for arg in "$@"; do
+  if [ "$prev" = "-T" ]; then printf '%s\n' "$arg" > "$TAR_LOG"; fi
+  prev="$arg"
+done
+exit 0
+`,
+      { mode: 0o755 },
+    );
+    const env = { HOME: home, PATH: `${bin}:${systemPath()}`, TAR_LOG: listLog };
+    const handler = importFilesHandler(env, "linux", dataDir);
+    const context = { signal: new AbortController().signal, part: () => undefined };
+    const result = await handler({ source: "codex", from: root }, context);
+    expect(result).toMatchObject({ files: expect.any(Number) as unknown, bytes: 0 });
+    const list = readFileSync(listLog, "utf8").trim();
+    expect(list.startsWith(join(dataDir, "tmp", "import"))).toBe(true);
+    expect(existsSync(list)).toBe(false);
+    expect(readdirSync(join(dataDir, "tmp", "import"))).toEqual([]);
+  });
+});
+
 describe("joined staging", () => {
   it("streams a fixture in parts and matches a local import except the device id", async () => {
     const fixtureHome = tempHome();

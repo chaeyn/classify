@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { historyTokens, parse } from "@chaeyn/maru-protocol";
 import { providerAccountFor } from "../accounts/accounts.js";
+import { scratchName, scratchPath } from "../daemon/paths.js";
 import { benchMark } from "../bench-marks.js";
 import { listStoredMessages, type StoredMessage } from "../conversations/messages.js";
 import { withTransaction } from "../db/database.js";
@@ -74,6 +75,7 @@ export interface CompactRequest {
   readonly conversationId: string;
   readonly turnId: string;
   readonly botId: string;
+  readonly dataDir?: string;
   readonly now: () => Date;
   readonly account: string;
   readonly model: string;
@@ -397,7 +399,10 @@ async function streamSummary(
         ? {}
         : { effort: request.effort }),
     },
-    { fetch: request.fetch },
+    {
+      fetch: request.fetch,
+      ...(request.dataDir === undefined ? {} : { scratchDir: scratchPath(request.dataDir, "bots", scratchName(request.botId)) }),
+    },
   )) {
     if (signal.aborted) return null;
     switch (event.type) {

@@ -59,14 +59,17 @@ describe("iPhone: the device bridge", () => {
 
   it("returns a screenshot as PNG parts that fit a join frame, and removes the file", async () => {
     const ran: IphRan[] = [];
-    const device = createIphoneDevice({ dataDir: installed(), platform: "darwin", run: fakeIph(ran) });
+    const dataDir = installed();
+    const device = createIphoneDevice({ dataDir, platform: "darwin", run: fakeIph(ran) });
     const parts: string[] = [];
     const answer = await device.call("iphone_screenshot", {}, (data) => parts.push(data));
     expect(answer).toMatchObject({ ok: true, image: "image/png" });
     expect(parts.length).toBeGreaterThan(1);
     expect(parts.every((part) => part.length <= 699_052)).toBe(true);
     expect(Buffer.from(parts.join(""), "base64").equals(PNG)).toBe(true);
-    expect(existsSync(String(ran[0]?.arguments?.["path"]))).toBe(false);
+    const shot = String(ran[0]?.arguments?.["path"]);
+    expect(shot.startsWith(join(dataDir, "tmp", "iphone"))).toBe(true);
+    expect(existsSync(shot)).toBe(false);
   });
 
   it("refuses on a device that is neither a Mac nor a Windows computer", async () => {

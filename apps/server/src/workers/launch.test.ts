@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -165,6 +165,39 @@ describe("launchWorker and checkWorker", () => {
     const gone = await until(() => checkWorker(world.services, "wrk-1"), (worker) => worker?.capabilities.length === 1, "the window to go");
     expect(gone).toMatchObject({ status: "done", capabilities: ["rerun"], tmux, bot: "bot-1" });
     expect(await checkWorker(world.services, "wrk-1", true)).toEqual(gone);
+  }, 60_000);
+
+  it("points a Worker's scratch TMPDIR at its run folder under the data directory", async () => {
+    const world = await bootTmuxWorld();
+    const bin = (world.runEnv.PATH ?? "").split(delimiter)[0] ?? "";
+    writeFileSync(
+      join(bin, "claude"),
+      `#!/bin/sh
+prompt=""
+for prompt in "$@"; do :; done
+dir=$(printf '%s\n' "$prompt" | sed -n 's/^Maru run folder: //p')
+printf '%s\n' "$TMPDIR" > "$dir/tmpdir"
+printf 'ready\n'
+while IFS= read -r line; do
+  case "$line" in quit) exit 0 ;; esac
+done
+`,
+      { mode: 0o755 },
+    );
+    await record(world, "wrk-tmp", "claude");
+    const launched = await launchWorker(world.services, "wrk-tmp", { device: world.primary, folder: world.work });
+    if (launched.tmux === null) throw new Error("no tmux target");
+    const runDir = join(world.dataDir, "runs", launched.tmux.slice(launched.tmux.lastIndexOf(":") + 1));
+    const seen = await until(() => {
+      const path = join(runDir, "tmpdir");
+      return existsSync(path) ? readFileSync(path, "utf8").trim() : null;
+    }, (value) => value !== null, "the Worker TMPDIR");
+    if (seen === null) throw new Error("no Worker TMPDIR");
+    expect(seen).toBe(join(runDir, "tmp"));
+    expect(seen.startsWith(join(world.dataDir, "runs"))).toBe(true);
+    expect(statSync(join(runDir, "tmp")).mode & 0o777).toBe(0o700);
+    await until(() => checkWorker(world.services, "wrk-tmp"), (worker) => worker?.status === "running", "the Worker to start");
+    killWindow(world.runEnv, launched.tmux);
   }, 60_000);
 
   it("passes the reported Claude model to a Worker using a saved task model", async () => {

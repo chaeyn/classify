@@ -153,7 +153,7 @@ export async function startJoinedDaemon(options: JoinOptions): Promise<JoinedDae
     "device.ping": pingHandler(record.device),
     "device.update": async (params) =>
       selfUpdate(params.version),
-    "import.files": importFilesHandler(runEnvOf(options.runEnv ?? process.env)),
+    "import.files": importFilesHandler(runEnvOf(options.runEnv ?? process.env), process.platform, paths.root),
     ...workerRequestHandlers({
       db,
       dataDir: paths.root,
@@ -162,7 +162,7 @@ export async function startJoinedDaemon(options: JoinOptions): Promise<JoinedDae
         logger.write(level, event, fields);
       },
     }),
-    ...acpRequestHandlers({ db, runEnv: runEnvOf(options.runEnv ?? process.env) }),
+    ...acpRequestHandlers({ db, dataDir: paths.root, runEnv: runEnvOf(options.runEnv ?? process.env) }),
     ...workerEventHandlers({ db, dataDir: paths.root, runEnv: runEnvOf(options.runEnv ?? process.env) }),
     ...terminalRequestHandlers({
       dataDir: paths.root,
@@ -170,7 +170,7 @@ export async function startJoinedDaemon(options: JoinOptions): Promise<JoinedDae
       ...(options.loadPty === undefined ? {} : { loadPty: options.loadPty }),
     }),
     ...execRequestHandlers({ runEnv: runEnvOf(options.runEnv ?? process.env) }),
-    ...usageRequestHandlers({ runEnv: runEnvOf(options.runEnv ?? process.env) }),
+    ...usageRequestHandlers({ runEnv: runEnvOf(options.runEnv ?? process.env), dataDir: paths.root }),
     ...deviceWorkHandlers({
       env: runEnvOf(options.runEnv ?? process.env),
       ...(options.home === undefined ? {} : { home: options.home }),
@@ -285,7 +285,7 @@ export async function startJoinedDaemon(options: JoinOptions): Promise<JoinedDae
       void (options.readMachineId ?? readMachineId)()
         .then((machineId) => (machineId === null ? undefined : link.call("machine.report", { machineId, version: serverVersion() })))
         .catch(() => undefined);
-      void reportOwnAgents(link, runEnvOf(options.runEnv ?? process.env)).catch(() => undefined);
+      void reportOwnAgents(link, runEnvOf(options.runEnv ?? process.env), undefined, paths.root).catch(() => undefined);
       reporter.report();
     },
     onAsk: (value, send) => {

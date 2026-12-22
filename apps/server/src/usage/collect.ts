@@ -129,7 +129,7 @@ export async function readSeat(seat: Seat, services: UsageServices, local: Usage
       return { reading, offline: false, identity };
     }
     const env = { ...services.runEnv, ...claudeAccountEnv(seat.account.id) };
-    const deps = services.accountUsage?.(env) ?? services.usage ?? systemUsageDeps(env, services.now);
+    const deps = services.accountUsage?.(env) ?? services.usage ?? systemUsageDeps(env, services.now, services.dataDir);
     return { reading: await readSafely(seat.agent, deps), offline: false, identity: await readClaudeIdentity(deps) };
   }
   if (place === null || place.kind === "primary") {

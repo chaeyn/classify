@@ -1,6 +1,7 @@
 import { rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { ensureScratchDir } from "../daemon/paths.js";
 import { voiceDir } from "./install.js";
 import { GPU_RUNTIME_DIR } from "./pinned.js";
 import { run } from "./program.js";
@@ -29,9 +30,11 @@ export async function prepareGpu(options: {
   const venv = join(runtime, "venv");
   const cache = join(root, ".uv-cache");
   const signal = new AbortController().signal;
+  const scratch = await ensureScratchDir(options.dataDir, "voice");
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     ...options.env,
+    TMPDIR: scratch,
     UV_CACHE_DIR: cache,
     UV_PYTHON_INSTALL_DIR: join(runtime, "python"),
     UV_PYTHON_PREFERENCE: "only-managed",
@@ -40,6 +43,7 @@ export async function prepareGpu(options: {
   try {
     await runCommand("uv venv", uv, ["venv", "--python", options.pythonVersion ?? GPU_PYTHON_VERSION, "--clear", venv], {
       env,
+      cwd: scratch,
       timeoutMs: options.venvTimeoutMs ?? VENV_TIMEOUT_MS,
       signal,
     });
@@ -47,7 +51,7 @@ export async function prepareGpu(options: {
       "uv pip install",
       uv,
       ["pip", "install", "--python", join(venv, "bin", "python"), "--require-hashes", "-r", options.requirements ?? gpuAsset("gpu-tts-requirements.txt")],
-      { env, timeoutMs: options.installTimeoutMs ?? INSTALL_TIMEOUT_MS, signal },
+      { env, cwd: scratch, timeoutMs: options.installTimeoutMs ?? INSTALL_TIMEOUT_MS, signal },
     );
   } finally {
     await rm(cache, { recursive: true, force: true });

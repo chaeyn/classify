@@ -1,8 +1,10 @@
 import {
   existsSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
   mkdirSync,
 } from "node:fs";
@@ -120,6 +122,22 @@ describe("agent wire", () => {
     expect(back.some((text) => text.includes("Earlier conversation history omitted"))).toBe(true);
     expect(back).toContain("New message from the user:");
     expect(back.at(-1)).toBe("And tomorrow?");
+  });
+
+  it("runs the agent with a scratch TMPDIR under the data directory and cleans its process folder", async () => {
+    const fixture = await harness({});
+    const sent = sendConversation(fixture.host, {
+      conversation: fixture.conversationId,
+      id: "msg-scratch",
+      text: "hello",
+    });
+    expect(await settle(fixture.db, sent.turn)).toBe("done");
+    const scratch = join(fixture.dataDir, "tmp", "bots", "bot-1");
+    expect(readFileSync(join(fixture.fakeDir, "tmpdir"), "utf8")).toBe(scratch);
+    expect(statSync(scratch).mode & 0o777).toBe(0o700);
+    expect(readdirSync(scratch).some((name) => name.startsWith("maru-agent-"))).toBe(true);
+    await closeAgentProcesses();
+    expect(readdirSync(scratch)).toEqual([]);
   });
 
   it("keeps a large Antigravity history under budget and reuses the session after its fold", async () => {

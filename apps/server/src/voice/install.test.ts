@@ -95,6 +95,7 @@ describe("built-in voice install", () => {
     expect(readFileSync(join(target, "bin", "tool"), "utf8")).toBe("binary");
     expect(existsSync(join(target, "package.json"))).toBe(true);
     expect(existsSync(join(target, "docs"))).toBe(false);
+    expect(readdirSync(join(dataDir, "tmp", "voice"))).toEqual([]);
   });
 
   it("fails on a checksum mismatch, keeps nothing of that file, and resumes after the files already done", async () => {

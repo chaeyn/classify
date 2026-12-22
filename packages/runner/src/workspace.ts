@@ -122,6 +122,10 @@ if [ -f "$dir/env.sh" ]; then
   set +a
   rm -f "$dir/env.sh"
 fi
+tmp="$dir/tmp"
+[ -d "$tmp" ] || mkdir -m 700 "$tmp" || exit 1
+TMPDIR="$tmp"
+export TMPDIR
 "$cli" "$@" -- "$(cat "$dir/prompt.txt")"
 code=$?
 printf '%s\\n' "$code" > "$dir/exit_code"
@@ -228,6 +232,7 @@ until mkdir -m 700 "$key" 2>/dev/null; do
   key="$base-$n"
 done
 dir="$root/$key"
+mkdir -m 700 "$dir/tmp" || { echo 'E no-root'; exit 0; }
 ${envFileScript(plan)}cat > "$dir/prompt.txt" <<'${delimiter}'
 ${plan.prompt}
 ${delimiter}
