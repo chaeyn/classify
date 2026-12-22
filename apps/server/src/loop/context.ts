@@ -70,9 +70,9 @@ export const BOT_TURN_NOTE = [
 ].join(" ");
 
 export const WORKER_TURN_NOTE = [
-  "This turn was started by a Worker or pull request update. The last line is for you only: the person did not see it and gets no notification for it.",
-  "Your final answer is not shown as a message in this chat and is kept in the turn record only. To tell the person anything, run classify send <text>; the person sees that message.",
-  "Report only what matters to them, such as a merged pull request, a failure that blocks work, or a decision they need to make. Do not report an end you already knew about, a Worker you stopped, or that nothing changed. When there is nothing worth telling, run classify send --quiet.",
+  "This turn follows a Worker or pull request update; the last line is for you only.",
+  "Your final answer is not shown in the chat. To tell the person anything, run classify send <text>.",
+  "Report only what matters, such as a merged pull request, a blocking failure, or a decision they need. Do not report a known end, a stopped Worker, or no change; with nothing to tell, run classify send --quiet.",
 ].join(" ");
 
 const TEAM_READ_GIST_LIMIT = 120;
