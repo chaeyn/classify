@@ -22,23 +22,23 @@ const FILM_VIEW = { width: 1024, height: 640 };
 
 export const SHOTS = [
   { name: "team", data: "done", themes: ["dark", "light"], og: true, folded: true },
-  { name: "team-room", data: "done", themes: ["dark"], site: true, folded: true, size: { width: 700, height: 800 } },
-  { name: "team-narrow", data: "done", themes: ["dark"], site: true, folded: true, size: { width: 640, height: 760 } },
-  { name: "team-menu", data: "done", themes: ["dark"], site: true },
+  { name: "team-room", data: "done", themes: ["light"], site: true, folded: true, size: { width: 700, height: 800 } },
+  { name: "team-narrow", data: "done", themes: ["light"], site: true, folded: true, size: { width: 640, height: 760 } },
+  { name: "team-menu", data: "done", themes: ["light"], site: true },
   { name: "workers", data: "done", themes: ["dark", "light"], site: true },
-  { name: "approval", data: "done", themes: ["dark"], site: true },
-  { name: "routine", data: "done", themes: ["dark"], site: true },
+  { name: "approval", data: "done", themes: ["dark", "light"], site: true },
+  { name: "routine", data: "done", themes: ["light"], site: true },
   { name: "models", data: "done", themes: ["dark", "light"], site: true },
   { name: "connect-apps", data: "done", themes: ["dark"] },
   { name: "notes", data: "done", themes: ["dark", "light"], site: true },
-  { name: "devices", data: "done", themes: ["dark"], site: true },
-  { name: "new-bot", data: "done", themes: ["dark"], site: true },
-  { name: "team-routing", data: "routing", themes: ["dark"], site: true, folded: true },
-  { name: "team-asks", data: "done", themes: ["dark"], site: true, folded: true, size: { width: 520, height: 720 } },
-  { name: "team-workers", data: "working", themes: ["dark"], site: true },
-  { name: "get-started", data: "none", themes: ["dark"], site: true },
+  { name: "devices", data: "done", themes: ["light"], site: true },
+  { name: "new-bot", data: "done", themes: ["light"], site: true },
+  { name: "team-routing", data: "routing", themes: ["light"], site: true, folded: true },
+  { name: "team-asks", data: "done", themes: ["light"], site: true, folded: true, size: { width: 520, height: 720 } },
+  { name: "team-workers", data: "working", themes: ["light"], site: true },
+  { name: "get-started", data: "none", themes: ["light"], site: true },
   { name: "pair", data: "none", themes: ["dark"] },
-  { name: "film", data: "morning", themes: ["dark"], film: true },
+  { name: "film", data: "morning", themes: ["light"], film: true },
 ];
 
 const LABELS = {
@@ -444,7 +444,7 @@ async function capture(shots, profile, { day, lang, out }) {
         }
         if (!shot.film) await still(cdp, path.join(out, file), shot.size);
         console.log(`  ${lang} ${file}`);
-        if (shot.og && theme === "dark") {
+        if (shot.og && theme === "light") {
           await still(cdp, path.join(out, "og-image.png"), { deviceScaleFactor: OG_WIDTH / SIZE.width });
           console.log(`  ${lang} og-image.png`);
         }
@@ -484,7 +484,7 @@ function publish(shots, lang, taken) {
     }
     if (lang === "en")
       for (const theme of shot.themes) copyFileSync(path.join(taken, fileName(shot, theme)), path.join(screenshots, fileName(shot, theme)));
-    if (shot.site) copyFileSync(path.join(taken, fileName(shot, "dark")), path.join(site, `${shot.name}.png`));
+    if (shot.site) copyFileSync(path.join(taken, fileName(shot, "light")), path.join(site, `${shot.name}.png`));
     if (shot.og) copyFileSync(path.join(taken, "og-image.png"), path.join(site, "og-image.png"));
   }
 }
@@ -522,7 +522,7 @@ async function main() {
     for (const data of new Set(inLanguage.map((shot) => shot.data))) {
       const shots = inLanguage
         .filter((shot) => shot.data === data)
-        .map((shot) => (lang === "en" ? shot : { ...shot, themes: ["dark"] }));
+        .map((shot) => (lang === "en" ? shot : { ...shot, themes: ["light"] }));
       failed.push(
         ...(await withData(data, lang, fakes, (profile, day) => capture(shots, profile, { day, lang, out: taken }))),
       );
