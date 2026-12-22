@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { createServer as createHttpServer, request } from "node:http";
 import { createServer } from "node:net";
 import { homedir, tmpdir } from "node:os";
+import { DatabaseSync } from "node:sqlite";
 import path from "node:path";
 import process from "node:process";
 import { clearTimeout, setTimeout } from "node:timers";
@@ -1294,6 +1295,44 @@ async function waitNewTurn(socketPath, conversation, known, predicate, what) {
   throw new Error(`${what} did not finish`);
 }
 
+// A Worker wake turn is silent now: its final answer stays in the turn record with no message,
+// so conversation.read does not list it. Read the turns table directly instead.
+function workerTurnIds(dataDir, conversation) {
+  const db = new DatabaseSync(path.join(dataDir, "maru.db"), { readOnly: true });
+  try {
+    return new Set(
+      db
+        .prepare("SELECT id FROM turns WHERE conversation_id = ? AND trigger = 'worker'")
+        .all(conversation)
+        .map((row) => row.id),
+    );
+  } finally {
+    db.close();
+  }
+}
+
+async function waitWorkerTurn(dataDir, conversation, known, what) {
+  const deadline = Date.now() + 15_000;
+  while (Date.now() < deadline) {
+    const db = new DatabaseSync(path.join(dataDir, "maru.db"), { readOnly: true });
+    let found;
+    try {
+      found = db
+        .prepare("SELECT id, status FROM turns WHERE conversation_id = ? AND trigger = 'worker' ORDER BY rowid")
+        .all(conversation)
+        .find((row) => !known.has(row.id));
+    } finally {
+      db.close();
+    }
+    if (found !== undefined && found.status !== "running" && found.status !== "queued") {
+      if (found.status !== "done") throw new Error(`${what} ended ${String(found.status)}`);
+      return found.id;
+    }
+    await sleep(20);
+  }
+  throw new Error(`${what} did not finish`);
+}
+
 async function runTeamScenario(context, wire, scenario, run) {
   const { socketPath, dataDir, model } = context;
   const base = `bench-${wire.id}-team-${String(run)}`;
@@ -1375,7 +1414,7 @@ async function runTeamScenario(context, wire, scenario, run) {
       const seats = await teamSeats(socketPath, teamId);
       const conversation = seats.get(bot);
       if (conversation === undefined) throw new Error(`no seat for ${bot}`);
-      const before = await turnIds(socketPath, [conversation]);
+      const before = workerTurnIds(dataDir, conversation);
       await rpc(socketPath, "worker.start", {
         id: `${base}-worker-${String(index)}`,
         title: step.title,
@@ -1385,8 +1424,8 @@ async function runTeamScenario(context, wire, scenario, run) {
         conversation,
         status: "done",
       });
-      const found = await waitNewTurn(socketPath, conversation, before, (turn) => turn.trigger === "worker", "the Worker report");
-      turns.push({ id: found.row.id, requests: drainRequests(context, wire, seen) });
+      const found = await waitWorkerTurn(dataDir, conversation, before, "the Worker report");
+      turns.push({ id: found, requests: drainRequests(context, wire, seen) });
     }
   }
   await model.quiet(SETTLE_MS);
@@ -1398,6 +1437,9 @@ async function runTeamScenario(context, wire, scenario, run) {
   for (const conversation of conversations) {
     const usage = await storedUsage(socketPath, conversation);
     for (const [id, value] of usage) stored.set(id, value);
+  }
+  for (const turn of turns) {
+    if (stored.get(turn.id) === undefined) stored.set(turn.id, dbTurnUsage(dataDir, turn.id));
   }
   const requests = turns.flatMap((turn) => turn.requests);
   const own = summarize(requests, wire.flattened);
@@ -1529,6 +1571,30 @@ export function sessionFiles(dataDir, since) {
   };
   walk(home);
   return found;
+}
+
+// Turns without messages (silent Worker wake turns) are not listed by conversation.read,
+// so read their stored usage from the model_usage table directly.
+function dbTurnUsage(dataDir, turnId) {
+  const db = new DatabaseSync(path.join(dataDir, "maru.db"), { readOnly: true });
+  try {
+    const row = db
+      .prepare(
+        `SELECT count(*) AS reports, sum(input) AS input, sum(cache_read) AS cache_read, sum(cache_write) AS cache_write, sum(output) AS output
+         FROM model_usage WHERE turn_id = ?`,
+      )
+      .get(turnId);
+    if (row === undefined || Number(row.reports) === 0) return null;
+    return {
+      input: Number(row.input),
+      cacheRead: row.cache_read === null ? null : Number(row.cache_read),
+      cacheWrite: row.cache_write === null ? null : Number(row.cache_write),
+      output: Number(row.output),
+      reports: Number(row.reports),
+    };
+  } finally {
+    db.close();
+  }
 }
 
 export async function storedUsage(socketPath, conversation) {
