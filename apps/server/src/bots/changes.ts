@@ -26,14 +26,14 @@ const PERMISSION_RANK: Readonly<Record<PermissionMode, number>> = {
   full: 3,
 };
 
-export type ManagedMethod = "bot.create" | "bot.update" | "bot.delete" | "team.create" | "team.update" | "team.delete";
+type ManagedMethod = "bot.create" | "bot.update" | "bot.delete" | "team.create" | "team.update" | "team.delete";
 
 export interface AppliedBotChange {
   readonly method: ManagedMethod;
   readonly summary: string;
 }
 
-export function permissionRank(mode: PermissionMode | null | undefined): number {
+function permissionRank(mode: PermissionMode | null | undefined): number {
   return PERMISSION_RANK[mode ?? "full"];
 }
 
