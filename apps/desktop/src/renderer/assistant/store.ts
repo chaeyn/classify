@@ -2273,7 +2273,10 @@ export function createAssistantStore(
     memberReadSeq.set(sessionKey, seq)
     const requestKeepOlder = state.transcripts[sessionKey]?.status === 'ready'
     dispatch({ type: 'history-requested', sessionKey })
-    api.readSession(sessionKey, { keepOlder: requestKeepOlder }).then(
+    const request = requestKeepOlder
+      ? api.readSession(sessionKey, { keepOlder: true })
+      : api.readSession(sessionKey)
+    request.then(
       (result) => {
         if (memberReadSeq.get(sessionKey) !== seq) {
           dispatch({ type: 'history-stale', sessionKey })
