@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AssistantApi, AssistantIndex, Message, Run, Subagent } from '../../shared/assistant'
 import type {
   WorkerStartOptions,
@@ -1449,6 +1449,154 @@ describe('A terminal Worker in the Workers pane', () => {
     fireEvent.click(within(dock()).getByRole('button', { name: '2 Workers finished' }))
     fireEvent.click(within(pane()).getByRole('button', { name: /Fix login test/ }))
     expect(within(pane()).getByText('Done · Claude Code')).toBeTruthy()
+  })
+})
+
+describe('Worker record transcript output and links', () => {
+  const openExternal = vi.fn(async () => true)
+
+  beforeEach(() => {
+    resetWorkspaceState()
+    openExternal.mockClear()
+    Object.defineProperty(window, 'maru', {
+      configurable: true,
+      value: {
+        browser: {
+          openExternal,
+          defaultBrowserName: async () => 'Chrome',
+          onAppShortcut: () => () => undefined,
+        },
+        clipboard: {
+          writeText: vi.fn(async () => undefined),
+          readText: vi.fn(async () => ''),
+        },
+        runs: {
+          onChanged: () => () => undefined,
+          list: async () => {
+            throw new Error('unused')
+          },
+        },
+      },
+    })
+  })
+
+  afterEach(() => {
+    Reflect.deleteProperty(window, 'maru')
+  })
+
+  const reportWorker = (fields: Partial<WorkerView> = {}) =>
+    worker('report', {
+      title: 'Release report',
+      agentId: 'chief',
+      instruction: 'Summarize the release checks.',
+      engine: 'claude',
+      output: [
+        '## Checks',
+        '',
+        '**All 12 tests pass.**',
+        '',
+        '- lint',
+        '- unit tests',
+        '',
+        '| Suite | Result |',
+        '| --- | --- |',
+        '| unit | pass |',
+        '| e2e | pass |',
+        '',
+        'Read the [release notes](https://example.com/notes).',
+      ].join('\n'),
+      capabilities: ['steer', 'stop', 'open'],
+      links: { url: 'https://example.com/run/1', prUrl: 'https://example.com/pull/2' },
+      ...fields,
+    })
+
+  const browserPanes = () =>
+    listPanes(getWorkspaceState().tree).filter((pane) => pane.kind === 'browser')
+
+  const openReport = async (workerFields: Partial<WorkerView> = {}) => {
+    await renderApp([reportWorker(workerFields), researchWorker, heartbeat])
+    const opened = await openWorker(/Release report/)
+    return within(opened).getByRole('log', { name: 'Release report conversation' })
+  }
+
+  it('renders the output as Markdown with a GFM table', async () => {
+    const log = await openReport()
+    const markdown = log.querySelector('.worker-transcript-output .markdown')
+    if (!(markdown instanceof HTMLElement)) throw new Error('expected Markdown output')
+    expect(within(markdown).getByRole('heading', { name: 'Checks' }).tagName).toBe('H2')
+    expect(within(markdown).getByText('All 12 tests pass.').tagName).toBe('STRONG')
+    expect(
+      within(markdown)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual(['lint', 'unit tests'])
+    const table = markdown.querySelector('.markdown-table table')
+    if (!(table instanceof HTMLElement)) throw new Error('expected a table')
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((cell) => cell.textContent),
+    ).toEqual(['Suite', 'Result'])
+    expect(
+      within(table)
+        .getAllByRole('cell')
+        .map((cell) => cell.textContent),
+    ).toEqual(['unit', 'pass', 'e2e', 'pass'])
+    expect(log.querySelector('pre.worker-transcript-output')).toBeNull()
+  })
+
+  it('opens Markdown and bare links in the output in the browser pane', async () => {
+    const log = await openReport({
+      output:
+        'See the [release notes](https://example.com/notes).\n\nBare link: https://example.com/raw-log',
+    })
+    const notes = within(log).getByRole('link', { name: 'release notes' })
+    const raw = within(log).getByRole('link', { name: 'https://example.com/raw-log' })
+    expect(notes.getAttribute('target')).toBeNull()
+    expect(raw.getAttribute('target')).toBeNull()
+    fireEvent.click(notes)
+    fireEvent.click(raw)
+    expect(openExternal).not.toHaveBeenCalled()
+    expect(browserPanes().map((pane) => pane.ref)).toEqual([
+      'https://example.com/notes',
+      'https://example.com/raw-log',
+    ])
+  })
+
+  it('opens links list items in the browser pane and routes modifier clicks to Aside', async () => {
+    const log = await openReport()
+    const list = log.querySelector('.worker-transcript-links')
+    if (!(list instanceof HTMLElement)) throw new Error('expected the links list')
+    const pull = within(list).getByRole('link', { name: 'https://example.com/pull/2' })
+    const run = within(list).getByRole('link', { name: 'https://example.com/run/1' })
+    expect(pull.getAttribute('target')).toBeNull()
+    expect(run.getAttribute('target')).toBeNull()
+
+    fireEvent.contextMenu(pull)
+    expect(await screen.findByText('Open in browser pane')).toBeTruthy()
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+
+    fireEvent.click(pull, { shiftKey: true })
+    expect(openExternal).toHaveBeenCalledExactlyOnceWith('https://example.com/pull/2')
+    expect(browserPanes()).toHaveLength(0)
+
+    openExternal.mockClear()
+    fireEvent.click(run)
+    expect(openExternal).not.toHaveBeenCalled()
+    expect(browserPanes().map((pane) => pane.ref)).toEqual(['https://example.com/run/1'])
+  })
+
+  it('opens the Worker menu link in the browser pane', async () => {
+    await renderApp([reportWorker(), researchWorker, heartbeat])
+    const opened = await openWorker(/Release report/)
+    fireEvent.keyDown(within(opened).getByRole('button', { name: 'Worker actions' }), {
+      key: 'Enter',
+    })
+    await act(async () => undefined)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Open link' }))
+    expect(openExternal).not.toHaveBeenCalled()
+    expect(browserPanes().map((pane) => pane.ref)).toEqual(['https://example.com/run/1'])
   })
 })
 
