@@ -9427,3 +9427,11 @@ p.subscription-add-note {
   align-items: center;
   gap: var(--space-3);
 }
+
+@media (forced-colors: none) {
+  :root[data-theme='light'] .mention-chip,
+  :root[data-theme='light'] .message[data-role='user'] .bubble .mention-chip,
+  :root[data-theme='light'] .mention-ink {
+    color: oklch(from var(--mention-color, var(--accent-text)) 0.5 c h);
+  }
+}
