@@ -10,6 +10,7 @@ import { acpEngineEntry, type AcpEngineEntry } from "../engines/acp-engines.js";
 import { notInstalledText, resolveEngine } from "../engines/resolve.js";
 import { rowChanges, type RowChange, type StoredRow } from "../engines/rows.js";
 import type { TranscriptRow } from "../engines/transcript.js";
+import { ensureScratchDir, scratchName } from "../daemon/paths.js";
 import { MethodError } from "../protocol/errors.js";
 import { ACP_RESTART_PROGRESS } from "../workers/acp-workers.js";
 import { clearWorkerDelta, noteWorkerDelta } from "../workers/stream-relay.js";
@@ -23,6 +24,7 @@ const PROCESS_GONE = "the worker's agent process is gone";
 
 interface AcpDeps {
   readonly db: DatabaseSync;
+  readonly dataDir: string;
   readonly runEnv: NodeJS.ProcessEnv;
 }
 
@@ -98,11 +100,12 @@ async function startJoined(deps: AcpDeps, params: DeviceParams<"worker.acp.start
   if (!existsSync(folder)) return { session: null, problem: `the folder ${params.folder} does not exist`.slice(0, PROBLEM_MAX) };
   let agent: AcpWorker;
   try {
+    const scratch = await ensureScratchDir(deps.dataDir, "workers", scratchName(params.worker));
     agent = await startAcpWorker(entry, {
       folder,
       prompt: params.prompt,
       mode: params.mode,
-      env: { ...deps.runEnv, ...params.env },
+      env: { ...deps.runEnv, ...params.env, TMPDIR: scratch },
       ...(params.authMethod === undefined ? {} : { authMethod: params.authMethod }),
     });
   } catch (error) {

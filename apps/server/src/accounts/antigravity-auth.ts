@@ -33,13 +33,13 @@ export function antigravityAuthStdout(home: string): string {
   return formatProbe(probeFields(readTokenText(home)));
 }
 
-export async function antigravityLocalAuthStdout(engine: EngineBinary, env: NodeJS.ProcessEnv): Promise<string> {
+export async function antigravityLocalAuthStdout(engine: EngineBinary, env: NodeJS.ProcessEnv, dataDir?: string): Promise<string> {
   const fields = probeFields(readTokenText(env.HOME ?? ""));
   if (authFromParts(fields, Date.now()).state === "signed-in") return formatProbe(fields);
   try {
     const located = await resolveEngine(engine, env);
     if (!located.found) return formatProbe(fields);
-    const state = await acpSessionState(located.path, ["acp", "--stdio"], withBinDir(env, located.path), "Antigravity");
+    const state = await acpSessionState(located.path, ["acp", "--stdio"], withBinDir(env, located.path), "Antigravity", dataDir);
     return `state ${state}\n`;
   } catch {
     return "state unknown\n";

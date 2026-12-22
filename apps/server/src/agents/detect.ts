@@ -42,7 +42,7 @@ export async function detectAgents(run: Runner, platform: NodeJS.Platform = proc
   };
 }
 
-export function refreshOwnAgents(host: DetectHost, run: Runner = engineRunner(host.runEnv)): Promise<Agent[]> {
+export function refreshOwnAgents(host: DetectHost, run: Runner = engineRunner(host.runEnv, host.dataDir)): Promise<Agent[]> {
   const current = running.get(host.db);
   if (current !== undefined) return current;
   const next = detectOwn(host, run).finally(() => {

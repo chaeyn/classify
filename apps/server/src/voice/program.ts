@@ -6,6 +6,7 @@ const OUTPUT_LIMIT = 1_048_576;
 interface RunOptions {
   readonly input?: readonly Uint8Array[];
   readonly env: NodeJS.ProcessEnv;
+  readonly cwd?: string;
   readonly timeoutMs: number;
   readonly signal: AbortSignal;
 }
@@ -18,7 +19,7 @@ export function run(label: string, cli: string, args: readonly string[], options
       {
         encoding: "utf8",
         env: options.env,
-        cwd: tmpdir(),
+        cwd: options.cwd ?? tmpdir(),
         timeout: options.timeoutMs,
         killSignal: "SIGKILL",
         maxBuffer: OUTPUT_LIMIT,

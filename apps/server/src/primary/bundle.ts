@@ -1,5 +1,4 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import {
@@ -17,7 +16,7 @@ import type { ArchiveMember } from "../backup/archive.js";
 import { backupData } from "../backup/backup.js";
 import { int } from "../db/rows.js";
 import { DaemonError, errorCode } from "../daemon/errors.js";
-import { FILE_MODE } from "../daemon/paths.js";
+import { FILE_MODE, ensureScratchDir } from "../daemon/paths.js";
 import { listSkills } from "../skills/skills.js";
 
 const MANIFEST_PATH = "move/manifest.json";
@@ -60,7 +59,7 @@ export async function writeBundle(input: {
   readonly manifest: Manifest;
   readonly sealed: Buffer | null;
 }): Promise<void> {
-  const scratch = await mkdtemp(join(tmpdir(), "maru-move-"));
+  const scratch = await mkdtemp(join(await ensureScratchDir(input.dataDir), "move-"));
   try {
     const manifestFile = join(scratch, "manifest.json");
     await writeFile(manifestFile, JSON.stringify(input.manifest), {

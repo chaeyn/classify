@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CUA_DRIVER_INSTALL, CUA_DRIVER_PIN } from "../desktop/mac-pin.js";
@@ -68,6 +68,7 @@ describe("background host tools", () => {
     expect(await readDepsStatus(dataDir)).toEqual(status);
     expect(logs).toContain(JSON.stringify({ level: "info", event: "deps-install", tool: "cua-driver", version: CUA_DRIVER_PIN, result: "installed" }));
     expect(logs.join("\n")).not.toContain("secret screen text");
+    expect(await readdir(join(dataDir, "tmp", "deps"))).toEqual([]);
   });
 
   it("reinstalls cua-driver when the pin differs from the installed version, and leaves a matching one alone", async () => {

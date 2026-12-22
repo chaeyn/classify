@@ -92,6 +92,7 @@ describe("carrying the main device to a target", () => {
 
     const moved = await carry(source, "move-1");
     expect(moved).toMatchObject({ id: "move-1", phase: "carried" });
+    expect(readdirSync(join(source.dataDirPath, "tmp"))).toEqual([]);
 
     const held = target.daemon;
     if (held === null) throw new Error("receive did not start the target");

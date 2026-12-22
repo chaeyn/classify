@@ -1,6 +1,5 @@
 import { randomBytes } from "node:crypto";
 import { lstat, mkdir, mkdtemp, open, readdir, readFile, readlink, realpath, rename, rm, stat, unlink } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import { fetchStatus } from "../cli/client.js";
@@ -11,10 +10,12 @@ import { DaemonError, errorCode } from "../daemon/errors.js";
 import {
   DATABASE_FILENAME,
   LOG_DIRNAME,
+  SCRATCH_DIRNAME,
   SERVER_KEY_FILENAME,
   SERVER_NOISE_KEY_FILENAME,
   SOCKET_FILENAME,
   dataPaths,
+  ensureScratchDir,
   permissionBits,
 } from "../daemon/paths.js";
 import { contained } from "../permissions/paths.js";
@@ -45,7 +46,7 @@ export async function backupData(input: BackupInput): Promise<number> {
   if (contained(destination, [root])) throw new Error("the backup file is inside the data directory");
   const database = join(root, DATABASE_FILENAME);
   if (!(await exists(database))) throw new Error("the database is missing");
-  const scratch = await mkdtemp(join(tmpdir(), "maru-backup-"));
+  const scratch = await mkdtemp(join(await ensureScratchDir(input.dataDir), "backup-"));
   const partial = join(dirname(destination), `.${basename(destination)}.${randomBytes(8).toString("hex")}.partial`);
   try {
     const snapshot = join(scratch, DATABASE_FILENAME);
@@ -107,10 +108,12 @@ function excluded(name: string): boolean {
 const BOT_MEMORY = /^bots\/([^/]+)\/memory$/u;
 const MEMORY_COPIES = "bot-memory";
 const RUN_SCRATCH = /^runs\/tmp-[^/]*(?:\/|$)/u;
+const RUN_TMP = /^runs\/[^/]+\/tmp(?:\/|$)/u;
 const STAGING = ".staging";
 
 function leftOut(relativePath: string): boolean {
-  if (RUN_SCRATCH.test(relativePath)) return true;
+  if (relativePath === SCRATCH_DIRNAME || relativePath.startsWith(`${SCRATCH_DIRNAME}/`)) return true;
+  if (RUN_SCRATCH.test(relativePath) || RUN_TMP.test(relativePath)) return true;
   return relativePath.split("/").some((part) => part === STAGING || excluded(part));
 }
 

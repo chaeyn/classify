@@ -3,6 +3,7 @@ import { mkdir, open, readdir, readFile, rename, rm, statfs, writeFile } from "n
 import { dirname, join } from "node:path";
 import type { VoiceBuiltinState } from "@chaeyn/maru-protocol";
 import type { AccountLog } from "../accounts/accounts.js";
+import { ensureScratchDir } from "../daemon/paths.js";
 import type { FetchLike } from "../providers/types.js";
 import { NANO_DIR, RUNTIME_DIR, type Pinned } from "./pinned.js";
 import { run } from "./program.js";
@@ -134,16 +135,19 @@ export function createInstaller(options: InstallerOptions): Installer {
     }
     const unpacked = join(scratch, `${file.name.replaceAll(/[^A-Za-z0-9.-]/g, "-")}.d`);
     await mkdir(unpacked);
+    const temp = await ensureScratchDir(options.dataDir, "voice");
     const signal = new AbortController().signal;
     if (file.unpack.zip === true) {
       await run("unzip", "unzip", ["-q", partial, "-d", unpacked], {
-        env: options.env ?? process.env,
+        env: { ...(options.env ?? process.env), TMPDIR: temp },
+        cwd: temp,
         timeoutMs: UNPACK_TIMEOUT_MS,
         signal,
       });
     } else {
       await run("tar", "tar", ["-xf", partial, "-C", unpacked, `--strip-components=${String(file.unpack.strip)}`, ...(file.unpack.members ?? [])], {
-        env: options.env ?? process.env,
+        env: { ...(options.env ?? process.env), TMPDIR: temp },
+        cwd: temp,
         timeoutMs: UNPACK_TIMEOUT_MS,
         signal,
       });
