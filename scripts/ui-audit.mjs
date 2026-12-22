@@ -6947,7 +6947,8 @@ export async function enterState(action, arg, mac) {
       text: () => document.querySelector(".file-text .cm-content .cm-line"),
       csv: () => document.querySelector(".file-table td"),
       json: () => document.querySelector(".file-json .cm-content .cm-line"),
-      office: () => document.querySelector(".file-office .cm-content .cm-line"),
+      office: () =>
+        document.querySelector(".file-docx .file-docx-pages section.docx p"),
       image: () => document.querySelector(".file-image img")?.complete || null,
       audio: () =>
         document.querySelector(".file-media audio")?.readyState >= 1 || null,
@@ -7175,7 +7176,7 @@ export async function enterState(action, arg, mac) {
     await wait(
       () =>
         !document.querySelector(".pane-library-dialog") &&
-        document.querySelector(".file-office .cm-content .cm-line")
+        document.querySelector(".file-docx .file-docx-pages section.docx p")
           ? true
           : null,
       "office file pane from the Library",
