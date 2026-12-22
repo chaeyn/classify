@@ -304,9 +304,7 @@ async function measureProbe(): Promise<Probe> {
     if (result.status !== 0) {
       throw new Error(`worker dock layout render failed\n${spawnDetail(result)}`)
     }
-    const line = result.stdout
-      .split('\n')
-      .find((entry) => entry.startsWith('WORKER_DOCK_LAYOUT '))
+    const line = result.stdout.split('\n').find((entry) => entry.startsWith('WORKER_DOCK_LAYOUT '))
     if (!line) {
       throw new Error(`worker dock layout render returned no probe\n${spawnDetail(result)}`)
     }

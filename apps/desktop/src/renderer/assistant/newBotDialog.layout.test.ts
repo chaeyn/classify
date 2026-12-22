@@ -32,7 +32,12 @@ type Row = {
 
 type Metrics = {
   readonly viewport: { readonly width: number }
-  readonly body: { readonly left: number; readonly right: number; readonly scrollWidth: number; readonly clientWidth: number }
+  readonly body: {
+    readonly left: number
+    readonly right: number
+    readonly scrollWidth: number
+    readonly clientWidth: number
+  }
   readonly colors: { readonly left: number; readonly right: number; readonly width: number }
   readonly rows: readonly number[]
   readonly swatches: readonly Row[]
@@ -63,7 +68,8 @@ function fixtureHtml(): string {
   const href = (path: string) => pathToFileURL(path).href
   const swatches = Array.from(
     { length: 9 },
-    (_, index) => `<button type="button" class="new-bot-color" aria-label="Color ${index + 1}"></button>`,
+    (_, index) =>
+      `<button type="button" class="new-bot-color" aria-label="Color ${index + 1}"></button>`,
   ).join('')
   return `<!doctype html>
 <meta charset="utf-8">
