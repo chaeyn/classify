@@ -5,8 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Classify: 한 방에 모인 내 AI 봇 팀</title>
     <meta name="description" content="팀 채팅방에 한마디 남기면 맡을 AI 봇만 답하고 일해요. 쓰던 AI 계정으로 내 컴퓨터에서 돌리는 무료 오픈소스 앱이에요." />
-    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f5f3f7" />
-    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#141017" />
+    <meta name="theme-color" content="#f7f5fa" />
     <link rel="canonical" href="https://classify.chaeyn.com/ko.html" />
     <link rel="alternate" hreflang="en" href="https://classify.chaeyn.com/" />
     <link rel="alternate" hreflang="ko" href="https://classify.chaeyn.com/ko.html" />
@@ -21,7 +20,7 @@
     <meta property="og:image" content="https://classify.chaeyn.com/assets/ko/og-image.png" />
     <meta property="og:image:width" content="1280" />
     <meta property="og:image:height" content="800" />
-    <meta property="og:image:alt" content="Classify의 출시 준비 팀 채팅이에요. 경쟁사 가격과 가격 페이지를 부탁하는 글 아래에 리서치와 디자인이 일을 마쳤다는 계획 카드가 있고, 총괄이 두 결과를 정리해 답했어요." />
+    <meta property="og:image:alt" content="Classify의 출시 준비 팀 채팅이에요. 글 하나로 리서치, 디자인, 운영에게 할 일을 맡겼고, 세 봇이 각자 결과를 답했어요." />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Classify: 한 방에 모인 내 AI 봇 팀" />
     <meta name="twitter:description" content="팀 채팅방에 한마디 남기면 맡을 AI 봇만 답하고 일해요. 쓰던 AI 계정으로 내 컴퓨터에서 돌리는 무료 오픈소스 앱이에요." />
@@ -99,6 +98,7 @@
           <a href="https://github.com/chaeyn/classify">GitHub</a>
           <a href="./" lang="en" hreflang="en">English</a>
         </nav>
+        <a class="button button-secondary button-small star" href="https://github.com/chaeyn/classify" aria-label="GitHub에서 Classify에 Star 누르기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2.6 2.9 6 6.5.9-4.7 4.6 1.1 6.5L12 17.5l-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9z" /></svg><span>Star</span><b data-stars hidden></b></a>
         <a class="button button-primary button-small" href="#try">설치하기</a>
         <details class="menu">
           <summary>메뉴</summary>
@@ -137,7 +137,7 @@
           <div class="window">
             <picture>
               <source media="(max-width: 39.99rem)" srcset="./assets/ko/team-narrow.png" width="1280" height="1520" />
-              <img src="./assets/ko/team-room.png" width="1400" height="1600" fetchpriority="high" alt="Classify의 출시 준비 팀 채팅이에요. 경쟁사 가격과 가격 페이지를 부탁하는 글 아래에 리서치와 디자인이 일을 마쳤다는 계획 카드가 있고, 총괄이 두 결과를 정리해 답했어요." />
+              <img src="./assets/ko/team-room.png" width="1400" height="1600" fetchpriority="high" alt="Classify의 출시 준비 팀 채팅이에요. 글 하나로 리서치, 디자인, 운영에게 할 일을 맡겼고, 세 봇이 각자 결과를 답했어요." />
             </picture>
           </div>
         </div>
@@ -151,15 +151,16 @@
           <p>팀 채팅에 올리는 글은 대개 한두 봇이 맡을 일이에요. 그래서 판단만 하는 모델이 먼저 읽고, 누가 맡을지 정해요.</p>
         </header>
 
-        <div class="stage" data-routing>
-          <div class="flow">
+        <div class="scene" data-scene>
+          <div class="stage">
+            <div class="flow">
             <div class="flow-step flow-post">
               <div class="flow-head">
                 <h3><span>1</span> 글을 올려요</h3>
                 <p>누구를 부르지 않아도 돼요.</p>
               </div>
               <div class="flow-body">
-                <p class="said" data-beat="1">금요일에 출시하자. 경쟁사 가격 좀 알아보고, 우리 가격 페이지도 새로 다듬어 줘.</p>
+                <p class="said">경쟁사 중에 올해 가격 내린 곳 있어?</p>
               </div>
             </div>
             <div class="flow-step flow-judge">
@@ -168,7 +169,7 @@
                 <p>한 번이면 충분해요.</p>
               </div>
               <div class="flow-body">
-                <div class="judge" data-beat="2">
+                <div class="judge">
                   <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 6 58 32 32 58 6 32Z" /><circle cx="32" cy="32" r="11" /><circle class="judge-pupil" cx="32" cy="32" r="5" /></svg>
                   <b>Jev</b>
                   <span>판단하는 모델</span>
@@ -181,25 +182,25 @@
                 <p>다른 봇은 끼어들지 않아요.</p>
               </div>
               <ul class="flow-body members">
-                <li class="member is-work" style="--at: 0">
-                  <svg class="bot bot-mint" aria-hidden="true"><use href="#bot-pebble" /></svg>
-                  <p><b>리서치</b> <span>경쟁사 가격을 비교해요</span></p>
-                  <strong class="role">일하기</strong>
+                <li class="member is-skip" style="--at: 0">
+                  <svg class="bot bot-ink" aria-hidden="true"><use href="#bot-flower" /></svg>
+                  <p><b>총괄</b> <span>아무것도 받지 않아요</span></p>
+                  <strong class="role">건너뛰기</strong>
                 </li>
-                <li class="member is-work" style="--at: 1">
+                <li class="member is-read" style="--at: 1">
                   <svg class="bot bot-butter" aria-hidden="true"><use href="#bot-hex" /></svg>
-                  <p><b>디자인</b> <span>가격 페이지를 다듬어요</span></p>
-                  <strong class="role">일하기</strong>
+                  <p><b>디자인</b> <span>한 줄만 받고 하던 일을 해요</span></p>
+                  <strong class="role">읽기만</strong>
                 </li>
                 <li class="member is-answer" style="--at: 2">
-                  <svg class="bot bot-ink" aria-hidden="true"><use href="#bot-flower" /></svg>
-                  <p><b>총괄</b> <span>기다렸다가 모아서 답해요</span></p>
+                  <svg class="bot bot-mint" aria-hidden="true"><use href="#bot-pebble" /></svg>
+                  <p><b>리서치</b> <span>경쟁사 가격을 찾아봐요</span></p>
                   <strong class="role">답하기</strong>
                 </li>
-                <li class="member is-read" style="--at: 3">
+                <li class="member is-skip" style="--at: 3">
                   <svg class="bot bot-sky" aria-hidden="true"><use href="#bot-cloud" /></svg>
-                  <p><b>개발</b> <span>한 줄만 받고 하던 일을 해요</span></p>
-                  <strong class="role">읽기만</strong>
+                  <p><b>개발</b> <span>아무것도 받지 않아요</span></p>
+                  <strong class="role">건너뛰기</strong>
                 </li>
                 <li class="member is-skip" style="--at: 4">
                   <svg class="bot bot-lilac" aria-hidden="true"><use href="#bot-block" /></svg>
@@ -210,20 +211,18 @@
             </div>
             <div class="flow-step flow-report">
               <div class="flow-head">
-                <h3><span>4</span> 한 봇이 답해요</h3>
-                <p>결과를 모아 한 번에 알려요.</p>
+                <h3><span>4</span> 맡은 봇이 답해요</h3>
+                <p>다른 봇을 거치지 않아요.</p>
               </div>
               <div class="flow-body">
-                <div class="report" data-beat="4">
-                  <p><svg class="bot bot-ink" aria-hidden="true"><use href="#bot-flower" /></svg><b>총괄</b></p>
-                  <p>두 가지 다 끝났어요. 두 곳은 인원수대로, 한 곳은 배송 건당 받아요. 가격 페이지는 요금제 세 개로 정리했어요. 연간 가격을 먼저 보여 줄까요?</p>
+                <div class="report">
+                  <p><svg class="bot bot-mint" aria-hidden="true"><use href="#bot-pebble" /></svg> <b>리서치</b></p>
+                  <p>한 곳 있어요. 배송 건당 받는 곳이 500원으로 내렸어요.</p>
                 </div>
               </div>
             </div>
+            </div>
           </div>
-          <button type="button" class="replay" data-replay hidden>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V1L7 6l5 5V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z" /></svg>다시 보기
-          </button>
         </div>
 
         <div class="tries">
@@ -272,13 +271,13 @@
           <article class="try-card try-app">
             <h3>앱에서는 이렇게 보여요</h3>
             <figure>
-              <div class="crop crop-strip" style="--zoom: 3.7; --x: 33.4; --y: 70">
+              <div class="crop crop-strip" style="--zoom: 2; --x: 34; --y: 70">
               <img src="./assets/ko/team-routing.png" width="1440" height="900" loading="lazy" alt="팀 채팅에 글을 올린 직후예요. 총괄 옆에 분류 중이라고 떠 있어요." />
             </div>
               <figcaption>글을 읽는 동안 <b>분류 중...</b>이라고 떠요.</figcaption>
             </figure>
             <figure>
-              <div class="crop crop-menu" style="--zoom: 2.6; --x: 60.3; --y: 46.8">
+              <div class="crop crop-menu" style="--zoom: 2.6; --x: 60.5; --y: 36">
               <img src="./assets/ko/team-menu.png" width="1440" height="900" loading="lazy" alt="팀 채팅 글의 메뉴예요. 다른 봇에게 답변 맡기기를 열어서 봇 네 개 중에 고를 수 있어요." />
             </div>
               <figcaption>답할 봇은 올린 글의 메뉴에서 바꿔요.</figcaption>
@@ -292,15 +291,15 @@
               <dd>맡을 몫이 있는 봇에게만 글이 가요. 모든 봇에게 뿌리지 않아요.</dd>
             </div>
             <div>
-              <dt>답은 하나로 모여요</dt>
-              <dd>여러 봇이 나눠 일해도, 한 봇이 결과를 모아서 답해요.</dd>
+              <dt>맡은 봇이 직접 답해요</dt>
+              <dd>리서치 일은 리서치가, 디자인 일은 디자인이 답해요. 여러 봇을 부르면 각자 답해요.</dd>
             </div>
             <div>
               <dt>키가 없어도 돼요</dt>
               <dd>Jev를 쓰려면 내 TypeSafe 키가 필요해요. 없으면 팀 리더가 정하고, 그것도 안 되면 정해진 규칙을 따라요.</dd>
             </div>
         </dl>
-        <p class="routing-note">정답을 붙여 둔 시험용 글 57개로 재 봤어요. 모든 봇이 모든 글을 받으면 글 하나에 봇이 3.7번 움직여요. Jev가 나누면 1.1번이에요. 봇이 읽은 팀 글 가운데 자기와 상관없는 내용은 58%에서 7.4%로 줄었어요. 판단에는 보통 0.16초가 걸렸어요. 모든 봇이 받는 경우는 계산으로 구한 값이에요. <a href="https://github.com/chaeyn/classify/blob/main/docs/benchmarks/team-routing.md">어떻게 쟀는지 보기(영어)</a></p>
+        <p class="routing-note">정답을 붙여 둔 시험용 글 57개로 재 봤어요. 모든 봇이 모든 글을 받으면 글 하나에 봇이 3.7번 움직여요. Jev가 나누면 1.1번이에요. 봇이 읽은 팀 글 가운데 자기와 상관없는 내용은 58%에서 7.4%로 줄었어요. 판단에는 보통 0.16초가 걸렸어요. 모든 봇이 받는 경우는 계산으로 구한 값이에요. <a href="https://github.com/chaeyn/classify/blob/main/docs/benchmarks/team-routing.md">어떻게 쟀는지 보기 (English)</a></p>
       </section>
 
       <section class="proof" aria-label="직접 확인할 수 있는 사실">
@@ -329,9 +328,9 @@
         <div class="cards">
           <article class="card card-butter" data-enter>
             <h3>한 번에 여러 가지를 부탁해요</h3>
-            <p>일마다 잘 맞는 봇에게 가요. 먼저 끝내야 할 일이 있으면 순서대로 해요.</p>
-            <div class="crop" style="--zoom: 3.3; --x: 33.9; --y: 43.2">
-              <img src="./assets/ko/team-plan.png" width="1440" height="900" loading="lazy" alt="글 아래에 뜬 계획 카드예요. 리서치와 디자인이 실행 중이에요." />
+            <p>글 하나에 부탁을 다 적으세요. 봇마다 자기 몫을 하고 각자 답해요.</p>
+            <div class="crop crop-asks">
+              <img src="./assets/ko/team-asks.png" width="1040" height="1440" loading="lazy" alt="글 하나로 리서치, 디자인, 운영에게 세 가지를 부탁했어요. 세 봇이 각자 자기 결과를 답했어요." />
             </div>
           </article>
           <article class="card card-lilac" data-enter>
@@ -355,15 +354,15 @@
 
       <section class="film" id="demo" aria-labelledby="demo-title">
         <div class="film-frame" data-demo>
-          <img src="./assets/ko/demo-poster.webp" data-clip="./assets/ko/demo.webp" data-seconds="20.1" width="1280" height="800" loading="lazy" alt="Classify 데모예요. 출시 준비 팀 채팅에 올린 글을 분류하고, 리서치와 디자인이 일한 다음, 총괄이 한 번에 정리해 답해요." />
+          <video src="./assets/ko/demo.mp4" poster="./assets/ko/demo-poster.webp" width="1920" height="1200" preload="none" controls muted playsinline aria-label="Classify 데모 영상. 디자인이 작은 폰의 버튼을 고치고, 다음 글에서 리서치, 디자인, 운영이 각자 답해요."></video>
           <button type="button" class="play" data-demo-button hidden>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path data-icon="play" d="M8 5v14l11-7z" /><path data-icon="stop" d="M7 7h10v10H7z" /></svg>
-            <span data-demo-label>데모 재생</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+            <span>데모 재생</span>
           </button>
         </div>
         <div class="film-caption">
-          <h2 id="demo-title">글 하나가 끝나기까지</h2>
-          <p>한마디를 올리면 리서치와 디자인이 일하고, 총괄이 정리해서 답해요. 실제 앱에서 녹화했어요. 봇의 답과 데이터는 지어낸 거예요.</p>
+          <h2 id="demo-title">부탁은 네 가지, 답은 맡은 봇이</h2>
+          <p>디자인이 버튼을 고치고, 이어서 올린 글 하나에 세 봇이 각자 답해요. 실제 앱에서 녹화했어요. 봇의 답과 데이터는 지어낸 거예요.</p>
         </div>
       </section>
 
@@ -383,8 +382,7 @@
               <li data-enter><img src="./assets/marks/cloudflare.svg" width="36" height="36" alt="" /><span>Cloudflare</span></li>
               <li data-enter><img src="./assets/marks/icloud.svg" width="36" height="36" alt="" /><span>iCloud</span></li>
               <li data-enter><img src="./assets/marks/flow.svg" width="36" height="36" alt="" /><span>Flow</span></li>
-              <li data-enter><img src="./assets/marks/apple.svg" width="36" height="36" alt="" /><span>Mac</span></li>
-              <li data-enter><img src="./assets/marks/apple.svg" width="36" height="36" alt="" /><span>iPhone</span></li>
+              <li class="tile-wide" data-enter><img src="./assets/marks/apple.svg" width="36" height="36" alt="" /><span>Mac, iPhone</span></li>
           </ul>
         </div>
         <div class="tool-pair">
@@ -424,7 +422,7 @@
             </ul>
           </div>
         </div>
-        <p class="tools-note">로그인 정보는 서버에 암호화해 두고 봇에게는 보내지 않아요. Gmail, Calendar, Drive는 직접 운영하거나 초대받은 <a href="https://github.com/chaeyn/classify/blob/main/docs/self-hosting-google-gateway.md">Google 게이트웨이(영어)</a>로만 연결할 수 있어요. Google 계정으로 바로 로그인하는 방법은 아직 없어요.</p>
+        <p class="tools-note">로그인 정보는 서버에 암호화해 두고 봇에게는 보내지 않아요. Gmail, Calendar, Drive는 직접 운영하거나 초대받은 <a href="https://github.com/chaeyn/classify/blob/main/docs/self-hosting-google-gateway.md">Google 게이트웨이 (English)</a>로만 연결할 수 있어요. Google 계정으로 바로 로그인하는 방법은 아직 없어요.</p>
       </section>
 
       <section class="hand" aria-labelledby="hand-title">
@@ -445,7 +443,7 @@
             <p>남에게 가는 메시지는 카드에서 멈춰요. 고치거나, 보내거나, 버리세요.</p>
           </li>
           <li data-enter>
-            <div class="crop" style="--zoom: 2.7; --x: 33.6; --y: 45.5">
+            <div class="crop" style="--zoom: 3.4; --x: 33.6; --y: 47.4">
               <img src="./assets/ko/routine.png" width="1440" height="900" loading="lazy" alt="아침 브리핑 Routine이 올린 글이에요. 디스크 경고와 남은 문제, 끝난 백업이 적혀 있어요." />
             </div>
             <h3>정해 둔 시간에 알아서 해요</h3>
@@ -483,7 +481,7 @@
               <h3>다른 컴퓨터</h3>
               <p>ssh로 연결하거나 합류시켜요. 오래 걸리는 일은 여기서 Worker가 해요.</p>
               <ul class="chips">
-                <li><b>GPU 박스</b> 가끔 실패하는 결제 테스트 고치기</li>
+                <li><b>GPU 박스</b> 배송 시간 예측 모델 학습 돌리기</li>
                 <li><b>Mac</b> 온보딩 화면 확인하기</li>
               </ul>
             </div>
@@ -506,7 +504,7 @@
               <p>서버는 늘 켜 두는 컴퓨터에 두고, 나머지는 ssh로 연결하거나 합류시키세요. Worker는 내가 정한 컴퓨터에서 일해요. 따로 정하지 않으면 메모리가 남는 컴퓨터를 골라요.</p>
               <a href="https://github.com/chaeyn/classify/blob/main/docs/ko/how-maru-works.md">Classify는 이렇게 동작해요</a>
             </div>
-            <div class="crop crop-wide" style="--zoom: 1.9; --x: 32.4; --y: 11.5">
+            <div class="crop crop-wide" style="--zoom: 2.05; --x: 33.4; --y: 11.5">
               <img src="./assets/ko/devices.png" width="1440" height="900" loading="lazy" alt="설정의 기기 화면이에요. 주 기기인 홈 서버, ssh로 연결한 GPU 박스, Worker를 실행하는 노트북과 Mac이 있어요." />
             </div>
           </article>
@@ -531,6 +529,7 @@
           <div class="places-tabs" role="tablist" aria-label="서버를 둘 곳">
             <button type="button" role="tab" id="place-tab-mac" aria-controls="place-mac" aria-selected="true">Mac에서</button>
             <button type="button" role="tab" id="place-tab-linux" aria-controls="place-linux" aria-selected="false">Linux 서버에서</button>
+            <button type="button" role="tab" id="place-tab-ai" aria-controls="place-ai" aria-selected="false">AI에게 맡기기</button>
           </div>
           <div class="place" role="tabpanel" id="place-mac" aria-labelledby="place-tab-mac" tabindex="0">
             <h3>앱을 설치하세요</h3>
@@ -543,7 +542,7 @@
             </div>
             <p class="step-links">
               <a href="https://github.com/chaeyn/classify/releases/latest">DMG로 내려받기</a>
-              <a href="https://github.com/chaeyn/classify/blob/main/docs/install.md">설치 안내(영어)</a>
+              <a href="https://github.com/chaeyn/classify/blob/main/docs/install.md">설치 안내 (English)</a>
             </p>
           </div>
           <div class="place" role="tabpanel" id="place-linux" aria-labelledby="place-tab-linux" tabindex="0">
@@ -564,6 +563,19 @@
               </button>
             </div>
           </div>
+          <div class="place" role="tabpanel" id="place-ai" aria-labelledby="place-tab-ai" tabindex="0">
+            <h3>원래 쓰던 AI에게 세팅을 맡기세요</h3>
+            <p>Claude Code나 Codex처럼 내 컴퓨터에서 명령을 실행할 수 있는 AI에게 붙여넣으세요. 설치 문서를 따라 단계마다 확인하면서 설치해요. 로그인은 직접 하면 돼요.</p>
+            <div class="command command-words">
+              <code>이 컴퓨터에 Classify를 설치해 줘. 이 문서대로 하면 돼: https://github.com/chaeyn/classify/blob/main/INSTALL_FOR_AGENTS.md</code>
+              <button type="button" class="copy" data-copy-text="이 컴퓨터에 Classify를 설치해 줘. 이 문서대로 하면 돼: https://github.com/chaeyn/classify/blob/main/INSTALL_FOR_AGENTS.md" aria-label="AI에게 보낼 부탁 복사">
+                <span data-copy-label>복사</span>
+              </button>
+            </div>
+            <p class="step-links">
+              <a href="https://github.com/chaeyn/classify/blob/main/INSTALL_FOR_AGENTS.md">설치 문서 보기 (English)</a>
+            </p>
+          </div>
         </div>
         <ol class="steps">
           <li class="step">
@@ -581,7 +593,7 @@
             <p>Claude나 ChatGPT로 로그인하거나 API 키를 넣으세요.</p>
           </li>
           <li class="step">
-            <div class="crop" style="--zoom: 2.75; --x: 33.5; --y: 14.5" data-enter>
+            <div class="crop" style="--zoom: 3.55; --x: 35.9; --y: 17.9" data-enter>
               <img src="./assets/ko/new-bot.png" width="1440" height="900" loading="lazy" alt="새 봇 창이에요. 리서치라는 이름의 초록색 봇을 만들고 있어요." />
             </div>
             <h3>봇을 만드세요</h3>
@@ -595,6 +607,30 @@
             <p>작은 일부터 부탁하고, 누가 나서는지 보세요.</p>
           </li>
         </ol>
+      </section>
+
+      <section class="bring" id="bring" aria-labelledby="bring-title">
+        <header class="split-head">
+          <h2 id="bring-title">쓰던 AI의 기억도 데려오세요</h2>
+          <p>전에 쓰던 AI가 있다면 설정의 가져오기에서 옮길 수 있어요. 원본은 읽기만 하고, 로그인 정보는 복사하지 않아요.</p>
+        </header>
+        <div class="cards">
+          <article class="card card-butter" data-enter>
+            <img src="./assets/marks/p-claude.svg" width="40" height="40" alt="" />
+            <h3>Claude Code</h3>
+            <p>메모리와 지침 파일, 직접 만든 스킬을 가져와요. 지난 작업은 끝난 Worker로 다시 열어 볼 수 있어요.</p>
+          </article>
+          <article class="card card-mint" data-enter>
+            <img src="./assets/marks/p-codex.svg" width="40" height="40" alt="" />
+            <h3>Codex</h3>
+            <p>메모리와 지침 파일, 직접 만든 스킬을 가져와요. 지난 작업 기록도 함께 와요.</p>
+          </article>
+          <article class="card card-lilac" data-enter>
+            <img src="./assets/marks/p-grok.svg" width="40" height="40" alt="" />
+            <h3>Grok Bot</h3>
+            <p>내보낸 파일 하나로 봇과 메모리, 프로필, 스킬, 루틴을 옮겨요. 루틴은 직접 켜기 전까지 꺼져 있어요.</p>
+          </article>
+        </div>
       </section>
 
       <section class="jobs" id="jobs" aria-labelledby="jobs-title">
@@ -615,10 +651,10 @@
             </button>
           </div>
           <div class="job" role="tabpanel" id="job-1" aria-labelledby="job-tab-1" tabindex="0">
-            <p class="ask">금요일에 출시하자. 경쟁사 가격 좀 알아보고, 우리 가격 페이지도 새로 다듬어 줘.</p>
+            <p class="ask">금요일에 출시하자. @리서치 경쟁사 가격 좀 알아봐 줘. @디자인 우리 가격 페이지 새로 다듬어 줘.</p>
             <dl>
-              <div><dt>이렇게 일해요</dt><dd>리서치와 디자인이 나눠 맡고, 리더가 모아서 답해요</dd></div>
-              <div><dt>이렇게 받아요</dt><dd>팀 채팅에 정리된 답이 하나 와요. 봇마다 한 일도 눌러서 볼 수 있어요</dd></div>
+              <div><dt>이렇게 일해요</dt><dd>리서치와 디자인이 각자 자기 몫을 해요</dd></div>
+              <div><dt>이렇게 받아요</dt><dd>끝나는 대로 봇마다 팀 채팅에 답을 올려요</dd></div>
               <div><dt>내가 정해요</dt><dd>다음에 뭘 할지 정해요. 궁금한 게 있으면 봇을 불러서 물어보세요</dd></div>
             </dl>
             <a href="https://github.com/chaeyn/classify/blob/main/docs/ko/guide/use-a-team.md">팀 쓰기</a>
@@ -670,7 +706,7 @@
           </div>
           <div>
             <dt>원하면 더해요</dt>
-            <dd>팀 글을 Jev에게 맡길 때 쓰는 TypeSafe 키</dd>
+            <dd>팀 글을 Jev에게 맡길 때 쓰는 TypeSafe 키 <small>강력 권장해요. 키를 넣으면 리더 봇의 모델을 쓰지 않고 맡을 봇을 정해요.</small></dd>
           </div>
           <div>
             <dt>한도에 닿으면</dt>
@@ -719,7 +755,7 @@
           </details>
           <details class="faq-item">
             <summary>완성된 제품인가요?</summary>
-            <p>아직 초기 단계예요. 안정 버전을 내고 있지만 릴리스마다 많이 바뀌어요. 무엇이 바뀌었는지는 <a href="https://github.com/chaeyn/classify/blob/main/CHANGELOG.md">변경 이력(영어)</a>에 적어 둬요.</p>
+            <p>아직 초기 단계예요. 안정 버전을 내고 있지만 릴리스마다 많이 바뀌어요. 무엇이 바뀌었는지는 <a href="https://github.com/chaeyn/classify/blob/main/CHANGELOG.md">변경 이력 (English)</a>에 적어 둬요.</p>
           </details>
         </div>
       </section>
@@ -741,7 +777,7 @@
             </div>
         <div class="actions">
           <a class="button button-primary" href="https://github.com/chaeyn/classify/releases/latest">Mac용 내려받기</a>
-          <a class="button button-secondary" href="https://github.com/chaeyn/classify">GitHub에서 보기</a>
+          <a class="button button-secondary star" href="https://github.com/chaeyn/classify"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2.6 2.9 6 6.5.9-4.7 4.6 1.1 6.5L12 17.5l-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9z" /></svg><span>GitHub Star 눌러 주기</span><b data-stars hidden></b></a>
         </div>
       </section>
     </main>
@@ -758,21 +794,21 @@
             <a href="#routing">팀 채팅</a>
             <a href="#try">설치하기</a>
             <a href="#cost">비용</a>
-            <a href="https://github.com/chaeyn/classify/blob/main/CHANGELOG.md">변경 이력(영어)</a>
+            <a href="https://github.com/chaeyn/classify/blob/main/CHANGELOG.md">변경 이력 (English)</a>
           </div>
           <div>
             <h2>알아보기</h2>
             <a href="https://github.com/chaeyn/classify/blob/main/docs/ko/how-maru-works.md">동작 방식</a>
             <a href="https://github.com/chaeyn/classify/blob/main/docs/ko/guide/README.md">가이드</a>
-            <a href="https://github.com/chaeyn/classify/blob/main/INSTALL_FOR_AGENTS.md">AI 에이전트로 설치하기(영어)</a>
+            <a href="https://github.com/chaeyn/classify/blob/main/INSTALL_FOR_AGENTS.md">AI 에이전트로 설치하기 (English)</a>
             <a href="https://classify.chaeyn.com/llms.txt">llms.txt</a>
           </div>
           <div>
             <h2>프로젝트</h2>
             <a href="https://github.com/chaeyn/classify">GitHub</a>
             <a href="https://github.com/chaeyn/classify/discussions">Discussions</a>
-            <a href="https://github.com/chaeyn/classify/blob/main/CONTRIBUTING.md">기여하기(영어)</a>
-            <a href="https://github.com/chaeyn/classify/blob/main/SECURITY.md">보안(영어)</a>
+            <a href="https://github.com/chaeyn/classify/blob/main/CONTRIBUTING.md">기여하기 (English)</a>
+            <a href="https://github.com/chaeyn/classify/blob/main/SECURITY.md">보안 (English)</a>
             <a href="./" lang="en" hreflang="en">English</a>
           </div>
         </nav>

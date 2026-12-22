@@ -5,8 +5,8 @@ import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { launch, loadServerFakes, pageReady, pairServer } from "./bench-desktop.mjs";
-import { collapseDock, encode, pressEnter, record, typeText, WINDOW as FILM } from "./demo-gif.mjs";
-import { LANGUAGES, seat, seed } from "./site-screenshots-seed.mjs";
+import { collapseDock, encode, pressEnter, recordSharp, typeText } from "./demo-gif.mjs";
+import { ASKED, LANGUAGES, seat, seed } from "./site-screenshots-seed.mjs";
 import { TEXT } from "./site-screenshots-text.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -17,27 +17,28 @@ const assets = path.join(root, "apps", "web", "assets");
 
 export const SIZE = { width: 1440, height: 900, scale: 2 };
 export const OG_WIDTH = 1280;
-const FILM_ZOOM = 1.25;
+const FILM_ZOOM = 1.875;
+const FILM_VIEW = { width: 1024, height: 640 };
 
 export const SHOTS = [
   { name: "team", data: "done", themes: ["dark", "light"], og: true, folded: true },
-  { name: "team-room", data: "done", themes: ["dark"], site: true, folded: true, size: { width: 700, height: 800 } },
-  { name: "team-narrow", data: "done", themes: ["dark"], site: true, folded: true, size: { width: 640, height: 760 } },
-  { name: "team-menu", data: "done", themes: ["dark"], site: true },
+  { name: "team-room", data: "done", themes: ["light"], site: true, folded: true, size: { width: 700, height: 800 } },
+  { name: "team-narrow", data: "done", themes: ["light"], site: true, folded: true, size: { width: 640, height: 760 } },
+  { name: "team-menu", data: "done", themes: ["light"], site: true },
   { name: "workers", data: "done", themes: ["dark", "light"], site: true },
-  { name: "approval", data: "done", themes: ["dark"], site: true },
-  { name: "routine", data: "done", themes: ["dark"], site: true },
+  { name: "approval", data: "done", themes: ["dark", "light"], site: true },
+  { name: "routine", data: "done", themes: ["light"], site: true },
   { name: "models", data: "done", themes: ["dark", "light"], site: true },
   { name: "connect-apps", data: "done", themes: ["dark"] },
   { name: "notes", data: "done", themes: ["dark", "light"], site: true },
-  { name: "devices", data: "done", themes: ["dark"], site: true },
-  { name: "new-bot", data: "done", themes: ["dark"], site: true },
-  { name: "team-routing", data: "routing", themes: ["dark"], site: true, folded: true },
-  { name: "team-plan", data: "working", themes: ["dark"], site: true },
-  { name: "team-workers", data: "working", themes: ["dark"], site: true },
-  { name: "get-started", data: "none", themes: ["dark"], site: true },
+  { name: "devices", data: "done", themes: ["light"], site: true },
+  { name: "new-bot", data: "done", themes: ["light"], site: true },
+  { name: "team-routing", data: "routing", themes: ["light"], site: true, folded: true },
+  { name: "team-asks", data: "done", themes: ["light"], site: true, folded: true, size: { width: 520, height: 720 } },
+  { name: "team-workers", data: "working", themes: ["light"], site: true },
+  { name: "get-started", data: "none", themes: ["light"], site: true },
   { name: "pair", data: "none", themes: ["dark"] },
-  { name: "film", data: "morning", themes: ["dark"], film: true },
+  { name: "film", data: "morning", themes: ["light"], film: true },
 ];
 
 const LABELS = {
@@ -133,13 +134,13 @@ function enter(name, text, ui) {
       const row = await wait(
         () =>
           [...document.querySelectorAll(".worker-dock .worker-row")].find((item) =>
-            (item.textContent || "").includes(text.workers.tests.title),
+            (item.textContent || "").includes(text.workers.training.title),
           ),
         "the worker dock",
       );
       (row.querySelector("button") ?? row).click();
       await wait(
-        () => document.body.textContent.includes(text.workers.tests.prompt),
+        () => document.body.textContent.includes(text.workers.training.prompt),
         "the worker panel",
       );
     },
@@ -149,11 +150,7 @@ function enter(name, text, ui) {
     },
     async team() {
       await bot(text.team);
-      await said(text.room.report.split("\n")[0]);
-      await wait(
-        () => !(document.querySelector(".thread-scroll")?.textContent || "").includes("**"),
-        "the report's Markdown",
-      );
+      for (const reply of Object.values(text.room.replies)) await said(reply);
     },
     async "team-narrow"() {
       await states.team();
@@ -162,12 +159,15 @@ function enter(name, text, ui) {
     async "team-room"() {
       await states["team-narrow"]();
     },
+    async "team-asks"() {
+      await states["team-narrow"]();
+    },
     async "team-menu"() {
       await states.team();
       document.querySelector(".worker-dock .worker-dock-toggle[aria-expanded='true']")?.click();
       await new Promise((resolve) => setTimeout(resolve, 300));
       const bubble = [...document.querySelectorAll(".thread-scroll article")].find((item) =>
-        (item.textContent || "").includes(text.room.post),
+        (item.textContent || "").includes(text.room.backup),
       );
       const box = bubble.getBoundingClientRect();
       bubble.dispatchEvent(
@@ -181,14 +181,10 @@ function enter(name, text, ui) {
     },
     async "team-routing"() {
       await bot(text.team);
-      await said(text.room.post);
-    },
-    async "team-plan"() {
-      await bot(text.team);
-      await wait(() => document.querySelector(".team-plan"), "the plan card");
+      await said(text.room.page);
     },
     async "team-workers"() {
-      await states["team-plan"]();
+      await bot(text.team);
       const row = await wait(
         () =>
           [...document.querySelectorAll(".worker-dock .worker-row")].find((item) =>
@@ -202,7 +198,7 @@ function enter(name, text, ui) {
     },
     async film() {
       await bot(text.team);
-      await said(text.room.statusReply);
+      await said(text.room.backupReply);
     },
     async models() {
       await bot(text.bots.chief);
@@ -346,59 +342,68 @@ async function still(cdp, file, change = {}) {
 async function shootFilm(cdp, { server, room }, lang, out) {
   const text = TEXT[lang];
   const work = mkdtempSync(path.join(tmpdir(), "classify-film-"));
-  const turns = {};
-  const act = async (bot, at, status) => {
-    server.step(turns[bot].id, `film-${bot}-${at}`, at === 0 ? "read" : "shell", text.room.steps[bot][at], status);
+  const running = {};
+  const start = (bots) => {
+    for (const bot of bots) running[bot] = server.startTurn(seat(bot), "user");
+    room.route(bots);
+    room.classify(null);
   };
+  const step = async (bot, name, words) => {
+    server.step(running[bot].id, `film-${name}`, "read", words, "running");
+    await sleep(900);
+    server.step(running[bot].id, `film-${name}`, "read", words, "done");
+  };
+  const speak = async (bot, name, words) => {
+    for (const word of words.split(/(?<=\s)/)) {
+      server.delta(running[bot].id, `film-${name}`, word);
+      await sleep(55);
+    }
+    room.reply(bot, running[bot].id, `film-${name}`, words);
+    await sleep(700);
+  };
+  const post = async (words, ms) => {
+    await cdp.evaluate(() => {
+      document.querySelector(".composer-input").focus();
+      return true;
+    });
+    await typeText(cdp, words, ms / words.length);
+    await sleep(500);
+    await pressEnter(cdp);
+  };
+  let words = text.room.page;
   server.answers.set("conversation.send", (params) => {
-    room.open(params.id);
-    room.classify("chief");
+    room.open(words, params.id);
+    if (words === text.room.page) room.classify("chief");
     return { message: params.id, turn: `turn-${params.id}` };
   });
   await cdp.send("Emulation.setDeviceMetricsOverride", {
-    width: FILM.width / FILM_ZOOM,
-    height: FILM.height / FILM_ZOOM,
+    ...FILM_VIEW,
     deviceScaleFactor: FILM_ZOOM,
     mobile: false,
   });
   await cdp.evaluate(enter, "film", text, labels(lang));
   await cdp.evaluate(collapseDock);
   await cdp.evaluate(settle);
-  const { frames, end } = await record(cdp, work, async () => {
-    await sleep(1200);
-    await cdp.evaluate(() => {
-      document.querySelector(".composer-input").focus();
-      return true;
-    });
-    await typeText(cdp, text.room.post, 3000 / text.room.post.length);
+  const { frames, end } = await recordSharp(cdp, work, async () => {
+    await sleep(1000);
+    await post(words, 1600);
+    await sleep(1500);
+    start(["design"]);
     await sleep(500);
-    await pressEnter(cdp);
-    await sleep(2000);
-    for (const bot of ["research", "design"]) turns[bot] = server.startTurn(seat(bot), "user");
-    room.route();
-    room.classify(null);
+    for (const [at, done] of text.room.pageSteps.entries()) await step("design", `page-${at}`, done);
+    await speak("design", "page", text.room.pageReply);
     await sleep(900);
-    for (const at of [0, 1]) {
-      for (const bot of ["research", "design"]) {
-        await act(bot, at, "running");
-        await sleep(1100);
-        await act(bot, at, "done");
-      }
-    }
-    for (const bot of ["research", "design"]) {
-      server.endTurn(turns[bot].id, "done");
-      room.done(bot);
-      await sleep(900);
-    }
-    const report = server.startTurn(room.id, "wake");
-    for (const word of text.room.report.split(/(?<=\s)/)) {
-      server.delta(report.id, "film-report", word);
-      await sleep(55);
-    }
-    room.report(report.id, "film-report");
-    await sleep(3200);
+    words = text.room.post;
+    await post(words, 3200);
+    await sleep(500);
+    start(ASKED);
+    await sleep(700);
+    await Promise.all(ASKED.map((bot, index) => sleep(index * 350).then(() => step(bot, `step-${bot}`, text.room.steps[bot]))));
+    for (const bot of ASKED) await speak(bot, `reply-${bot}`, text.room.replies[bot]);
+    await sleep(3000);
   });
-  encode(frames, end, path.join(out, "demo.webp"), work, 17);
+  console.log(`  ${frames.length} frames in ${(end - frames[0].at).toFixed(1)} s`);
+  encode(frames, end, path.join(out, "demo.mp4"), work);
   rmSync(work, { recursive: true, force: true });
 }
 
@@ -422,7 +427,7 @@ async function capture(shots, profile, { day, lang, out }) {
         await cdp.send("Emulation.setDeviceMetricsOverride", METRICS);
         await reload(cdp, theme, lang);
         if (shot.data !== "none") await cdp.evaluate(pageReady);
-        const file = shot.film ? "demo.webp" : fileName(shot, theme);
+        const file = shot.film ? "demo.mp4" : fileName(shot, theme);
         try {
           if (shot.film) await shootFilm(cdp, day, lang, out);
           else {
@@ -439,7 +444,7 @@ async function capture(shots, profile, { day, lang, out }) {
         }
         if (!shot.film) await still(cdp, path.join(out, file), shot.size);
         console.log(`  ${lang} ${file}`);
-        if (shot.og && theme === "dark") {
+        if (shot.og && theme === "light") {
           await still(cdp, path.join(out, "og-image.png"), { deviceScaleFactor: OG_WIDTH / SIZE.width });
           console.log(`  ${lang} og-image.png`);
         }
@@ -474,12 +479,12 @@ function publish(shots, lang, taken) {
   mkdirSync(site, { recursive: true });
   for (const shot of shots) {
     if (shot.film) {
-      for (const file of ["demo.webp", "demo-poster.webp"]) copyFileSync(path.join(taken, file), path.join(site, file));
+      for (const file of ["demo.mp4", "demo-poster.webp"]) copyFileSync(path.join(taken, file), path.join(site, file));
       continue;
     }
     if (lang === "en")
       for (const theme of shot.themes) copyFileSync(path.join(taken, fileName(shot, theme)), path.join(screenshots, fileName(shot, theme)));
-    if (shot.site) copyFileSync(path.join(taken, fileName(shot, "dark")), path.join(site, `${shot.name}.png`));
+    if (shot.site) copyFileSync(path.join(taken, fileName(shot, "light")), path.join(site, `${shot.name}.png`));
     if (shot.og) copyFileSync(path.join(taken, "og-image.png"), path.join(site, "og-image.png"));
   }
 }
@@ -517,7 +522,7 @@ async function main() {
     for (const data of new Set(inLanguage.map((shot) => shot.data))) {
       const shots = inLanguage
         .filter((shot) => shot.data === data)
-        .map((shot) => (lang === "en" ? shot : { ...shot, themes: ["dark"] }));
+        .map((shot) => (lang === "en" ? shot : { ...shot, themes: ["light"] }));
       failed.push(
         ...(await withData(data, lang, fakes, (profile, day) => capture(shots, profile, { day, lang, out: taken }))),
       );

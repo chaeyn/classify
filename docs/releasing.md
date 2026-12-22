@@ -357,7 +357,7 @@ of the `maru-releases` bucket (R2 binding `BUCKET`), with
 `content-type: text/plain; charset=utf-8`, `cache-control: public, max-age=300`, and
 an `etag`. It also serves the project site from the `site/` prefix that the Site
 publish workflow fills from `apps/web`, by file type: pages, styles, scripts,
-images, fonts, text, XML, and JSON (the OAuth client metadata document at
+images, video, fonts, text, XML, and JSON (the OAuth client metadata document at
 `/oauth/client-metadata.json`, spec 0028 §4.1). Every other path is 404, and every
 other method is 405. Deploy it with
 Wrangler from `workers/install`; `wrangler.jsonc` names the custom domain and the

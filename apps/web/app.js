@@ -2,14 +2,12 @@ document.documentElement.classList.add("has-js");
 
 const TEXT = {
   en: {
-    stop: "Stop",
     copied: "Copied",
     copyFailed: "Select it",
     copiedStatus: "Command copied to clipboard.",
     copyFailedStatus: "Could not copy. Select the command and copy it.",
   },
   ko: {
-    stop: "멈추기",
     copied: "복사됨",
     copyFailed: "직접 선택",
     copiedStatus: "명령을 클립보드에 복사했어요.",
@@ -60,28 +58,74 @@ function initTabs() {
 
 function initDemo() {
   for (const demo of document.querySelectorAll("[data-demo]")) {
-    const image = demo.querySelector("img");
+    const video = demo.querySelector("video");
     const button = demo.querySelector("[data-demo-button]");
-    const label = demo.querySelector("[data-demo-label]");
-    const poster = image.getAttribute("src");
-    const idle = label.textContent;
-    let timer = 0;
-
-    const show = (playing) => {
-      window.clearTimeout(timer);
-      demo.toggleAttribute("data-playing", playing);
-      image.src = playing ? image.dataset.clip : poster;
-      label.textContent = playing ? TEXT.stop : idle;
+    const rest = () => {
+      video.controls = false;
+      button.hidden = false;
     };
-
-    image.addEventListener("load", () => {
-      if (!demo.hasAttribute("data-playing")) return;
-      window.clearTimeout(timer);
-      timer = window.setTimeout(() => show(false), Number(image.dataset.seconds) * 1000);
+    rest();
+    button.addEventListener("click", () => {
+      button.hidden = true;
+      video.controls = true;
+      video.focus();
+      video.play().catch(() => {});
     });
-    button.hidden = false;
-    button.addEventListener("click", () => show(!demo.hasAttribute("data-playing")));
+    video.addEventListener("ended", () => {
+      const inside = demo.contains(document.activeElement);
+      rest();
+      if (inside) button.focus({ preventScroll: true });
+    });
   }
+}
+
+const portion = (value) => Math.min(1, Math.max(0, value));
+
+function initScene() {
+  const scene = document.querySelector("[data-scene]");
+  const stage = scene.querySelector(".stage");
+  const steps = Array.from(scene.querySelectorAll(".flow-step"));
+  // Where each step starts and ends when they sit side by side, as a part of the whole way.
+  const spans = [
+    [0, 0.22],
+    [0.22, 0.44],
+    [0.42, 0.78],
+    [0.76, 0.94],
+  ];
+  const wide = window.matchMedia("(min-width: 60rem)");
+  const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
+  let frame = 0;
+
+  const follow = () => {
+    frame = 0;
+    if (calm.matches) return;
+    const view = window.innerHeight;
+    if (wide.matches) {
+      const { top } = scene.getBoundingClientRect();
+      const tall = stage.offsetHeight;
+      const lead = view * 0.4;
+      const way = scene.hasAttribute("data-pinned") ? ((view - tall) / 2 - top + lead) / (scene.offsetHeight - tall + lead) : (view * 0.8 - top) / tall;
+      for (const [index, [start, end]] of spans.entries()) steps[index].style.setProperty("--p", portion((way - start) / (end - start)).toFixed(3));
+      return;
+    }
+    const boxes = steps.map((step) => step.getBoundingClientRect());
+    for (const [index, { top, height }] of boxes.entries())
+      steps[index].style.setProperty("--p", portion((view * 0.9 - top) / (view * 0.3 + height * 0.6)).toFixed(3));
+  };
+  const queue = () => {
+    if (!frame) frame = window.requestAnimationFrame(follow);
+  };
+  const arrange = () => {
+    scene.toggleAttribute("data-live", !calm.matches);
+    scene.style.setProperty("--stage-height", `${stage.offsetHeight}px`);
+    scene.toggleAttribute("data-pinned", !calm.matches && wide.matches && stage.offsetHeight <= window.innerHeight);
+    queue();
+  };
+  calm.addEventListener("change", arrange);
+  window.addEventListener("scroll", queue, { passive: true });
+  window.addEventListener("resize", arrange);
+  new ResizeObserver(arrange).observe(stage);
+  arrange();
 }
 
 function initFix() {
@@ -95,6 +139,22 @@ function initFix() {
     show(false);
     button.hidden = false;
     button.addEventListener("click", () => show(fix.dataset.fix === "off"));
+  }
+}
+
+async function initStars() {
+  const places = document.querySelectorAll("[data-stars]");
+  try {
+    const answer = await fetch("https://api.github.com/repos/chaeyn/classify");
+    if (!answer.ok) return;
+    const { stargazers_count: stars } = await answer.json();
+    if (!Number.isInteger(stars)) return;
+    for (const place of places) {
+      place.textContent = stars.toLocaleString(document.documentElement.lang);
+      place.hidden = false;
+    }
+  } catch {
+    // The link works without a number.
   }
 }
 
@@ -193,25 +253,14 @@ function initEntrances() {
     }
   };
   const observe = (selector, inset) => {
-    const observer = new IntersectionObserver(enter, { rootMargin: `100000px 0px -${inset}% 0px` });
+    const observer = new IntersectionObserver(enter, {
+      rootMargin: `100000px 0px -${inset}% 0px`,
+    });
     for (const target of document.querySelectorAll(selector)) observer.observe(target);
     return observer;
   };
-  observe("[data-enter]:not(.plan, .flow-step)", 8);
+  observe("[data-enter]:not(.plan)", 8);
   observe(".plan[data-enter]", 30);
-  const flow = observe(".flow-step", 35);
-
-  const stage = document.querySelector("[data-routing]");
-  const replay = stage.querySelector("[data-replay]");
-  replay.hidden = false;
-  replay.addEventListener("click", () => {
-    const steps = stage.querySelectorAll(".flow-step");
-    for (const step of steps) step.dataset.enter = "wait";
-    if (stage.getBoundingClientRect().top < 0) stage.scrollIntoView({ block: "start", behavior: "instant" });
-    window.requestAnimationFrame(() => {
-      for (const step of steps) flow.observe(step);
-    });
-  });
 }
 
 function initGaze() {
@@ -246,8 +295,10 @@ function initGaze() {
 
 initTabs();
 initDemo();
+initScene();
 initFix();
 initMenu();
+void initStars();
 initCopyButtons();
 initEntrances();
 initGaze();
