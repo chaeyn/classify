@@ -268,10 +268,6 @@
   box-shadow: var(--shadow-card);
 }
 
-.file-docx-scroll {
-  user-select: text;
-}
-
 .file-docx-pages {
   zoom: var(--file-docx-scale, 1);
 }
