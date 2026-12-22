@@ -8,7 +8,7 @@ import { builtinEngine, engineName } from './engines'
 import { createVoiceInput, type VoiceInputDeps } from './voiceInput'
 import type { VoiceInputState, VoiceNotice } from './voiceMachine'
 
-export const VOICE_GUIDE_URL = 'https://github.com/chaeyn/maru/blob/main/docs/voice.md'
+export const VOICE_GUIDE_URL = 'https://github.com/chaeyn/classify/blob/main/docs/voice.md'
 
 function noticeText(notice: VoiceNotice): string {
   switch (notice.kind) {

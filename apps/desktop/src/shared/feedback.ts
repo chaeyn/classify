@@ -3,7 +3,7 @@ export const FEEDBACK_CHANNELS = {
   send: 'feedback:send',
 } as const
 
-const FEEDBACK_ISSUE_URL = 'https://github.com/chaeyn/maru/issues/new'
+const FEEDBACK_ISSUE_URL = 'https://github.com/chaeyn/classify/issues/new'
 export const FEEDBACK_TEXT_MAX = 5000
 
 const ISSUE_URL_MAX = 6000

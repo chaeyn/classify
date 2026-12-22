@@ -6,7 +6,7 @@ export const APP_MENU_CHANNELS = {
   takePairLink: 'app-menu:take-pair-link',
 } as const
 
-export const GUIDES_URL = 'https://github.com/chaeyn/maru/blob/main/docs/guide/README.md'
+export const GUIDES_URL = 'https://github.com/chaeyn/classify/blob/main/docs/guide/README.md'
 
 export type AppMenuAction =
   | 'new-tab'

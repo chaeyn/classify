@@ -108,7 +108,7 @@ function ReachFields({
             className="text-input"
             spellCheck={false}
             autoComplete="off"
-            placeholder="wss://maru.example.com"
+            placeholder="wss://classify.example.com"
             disabled={disabled}
             value={draft.url}
             onChange={(event) => edit({ url: event.target.value })}
