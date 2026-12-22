@@ -424,6 +424,9 @@ describe('TitleBar in Korean', () => {
   afterEach(() => {
     cleanup()
     setCurrentLanguage('en', ['en-US'])
+    currentView = null
+    currentAgent = null
+    resetBotTeamsCache()
   })
 
   it('labels the toolbar controls in Korean', () => {
@@ -436,5 +439,34 @@ describe('TitleBar in Korean', () => {
     expect(screen.getByRole('button', { name: '사이드바 펼치기' })).toBeTruthy()
     expect(screen.getByRole('button', { name: '새 봇' })).toBeTruthy()
     expect(screen.getByRole('button', { name: '검색 (⌘K)' })).toBeTruthy()
+  })
+
+  it('labels team chat in Korean', () => {
+    setCurrentLanguage('ko', ['ko-KR'])
+    seedBotTeams([
+      {
+        id: 'design-review',
+        name: 'Design review',
+        coordinatorId: 'chief',
+        memberIds: ['chief', 'research'],
+        sessionKey: 'agent:chief:group-design-review',
+        createdAt: 1,
+        updatedAt: 1,
+      },
+    ])
+    currentView = {
+      kind: 'group',
+      groupId: 'design-review',
+      coordinatorId: 'chief',
+      session: { kind: 'existing', key: 'agent:chief:group-design-review' },
+    }
+    currentAgent = { id: 'chief', name: 'Chief' }
+    render(
+      <UiProvider container={document.body}>
+        <TitleBar collapsed={false} onToggleCollapsed={() => {}} onSearch={() => {}} />
+      </UiProvider>,
+    )
+    expect(screen.getByText('팀 채팅')).toBeTruthy()
+    expect(screen.queryByText('Team Chat')).toBeNull()
   })
 })

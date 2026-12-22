@@ -724,7 +724,7 @@ export const sidebar = defineMessages(
     'sidebar.update.state.offline': '오프라인',
     'sidebar.update.state.offlineSeen': '오프라인, 마지막 접속 {time}',
     'sidebar.titlebar.team': '팀',
-    'sidebar.titlebar.teamChat': 'Team Chat',
+    'sidebar.titlebar.teamChat': '팀 채팅',
     'sidebar.titlebar.teamLabel': '{name}, 팀',
     'sidebar.titlebar.bot': '봇',
     'sidebar.titlebar.search': '검색 ({shortcut})',

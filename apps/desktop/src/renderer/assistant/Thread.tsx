@@ -856,6 +856,7 @@ export function Thread({
   label,
   actions = null,
   compactDirectActions = false,
+  teamThread = false,
   compactWorkTrace = false,
   mentionMembers = EMPTY_MENTION_MEMBERS,
   mentionTeams = EMPTY_MENTION_MEMBERS,
@@ -874,6 +875,7 @@ export function Thread({
   label: string
   actions?: MessageActions | null
   compactDirectActions?: boolean
+  teamThread?: boolean
   compactWorkTrace?: boolean
   mentionMembers?: readonly TeamMemberName[]
   mentionTeams?: readonly TeamMemberName[]
@@ -1133,6 +1135,7 @@ export function Thread({
     return {
       actions,
       compactDirectActions,
+      teamThread,
       mentionMembers: stableMentionMembers,
       mentionTeams: stableMentionTeams,
       openMention: onOpenMention,
@@ -1161,6 +1164,7 @@ export function Thread({
   }, [
     actions,
     compactDirectActions,
+    teamThread,
     stableMentionMembers,
     stableMentionTeams,
     onOpenMention,

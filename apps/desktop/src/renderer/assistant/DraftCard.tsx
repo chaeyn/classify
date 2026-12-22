@@ -95,19 +95,38 @@ function fieldValue(field: DraftEditField, values: Readonly<Record<string, strin
   return values[field.name] ?? field.value
 }
 
+function FromValue({ address, tool }: { address: string; tool: string | null }) {
+  return (
+    <>
+      <code>{address}</code>
+      {tool && <span className="draft-card-tool">{tool}</span>}
+    </>
+  )
+}
+
 function MappedPreview({
   preview,
+  address,
+  tool,
   fields,
   values,
   disabled,
   onChange,
-}: { preview: Extract<DraftPreview, { form: 'mapped' }> } & EditorProps) {
+}: {
+  preview: Extract<DraftPreview, { form: 'mapped' }>
+  address: string
+  tool: string | null
+} & EditorProps) {
   const t = useT()
   const subject = fields.find((field) => field.kind === 'subject')
   const body = fields.find((field) => field.kind === 'body')
   return (
     <>
       <dl className="draft-card-fields">
+        <dt>{t('chat.draft.from')}</dt>
+        <dd className="draft-card-from">
+          <FromValue address={address} tool={tool} />
+        </dd>
         <dt>{t('chat.draft.to')}</dt>
         <dd>{preview.to ?? '—'}</dd>
         {preview.subject !== null && (
@@ -375,15 +394,21 @@ export function DraftCard({ message, card }: { message: Message; card: DraftCard
           {shown === 'pending' ? formatCountdown(shownCard.expiresAt, now) : t(STATE_LABEL[shown])}
         </span>
       </header>
-      <p className="draft-card-from">
-        <span>{t('chat.draft.from')}</span>
-        <code>{shownCard.address}</code>
-        {shownCard.tool && <span className="draft-card-tool">{shownCard.tool}</span>}
-      </p>
       {shownCard.preview.form === 'mapped' ? (
-        <MappedPreview preview={shownCard.preview} {...editor} />
+        <MappedPreview
+          preview={shownCard.preview}
+          address={shownCard.address}
+          tool={shownCard.tool}
+          {...editor}
+        />
       ) : (
-        <TablePreview preview={shownCard.preview} tool={shownCard.tool} {...editor} />
+        <>
+          <p className="draft-card-from">
+            <span>{t('chat.draft.from')}</span>
+            <FromValue address={shownCard.address} tool={shownCard.tool} />
+          </p>
+          <TablePreview preview={shownCard.preview} tool={shownCard.tool} {...editor} />
+        </>
       )}
       {shownCard.review && (
         <p className="draft-card-review">{t('chat.draft.review', { review: shownCard.review })}</p>

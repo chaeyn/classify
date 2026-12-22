@@ -27,6 +27,7 @@ export const chat = defineMessages(
     'chat.empty.connectAccount': 'Connect account',
     'chat.composer.placeholder': 'Message {name}',
     'chat.composer.placeholderNoBot': 'Message bot',
+    'chat.composer.placeholderTeam': 'Message team',
     'chat.empty.newChat': 'New chat',
     'chat.empty.newChatSubtitle': 'Start a new conversation. Drop files anywhere to attach them.',
     'chat.starter.title': 'Try one of these',
@@ -493,6 +494,7 @@ export const chat = defineMessages(
     'chat.empty.connectAccount': '계정 연결',
     'chat.composer.placeholder': '{name}에게 메시지 보내기',
     'chat.composer.placeholderNoBot': '봇에게 메시지 보내기',
+    'chat.composer.placeholderTeam': '팀에 메시지 보내기',
     'chat.empty.newChat': '새 채팅',
     'chat.empty.newChatSubtitle':
       '새 대화를 시작하세요. 파일을 아무 곳에나 끌어다 놓으면 첨부돼요.',

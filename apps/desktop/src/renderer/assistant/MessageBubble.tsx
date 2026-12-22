@@ -249,7 +249,7 @@ export const Bubble = memo(function Bubble({
 }) {
   const t = useT()
   const thread = useContext(ThreadContext)
-  const { actions, compactDirectActions, mentionMembers, mentionTeams } = thread
+  const { actions, compactDirectActions, teamThread, mentionMembers, mentionTeams } = thread
   const marks = mentionMembers.length > 0 || mentionTeams.length > 0
   const container = usePortalContainer()
   const role = message.role === 'user' ? 'user' : 'assistant'
@@ -290,7 +290,8 @@ export const Bubble = memo(function Bubble({
       : (actions?.senderName(message) ??
         (role === 'user' ? userBubbleName(message) : t('chat.message.assistant')))
   const actionsAside = Boolean(
-    speakerAgentId && role === 'assistant' && !compactDirectActions && !persistentActions,
+    (speakerAgentId && role === 'assistant' && !compactDirectActions && !persistentActions) ||
+    (teamThread && role === 'user' && delivered && !persistentActions),
   )
   const showActions = actionsMounted || recent || active || Boolean(persistentActions)
   const actionsInCorner = useActionsInCorner(messageElement, actionsAside, showActions)
