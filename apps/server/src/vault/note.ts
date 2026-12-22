@@ -31,18 +31,68 @@ export interface Note extends NoteMeta {
   readonly body: string;
 }
 
+interface PackedMeta {
+  readonly tags: string;
+  readonly aliases: string;
+  readonly links: string;
+  readonly tasks: string;
+}
+
+export class IndexedNoteMeta implements NoteMeta {
+  readonly path: string;
+  readonly version: string;
+  readonly updated: string;
+  readonly #props: string;
+  readonly #packed: PackedMeta;
+
+  private constructor(path: string, version: string, updated: string, props: string, packed: PackedMeta) {
+    this.path = path;
+    this.version = version;
+    this.updated = updated;
+    this.#props = props;
+    this.#packed = packed;
+  }
+
+  static from(note: NoteMeta): IndexedNoteMeta {
+    return new IndexedNoteMeta(note.path, note.version, note.updated, JSON.stringify(note.props), {
+      tags: JSON.stringify(note.tags),
+      aliases: JSON.stringify(note.aliases),
+      links: JSON.stringify(note.links.map((link) => [link.target, link.embed])),
+      tasks: JSON.stringify(note.tasks.map((task) => [task.line, task.text, task.done])),
+    });
+  }
+
+  withPath(path: string): IndexedNoteMeta {
+    return new IndexedNoteMeta(path, this.version, this.updated, this.#props, this.#packed);
+  }
+
+  get title(): string {
+    return titleOf(this.path);
+  }
+
+  get props(): Readonly<Record<string, unknown>> {
+    return JSON.parse(this.#props) as Readonly<Record<string, unknown>>;
+  }
+
+  get tags(): readonly string[] {
+    return JSON.parse(this.#packed.tags) as string[];
+  }
+
+  get aliases(): readonly string[] {
+    return JSON.parse(this.#packed.aliases) as string[];
+  }
+
+  get links(): readonly NoteLink[] {
+    return (JSON.parse(this.#packed.links) as [string, boolean][]).map(([target, embed]) => ({ target, embed }));
+  }
+
+  get tasks(): readonly NoteTask[] {
+    return (JSON.parse(this.#packed.tasks) as [number, string, boolean][]).map(([line, text, done]) => ({ line, text, done }));
+  }
+}
+
 export function noteMeta(note: Note): NoteMeta {
-  return {
-    path: note.path,
-    title: note.title,
-    version: note.version,
-    updated: note.updated,
-    props: note.props,
-    tags: note.tags,
-    aliases: note.aliases,
-    links: note.links,
-    tasks: note.tasks,
-  };
+  return IndexedNoteMeta.from(note);
 }
 
 const FRONT_MATTER = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/u;

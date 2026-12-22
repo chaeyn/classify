@@ -152,6 +152,20 @@ describe("the vault index", () => {
     expect(after - before).toBeLessThan(3 * 1024 * 1024);
   });
 
+  it("keeps many tasks and links compact in the index", async () => {
+    const root = tempFolder();
+    const tasks = Array.from({ length: 40 }, (_, index) => `- [ ] follow up ${String(index)} with a longer task line`).join("\n");
+    const links = Array.from({ length: 15 }, (_, index) => `[[Note ${String((index + 1) % 300)}]]`).join(" ");
+    const body = `${links}\n${tasks}\n`;
+    for (let index = 0; index < 300; index += 1) writeFileSync(join(root, `Note ${String(index)}.md`), `# Note ${String(index)}\n\n${body}`);
+    const before = settledHeap();
+    const vault = await openVault(root, false);
+    const after = settledHeap();
+    expect(vault.index.get("Note 0.md")?.tasks).toHaveLength(40);
+    expect(vault.index.get("Note 0.md")?.links).toHaveLength(15);
+    expect(after - before).toBeLessThan(1.5 * 1024 * 1024);
+  });
+
   it("does not watch ignored folders one file at a time", async () => {
     const root = tempFolder();
     writeFileSync(join(root, "Note.md"), "note");

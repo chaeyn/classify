@@ -1,4 +1,4 @@
-import { titleOf, type NoteMeta } from "./note.js";
+import { IndexedNoteMeta, titleOf, type NoteMeta } from "./note.js";
 
 export class NoteIndex {
   private readonly notes = new Map<string, NoteMeta>();
@@ -66,7 +66,13 @@ export class NoteIndex {
 
   withMove(from: string, to: string): NoteIndex {
     const next = new NoteIndex();
-    for (const note of this.notes.values()) next.set(note.path === from ? { ...note, path: to, title: titleOf(to) } : note);
+    for (const note of this.notes.values()) {
+      if (note.path !== from) {
+        next.set(note);
+        continue;
+      }
+      next.set(note instanceof IndexedNoteMeta ? note.withPath(to) : { ...note, path: to, title: titleOf(to) });
+    }
     return next;
   }
 
