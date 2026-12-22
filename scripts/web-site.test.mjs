@@ -140,18 +140,13 @@ for (const name of pages) test(`${name}: team routing comes first after the hero
   assert.doesNotMatch(html, /Your own AI bots, <span>on your machines|testimonial|TODO/i);
 });
 
-for (const name of pages) test(`${name}: in the routing scene each post is answered by the bot it is for`, () => {
+for (const name of pages) test(`${name}: the routing diagram has four steps, and the bot that takes the post answers it`, () => {
   const html = read(name);
-  const scene = html.slice(html.indexOf("data-scene"), html.indexOf('class="tries"'));
-  assert.equal(count(scene.slice(scene.indexOf('class="beats"'), scene.indexOf('class="scene-body"')), /<li>/g), 4);
-  const names = Object.fromEntries([...scene.matchAll(/data-seat="(\w+)".*?<b>([^<]+)<\/b>/g)].map(([, bot, label]) => [bot, label]));
-  assert.deepEqual(Object.keys(names).sort(), ["chief", "design", "dev", "ops", "research"]);
-  const turns = [...scene.matchAll(/class="turn" data-answer="(\w+)" data-read="(\w*)">[\s\S]*?class="reply">.*?<b>([^<]+)<\/b>/g)];
-  assert.deepEqual(turns.map(([, bot]) => bot), ["research", "design", "ops"]);
-  for (const [, bot, reader, speaker] of turns) {
-    assert.equal(speaker, names[bot]);
-    assert.ok(reader === "" || (reader in names && reader !== bot));
-  }
+  assert.equal(count(html, /class="flow-step /g), 4);
+  const members = [...html.matchAll(/class="member is-(\w+)"[\s\S]*?<b>([^<]+)<\/b>/g)];
+  assert.deepEqual(members.map(([, role]) => role), ["skip", "read", "answer", "skip", "skip"]);
+  const [, speaker] = /class="report">[\s\S]*?<b>([^<]+)<\/b>/.exec(html);
+  assert.equal(speaker, members.find(([, role]) => role === "answer")[2]);
   assert.equal(count(html, /type="radio" name="mention"/g), 3);
   assert.ok(html.includes("data-fix-button"));
 });

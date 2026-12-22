@@ -152,41 +152,74 @@
 
         <div class="scene" data-scene>
           <div class="stage">
-            <ol class="beats">
-              <li><span>1</span> You post</li>
-              <li><span>2</span> Jev reads it</li>
-              <li><span>3</span> The right bot moves</li>
-              <li><span>4</span> That bot answers</li>
-            </ol>
-            <div class="scene-body">
-              <ol class="talk">
-                <li class="turn" data-answer="research" data-read="design">
-                  <p class="said">Did any competitor cut prices this year?</p>
-                  <p class="reply"><svg class="bot bot-mint" aria-hidden="true"><use href="#bot-pebble" /></svg><span><b>Research</b> One did. The one that bills per shipment went down to $0.40.</span></p>
-                </li>
-                <li class="turn" data-answer="design" data-read="dev">
-                  <p class="said">The yearly switch is hard to find on a small phone.</p>
-                  <p class="reply"><svg class="bot bot-butter" aria-hidden="true"><use href="#bot-hex" /></svg><span><b>Design</b> You are right, it sat below the fold. I moved it above the prices.</span></p>
-                </li>
-                <li class="turn" data-answer="ops" data-read="">
-                  <p class="said">Did the backup finish last night?</p>
-                  <p class="reply"><svg class="bot bot-lilac" aria-hidden="true"><use href="#bot-block" /></svg><span><b>Operations</b> Yes, at 03:12. The checksum matches too.</span></p>
-                </li>
-              </ol>
-              <div class="desk">
+            <div class="flow">
+            <div class="flow-step flow-post">
+              <div class="flow-head">
+                <h3><span>1</span> You post</h3>
+                <p>No need to name anyone.</p>
+              </div>
+              <div class="flow-body">
+                <p class="said">Did any competitor cut prices this year?</p>
+              </div>
+            </div>
+            <div class="flow-step flow-judge">
+              <div class="flow-head">
+                <h3><span>2</span> Jev reads it</h3>
+                <p>Once is enough.</p>
+              </div>
+              <div class="flow-body">
                 <div class="judge">
                   <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 6 58 32 32 58 6 32Z" /><circle cx="32" cy="32" r="11" /><circle class="judge-pupil" cx="32" cy="32" r="5" /></svg>
                   <b>Jev</b>
                   <span>judge model</span>
                 </div>
-                <ul class="seats" data-answer="Answer" data-read="Read" data-skip="Skip">
-                  <li class="seat" data-seat="chief" data-role="skip"><svg class="bot bot-ink" aria-hidden="true"><use href="#bot-flower" /></svg><b>Chief of Staff</b><strong class="role">Skip</strong></li>
-                  <li class="seat" data-seat="research" data-role="skip"><svg class="bot bot-mint" aria-hidden="true"><use href="#bot-pebble" /></svg><b>Research</b><strong class="role">Skip</strong></li>
-                  <li class="seat" data-seat="design" data-role="skip"><svg class="bot bot-butter" aria-hidden="true"><use href="#bot-hex" /></svg><b>Design</b><strong class="role">Skip</strong></li>
-                  <li class="seat" data-seat="dev" data-role="skip"><svg class="bot bot-sky" aria-hidden="true"><use href="#bot-cloud" /></svg><b>Dev</b><strong class="role">Skip</strong></li>
-                  <li class="seat" data-seat="ops" data-role="answer"><svg class="bot bot-lilac" aria-hidden="true"><use href="#bot-block" /></svg><b>Operations</b><strong class="role">Answer</strong></li>
-                </ul>
               </div>
+            </div>
+            <div class="flow-step flow-team">
+              <div class="flow-head">
+                <h3><span>3</span> Only the right bot moves</h3>
+                <p>The others stay out of it.</p>
+              </div>
+              <ul class="flow-body members">
+                <li class="member is-skip" style="--at: 0">
+                  <svg class="bot bot-ink" aria-hidden="true"><use href="#bot-flower" /></svg>
+                  <p><b>Chief of Staff</b> <span>Gets nothing</span></p>
+                  <strong class="role">Skip</strong>
+                </li>
+                <li class="member is-read" style="--at: 1">
+                  <svg class="bot bot-butter" aria-hidden="true"><use href="#bot-hex" /></svg>
+                  <p><b>Design</b> <span>Gets one line</span></p>
+                  <strong class="role">Read</strong>
+                </li>
+                <li class="member is-answer" style="--at: 2">
+                  <svg class="bot bot-mint" aria-hidden="true"><use href="#bot-pebble" /></svg>
+                  <p><b>Research</b> <span>Checks prices</span></p>
+                  <strong class="role">Answer</strong>
+                </li>
+                <li class="member is-skip" style="--at: 3">
+                  <svg class="bot bot-sky" aria-hidden="true"><use href="#bot-cloud" /></svg>
+                  <p><b>Dev</b> <span>Gets nothing</span></p>
+                  <strong class="role">Skip</strong>
+                </li>
+                <li class="member is-skip" style="--at: 4">
+                  <svg class="bot bot-lilac" aria-hidden="true"><use href="#bot-block" /></svg>
+                  <p><b>Operations</b> <span>Gets nothing</span></p>
+                  <strong class="role">Skip</strong>
+                </li>
+              </ul>
+            </div>
+            <div class="flow-step flow-report">
+              <div class="flow-head">
+                <h3><span>4</span> That bot answers</h3>
+                <p>It goes through no other bot.</p>
+              </div>
+              <div class="flow-body">
+                <div class="report">
+                  <p><svg class="bot bot-mint" aria-hidden="true"><use href="#bot-pebble" /></svg> <b>Research</b></p>
+                  <p>One did. The one that bills per shipment went down to $0.40.</p>
+                </div>
+              </div>
+            </div>
             </div>
           </div>
         </div>

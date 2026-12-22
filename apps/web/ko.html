@@ -153,41 +153,74 @@
 
         <div class="scene" data-scene>
           <div class="stage">
-            <ol class="beats">
-              <li><span>1</span> 글을 올려요</li>
-              <li><span>2</span> Jev가 읽어요</li>
-              <li><span>3</span> 맡을 봇이 움직여요</li>
-              <li><span>4</span> 그 봇이 답해요</li>
-            </ol>
-            <div class="scene-body">
-              <ol class="talk">
-                <li class="turn" data-answer="research" data-read="design">
-                  <p class="said">경쟁사 중에 올해 가격 내린 곳 있어?</p>
-                  <p class="reply"><svg class="bot bot-mint" aria-hidden="true"><use href="#bot-pebble" /></svg><span><b>리서치</b> 한 곳 있어요. 배송 건당 받는 곳이 500원으로 내렸어요.</span></p>
-                </li>
-                <li class="turn" data-answer="design" data-read="dev">
-                  <p class="said">작은 폰에서 연간 결제 버튼이 잘 안 보여.</p>
-                  <p class="reply"><svg class="bot bot-butter" aria-hidden="true"><use href="#bot-hex" /></svg><span><b>디자인</b> 맞아요, 화면 아래로 밀려 있었어요. 가격 위로 올려 뒀어요.</span></p>
-                </li>
-                <li class="turn" data-answer="ops" data-read="">
-                  <p class="said">어젯밤 백업은 잘 끝났어?</p>
-                  <p class="reply"><svg class="bot bot-lilac" aria-hidden="true"><use href="#bot-block" /></svg><span><b>운영</b> 네, 03:12에 끝났어요. 체크섬도 맞아요.</span></p>
-                </li>
-              </ol>
-              <div class="desk">
+            <div class="flow">
+            <div class="flow-step flow-post">
+              <div class="flow-head">
+                <h3><span>1</span> 글을 올려요</h3>
+                <p>누구를 부르지 않아도 돼요.</p>
+              </div>
+              <div class="flow-body">
+                <p class="said">경쟁사 중에 올해 가격 내린 곳 있어?</p>
+              </div>
+            </div>
+            <div class="flow-step flow-judge">
+              <div class="flow-head">
+                <h3><span>2</span> Jev가 읽어요</h3>
+                <p>한 번이면 충분해요.</p>
+              </div>
+              <div class="flow-body">
                 <div class="judge">
                   <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 6 58 32 32 58 6 32Z" /><circle cx="32" cy="32" r="11" /><circle class="judge-pupil" cx="32" cy="32" r="5" /></svg>
                   <b>Jev</b>
                   <span>판단하는 모델</span>
                 </div>
-                <ul class="seats" data-answer="답하기" data-read="읽기만" data-skip="건너뛰기">
-                  <li class="seat" data-seat="chief" data-role="skip"><svg class="bot bot-ink" aria-hidden="true"><use href="#bot-flower" /></svg><b>총괄</b><strong class="role">건너뛰기</strong></li>
-                  <li class="seat" data-seat="research" data-role="skip"><svg class="bot bot-mint" aria-hidden="true"><use href="#bot-pebble" /></svg><b>리서치</b><strong class="role">건너뛰기</strong></li>
-                  <li class="seat" data-seat="design" data-role="skip"><svg class="bot bot-butter" aria-hidden="true"><use href="#bot-hex" /></svg><b>디자인</b><strong class="role">건너뛰기</strong></li>
-                  <li class="seat" data-seat="dev" data-role="skip"><svg class="bot bot-sky" aria-hidden="true"><use href="#bot-cloud" /></svg><b>개발</b><strong class="role">건너뛰기</strong></li>
-                  <li class="seat" data-seat="ops" data-role="answer"><svg class="bot bot-lilac" aria-hidden="true"><use href="#bot-block" /></svg><b>운영</b><strong class="role">답하기</strong></li>
-                </ul>
               </div>
+            </div>
+            <div class="flow-step flow-team">
+              <div class="flow-head">
+                <h3><span>3</span> 맡을 봇만 움직여요</h3>
+                <p>다른 봇은 끼어들지 않아요.</p>
+              </div>
+              <ul class="flow-body members">
+                <li class="member is-skip" style="--at: 0">
+                  <svg class="bot bot-ink" aria-hidden="true"><use href="#bot-flower" /></svg>
+                  <p><b>총괄</b> <span>아무것도 받지 않아요</span></p>
+                  <strong class="role">건너뛰기</strong>
+                </li>
+                <li class="member is-read" style="--at: 1">
+                  <svg class="bot bot-butter" aria-hidden="true"><use href="#bot-hex" /></svg>
+                  <p><b>디자인</b> <span>한 줄만 받고 하던 일을 해요</span></p>
+                  <strong class="role">읽기만</strong>
+                </li>
+                <li class="member is-answer" style="--at: 2">
+                  <svg class="bot bot-mint" aria-hidden="true"><use href="#bot-pebble" /></svg>
+                  <p><b>리서치</b> <span>경쟁사 가격을 찾아봐요</span></p>
+                  <strong class="role">답하기</strong>
+                </li>
+                <li class="member is-skip" style="--at: 3">
+                  <svg class="bot bot-sky" aria-hidden="true"><use href="#bot-cloud" /></svg>
+                  <p><b>개발</b> <span>아무것도 받지 않아요</span></p>
+                  <strong class="role">건너뛰기</strong>
+                </li>
+                <li class="member is-skip" style="--at: 4">
+                  <svg class="bot bot-lilac" aria-hidden="true"><use href="#bot-block" /></svg>
+                  <p><b>운영</b> <span>아무것도 받지 않아요</span></p>
+                  <strong class="role">건너뛰기</strong>
+                </li>
+              </ul>
+            </div>
+            <div class="flow-step flow-report">
+              <div class="flow-head">
+                <h3><span>4</span> 맡은 봇이 답해요</h3>
+                <p>다른 봇을 거치지 않아요.</p>
+              </div>
+              <div class="flow-body">
+                <div class="report">
+                  <p><svg class="bot bot-mint" aria-hidden="true"><use href="#bot-pebble" /></svg> <b>리서치</b></p>
+                  <p>한 곳 있어요. 배송 건당 받는 곳이 500원으로 내렸어요.</p>
+                </div>
+              </div>
+            </div>
             </div>
           </div>
         </div>

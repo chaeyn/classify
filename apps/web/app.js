@@ -79,59 +79,52 @@ function initDemo() {
   }
 }
 
+const portion = (value) => Math.min(1, Math.max(0, value));
+
 function initScene() {
   const scene = document.querySelector("[data-scene]");
   const stage = scene.querySelector(".stage");
-  const beats = Array.from(scene.querySelectorAll(".beats li"));
-  const turns = Array.from(scene.querySelectorAll(".turn"));
-  const seats = Array.from(scene.querySelectorAll(".seat"));
-  const words = scene.querySelector(".seats").dataset;
-  const roomy = window.matchMedia("(prefers-reduced-motion: no-preference) and (min-height: 35rem)");
-  const last = turns.length * beats.length - 1;
-  let shown = -1;
+  const steps = Array.from(scene.querySelectorAll(".flow-step"));
+  // Where each step starts and ends when they sit side by side, as a part of the whole way.
+  const spans = [
+    [0, 0.22],
+    [0.22, 0.44],
+    [0.42, 0.78],
+    [0.76, 0.94],
+  ];
+  const wide = window.matchMedia("(min-width: 60rem)");
+  const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
   let frame = 0;
-
-  const show = (beat) => {
-    if (beat === shown) return;
-    shown = beat;
-    const round = Math.floor(beat / beats.length);
-    const phase = beat % beats.length;
-    scene.dataset.phase = String(phase);
-    for (const [index, item] of beats.entries()) item.toggleAttribute("data-on", index === phase);
-    for (const [index, turn] of turns.entries()) {
-      const answered = index < round || (index === round && phase === 3);
-      turn.dataset.state = index > round ? "ahead" : answered ? "answered" : "asked";
-      turn.toggleAttribute("data-now", index === round);
-    }
-    const { answer, read } = turns[round].dataset;
-    for (const seat of seats) {
-      const bot = seat.dataset.seat;
-      const role = bot === answer ? "answer" : bot === read ? "read" : "skip";
-      seat.dataset.role = phase < 2 ? "waiting" : role;
-      seat.querySelector(".role").textContent = words[role];
-    }
-  };
 
   const follow = () => {
     frame = 0;
-    if (!roomy.matches) return;
-    const room = scene.offsetHeight - stage.offsetHeight;
-    const gone = parseFloat(getComputedStyle(stage).top) - scene.getBoundingClientRect().top;
-    const progress = Math.min(1, Math.max(0, gone / room));
-    scene.style.setProperty("--progress", progress.toFixed(4));
-    show(Math.min(last, Math.floor(progress * (last + 1))));
+    if (calm.matches) return;
+    const view = window.innerHeight;
+    if (wide.matches) {
+      const { top } = scene.getBoundingClientRect();
+      const tall = stage.offsetHeight;
+      const lead = view * 0.4;
+      const way = scene.hasAttribute("data-pinned") ? ((view - tall) / 2 - top + lead) / (scene.offsetHeight - tall + lead) : (view * 0.8 - top) / tall;
+      for (const [index, [start, end]] of spans.entries()) steps[index].style.setProperty("--p", portion((way - start) / (end - start)).toFixed(3));
+      return;
+    }
+    const boxes = steps.map((step) => step.getBoundingClientRect());
+    for (const [index, { top, height }] of boxes.entries())
+      steps[index].style.setProperty("--p", portion((view * 0.9 - top) / (view * 0.3 + height * 0.6)).toFixed(3));
   };
   const queue = () => {
     if (!frame) frame = window.requestAnimationFrame(follow);
   };
   const arrange = () => {
-    scene.toggleAttribute("data-live", roomy.matches);
-    if (!roomy.matches) show(last);
+    scene.toggleAttribute("data-live", !calm.matches);
+    scene.style.setProperty("--stage-height", `${stage.offsetHeight}px`);
+    scene.toggleAttribute("data-pinned", !calm.matches && wide.matches && stage.offsetHeight <= window.innerHeight);
     queue();
   };
-  roomy.addEventListener("change", arrange);
+  calm.addEventListener("change", arrange);
   window.addEventListener("scroll", queue, { passive: true });
-  window.addEventListener("resize", queue);
+  window.addEventListener("resize", arrange);
+  new ResizeObserver(arrange).observe(stage);
   arrange();
 }
 
@@ -260,7 +253,9 @@ function initEntrances() {
     }
   };
   const observe = (selector, inset) => {
-    const observer = new IntersectionObserver(enter, { rootMargin: `100000px 0px -${inset}% 0px` });
+    const observer = new IntersectionObserver(enter, {
+      rootMargin: `100000px 0px -${inset}% 0px`,
+    });
     for (const target of document.querySelectorAll(selector)) observer.observe(target);
     return observer;
   };
