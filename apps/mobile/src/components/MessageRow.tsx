@@ -6,8 +6,10 @@ import { BotAvatar } from '../avatar/BotAvatar';
 import { undoTeamRule } from '../lib/store';
 import { stamp } from '../lib/time';
 import { featureMissingText, type Bot, type ChoiceOption, type Message } from '../protocol';
+import type { ReadAloud } from '../lib/readAloud';
 import { ChoiceCard } from './ChoiceCard';
 import { Markdown } from './Markdown';
+import { ReadAloudButton } from './ReadAloudButton';
 import { SelectableText } from './SelectableText';
 import { Text } from './Text';
 import { radius, useTheme } from './theme';
@@ -17,11 +19,13 @@ export function MessageRow({
   speaker,
   connected,
   onPickChoice,
+  readAloud,
 }: {
   message: Message;
   speaker?: Bot;
   connected: boolean;
   onPickChoice: (message: Message, option: ChoiceOption) => void | Promise<void>;
+  readAloud?: ReadAloud | null;
 }) {
   const t = useTheme();
   if (message.replaced) return null;
@@ -47,6 +51,11 @@ export function MessageRow({
             <Markdown text={message.text} />
           ) : null}
           <Attachments names={message.attachments.map((a) => a.name)} />
+          {readAloud && message.post !== 'progress' && message.text.trim() !== '' ? (
+            <View style={styles.actions}>
+              <ReadAloudButton reader={readAloud} reply={message.id} text={message.text} />
+            </View>
+          ) : null}
         </View>
       );
     case 'event':
@@ -271,6 +280,7 @@ const styles = StyleSheet.create({
   ruleActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   time: { textAlign: 'center', marginTop: 22, marginBottom: 4 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
+  actions: { flexDirection: 'row', alignItems: 'center', marginTop: 4, marginLeft: -6 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: radius.sm, paddingHorizontal: 9, paddingVertical: 5, maxWidth: 260 },
   working: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 },
   typing: { flexDirection: 'row', gap: 5, paddingVertical: 10 },

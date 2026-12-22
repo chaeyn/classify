@@ -1,3 +1,4 @@
+import Constants from 'expo-constants';
 import { useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 import {
@@ -45,11 +46,14 @@ export type State = {
   bots: Record<string, Bot>;
   conversations: Record<string, Conversation>;
   approvals: Record<string, Approval>;
+  features: readonly string[] | null | undefined;
 
   pins: readonly string[];
   hidden: readonly string[];
   chats: Record<string, ChatState>;
 };
+
+const APP_VERSION = Constants.expoConfig?.version ?? '0.1.0';
 
 let state: State = {
   booted: false,
@@ -58,6 +62,7 @@ let state: State = {
   bots: {},
   conversations: {},
   approvals: {},
+  features: undefined,
   pins: [],
   hidden: [],
   chats: {},
@@ -104,6 +109,7 @@ export async function boot(): Promise<void> {
       bots: Object.fromEntries(demoBots.map((b) => [b.id, b])),
       conversations: Object.fromEntries(demoConversations.map((c) => [c.id, c])),
       approvals: Object.fromEntries(demoApprovals.map((a) => [a.id, a])),
+      features: null,
       pins: demoPins,
       hidden: [],
     }));
@@ -156,7 +162,7 @@ export async function unpair(): Promise<void> {
   client = null;
   await clearPairing();
   await clearIdentity();
-  set((s) => ({ ...s, pairing: null, connection: null, bots: {}, conversations: {}, approvals: {}, pins: [], hidden: [], chats: {} }));
+  set((s) => ({ ...s, pairing: null, connection: null, bots: {}, conversations: {}, approvals: {}, features: undefined, pins: [], hidden: [], chats: {} }));
 }
 
 export async function changeAddress(url: string): Promise<string | null> {
@@ -202,12 +208,21 @@ async function reloadAll(): Promise<void> {
   const c = client;
   if (!c) return;
   try {
-    const [list, approvals] = await Promise.all([c.request('bot.list', {}), c.request('approval.list', {})]);
+    const features = c
+      .request('app.version', { version: APP_VERSION, minServer: APP_VERSION })
+      .then((version) => version.features ?? null)
+      .catch(() => null);
+    const [list, approvals, supported] = await Promise.all([
+      c.request('bot.list', {}),
+      c.request('approval.list', {}),
+      features,
+    ]);
     set((s) => ({
       ...s,
       bots: Object.fromEntries(list.bots.map((b) => [b.id, b])),
       conversations: Object.fromEntries(list.conversations.map((v) => [v.id, v])),
       approvals: Object.fromEntries(approvals.approvals.map((a) => [a.id, a])),
+      features: supported,
     }));
     await reloadOpenChats();
   } catch (error) {
