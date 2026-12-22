@@ -209,7 +209,7 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--accent);
+  color: var(--chat-link-text, var(--accent-text));
   font: inherit;
   text-decoration: underline;
   text-underline-offset: 2px;

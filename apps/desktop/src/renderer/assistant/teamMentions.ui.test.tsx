@@ -412,6 +412,10 @@ function makeMessage(id: string, role: Message['role'], text: string): Message {
 }
 
 const panelCss = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), 'panel.css'), 'utf8')
+const notesCss = readFileSync(
+  resolve(dirname(fileURLToPath(import.meta.url)), '../notes/notes.css'),
+  'utf8',
+)
 
 function cssBlock(css: string, selector: string): string {
   const squashed = css.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\s+/g, ' ')
@@ -835,6 +839,21 @@ describe('Sent message mentions', () => {
 
     const composerRule = cssBlock(panelCss, '.mention-ink')
     expect(composerRule).toContain('color: var(--mention-color, var(--accent-text))')
+
+    const lightOverride = [
+      ...panelCss.matchAll(/@media\s*\(forced-colors:\s*none\)\s*\{([\s\S]*?)\n\}/g),
+    ].find((block) => block[1]?.includes(":root[data-theme='light'] .mention-chip"))
+    expect(lightOverride?.[1]).toContain(":root[data-theme='light'] .mention-chip")
+    expect(lightOverride?.[1]).toContain(
+      ":root[data-theme='light'] .message[data-role='user'] .bubble .mention-chip",
+    )
+    expect(lightOverride?.[1]).toContain(":root[data-theme='light'] .mention-ink")
+    expect(lightOverride?.[1]).toContain(
+      'color: oklch(from var(--mention-color, var(--accent-text)) 0.5 c h)',
+    )
+    expect(cssBlock(notesCss, '.md-note-link')).toContain(
+      'color: var(--chat-link-text, var(--accent-text))',
+    )
   })
 })
 
