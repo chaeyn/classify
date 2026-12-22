@@ -31,7 +31,7 @@ import {
   type AssistantEnvironment,
 } from './context'
 import { Workspace } from '../workspace/Workspace'
-import { findPane } from '../workspace/splitTree'
+import { listPanes } from '../workspace/splitTree'
 import { SIDEBAR_RAIL_WIDTH, sideAreaPressure } from '../workspace/workspaceFit'
 import {
   flushWorkspaceLayout,
@@ -153,12 +153,11 @@ function Panel() {
   const currentAgent = selectCurrentAgent(state)
   const agents = selectAgents(state)
   useBotAccent(state.view?.kind === 'agent' ? currentAgent : null)
-  const focusedPane = findPane(workspace.tree, workspace.maximizedPaneId ?? workspace.focusedPaneId)
-  const railAgent =
-    focusedPane?.kind === 'chat' && state.view?.kind === 'agent' ? currentAgent : null
+  const hasChatPane = listPanes(workspace.tree).some((pane) => pane.kind === 'chat')
+  const railAgent = hasChatPane && state.view?.kind === 'agent' ? currentAgent : null
   const viewGroupId = state.view?.kind === 'group' ? state.view.groupId : null
   const railTeam =
-    focusedPane?.kind === 'chat' && viewGroupId !== null
+    hasChatPane && viewGroupId !== null
       ? (teams.find((team) => team.id === viewGroupId) ?? null)
       : null
   const [wideWindow, setWideWindow] = useState(

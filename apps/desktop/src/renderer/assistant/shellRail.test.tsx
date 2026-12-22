@@ -13,6 +13,7 @@ import { createPane, createTabGroup, listPanes, splitPane } from '../workspace/s
 import {
   getWorkspaceState,
   openArtifactVersion,
+  openNewTab,
   resetWorkspaceState,
 } from '../workspace/workspaceStore'
 import { SERVER_TEAM, seatSessionKey } from '../../shared/teams'
@@ -148,6 +149,53 @@ function savedTabsLayoutApi(): WorkspaceLayoutApi {
       return document
     },
   }
+}
+
+const teamSession = {
+  key: 'agent:chief:group-research-desk',
+  agentId: 'chief',
+  title: 'Research desk',
+  preview: '',
+  updatedAt: 3,
+  unread: false,
+  unreadCount: 0,
+  readThrough: null,
+  running: false,
+  briefing: false,
+}
+
+const teamIndex: AssistantIndex = {
+  ...index,
+  sessions: [...index.sessions, teamSession],
+  serverTeams: [
+    {
+      id: 'research-desk',
+      name: 'Research desk',
+      coordinatorId: 'chief',
+      memberIds: ['chief', 'research'],
+      sessionKey: teamSession.key,
+      createdAt: 1,
+      updatedAt: 1,
+      backend: SERVER_TEAM,
+      seatKeys: { research: seatSessionKey('research', 'research-desk') },
+    },
+  ],
+}
+
+function renderAssistant(appIndex: AssistantIndex = index) {
+  const { container } = render(
+    <AssistantApp
+      api={{
+        ...stubApi(),
+        snapshot: vi.fn(async () => ({ index: appIndex, runs: [], subagents: [] })),
+      }}
+      platform="linux"
+      versions={null}
+      hasApprovals={false}
+      connection={null}
+    />,
+  )
+  return container
 }
 
 describe('shell rail', () => {
@@ -353,5 +401,79 @@ describe('shell rail', () => {
     expect(
       listPanes(getWorkspaceState().tree).some((pane) => pane.ref === fileArtifactRef(url)),
     ).toBe(true)
+  })
+
+  it('keeps the team settings rail open when a new tab takes focus and the composer is clicked', async () => {
+    const container = renderAssistant(teamIndex)
+    const toolbar = await screen.findByRole('banner', { name: 'Toolbar' })
+    const root = container.querySelector('.assistant')
+    await waitFor(() => expect(container.querySelector('.composer-model')).not.toBeNull())
+
+    fireEvent.click(screen.getByRole('button', { name: /^Research desk, / }))
+    const chip = await within(toolbar).findByRole('button', { name: 'Research desk, team' })
+    fireEvent.click(chip)
+    expect(await screen.findByRole('complementary', { name: 'Research desk' })).toBeTruthy()
+    expect(root?.getAttribute('data-rail')).toBe('open')
+
+    act(() => {
+      openNewTab()
+    })
+    expect(root?.getAttribute('data-rail')).toBe('open')
+    expect(screen.getByRole('complementary', { name: 'Research desk' })).toBeTruthy()
+    expect(chip.getAttribute('aria-pressed')).toBe('true')
+
+    const composer = screen.getByPlaceholderText<HTMLTextAreaElement>('Message team')
+    fireEvent.pointerDown(composer)
+    fireEvent.click(composer)
+    expect(root?.getAttribute('data-rail')).toBe('open')
+    expect(screen.getByRole('complementary', { name: 'Research desk' })).toBeTruthy()
+    expect(chip.getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('keeps the team settings rail closed when a new tab takes focus and the composer is clicked', async () => {
+    const container = renderAssistant(teamIndex)
+    const toolbar = await screen.findByRole('banner', { name: 'Toolbar' })
+    const root = container.querySelector('.assistant')
+    await waitFor(() => expect(container.querySelector('.composer-model')).not.toBeNull())
+
+    fireEvent.click(screen.getByRole('button', { name: /^Research desk, / }))
+    const chip = await within(toolbar).findByRole('button', { name: 'Research desk, team' })
+    expect(chip.getAttribute('aria-pressed')).toBe('false')
+    expect(root?.getAttribute('data-rail')).toBe('closed')
+
+    act(() => {
+      openNewTab()
+    })
+    const composer = screen.getByPlaceholderText<HTMLTextAreaElement>('Message team')
+    fireEvent.pointerDown(composer)
+    fireEvent.click(composer)
+    expect(root?.getAttribute('data-rail')).toBe('closed')
+    expect(screen.queryByRole('complementary', { name: 'Research desk' })).toBeNull()
+    expect(chip.getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('keeps the bot info rail open when a new tab takes focus and the composer is clicked', async () => {
+    const container = renderAssistant()
+    const toolbar = await screen.findByRole('banner', { name: 'Toolbar' })
+    const root = container.querySelector('.assistant')
+    await waitFor(() => expect(container.querySelector('.composer-model')).not.toBeNull())
+
+    const chip = await within(toolbar).findByRole('button', { name: 'Chief' })
+    fireEvent.click(chip)
+    expect(await screen.findByRole('complementary', { name: 'Chief' })).toBeTruthy()
+    expect(root?.getAttribute('data-rail')).toBe('open')
+
+    act(() => {
+      openNewTab()
+    })
+    expect(root?.getAttribute('data-rail')).toBe('open')
+    expect(screen.getByRole('complementary', { name: 'Chief' })).toBeTruthy()
+
+    const composer = screen.getByPlaceholderText<HTMLTextAreaElement>('Message Chief')
+    fireEvent.pointerDown(composer)
+    fireEvent.click(composer)
+    expect(root?.getAttribute('data-rail')).toBe('open')
+    expect(screen.getByRole('complementary', { name: 'Chief' })).toBeTruthy()
+    expect(chip.getAttribute('aria-pressed')).toBe('true')
   })
 })
