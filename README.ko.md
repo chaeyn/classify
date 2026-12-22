@@ -20,7 +20,7 @@ Classify는 무료 오픈소스(Apache-2.0)예요. 봇, 대화, 메모리, 키�
 | 글 하나에 봇이 움직인 횟수 | 1.1번 | 3.7번 |
 | 봇이 읽은 팀 글 가운데 자기와 상관없는 내용 | 7.4% | 58% |
 
-[어떻게 쟀는지 보기 (English)](docs/benchmarks/team-routing.md). Jev를 쓰려면 내 TypeSafe 키가 필요하고(**설정 → 키**), 넣어 두기를 강력히 권장해요. 키가 없으면 팀 리더 봇이 정하고, 그것도 안 되면 정해진 규칙을 따라요.
+[어떻게 쟀는지 보기 (English)](docs/benchmarks/team-routing.md). Jev를 쓰려면 내 TypeSafe 키가 필요하고(**설정 → 키**), 넣어 두기를 강력히 권장해요. 키가 없거나 Jev가 실패하거나 확신하지 못하면 팀 리더 봇이 정하고, 거기서도 정해지지 않으면 정해진 규칙을 따라요.
 
 엉뚱한 봇이 답했다면 글 메뉴에서 **다른 봇에게 답변 맡기기**를 고르세요. 비슷한 글에 쓸 규칙을 배우고, 되돌릴 수도 있어요.
 
@@ -130,8 +130,8 @@ flowchart LR
 | 프로토콜, runner, 로그인, 공용 패키지                 | [`packages/`](packages)                    |
 | 커넥터 카탈로그                                       | [`catalog/`](catalog)                      |
 | 내장 스킬과 선택 플러그인                             | [`skills/`](skills), [`plugins/`](plugins) |
-| Cloudflare Workers (설치 스크립트, Google 게이트웨이) | [`workers/`](workers)                      |
-| 랜딩 페이지                                           | [`apps/web`](apps/web)                     |
+| Cloudflare Workers (설치 스크립트, Google 게이트웨이, Connect 릴레이) | [`workers/`](workers)                      |
+| 랜딩 페이지 (정적 HTML, CSS, JavaScript)              | [`apps/web`](apps/web)                     |
 
 Claude, Grok Build, Antigravity 구독을 쓰면 Classify Server가 그 에이전트 CLI를 Agent Client Protocol(ACP)로 구동하고, Classify의 도구를 MCP 서버로 넘겨줘요. Claude Code와 Grok Build는 자체 도구를 끈 채 돌아요. Antigravity는 자체 도구도 쓰고, 봇의 권한 모드를 따라요. ChatGPT 로그인이나 API 키를 쓰면 서버가 Classify의 도구를 넘기며 모델을 직접 호출해요.
 

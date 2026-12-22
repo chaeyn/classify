@@ -20,7 +20,7 @@ Classify is free and open source (Apache-2.0). The desktop app is a window onto 
 | Bot turns per post | 1.1 | 3.7 |
 | Team text that was not meant for the bot reading it | 7.4% | 58% |
 
-See [how this was measured](docs/benchmarks/team-routing.md). Jev needs your own TypeSafe key (**Settings → Keys**), and we strongly recommend one. Without a key, the team's leader bot decides, and if that fails, fixed rules do.
+See [how this was measured](docs/benchmarks/team-routing.md). Jev needs your own TypeSafe key (**Settings → Keys**), and we strongly recommend one. Without a key, or when Jev fails or is unsure, the team's leader bot decides. If that does not settle it either, fixed rules do.
 
 Wrong bot? Pick **Let another bot answer** in the menu of your post. Classify learns a rule for similar posts, and you can undo it.
 
@@ -131,8 +131,8 @@ flowchart LR
 | Protocol, runner, sign-in, shared packages     | [`packages/`](packages)                    |
 | Connector catalog                              | [`catalog/`](catalog)                      |
 | Built-in skills and optional plugins           | [`skills/`](skills), [`plugins/`](plugins) |
-| Cloudflare Workers (installer, Google gateway) | [`workers/`](workers)                      |
-| Landing page                                   | [`apps/web`](apps/web)                     |
+| Cloudflare Workers (installer, Google gateway, Connect relay) | [`workers/`](workers)                      |
+| Landing page (static HTML, CSS, and JavaScript) | [`apps/web`](apps/web)                     |
 | Mobile app (Expo, iPhone and Android)          | [`apps/mobile`](apps/mobile)               |
 
 With a Claude, Grok Build, or Antigravity subscription, Classify Server drives that agent's CLI over the Agent Client Protocol (ACP) and gives it Classify's tools as an MCP server. Claude Code and Grok Build run with their own tools turned off. Antigravity keeps its own tools, under the bot's permission mode. With a ChatGPT sign-in or an API key, the server calls the model directly with Classify's tools.
