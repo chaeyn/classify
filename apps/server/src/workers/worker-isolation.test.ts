@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
@@ -183,8 +183,10 @@ describe("one tmux server per Worker", () => {
   it("kills only the Worker whose tmux server dies", async () => {
     const world = await bootTmuxWorld();
     const socket = world.daemon.socketPath;
+    const secondFolder = join(world.work, "second");
+    mkdirSync(secondFolder);
     const first = await callMethod(socket, "worker.start", startParams(world.work, "wrk-one", "claude"));
-    const second = await callMethod(socket, "worker.start", startParams(world.work, "wrk-two", "claude"));
+    const second = await callMethod(socket, "worker.start", startParams(secondFolder, "wrk-two", "claude"));
     expect(first.tmux).toMatch(/^maru-w-wrk-one:/);
     expect(second.tmux).toMatch(/^maru-w-wrk-two:/);
     if (first.tmux === null || second.tmux === null) throw new Error("no tmux target");
@@ -200,7 +202,7 @@ describe("one tmux server per Worker", () => {
 
     await callMethod(socket, "worker.steer", { id: "wrk-two", key: "k-steer", text: "still alive" });
     await until(
-      () => (existsSync(join(world.work, "input.log")) ? readFileSync(join(world.work, "input.log"), "utf8") : ""),
+      () => (existsSync(join(secondFolder, "input.log")) ? readFileSync(join(secondFolder, "input.log"), "utf8") : ""),
       (log) => log.includes("still alive"),
       "the other Worker to take a steer",
     );
@@ -226,7 +228,9 @@ describe("one tmux server per Worker", () => {
     const started = await callMethod(socket, "worker.start", startParams(world.work, "wrk-keep", "claude"));
     if (started.tmux === null) throw new Error("no tmux target");
     await ready(world, started.tmux);
-    const old = await callMethod(socket, "worker.start", startParams(world.work, "wrk-old", "claude"));
+    const oldFolder = join(world.work, "old");
+    mkdirSync(oldFolder);
+    const old = await callMethod(socket, "worker.start", startParams(oldFolder, "wrk-old", "claude"));
     if (old.tmux === null) throw new Error("no tmux target");
     await ready(world, old.tmux);
     // Another Maru home or a test on the same host: never ours to reap.

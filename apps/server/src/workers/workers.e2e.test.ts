@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { MethodName, ResponseFrame, Result, Worker } from "@chaeyn/maru-protocol";
@@ -97,7 +97,9 @@ describe("Workers end to end with a dummy agent CLI", () => {
     const conversation = await mainConversation(before, "bot-2");
     const params = { title: "Echo worker", kind: "local-agent", prompt: "Say hello", bot: "bot-2", engine: "claude-code", folder: world.work };
     const kept = ok<"worker.start">(await before.call("worker.start", { ...params, id: "wrk-kept" }));
-    const lost = ok<"worker.start">(await before.call("worker.start", { ...params, id: "wrk-lost" }));
+    const lostFolder = join(world.work, "lost");
+    mkdirSync(lostFolder);
+    const lost = ok<"worker.start">(await before.call("worker.start", { ...params, id: "wrk-lost", folder: lostFolder }));
     if (kept.tmux === null || lost.tmux === null) throw new Error("no tmux target");
     await ready(world, kept.tmux);
     await ready(world, lost.tmux);

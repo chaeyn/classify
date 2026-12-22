@@ -101,6 +101,18 @@ describe("classify worker", () => {
       command: "worker",
       worker: { action: "start", title: "T", kind: "cloud-agent", prompt: "p", withoutTeamRules: true },
     });
+    expect(parseArgs(["worker", "start", "--title", "T", "--kind", "local-agent", "--prompt", "p", "--worktree"])).toEqual({
+      command: "worker",
+      worker: { action: "start", title: "T", kind: "local-agent", prompt: "p", worktree: true },
+    });
+    expect(parseArgs(["worker", "start", "--title", "T", "--kind", "local-agent", "--prompt", "p", "--no-worktree"])).toEqual({
+      command: "worker",
+      worker: { action: "start", title: "T", kind: "local-agent", prompt: "p", worktree: false },
+    });
+    expect(() => parseArgs(["worker", "start", "--title", "T", "--kind", "local-agent", "--prompt", "p", "--worktree", "--no-worktree"])).toThrow(
+      "--worktree and --no-worktree cannot be combined",
+    );
+    expect(() => parseArgs(["worker", "update", "--id", "wrk-1", "--worktree"])).toThrow("usage: classify worker update --id <id>");
     expect(parseArgs(["worker", "switch", "--id", "wrk-1", "--account", "claude-2"])).toEqual({
       command: "worker",
       worker: { action: "switch", id: "wrk-1", account: "claude-2" },

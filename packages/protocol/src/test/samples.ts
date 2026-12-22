@@ -1479,6 +1479,7 @@ export const METHOD_SAMPLES: MethodSamples = {
       { id: "worker-10", title: "Fix", kind: "local-agent", prompt: "Fix the test", bot: "bot-test", engine: "antigravity", folder: "/srv/work" },
       { id: "worker-11", title: "Fix", kind: "local-agent", prompt: "Fix the test", bot: "bot-test", engine: "cursor", folder: "/srv/work" },
       { id: "worker-12", title: "Fix", kind: "local-agent", prompt: "Fix the test", bot: "bot-test", engine: "claude", withoutTeamRules: true },
+      { id: "worker-13", title: "Fix", kind: "local-agent", prompt: "Fix the test", bot: "bot-test", engine: "claude", folder: "/srv/work", worktree: true },
     ],
     result: [sampleWorker],
   },
@@ -1751,7 +1752,7 @@ export const METHOD_SAMPLES: MethodSamples = {
   },
   "settings.get": { params: [{}], result: [sampleSettings] },
   "settings.update": {
-    params: [{ key: "k-16", effort: "high" }, { key: "k-17", permission: "full", confirm: "full-access", folder: null }, { key: "k-18", soulApply: "approve" }, { key: "k-19", handoff: { default: "auto" } }, { key: "k-20", replySuggest: false }],
+    params: [{ key: "k-16", effort: "high" }, { key: "k-17", permission: "full", confirm: "full-access", folder: null }, { key: "k-18", soulApply: "approve" }, { key: "k-19", handoff: { default: "auto" } }, { key: "k-20", replySuggest: false }, { key: "k-21", worktree: true }],
     result: [sampleSettings],
   },
   "prefs.get": { params: [{}], result: [{ ...samplePrefs, eventSeq: 7 }] },

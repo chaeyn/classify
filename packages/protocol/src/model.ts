@@ -1229,7 +1229,7 @@ export const settings = object(
     device: nullable(id),
     folder: nullable(filePath),
   },
-  { tasks: taskModels, resume: boolean, soulApply, handoff: object({ default: handoffDefault }, { afterSeconds: handoffSeconds }), historyTokens, personName: nullable(personName), replySuggest: boolean, replyStyle: nullable(replyStyle), cleanup: cleanupPolicy },
+  { tasks: taskModels, resume: boolean, soulApply, handoff: object({ default: handoffDefault }, { afterSeconds: handoffSeconds }), historyTokens, personName: nullable(personName), replySuggest: boolean, worktree: boolean, replyStyle: nullable(replyStyle), cleanup: cleanupPolicy },
 );
 export type Settings = Infer<typeof settings>;
 

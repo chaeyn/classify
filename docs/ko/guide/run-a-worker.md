@@ -43,6 +43,10 @@ Worker에는 상태가 있어요. **대기 중**, **실행 중**, **기다리는
 
 Worker가 하는 모든 일은 내 승인을 거쳐요. 끝난 Worker는 **완료된 Workers**로 옮겨지고, **숨기기**로 목록에서 치워요.
 
+## 같은 폴더의 Worker 두 개
+
+같은 기기에서 한 폴더에 Worker가 실행 중이면 그 폴더의 두 번째 Worker는 거부돼요. 다른 폴더에서 시작하거나 `--worktree`(`classify worker start ... --worktree`)로 별도 git worktree를 만들어 시작해요. worktree는 저장소 옆 `wt/<worker id>`에 `worker/<worker id>` 브랜치로 만들어지고 Worker는 그곳에서 실행돼요. `classify settings set --worktree on`은 git 폴더의 Worker에 이 설정을 기본값으로 적용하고, `--no-worktree`는 한 번의 시작에 대해 이를 끄요.
+
 ## 팀의 Worker
 
 팀이 시작한 Worker는 **Workers**에 보이고 멤버별로 거를 수 있어요. [팀 쓰기](use-a-team.md)를 보세요.

@@ -39,6 +39,7 @@ export type WorkerArgs =
       readonly model?: string;
       readonly folder?: string;
       readonly device?: string;
+      readonly worktree?: boolean;
       readonly status?: Status;
       readonly links?: WorkerLinks;
       readonly adapter?: WorkerAdapter;
@@ -79,6 +80,7 @@ export const WORKER_USAGE = `  worker ls [--bot <id> | --team <id>] [--finished-
   worker start --title <title> --kind <kind> --prompt <text>
                                        [--id <id>] [--bot <id>] [--conversation <id>]
                                        [--engine <name>] [--model <id>] [--folder <path>] [--device <id or name>]
+                                       [--worktree | --no-worktree]
                                        [--status <status>]
                                        [--env <NAME>]… [--account <id>] [--without-team-rules]
                                        [--url <url>] [--pr <url>] [--log <path>]
@@ -112,6 +114,7 @@ type Bag = {
   model?: string;
   folder?: string;
   device?: string;
+  worktree?: boolean;
   status?: Status;
   progress?: string;
   activity?: string;
@@ -175,6 +178,7 @@ export async function runWorker(args: WorkerArgs, socketPath: string, options: R
           ...(args.model === undefined ? {} : { model: args.model }),
           ...(args.folder === undefined ? {} : { folder: args.folder }),
           ...(device === undefined ? {} : { device }),
+          ...(args.worktree === undefined ? {} : { worktree: args.worktree }),
           ...(args.status === undefined ? {} : { status: args.status }),
           ...(args.links === undefined ? {} : { links: args.links }),
           ...(args.adapter === undefined ? {} : { adapter: args.adapter }),
@@ -297,7 +301,7 @@ function parseStart(argv: readonly string[]): WorkerArgs {
     }
   }
   const bag = parseFlags(flags);
-  if (bag.positionals.length > 0 || extra(bag, ["id", "title", "kind", "prompt", "bot", "conversation", "engine", "model", "folder", "device", "status", "url", "pr", "log", "adapter", "adapterArgs", "env", "account"])) {
+  if (bag.positionals.length > 0 || extra(bag, ["id", "title", "kind", "prompt", "bot", "conversation", "engine", "model", "folder", "device", "worktree", "status", "url", "pr", "log", "adapter", "adapterArgs", "env", "account"])) {
     throw new UsageError("worker start takes no positional arguments");
   }
   if (bag.title === undefined || bag.kind === undefined || bag.prompt === undefined) {
@@ -319,6 +323,7 @@ function parseStart(argv: readonly string[]): WorkerArgs {
     ...(bag.model === undefined ? {} : { model: bag.model }),
     ...(bag.folder === undefined ? {} : { folder: bag.folder }),
     ...(bag.device === undefined ? {} : { device: bag.device }),
+    ...(bag.worktree === undefined ? {} : { worktree: bag.worktree }),
     ...(bag.status === undefined ? {} : { status: bag.status }),
     ...(links === undefined ? {} : { links }),
     ...(bag.adapter === undefined ? {} : { adapter: adapterOf(bag) }),
@@ -330,7 +335,7 @@ function parseStart(argv: readonly string[]): WorkerArgs {
 
 function parseUpdate(argv: readonly string[]): WorkerArgs {
   const bag = parseFlags(argv);
-  if (bag.positionals.length > 0 || bag.bot !== undefined || bag.workspace !== undefined || bag.team !== undefined || bag.conversation !== undefined || bag.prompt !== undefined || bag.kind !== undefined || bag.engine !== undefined || bag.model !== undefined || bag.folder !== undefined || bag.device !== undefined || bag.finishedBefore !== undefined || bag.adapter !== undefined || bag.adapterArgs !== undefined || bag.env !== undefined || bag.account !== undefined) {
+  if (bag.positionals.length > 0 || bag.bot !== undefined || bag.workspace !== undefined || bag.team !== undefined || bag.conversation !== undefined || bag.prompt !== undefined || bag.kind !== undefined || bag.engine !== undefined || bag.model !== undefined || bag.folder !== undefined || bag.device !== undefined || bag.worktree !== undefined || bag.finishedBefore !== undefined || bag.adapter !== undefined || bag.adapterArgs !== undefined || bag.env !== undefined || bag.account !== undefined) {
     throw new UsageError("usage: classify worker update --id <id>");
   }
   if (bag.id === undefined) throw new UsageError("usage: classify worker update --id <id>");
@@ -443,6 +448,7 @@ function extra(bag: Bag, allowed: readonly (keyof Bag)[]): boolean {
     "model",
     "folder",
     "device",
+    "worktree",
     "status",
     "progress",
     "activity",
@@ -525,6 +531,14 @@ function parseFlags(argv: readonly string[]): Bag {
   for (let index = 0; index < argv.length; index += 1) {
     const token = argv[index];
     if (token === undefined) break;
+    if (token === "--worktree" || token === "--no-worktree") {
+      const value = token === "--worktree";
+      if (bag.worktree !== undefined) {
+        throw new UsageError(bag.worktree === value ? "repeat --worktree" : "--worktree and --no-worktree cannot be combined");
+      }
+      bag.worktree = value;
+      continue;
+    }
     const read = flagValue(token);
     if (read === null) {
       if (token.startsWith("-")) throw new UsageError(`unknown option ${token}`);

@@ -43,6 +43,10 @@ A Worker shows a status: **Queued**, **Running**, **Waiting**, **Blocked**, **Do
 
 Everything a Worker does still goes through your approvals. A finished Worker moves to **Finished Workers**, and **Dismiss** clears it from the list.
 
+## Two Workers in one folder
+
+A second Worker in the same folder on the same device is refused while another Worker is still running there. Start it in another folder, or give it its own git worktree with `--worktree` (`classify worker start ... --worktree`). The worktree is created beside the repository at `wt/<worker id>` on branch `worker/<worker id>`, and the Worker runs there. `classify settings set --worktree on` makes this the default for Workers in git folders; `--no-worktree` overrides it for one start.
+
 ## Workers from a team
 
 A team's Workers show under **Workers**, and you can filter them by member. See [Use a team](use-a-team.md).
