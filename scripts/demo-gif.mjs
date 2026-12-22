@@ -21,6 +21,7 @@ const rendererDir = path.join(root, "apps", "desktop", "out", "renderer");
 
 const WINDOW = { width: 1280, height: 800 };
 const GIF = { width: 960, fps: 12, colors: 128 };
+const WEBP = { width: 1280, fps: 12, quality: 72, posterAt: 1 };
 const MAC_AGENT =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
 
@@ -257,7 +258,6 @@ async function record(cdp, story, framesDir) {
 function encode(frames, end, out, work) {
   const list = path.join(work, "frames.txt");
   writeFileSync(list, frameList(frames, end));
-  const filters = `fps=${GIF.fps},scale=${GIF.width}:-1:flags=lanczos`;
   const run = (args) => {
     const result = spawnSync("ffmpeg", ["-v", "error", "-y", ...args], {
       stdio: "inherit",
@@ -265,6 +265,16 @@ function encode(frames, end, out, work) {
     if (result.status !== 0)
       throw new Error(`ffmpeg failed: ${args.join(" ")}`);
   };
+  if (path.extname(out) === ".webp") {
+    const input = ["-f", "concat", "-safe", "0", "-i", list];
+    const scale = `scale=${WEBP.width}:-1:flags=lanczos`;
+    const quality = ["-quality", String(WEBP.quality)];
+    run([...input, "-vf", `fps=${WEBP.fps},${scale}`, "-c:v", "libwebp_anim", ...quality, "-loop", "1", out]);
+    const poster = out.replace(/\.webp$/, "-poster.webp");
+    run([...input, "-ss", String(WEBP.posterAt), "-vf", scale, "-frames:v", "1", "-c:v", "libwebp", ...quality, poster]);
+    return;
+  }
+  const filters = `fps=${GIF.fps},scale=${GIF.width}:-1:flags=lanczos`;
   const palette = path.join(work, "palette.png");
   run([
     "-f",
@@ -343,7 +353,7 @@ async function main() {
     child.kill("SIGKILL");
     server.close();
     if (!process.env.MARU_DEMO_KEEP)
-      rmSync(work, { recursive: true, force: true });
+      rmSync(work, { recursive: true, force: true, maxRetries: 3 });
     else console.log(`frames kept in ${work}`);
   }
 }
