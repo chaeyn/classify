@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { TERMINAL_SESSION, type SessionKey } from '../../shared/runs'
 import { parseOsc7, remoteShell, sshHost, type RemoteShell } from '../../shared/remote-shell'
-import type { RunsSource, ShellExec } from '@chaeyn/maru-runner'
+import { withTmuxSocket, type RunsSource, type ShellExec } from '@chaeyn/maru-runner'
 
 export interface ForegroundProbe {
   readonly argv: readonly string[]
@@ -62,13 +62,13 @@ export async function probeTmuxPane(
   read: ReadForeground,
   shellHost: string | null,
 ): Promise<ForegroundProbe | null> {
-  const result = await source.tmux([
-    'display-message',
-    '-p',
-    '-t',
-    `=${TERMINAL_SESSION}:=${window}`,
-    PANE_FORMAT,
-  ])
+  const result = await source.tmux(
+    withTmuxSocket(
+      TERMINAL_SESSION,
+      ['display-message', '-p', '-t', `=${TERMINAL_SESSION}:=${window}`, PANE_FORMAT],
+      source.location.kind === 'local',
+    ),
+  )
   if (!result.ok) return null
   const [command = '', pid = '', path = '', title = ''] = result.stdout
     .replace(/\n$/, '')

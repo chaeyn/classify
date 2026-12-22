@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { RunId } from './model.js'
+import { TERMINAL_SESSION, type RunId } from './model.js'
 import type { Tmux } from './tmux.js'
 
 export const DEFAULT_RUNS_SESSION = 'maru-runs'
@@ -26,8 +26,9 @@ export function isWorkerSession(session: string): boolean {
   return session.startsWith(WORKER_SESSION_PREFIX)
 }
 
-export function socketOfSession(session: string): string | null {
-  return isWorkerSession(session) ? session : null
+export function socketOfSession(session: string, local = false): string | null {
+  if (isWorkerSession(session)) return session
+  return local && session === TERMINAL_SESSION ? TERMINAL_SESSION : null
 }
 
 export function socketOfTmuxTarget(tmuxTarget: string): string | null {
@@ -37,13 +38,21 @@ export function socketOfTmuxTarget(tmuxTarget: string): string | null {
   return isName(session) ? socketOfSession(session) : null
 }
 
-export function withTmuxSocket(session: string, args: readonly string[]): readonly string[] {
-  const socket = socketOfSession(session)
+export function withTmuxSocket(
+  session: string,
+  args: readonly string[],
+  local = false,
+): readonly string[] {
+  const socket = socketOfSession(session, local)
   return socket === null ? args : ['-L', socket, ...args]
 }
 
-export function targetTmuxArgs(target: TmuxTarget, args: readonly string[]): readonly string[] {
-  return withTmuxSocket(target.session, args)
+export function targetTmuxArgs(
+  target: TmuxTarget,
+  args: readonly string[],
+  local = false,
+): readonly string[] {
+  return withTmuxSocket(target.session, args, local)
 }
 
 export function parseTmuxTarget(
@@ -74,6 +83,12 @@ export async function liveWindows(tmux: Tmux, socket: string | null = null): Pro
   return new Set(result.stdout.split('\n').filter((line) => line !== ''))
 }
 
-export async function isWindowAlive(tmux: Tmux, target: TmuxTarget): Promise<boolean> {
-  return (await liveWindows(tmux, socketOfSession(target.session))).has(windowKey(target.session, target.window))
+export async function isWindowAlive(
+  tmux: Tmux,
+  target: TmuxTarget,
+  local = false,
+): Promise<boolean> {
+  return (await liveWindows(tmux, socketOfSession(target.session, local))).has(
+    windowKey(target.session, target.window),
+  )
 }

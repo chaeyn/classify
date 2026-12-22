@@ -6,7 +6,7 @@ import {
   type CleanupPlan,
   type CleanupSettings,
 } from '../../shared/cleanup'
-import { createTmux, expandHome, type WorkspacesStore } from '@chaeyn/maru-runner'
+import { createTmux, expandHome, withTmuxSocket, type WorkspacesStore } from '@chaeyn/maru-runner'
 import { applyCleanup } from './apply'
 import { scanCleanup } from './scan'
 import type { CleanupSettingsStore } from './settings'
@@ -63,7 +63,13 @@ export function registerCleanupIpc({
       settings: cleanup,
       tmuxSession: local.session,
       listTmuxWindows: async (session) => {
-        const listed = await tmux(['list-windows', '-t', `=${session}`, '-F', '#{window_name}'])
+        const listed = await tmux(
+          withTmuxSocket(
+            session,
+            ['list-windows', '-t', `=${session}`, '-F', '#{window_name}'],
+            true,
+          ),
+        )
         return listed.ok ? listed.stdout.split('\n').filter(Boolean) : []
       },
     })
@@ -82,7 +88,9 @@ export function registerCleanupIpc({
     const result = await applyCleanup(lastPlan, rawToken, rawIds, {
       tmuxSession: workspaces.settings.local.session,
       killTmuxWindow: async (session, windowName) => {
-        const killed = await tmux(['kill-window', '-t', `=${session}:=${windowName}`])
+        const killed = await tmux(
+          withTmuxSocket(session, ['kill-window', '-t', `=${session}:=${windowName}`], true),
+        )
         return killed.ok
       },
     })
