@@ -123,6 +123,7 @@ function setup(
   {
     windows = [`maru-test:${LIVE}`],
     sessions = [] as string[],
+    terminalSessions = [] as string[],
     remotes = [] as RunsSource[],
     remotesFor = null as ((settings: WorkspacesSettings) => RunsSource[]) | null,
     shell = (() => '') as (script: string) => string,
@@ -167,6 +168,7 @@ function setup(
   }
   const tmux = createFakeTmux(windows)
   tmux.state.sessions = sessions
+  tmux.sessionsOn('maru-term').push(...terminalSessions)
   const rawTmux = tmux.tmux
   const gatedTmux: typeof rawTmux = (args) =>
     holdVersion && args[0] === '-V' ? holdVersion.then(() => rawTmux(args)) : rawTmux(args)
@@ -376,22 +378,71 @@ describe('runs IPC', () => {
     expect(t.scripts.at(-1)).toContain(`cd "$HOME"/code/app`)
     expect(t.remembered).toEqual([['local', '~/code/app']])
     const id = opened.terminal.key.split('/')[2] ?? ''
-    t.tmux.state.windows.add(`maru-term\t${id}`)
+    t.tmux.windowsOn('maru-term').add(`maru-term\t${id}`)
 
     expect(await t.invoke(RUNS_CHANNEL.attach, opened.terminal.key, 80, 24)).toEqual({
       kind: 'live',
       control: 'control',
     })
     expect(t.tmux.callsTo('link-window')[0]).toEqual(
-      expect.arrayContaining(['-s', `=maru-term:=${id}`]),
+      expect.arrayContaining(['-L', 'maru-term', '-s', `=maru-term:=${id}`]),
     )
-    expect(t.ptys[0]?.args).toEqual(expect.arrayContaining(['-f', 'ignore-size']))
+    expect(t.ptys[0]?.args).toEqual(
+      expect.arrayContaining(['-u', '-L', 'maru-term', 'attach-session', '-f', 'ignore-size']),
+    )
     t.send(RUNS_CHANNEL.input, opened.terminal.key, 'ls\r')
     expect(t.ptys[0]?.written).toEqual(['ls\r'])
 
     expect(await t.invoke(RUNS_CHANNEL.closeTerminal, opened.terminal.key)).toEqual({ ok: true })
     expect(t.ptys[0]?.killed).toBe(true)
-    expect(t.tmux.callsTo('kill-window')).toEqual([['kill-window', '-t', `=maru-term:=${id}`]])
+    expect(t.tmux.callsTo('kill-window')).toEqual([
+      ['-L', 'maru-term', 'kill-window', '-t', `=maru-term:=${id}`],
+    ])
+  })
+
+  it('uses the dedicated tmux socket for local terminal create, list, attach, and close', async () => {
+    const t = setup(root, auditFile, {
+      windows: [],
+      shell: (script) => (script.includes('maru-term') ? 'O\t/home/test/code/app\n' : ''),
+    })
+    await t.invoke(RUNS_CHANNEL.list)
+    const opened = (await t.invoke(RUNS_CHANNEL.openTerminal, {
+      location: 'local',
+      folder: '~/code/app',
+    })) as { ok: true; terminal: { key: string } }
+    const script = t.scripts.at(-1) ?? ''
+    expect(script).toContain('tmux -L maru-term has-session')
+    expect(script).toContain('tmux -L maru-term new-session')
+    expect(script).not.toContain('\ntmux has-session')
+    expect(script).not.toContain('\ntmux new-session')
+    const id = opened.terminal.key.split('/')[2] ?? ''
+    t.tmux.windowsOn('maru-term').add(`maru-term\t${id}`)
+
+    t.tmux.state.calls.length = 0
+    await t.invoke(RUNS_CHANNEL.list)
+    await t.invoke(RUNS_CHANNEL.attach, opened.terminal.key, 80, 24)
+    await t.invoke(RUNS_CHANNEL.closeTerminal, opened.terminal.key)
+
+    const terminal = t.tmux.state.calls.filter(
+      (call) =>
+        call.some((arg) => arg.includes('=maru-term')) ||
+        ['new-session', 'link-window', 'set-option'].includes(
+          call[0] === '-L' ? (call[2] ?? '') : (call[0] ?? ''),
+        ),
+    )
+    expect(terminal.length).toBeGreaterThan(0)
+    expect(terminal.every((call) => call[0] === '-L' && call[1] === 'maru-term')).toBe(true)
+    expect(t.tmux.callsTo('list-windows').some((call) => call.includes('=maru-term'))).toBe(true)
+  })
+
+  it('reports a restored local terminal missing from the dedicated server as ended', async () => {
+    const t = setup(root, auditFile, { windows: [] })
+    expect(await t.invoke(RUNS_CHANNEL.attach, 'term/local/term-old', 80, 24)).toEqual({
+      kind: 'error',
+      reason: 'This terminal has ended.',
+    })
+    expect(t.tmux.callsTo('new-session')[0]?.slice(0, 2)).toEqual(['-L', 'maru-term'])
+    expect(t.tmux.callsTo('kill-session')[0]?.slice(0, 2)).toEqual(['-L', 'maru-term'])
   })
 
   it('types a command into the new terminal when asked by the app bridge', async () => {
@@ -405,9 +456,9 @@ describe('runs IPC', () => {
     ])
     expect(opened.ok).toBe(true)
     const script = t.scripts.at(-1) ?? ''
-    expect(script).toMatch(/tmux send-keys -t =maru-term:=\S+ -l -- 'echo /)
+    expect(script).toMatch(/tmux -L maru-term send-keys -t =maru-term:=\S+ -l -- 'echo /)
     expect(script).toContain('hi there')
-    expect(script).toMatch(/tmux send-keys -t =maru-term:=\S+ Enter/)
+    expect(script).toMatch(/tmux -L maru-term send-keys -t =maru-term:=\S+ Enter/)
   })
 
   it('logs the tmux a terminal opened with and a listing that leaves it out', async () => {
@@ -436,7 +487,7 @@ describe('runs IPC', () => {
       `runs: terminals on local: 0 of 0 maru-term windows matched; just opened but not listed: ${key}`,
     ])
 
-    t.tmux.state.windows.add(`maru-term\t${key.split('/')[2]}`)
+    t.tmux.windowsOn('maru-term').add(`maru-term\t${key.split('/')[2]}`)
     await t.invoke(RUNS_CHANNEL.list)
     await t.invoke(RUNS_CHANNEL.list)
     expect(t.infos.at(-1)).toBe('runs: terminals on local: 1 of 1 maru-term windows matched')
@@ -552,7 +603,7 @@ describe('runs IPC', () => {
       folder: '~/code',
     })) as { ok: true; terminal: { key: string } }
     const { key } = opened.terminal
-    t.tmux.state.windows.add(`maru-term\t${key.split('/')[2]}`)
+    t.tmux.windowsOn('maru-term').add(`maru-term\t${key.split('/')[2]}`)
     t.tmux.state.pane = 'ssh\t4321\tfile://test-mac/home/test/code\ttest-mac\n'
     await t.invoke(RUNS_CHANNEL.attach, key, 80, 24)
     t.ptys.at(-1)?.emitData('ssh build-box\r\n')
@@ -587,10 +638,12 @@ describe('runs IPC', () => {
       folder: '~/code',
     })) as { ok: true; terminal: { key: string } }
     const id = opened.terminal.key.split('/')[2] ?? ''
-    expect(t.tmux.state.windows.has(`maru-term\t${id}`)).toBe(false)
+    expect(t.tmux.windowsOn('maru-term').has(`maru-term\t${id}`)).toBe(false)
 
     expect(await t.invoke(RUNS_CHANNEL.closeTerminal, opened.terminal.key)).toEqual({ ok: true })
-    expect(t.tmux.callsTo('kill-window')).toEqual([['kill-window', '-t', `=maru-term:=${id}`]])
+    expect(t.tmux.callsTo('kill-window')).toEqual([
+      ['-L', 'maru-term', 'kill-window', '-t', `=maru-term:=${id}`],
+    ])
   })
 
   it('closes a terminal whose location is no longer configured (#304)', async () => {
@@ -1009,7 +1062,7 @@ describe('runs IPC', () => {
 
   it('reaps unattached viewer sessions left by other processes only', async () => {
     const t = setup(root, auditFile, {
-      sessions: [
+      terminalSessions: [
         'maru-view-2-1\t1',
         'maru-view-4242-1\t0',
         'maru-test-runviewer\t0',
@@ -1018,8 +1071,13 @@ describe('runs IPC', () => {
       ],
     })
     await vi.waitFor(() =>
-      expect(t.tmux.callsTo('kill-session')).toEqual([['kill-session', '-t', '=maru-view-1-3']]),
+      expect(t.tmux.callsTo('kill-session')).toEqual([
+        ['-L', 'maru-term', 'kill-session', '-t', '=maru-view-1-3'],
+      ]),
     )
+    expect(t.tmux.callsTo('list-sessions')).toEqual([
+      ['-L', 'maru-term', 'list-sessions', '-F', '#{session_name}\t#{session_attached}'],
+    ])
   })
 
   it('types a local terminal path and does not copy the file', async () => {

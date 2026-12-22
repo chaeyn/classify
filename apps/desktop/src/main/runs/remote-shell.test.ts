@@ -147,6 +147,7 @@ describe('probeTmuxPane', () => {
       '/usr/local/bin/ssh',
       'build-box',
     ])
+    expect(tmux.callsTo('display-message')[0]?.slice(0, 2)).toEqual(['-L', 'maru-term'])
   })
 
   it('reads argv on a remote host only when the pane runs ssh or mosh', async () => {
@@ -163,6 +164,7 @@ describe('probeTmuxPane', () => {
     )
     expect(read).toHaveBeenCalledWith(src, 100)
     expect(tmux.callsTo('display-message')[0]).toContain('=maru-term:=shell-1')
+    expect(tmux.state.calls.some((call) => call[0] === '-L')).toBe(false)
   })
 })
 
