@@ -39,6 +39,16 @@ npm run lint
 
 See [apps/mobile/README.md](apps/mobile/README.md) for demo mode, connecting to Classify Server, and builds.
 
+## Checks beyond `npm run check`
+
+[AGENTS.md](AGENTS.md#checking-a-change) requires three checks that `npm run check` skips because they open real processes:
+
+- **UI changes:** run `npm run ui:audit` and review the screenshots with the [ui-audit skill](.claude/skills/ui-audit/SKILL.md). Add a new screen, dialog, or panel to `STATES` in [scripts/ui-audit.mjs](scripts/ui-audit.mjs). Put PR screenshots in a secret gist or a PR attachment; never commit `.ui-audit/`, which can contain real data.
+- **Terminals, pane restore, the runs listing, or packaging:** run `npm run e2e:terminal`.
+- **Get started, New bot, pairing, or a bot's first chat:** run `npm run build` and `npm run e2e:get-started`.
+
+Use the lightest check in [How to check a change](docs/releasing.md#how-to-check-a-change). Never dispatch `desktop-beta-build` to check one change.
+
 ## Workflow
 
 1. **Fork** the repository and clone your fork.
