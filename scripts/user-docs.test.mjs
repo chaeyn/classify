@@ -47,15 +47,22 @@ test('every common task has a page that the README, the landing page, and llms.t
   assert.ok(landing.includes('docs/how-maru-works.md') && landing.includes('docs/guide/'))
 })
 
-test('the landing page usage sections link to user docs, not specs or pull requests', () => {
-  const landing = read('apps/web/index.html')
-  const usage = landing.slice(landing.indexOf('id="try"'), landing.indexOf('class="extend-grid"'))
-  const head = landing.slice(0, landing.indexOf('id="try"'))
-  const faq = landing.slice(landing.indexOf('faq-item'))
-  for (const [name, part] of Object.entries({ head, usage, faq })) {
-    assert.ok(!/docs\/specs\/\d{4}/.test(part), `${name} links to a numbered spec`)
-    assert.ok(!/\/pull\/\d+/.test(part), `${name} links to a pull request`)
+test('the landing pages link to user docs, not specs or pull requests', () => {
+  for (const page of ['apps/web/index.html', 'apps/web/ko.html']) {
+    const landing = read(page)
+    assert.ok(!/docs\/specs\/\d{4}/.test(landing), `${page} links to a numbered spec`)
+    assert.ok(!/\/pull\/\d+/.test(landing), `${page} links to a pull request`)
   }
+})
+
+test('the Korean landing page links to the Korean twin of every user doc that has one', () => {
+  const landing = read('apps/web/ko.html')
+  const linked = [...landing.matchAll(/\/blob\/main\/([^"#]+)"/g)].map((match) => match[1])
+  for (const path of linked) {
+    assert.ok(existsSync(join(root, path)), `ko.html links to missing ${path}`)
+    assert.ok(!english.includes(path), `ko.html links to ${path}, which has a Korean twin`)
+  }
+  assert.ok(linked.includes('docs/ko/how-maru-works.md') && linked.includes('docs/ko/guide/README.md'))
 })
 
 test('README.ko.md keeps the section headings of README.md and links both ways', () => {
