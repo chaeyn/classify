@@ -1,4 +1,18 @@
-import type { MethodName } from "@chaeyn/maru-protocol";
+import type { MethodName, Params } from "@chaeyn/maru-protocol";
+import { deletedWithKey } from "../bots/bots.js";
+import {
+  botApplyResult,
+  botLabel,
+  describeBotApply,
+  describeTeamUpdatePlan,
+  guardBotApply,
+  guardBotDelete,
+  guardTeamDelete,
+  guardTeamUpdate,
+  requireFullBot,
+  teamLabel,
+} from "../bots/changes.js";
+import { planTeamUpdate, teamDeletedWithKey } from "../conversations/teams.js";
 import { CONNECTOR_CHANGE_METHODS } from "../permissions/changes.js";
 import { decide } from "../permissions/decide.js";
 import { MethodError } from "../protocol/errors.js";
@@ -99,6 +113,16 @@ const QUICK_SEARCH_METHODS: ReadonlySet<string> = new Set([
   "history.search",
 ]);
 
+const BOT_MANAGE_METHODS: ReadonlySet<string> = new Set([
+  "bot.create",
+  "bot.update",
+  "bot.delete",
+  "bot.apply",
+  "team.create",
+  "team.update",
+  "team.delete",
+]);
+
 export async function gateBot(services: Services, caller: Caller, method: string, params: unknown): Promise<void> {
   if (caller.kind !== "bot") return;
   if (isQuickConversation(services.db, caller.conversationId)) {
@@ -117,6 +141,10 @@ export async function gateBot(services: Services, caller: Caller, method: string
       return;
     }
     throw new MethodError("forbidden", "only Designer can call this");
+  }
+  if (BOT_MANAGE_METHODS.has(method)) {
+    await gateBotManagement(services, caller, method, params);
+    return;
   }
   if (
     method === "conversation.post" ||
@@ -167,7 +195,46 @@ export async function gateBot(services: Services, caller: Caller, method: string
     throw new MethodError("forbidden", "only the orchestrator bot can change settings");
   }
   if (decision === "allow") return;
-  await approved(services, caller, method, `Settings: ${method}`, params);
+  await approved(services, caller, method, `Settings: ${method}`, publicParams(params));
+}
+
+async function gateBotManagement(
+  services: Services,
+  caller: Extract<Caller, { kind: "bot" }>,
+  method: string,
+  params: unknown,
+): Promise<void> {
+  const db = services.db;
+  requireFullBot(db, caller);
+  if (method === "bot.delete") {
+    const p = params as Params<"bot.delete">;
+    if (deletedWithKey(db, p.key, p.id)) return;
+    guardBotDelete(db, caller, p);
+    await approved(services, caller, method, `delete bot ${botLabel(db, p.id)}`, publicParams(params));
+    return;
+  }
+  if (method === "team.delete") {
+    const p = params as Params<"team.delete">;
+    if (teamDeletedWithKey(db, p.key, p.id)) return;
+    guardTeamDelete(db, caller, p);
+    await approved(services, caller, method, `delete team ${teamLabel(db, p.id)}`, publicParams(params));
+    return;
+  }
+  if (method === "team.update") {
+    const p = params as Params<"team.update">;
+    const plan = planTeamUpdate(db, p);
+    if (plan.removed.length === 0) return;
+    guardTeamUpdate(db, caller, p, plan);
+    await approved(services, caller, method, describeTeamUpdatePlan(db, plan), publicParams(params));
+    return;
+  }
+  if (method === "bot.apply") {
+    const p = params as Params<"bot.apply">;
+    if (botApplyResult(db, p.key) !== null) return;
+    guardBotApply(db, caller, p.changes);
+    const card = describeBotApply(db, p.changes);
+    await approved(services, caller, method, card.summary, card.detail);
+  }
 }
 
 async function approved(
@@ -175,7 +242,7 @@ async function approved(
   caller: Extract<Caller, { kind: "bot" }>,
   method: string,
   summary: string,
-  params: unknown,
+  detail: string,
 ): Promise<void> {
   const answer = await requestApproval({
     db: services.db,
@@ -186,7 +253,7 @@ async function approved(
     turnId: caller.turnId,
     tool: method,
     summary,
-    detail: publicParams(params),
+    detail,
     actor: `bot:${caller.botId}`,
   });
   if (answer === "allow") return;

@@ -7,6 +7,22 @@ import type { SelfUpdate } from "../release/update.js";
 import { addAccount, listAccounts, removeAccount, renameAccount, testAccount, type AccountLog } from "../accounts/accounts.js";
 import { installAgent, signIn, signInCancel, signInCode, signInWait, signInWithKey } from "../accounts/sign-in-methods.js";
 import { createBot, deleteBot, deletedWithKey, listBots, readBot, readConversation, updateBot, updateConversationSettings } from "../bots/bots.js";
+import {
+  botApplyResult,
+  botLabel,
+  botUpdateSummary,
+  guardBotApply,
+  guardBotCreate,
+  guardBotDelete,
+  guardBotUpdate,
+  guardTeamDelete,
+  guardTeamUpdate,
+  recordBotChanges,
+  rememberBotApply,
+  teamLabel,
+  teamUpdateSummary,
+  type AppliedBotChange,
+} from "../bots/changes.js";
 import { deliverBotMessage } from "../bots/message.js";
 import { declineHandoff, findBot, handOff, registerHandoffs } from "../conversations/handoff.js";
 import { BOT_TEMPLATES, botStart } from "../bots/templates.js";
@@ -57,7 +73,7 @@ import { mediaSize } from "../media/size.js";
 import { handoffTeamPost, rerouteTeamPost, sendPost } from "../conversations/team-route.js";
 import { readTeamRouteLog } from "../conversations/team-route-log.js";
 import { readTypesafe, removeTypesafe, setTypesafe, testTypesafe } from "../conversations/typesafe.js";
-import { createTeam, deleteTeam, updateTeam } from "../conversations/teams.js";
+import { createTeam, deleteTeam, teamDeletedWithKey, updateTeam } from "../conversations/teams.js";
 import { changeTeamMemory, readTeamMemory, removeTeamFolder } from "../memory/team.js";
 import { changeTeamRouting, readTeamRouting } from "../memory/team-routing.js";
 import { reactToMessage } from "../conversations/reactions.js";
@@ -249,36 +265,116 @@ function fastHost(services: Services): FastHost {
   };
 }
 
+async function deleteBotOperation(services: Services, caller: Caller, params: Params<"bot.delete">): Promise<void> {
+  const { db, secrets, now, dataDir } = services;
+  const forgetHookSecrets = botHookSecrets({ db, secrets }, params.id);
+  await stopBotWorkers(services, caller, params.id);
+  const droppedTeams = deleteBot(db, params.id, now().toISOString(), params.key);
+  await closeAgentConversations({ bot: params.id }, "bot deleted");
+  await forgetHookSecrets();
+  await removeBotFolder(dataDir, params.id);
+  await Promise.all(droppedTeams.map((teamId) => removeTeamFolder(dataDir, teamId)));
+}
+
+async function deleteTeamOperation(services: Services, params: Params<"team.delete">): Promise<boolean> {
+  const { db, dataDir } = services;
+  const deleted = deleteTeam(db, params);
+  void closeAgentConversations({ conversation: params.id }, "conversation deleted");
+  await removeTeamFolder(dataDir, params.id);
+  return deleted;
+}
+
 const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
   "bot.list": ({ db }) => atSeq(db, () => listBots(db)),
-  "bot.create": async (services, _caller, params) => {
+  "bot.create": async (services, caller, params) => {
     const { db, now, dataDir } = services;
+    if (caller.kind === "bot") guardBotCreate(db, caller, params);
+    const existed = readBot(db, params.id) !== null;
     const start = botStart(params);
     const bot = createBot(db, start.params, now().toISOString());
     await provisionBotFolder(dataDir, bot.id, bot.name, start.instructions);
     await linkNewBotMemory(services, bot.id);
     if (start.instructions !== undefined) inBackground(draftSoul(fastHost(services), bot.id));
     if (params.greet === true) greetNewBot(services, bot.id, params.greetingLanguage);
+    if (caller.kind === "bot" && !existed) {
+      recordBotChanges(services, caller, [{ method: "bot.create", summary: `created bot ${botLabel(db, bot.id)}` }]);
+    }
     return bot;
   },
   "bot.templates": () => ({ templates: [...BOT_TEMPLATES] }),
-  "bot.update": ({ db, now }, _caller, params) => {
+  "bot.update": (services, caller, params) => {
+    const { db, now } = services;
+    if (caller.kind === "bot") guardBotUpdate(db, caller, params);
+    const before = readBot(db, params.id);
     const bot = updateBot(db, params, now().toISOString());
     if (params.checkIn !== undefined) noteSchedule(db);
     void closeAgentConversations({ bot: params.id }, "bot changed");
+    if (caller.kind === "bot") {
+      const summary = botUpdateSummary(db, before, bot);
+      if (summary !== null) recordBotChanges(services, caller, [{ method: "bot.update", summary }]);
+    }
     return bot;
   },
   "bot.delete": async (services, caller, params) => {
-    const { db, secrets, now, dataDir } = services;
+    const { db } = services;
     if (deletedWithKey(db, params.key, params.id)) return {};
-    const forgetHookSecrets = botHookSecrets({ db, secrets }, params.id);
-    await stopBotWorkers(services, caller, params.id);
-    const droppedTeams = deleteBot(db, params.id, now().toISOString(), params.key);
-    await closeAgentConversations({ bot: params.id }, "bot deleted");
-    await forgetHookSecrets();
-    await removeBotFolder(dataDir, params.id);
-    await Promise.all(droppedTeams.map((teamId) => removeTeamFolder(dataDir, teamId)));
+    if (caller.kind === "bot") guardBotDelete(db, caller, params);
+    const label = botLabel(db, params.id);
+    await deleteBotOperation(services, caller, params);
+    if (caller.kind === "bot") {
+      recordBotChanges(services, caller, [{ method: "bot.delete", summary: `deleted bot ${label}` }]);
+    }
     return {};
+  },
+  "bot.apply": async (services, caller, params) => {
+    const { db, now } = services;
+    const prior = botApplyResult(db, params.key);
+    if (prior !== null) return prior;
+    if (caller.kind === "bot") guardBotApply(db, caller, params.changes);
+    const applied: Array<Result<"bot.apply">["applied"][number]> = [];
+    const notices: AppliedBotChange[] = [];
+    for (const [index, change] of params.changes.entries()) {
+      const key = `${params.key}:${String(index)}`;
+      if (change.method === "bot.delete") {
+        const deleteParams: Params<"bot.delete"> = { id: change.id, key };
+        if (!deletedWithKey(db, key, change.id)) {
+          if (caller.kind === "bot") guardBotDelete(db, caller, deleteParams);
+          const label = botLabel(db, change.id);
+          await deleteBotOperation(services, caller, deleteParams);
+          notices.push({ method: "bot.delete", summary: `deleted bot ${label}` });
+        }
+        applied.push({ method: "bot.delete", id: change.id });
+        continue;
+      }
+      if (change.method === "team.delete") {
+        const deleteParams: Params<"team.delete"> = { id: change.id, key };
+        if (!teamDeletedWithKey(db, key, change.id)) {
+          if (caller.kind === "bot") guardTeamDelete(db, caller, deleteParams);
+          const label = teamLabel(db, change.id);
+          const deleted = await deleteTeamOperation(services, deleteParams);
+          if (deleted) notices.push({ method: "team.delete", summary: `deleted team ${label}` });
+        }
+        applied.push({ method: "team.delete", id: change.id });
+        continue;
+      }
+      const updateParams: Params<"team.update"> = {
+        id: change.id,
+        key,
+        ...(change.title === undefined ? {} : { title: change.title }),
+        ...(change.coordinator === undefined ? {} : { coordinator: change.coordinator }),
+        ...(change.members === undefined ? {} : { members: [...change.members] }),
+      };
+      if (caller.kind === "bot") guardTeamUpdate(db, caller, updateParams);
+      const before = readConversation(db, change.id);
+      const after = updateTeam(db, updateParams, now().toISOString());
+      const summary = teamUpdateSummary(db, before, after);
+      if (summary !== null) notices.push({ method: "team.update", summary });
+      applied.push({ method: "team.update", id: change.id, team: after });
+    }
+    const result: Result<"bot.apply"> = { applied };
+    rememberBotApply(db, params.key, result);
+    if (caller.kind === "bot") recordBotChanges(services, caller, notices);
+    return result;
   },
   "bot.message": (services, caller, params) => {
     const urgent = params.urgent === true;
@@ -596,15 +692,37 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
     refuseUnlessPerson(db, caller, "reset reply suggestions");
     return resetReplySuggestions(db, params, now().toISOString());
   },
-  "team.create": async ({ db, now, dataDir }, _caller, params) => {
-    if (readConversation(db, params.id) === null) await removeTeamFolder(dataDir, params.id);
-    return createTeam(db, params, now().toISOString());
+  "team.create": async (services, caller, params) => {
+    const { db, now, dataDir } = services;
+    const existed = readConversation(db, params.id) !== null;
+    if (!existed) await removeTeamFolder(dataDir, params.id);
+    const conversation = createTeam(db, params, now().toISOString());
+    if (caller.kind === "bot" && !existed) {
+      recordBotChanges(services, caller, [{ method: "team.create", summary: `created team ${teamLabel(db, conversation.id)}` }]);
+    }
+    return conversation;
   },
-  "team.update": ({ db, now }, _caller, params) => updateTeam(db, params, now().toISOString()),
-  "team.delete": async ({ db, dataDir }, _caller, params) => {
-    deleteTeam(db, params);
-    void closeAgentConversations({ conversation: params.id }, "conversation deleted");
-    await removeTeamFolder(dataDir, params.id);
+  "team.update": (services, caller, params) => {
+    const { db, now } = services;
+    if (caller.kind === "bot") guardTeamUpdate(db, caller, params);
+    const before = readConversation(db, params.id);
+    const conversation = updateTeam(db, params, now().toISOString());
+    if (caller.kind === "bot") {
+      const summary = teamUpdateSummary(db, before, conversation);
+      if (summary !== null) recordBotChanges(services, caller, [{ method: "team.update", summary }]);
+    }
+    return conversation;
+  },
+  "team.delete": async (services, caller, params) => {
+    const { db } = services;
+    if (caller.kind === "bot" && !teamDeletedWithKey(db, params.key, params.id)) {
+      guardTeamDelete(db, caller, params);
+    }
+    const label = teamLabel(db, params.id);
+    const deleted = await deleteTeamOperation(services, params);
+    if (caller.kind === "bot" && deleted) {
+      recordBotChanges(services, caller, [{ method: "team.delete", summary: `deleted team ${label}` }]);
+    }
     return {};
   },
   "team.reroute": (services, _caller, params) => rerouteTeamPost(services, params),

@@ -100,6 +100,13 @@ The read-only path of the briefing and the sending path during a conversation ar
 - After sending (or after a failure), the audit log records the time, account, recipients, subject, fingerprint, and result. The body is not included. The bot reports success or the **exact error text** to the user.
 - The panel's Approvals treats `gwscli gmail send_message` / `reply` / `forward`, `gwscli calendar respond_to_event`, `gog … send` / `maru-mail-send` / `send.mjs --draft-json` as a destructive action and asks once more before Approve.
 
+### Bot changes to bots and teams (#2390)
+
+- **Direct changes.** A bot whose stored permission mode is `full` may call `bot.create`, `bot.update`, `team.create`, and `team.update` without an approval card. Every other permission mode, and a missing bot row, is refused with `forbidden`.
+- **Deletions ask once.** `bot.delete`, `team.delete`, and a `team.update` that removes a member need one `ask` approval. `bot.apply` takes a list of `bot.delete`, `team.delete`, and `team.update` changes under one `ask` card; `allow-once` applies all of them, while `deny` or expiry applies none. Single-call methods keep their own cards. The error is `APPROVAL_EXPIRED` on expiry and "the approval was denied" on deny.
+- **Guard rails.** The server enforces them from the real bot record before making a card and again before applying: no change to its own permission mode, model or account settings, allowlist, or orchestrator flag; no creating, updating, or deleting a bot whose permission mode is broader than its own; no deleting itself or the last orchestrator bot; no removing a bot with broader permissions from a team. The rank is `read-only` < `guarded` < `workspace` < `full`, and a missing mode reads as `full`.
+- **Audit and notice.** Every applied bot-initiated change writes an audit row (`actor` `bot:<id>`, action the method, target the readable change) and posts one visible `bot-change` event message naming the actor bot and the change, in the team chat when the actor works in a team, else the actor's chat. Spec [0021](0021-orchestrated-jobs.md) and spec 0027 §2.6 record the same rule.
+
 ### Secret isolation
 
 - Tokens, OAuth grants, API keys, webhook URLs and keys, and app passwords are kept only in the main device's sealed store (`secrets.enc`). The sealing key is a systemd credential, a Keychain item, or the passphrase that `maru unlock` holds in memory (spec 0027 §4).

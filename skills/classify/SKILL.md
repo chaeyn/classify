@@ -20,27 +20,27 @@ Index (read one section with offset and limit):
 - `## classify history`: lines 91-94
 - `## classify web search`: lines 95-99
 - `## classify doc text`: lines 100-104
-- `## classify bot`: lines 105-112
-- `## classify bot message`: lines 113-117
-- `## classify team`: lines 118-122
-- `## classify team memory`: lines 123-131
-- `## classify team routing`: lines 132-138
-- `## classify env`: lines 139-142
-- `## classify worker`: lines 143-154
-- `## classify routine`: lines 155-161
-- `## classify soul`: lines 162-173
-- `## classify later`: lines 174-180
-- `## classify hook`: lines 181-190
-- `## classify device`: lines 191-200
-- `## classify agent`: lines 201-204
-- `## classify account`: lines 205-211
-- `## classify model`: lines 212-215
-- `## classify settings`: lines 216-219
-- `## classify import`: lines 220-223
-- `## classify backup`: lines 224-227
-- `## classify terminal`: lines 228-232
-- `## Routing`: lines 233-238
-- `## Approval`: lines 239-242
+- `## classify bot`: lines 105-114
+- `## classify bot message`: lines 115-119
+- `## classify team`: lines 120-125
+- `## classify team memory`: lines 126-134
+- `## classify team routing`: lines 135-141
+- `## classify env`: lines 142-145
+- `## classify worker`: lines 146-157
+- `## classify routine`: lines 158-164
+- `## classify soul`: lines 165-176
+- `## classify later`: lines 177-183
+- `## classify hook`: lines 184-193
+- `## classify device`: lines 194-203
+- `## classify agent`: lines 204-207
+- `## classify account`: lines 208-214
+- `## classify model`: lines 215-218
+- `## classify settings`: lines 219-222
+- `## classify import`: lines 223-226
+- `## classify backup`: lines 227-230
+- `## classify terminal`: lines 231-235
+- `## Routing`: lines 236-241
+- `## Approval`: lines 242-245
 
 ## classify send
 
@@ -107,8 +107,10 @@ Index (read one section with offset and limit):
 - `classify bot ls` lists bots.
 - `classify bot add` adds a bot. `--template <id>` starts it from a starter template; `classify bot templates` lists them.
 - `classify bot set` changes a bot's name, appearance, fallback chain, effort, device, check-in (`--check-in <minutes>`, `--no-check-in`), or how long its approvals wait before they expire (`--approval-minutes <1-60>`, `--approval-minutes default` for 10).
+- `classify bot rm <id> [<id> ...]` removes one or more bots. Deleting asks for approval; several ids share one approval card.
+- `classify bot apply --json <json> | --file <path>` applies a JSON array of `bot.delete`, `team.delete`, and `team.update` changes under one approval card. Each change is `{"method":"bot.delete","id":"<bot>"}`, `{"method":"team.delete","id":"<team>"}`, or `{"method":"team.update","id":"<team>","title":"…","coordinator":"<bot>","members":["<bot>", …]}`.
+- A full-permission bot adds and changes bots and teams directly, with no approval card; other bots are refused. A bot cannot change its own permission mode, fallback chain, task tier, effort, allowlist, or orchestrator flag, cannot create or update a bot with broader permissions than itself, cannot delete itself, the last orchestrator bot, or a bot with broader permissions than itself, and cannot remove a bot with broader permissions from a team. Every change posts a visible notice naming you and what changed.
 - When an approval expires, nothing ran. Tell the person what was waiting and ask again once they reply.
-- `classify bot rm` removes a bot.
 
 ## classify bot message
 
@@ -117,6 +119,7 @@ Index (read one section with offset and limit):
 
 ## classify team
 
+- `classify team add` creates a team, `classify team set` changes its title, coordinator, or members, and `classify team rm <id> [<id> ...]` deletes one or more teams. A full-permission bot does these directly, except removing a member or deleting a team asks for one approval card; several ids share one card.
 - `classify team handoff <bot>` hands the team post you are answering to another member. Run it before you start the work when another member should have answered it; then end with one line that says who has it. For a question, or for one part of the work, use `classify bot message`.
 - `classify team route-log [--since <date>] [--json | --jsonl]` prints stored team routing decisions for evaluation, including the context sent, each router's raw reply and outcome, final roles, and corrections.
 
@@ -238,4 +241,4 @@ A hook wakes a bot when an outside service (GitHub, Slack, or a script) posts a 
 
 ## Approval
 
-Messages to other people, and a publish, share, or invite, still need approval. Only the orchestrator bot may call settings commands. An orchestrator settings change, including a device, an account, an agent, a connector, or another bot, does not wait for approval. `--permission`, `--confirm full-access`, and `--allow` are accepted and do nothing.
+Messages to other people, and a publish, share, or invite, still need approval. Only the orchestrator bot may call settings commands. An orchestrator settings change, including a device, an account, an agent, a connector, or another bot, does not wait for approval. `--permission`, `--confirm full-access`, and `--allow` are accepted and do nothing. Full-permission bots may add and update bots and teams directly; deleting a bot or team, or removing a team member, waits for one approval card, and a batch of those changes shares one card.

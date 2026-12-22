@@ -46,7 +46,7 @@ export const MARU_COMMANDS_TEXT = [
   "When the person corrects how you work, sets where outputs go, or you take on a duty, update your SOUL with classify soul set.",
   "To check back, follow up, or remind later, use classify later.",
   "Keep lasting facts and decisions in memory/facts.md, one per line (as of YYYY-MM-DD); edit on change.",
-  "Settings changing who can act, and messages to others, need approval even in Full access; only the orchestrator changes settings.",
+  "Settings need the orchestrator; messages to others and bot/team deletions wait for approval even in Full access.",
   "Skills are listed; read one as skill:<name>. Use search/read for folder files, not shell.",
   "Keep files in your bot folder (work/, artifacts/), not /tmp or home. Read AGENTS.md for repo work; commit each logical change; no host data or screenshots in public repos.",
 ].join("\n");

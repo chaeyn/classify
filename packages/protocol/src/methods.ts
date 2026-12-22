@@ -297,6 +297,44 @@ const botSettings = {
   tier: nullable(taskTierName),
 };
 
+const botCreateParams = object(
+  { id, name: label },
+  {
+    conversation: id, template: slug, instructions: text, ...botSettings, greet: boolean,
+    greetingLanguage: oneOf(["en", "ko"] as const),
+  },
+);
+
+const botUpdateParams = object(
+  { id, key },
+  {
+    name: label, ...botSettings, checkIn: nullable(checkInMinutes), handoff: nullable(handoffMode),
+    handoffCountdown: boolean, approvalMinutes: nullable(approvalMinutes),
+  },
+);
+
+const botDeleteParams = object({ id, key });
+
+const teamUpdateFields = { title: label, coordinator: id, members: array(id, { min: 1, max: 6 }) };
+
+const teamCreateParams = object({ id, title: label, coordinator: id, members: array(id, { min: 1, max: 6 }) });
+const teamUpdateParams = object({ id, key }, teamUpdateFields);
+const teamDeleteParams = object({ id, key });
+
+const botApplyChange = tagged("method", {
+  "bot.delete": object({ id }),
+  "team.delete": object({ id }),
+  "team.update": object({ id }, teamUpdateFields),
+});
+export type BotApplyChange = Infer<typeof botApplyChange>;
+export const botApplyChanges = array(botApplyChange, { min: 1, max: 50 });
+
+const botApplyApplied = tagged("method", {
+  "bot.delete": object({ id }),
+  "team.delete": object({ id }),
+  "team.update": object({ id, team: conversation }),
+});
+
 const designerWeekly = object(
   { enabled: boolean, lastRunAt: nullable(timestamp), nextRunAt: nullable(timestamp) },
   { ran: oneOf(["card", "quiet", "error"] as const) },
@@ -336,13 +374,7 @@ export const METHODS = {
     result: object({ bots: array(bot), conversations: array(conversation) }, watermark),
   },
   "bot.create": {
-    params: object(
-      { id, name: label },
-      {
-        conversation: id, template: slug, instructions: text, ...botSettings, greet: boolean,
-        greetingLanguage: oneOf(["en", "ko"] as const),
-      },
-    ),
+    params: botCreateParams,
     result: bot,
   },
   "bot.templates": {
@@ -350,12 +382,16 @@ export const METHODS = {
     result: object({ templates: array(botTemplate) }),
   },
   "bot.update": {
-    params: object({ id, key }, { name: label, ...botSettings, checkIn: nullable(checkInMinutes), handoff: nullable(handoffMode), handoffCountdown: boolean, approvalMinutes: nullable(approvalMinutes) }),
+    params: botUpdateParams,
     result: bot,
   },
   "bot.delete": {
-    params: object({ id, key }),
+    params: botDeleteParams,
     result: empty,
+  },
+  "bot.apply": {
+    params: object({ key, changes: botApplyChanges }),
+    result: object({ applied: array(botApplyApplied, { max: 50 }) }),
   },
   "bot.message": {
     params: object(
@@ -575,20 +611,15 @@ export const METHODS = {
     result: empty,
   },
   "team.create": {
-    params: object({
-      id,
-      title: label,
-      coordinator: id,
-      members: array(id, { min: 1, max: 6 }),
-    }),
+    params: teamCreateParams,
     result: conversation,
   },
   "team.update": {
-    params: object({ id, key }, { title: label, coordinator: id, members: array(id, { min: 1, max: 6 }) }),
+    params: teamUpdateParams,
     result: conversation,
   },
   "team.delete": {
-    params: object({ id, key }),
+    params: teamDeleteParams,
     result: empty,
   },
   "team.reroute": {
