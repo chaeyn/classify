@@ -9,9 +9,11 @@ import { DaemonError } from "../daemon/errors.js";
 import { DATABASE_FILENAME } from "../daemon/paths.js";
 import { startDaemon, type RunningDaemon } from "../daemon/serve.js";
 import { removeTempHomes, tempHome } from "../daemon/temp-home.test-util.js";
+import { writeMemoryText } from "../bots/files.js";
 import { openDatabase } from "../db/database.js";
 import { text, textOrNull } from "../db/rows.js";
 import { setToolRunner, unavailableTool } from "../loop/engine.js";
+import { teamMemoryFolder } from "../permissions/paths.js";
 import { newKey, pairOver, TestClient, type TestKey } from "../protocol/test-client.test-util.js";
 import type { ModelEvent, ModelRequest, Provider, ProviderAccount, Stop } from "../providers/index.js";
 
@@ -517,6 +519,95 @@ describe("workers", () => {
         (worker) => worker.id === "wrk-seat",
       )?.seen,
     ).toBe(true);
+  });
+
+  it("adds a team's active rules to Workers started from its team conversation or seat", async () => {
+    const world = await boot("open");
+    const team = ok<"team.create">(
+      await world.a.call("team.create", {
+        id: "team-rules",
+        title: "Rules team",
+        coordinator: "bot-1",
+        members: ["bot-1", "bot-2"],
+      }),
+    );
+    const rules = "- Commit once per step (as of 2026-12-22)\n- Run the affected checks (as of 2026-12-22)\n";
+    if (!writeMemoryText(teamMemoryFolder(world.dataDir, team.id), "facts.md", rules)) throw new Error("team rules not written");
+
+    const fromTeam = ok<"worker.start">(
+      await world.a.call("worker.start", {
+        id: "wrk-team-rules",
+        bot: "bot-1",
+        conversation: team.id,
+        title: "Team task",
+        kind: "cloud-agent",
+        prompt: "Ship the fix",
+      }),
+    );
+    expect(fromTeam.prompt).toContain("# Team rules");
+    expect(fromTeam.prompt).toContain("- Commit once per step (as of 2026-12-22)");
+    expect(fromTeam.prompt).toContain("- Run the affected checks (as of 2026-12-22)");
+    expect(fromTeam.prompt.endsWith("Ship the fix")).toBe(true);
+
+    const seat = team.seats?.find((entry) => entry.bot === "bot-2")?.conversation;
+    if (seat === undefined) throw new Error("no seat for bot-2");
+    const fromSeat = ok<"worker.start">(
+      await world.a.call("worker.start", {
+        id: "wrk-seat-rules",
+        bot: "bot-2",
+        conversation: seat,
+        title: "Seat task",
+        kind: "cloud-agent",
+        prompt: "Seat work",
+      }),
+    );
+    expect(fromSeat.prompt).toContain("# Team rules");
+    expect(fromSeat.prompt).toContain("- Commit once per step (as of 2026-12-22)");
+    expect(fromSeat.prompt.endsWith("Seat work")).toBe(true);
+
+    const omitted = ok<"worker.start">(
+      await world.a.call("worker.start", {
+        id: "wrk-no-rules",
+        bot: "bot-1",
+        conversation: team.id,
+        title: "No rules task",
+        kind: "cloud-agent",
+        prompt: "Keep this prompt bare",
+        withoutTeamRules: true,
+      }),
+    );
+    expect(omitted.prompt).toBe("Keep this prompt bare");
+
+    const fromMain = ok<"worker.start">(
+      await world.a.call("worker.start", {
+        id: "wrk-main-rules",
+        bot: "bot-1",
+        title: "Main task",
+        kind: "cloud-agent",
+        prompt: "Main work",
+      }),
+    );
+    expect(fromMain.prompt).toBe("Main work");
+
+    const fresh = ok<"team.create">(
+      await world.a.call("team.create", {
+        id: "team-fresh",
+        title: "Fresh team",
+        coordinator: "bot-1",
+        members: ["bot-1", "bot-2"],
+      }),
+    );
+    const freshWorker = ok<"worker.start">(
+      await world.a.call("worker.start", {
+        id: "wrk-fresh-rules",
+        bot: "bot-1",
+        conversation: fresh.id,
+        title: "Fresh task",
+        kind: "cloud-agent",
+        prompt: "Fresh work",
+      }),
+    );
+    expect(freshWorker.prompt).toBe("Fresh work");
   });
 });
 

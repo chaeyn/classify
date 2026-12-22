@@ -1,6 +1,6 @@
 import { anyObject, protocolError, stringRecord, type ProtocolError } from "./frames.js";
 import { execAskParams, execAskPart, execCommand, execResult } from "./exec.js";
-import { SECRET_VALUE_MAX, releaseVersion, usageAgentName, filePath, id, importSourceName, permissionMode, timestamp, usageReading, workerPrompt } from "./model.js";
+import { SECRET_VALUE_MAX, releaseVersion, usageAgentName, filePath, id, importSourceName, permissionMode, timestamp, usageReading, workerStoredPrompt } from "./model.js";
 import { DEVICE_WORK_REQUESTS } from "./device-work.js";
 import { COMPUTER_DEVICE_REQUESTS } from "./computer.js";
 import { array, boolean, integer, isPlainObject, jsonValue, nullable, object, oneOf, parse, string, tagged, type Fields, type Infer, type Issue, type Schema } from "./schema.js";
@@ -55,7 +55,7 @@ export const DEVICE_REQUESTS = {
       worker: id,
       engine: string({ min: 1, max: 100 }),
       folder: string({ min: 1, max: 4096 }),
-      prompt: workerPrompt,
+      prompt: workerStoredPrompt,
       env: stringRecord,
     }),
     part: object({}),
@@ -67,7 +67,7 @@ export const DEVICE_REQUESTS = {
       previous: string({ min: 1, max: 300 }),
       engine: string({ min: 1, max: 100 }),
       folder: string({ min: 1, max: 4096 }),
-      prompt: workerPrompt,
+      prompt: workerStoredPrompt,
       env: stringRecord,
     }),
     part: object({}),
@@ -89,7 +89,7 @@ export const DEVICE_REQUESTS = {
         worker: id,
         engine: string({ min: 1, max: 100 }),
         folder: string({ min: 1, max: 4096 }),
-        prompt: workerPrompt,
+        prompt: workerStoredPrompt,
         mode: permissionMode,
         env: stringRecord,
       },

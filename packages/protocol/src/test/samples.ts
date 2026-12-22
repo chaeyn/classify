@@ -1478,6 +1478,7 @@ export const METHOD_SAMPLES: MethodSamples = {
       { id: "worker-9", title: "Fix", kind: "local-agent", prompt: "Fix the test", bot: "bot-test", engine: "grok", folder: "/srv/work" },
       { id: "worker-10", title: "Fix", kind: "local-agent", prompt: "Fix the test", bot: "bot-test", engine: "antigravity", folder: "/srv/work" },
       { id: "worker-11", title: "Fix", kind: "local-agent", prompt: "Fix the test", bot: "bot-test", engine: "cursor", folder: "/srv/work" },
+      { id: "worker-12", title: "Fix", kind: "local-agent", prompt: "Fix the test", bot: "bot-test", engine: "claude", withoutTeamRules: true },
     ],
     result: [sampleWorker],
   },

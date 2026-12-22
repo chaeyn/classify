@@ -1828,6 +1828,7 @@ export const workerEngine = string({
 });
 
 export const workerPrompt = string({ min: 1, max: 8000 });
+export const workerStoredPrompt = string({ min: 1, max: 12_000 });
 
 const workerProgress = string({ max: 2000 });
 const workerActivity = string({ max: 500 });
@@ -1884,7 +1885,7 @@ export const worker = object(
   turn: nullable(id),
   kind: oneOf(WORKER_KINDS),
   engine: nullable(workerEngine),
-  prompt: workerPrompt,
+  prompt: workerStoredPrompt,
   status: oneOf(WORKER_STATUSES),
   title: label,
   progress: nullable(workerProgress),
