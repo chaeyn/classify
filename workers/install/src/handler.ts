@@ -7,7 +7,7 @@ export type R2ObjectBody = R2Object & {
   readonly body: ReadableStream<Uint8Array>;
 };
 
-export type ByteRange = { readonly offset: number; readonly length: number };
+type ByteRange = { readonly offset: number; readonly length: number };
 
 export type R2Bucket = {
   get(
@@ -167,7 +167,7 @@ export async function handle(
         : null;
     if (range === "unsatisfiable") {
       return plain(416, "range not satisfiable\n", {
-        "content-range": `bytes */${whole.size}`,
+        "content-range": `bytes */${String(whole.size)}`,
       });
     }
     if (range !== null) {
@@ -179,7 +179,7 @@ export async function handle(
           headers: {
             ...served(part, found),
             "content-length": String(range.length),
-            "content-range": `bytes ${range.offset}-${range.offset + range.length - 1}/${whole.size}`,
+            "content-range": `bytes ${String(range.offset)}-${String(range.offset + range.length - 1)}/${String(whole.size)}`,
           },
         });
       }
