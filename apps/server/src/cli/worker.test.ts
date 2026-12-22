@@ -93,6 +93,10 @@ describe("classify worker", () => {
       command: "worker",
       worker: { action: "start", title: "T", kind: "local-agent", prompt: "p", engine: "claude", account: "claude-2" },
     });
+    expect(parseArgs(["worker", "start", "--title", "T", "--kind", "cloud-agent", "--prompt", "p", "--without-team-rules"])).toEqual({
+      command: "worker",
+      worker: { action: "start", title: "T", kind: "cloud-agent", prompt: "p", withoutTeamRules: true },
+    });
     expect(parseArgs(["worker", "switch", "--id", "wrk-1", "--account", "claude-2"])).toEqual({
       command: "worker",
       worker: { action: "switch", id: "wrk-1", account: "claude-2" },

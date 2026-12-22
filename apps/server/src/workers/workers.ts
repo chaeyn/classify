@@ -16,6 +16,7 @@ import { insertMessage } from "../conversations/messages.js";
 import { appendEvent, withTransaction } from "../db/database.js";
 import { int, json, jsonOrNull, text, textOrNull, type Row } from "../db/rows.js";
 import { startTurn, type LoopHost } from "../loop/engine.js";
+import { teamRulesPromptFor } from "../memory/team-prompt.js";
 import type { Caller } from "../protocol/dispatch.js";
 import { MethodError } from "../protocol/errors.js";
 import { reportWorkerUsage } from "./worker-usage.js";
@@ -91,7 +92,7 @@ export function listWorkersFor(
 }
 
 export function startWorker(host: LoopHost, caller: Caller, params: Params<"worker.start">): Worker {
-  const begun = withTransaction(host.db, () => insertWorker(host.db, caller, params, host.now().toISOString()));
+  const begun = withTransaction(host.db, () => insertWorker(host.db, caller, params, host.now().toISOString(), host.dataDir));
   beginWorkerTurn(host, begun.start);
   return begun.worker;
 }
@@ -259,7 +260,13 @@ export function readWorker(db: DatabaseSync, id: string): Worker | null {
   return row === undefined ? null : toWorker(row);
 }
 
-function insertWorker(db: DatabaseSync, caller: Caller, params: Params<"worker.start">, now: string): Begun {
+function insertWorker(
+  db: DatabaseSync,
+  caller: Caller,
+  params: Params<"worker.start">,
+  now: string,
+  dataDir: string | undefined,
+): Begun {
   const existing = readWorker(db, params.id);
   if (existing !== null) {
     if (caller.kind !== "bot" && params.bot === undefined) throw new MethodError("invalid_params", "a start needs a bot");
@@ -282,7 +289,7 @@ function insertWorker(db: DatabaseSync, caller: Caller, params: Params<"worker.s
     owner.turnId,
     params.kind,
     params.engine === undefined ? null : engineName(params.engine),
-    params.prompt,
+    promptWithTeamRules(db, dataDir, owner.conversationId, params),
     status,
     params.title,
     seenBit(status),
@@ -298,6 +305,17 @@ function insertWorker(db: DatabaseSync, caller: Caller, params: Params<"worker.s
   writeStartedStep(db, worker, owner.turnId, now);
   appendEvent(db, { type: "worker", ref: worker.id, createdAt: now });
   return { worker, start: ENDED.has(worker.status) ? { conversationId: worker.conversation, prompt: endedLine(worker) } : null };
+}
+
+function promptWithTeamRules(
+  db: DatabaseSync,
+  dataDir: string | undefined,
+  conversationId: string,
+  params: Params<"worker.start">,
+): string {
+  if (dataDir === undefined || params.withoutTeamRules === true) return params.prompt;
+  const rules = teamRulesPromptFor(db, dataDir, conversationId);
+  return rules === null ? params.prompt : `${rules}\n\n${params.prompt}`;
 }
 
 function patchWorker(db: DatabaseSync, current: Worker, patch: WorkerPatch, now: string, ownCancel = false): Begun {

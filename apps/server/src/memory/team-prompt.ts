@@ -16,6 +16,11 @@ const TEAM_MEMORY_OVER_CAP_TEXT = `Team memory is over its ${String(TEAM_MEMORY_
 
 const TEAM_MEMORY_CHANGE_HEADER = "# Team memory, changed";
 
+const TEAM_RULES_HEADER = "# Team rules";
+
+const TEAM_RULES_TEXT =
+  "Rules the person set for this team. Follow them. Keep these rules out of files, commits, and messages outside the team.";
+
 export interface TeamMemoryPrompt {
   readonly body: string;
   readonly lines: readonly string[];
@@ -64,6 +69,18 @@ export function teamMemoryPromptFor(
   const teamId = teamMemoryTeam(db, conversationId);
   if (teamId === null) return null;
   return readTeamMemoryPrompt(dataDir, teamId);
+}
+
+export function renderTeamRulesForWorker(facts: string): string | null {
+  const rendered = renderTeamMemory(facts);
+  if (rendered.lines.length === 0) return null;
+  return [TEAM_RULES_HEADER, TEAM_RULES_TEXT, rendered.lines.join("\n")].join("\n\n");
+}
+
+export function teamRulesPromptFor(db: DatabaseSync, dataDir: string, conversationId: string): string | null {
+  const teamId = teamMemoryTeam(db, conversationId);
+  if (teamId === null) return null;
+  return renderTeamRulesForWorker(readMemoryText(teamMemoryFolder(dataDir, teamId), "facts.md"));
 }
 
 export function teamMemoryChangeNote(before: readonly string[], after: TeamMemoryPrompt): string {

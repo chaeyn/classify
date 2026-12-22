@@ -35,6 +35,7 @@ export type WorkerArgs =
       readonly adapter?: WorkerAdapter;
       readonly env?: readonly string[];
       readonly account?: string;
+      readonly withoutTeamRules?: boolean;
     }
   | {
       readonly action: "update";
@@ -58,7 +59,7 @@ export const WORKER_USAGE = `  worker ls [--bot <id> | --team <id>] [--finished-
                                        [--id <id>] [--bot <id>] [--conversation <id>]
                                        [--engine <name>] [--model <id>] [--folder <path>] [--device <id or name>]
                                        [--status <status>]
-                                       [--env <NAME>]… [--account <id>]
+                                       [--env <NAME>]… [--account <id>] [--without-team-rules]
                                        [--url <url>] [--pr <url>] [--log <path>]
                                        [--adapter cursor-cloud|github] [--adapter-arg <key=value>]…
   worker update --id <id> [--status <status>] [--title <title>] [--progress <text>] [--activity <text>]
@@ -151,6 +152,7 @@ export async function runWorker(args: WorkerArgs, socketPath: string, options: R
           ...(args.adapter === undefined ? {} : { adapter: args.adapter }),
           ...(args.env === undefined ? {} : { env: [...args.env] }),
           ...(args.account === undefined ? {} : { account: args.account }),
+          ...(args.withoutTeamRules === true ? { withoutTeamRules: true } : {}),
         },
         undefined,
         env,
@@ -233,7 +235,17 @@ function parseLs(argv: readonly string[]): WorkerArgs {
 }
 
 function parseStart(argv: readonly string[]): WorkerArgs {
-  const bag = parseFlags(argv);
+  let withoutTeamRules = false;
+  const flags: string[] = [];
+  for (const token of argv) {
+    if (token === "--without-team-rules") {
+      if (withoutTeamRules) throw new UsageError("repeat --without-team-rules");
+      withoutTeamRules = true;
+    } else {
+      flags.push(token);
+    }
+  }
+  const bag = parseFlags(flags);
   if (bag.positionals.length > 0 || extra(bag, ["id", "title", "kind", "prompt", "bot", "conversation", "engine", "model", "folder", "device", "status", "url", "pr", "log", "adapter", "adapterArgs", "env", "account"])) {
     throw new UsageError("worker start takes no positional arguments");
   }
@@ -261,6 +273,7 @@ function parseStart(argv: readonly string[]): WorkerArgs {
     ...(bag.adapter === undefined ? {} : { adapter: adapterOf(bag) }),
     ...(bag.env === undefined ? {} : { env: bag.env }),
     ...(bag.account === undefined ? {} : { account: bag.account }),
+    ...(withoutTeamRules ? { withoutTeamRules: true } : {}),
   };
 }
 
