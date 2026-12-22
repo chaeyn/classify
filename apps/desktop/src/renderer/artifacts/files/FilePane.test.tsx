@@ -37,7 +37,7 @@ function bridge(
   const readDocText = vi.fn(async () => docText ?? { ok: false as const, error: 'No text.' })
   const open = vi.fn(async () => ({ ok: true as const }))
   const save = vi.fn(async () => ({ ok: true as const }))
-  const writeText = vi.fn(async () => {})
+  const writeText = vi.fn(async (_text: string) => {})
   Object.defineProperty(window, 'maru', {
     configurable: true,
     value: {

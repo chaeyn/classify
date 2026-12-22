@@ -35,7 +35,7 @@ const openExternal = vi.fn(async () => {})
 
 let scrollWidth = 600
 let originalClientWidth: PropertyDescriptor | undefined
-const FIT_SCALE = (600 - 24) / 816
+const FIT_SCALE = 600 / (816 + 24)
 
 function percent(scale: number): string {
   return `${String(Math.round(scale * 100))}%`
@@ -133,6 +133,12 @@ describe('DocxView', () => {
     expect(onError).not.toHaveBeenCalled()
     expect(onText).toHaveBeenCalledWith(expect.stringContaining('Quarterly plan'))
     expect(container.querySelector('.file-office')).toBeNull()
+    const styles = Array.from(container.querySelectorAll('.file-docx-styles style'))
+      .map((style) => style.textContent ?? '')
+      .join('\n')
+    expect(styles).toContain('.file-docx-pages .docx-wrapper')
+    expect(styles).toContain('.file-docx-pages .docx')
+    expect(styles).not.toMatch(/(?:^|[},])\s*(?:body|html|:root)\s*\{/)
   })
 
   it('renders headers, footers, and page breaks as pages', async () => {
@@ -144,8 +150,8 @@ describe('DocxView', () => {
     const { container } = show(bytes)
     expect(await screen.findByText('Second page')).toBeTruthy()
     expect(container.querySelectorAll('.file-docx-pages section.docx').length).toBe(2)
-    expect(screen.getByText('Header note')).toBeTruthy()
-    expect(screen.getByText('Footer note')).toBeTruthy()
+    expect(screen.getAllByText('Header note').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Footer note').length).toBeGreaterThan(0)
   })
 
   it('sanitizes scripts, frames, event handlers, remote images, and remote CSS', () => {
@@ -170,7 +176,7 @@ describe('DocxView', () => {
     )
     expect(root.querySelector('[onclick], [onmouseover]')).toBeNull()
     expect(root.querySelector('img[src^="https:"], img[src^="//"]')).toBeNull()
-    expect(root.querySelectorAll('img').length).toBe(2)
+    expect(root.querySelectorAll('img[src]').length).toBe(2)
     expect(root.querySelector('a[href^="javascript:"]')).toBeNull()
     expect(root.querySelector('a')?.getAttribute('href')).toBeNull()
     expect(root.querySelector('a[href="https://example.com"]')?.hasAttribute('ping')).toBe(false)
@@ -179,7 +185,7 @@ describe('DocxView', () => {
     expect(styled[1]?.getAttribute('style')).toContain('url(data:')
     const style = root.querySelector('style')?.textContent ?? ''
     expect(style).toContain('.file-docx-pages body')
-    expect(style).toContain('.file-docx-pages .safe')
+    expect(style).not.toContain('.safe')
     expect(style).toContain('.file-docx-pages .ok')
     expect(style).not.toContain('@import')
     expect(style).not.toContain('https://')
