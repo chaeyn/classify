@@ -6961,6 +6961,31 @@ export async function enterState(action, arg, mac) {
       unknown: () => document.querySelector(".file-card"),
     }[kind];
     await wait(() => (ready() ? true : null), `${kind} file pane`, 15000);
+    if (arg === "office") {
+      const pages = document.querySelector(".file-docx-pages");
+      const scroller = document.querySelector(".file-docx-scroll");
+      const sections = pages?.querySelectorAll("section.docx");
+      if (!pages || !scroller || !sections || sections.length < 2)
+        throw new Error("DOCX pages are missing");
+      if (!pages.querySelector("table"))
+        throw new Error("DOCX table is missing");
+      const image = pages.querySelector("img");
+      await wait(
+        () => image && image.complete && image.naturalWidth > 0,
+        "DOCX embedded image",
+      );
+      const page = sections[0];
+      if (getComputedStyle(page).userSelect !== "text")
+        throw new Error("DOCX text is not selectable");
+      const label =
+        document.querySelector(".file-docx-scale")?.textContent || "";
+      if (!/%$/.test(label)) throw new Error("DOCX zoom label is missing");
+      if (
+        page.getBoundingClientRect().width >
+        scroller.getBoundingClientRect().width + 1
+      )
+        throw new Error("DOCX page is wider than the pane");
+    }
     if (arg === "pdf") {
       const scaleOf = () => {
         const viewer = document.querySelector(".file-pdf .pdfViewer");
