@@ -50,6 +50,7 @@ import { NO_MODEL_ON_JOINED, closeAcpWorkers, isAcpSession, isAcpWorker, launchA
 import { joinedDeviceOf, requireWorkerDevice, resumeOnJoined, startOnJoined, steerAcpOnJoined, steerOnJoined, stopAcpOnJoined, stopOnJoined, type JoinedDevice } from "./joined.js";
 import { devicesWithRunningWorker, pullWorkerEvents } from "./joined-events.js";
 import { placeWorker, type PlaceDevice, type PlaceInput, type Placement } from "./place.js";
+import { workerDefaultsFor } from "./defaults.js";
 import { applyRunFact, ENDED_CAPABILITIES } from "./apply.js";
 import { continueOnLimit } from "./switch.js";
 import {
@@ -219,9 +220,9 @@ export function runEngineOf(engine: string | null): LaunchEngine {
 }
 
 export async function startWorkerNow(host: WorkerHost, caller: Caller, asked: Params<"worker.start">): Promise<Worker> {
-  const params = routedStart(host, caller, asked);
+  const fresh = readWorker(host.db, asked.id) === null;
+  const params = routedStart(host, caller, fresh ? applyWorkerDefaults(host, caller, asked) : asked);
   const launching = launchesOnStart(params);
-  const fresh = readWorker(host.db, params.id) === null;
   if (launching && fresh && params.device !== undefined && readDevice(host.db, params.device) === null) {
     throw new MethodError("not_found", `no device ${params.device}`);
   }
@@ -252,6 +253,26 @@ export async function startWorkerNow(host: WorkerHost, caller: Caller, asked: Pa
     host.hub.flush();
     return failed;
   }
+}
+
+function applyWorkerDefaults(
+  host: WorkerHost,
+  caller: Caller,
+  params: Params<"worker.start">,
+): Params<"worker.start"> {
+  if (!LAUNCH_KINDS.has(params.kind) || params.status !== undefined || params.adapter !== undefined) return params;
+  if (params.engine !== undefined && params.model !== undefined) return params;
+  const bot = caller.kind === "bot" ? caller.botId : (params.bot ?? "");
+  const folder = params.folder ?? readSettings(host.db).folder ?? HOME_FOLDER;
+  const defaults = workerDefaultsFor(host.db, bot, folder);
+  const engine = params.engine ?? defaults.engine;
+  if (engine === undefined) return params;
+  const model = params.model ?? defaults.model;
+  return {
+    ...params,
+    engine,
+    ...(model === undefined ? {} : { model }),
+  };
 }
 
 function routedStart(host: WorkerHost, caller: Caller, params: Params<"worker.start">): Params<"worker.start"> {

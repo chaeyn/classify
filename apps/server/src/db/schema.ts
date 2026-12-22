@@ -2334,6 +2334,21 @@ CREATE TABLE approval_edits (
 );
 `,
   },
+  {
+    version: 98,
+    name: "worker_defaults",
+    sql: `
+CREATE TABLE worker_defaults (
+  scope TEXT NOT NULL CHECK (scope IN ('workspace', 'bot')),
+  target TEXT NOT NULL,
+  engine TEXT,
+  model TEXT,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (scope, target),
+  CHECK (engine IS NOT NULL OR model IS NOT NULL)
+);
+`,
+  },
 ];
 
 const latestMigration = MIGRATIONS.at(-1);

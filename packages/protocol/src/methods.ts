@@ -110,6 +110,7 @@ import {
   WORKER_KINDS,
   WORKER_STATUSES,
   worker,
+  workerDefault,
   workerEngine,
   workerLinks,
   workerModel,
@@ -711,6 +712,21 @@ export const METHODS = {
   "worker.list": {
     params: object({}, { bot: id, team: id, finishedBefore: timestamp }),
     result: object({ workers: array(worker) }),
+  },
+  "worker.default.list": {
+    params: object({}),
+    result: object({ defaults: array(workerDefault) }),
+  },
+  "worker.default.set": {
+    params: object(
+      { scope: oneOf(["workspace", "bot"]), target: string({ min: 1, max: 4096 }), key },
+      { engine: workerEngine, model: workerModel },
+    ),
+    result: workerDefault,
+  },
+  "worker.default.clear": {
+    params: object({ scope: oneOf(["workspace", "bot"]), target: string({ min: 1, max: 4096 }), key }),
+    result: empty,
   },
   "worker.start": {
     params: object(

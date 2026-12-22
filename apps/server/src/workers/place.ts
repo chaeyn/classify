@@ -77,10 +77,14 @@ function autoProblem(device: PlaceDevice, input: Pick<PlaceInput, "memoryFloor">
   return problemOf(device, input) ?? crowdedProblem(device);
 }
 
-export function workspacePinFor(pins: readonly WorkspacePin[], folder: string): string | null {
-  const covering = pins.filter((pin) => covers(pin.folder, folder));
+export function coveringEntry<T extends { readonly folder: string }>(entries: readonly T[], folder: string): T | null {
+  const covering = entries.filter((entry) => covers(entry.folder, folder));
   if (covering.length === 0) return null;
-  return covering.reduce((best, pin) => (trimmed(pin.folder).length > trimmed(best.folder).length ? pin : best)).device;
+  return covering.reduce((best, entry) => (trimmed(entry.folder).length > trimmed(best.folder).length ? entry : best));
+}
+
+export function workspacePinFor(pins: readonly WorkspacePin[], folder: string): string | null {
+  return coveringEntry(pins, folder)?.device ?? null;
 }
 
 function pinned(input: PlaceInput, id: string, reason: string): Placement {

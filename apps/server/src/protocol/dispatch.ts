@@ -23,6 +23,7 @@ import {
   updateWorker,
 } from "../workers/workers.js";
 import { rerunWorkerNow, startWorkerNow, steerWorkerNow, stopBotWorkers, stopWorkerNow } from "../workers/launch.js";
+import { clearWorkerDefault, listWorkerDefaults, setWorkerDefault } from "../workers/defaults.js";
 import { switchWorkerAccount } from "../workers/switch.js";
 import { armAdapter, setAdapterKey, syncAdapters } from "../workers/adapters.js";
 import { deleteBotFile, listBotFiles, provisionBotFolder, readBotFile, removeBotFolder, writeBotFile } from "../bots/files.js";
@@ -649,6 +650,9 @@ const HANDLERS: { readonly [M in MethodName]?: Handler<M> } = {
     return listEnvSettings(db, bot);
   },
   "worker.list": ({ db }, caller, params) => listWorkersFor(db, caller, params.bot, params.finishedBefore, params.team),
+  "worker.default.list": ({ db }) => atSeq(db, () => ({ defaults: listWorkerDefaults(db) })),
+  "worker.default.set": ({ db, now }, _caller, params) => setWorkerDefault(db, params, now().toISOString()),
+  "worker.default.clear": ({ db }, _caller, params) => clearWorkerDefault(db, params),
   "worker.start": async (services, caller, params) => {
     const worker = await startWorkerNow(services, caller, params);
     if (params.adapter === undefined) return worker;

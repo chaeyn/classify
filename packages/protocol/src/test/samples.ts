@@ -31,6 +31,7 @@ import type {
   SkillProposal,
   SkillRun,
   Worker,
+  WorkerDefault,
   Turn,
   Wake,
 } from "../model.js";
@@ -501,6 +502,13 @@ export const sampleJoinedDevice: Device = {
 };
 
 export const samplePin: Pin = { scope: "bot", target: "bot-test", device: "dev-1" };
+
+export const sampleWorkerDefault: WorkerDefault = {
+  scope: "bot",
+  target: "bot-test",
+  engine: "claude",
+  model: "deep",
+};
 
 export const sampleAgent: Agent = {
   device: "dev-1",
@@ -1430,6 +1438,15 @@ export const METHOD_SAMPLES: MethodSamples = {
     ],
     result: [{ workers: [sampleWorker] }],
   },
+  "worker.default.list": {
+    params: [{}],
+    result: [{ defaults: [sampleWorkerDefault, { scope: "workspace", target: "/srv/work", model: "fast" }] }],
+  },
+  "worker.default.set": {
+    params: [{ scope: "bot", target: "bot-test", engine: "claude", model: "deep", key: "k-wd1" }],
+    result: [sampleWorkerDefault],
+  },
+  "worker.default.clear": { params: [{ scope: "bot", target: "bot-test", key: "k-wd2" }], result: [{}] },
   "worker.start": {
     params: [
       { id: "worker-1", title: "Review", kind: "cloud-agent", prompt: "Review the change" },

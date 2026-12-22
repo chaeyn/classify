@@ -190,6 +190,80 @@ prompt=""`);
     expect(readFileSync(argsLog, "utf8")).toContain("--model\nsonnet\n");
   }, 60_000);
 
+  it("applies a bot default engine and task model when a start omits them, and lets explicit flags win", async () => {
+    const world = await bootTmuxWorld();
+    const { db } = world.services;
+    db.prepare("INSERT INTO accounts (id, provider, kind, label, status, model_list_state) VALUES ('acct-claude', 'claude', 'agent', 'Claude', 'signed-in', 'fresh')").run();
+    db.prepare(
+      `INSERT INTO models (account_id, model_id, name, effort_levels, context_size, fetched_at)
+       VALUES ('acct-claude', 'sonnet', 'sonnet', '[]', NULL, ?)`,
+    ).run(PAIRED_AT);
+    updateSettings(db, {
+      key: "model", task: { tier: "deep", model: { account: "acct-claude", model: "claude-sonnet-5-6" } },
+    }, PAIRED_AT);
+    const bin = (world.runEnv.PATH ?? "").split(delimiter)[0] ?? "";
+    const argsLog = join(world.work, "model-args.log");
+    const script = AGENT_SCRIPT.replace('prompt=""', String.raw`case " $* " in *" --model "*) printf '%s\n' "$@" > model-args.log ;; esac
+prompt=""`);
+    writeFileSync(join(bin, "claude"), script, { mode: 0o755 });
+    const socket = world.daemon.socketPath;
+    await callMethod(socket, "worker.default.set", {
+      scope: "bot", target: "bot-1", engine: "claude", model: "deep", key: "k-def-bot",
+    });
+    const started = await callMethod(socket, "worker.start", {
+      id: "wrk-default", title: "Hello", kind: "local-agent", prompt: "Say hello", bot: "bot-1", folder: world.work,
+    });
+    expect(started).toMatchObject({ status: "running", engine: "claude", model: "deep", device: world.primary });
+    await until(() => existsSync(argsLog), Boolean, "the fake CLI arguments");
+    expect(readFileSync(argsLog, "utf8")).toContain("--model\nsonnet\n");
+    const explicit = await callMethod(socket, "worker.start", {
+      id: "wrk-explicit", title: "Hello", kind: "local-agent", prompt: "Say hello", bot: "bot-1", folder: world.work,
+      engine: "claude-code", model: "custom-model",
+    });
+    expect(explicit).toMatchObject({ status: "running", engine: "claude-code", model: "custom-model" });
+    await until(
+      () => (existsSync(argsLog) ? readFileSync(argsLog, "utf8") : ""),
+      (log) => log.includes("custom-model"),
+      "the explicit model arguments",
+    );
+    expect(readFileSync(argsLog, "utf8")).toContain("--model\ncustom-model\n");
+  }, 60_000);
+
+  it("uses a folder default over a bot default, and starts with no default as before", async () => {
+    const world = await bootTmuxWorld();
+    const socket = world.daemon.socketPath;
+    await callMethod(socket, "worker.default.set", {
+      scope: "bot", target: "bot-1", engine: "claude", model: "bot-model", key: "k-def-bot",
+    });
+    await callMethod(socket, "worker.default.set", {
+      scope: "workspace", target: world.work, engine: "claude", model: "work-model", key: "k-def-work",
+    });
+    const workspace = await callMethod(socket, "worker.start", {
+      id: "wrk-work", title: "Hello", kind: "local-agent", prompt: "Say hello", bot: "bot-1", folder: world.work,
+    });
+    expect(workspace).toMatchObject({ status: "running", engine: "claude", model: "work-model" });
+    await callMethod(socket, "worker.default.clear", { scope: "workspace", target: world.work, key: "k-clear-work" });
+    const bot = await callMethod(socket, "worker.start", {
+      id: "wrk-bot-def", title: "Hello", kind: "local-agent", prompt: "Say hello", bot: "bot-1", folder: world.work,
+    });
+    expect(bot).toMatchObject({ status: "running", engine: "claude", model: "bot-model" });
+    await callMethod(socket, "worker.default.clear", { scope: "bot", target: "bot-1", key: "k-clear-bot" });
+    await callMethod(socket, "worker.default.set", {
+      scope: "workspace", target: world.work, model: "only-model", key: "k-def-model",
+    });
+    const explicitEngine = await callMethod(socket, "worker.start", {
+      id: "wrk-model", title: "Hello", kind: "local-agent", prompt: "Say hello", bot: "bot-1", folder: world.work, engine: "claude",
+    });
+    expect(explicitEngine).toMatchObject({ status: "running", engine: "claude", model: "only-model" });
+    await callMethod(socket, "worker.default.clear", { scope: "workspace", target: world.work, key: "k-clear-model" });
+    const plain = await refusal(() =>
+      callMethod(socket, "worker.start", {
+        id: "wrk-plain", title: "Hello", kind: "local-agent", prompt: "Say hello", bot: "bot-1", folder: world.work,
+      }),
+    );
+    expect(plain).toEqual({ code: "invalid_params", message: "a launched worker needs an engine" });
+  }, 60_000);
+
   it("ends a Worker by the agent's exit code and never reopens a failed one", async () => {
     const world = await bootTmuxWorld();
     await record(world, "wrk-ok", "claude-code");
