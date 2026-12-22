@@ -335,6 +335,7 @@ function systemdUnit(options: {
     `ExecStart=${systemdWord(options.execPath)} ${SEMI_SPACE_FLAG} ${systemdWord(options.scriptPath)} ${serve}`,
     `Environment=${systemdWord(`MARU_HOME=${options.dataDir}`)}`,
     `Environment=${systemdWord(`PATH=${options.path}`)}`,
+    "Environment=MALLOC_ARENA_MAX=2",
     "Restart=on-failure",
     "RestartSec=2",
     "KillMode=process",

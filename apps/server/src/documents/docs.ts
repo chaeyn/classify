@@ -3,6 +3,7 @@ import { yjs } from "../lazy/yjs.js";
 
 export const DOC_CACHE_LIMIT = 64;
 export const DOC_IDLE_MS = 10 * 60 * 1000;
+export const DOC_SWEEP_MS = 60 * 1000;
 
 interface Entry {
   doc: Y.Doc;
@@ -19,7 +20,7 @@ export class DocCache {
   get(id: string, now: number, load: () => Y.Doc): Y.Doc {
     const hit = this.#fresh(id, now);
     if (hit !== null) return hit;
-    this.#evictIdle(now);
+    this.evictIdle(now);
     while (this.#docs.size >= DOC_CACHE_LIMIT) this.#dropOldest();
     const doc = load();
     this.#docs.set(id, { doc, used: now });
@@ -32,7 +33,7 @@ export class DocCache {
 
   insert(id: string, doc: Y.Doc, now: number): void {
     this.#drop(id);
-    this.#evictIdle(now);
+    this.evictIdle(now);
     while (this.#docs.size >= DOC_CACHE_LIMIT) this.#dropOldest();
     this.#docs.set(id, { doc, used: now });
   }
@@ -58,10 +59,14 @@ export class DocCache {
     return hit.doc;
   }
 
-  #evictIdle(now: number): void {
+  evictIdle(now: number): number {
+    let dropped = 0;
     for (const [id, entry] of [...this.#docs]) {
-      if (now - entry.used >= DOC_IDLE_MS) this.#drop(id);
+      if (now - entry.used < DOC_IDLE_MS) continue;
+      this.#drop(id);
+      dropped += 1;
     }
+    return dropped;
   }
 
   #dropOldest(): void {

@@ -1,4 +1,4 @@
-import { mcpClient, mcpClientSync, type McpClientModule } from "../lazy/mcp.js";
+import { mcpClient, type McpClientModule } from "../lazy/mcp.js";
 import {
   gatewayResource,
   parseGatewayUrl,
@@ -167,12 +167,12 @@ export function sealSecretValues(seal: OAuthSeal): readonly string[] {
 }
 
 export function unionScopes(current: readonly string[], required: string | undefined): string[] {
-  const joined = mcpClientSync().computeScopeUnion(current.join(" "), required);
-  if (joined === undefined) return [...current];
-  return joined
-    .split(" ")
-    .filter((item) => item.length > 0 && item.length <= OAUTH_SCOPE_CHARS_MAX)
-    .slice(0, OAUTH_SCOPES_MAX);
+  const seen = new Set<string>();
+  for (const scope of [current.join(" "), required ?? ""]) {
+    for (const token of scope.split(/\s+/u)) if (token.length > 0) seen.add(token);
+  }
+  if (seen.size === 0) return [...current];
+  return [...seen].filter((item) => item.length > 0 && item.length <= OAUTH_SCOPE_CHARS_MAX).slice(0, OAUTH_SCOPES_MAX);
 }
 
 export function scopesNote(scopes: readonly string[]): string | null {

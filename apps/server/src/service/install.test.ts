@@ -51,6 +51,7 @@ describe("maru service install", () => {
     expect(unit.split("\n").some((line) => line.startsWith("User="))).toBe(false);
     expect(unit.split("\n").some((line) => line.startsWith("LoadCredential=") || line.startsWith("SetCredential="))).toBe(false);
     expect(unit).toContain(`ExecStart=${EXEC} --max-semi-space-size=1 ${SCRIPT} serve`);
+    expect(unit).toContain("Environment=MALLOC_ARENA_MAX=2\n");
     expect(environmentValue(unit)).toBe(dataDir);
     expect(permissionBits((await stat(installed.unitPath)).mode)).toBe(0o644);
     expect(permissionBits((await stat(unitDir)).mode)).toBe(0o700);
@@ -588,6 +589,7 @@ describe("the PATH in the service file", () => {
     expect(plist).not.toContain(LOGIN_PATH);
     const linux = await installService({ ...options(home, dataDir, recordingRunner([]), { path: next }), ...joined });
     expect(await readFile(linux.unitPath, "utf8")).toContain(`Environment=PATH=${next}\n`);
+    expect(await readFile(linux.unitPath, "utf8")).toContain("Environment=MALLOC_ARENA_MAX=2\n");
   });
 
   it("falls back to the process PATH, then to the system directories, and never writes an empty PATH", async () => {

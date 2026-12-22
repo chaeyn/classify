@@ -8,7 +8,7 @@ import { MethodError } from "../protocol/errors.js";
 import { Hub, type Subscriber } from "../protocol/hub.js";
 import { decodeBase64Url, encodeBase64Url } from "./bytes.js";
 import { compactDocument, compactPending } from "./compact.js";
-import { loadDocumentDoc } from "./docs.js";
+import { DOC_IDLE_MS, loadDocumentDoc } from "./docs.js";
 import { BODY_LIMIT_BYTES, BODY_LIMIT_REASON, PUSH_LIMIT_BYTES, PUSH_LIMIT_REASON } from "./limits.js";
 import { countDocumentUpdates, readDocumentRow } from "./record.js";
 import { closeDocumentStore, documentStore } from "./store.js";
@@ -206,6 +206,18 @@ describe("document store", () => {
     recovered.getText("body").insert(0, "ok");
     const seq = store.push({ id: "document-1", update: encodeBase64Url(Y.encodeStateAsUpdate(recovered, mark)), key: "body" }, local);
     expect(seq.seq).toBeGreaterThan(0);
+  });
+
+  it("drops cached documents after 10 idle minutes without another request", () => {
+    vi.useFakeTimers();
+    const started = Date.parse("2026-01-02T03:04:05.000Z");
+    const { clock, store } = openWorld();
+    clock.at = new Date(started);
+    store.create(page("document-idle", "create-idle", { body: "text" }), local);
+    expect(store.openDocuments()).toBe(1);
+    clock.at = new Date(started + DOC_IDLE_MS);
+    vi.advanceTimersByTime(60_000);
+    expect(store.openDocuments()).toBe(0);
   });
 
   it("stores at most 11 document events across 10 seconds of typing", () => {

@@ -477,6 +477,7 @@ export async function startSdkWorker(options: SdkWorkerOptions): Promise<SdkWork
     async stop(): Promise<void> {
       if (run.ended) return;
       run.stopping = true;
+      input.end();
       await query.interrupt().catch(() => undefined);
       query.close();
       abort.abort();
