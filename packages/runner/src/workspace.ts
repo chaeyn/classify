@@ -122,6 +122,10 @@ if [ -f "$dir/env.sh" ]; then
   set +a
   rm -f "$dir/env.sh"
 fi
+tmp="$dir/tmp"
+[ -d "$tmp" ] || mkdir -m 700 "$tmp" || exit 1
+TMPDIR="$tmp"
+export TMPDIR
 "$cli" "$@" -- "$(cat "$dir/prompt.txt")"
 code=$?
 printf '%s\\n' "$code" > "$dir/exit_code"
@@ -228,6 +232,7 @@ until mkdir -m 700 "$key" 2>/dev/null; do
   key="$base-$n"
 done
 dir="$root/$key"
+mkdir -m 700 "$dir/tmp" || { echo 'E no-root'; exit 0; }
 ${envFileScript(plan)}cat > "$dir/prompt.txt" <<'${delimiter}'
 ${plan.prompt}
 ${delimiter}
@@ -368,13 +373,20 @@ export async function listTerminals(
   source: RunsSource,
   onRead?: (read: TerminalsRead) => void,
 ): Promise<TerminalSummary[] | null> {
-  const result = await source.tmux([
-    'list-windows',
-    '-t',
-    `=${TERMINAL_SESSION}`,
-    '-F',
-    '#{@maru-id}\t#{window_name}\t#{pane_current_path}\t#{pane_dead}\t#{pane_dead_status}',
-  ])
+  const local = source.location.kind === 'local'
+  const result = await source.tmux(
+    withTmuxSocket(
+      TERMINAL_SESSION,
+      [
+        'list-windows',
+        '-t',
+        `=${TERMINAL_SESSION}`,
+        '-F',
+        '#{@maru-id}\t#{window_name}\t#{pane_current_path}\t#{pane_dead}\t#{pane_dead_status}',
+      ],
+      local,
+    ),
+  )
   if (!result.ok) {
     onRead?.({ result, lines: 0, terminals: [] })
     return result.unanswered ? null : []
@@ -389,16 +401,22 @@ export async function listTerminals(
     let ended: TerminalSummary['ended']
     if (dead === '1') {
       const status = Number.parseInt(deadStatus.trim(), 10)
-      const captured = await source.tmux([
-        'capture-pane',
-        '-p',
-        '-S',
-        '-',
-        '-E',
-        '-',
-        '-t',
-        `=${TERMINAL_SESSION}:=${id}`,
-      ])
+      const captured = await source.tmux(
+        withTmuxSocket(
+          TERMINAL_SESSION,
+          [
+            'capture-pane',
+            '-p',
+            '-S',
+            '-',
+            '-E',
+            '-',
+            '-t',
+            `=${TERMINAL_SESSION}:=${id}`,
+          ],
+          local,
+        ),
+      )
       ended = {
         code: Number.isInteger(status) ? status : null,
         output: captured.ok ? outputTail(captured.stdout) : '',
@@ -431,30 +449,33 @@ export function openTerminalScript(
   folder: string,
   shell?: string,
   command?: readonly string[],
+  local = false,
 ): string {
   const name = shellQuote(id)
   const session = shellQuote(TERMINAL_SESSION)
+  const socket = socketOfSession(TERMINAL_SESSION, local)
+  const tmux = socket === null ? 'tmux' : `tmux -L ${shellQuote(socket)}`
   const shellWord = shell === undefined ? '"${SHELL:-/bin/sh}"' : shellQuote(shell)
   const typed =
     command === undefined || command.length === 0
       ? ''
-      : `tmux send-keys -t =${session}:=${name} -l -- ${shellQuote(shellJoin(command))} || { echo 'E tmux'; exit 0; }
-tmux send-keys -t =${session}:=${name} Enter || { echo 'E tmux'; exit 0; }
+      : `${tmux} send-keys -t =${session}:=${name} -l -- ${shellQuote(shellJoin(command))} || { echo 'E tmux'; exit 0; }
+${tmux} send-keys -t =${session}:=${name} Enter || { echo 'E tmux'; exit 0; }
 `
   return `${PATH_PRELUDE}cd ${shellPath(folder)} 2>/dev/null || { echo 'E no-folder'; exit 0; }
 command -v tmux >/dev/null 2>&1 || { echo 'E no-tmux'; exit 0; }
 dir=$(pwd)
-if tmux has-session -t =${session} 2>/dev/null; then
-  tmux new-window -d -t =${session}: -n ${name} -c "$dir" 'sleep 86400'
+if ${tmux} has-session -t =${session} 2>/dev/null; then
+  ${tmux} new-window -d -t =${session}: -n ${name} -c "$dir" 'sleep 86400'
 else
-  tmux new-session -d -s ${session} -n ${name} -c "$dir" 'sleep 86400'
+  ${tmux} new-session -d -s ${session} -n ${name} -c "$dir" 'sleep 86400'
 fi || { echo 'E tmux'; exit 0; }
-tmux set-option -w -t =${session}:=${name} remain-on-exit on
-tmux set-option -w -t =${session}:=${name} automatic-rename off
-tmux set-option -w -t =${session}:=${name} allow-rename off
-tmux set-option -w -t =${session}:=${name} alternate-screen off
-tmux set-option -w -t =${session}:=${name} @maru-id ${name}
-tmux respawn-window -k -t =${session}:=${name} -c "$dir" ${shellWord} -l || { echo 'E tmux'; exit 0; }
+${tmux} set-option -w -t =${session}:=${name} remain-on-exit on
+${tmux} set-option -w -t =${session}:=${name} automatic-rename off
+${tmux} set-option -w -t =${session}:=${name} allow-rename off
+${tmux} set-option -w -t =${session}:=${name} alternate-screen off
+${tmux} set-option -w -t =${session}:=${name} @maru-id ${name}
+${tmux} respawn-window -k -t =${session}:=${name} -c "$dir" ${shellWord} -l || { echo 'E tmux'; exit 0; }
 ${typed}printf 'D\\t%s\\t%s\\n' "$(command -v tmux)" "$(tmux -V 2>&1)"
 printf 'O\\t%s\\n' "$dir"
 `

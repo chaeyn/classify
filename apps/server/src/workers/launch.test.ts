@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { delimiter, join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { delimiter, dirname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Worker } from "@chaeyn/maru-protocol";
@@ -167,6 +167,39 @@ describe("launchWorker and checkWorker", () => {
     expect(await checkWorker(world.services, "wrk-1", true)).toEqual(gone);
   }, 60_000);
 
+  it("points a Worker's scratch TMPDIR at its run folder under the data directory", async () => {
+    const world = await bootTmuxWorld();
+    const bin = (world.runEnv.PATH ?? "").split(delimiter)[0] ?? "";
+    writeFileSync(
+      join(bin, "claude"),
+      `#!/bin/sh
+prompt=""
+for prompt in "$@"; do :; done
+dir=$(printf '%s\n' "$prompt" | sed -n 's/^Maru run folder: //p')
+printf '%s\n' "$TMPDIR" > "$dir/tmpdir"
+printf 'ready\n'
+while IFS= read -r line; do
+  case "$line" in quit) exit 0 ;; esac
+done
+`,
+      { mode: 0o755 },
+    );
+    await record(world, "wrk-tmp", "claude");
+    const launched = await launchWorker(world.services, "wrk-tmp", { device: world.primary, folder: world.work });
+    if (launched.tmux === null) throw new Error("no tmux target");
+    const runDir = join(world.dataDir, "runs", launched.tmux.slice(launched.tmux.lastIndexOf(":") + 1));
+    const seen = await until(() => {
+      const path = join(runDir, "tmpdir");
+      return existsSync(path) ? readFileSync(path, "utf8").trim() : null;
+    }, (value) => value !== null, "the Worker TMPDIR");
+    if (seen === null) throw new Error("no Worker TMPDIR");
+    expect(seen).toBe(join(runDir, "tmp"));
+    expect(seen.startsWith(join(world.dataDir, "runs"))).toBe(true);
+    expect(statSync(join(runDir, "tmp")).mode & 0o777).toBe(0o700);
+    await until(() => checkWorker(world.services, "wrk-tmp"), (worker) => worker?.status === "running", "the Worker to start");
+    killWindow(world.runEnv, launched.tmux);
+  }, 60_000);
+
   it("passes the reported Claude model to a Worker using a saved task model", async () => {
     const world = await bootTmuxWorld();
     const { db } = world.services;
@@ -176,7 +209,7 @@ describe("launchWorker and checkWorker", () => {
        VALUES ('acct-claude', 'sonnet', 'sonnet', '[]', NULL, ?)`,
     ).run(PAIRED_AT);
     updateSettings(db, {
-      key: "model", task: { tier: "default", model: { account: "acct-claude", model: "claude-sonnet-5-5" } },
+      key: "model", task: { tier: "default", model: { account: "acct-claude", model: "claude-sonnet-5-6" } },
     }, PAIRED_AT);
     const bin = (world.runEnv.PATH ?? "").split(delimiter)[0] ?? "";
     const argsLog = join(world.work, "model-args.log");
@@ -188,6 +221,84 @@ prompt=""`);
     expect(launched.status).toBe("running");
     await until(() => existsSync(argsLog), Boolean, "the fake CLI arguments");
     expect(readFileSync(argsLog, "utf8")).toContain("--model\nsonnet\n");
+  }, 60_000);
+
+  it("applies a bot default engine and task model when a start omits them, and lets explicit flags win", async () => {
+    const world = await bootTmuxWorld();
+    const { db } = world.services;
+    db.prepare("INSERT INTO accounts (id, provider, kind, label, status, model_list_state) VALUES ('acct-claude', 'claude', 'agent', 'Claude', 'signed-in', 'fresh')").run();
+    db.prepare(
+      `INSERT INTO models (account_id, model_id, name, effort_levels, context_size, fetched_at)
+       VALUES ('acct-claude', 'sonnet', 'sonnet', '[]', NULL, ?)`,
+    ).run(PAIRED_AT);
+    updateSettings(db, {
+      key: "model", task: { tier: "deep", model: { account: "acct-claude", model: "claude-sonnet-5-6" } },
+    }, PAIRED_AT);
+    const bin = (world.runEnv.PATH ?? "").split(delimiter)[0] ?? "";
+    const argsLog = join(world.work, "model-args.log");
+    const script = AGENT_SCRIPT.replace('prompt=""', String.raw`case " $* " in *" --model "*) printf '%s\n' "$@" > model-args.log ;; esac
+prompt=""`);
+    writeFileSync(join(bin, "claude"), script, { mode: 0o755 });
+    const socket = world.daemon.socketPath;
+    await callMethod(socket, "worker.default.set", {
+      scope: "bot", target: "bot-1", engine: "claude", model: "deep", key: "k-def-bot",
+    });
+    const started = await callMethod(socket, "worker.start", {
+      id: "wrk-default", title: "Hello", kind: "local-agent", prompt: "Say hello", bot: "bot-1", folder: world.work,
+    });
+    expect(started).toMatchObject({ status: "running", engine: "claude", model: "deep", device: world.primary });
+    await until(() => existsSync(argsLog), Boolean, "the fake CLI arguments");
+    expect(readFileSync(argsLog, "utf8")).toContain("--model\nsonnet\n");
+    await callMethod(socket, "worker.finish", { id: "wrk-default", key: "k-default-done", status: "done" });
+    const explicit = await callMethod(socket, "worker.start", {
+      id: "wrk-explicit", title: "Hello", kind: "local-agent", prompt: "Say hello", bot: "bot-1", folder: world.work,
+      engine: "claude-code", model: "custom-model",
+    });
+    expect(explicit).toMatchObject({ status: "running", engine: "claude-code", model: "custom-model" });
+    await until(
+      () => (existsSync(argsLog) ? readFileSync(argsLog, "utf8") : ""),
+      (log) => log.includes("custom-model"),
+      "the explicit model arguments",
+    );
+    expect(readFileSync(argsLog, "utf8")).toContain("--model\ncustom-model\n");
+  }, 60_000);
+
+  it("uses a folder default over a bot default, and starts with no default as before", async () => {
+    const world = await bootTmuxWorld();
+    const socket = world.daemon.socketPath;
+    await callMethod(socket, "worker.default.set", {
+      scope: "bot", target: "bot-1", engine: "claude", model: "bot-model", key: "k-def-bot",
+    });
+    await callMethod(socket, "worker.default.set", {
+      scope: "workspace", target: world.work, engine: "claude", model: "work-model", key: "k-def-work",
+    });
+    const workspace = await callMethod(socket, "worker.start", {
+      id: "wrk-work", title: "Hello", kind: "local-agent", prompt: "Say hello", bot: "bot-1", folder: world.work,
+    });
+    expect(workspace).toMatchObject({ status: "running", engine: "claude", model: "work-model" });
+    await callMethod(socket, "worker.finish", { id: "wrk-work", key: "k-work-done", status: "done" });
+    await callMethod(socket, "worker.default.clear", { scope: "workspace", target: world.work, key: "k-clear-work" });
+    const bot = await callMethod(socket, "worker.start", {
+      id: "wrk-bot-def", title: "Hello", kind: "local-agent", prompt: "Say hello", bot: "bot-1", folder: world.work,
+    });
+    expect(bot).toMatchObject({ status: "running", engine: "claude", model: "bot-model" });
+    await callMethod(socket, "worker.finish", { id: "wrk-bot-def", key: "k-bot-def-done", status: "done" });
+    await callMethod(socket, "worker.default.clear", { scope: "bot", target: "bot-1", key: "k-clear-bot" });
+    await callMethod(socket, "worker.default.set", {
+      scope: "workspace", target: world.work, model: "only-model", key: "k-def-model",
+    });
+    const explicitEngine = await callMethod(socket, "worker.start", {
+      id: "wrk-model", title: "Hello", kind: "local-agent", prompt: "Say hello", bot: "bot-1", folder: world.work, engine: "claude",
+    });
+    expect(explicitEngine).toMatchObject({ status: "running", engine: "claude", model: "only-model" });
+    await callMethod(socket, "worker.finish", { id: "wrk-model", key: "k-model-done", status: "done" });
+    await callMethod(socket, "worker.default.clear", { scope: "workspace", target: world.work, key: "k-clear-model" });
+    const plain = await refusal(() =>
+      callMethod(socket, "worker.start", {
+        id: "wrk-plain", title: "Hello", kind: "local-agent", prompt: "Say hello", bot: "bot-1", folder: world.work,
+      }),
+    );
+    expect(plain).toEqual({ code: "invalid_params", message: "a launched worker needs an engine" });
   }, 60_000);
 
   it("ends a Worker by the agent's exit code and never reopens a failed one", async () => {
@@ -316,12 +427,14 @@ describe("worker.start", () => {
     expect(tmuxWindows(world.runEnv)).toEqual([started.tmux]);
     expect((await callMethod(socket, "worker.start", params)).tmux).toBe(started.tmux);
     expect(tmuxWindows(world.runEnv)).toEqual([started.tmux]);
+    await callMethod(socket, "worker.finish", { id: "wrk-1", key: "k-1-done", status: "done" });
 
     const home = await callMethod(socket, "worker.start", { ...bare, id: "wrk-home" });
     expect(home).toMatchObject({ status: "running", folder: "~" });
     await callMethod(socket, "settings.update", { key: "k-set", folder: world.work });
     const preset = await callMethod(socket, "worker.start", { ...bare, id: "wrk-preset" });
     expect(preset).toMatchObject({ status: "running", folder: world.work });
+    await callMethod(socket, "worker.finish", { id: "wrk-preset", key: "k-preset-done", status: "done" });
 
     const recorded = await callMethod(socket, "worker.start", { ...bare, id: "wrk-nope", engine: "nope" });
     expect(recorded).toMatchObject({ status: "running", tmux: null, device: null, capabilities: LIVE });
@@ -351,6 +464,89 @@ describe("worker.start", () => {
     );
     expect(ok).toEqual({ exitCode: 0, stdout: "started wrk-cli\n", stderr: "" });
     expect((await read(world, "wrk-cli")).status).toBe("running");
+  }, 60_000);
+});
+
+describe("Worker folders and worktrees", () => {
+  it("refuses a second Worker in the folder a running Worker already uses on the same device", async () => {
+    const world = await bootTmuxWorld();
+    const socket = world.daemon.socketPath;
+    const params = { ...BARE, folder: world.work };
+    const first = await callMethod(socket, "worker.start", { ...params, id: "wrk-a" });
+    expect(first).toMatchObject({ status: "running", folder: world.work });
+    expect(await refusal(() => callMethod(socket, "worker.start", { ...params, id: "wrk-b" }))).toEqual({
+      code: "conflict",
+      message: `a Worker wrk-a is already running in ${world.work} on the device primary. Start with worktree to use its own git worktree, or choose another folder.`,
+    });
+    await expect(read(world, "wrk-b")).rejects.toThrow("no worker wrk-b");
+    const other = join(world.work, "other");
+    mkdirSync(other);
+    const second = await callMethod(socket, "worker.start", { ...params, id: "wrk-c", folder: other });
+    expect(second).toMatchObject({ status: "running", folder: other });
+  }, 60_000);
+
+  it("starts the second Worker in its own git worktree with the worktree option", async () => {
+    const world = await bootTmuxWorld();
+    gitRepo(world);
+    const params = { ...BARE, folder: world.work };
+    const first = await callMethod(world.daemon.socketPath, "worker.start", { ...params, id: "wrk-a" });
+    expect(first).toMatchObject({ status: "running", folder: world.work });
+    const cli = await run(
+      [
+        "worker",
+        "start",
+        "--id",
+        "wrk-b",
+        "--bot",
+        "bot-1",
+        "--title",
+        "Worktree",
+        "--kind",
+        "local-agent",
+        "--prompt",
+        "Say hello",
+        "--engine",
+        "claude",
+        "--folder",
+        world.work,
+        "--worktree",
+      ],
+      { home: world.home, env: { MARU_HOME: world.dataDir } },
+    );
+    expect(cli).toEqual({ exitCode: 0, stdout: "started wrk-b\n", stderr: "" });
+    const worktree = join(dirname(world.work), "wt", "wrk-b");
+    expect(await read(world, "wrk-b")).toMatchObject({ status: "running", folder: worktree, device: world.primary });
+    expect(existsSync(join(worktree, "readme.txt"))).toBe(true);
+    expect(branchAt(world, worktree)).toBe("worker/wrk-b");
+    expect(branchAt(world, world.work)).toBe("main");
+    expect((await read(world, "wrk-a")).folder).toBe(world.work);
+  }, 60_000);
+
+  it("refuses worktree in a folder that is not a git repository", async () => {
+    const world = await bootTmuxWorld();
+    expect(await refusal(() => callMethod(world.daemon.socketPath, "worker.start", { ...BARE, id: "wrk-wt", folder: world.work, worktree: true }))).toEqual({
+      code: "invalid_params",
+      message: `the folder ${world.work} is not a git repository`,
+    });
+    await expect(read(world, "wrk-wt")).rejects.toThrow("no worker wrk-wt");
+  }, 60_000);
+
+  it("makes a per-Worker worktree the default in a git folder when the setting is on", async () => {
+    const world = await bootTmuxWorld();
+    gitRepo(world);
+    const now = world.services.now().toISOString();
+    updateSettings(world.services.db, { key: "k-worktree", worktree: true }, now);
+    const params = { ...BARE, folder: world.work };
+    const first = await callMethod(world.daemon.socketPath, "worker.start", { ...params, id: "wrk-a" });
+    const second = await callMethod(world.daemon.socketPath, "worker.start", { ...params, id: "wrk-b" });
+    expect(first).toMatchObject({ status: "running", folder: join(dirname(world.work), "wt", "wrk-a") });
+    expect(second).toMatchObject({ status: "running", folder: join(dirname(world.work), "wt", "wrk-b") });
+    const plain = join(dirname(world.work), "plain");
+    mkdirSync(plain);
+    const fallback = await callMethod(world.daemon.socketPath, "worker.start", { ...params, id: "wrk-plain", folder: plain });
+    expect(fallback).toMatchObject({ status: "running", folder: plain });
+    const explicitOff = await callMethod(world.daemon.socketPath, "worker.start", { ...params, id: "wrk-off", worktree: false });
+    expect(explicitOff).toMatchObject({ status: "running", folder: world.work });
   }, 60_000);
 });
 
@@ -592,9 +788,11 @@ describe("controls and the watcher", () => {
 
     const free = await callMethod(socket, "worker.start", { ...bare, id: "wrk-free", folder: world.work });
     expect(free).toMatchObject({ status: "running", device: world.primary, placement: "most free memory" });
+    await callMethod(socket, "worker.finish", { id: "wrk-free", key: "k-finish-free", status: "done" });
 
     const job = await callMethod(socket, "worker.start", { ...bare, id: "wrk-job", folder: world.work, device: world.primary });
     expect(job).toMatchObject({ status: "running", device: world.primary, placement: "pinned for this job" });
+    await callMethod(socket, "worker.finish", { id: "wrk-job", key: "k-finish-job", status: "done" });
 
     const revoked = await refusal(() => callMethod(socket, "worker.start", { ...bare, id: "wrk-revoked", folder: world.work, device: "dev-old" }));
     expect(revoked).toEqual({
@@ -793,6 +991,22 @@ printf '%s\\n' "$answer" > bypass.log
 printf '\\033[2J\\033[Hready\\n'
 while IFS= read -r line; do :; done
 `;
+
+function gitRepo(world: TmuxWorld): void {
+  const git = (...args: string[]): string =>
+    execFileSync("git", args, { cwd: world.work, env: world.runEnv, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  git("-c", "init.defaultBranch=main", "init", "-q");
+  writeFileSync(join(world.work, "readme.txt"), "hello\n");
+  git("add", "readme.txt");
+  git("-c", "user.email=test@example.com", "-c", "user.name=Test Person", "commit", "-qm", "init");
+}
+
+function branchAt(world: TmuxWorld, folder: string): string {
+  return execFileSync("git", ["-C", folder, "rev-parse", "--abbrev-ref", "HEAD"], {
+    env: world.runEnv,
+    encoding: "utf8",
+  }).trim();
+}
 
 async function record(world: TmuxWorld, id: string, engine: string, model?: string): Promise<Worker> {
   return callMethod(world.daemon.socketPath, "worker.start", {

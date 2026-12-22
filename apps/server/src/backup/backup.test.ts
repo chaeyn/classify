@@ -11,6 +11,7 @@ import { startDaemon, type RunningDaemon } from "../daemon/serve.js";
 import { removeTempHomes, tempHome } from "../daemon/temp-home.test-util.js";
 import { SCHEMA_VERSION } from "../db/schema.js";
 import { SECRETS_FILENAME } from "../secrets/names.js";
+import { backupData } from "./backup.js";
 
 const MESSAGE = "backup-message-text";
 const BOT_FILE = "bot-folder-fact";
@@ -194,6 +195,10 @@ describe("maru backup and restore", () => {
     writeFileSync(join(staging, "old.md"), "old\n");
     mkdirSync(join(seeded.dataDir, "runs", "tmp-night"), { recursive: true });
     writeFileSync(join(seeded.dataDir, "runs", "tmp-night", "scratch.txt"), "scratch\n");
+    mkdirSync(join(seeded.dataDir, "runs", "20260101-0000-kept", "tmp"), { recursive: true });
+    writeFileSync(join(seeded.dataDir, "runs", "20260101-0000-kept", "tmp", "scratch.txt"), "scratch\n");
+    mkdirSync(join(seeded.dataDir, "tmp", "junk"), { recursive: true });
+    writeFileSync(join(seeded.dataDir, "tmp", "junk", "scratch.txt"), "scratch\n");
     writeFileSync(join(seeded.dataDir, "runs", "kept.txt"), "kept\n");
     const elsewhere = join(seeded.home, "elsewhere");
     symlinkSync(elsewhere, join(seeded.dataDir, "plugins", "linked"));
@@ -209,6 +214,8 @@ describe("maru backup and restore", () => {
     expect(listing).toContain(longFile);
     expect(listing).not.toContain(".staging");
     expect(listing).not.toContain("tmp-night");
+    expect(listing).not.toContain("runs/20260101-0000-kept/tmp");
+    expect(listing).not.toContain("tmp/junk");
 
     const restored = join(seeded.home, "restored");
     const first = await run(["restore", file], { env: { MARU_HOME: restored }, home: seeded.home, platform: "linux" });
@@ -216,6 +223,8 @@ describe("maru backup and restore", () => {
     expect(readFileSync(join(restored, longFile), "utf8")).toBe("long\n");
     expect(readFileSync(join(restored, "runs", "kept.txt"), "utf8")).toBe("kept\n");
     expect(existsSync(join(restored, "runs", "tmp-night"))).toBe(false);
+    expect(existsSync(join(restored, "runs", "20260101-0000-kept", "tmp"))).toBe(false);
+    expect(existsSync(join(restored, "tmp"))).toBe(false);
     expect(existsSync(join(restored, "claude-accounts", "acct-1", "skills", "synced", "s1", ".staging"))).toBe(false);
     expect(readlinkSync(join(restored, "plugins", "linked"))).toBe(elsewhere);
     const memory = join(restored, "bots", "bot-9", "memory");
@@ -231,6 +240,21 @@ describe("maru backup and restore", () => {
     expect(lstatSync(carried).isDirectory()).toBe(true);
     expect(readFileSync(join(carried, "facts.md"), "utf8")).toBe("vault-fact\n");
     expect(existsSync(join(elsewhereRestore, "bot-memory"))).toBe(false);
+  });
+
+  it("stages a backup under the data directory and removes the scratch folder on failure", async () => {
+    const seeded = await seed();
+    await seeded.daemon.close();
+    const file = join(seeded.home, "failed.tar");
+    await expect(
+      backupData({
+        dataDir: seeded.dataDir,
+        file,
+        extra: [{ kind: "file", path: "extra.txt", mode: 0o600, source: join(seeded.home, "missing") }],
+      }),
+    ).rejects.toThrow();
+    expect(readdirSync(join(seeded.dataDir, "tmp"))).toEqual([]);
+    expect(existsSync(file)).toBe(false);
   });
 
   it("restores when server.sock is a regular file", async () => {

@@ -17,6 +17,7 @@ import {
   MODEL_LIST_MAX_AGE_MS,
   NO_ENDPOINT_ERROR,
   TIMEOUT_ERROR,
+  catalogNewerThanList,
   commitModelList,
   lastModelEventAt,
   latestFetchedAt,
@@ -287,7 +288,8 @@ function isDue(db: DatabaseSync, id: string, now: Date): boolean {
   if (header.state === "refreshing") return !refreshInFlight(db, id);
   if (header.state === "stale") return true;
   if (header.state === "failed") return readyAfterSignedOut(header) || older(lastModelEventAt(db, id), now);
-  return older(latestFetchedAt(db, id), now);
+  const fetchedAt = latestFetchedAt(db, id);
+  return older(fetchedAt, now) || catalogNewerThanList(header, fetchedAt);
 }
 
 function readyAfterSignedOut(header: ListHeader): boolean {

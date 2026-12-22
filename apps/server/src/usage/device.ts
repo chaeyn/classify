@@ -4,11 +4,12 @@ import { readAgent, readFailure, systemUsageDeps, type UsageDeps } from "./read.
 
 export function usageRequestHandlers(options: {
   readonly runEnv: NodeJS.ProcessEnv;
+  readonly dataDir?: string;
   readonly usage?: UsageDeps;
 }): { readonly "usage.read": DeviceRequestHandler<"usage.read"> } {
   return {
     "usage.read": async (params) => {
-      const deps = options.usage ?? systemUsageDeps(options.runEnv, () => new Date());
+      const deps = options.usage ?? systemUsageDeps(options.runEnv, () => new Date(), options.dataDir);
       try {
         const reading = await readAgent(engineName(params.agent), deps);
         return { plan: reading.plan, limits: [...reading.limits], unknown: reading.unknown };

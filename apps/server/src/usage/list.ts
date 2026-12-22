@@ -57,7 +57,7 @@ class UsageMonitor {
 
   constructor(services: UsageServices) {
     this.#services = services;
-    this.#local = services.usage ?? systemUsageDeps(services.runEnv, services.now);
+    this.#local = services.usage ?? systemUsageDeps(services.runEnv, services.now, services.dataDir);
     this.#seq = newestSeq(services.db);
     this.replan();
   }

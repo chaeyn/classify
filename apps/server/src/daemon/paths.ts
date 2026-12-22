@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { chmod, mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve, sep } from "node:path";
 import { DaemonError } from "./errors.js";
@@ -13,6 +14,7 @@ export const SOCKET_FILENAME = "server.sock";
 export const SERVER_KEY_FILENAME = "server.key";
 export const SERVER_NOISE_KEY_FILENAME = "server-noise.key";
 export const LOG_DIRNAME = "logs";
+export const SCRATCH_DIRNAME = "tmp";
 const LOG_FILENAME = "daemon.log";
 
 export const SOCKET_MODE = 0o600;
@@ -36,6 +38,26 @@ export function resolveDataDir(env: NodeJS.ProcessEnv, home: string = homedir())
   const classify = join(home, ".classify");
   if (existsSync(classify)) return classify;
   return join(home, ".maru");
+}
+
+export function scratchRoot(dataDir: string): string {
+  return join(resolve(dataDir), SCRATCH_DIRNAME);
+}
+
+export function scratchPath(dataDir: string, ...parts: string[]): string {
+  return join(scratchRoot(dataDir), ...parts);
+}
+
+export function scratchName(value: string): string {
+  const cleaned = value.replaceAll(/[^A-Za-z0-9._-]/g, "_").replace(/^\.+/, "_");
+  return cleaned.length > 0 ? cleaned : "scratch";
+}
+
+export async function ensureScratchDir(dataDir: string, ...parts: string[]): Promise<string> {
+  const dir = scratchPath(dataDir, ...parts);
+  await mkdir(dir, { recursive: true, mode: DIRECTORY_MODE });
+  await chmod(dir, DIRECTORY_MODE);
+  return dir;
 }
 
 export function dataPaths(dataDir: string): DataPaths {

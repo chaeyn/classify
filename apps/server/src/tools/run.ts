@@ -11,7 +11,7 @@ import type { EditableCall } from "../approvals/edit.js";
 import { TURN_TOKEN_ENV, tokenForTurn } from "../approvals/token.js";
 import { readBot } from "../bots/bots.js";
 import { FACTS_CAP, factsOverCapMessage } from "../bots/budget.js";
-import { DIRECTORY_MODE, FILE_MODE } from "../daemon/paths.js";
+import { DIRECTORY_MODE, FILE_MODE, ensureScratchDir, scratchName } from "../daemon/paths.js";
 import { errorCode } from "../daemon/errors.js";
 import { listStoredMessages } from "../conversations/messages.js";
 import { text, textOrNull } from "../db/rows.js";
@@ -305,6 +305,7 @@ async function runCall(env: ToolEnvironment, call: StoredToolCall): Promise<Tool
     classified.action,
     call.signal,
     env,
+    call.botId,
     call.turnId,
     call.conversationId,
   );
@@ -893,6 +894,7 @@ async function perform(
   action: Action,
   signal: AbortSignal,
   env: ToolEnvironment,
+  botId: string,
   turnId: string,
   conversationId: string,
 ): Promise<ToolOutcome> {
@@ -906,7 +908,7 @@ async function perform(
     case "search":
       return searchTool(folder, resolve(folder, action.path), action.query, secrets, signal);
     case "shell":
-      return runShell(action.command, folder, signal, env, turnId);
+      return runShell(action.command, folder, signal, env, botId, turnId);
     case "history":
       if (isAborted(signal)) return stopped();
       return searchHistory(env.db, historyConversation(env.db, conversationId), action.query, action.limit, env.dataDir);
@@ -1117,20 +1119,23 @@ function shellLimitMs(): number {
   return Number.isInteger(value) && value > 0 ? value : SHELL_LIMIT_DEFAULT_MS;
 }
 
-function runShell(
+async function runShell(
   command: string,
   cwd: string,
   signal: AbortSignal,
   env: ToolEnvironment,
+  botId: string,
   turnId: string,
 ): Promise<ToolOutcome> {
-  if (isAborted(signal)) return Promise.resolve(stopped());
+  if (isAborted(signal)) return stopped();
+  const scratch = await ensureScratchDir(env.dataDir, "bots", scratchName(botId));
+  if (isAborted(signal)) return stopped();
   return new Promise((resolvePromise) => {
     let child: ChildProcess;
     try {
       child = spawn("/bin/sh", ["-c", command], {
         cwd,
-        env: shellEnv(env.dataDir, turnId),
+        env: shellEnv(env.dataDir, scratch, turnId),
         detached: true,
         stdio: ["ignore", "pipe", "pipe"],
       });
@@ -1214,13 +1219,14 @@ function runShell(
   });
 }
 
-function shellEnv(dataDir: string, turnId: string): NodeJS.ProcessEnv {
+function shellEnv(dataDir: string, scratch: string, turnId: string): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const [key, value] of Object.entries(process.env)) {
     if (key === TURN_TOKEN_ENV || key === CREDENTIALS_DIRECTORY_ENV) continue;
     if (typeof value === "string") env[key] = value;
   }
   env["MARU_HOME"] = dataDir;
+  env["TMPDIR"] = scratch;
   const token = tokenForTurn(turnId);
   if (token !== null) env[TURN_TOKEN_ENV] = token;
   return env;

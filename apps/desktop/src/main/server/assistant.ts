@@ -86,7 +86,7 @@ const SEARCH_LIMIT = 20
 export type ServerAssistant = {
   apply(frame: EventFrame): void
   resume(): void
-  openSession(sessionKey: string): Promise<SessionHistory>
+  openSession(sessionKey: string, options?: { keepOlder?: boolean }): Promise<SessionHistory>
   loadOlder(sessionKey: string): Promise<SessionHistory>
   searchMessages(input: MessageSearchInput): Promise<MessageSearchResult>
   send(input: SendInput): Promise<SendResult>
@@ -400,7 +400,7 @@ export function conversationSessionKey(conversation: {
 export function createServerAssistant(deps: ServerAssistantDeps): ServerAssistant {
   const newId = deps.newId ?? randomUUID
   const live = new Map<string, Live>()
-  const loaded = new Map<string, { oldest: number | null; more: boolean }>()
+  const loaded = new Map<string, { oldest: number | null; newest: number | null; more: boolean }>()
   const reads = new Map<string, Set<Read>>()
   const unconfirmed = new Map<string, string>()
   const through = new Map<string, number>()
@@ -705,7 +705,16 @@ export function createServerAssistant(deps: ServerAssistantDeps): ServerAssistan
     }
   }
 
+  const noteNewest = (conversationId: string, seq: number) => {
+    const cursor = loaded.get(conversationId)
+    if (!cursor) return
+    if (cursor.newest === null || seq > cursor.newest) {
+      loaded.set(conversationId, { ...cursor, newest: seq })
+    }
+  }
+
   const pushRow = (row: ServerMessage) => {
+    noteNewest(row.conversation, row.seq)
     const [message] = draw([row])
     const sessionKey = sessionKeyOf(row.conversation)
     if (message && sessionKey) deps.emit({ type: 'message', sessionKey, message })
@@ -757,7 +766,7 @@ export function createServerAssistant(deps: ServerAssistantDeps): ServerAssistan
     }
   }
 
-  const readNewest = async (conversationId: string): Promise<SessionHistory> => {
+  const readNewest = async (conversationId: string, keepOlder = false): Promise<SessionHistory> => {
     const read: Read = { held: [] }
     const open = reads.get(conversationId) ?? new Set<Read>()
     open.add(read)
@@ -794,7 +803,35 @@ export function createServerAssistant(deps: ServerAssistantDeps): ServerAssistan
       else rows.push(frame.data)
     }
     through.set(conversationId, Math.max(through.get(conversationId) ?? 0, page.eventSeq))
-    loaded.set(conversationId, { oldest: page.messages[0]?.seq ?? null, more: page.more })
+    const firstPageSeq = page.messages[0]?.seq ?? null
+    const oldest = rows[0]?.seq ?? null
+    const newest = rows.reduce<number | null>(
+      (max, row) => (max === null || row.seq > max ? row.seq : max),
+      null,
+    )
+    const previous = loaded.get(conversationId)
+    const contiguous =
+      keepOlder &&
+      previous !== undefined &&
+      (firstPageSeq === null || (previous.newest !== null && firstPageSeq <= previous.newest + 1))
+    if (contiguous && previous !== undefined) {
+      loaded.set(conversationId, {
+        oldest: previous.oldest,
+        newest:
+          newest === null
+            ? previous.newest
+            : previous.newest === null
+              ? newest
+              : Math.max(previous.newest, newest),
+        more: previous.more,
+      })
+      return {
+        messages: withDrafts(draw(rows, page.turns, !page.more), conversationId),
+        hasMore: previous.more,
+        keepOlder: true,
+      }
+    }
+    loaded.set(conversationId, { oldest, newest, more: page.more })
     return {
       messages: withDrafts(draw(rows, page.turns, !page.more), conversationId),
       hasMore: page.more,
@@ -816,7 +853,10 @@ export function createServerAssistant(deps: ServerAssistantDeps): ServerAssistan
     }
     const open = reads.get(frame.data.conversation)
     if (open) for (const read of open) read.held.push(frame)
-    else pushRow(frame.data)
+    else {
+      noteNewest(frame.data.conversation, frame.data.seq)
+      pushRow(frame.data)
+    }
     applyRowToTurn(frame.data)
   }
 
@@ -937,17 +977,18 @@ export function createServerAssistant(deps: ServerAssistantDeps): ServerAssistan
     }
   }
 
-  const refresh = (conversationId: string) => {
+  const refresh = (conversationId: string, options: { reset?: boolean } = {}) => {
     const sessionKey = sessionKeyOf(conversationId)
     if (!sessionKey) return
-    readNewest(conversationId).then(
+    readNewest(conversationId, true).then(
       (page) =>
         deps.emit({
           type: 'backfill',
           sessionKey,
           messages: page.messages,
           hasMore: page.hasMore,
-          replace: true,
+          ...(page.keepOlder === true ? { keepOlder: true } : { replace: true }),
+          ...(options.reset === true ? { reset: true } : {}),
         }),
       () => undefined,
     )
@@ -985,7 +1026,8 @@ export function createServerAssistant(deps: ServerAssistantDeps): ServerAssistan
             routing.clear()
             emitRouting()
           }
-          for (const conversationId of loaded.keys()) refresh(conversationId)
+          through.clear()
+          for (const conversationId of loaded.keys()) refresh(conversationId, { reset: true })
           return
         default:
           return
@@ -1004,8 +1046,8 @@ export function createServerAssistant(deps: ServerAssistantDeps): ServerAssistan
           .catch(() => undefined)
       }
     },
-    async openSession(sessionKey) {
-      return readNewest(require(sessionKey).id)
+    async openSession(sessionKey, options) {
+      return readNewest(require(sessionKey).id, options?.keepOlder === true)
     },
     async loadOlder(sessionKey) {
       const { id } = require(sessionKey)
@@ -1013,7 +1055,11 @@ export function createServerAssistant(deps: ServerAssistantDeps): ServerAssistan
       if (!paging || !paging.more || paging.oldest === null) return { messages: [], hasMore: false }
       const page = await deps.call('conversation.read', { conversation: id, before: paging.oldest })
       for (const turn of page.turns) noteTurn(turn)
-      loaded.set(id, { oldest: page.messages[0]?.seq ?? paging.oldest, more: page.more })
+      loaded.set(id, {
+        oldest: page.messages[0]?.seq ?? paging.oldest,
+        newest: paging.newest,
+        more: page.more,
+      })
       return { messages: draw(page.messages, page.turns, !page.more), hasMore: page.more }
     },
     async searchMessages(input) {

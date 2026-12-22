@@ -80,6 +80,7 @@ import {
   keyedQueueAction,
   selectKeyedQueueFrom,
   selectRowSessionKeys,
+  selectTeamKeyedQueue,
   selectTeamRegenerable,
   selectRunningSubagentCount,
   selectStopping,
@@ -292,18 +293,14 @@ type ChatComposerProps = ComposerChromeProps & {
   onModelMenuOpenChange(open: boolean): void
 }
 
-function TeamChatComposer({ agent, onSend, ...props }: ComposerChromeProps) {
+function TeamChatComposer({ onSend, ...props }: Omit<ComposerChromeProps, 'agent'>) {
   const t = useT()
   const [voice] = useState(voiceInputDeps)
   return (
     <Composer
       {...props}
       voice={voice}
-      placeholder={
-        agent
-          ? t('chat.composer.placeholder', { name: agent.name })
-          : t('chat.composer.placeholderNoBot')
-      }
+      placeholder={t('chat.composer.placeholderTeam')}
       onSend={onSend}
     />
   )
@@ -558,6 +555,7 @@ function ConversationThread({
       label={t('chat.thread.label')}
       actions={actions}
       compactDirectActions={compactDirectActions}
+      teamThread={isGroup}
       compactWorkTrace={compactWorkTrace}
       mentionMembers={mentionMembers}
       mentionTeams={mentionTeams}
@@ -728,9 +726,13 @@ export function Conversation({
   )
   const queues = useAssistantSelector((current) => current.queues)
   const pendingQueues = useAssistantSelector((current) => current.pendingQueues)
+  const transcripts = state.transcripts
   const keyedQueue = useMemo(
-    () => selectKeyedQueueFrom(queues, pendingQueues, chatKeys),
-    [queues, pendingQueues, chatKeys],
+    () =>
+      isGroup && activeGroup
+        ? selectTeamKeyedQueue(queues, pendingQueues, activeGroup, transcripts)
+        : selectKeyedQueueFrom(queues, pendingQueues, chatKeys),
+    [isGroup, activeGroup, queues, pendingQueues, transcripts, chatKeys],
   )
   const queued = useMemo(() => keyedQueue.map((entry) => entry.item), [keyedQueue])
   const rowKeys = useMemo(
@@ -1312,7 +1314,6 @@ export function Conversation({
                 key={conversationId}
                 ref={composer}
                 draftKey={`chat:${conversationId}`}
-                agent={agent}
                 mentionMembers={mentionMembers}
                 mentionTeams={mentionTeams}
                 running={running}

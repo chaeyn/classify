@@ -127,12 +127,12 @@ export type Runner = (engine: EngineBinary, args: readonly string[]) => Promise<
 
 const VERSION_TIMEOUT_MS = 6_000;
 
-export function engineRunner(env: NodeJS.ProcessEnv): Runner {
+export function engineRunner(env: NodeJS.ProcessEnv, dataDir?: string): Runner {
   return async (engine, args) => {
     if (isAntigravityAuthProbe(engine.bin, args)) {
-      return { code: 0, stdout: await antigravityLocalAuthStdout(engine, env) };
+      return { code: 0, stdout: await antigravityLocalAuthStdout(engine, env, dataDir) };
     }
-    if (isAcpSessionProbe(args)) return { code: 0, stdout: await acpSessionProbeStdout(engine, args, env) };
+    if (isAcpSessionProbe(args)) return { code: 0, stdout: await acpSessionProbeStdout(engine, args, env, dataDir) };
     const located = await resolveEngine(engine, env);
     if (!located.found) return { code: null, stdout: "", checked: located.checked };
     return runCommand(located.path, args, withBinDir(env, located.path));

@@ -1,8 +1,8 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { ensureScratchDir } from "../daemon/paths.js";
 import { CUA_DRIVER_INSTALL, CUA_DRIVER_INSTALLER, CUA_DRIVER_PIN, pinnedRelease, type InstallerFile } from "../desktop/mac-pin.js";
 import { cuaDriverRoute, cuaRunner, type CuaDriverSource } from "../desktop/cua-bundled.js";
 import type { CommandResult, CommandRunner } from "../desktop/runner.js";
@@ -210,7 +210,7 @@ class Installer {
     await this.set({ id: "cua-driver", version: before.release, state: "installing", reason: null, command: CUA_DRIVER_INSTALL });
     const failed = (reason: string, version: string | null) =>
       this.settle({ id: "cua-driver", version, state: "failed", reason, command: CUA_DRIVER_INSTALL }, "failed", CUA_DRIVER_PIN);
-    const dir = await mkdtemp(join(tmpdir(), "maru-cua-installer-"));
+    const dir = await mkdtemp(join(await ensureScratchDir(this.options.dataDir, "deps"), "maru-cua-installer-"));
     try {
       const rejected = await this.fetchPinnedInstaller(dir);
       if (rejected !== null) {

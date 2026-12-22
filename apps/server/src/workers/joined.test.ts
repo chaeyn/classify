@@ -160,7 +160,9 @@ describe("a Worker on a joined device", () => {
     expect(await refusal(() => callMethod(socket, "worker.stop", { id: "wrk-drop", key: "k-stop-2" }))).toBe("unavailable");
     expect(await rowOf(socket, "wrk-drop")).toMatchObject({ status: "running", stopRequested: false });
 
-    const waiting = await callMethod(socket, "worker.start", { ...params, id: "wrk-wait", device: joined.device });
+    const waitingFolder = join(joined.work, "wait");
+    mkdirSync(waitingFolder);
+    const waiting = await callMethod(socket, "worker.start", { ...params, id: "wrk-wait", folder: waitingFolder, device: joined.device });
     expect(waiting).toMatchObject({
       status: "needs-input",
       progress: "the device test-box is offline",

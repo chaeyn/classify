@@ -57,10 +57,10 @@ function conversationOf(db: DatabaseSync): string {
 describe("manifest chat default", () => {
   it("reads the shipped default chat model and its efforts", () => {
     const chat = bundledChatDefault();
-    expect(chat?.slug).toBe("claude-opus-5-5");
-    expect(chat?.name).toBe("Claude Opus 5.5");
+    expect(chat?.slug).toBe("claude-opus-5-6");
+    expect(chat?.name).toBe("Claude Opus 5.6");
     expect(chat?.efforts).toEqual(["low", "medium", "high", "xhigh", "max"]);
-    expect(manifestChatDefault()?.slug).toBe("claude-opus-5-5");
+    expect(manifestChatDefault()?.slug).toBe("claude-opus-5-6");
     expect(manifestEfforts("gpt-5-4")).toEqual(["low", "medium", "high"]);
     expect(manifestEfforts("not-a-model")).toEqual([]);
   });
@@ -71,11 +71,11 @@ describe("manifest chat default", () => {
     insertModel(db, "acct", "claude-opus-4-6");
     insertModel(db, "acct", "claude-sonnet-4-6");
     insertModel(db, "acct", "claude-haiku-4-5");
-    insertModel(db, "acct", "claude-opus-5-5");
+    insertModel(db, "acct", "claude-opus-5-6");
     expect(syncTaskModels(db, NOW)).toBe(true);
     const tasks = readTaskModels(db);
     expect(tasks.default.model).toEqual({
-      model: "claude-opus-5-5",
+      model: "claude-opus-5-6",
     });
     expect(tasks.default.effort).toBe("medium");
     expect(tasks.default.chain).toEqual([{ model: "claude-sonnet-4-6" }]);
@@ -135,7 +135,7 @@ describe("manifest chat default", () => {
   it("resets the Default tier to the manifest model", () => {
     const db = open();
     insertAccount(db, "acct");
-    insertModel(db, "acct", "claude-opus-5-5");
+    insertModel(db, "acct", "claude-opus-5-6");
     insertModel(db, "acct", "claude-sonnet-4-6");
     insertModel(db, "acct", "claude-haiku-4-5");
     syncTaskModels(db, NOW);
@@ -156,7 +156,7 @@ describe("manifest chat default", () => {
       NOW,
     );
     expect(readTaskModels(db).default.model).toEqual({
-      model: "claude-opus-5-5",
+      model: "claude-opus-5-6",
     });
   });
 });

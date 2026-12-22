@@ -219,6 +219,136 @@ describe('Maru Server chat: history', () => {
     ])
   })
 
+  it('does not emit a backfill for a fresh open', async () => {
+    const h = await setup()
+    userRows(h.server, 5)
+    await h.chat.openSession(KEY)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(h.pushes.some((push) => push.type === 'backfill')).toBe(false)
+  })
+
+  it('keeps the older cursor and marks keepOlder when a refresh is contiguous', async () => {
+    const h = await setup()
+    userRows(h.server, 120)
+    await h.chat.openSession(KEY)
+    await h.chat.loadOlder(KEY)
+    h.server.cut()
+    h.server.userMessage(CONVERSATION, 'm-121', 'message 121')
+    h.server.trim()
+    await until(() => h.server.hellos.length === 2 && h.client.status().kind === 'connected')
+    await until(() => h.pushes.some((push) => push.type === 'backfill' && push.reset === true))
+    const backfill = h.pushes.findLast((push) => push.type === 'backfill')
+    expect(backfill).toMatchObject({ keepOlder: true, reset: true, hasMore: true })
+    expect(backfill?.type === 'backfill' && backfill.replace).toBeUndefined()
+    expect(ids(backfill?.type === 'backfill' ? backfill.messages : [])).toEqual(
+      Array.from({ length: 50 }, (_, index) => `m-${String(index + 72)}`),
+    )
+
+    const oldest = await h.chat.loadOlder(KEY)
+    expect(ids(oldest.messages)).toEqual(
+      Array.from({ length: 20 }, (_, index) => `m-${String(index + 1)}`),
+    )
+    const reads = h.server.requests.flatMap((request) =>
+      request.method === 'conversation.read' ? [request.params] : [],
+    )
+    expect(reads.at(-1)).toEqual({ conversation: CONVERSATION, before: 21 })
+  })
+
+  it('resets the older cursor and replaces when a refresh has a gap', async () => {
+    const h = await setup()
+    userRows(h.server, 120)
+    await h.chat.openSession(KEY)
+    h.server.cut()
+    for (let index = 121; index <= 180; index += 1) {
+      h.server.addRow({
+        kind: 'user',
+        id: `m-${String(index)}`,
+        conversation: CONVERSATION,
+        turn: null,
+        text: `message ${String(index)}`,
+        attachments: [],
+      })
+    }
+    h.server.trim()
+    await until(() => h.server.hellos.length === 2 && h.client.status().kind === 'connected')
+    await until(() => h.pushes.some((push) => push.type === 'backfill' && push.reset === true))
+    const backfill = h.pushes.findLast((push) => push.type === 'backfill')
+    expect(backfill).toMatchObject({ replace: true, reset: true, hasMore: true })
+    expect(backfill?.type === 'backfill' && backfill.keepOlder).toBeUndefined()
+    expect(ids(backfill?.type === 'backfill' ? backfill.messages : [])).toEqual(
+      Array.from({ length: 50 }, (_, index) => `m-${String(index + 131)}`),
+    )
+
+    const older = await h.chat.loadOlder(KEY)
+    expect(ids(older.messages)[0]).toBe('m-81')
+    expect(ids(older.messages).at(-1)).toBe('m-130')
+  })
+
+  it('advances the tracked newest seq on live message frames', async () => {
+    const h = await setup()
+    userRows(h.server, 120)
+    await h.chat.openSession(KEY)
+    for (let index = 121; index <= 180; index += 1) {
+      h.server.addRow({
+        kind: 'user',
+        id: `m-${String(index)}`,
+        conversation: CONVERSATION,
+        turn: null,
+        text: `message ${String(index)}`,
+        attachments: [],
+      })
+    }
+    await until(() => h.messages().some((row) => row.id === 'm-180'))
+
+    const refreshed = await h.chat.openSession(KEY, { keepOlder: true })
+    expect(refreshed.keepOlder).toBe(true)
+    expect(refreshed.hasMore).toBe(true)
+    const older = await h.chat.loadOlder(KEY)
+    expect(ids(older.messages)[0]).toBe('m-21')
+  })
+
+  it('refreshes every loaded conversation on reset with the reset flag', async () => {
+    const h = await setup()
+    userRows(h.server, 5)
+    await h.chat.openSession(KEY)
+    h.server.createBot('second', 'Second')
+    await until(() => h.client.roster().bots.some((bot) => bot.id === 'second'))
+    h.server.addRow({
+      kind: 'user',
+      id: 's-1',
+      conversation: 'second-main',
+      turn: null,
+      text: 'Second chat',
+      attachments: [],
+    })
+    await h.chat.openSession('agent:second:main')
+
+    h.server.cut()
+    h.server.addRow({
+      kind: 'user',
+      id: 'm-6',
+      conversation: CONVERSATION,
+      turn: null,
+      text: 'message 6',
+      attachments: [],
+    })
+    h.server.trim()
+    await until(() => h.server.hellos.length === 2 && h.client.status().kind === 'connected')
+    await until(() => {
+      const keys = new Set(
+        h.pushes.flatMap((push) =>
+          push.type === 'backfill' && push.reset === true ? [push.sessionKey] : [],
+        ),
+      )
+      return keys.has(KEY) && keys.has('agent:second:main')
+    })
+    const reset = h.pushes.filter((push) => push.type === 'backfill' && push.reset === true)
+    expect(reset.map((push) => (push.type === 'backfill' ? push.sessionKey : '')).sort()).toEqual(
+      [KEY, 'agent:second:main'].sort(),
+    )
+    expect(reset.every((push) => push.type === 'backfill' && push.keepOlder === true)).toBe(true)
+  })
+
   it('keeps the server’s ids and kinds on the rows it draws', async () => {
     const h = await setup()
     h.server.userMessage(CONVERSATION, 'q-1', 'Hello')
@@ -1163,8 +1293,9 @@ describe('Maru Server chat: edit and resend', () => {
     expect(edits).toEqual([
       { conversation: CONVERSATION, message: 'q-1', text: 'First, edited', key: 'id-1' },
     ])
-    await until(() => h.pushes.some((push) => push.type === 'backfill' && push.replace === true))
+    await until(() => h.pushes.some((push) => push.type === 'backfill' && push.keepOlder === true))
     const backfill = h.pushes.findLast((push) => push.type === 'backfill')
+    expect(backfill).toMatchObject({ keepOlder: true })
     expect(
       backfill?.type === 'backfill' && backfill.messages.map((row) => [row.id, row.text]),
     ).toEqual([['q-1', 'First, edited']])

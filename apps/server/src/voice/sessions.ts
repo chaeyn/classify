@@ -5,6 +5,7 @@ import {
   VOICE_TTS_READ_MAX_BYTES,
   type SttPartial,
   type TtsPiece,
+  type VoiceInstallTarget,
   type VoiceStatus,
 } from "@chaeyn/maru-protocol";
 import type { AccountLog } from "../accounts/accounts.js";
@@ -32,7 +33,7 @@ interface VoiceOptions {
   readonly tts?: readonly TtsEngine[];
   readonly chosen?: () => ReadonlySet<string>;
   readonly settings?: () => Promise<Omit<VoiceStatus, "stt" | "tts">>;
-  readonly install?: () => void;
+  readonly install?: (target: VoiceInstallTarget) => void;
   readonly onPartial?: (connection: object, partial: SttPartial) => void;
   readonly after?: After;
   readonly log?: AccountLog;
@@ -40,7 +41,7 @@ interface VoiceOptions {
 
 export interface Voice {
   status(): Promise<VoiceStatus>;
-  install(): Promise<VoiceStatus>;
+  install(target: VoiceInstallTarget): Promise<VoiceStatus>;
   open(connection: object, language: string | null): Promise<{ session: string }>;
   push(connection: object, session: string, audio: Uint8Array): void;
   close(connection: object, session: string): Promise<Transcript>;
@@ -193,8 +194,8 @@ export function createVoice(options: VoiceOptions): Voice {
       return { stt: engineStates(stt), tts: engineStates(speech), ...settings };
     },
 
-    install() {
-      options.install?.();
+    install(target) {
+      options.install?.(target);
       return this.status();
     },
 

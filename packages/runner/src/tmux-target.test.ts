@@ -73,4 +73,23 @@ describe('worker tmux servers', () => {
       'kill-window',
     ])
   })
+
+  it('gives a local terminal session its own socket and keeps remote terminals on the default server', () => {
+    expect(socketOfSession('maru-term', true)).toBe('maru-term')
+    expect(socketOfSession('maru-runs', true)).toBeNull()
+    expect(withTmuxSocket('maru-term', ['list-windows'], true)).toEqual([
+      '-L',
+      'maru-term',
+      'list-windows',
+    ])
+    expect(withTmuxSocket('maru-term', ['list-windows'])).toEqual(['list-windows'])
+    expect(targetTmuxArgs({ session: 'maru-term', window: id }, ['kill-window'], true)).toEqual([
+      '-L',
+      'maru-term',
+      'kill-window',
+    ])
+    expect(targetTmuxArgs({ session: 'maru-term', window: id }, ['kill-window'])).toEqual([
+      'kill-window',
+    ])
+  })
 })

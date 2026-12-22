@@ -190,9 +190,12 @@ function useActionsInCorner(
     if (!enabled || !ready || !message || !thread) return
     const measure = () => {
       const row = message.querySelector<HTMLElement>(':scope > .message-actions')
+      const bubble = message.querySelector<HTMLElement>(':scope > .bubble')
+      const occupied =
+        message.dataset.role === 'user' && bubble ? bubble.offsetWidth : message.offsetWidth
       const style = getComputedStyle(thread)
       const padding = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0)
-      const room = thread.clientWidth - padding - message.offsetWidth
+      const room = thread.clientWidth - padding - occupied
       setCorner(room < (row?.offsetWidth ?? 0))
     }
     measure()
@@ -249,7 +252,7 @@ export const Bubble = memo(function Bubble({
 }) {
   const t = useT()
   const thread = useContext(ThreadContext)
-  const { actions, compactDirectActions, mentionMembers, mentionTeams } = thread
+  const { actions, compactDirectActions, teamThread, mentionMembers, mentionTeams } = thread
   const marks = mentionMembers.length > 0 || mentionTeams.length > 0
   const container = usePortalContainer()
   const role = message.role === 'user' ? 'user' : 'assistant'
@@ -290,7 +293,8 @@ export const Bubble = memo(function Bubble({
       : (actions?.senderName(message) ??
         (role === 'user' ? userBubbleName(message) : t('chat.message.assistant')))
   const actionsAside = Boolean(
-    speakerAgentId && role === 'assistant' && !compactDirectActions && !persistentActions,
+    (speakerAgentId && role === 'assistant' && !compactDirectActions && !persistentActions) ||
+    (teamThread && role === 'user' && delivered && !persistentActions),
   )
   const showActions = actionsMounted || recent || active || Boolean(persistentActions)
   const actionsInCorner = useActionsInCorner(messageElement, actionsAside, showActions)

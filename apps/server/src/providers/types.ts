@@ -112,6 +112,7 @@ export type ProviderCallOptions = {
   readonly turnId?: string;
   readonly runTool?: (call: AgentToolCall) => Promise<AgentToolResult>;
   readonly cwd?: string;
+  readonly scratchDir?: string;
   readonly conversation?: { readonly id: string; readonly bot: string };
   readonly permissionMode?: PermissionMode;
   readonly approveOwnTool?: OwnToolApproval;

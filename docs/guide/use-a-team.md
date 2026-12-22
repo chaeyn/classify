@@ -9,17 +9,32 @@ You need at least two bots. Create another with **New bot** in the sidebar if yo
 1. Under **Teams** in the sidebar, click **New team**.
 2. Enter a **Name**, such as `Research desk`.
 3. Pick the bots under **Members**. Pick two to six, including the leader.
-4. Choose the **Leader**. The leader answers any post that names no bot.
+4. Choose the **Leader**. When routing does not pick another bot, the leader answers.
 5. Click **Create team**.
 
 ## Talk to a team
 
-- Post as you would to one bot. With no bot named, the leader answers.
-- To address a bot, use **Mention a team member** in the composer and pick it. Only the bots you name answer.
-- Maru decides for each post which bots answer, which start work, and which only read it. If the wrong bot answered, use **Let another bot answer** in the post's menu.
+- Post as you would to one bot. Classify routes every post to the bots it is for; most bots skip it.
+- To address a bot, use **Mention a team member** in the composer and pick it. Only the bots you name answer. A reply to a bot's message also goes only to that bot.
+- For each post, Classify decides which bots answer, which start work, and which only read it. Every other member skips the post. Small talk, greetings, and general questions usually go to the leader.
+- If the wrong bot answered, use **Let another bot answer** in the post's menu. Classify records the correction and, for an unaddressed post, learns a routing rule for similar posts. Rules are listed under **Settings → Memory** when you pick the team, in **Routing rules**, and you can delete them there.
 - Workers a team starts show under **Workers**. Filter them by member.
 
-Without any key, the team's leader picks who answers. With your own TypeSafe key in **Settings → Keys**, Jev picks instead, and each team post goes to TypeSafe with its recent thread, the team's routing rules, and recent corrections.
+Routing runs in three steps. With your own TypeSafe key in **Settings → Keys → Team routing**, Jev picks first, and each team post goes to TypeSafe with its recent thread, the team's routing rules, and recent corrections. When Jev is not set, is unsure, or fails, the team's leader bot picks. If the routers do not settle the post, the fixed rules apply: named members and replies first, then matching routing rules and recent corrections, then the leader.
+
+## Working rules
+
+Every team starts with the same general working rules built into Classify. They are product defaults, so you do not need to add them to team memory.
+
+- Read the repository's own rules first (`AGENTS.md`, `CONTRIBUTING.md`, the README) and follow them.
+- Commit each logical change on its own. Do not squash or rebase unless you ask, and never add an AI co-author line or a `Generated with` trailer.
+- Keep files a bot makes for you in its `work/` or `artifacts/` folder, not in `/tmp` or the home folder. Workers keep their files in their own folder.
+- Give each Worker its own branch, worktree, or folder when Workers run in parallel.
+- Run the checks for the files that changed and leave the full suite to CI.
+- Keep real hostnames, IP addresses, personal data, and screenshots of the real app out of a public repository. Use invented data, and put screenshots in a private gist or a pull request attachment.
+- Use a cheaper model for routine work and a stronger one for hard design or implementation.
+
+Team memory is for your own rules for the team, such as a release process, a language, or a model to avoid. Set one with `classify team memory add <rule>`, or ask a member to save it. Team rules add to the defaults above and never change them. Permissions and approvals stay in code, and a rule cannot waive a card.
 
 ## Change or delete a team
 

@@ -116,6 +116,23 @@ describe('Workers from Maru Server', () => {
     ).toBeUndefined()
   })
 
+  it('keeps the full progress report while a live Worker reports activity', () => {
+    const report = '## Report\n\nModel | F1\nY5 | 0.9'
+    const worker = testWorker('report', 'chief', { progress: report, activity: 'Writing eval.md' })
+    expect(toWorkerView(worker, new Map())).toMatchObject({
+      progress: report,
+      activity: 'Writing eval.md',
+    })
+    expect(toWorkerView({ ...worker, progress: null }, new Map())).toMatchObject({
+      progress: 'Writing eval.md',
+      activity: 'Writing eval.md',
+    })
+    expect(toWorkerView({ ...worker, status: 'done' }, new Map())).toMatchObject({
+      progress: report,
+      activity: 'Writing eval.md',
+    })
+  })
+
   it('shows a Cursor CLI Worker from an older server as Grok Build', () => {
     const worker = testWorker('older', 'chief', { engine: 'cursor' })
     expect(toWorkerView(worker, new Map()).engine).toBe('grok')

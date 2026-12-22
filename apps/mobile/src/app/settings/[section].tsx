@@ -2,7 +2,7 @@ import { PermissionStatus } from 'expo';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ArrowRightLeft, Fingerprint, Laptop, Link, LogOut, Monitor, Pencil, RefreshCw, Server, Smartphone, Terminal, Trash2 } from 'lucide-react-native';
 import { useState, type ReactNode } from 'react';
-import { Linking, RefreshControl, ScrollView, View } from 'react-native';
+import { Linking, Platform, RefreshControl, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ActionSheet, type Sheet } from '../../components/ActionSheet';
 import { FloatingHeader, useHeaderSpace } from '../../components/FloatingHeader';
@@ -15,6 +15,8 @@ import { setNotifications, setPreview, usePush } from '../../lib/push';
 import { call, key, useServer } from '../../lib/server';
 import { changeAddress, reconnect, renameThisDevice, unpair, useMaru } from '../../lib/store';
 import { shortTime } from '../../lib/time';
+import { speechDevice } from '../../lib/voiceNative';
+import { engineDetail, gpuTtsView, onDeviceSpeechView, type VoiceTone } from '../../lib/voiceSettings';
 import type { Account, Device, PermissionMode, VoiceEngineState } from '../../protocol';
 import type { Section } from './index';
 
@@ -400,22 +402,45 @@ function Voice() {
   const t = useTheme();
   const { t: tr } = useT();
   const state = useServer('voice.status', {});
+  const onDevice = onDeviceSpeechView(Platform.OS, Platform.Version, speechDevice?.available() === true, tr);
+  const gpu = state.data?.gpu ? gpuTtsView(state.data.gpu, tr) : null;
+  const toneColor = (tone: VoiceTone) =>
+    tone === 'success' ? t.success : tone === 'warning' ? t.warn : tone === 'danger' ? t.danger : t.textTertiary;
   const engines = (list: readonly VoiceEngineState[] | undefined) =>
     (list ?? []).map((e) => (
       <Row
         key={`${e.engine}-${e.backend}`}
         label={e.engine}
-        detail={[e.backend, e.remote ? tr('voice.remote') : null, e.ready ? tr('voice.ready') : (e.reason ?? tr('voice.notReady'))].filter(Boolean).join(' · ')}
+        detail={engineDetail(e, tr)}
         right={<StatusDot color={e.ready ? t.success : t.textTertiary} />}
       />
     ));
   return (
     <Page onRefresh={state.reload}>
+      {onDevice ? (
+        <Card title={tr('voice.onDevice.title')}>
+          <Row
+            label={onDevice.label}
+            detail={onDevice.detail}
+            right={<StatusDot color={toneColor(onDevice.tone)} />}
+          />
+        </Card>
+      ) : null}
       {state.data ? (
         <>
           <Card title={tr('voice.stt')}>{engines(state.data.stt)}</Card>
           {state.data.tts?.length ? <Card title={tr('voice.tts')}>{engines(state.data.tts)}</Card> : null}
-          <Card>
+          {gpu ? (
+            <Card title={tr('voice.gpuTts')}>
+              <Row label={gpu.label} detail={gpu.detail} right={<StatusDot color={toneColor(gpu.tone)} />} />
+              {gpu.percent !== null ? (
+                <View style={{ paddingHorizontal: 16, paddingBottom: 12 }}>
+                  <Meter percent={gpu.percent} />
+                </View>
+              ) : null}
+            </Card>
+          ) : null}
+          <Card footer={tr('voice.cliHint')}>
             <Row label={tr('voice.gpu')} value={state.data.gpuServer ?? tr('common.none')} />
           </Card>
         </>

@@ -205,6 +205,257 @@ describe("turn engine", () => {
     expect(asked).toContain("forty dollars");
   });
 
+  it("keeps a worker turn's final answer in the turn record and leaves no assistant message or work row", async () => {
+    const db = open();
+    const { conversationId } = seed(db);
+    setToolRunner(() => Promise.resolve({ status: "done", summary: "checked PR #7", text: "PR #7 merged" }));
+    const requests: ModelRequest[] = [];
+    const host = makeHost(db, providerOf({
+      wire: "messages",
+      stream: (request) => {
+        requests.push(request);
+        if (requests.length === 1) {
+          return events([
+            { type: "tool_call", call: { id: "call-1", name: "search", arguments: "{}" } },
+            done("tool_use"),
+          ]);
+        }
+        return answer("Already handled #7, nothing new to report.");
+      },
+    }));
+    const worker = startTurn(host, { conversationId, trigger: "worker", prompt: "Worker wrk-1 PR #7 merged. Fix the build" });
+    await settle(db, worker.turn);
+    const row = db.prepare("SELECT status, answer FROM turns WHERE id = ?").get(worker.turn);
+    if (row === undefined) throw new Error("missing worker turn");
+    expect(text(row, "status")).toBe("done");
+    expect(textOrNull(row, "answer")).toBe("Already handled #7, nothing new to report.");
+    const rows = listStoredMessages(db, conversationId);
+    expect(rows.filter((item) => item.message.kind === "assistant")).toEqual([]);
+    expect(rows.filter((item) => item.message.kind === "step")).toHaveLength(1);
+    const page = readConversationPage(db, { conversation: conversationId });
+    expect(page.messages.filter((message) => message.kind === "assistant")).toEqual([]);
+    expect(page.messages.filter((message) => message.kind === "step")).toHaveLength(1);
+    expect(db.prepare("SELECT count(*) AS n FROM events WHERE type = 'notice'").get()?.["n"]).toBe(0);
+  });
+
+  it("coalesces worker and PR wake events during an active turn into one queued worker turn", async () => {
+    const db = open();
+    const { conversationId } = seed(db);
+    const hold = gate();
+    const requests: ModelRequest[] = [];
+    const host = makeHost(db, providerOf({
+      wire: "messages",
+      stream: async function* (request) {
+        requests.push(request);
+        if (requests.length === 1) {
+          await hold.promise;
+          if (request.signal?.aborted) throw new Cancelled();
+          yield* answer("started");
+          return;
+        }
+        yield* answer("Nothing new to report.");
+      },
+    }));
+    const first = sendConversation(host, { conversation: conversationId, id: "msg-1", text: "start the stack" });
+    await started(db, first.turn);
+    await until(() => requests.length >= 1, "the first stream did not start");
+    const lines = [
+      "Worker wrk-1 done. First",
+      "Worker wrk-2 done. Second",
+      "Worker wrk-3 done. Third",
+      "Worker wrk-4 done. Fourth",
+      "Worker wrk-5 done. Fifth",
+      "Worker wrk-1 PR #11 checks passed. First",
+      "Worker wrk-1 PR #11 merged. First",
+      "Worker wrk-2 PR #12 checks failed. Second",
+      "Worker wrk-3 PR #13 checks passed. Third",
+      "Worker wrk-4 PR #14 closed. Fourth",
+    ];
+    for (const line of lines) startTurn(host, { conversationId, trigger: "worker", prompt: line });
+    const workerTurns = () =>
+      db
+        .prepare("SELECT id, queued, prompt, status FROM turns WHERE conversation_id = ? AND trigger = 'worker' ORDER BY rowid")
+        .all(conversationId);
+    expect(workerTurns()).toHaveLength(1);
+    const expected = [
+      "Worker wrk-1 done. First",
+      "Worker wrk-2 done. Second",
+      "Worker wrk-3 done. Third",
+      "Worker wrk-4 done. Fourth",
+      "Worker wrk-5 done. Fifth",
+      "Worker wrk-1 PR #11 merged. First",
+      "Worker wrk-2 PR #12 checks failed. Second",
+      "Worker wrk-3 PR #13 checks passed. Third",
+      "Worker wrk-4 PR #14 closed. Fourth",
+    ];
+    expect(text(workerTurns()[0] ?? {}, "prompt")).toBe(expected.join("\n"));
+    expect(int(workerTurns()[0] ?? {}, "queued")).toBe(1);
+    hold.release();
+    await settle(db, first.turn);
+    const queued = workerTurns()[0];
+    if (queued === undefined) throw new Error("missing queued worker turn");
+    await settle(db, text(queued, "id"));
+    expect(workerTurns()).toHaveLength(1);
+    expect(requests).toHaveLength(2);
+    expect(requests[1]?.messages.some((message) => message.role === "user" && message.text === expected.join("\n"))).toBe(true);
+    expect(requests[1]?.note ?? "").toContain("final answer is not shown");
+    const page = readConversationPage(db, { conversation: conversationId });
+    expect(page.messages.filter((message) => message.kind === "assistant").map((message) => message.text)).toEqual(["started"]);
+    const answerRow = db.prepare("SELECT answer FROM turns WHERE id = ?").get(text(queued, "id"));
+    expect(textOrNull(answerRow ?? {}, "answer")).toBe("Nothing new to report.");
+  });
+
+  it("drops worker wake events already superseded by steps in the running turn", async () => {
+    const db = open();
+    const { conversationId } = seed(db);
+    const hold = gate();
+    const requests: ModelRequest[] = [];
+    const host = makeHost(db, providerOf({
+      wire: "messages",
+      stream: async function* (request) {
+        requests.push(request);
+        if (requests.length === 1) {
+          await hold.promise;
+          if (request.signal?.aborted) throw new Cancelled();
+        }
+        yield* answer("ok");
+      },
+    }));
+    const first = sendConversation(host, { conversation: conversationId, id: "msg-1", text: "work" });
+    await started(db, first.turn);
+    await until(() => requests.length >= 1, "the first stream did not start");
+    const step = (id: string, summary: string, result: string, worker?: string): void => {
+      insertMessage(db, {
+        id,
+        conversationId,
+        kind: "step",
+        authorBotId: "bot-1",
+        turnId: first.turn,
+        text: summary,
+        data: {
+          tool: worker === undefined ? "shell" : "worker",
+          status: "done",
+          summary,
+          narration: null,
+          callId: `call-${id}`,
+          arguments: worker === undefined ? "{\"command\":\"gh pr merge 7\"}" : "{}",
+          batch: `batch-${id}`,
+          result,
+          ...(worker === undefined ? {} : { worker }),
+        },
+        createdAt: NOW,
+        unread: false,
+      });
+    };
+    step("step-pr", "Merged #7", "PR #7 merged");
+    step("step-worker", "Updated Worker wrk-1", "wrk-1 done");
+    step("step-start", "Started Worker", "wrk-4", "wrk-4");
+    startTurn(host, { conversationId, trigger: "worker", prompt: "Worker wrk-2 PR #7 merged. Fix the build" });
+    startTurn(host, { conversationId, trigger: "worker", prompt: "Worker wrk-1 done. Build" });
+    const workerTurns = () =>
+      db.prepare("SELECT id, prompt FROM turns WHERE conversation_id = ? AND trigger = 'worker' ORDER BY rowid").all(conversationId);
+    expect(workerTurns()).toEqual([]);
+    startTurn(host, { conversationId, trigger: "worker", prompt: "Worker wrk-3 done. Other" });
+    startTurn(host, { conversationId, trigger: "worker", prompt: "Worker wrk-4 done. Started here" });
+    expect(workerTurns()).toHaveLength(1);
+    expect(text(workerTurns()[0] ?? {}, "prompt")).toBe("Worker wrk-3 done. Other\nWorker wrk-4 done. Started here");
+    hold.release();
+    await settle(db, first.turn);
+    const queued = workerTurns()[0];
+    if (queued === undefined) throw new Error("missing queued worker turn");
+    await settle(db, text(queued, "id"));
+    expect(workerTurns()).toHaveLength(1);
+  });
+
+  it("drops a queued worker wake event after the running turn handles it", async () => {
+    const db = open();
+    const { conversationId } = seed(db);
+    const hold = gate();
+    const requests: ModelRequest[] = [];
+    const host = makeHost(db, providerOf({
+      wire: "messages",
+      stream: async function* (request) {
+        requests.push(request);
+        if (requests.length === 1) {
+          await hold.promise;
+          if (request.signal?.aborted) throw new Cancelled();
+        }
+        yield* answer("ok");
+      },
+    }));
+    const first = sendConversation(host, { conversation: conversationId, id: "msg-1", text: "work" });
+    await started(db, first.turn);
+    await until(() => requests.length >= 1, "the first stream did not start");
+    startTurn(host, { conversationId, trigger: "worker", prompt: "Worker wrk-1 PR #9 checks passed. Fix" });
+    startTurn(host, { conversationId, trigger: "worker", prompt: "Worker wrk-1 PR #9 merged. Fix" });
+    insertMessage(db, {
+      id: "step-handled",
+      conversationId,
+      kind: "step",
+      authorBotId: "bot-1",
+      turnId: first.turn,
+      text: "Merged #9",
+      data: {
+        tool: "shell",
+        status: "done",
+        summary: "Merged #9",
+        narration: null,
+        callId: "call-9",
+        arguments: "{\"command\":\"gh pr merge 9\"}",
+        batch: "batch-9",
+        result: "merged",
+      },
+      createdAt: NOW,
+      unread: false,
+    });
+    const queued = db
+      .prepare("SELECT id, prompt FROM turns WHERE conversation_id = ? AND trigger = 'worker' ORDER BY rowid")
+      .all(conversationId);
+    expect(queued).toHaveLength(1);
+    expect(text(queued[0] ?? {}, "prompt")).toBe("Worker wrk-1 PR #9 merged. Fix");
+    hold.release();
+    await settle(db, first.turn);
+    await until(() => turnState(db, text(queued[0] ?? {}, "id")) === "done", "the queued worker turn did not close");
+    expect(requests).toHaveLength(1);
+    const row = db.prepare("SELECT status, prompt FROM turns WHERE id = ?").get(text(queued[0] ?? {}, "id"));
+    expect(row === undefined ? null : [text(row, "status"), textOrNull(row, "prompt")]).toEqual(["done", null]);
+  });
+
+  it("posts an explicit classify send from a worker turn in 1:1 and team chats", async () => {
+    for (const kind of ["main", "team"] as const) {
+      const db = open();
+      const { conversationId } = seed(db);
+      const target = kind === "team" ? "team-1" : conversationId;
+      if (kind === "team") {
+        db.prepare("INSERT INTO conversations (id, bot_id, kind, title, created_at) VALUES ('team-1', 'bot-1', 'team', 'Team', ?)").run(NOW);
+      }
+      const host: LoopHost = makeHost(db, providerOf({
+        wire: "messages",
+        stream: async function* () {
+          const turnRow = db
+            .prepare("SELECT id FROM turns WHERE conversation_id = ? AND trigger = 'worker' ORDER BY rowid DESC LIMIT 1")
+            .get(target);
+          if (turnRow === undefined) throw new Error("no worker turn");
+          const turnId = text(turnRow, "id");
+          await postConversation(
+            { ...host, pairing: new PairingCodes(), mcp: unavailableMcpClient, dataDir: "", runEnv: {}, tickets: createTicketStore(host.now), move: idleMoveLock() },
+            { kind: "bot", botId: "bot-1", conversationId: target, turnId, orchestrator: false },
+            { id: `sent-${kind}`, text: "PR #7 merged.", key: `sent-key-${kind}`, post: "message", conversation: target },
+          );
+          yield* answer("Also kept as the final answer.");
+        },
+      }));
+      const worker = startTurn(host, { conversationId: target, trigger: "worker", prompt: "Worker wrk-1 PR #7 merged. Fix" });
+      await settle(db, worker.turn);
+      const page = readConversationPage(db, { conversation: target });
+      const assistants = page.messages.filter((message) => message.kind === "assistant");
+      expect(assistants.map((message) => message.text)).toEqual(["PR #7 merged."]);
+      expect(page.messages.some((message) => message.kind === "assistant" && message.text.includes("final answer"))).toBe(false);
+      const row = db.prepare("SELECT answer FROM turns WHERE id = ?").get(worker.turn);
+      expect(textOrNull(row ?? {}, "answer")).toBe("Also kept as the final answer.");
+    }
+  });
+
   it("keeps Worker report and wake prompts in the next turn's history and out of the conversation page", async () => {
     const db = open();
     const { conversationId } = seed(db);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PLACEMENT_REASONS, placeWorker, workspacePinFor, type PlaceDevice, type PlaceInput } from "./place.js";
+import { activeFolderWorker, PLACEMENT_REASONS, placeWorker, workspacePinFor, type PlaceDevice, type PlaceInput } from "./place.js";
 
 const primary: PlaceDevice = { id: "primary", primary: true, problem: null, freeMemory: null };
 const big: PlaceDevice = { id: "big", primary: false, problem: null, freeMemory: 64 };
@@ -262,5 +262,16 @@ describe("placeWorker", () => {
     expect(workspacePinFor(pins, "/work/app/src")).toBe("small");
     expect(workspacePinFor(pins, "/work/other")).toBe("big");
     expect(workspacePinFor(pins, "/home")).toBeNull();
+  });
+
+  it("finds a Worker already using the folder on the same device", () => {
+    const workers = [
+      { id: "wrk-a", device: "primary", folder: "/work/app" },
+      { id: "wrk-b", device: "big", folder: "/work/app/" },
+    ];
+    expect(activeFolderWorker(workers, "primary", "/work/app/")).toEqual(workers[0]);
+    expect(activeFolderWorker(workers, "primary", "/work/other")).toBeNull();
+    expect(activeFolderWorker(workers, "small", "/work/app")).toBeNull();
+    expect(activeFolderWorker(workers, "big", "/work/app")).toEqual(workers[1]);
   });
 });

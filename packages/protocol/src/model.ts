@@ -536,11 +536,18 @@ export type VoiceBuiltinState = Infer<typeof voiceBuiltinState>;
 export const voiceExternalState = object({ url, keySaved: boolean });
 export type VoiceExternalState = Infer<typeof voiceExternalState>;
 
+export const voiceGpuState = object({ available: boolean, name: nullable(voiceName), state: voiceBuiltinState });
+export type VoiceGpuState = Infer<typeof voiceGpuState>;
+
 export const voiceApiKey = string({ min: 1, max: 512 });
 
 export const VOICE_TTS_VOICES = ["seoyeon", "minjun"] as const;
 export type VoiceTtsVoice = (typeof VOICE_TTS_VOICES)[number];
 export const voiceTtsVoice = oneOf(VOICE_TTS_VOICES);
+
+export const VOICE_INSTALL_TARGETS = ["builtin", "gpu-tts"] as const;
+export type VoiceInstallTarget = (typeof VOICE_INSTALL_TARGETS)[number];
+export const voiceInstallTarget = oneOf(VOICE_INSTALL_TARGETS);
 
 export const voiceStatus = object(
   { stt: array(voiceEngineState, { max: 32 }) },
@@ -551,6 +558,7 @@ export const voiceStatus = object(
     external: nullable(voiceExternalState),
     notice: voiceName,
     ttsVoice: voiceName,
+    gpu: voiceGpuState,
   },
 );
 export type VoiceStatus = Infer<typeof voiceStatus>;
@@ -1221,7 +1229,7 @@ export const settings = object(
     device: nullable(id),
     folder: nullable(filePath),
   },
-  { tasks: taskModels, resume: boolean, soulApply, handoff: object({ default: handoffDefault }, { afterSeconds: handoffSeconds }), historyTokens, personName: nullable(personName), replySuggest: boolean, replyStyle: nullable(replyStyle), cleanup: cleanupPolicy },
+  { tasks: taskModels, resume: boolean, soulApply, handoff: object({ default: handoffDefault }, { afterSeconds: handoffSeconds }), historyTokens, personName: nullable(personName), replySuggest: boolean, worktree: boolean, replyStyle: nullable(replyStyle), cleanup: cleanupPolicy },
 );
 export type Settings = Infer<typeof settings>;
 
@@ -1820,6 +1828,7 @@ export const workerEngine = string({
 });
 
 export const workerPrompt = string({ min: 1, max: 8000 });
+export const workerStoredPrompt = string({ min: 1, max: 12_000 });
 
 const workerProgress = string({ max: 2000 });
 const workerActivity = string({ max: 500 });
@@ -1862,6 +1871,12 @@ export const workerModel = string({
   message: "must be a model id of letters, digits, and . _ : / @ -",
 });
 
+export const workerDefault = object(
+  { scope: oneOf(["workspace", "bot"]), target: string({ min: 1, max: 4096 }) },
+  { engine: workerEngine, model: workerModel },
+);
+export type WorkerDefault = Infer<typeof workerDefault>;
+
 export const worker = object(
   {
   id,
@@ -1870,7 +1885,7 @@ export const worker = object(
   turn: nullable(id),
   kind: oneOf(WORKER_KINDS),
   engine: nullable(workerEngine),
-  prompt: workerPrompt,
+  prompt: workerStoredPrompt,
   status: oneOf(WORKER_STATUSES),
   title: label,
   progress: nullable(workerProgress),

@@ -10,6 +10,8 @@ import type {
 import { codexSignInDevice, deviceActionInput } from '../../shared/provider-rows'
 import { workerTranscriptKey } from '../../shared/worker-transcript'
 import type { RunControl, SessionKey } from '../../shared/runs'
+import { MarkdownLink } from '../links/MarkdownLink'
+import { openLinkFromGesture } from '../links/openLink'
 import { requestRunControl } from '../runs/controlRequests'
 import { useRuns } from '../runs/useRuns'
 import { AgentAvatar } from './Avatar'
@@ -35,6 +37,7 @@ import { t as translate, useT, type MessageKey } from '../i18n'
 import { useServerFeature } from '../update/useServerFeature'
 import { WorkerDeviceChip, WorkerDot, WorkerList } from './WorkerRows'
 import { workerRunKey } from './workerRun'
+import { isWorkerProgressReport, formatWorkerReport } from './workerReport'
 import { workerStopButton, type WorkerStopButton } from './workerStop'
 import { workerTimeline } from './workerTimeline'
 import { withWorkerDraft } from './workerStream'
@@ -53,6 +56,7 @@ import {
 import { openWorkersTab } from '../workspace/workspaceStore'
 import './workers.css'
 
+const Markdown = lazy(() => import('./Markdown').then((mod) => ({ default: mod.Markdown })))
 const ServerWorkerTerminal = lazy(() =>
   import('./ServerWorkerTerminal').then((mod) => ({ default: mod.ServerWorkerTerminal })),
 )
@@ -273,11 +277,12 @@ function WorkerMenu({
             <SwitchAccountMenu worker={worker} agentId={agentId} onNotice={onNotice} />
           ) : null}
           {can('open') && url ? (
-            <DropdownMenu.Item className="menu-item" asChild>
-              <a href={url} target="_blank" rel="noreferrer">
-                <Icon name="globe" />
-                {t('work.pane.openLink')}
-              </a>
+            <DropdownMenu.Item
+              className="menu-item"
+              onClick={(event) => openLinkFromGesture(url, event)}
+            >
+              <Icon name="globe" />
+              {t('work.pane.openLink')}
             </DropdownMenu.Item>
           ) : null}
           <DropdownMenu.Item
@@ -316,6 +321,8 @@ function RecordTranscript({ worker }: { worker: WorkerView }) {
   const links = [worker.links?.prUrl, worker.links?.url].filter((link): link is string =>
     Boolean(link),
   )
+  const report = worker.output ?? (isWorkerProgressReport(worker.progress) ? worker.progress : null)
+  const formatted = useMemo(() => (report === null ? null : formatWorkerReport(report)), [report])
   return (
     <div
       className="thread worker-transcript"
@@ -328,8 +335,12 @@ function RecordTranscript({ worker }: { worker: WorkerView }) {
         </div>
       </div>
       <WorkedLine worker={worker} />
-      {worker.output ? (
-        <pre className="worker-transcript-output">{worker.output}</pre>
+      {formatted ? (
+        <div className="worker-transcript-output">
+          <Suspense fallback={<p className="plain-text">{report}</p>}>
+            <Markdown text={formatted} breaks />
+          </Suspense>
+        </div>
       ) : (
         <p className="worker-transcript-note">
           {worker.progress ??
@@ -340,9 +351,7 @@ function RecordTranscript({ worker }: { worker: WorkerView }) {
         <ul className="worker-transcript-links">
           {links.map((link) => (
             <li key={link}>
-              <a href={link} target="_blank" rel="noreferrer">
-                {link}
-              </a>
+              <MarkdownLink href={link}>{link}</MarkdownLink>
             </li>
           ))}
         </ul>

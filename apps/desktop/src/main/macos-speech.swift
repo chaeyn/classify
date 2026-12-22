@@ -160,11 +160,9 @@ private final class SpeechSession {
       try? await analyzer?.finalizeAndFinishThroughEndOfInput()
       _ = await inputTask?.value
       _ = await resultTask?.value
-      self.lock.lock()
-      let cancelled = self.cancelled
-      let text = self.finalized.isEmpty ? self.latest : self.finalized
-      let error = self.errorMessage
-      self.lock.unlock()
+      let (cancelled, text, error) = self.lock.withLock {
+        (self.cancelled, self.finalized.isEmpty ? self.latest : self.finalized, self.errorMessage)
+      }
       if cancelled {
         "Speech recognition was cancelled.".withCString { done(nil, $0, context) }
         return
@@ -225,19 +223,19 @@ private func makeSpeechSession(
   guard supported.contains(where: { sameLocale($0, locale) }) else {
     throw SpeechSetupError.unsupportedLocale
   }
-  do {
-    if let request = try await AssetInventory.assetInstallationRequest(supportedLocales: [locale]) {
-      try await request.downloadAndInstall()
-    }
-  } catch {
-    throw SpeechSetupError.assets(error.localizedDescription)
-  }
   let transcriber = SpeechTranscriber(
     locale: locale,
     transcriptionOptions: [],
     reportingOptions: [.volatileResults],
     attributeOptions: []
   )
+  do {
+    if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
+      try await request.downloadAndInstall()
+    }
+  } catch {
+    throw SpeechSetupError.assets(error.localizedDescription)
+  }
   let analyzer = SpeechAnalyzer(modules: [transcriber])
   let analyzerFormat =
     await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber])

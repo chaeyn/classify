@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { UsageError } from "../daemon/errors.js";
-import { parseSettingsArgs } from "./settings.js";
+import { formatVoice, parseSettingsArgs } from "./settings.js";
 
 describe("classify settings set --name", () => {
   it("sets and clears the person's name", () => {
@@ -35,6 +35,10 @@ describe("classify settings set --reply-suggest", () => {
   it("sets reply suggestions on and off", () => {
     expect(parseSettingsArgs(["set", "--reply-suggest", "on"])).toMatchObject({ action: "set", replySuggest: true });
     expect(parseSettingsArgs(["set", "--reply-suggest=off"])).toMatchObject({ action: "set", replySuggest: false });
+    expect(parseSettingsArgs(["set", "--worktree", "on"])).toMatchObject({ action: "set", worktree: true });
+    expect(parseSettingsArgs(["set", "--worktree=off"])).toMatchObject({ action: "set", worktree: false });
+    expect(() => parseSettingsArgs(["set", "--worktree", "maybe"])).toThrow(UsageError);
+    expect(() => parseSettingsArgs(["set", "--worktree", "on", "--worktree", "off"])).toThrow(UsageError);
   });
 
   it("refuses a bad value or a repeated flag", () => {
@@ -123,6 +127,7 @@ describe("classify settings set CLI-only keys", () => {
         "--voice-external", "http://gpu-box:8000",
         "--voice-key",
         "--voice-install",
+        "--voice-install-gpu",
       ]),
     ).toMatchObject({
       voice: {
@@ -130,8 +135,10 @@ describe("classify settings set CLI-only keys", () => {
         externalUrl: "http://gpu-box:8000",
         keyPrompt: true,
         install: true,
+        installGpu: true,
       },
     });
+    expect(() => parseSettingsArgs(["set", "--voice-install-gpu", "--voice-install-gpu"])).toThrow(UsageError);
     expect(parseSettingsArgs(["set", "--no-voice-external"])).toMatchObject({
       voice: { externalUrl: null },
     });
@@ -161,5 +168,25 @@ describe("classify settings set CLI-only keys", () => {
     expect(parseSettingsArgs(["set", "--reset-reply-style"])).toMatchObject({
       resetReplyStyle: true,
     });
+  });
+});
+
+describe("classify settings get voice line", () => {
+  it("prints the GPU availability and install state", () => {
+    expect(
+      formatVoice({
+        stt: [],
+        ttsVoice: "seoyeon",
+        builtin: { phase: "installed" },
+        external: null,
+        gpu: { available: true, name: "Test GPU", state: { phase: "missing" } },
+      }),
+    ).toBe("voice: speaker seoyeon external - builtin installed gpu available Test GPU missing\n");
+    expect(
+      formatVoice({
+        stt: [],
+        gpu: { available: false, name: null, state: { phase: "unsupported" } },
+      }),
+    ).toBe("voice: speaker - external - builtin - gpu unavailable unsupported\n");
   });
 });

@@ -56,14 +56,12 @@ export function WorkerDeviceChip({ worker }: { worker: WorkerView }) {
   )
 }
 
-type RowTime = 'ago' | 'elapsed'
-
-function WorkerWhen({ worker, time }: { worker: WorkerView; time: RowTime }) {
+function WorkerWhen({ worker }: { worker: WorkerView }) {
   const live = isLiveWorker(worker)
-  const now = useNow(time === 'elapsed' ? live : true, time === 'elapsed' ? 1000 : 30_000)
+  const now = useNow(true, live ? 1000 : 30_000)
   return (
     <>
-      {time === 'elapsed'
+      {live
         ? formatDuration(workerElapsedMs(worker, now))
         : formatAgo(Date.parse(worker.updatedAt), now)}
     </>
@@ -72,14 +70,12 @@ function WorkerWhen({ worker, time }: { worker: WorkerView; time: RowTime }) {
 
 function WorkerRow({
   worker,
-  time,
   selected,
   showOwner,
   ownerName,
   onSelect,
 }: {
   worker: WorkerView
-  time: RowTime
   selected: boolean
   showOwner?: boolean
   ownerName?: string
@@ -134,7 +130,7 @@ function WorkerRow({
           {worker.status === 'failed' ? (
             <span className="worker-row-failed">{t('work.status.failed')} · </span>
           ) : null}
-          {engine} · <WorkerWhen worker={worker} time={time} />
+          {engine} · <WorkerWhen worker={worker} />
         </span>
       </button>
     </li>
@@ -148,7 +144,6 @@ export function WorkerList({
   memberNames,
   workers,
   label,
-  time = 'ago',
   sessionKey = null,
 }: {
   agentId: string
@@ -157,7 +152,6 @@ export function WorkerList({
   memberNames?: Readonly<Record<string, string>>
   workers: readonly WorkerView[]
   label: string
-  time?: RowTime
   sessionKey?: string | null
 }) {
   useWorkspaceState()
@@ -170,7 +164,6 @@ export function WorkerList({
           <WorkerRow
             key={worker.id}
             worker={worker}
-            time={time}
             selected={
               (active?.teamId ?? null) === (teamId ?? null) && active?.workerId === worker.id
             }
@@ -275,7 +268,6 @@ export function WorkerDock({
             memberNames={memberNames}
             workers={dock.running}
             label={t('work.workers')}
-            time="elapsed"
             sessionKey={sessionKey}
           />
         </Collapsible.Content>

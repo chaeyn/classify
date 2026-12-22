@@ -1,6 +1,6 @@
-# Maru Mobile
+# Classify Mobile
 
-An Expo (React Native) client for Maru Server, for iPhone and Android. The phone pairs as one more `client` device, the same way the desktop app does. Maru Server needs no change. Design: spec [0072](../docs/specs/0072-mobile-app.md).
+An Expo (React Native) client for Classify Server, for iPhone and Android. The phone pairs as one more `client` device, the same way the desktop app does. Classify Server needs no change. Design: spec [0072](../docs/specs/0072-mobile-app.md).
 
 `mobile/` is not an npm workspace. It has its own `package.json` and lockfile, so the root `npm ci` does not install Expo or React Native. The protocol comes from [`packages/protocol/src`](../packages/protocol/src) through `src/protocol/index.ts`; there is no copy.
 
@@ -26,12 +26,12 @@ EXPO_PUBLIC_DEMO=1 npx expo start --web --port 8090
 
 ## Reach the server from a phone
 
-Maru Server listens on loopback by default (`127.0.0.1:8787`). From a phone, use one of:
+Classify Server listens on loopback by default (`127.0.0.1:8787`). From a phone, use one of:
 
 - Tailscale: `tailscale serve --bg 8787` on the server, then `wss://<machine>.<tailnet>.ts.net` in the app.
 - Cloudflare Tunnel with Access: put the service token's Client ID and Client Secret in the app's advanced pairing fields.
 
-Then run `maru device pair "My Phone"` on the server and type the code in the app.
+Then run `classify device pair "My Phone"` on the server and type the code in the app.
 
 ## Checks
 
@@ -53,7 +53,7 @@ The app id is `com.chaeyn.classify`. With `APP_VARIANT=development` it is `com.c
 
 ## Notifications
 
-On iPhone, Maru Server sends notifications through APNs once its APNs key is saved. Expo Go cannot get them, so use a development or release build. The app asks for permission after pairing and registers this phone each time it connects. Settings → Notifications turns them off or hides the message preview. Android has no notifications yet.
+On iPhone, Classify Server sends notifications through APNs once its APNs key is saved. Expo Go cannot get them, so use a development or release build. The app asks for permission after pairing and registers this phone each time it connects. Settings → Notifications turns them off or hides the message preview. Android has no notifications yet.
 
 ## Layout
 

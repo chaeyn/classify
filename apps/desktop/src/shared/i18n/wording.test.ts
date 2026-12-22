@@ -75,9 +75,10 @@ describe('main device wording', () => {
     const root = fileURLToPath(new URL('../../../../../', import.meta.url))
     const files = [
       'apps/web/index.html',
+      'apps/web/ko.html',
       'README.md',
       'docs/PRODUCT.md',
-      'docs/how-maru-works.md',
+      'docs/how-classify-works.md',
       ...readdirSync(join(root, 'docs/guide')).map((name) => `docs/guide/${name}`),
       'apps/server/src/cli/primary.ts',
       'apps/server/src/cli/run.ts',
@@ -85,5 +86,6 @@ describe('main device wording', () => {
     const banned = /\b(?:main server|primary (?:device|server))\b/i
     const found = files.filter((file) => banned.test(readFileSync(join(root, file), 'utf8')))
     expect(found).toEqual([])
+    expect(readFileSync(join(root, 'apps/web/ko.html'), 'utf8')).not.toMatch(BANNED_DEVICE_WORDS.ko)
   })
 })

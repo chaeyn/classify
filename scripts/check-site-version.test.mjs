@@ -87,19 +87,19 @@ test('the command exits 1 on a mismatch and 0 on a match', async () => {
   }
 })
 
-test('the page names the version in version.txt in every place it shows one', () => {
+for (const [page, notes] of [['index.html', 'release notes'], ['ko.html', '릴리스 노트']]) test(`${page} names the version in version.txt in every place it shows one`, () => {
   const version = web('version.txt').trim()
-  const html = web('index.html')
+  const html = web(page)
   if (/^\d{8}\.\d+$/.test(version)) {
     assert.ok(html.includes(`releases/tag/v${version}.0"`))
-    assert.ok(html.includes(`<span>${version} release notes</span>`))
+    assert.ok(html.includes(`<span>${version} ${notes}</span>`))
     assert.ok(html.includes(`<span>Classify ${version}</span>`))
     return
   }
   assert.match(version, /^\d+\.\d+\.\d+$/)
   const [major, minor] = version.split('.')
   assert.ok(html.includes(`releases/tag/v${version}"`))
-  assert.ok(html.includes(`<span>v${version} release notes</span>`))
+  assert.ok(html.includes(`<span>v${version} ${notes}</span>`))
   assert.ok(html.includes(`<h3>${major}.${minor}.x line (v${version})</h3>`))
   assert.ok(html.includes(`<span>Classify v${version}</span>`))
 })

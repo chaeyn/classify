@@ -8,11 +8,12 @@ import { VOICE_GUIDE_URL } from './VoiceButton'
 
 const READ_ALOUD_GUIDE_URL = `${VOICE_GUIDE_URL}#set-up-replies-read-aloud`
 
-function noticeText(notice: ReadAloudNotice): string {
+export function readAloudNoticeText(notice: ReadAloudNotice): string {
   switch (notice.kind) {
     case 'outdated':
       return translate('system.updateNeeded.server')
     case 'not-installed':
+      if (notice.engine === 'gpu-tts') return translate('voice.read.installGpu')
       return builtinEngine(notice.engine)
         ? translate('voice.read.installBuiltin')
         : translate('voice.read.notInstalled', { program: notice.engine })
@@ -31,7 +32,7 @@ function showReadAloudNotice(notice: ReadAloudNotice): void {
   const guide =
     notice.kind === 'not-installed' || notice.kind === 'no-model' || notice.kind === 'no-engine'
   showToast(
-    noticeText(notice),
+    readAloudNoticeText(notice),
     guide
       ? {
           label: translate('composer.voice.guide'),

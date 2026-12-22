@@ -156,7 +156,7 @@ describe('team chat message actions', () => {
     })
   })
 
-  it('keeps the action row beside a member post so it adds no height', async () => {
+  it('keeps the action rows beside team posts so they add no height', async () => {
     const store = createAssistantStore(stubApi())
     store.start()
     await vi.waitFor(() => expect(store.getState().view).not.toBeNull())
@@ -190,6 +190,6 @@ describe('team chat message actions', () => {
     expect(note.getAttribute('data-actions-aside')).toBe('')
     const own = document.querySelector('article[data-role="user"]')
     expect(own).not.toBeNull()
-    expect(own?.hasAttribute('data-actions-aside')).toBe(false)
+    expect(own?.getAttribute('data-actions-aside')).toBe('')
   })
 })

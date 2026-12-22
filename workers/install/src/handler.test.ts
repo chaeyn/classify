@@ -21,10 +21,17 @@ function fakeBucket(
   });
   return {
     calls,
-    get(key) {
+    get(key, options) {
       calls.push(`get ${key}`);
       const text = objects[key];
-      return Promise.resolve(text === undefined ? null : object(key, text));
+      if (text === undefined) return Promise.resolve(null);
+      const range = options?.range;
+      if (range === undefined) return Promise.resolve(object(key, text));
+      const part = text.slice(range.offset, range.offset + range.length);
+      return Promise.resolve({
+        ...object(key, text),
+        body: object(key, part).body,
+      });
     },
     head(key) {
       calls.push(`head ${key}`);
@@ -115,6 +122,14 @@ describe("install worker", () => {
     },
   );
 
+  it.each(["/ko", "/ko/"])("sends %s to the Korean page", async (path) => {
+    const b = bucket();
+    const res = await handle(req(path), b);
+    expect(res.status).toBe(301);
+    expect(res.headers.get("location")).toBe("/ko.html");
+    expect(b.calls).toEqual([]);
+  });
+
   it("answers 404 when the object is missing", async () => {
     const empty = fakeBucket({});
     expect((await handle(req("/install.sh"), empty)).status).toBe(404);
@@ -178,6 +193,55 @@ describe("install worker", () => {
     const b = fakeBucket({});
     expect((await handle(req("/missing.css"), b)).status).toBe(404);
     expect(b.calls).toEqual(["get site/missing.css"]);
+  });
+
+  describe("video byte ranges", () => {
+    const clip = () => fakeBucket({ "site/assets/demo.mp4": "0123456789" });
+    const ask = (range: string, headers = {}) =>
+      handle(
+        req("/assets/demo.mp4", { headers: { range, ...headers } }),
+        clip(),
+      );
+
+    it("serves a whole video and says it takes ranges", async () => {
+      const res = await handle(req("/assets/demo.mp4"), clip());
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-type")).toBe("video/mp4");
+      expect(res.headers.get("accept-ranges")).toBe("bytes");
+      expect(await res.text()).toBe("0123456789");
+    });
+
+    it.each([
+      ["bytes=0-1", "01", "bytes 0-1/10"],
+      ["bytes=4-", "456789", "bytes 4-9/10"],
+      ["bytes=-3", "789", "bytes 7-9/10"],
+      ["bytes=8-99", "89", "bytes 8-9/10"],
+    ])("answers %s with a part", async (range, text, sent) => {
+      const res = await ask(range);
+      expect(res.status).toBe(206);
+      expect(res.headers.get("content-range")).toBe(sent);
+      expect(res.headers.get("content-length")).toBe(String(text.length));
+      expect(await res.text()).toBe(text);
+    });
+
+    it.each(["bytes=10-", "bytes=-0"])("answers 416 for %s", async (range) => {
+      const res = await ask(range);
+      expect(res.status).toBe(416);
+      expect(res.headers.get("content-range")).toBe("bytes */10");
+    });
+
+    it.each(["bytes=5-2", "bytes=0-1,3-4", "bytes=-", "items=0-1"])(
+      "ignores %s",
+      async (range) => {
+        expect((await ask(range)).status).toBe(200);
+      },
+    );
+
+    it("sends the whole file when if-range names an older one", async () => {
+      expect((await ask("bytes=0-1", { "if-range": '"old"' })).status).toBe(
+        200,
+      );
+    });
   });
 
   it("ignores the query string", async () => {

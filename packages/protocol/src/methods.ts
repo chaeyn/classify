@@ -41,6 +41,7 @@ import {
   typesafeState,
   WEB_SEARCH_PROVIDERS,
   voiceApiKey,
+  voiceInstallTarget,
   voiceStatus,
   voiceTtsVoice,
   ttsText,
@@ -109,6 +110,7 @@ import {
   WORKER_KINDS,
   WORKER_STATUSES,
   worker,
+  workerDefault,
   workerEngine,
   workerLinks,
   workerModel,
@@ -711,6 +713,21 @@ export const METHODS = {
     params: object({}, { bot: id, team: id, finishedBefore: timestamp }),
     result: object({ workers: array(worker) }),
   },
+  "worker.default.list": {
+    params: object({}),
+    result: object({ defaults: array(workerDefault) }),
+  },
+  "worker.default.set": {
+    params: object(
+      { scope: oneOf(["workspace", "bot"]), target: string({ min: 1, max: 4096 }), key },
+      { engine: workerEngine, model: workerModel },
+    ),
+    result: workerDefault,
+  },
+  "worker.default.clear": {
+    params: object({ scope: oneOf(["workspace", "bot"]), target: string({ min: 1, max: 4096 }), key }),
+    result: empty,
+  },
   "worker.start": {
     params: object(
       { id, title: label, kind: oneOf(WORKER_KINDS), prompt: workerPrompt },
@@ -726,6 +743,8 @@ export const METHODS = {
         model: workerModel,
         env: array(envSettingName, { max: 8 }),
         account: id,
+        withoutTeamRules: onlyTrue,
+        worktree: boolean,
       },
     ),
     result: worker,
@@ -978,7 +997,7 @@ export const METHODS = {
     result: voiceStatus,
   },
   "voice.install": {
-    params: empty,
+    params: object({}, { target: voiceInstallTarget }),
     result: voiceStatus,
   },
   "voice.tts.voice.set": {
@@ -1045,6 +1064,7 @@ export const METHODS = {
         historyTokens,
         personName: nullable(personName),
         replySuggest: boolean,
+        worktree: boolean,
         replyStyle: nullable(replyStyle),
         cleanup: cleanupPolicy,
       },
@@ -1067,6 +1087,7 @@ export const METHODS = {
         historyTokens,
         personName: nullable(personName),
         replySuggest: boolean,
+        worktree: boolean,
         cleanup: cleanupPolicyPatch,
       },
     ),

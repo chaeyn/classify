@@ -18,7 +18,7 @@ export async function requireSiteVersion(version, site = SITE, nonce = String(Da
   const live = await liveSiteVersion(site, nonce, fetchImpl)
   if (live !== want) {
     throw new Error(
-      `${site} shows ${live || 'no version'}, not ${want}. Update apps/web (version.txt and index.html), merge it, run the Site publish workflow, then re-run this job.`,
+      `${site} shows ${live || 'no version'}, not ${want}. Update apps/web (version.txt, index.html, and ko.html), merge it, run the Site publish workflow, then re-run this job.`,
     )
   }
   return live

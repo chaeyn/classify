@@ -142,9 +142,36 @@ describe("voice methods", () => {
 
   it("lets an older app read a newer status and a newer app read a status with the removed api field", () => {
     const status = METHODS["voice.status"].result;
-    const newer = { stt: [], builtin: { phase: "installed" }, external: null, gpuServer: null };
+    const newer = {
+      stt: [],
+      builtin: { phase: "installed" },
+      external: null,
+      gpuServer: null,
+      gpu: { available: true, name: "Test GPU", state: { phase: "installed" } },
+    };
     expect(parse(status, newer, "open").ok).toBe(true);
     expect(parse(status, { stt: [], api: { configured: true, enabled: false } }, "open").ok).toBe(true);
+  });
+
+  it("reads the GPU availability and install state, and a gpu-tts engine reason it does not know", () => {
+    const status = METHODS["voice.status"].result;
+    const gpuTts = { engine: "gpu-tts", backend: "builtin", remote: false, ready: false, reason: "no_gpu" };
+    expect(parse(status, { stt: [], tts: [gpuTts], gpu: { available: false, name: null, state: { phase: "unsupported" } } }).ok).toBe(true);
+    expect(parse(status, { stt: [], gpu: { available: true, name: "Test GPU", state: { phase: "installing", done: 1, total: 2 } } }).ok).toBe(true);
+    expect(parse(status, { stt: [], gpu: { available: true, name: null, state: { phase: "missing" } } }).ok).toBe(true);
+    expect(parse(status, { stt: [], gpu: { available: false, name: "", state: { phase: "unsupported" } } }).ok).toBe(false);
+    expect(parse(status, { stt: [], gpu: { available: true, name: "Test GPU" } }).ok).toBe(false);
+    expect(parse(status, { stt: [], gpu: { name: "Test GPU", state: { phase: "missing" } } }).ok).toBe(false);
+  });
+
+  it("installs the built-in engine by default or the GPU text-to-speech pack", () => {
+    const install = METHODS["voice.install"].params;
+    expect(parse(install, {}).ok).toBe(true);
+    expect(parse(install, { target: "builtin" }).ok).toBe(true);
+    expect(parse(install, { target: "gpu-tts" }).ok).toBe(true);
+    for (const bad of [{ target: "canora" }, { target: null }, { target: "" }, { voice: "seoyeon" }]) {
+      expect(parse(install, bad).ok, JSON.stringify(bad)).toBe(false);
+    }
   });
 
   it("advertises voice.stt.partial in EVENT_NAMES and parses partial transcript frames", () => {

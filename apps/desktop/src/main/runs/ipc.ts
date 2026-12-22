@@ -60,6 +60,7 @@ import {
   shellJoin,
   terminalKey,
   watchRunsRoot,
+  withTmuxSocket,
   type RunSink,
   type RunsAudit,
   type RunsSource,
@@ -344,7 +345,9 @@ export function registerRunsIpc({
 
   function build(settings: WorkspacesSettings): Registry {
     const sources = new Map(deps.createSources(settings).map((s) => [s.location.id, s] as const))
-    for (const source of sources.values()) void attachments.reapStaleViewers(source.tmux)
+    for (const source of sources.values()) {
+      void attachments.reapStaleViewers(source.tmux, source.location.kind === 'local')
+    }
     stopWatch?.()
     stopWatch = watchRunsRoot(expandHome(settings.local.root), notifyChanged)
     return { settings, sources }
@@ -589,7 +592,10 @@ export function registerRunsIpc({
       const id = newTerminalId()
       const shellStarted = Date.now()
       const shell = source.location.kind === 'local' ? localLoginShell(deps.env) : undefined
-      const result = await source.exec('sh -s', openTerminalScript(id, folder, shell, command))
+      const result = await source.exec(
+        'sh -s',
+        openTerminalScript(id, folder, shell, command, source.location.kind === 'local'),
+      )
       const shellMs = Date.now() - shellStarted
       if (!result.ok) {
         deps.log?.warn('runs', `open terminal on ${location} failed: ${result.problem}`)
@@ -652,7 +658,13 @@ export function registerRunsIpc({
     attachments.disposeWhere((k) => k === key, 'disconnected')
     const source = (await registry).sources.get(ref.location)
     if (!source) return { ok: true }
-    await source.tmux(['kill-window', '-t', `=${TERMINAL_SESSION}:=${ref.id}`])
+    await source.tmux(
+      withTmuxSocket(
+        TERMINAL_SESSION,
+        ['kill-window', '-t', `=${TERMINAL_SESSION}:=${ref.id}`],
+        source.location.kind === 'local',
+      ),
+    )
     return { ok: true }
   })
 

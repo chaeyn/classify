@@ -15,7 +15,21 @@ Worker는 Claude Code 같은 코딩 도구가 내 컴퓨터의 터미널에서 �
    - **폴더**: 작업할 위치예요. 기본은 `~`예요.
 4. **Worker 시작**을 눌러요.
 
-**Maru Server에 준비된 Worker 엔진이 없어요**가 나오면 **설정 → 설치 점검**을 열어요. 컴퓨터마다 필요한 도구와 설치나 복사 명령이 있어요.
+**Classify Server에 준비된 Worker 엔진이 없어요.**라는 안내가 나오면 **설정 → 설치 점검**을 열어요. 컴퓨터마다 필요한 도구와 설치나 복사 명령이 있어요.
+
+## 작업 규칙
+
+Classify의 코딩 지침은 다음 기본 작업 규칙으로 시작해요.
+
+- 저장소의 규칙(`AGENTS.md`, `CONTRIBUTING.md`, README)을 먼저 읽고 따라요.
+- 논리적인 변경마다 따로 커밋해요. 요청하지 않으면 squash나 rebase로 정리하지 않고, AI 공동 작성자 줄이나 `Generated with` 트레일러를 넣지 않아요.
+- 파일은 `/tmp`나 홈 폴더가 아니라 봇 폴더(`work/`, `artifacts/`)나 Worker 폴더에 둬요.
+- 독립적인 변경마다 Worker 하나를 쓰고, 병렬로 돌면 각 Worker에 자기 브랜치, 워크트리, 폴더를 줘요.
+- 바뀐 파일의 검사만 실행하고 전체 검사는 CI에 맡겨요.
+- 실제 호스트 이름, IP 주소, 개인 데이터, 실제 앱 스크린샷을 공개 저장소에 넣지 않아요. 지어낸 데이터를 쓰고, 스크린샷은 비공개 gist나 풀 리퀘스트 첨부에 올려요.
+- 단순 작업에는 더 싼 모델을, 어려운 설계나 구현에는 더 강한 모델을 써요.
+
+팀의 자체 규칙은 [팀 메모리](use-a-team.md#작업-규칙)에 두고, 위 기본값에 더해요.
 
 ## 지켜보기
 
@@ -28,6 +42,10 @@ Worker에는 상태가 있어요. **대기 중**, **실행 중**, **기다리는
 - **계정 바꾸기**는 Claude Code Worker를 다른 Claude 계정으로 이어서 실행해요.
 
 Worker가 하는 모든 일은 내 승인을 거쳐요. 끝난 Worker는 **완료된 Workers**로 옮겨지고, **숨기기**로 목록에서 치워요.
+
+## 같은 폴더의 Worker 두 개
+
+같은 기기에서 한 폴더에 Worker가 실행 중이면 그 폴더의 두 번째 Worker는 거부돼요. 다른 폴더에서 시작하거나 `--worktree`(`classify worker start ... --worktree`)로 별도 git worktree를 만들어 시작해요. worktree는 저장소 옆 `wt/<worker id>`에 `worker/<worker id>` 브랜치로 만들어지고 Worker는 그곳에서 실행돼요. `classify settings set --worktree on`은 git 폴더의 Worker에 이 설정을 기본값으로 적용하고, `--no-worktree`는 한 번의 시작에 대해 이를 끄요.
 
 ## 팀의 Worker
 

@@ -9,6 +9,7 @@ import {
   ChevronLeft,
   File as FileIcon,
   Image as ImageIcon,
+  Mic,
   Paperclip,
   Plus,
   Square,
@@ -26,6 +27,7 @@ import {
   StyleSheet,
   TextInput,
   View,
+  type TextInputInstance,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BotAvatar } from "../../avatar/BotAvatar";
@@ -65,6 +67,8 @@ import {
 } from "../../lib/store";
 import { useViewing } from "../../lib/push";
 import { mergeTeamThread } from "../../lib/teams";
+import { useVoiceInput } from "../../lib/useVoiceInput";
+import { insertTranscriptAt } from "../../lib/voiceInput";
 
 type Row =
   | { key: string; kind: "message"; message: Message; speaker?: Bot }
@@ -136,6 +140,16 @@ export default function Chat() {
   const seats = conversation?.seats;
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const input = useRef<TextInputInstance>(null);
+  const selection = useRef<{ start: number; end: number } | null>(null);
+  const voice = useVoiceInput((transcript) => {
+    setText((current) => {
+      const next = insertTranscriptAt(current, selection.current, transcript);
+      selection.current = next.selection;
+      return next.text;
+    });
+    requestAnimationFrame(() => input.current?.focus());
+  });
   const [composerHeight, setComposerHeight] = useState(72);
   const [picks, setPicks] = useState<Pick[]>([]);
   const [sheet, setSheet] = useState<Sheet | null>(null);
@@ -431,6 +445,7 @@ export default function Chat() {
     tap();
     setError(null);
     setText("");
+    selection.current = null;
     const kept = picks;
     setPicks([]);
     follow(true);
@@ -469,6 +484,18 @@ export default function Chat() {
     connected && !uploading && (text.trim().length > 0 || ready.length > 0);
   const dockBottom = keyboard ? 10 : Math.max(insets.bottom, 10);
   const empty = chat && !chat.loading && rows.length === 0;
+  const voicePartial =
+    voice.state.phase === "recording" || voice.state.phase === "transcribing"
+      ? voice.state.partial
+      : undefined;
+  const voicePlaceholder = tr(
+    voice.state.phase === "starting"
+      ? "chat.voice.starting"
+      : voice.state.phase === "transcribing"
+        ? "chat.voice.transcribing"
+        : "chat.voice.listening",
+  );
+  const banner = error ?? voice.notice;
 
   return (
     <View style={{ flex: 1, backgroundColor: t.pane }}>
@@ -637,13 +664,13 @@ export default function Chat() {
           onLayout={(e) => setComposerHeight(e.nativeEvent.layout.height)}
           pointerEvents="box-none"
         >
-          {error && (
+          {banner && (
             <Text
               variant="footnote"
               tone="danger"
               style={{ paddingHorizontal: 8, paddingBottom: 6 }}
             >
-              {error}
+              {banner}
             </Text>
           )}
           {picks.length > 0 && (
@@ -683,6 +710,37 @@ export default function Chat() {
               ))}
             </ScrollView>
           )}
+          {voice.state.phase !== "idle" && (
+            <Glass style={styles.voiceStrip}>
+              <View
+                style={[
+                  styles.voiceDot,
+                  {
+                    backgroundColor:
+                      voice.state.phase === "recording"
+                        ? t.danger
+                        : t.textTertiary,
+                  },
+                ]}
+              />
+              <Text
+                variant="footnote"
+                tone="secondary"
+                numberOfLines={2}
+                accessibilityLiveRegion="polite"
+                style={styles.voicePartial}
+              >
+                {voicePartial ?? voicePlaceholder}
+              </Text>
+              <Pressable
+                onPress={voice.cancel}
+                hitSlop={8}
+                accessibilityLabel={tr("chat.voice.cancel")}
+              >
+                <X size={16} color={t.textSecondary} />
+              </Pressable>
+            </Glass>
+          )}
           <Glass interactive style={styles.composer}>
             <Pressable
               onPress={openAttach}
@@ -696,9 +754,13 @@ export default function Chat() {
               <Plus size={22} color={t.textSecondary} strokeWidth={2} />
             </Pressable>
             <TextInput
+              ref={input}
               style={[styles.input, { color: t.text }]}
               value={text}
               onChangeText={setText}
+              onSelectionChange={(event) => {
+                selection.current = event.nativeEvent.selection;
+              }}
               placeholder={
                 connected
                   ? tr("chat.placeholder", { name: bot?.name ?? "Classify" })
@@ -707,6 +769,38 @@ export default function Chat() {
               placeholderTextColor={t.textSecondary}
               multiline
             />
+            {(voice.ready || voice.state.phase !== "idle") && (
+              <Pressable
+                onPress={
+                  voice.state.phase === "recording" ? voice.stop : voice.toggle
+                }
+                disabled={
+                  voice.state.phase === "starting" ||
+                  voice.state.phase === "transcribing"
+                }
+                accessibilityLabel={tr(
+                  voice.state.phase === "recording"
+                    ? "chat.voice.stop"
+                    : "chat.voice.start",
+                )}
+                style={({ pressed }) => [
+                  styles.send,
+                  { opacity: pressed ? 0.6 : 1 },
+                  voice.state.phase === "recording" && {
+                    backgroundColor: t.primary,
+                  },
+                ]}
+              >
+                {voice.state.phase === "starting" ||
+                voice.state.phase === "transcribing" ? (
+                  <ActivityIndicator size="small" color={t.textSecondary} />
+                ) : voice.state.phase === "recording" ? (
+                  <Square size={13} color={t.onPrimary} fill={t.onPrimary} />
+                ) : (
+                  <Mic size={20} color={t.textSecondary} strokeWidth={2} />
+                )}
+              </Pressable>
+            )}
             {running && !text && picks.length === 0 ? (
               <Pressable
                 onPress={stop}
@@ -800,6 +894,17 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
   },
   picks: { gap: 6, paddingHorizontal: 4, paddingBottom: 6 },
+  voiceStrip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    borderRadius: radius.pill,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginBottom: 6,
+  },
+  voiceDot: { width: 8, height: 8, borderRadius: 4 },
+  voicePartial: { flex: 1 },
   pick: {
     flexDirection: "row",
     alignItems: "center",

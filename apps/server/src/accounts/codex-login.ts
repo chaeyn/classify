@@ -66,6 +66,7 @@ export async function signInCodexWithKey(
   apiKey: string,
   progress: SignInProgress = SILENT_PROGRESS,
   signedIn?: () => Promise<void>,
+  dataDir?: string,
 ): Promise<SignInOutcome> {
   progress.emit("preparing");
   let codex: EngineCommand;
@@ -91,5 +92,5 @@ export async function signInCodexWithKey(
     const detail = scrubbed(lastOutputLine(scrubbed(session.output, apiKey)), apiKey);
     return failedWith(progress, detail.length > 0 ? detail : "Codex did not accept the key");
   }
-  return confirmSignedIn(ENGINES.codex, runEnv, progress, signedIn);
+  return confirmSignedIn(ENGINES.codex, runEnv, progress, signedIn, dataDir);
 }

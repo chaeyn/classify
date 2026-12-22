@@ -616,7 +616,17 @@ export async function resolveApproval(
   set((s) => ({ ...s, approvals: { ...s.approvals, [approval.id]: approval } }));
 }
 
+const eventListeners = new Set<(frame: EventFrame) => void>();
+
+export function onServerEvent(listener: (frame: EventFrame) => void): () => void {
+  eventListeners.add(listener);
+  return () => {
+    eventListeners.delete(listener);
+  };
+}
+
 function applyEvent(frame: EventFrame): void {
+  for (const listener of eventListeners) listener(frame);
   switch (frame.event) {
     case 'bot': {
       const data = frame.data;

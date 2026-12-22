@@ -1,3 +1,4 @@
+import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Message } from "@chaeyn/maru-protocol";
@@ -35,6 +36,10 @@ describe("Claude Workers on the Agent SDK for an API-key bot", () => {
     expect(started.capabilities).not.toContain("terminal");
     expect(world.sdk.last.options.cwd).toBe(world.work);
     expect(world.sdk.last.options.env["ANTHROPIC_API_KEY"]).toBeDefined();
+    const scratch = join(world.dataDir, "tmp", "workers", "wrk-sdk");
+    expect(world.sdk.last.options.env["TMPDIR"]).toBe(scratch);
+    expect(existsSync(scratch)).toBe(true);
+    expect(statSync(scratch).mode & 0o777).toBe(0o700);
 
     world.sdk.last.push(init(), assistantText("looking"), toolUse("t1", "Bash", { command: "npm test" }), toolResult("t1", true), success("fixed"));
     const done = await settled(world, "wrk-sdk", (status) => status === "done", "the first turn");

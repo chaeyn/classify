@@ -19,6 +19,8 @@ import {
   applyPush,
   createAssistantStore,
   initialState,
+  MAX_CACHED_MESSAGES,
+  MAX_CACHED_TRANSCRIPTS,
   selectAgents,
   selectCurrentAgent,
   selectRunningSubagentCount,
@@ -800,6 +802,7 @@ describe('createAssistantStore', () => {
         subagents: [child(childKey, 'running', 10)],
       })),
       openSession: vi.fn(async (key: string | null) => (key === childKey ? [task] : [])),
+      noteOpen: vi.fn(async () => undefined),
       readSession: vi.fn(async (key: string) => (key === childKey ? [task] : [])),
       send: vi.fn<AssistantApi['send']>(async () => ({ ok: true as const, runId: 'run-2' })),
       abort: vi.fn(async () => undefined),
@@ -1269,10 +1272,6 @@ describe('createAssistantStore', () => {
         pending.get(mainKey)?.shift()?.(messages)
         await new Promise((resolve) => setTimeout(resolve, 0))
       },
-      reopen: () => {
-        store.dispatch({ type: 'select-session', sessionKey: 'agent:research:scan' })
-        store.dispatch({ type: 'select-session', sessionKey: mainKey })
-      },
     }
   }
 
@@ -1294,37 +1293,443 @@ describe('createAssistantStore', () => {
     expect(bubbles).toContain('Live reply during load.')
   })
 
-  it('keeps a live reply that lands while a reopened chat refreshes its history', async () => {
-    const chat = withHeldHistory()
-    chat.store.start()
-    await vi.waitFor(() => expect(chat.inFlight()).toBe(1))
-    await chat.answerHistory([message('h1', 'user', 'Earlier question', 10)])
-    expect(chat.texts()).toEqual(['Earlier question'])
-
-    chat.reopen()
-    expect(chat.inFlight()).toBe(1)
-    chat.liveReply('live-final', 'Live reply during refresh.', 30)
-    await chat.answerHistory([message('h1', 'user', 'Earlier question', 10)])
-
-    expect(chat.texts()).toEqual(['Earlier question', 'Live reply during refresh.'])
-  })
-
-  it('keeps the live copy of a row over an older history read and drops rows history no longer has', async () => {
+  it('keeps a live copy of a row over a history read and drops rows history no longer has', async () => {
     const chat = withHeldHistory()
     chat.store.start()
     await vi.waitFor(() => expect(chat.inFlight()).toBe(1))
     await chat.answerHistory([message('old', 'user', 'Before the reset', 10)])
-    expect(chat.texts()).toEqual(['Before the reset'])
 
-    chat.reopen()
-    chat.reopen()
-    expect(chat.inFlight()).toBe(2)
+    chat.store.dispatch({ type: 'history-requested', sessionKey: mainKey })
     chat.liveReply('r1', 'Live copy', 30)
-    await chat.answerHistory([])
-    expect(chat.texts()).toEqual(['Live copy'])
-    await chat.answerHistory([message('r1', 'assistant', 'Stale copy', 30)])
+    chat.store.dispatch({
+      type: 'history',
+      sessionKey: mainKey,
+      transcript: { status: 'ready', messages: [message('r1', 'assistant', 'Stale copy', 30)] },
+      keepNewerLive: true,
+    })
 
     expect(chat.texts()).toEqual(['Live copy'])
+  })
+
+  it('reuses a loaded transcript on switch and still marks the session open', async () => {
+    const seqd = (row: Message, seq: number): Message => ({ ...row, seq })
+    const api = {
+      ...stubApi(),
+      openSession: vi.fn(async (key: string | null) =>
+        key === mainKey
+          ? {
+              messages: [
+                seqd(message('m1', 'user', 'One', 10), 1),
+                seqd(message('m2', 'assistant', 'Two', 20), 2),
+              ],
+              hasMore: true,
+            }
+          : { messages: [], hasMore: false },
+      ),
+    } satisfies AssistantApi
+    const store = createAssistantStore(api)
+    store.start()
+    await vi.waitFor(() => expect(store.getState().historyPaging[mainKey]?.older).toBe('more'))
+    const paging = store.getState().historyPaging[mainKey]
+
+    store.dispatch({ type: 'select-session', sessionKey: 'agent:research:scan' })
+    await vi.waitFor(() =>
+      expect(store.getState().transcripts['agent:research:scan']?.status).toBe('ready'),
+    )
+    store.dispatch({ type: 'select-session', sessionKey: mainKey })
+
+    expect(store.getState().transcripts[mainKey]?.status).toBe('ready')
+    expect(store.getState().historyPaging[mainKey]).toEqual(paging)
+    expect(api.openSession.mock.calls.map(([key]) => key)).toEqual([mainKey, 'agent:research:scan'])
+    expect(api.noteOpen).toHaveBeenLastCalledWith(mainKey, 2)
+  })
+
+  it('releases the open session without a read when no chat session is open', async () => {
+    const api = stubApi()
+    const store = createAssistantStore(api)
+    store.start()
+    await vi.waitFor(() => expect(store.getState().transcripts[mainKey]?.status).toBe('ready'))
+
+    store.dispatch({ type: 'snapshot', index: { ...index, agents: [], sessions: [] }, runs: [] })
+    expect(api.noteOpen).toHaveBeenLastCalledWith(null)
+  })
+
+  it('shows a message that arrives while the chat is closed when reopening from cache', async () => {
+    let push: (event: AssistantPush) => void = () => undefined
+    const api = {
+      ...stubApi(),
+      subscribe: vi.fn((listener: (event: AssistantPush) => void) => {
+        push = listener
+        return () => undefined
+      }),
+    } satisfies AssistantApi
+    const store = createAssistantStore(api)
+    store.start()
+    await vi.waitFor(() => expect(store.getState().transcripts[mainKey]?.status).toBe('ready'))
+    store.dispatch({ type: 'select-session', sessionKey: 'agent:research:scan' })
+    await vi.waitFor(() =>
+      expect(store.getState().transcripts['agent:research:scan']?.status).toBe('ready'),
+    )
+
+    push({
+      type: 'message',
+      sessionKey: mainKey,
+      message: { ...message('live-closed', 'assistant', 'While away', 500), seq: 7 },
+    })
+    store.dispatch({ type: 'select-session', sessionKey: mainKey })
+
+    const transcript = store.getState().transcripts[mainKey]
+    expect(transcript?.status === 'ready' && transcript.messages.map((row) => row.text)).toEqual([
+      'While away',
+    ])
+    expect(api.openSession.mock.calls.map(([key]) => key)).toEqual([mainKey, 'agent:research:scan'])
+    expect(api.noteOpen).toHaveBeenLastCalledWith(mainKey, 7)
+  })
+
+  it('keeps older pages loaded before a switch when returning to the chat', async () => {
+    const api = {
+      ...stubApi(),
+      openSession: vi.fn(async (key: string | null) =>
+        key === mainKey
+          ? {
+              messages: [
+                message('boundary', 'user', 'Boundary', 20),
+                message('newest', 'assistant', 'Newest', 30),
+              ],
+              hasMore: true,
+            }
+          : [],
+      ),
+      loadOlder: vi.fn(async () => ({
+        messages: [message('oldest', 'user', 'Oldest', 10)],
+        hasMore: false,
+      })),
+    } satisfies AssistantApi
+    const store = createAssistantStore(api)
+    store.start()
+    await vi.waitFor(() => expect(store.getState().historyPaging[mainKey]?.older).toBe('more'))
+    store.loadOlder(mainKey)
+    await vi.waitFor(() => expect(store.getState().historyPaging[mainKey]?.older).toBe('start'))
+
+    store.dispatch({ type: 'select-session', sessionKey: 'agent:research:scan' })
+    await vi.waitFor(() =>
+      expect(store.getState().transcripts['agent:research:scan']?.status).toBe('ready'),
+    )
+    store.dispatch({ type: 'select-session', sessionKey: mainKey })
+
+    const transcript = store.getState().transcripts[mainKey]
+    expect(transcript?.status === 'ready' && transcript.messages.map((row) => row.id)).toEqual([
+      'oldest',
+      'boundary',
+      'newest',
+    ])
+    expect(store.getState().historyPaging[mainKey]?.older).toBe('start')
+    expect(api.openSession.mock.calls.map(([key]) => key)).toEqual([mainKey, 'agent:research:scan'])
+    expect(api.loadOlder).toHaveBeenCalledTimes(1)
+  })
+
+  it('merges a keepOlder backfill into cached rows and keeps the paging cursor', async () => {
+    let push: (event: AssistantPush) => void = () => undefined
+    const api = {
+      ...stubApi(),
+      subscribe: vi.fn((listener: (event: AssistantPush) => void) => {
+        push = listener
+        return () => undefined
+      }),
+      openSession: vi.fn(async () => ({
+        messages: [
+          message('oldest', 'user', 'Oldest', 10),
+          message('boundary', 'user', 'Boundary', 20),
+          message('newest', 'assistant', 'Newest', 30),
+        ],
+        hasMore: true,
+      })),
+      loadOlder: vi.fn(async () => ({
+        messages: [message('earlier', 'user', 'Earlier', 5)],
+        hasMore: false,
+      })),
+    } satisfies AssistantApi
+    let reactionCalls = 0
+    api.listReactions.mockImplementation(async () => {
+      reactionCalls += 1
+      return reactionCalls === 1 ? {} : { boundary: [{ emoji: '👍', count: 1, mine: false }] }
+    })
+    const store = createAssistantStore(api)
+    store.start()
+    await vi.waitFor(() => expect(store.getState().historyPaging[mainKey]?.older).toBe('more'))
+    store.loadOlder(mainKey)
+    await vi.waitFor(() => expect(store.getState().historyPaging[mainKey]?.older).toBe('start'))
+
+    push({
+      type: 'backfill',
+      sessionKey: mainKey,
+      messages: [
+        message('boundary', 'user', 'Boundary', 20),
+        message('newest', 'assistant', 'Newest', 30),
+        message('fresh', 'assistant', 'Fresh', 40),
+      ],
+      hasMore: true,
+      keepOlder: true,
+      reset: true,
+    })
+
+    const transcript = store.getState().transcripts[mainKey]
+    expect(transcript?.status === 'ready' && transcript.messages.map((row) => row.id)).toEqual([
+      'earlier',
+      'oldest',
+      'boundary',
+      'newest',
+      'fresh',
+    ])
+    expect(store.getState().historyPaging[mainKey]?.older).toBe('start')
+    await vi.waitFor(() =>
+      expect(store.getState().reactions[mainKey]?.boundary).toEqual([
+        expect.objectContaining({ emoji: '👍', count: 1, mine: false }),
+      ]),
+    )
+  })
+
+  it('replaces cached rows and resets paging when a backfill reports a gap', async () => {
+    let push: (event: AssistantPush) => void = () => undefined
+    const api = {
+      ...stubApi(),
+      subscribe: vi.fn((listener: (event: AssistantPush) => void) => {
+        push = listener
+        return () => undefined
+      }),
+      openSession: vi.fn(async () => ({
+        messages: [
+          message('oldest', 'user', 'Oldest', 10),
+          message('newest', 'user', 'Newest', 20),
+        ],
+        hasMore: true,
+      })),
+    } satisfies AssistantApi
+    const store = createAssistantStore(api)
+    store.start()
+    await vi.waitFor(() => expect(store.getState().historyPaging[mainKey]?.older).toBe('more'))
+
+    push({
+      type: 'backfill',
+      sessionKey: mainKey,
+      messages: [message('fresh', 'user', 'Fresh', 40)],
+      hasMore: true,
+      replace: true,
+    })
+
+    const transcript = store.getState().transcripts[mainKey]
+    expect(transcript?.status === 'ready' && transcript.messages.map((row) => row.id)).toEqual([
+      'fresh',
+    ])
+    expect(store.getState().historyPaging[mainKey]?.older).toBe('more')
+  })
+
+  it('reloads a failed transcript the next time it opens', async () => {
+    let mainOpens = 0
+    const api = {
+      ...stubApi(),
+      openSession: vi.fn(async (key: string | null) => {
+        if (key !== mainKey) return []
+        mainOpens += 1
+        if (mainOpens === 1) throw new Error('offline')
+        return [message('recovered', 'assistant', 'Back', 20)]
+      }),
+    } satisfies AssistantApi
+    const store = createAssistantStore(api)
+    store.start()
+    await vi.waitFor(() => expect(store.getState().transcripts[mainKey]?.status).toBe('failed'))
+
+    store.dispatch({ type: 'select-session', sessionKey: 'agent:research:scan' })
+    await vi.waitFor(() =>
+      expect(store.getState().transcripts['agent:research:scan']?.status).toBe('ready'),
+    )
+    store.dispatch({ type: 'select-session', sessionKey: mainKey })
+    await vi.waitFor(() => expect(store.getState().transcripts[mainKey]?.status).toBe('ready'))
+
+    const transcript = store.getState().transcripts[mainKey]
+    expect(transcript?.status === 'ready' && transcript.messages.map((row) => row.id)).toEqual([
+      'recovered',
+    ])
+    expect(api.openSession.mock.calls.filter(([key]) => key === mainKey)).toHaveLength(2)
+  })
+
+  it('reads fresh and resets paging when a failed edit forces a reload', async () => {
+    let resolveSecond: (messages: Message[]) => void = () => undefined
+    let mainOpens = 0
+    const api = {
+      ...stubApi(),
+      openSession: vi.fn((key: string | null) => {
+        if (key !== mainKey) return Promise.resolve([])
+        mainOpens += 1
+        if (mainOpens === 1) {
+          return Promise.resolve({
+            messages: [message('m1', 'user', 'Hello', 10), message('m2', 'assistant', 'Hi', 20)],
+            hasMore: true,
+          })
+        }
+        return new Promise<Message[]>((resolve) => {
+          resolveSecond = resolve
+        })
+      }),
+      loadOlder: vi.fn(async () => ({
+        messages: [message('old', 'user', 'Old', 5)],
+        hasMore: false,
+      })),
+      send: vi.fn<AssistantApi['send']>(async () => ({ ok: false as const, error: 'offline' })),
+    } satisfies AssistantApi
+    const store = createAssistantStore(api)
+    store.start()
+    await vi.waitFor(() => expect(store.getState().historyPaging[mainKey]?.older).toBe('more'))
+    store.loadOlder(mainKey)
+    await vi.waitFor(() => expect(store.getState().historyPaging[mainKey]?.older).toBe('start'))
+
+    await store.send('Edited', [], mainKey, { replaceId: 'm1' })
+
+    expect(store.getState().transcripts[mainKey]).toBeUndefined()
+    expect(store.getState().historyPaging[mainKey]).toBeUndefined()
+    expect(api.openSession.mock.calls.filter(([key]) => key === mainKey)).toHaveLength(2)
+
+    resolveSecond([message('fresh', 'user', 'Edited', 30)])
+    await vi.waitFor(() => expect(store.getState().transcripts[mainKey]?.status).toBe('ready'))
+    const transcript = store.getState().transcripts[mainKey]
+    expect(transcript?.status === 'ready' && transcript.messages.map((row) => row.id)).toEqual([
+      'fresh',
+    ])
+    expect(store.getState().historyPaging[mainKey]).toBeUndefined()
+  })
+
+  it('clears cached transcripts when the server identity changes but keeps them while disconnected', async () => {
+    let resolveSecond: (messages: Message[]) => void = () => undefined
+    let mainOpens = 0
+    const api = {
+      ...stubApi(),
+      openSession: vi.fn((key: string | null) => {
+        if (key !== mainKey) return Promise.resolve([])
+        mainOpens += 1
+        if (mainOpens === 1) {
+          return Promise.resolve({
+            messages: [message('old-server', 'user', 'Old server', 10)],
+            hasMore: true,
+          })
+        }
+        return new Promise<Message[]>((resolve) => {
+          resolveSecond = resolve
+        })
+      }),
+    } satisfies AssistantApi
+    const store = createAssistantStore(api)
+    store.dispatch({
+      type: 'snapshot',
+      index: { ...index, serverDataId: 'server-a' },
+      runs: [],
+    })
+    await vi.waitFor(() => expect(store.getState().transcripts[mainKey]?.status).toBe('ready'))
+
+    store.dispatch({ type: 'snapshot', index: { ...index, serverDataId: undefined }, runs: [] })
+    store.dispatch({ type: 'snapshot', index: { ...index, serverDataId: 'server-a' }, runs: [] })
+    expect(store.getState().transcripts[mainKey]?.status).toBe('ready')
+    expect(api.openSession.mock.calls.filter(([key]) => key === mainKey)).toHaveLength(1)
+
+    store.dispatch({ type: 'snapshot', index: { ...index, serverDataId: 'server-b' }, runs: [] })
+    expect(store.getState().transcripts[mainKey]).toBeUndefined()
+    expect(store.getState().historyPaging[mainKey]).toBeUndefined()
+    expect(api.openSession.mock.calls.filter(([key]) => key === mainKey)).toHaveLength(2)
+
+    resolveSecond([message('new-server', 'user', 'New server', 20)])
+    await vi.waitFor(() => expect(store.getState().transcripts[mainKey]?.status).toBe('ready'))
+    const transcript = store.getState().transcripts[mainKey]
+    expect(transcript?.status === 'ready' && transcript.messages.map((row) => row.id)).toEqual([
+      'new-server',
+    ])
+  })
+
+  it('evicts the least recently used closed transcript and its paging', async () => {
+    const bulk = Array.from(
+      { length: MAX_CACHED_TRANSCRIPTS + 1 },
+      (_, position) => `agent:chief:bulk-${String(position)}`,
+    )
+    const bulkIndex: AssistantIndex = {
+      ...index,
+      sessions: [
+        ...index.sessions,
+        ...bulk.map((key, position) => session(key, 'chief', { updatedAt: 100 + position })),
+      ],
+    }
+    const api = {
+      ...stubApi(),
+      snapshot: vi.fn(async () => ({ index: bulkIndex, runs: [], subagents: [] })),
+      openSession: vi.fn(async (key: string | null) =>
+        key ? { messages: [message(`msg-${key}`, 'user', 'Hi', 10)], hasMore: true } : [],
+      ),
+    } satisfies AssistantApi
+    const store = createAssistantStore(api)
+    store.start()
+    await vi.waitFor(() => expect(store.getState().transcripts[mainKey]?.status).toBe('ready'))
+
+    for (const key of bulk) {
+      store.dispatch({ type: 'select-session', sessionKey: key })
+      await vi.waitFor(() => expect(store.getState().transcripts[key]?.status).toBe('ready'))
+    }
+
+    const readyKeys = Object.entries(store.getState().transcripts)
+      .filter(([, transcript]) => transcript.status === 'ready')
+      .map(([key]) => key)
+    expect(readyKeys.length).toBeLessThanOrEqual(MAX_CACHED_TRANSCRIPTS)
+    expect(store.getState().transcripts[mainKey]).toBeUndefined()
+    expect(store.getState().historyPaging[mainKey]).toBeUndefined()
+    expect(store.getState().transcripts[bulk.at(-1) ?? '']?.status).toBe('ready')
+
+    const before = api.openSession.mock.calls.filter(([key]) => key === mainKey).length
+    store.dispatch({ type: 'select-session', sessionKey: mainKey })
+    await vi.waitFor(() =>
+      expect(api.openSession.mock.calls.filter(([key]) => key === mainKey)).toHaveLength(
+        before + 1,
+      ),
+    )
+  })
+
+  it('evicts closed transcripts when the cached messages exceed the cap and keeps the open one', async () => {
+    const large = Array.from({ length: MAX_CACHED_MESSAGES }, (_, position) =>
+      message(`big-${String(position)}`, 'user', 'x', position),
+    )
+    const api = {
+      ...stubApi(),
+      openSession: vi.fn(async (key: string | null) =>
+        key === mainKey
+          ? { messages: large, hasMore: false }
+          : { messages: [message('small', 'user', 'y', 1)], hasMore: false },
+      ),
+    } satisfies AssistantApi
+    const store = createAssistantStore(api)
+    store.start()
+    await vi.waitFor(() => expect(store.getState().transcripts[mainKey]?.status).toBe('ready'))
+
+    store.dispatch({ type: 'select-session', sessionKey: 'agent:research:scan' })
+    await vi.waitFor(() =>
+      expect(store.getState().transcripts['agent:research:scan']?.status).toBe('ready'),
+    )
+
+    expect(store.getState().transcripts[mainKey]).toBeUndefined()
+    expect(store.getState().transcripts['agent:research:scan']?.status).toBe('ready')
+  })
+
+  it('never evicts the open transcript when it alone is over the message cap', async () => {
+    const large = Array.from({ length: MAX_CACHED_MESSAGES + 1 }, (_, position) =>
+      message(`big-${String(position)}`, 'user', 'x', position),
+    )
+    const api = {
+      ...stubApi(),
+      openSession: vi.fn(async () => ({ messages: large, hasMore: true })),
+    } satisfies AssistantApi
+    const store = createAssistantStore(api)
+    store.start()
+    await vi.waitFor(() => expect(store.getState().transcripts[mainKey]?.status).toBe('ready'))
+
+    const transcript = store.getState().transcripts[mainKey]
+    expect(transcript?.status === 'ready' && transcript.messages.length).toBe(
+      MAX_CACHED_MESSAGES + 1,
+    )
+    expect(store.getState().historyPaging[mainKey]?.older).toBe('more')
   })
 
   it('leaves paging unknown when a read does not report an older page', async () => {
@@ -1424,25 +1829,14 @@ describe('createAssistantStore', () => {
     expect(items[firstToday - 1]?.kind).toBe('day-stamp')
   })
 
-  it('drops an older page that arrives after a newer tail read', async () => {
+  it('keeps an older page that finishes after switching away and back', async () => {
     let resolveOlder: (page: SessionHistory) => void = () => undefined
-    let resolveTail: (page: SessionHistory) => void = () => undefined
-    let opens = 0
     const api = {
       ...stubApi(),
-      openSession: vi.fn(
-        () =>
-          new Promise<SessionHistory>((resolve) => {
-            opens += 1
-            if (opens === 1) {
-              resolve({
-                messages: [message('boundary', 'user', 'Boundary', 20)],
-                hasMore: true,
-              })
-            } else {
-              resolveTail = resolve
-            }
-          }),
+      openSession: vi.fn(async (key: string | null) =>
+        key === mainKey
+          ? { messages: [message('boundary', 'user', 'Boundary', 20)], hasMore: true }
+          : [],
       ),
       loadOlder: vi.fn(
         () =>
@@ -1457,18 +1851,56 @@ describe('createAssistantStore', () => {
 
     store.loadOlder(mainKey)
     store.dispatch({ type: 'select-session', sessionKey: 'agent:research:scan' })
+    await vi.waitFor(() =>
+      expect(store.getState().transcripts['agent:research:scan']?.status).toBe('ready'),
+    )
     store.dispatch({ type: 'select-session', sessionKey: mainKey })
-    resolveTail({
-      messages: [message('fresh', 'user', 'Fresh tail', 40)],
+    resolveOlder({
+      messages: [message('stale', 'user', 'Stale older', 5)],
       hasMore: true,
     })
-    await vi.waitFor(() => {
-      const transcript = store.getState().transcripts[mainKey]
-      expect(transcript?.status === 'ready' && transcript.messages.map((row) => row.id)).toEqual([
-        'fresh',
-      ])
-    })
+    await vi.waitFor(() => expect(store.getState().historyPaging[mainKey]?.older).toBe('more'))
 
+    const transcript = store.getState().transcripts[mainKey]
+    expect(transcript?.status === 'ready' && transcript.messages.map((row) => row.id)).toEqual([
+      'stale',
+      'boundary',
+    ])
+    expect(api.openSession.mock.calls.map(([key]) => key)).toEqual([mainKey, 'agent:research:scan'])
+  })
+
+  it('drops an older page that arrives after a complete fresh page', async () => {
+    let push: (event: AssistantPush) => void = () => undefined
+    let resolveOlder: (page: SessionHistory) => void = () => undefined
+    const api = {
+      ...stubApi(),
+      subscribe: vi.fn((listener: (event: AssistantPush) => void) => {
+        push = listener
+        return () => undefined
+      }),
+      openSession: vi.fn(async () => ({
+        messages: [message('boundary', 'user', 'Boundary', 20)],
+        hasMore: true,
+      })),
+      loadOlder: vi.fn(
+        () =>
+          new Promise<SessionHistory>((resolve) => {
+            resolveOlder = resolve
+          }),
+      ),
+    } satisfies AssistantApi
+    const store = createAssistantStore(api)
+    store.start()
+    await vi.waitFor(() => expect(store.getState().historyPaging[mainKey]?.older).toBe('more'))
+
+    store.loadOlder(mainKey)
+    push({
+      type: 'backfill',
+      sessionKey: mainKey,
+      messages: [message('fresh', 'user', 'Fresh tail', 40)],
+      hasMore: false,
+      replace: true,
+    })
     resolveOlder({
       messages: [message('stale', 'user', 'Stale older', 5)],
       hasMore: true,
@@ -1478,7 +1910,7 @@ describe('createAssistantStore', () => {
     expect(transcript?.status === 'ready' && transcript.messages.map((row) => row.id)).toEqual([
       'fresh',
     ])
-    expect(store.getState().historyPaging[mainKey]?.older).toBe('more')
+    expect(store.getState().historyPaging[mainKey]?.older).toBe('start')
   })
 
   it('lets a failed older page be requested again', async () => {
@@ -1874,6 +2306,53 @@ describe('group thread merge and direct replies', () => {
         'research',
         'One more citation found.',
       ])
+    } finally {
+      seedBotTeams([])
+    }
+  })
+
+  it('reuses cached member transcripts when returning to a group and reads only missing members', async () => {
+    seedBotTeams([deskGroup])
+    try {
+      const { api } = groupApi({
+        [groupKey]: [message('g1', 'user', 'Plan the week.', 100)],
+        'agent:chief:main': [message('c1', 'assistant', 'Chief ready.', 150)],
+        'agent:research:main': [message('r1', 'assistant', 'Research ready.', 160)],
+        'agent:briefing:main': [message('b1', 'assistant', 'Briefing ready.', 170)],
+      })
+      const store = createAssistantStore(api)
+      store.start()
+      await vi.waitFor(() => expect(store.getState().view?.session?.key).toBe('agent:chief:main'))
+      await vi.waitFor(() =>
+        expect(store.getState().transcripts['agent:chief:main']?.status).toBe('ready'),
+      )
+
+      store.dispatch({
+        type: 'select-group',
+        groupId: 'desk',
+        coordinatorId: 'chief',
+        sessionKey: groupKey,
+      })
+      await vi.waitFor(() =>
+        expect(store.getState().transcripts['agent:research:main']?.status).toBe('ready'),
+      )
+      await vi.waitFor(() =>
+        expect(store.getState().transcripts['agent:briefing:main']?.status).toBe('ready'),
+      )
+      const memberReads = api.readSession.mock.calls.length
+
+      store.dispatch({ type: 'select-agent', agentId: 'research' })
+      store.dispatch({
+        type: 'select-group',
+        groupId: 'desk',
+        coordinatorId: 'chief',
+        sessionKey: groupKey,
+      })
+      await new Promise((resolve) => setTimeout(resolve, 0))
+
+      expect(api.readSession.mock.calls.length).toBe(memberReads)
+      expect(api.openSession.mock.calls.filter(([key]) => key === groupKey)).toHaveLength(1)
+      expect(store.getState().transcripts['agent:research:main']?.status).toBe('ready')
     } finally {
       seedBotTeams([])
     }

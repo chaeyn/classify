@@ -51,7 +51,7 @@ Current models sort by `currentModels` order, then provider-reported current mod
 
 ### Cache and refresh
 
-The `models` table stores one row per account with the reported id, label, efforts, context window and `fetched_at`. A successful refresh replaces the rows and marks the list fresh; a failed refresh keeps the cached rows and records the error. `model.list` resolves the stored rows, so the picker works offline from the cache. Refresh runs on account add, on sign-in, on the 24-hour maintenance timer and the daily job, and on `model.refresh` (`maru model refresh` and the picker Retry). No schema change is needed.
+The `models` table stores one row per account with the reported id, label, efforts, context window and `fetched_at`. A successful refresh replaces the rows and marks the list fresh; a failed refresh keeps the cached rows and records the error. `model.list` resolves the stored rows, so the picker works offline from the cache. Refresh runs on account add, on sign-in, on the 24-hour maintenance timer and the daily job, and on `model.refresh` (`maru model refresh` and the picker Retry). An official Anthropic API-key account (`kind` `api-key`, provider `anthropic`, no custom base URL) also treats its list as stale and due for refresh when `catalog/models.json` has a newer `updatedAt` than the stored `fetched_at`, so a new Anthropic release appears without waiting for the 24-hour refresh; gateways and other API-key accounts keep the 24-hour window. No schema change is needed.
 
 ### Catalog update
 
@@ -64,6 +64,6 @@ No new secret, protocol field, approval or permission. Model lists stay per-acco
 ## Test plan
 
 - `manifest.test.ts`: an API-key account is not offered a manifest current model the provider did not report; a subscription account is offered the manifest current models its reported list omits; an unknown provider model keeps dotted versions and is marked new; a known provider alias resolves as before.
-- `provider-models.test.ts`: fake providers for the Anthropic `/models`, OpenAI-compatible `/models`, OpenAI Responses `/models` and ACP Antigravity wires each report a model only the provider lists; that model appears with its readable name and `isNew`; API-key accounts do not gain manifest-only models; subscription Claude and Antigravity accounts also offer the provider's manifest current models; a failed refresh and an offline restart keep serving the cached list.
+- `provider-models.test.ts`: fake providers for the Anthropic `/models`, OpenAI-compatible `/models`, OpenAI Responses `/models` and ACP Antigravity wires each report a model only the provider lists; that model appears with its readable name and `isNew`; API-key accounts do not gain manifest-only models; an official Anthropic API-key account refreshes early when the catalog is newer than its stored list; subscription Claude and Antigravity accounts also offer the provider's manifest current models; a failed refresh and an offline restart keep serving the cached list.
 - `chatgpt.server.test.ts`: the plan's `/models` list is offered alongside the manifest current Codex models, with a readable name and `isNew` for an unknown slug.
 - Targeted vitest, typecheck, lint and `npm run check`.

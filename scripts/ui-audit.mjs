@@ -1900,6 +1900,11 @@ export const STATES = [
     enter: ["server-workers", "detail"],
   },
   {
+    id: "worker-progress-report",
+    scenario: "server",
+    enter: ["server-workers", "report"],
+  },
+  {
     id: "worker-pane-terminal",
     scenario: "server",
     enter: ["server-workers", "terminal"],
@@ -5592,6 +5597,26 @@ export async function enterState(action, arg, mac) {
       await wait(
         () => document.querySelector(".assistant[data-rail='closed']"),
         "activity rail hidden",
+      );
+    }
+    if (arg === "report") {
+      const row = await wait(
+        () =>
+          [...document.querySelectorAll(".worker-dock .worker-row")].find(
+            (button) =>
+              (button.textContent || "").includes(
+                "Evaluate classifier checkpoints",
+              ),
+          ),
+        "progress report worker row",
+      );
+      row.click();
+      await wait(
+        () =>
+          document.querySelector(
+            ".worker-pane .worker-transcript-output .markdown-table table",
+          ),
+        "worker progress report table",
       );
     }
     if (arg === "detail" || arg === "terminal") {

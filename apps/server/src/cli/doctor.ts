@@ -39,7 +39,7 @@ export async function runDoctor(dataDir: string, env: NodeJS.ProcessEnv = proces
   const daemon = await checkDaemon(paths.socketPath);
   const health = await checkHealth(daemon.status);
   const claude = await checkClaude(env);
-  const engines = await checkEngines(WORKER_LAUNCHERS, engineRunner(env));
+  const engines = await checkEngines(WORKER_LAUNCHERS, engineRunner(env, dataDir));
   const hosts = await checkSshHosts(sshHostsOf(paths.databasePath), (host, script) => runSshScript(host, paths.root, env, script));
   return [directory, config, socket, daemon.check, health, claude, ...engines, ...hosts];
 }

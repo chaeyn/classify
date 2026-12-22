@@ -25,7 +25,7 @@ const REPLY_SUGGEST_KEY = "reply.suggest";
 const updateKeys = new WeakMap<DatabaseSync, Map<string, true>>();
 
 export function readSettings(db: DatabaseSync): Settings {
-  const rows = db.prepare("SELECT key, value FROM settings WHERE key IN ('permission', 'effort', 'device', 'folder', 'resume')").all();
+  const rows = db.prepare("SELECT key, value FROM settings WHERE key IN ('permission', 'effort', 'device', 'folder', 'resume', 'worktree')").all();
   const raw = new Map<string, unknown>();
   for (const row of rows) raw.set(text(row, "key"), JSON.parse(text(row, "value")) as unknown);
   return {
@@ -40,6 +40,7 @@ export function readSettings(db: DatabaseSync): Settings {
     historyTokens: historyTokensSetting(db),
     personName: personNameSetting(db),
     replySuggest: replySuggestSetting(db),
+    worktree: raw.get("worktree") === true,
     replyStyle: readReplyStyle(db),
     cleanup: cleanupPolicySetting(db),
   };
@@ -81,6 +82,10 @@ export function updateSettings(db: DatabaseSync, params: Params<"settings.update
     if (params.historyTokens !== undefined && writeHistoryTokens(db, params.historyTokens)) changed = true;
     if (params.personName !== undefined && writePersonName(db, params.personName)) changed = true;
     if (params.replySuggest !== undefined && writeReplySuggest(db, params.replySuggest)) changed = true;
+    if (params.worktree !== undefined && params.worktree !== current.worktree) {
+      writeKey(db, "worktree", params.worktree);
+      changed = true;
+    }
     if (params.cleanup !== undefined && writeCleanupPolicy(db, params.cleanup)) changed = true;
     if (changed) appendEvent(db, { type: "settings", ref: "defaults", createdAt: now });
     return readSettings(db);

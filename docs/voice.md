@@ -1,44 +1,65 @@
 # Set up voice
 
-Voice input turns speech into text in the composer. **Read aloud** on a bot reply speaks the reply, and **Read replies aloud** in **Settings > Voice** reads every new bot reply automatically. It is off until you turn it on.
+Voice input turns speech into text in the desktop and mobile composers. On macOS 26 and later and on iOS 26 and later, speech-to-text runs on the device with Apple's on-device speech recognition. On other systems, and when the device engine cannot run, Classify Server runs it. **Read aloud** on a bot reply speaks the reply from its speaker button in the desktop app.
 
-**Settings > Voice** has two engine choices:
+Voice engine setup is CLI-only (`classify settings set ...`); the desktop **Settings > Voice** page was removed by [spec 0091](specs/0091-settings-trim.md). Older apps may still show that page. Mobile Settings > Voice shows the engine states, the GPU state, and the on-device speech state on iOS 26 and later.
 
-- **Built-in** (the default) runs on the machine that runs Maru Server. Nothing leaves that machine.
+- **Built-in** runs on the machine that runs Classify Server. Nothing leaves that machine. Read aloud uses `gpu-tts` when the machine has a supported NVIDIA GPU and the GPU pack is installed, then falls back to `canora-korean`, the CPU Korean engine. Speech-to-text falls back to `cohere-nano`.
 - **External** sends audio and reply text to one OpenAI-compatible server that you name.
 
-When External is chosen but unreachable, Maru uses the built-in engine with no error in the chat.
+When External is chosen but unreachable, Classify Server uses the built-in engine with no error in the chat. A sentence that fails on `gpu-tts` goes to `canora-korean` with the same text.
 
-## Install the built-in engine
+## Install the built-in engines
 
-Open **Settings > Voice** and choose **Install** next to **Built-in engine**. Maru Server downloads about 1 GB into the `voice` folder of its data folder and shows the progress. You can close Settings while it runs. After the install, the engine needs no internet.
+On macOS 26 and later and on iOS 26 and later, voice input does not need the server speech-to-text engine: the device transcribes on its own. Install `cohere-nano` when you want server speech-to-text for older devices, Windows and Linux desktops, or as the fallback when the on-device engine cannot run. Read aloud always needs a text-to-speech engine on Classify Server.
 
-The app download does not include these files. Maru Server fetches exact versions and checks each file against a pinned SHA-256 or SHA-512 digest. A file that does not match is deleted, and the install stops with **The install failed** and the file's name. **Retry** fetches only the files that are still missing.
+Install the CPU built-in engine (the `cohere-nano` fallback and Canora Korean read aloud):
 
-| Part | Source | Folder |
-| --- | --- | --- |
-| Speech-to-text model: Cohere Transcribe 2 Nano, ONNX int8 | [AugmentedHearing/cohere-transcribe-2.0-nano-onnx](https://huggingface.co/AugmentedHearing/cohere-transcribe-2.0-nano-onnx) at revision `c0ae7fc1` | `voice/cohere-nano` |
-| Runtime: onnxruntime-node 1.31.1 | npm registry | `voice/runtime` |
-| Text-to-speech model: Canora Korean, ONNX int8, with the voices `seoyeon` and `minjun` | [empiriolabsai/canora-korean](https://huggingface.co/empiriolabsai/canora-korean) at revision `ad11531a` | `voice/canora-korean` |
+```sh
+classify settings set --voice-install
+```
 
-The built-in engine runs on Linux x64 and macOS on Apple silicon. Settings shows **Not available on this system** on other systems. Use External there.
+On a Linux x64 machine with a supported NVIDIA GPU, install the GPU text-to-speech pack:
+
+```sh
+classify settings set --voice-install-gpu
+```
+
+The GPU command sends `voice.install` with `{ target: "gpu-tts" }`; `--voice-install` sends the default `builtin` target. `classify settings get` prints the GPU availability and install state, and `voice.status.gpu` reports `{ available, name, state }`. `voice.status.tts` lists the `gpu-tts` engine with a reason such as `no_gpu` or `not_installed` when it is not ready. `--voice-install` still installs the CPU built-in engine unchanged, and installing either target does not cancel the other. On a machine without a usable GPU, the GPU target reports `unsupported` with a clear error; other platforms keep Canora Korean and External.
+
+Classify Server downloads into the `voice` folder of its data folder and reports progress in `voice.status`. After the install, the engines need no internet.
+
+| Part | Source | Folder | License |
+| --- | --- | --- | --- |
+| Speech-to-text model: Cohere Transcribe 2 Nano, ONNX int8 | [AugmentedHearing/cohere-transcribe-2.0-nano-onnx](https://huggingface.co/AugmentedHearing/cohere-transcribe-2.0-nano-onnx) at revision `c0ae7fc1` | `voice/cohere-nano` | Apache-2.0 |
+| Runtime: onnxruntime-node 1.31.1 | npm registry | `voice/runtime` | MIT |
+| CPU text-to-speech model: Canora Korean, ONNX int8, voices `seoyeon` and `minjun` | [empiriolabsai/canora-korean](https://huggingface.co/empiriolabsai/canora-korean) at revision `ad11531a` | `voice/canora-korean` | Apache-2.0 |
+| GPU text-to-speech models: MeloTTS Korean and English | [myshell-ai/MeloTTS-Korean](https://huggingface.co/myshell-ai/MeloTTS-Korean) at revision `0207e5ad`, [myshell-ai/MeloTTS-English](https://huggingface.co/myshell-ai/MeloTTS-English) at revision `bb4fb734` | `voice/gpu-tts` | MIT |
+| GPU runtime: MeloTTS code at `20914537`, uv 0.13.14, Python 3.12.16, pinned PyPI packages, NLTK data | GitHub and PyPI | `voice/gpu-runtime` | MIT, Apache-2.0, BSD, LGPL (num2words) |
+
+Classify Server fetches exact versions and checks each pinned file against a pinned SHA-256 or SHA-512 digest. A file that does not match is deleted, and the install stops with **The install failed** and the file's name. Retrying fetches only the files that are still missing. The GPU pack also needs about 8 GB of free disk space. Its Python environment is optional and installed only by `--voice-install-gpu` on a GPU machine; CPU-only machines never download the GPU pack or a Python runtime. The pinned uv environment installs from a hashed requirements lock (`--require-hashes`) and downloads Python 3.12.16 through uv's managed Python install.
+
+The CPU built-in engine runs on Linux x64 and macOS on Apple silicon. The GPU engine runs only on Linux x64 with an NVIDIA GPU and CUDA (probed with `nvidia-smi`; no native GPU dependency is added to the Node process). On other systems the GPU engine reports `no_gpu` and uses External there if needed.
 
 ### How it runs
 
-- Speech-to-text and read aloud each run in their own process under Maru Server, on the CPU with 4 threads. Maru Server starts one on first use, or when voice input opens so the model loads while the person speaks, and stops it after 5 minutes without use.
-- Install writes a copy of the model that the system can map into memory: `voice/cohere-nano/mapped`, about 1.2 GB on disk. Later starts read the weights from that copy, so most of the model's memory is disk cache the system can reclaim. The copy is made again when the model files, the runtime, or the processor change. If it cannot be made, speech-to-text loads the model the old way.
-- When the speech-to-text process uses more than 2 GB of memory, or the read-aloud process more than 1 GB, or either stops on its own, Maru Server ends it. The next request starts a new one.
-- Maru turns the recording's loudest point to -3 dBFS and splits a recording longer than 35 seconds at its quietest moment, so long dictation works. The server also decodes completed passages while the person speaks, so the wait after release is about the last passage, not the whole recording.
-- Read aloud uses Canora Korean. It speaks Korean only. Maru reads numbers, dates, times, prices, and units the way a Korean speaker says them, for example `3월 12일 오후 2시 30분` and `4,500원`. Latin letters are read as Korean letter names, so English text is spelled out. Use External for replies in other languages.
-- **Voice** under **Playback** picks the voice: **Seoyeon** (female, the default) or **Minjun** (male). The choice is kept on Maru Server, so every app that uses it hears the same voice.
+- All hosts get the same life rules. Speech-to-text and read aloud each run in their own child process under Classify Server. The CPU engines use 4 threads on the CPU. The GPU engine runs a Python child process in the pinned `uv` environment on the selected NVIDIA GPU. Classify Server starts a process on first use, or when voice input opens so the model loads while the person speaks, and unloads it after 5 minutes without use.
+- Install writes a copy of the speech-to-text model that the system can map into memory: `voice/cohere-nano/mapped`, about 1.2 GB on disk. Later starts read the weights from that copy, so most of the model's memory is disk cache the system can reclaim. The copy is made again when the model files, the runtime, or the processor change. If it cannot be made, speech-to-text loads the model the old way.
+- On every host, when a process uses more memory than its cap (2 GB for speech-to-text, 1 GB for Canora Korean read aloud, 6 GB for the GPU read-aloud worker), stops on its own, or takes longer than its request timeout, Classify Server ends it. The next request starts a new one, and a failure fails only the sentence or utterance in flight. Each engine handles one request at a time.
+- Classify Server turns the recording's loudest point to -3 dBFS and splits a recording longer than 35 seconds at its quietest moment, so long dictation works. The server also decodes completed passages while the person speaks, so the wait after release is about the last passage, not the whole recording.
+- Read aloud picks `gpu-tts` on a GPU machine when it is installed, then `canora-korean` on the CPU. MeloTTS speaks Korean and English in the same reply: the language is chosen per sentence (Korean when the sentence contains Hangul, English otherwise), and the GPU model's default voice is used for each language. Numbers, dates, times, prices, and units are read as words in each language. The first audio chunk on one RTX 5070 Ti is 172 ms at p50 and 224 ms at p95, with a real-time factor of 0.044 (see [the benchmark](perf/2026-12-voice-gpu-tts.md)).
+- Canora Korean speaks Korean only. On CPU-only machines, English letters are read as Korean letter names, so English text is spelled out. On a GPU machine, `gpu-tts` handles Korean, English, and mixed replies. Use External for other languages.
+- The voice choice (`seoyeon` or `minjun`, set by `classify settings set --voice-speaker`) keeps selecting Canora Korean voices; `gpu-tts` uses its default voice per language in this version. The choice is kept on Classify Server, so every app that uses it hears the same voice.
 
-The Canora Korean weights are under the Apache-2.0 license. Its model card says the two voices are designed voices, not recordings of a real person, and asks that it not be used to impersonate a person or to hide that speech is synthetic.
+The Canora Korean weights are under the Apache-2.0 license. Its model card says the two voices are designed voices, not recordings of a real person, and asks that it not be used to impersonate a person or to hide that speech is synthetic. The MeloTTS Korean and English weights, and the MeloTTS code, are under the MIT license. The GPU worker disables MeloTTS's optional BERT features and uses a deterministic tokenizer, so it needs no additional model weights.
 
-## On-device speech on macOS 26
+## On-device speech on macOS 26 and iOS 26
 
-On macOS 26 and later, the desktop app turns voice input into text on the Mac with Apple's on-device speech recognition. Audio is not sent to Classify Server, and partial text shows while you speak. The language follows the app language: Korean uses `ko-KR` and English uses `en-US`. macOS downloads the speech asset for a language on first use.
+On macOS 26 and later, the desktop app turns voice input into text on the Mac with Apple's on-device speech recognition (`SpeechAnalyzer` / `SpeechTranscriber`). On iOS 26 and later, the iPhone app does the same for the microphone button in the chat composer. Audio is not sent to Classify Server, and partial text shows while you speak. The language follows the app language: Korean uses `ko-KR` and English uses `en-US`. The system downloads the speech asset for a language on first use.
 
-On older macOS, and when the on-device engine cannot run, voice input uses the engine on Classify Server as described above.
+When you stop, the text goes into the draft at the caret and is not sent. On the desktop, push-to-talk and Esc cancellation work as on the server path; on the phone, tap the microphone to start and stop, and use the cancel button to discard the recording. The desktop app shows partial text beside the microphone, and the phone shows it near the input.
+
+On older macOS or iOS, on Android, and when the on-device engine cannot run (an unsupported locale, a speech asset that cannot be installed, or an engine error), voice input silently uses the server engine described above. A refused microphone permission shows the microphone notice instead of falling back.
 
 ## Use an external server
 
@@ -46,7 +67,7 @@ An external server can be your own GPU server or a hosted API. It must answer th
 
 - `POST /v1/audio/transcriptions` for voice input
 - `POST /v1/audio/speech` for read aloud
-- `GET /v1/models`, which Maru reads to pick a model whose name suggests speech-to-text or text-to-speech
+- `GET /v1/models`, which Classify Server reads to pick a model whose name suggests speech-to-text or text-to-speech
 
 For example, [vLLM](https://docs.vllm.ai) serves a speech-to-text model this way:
 
@@ -55,29 +76,30 @@ pip install "vllm[audio]"
 vllm serve Qwen/Qwen3-ASR-1.7B --host 0.0.0.0 --port 8000
 ```
 
-1. Open **Settings > Voice** and choose **External**.
-2. Type the server address, for example `http://gpu-box:8000`.
-3. If the server needs a key, paste it in **API key (optional)**. Maru seals the key in the server's secret store and sends it as a `Bearer` token only to this address.
-4. Choose **Save**.
+Set the address with the CLI:
 
-Settings shows **Reachable**, or **Unreachable, using the built-in engine**. **Check again** asks again. Choose **Built-in** to forget the address and its key.
+```sh
+classify settings set --voice-external http://gpu-box:8000
+```
+
+If the server needs a key, pass `--voice-key` to enter it without echoing, or `--no-voice-key` to remove it. Classify Server seals the key in its secret store and sends it as a `Bearer` token only to this address. Clear the address with `--no-voice-external` or `--voice-external off`, which forgets the key too. `classify settings get` shows the saved address and whether a key is saved.
 
 ## Check it
 
-Click the microphone in the composer, speak, and click it again. The text appears in the draft. If the built-in engine is not installed, the notice says so and points to **Settings > Voice**.
+Click the microphone in the composer, speak, and click it again. The text appears in the draft. On macOS 26 and later and on iOS 26 and later, voice input uses the on-device engine first. Elsewhere, if the built-in engine is not installed, the notice says to install it with `classify settings set --voice-install` and points to the setup guide. Run `classify settings get` to see the built-in and GPU install states.
 
 ## Upgrading from an older Maru
 
 - A GPU server address you saved before becomes the External address.
-- Maru no longer supports Soniox. Maru Server deletes a saved Soniox key, and **Settings > Voice** says so once.
-- Maru no longer runs mlx-audio, whisper.cpp, or a Qwen3-TTS–specific engine. Uninstall them if nothing else uses them, and remove the old `MARU_VOICE_*` settings for them.
-- An app older than Maru Server still shows the GPU server field, which sets the External address. An app newer than Maru Server shows **Update Maru Server** in place of the engine choice or the voice choice.
-- Read aloud used Supertonic 3 through sherpa-onnx before. After the update, Settings shows **Install** next to **Built-in engine** again. It downloads only the Canora Korean files (about 116 MB) and deletes the `voice/sherpa-onnx` and `voice/supertonic` folders. Voice input keeps working while read aloud waits for the install. `MARU_VOICE_SHERPA_TTS` and `MARU_VOICE_SUPERTONIC_DIR` are no longer read.
+- Classify no longer supports Soniox. Classify Server deletes a saved Soniox key, and `voice.status` reports the notice once.
+- Classify no longer runs mlx-audio, whisper.cpp, or a Qwen3-TTS–specific engine. Uninstall them if nothing else uses them, and remove the old `MARU_VOICE_*` settings for them.
+- An app older than Classify Server still shows the GPU server field, which sets the External address. An app newer than Classify Server shows **Update Classify Server** in place of the engine choice or the voice choice.
+- Read aloud used Supertonic 3 through sherpa-onnx before. It now uses Canora Korean on the CPU, and MeloTTS on a GPU machine when the GPU pack is installed. The install downloads only the Canora Korean files (about 116 MB) for `--voice-install` and deletes the `voice/sherpa-onnx` and `voice/supertonic` folders. Voice input keeps working while read aloud waits for the install. `MARU_VOICE_SHERPA_TTS` and `MARU_VOICE_SUPERTONIC_DIR` are no longer read.
 
 ## Privacy
 
-- On macOS 26 and later, the desktop app turns voice input into text on the Mac and does not send the recording to Maru Server. On older macOS, or when the on-device engine cannot run, the desktop app sends the recording to Maru Server and keeps no copy.
-- Maru Server holds your recording in memory for one utterance and never writes it to disk.
+- On macOS 26 and later, the desktop app turns voice input into text on the Mac and does not send the recording to Classify Server. On iOS 26 and later, the iPhone app does the same on the phone. On older macOS or iOS, on Android, or when the on-device engine cannot run, the app sends the recording to Classify Server and keeps no copy.
+- Classify Server holds your recording in memory for one utterance and never writes it to disk.
 - Your recording and reply text go to an external server only after you save its address. No audio leaves your machines otherwise.
-- The install downloads files from Hugging Face, the npm registry, and GitHub. It sends them nothing but the requests for those files.
-- To read a reply aloud with the built-in engine, Maru Server makes each sentence's speech in memory and never writes it to disk. The app keeps no copy.
+- The install downloads files from Hugging Face, the npm registry, GitHub, NLTK's data repository, and PyPI. It sends them nothing but the requests for those files.
+- To read a reply aloud with the built-in engines, Classify Server makes each sentence's speech in memory and never writes it to disk. The GPU worker also writes no files at runtime; speech stays in memory. The app keeps no copy.

@@ -18,6 +18,11 @@ describe('chat default', () => {
       providers: { claude: { slug: string; name: string }[] }
     }
     const model = json.providers.claude.find((item) => item.slug === json.defaultChat)
+    expect(MANIFEST_DEFAULT_CHAT).toEqual({
+      slug: 'claude-opus-5-6',
+      name: 'Claude Opus 5.6',
+      efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+    })
     expect(json.defaultChat).toBe(MANIFEST_DEFAULT_CHAT.slug)
     expect(model?.name).toBe(MANIFEST_DEFAULT_CHAT.name)
     expect(json.efforts[json.defaultChat]).toEqual([...MANIFEST_DEFAULT_CHAT.efforts])
@@ -39,15 +44,15 @@ describe('chat default', () => {
 
   it('picks the override, then the bot, then the manifest model, then the only model', () => {
     const models = [
-      { ref: 'anthropic/claude-opus-5-5', unavailable: null },
-      { ref: 'anthropic/claude-sonnet-5-5', unavailable: null },
+      { ref: 'anthropic/claude-opus-5-6', unavailable: null },
+      { ref: 'anthropic/claude-sonnet-5-6', unavailable: null },
       { ref: 'plan/gpt-5', unavailable: 'signed out' },
     ]
-    expect(shownModelRef('plan/gpt-5', 'anthropic/claude-opus-5-5', models)).toBe('plan/gpt-5')
-    expect(shownModelRef(null, 'anthropic/claude-sonnet-5-5', models)).toBe(
-      'anthropic/claude-sonnet-5-5',
+    expect(shownModelRef('plan/gpt-5', 'anthropic/claude-opus-5-6', models)).toBe('plan/gpt-5')
+    expect(shownModelRef(null, 'anthropic/claude-sonnet-5-6', models)).toBe(
+      'anthropic/claude-sonnet-5-6',
     )
-    expect(shownModelRef(null, null, models)).toBe('anthropic/claude-opus-5-5')
+    expect(shownModelRef(null, null, models)).toBe('anthropic/claude-opus-5-6')
     expect(
       shownModelRef(null, null, [
         { ref: 'work/claude-sonnet', unavailable: null },
@@ -74,6 +79,7 @@ describe('chat default', () => {
 describe('modelIdName', () => {
   it('turns a model id into its display name', () => {
     expect(modelIdName('claude-opus-5-5')).toBe('Claude Opus 5.5')
+    expect(modelIdName('claude-opus-5-6')).toBe('Claude Opus 5.6')
     expect(modelIdName('claude-sonnet-5')).toBe('Claude Sonnet 5')
     expect(modelIdName('gpt-5.1')).toBe('GPT-5.1')
     expect(modelIdName('local-model')).toBe('local-model')

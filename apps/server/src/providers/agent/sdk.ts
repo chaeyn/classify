@@ -1,4 +1,6 @@
+import { chmod, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { DIRECTORY_MODE } from "../../daemon/paths.js";
 import { now, scheduleTimer } from "../../clock.js";
 import { loadSdk, sdkConfigDir, sdkRunEnv, type SdkApi, type SdkContentBlock, type SdkMcpServer, type SdkMcpToolResult, type SdkOptions, type SdkQuery, type SdkUserInput, type SdkWarmQuery } from "../../engines/claude-sdk.js";
 import { costDelta } from "../../accounts/spend.js";
@@ -186,6 +188,11 @@ export async function* streamSdk(
     },
   };
   const cwd = callOptions?.cwd ?? tmpdir();
+  const scratch = callOptions?.scratchDir;
+  if (scratch !== undefined) {
+    await mkdir(scratch, { recursive: true, mode: DIRECTORY_MODE });
+    await chmod(scratch, DIRECTORY_MODE);
+  }
   const conversation = callOptions?.conversation;
   const sessionTtl: CacheTtl = request.cacheTtl ?? "5m";
   const turn = conversation === undefined ? null : sdkTurn(conversation, account.id, cwd, request);
@@ -200,7 +207,7 @@ export async function* streamSdk(
   const maxLive = runtime.maxLive ?? MAX_LIVE;
   const baseOptions = (server: SdkMcpServer, sessionToken: string | undefined): SdkOptions => ({
     cwd,
-    env: sdkTurnEnv(account, runtime.env ?? process.env, request.cacheTtl, sessionToken),
+    env: sdkTurnEnv(account, scratch === undefined ? (runtime.env ?? process.env) : { ...(runtime.env ?? process.env), TMPDIR: scratch }, request.cacheTtl, sessionToken),
     ...(request.model.length === 0 ? {} : { model: request.model }),
     permissionMode: "default",
     mcpServers: { [CLAUDE_ENGINE.mcpServerName]: server },

@@ -5,7 +5,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 SHELLCHECK_VERSION="0.10.0"
-ACTIONLINT_VERSION="1.7.7"
+ACTIONLINT_VERSION="1.7.12"
 LOCAL_BIN="${HOME}/.local/bin"
 LOCK_STAMP="node_modules/.maru-package-lock.sha256"
 

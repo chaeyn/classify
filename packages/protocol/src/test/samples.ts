@@ -31,6 +31,7 @@ import type {
   SkillProposal,
   SkillRun,
   Worker,
+  WorkerDefault,
   Turn,
   Wake,
 } from "../model.js";
@@ -501,6 +502,13 @@ export const sampleJoinedDevice: Device = {
 };
 
 export const samplePin: Pin = { scope: "bot", target: "bot-test", device: "dev-1" };
+
+export const sampleWorkerDefault: WorkerDefault = {
+  scope: "bot",
+  target: "bot-test",
+  engine: "claude",
+  model: "deep",
+};
 
 export const sampleAgent: Agent = {
   device: "dev-1",
@@ -1430,6 +1438,15 @@ export const METHOD_SAMPLES: MethodSamples = {
     ],
     result: [{ workers: [sampleWorker] }],
   },
+  "worker.default.list": {
+    params: [{}],
+    result: [{ defaults: [sampleWorkerDefault, { scope: "workspace", target: "/srv/work", model: "fast" }] }],
+  },
+  "worker.default.set": {
+    params: [{ scope: "bot", target: "bot-test", engine: "claude", model: "deep", key: "k-wd1" }],
+    result: [sampleWorkerDefault],
+  },
+  "worker.default.clear": { params: [{ scope: "bot", target: "bot-test", key: "k-wd2" }], result: [{}] },
   "worker.start": {
     params: [
       { id: "worker-1", title: "Review", kind: "cloud-agent", prompt: "Review the change" },
@@ -1461,6 +1478,8 @@ export const METHOD_SAMPLES: MethodSamples = {
       { id: "worker-9", title: "Fix", kind: "local-agent", prompt: "Fix the test", bot: "bot-test", engine: "grok", folder: "/srv/work" },
       { id: "worker-10", title: "Fix", kind: "local-agent", prompt: "Fix the test", bot: "bot-test", engine: "antigravity", folder: "/srv/work" },
       { id: "worker-11", title: "Fix", kind: "local-agent", prompt: "Fix the test", bot: "bot-test", engine: "cursor", folder: "/srv/work" },
+      { id: "worker-12", title: "Fix", kind: "local-agent", prompt: "Fix the test", bot: "bot-test", engine: "claude", withoutTeamRules: true },
+      { id: "worker-13", title: "Fix", kind: "local-agent", prompt: "Fix the test", bot: "bot-test", engine: "claude", folder: "/srv/work", worktree: true },
     ],
     result: [sampleWorker],
   },
@@ -1637,11 +1656,15 @@ export const METHOD_SAMPLES: MethodSamples = {
           { engine: "external", backend: "external", remote: true, ready: false, reason: "not_chosen" },
           { engine: "cohere-nano", backend: "builtin", remote: false, ready: true, reason: null },
         ],
-        tts: [{ engine: "canora-korean", backend: "builtin", remote: false, ready: true, reason: null }],
+        tts: [
+          { engine: "gpu-tts", backend: "builtin", remote: false, ready: false, reason: "no_gpu" },
+          { engine: "canora-korean", backend: "builtin", remote: false, ready: true, reason: null },
+        ],
         gpuServer: null,
         builtin: { phase: "installed" },
         external: null,
         ttsVoice: "seoyeon",
+        gpu: { available: false, name: null, state: { phase: "unsupported" } },
       },
       {
         stt: [{ engine: "cohere-nano", backend: "builtin", remote: false, ready: false, reason: "not_installed" }],
@@ -1685,8 +1708,11 @@ export const METHOD_SAMPLES: MethodSamples = {
     result: [{ stt: [], tts: [], gpuServer: "http://gpu-box:8000", external: { url: "http://gpu-box:8000", keySaved: true } }],
   },
   "voice.install": {
-    params: [{}],
-    result: [{ stt: [], builtin: { phase: "installing", done: 0, total: 1_000 } }],
+    params: [{}, { target: "gpu-tts" }],
+    result: [
+      { stt: [], builtin: { phase: "installing", done: 0, total: 1_000 } },
+      { stt: [], gpu: { available: true, name: "Test GPU", state: { phase: "installing", done: 0, total: 2_000 } } },
+    ],
   },
   "voice.tts.voice.set": {
     params: [{ voice: "seoyeon" }, { voice: "minjun" }],
@@ -1726,7 +1752,7 @@ export const METHOD_SAMPLES: MethodSamples = {
   },
   "settings.get": { params: [{}], result: [sampleSettings] },
   "settings.update": {
-    params: [{ key: "k-16", effort: "high" }, { key: "k-17", permission: "full", confirm: "full-access", folder: null }, { key: "k-18", soulApply: "approve" }, { key: "k-19", handoff: { default: "auto" } }, { key: "k-20", replySuggest: false }],
+    params: [{ key: "k-16", effort: "high" }, { key: "k-17", permission: "full", confirm: "full-access", folder: null }, { key: "k-18", soulApply: "approve" }, { key: "k-19", handoff: { default: "auto" } }, { key: "k-20", replySuggest: false }, { key: "k-21", worktree: true }],
     result: [sampleSettings],
   },
   "prefs.get": { params: [{}], result: [{ ...samplePrefs, eventSeq: 7 }] },

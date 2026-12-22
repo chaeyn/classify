@@ -41,3 +41,43 @@ export function writeNanoStub(folder: string): string {
   writeFileSync(script, NANO_STUB);
   return script;
 }
+
+const GPU_STUB = `
+import { appendFileSync } from "node:fs";
+const folder = process.argv[2];
+const log = (name, value) => appendFileSync(folder + "/" + name, JSON.stringify(value) + "\\n");
+log("gpu-started", { pid: process.pid });
+let buffered = "";
+process.stdin.setEncoding("utf8");
+process.stdin.on("data", (text) => {
+  buffered += text;
+  let newline = buffered.indexOf("\\n");
+  while (newline >= 0) {
+    const line = buffered.slice(0, newline).trim();
+    buffered = buffered.slice(newline + 1);
+    if (line.length > 0) handle(JSON.parse(line));
+    newline = buffered.indexOf("\\n");
+  }
+});
+function handle(request) {
+  log("gpu-asked", { id: request.id, text: request.text, language: request.language });
+  if (request.text.includes("fail")) return process.stdout.write(JSON.stringify({ id: request.id, error: "bad sentence" }) + "\\n");
+  if (request.text.includes("crash")) return process.exit(9);
+  if (request.text.includes("hang")) return;
+  if (request.text.includes("partial")) {
+    process.stdout.write(JSON.stringify({ id: request.id, audio: Buffer.alloc(3, 2).toString("base64"), rate: 24000, done: false }) + "\\n");
+    return;
+  }
+  const audio = Buffer.alloc(request.text.length + 1, 1).toString("base64");
+  process.stdout.write(JSON.stringify({ id: request.id, audio, rate: 24000, done: false }) + "\\n");
+  process.stdout.write(JSON.stringify({ id: request.id, audio: Buffer.alloc(2, 3).toString("base64"), rate: 24000, done: true }) + "\\n");
+}
+process.stdin.on("end", () => process.exit(0));
+`;
+
+export function writeGpuStub(folder: string): { readonly command: string; readonly args: readonly string[] } {
+  mkdirSync(folder, { recursive: true });
+  const script = join(folder, "gpu-stub.mjs");
+  writeFileSync(script, GPU_STUB);
+  return { command: process.execPath, args: [script, folder] };
+}

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AssistantApi, AssistantIndex, Message, Run, Subagent } from '../../shared/assistant'
 import type {
   WorkerStartOptions,
@@ -683,6 +683,15 @@ describe('Workers pane', () => {
         .map((row) => row.textContent?.split('·')[0])
     expect(titles('Running Workers')).toEqual([expect.stringMatching(/^Fix login test/)])
     expect(titles('Finished Workers')).toEqual([expect.stringMatching(/^Research/)])
+    const runningRow = within(
+      within(pane()).getByRole('list', { name: 'Running Workers' }),
+    ).getByRole('button')
+    expect(runningRow.textContent).toMatch(/\d+s/)
+    expect(runningRow.textContent).not.toContain('just now')
+    const finishedRow = within(
+      within(pane()).getByRole('list', { name: 'Finished Workers' }),
+    ).getByRole('button')
+    expect(finishedRow.textContent).toContain('just now')
   })
 
   it("reads a subagent Worker's conversation from its session", async () => {
@@ -966,7 +975,7 @@ describe('Workers of a Maru Server bot', () => {
     expect(within(opened).getByText('pinned for this job')).toBeTruthy()
   })
 
-  it('shows no device chip for a Worker on the main device', async () => {
+  it('shows the device chip for a Worker on the main device', async () => {
     const onMain = serverWorker('on-main', {
       title: 'Deploy release',
       deviceId: 'dev-primary',
@@ -975,11 +984,13 @@ describe('Workers of a Maru Server bot', () => {
       devicePrimary: true,
     })
     await renderApp([onMain], serverIndex)
-    expect(within(dock()).queryByText('Home server')).toBeNull()
+    expect(
+      within(dock()).getByText('Home server').closest('.worker-device-chip')?.getAttribute('title'),
+    ).toBe('Home server · the main device')
     const opened = await openWorker(/Deploy release/)
-    expect(within(opened).queryByText('Home server')).toBeNull()
-    expect(within(opened).queryByText('the main device')).toBeTruthy()
-    expect(opened.querySelector('.worker-device-chip')).toBeNull()
+    expect(within(opened).getByText('Home server')).toBeTruthy()
+    expect(within(opened).getByText('the main device')).toBeTruthy()
+    expect(opened.querySelector('.worker-device-chip')?.textContent).toBe('Home server')
   })
 
   it('starts a Worker from the app naming the bot, device and engine, disabling unavailable or signed-out engines', async () => {
@@ -1269,7 +1280,7 @@ describe('Workers of a Maru Server bot', () => {
     await renderApp([chiefJob], twoServerBots, { writer: [writerJob] })
 
     expect(within(dock()).getByRole('button', { name: /Chief server job/ })).toBeTruthy()
-    expect(within(dock()).queryByText('Home server')).toBeNull()
+    expect(within(dock()).getByText('Home server')).toBeTruthy()
     expect(within(dock()).queryByText('Writer server job')).toBeNull()
     expect(outsideRoster('Writer server job')).toEqual([])
 
@@ -1449,6 +1460,289 @@ describe('A terminal Worker in the Workers pane', () => {
     fireEvent.click(within(dock()).getByRole('button', { name: '2 Workers finished' }))
     fireEvent.click(within(pane()).getByRole('button', { name: /Fix login test/ }))
     expect(within(pane()).getByText('Done · Claude Code')).toBeTruthy()
+  })
+})
+
+describe('Worker record transcript output and links', () => {
+  const openExternal = vi.fn(async () => true)
+
+  beforeEach(() => {
+    resetWorkspaceState()
+    openExternal.mockClear()
+    Object.defineProperty(window, 'maru', {
+      configurable: true,
+      value: {
+        browser: {
+          openExternal,
+          defaultBrowserName: async () => 'Chrome',
+          historyList: async () => [],
+          onHistoryChange: () => () => undefined,
+          onAppShortcut: () => () => undefined,
+          onDownload: () => () => undefined,
+          onGuestCrashed: () => () => undefined,
+        },
+        clipboard: {
+          writeText: vi.fn(async () => undefined),
+          readText: vi.fn(async () => ''),
+        },
+        runs: {
+          onChanged: () => () => undefined,
+          list: async () => {
+            throw new Error('unused')
+          },
+        },
+      },
+    })
+  })
+
+  afterEach(() => {
+    Reflect.deleteProperty(window, 'maru')
+  })
+
+  const reportWorker = (fields: Partial<WorkerView> = {}) =>
+    worker('report', {
+      title: 'Release report',
+      agentId: 'chief',
+      instruction: 'Summarize the release checks.',
+      engine: 'claude',
+      output: [
+        '## Checks',
+        '',
+        '**All 12 tests pass.**',
+        '',
+        '- lint',
+        '- unit tests',
+        '',
+        '| Suite | Result |',
+        '| --- | --- |',
+        '| unit | pass |',
+        '| e2e | pass |',
+        '',
+        'Run `npm test` locally.',
+        '',
+        '```text',
+        '12 passing',
+        '```',
+        '',
+        'Read the [release notes](https://example.com/notes).',
+      ].join('\n'),
+      capabilities: ['steer', 'stop', 'open'],
+      links: { url: 'https://example.com/run/1', prUrl: 'https://example.com/pull/2' },
+      ...fields,
+    })
+
+  const browserPanes = () =>
+    listPanes(getWorkspaceState().tree).filter((pane) => pane.kind === 'browser')
+
+  const openReport = async (workerFields: Partial<WorkerView> = {}) => {
+    await renderApp([reportWorker(workerFields), researchWorker, heartbeat])
+    const opened = await openWorker(/Release report/)
+    return within(opened).getByRole('log', { name: 'Release report conversation' })
+  }
+
+  it('renders the output as Markdown with a GFM table', async () => {
+    const log = await openReport()
+    await waitFor(() => {
+      if (log.querySelector('.worker-transcript-output .markdown') === null) {
+        throw new Error('waiting for Markdown output')
+      }
+    })
+    const markdown = log.querySelector('.worker-transcript-output .markdown')
+    if (!(markdown instanceof HTMLElement)) throw new Error('expected Markdown output')
+    expect(within(markdown).getByRole('heading', { name: 'Checks' }).tagName).toBe('H2')
+    expect(within(markdown).getByText('All 12 tests pass.').tagName).toBe('STRONG')
+    expect(
+      within(markdown)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual(['lint', 'unit tests'])
+    const table = markdown.querySelector('.markdown-table table')
+    if (!(table instanceof HTMLElement)) throw new Error('expected a table')
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((cell) => cell.textContent),
+    ).toEqual(['Suite', 'Result'])
+    expect(
+      within(table)
+        .getAllByRole('cell')
+        .map((cell) => cell.textContent),
+    ).toEqual(['unit', 'pass', 'e2e', 'pass'])
+    expect(markdown.querySelector('p code')?.textContent).toBe('npm test')
+    expect(markdown.querySelector('pre code')?.textContent).toBe('12 passing\n')
+    expect(log.querySelector('pre.worker-transcript-output')).toBeNull()
+  })
+
+  it('opens Markdown and bare links in the output in the browser pane', async () => {
+    const log = await openReport({
+      output:
+        'See the [release notes](https://example.com/notes).\n\nBare link: https://example.com/raw-log',
+    })
+    const notes = await within(log).findByRole('link', { name: 'release notes' })
+    const raw = within(log).getByRole('link', { name: 'https://example.com/raw-log' })
+    expect(notes.getAttribute('target')).toBeNull()
+    expect(raw.getAttribute('target')).toBeNull()
+    fireEvent.click(notes)
+    fireEvent.click(raw)
+    expect(openExternal).not.toHaveBeenCalled()
+    expect(browserPanes().map((pane) => pane.ref)).toEqual([
+      'https://example.com/notes',
+      'https://example.com/raw-log',
+    ])
+  })
+
+  it('opens links list items in the browser pane and routes modifier clicks to Aside', async () => {
+    const log = await openReport()
+    const list = log.querySelector('.worker-transcript-links')
+    if (!(list instanceof HTMLElement)) throw new Error('expected the links list')
+    const pull = within(list).getByRole('link', { name: 'https://example.com/pull/2' })
+    const run = within(list).getByRole('link', { name: 'https://example.com/run/1' })
+    expect(pull.getAttribute('target')).toBeNull()
+    expect(run.getAttribute('target')).toBeNull()
+
+    fireEvent.contextMenu(pull)
+    expect(await screen.findByText('Open in browser pane')).toBeTruthy()
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+
+    fireEvent.click(pull, { shiftKey: true })
+    expect(openExternal).toHaveBeenCalledExactlyOnceWith('https://example.com/pull/2')
+    expect(browserPanes()).toHaveLength(0)
+
+    openExternal.mockClear()
+    fireEvent.click(run)
+    expect(openExternal).not.toHaveBeenCalled()
+    expect(browserPanes().map((pane) => pane.ref)).toEqual(['https://example.com/run/1'])
+  })
+
+  it('opens the Worker menu link in the browser pane', async () => {
+    await renderApp([reportWorker(), researchWorker, heartbeat])
+    const opened = await openWorker(/Release report/)
+    fireEvent.keyDown(within(opened).getByRole('button', { name: 'Worker actions' }), {
+      key: 'Enter',
+    })
+    await act(async () => undefined)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Open link' }))
+    expect(openExternal).not.toHaveBeenCalled()
+    expect(browserPanes().map((pane) => pane.ref)).toEqual(['https://example.com/run/1'])
+  })
+
+  const progressReportText = [
+    '## Evaluation report',
+    '',
+    'Compared **three** checkpoints on the validation split.',
+    '',
+    '모델 | F1 | Recall',
+    'checkpoint-40 | 0.883 | 0.91',
+    'checkpoint-32 | 0.871 | 0.90',
+    '',
+    'See the [results](https://example.com/eval/report).',
+  ].join('\n')
+
+  const progressWorker = (progress: string, fields: Partial<WorkerView> = {}) =>
+    worker('progress-report', {
+      title: 'Release report',
+      agentId: 'chief',
+      instruction: 'Summarize the release checks.',
+      engine: 'claude',
+      progress,
+      capabilities: ['steer', 'stop', 'open'],
+      links: { url: 'https://example.com/run/1', prUrl: 'https://example.com/pull/2' },
+      ...fields,
+    })
+
+  const openProgress = async (progress: string, fields: Partial<WorkerView> = {}) => {
+    await renderApp([progressWorker(progress, fields), researchWorker, heartbeat])
+    const opened = await openWorker(/Release report/)
+    return within(opened).getByRole('log', { name: 'Release report conversation' })
+  }
+
+  it('renders a multi-line progress report as Markdown with a delimiter-less pipe table', async () => {
+    const log = await openProgress(progressReportText)
+    await waitFor(() => {
+      if (log.querySelector('.worker-transcript-output .markdown') === null) {
+        throw new Error('waiting for Markdown progress')
+      }
+    })
+    const markdown = log.querySelector('.worker-transcript-output .markdown')
+    if (!(markdown instanceof HTMLElement)) throw new Error('expected Markdown progress')
+    expect(within(markdown).getByRole('heading', { name: 'Evaluation report' }).tagName).toBe('H2')
+    expect(markdown.querySelector('strong')?.textContent).toBe('three')
+    expect(markdown.querySelectorAll('p').length).toBeGreaterThanOrEqual(2)
+    expect(markdown.querySelectorAll('br')).toHaveLength(0)
+    const table = markdown.querySelector('.markdown-table table')
+    if (!(table instanceof HTMLElement)) throw new Error('expected a table')
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((cell) => cell.textContent),
+    ).toEqual(['모델', 'F1', 'Recall'])
+    expect(
+      within(table)
+        .getAllByRole('cell')
+        .map((cell) => cell.textContent),
+    ).toEqual(['checkpoint-40', '0.883', '0.91', 'checkpoint-32', '0.871', '0.90'])
+    expect(within(log).getByText('Summarize the release checks.')).toBeTruthy()
+    expect(log.querySelector('.worker-transcript-worked')).not.toBeNull()
+    expect(log.querySelector('.worker-transcript-links')).not.toBeNull()
+    expect(log.querySelector('.worker-transcript-meta')?.textContent).toBe(
+      'this computer · Claude Code',
+    )
+    expect(log.querySelector('.worker-transcript-note')).toBeNull()
+  })
+
+  it('keeps a short single-line progress update as a plain note', async () => {
+    const log = await openProgress('Editing login.ts')
+    expect(log.querySelector('.worker-transcript-note')?.textContent).toBe('Editing login.ts')
+    expect(log.querySelector('.worker-transcript-output')).toBeNull()
+    expect(log.querySelector('.markdown')).toBeNull()
+  })
+
+  it('opens links in a Markdown progress report in the browser pane', async () => {
+    const log = await openProgress(
+      [
+        '## Links',
+        '',
+        'Read the [evaluation report](https://example.com/eval/report).',
+        '',
+        'Raw log: https://example.com/eval/raw',
+      ].join('\n'),
+    )
+    const report = await within(log).findByRole('link', { name: 'evaluation report' })
+    const raw = within(log).getByRole('link', { name: 'https://example.com/eval/raw' })
+    expect(report.getAttribute('target')).toBeNull()
+    expect(raw.getAttribute('target')).toBeNull()
+    fireEvent.click(report)
+    fireEvent.click(raw)
+    expect(openExternal).not.toHaveBeenCalled()
+    expect(browserPanes().map((pane) => pane.ref)).toEqual([
+      'https://example.com/eval/report',
+      'https://example.com/eval/raw',
+    ])
+  })
+
+  it('does not turn ordinary prose with a pipe into a table', async () => {
+    const log = await openProgress('## Notes\n\nUse the pipe | to split fields.')
+    await waitFor(() => {
+      if (log.querySelector('.worker-transcript-output .markdown') === null) {
+        throw new Error('waiting for Markdown progress')
+      }
+    })
+    const markdown = log.querySelector('.worker-transcript-output .markdown')
+    if (!(markdown instanceof HTMLElement)) throw new Error('expected Markdown progress')
+    expect(markdown.querySelector('table')).toBeNull()
+    expect(within(markdown).getByText('Use the pipe | to split fields.')).toBeTruthy()
+  })
+
+  it('shows the full progress report while a live Worker also reports activity', async () => {
+    const log = await openProgress(progressReportText, { activity: 'Writing eval/report.md' })
+    await waitFor(() => {
+      if (log.querySelector('.worker-transcript-output .markdown table') === null) {
+        throw new Error('waiting for the progress report table')
+      }
+    })
+    expect(within(log).getByRole('heading', { name: 'Evaluation report' })).toBeTruthy()
+    expect(within(dock()).getByText('Writing eval/report.md')).toBeTruthy()
   })
 })
 

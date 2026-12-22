@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Agent, AssistantApi, AssistantIndex, Message } from '../../shared/assistant'
+import { setCurrentLanguage } from '../../shared/i18n'
 import { avatarColor } from '../../shared/bot-appearance'
 import { parseTeamMentions, routeTeamPost, type TeamMemberName } from '../../shared/teamRouting'
 import { botAppearanceStore } from './botAppearance'
@@ -78,6 +79,7 @@ afterEach(async () => {
   window.localStorage.clear()
   composerDrafts.reset()
   resetBotTeamsCache()
+  setCurrentLanguage('en', [])
   vi.restoreAllMocks()
   await botAppearanceStore.set('research', null)
   await botAppearanceStore.set('writer', null)
@@ -410,6 +412,10 @@ function makeMessage(id: string, role: Message['role'], text: string): Message {
 }
 
 const panelCss = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), 'panel.css'), 'utf8')
+const notesCss = readFileSync(
+  resolve(dirname(fileURLToPath(import.meta.url)), '../notes/notes.css'),
+  'utf8',
+)
 
 function cssBlock(css: string, selector: string): string {
   const squashed = css.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\s+/g, ' ')
@@ -833,6 +839,21 @@ describe('Sent message mentions', () => {
 
     const composerRule = cssBlock(panelCss, '.mention-ink')
     expect(composerRule).toContain('color: var(--mention-color, var(--accent-text))')
+
+    const lightOverride = [
+      ...panelCss.matchAll(/@media\s*\(forced-colors:\s*none\)\s*\{([\s\S]*?)\n\}/g),
+    ].find((block) => block[1]?.includes(":root[data-theme='light'] .mention-chip"))
+    expect(lightOverride?.[1]).toContain(":root[data-theme='light'] .mention-chip")
+    expect(lightOverride?.[1]).toContain(
+      ":root[data-theme='light'] .message[data-role='user'] .bubble .mention-chip",
+    )
+    expect(lightOverride?.[1]).toContain(":root[data-theme='light'] .mention-ink")
+    expect(lightOverride?.[1]).toContain(
+      'color: oklch(from var(--mention-color, var(--accent-text)) 0.5 c h)',
+    )
+    expect(cssBlock(notesCss, '.md-note-link')).toContain(
+      'color: var(--chat-link-text, var(--accent-text))',
+    )
   })
 })
 
@@ -977,6 +998,7 @@ describe('Conversation group vs 1:1 mention wiring', () => {
     )
 
     const oneToOneInput = screen.getByRole<HTMLTextAreaElement>('textbox')
+    expect(oneToOneInput.placeholder).toBe('Message Chief of Staff')
     typeInto(oneToOneInput, '@')
     const directList = screen.getByRole('listbox', { name: 'Mention a team member' })
     const directOptions = within(directList).getAllByRole('option')
@@ -992,6 +1014,7 @@ describe('Conversation group vs 1:1 mention wiring', () => {
     await vi.waitFor(() => expect(store.getState().view?.kind).toBe('group'))
 
     const groupInput = screen.getByRole<HTMLTextAreaElement>('textbox')
+    expect(groupInput.placeholder).toBe('Message team')
     typeInto(groupInput, '@')
     const listbox = screen.getByRole('listbox', { name: 'Mention a team member' })
     expect(within(listbox).getAllByRole('option')).toHaveLength(3)
@@ -1227,5 +1250,28 @@ describe('Conversation group vs 1:1 mention wiring', () => {
       text: '#Launch reply text',
     })
     expect(inputArg?.replyToId).toBeUndefined()
+  })
+
+  it('uses the Korean team placeholder in a group chat', async () => {
+    setCurrentLanguage('ko', ['ko-KR'])
+    const group = seedGroup({
+      name: 'Launch',
+      coordinatorId: 'chief',
+      memberIds: ['chief', 'research', 'writer'],
+    })
+    if (!group) throw new Error('expected created group')
+    const api = stubApi(makeIndex())
+    const store = createAssistantStore(api)
+    store.start()
+    await vi.waitFor(() => expect(store.getState().view?.session?.key).toBe('agent:chief:main'))
+    store.dispatch({
+      type: 'select-group',
+      groupId: group.id,
+      coordinatorId: group.coordinatorId,
+      sessionKey: group.sessionKey,
+    })
+    renderConversation(store)
+    await vi.waitFor(() => expect(store.getState().view?.kind).toBe('group'))
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox').placeholder).toBe('팀에 메시지 보내기')
   })
 })

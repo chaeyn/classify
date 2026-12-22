@@ -35,9 +35,9 @@ describe('feedbackVersionLines', () => {
 })
 
 describe('feedbackIssueUrl', () => {
-  it('opens a new issue in the Maru repository', () => {
+  it('opens a new issue in the Classify repository', () => {
     const url = feedbackIssueUrl({ text: 'Sidebar froze', versions, files, folder })
-    expect(parts(url).base).toBe('https://github.com/chaeyn/maru/issues/new')
+    expect(parts(url).base).toBe('https://github.com/chaeyn/classify/issues/new')
   })
 
   it('takes the title from the first line of the text', () => {

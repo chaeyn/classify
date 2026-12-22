@@ -17,6 +17,7 @@ beforeAll(async () => {
     [
       '#!/bin/sh',
       `if [ "$1" = -u ]; then shift; out() { cat; }; else out() { tr '\\t' _; }; fi`,
+      'if [ "$1" = -L ]; then shift 2; fi',
       'case "$1" in',
       `list-windows) printf 'term-abc\\tterm-abc\\t/home/test/work\\n' | out ;;`,
       'esac',
@@ -68,6 +69,20 @@ describe('listTerminals when tmux fails', () => {
 })
 
 describe('createTmux without a UTF-8 locale', () => {
+  it('lists local terminals on the dedicated maru-term socket', async () => {
+    const dir = await fakeTmux(
+      'terminal-socket',
+      `[ "$1" = -u ] && [ "$2" = -L ] && [ "$3" = maru-term ] || exit 1
+shift 3
+case "$1" in
+list-windows) printf 'term-abc\\tterm-abc\\t/home/test/work\\n' ;;
+esac`,
+    )
+    expect(await listTerminals(sourceOn(dir))).toMatchObject([
+      { key: 'term/local/term-abc', cwd: '/home/test/work', persistent: true },
+    ])
+  })
+
   it('still lists a terminal from tab-separated tmux output', async () => {
     const env = { PATH: `${bin}:/usr/bin:/bin` }
     const source = createLocalSource(

@@ -1,6 +1,10 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
+import { featureMissingText } from "@chaeyn/maru-protocol";
 import { callMethod } from "./client.js";
 import { startDaemon, type RunningDaemon } from "../daemon/serve.js";
 import { removeTempHomes, tempHome } from "../daemon/temp-home.test-util.js";
@@ -93,13 +97,52 @@ describe("classify worker", () => {
       command: "worker",
       worker: { action: "start", title: "T", kind: "local-agent", prompt: "p", engine: "claude", account: "claude-2" },
     });
+    expect(parseArgs(["worker", "start", "--title", "T", "--kind", "cloud-agent", "--prompt", "p", "--without-team-rules"])).toEqual({
+      command: "worker",
+      worker: { action: "start", title: "T", kind: "cloud-agent", prompt: "p", withoutTeamRules: true },
+    });
+    expect(parseArgs(["worker", "start", "--title", "T", "--kind", "local-agent", "--prompt", "p", "--worktree"])).toEqual({
+      command: "worker",
+      worker: { action: "start", title: "T", kind: "local-agent", prompt: "p", worktree: true },
+    });
+    expect(parseArgs(["worker", "start", "--title", "T", "--kind", "local-agent", "--prompt", "p", "--no-worktree"])).toEqual({
+      command: "worker",
+      worker: { action: "start", title: "T", kind: "local-agent", prompt: "p", worktree: false },
+    });
+    expect(() => parseArgs(["worker", "start", "--title", "T", "--kind", "local-agent", "--prompt", "p", "--worktree", "--no-worktree"])).toThrow(
+      "--worktree and --no-worktree cannot be combined",
+    );
+    expect(() => parseArgs(["worker", "update", "--id", "wrk-1", "--worktree"])).toThrow("usage: classify worker update --id <id>");
     expect(parseArgs(["worker", "switch", "--id", "wrk-1", "--account", "claude-2"])).toEqual({
       command: "worker",
       worker: { action: "switch", id: "wrk-1", account: "claude-2" },
     });
+    expect(parseArgs(["worker", "default", "ls"])).toEqual({
+      command: "worker",
+      worker: { action: "default-ls" },
+    });
+    expect(parseArgs(["worker", "default", "set", "--bot", "bot-1", "--engine", "claude", "--model", "deep"])).toEqual({
+      command: "worker",
+      worker: { action: "default-set", scope: "bot", target: "bot-1", engine: "claude", model: "deep" },
+    });
+    expect(parseArgs(["worker", "default", "set", "--workspace=/srv/work", "--model", "fast"])).toEqual({
+      command: "worker",
+      worker: { action: "default-set", scope: "workspace", target: "/srv/work", model: "fast" },
+    });
+    expect(parseArgs(["worker", "default", "clear", "--bot", "bot-1"])).toEqual({
+      command: "worker",
+      worker: { action: "default-clear", scope: "bot", target: "bot-1" },
+    });
+    expect(() => parseArgs(["worker", "default"])).toThrow("usage: classify worker default ls | set | clear");
+    expect(() => parseArgs(["worker", "default", "set", "--bot", "bot-1"])).toThrow(/worker default set/);
+    expect(() => parseArgs(["worker", "default", "set", "--engine", "claude"])).toThrow(/worker default set/);
+    expect(() => parseArgs(["worker", "default", "set", "--bot", "bot-1", "--workspace", "/srv/work", "--engine", "claude"])).toThrow(/worker default set/);
+    expect(() => parseArgs(["worker", "default", "clear", "--bot", "bot-1", "--workspace", "/srv/work"])).toThrow(/worker default clear/);
+    expect(() => parseArgs(["worker", "default", "clear", "--bot", "bot-1", "--engine", "claude"])).toThrow(/worker default clear/);
+    expect(() => parseArgs(["worker", "default", "ls", "extra"])).toThrow("worker default ls takes no arguments");
     expect(() => parseArgs(["worker", "switch", "--id", "wrk-1"])).toThrow("usage: classify worker switch --id <id> --account <id>");
     expect(() => parseArgs(["worker", "update", "--id", "wrk-1", "--account", "claude-2"])).toThrow("usage: classify worker update --id <id>");
-    expect(() => parseArgs(["worker"])).toThrow("usage: classify worker ls | start | update | finish | inbox | steer | stop | rerun | dismiss | switch");
+    expect(() => parseArgs(["worker"])).toThrow("usage: classify worker ls | start | update | finish | inbox | steer | stop | rerun | dismiss | switch | default");
     expect(() => parseArgs(["worker", "start", "--title", "T"])).toThrow("worker start needs --title, --kind, and --prompt");
     expect(() => parseArgs(["worker", "start", "--title", "T", "--kind", "cron", "--prompt", "p"])).toThrow(/--kind must be/);
     expect(() => parseArgs(["worker", "finish", "--id", "wrk-1", "--status", "stale"])).toThrow("--status must be done, failed, or cancelled");
@@ -110,6 +153,7 @@ describe("classify worker", () => {
     expect(help.stdout).toContain("worker ls");
     expect(help.stdout).toContain("worker dismiss");
     expect(help.stdout).toContain("worker switch --id <id> --account <id>");
+    expect(help.stdout).toContain("worker default set");
     expect(help.stdout).toContain("adapter key set");
     const usage = await run(["worker", "start", "--title", "T"]);
     expect(usage.exitCode).toBe(2);
@@ -351,6 +395,74 @@ describe("classify worker", () => {
     expect(missing.exitCode).toBe(1);
     expect(missing.stderr).toBe("classify: a start needs a bot\n");
     expect(db.prepare("SELECT id FROM turns WHERE trigger = 'worker'").all()).toEqual([]);
+    expect(await cli(["worker", "default", "ls"])).toEqual({ exitCode: 0, stdout: "no Worker defaults\n", stderr: "" });
+    expect(await cli(["worker", "default", "set", "--bot", "bot-1", "--engine", "claude", "--model", "deep"])).toEqual({
+      exitCode: 0,
+      stdout: "set bot  bot-1  engine claude  model deep\n",
+      stderr: "",
+    });
+    expect(await cli(["worker", "default", "set", "--workspace", "/srv/work", "--model", "fast"])).toEqual({
+      exitCode: 0,
+      stdout: "set workspace  /srv/work  engine -  model fast\n",
+      stderr: "",
+    });
+    expect((await cli(["worker", "default", "ls"])).stdout).toBe(
+      "bot  bot-1  engine claude  model deep\nworkspace  /srv/work  engine -  model fast\n",
+    );
+    expect(await cli(["worker", "default", "clear", "--workspace", "/srv/work"])).toEqual({
+      exitCode: 0,
+      stdout: "cleared workspace  /srv/work\n",
+      stderr: "",
+    });
+    const unknownBot = await cli(["worker", "default", "set", "--bot", "bot-none", "--engine", "claude"]);
+    expect(unknownBot.exitCode).toBe(1);
+    expect(unknownBot.stderr).toContain("no bot bot-none");
+  });
+});
+
+describe("classify worker defaults on an old server", () => {
+  it("prints the update message for ls, set, and clear, not a raw error", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "maru-worker-default-old-"));
+    const socketPath = join(dir, "server.sock");
+    const methods: string[] = [];
+    const server = createServer((req, res) => {
+      let body = "";
+      req.on("data", (chunk: Buffer) => {
+        body += chunk.toString("utf8");
+      });
+      req.on("end", () => {
+        const { id, method } = JSON.parse(body) as { id: number; method: string };
+        methods.push(method);
+        res.setHeader("content-type", "application/json");
+        res.end(JSON.stringify({ id, ok: false, error: { code: "unknown_method", message: `unknown method ${method}` } }));
+      });
+    });
+    await new Promise<void>((resolve) => {
+      server.listen(socketPath, resolve);
+    });
+    try {
+      const listed = await run(["worker", "default", "ls"], { env: { MARU_HOME: dir }, home: dir });
+      expect(listed.exitCode).toBe(1);
+      expect(listed.stdout).toBe("");
+      expect(listed.stderr).toBe(`classify: ${featureMissingText({ side: "server", feature: "worker.default.list" })}\n`);
+      const set = await run(["worker", "default", "set", "--bot", "bot-1", "--engine", "claude"], {
+        env: { MARU_HOME: dir },
+        home: dir,
+      });
+      expect(set.exitCode).toBe(1);
+      expect(set.stderr).toBe(`classify: ${featureMissingText({ side: "server", feature: "worker.default.set" })}\n`);
+      const clear = await run(["worker", "default", "clear", "--bot", "bot-1"], { env: { MARU_HOME: dir }, home: dir });
+      expect(clear.exitCode).toBe(1);
+      expect(clear.stderr).toBe(`classify: ${featureMissingText({ side: "server", feature: "worker.default.clear" })}\n`);
+      expect(methods).toEqual(["worker.default.list", "worker.default.set", "worker.default.clear"]);
+    } finally {
+      await new Promise<void>((resolve) => {
+        server.close(() => {
+          resolve();
+        });
+      });
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

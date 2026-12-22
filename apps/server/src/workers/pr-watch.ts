@@ -4,6 +4,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { TURN_TOKEN_ENV } from "../approvals/token.js";
 import { text, textOrNull, type Row } from "../db/rows.js";
 import { startTurn } from "../loop/engine.js";
+import { mentionsPr } from "../loop/wake-events.js";
 import type { WorkerHost } from "./launch.js";
 import { readWorker, settleWorker } from "./workers.js";
 
@@ -146,9 +147,29 @@ async function poll(host: PrWatchHost, reader: PrReader, id: string, startedAt: 
   if (wake === null || wake === item.notified) return item;
   const worker = readWorker(host.db, id);
   if (worker === null) return { ...item, closed: true };
-  startTurn(host, { conversationId: worker.conversation, trigger: "worker", prompt: wakeLine(id, item.number, wake, state.title) });
-  host.hub.flush();
+  const handled = (wake === "merged" || wake === "closed") && ownerHandledPr(host.db, worker, item);
+  if (!handled) {
+    startTurn(host, { conversationId: worker.conversation, trigger: "worker", prompt: wakeLine(id, item.number, wake, state.title) });
+    host.hub.flush();
+  }
   return { ...item, notified: wake, closed: wake === "merged" || wake === "closed" };
+}
+
+function ownerHandledPr(
+  db: DatabaseSync,
+  worker: { readonly conversation: string; readonly bot: string },
+  item: Tracked,
+): boolean {
+  const since = new Date(item.since).toISOString();
+  const rows = db
+    .prepare(
+      `SELECT text, data FROM messages
+       WHERE conversation_id = ? AND created_at >= ? AND replaced_by IS NULL
+         AND kind IN ('step', 'assistant', 'progress', 'file')
+         AND (author_bot_id IS NULL OR author_bot_id = ?)`,
+    )
+    .all(worker.conversation, since, worker.bot);
+  return rows.some((row) => mentionsPr(`${textOrNull(row, "text") ?? ""}\n${textOrNull(row, "data") ?? ""}`, item.number));
 }
 
 function wakeLine(id: string, number: number, wake: PrWake, title: string): string {

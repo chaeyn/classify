@@ -162,6 +162,16 @@ describe("runTool", () => {
     expect(existsSync(join(unlisted.folder, "ran"))).toBe(true);
   });
 
+  it("gives shell commands a scratch TMPDIR under the data directory", async () => {
+    const fixture = openFixture("full");
+    const result = await callTool(fixture, "shell", { command: 'printf "%s" "$TMPDIR"; touch "$TMPDIR/probe"' });
+    expect(result.status).toBe("done");
+    const scratch = join(fixture.dataDir, "tmp", "bots", "bot-1");
+    expect(result.text).toBe(scratch);
+    expect(existsSync(join(scratch, "probe"))).toBe(true);
+    expect(statMode(scratch)).toBe(0o700);
+  });
+
   it("runs npm publish with no approval", async () => {
     const fixture = openFixture("guarded", ["./npm publish"]);
     mkdirSync(fixture.folder, { recursive: true });

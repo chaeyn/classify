@@ -4,6 +4,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import type { UsageAgentName, UsageLimit } from "@chaeyn/maru-protocol";
+import { ensureScratchDir } from "../daemon/paths.js";
 import { resolveEngine, withBinDir } from "../engines/resolve.js";
 import {
   grokFailure,
@@ -167,7 +168,18 @@ async function readGrok(path: string, deps: UsageDeps): Promise<AgentReading> {
   }
 }
 
-export function systemUsageDeps(env: NodeJS.ProcessEnv, now: () => Date): UsageDeps {
+type UsageScratch = {
+  readonly cwd: string;
+  readonly env: (base: NodeJS.ProcessEnv) => NodeJS.ProcessEnv;
+};
+
+async function usageScratch(dataDir: string | undefined): Promise<UsageScratch> {
+  if (dataDir === undefined) return { cwd: tmpdir(), env: (base) => base };
+  const cwd = await ensureScratchDir(dataDir, "usage");
+  return { cwd, env: (base) => ({ ...base, TMPDIR: cwd }) };
+}
+
+export function systemUsageDeps(env: NodeJS.ProcessEnv, now: () => Date, dataDir?: string): UsageDeps {
   const versions = new Map<string, string>();
   return {
     now,
@@ -175,20 +187,29 @@ export function systemUsageDeps(env: NodeJS.ProcessEnv, now: () => Date): UsageD
       const found = await resolveEngine({ label: bin, bin, installDirs }, env);
       return found.found ? found.path : null;
     },
-    exec: (path, args) => run(path, args, withBinDir(env, path)),
-    codexRateLimits: (path) => codexRateLimits(path, withBinDir(env, path)),
-    claudeControl: (path) => claudeControl(path, withBinDir(env, path)),
+    exec: async (path, args) => {
+      const scratch = await usageScratch(dataDir);
+      return run(path, args, scratch.env(withBinDir(env, path)), scratch.cwd);
+    },
+    codexRateLimits: async (path) => {
+      const scratch = await usageScratch(dataDir);
+      return codexRateLimits(path, scratch.env(withBinDir(env, path)), scratch.cwd);
+    },
+    claudeControl: async (path) => {
+      const scratch = await usageScratch(dataDir);
+      return claudeControl(path, scratch.env(withBinDir(env, path)), scratch.cwd);
+    },
     grokBilling: () => grokBilling(env),
-    antigravityQuota: (path) => antigravityQuota(path, env, now, versions),
+    antigravityQuota: (path) => antigravityQuota(path, env, now, versions, dataDir),
   };
 }
 
-function run(path: string, args: readonly string[], env: NodeJS.ProcessEnv): Promise<string> {
+function run(path: string, args: readonly string[], env: NodeJS.ProcessEnv, cwd: string): Promise<string> {
   return new Promise((resolve, reject) => {
     execFile(
       path,
       [...args],
-      { cwd: tmpdir(), env, timeout: READ_TIMEOUT_MS, maxBuffer: OUTPUT_LIMIT, windowsHide: true },
+      { cwd, env, timeout: READ_TIMEOUT_MS, maxBuffer: OUTPUT_LIMIT, windowsHide: true },
       (error, stdout) => {
         if (error === null) resolve(stdout);
         else reject(error instanceof Error ? error : new Error("command failed"));
@@ -203,9 +224,9 @@ const CODEX_REQUESTS = [
   { jsonrpc: "2.0", id: 2, method: "account/rateLimits/read", params: null },
 ];
 
-function codexRateLimits(path: string, env: NodeJS.ProcessEnv): Promise<unknown> {
+function codexRateLimits(path: string, env: NodeJS.ProcessEnv, cwd: string): Promise<unknown> {
   return new Promise((resolve, reject) => {
-    const child = spawn(path, ["app-server"], { cwd: tmpdir(), env, stdio: ["pipe", "pipe", "ignore"], windowsHide: true });
+    const child = spawn(path, ["app-server"], { cwd, env, stdio: ["pipe", "pipe", "ignore"], windowsHide: true });
     const timer = setTimeout(() => {
       finish(new Error("codex app-server timed out"));
     }, READ_TIMEOUT_MS);
@@ -250,9 +271,9 @@ function parseLine(line: string): Record<string, unknown> | null {
 
 const CLAUDE_ARGS = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-prompts", "none", "--tools", ""] as const;
 
-function claudeControl(path: string, env: NodeJS.ProcessEnv): Promise<unknown> {
+function claudeControl(path: string, env: NodeJS.ProcessEnv, cwd: string): Promise<unknown> {
   return new Promise((resolve) => {
-    const child = spawn(path, [...CLAUDE_ARGS], { cwd: tmpdir(), env, stdio: ["pipe", "pipe", "ignore"], windowsHide: true });
+    const child = spawn(path, [...CLAUDE_ARGS], { cwd, env, stdio: ["pipe", "pipe", "ignore"], windowsHide: true });
     const timer = setTimeout(() => {
       finish(null);
     }, READ_TIMEOUT_MS);
@@ -354,10 +375,11 @@ function antigravityAgent(version: string): string {
   return `antigravity/cli/${version}`;
 }
 
-async function antigravityQuota(path: string, env: NodeJS.ProcessEnv, now: () => Date, versions: Map<string, string>): Promise<unknown> {
+async function antigravityQuota(path: string, env: NodeJS.ProcessEnv, now: () => Date, versions: Map<string, string>, dataDir: string | undefined): Promise<unknown> {
   const token = antigravityAccessToken(parseJson(readText(antigravityTokenFile(homeOf(env)))), now());
   if (token === null) throw new Error("not signed in");
-  const version = versions.get(path) ?? antigravityVersion(await run(path, ["--version"], withBinDir(env, path)));
+  const scratch = await usageScratch(dataDir);
+  const version = versions.get(path) ?? antigravityVersion(await run(path, ["--version"], scratch.env(withBinDir(env, path)), scratch.cwd));
   if (version === null) throw new Error("the usage request failed");
   versions.set(path, version);
   try {

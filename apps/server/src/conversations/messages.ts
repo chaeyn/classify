@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import {
   ARTIFACT_FILE_LIMIT,
@@ -75,7 +76,7 @@ const ROW_COLUMNS = [
 ] as const;
 
 interface CachedRow {
-  readonly raw: readonly unknown[];
+  readonly stamp: string;
   readonly stored: StoredMessage;
   readonly bytes: number;
 }
@@ -295,7 +296,8 @@ function cachedStored(state: ParsedCache, cache: Map<string, CachedRow>, row: Ro
   const id = text(row, "id");
   const raw = ROW_COLUMNS.map((column) => row[column]);
   const cached = cache.get(id);
-  if (cached !== undefined && sameRaw(cached.raw, raw)) return cached.stored;
+  const stamp = rawStamp(raw);
+  if (cached !== undefined && cached.stamp === stamp) return cached.stored;
   if (cached !== undefined) {
     cache.delete(id);
     state.rows -= 1;
@@ -307,11 +309,24 @@ function cachedStored(state: ParsedCache, cache: Map<string, CachedRow>, row: Ro
     if (cache.size === 0) state.conversations.delete(text(row, "conversation_id"));
     return stored;
   }
-  cache.set(id, { raw, stored, bytes });
+  cache.set(id, { stamp, stored, bytes });
   state.rows += 1;
   state.bytes += bytes;
   trimRows(state);
   return stored;
+}
+
+function rawStamp(raw: readonly unknown[]): string {
+  const hash = createHash("sha256");
+  for (const value of raw) {
+    if (typeof value === "string") {
+      hash.update(`s${String(value.length)}:`);
+      hash.update(value);
+    } else {
+      hash.update(`o${String(value)};`);
+    }
+  }
+  return hash.digest("hex");
 }
 
 function trimRows(state: ParsedCache): void {
@@ -330,13 +345,6 @@ function trimRows(state: ParsedCache): void {
     state.bytes -= entry?.bytes ?? 0;
     if (cache.size === 0) state.conversations.delete(oldest);
   }
-}
-
-function sameRaw(left: readonly unknown[], right: readonly unknown[]): boolean {
-  for (let index = 0; index < left.length; index += 1) {
-    if (left[index] !== right[index]) return false;
-  }
-  return true;
 }
 
 export interface ReadPage {

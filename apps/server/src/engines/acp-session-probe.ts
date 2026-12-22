@@ -1,6 +1,7 @@
 import { mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { ensureScratchDir } from "../daemon/paths.js";
 import { field, Peer, RpcError, text } from "../providers/agent/jsonrpc.js";
 import { localAcpTransport } from "./acp-transport.js";
 import { resolveEngine, withBinDir, type EngineBinary } from "./resolve.js";
@@ -25,19 +26,19 @@ export function parseAcpSessionProbe(stdout: string): AcpSessionState | null {
   return state === "signed-in" || state === "signed-out" || state === "unknown" ? state : null;
 }
 
-export async function acpSessionProbeStdout(engine: EngineBinary, probeArgs: readonly string[], env: NodeJS.ProcessEnv): Promise<string> {
+export async function acpSessionProbeStdout(engine: EngineBinary, probeArgs: readonly string[], env: NodeJS.ProcessEnv, dataDir?: string): Promise<string> {
   try {
     const located = await resolveEngine(engine, env);
     if (!located.found) return "state unknown\n";
-    return `state ${await acpSessionState(located.path, probeArgs.slice(1), withBinDir(env, located.path), engine.label)}\n`;
+    return `state ${await acpSessionState(located.path, probeArgs.slice(1), withBinDir(env, located.path), engine.label, dataDir)}\n`;
   } catch {
     return "state unknown\n";
   }
 }
 
-export async function acpSessionState(command: string, args: readonly string[], env: NodeJS.ProcessEnv, label: string): Promise<AcpSessionState> {
-  const cwd = join(tmpdir(), "maru-acp-session");
-  await mkdir(cwd, { recursive: true });
+export async function acpSessionState(command: string, args: readonly string[], env: NodeJS.ProcessEnv, label: string, dataDir?: string): Promise<AcpSessionState> {
+  const cwd = dataDir === undefined ? join(tmpdir(), "maru-acp-session") : await ensureScratchDir(dataDir, "probes", "acp-session");
+  if (dataDir === undefined) await mkdir(cwd, { recursive: true });
   const transport = localAcpTransport({ command, args, cwd, env });
   transport.stderr?.resume();
   const peer = new Peer(transport.stdout, transport.stdin);

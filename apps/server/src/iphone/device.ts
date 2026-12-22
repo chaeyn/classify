@@ -1,9 +1,9 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmod, mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { IPHONE_CHECK_STATUSES, isPlainObject, type DeviceResult } from "@chaeyn/maru-protocol";
+import { ensureScratchDir } from "../daemon/paths.js";
 import type { CommandRunner } from "../desktop/runner.js";
 import type { DeviceRequestHandlers } from "../join/requests.js";
 import { MethodError } from "../protocol/errors.js";
@@ -203,7 +203,7 @@ export function createIphoneDevice(options: IphoneDeviceOptions): IphoneDevice {
         const answer = await mcp(entry.iph, picked);
         return { ok: answer["ok"] === true, text: clip(JSON.stringify(withoutElapsed(answer))), image: null };
       }
-      const folder = await mkdtemp(join(tmpdir(), "maru-iphone-"));
+      const folder = await mkdtemp(join(await ensureScratchDir(options.dataDir, "iphone"), "shot-"));
       try {
         const path = join(folder, "screen.png");
         const answer = await mcp("screenshot", { path });

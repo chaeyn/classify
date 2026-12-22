@@ -61,6 +61,7 @@ import {
 } from '../shared/client-prefs'
 import { LANGUAGE_CHANNEL } from '../shared/i18n/ipc'
 import { WINDOW_FULLSCREEN_CHANNELS } from '../shared/window-fullscreen'
+import { APP_ICON_CHANNEL } from '../shared/app-icon'
 import { NOTICE_AVATAR_CHANNELS } from '../shared/notice-avatar'
 import { APP_RELAUNCH_CHANNEL, WINDOW_MATERIAL_CHANNEL } from '../shared/window-material'
 import { MARU_SERVER_CHANNELS, type ConnectionApi, type MaruServerView } from '../shared/connection'
@@ -231,7 +232,10 @@ const assistant: AssistantApi = {
   cancelUpload: (upload) => ipcRenderer.invoke(MEDIA_UPLOAD_CHANNELS.cancel, upload),
   snapshot: () => ipcRenderer.invoke(ASSISTANT_CHANNELS.snapshot),
   openSession: (sessionKey) => ipcRenderer.invoke(ASSISTANT_CHANNELS.openSession, sessionKey),
-  readSession: (sessionKey) => ipcRenderer.invoke(ASSISTANT_CHANNELS.readSession, sessionKey),
+  noteOpen: (sessionKey, newestSeq) =>
+    ipcRenderer.invoke(ASSISTANT_CHANNELS.noteOpen, sessionKey, newestSeq),
+  readSession: (sessionKey, options) =>
+    ipcRenderer.invoke(ASSISTANT_CHANNELS.readSession, sessionKey, options),
   loadOlder: (sessionKey) => ipcRenderer.invoke(ASSISTANT_CHANNELS.loadOlder, sessionKey),
   searchMessages: (input) => ipcRenderer.invoke(ASSISTANT_CHANNELS.searchMessages, input),
   reading: (sessionKey, atBottom) =>
@@ -881,6 +885,7 @@ const bridge: MaruBridge = {
     get: () => ipcRenderer.invoke(WINDOW_FULLSCREEN_CHANNELS.get),
     onChange: (listener) => listen(WINDOW_FULLSCREEN_CHANNELS.changed, listener),
   },
+  setAppIcon: (icon) => ipcRenderer.invoke(APP_ICON_CHANNEL, icon),
   ...(process.platform === 'darwin'
     ? {
         noticeAvatars: {

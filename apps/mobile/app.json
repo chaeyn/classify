@@ -12,12 +12,14 @@
       "infoPlist": {
         "NSAppTransportSecurity": {
           "NSAllowsArbitraryLoads": true
-        }
+        },
+        "NSMicrophoneUsageDescription": "Classify uses your microphone to turn your speech into a message.",
+        "NSSpeechRecognitionUsageDescription": "Classify uses speech recognition to turn your speech into a message on this device."
       }
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#161616",
+        "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"

@@ -33,6 +33,7 @@ export const READ_METHODS = [
   "hook.list",
   "wake.list",
   "worker.list",
+  "worker.default.list",
   "approval.list",
   "connector.list",
   "plugin.catalog",

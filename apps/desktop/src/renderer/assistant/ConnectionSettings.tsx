@@ -109,7 +109,7 @@ export function ChangeReach({
               aria-label={t('system.connection.newAddress')}
               spellCheck={false}
               autoComplete="off"
-              placeholder="wss://maru.example.com"
+              placeholder="wss://classify.example.com"
               value={draft.url}
               aria-invalid={draft.url.trim() !== '' && reachError !== null}
               onChange={(event) => edit({ url: event.target.value })}
@@ -245,7 +245,7 @@ function MaruServer({ api, pairLink }: { api: MaruServerApi; pairLink?: PairLink
             aria-label={t('system.connection.serverAddressAria')}
             spellCheck={false}
             autoComplete="off"
-            placeholder="wss://maru.example.com"
+            placeholder="wss://classify.example.com"
             value={url}
             aria-invalid={url.trim() !== '' && urlError !== null}
             onChange={(event) => setUrl(event.target.value)}

@@ -16,7 +16,7 @@ concurrency:
 jobs:
   startup-bench-mac:
     name: mac startup bench
-    runs-on: macos-15
+    runs-on: macos-26
     if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
     permissions:
       contents: write
@@ -42,7 +42,7 @@ jobs:
 
   build-mac:
     name: mac arm64
-    runs-on: macos-15
+    runs-on: macos-26
     environment: release
     steps:
       - uses: actions/checkout@v7
@@ -101,6 +101,16 @@ jobs:
         run: |
           set -euo pipefail
           npm run dist:mac -w @chaeyn/maru-desktop
+      - name: Verify on-device speech module
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          APP="$(find apps/desktop/release -name 'Classify.app' -type d | head -n 1)"
+          if [ -z "$APP" ]; then
+            echo "Expected Classify.app under apps/desktop/release/" >&2
+            exit 1
+          fi
+          sh scripts/ci-mac-verify-speech.sh apps/desktop/out/macos-speech.node "$APP"
       - name: Verify signed mac artifacts
         if: steps.creds.outputs.signing == 'true'
         run: |

@@ -3127,6 +3127,13 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
     async snapshot() {
       return { index: index(), runs, subagents, routing: teamRouting }
     },
+    async noteOpen(sessionKey) {
+      if (!sessionKey) return
+      const session = sessions.find((candidate) => candidate.key === sessionKey)
+      if (!session?.unread) return
+      sessions.splice(sessions.indexOf(session), 1, { ...session, unread: false, unreadCount: 0 })
+      window.setTimeout(() => emit({ type: 'index', index: index() }), 0)
+    },
     async openSession(sessionKey) {
       if (!sessionKey) return []
       if (endingExchange && sessionKey === endingExchange.run.sessionKey) {

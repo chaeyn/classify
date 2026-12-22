@@ -52,7 +52,7 @@ export function workerScript(name: string): string {
   return join(dirname(here), `${name}${here.endsWith(".ts") ? ".ts" : ".js"}`);
 }
 
-async function processRss(pid: number): Promise<number | null> {
+export async function processRss(pid: number): Promise<number | null> {
   if (process.platform === "linux") {
     try {
       const line = (await readFile(`/proc/${String(pid)}/status`, "utf8")).split("\n").find((entry) => entry.startsWith("VmRSS:"));

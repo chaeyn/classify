@@ -15,7 +15,21 @@ A Worker is a long job that a coding tool, such as Claude Code, runs in a termin
    - **Folder**: where it works. The default is `~`.
 4. Click **Start Worker**.
 
-If the dialog says **No Worker engine is ready on Maru Server**, run `maru doctor` on the server or open Get started. It lists the tools each computer needs, with an Install or Copy command.
+If the dialog says **No Worker engine is ready on Classify Server.** Run `classify doctor` on the server (`maru doctor` is still a compatibility alias) or open **Settings → Setup check**. It lists the tools each computer needs, with an Install or Copy command.
+
+## Working rules
+
+Classify's coding guidance starts with these general working rules:
+
+- Read the repository's own rules first (`AGENTS.md`, `CONTRIBUTING.md`, the README) and follow them.
+- Commit each logical change on its own. Do not squash or rebase unless you ask, and never add an AI co-author line or a `Generated with` trailer.
+- Keep files in the bot's folder (`work/` or `artifacts/`) or the Worker's own folder, not in `/tmp` or your home folder.
+- Use one Worker per independent change, and give parallel Workers their own branch, worktree, or folder.
+- Run the checks for the files that changed and leave the full suite to CI.
+- Keep real hostnames, IP addresses, personal data, and screenshots of the real app out of a public repository. Use invented data, and put screenshots in a private gist or a pull request attachment.
+- Use a cheaper model for routine work and a stronger one for hard design or implementation.
+
+A team's own rules stay in [team memory](use-a-team.md#working-rules) and add to these defaults.
 
 ## Watch it
 
@@ -28,6 +42,10 @@ A Worker shows a status: **Queued**, **Running**, **Waiting**, **Blocked**, **Do
 - **Switch account** continues a Claude Code Worker on another Claude account.
 
 Everything a Worker does still goes through your approvals. A finished Worker moves to **Finished Workers**, and **Dismiss** clears it from the list.
+
+## Two Workers in one folder
+
+A second Worker in the same folder on the same device is refused while another Worker is still running there. Start it in another folder, or give it its own git worktree with `--worktree` (`classify worker start ... --worktree`). The worktree is created beside the repository at `wt/<worker id>` on branch `worker/<worker id>`, and the Worker runs there. `classify settings set --worktree on` makes this the default for Workers in git folders; `--no-worktree` overrides it for one start.
 
 ## Workers from a team
 

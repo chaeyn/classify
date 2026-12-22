@@ -35,6 +35,7 @@ export type SettingsArgs =
       readonly historyTokens?: number;
       readonly personName?: string | null;
       readonly replySuggest?: boolean;
+      readonly worktree?: boolean;
       readonly cleanup?: CleanupPolicyPatch;
       readonly image?: ChainEntry | null;
       readonly resetReplyStyle?: true;
@@ -57,6 +58,7 @@ export type SettingsArgs =
         readonly apiKey?: string | null;
         readonly keyPrompt?: true;
         readonly install?: true;
+        readonly installGpu?: true;
       };
       readonly vault?: {
         readonly path?: string;
@@ -74,7 +76,7 @@ export const SETTINGS_USAGE = `  settings get                         print acco
                [--resume | --no-resume] [--soul-apply auto|approve]
                [--handoff ask|auto] [--handoff-seconds <5-300>]
                [--history-tokens <10000-2000000>]
-               [--name <text> | --no-name] [--reply-suggest on|off]
+               [--name <text> | --no-name] [--reply-suggest on|off] [--worktree on|off]
                [--task <tier> [--model <account> <model> | --no-model]
                  [--task-effort <level> | --no-task-effort]
                  [--chain <account> <model>]... [--no-chain]
@@ -88,7 +90,7 @@ export const SETTINGS_USAGE = `  settings get                         print acco
                [--episodic-retention never|<days>]
                [--voice-speaker seoyeon|minjun]
                [--voice-external <url> | --no-voice-external]
-               [--voice-key | --no-voice-key] [--voice-install]
+               [--voice-key | --no-voice-key] [--voice-install] [--voice-install-gpu]
                [--notes <folder> [--notes-init-git] [--notes-bring]]
                [--notes-embeddings <url|off> [--notes-embeddings-model <name>]]
                [--designer-weekly on|off|run]
@@ -131,6 +133,7 @@ export async function runSettings(args: SettingsArgs, socketPath: string, option
   if (args.historyTokens !== undefined) update["historyTokens"] = args.historyTokens;
   if (args.personName !== undefined) update["personName"] = args.personName;
   if (args.replySuggest !== undefined) update["replySuggest"] = args.replySuggest;
+  if (args.worktree !== undefined) update["worktree"] = args.worktree;
   if (args.task !== undefined) {
     update["task"] = {
       tier: args.task.tier,
@@ -228,6 +231,7 @@ export async function runSettings(args: SettingsArgs, socketPath: string, option
       );
     }
     if (args.voice.install === true) await callMethod(socketPath, "voice.install", {}, undefined, env);
+    if (args.voice.installGpu === true) await callMethod(socketPath, "voice.install", { target: "gpu-tts" }, undefined, env);
   }
   if (settings === undefined) settings = await callMethod(socketPath, "settings.get", {}, undefined, env);
   return formatSettings(settings);
@@ -271,7 +275,7 @@ function formatSettings(settings: Settings): string {
       ? "-"
       : `built ${settings.replyStyle.builtAt} from ${String(settings.replyStyle.fromCount)}`;
   const image = settings.tasks?.image;
-  const head = `permission: ${settings.permission}\neffort: ${settings.effort ?? "-"}\ndevice: ${settings.device ?? "-"}\nfolder: ${settings.folder ?? "-"}\nresume: ${settings.resume === false ? "off" : "on"}\nsoul-apply: ${settings.soulApply ?? "auto"}\nhandoff: ${settings.handoff?.default ?? "ask"}\nhandoff-seconds: ${String(handoffSeconds)}\nhistory-tokens: ${String(settings.historyTokens ?? 160_000)}\nname: ${settings.personName ?? "-"}\nreply suggestions: ${settings.replySuggest === false ? "off" : "on"}\nreply-style: ${replyStyle}\nimage: ${image === undefined || image === null ? "-" : formatEntry(image)}\n${cleanupLine}`;
+  const head = `permission: ${settings.permission}\neffort: ${settings.effort ?? "-"}\ndevice: ${settings.device ?? "-"}\nfolder: ${settings.folder ?? "-"}\nresume: ${settings.resume === false ? "off" : "on"}\nsoul-apply: ${settings.soulApply ?? "auto"}\nhandoff: ${settings.handoff?.default ?? "ask"}\nhandoff-seconds: ${String(handoffSeconds)}\nhistory-tokens: ${String(settings.historyTokens ?? 160_000)}\nname: ${settings.personName ?? "-"}\nreply suggestions: ${settings.replySuggest === false ? "off" : "on"}\nworktree: ${settings.worktree === true ? "on" : "off"}\nreply-style: ${replyStyle}\nimage: ${image === undefined || image === null ? "-" : formatEntry(image)}\n${cleanupLine}`;
   if (settings.tasks === undefined) return head;
   const lines = TASK_TIERS.map((tier) => {
     const row = settings.tasks?.[tier];
@@ -302,13 +306,19 @@ function formatBots(bots: readonly Bot[]): string {
   return `bots:\n${lines.join("\n")}\n`;
 }
 
-function formatVoice(status: VoiceStatus): string {
+export function formatVoice(status: VoiceStatus): string {
   const speaker = status.ttsVoice ?? "-";
   const external = status.external === null || status.external === undefined
     ? "-"
     : `${status.external.url}${status.external.keySaved ? " (key saved)" : ""}`;
   const builtin = status.builtin?.phase ?? "-";
-  return `voice: speaker ${speaker} external ${external} builtin ${builtin}\n`;
+  const gpu =
+    status.gpu === undefined
+      ? "-"
+      : status.gpu.available
+        ? `available ${status.gpu.name ?? "-"} ${status.gpu.state.phase}`
+        : `unavailable ${status.gpu.state.phase}`;
+  return `voice: speaker ${speaker} external ${external} builtin ${builtin} gpu ${gpu}\n`;
 }
 
 function formatVault(status: VaultStatus): string {
@@ -362,6 +372,7 @@ function parseSet(argv: readonly string[]): SetArgs {
   let historyTokens: number | undefined;
   let personName: string | null | undefined;
   let replySuggest: boolean | undefined;
+  let worktree: boolean | undefined;
   let resetReplyStyle = false;
   let reset = false;
   let cleanup: CleanupPolicyPatch = {};
@@ -370,6 +381,7 @@ function parseSet(argv: readonly string[]): SetArgs {
   let voiceApiKey: string | null | undefined;
   let voiceKeyPrompt = false;
   let voiceInstall = false;
+  let voiceInstallGpu = false;
   let vaultPath: string | undefined;
   let vaultInitGit = false;
   let vaultBring = false;
@@ -585,6 +597,14 @@ function parseSet(argv: readonly string[]): SetArgs {
       index = read.index;
       continue;
     }
+    if (token === "--worktree" || token.startsWith("--worktree=")) {
+      if (worktree !== undefined) throw new UsageError("--worktree was given twice");
+      const read = readValue(argv, index, "--worktree");
+      if (read.value !== "on" && read.value !== "off") throw new UsageError("usage: classify settings set --worktree on|off");
+      worktree = read.value === "on";
+      index = read.index;
+      continue;
+    }
     if (token === "--reset-reply-style") {
       if (resetReplyStyle) throw new UsageError("--reset-reply-style was given twice");
       resetReplyStyle = true;
@@ -664,6 +684,11 @@ function parseSet(argv: readonly string[]): SetArgs {
       voiceInstall = true;
       continue;
     }
+    if (token === "--voice-install-gpu") {
+      if (voiceInstallGpu) throw new UsageError("--voice-install-gpu was given twice");
+      voiceInstallGpu = true;
+      continue;
+    }
     if (token === "--notes" || token.startsWith("--notes=")) {
       if (vaultPath !== undefined) throw new UsageError("--notes was given twice");
       const read = readValue(argv, index, "--notes");
@@ -733,9 +758,6 @@ function parseSet(argv: readonly string[]): SetArgs {
       else taskChain = chainEntries;
     }
   }
-  if (voiceInstall && voiceExternalUrl === undefined && voiceApiKey === undefined && voiceSpeaker === undefined) {
-    // install is its own action and keeps the set valid
-  }
   if ((voiceExternalUrl === null && voiceKeyPrompt) || ((voiceKeyPrompt || voiceApiKey !== undefined) && voiceExternalUrl === undefined)) {
     throw new UsageError("--voice-key needs --voice-external <url>");
   }
@@ -745,10 +767,10 @@ function parseSet(argv: readonly string[]): SetArgs {
   const hasSetting =
     effort !== undefined || clearEffort || device !== undefined || clearDevice || folder !== undefined || clearFolder ||
     resume !== undefined || soulApply !== undefined || handoff !== undefined || handoffSeconds !== undefined ||
-    historyTokens !== undefined || personName !== undefined || replySuggest !== undefined ||
+    historyTokens !== undefined || personName !== undefined || replySuggest !== undefined || worktree !== undefined ||
     taskFields || botId !== undefined || botEffort !== undefined || clearBotEffort || chainEntries.length > 0 || clearChain ||
     image !== undefined || clearImage || resetReplyStyle || Object.keys(cleanup).length > 0 ||
-    voiceSpeaker !== undefined || voiceExternalUrl !== undefined || voiceApiKey !== undefined || voiceKeyPrompt || voiceInstall ||
+    voiceSpeaker !== undefined || voiceExternalUrl !== undefined || voiceApiKey !== undefined || voiceKeyPrompt || voiceInstall || voiceInstallGpu ||
     vaultPath !== undefined || vaultEmbeddingsUrl !== undefined || designerWeekly !== undefined;
   if (!ignored && !hasSetting) {
     throw new UsageError("usage: classify settings set needs a setting");
@@ -765,6 +787,7 @@ function parseSet(argv: readonly string[]): SetArgs {
     ...(historyTokens === undefined ? {} : { historyTokens }),
     ...(personName === undefined ? {} : { personName }),
     ...(replySuggest === undefined ? {} : { replySuggest }),
+    ...(worktree === undefined ? {} : { worktree }),
     ...(Object.keys(cleanup).length === 0 ? {} : { cleanup }),
     ...(image !== undefined ? { image } : clearImage ? { image: null } : {}),
     ...(resetReplyStyle ? { resetReplyStyle: true as const } : {}),
@@ -790,7 +813,7 @@ function parseSet(argv: readonly string[]): SetArgs {
             ...(botEffort !== undefined ? { effort: botEffort } : clearBotEffort ? { effort: null } : {}),
           },
         }),
-    ...(voiceSpeaker === undefined && voiceExternalUrl === undefined && voiceApiKey === undefined && !voiceKeyPrompt && !voiceInstall
+    ...(voiceSpeaker === undefined && voiceExternalUrl === undefined && voiceApiKey === undefined && !voiceKeyPrompt && !voiceInstall && !voiceInstallGpu
       ? {}
       : {
           voice: {
@@ -799,6 +822,7 @@ function parseSet(argv: readonly string[]): SetArgs {
             ...(voiceApiKey === undefined ? {} : { apiKey: voiceApiKey }),
             ...(voiceKeyPrompt ? { keyPrompt: true as const } : {}),
             ...(voiceInstall ? { install: true as const } : {}),
+            ...(voiceInstallGpu ? { installGpu: true as const } : {}),
           },
         }),
     ...(vaultPath === undefined && vaultEmbeddingsUrl === undefined

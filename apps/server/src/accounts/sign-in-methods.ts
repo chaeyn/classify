@@ -136,6 +136,7 @@ function loginCommandText(engine: WorkerEngine): string {
 function signInHost(services: SignInServices, id: string, engine: SignInEngine): DeviceCodeHost {
   return {
     runEnv: services.runEnv,
+    ...(services.dataDir === undefined ? {} : { dataDir: services.dataDir }),
     loadPty: services.loadPty ?? loadNodePty,
     progress: progressFor(services, id, engine),
     signedIn: engineSignedIn(services, engine),
@@ -207,7 +208,7 @@ export async function signInWithKey(services: SignInServices, raw: Params<"accou
   requirePrimaryDevice(services, params.id, engine);
   const progress = progressFor(services, params.id, params.engine);
   if (params.engine === "codex") {
-    return noteOutcome(services, await signInCodexWithKey(services.runEnv, params.id, params.apiKey, progress, agentsChanged(services)));
+    return noteOutcome(services, await signInCodexWithKey(services.runEnv, params.id, params.apiKey, progress, agentsChanged(services), services.dataDir));
   }
   return sealEngineToken(services, engine, tokenOf(params.engine, params.apiKey), progress);
 }
