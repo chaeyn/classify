@@ -6,7 +6,7 @@ import type { Caller } from "../protocol/dispatch.js";
 import { workerGrantForToken } from "./worker-tokens.js";
 
 export {   TURN_TOKEN_ENV, TURN_TOKEN_HEADER } from "./constants.js";
-export { hashWorkerToken, issueWorkerToken, revokeWorkerToken, workerGrantForToken } from "./worker-tokens.js";
+export { issueWorkerToken, workerGrantForToken } from "./worker-tokens.js";
 
 interface TurnGrant {
   readonly token: string;
