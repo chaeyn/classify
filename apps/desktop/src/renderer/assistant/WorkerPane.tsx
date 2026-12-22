@@ -26,7 +26,6 @@ import {
 } from './context'
 import { formatDuration } from './format'
 import { Icon } from './icons'
-import { Markdown } from './Markdown'
 import { SignInStrip } from './SignInStrip'
 import { StartWorkerDialog } from './StartWorkerDialog'
 import { selectAgents, selectRecentSubagents, selectSessionTimeline } from './store'
@@ -56,6 +55,7 @@ import {
 import { openWorkersTab } from '../workspace/workspaceStore'
 import './workers.css'
 
+const Markdown = lazy(() => import('./Markdown').then((mod) => ({ default: mod.Markdown })))
 const ServerWorkerTerminal = lazy(() =>
   import('./ServerWorkerTerminal').then((mod) => ({ default: mod.ServerWorkerTerminal })),
 )
@@ -334,7 +334,9 @@ function RecordTranscript({ worker }: { worker: WorkerView }) {
       <WorkedLine worker={worker} />
       {worker.output ? (
         <div className="worker-transcript-output">
-          <Markdown text={worker.output} breaks />
+          <Suspense fallback={<p className="plain-text">{worker.output}</p>}>
+            <Markdown text={worker.output} breaks />
+          </Suspense>
         </div>
       ) : (
         <p className="worker-transcript-note">

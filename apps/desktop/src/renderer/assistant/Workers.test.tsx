@@ -1531,6 +1531,11 @@ describe('Worker record transcript output and links', () => {
 
   it('renders the output as Markdown with a GFM table', async () => {
     const log = await openReport()
+    await waitFor(() => {
+      if (log.querySelector('.worker-transcript-output .markdown') === null) {
+        throw new Error('waiting for Markdown output')
+      }
+    })
     const markdown = log.querySelector('.worker-transcript-output .markdown')
     if (!(markdown instanceof HTMLElement)) throw new Error('expected Markdown output')
     expect(within(markdown).getByRole('heading', { name: 'Checks' }).tagName).toBe('H2')
@@ -1562,7 +1567,7 @@ describe('Worker record transcript output and links', () => {
       output:
         'See the [release notes](https://example.com/notes).\n\nBare link: https://example.com/raw-log',
     })
-    const notes = within(log).getByRole('link', { name: 'release notes' })
+    const notes = await within(log).findByRole('link', { name: 'release notes' })
     const raw = within(log).getByRole('link', { name: 'https://example.com/raw-log' })
     expect(notes.getAttribute('target')).toBeNull()
     expect(raw.getAttribute('target')).toBeNull()
