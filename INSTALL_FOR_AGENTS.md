@@ -126,10 +126,14 @@ Open the app:
 open -a Classify
 ```
 
-Ask the user to do this in the app (you cannot click for them):
+Ask the user to do this in the app (you cannot click for them). The chat area shows **Get started**, and each step ticks off by itself:
 
-1. The chat area shows **Get started**. Under **Choose where Classify lives**, pick **This computer** for a server on this Mac, or **Another computer I sign in to over ssh** and then pick or type `<host>`.
-2. The dialog lists what it will do. Confirm. It installs the server when it is not there yet, gets a pairing code by itself, and connects.
+1. **Language**: pick the language the app shows.
+2. **Choose where Classify lives**: pick one.
+   - **This computer** for a server on this Mac, then **Install and connect**.
+   - **Another computer I sign in to over ssh**, enter `<host>` as **ssh host**, then **Install and connect**.
+   - **A computer that already runs Classify**, enter its **Address** and a **Pairing code** from `classify device pair` there, then **Pair**.
+3. The dialog lists **This app will:** and the stages **Check**, **Install**, **Start**, and **Connect** (or **Join**). Confirm. It installs the server when it is not there yet, gets a pairing code by itself, and connects. On a Mac where the app runs Classify Server itself, the step is titled **Setting up Classify on this Mac** with **Setup steps**; **Use a main device on another computer** shows the other two places.
 
 **Check:** the app shows the server step as done, and the server lists a device of kind `client`:
 
@@ -138,25 +142,32 @@ Ask the user to do this in the app (you cannot click for them):
 ssh <host> '~/.local/bin/classify device ls'    # another computer
 ```
 
-**If the dialog fails:** it shows the stage and the reason. **Try again** reruns from that stage.
+**If the dialog fails:** it shows the stage and the reason. **Try again** reruns from that stage. **Choose another place** returns to the list of places.
 
-**Manual fallback:** print a one-time code on the server computer:
+**Manual fallback:** print a one-time code and pairing link on the server computer:
 
 ```sh
 ~/.local/bin/classify device pair "My Mac"
 ```
 
-It prints `code: <code>` and the time it expires (ten minutes). Ask the user to open **Settings → Connection** in the app, enter the server address (`ws://127.0.0.1:8787` for a server on this Mac) as **Server address** and the code as **Pairing code**, and press **Pair**. The code works once.
+It prints `code: <code>` and the time it expires (ten minutes). Ask the user to open **Settings → Connection** in the app and either:
 
-## Step 6. Connect a model and send a test message
+- enter the server address (`ws://127.0.0.1:8787` for a server on this Mac) as **Server address** and the code as **Pairing code**, then press **Pair**, or
+- paste the pairing link into **Pairing link** and press **Pair with link**. The link can come from the **Pair a phone** QR code or from `classify device pair` on the server. Address links and Connect links both work.
+
+The code works once.
+
+## Step 6. Connect a model, create a bot, and say hello
 
 The user does this in the app. Never ask for API keys in chat.
 
-1. **Connect a model account.** Get started → **Connect an account** opens **Settings → Models**. The user adds an API key or signs in to a subscription there. A Claude subscription uses Claude Code on the server computer; Get started lists whether it is installed.
-2. **Create the first bot.** Get started → **Create your first bot**, then **Create**.
-3. **Send a test message**, for example `Hello. What can you do?`
+1. **Connect a model account.** Press **Connect an account** and add an API key or sign in to a subscription in the panel, or use **Settings → Models**. A Claude subscription uses Claude Code on the server computer. When Classify finds a local model on this computer, **Use a model on this computer** adds it with one button.
+2. **Create your first bot.** Press **Create your first bot** and name the bot, or press **Design my bots** to have a Designer bot make the first bots.
+3. **Bring your history from …** when the offer appears. Press **Choose what to import** to open **Settings → Import**, or **Not now**. Classify reads the history without changing it and never copies sign-ins.
+4. **Say hello to your new bot** (shown as **Say hello to `<name>`** once the bot has a name). Press **Open `<name>`** or pick the bot in the sidebar, and send the suggested message or your own message.
+5. **Pair a phone** (optional). In **Settings → Devices**, the **Pair a phone** card makes a code for the Classify phone app. Set **Device name** and **Server address for the phone**, then show the QR code or copy the `classify://pair?...` link with **Copy link**; **New code** makes another, and the code expires. Current phone builds need an address QR, so enter a server address when the card asks for one. The link also works in the desktop app's **Pairing link** field.
 
-**Check:** the bot replies in the app. On the server, `~/.local/bin/classify bot ls` lists the bot.
+**Check:** the bot replies in the app. On the server, `~/.local/bin/classify bot ls` lists the bot, and `~/.local/bin/classify device ls` lists a paired phone after the phone pairs.
 
 **If there is no reply:** the conversation names the cause (for example a model account that is not usable). Open **Settings → Models** and check the account ring is green. For connection problems, **Settings → Connection → Diagnostics** has **Copy diagnostics** and **Open logs folder**.
 
