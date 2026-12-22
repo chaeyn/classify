@@ -9,7 +9,8 @@
 }
 
 .file-pane-bar,
-.file-pdf-bar {
+.file-pdf-bar,
+.file-docx-bar {
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -156,7 +157,8 @@
   font-weight: 600;
 }
 
-.file-pdf {
+.file-pdf,
+.file-docx {
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -168,7 +170,8 @@
   row-gap: var(--space-1);
 }
 
-.file-pdf-group {
+.file-pdf-group,
+.file-docx-group {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
@@ -196,7 +199,8 @@
   white-space: nowrap;
 }
 
-.file-pdf-scale {
+.file-pdf-scale,
+.file-docx-scale {
   min-width: 4em;
   height: var(--size-control-sm);
   padding: 0 var(--space-1);
@@ -209,7 +213,8 @@
   cursor: pointer;
 }
 
-.file-pdf-scale:hover {
+.file-pdf-scale:hover,
+.file-docx-scale:hover {
   background: var(--bg-hover);
 }
 
@@ -238,14 +243,16 @@
   border-color: var(--border-focus-primary);
 }
 
-.file-pdf-stage {
+.file-pdf-stage,
+.file-docx-stage {
   position: relative;
   flex: 1;
   min-height: 0;
   background: var(--bg-secondary);
 }
 
-.file-pdf-scroll {
+.file-pdf-scroll,
+.file-docx-scroll {
   position: absolute;
   inset: 0;
   overflow: auto;
@@ -259,6 +266,39 @@
   border: none;
   margin: 0 auto var(--space-3);
   box-shadow: var(--shadow-card);
+}
+
+.file-docx-scroll {
+  user-select: text;
+}
+
+.file-docx-pages {
+  zoom: var(--file-docx-scale, 1);
+}
+
+.file-docx-styles {
+  display: none;
+}
+
+.file-docx .file-docx-pages .docx-wrapper {
+  display: flex;
+  flex-flow: column;
+  align-items: center;
+  padding: var(--space-3);
+  padding-bottom: 0;
+  background: transparent;
+}
+
+.file-docx .file-docx-pages .docx-wrapper > section.docx {
+  margin-bottom: var(--space-3);
+  background: var(--bg-luminous);
+  color: var(--ink-dark);
+  box-shadow: var(--shadow-card);
+}
+
+.file-docx .file-docx-pages a[href] {
+  cursor: pointer;
+  text-decoration: underline;
 }
 
 .file-office .file-text {
