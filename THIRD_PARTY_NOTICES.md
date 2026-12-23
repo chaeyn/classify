@@ -100,10 +100,10 @@ THE SOFTWARE.
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
-| `@floating-ui/core` | 1.8.0 | MIT | [https://github.com/floating-ui/floating-ui/tree/HEAD/packages/core](https://github.com/floating-ui/floating-ui/tree/HEAD/packages/core) |
-| `@floating-ui/dom` | 1.8.0 | MIT | [https://github.com/floating-ui/floating-ui/tree/HEAD/packages/dom](https://github.com/floating-ui/floating-ui/tree/HEAD/packages/dom) |
-| `@floating-ui/react-dom` | 2.1.9 | MIT | [https://github.com/floating-ui/floating-ui/tree/HEAD/packages/react-dom](https://github.com/floating-ui/floating-ui/tree/HEAD/packages/react-dom) |
-| `@floating-ui/utils` | 0.2.12 | MIT | [https://github.com/floating-ui/floating-ui/tree/HEAD/packages/utils](https://github.com/floating-ui/floating-ui/tree/HEAD/packages/utils) |
+| `@floating-ui/core` | 1.8.1 | MIT | [https://github.com/floating-ui/floating-ui/tree/HEAD/packages/core](https://github.com/floating-ui/floating-ui/tree/HEAD/packages/core) |
+| `@floating-ui/dom` | 1.8.1 | MIT | [https://github.com/floating-ui/floating-ui/tree/HEAD/packages/dom](https://github.com/floating-ui/floating-ui/tree/HEAD/packages/dom) |
+| `@floating-ui/react-dom` | 2.1.10 | MIT | [https://github.com/floating-ui/floating-ui/tree/HEAD/packages/react-dom](https://github.com/floating-ui/floating-ui/tree/HEAD/packages/react-dom) |
+| `@floating-ui/utils` | 0.2.13 | MIT | [https://github.com/floating-ui/floating-ui/tree/HEAD/packages/utils](https://github.com/floating-ui/floating-ui/tree/HEAD/packages/utils) |
 
 Copyright notices:
 
@@ -218,9 +218,9 @@ SOFTWARE.
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
-| `@modelcontextprotocol/client` | 2.5.0 | Apache-2.0 | [https://github.com/modelcontextprotocol/typescript-sdk](https://github.com/modelcontextprotocol/typescript-sdk) |
-| `@modelcontextprotocol/core` | 2.5.0 | Apache-2.0 | [https://github.com/modelcontextprotocol/typescript-sdk](https://github.com/modelcontextprotocol/typescript-sdk) |
-| `@modelcontextprotocol/server` | 2.5.0 | Apache-2.0 | [https://github.com/modelcontextprotocol/typescript-sdk](https://github.com/modelcontextprotocol/typescript-sdk) |
+| `@modelcontextprotocol/client` | 2.6.0 | Apache-2.0 | [https://github.com/modelcontextprotocol/typescript-sdk](https://github.com/modelcontextprotocol/typescript-sdk) |
+| `@modelcontextprotocol/core` | 2.6.0 | Apache-2.0 | [https://github.com/modelcontextprotocol/typescript-sdk](https://github.com/modelcontextprotocol/typescript-sdk) |
+| `@modelcontextprotocol/server` | 2.6.0 | Apache-2.0 | [https://github.com/modelcontextprotocol/typescript-sdk](https://github.com/modelcontextprotocol/typescript-sdk) |
 
 Copyright notices:
 
@@ -657,37 +657,37 @@ Apache License
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
-| `@radix-ui/react-arrow` | 1.1.20 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/arrow](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/arrow) |
-| `@radix-ui/react-collapsible` | 1.2.5 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/collapsible](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/collapsible) |
-| `@radix-ui/react-collection` | 1.2.3 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/collection](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/collection) |
+| `@radix-ui/react-arrow` | 1.1.21 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/arrow](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/arrow) |
+| `@radix-ui/react-collapsible` | 1.2.6 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/collapsible](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/collapsible) |
+| `@radix-ui/react-collection` | 1.2.4 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/collection](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/collection) |
 | `@radix-ui/react-compose-refs` | 1.1.7 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/compose-refs](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/compose-refs) |
 | `@radix-ui/react-context` | 1.3.2 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/context](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/context) |
-| `@radix-ui/react-dialog` | 1.3.5 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/dialog](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/dialog) |
+| `@radix-ui/react-dialog` | 1.3.6 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/dialog](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/dialog) |
 | `@radix-ui/react-direction` | 1.2.2 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/direction](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/direction) |
-| `@radix-ui/react-dismissable-layer` | 1.2.4 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/dismissable-layer](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/dismissable-layer) |
-| `@radix-ui/react-dropdown-menu` | 2.3.0 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/dropdown-menu](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/dropdown-menu) |
+| `@radix-ui/react-dismissable-layer` | 1.2.5 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/dismissable-layer](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/dismissable-layer) |
+| `@radix-ui/react-dropdown-menu` | 2.3.1 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/dropdown-menu](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/dropdown-menu) |
 | `@radix-ui/react-focus-guards` | 1.2.2 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/focus-guards](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/focus-guards) |
-| `@radix-ui/react-focus-scope` | 1.3.4 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/focus-scope](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/focus-scope) |
+| `@radix-ui/react-focus-scope` | 1.3.5 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/focus-scope](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/focus-scope) |
 | `@radix-ui/react-id` | 1.1.7 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/id](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/id) |
-| `@radix-ui/react-menu` | 2.3.0 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/menu](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/menu) |
-| `@radix-ui/react-popper` | 1.5.0 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/popper](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/popper) |
-| `@radix-ui/react-portal` | 1.3.0 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/portal](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/portal) |
-| `@radix-ui/react-presence` | 1.1.14 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/presence](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/presence) |
-| `@radix-ui/react-primitive` | 2.2.3 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/primitive](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/primitive) |
-| `@radix-ui/react-radio-group` | 1.5.5 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/radio-group](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/radio-group) |
-| `@radix-ui/react-roving-focus` | 1.2.5 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/roving-focus](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/roving-focus) |
-| `@radix-ui/react-slot` | 1.5.3 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/slot](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/slot) |
-| `@radix-ui/react-switch` | 1.4.5 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/switch](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/switch) |
-| `@radix-ui/react-tabs` | 1.2.5 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/tabs](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/tabs) |
-| `@radix-ui/react-tooltip` | 1.5.0 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/tooltip](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/tooltip) |
+| `@radix-ui/react-menu` | 2.3.1 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/menu](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/menu) |
+| `@radix-ui/react-popper` | 1.5.1 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/popper](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/popper) |
+| `@radix-ui/react-portal` | 1.3.1 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/portal](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/portal) |
+| `@radix-ui/react-presence` | 1.1.15 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/presence](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/presence) |
+| `@radix-ui/react-primitive` | 2.2.4 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/primitive](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/primitive) |
+| `@radix-ui/react-radio-group` | 1.5.6 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/radio-group](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/radio-group) |
+| `@radix-ui/react-roving-focus` | 1.2.6 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/roving-focus](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/roving-focus) |
+| `@radix-ui/react-slot` | 1.5.4 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/slot](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/slot) |
+| `@radix-ui/react-switch` | 1.4.6 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/switch](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/switch) |
+| `@radix-ui/react-tabs` | 1.2.6 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/tabs](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/tabs) |
+| `@radix-ui/react-tooltip` | 1.5.1 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/tooltip](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/tooltip) |
 | `@radix-ui/react-use-callback-ref` | 1.1.7 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-callback-ref](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-callback-ref) |
-| `@radix-ui/react-use-controllable-state` | 1.3.3 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-controllable-state](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-controllable-state) |
+| `@radix-ui/react-use-controllable-state` | 1.3.4 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-controllable-state](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-controllable-state) |
 | `@radix-ui/react-use-effect-event` | 0.0.7 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-effect-event](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-effect-event) |
 | `@radix-ui/react-use-is-hydrated` | 0.1.5 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-is-hydrated](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-is-hydrated) |
 | `@radix-ui/react-use-layout-effect` | 1.1.6 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-layout-effect](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-layout-effect) |
 | `@radix-ui/react-use-size` | 1.1.8 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-size](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-size) |
-| `@radix-ui/react-visually-hidden` | 1.2.16 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/visually-hidden](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/visually-hidden) |
-| `@radix-ui/utils` | 0.0.5 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/core/utils](https://github.com/radix-ui/primitives/tree/HEAD/packages/core/utils) |
+| `@radix-ui/react-visually-hidden` | 1.2.17 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/react/visually-hidden](https://github.com/radix-ui/primitives/tree/HEAD/packages/react/visually-hidden) |
+| `@radix-ui/utils` | 0.0.6 | MIT | [https://github.com/radix-ui/primitives/tree/HEAD/packages/core/utils](https://github.com/radix-ui/primitives/tree/HEAD/packages/core/utils) |
 | `@typesafe-ai/sdk` | 0.7.0 | MIT | [https://github.com/typesafe-ai/typesafe-sdk-js](https://github.com/typesafe-ai/typesafe-sdk-js) |
 | `detect-node-es` | 1.1.0 | MIT | [https://github.com/thekashey/detect-node](https://github.com/thekashey/detect-node) |
 | `eventsource-parser` | 3.1.1 | MIT | [https://github.com/rexxars/eventsource-parser](https://github.com/rexxars/eventsource-parser) |
