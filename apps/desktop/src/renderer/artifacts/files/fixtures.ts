@@ -1,5 +1,6 @@
 import type { ArtifactBytesResult, ArtifactDocTextResult } from '../../../shared/artifacts'
 import type { FilePreviewTarget } from '../../../shared/file-preview'
+import { storedZip } from './fixtureZip'
 import { VIDEO_WEBM_BASE64 } from './fixtureVideo'
 
 export type FixtureKind =
@@ -76,6 +77,49 @@ South,Q2,1101,"44,040"
 
 const JSON_TEXT =
   '{"report":"launch","owners":["Test Person"],"steps":[{"name":"draft","done":true},{"name":"review","done":false}]}'
+
+const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+const R_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+const WP_NS = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing'
+const A_NS = 'http://schemas.openxmlformats.org/drawingml/2006/main'
+const PIC_NS = 'http://schemas.openxmlformats.org/drawingml/2006/picture'
+
+function sampleDocx(): Uint8Array {
+  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="${W_NS}"><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:pPr><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:sz w:val="36"/><w:color w:val="1F4E79"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:pPr><w:outlineLvl w:val="1"/></w:pPr><w:rPr><w:b/><w:sz w:val="28"/><w:color w:val="1F4E79"/></w:rPr></w:style></w:styles>`
+  const cell = (text: string, bold = false) =>
+    `<w:tc><w:tcPr><w:tcW w:w="3600" w:type="dxa"/></w:tcPr><w:p><w:r>${bold ? '<w:rPr><w:b/></w:rPr>' : ''}<w:t>${text}</w:t></w:r></w:p></w:tc>`
+  const row = (left: string, right: string, bold = false) =>
+    `<w:tr>${cell(left, bold)}${cell(right, bold)}</w:tr>`
+  const body = [
+    '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Quarterly plan</w:t></w:r></w:p>',
+    '<w:p><w:r><w:t xml:space="preserve">Owner: </w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>Test Person</w:t></w:r></w:p>',
+    '<w:p><w:r><w:t>Ship the file pane follow-up before the end of the quarter.</w:t></w:r></w:p>',
+    '<w:p><w:r><w:t>Keep the renderer sandbox and its content policy as they are.</w:t></w:r></w:p>',
+    '<w:p><w:pPr><w:pStyle w:val="Heading2"/></w:pPr><w:r><w:t>Budget</w:t></w:r></w:p>',
+    `<w:tbl><w:tblPr><w:tblW w:w="7200" w:type="dxa"/><w:tblBorders><w:top w:val="single" w:sz="4" w:color="BFBFBF"/><w:left w:val="single" w:sz="4" w:color="BFBFBF"/><w:bottom w:val="single" w:sz="4" w:color="BFBFBF"/><w:right w:val="single" w:sz="4" w:color="BFBFBF"/><w:insideH w:val="single" w:sz="4" w:color="BFBFBF"/><w:insideV w:val="single" w:sz="4" w:color="BFBFBF"/></w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="3600"/><w:gridCol w:w="3600"/></w:tblGrid>${row('Item', 'Budget', true)}${row('Design', '12,000')}${row('Research', '8,500')}</w:tbl>`,
+    `<w:p><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="2286000" cy="1143000"/><wp:docPr id="1" name="Budget chart"/><a:graphic><a:graphicData uri="${PIC_NS}"><pic:pic><pic:nvPicPr><pic:cNvPr id="0" name="chart.bmp"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIdImage"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="2286000" cy="1143000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`,
+    '<w:p><w:r><w:br w:type="page"/></w:r></w:p>',
+    '<w:p><w:pPr><w:pStyle w:val="Heading2"/></w:pPr><w:r><w:t>Appendix</w:t></w:r></w:p>',
+    '<w:p><w:r><w:t>Project page: example.com/launch</w:t></w:r></w:p>',
+  ].join('')
+  const document = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="${W_NS}" xmlns:r="${R_NS}" xmlns:wp="${WP_NS}" xmlns:a="${A_NS}" xmlns:pic="${PIC_NS}"><w:body>${body}<w:sectPr><w:headerReference w:type="default" r:id="rIdHeader"/><w:footerReference w:type="default" r:id="rIdFooter"/><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720"/></w:sectPr></w:body></w:document>`
+  const rels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdStyles" Type="${R_NS}/styles" Target="styles.xml"/><Relationship Id="rIdHeader" Type="${R_NS}/header" Target="header1.xml"/><Relationship Id="rIdFooter" Type="${R_NS}/footer" Target="footer1.xml"/><Relationship Id="rIdImage" Type="${R_NS}/image" Target="media/image1.bmp"/></Relationships>`
+  const contentTypes =
+    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="bmp" ContentType="image/bmp"/></Types>'
+  const rootRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${R_NS}/officeDocument" Target="word/document.xml"/></Relationships>`
+  const header = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:hdr xmlns:w="${W_NS}"><w:p><w:r><w:t>Quarterly plan</w:t></w:r></w:p></w:hdr>`
+  const footer = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr xmlns:w="${W_NS}"><w:p><w:r><w:t>Test Person · example.com</w:t></w:r></w:p></w:ftr>`
+  return storedZip({
+    '[Content_Types].xml': contentTypes,
+    '_rels/.rels': rootRels,
+    'word/document.xml': document,
+    'word/_rels/document.xml.rels': rels,
+    'word/styles.xml': styles,
+    'word/header1.xml': header,
+    'word/footer1.xml': footer,
+    'word/media/image1.bmp': sampleBmp(120, 60),
+  })
+}
 
 const OFFICE_TEXT = [
   'Quarterly plan',
@@ -211,7 +255,7 @@ const FIXTURES: Record<FixtureKind, { target: FilePreviewTarget; bytes: () => Ui
       mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
       size: 48_213,
     },
-    bytes: () => new Uint8Array(0),
+    bytes: sampleDocx,
   },
   image: {
     target: {

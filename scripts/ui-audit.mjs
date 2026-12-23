@@ -6947,7 +6947,8 @@ export async function enterState(action, arg, mac) {
       text: () => document.querySelector(".file-text .cm-content .cm-line"),
       csv: () => document.querySelector(".file-table td"),
       json: () => document.querySelector(".file-json .cm-content .cm-line"),
-      office: () => document.querySelector(".file-office .cm-content .cm-line"),
+      office: () =>
+        document.querySelector(".file-docx .file-docx-pages section.docx p"),
       image: () => document.querySelector(".file-image img")?.complete || null,
       audio: () =>
         document.querySelector(".file-media audio")?.readyState >= 1 || null,
@@ -6960,6 +6961,31 @@ export async function enterState(action, arg, mac) {
       unknown: () => document.querySelector(".file-card"),
     }[kind];
     await wait(() => (ready() ? true : null), `${kind} file pane`, 15000);
+    if (arg === "office") {
+      const pages = document.querySelector(".file-docx-pages");
+      const scroller = document.querySelector(".file-docx-scroll");
+      const sections = pages?.querySelectorAll("section.docx");
+      if (!pages || !scroller || !sections || sections.length < 2)
+        throw new Error("DOCX pages are missing");
+      if (!pages.querySelector("table"))
+        throw new Error("DOCX table is missing");
+      const image = pages.querySelector("img");
+      await wait(
+        () => image && image.complete && image.naturalWidth > 0,
+        "DOCX embedded image",
+      );
+      const page = sections[0];
+      if (getComputedStyle(page).userSelect !== "text")
+        throw new Error("DOCX text is not selectable");
+      const label =
+        document.querySelector(".file-docx-scale")?.textContent || "";
+      if (!/%$/.test(label)) throw new Error("DOCX zoom label is missing");
+      if (
+        page.getBoundingClientRect().width >
+        scroller.getBoundingClientRect().width + 1
+      )
+        throw new Error("DOCX page is wider than the pane");
+    }
     if (arg === "pdf") {
       const scaleOf = () => {
         const viewer = document.querySelector(".file-pdf .pdfViewer");
@@ -7175,7 +7201,7 @@ export async function enterState(action, arg, mac) {
     await wait(
       () =>
         !document.querySelector(".pane-library-dialog") &&
-        document.querySelector(".file-office .cm-content .cm-line")
+        document.querySelector(".file-docx .file-docx-pages section.docx p")
           ? true
           : null,
       "office file pane from the Library",

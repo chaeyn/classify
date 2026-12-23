@@ -19,6 +19,7 @@ import { TextView } from './TextView'
 import './files.css'
 
 const PdfView = lazy(() => import('./PdfView').then((module) => ({ default: module.PdfView })))
+const DocxView = lazy(() => import('./DocxView').then((module) => ({ default: module.DocxView })))
 
 type Loaded =
   | { readonly state: 'loading' }
@@ -48,6 +49,13 @@ const URL_KINDS: ReadonlySet<FilePreview['kind']> = new Set(['image', 'audio', '
 
 const EMPTY = new Uint8Array(0)
 
+const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+
+function isDocxTarget(target: { readonly name: string; readonly mimeType: string }): boolean {
+  const mime = (target.mimeType.split(';')[0] ?? '').trim().toLowerCase()
+  return /\.docx$/i.test(target.name.trim()) || mime === DOCX_MIME
+}
+
 function decodeText(bytes: Uint8Array): string {
   return new TextDecoder().decode(bytes)
 }
@@ -62,19 +70,25 @@ function prettyJson(text: string): string | null {
 
 function useFileBytes(target: FilePreviewTarget, preview: FilePreview): Loaded {
   const [loaded, setLoaded] = useState<{ key: string; value: Loaded } | null>(null)
-  const key = `${target.mediaId}|${preview.kind}`
+  const docx = preview.kind === 'office' && isDocxTarget(target)
+  const key = `${target.mediaId}|${preview.kind}|${docx ? 'docx' : ''}`
   useEffect(() => {
     if (preview.kind === 'none') return
     let cancelled = false
     let url: string | null = null
     const read: Promise<Loaded> =
-      preview.kind === 'office'
+      preview.kind === 'office' && !docx
         ? readDocText(target.mediaId).then((result) =>
             result.ok
               ? { state: 'ready', bytes: EMPTY, text: result.text, url: null }
               : { state: 'failed', message: result.error, tooLarge: result.tooLarge === true },
           )
-        : readFileBytes(target.mediaId, filePreviewMaxBytes(preview.kind)).then((result) => {
+        : readFileBytes(
+            target.mediaId,
+            preview.kind === 'office'
+              ? filePreviewMaxBytes('office')
+              : filePreviewMaxBytes(preview.kind),
+          ).then((result) => {
             if (!result.ok) {
               return { state: 'failed', message: result.error, tooLarge: result.tooLarge === true }
             }
@@ -99,7 +113,7 @@ function useFileBytes(target: FilePreviewTarget, preview: FilePreview): Loaded {
       cancelled = true
       if (url) URL.revokeObjectURL(url)
     }
-  }, [key, target.mediaId, target.mimeType, preview.kind])
+  }, [key, target.mediaId, target.mimeType, preview.kind, docx])
   return loaded?.key === key ? loaded.value : { state: 'loading' }
 }
 
@@ -177,13 +191,18 @@ function FileBody({
   target,
   preview,
   loaded,
+  onText,
 }: {
   target: FilePreviewTarget
   preview: FilePreview
   loaded: Loaded
+  onText(text: string): void
 }) {
   const t = useT()
   const [pdfFailure, setPdfFailure] = useState<{ bytes: Uint8Array; message: string } | null>(null)
+  const [docxFailure, setDocxFailure] = useState<{ bytes: Uint8Array; message: string } | null>(
+    null,
+  )
   const [unplayable, setUnplayable] = useState<string | null>(null)
   const readyBytes = loaded.state === 'ready' ? loaded.bytes : null
   const pdfError = useCallback(
@@ -195,6 +214,13 @@ function FileBody({
       })
     },
     [readyBytes, t],
+  )
+  const docxError = useCallback(
+    (message: string) => {
+      if (!readyBytes) return
+      setDocxFailure({ bytes: readyBytes, message })
+    },
+    [readyBytes],
   )
   const text = loaded.state === 'ready' ? (loaded.text ?? '') : ''
 
@@ -267,10 +293,78 @@ function FileBody({
       />
     )
   }
-  if (preview.kind === 'office') return <OfficeView text={text} />
+  if (preview.kind === 'office') {
+    if (!isDocxTarget(target)) return <OfficeView text={text} />
+    if (docxFailure && docxFailure.bytes === loaded.bytes) {
+      return <OfficeFallback target={target} message={docxFailure.message} onText={onText} />
+    }
+    return (
+      <Suspense
+        fallback={
+          <p className="file-status" role="status">
+            {t('artifacts.file.loading', { name: target.name })}
+          </p>
+        }
+      >
+        <DocxView bytes={loaded.bytes} onError={docxError} onText={onText} />
+      </Suspense>
+    )
+  }
   if (preview.kind === 'csv') return <TableView text={text} target={target} />
   if (preview.kind === 'json') return <JsonView text={text} name={target.name} />
   return <TextView text={text} name={target.name} />
+}
+
+function OfficeFallback({
+  target,
+  message,
+  onText,
+}: {
+  target: FilePreviewTarget
+  message: string
+  onText(text: string): void
+}) {
+  const t = useT()
+  const [state, setState] = useState<Loaded>({ state: 'loading' })
+  useEffect(() => {
+    let cancelled = false
+    void readDocText(target.mediaId).then((result) => {
+      if (cancelled) return
+      if (result.ok) {
+        setState({ state: 'ready', bytes: EMPTY, text: result.text, url: null })
+        onText(result.text)
+      } else {
+        setState({
+          state: 'failed',
+          message: result.error,
+          tooLarge: result.tooLarge === true,
+        })
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [target.mediaId, onText])
+  if (state.state === 'loading') {
+    return (
+      <p className="file-status" role="status">
+        {t('artifacts.file.loading', { name: target.name })}
+      </p>
+    )
+  }
+  if (state.state === 'failed') {
+    return (
+      <FileCard
+        target={target}
+        message={
+          state.tooLarge
+            ? t('artifacts.file.tooLarge')
+            : t('artifacts.file.failed', { reason: state.message || message })
+        }
+      />
+    )
+  }
+  return <OfficeView text={state.text ?? ''} />
 }
 
 function OfficeView({ text }: { text: string }) {
@@ -302,7 +396,17 @@ export function FilePane({ target }: { target: FilePreviewTarget }) {
   const t = useT()
   const preview = useMemo(() => filePreviewOf(target), [target])
   const loaded = useFileBytes(target, preview)
-  const copyable = loaded.state === 'ready' && loaded.text !== null && loaded.text.trim() !== ''
+  const [docxText, setDocxText] = useState<{ key: string; text: string } | null>(null)
+  const docxKey = `${target.mediaId}|${target.name}|${target.mimeType}`
+  const onDocxText = useCallback(
+    (text: string) => {
+      setDocxText({ key: docxKey, text })
+    },
+    [docxKey],
+  )
+  const renderedText = docxText?.key === docxKey ? docxText.text : null
+  const copyText = loaded.state === 'ready' ? (loaded.text ?? renderedText) : null
+  const copyable = loaded.state === 'ready' && copyText !== null && copyText.trim() !== ''
 
   return (
     <div className="file-pane" data-preview={preview.kind}>
@@ -326,7 +430,7 @@ export function FilePane({ target }: { target: FilePreviewTarget }) {
               iconSize={14}
               className="icon-button file-bar-button"
               onClick={() => {
-                const text = loaded.text ?? ''
+                const text = copyText ?? ''
                 void writeClipboardText(
                   preview.kind === 'json' ? (prettyJson(text) ?? text) : text,
                 ).then(
@@ -353,7 +457,7 @@ export function FilePane({ target }: { target: FilePreviewTarget }) {
         </span>
       </div>
       <div className="file-pane-body">
-        <FileBody target={target} preview={preview} loaded={loaded} />
+        <FileBody target={target} preview={preview} loaded={loaded} onText={onDocxText} />
       </div>
     </div>
   )
