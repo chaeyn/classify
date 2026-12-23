@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-12-11
 - Issue: [#1667](https://github.com/chaeyn/maru/issues/1667)
-- Related: spec [0027](0027-classify-server.md) (the server and its protocol), spec [0059](0059-quick-chat.md) (quick chat is kept out of the index), spec [0048](0048-joint-update.md) (feature lists)
+- Related: spec [0027](0027-classify-server.md) (the server and its protocol), spec [0059](0059-quick-chat.md) (quick chat is kept out of the index), spec [0048](0048-joint-update.md) (feature lists), spec [0112](0112-chat-find.md) (find inside one open conversation)
 
 ## Goal
 
@@ -44,7 +44,7 @@ Order: the most recently added message first (row order, not message time, so a 
 
 ## Out of scope
 
-Searching what a bot did (steps and tool output), search inside one open chat, and a screen of its own for results.
+Searching what a bot did (steps and tool output), search inside one open chat (spec [0112](0112-chat-find.md)), and a screen of its own for results.
 
 ## Test plan
 
