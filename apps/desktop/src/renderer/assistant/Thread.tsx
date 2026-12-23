@@ -1882,23 +1882,23 @@ export function Thread({
       <HoldUpdatesContext.Provider value={heldItems !== null}>
         <LoadedContext.Provider value={has}>
           {header}
+          {chatFind && findOpen && (
+            <ChatFindBar
+              query={findQuery}
+              status={findStatus}
+              scope={t('chat.find.scope', { count: findWindow })}
+              canSearchOlder={findHasOlder}
+              searchingOlder={older === 'loading'}
+              canNavigate={findMatches.length > 0}
+              focusTick={findFocusTick}
+              onQueryChange={changeFindQuery}
+              onNext={() => stepFind(1)}
+              onPrevious={() => stepFind(-1)}
+              onSearchOlder={searchOlder}
+              onClose={() => closeFind(true)}
+            />
+          )}
           <div className="thread-frame">
-            {chatFind && findOpen && (
-              <ChatFindBar
-                query={findQuery}
-                status={findStatus}
-                scope={t('chat.find.scope', { count: findWindow })}
-                canSearchOlder={findHasOlder}
-                searchingOlder={older === 'loading'}
-                canNavigate={findMatches.length > 0}
-                focusTick={findFocusTick}
-                onQueryChange={changeFindQuery}
-                onNext={() => stepFind(1)}
-                onPrevious={() => stepFind(-1)}
-                onSearchOlder={searchOlder}
-                onClose={() => closeFind(true)}
-              />
-            )}
             <div className="thread-scroll" ref={scroller} onScroll={onScroll}>
               {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
               <div
