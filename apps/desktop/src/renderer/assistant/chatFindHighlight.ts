@@ -6,7 +6,7 @@ export const CHAT_FIND_MATCH_PREFIX = 'chat-find-match-'
 const SKIP_ANCESTOR =
   'button, script, style, .attachment-list, .attachment-card, [aria-hidden="true"]'
 
-export function supportsChatFindHighlights(): boolean {
+function supportsChatFindHighlights(): boolean {
   return (
     typeof CSS !== 'undefined' &&
     CSS !== null &&
