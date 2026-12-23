@@ -103,6 +103,16 @@ node $SKILL/adapters/github.mjs watch --id <worker-id> --repo owner/name --pr <n
 - An Actions run is a `ci` Worker: status from `gh run view`; `rerun` → `gh run rerun` (`--failed` when it failed); `stop` → `gh run cancel`.
 - A PR is a `pr` Worker: waiting while open (progress shows the check summary), done when merged, cancelled when closed; `rerun` re-runs the failed runs on the PR's head branch. A pull request cannot be cancelled, so `stop` reports that and leaves the Worker live.
 
+## Long command as a Worker
+
+For training, batch inference, evaluations, or a long build that is not an agent CLI, start a `command` Worker through the server CLI instead of a detached shell process:
+
+```bash
+classify worker start --kind command --title "Evaluation" --command "python eval.py" --progress-file reports/progress.md --progress-every 10
+```
+
+Write Markdown to `$CLASSIFY_WORKER_PROGRESS` with an atomic replace (temp file, then `mv`), and let the command exit with its result code. The server reads the report and exit code on the main device and ssh devices; it becomes **Done** on exit 0 and **Failed** with the exit code otherwise. A command Worker has stop, rerun, and terminal, and no steer.
+
 ## When to use
 
 1. Before a long local/cloud/CI wait, `start` a Worker (or use `launch.mjs`).

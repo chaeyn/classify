@@ -26,21 +26,21 @@ Index (read one section with offset and limit):
 - `## classify team memory`: lines 126-134
 - `## classify team routing`: lines 135-141
 - `## classify env`: lines 142-145
-- `## classify worker`: lines 146-157
-- `## classify routine`: lines 158-164
-- `## classify soul`: lines 165-176
-- `## classify later`: lines 177-183
-- `## classify hook`: lines 184-193
-- `## classify device`: lines 194-203
-- `## classify agent`: lines 204-207
-- `## classify account`: lines 208-214
-- `## classify model`: lines 215-218
-- `## classify settings`: lines 219-222
-- `## classify import`: lines 223-226
-- `## classify backup`: lines 227-230
-- `## classify terminal`: lines 231-235
-- `## Routing`: lines 236-241
-- `## Approval`: lines 242-245
+- `## classify worker`: lines 146-166
+- `## classify routine`: lines 167-173
+- `## classify soul`: lines 174-185
+- `## classify later`: lines 186-192
+- `## classify hook`: lines 193-202
+- `## classify device`: lines 203-212
+- `## classify agent`: lines 213-216
+- `## classify account`: lines 217-223
+- `## classify model`: lines 224-227
+- `## classify settings`: lines 228-231
+- `## classify import`: lines 232-235
+- `## classify backup`: lines 236-239
+- `## classify terminal`: lines 240-244
+- `## Routing`: lines 245-250
+- `## Approval`: lines 251-254
 
 ## classify send
 
@@ -149,6 +149,15 @@ Index (read one section with offset and limit):
 
 - `classify worker start [--device <device>] [--engine <engine>] [--model <id>] [--env <NAME>]… [--without-team-rules]` starts a worker. The owner is the bot whose turn started it. `--model` picks the model for `claude` and `codex`; without `--engine` or `--model` the Worker uses the default saved for its bot or folder, and then the CLI uses its own default. `--env <NAME>` puts the env setting you stored with `classify ask --secret --to env:<NAME>` into that worker's environment; it works for any worker that Maru launches, including ACP engines such as Antigravity and Grok Build. A Worker started from a team conversation or seat gets the team's active rules at the start of its prompt; `--without-team-rules` leaves them out. A worker that shows `needs-input` with a reason about its terminal is waiting on a question only a person can answer there.
 - To run a job on another machine, name it: `classify worker start --device <name or id> --engine <engine> --folder <folder on that device> …`. `classify device ls` lists the devices and `classify agent ls` lists the agent CLIs each one has, ssh devices included. Start the worker directly: do not check the machine with your own `ssh` command first. If the engine is missing there, the start fails and says so.
+- For long work that is not a coding agent (training, inference, evaluations, long builds), use a command Worker: `classify worker start --kind command --title <title> --command <sh> [--progress-file <relative path>] [--progress-every <seconds>] [--folder <path>] [--device <name or id>] [--env NAME]…`. It takes no `--engine`, `--model`, `--account`, `--worktree`, or `--adapter`; `--prompt` is optional and defaults to `Run command: <sh>`. The default progress file is `.classify-progress.md` under the Worker folder, read every 10 seconds (1 to 300). The command gets its absolute path as `$CLASSIFY_WORKER_PROGRESS`, plus `$CLASSIFY_WORKER_ID` and `$CLASSIFY_RUN_DIR`. The server reads progress and the exit code on the main device and on an ssh device, so a command on an ssh device must not call `classify worker update`. A command Worker has stop, rerun, and terminal, but no steer. Write Markdown to `$CLASSIFY_WORKER_PROGRESS` with an atomic replace (temp file, then `mv`), for example:
+
+  ```markdown
+  # Evaluation
+  `[██████░░░░] 47%` step 470/1000, loss 0.41
+  - [x] baseline
+  - [ ] sweep
+  ```
+
 - A Worker on an ssh device has no `classify` command, so never tell it to run `classify worker update` or `finish`. The server reads its progress from its transcript. A Claude Code Worker that stops on an API error shows as `failed` with the error line, and one with no progress for 10 minutes shows as `stale` and you and the person get a notice; it goes back to `running` when it moves again.
 - `--device` pins this job to one device; a pin that cannot run the job leaves the worker as `needs-input` with the reason and is never moved. `classify device pin ls`, `set`, and `clear` read and change the standing pins of a bot or a workspace folder.
 - `classify worker steer`, `stop`, and `rerun` control a worker the engine can honour.

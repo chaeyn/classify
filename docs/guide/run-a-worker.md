@@ -43,6 +43,16 @@ A Worker shows a status: **Queued**, **Running**, **Waiting**, **Blocked**, **Do
 
 Everything a Worker does still goes through your approvals. A finished Worker moves to **Finished Workers**, and **Dismiss** clears it from the list.
 
+## Long command as a Worker
+
+For work that is not a coding agent, such as training, batch inference, an evaluation, or a long build, start a command Worker instead of leaving a background shell process:
+
+```bash
+classify worker start --kind command --title "Evaluation" --command "python eval.py" --folder ~/work/eval
+```
+
+A command Worker runs the command in a terminal on the main device or an ssh device. The command gets `$CLASSIFY_WORKER_PROGRESS` (default `.classify-progress.md` in the Worker folder; choose another relative path with `--progress-file`), `$CLASSIFY_WORKER_ID`, and `$CLASSIFY_RUN_DIR`. The server reads the progress file every `--progress-every` seconds (default 10) and shows its Markdown in the Worker pane; when the file is missing or empty it shows the last lines of the command's output log. Write a heading, a bar in inline code, a table, or a task list, for example `` `[████░░] 47%` step 470/1000 ``. Do not poll: the server updates the Worker when the report changes, and the Worker becomes **Done** on exit 0 or **Failed** with the exit code otherwise. A command Worker has stop, rerun, and terminal; it has no steer and no follow-up box. Joined devices do not run command Workers yet; use the main device or an ssh device.
+
 ## Two Workers in one folder
 
 A second Worker in the same folder on the same device is refused while another Worker is still running there. Start it in another folder, or give it its own git worktree with `--worktree` (`classify worker start ... --worktree`). The worktree is created beside the repository at `wt/<worker id>` on branch `worker/<worker id>`, and the Worker runs there. `classify settings set --worktree on` makes this the default for Workers in git folders; `--no-worktree` overrides it for one start.
