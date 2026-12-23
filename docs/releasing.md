@@ -273,7 +273,10 @@ version.
    The merge changes `.release-please-manifest.json`, and that file is the only path
    that starts the workflow on a push. On a push the workflow runs
    `release-please-action` only to tag and release, never to open a pull request, so the
-   tag and the `desktop-build` dispatch still follow the merge.
+   tag and the `desktop-build` dispatch still follow the merge. `make-latest: false` in
+   `release-please-config.json` keeps the previous stable as the latest GitHub release,
+   so `/releases/latest` keeps pointing at a release with its assets until the new build
+   finishes uploading.
 3. Check `desktop-build`. It must be green, signed, and notarized. A missing Apple
    secret fails the job.
 4. Set `minSupported` when an older install must update before it can be used.
@@ -287,7 +290,10 @@ version.
    and raise `minSupported` there above the installed version.
 6. Publish is the R2 upload from the green `desktop-build` job. Confirm
    `desktop/0/latest/support.json` and the zip that `latest-mac.yml` names in
-   `desktop/vYYYYMMDD.N.0/`.
+   `desktop/vYYYYMMDD.N.0/`. After the mac artifacts are attached to the release, R2 is
+   published, and old folders are pruned, the last `desktop-build` step marks the release
+   latest (`gh release edit --latest`). A failed build leaves the previous stable as
+   latest; fix the failure and re-run `desktop-build` on the tag.
 7. Check `install.sh` and `llms.txt` (next section).
 
 Installed apps and servers read the feed every 30 minutes. The update button in the
