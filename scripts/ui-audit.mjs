@@ -1922,6 +1922,11 @@ export const STATES = [
     enter: ["server-workers", "report"],
   },
   {
+    id: "worker-command-report",
+    scenario: "server",
+    enter: ["server-workers", "command"],
+  },
+  {
     id: "worker-pane-terminal",
     scenario: "server",
     enter: ["server-workers", "terminal"],
@@ -5718,6 +5723,36 @@ export async function enterState(action, arg, mac) {
             ".worker-pane .worker-transcript-output .markdown-table table",
           ),
         "worker progress report table",
+      );
+    }
+    if (arg === "command") {
+      const row = await wait(
+        () =>
+          [...document.querySelectorAll(".worker-dock .worker-row")].find(
+            (button) =>
+              (button.textContent || "").includes("Train baseline model"),
+          ),
+        "command worker row",
+      );
+      await wait(
+        () => !(row.textContent || "").includes("Training report"),
+        "command worker row shows plain activity",
+      );
+      row.click();
+      await wait(
+        () =>
+          document.querySelector(
+            ".worker-pane .worker-transcript-output .markdown-table table",
+          ),
+        "command worker report table",
+      );
+      await wait(
+        () => document.querySelector(".worker-pane .worker-transcript-output code"),
+        "command worker report bar",
+      );
+      await wait(
+        () => !document.querySelector(".worker-pane-composer"),
+        "command worker without follow-up composer",
       );
     }
     if (arg === "detail" || arg === "terminal") {
