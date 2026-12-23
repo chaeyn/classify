@@ -1,5 +1,5 @@
-export const SIDEBAR_SCROLL_EDGE = 48
-export const SIDEBAR_SCROLL_MAX_SPEED = 18
+const SIDEBAR_SCROLL_EDGE = 48
+const SIDEBAR_SCROLL_MAX_SPEED = 18
 
 export function sidebarScrollVelocity(
   clientY: number,
