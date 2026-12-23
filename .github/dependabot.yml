@@ -29,3 +29,5 @@ updates:
       - dependency-name: "react-native-*"
       - dependency-name: expo
       - dependency-name: "expo-*"
+      - dependency-name: jsdom
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]

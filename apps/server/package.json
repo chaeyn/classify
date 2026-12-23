@@ -55,8 +55,8 @@
     "@chaeyn/classify-runner": "0.1.0",
     "@chaeyn/classify-sign-in": "0.1.0",
     "@lezer/markdown": "^1.8.3",
-    "@modelcontextprotocol/client": "2.5.0",
-    "@modelcontextprotocol/server": "2.5.0",
+    "@modelcontextprotocol/client": "2.6.0",
+    "@modelcontextprotocol/server": "2.6.0",
     "@typesafe-ai/sdk": "0.7.0",
     "@xterm/headless": "6.0.0",
     "node-datachannel": "0.33.7",
@@ -69,6 +69,6 @@
     "@types/node": "26.6.12",
     "typescript": "6.0.3",
     "vitest": "5.1.2",
-    "wrangler": "4.175.0"
+    "wrangler": "4.176.0"
   }
 }
