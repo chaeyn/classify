@@ -321,7 +321,11 @@ function RecordTranscript({ worker }: { worker: WorkerView }) {
   const links = [worker.links?.prUrl, worker.links?.url].filter((link): link is string =>
     Boolean(link),
   )
-  const report = worker.output ?? (isWorkerProgressReport(worker.progress) ? worker.progress : null)
+  const report =
+    worker.output ??
+    (worker.kind === 'command' || isWorkerProgressReport(worker.progress)
+      ? (worker.progress ?? null)
+      : null)
   const formatted = useMemo(() => (report === null ? null : formatWorkerReport(report)), [report])
   return (
     <div
@@ -378,10 +382,12 @@ function ViewToggle({
   view,
   terminal,
   hintId,
+  onChange,
 }: {
   view: WorkerViewMode
   terminal: boolean
   hintId: string | undefined
+  onChange: (mode: WorkerViewMode) => void
 }) {
   const t = useT()
   return (
@@ -391,7 +397,7 @@ function ViewToggle({
       orientation="horizontal"
       value={view}
       onValueChange={(value) => {
-        if (value === 'conversation' || value === 'terminal') setWorkerViewMode(value)
+        if (value === 'conversation' || value === 'terminal') onChange(value)
       }}
     >
       {(['conversation', 'terminal'] as const).map((mode) => {
@@ -618,6 +624,7 @@ function WorkerDetailView({
   const { workers: api } = useAssistant()
   const [notice, setNotice] = useState<Notice | null>(null)
   const [serverControl, setServerControl] = useState<RunControl>('watching')
+  const [commandView, setCommandView] = useState<WorkerViewMode>('conversation')
   const preferred = useWorkerViewMode()
   const sessionKey =
     workerSessionKey(worker) ??
@@ -626,7 +633,12 @@ function WorkerDetailView({
   const hasServerTerminal = Boolean(worker.serverTerminal && api?.terminalAttach)
   const terminal = runKey !== null || hasServerTerminal
   const hasAttach = Boolean(worker.attach || hasServerTerminal)
-  const view = hasAttach && terminal ? preferred : 'conversation'
+  const command = worker.kind === 'command'
+  const view = hasAttach && terminal ? (command ? commandView : preferred) : 'conversation'
+  const changeView = (mode: WorkerViewMode) => {
+    if (command) setCommandView(mode)
+    else setWorkerViewMode(mode)
+  }
   const [stopRequestedFor, setStopRequestedFor] = useState<string | null>(null)
   const stopButton = workerStopButton(worker, { canControl: Boolean(api), stopRequestedFor })
   const stop = () => {
@@ -665,7 +677,12 @@ function WorkerDetailView({
         )}
         <h2 className="worker-pane-name">{worker.title}</h2>
         {hasAttach ? (
-          <ViewToggle view={view} terminal={terminal} hintId={terminal ? undefined : hintId} />
+          <ViewToggle
+            view={view}
+            terminal={terminal}
+            hintId={terminal ? undefined : hintId}
+            onChange={changeView}
+          />
         ) : null}
         <span className="worker-pane-state">
           {ownerName ? `${ownerName} · ` : ''}
@@ -728,7 +745,7 @@ function WorkerDetailView({
           {notice.text}
         </p>
       ) : null}
-      {api && worker.capabilities.includes('steer') ? (
+      {api && worker.kind !== 'command' && worker.capabilities.includes('steer') ? (
         <div className="worker-pane-composer">
           <Composer
             key={worker.id}

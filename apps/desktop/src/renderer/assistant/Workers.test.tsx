@@ -1953,3 +1953,137 @@ describe('Workers in a team chat', () => {
     expect(chiefRows[0]?.querySelector('.avatar')).toBeNull()
   })
 })
+
+describe('Command Workers in the pane', () => {
+  const report = [
+    '## Training report',
+    '',
+    '`[██████░░░░░░░░] 47%` step 470/1000',
+    '',
+    '| Metric | Value |',
+    '| --- | --- |',
+    '| loss | 0.41 |',
+    '',
+    '- [x] Load data',
+    '- [ ] Train',
+  ].join('\n')
+
+  const commandWorker = (fields: Partial<WorkerView> = {}) =>
+    worker('train', {
+      title: 'Train baseline',
+      kind: 'command',
+      agentId: 'chief',
+      status: 'running',
+      where: { kind: 'node', label: 'GPU box' },
+      progress: report,
+      activity: 'Training epoch 3',
+      instruction: 'Run command: python train.py --config configs/base.yaml',
+      attach: { kind: 'tmux', target: 'maru-runs:train' },
+      serverTerminal: true,
+      capabilities: ['stop', 'rerun', 'takeControl', 'release'],
+      links: { logPath: 'work/jobs/train/output.log' },
+      seen: true,
+      stopRequested: false,
+      ...fields,
+    })
+
+  const openCommand = async (fields: Partial<WorkerView> = {}) => {
+    const result = await renderApp([commandWorker(fields), researchWorker, heartbeat])
+    const opened = await openWorker(/Train baseline/)
+    const log = within(opened).getByRole('log', { name: 'Train baseline conversation' })
+    await waitFor(() => {
+      if (log.querySelector('.worker-transcript-output .markdown') === null) {
+        throw new Error('waiting for the command Worker report')
+      }
+    })
+    return { ...result, opened, log }
+  }
+
+  it('opens on the Markdown report even when Terminal is the saved view, with Terminal one click away', async () => {
+    setWorkerViewMode('terminal')
+    const { opened, log } = await openCommand()
+    expect(
+      within(log).getByText('Run command: python train.py --config configs/base.yaml'),
+    ).toBeTruthy()
+    expect(within(opened).queryByRole('region', { name: 'Terminal for Train baseline' })).toBeNull()
+    const markdown = log.querySelector('.worker-transcript-output .markdown')
+    if (!(markdown instanceof HTMLElement)) throw new Error('expected Markdown output')
+    expect(within(markdown).getByRole('heading', { name: 'Training report' }).tagName).toBe('H2')
+    expect(markdown.querySelector('p code')?.textContent).toBe('[██████░░░░░░░░] 47%')
+    const table = markdown.querySelector('.markdown-table table')
+    if (!(table instanceof HTMLElement)) throw new Error('expected a table')
+    expect(
+      within(table)
+        .getAllByRole('cell')
+        .map((cell) => cell.textContent),
+    ).toEqual(['loss', '0.41'])
+    const tasks = [...markdown.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
+    expect(tasks.map((task) => task.checked)).toEqual([true, false])
+    expect(within(opened).queryByRole('textbox', { name: 'Send follow-up to worker' })).toBeNull()
+
+    const terminalTab = within(opened).getByRole('radio', { name: 'Terminal' })
+    expect(terminalTab).toHaveProperty('disabled', false)
+    fireEvent.click(terminalTab)
+    const terminal = await within(opened).findByRole('region', {
+      name: 'Terminal for Train baseline',
+    })
+    expect(terminal.dataset.serverWorker).toBe('train')
+    fireEvent.click(within(opened).getByRole('radio', { name: 'Conversation' }))
+    expect(within(opened).getByRole('log', { name: 'Train baseline conversation' })).toBeTruthy()
+  })
+
+  it('updates the report on a live worker event and keeps it after the Worker ends', async () => {
+    const { workers, opened, log } = await openCommand()
+    expect(within(opened).queryByRole('textbox', { name: 'Send follow-up to worker' })).toBeNull()
+    workers.update('chief', [
+      commandWorker({
+        progress: [
+          '## Training report',
+          '',
+          '`[██████████░░░░] 78%` step 780/1000',
+          '',
+          '| Metric | Value |',
+          '| --- | --- |',
+          '| loss | 0.36 |',
+        ].join('\n'),
+        activity: 'Training epoch 5',
+        updatedAt: iso(0),
+      }),
+      researchWorker,
+      heartbeat,
+    ])
+    await waitFor(() =>
+      expect(log.querySelector('.worker-transcript-output code')?.textContent).toBe(
+        '[██████████░░░░] 78%',
+      ),
+    )
+    expect(within(log).getByText('0.36')).toBeTruthy()
+
+    workers.update('chief', [
+      commandWorker({ status: 'done', capabilities: ['rerun'], updatedAt: iso(0) }),
+      researchWorker,
+      heartbeat,
+    ])
+    await waitFor(() => expect(within(opened).getByText('Done · Command')).toBeTruthy())
+    expect(log.querySelector('.worker-transcript-output .markdown table')).not.toBeNull()
+    expect(log.querySelector('.worker-transcript-note')).toBeNull()
+    expect(within(opened).queryByRole('textbox', { name: 'Send follow-up to worker' })).toBeNull()
+  })
+
+  it('hides the follow-up composer for a command Worker even when a row lists steer', async () => {
+    const { workers, opened } = await openCommand({
+      capabilities: ['steer', 'stop', 'rerun', 'takeControl', 'release'],
+    })
+    expect(within(opened).queryByRole('textbox', { name: 'Send follow-up to worker' })).toBeNull()
+    expect(opened.querySelector('.worker-pane-composer')).toBeNull()
+
+    workers.update('chief', [
+      commandWorker({ status: 'cancelled', capabilities: ['steer', 'rerun'] }),
+      researchWorker,
+      heartbeat,
+    ])
+    await waitFor(() => expect(within(opened).getByText('Stopped · Command')).toBeTruthy())
+    expect(within(opened).queryByRole('textbox', { name: 'Send follow-up to worker' })).toBeNull()
+    expect(opened.querySelector('.worker-pane-composer')).toBeNull()
+  })
+})
