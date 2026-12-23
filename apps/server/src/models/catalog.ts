@@ -16,7 +16,12 @@ export function shippedModels(provider: string): readonly ModelInfo[] | null {
 }
 
 function modelFacts(id: string): ModelFacts | null {
-  return geminiFacts(id) ?? claudeFacts(id) ?? openaiFacts(id);
+  return deepseekFacts(id) ?? geminiFacts(id) ?? claudeFacts(id) ?? openaiFacts(id);
+}
+
+function deepseekFacts(id: string): ModelFacts | null {
+  if (id === "deepseek/deepseek-v4.1-flash-eco") return { efforts: [], contextWindow: null, images: true };
+  return null;
 }
 
 function geminiFacts(id: string): ModelFacts | null {
