@@ -135,7 +135,10 @@ describe("agent wire", () => {
     const scratch = join(fixture.dataDir, "tmp", "bots", "bot-1");
     expect(readFileSync(join(fixture.fakeDir, "tmpdir"), "utf8")).toBe(scratch);
     expect(statSync(scratch).mode & 0o777).toBe(0o700);
-    expect(readdirSync(scratch).some((name) => name.startsWith("agent-"))).toBe(true);
+    const folders = readdirSync(scratch).filter((name) => name.startsWith("agent-"));
+    expect(folders).toHaveLength(1);
+    const socket = join("/tmp/maru-bench-tokens-home-XXXXXX/maru/tmp/bots/bench-subscription-return-0", folders[0] ?? "", "mcp-9999.sock");
+    expect(socket.length).toBeLessThan(108);
     await closeAgentProcesses();
     expect(readdirSync(scratch)).toEqual([]);
   });
