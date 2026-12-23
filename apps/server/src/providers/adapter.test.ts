@@ -440,8 +440,8 @@ describe("model lists", () => {
     });
     const models = (await messagesProvider.models(accountFor("messages"), { fetch: fetchImpl })).models;
     expect(models).toEqual([
-      { id: "claude-synthetic", label: "Claude Synthetic", efforts: [], contextWindow: null, images: true },
-      { id: "claude-synthetic-2", label: null, efforts: [], contextWindow: null, images: true },
+      { id: "claude-synthetic", label: "Claude Synthetic", efforts: [], contextWindow: null, images: false },
+      { id: "claude-synthetic-2", label: null, efforts: [], contextWindow: null, images: false },
     ]);
     expect(urls[0]).toContain("limit=100");
     expect(urls[0]).not.toContain("after_id");
@@ -484,7 +484,7 @@ describe("model lists", () => {
         label: "DeepSeek V4.1 Flash Eco",
         efforts: [],
         contextWindow: null,
-        images: true,
+        images: false,
       },
     ]);
   });

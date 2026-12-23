@@ -300,6 +300,22 @@ describe("model.list and model.refresh", () => {
     expect(JSON.stringify(fresh)).not.toContain(CANARY);
   });
 
+  it("returns an unknown provider-listed model as text-only and keeps Claude vision", async () => {
+    const script = scriptedFetch();
+    script.set({
+      kind: "models",
+      models: [{ id: "deepseek/deepseek-v4.1-flash-eco" }, SONNET],
+    });
+    const fixture = await freshBoot(script.fetch);
+    await unlockAndAdd(fixture);
+    await waitFor("the list", async () => (await oneList(fixture.daemon.socketPath)).state === "fresh");
+    const list = await oneList(fixture.daemon.socketPath);
+    expect(list.models.find((model) => model.id === "deepseek/deepseek-v4.1-flash-eco")).toMatchObject({
+      images: false,
+    });
+    expect(list.models.find((model) => model.id === "claude-sonnet-4-6")).toEqual(SONNET_INFO);
+  });
+
   it("records a failed fetch with the error, recovers on refresh, and emits one event per change", async () => {
     const script = scriptedFetch();
     const fixture = await freshBoot(script.fetch);

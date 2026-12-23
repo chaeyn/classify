@@ -417,7 +417,7 @@ describe("agent wire", () => {
   });
 
   it("sends an attached PNG as an image block and a text file as a line", async () => {
-    const fixture = await harness({});
+    const fixture = await harness({ chain: [{ account: "acct-claude", model: "claude-sonnet-4-6" }] });
     const png = Buffer.from(PNG_BASE64, "base64");
     const image = await storeStream({
       db: fixture.db,
@@ -460,7 +460,10 @@ describe("agent wire", () => {
   });
 
   it("names an attached image when the adapter takes no images in a prompt", async () => {
-    const fixture = await harness({ env: { MARU_FAKE_IMAGES: "0" } });
+    const fixture = await harness({
+      chain: [{ account: "acct-claude", model: "claude-sonnet-4-6" }],
+      env: { MARU_FAKE_IMAGES: "0" },
+    });
     const png = Buffer.from(PNG_BASE64, "base64");
     const image = await storeStream({
       db: fixture.db,
@@ -1238,10 +1241,41 @@ describe("agent wire", () => {
         label: "synthetic-claude",
         efforts: [],
         contextWindow: null,
-        images: true,
+        images: false,
       },
     ]);
     expect(processAlive(pidOf(fakeDir))).toBe(true);
+  });
+
+  it("marks a Gemini model as vision-capable and an unknown engine model as text-only", async () => {
+    const fakeDir = mkdtempSync(join(tmpdir(), "maru-fake-"));
+    dirs.push(fakeDir);
+    const provider = createAgentProvider({
+      command: [process.execPath, FAKE],
+      env: { MARU_FAKE_DIR: fakeDir, MARU_FAKE_MODELS: "gemini-4-neon,unknown-model" },
+      idleMs: 60_000,
+    });
+    const catalog = await provider.models({
+      id: "acct-models",
+      provider: "antigravity",
+      wire: "agent",
+    });
+    expect(catalog.models).toEqual([
+      {
+        id: "gemini-4-neon",
+        label: "gemini-4-neon",
+        efforts: [],
+        contextWindow: null,
+        images: true,
+      },
+      {
+        id: "unknown-model",
+        label: "unknown-model",
+        efforts: [],
+        contextWindow: null,
+        images: false,
+      },
+    ]);
   });
 });
 

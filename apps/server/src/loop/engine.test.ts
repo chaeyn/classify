@@ -844,7 +844,7 @@ describe("turn engine", () => {
 
   it("sends the edited message's image as media even when rows follow it", async () => {
     const db = open();
-    const { conversationId } = seed(db);
+    const { conversationId } = seed(db, "claude-sonnet-4-6");
     const dataDir = dirname(tempDatabaseFile());
     const image = Buffer.from("synthetic-edit-image");
     const stored = await storeStream({
@@ -913,7 +913,7 @@ describe("turn engine", () => {
 
   it("sends the edited message's image as media every time during a running turn over 200 runs", async () => {
     const db = open();
-    const { conversationId } = seed(db);
+    const { conversationId } = seed(db, "claude-sonnet-4-6");
     const dataDir = dirname(tempDatabaseFile());
     const image = Buffer.from("synthetic-edit-image");
     const stored = await storeStream({
@@ -2399,13 +2399,13 @@ function open(): DatabaseSync {
   return db;
 }
 
-function seed(db: DatabaseSync): { conversationId: string } {
+function seed(db: DatabaseSync, model = "model-a"): { conversationId: string } {
   db.prepare(
     `INSERT INTO accounts (
       id, provider, kind, label, base_url, status, skip_until, model_list_state, model_list_error, error
     ) VALUES ('acct-1', 'anthropic', 'api-key', 'Work', NULL, 'unknown', NULL, 'stale', NULL, NULL)`,
   ).run();
-  createBot(db, { id: "bot-1", name: "Bot", chain: [{ account: "acct-1", model: "model-a" }] }, NOW);
+  createBot(db, { id: "bot-1", name: "Bot", chain: [{ account: "acct-1", model }] }, NOW);
   const conversation = listBots(db).conversations[0];
   if (conversation === undefined) throw new Error("no conversation");
   return { conversationId: conversation.id };

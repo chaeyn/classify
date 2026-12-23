@@ -151,7 +151,7 @@ function readModelPage(wire: Wire, body: unknown): { models: ModelInfo[]; next: 
     const id = item.id;
     if (id.length < 1 || id.length > 200) continue;
     const label = modelLabel(item.display_name, item.name);
-    models.push({ id, label, efforts: [], contextWindow: null, images: true });
+    models.push({ id, label, efforts: [], contextWindow: null, images: false });
   }
   const next = body.has_more === true && typeof body.last_id === "string" && body.last_id.length > 0 ? body.last_id : null;
   return { models, next };
