@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import type { WorkerView } from '@chaeyn/classify-jobs'
+import type { WorkerView } from '../../shared/jobs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Agent, Run } from '../../shared/assistant'
-import { BotComputerStatus, BotComputerTakeover } from './BotComputer'
+import { BotComputerPreview, BotComputerStatus, BotComputerTakeover } from './BotComputer'
 import { botComputerStore, type BotComputer } from './botComputerModel'
 import { UiProvider } from './ui'
 
@@ -157,5 +157,24 @@ describe('BotComputerTakeover', () => {
     expect(screen.getByText('12 passed')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Take control' })).toBeNull()
     expect(screen.getByText(/Watching\. Actions still go through your approvals\./)).toBeTruthy()
+  })
+})
+
+describe('BotComputerPreview', () => {
+  it('shows plain activity for a command Worker instead of its Markdown report', () => {
+    const commandWorker: WorkerView = {
+      ...worker,
+      kind: 'command',
+      progress: '## Training report\n\n`[██████░░░░░░░░] 47%` step 470/1000\n\n| Metric | Value |',
+      activity: 'Training epoch 3',
+    }
+    wrap(
+      <BotComputerPreview
+        computer={{ source: 'worker', live: true, worker: commandWorker }}
+        agentId="test-bot"
+        now={0}
+      />,
+    )
+    expect(document.querySelector('.bot-computer-output')?.textContent).toBe('Training epoch 3')
   })
 })

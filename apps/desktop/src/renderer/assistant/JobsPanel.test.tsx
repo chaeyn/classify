@@ -239,3 +239,37 @@ describe('JobsPanel', () => {
     expect(document.querySelector('.worker-device-chip')).toBeNull()
   })
 })
+
+describe('JobsPanel command Workers', () => {
+  it('shows plain activity in live and finished rows instead of the Markdown report', () => {
+    const report =
+      '## Training report\n\n`[██████░░░░░░░░] 47%` step 470/1000\n\n| Metric | Value |\n| --- | --- |\n| loss | 0.41 |'
+    const command: JobView = {
+      ...build,
+      id: 'train',
+      title: 'Train baseline',
+      kind: 'command',
+      status: 'running',
+      progress: report,
+      activity: 'Training epoch 3',
+      capabilities: ['stop', 'rerun'],
+    }
+    const finished: JobView = {
+      ...command,
+      id: 'evaluate',
+      title: 'Evaluate baseline',
+      status: 'done',
+      seen: true,
+      capabilities: ['rerun'],
+    }
+    const { container } = renderPanel([command, finished])
+    const rows = [...container.querySelectorAll('.runs-row')]
+    expect(rows).toHaveLength(2)
+    for (const row of rows) {
+      expect(row.textContent).toContain('Training epoch 3')
+      expect(row.textContent).not.toContain('Training report')
+      expect(row.textContent).not.toContain('##')
+      expect(row.textContent).not.toContain('██')
+    }
+  })
+})

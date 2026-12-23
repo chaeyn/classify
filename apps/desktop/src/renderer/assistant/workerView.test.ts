@@ -17,6 +17,7 @@ import {
   workerDock,
   workerEndKey,
   workerEngineLabel,
+  workerKindLabel,
   workerSections,
   type TeamWorkerScope,
 } from './workerView'
@@ -174,6 +175,8 @@ describe('Worker row text', () => {
       ),
     ).toBe('Cursor Cloud')
     expect(workerEngineLabel(worker('a', { kind: 'ci' }))).toBe('CI')
+    expect(workerKindLabel('command')).toBe('Command')
+    expect(workerEngineLabel(worker('a', { kind: 'command' }))).toBe('Command')
   })
 
   it("shows the model a Worker's record names, unless the transcript names one", () => {
@@ -228,6 +231,39 @@ describe('workerActivityLine', () => {
     expect(
       workerActivityLine(worker('a', { status: 'done', transcript, progress: 'Opened PR' })),
     ).toBe('Opened PR')
+  })
+
+  it('prefers one-line activity over a multi-line report in every status', () => {
+    const report = '## Evaluation report\n\n| Metric | Value |\n| --- | --- |\n| F1 | 0.88 |'
+    expect(
+      workerActivityLine(worker('a', { progress: report, activity: 'Writing eval/report.md' })),
+    ).toBe('Writing eval/report.md')
+    expect(
+      workerActivityLine(
+        worker('a', { status: 'done', progress: report, activity: 'Writing eval/report.md' }),
+      ),
+    ).toBe('Writing eval/report.md')
+  })
+
+  it('falls back to the first plain line of a multi-line report when activity is missing', () => {
+    const report = '## Evaluation report\n\n| Metric | Value |\n| --- | --- |\n| F1 | 0.88 |'
+    expect(workerActivityLine(worker('a', { progress: report }))).toBe('Evaluation report')
+    expect(workerActivityLine(worker('a', { status: 'done', progress: report }))).toBe(
+      'Evaluation report',
+    )
+    expect(
+      workerActivityLine(
+        worker('a', {
+          status: 'failed',
+          progress: '```\nepoch 1 loss 0.9\nepoch 2 loss 0.4\n```',
+        }),
+      ),
+    ).toBe('epoch 1 loss 0.9')
+    expect(
+      workerActivityLine(
+        worker('a', { status: 'done', progress: '- [ ] Train the model\n- [x] Load data' }),
+      ),
+    ).toBe('Train the model')
   })
 
   it('falls back to the last output line that has real words in it', () => {
