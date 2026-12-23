@@ -3,9 +3,9 @@
 - Status: accepted (decided 2026-11-18; implementation follows spec 0027 in phases)
 - Date: 2026-11-18
 - Issue: #323
-- Related: spec [0027](../specs/0027-maru-server.md), [PRODUCT.md](../PRODUCT.md) §4·§5·§7·§10·§12
+- Related: spec [0027](../specs/0027-classify-server.md), [PRODUCT.md](../PRODUCT.md) §4·§5·§7·§10·§12
 - Supersedes: decision 2 of [ADR 0002](0002-foundational-decisions.md) (engine = OpenClaw as an upstream dependency)
-- Amends: [ADR 0004](0004-skills-first-and-maru-bots.md) (a Maru Bot is no longer an OpenClaw template), [ADR 0006](0006-gateway-token-storage.md) (the Gateway token goes away; sealed device identity stays), [ADR 0008](0008-workspace-locations.md) decision 7 (node status)
+- Amends: [ADR 0004](0004-skills-first-and-classify-bots.md) (a Maru Bot is no longer an OpenClaw template), [ADR 0006](0006-gateway-token-storage.md) (the Gateway token goes away; sealed device identity stays), [ADR 0008](0008-workspace-locations.md) decision 7 (node status)
 
 ## Context
 

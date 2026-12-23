@@ -5,7 +5,7 @@
 - Issue: #249
 - Related: [0018](0018-bot-first-conversations.md), [0019](0019-model-accounts.md), [0020](0020-memory-and-artifacts.md), [0021](0021-orchestrated-jobs.md)
 
-> Note: this spec describes the earlier OpenClaw Gateway integration. Maru Server replaced it ([ADR 0013](../adr/0013-replace-openclaw-with-maru-server.md)); see [spec 0027](0027-maru-server.md) for the current design.
+> Note: this spec describes the earlier OpenClaw Gateway integration. Maru Server replaced it ([ADR 0013](../adr/0013-replace-openclaw-with-classify-server.md)); see [spec 0027](0027-classify-server.md) for the current design.
 
 ## Goal
 

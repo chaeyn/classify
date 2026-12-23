@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-30
-- Changes: [0016](0016-documents-in-maru-server.md) (the scope of Maru Documents)
+- Changes: [0016](0016-documents-in-classify-server.md) (the scope of Maru Documents)
 
 ## Context
 

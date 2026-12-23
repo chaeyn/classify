@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-12-11
 - Issue: [#1684](https://github.com/chaeyn/maru/issues/1684)
-- Related: spec [0027](0027-maru-server.md) (the server and its settings), spec [0048](0048-joint-update.md) (feature lists)
+- Related: spec [0027](0027-classify-server.md) (the server and its settings), spec [0048](0048-joint-update.md) (feature lists)
 
 ## Goal
 

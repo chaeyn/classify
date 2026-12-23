@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Issue: #2092
-- Related: spec [0027](0027-maru-server.md) §2.2, spec [0029](0029-subscription-engines.md)
+- Related: spec [0027](0027-classify-server.md) §2.2, spec [0029](0029-subscription-engines.md)
 
 ## Goal
 

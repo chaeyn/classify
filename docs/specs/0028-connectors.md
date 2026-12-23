@@ -3,7 +3,7 @@
 - Status: draft (design for review; owner decisions of 2026-11-19 written in, see §12)
 - Milestone: cross-cutting (Maru Server, spec 0027 phase 1d; parts in phases 3 and 4)
 - Issue: none (docs PR)
-- Related: spec [0027](0027-maru-server.md) (§2.2 loop and accounts, §2.4 protocol, §2.6 permissions, §2.9 devices, §3 data and import, §5 phases) and its [plan](0027-maru-server-plan.md), spec [0003](0003-approvals-and-safety.md) (risk table, approved mail drafts), [PRODUCT.md](../PRODUCT.md) §3·§7, ADR [0013](../adr/0013-replace-openclaw-with-maru-server.md)
+- Related: spec [0027](0027-classify-server.md) (§2.2 loop and accounts, §2.4 protocol, §2.6 permissions, §2.9 devices, §3 data and import, §5 phases) and its [plan](0027-classify-server-plan.md), spec [0003](0003-approvals-and-safety.md) (risk table, approved mail drafts), [PRODUCT.md](../PRODUCT.md) §3·§7, ADR [0013](../adr/0013-replace-openclaw-with-classify-server.md)
 
 ## Goal
 

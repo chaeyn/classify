@@ -3,7 +3,7 @@
 - Status: draft
 - Milestone: M1 (replacing the previous assistant setup)
 - Issue: #7, #157 (send only the approved mail draft)
-- Related: [PRODUCT.md](../PRODUCT.md) §4.3·§4.4, specs [0001](0001-assistant-panel.md)·[0002](0002-routines-and-briefings.md)·[0005](0005-background-runs.md)·[0027](0027-maru-server.md)
+- Related: [PRODUCT.md](../PRODUCT.md) §4.3·§4.4, specs [0001](0001-assistant-panel.md)·[0002](0002-routines-and-briefings.md)·[0005](0005-background-runs.md)·[0027](0027-classify-server.md)
 - Updated 2026-11-22 for Maru Server (ADR 0013, spec 0027): Gateway mechanisms in this spec are replaced as noted in each section.
 
 ## Goal

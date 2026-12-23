@@ -364,7 +364,7 @@ Update the Mac client bundle in `~/Maru/connect-bench` with `scripts/connect-ben
 
 ```sh
 # On the Linux home server, build the updated protocol and server, then run the Tailscale address path:
-npm run build:deps && npm run build -w @chaeyn/maru-server
+npm run build:deps && npm run build -w @chaeyn/classify-server
 node scripts/connect-bench.mjs --serve-session /tmp/connect-session-address.json \
   --server-out /tmp/connect-server-address.json --path address --proxy-bind "$(tailscale ip -4)" \
   --runs 5 --rpc-calls 20 --token-runs 5 --transfer-runs 5 --transfer-bytes 104857600
@@ -541,7 +541,7 @@ Update the client bundle in `~/Maru/connect-bench` with the current `scripts/con
 
 ```sh
 # On the Linux home server:
-npm run build:deps && npm run build -w @chaeyn/maru-server
+npm run build:deps && npm run build -w @chaeyn/classify-server
 node scripts/connect-bench.mjs --serve-session /tmp/connect-session.json --server-out /tmp/connect-server.json \
   --path direct --ice stun --network-runs 5 --network-watch --skip-transfer --skip-chat
 maru device push <mac-device> /tmp/connect-session.json '~/Maru/connect-bench/session.json'

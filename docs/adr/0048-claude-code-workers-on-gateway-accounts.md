@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-12-14
 - Issue: #1843, #1861
-- Related: [ADR 0030](0030-claude-agent-sdk-for-api-key-accounts.md) (Claude Agent SDK for API-key accounts), [ADR 0047](0047-anthropic-gateway-bearer-auth.md) (bearer auth), [ADR 0020](0020-claude-account-folders.md) (Claude account folders), spec [0027](../specs/0027-maru-server.md) (Workers), spec [0019](../specs/0019-model-accounts.md) (model accounts), spec [0029](../specs/0029-subscription-engines.md) (Claude routing by account kind)
+- Related: [ADR 0030](0030-claude-agent-sdk-for-api-key-accounts.md) (Claude Agent SDK for API-key accounts), [ADR 0047](0047-anthropic-gateway-bearer-auth.md) (bearer auth), [ADR 0020](0020-claude-account-folders.md) (Claude account folders), spec [0027](../specs/0027-classify-server.md) (Workers), spec [0019](../specs/0019-model-accounts.md) (model accounts), spec [0029](../specs/0029-subscription-engines.md) (Claude routing by account kind)
 
 ## Context
 

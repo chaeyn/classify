@@ -2,7 +2,7 @@
 
 > Status: **draft direction (2026-11-15)** · product lock lives in [PRODUCT.md](PRODUCT.md) §1  
 > This page is the short statement of what Maru is and how it differs. Implementation detail stays in specs and ADRs.  
-> Update 2026-11-18: the engine moved from OpenClaw to Maru Server ([ADR 0013](adr/0013-replace-openclaw-with-maru-server.md), [spec 0027](specs/0027-maru-server.md)). Read "OpenClaw template" below as a Maru Bot folder and "OpenClaw gateway nodes" as machines Maru Server runs work on. The positioning does not change.
+> Update 2026-11-18: the engine moved from OpenClaw to Maru Server ([ADR 0013](adr/0013-replace-openclaw-with-classify-server.md), [spec 0027](specs/0027-classify-server.md)). Read "OpenClaw template" below as a Maru Bot folder and "OpenClaw gateway nodes" as machines Maru Server runs work on. The positioning does not change.
 
 ## One line
 
@@ -94,6 +94,6 @@ Windows computer-use and large device meshes stay in [FUTURE.md](FUTURE.md) unti
 ## Related
 
 - [PRODUCT.md](PRODUCT.md) §1 — product definition  
-- [adr/0004-skills-first-and-maru-bots.md](adr/0004-skills-first-and-maru-bots.md)  
-- [specs/0006-maru-bots-and-skills.md](specs/0006-maru-bots-and-skills.md)  
+- [adr/0004-skills-first-and-classify-bots.md](adr/0004-skills-first-and-classify-bots.md)  
+- [specs/0006-classify-bots-and-skills.md](specs/0006-classify-bots-and-skills.md)  
 - [FUTURE.md](FUTURE.md) — Windows computer-use, later workers  

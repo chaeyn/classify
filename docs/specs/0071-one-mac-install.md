@@ -3,8 +3,8 @@
 - Status: accepted (with the implementation PR)
 - Date: 2026-12-07
 - Issue: #1582
-- Decision: [ADR 0035](../adr/0035-mac-app-ships-maru-server.md)
-- Related: spec [0027](0027-maru-server.md) (install directory, `maru service install`, joined devices), spec [0038](0038-main-device.md) (Get started, the main device), spec [0048](0048-joint-update.md) (joint update), spec [0058](0058-mac-server-helper-app.md) (the helper app), spec [0059](0059-one-row-per-machine.md) (`machine.list`), spec [0007](0007-one-line-installer.md) (`install.sh`)
+- Decision: [ADR 0035](../adr/0035-mac-app-ships-classify-server.md)
+- Related: spec [0027](0027-classify-server.md) (install directory, `maru service install`, joined devices), spec [0038](0038-main-device.md) (Get started, the main device), spec [0048](0048-joint-update.md) (joint update), spec [0058](0058-mac-server-helper-app.md) (the helper app), spec [0059](0059-one-row-per-machine.md) (`machine.list`), spec [0007](0007-one-line-installer.md) (`install.sh`)
 
 ## Goal
 

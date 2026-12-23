@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-12-21
 - Issue: #2328
-- Related: [ADR 0034](0034-voice-engines-on-maru-server.md), [ADR 0036](0036-built-in-voice-engine-download.md), spec [0068](../specs/0068-voice.md), spec [0091](../specs/0091-settings-trim.md), spec [0109](../specs/0109-classify-rename.md)
+- Related: [ADR 0034](0034-voice-engines-on-classify-server.md), [ADR 0036](0036-built-in-voice-engine-download.md), spec [0068](../specs/0068-voice.md), spec [0091](../specs/0091-settings-trim.md), spec [0109](../specs/0109-classify-rename.md)
 
 ## Context
 

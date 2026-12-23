@@ -3,7 +3,7 @@
 - Status: draft (research and decision for review; vendor pages read on 2026-11-22; Antigravity, Cursor, and Grok Build terms read again on 2026-12-04 for issue #1382; Cursor folded into Grok Build the same day; Qwen Code, OpenCode, and Pi measured on 2026-12-07 for issue #1538; Qwen Code taken out of Settings → Models on 2026-12-11 for issue #1725)
 - Milestone: Maru Server, after task 5.7s (spec 0027 plan)
 - Issue: none (docs PR); #1538 (Qwen Code, OpenCode, and Pi Workers); #1725 (Qwen Code is a Worker engine only)
-- Related: spec [0027](0027-maru-server.md) (§2.2 accounts, §8 owner decisions and their vendor sources) and its [plan](0027-maru-server-plan.md) (0.7, 1.9b, 1.10s, 5.5s, 5.7s, 5.9d), `apps/server/src/engines/acp.ts`, `apps/server/src/engines/worker.ts`, `apps/server/src/accounts/claude-login.ts`
+- Related: spec [0027](0027-classify-server.md) (§2.2 accounts, §8 owner decisions and their vendor sources) and its [plan](0027-classify-server-plan.md) (0.7, 1.9b, 1.10s, 5.5s, 5.7s, 5.9d), `apps/server/src/engines/acp.ts`, `apps/server/src/engines/worker.ts`, `apps/server/src/accounts/claude-login.ts`
 
 ## Goal
 

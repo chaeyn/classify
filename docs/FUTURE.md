@@ -4,7 +4,7 @@
 > This document collects follow-up features that are **not part of** the current milestones (M0–M7, `PRODUCT.md` §9). Before work starts on one, it is added to PRODUCT.md as a milestone.
 > Items marked "assumption" are premises that are not yet verified or decided.
 >
-> Note: parts of this document describe the earlier OpenClaw Gateway integration. Maru Server replaced it ([ADR 0013](adr/0013-replace-openclaw-with-maru-server.md)); see [spec 0027](specs/0027-maru-server.md) for the current design.
+> Note: parts of this document describe the earlier OpenClaw Gateway integration. Maru Server replaced it ([ADR 0013](adr/0013-replace-openclaw-with-classify-server.md)); see [spec 0027](specs/0027-classify-server.md) for the current design.
 
 | # | Feature | Rough priority | Prerequisites |
 |---|---|---|---|

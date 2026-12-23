@@ -3,7 +3,7 @@
 - Status: accepted (with first implementation; automatic during conversation since #662)
 - Milestone: after M2
 - Issue: #499, #662
-- Related: spec [0006](0006-maru-bots-and-skills.md) (skill lifecycle, library), spec [0003](0003-approvals-and-safety.md) (approvals, outside content is data), spec [0002](0002-routines-and-briefings.md) (scheduled runs), spec [0027](0027-maru-server.md) (§2.4 methods, §2.6 permissions), spec [0020](0020-memory-and-artifacts.md) (per-bot memory), spec [0037](0037-bot-speaks-first.md) (wake turns, used for the notice)
+- Related: spec [0006](0006-classify-bots-and-skills.md) (skill lifecycle, library), spec [0003](0003-approvals-and-safety.md) (approvals, outside content is data), spec [0002](0002-routines-and-briefings.md) (scheduled runs), spec [0027](0027-classify-server.md) (§2.4 methods, §2.6 permissions), spec [0020](0020-memory-and-artifacts.md) (per-bot memory), spec [0037](0037-bot-speaks-first.md) (wake turns, used for the notice)
 
 ## Goal
 

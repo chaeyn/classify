@@ -3,7 +3,7 @@
 - Status: accepted (with first implementation)
 - Milestone: after M2 (the LATER row 49 of spec 0027 §1)
 - Issue: none yet
-- Related: spec [0027](0027-maru-server.md) (§1 item 49, §2.4 methods, §2.5 routine runs, §2.6 permissions, §2.10 remote access), spec [0002](0002-routines-and-briefings.md) (routine cards and quiet runs), spec [0028](0028-connectors.md) (§7 draft cards, §8 connector output is data), spec [0003](0003-approvals-and-safety.md) (outside content is data), [PRODUCT.md](../PRODUCT.md) §4, §5.1, §10
+- Related: spec [0027](0027-classify-server.md) (§1 item 49, §2.4 methods, §2.5 routine runs, §2.6 permissions, §2.10 remote access), spec [0002](0002-routines-and-briefings.md) (routine cards and quiet runs), spec [0028](0028-connectors.md) (§7 draft cards, §8 connector output is data), spec [0003](0003-approvals-and-safety.md) (outside content is data), [PRODUCT.md](../PRODUCT.md) §4, §5.1, §10
 
 ## Goal
 

@@ -3,7 +3,7 @@
 - Status: accepted (with first implementation)
 - Milestone: public alpha (first run with no setup, PRODUCT.md §14)
 - Issue: none yet
-- Related: spec [0022](0022-required-tools-setup.md) (Setup check, Maru Server install), spec [0038](0038-main-device.md) (the server step), spec [0027](0027-maru-server.md) (§2.1 bots, §3.1 bot folder), spec [0029](0029-subscription-engines.md) and [0030](0030-headless-signin-and-memory.md) (subscription sign-in), spec [0006](0006-maru-bots-and-skills.md) (Maru Bot packages, still LATER), DESIGN.md (New bot, Get started)
+- Related: spec [0022](0022-required-tools-setup.md) (Setup check, Maru Server install), spec [0038](0038-main-device.md) (the server step), spec [0027](0027-classify-server.md) (§2.1 bots, §3.1 bot folder), spec [0029](0029-subscription-engines.md) and [0030](0030-headless-signin-and-memory.md) (subscription sign-in), spec [0006](0006-classify-bots-and-skills.md) (Maru Bot packages, still LATER), DESIGN.md (New bot, Get started)
 
 ## Goal
 

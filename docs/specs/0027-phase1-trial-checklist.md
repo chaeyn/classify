@@ -2,11 +2,11 @@
 
 > Note: this is a historical working record of the Maru Server migration, kept for context. It is not maintained as current documentation.
 
-The three days of real work that close phase 1 of [spec 0027](0027-maru-server.md) (plan task 1.16d). Task 1.16s wrote this list. The days start only after the app integration and `maru backup` are in, as the [plan](0027-maru-server-plan.md) says.
+The three days of real work that close phase 1 of [spec 0027](0027-classify-server.md) (plan task 1.16d). Task 1.16s wrote this list. The days start only after the app integration and `maru backup` are in, as the [plan](0027-classify-server-plan.md) says.
 
 ## Before day 1
 
-- [ ] `npm run bench -w @chaeyn/maru-server` was run on the machine that hosts the daemon. Record the five numbers.
+- [ ] `npm run bench -w @chaeyn/classify-server` was run on the machine that hosts the daemon. Record the five numbers.
 - [ ] `maru doctor` reports no problem.
 - [ ] `maru backup <file>` was run once and the file was restored into an empty data directory.
 - [ ] One new bot exists on Maru Server with two accounts in its model chain.

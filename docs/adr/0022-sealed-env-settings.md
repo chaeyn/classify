@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-12-01
 - Issue: #1279 (amended 2026-12-07 for ACP and Agent SDK Workers, #1525)
-- Related: spec [0053](../specs/0053-secret-card.md) (the secret card), spec [0027](../specs/0027-maru-server.md) (`worker.start` and its `env`)
+- Related: spec [0053](../specs/0053-secret-card.md) (the secret card), spec [0027](../specs/0027-classify-server.md) (`worker.start` and its `env`)
 
 ## Context
 

@@ -3,7 +3,7 @@
 - Status: accepted (with first implementation)
 - Milestone: after M2
 - Issue: #687
-- Related: spec [0027](0027-maru-server.md) (§2.3 turns, `conversation.post`), spec [0037](0037-bot-speaks-first.md) (a turn that ends with no reply row), spec [0028](0028-connectors.md) (connect and draft cards), spec [0042](0042-run-card.md) (a card that runs one maru command)
+- Related: spec [0027](0027-classify-server.md) (§2.3 turns, `conversation.post`), spec [0037](0037-bot-speaks-first.md) (a turn that ends with no reply row), spec [0028](0028-connectors.md) (connect and draft cards), spec [0042](0042-run-card.md) (a card that runs one maru command)
 
 ## Goal
 

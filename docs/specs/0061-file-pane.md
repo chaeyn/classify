@@ -89,7 +89,7 @@ Text and JSON use a read-only CodeMirror view with line numbers, the language fr
 
 ### Fake mode
 
-With `?fake=1`, the pane reads fixed bytes from `renderer/artifacts/files/fixtures.ts` (a generated two-page PDF with a web link, a TypeScript file, a CSV, a JSON file, a generated two-page DOCX with a heading, bold run, table, embedded image, header, footer, and page break, a generated BMP, a generated WAV tone, a one-second WebM made with ffmpeg for this fixture, and a ZIP with no bytes), and `window.__maruDocuments.openFile(kind)` opens one. The fake chief chat also has the DOCX as an attachment, so the Library can open it. `npm run ui:audit` has `file-pane-pdf`, `file-pane-pdf-find`, `file-pane-text`, `file-pane-csv`, `file-pane-json`, `file-pane-unknown`, `file-pane-office`, `file-pane-image`, `file-pane-audio`, `file-pane-video`, and `file-pane-from-library`.
+With `?fake=1`, the pane reads fixed bytes from `renderer/artifacts/files/fixtures.ts` (a generated two-page PDF with a web link, a TypeScript file, a CSV, a JSON file, a generated two-page DOCX with a heading, bold run, table, embedded image, header, footer, and page break, a generated BMP, a generated WAV tone, a one-second WebM made with ffmpeg for this fixture, and a ZIP with no bytes), and `window.__classifyDocuments.openFile(kind)` opens one. The fake chief chat also has the DOCX as an attachment, so the Library can open it. `npm run ui:audit` has `file-pane-pdf`, `file-pane-pdf-find`, `file-pane-text`, `file-pane-csv`, `file-pane-json`, `file-pane-unknown`, `file-pane-office`, `file-pane-image`, `file-pane-audio`, `file-pane-video`, and `file-pane-from-library`.
 
 ## Security & approvals
 

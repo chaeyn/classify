@@ -1,7 +1,7 @@
 # 0041 plan. Import history from Grok Bot, Codex, and Claude Code
 
 - Status: draft (task list for review)
-- Related: spec [0041](0041-agent-history-import.md) (the design; section numbers below point there), spec [0027](0027-maru-server.md) §3.3 (the OpenClaw import these issues reuse)
+- Related: spec [0041](0041-agent-history-import.md) (the design; section numbers below point there), spec [0027](0027-classify-server.md) §3.3 (the OpenClaw import these issues reuse)
 
 ## Goal
 
@@ -79,7 +79,7 @@ Eleven issues that build spec 0041, in dependency order. Each one is one agent r
 - [ ] A file outside the allowlist is never copied into staging (a fixture puts `auth.json` and `.credentials.json` beside allowed files).
 - [ ] `maru import openclaw` behaves exactly as before.
 
-**Files likely touched.** `packages/protocol/src/methods.ts`, new `apps/server/src/import/agents/registry.ts`, new `apps/server/src/import/agents/stage.ts`, new `apps/server/src/import/agents/run.ts`, `apps/server/src/import/model.ts` (report renderer reuse), `apps/server/src/cli/import.ts`, `apps/server/src/cli/run.ts`, the daemon's method table, `docs/specs/0027-maru-server.md` §3.3 (one line pointing to spec 0041).
+**Files likely touched.** `packages/protocol/src/methods.ts`, new `apps/server/src/import/agents/registry.ts`, new `apps/server/src/import/agents/stage.ts`, new `apps/server/src/import/agents/run.ts`, `apps/server/src/import/model.ts` (report renderer reuse), `apps/server/src/cli/import.ts`, `apps/server/src/cli/run.ts`, the daemon's method table, `docs/specs/0027-classify-server.md` §3.3 (one line pointing to spec 0041).
 
 **Depends on.** None.
 
@@ -215,7 +215,7 @@ Eleven issues that build spec 0041, in dependency order. Each one is one agent r
 - [ ] A fake joined device streams a fixture in several parts, and the import result equals a local import of the same fixture except for the device in file source ids.
 - [ ] An ask to an offline device returns `unavailable` and writes nothing.
 
-**Files likely touched.** `apps/server/src/import/agents/stage.ts`, `packages/protocol/src/device-requests.ts`, `apps/server/src/join/requests.ts`, `packages/runner/src/ssh.ts` (reuse options only), `docs/specs/0027-maru-server.md` §2.9 (one line for the new request).
+**Files likely touched.** `apps/server/src/import/agents/stage.ts`, `packages/protocol/src/device-requests.ts`, `apps/server/src/join/requests.ts`, `packages/runner/src/ssh.ts` (reuse options only), `docs/specs/0027-classify-server.md` §2.9 (one line for the new request).
 
 **Depends on.** 2.
 

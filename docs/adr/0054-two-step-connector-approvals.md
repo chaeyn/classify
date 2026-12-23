@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-12-15
 - Issue: #1962
-- Related: spec [0003](../specs/0003-approvals-and-safety.md), spec [0028](../specs/0028-connectors.md) §7, ADR [0013](0013-replace-openclaw-with-maru-server.md)
+- Related: spec [0003](../specs/0003-approvals-and-safety.md), spec [0028](../specs/0028-connectors.md) §7, ADR [0013](0013-replace-openclaw-with-classify-server.md)
 
 ## Context
 

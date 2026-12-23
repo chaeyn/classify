@@ -2,7 +2,7 @@
 
 - Status: accepted (measuring, the stable system prompt, earlier tool results, the skill list, the compaction count); the rest are follow-ups of the same issue
 - Issue: #1495
-- Related: specs [0004](0004-memory-and-profile.md)·[0027](0027-maru-server.md)·[0055](0055-bot-soul-and-handoff.md)·[0062](0062-long-term-memory.md), report [2026-12-tokens](../perf/2026-12-tokens.md)
+- Related: specs [0004](0004-memory-and-profile.md)·[0027](0027-classify-server.md)·[0055](0055-bot-soul-and-handoff.md)·[0062](0062-long-term-memory.md), report [2026-12-tokens](../perf/2026-12-tokens.md)
 
 ## Goal
 

@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-12-15
 - Issue: #2010
-- Related: spec [0021](0021-orchestrated-jobs.md) (Workers), spec [0027](0027-maru-server.md) (Maru Server, Workers, terminals), spec [0005](0005-background-runs.md) (runs and tmux targets), spec [0048](0048-joint-update.md) (feature lists), spec [0088](0088-connect.md) (terminal state sync), [ADR 0055](../adr/0055-worker-tmux-server-and-resume.md)
+- Related: spec [0021](0021-orchestrated-jobs.md) (Workers), spec [0027](0027-classify-server.md) (Maru Server, Workers, terminals), spec [0005](0005-background-runs.md) (runs and tmux targets), spec [0048](0048-joint-update.md) (feature lists), spec [0088](0088-connect.md) (terminal state sync), [ADR 0055](../adr/0055-worker-tmux-server-and-resume.md)
 
 ## Goal
 

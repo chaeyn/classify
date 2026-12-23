@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-12-11
 - Issue: [#1667](https://github.com/chaeyn/maru/issues/1667)
-- Related: spec [0027](0027-maru-server.md) (the server and its protocol), spec [0059](0059-quick-chat.md) (quick chat is kept out of the index), spec [0048](0048-joint-update.md) (feature lists)
+- Related: spec [0027](0027-classify-server.md) (the server and its protocol), spec [0059](0059-quick-chat.md) (quick chat is kept out of the index), spec [0048](0048-joint-update.md) (feature lists)
 
 ## Goal
 

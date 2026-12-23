@@ -19,7 +19,7 @@ the renderer, the main process, or Maru Server.
 
 ## Scope
 
-- One limit, `ATTACHMENT_MAX_BYTES` (1 GiB) in `@chaeyn/maru-protocol`, used by the composer, terminal drop
+- One limit, `ATTACHMENT_MAX_BYTES` (1 GiB) in `@chaeyn/classify-protocol`, used by the composer, terminal drop
   of files on disk, the desktop uploader, `PUT /media`, chunked uploads, and `maru send --file`.
 - Pasted or clipboard data with no file on disk still travels to the main process as bytes and keeps the
   20 MB paste limit.

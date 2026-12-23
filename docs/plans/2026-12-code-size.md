@@ -23,7 +23,7 @@ All numbers are from commit `7ca46080`. "Lines" means code lines as `scc` counts
 | `packages/runner` | 2,804 | 2,497 | 44 |
 | `packages/sign-in` | 1,889 | 1,594 | 13 |
 | `workers/google-mcp` | 1,682 | 1,372 | 27 |
-| `packages/maru-jobs` | 1,048 | 307 | 10 |
+| `packages/classify-jobs` | 1,048 | 307 | 10 |
 | `packages/memory-import` | 830 | 415 | 14 |
 | `workers/install` | 141 | 170 | 4 |
 | `apps/web` | 155 (JavaScript) | 0 | 1 |
@@ -133,7 +133,7 @@ The server already has a fake model provider (`apps/server/src/providers/agent/f
 
 - `apps/desktop/src` exports 22 type names that `packages/protocol` also exports, for example `Agent`, `Message`, `Routine`, `Run`, `RunCard`, `PermissionMode`, `VaultStatus`, and `VoiceStatus`.
 - `apps/server/src` exports 7, for example `PermissionMode`, `SignInPhase`, `Turn`, and `VaultStatus`.
-- `apps/desktop/src/shared/jobs.ts` and `packages/maru-jobs` keep `Worker*` and `Job*` names as aliases of each other. knip reports 15 such alias pairs.
+- `apps/desktop/src/shared/jobs.ts` and `packages/classify-jobs` keep `Worker*` and `Job*` names as aliases of each other. knip reports 15 such alias pairs.
 
 ### Helpers copied between server and desktop
 
@@ -209,7 +209,7 @@ Risk is low. A false positive fails typecheck or the build, not a user.
 
 ### S2. One copy of each shared helper and protocol type
 
-Delete the 22 desktop and 7 server re-declarations of protocol types and import them from `@chaeyn/maru-protocol`. Drop the `Worker*` and `Job*` alias pairs, keeping one name. Move each copied helper (the byte encoders, `applyTextDiff`, `stableJson`, `matchesAllowlist`, and the `redact` family) into `packages/protocol` or into the one app that needs it, and delete the other copy and its tests. A new shared package would be a dependency change and would need an ADR, so the default target is `packages/protocol`.
+Delete the 22 desktop and 7 server re-declarations of protocol types and import them from `@chaeyn/classify-protocol`. Drop the `Worker*` and `Job*` alias pairs, keeping one name. Move each copied helper (the byte encoders, `applyTextDiff`, `stableJson`, `matchesAllowlist`, and the `redact` family) into `packages/protocol` or into the one app that needs it, and delete the other copy and its tests. A new shared package would be a dependency change and would need an ADR, so the default target is `packages/protocol`.
 
 Risk is low. Types that drifted apart cause compile errors, and each one is fixed where it fails.
 

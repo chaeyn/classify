@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Issue: #1485, #1492
-- Related: specs [0004](0004-memory-and-profile.md)·[0018](0018-bot-first-conversations.md)·[0020](0020-memory-and-artifacts.md)·[0027](0027-maru-server.md)·[0052](0052-notes-vault.md)·[0055](0055-bot-soul-and-handoff.md), issue #1470 (seats)
+- Related: specs [0004](0004-memory-and-profile.md)·[0018](0018-bot-first-conversations.md)·[0020](0020-memory-and-artifacts.md)·[0027](0027-classify-server.md)·[0052](0052-notes-vault.md)·[0055](0055-bot-soul-and-handoff.md), issue #1470 (seats)
 
 ## Goal
 

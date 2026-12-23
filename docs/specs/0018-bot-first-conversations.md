@@ -3,7 +3,7 @@
 - Status: implemented (phases 1–4)
 - Milestone: M2 (Desktop workspace)
 - Issue: #192 (phase 3: #208, phase 4: #238), #1836 (team reply routing), #1831 (skip by default, one-line reads, cost per post), #1832 (team plans)
-- Related: [PRODUCT.md](../PRODUCT.md) §4–§6, [POSITIONING.md](../POSITIONING.md), [DESIGN.md](../../DESIGN.md), [FUTURE.md](../FUTURE.md) F2, specs [0001](0001-assistant-panel.md)·[0002](0002-routines-and-briefings.md)·[0004](0004-memory-and-profile.md)·[0006](0006-maru-bots-and-skills.md)·[0010-bot-appearance](0010-bot-appearance.md)·[0011](0011-hide-test-sessions.md)·[0013](0013-m2-workspace-shell.md)·[0027](0027-maru-server.md)
+- Related: [PRODUCT.md](../PRODUCT.md) §4–§6, [POSITIONING.md](../POSITIONING.md), [DESIGN.md](../../DESIGN.md), [FUTURE.md](../FUTURE.md) F2, specs [0001](0001-assistant-panel.md)·[0002](0002-routines-and-briefings.md)·[0004](0004-memory-and-profile.md)·[0006](0006-classify-bots-and-skills.md)·[0010-bot-appearance](0010-bot-appearance.md)·[0011](0011-hide-test-sessions.md)·[0013](0013-m2-workspace-shell.md)·[0027](0027-classify-server.md)
 
 Updated 2026-11-22 for Maru Server (ADR 0013, spec 0027): Gateway mechanisms in this spec are replaced as noted in each section.
 
@@ -51,7 +51,7 @@ Treat the bot, not the chat thread, as the primary object in the Desktop panel. 
 | Bot delete with confirmation → bot row and conversations removed | Soft-delete / archive of bots |
 | Routine result cards in the bot conversation | Changing the routine schedule shape or card delivery |
 | System event rows in the transcript | A separate activity-only product surface for those events |
-| Bot-to-bot messages; groups of ≤6; Chief of Staff routing | Team shared bots for multiple humans ([0006](0006-maru-bots-and-skills.md) out of scope) |
+| Bot-to-bot messages; groups of ≤6; Chief of Staff routing | Team shared bots for multiple humans ([0006](0006-classify-bots-and-skills.md) out of scope) |
 | Bot computer UI levels (status / preview / takeover) | Shipping FUTURE F2 dedicated VM as part of phase 4 |
 | Account-wide tools/skills; per-bot memory, routines, work files; bot info panel | Moving skill storage off the account |
 | DESIGN.md updates in the implementation PRs that change chrome | Token / contrast changes in this docs PR |
@@ -205,7 +205,7 @@ The pane keeps working for Workers. Computer and browser tool sources return whe
 - Delete bot and any bot mutation need confirmation and audit ([0003](0003-approvals-and-safety.md)).
 - Bot-to-bot and group traffic must not leak account secrets into transcripts or system events.
 - Computer takeover follows the same approval gates as other exec / browser actions (PRODUCT.md §4, FUTURE F2 when a dedicated VM exists).
-- Work files stay in the bot workspace; sharing a Maru Bot package still strips memory and secrets ([0006](0006-maru-bots-and-skills.md)).
+- Work files stay in the bot workspace; sharing a Maru Bot package still strips memory and secrets ([0006](0006-classify-bots-and-skills.md)).
 
 ## Test plan
 

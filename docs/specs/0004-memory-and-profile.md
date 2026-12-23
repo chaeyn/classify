@@ -3,7 +3,7 @@
 - Status: accepted (panel, M1); the M2 extension is [0020](0020-memory-and-artifacts.md)
 - Milestone: M1 (replacing the previous assistant setup); the M2 Desktop workspace is spec 0020
 - Issue: #7, #70; M2 #212
-- Related: [PRODUCT.md](../PRODUCT.md) §12.4, specs [0001](0001-assistant-panel.md)·[0005](0005-background-runs.md)·[0008](0008-gateway-connection-settings.md)·[0018](0018-bot-first-conversations.md)·[0020](0020-memory-and-artifacts.md)·[0027](0027-maru-server.md)
+- Related: [PRODUCT.md](../PRODUCT.md) §12.4, specs [0001](0001-assistant-panel.md)·[0005](0005-background-runs.md)·[0008](0008-gateway-connection-settings.md)·[0018](0018-bot-first-conversations.md)·[0020](0020-memory-and-artifacts.md)·[0027](0027-classify-server.md)
 - Updated 2026-11-22 for Maru Server (ADR 0013, spec 0027): Gateway mechanisms in this spec are replaced as noted in each section.
 
 ## Goal

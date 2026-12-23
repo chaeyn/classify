@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-12-13
 - Issue: #1788
-- Related: spec [0082](../specs/0082-push-notifications.md), spec [0053](../specs/0053-secret-card.md) (secret card), [ADR 0031](0031-web-search-keys.md) (card target form), [ADR 0013](0013-replace-openclaw-with-maru-server.md) (Maru Server)
+- Related: spec [0082](../specs/0082-push-notifications.md), spec [0053](../specs/0053-secret-card.md) (secret card), [ADR 0031](0031-web-search-keys.md) (card target form), [ADR 0013](0013-replace-openclaw-with-classify-server.md) (Maru Server)
 
 ## Context
 

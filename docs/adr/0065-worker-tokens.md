@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-12-23
 - Issue: #2429
-- Related: spec [0027](../specs/0027-maru-server.md) §2.2, [ADR 0059](0059-engine-session-turn-token.md)
+- Related: spec [0027](../specs/0027-classify-server.md) §2.2, [ADR 0059](0059-engine-session-turn-token.md)
 
 ## Context
 

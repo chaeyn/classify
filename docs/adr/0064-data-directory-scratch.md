@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-12-22
 - Issue: #2381
-- Related: spec [0027](../specs/0027-maru-server.md), spec [0093](../specs/0093-worker-tmux-server-and-resume.md), [ADR 0022](0022-sealed-env-settings.md), [ADR 0038](0038-backup-archive-keeps-links-and-long-paths.md), [ADR 0055](0055-worker-tmux-server-and-resume.md)
+- Related: spec [0027](../specs/0027-classify-server.md), spec [0093](../specs/0093-worker-tmux-server-and-resume.md), [ADR 0022](0022-sealed-env-settings.md), [ADR 0038](0038-backup-archive-keeps-links-and-long-paths.md), [ADR 0055](0055-worker-tmux-server-and-resume.md)
 
 ## Context
 

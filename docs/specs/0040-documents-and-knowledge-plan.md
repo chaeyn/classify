@@ -3,7 +3,7 @@
 - Status: draft (task list for review)
 - Milestone: M3 아티팩트·지식 + 이전
 - Issue: [#802](https://github.com/chaeyn/maru/issues/802)
-- Related: spec [0040](0040-documents-and-knowledge.md) (the design; section numbers below point there), spec [0035](0035-artifacts.md) (file artifacts, the card, the list), ADR [0016](../adr/0016-documents-in-maru-server.md)
+- Related: spec [0040](0040-documents-and-knowledge.md) (the design; section numbers below point there), spec [0035](0035-artifacts.md) (file artifacts, the card, the list), ADR [0016](../adr/0016-documents-in-classify-server.md)
 
 ## Goal
 
@@ -187,7 +187,7 @@ The migration of the owner's own data and the removal of the two connections (sp
 - [ ] A failing folder writes the error and raises one `notice`.
 - [ ] Live check: in a temporary daemon with a folder on a second temporary file system (a tmpfs mount, or a test that fakes the device number), run `maru backup schedule --at` one minute ahead. Pass when `maru backup status` shows the run and its document_seq.
 
-**Files likely touched.** `apps/server/src/backup/backup.ts`, new `apps/server/src/backup/schedule.ts`, `apps/server/src/daily/daily.ts`, `apps/server/src/primary/check.ts`, `apps/server/src/cli/run.ts`, `packages/protocol/src/methods.ts`, `packages/protocol/src/events.ts`, `docs/specs/0027-maru-server.md` (§3.2 backup).
+**Files likely touched.** `apps/server/src/backup/backup.ts`, new `apps/server/src/backup/schedule.ts`, `apps/server/src/daily/daily.ts`, `apps/server/src/primary/check.ts`, `apps/server/src/cli/run.ts`, `packages/protocol/src/methods.ts`, `packages/protocol/src/events.ts`, `docs/specs/0027-classify-server.md` (§3.2 backup).
 
 **Depends on.** Shipped #719.
 
@@ -319,7 +319,7 @@ The migration of the owner's own data and the removal of the two connections (sp
 - [ ] A search of `apps/server`, `apps/desktop`, `packages/protocol`, and `plugins` finds none of the old names in the mapping table.
 - [ ] Live check: in a temporary daemon whose database was copied from before the migration, `maru artifact cat` prints a document that existed before, and `maru artifact write` updates it.
 
-**Files likely touched.** `apps/server/src/db/schema.ts`, `apps/server/src/documents/`, `apps/server/src/cli/artifact.ts`, `apps/desktop/src/main/documents/`, `apps/desktop/src/renderer/artifacts/`, `apps/desktop/src/shared/documents.ts`, `apps/desktop/src/shared/document-tree.ts`, `plugins/documents/`, `packages/protocol/src/methods.ts`, `packages/protocol/src/events.ts`, `packages/protocol/src/model.ts`, `packages/protocol/src/read-methods.ts`, `packages/protocol/src/settings-parity.ts`, `docs/specs/0027-maru-server.md`, `docs/specs/0013-m2-workspace-shell.md`.
+**Files likely touched.** `apps/server/src/db/schema.ts`, `apps/server/src/documents/`, `apps/server/src/cli/artifact.ts`, `apps/desktop/src/main/documents/`, `apps/desktop/src/renderer/artifacts/`, `apps/desktop/src/shared/documents.ts`, `apps/desktop/src/shared/document-tree.ts`, `plugins/documents/`, `packages/protocol/src/methods.ts`, `packages/protocol/src/events.ts`, `packages/protocol/src/model.ts`, `packages/protocol/src/read-methods.ts`, `packages/protocol/src/settings-parity.ts`, `docs/specs/0027-classify-server.md`, `docs/specs/0013-m2-workspace-shell.md`.
 
 **Depends on.** #730 and #731.
 
@@ -372,7 +372,7 @@ The migration of the owner's own data and the removal of the two connections (sp
 - [ ] A folder send with `index.html` is unchanged.
 - [ ] Live check: in a temporary daemon, `maru send --file` twice with the same name, then edit with `maru artifact write` from a second client. Pass when `maru artifact cat` shows the second file's text and `maru artifact revisions` lists the bot's revision.
 
-**Files likely touched.** `apps/server/src/db/schema.ts`, `apps/server/src/media/send.ts`, `apps/server/src/documents/store.ts`, `apps/server/src/documents/derive-title.ts`, `apps/server/src/media/artifact-list.ts`, `packages/protocol/src/model.ts`, `apps/desktop/src/renderer/assistant/Attachments.tsx`, `apps/desktop/src/renderer/artifacts/DocumentEditor.tsx`, `apps/desktop/src/renderer/artifacts/openArtifact.ts`, `docs/specs/0027-maru-server.md`.
+**Files likely touched.** `apps/server/src/db/schema.ts`, `apps/server/src/media/send.ts`, `apps/server/src/documents/store.ts`, `apps/server/src/documents/derive-title.ts`, `apps/server/src/media/artifact-list.ts`, `packages/protocol/src/model.ts`, `apps/desktop/src/renderer/assistant/Attachments.tsx`, `apps/desktop/src/renderer/artifacts/DocumentEditor.tsx`, `apps/desktop/src/renderer/artifacts/openArtifact.ts`, `docs/specs/0027-classify-server.md`.
 
 **Depends on.** Plan item 2.
 

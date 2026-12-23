@@ -23,18 +23,18 @@ Rename the user-facing product from **Maru** to **Classify** across the desktop 
 - Mobile app display name, scheme, unified bundle ID (`com.chaeyn.classify`), and server APNs topic alignment.
 - Server/CLI `classify` as the primary command name, the `classify` skill and bot prompt name, and `CLASSIFY_HOME` lookup with full backward compatibility for `maru`, `skill:maru`, and `~/.maru`.
 - Cloudflare Worker custom domain aliases for `*.classify.chaeyn.com` alongside `*.maru.chaeyn.com`.
+- Internal code identifiers, private npm workspace package names, and repository file and directory names left from Maru, renamed to Classify without changing persisted data or wire compatibility (#2438).
 
 ### Non-goals (keep unchanged for compatibility)
 
-- Internal npm workspace package names (`@chaeyn/maru-*`).
 - Database filename (`maru.db`), systemd/launchd service migration of already-running daemons without an explicit release step.
-- MCP tool identifiers (`mcp__maru__*`), internal npm names, and vault frontmatter keys, so existing tools, bots, and notes continue working.
+- MCP tool identifiers (`mcp__maru__*`) and vault frontmatter keys, so existing tools, bots, and notes continue working.
 - Removing `maru://`, the `maru` CLI binary, the `skill:maru` skill name, `MARU_HOME`, `~/.maru`, or `*.maru.chaeyn.com` aliases. The `maru` binary and `skill:maru` stay compatibility aliases for existing bots and scripts.
 - Old transcripts and existing bots keep working: parsers accept both `classify` and `maru` commands, and the built-in skill is now `skills/classify/SKILL.md` with `skill:maru` resolving to it (falling back to a literal `maru` skill only when a custom data directory has no `classify` skill).
 
 ## Phased design
 
-The rename ships in three independently mergeable phases so each PR stays small, testable, and reversible.
+The rename ships in independently mergeable phases so each PR stays small, testable, and reversible.
 
 ### Phase 1: User-facing brand and copy (no breaking identity changes)
 
@@ -67,7 +67,7 @@ The rename ships in three independently mergeable phases so each PR stays small,
 
 #### 2.3 Safe `userData` migration (`apps/desktop/src/main/identity.ts`)
 
-Current `migrateUserData` returns early whenever `target` already contains any file in `MARU_ENTRIES`. On macOS, a stale pre-rename `~/Library/Application Support/Classify` folder can already exist alongside a newer active `~/Library/Application Support/Maru` folder; returning early would silently load stale data.
+Current `migrateUserData` returns early whenever `target` already contains any file in `CLASSIFY_ENTRIES`. On macOS, a stale pre-rename `~/Library/Application Support/Classify` folder can already exist alongside a newer active `~/Library/Application Support/Maru` folder; returning early would silently load stale data.
 
 Rules for `migrateUserData(appData, target)`:
 
@@ -75,12 +75,12 @@ Rules for `migrateUserData(appData, target)`:
 2. Use a one-time marker file `.migrated-from-maru` inside `target`:
    - If `target/.migrated-from-maru` already exists, migration already ran; run `migrateSettingsFileNames(target)` and return `{ from: null, copied: [] }`.
 3. When `target/.migrated-from-maru` does **not** exist:
-   - Look for the first directory in `LEGACY_DIRS` that has at least one entry in `MARU_ENTRIES`.
+   - Look for the first directory in `LEGACY_DIRS` that has at least one entry in `CLASSIFY_ENTRIES`.
    - If found (e.g. `<appData>/Maru`) and `target` already has stale pre-rename data (no `.migrated-from-maru` marker):
-     - If `target` has no active newer data, or when migrating from `Maru` whose newest `device.json` / `connection.json` mtime is newer than `target`'s (or `target` lacks `device.json`), remove/replace stale `MARU_ENTRIES` and `Local Storage` in `target` (or clear the stale target folder cleanly) before copying from `Maru`, so stale pre-rename `Classify` data is never silently loaded.
-     - Copy all present `MARU_ENTRIES` plus `Local Storage` (if present in source) with `recursive: true`, `force: true`, `preserveTimestamps: true`.
+     - If `target` has no active newer data, or when migrating from `Maru` whose newest `device.json` / `connection.json` mtime is newer than `target`'s (or `target` lacks `device.json`), remove/replace stale `CLASSIFY_ENTRIES` and `Local Storage` in `target` (or clear the stale target folder cleanly) before copying from `Maru`, so stale pre-rename `Classify` data is never silently loaded.
+     - Copy all present `CLASSIFY_ENTRIES` plus `Local Storage` (if present in source) with `recursive: true`, `force: true`, `preserveTimestamps: true`.
      - Write `target/.migrated-from-maru` (e.g. JSON with `{ from, at }`).
-   - If no legacy directory has `MARU_ENTRIES`, leave `target` untouched (fresh install) and write `.migrated-from-maru` only if `target` already has `MARU_ENTRIES` or after migration completes.
+   - If no legacy directory has `CLASSIFY_ENTRIES`, leave `target` untouched (fresh install) and write `.migrated-from-maru` only if `target` already has `CLASSIFY_ENTRIES` or after migration completes.
 4. Keep `migrateSettingsFileNames(target)` running on every call as today.
 5. Never delete the source `Maru` folder during app startup migration, so rollback to a previous `Maru.app` build remains safe.
 
@@ -138,6 +138,10 @@ Electron's `safeStorage` stores its encryption key in macOS Keychain under `<APP
 
 - Update repository URLs in `package.json`, `README.md`, `README.ko.md`, `apps/web/*`, and release/update links after the GitHub rename.
 
+### Phase 4: Internal names (#2438)
+
+Internal code identifiers, private npm workspace package names (`@chaeyn/classify-*`, root package `classify`, `packages/classify-jobs`), the mobile native module (`classify-selectable-text`, `ClassifySelectableText*`), assets, scripts, fixtures, and documentation filenames use Classify. Compatibility names stay unchanged: `MARU_*` environment variables, `mcp__maru__*`, `~/.maru`, `maru.db`, the `maru` CLI alias, `skill:maru`, `maru://`, plugin manifests `maru.json` and installed plugin/skill ids, tmux runtime names, protocol wire headers and token prefixes, and stored browser/OS keys.
+
 ## Security and approvals
 
 - Never fall back to storing unencrypted tokens when `safeStorage` fails after the app identity change; always re-prompt/re-pair and re-seal under `Classify Safe Storage`.
@@ -148,7 +152,7 @@ Electron's `safeStorage` stores its encryption key in macOS Keychain under `<APP
 
 1. **Unit tests (`apps/desktop/src/main/identity.test.ts`):**
    - Fresh install with no legacy dirs creates no spurious migration.
-   - Active `Maru` dir with no `Classify` dir copies `MARU_ENTRIES` + `Local Storage`, runs `migrateSettingsFileNames`, and writes `.migrated-from-maru`.
+   - Active `Maru` dir with no `Classify` dir copies `CLASSIFY_ENTRIES` + `Local Storage`, runs `migrateSettingsFileNames`, and writes `.migrated-from-maru`.
    - Active `Maru` dir when a stale pre-rename `Classify` dir already exists (without `.migrated-from-maru`) overwrites stale data with `Maru` data and writes `.migrated-from-maru`.
    - Second launch after `.migrated-from-maru` exists is a no-op and does not overwrite newer `Classify` edits.
    - Source `Maru` directory is not deleted.

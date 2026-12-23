@@ -15,7 +15,7 @@ This spec measures the baseline again, ranks the causes by measured share, and s
 `origin/main` at `b5387320`. Command, run from the repo root:
 
 ```sh
-npm run build -w @chaeyn/maru-server
+npm run build -w @chaeyn/classify-server
 npm run bench:tokens -- --runs 5 --scenario chat,tools,long,memory --wire agent,chat --json base.json --dump dump
 ```
 

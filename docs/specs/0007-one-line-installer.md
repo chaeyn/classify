@@ -3,7 +3,7 @@
 - Status: accepted (public R2 download)
 - Milestone: P (public alpha) / infra
 - Issue: #47, #104, #126
-- Related: PRODUCT.md §12-8, §14; ADR 0003 (desktop packaging); ADR [0011](../adr/0011-desktop-auto-update.md); spec [0027](0027-maru-server.md) §2.1 and plan rows 4.10s, 1.17s (Maru Server)
+- Related: PRODUCT.md §12-8, §14; ADR 0003 (desktop packaging); ADR [0011](../adr/0011-desktop-auto-update.md); spec [0027](0027-classify-server.md) §2.1 and plan rows 4.10s, 1.17s (Maru Server)
 
 ## Goal
 
@@ -16,7 +16,7 @@ SHA-256 checksum, and installs without sudo unless the user is asked and agrees.
 curl -fsSL https://maru.chaeyn.com/install.sh | sh
 ```
 
-The same script installs Maru Server (spec [0027](0027-maru-server.md)) when it
+The same script installs Maru Server (spec [0027](0027-classify-server.md)) when it
 is asked to with `--server`. It builds the server from the source a release
 publishes on the releases host, puts it in a per-user directory, links one `maru` command, and names
 `maru service install` as the next step. It never uses sudo.
@@ -177,7 +177,7 @@ Steps, in order. Steps 1 to 5 write nothing.
    server command, the installer refuses. See "One `maru`" below.
 6. **Verify.** See Security.
 7. **Build.** In a temporary directory inside `MARU_SERVER_DIR`:
-   `npm ci --workspace @chaeyn/maru-server`, `npm run build` for that
+   `npm ci --workspace @chaeyn/classify-server`, `npm run build` for that
    workspace, then `npm ci --omit=dev` for it to drop the build-only packages.
    The desktop workspace is never installed. The built `maru --help` must run.
 8. **Place.** The built tree becomes `<MARU_SERVER_DIR>/app`, replacing the

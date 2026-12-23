@@ -32,7 +32,7 @@ error signal for the two failure checks. It never prints the key.
 
 ```sh
 MARU_WIRE_PROOF=1 ANTHROPIC_API_KEY=… OPENAI_API_KEY=… \
-  npm run proof:wire -w @chaeyn/maru-server -- --save /tmp/maru-wire
+  npm run proof:wire -w @chaeyn/classify-server -- --save /tmp/maru-wire
 ```
 
 | Provider | Key variable | Wire |

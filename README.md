@@ -146,7 +146,7 @@ Requires Node.js 24 or later (`.nvmrc`).
 ```sh
 npm ci
 npm run check                          # the same checks as CI
-npm run dev -w @chaeyn/maru-desktop    # the desktop app with hot reload
+npm run dev -w @chaeyn/classify-desktop    # the desktop app with hot reload
 ```
 
 On Linux, if Electron aborts with a `chrome-sandbox` error, make `node_modules/electron/dist/chrome-sandbox` owned by root with mode 4755.

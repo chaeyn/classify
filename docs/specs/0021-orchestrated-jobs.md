@@ -49,7 +49,7 @@ The bot's own tool work shows in its turn, in the "Worked for" disclosure above 
 
 | In | Out |
 | --- | --- |
-| Spec 0021 + shared `@chaeyn/maru-jobs` schema / validate / control | Copying or patching OpenClaw |
+| Spec 0021 + shared `@chaeyn/classify-jobs` schema / validate / control | Copying or patching OpenClaw |
 | Desktop list + watch + steer/stop/take-control/release over `worker.*` | Replacing tmux run attach (spec 0005) — Workers reuse it for take control |
 | Skill CLI + launcher control pickup + optional cloud/CI adapters | Mandatory cloud credentials in Maru |
 | Workers UI (inline rows, Worker pane, roster subtitle, rail list, stale, events) | Multi-human shared bots |
@@ -95,7 +95,7 @@ A Worker is a `workers` row on Maru Server (spec 0027 §3.2), read and written t
 | `placement` | Why the Worker ran where it did ("pinned for this job", "most free memory", …). |
 | Secrets | Forbidden in title, progress, links, or any other field (the validator rejects common token shapes) |
 
-Package: `@chaeyn/maru-jobs` keeps the schema helpers the skill CLI and the adapters share (stale TTL, roster pick). The server owns the rows.
+Package: `@chaeyn/classify-jobs` keeps the schema helpers the skill CLI and the adapters share (stale TTL, roster pick). The server owns the rows.
 
 ### Control
 
@@ -173,7 +173,7 @@ Owner decision on #2390 (2026-12-22, option A). The approval shape is the `ask` 
 
 | Part | Delivers | Base |
 | --- | --- | --- |
-| 1 (this PR) | Spec 0021 Workers + `@chaeyn/maru-jobs` helpers + Desktop list/watch/control over `worker.*` | `main` |
+| 1 (this PR) | Spec 0021 Workers + `@chaeyn/classify-jobs` helpers + Desktop list/watch/control over `worker.*` | `main` |
 | 2 | `skills/maru-jobs` CLI (presented as Workers), launcher control pickup, optional Cursor Cloud / GitHub adapters + tests | part 1 |
 | 3 | Inline Worker rows, Worker pane + controls, roster subtitle, Workers rail, stale + system events | part 2 |
 

@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-12-12
 - Issue: #1736
-- Related: [ADR 0021](0021-notes-in-an-obsidian-vault.md), spec [0052](../specs/0052-notes-vault.md) §6, spec [0038](../specs/0038-main-device.md), spec [0027](../specs/0027-maru-server.md) §3.2
+- Related: [ADR 0021](0021-notes-in-an-obsidian-vault.md), spec [0052](../specs/0052-notes-vault.md) §6, spec [0038](../specs/0038-main-device.md), spec [0027](../specs/0027-classify-server.md) §3.2
 
 ## Context
 
