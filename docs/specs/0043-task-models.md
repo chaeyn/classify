@@ -9,6 +9,8 @@ Updated 2026-12-14 for issue #1887: an automatic tier stores a model-only primar
 
 Updated 2026-12-22 for issue #2381: a bot or a folder can hold a standing default Worker engine and model, applied when `worker.start` omits those flags.
 
+Updated 2026-12-23 for issue #2453: text-only is the default model capability. On an image turn, a head model that cannot see images is replaced by the vision-capable entries of the Visual chain in order when any exist, else the vision-capable entries of the resolved turn chain, else the chain stays unchanged.
+
 ## Goal
 
 Give every bot, chat, and background job one shared place to choose a model. Five tiers cover the work: Default, Fast, Standard, Deep, and Visual. A person connects an account once and each tier fills itself. Changing a tier updates every bot, routine, and worker that names it.
@@ -20,7 +22,7 @@ Give every bot, chat, and background job one shared place to choose a model. Fiv
 - When I remove an account, only the tiers that used it pick again. A tier I set by hand stays, as long as its model still works.
 - Side work (summaries, titles, memory, check-in triage) uses Fast. Compaction uses Fast even when the bot's own model is unchanged.
 - A bot, routine, or worker set to Deep uses the Deep model and effort. A concrete model on that bot still wins.
-- A turn that includes an image, on a model that cannot see images, is answered by Visual.
+- A turn that includes an image, on a model that cannot see images, goes to a model that can see images: first among the Visual chain, then among the turn's own chain.
 - The last model I pick in a chat becomes the default for the next new chat. I can switch that off.
 
 ## Scope
@@ -31,7 +33,7 @@ Give every bot, chat, and background job one shared place to choose a model. Fiv
 | Auto-fill from connected accounts, hand-set tiers, and reset to automatic | Ranking a tier from the wording of a task |
 | Bots, routines, and workers naming a tier | Rewriting the New bot dialog |
 | Fast for compaction, titles, memory extraction, check-in triage, and the skill reflector | Greeting wakes, which stay on the bot's chain |
-| Visual when the current model has `images: false` and the turn has an image | An image generation tool. The row stays hidden until one exists |
+| A vision-capable model when the current model has `images: false` and the turn has an image | An image generation tool. The row stays hidden until one exists |
 | Desktop Task models section under Account | New provider icons or the Providers layout |
 
 ## Design
@@ -56,6 +58,8 @@ The settings value also carries `imageTool` (derived, not stored) and an optiona
 ### Ranking
 
 One table beside `models/catalog.ts` maps a family to a rank. A new family is one row. More specific ids (a mini model) are checked before the parent family. Strength is family rank, then the newest version inside that family. The lightest model is the newest version of the lowest family.
+
+Text-only is the default capability. An unknown model id has `images: false`. Known vision families (Claude, OpenAI vision models, Gemini) have `images: true`; provider model lists do not claim image input on their own.
 
 Across the usable models of connected accounts:
 
@@ -96,7 +100,7 @@ A bot or routine field `tier` is omitted when null. Setting a tier clears a conc
 
 A model-only entry in any of these chains expands at turn time to every account that serves the model, ordered by remaining usage, with the existing usage-limit skip. An entry with an account stays pinned. See spec [0086](0086-model-only-picks.md).
 
-Effort for the turn is the conversation effort, then the bot effort, then the effort of the tier that supplied the chain, then the account default. A concrete chain does not take a tier's effort. Compaction uses Fast's model and effort when Fast has a model, and otherwise the turn's model. An image attachment on a head model with `images: false` replaces the chain with Visual when Visual can see images, and uses Visual's effort unless the conversation set one. When the head account no longer exists, the chain falls back to Default when Default's account exists.
+Effort for the turn is the conversation effort, then the bot effort, then the effort of the tier that supplied the chain, then the account default. A concrete chain does not take a tier's effort. Compaction uses Fast's model and effort when Fast has a model, and otherwise the turn's model. When the head account no longer exists, the chain falls back to Default when Default's account exists. On an image turn with a head model whose `images` is false, the chain becomes the Visual chain's vision-capable entries in order when any exist, and uses Visual's effort unless the conversation set one; otherwise the chain becomes the resolved turn chain's vision-capable entries when any exist; otherwise the chain stays unchanged.
 
 A worker `model` that is a tier name resolves to that tier's model id at launch. Any other string is a concrete model id. An empty tier fails the launch with a clear error.
 
@@ -125,7 +129,8 @@ Tiers store account ids and model ids, never secrets. The model menu lists only 
 - One Claude account fills all five tiers at effort medium: Deep and Visual are Opus, Standard and Default are Sonnet, Fast is Haiku, and fallbacks are empty.
 - A second provider adds fallbacks and does not replace a usable automatic primary. A first fill with both accounts present picks the rule's primary.
 - Removing an account re-picks only tiers that named it. A hand-set tier is kept and does not gain fallbacks. A dead hand-set model is re-picked and `change` is set.
-- Resolution: a Deep bot uses Deep's model and effort; a concrete chain wins; a routine tier wins over the bot chain; a conversation override is the head; a removed provider falls back to Default; an image on a model with `images: false` uses Visual; Fast is the compaction model; a check-in uses Fast and a greeting does not.
+- Resolution: a Deep bot uses Deep's model and effort; a concrete chain wins; a routine tier wins over the bot chain; a conversation override is the head; a removed provider falls back to Default; an image on a model with `images: false` uses the vision-capable entries of Visual first, else the turn chain's vision-capable entries, else keeps the chain; Fast is the compaction model; a check-in uses Fast and a greeting does not.
+- Capability: unknown model ids and provider-listed models without a known vision family are text-only; Claude, GPT vision models, and Gemini are vision-capable.
 - Worker defaults: a bot default engine and tier model apply to a start that omits both flags, and a folder default covers a subfolder and beats the bot default. Explicit flags win, a model-only default pairs with an explicit engine, and clearing the defaults returns the old behavior.
 - The desktop section lists the five rows, shows `change`, hides the image generation row, and reset calls the server.
 
