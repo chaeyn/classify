@@ -84,7 +84,7 @@ A Worker is a `workers` row on Maru Server (spec 0027 §3.2), read and written t
 | Field | Rules |
 | --- | --- |
 | `id` | Server id |
-| `kind` | `terminal` · `local-agent` · `cloud-agent` · `ci` · `pr` · `other` (spec 0027 §2.3; no `subagent` and no `cron`) |
+| `kind` | `terminal` · `local-agent` · `cloud-agent` · `ci` · `pr` · `command` · `other` (spec 0027 §2.3, spec [0112](0112-command-workers.md); no `subagent` and no `cron`) |
 | `status` | `queued` · `running` · `waiting` · `blocked` · `done` · `failed` · `cancelled` · `stale` |
 | `device` | The device the Worker runs on, and its folder (spec 0027 §2.12) |
 | `capabilities` | Optional; defaults from kind. Values: `steer` · `stop` · `rerun` · `terminal` · `transcript` |

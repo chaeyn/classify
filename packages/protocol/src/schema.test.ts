@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { METHODS, pairRequest, pairResponse } from "./methods.js";
-import { account, chain, connectionTool, connector, conversation, effort, filePath, id, isBackgroundUsage, MAX_CHAIN_ENTRIES, MAX_USAGE_WINDOWS, message, permissionMode, slug, teamSeat, timestamp } from "./model.js";
+import { account, chain, connectionTool, connector, conversation, effort, filePath, id, isBackgroundUsage, MAX_CHAIN_ENTRIES, MAX_USAGE_WINDOWS, message, permissionMode, slug, teamSeat, timestamp, worker } from "./model.js";
 import { array, jsonValue, jsonValueOf, nullable, object, parse, string, tagged } from "./schema.js";
 
 describe("field rules", () => {
@@ -75,6 +75,81 @@ describe("field rules", () => {
     const older = { permission: "guarded", effort: null, device: null, folder: "/srv/work" };
     expect(parse(METHODS["settings.get"].result, older, "open").ok).toBe(true);
     expect(parse(METHODS["settings.update"].params, { key: "k-rs", replySuggest: false }).ok).toBe(true);
+  });
+
+  it("accepts a command Worker with command fields and optional prompt", () => {
+    const start = METHODS["worker.start"].params;
+    const base = { id: "worker-1", title: "Train", kind: "command", command: "python train.py" };
+    expect(parse(start, base).ok).toBe(true);
+    expect(parse(start, { ...base, prompt: "Run training", progressFile: "reports/progress.md", progressEverySeconds: 15 }).ok).toBe(true);
+    expect(parse(start, { ...base, command: undefined }).ok).toBe(false);
+    for (const field of ["engine", "model", "account", "adapter", "worktree"] as const) {
+      const value =
+        field === "adapter"
+          ? { name: "cursor-cloud", agentId: "agent-1" }
+          : field === "worktree"
+            ? true
+            : field === "model"
+              ? "model-a"
+              : field === "account"
+                ? "claude-2"
+                : "claude";
+      expect(parse(start, { ...base, [field]: value }).ok, field).toBe(false);
+    }
+    for (const progressFile of ["/abs.md", "../out.md", "a/../../out.md", "bad\nmode", "bad\0nul", "."]) {
+      expect(parse(start, { ...base, progressFile }).ok, progressFile).toBe(false);
+    }
+    expect(parse(start, { ...base, progressFile: "reports/../progress.md" }).ok).toBe(true);
+    expect(parse(start, { ...base, progressEverySeconds: 0 }).ok).toBe(false);
+    expect(parse(start, { ...base, progressEverySeconds: 301 }).ok).toBe(false);
+  });
+
+  it("refuses command fields on other Worker kinds", () => {
+    const start = METHODS["worker.start"].params;
+    const base = { id: "worker-1", title: "Review", kind: "local-agent", prompt: "Review" };
+    for (const [field, value] of [
+      ["command", "echo hi"],
+      ["progressFile", "progress.md"],
+      ["progressEverySeconds", 10],
+    ] as const) {
+      expect(parse(start, { ...base, [field]: value }).ok, field).toBe(false);
+    }
+  });
+
+  it("caps Worker progress at 4000 characters and accepts command fields on a Worker row", () => {
+    const update = METHODS["worker.update"].params;
+    const base = { id: "worker-1", key: "k", progress: "x".repeat(4000) };
+    expect(parse(update, base).ok).toBe(true);
+    expect(parse(update, { ...base, progress: "x".repeat(4001) }).ok).toBe(false);
+    const row = {
+      id: "worker-1",
+      bot: "bot-test",
+      conversation: "conv-main",
+      turn: null,
+      kind: "command",
+      engine: null,
+      prompt: "Run command: echo hi",
+      status: "running",
+      title: "Hello",
+      progress: "x".repeat(4000),
+      activity: "Hello",
+      stopRequested: false,
+      seen: true,
+      device: "dev-1",
+      folder: "/srv/work",
+      placement: null,
+      tmux: "maru-w-worker-1:20260102-0304-run-command-echo-hi",
+      transcript: null,
+      capabilities: ["stop", "rerun", "terminal"],
+      links: null,
+      command: "echo hi",
+      progressFile: ".classify-progress.md",
+      progressEverySeconds: 10,
+      startedAt: "2026-01-02T03:04:05.000Z",
+      updatedAt: "2026-01-02T03:04:05.000Z",
+    };
+    expect(parse(worker, row).ok).toBe(true);
+    expect(parse(worker, { ...row, progress: "x".repeat(4001) }).ok).toBe(false);
   });
 
   it("takes an optional worktree flag on worker.start and on settings", () => {

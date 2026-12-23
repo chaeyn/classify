@@ -12,7 +12,7 @@ import { relayTranscriptRows } from "./transcript.js";
 import { readWorker, settleWorker } from "./workers.js";
 
 const EVENT_BATCH = 200;
-const PROGRESS_MAX = 2000;
+const PROGRESS_MAX = 4000;
 
 const pulls = new WeakMap<DatabaseSync, Map<string, Promise<void>>>();
 

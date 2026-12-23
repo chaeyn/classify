@@ -1204,12 +1204,12 @@ async function runShell(
     const limitMs = shellLimitMs();
     const limitTimer: ReturnType<typeof setTimeout> | undefined = setTimeout(() => {
       killGroup(child.pid);
-      complete(null, `\n[shell call killed after ${String(limitMs / 1000)}s; output above is what it had printed]\n`);
+      complete(null, `\n[shell call killed after ${String(limitMs / 1000)}s; output above is what it had printed]\n[Start a command Worker for work that takes this long: classify worker start --kind command]\n`);
     }, limitMs);
     limitTimer.unref();
     child.once("exit", (code) => {
       exitTimer = setTimeout(() => {
-        complete(code, "\n[the command exited, but a background process still holds its output; returned without waiting for it]\n");
+        complete(code, "\n[the command exited, but a background process still holds its output; returned without waiting for it]\n[Use a command Worker for long work: classify worker start --kind command]\n");
       }, SHELL_DRAIN_MS);
       exitTimer.unref();
     });

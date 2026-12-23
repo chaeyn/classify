@@ -23,6 +23,7 @@ export const WORKER_KINDS = [
   "cloud-agent",
   "ci",
   "pr",
+  "command",
   "cron",
   "other",
 ] as const;

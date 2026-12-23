@@ -35,7 +35,7 @@ import { promptWithWorkerHint } from "./worker-hint.js";
 const ACP_LIVE_CAPABILITIES: Worker["capabilities"] = ["steer", "stop", "rerun"];
 
 const ENDED_CAPABILITIES: Worker["capabilities"] = ["rerun"];
-const PROGRESS_MAX = 2000;
+const PROGRESS_MAX = 4000;
 const PROCESS_GONE = "the worker's agent process is gone";
 export const ACP_RESTART_PROGRESS = "Classify Server restarted, so the worker's agent process ended";
 

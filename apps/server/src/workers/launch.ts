@@ -10,6 +10,7 @@ import {
   isWindowAlive,
   isWorkerSession,
   launch,
+  launchCommand,
   parseRunId,
   parseTmuxTarget,
   remotePath,
@@ -52,6 +53,15 @@ import { joinedDeviceOf, requireWorkerDevice, resumeOnJoined, startOnJoined, ste
 import { devicesWithRunningWorker, pullWorkerEvents } from "./joined-events.js";
 import { activeFolderWorker, placeWorker, type PlaceDevice, type PlaceInput, type Placement } from "./place.js";
 import { workerDefaultsFor } from "./defaults.js";
+import { commandStartFields } from "./command.js";
+import {
+  dueCommandWorkers,
+  noteCommandRead,
+  readCommandReportNow,
+  readCommandSources,
+  resetCommandProgress,
+  resolveCommandReport,
+} from "./command-progress.js";
 import { createWorkerWorktree } from "./worktree.js";
 import { applyRunFact, ENDED_CAPABILITIES } from "./apply.js";
 import { continueOnLimit } from "./switch.js";
@@ -113,7 +123,8 @@ export const WORKER_RUN_ENGINES: Readonly<Record<string, LaunchEngine>> = {
 export const WORKER_LAUNCHERS: readonly string[] = [...Object.keys(WORKER_RUN_ENGINES), ...ACP_ENGINE_NAMES];
 
 const LIVE_CAPABILITIES: Worker["capabilities"] = ["steer", "stop", "rerun", "terminal"];
-const PROGRESS_MAX = 2000;
+const COMMAND_LIVE_CAPABILITIES: Worker["capabilities"] = ["stop", "rerun", "terminal"];
+const PROGRESS_MAX = 4000;
 const FOLLOW_UP_FILE = ".follow_up";
 const WATCH_INTERVAL_MS = 2_000;
 const FINISHED_WATCH_INTERVAL_MS = 30_000;
@@ -125,7 +136,8 @@ export const RESUME_PROMPT = "You now run on another Claude account. Continue th
 const STOP_POLL_MS = 100;
 const TERMINAL_GONE = "the worker's terminal is gone";
 const HOME_FOLDER = "~";
-const LAUNCH_KINDS: ReadonlySet<Worker["kind"]> = new Set(["terminal", "local-agent"]);
+const LAUNCH_KINDS: ReadonlySet<Worker["kind"]> = new Set(["terminal", "local-agent", "command"]);
+const COMMAND_ON_JOINED = "command Workers run on the primary or an ssh device";
 const BYTES_PER_GIB = 1024 ** 3;
 const MIN_WORKER_LIMIT = 2;
 
@@ -224,6 +236,7 @@ export function runEngineOf(engine: string | null): LaunchEngine {
 
 export async function startWorkerNow(host: WorkerHost, caller: Caller, asked: Params<"worker.start">): Promise<Worker> {
   const fresh = readWorker(host.db, asked.id) === null;
+  if (fresh) commandStartFields(asked);
   const params = routedStart(host, caller, fresh ? applyWorkerDefaults(host, caller, asked) : asked);
   const launching = launchesOnStart(params);
   if (launching && fresh && params.device !== undefined && readDevice(host.db, params.device) === null) {
@@ -263,7 +276,7 @@ function applyWorkerDefaults(
   caller: Caller,
   params: Params<"worker.start">,
 ): Params<"worker.start"> {
-  if (!LAUNCH_KINDS.has(params.kind) || params.status !== undefined || params.adapter !== undefined) return params;
+  if (params.kind === "command" || !LAUNCH_KINDS.has(params.kind) || params.status !== undefined || params.adapter !== undefined) return params;
   if (params.engine !== undefined && params.model !== undefined) return params;
   const bot = caller.kind === "bot" ? caller.botId : (params.bot ?? "");
   const folder = params.folder ?? readSettings(host.db).folder ?? HOME_FOLDER;
@@ -279,7 +292,7 @@ function applyWorkerDefaults(
 }
 
 function routedStart(host: WorkerHost, caller: Caller, params: Params<"worker.start">): Params<"worker.start"> {
-  if (!LAUNCH_KINDS.has(params.kind) || params.status !== undefined || params.adapter !== undefined) return params;
+  if (params.kind === "command" || !LAUNCH_KINDS.has(params.kind) || params.status !== undefined || params.adapter !== undefined) return params;
   const route = routeClaudeWorker(host.db, { engine: params.engine, account: params.account, bot: caller.kind === "bot" ? caller.botId : params.bot });
   if (route === null) return params;
   return { ...params, engine: route.engine, account: route.account };
@@ -290,17 +303,33 @@ async function placeStart(
   caller: Caller,
   params: Params<"worker.start">,
 ): Promise<{ readonly folder: string; readonly placement: Placement }> {
-  await agentsReady(host);
-  await recheckMissingAgent(host, params.engine);
+  const command = params.kind === "command";
+  if (!command) {
+    await agentsReady(host);
+    await recheckMissingAgent(host, params.engine);
+  }
   const settings = readSettings(host.db);
   const folder = params.folder ?? settings.folder ?? HOME_FOLDER;
   await refreshSshCapacity(host.db, host.now, host.probeCapacity ?? sshCapacityProbe(host.dataDir, host.runEnv));
   const bot = caller.kind === "bot" ? caller.botId : (params.bot ?? "");
   const jobDevice = params.device ?? (params.account === undefined ? null : primaryDeviceId(host.db));
-  const placement = placeWorker(placeInputOf(host, bot, folder, jobDevice, settings.device, params.engine ?? null, params.account ?? null));
+  const placement = placeWorker(
+    placeInputOf(host, bot, folder, jobDevice, settings.device, params.engine ?? null, params.account ?? null, command),
+  );
   if (params.device !== undefined && !placement.placed) throw new MethodError("conflict", waitingProgressOf(placement));
   if (!placement.placed) return { folder, placement };
   const device = requireWorkerDevice(host.db, placement.device);
+  if (command) {
+    if (device.kind === "joined") throw new MethodError("conflict", COMMAND_ON_JOINED);
+    const occupant = activeFolderWorker(activeWorkersWithFolder(host.db, device.id), device.id, folder);
+    if (occupant !== null) {
+      throw new MethodError(
+        "conflict",
+        `a Worker ${occupant.id} is already running in ${folder} on the device ${device.name}. Start with worktree to use its own git worktree, or choose another folder.`,
+      );
+    }
+    return { folder, placement };
+  }
   const launched = await worktreeFolderFor(host, device, folder, params, settings.worktree === true);
   if (launched !== null) return { folder: launched, placement };
   const occupant = activeFolderWorker(activeWorkersWithFolder(host.db, device.id), device.id, folder);
@@ -349,7 +378,7 @@ function engineOf(engine: string | null | undefined): WorkerEngine | null {
 
 function assertTakesEnv(db: DatabaseSync, caller: Caller, params: Params<"worker.start">, now: string): void {
   if (!launchesOnStart(params)) {
-    throw new MethodError("invalid_params", "--env goes only to a terminal or local-agent Worker that Classify launches");
+    throw new MethodError("invalid_params", "--env goes only to a Worker that Classify launches");
   }
   assertLendable(
     db,
@@ -405,13 +434,22 @@ export function placeInputOf(
   defaultDevice: string | null,
   engine: string | null = null,
   account: string | null = null,
+  command = false,
 ): PlaceInput {
   const pins = listPins(host.db);
   const freeMemory = readFreeMemory(host.db);
   const local = localCapacityOf(host);
   return {
     devices: listDevices(host.db).map((device) =>
-      placeDeviceOf(host, device, folder, freeMemory.get(device.id) ?? null, agentProblem(host.db, device, engine, account), local),
+      placeDeviceOf(
+        host,
+        device,
+        folder,
+        freeMemory.get(device.id) ?? null,
+        command ? null : agentProblem(host.db, device, engine, account),
+        local,
+        command,
+      ),
     ),
     folder,
     jobDevice,
@@ -419,7 +457,7 @@ export function placeInputOf(
     botPin: pins.find((pin) => pin.scope === "bot" && pin.target === botId)?.device ?? null,
     botChoice: readBot(host.db, botId)?.device ?? null,
     defaultDevice,
-    memoryFloor: ENGINE_MEMORY_FLOOR[workerEngineName(engine) ?? ""] ?? null,
+    memoryFloor: command ? null : (ENGINE_MEMORY_FLOOR[workerEngineName(engine) ?? ""] ?? null),
   };
 }
 
@@ -430,6 +468,7 @@ function placeDeviceOf(
   reported: number | null,
   engineProblem: string | null,
   local: LocalCapacity,
+  command = false,
 ): PlaceDevice {
   const primary = device.kind === "primary";
   const online = primary || device.state !== "offline";
@@ -437,10 +476,11 @@ function placeDeviceOf(
   const loadPerCore = loadPerCoreOf(device, primary ? local : null);
   const cores = primary ? local.cores : device.capacity?.cores;
   const workspace = primary ? folderExists(host, folder) : undefined;
+  const problem = command && device.kind === "joined" && !device.revoked ? COMMAND_ON_JOINED : problemWith(device);
   return {
     id: device.id,
     primary,
-    problem: problemWith(device),
+    problem,
     freeMemory,
     name: device.name,
     online,
@@ -510,9 +550,10 @@ export function launchesOnStart(
 ): boolean {
   const asked = params.folder !== undefined || params.device !== undefined || params.worktree !== undefined;
   if (!LAUNCH_KINDS.has(params.kind) || params.status !== undefined || params.adapter !== undefined) {
-    if (asked) throw new MethodError("invalid_params", "only a terminal or local-agent worker with no status and no adapter takes a folder, a device, or a worktree");
+    if (asked) throw new MethodError("invalid_params", "only a terminal, local-agent, or command worker with no status and no adapter takes a folder, a device, or a worktree");
     return false;
   }
+  if (params.kind === "command") return true;
   if (asked && !hasLauncher(params.engine)) runEngineOf(params.engine ?? null);
   return hasLauncher(params.engine);
 }
@@ -526,11 +567,13 @@ interface WorkerLaunchOptions {
   readonly resume?: WorkerResume;
   readonly prompt?: string;
   readonly previous?: string;
+  readonly clearProgress?: boolean;
 }
 
 export async function launchWorker(host: WorkerHost, id: string, place: WorkerPlace, options: WorkerLaunchOptions = {}): Promise<Worker> {
   const worker = readWorker(host.db, id);
   if (worker === null) throw new MethodError("not_found", `no worker ${id}`);
+  if (worker.kind === "command") return launchCommandWorker(host, worker, place, options);
   if (isSdkWorkerEngine(worker.engine)) return launchSdkWorker(host, worker, place, (h, pid, p) => launchWorker(h, pid, p));
   if (isAcpWorker(worker)) return launchAcpWorker(host, worker, place);
   const engine = runEngineOf(worker.engine);
@@ -598,6 +641,67 @@ export async function launchWorker(host: WorkerHost, id: string, place: WorkerPl
     ...(outcome.ok
       ? { status: "running", progress: null, tmux: `${launchedPlace.session}:${outcome.id}`, capabilities: LIVE_CAPABILITIES }
       : { status: "failed", progress: outcome.reason.slice(0, PROGRESS_MAX), tmux: null, capabilities: ENDED_CAPABILITIES }),
+  });
+  host.hub.flush();
+  return settled;
+}
+
+async function launchCommandWorker(
+  host: WorkerHost,
+  worker: Worker,
+  place: WorkerPlace,
+  options: WorkerLaunchOptions,
+): Promise<Worker> {
+  const device = requireWorkerDevice(host.db, place.device);
+  if (device.kind !== "primary" && device.kind !== "ssh") {
+    throw new MethodError("invalid_params", COMMAND_ON_JOINED);
+  }
+  if (worker.command === undefined) throw new MethodError("invalid_params", "a command Worker needs command");
+  const env = { ...(await readLent(host.db, host.secrets, lentNamesOf(host.db, worker.id))) };
+  const opened = openSource(device, host.dataDir, host.runEnv);
+  const launchedPlace = { ...opened.place, session: workerSession(worker.id) };
+  const outcome = await launchCommand(
+    opened.source,
+    launchedPlace,
+    {
+      folder: place.folder,
+      command: worker.command,
+      progress: worker.progressFile ?? ".classify-progress.md",
+      workerId: worker.id,
+      clearProgress: options.clearProgress === true,
+      ...(Object.keys(env).length === 0 ? {} : { env }),
+    },
+    host.now(),
+  );
+  if (!outcome.ok) {
+    const failed = settleWorker(host, worker.id, {
+      device: device.id,
+      folder: place.folder,
+      stopRequested: false,
+      ...(place.reason === undefined ? {} : { placement: place.reason }),
+      status: "failed",
+      progress: outcome.reason.slice(0, PROGRESS_MAX),
+      activity: null,
+      tmux: null,
+      capabilities: ENDED_CAPABILITIES,
+    });
+    host.hub.flush();
+    return failed;
+  }
+  const logPath = posix.join(opened.place.root, outcome.id, "output.log");
+  const links = { ...(worker.links ?? {}), logPath };
+  resetCommandProgress(host.db, worker.id);
+  const settled = settleWorker(host, worker.id, {
+    device: device.id,
+    folder: place.folder,
+    stopRequested: false,
+    ...(place.reason === undefined ? {} : { placement: place.reason }),
+    status: "running",
+    progress: null,
+    activity: null,
+    tmux: `${launchedPlace.session}:${outcome.id}`,
+    capabilities: COMMAND_LIVE_CAPABILITIES,
+    links,
   });
   host.hub.flush();
   return settled;
@@ -708,6 +812,7 @@ export async function readSourceRunFact(source: RunsSource, id: RunId): Promise<
 export async function checkWorker(host: WorkerHost, id: string, followUp = false): Promise<Worker | null> {
   const seen = readWorker(host.db, id);
   if (seen === null || seen.tmux === null) return seen;
+  if (seen.kind === "command") return checkCommand(host, seen);
   if (joinedDeviceOf(host.db, seen) !== null) return seen;
   const reading = await readRunReading(host, seen);
   const worker = readWorker(host.db, id);
@@ -719,6 +824,66 @@ export async function checkWorker(host: WorkerHost, id: string, followUp = false
 interface RunReading {
   readonly view: RunView;
   readonly reopened: boolean;
+  readonly exitCode: number | null;
+}
+
+interface CommandTerminal {
+  readonly status: "done" | "failed" | "cancelled";
+  readonly note: { readonly kind: "exit"; readonly code: number } | { readonly kind: "text"; readonly text: string } | null;
+}
+
+function commandTerminalOf(worker: Worker, reading: RunReading): CommandTerminal | null {
+  if (reading.view.run === "stopped") {
+    return { status: worker.stopRequested ? "cancelled" : "done", note: null };
+  }
+  if (reading.exitCode !== null) {
+    if (worker.stopRequested) return { status: "cancelled", note: null };
+    if (reading.exitCode === 0) return { status: "done", note: null };
+    return { status: "failed", note: { kind: "exit", code: reading.exitCode } };
+  }
+  if (reading.view.run === "running") return null;
+  if (worker.stopRequested) return { status: "cancelled", note: null };
+  return { status: "failed", note: { kind: "text", text: "terminal closed without an exit code" } };
+}
+
+function progressWithNote(report: string, note: string): string {
+  const separator = "\n\n";
+  const marker = "\n[report clipped]";
+  const room = PROGRESS_MAX - separator.length - note.length;
+  if (report.length <= room) return `${report}${separator}${note}`;
+  const head = report.slice(0, Math.max(0, room - marker.length)).replace(/\n+$/u, "");
+  return `${head}${marker}${separator}${note}`;
+}
+
+async function checkCommand(host: WorkerHost, seen: Worker): Promise<Worker | null> {
+  if (FINISHED_WORKER_STATUSES.has(seen.status)) return seen;
+  const reading = await readRunReading(host, seen);
+  const worker = readWorker(host.db, seen.id);
+  if (worker === null || reading === null || worker.tmux !== seen.tmux) return worker;
+  if (FINISHED_WORKER_STATUSES.has(worker.status)) return worker;
+  const terminal = commandTerminalOf(worker, reading);
+  if (terminal === null) return worker;
+  const finalReport = await readCommandReportNow(host, worker);
+  const changed = finalReport?.changed === true && finalReport.progress !== null;
+  const report = changed ? finalReport.progress : worker.progress;
+  const activity = changed ? finalReport.activity : worker.activity;
+  let progress = report;
+  if (terminal.status === "failed" && terminal.note !== null) {
+    const note = terminal.note.kind === "exit" ? `Failed with exit code ${String(terminal.note.code)}` : terminal.note.text;
+    progress = report !== null && report !== ""
+      ? progressWithNote(report, note)
+      : terminal.note.kind === "exit"
+        ? `exit code ${String(terminal.note.code)}`
+        : terminal.note.text;
+  }
+  const settled = settleWorker(host, worker.id, {
+    status: terminal.status,
+    progress,
+    activity,
+    capabilities: ENDED_CAPABILITIES,
+  });
+  host.hub.flush();
+  return settled;
 }
 
 async function readRunReading(host: WorkerHost, worker: Worker): Promise<RunReading | null> {
@@ -733,16 +898,16 @@ async function readRunReading(host: WorkerHost, worker: Worker): Promise<RunRead
 
 async function readSourceReading(source: RunsSource, id: RunId): Promise<RunReading | null> {
   const record = await source.find(id);
-  if (record === null) return { view: runFactOf(null, { exitCode: null, reopened: false }), reopened: false };
+  if (record === null) return { view: runFactOf(null, { exitCode: null, reopened: false }), reopened: false, exitCode: null };
   const probed = await source.exec("sh -s", probeScript(record.dir));
   if (!probed.ok) return null;
   const probe = parseRunProbe(probed.stdout);
   const preliminary = runFactOf(record.summary, probe);
   if ((preliminary.run !== "interrupted" && preliminary.run !== "gone") || record.target === null) {
-    return { view: preliminary, reopened: probe.reopened };
+    return { view: preliminary, reopened: probe.reopened, exitCode: probe.exitCode };
   }
   const view = correctDeadWindow(record.summary, probe, await confirmWindow(source, record.target));
-  return view === null ? null : { view, reopened: probe.reopened };
+  return view === null ? null : { view, reopened: probe.reopened, exitCode: probe.exitCode };
 }
 
 async function confirmWindow(source: RunsSource, target: TmuxTarget): Promise<boolean | null> {
@@ -1124,7 +1289,8 @@ function exitCodeOf(raw: string): number {
 }
 
 function placeOf(worker: Worker): WorkerPlace | null {
-  if (!hasLauncher(worker.engine) || worker.device === null || worker.folder === null) return null;
+  if (worker.kind !== "command" && !hasLauncher(worker.engine)) return null;
+  if (worker.device === null || worker.folder === null) return null;
   return { device: worker.device, folder: worker.folder };
 }
 
@@ -1140,6 +1306,7 @@ function fallbackRerun(host: WorkerHost, worker: Worker, reason: string): RerunD
 }
 
 async function rerunDecision(host: WorkerHost, worker: Worker): Promise<RerunDecision> {
+  if (worker.kind === "command") return {};
   const previous = worker.tmux;
   if (previous === null) return {};
   if (worker.device === null || isSdkWorkerEngine(worker.engine) || isAcpWorker(worker)) return {};
@@ -1181,6 +1348,7 @@ function relaunch(host: WorkerHost, worker: Worker, place: WorkerPlace): Promise
       ...(decision.resume === undefined ? {} : { resume: decision.resume }),
       ...(decision.prompt === undefined ? {} : { prompt: decision.prompt }),
       ...(decision.previous === undefined ? {} : { previous: decision.previous }),
+      ...(worker.kind === "command" ? { clearProgress: true } : {}),
     });
   })().finally(() => active.delete(worker.id));
   active.set(worker.id, next);
@@ -1204,6 +1372,7 @@ async function dropWindow(host: WorkerHost, worker: Worker): Promise<void> {
 async function watchAll(host: WorkerHost): Promise<void> {
   try {
     await Promise.all(dueWorkerIds(host).map((id) => watchOne(host, id)));
+    await watchCommandReports(host);
   } catch {
     return;
   }
@@ -1211,6 +1380,38 @@ async function watchAll(host: WorkerHost): Promise<void> {
   watchAcpProgress(host);
   reapIdleWorkerAgents(host);
   void watchWorkerPrs(host);
+}
+
+function runningCommandWorkers(host: WorkerHost): Worker[] {
+  const rows = host.db
+    .prepare("SELECT id FROM workers WHERE kind = 'command' AND status = 'running' AND tmux_target IS NOT NULL")
+    .all();
+  const workers: Worker[] = [];
+  for (const row of rows) {
+    const worker = readWorker(host.db, text(row, "id"));
+    if (worker !== null && worker.kind === "command" && worker.status === "running") workers.push(worker);
+  }
+  return workers;
+}
+
+export async function watchCommandReports(host: WorkerHost): Promise<void> {
+  const nowMs = host.now().getTime();
+  const due = dueCommandWorkers(host, runningCommandWorkers(host), nowMs);
+  if (due.length === 0) return;
+  const reads = await readCommandSources(host, due);
+  let changed = false;
+  for (const candidate of due) {
+    const raw = reads.get(candidate.id);
+    if (raw === undefined) continue;
+    noteCommandRead(host.db, candidate.id, nowMs);
+    const current = readWorker(host.db, candidate.id);
+    if (current === null || current.kind !== "command" || current.status !== "running") continue;
+    const resolved = resolveCommandReport(host.db, current, raw);
+    if (!resolved.changed || resolved.progress === null) continue;
+    settleWorker(host, current.id, { progress: resolved.progress, activity: resolved.activity });
+    changed = true;
+  }
+  if (changed) host.hub.flush();
 }
 
 function dueWorkerIds(host: WorkerHost): string[] {
@@ -1245,6 +1446,15 @@ async function pullJoinedWorkerEvents(host: WorkerHost): Promise<void> {
 
 async function watchOne(host: WorkerHost, id: string): Promise<void> {
   try {
+    const seen = readWorker(host.db, id);
+    if (seen?.kind === "command") {
+      const worker = await checkWorker(host, id);
+      if (worker === null) return;
+      if (worker.stopRequested && worker.capabilities.includes("stop")) beginStop(host, id);
+      forgetTranscript(host.db, id);
+      resumes.get(host.db)?.delete(id);
+      return;
+    }
     await followClaudeTurn(host, id);
     const limit = takeTranscriptLimit(host.db, id);
     if (limit !== null && (await continueOnLimit(host, id, limit))) return;

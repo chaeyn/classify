@@ -43,6 +43,16 @@ Worker에는 상태가 있어요. **대기 중**, **실행 중**, **기다리는
 
 Worker가 하는 모든 일은 내 승인을 거쳐요. 끝난 Worker는 **완료된 Workers**로 옮겨지고, **숨기기**로 목록에서 치워요.
 
+## 긴 명령을 Worker로 실행하기
+
+학습, 배치 추론, 평가, 긴 빌드처럼 코딩 에이전트가 아닌 작업은 백그라운드 셸 프로세스로 남기지 말고 명령 Worker로 시작해요:
+
+```bash
+classify worker start --kind command --title "Evaluation" --command "python eval.py" --folder ~/work/eval
+```
+
+명령 Worker는 메인 기기나 ssh 기기의 터미널에서 명령을 실행해요. 명령은 `$CLASSIFY_WORKER_PROGRESS`(Worker 폴더의 `.classify-progress.md`가 기본값이고 `--progress-file`로 상대 경로를 정해요), `$CLASSIFY_WORKER_ID`, `$CLASSIFY_RUN_DIR`를 받아요. 서버는 `--progress-every`초(기본 10초)마다 진행 파일을 읽어 Worker 창에 Markdown으로 보여 주고, 파일이 없거나 비어 있으면 명령 출력 로그의 마지막 줄을 보여 줘요. 제목, 인라인 코드로 그린 막대, 표, 할 일 목록을 써 보세요. 예: `` `[████░░] 47%` step 470/1000 ``. 폴링하지 않아도 돼요. 보고서가 바뀌면 서버가 Worker를 갱신하고, 종료 코드가 0이면 **완료**, 아니면 **실패**와 종료 코드로 끝나요. 명령 Worker에는 중지, 다시 실행, 터미널만 있고 steer나 후속 입력창은 없어요. 조인된 기기는 아직 명령 Worker를 실행하지 않으니 메인 기기나 ssh 기기를 써요.
+
 ## 같은 폴더의 Worker 두 개
 
 같은 기기에서 한 폴더에 Worker가 실행 중이면 그 폴더의 두 번째 Worker는 거부돼요. 다른 폴더에서 시작하거나 `--worktree`(`classify worker start ... --worktree`)로 별도 git worktree를 만들어 시작해요. worktree는 저장소 옆 `wt/<worker id>`에 `worker/<worker id>` 브랜치로 만들어지고 Worker는 그곳에서 실행돼요. `classify settings set --worktree on`은 git 폴더의 Worker에 이 설정을 기본값으로 적용하고, `--no-worktree`는 한 번의 시작에 대해 이를 끄요.

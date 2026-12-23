@@ -704,6 +704,34 @@ const sampleHookWithRun = {
   lastRun: { at, result: "quiet" },
 } satisfies Hook;
 
+const sampleCommandWorker = {
+  id: "worker-command",
+  bot: "bot-test",
+  conversation: "conv-main",
+  turn: null,
+  kind: "command",
+  engine: null,
+  prompt: "Run command: python train.py",
+  status: "running",
+  title: "Train",
+  progress: "# Training\n`[██████░░░░░░░░░░] 50%`",
+  activity: "Training",
+  stopRequested: false,
+  seen: true,
+  device: "dev-1",
+  folder: "/srv/work",
+  placement: "most free memory",
+  tmux: "maru-w-worker-command:20260102-0304-run-command-python-train-py",
+  transcript: null,
+  capabilities: ["stop", "rerun", "terminal"],
+  links: { logPath: "/var/lib/maru/runs/20260102-0304-run-command-python-train-py/output.log" },
+  command: "python train.py",
+  progressFile: ".classify-progress.md",
+  progressEverySeconds: 10,
+  startedAt: at,
+  updatedAt: at,
+} satisfies Worker;
+
 const sampleWorker = {
   id: "worker-1",
   bot: "bot-test",
@@ -1501,8 +1529,19 @@ export const METHOD_SAMPLES: MethodSamples = {
       { id: "worker-11", title: "Fix", kind: "local-agent", prompt: "Fix the test", bot: "bot-test", engine: "cursor", folder: "/srv/work" },
       { id: "worker-12", title: "Fix", kind: "local-agent", prompt: "Fix the test", bot: "bot-test", engine: "claude", withoutTeamRules: true },
       { id: "worker-13", title: "Fix", kind: "local-agent", prompt: "Fix the test", bot: "bot-test", engine: "claude", folder: "/srv/work", worktree: true },
+      { id: "worker-14", title: "Train", kind: "command", command: "python train.py", folder: "/srv/work" },
+      {
+        id: "worker-15",
+        title: "Evaluate",
+        kind: "command",
+        command: "sh eval.sh",
+        prompt: "Run the evaluation",
+        folder: "/srv/work",
+        progressFile: "reports/progress.md",
+        progressEverySeconds: 15,
+      },
     ],
-    result: [sampleWorker],
+    result: [sampleWorker, sampleCommandWorker],
   },
   "worker.update": {
     params: [

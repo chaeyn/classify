@@ -117,6 +117,10 @@ import {
   workerPrompt,
   workerRequest,
   workerAdapter,
+  workerCommand,
+  workerProgress,
+  workerProgressEverySeconds,
+  workerProgressFile,
   ADAPTER_NAMES,
   pinnedBots,
   hiddenBots,
@@ -338,6 +342,61 @@ const botApplyApplied = tagged("method", {
 const designerWeekly = object(
   { enabled: boolean, lastRunAt: nullable(timestamp), nextRunAt: nullable(timestamp) },
   { ran: oneOf(["card", "quiet", "error"] as const) },
+);
+
+function withFieldRules<S extends Schema<unknown>>(
+  schema: S,
+  rules: (value: Record<string, unknown>, fail: (field: string, message: string) => void) => void,
+): S {
+  return {
+    ...schema,
+    check: (value, path, issues, fields) => {
+      if (!schema.check(value, path, issues, fields)) return false;
+      const before = issues.length;
+      rules(value as Record<string, unknown>, (field, message) => {
+        issues.push({ path: path === "" ? field : `${path}.${field}`, message });
+      });
+      return issues.length === before;
+    },
+  };
+}
+
+const workerStartParams = withFieldRules(
+  object(
+    { id, title: label, kind: oneOf(WORKER_KINDS) },
+    {
+      bot: id,
+      conversation: id,
+      prompt: workerPrompt,
+      engine: workerEngine,
+      status: oneOf(WORKER_STATUSES),
+      links: workerLinks,
+      adapter: workerAdapter,
+      folder: filePath,
+      device: id,
+      model: workerModel,
+      env: array(envSettingName, { max: 8 }),
+      account: id,
+      withoutTeamRules: onlyTrue,
+      worktree: boolean,
+      command: workerCommand,
+      progressFile: workerProgressFile,
+      progressEverySeconds: workerProgressEverySeconds,
+    },
+  ),
+  (value, fail) => {
+    if (value.kind === "command") {
+      if (value.command === undefined) fail("command", "a command Worker needs command");
+      for (const field of ["engine", "model", "account", "adapter", "worktree"] as const) {
+        if (value[field] !== undefined) fail(field, `a command Worker takes no ${field}`);
+      }
+      return;
+    }
+    for (const field of ["command", "progressFile", "progressEverySeconds"] as const) {
+      if (value[field] !== undefined) fail(field, `${field} goes only to a command Worker`);
+    }
+    if (value.prompt === undefined) fail("prompt", "is required");
+  },
 );
 
 export const METHODS = {
@@ -760,24 +819,7 @@ export const METHODS = {
     result: empty,
   },
   "worker.start": {
-    params: object(
-      { id, title: label, kind: oneOf(WORKER_KINDS), prompt: workerPrompt },
-      {
-        bot: id,
-        conversation: id,
-        engine: workerEngine,
-        status: oneOf(WORKER_STATUSES),
-        links: workerLinks,
-        adapter: workerAdapter,
-        folder: filePath,
-        device: id,
-        model: workerModel,
-        env: array(envSettingName, { max: 8 }),
-        account: id,
-        withoutTeamRules: onlyTrue,
-        worktree: boolean,
-      },
-    ),
+    params: workerStartParams,
     result: worker,
   },
   "worker.update": {
@@ -786,7 +828,7 @@ export const METHODS = {
       {
         status: oneOf(WORKER_STATUSES),
         title: label,
-        progress: nullable(string({ max: 2000 })),
+        progress: nullable(workerProgress),
         activity: nullable(string({ max: 500 })),
         links: nullable(workerLinks),
       },

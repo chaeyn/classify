@@ -14,7 +14,7 @@ import { deviceIdFor } from "./device-ref.js";
 import { callMethod } from "./client.js";
 import type { CliResult, RunOptions } from "./run.js";
 
-const KINDS = ["terminal", "local-agent", "cloud-agent", "ci", "pr", "other"] as const;
+const KINDS = ["terminal", "local-agent", "cloud-agent", "ci", "pr", "command", "other"] as const;
 const STATUSES = ["queued", "running", "waiting", "blocked", "done", "failed", "cancelled", "stale", "needs-input"] as const;
 const FINISH = ["done", "failed", "cancelled"] as const;
 const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
@@ -34,7 +34,10 @@ export type WorkerArgs =
       readonly conversation?: string;
       readonly title: string;
       readonly kind: Kind;
-      readonly prompt: string;
+      readonly prompt?: string;
+      readonly command?: string;
+      readonly progressFile?: string;
+      readonly progressEverySeconds?: number;
       readonly engine?: string;
       readonly model?: string;
       readonly folder?: string;
@@ -77,7 +80,7 @@ const DEFAULT_SET_USAGE = "usage: classify worker default set (--bot <id> | --wo
 const DEFAULT_CLEAR_USAGE = "usage: classify worker default clear (--bot <id> | --workspace <folder>)";
 
 export const WORKER_USAGE = `  worker ls [--bot <id> | --team <id>] [--finished-before <iso>]
-  worker start --title <title> --kind <kind> --prompt <text>
+  worker start --title <title> --kind <kind> [--prompt <text>]
                                        [--id <id>] [--bot <id>] [--conversation <id>]
                                        [--engine <name>] [--model <id>] [--folder <path>] [--device <id or name>]
                                        [--worktree | --no-worktree]
@@ -85,6 +88,10 @@ export const WORKER_USAGE = `  worker ls [--bot <id> | --team <id>] [--finished-
                                        [--env <NAME>]… [--account <id>] [--without-team-rules]
                                        [--url <url>] [--pr <url>] [--log <path>]
                                        [--adapter cursor-cloud|github] [--adapter-arg <key=value>]…
+  worker start --kind command --title <title> --command <sh>
+                                       [--progress-file <relative path>] [--progress-every <seconds>]
+                                       [--folder <path>] [--device <id or name>] [--env <NAME>]…
+                                       [--id <id>] [--conversation <id>] [--bot <id>] [--prompt <text>]
   worker update --id <id> [--status <status>] [--title <title>] [--progress <text>] [--activity <text>]
                                        [--url <url>] [--pr <url>] [--log <path>]
   worker finish --id <id> --status done|failed|cancelled
@@ -108,6 +115,9 @@ type Bag = {
   conversation?: string;
   title?: string;
   prompt?: string;
+  command?: string;
+  progressFile?: string;
+  progressEvery?: string;
   id?: string;
   kind?: Kind;
   engine?: string;
@@ -171,7 +181,10 @@ export async function runWorker(args: WorkerArgs, socketPath: string, options: R
           id: args.id ?? randomUUID(),
           title: args.title,
           kind: args.kind,
-          prompt: args.prompt,
+          ...(args.prompt === undefined ? {} : { prompt: args.prompt }),
+          ...(args.command === undefined ? {} : { command: args.command }),
+          ...(args.progressFile === undefined ? {} : { progressFile: args.progressFile }),
+          ...(args.progressEverySeconds === undefined ? {} : { progressEverySeconds: args.progressEverySeconds }),
           ...(args.bot === undefined ? {} : { bot: args.bot }),
           ...(args.conversation === undefined ? {} : { conversation: args.conversation }),
           ...(args.engine === undefined ? {} : { engine: args.engine }),
@@ -301,10 +314,50 @@ function parseStart(argv: readonly string[]): WorkerArgs {
     }
   }
   const bag = parseFlags(flags);
-  if (bag.positionals.length > 0 || extra(bag, ["id", "title", "kind", "prompt", "bot", "conversation", "engine", "model", "folder", "device", "worktree", "status", "url", "pr", "log", "adapter", "adapterArgs", "env", "account"])) {
+  if (bag.positionals.length > 0 || extra(bag, ["id", "title", "kind", "prompt", "command", "progressFile", "progressEvery", "bot", "conversation", "engine", "model", "folder", "device", "worktree", "status", "url", "pr", "log", "adapter", "adapterArgs", "env", "account"])) {
     throw new UsageError("worker start takes no positional arguments");
   }
-  if (bag.title === undefined || bag.kind === undefined || bag.prompt === undefined) {
+  if (bag.title === undefined || bag.kind === undefined) {
+    throw new UsageError("worker start needs --title, --kind, and --prompt");
+  }
+  if (bag.kind === "command") {
+    if (bag.prompt !== undefined && bag.prompt.length === 0) throw new UsageError("missing value for --prompt");
+    if (bag.command === undefined) throw new UsageError("a command Worker needs --command");
+    for (const [flag, value] of [
+      ["--engine", bag.engine],
+      ["--model", bag.model],
+      ["--account", bag.account],
+      ["--worktree", bag.worktree],
+    ] as const) {
+      if (value !== undefined) throw new UsageError(`${flag} cannot be used with --kind command`);
+    }
+    if (bag.adapter !== undefined || bag.adapterArgs !== undefined) {
+      throw new UsageError("--adapter cannot be used with --kind command");
+    }
+    const links = linksOf(bag);
+    return {
+      action: "start",
+      title: bag.title,
+      kind: bag.kind,
+      command: bag.command,
+      ...(bag.prompt === undefined ? {} : { prompt: bag.prompt }),
+      ...(bag.progressFile === undefined ? {} : { progressFile: bag.progressFile }),
+      ...(bag.progressEvery === undefined ? {} : { progressEverySeconds: progressEveryOf(bag.progressEvery) }),
+      ...(bag.id === undefined ? {} : { id: bag.id }),
+      ...(bag.bot === undefined ? {} : { bot: bag.bot }),
+      ...(bag.conversation === undefined ? {} : { conversation: bag.conversation }),
+      ...(bag.folder === undefined ? {} : { folder: bag.folder }),
+      ...(bag.device === undefined ? {} : { device: bag.device }),
+      ...(bag.status === undefined ? {} : { status: bag.status }),
+      ...(links === undefined ? {} : { links }),
+      ...(bag.env === undefined ? {} : { env: bag.env }),
+      ...(withoutTeamRules ? { withoutTeamRules: true } : {}),
+    };
+  }
+  if (bag.command !== undefined || bag.progressFile !== undefined || bag.progressEvery !== undefined) {
+    throw new UsageError("--command, --progress-file, and --progress-every go only to --kind command");
+  }
+  if (bag.prompt === undefined) {
     throw new UsageError("worker start needs --title, --kind, and --prompt");
   }
   if (bag.adapter === undefined && bag.adapterArgs !== undefined) {
@@ -333,9 +386,16 @@ function parseStart(argv: readonly string[]): WorkerArgs {
   };
 }
 
+function progressEveryOf(raw: string): number {
+  if (!NUMBER.test(raw)) throw new UsageError("--progress-every must be 1 to 300 seconds");
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < 1 || value > 300) throw new UsageError("--progress-every must be 1 to 300 seconds");
+  return value;
+}
+
 function parseUpdate(argv: readonly string[]): WorkerArgs {
   const bag = parseFlags(argv);
-  if (bag.positionals.length > 0 || bag.bot !== undefined || bag.workspace !== undefined || bag.team !== undefined || bag.conversation !== undefined || bag.prompt !== undefined || bag.kind !== undefined || bag.engine !== undefined || bag.model !== undefined || bag.folder !== undefined || bag.device !== undefined || bag.worktree !== undefined || bag.finishedBefore !== undefined || bag.adapter !== undefined || bag.adapterArgs !== undefined || bag.env !== undefined || bag.account !== undefined) {
+  if (bag.positionals.length > 0 || bag.bot !== undefined || bag.workspace !== undefined || bag.team !== undefined || bag.conversation !== undefined || bag.prompt !== undefined || bag.command !== undefined || bag.progressFile !== undefined || bag.progressEvery !== undefined || bag.kind !== undefined || bag.engine !== undefined || bag.model !== undefined || bag.folder !== undefined || bag.device !== undefined || bag.worktree !== undefined || bag.finishedBefore !== undefined || bag.adapter !== undefined || bag.adapterArgs !== undefined || bag.env !== undefined || bag.account !== undefined) {
     throw new UsageError("usage: classify worker update --id <id>");
   }
   if (bag.id === undefined) throw new UsageError("usage: classify worker update --id <id>");
@@ -442,6 +502,9 @@ function extra(bag: Bag, allowed: readonly (keyof Bag)[]): boolean {
     "conversation",
     "title",
     "prompt",
+    "command",
+    "progressFile",
+    "progressEvery",
     "id",
     "kind",
     "engine",
@@ -553,7 +616,7 @@ function parseFlags(argv: readonly string[]): Bag {
 }
 
 function flagValue(token: string): { flag: string; inline: string | null } | null {
-  const known = ["--bot", "--workspace", "--team", "--conversation", "--title", "--prompt", "--id", "--kind", "--engine", "--model", "--folder", "--device", "--status", "--progress", "--activity", "--finished-before", "--url", "--pr", "--log", "--adapter", "--adapter-arg", "--env", "--account"];
+  const known = ["--bot", "--workspace", "--team", "--conversation", "--title", "--prompt", "--command", "--progress-file", "--progress-every", "--id", "--kind", "--engine", "--model", "--folder", "--device", "--status", "--progress", "--activity", "--finished-before", "--url", "--pr", "--log", "--adapter", "--adapter-arg", "--env", "--account"];
   for (const flag of known) {
     if (token === flag) return { flag, inline: null };
     const prefix = `${flag}=`;
@@ -585,10 +648,13 @@ function assign(bag: Bag, flag: string, value: string): void {
   else if (flag === "--conversation") bag.conversation = single(bag.conversation, flag, value);
   else if (flag === "--title") bag.title = single(bag.title, flag, value);
   else if (flag === "--prompt") bag.prompt = single(bag.prompt, flag, value);
+  else if (flag === "--command") bag.command = single(bag.command, flag, value);
+  else if (flag === "--progress-file") bag.progressFile = single(bag.progressFile, flag, value);
+  else if (flag === "--progress-every") bag.progressEvery = single(bag.progressEvery, flag, value);
   else if (flag === "--id") bag.id = single(bag.id, flag, value);
   else if (flag === "--kind") {
     if (bag.kind !== undefined) throw new UsageError("repeat --kind");
-    bag.kind = oneOf(KINDS, value, "--kind must be terminal, local-agent, cloud-agent, ci, pr, or other");
+    bag.kind = oneOf(KINDS, value, "--kind must be terminal, local-agent, cloud-agent, ci, pr, command, or other");
   } else if (flag === "--engine") bag.engine = single(bag.engine, flag, value);
   else if (flag === "--model") bag.model = single(bag.model, flag, value);
   else if (flag === "--folder") bag.folder = single(bag.folder, flag, value);

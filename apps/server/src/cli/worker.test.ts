@@ -85,6 +85,79 @@ describe("classify worker", () => {
         links: { url: "https://example.com/job/1", prUrl: "https://example.com/pull/1", logPath: "job.log" },
       },
     });
+    expect(
+      parseArgs([
+        "worker",
+        "start",
+        "--title",
+        "Evaluation",
+        "--kind",
+        "command",
+        "--command",
+        "python eval.py",
+        "--progress-file",
+        "reports/progress.md",
+        "--progress-every",
+        "15",
+        "--folder",
+        "/srv/work",
+        "--device",
+        "dev-1",
+        "--env",
+        "TEST_TOKEN",
+        "--id",
+        "wrk-cmd",
+      ]),
+    ).toEqual({
+      command: "worker",
+      worker: {
+        action: "start",
+        title: "Evaluation",
+        kind: "command",
+        command: "python eval.py",
+        progressFile: "reports/progress.md",
+        progressEverySeconds: 15,
+        folder: "/srv/work",
+        device: "dev-1",
+        env: ["TEST_TOKEN"],
+        id: "wrk-cmd",
+      },
+    });
+    expect(
+      parseArgs(["worker", "start", "--title", "Eval", "--kind", "command", "--command", "sh eval.sh", "--prompt", "Run the evaluation"]),
+    ).toEqual({
+      command: "worker",
+      worker: {
+        action: "start",
+        title: "Eval",
+        kind: "command",
+        command: "sh eval.sh",
+        prompt: "Run the evaluation",
+      },
+    });
+    expect(() => parseArgs(["worker", "start", "--title", "Eval", "--kind", "command"])).toThrow("a command Worker needs --command");
+    for (const flags of [
+      ["--engine", "claude"],
+      ["--model", "model-a"],
+      ["--account", "claude-2"],
+      ["--worktree"],
+      ["--no-worktree"],
+      ["--adapter", "cursor-cloud", "--adapter-arg", "agent-id=agent-1"],
+    ]) {
+      expect(() =>
+        parseArgs(["worker", "start", "--title", "Eval", "--kind", "command", "--command", "true", ...flags]),
+      ).toThrow("cannot be used with --kind command");
+    }
+    expect(() =>
+      parseArgs(["worker", "start", "--title", "Eval", "--kind", "command", "--command", "true", "--progress-every", "0"]),
+    ).toThrow("--progress-every must be 1 to 300 seconds");
+    expect(() =>
+      parseArgs(["worker", "start", "--title", "Eval", "--kind", "command", "--command", "true", "--progress-every", "301"]),
+    ).toThrow("--progress-every must be 1 to 300 seconds");
+    expect(() => parseArgs(["worker", "start", "--title", "T", "--kind", "local-agent", "--prompt", "p", "--command", "true"])).toThrow(
+      "go only to --kind command",
+    );
+    expect(() => parseArgs(["worker", "update", "--id", "wrk-1", "--progress-file", "p.md"])).toThrow("usage: classify worker update --id <id>");
     expect(parseArgs(["worker", "steer", "--id", "wrk-1", "look", "here"])).toEqual({
       command: "worker",
       worker: { action: "steer", id: "wrk-1", text: "look here" },
@@ -155,6 +228,8 @@ describe("classify worker", () => {
     expect(help.stdout).toContain("worker switch --id <id> --account <id>");
     expect(help.stdout).toContain("worker default set");
     expect(help.stdout).toContain("adapter key set");
+    expect(help.stdout).toContain("--kind command --title <title> --command <sh>");
+    expect(help.stdout).toContain("--progress-file <relative path>");
     const usage = await run(["worker", "start", "--title", "T"]);
     expect(usage.exitCode).toBe(2);
     expect(usage.stderr).toContain("worker start needs --title, --kind, and --prompt");
@@ -377,6 +452,13 @@ describe("classify worker", () => {
     expect(listed.stdout).toContain("wrk-1  running  bot-1  Job\n");
     const updated = await cli(["worker", "update", "--id", "wrk-1", "--progress", "half", "--activity", "reading"]);
     expect(updated).toEqual({ exitCode: 0, stdout: "updated wrk-1\n", stderr: "" });
+    expect(await cli(["worker", "update", "--id", "wrk-1", "--progress", "p".repeat(4000)])).toEqual({
+      exitCode: 0,
+      stdout: "updated wrk-1\n",
+      stderr: "",
+    });
+    const tooLong = await cli(["worker", "update", "--id", "wrk-1", "--progress", "p".repeat(4001)]);
+    expect(tooLong.exitCode).toBe(1);
     expect(await cli(["worker", "steer", "--id", "wrk-1", "look", "here"])).toEqual({
       exitCode: 0,
       stdout: "steered wrk-1\n",

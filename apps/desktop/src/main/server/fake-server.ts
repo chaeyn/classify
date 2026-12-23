@@ -3510,7 +3510,7 @@ export class FakeClassifyServer {
           turn: null,
           kind: params.kind,
           engine: params.engine ?? null,
-          prompt: params.prompt,
+          prompt: params.prompt ?? `Run command: ${params.command ?? ''}`,
           status,
           title: params.title,
           progress,
@@ -3524,6 +3524,11 @@ export class FakeClassifyServer {
           transcript: null,
           capabilities,
           links: params.links ?? null,
+          ...(params.command === undefined ? {} : { command: params.command }),
+          ...(params.progressFile === undefined ? {} : { progressFile: params.progressFile }),
+          ...(params.progressEverySeconds === undefined
+            ? {}
+            : { progressEverySeconds: params.progressEverySeconds }),
           startedAt: now,
           updatedAt: now,
         })

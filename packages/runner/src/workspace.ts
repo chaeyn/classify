@@ -148,6 +148,141 @@ export interface LaunchPlan {
   readonly args?: readonly string[]
 }
 
+export interface CommandLaunchPlan {
+  readonly place: PlaceSettings
+  readonly key: RunId
+  readonly folder: string
+  readonly command: string
+  readonly progress: string
+  readonly workerId: string
+  readonly clearProgress?: boolean
+  readonly env?: Readonly<Record<string, string>>
+  readonly envUnset?: readonly string[]
+}
+
+const COMMAND_RUN_SH = `dir=$1
+folder=$2
+rel=$3
+cd "$folder" || exit 1
+cwd=$(pwd)
+if [ -f "$dir/env.sh" ]; then
+  set -a
+  . "$dir/env.sh"
+  set +a
+  rm -f "$dir/env.sh"
+fi
+tmp="$dir/tmp"
+[ -d "$tmp" ] || mkdir -m 700 "$tmp" || exit 1
+TMPDIR="$tmp"
+export TMPDIR
+export CLASSIFY_WORKER_ID=${shellQuote("__WORKER_ID__")}
+export CLASSIFY_RUN_DIR="$dir"
+export CLASSIFY_WORKER_PROGRESS="$cwd/$rel"
+status="$dir/exit_status"
+rm -f "$status"
+{
+  sh -lc "$(cat "$dir/command.txt")" 2>&1
+  code=$?
+  printf '%s\\n' "$code" > "$status"
+} | tee "$dir/output.log"
+code=$(cat "$status" 2>/dev/null || true)
+case "$code" in ''|*[!0-9]*) code=1 ;; esac
+printf '%s\\n' "$code" > "$dir/exit_code"
+date -u +%Y-%m-%dT%H:%M:%SZ > "$dir/ended_at"
+exit "$code"
+`;
+
+export function commandLaunchScript(
+  plan: CommandLaunchPlan,
+  random = () => randomBytes(8).toString('hex'),
+): string {
+  const delimiter = delimiterFor(plan.command, random)
+  const session = shellQuote(plan.place.session)
+  const socket = socketOfSession(plan.place.session)
+  const tmux = socket === null ? 'tmux' : `tmux -L ${shellQuote(socket)}`
+  const progress = shellQuote(plan.progress)
+  const progressVar = `"$folder"/${progress}`
+  const clear = plan.clearProgress === true ? 'rm -f "$progress"\n' : ''
+  const runSh = COMMAND_RUN_SH.replace('__WORKER_ID__', shellQuote(plan.workerId))
+  return `${PATH_PRELUDE}unset TMUX TMUX_PANE
+q() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
+command -v tmux >/dev/null 2>&1 || { echo 'E no-tmux'; exit 0; }
+cd ${shellPath(plan.folder)} 2>/dev/null || { echo 'E no-folder'; exit 0; }
+folder=$(pwd)
+progress=${progressVar}
+mkdir -p "$(dirname "$progress")" 2>/dev/null || true
+${clear}mkdir -p ${shellPath(plan.place.root)} 2>/dev/null && cd ${shellPath(plan.place.root)} || { echo 'E no-root'; exit 0; }
+root=$(pwd)
+base=${shellQuote(plan.key)}
+key=$base
+n=1
+until mkdir -m 700 "$key" 2>/dev/null; do
+  n=$((n + 1))
+  [ "$n" -gt 50 ] && { echo 'E exists'; exit 0; }
+  key="$base-$n"
+done
+dir="$root/$key"
+mkdir -m 700 "$dir/tmp" || { echo 'E no-root'; exit 0; }
+${envFileScript(plan)}cat > "$dir/command.txt" <<'${delimiter}'
+${plan.command}
+${delimiter}
+cat > "$dir/meta.txt" <<'CLASSIFY_META'
+engine=command
+notify=0
+CLASSIFY_META
+printf '%s:%s\\n' ${session} "$key" > "$dir/tmux_target"
+cat > "$dir/run.sh" <<'CLASSIFY_COMMAND_SH'
+${runSh}CLASSIFY_COMMAND_SH
+date -u +%Y-%m-%dT%H:%M:%SZ > "$dir/started_at"
+chan="maru-start-$key"
+cmd="${tmux} wait-for $chan; exec env PATH=$(q "$PATH") sh $(q "$dir/run.sh") $(q "$dir") $(q "$folder") ${progress}"
+if ${tmux} has-session -t =${session} 2>/dev/null; then
+  ${tmux} new-window -d -t =${session}: -n "$key" -c "$folder" "$cmd"
+else
+  ${tmux} new-session -d -s ${session} -n "$key" -c "$folder" "$cmd"
+fi || { echo 'E tmux'; exit 0; }
+echo "W $key"
+ready=0
+cleanup() {
+  if [ "$ready" -eq 0 ]; then
+    rm -f "$dir/env.sh"
+    ${tmux} wait-for -S "$chan" 2>/dev/null || true
+    ${tmux} kill-window -t "=${plan.place.session}:=$key" 2>/dev/null || true
+  fi
+}
+trap 'cleanup' EXIT
+${tmux} set-option -w -t "=${plan.place.session}:=$key" alternate-screen off 2>/dev/null || true
+${tmux} wait-for -S "$chan"
+ready=1
+echo "K $key"
+`
+}
+
+export async function launchCommand(
+  source: RunsSource,
+  place: PlaceSettings,
+  input: Omit<CommandLaunchPlan, 'key' | 'place'>,
+  now = new Date(),
+): Promise<LaunchOutcome> {
+  const plan: CommandLaunchPlan = {
+    ...input,
+    place,
+    key: runKey(input.command, now),
+  }
+  const result = await source.exec('sh -s', commandLaunchScript(plan))
+  if (!result.ok) {
+    const id = parseLaunchWindow(result.stdout)
+    if (id) await abandonLaunch(source, place.session, id)
+    return { ok: false, reason: result.problem }
+  }
+  const outcome = parseLaunch(result.stdout, source.location.label, 'claude-code')
+  if (!outcome.ok) {
+    const id = parseLaunchWindow(result.stdout)
+    if (id) await abandonLaunch(source, place.session, id)
+  }
+  return outcome
+}
+
 export function isEnvName(name: string): boolean {
   return ENV_NAME.test(name)
 }

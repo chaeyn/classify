@@ -1805,7 +1805,7 @@ export const wake = object({
 });
 export type Wake = Infer<typeof wake>;
 
-export const WORKER_KINDS = ["terminal", "local-agent", "cloud-agent", "ci", "pr", "other"] as const;
+export const WORKER_KINDS = ["terminal", "local-agent", "cloud-agent", "ci", "pr", "command", "other"] as const;
 export const WORKER_STATUSES = [
   "queued",
   "running",
@@ -1829,8 +1829,53 @@ export const workerEngine = string({
 
 export const workerPrompt = string({ min: 1, max: 8000 });
 export const workerStoredPrompt = string({ min: 1, max: 12_000 });
+export const workerCommand = string({ min: 1, max: 8000 });
+export const WORKER_PROGRESS_MAX = 4000;
 
-const workerProgress = string({ max: 2000 });
+const relativeProgressFile = ((): Schema<string> => {
+  return {
+    check: (value, path, issues) => {
+      if (typeof value !== "string") {
+        issues.push({ path, message: "must be a string" });
+        return false;
+      }
+      if (value.length < 1 || value.length > 4096) {
+        issues.push({ path, message: `must be 1 to 4096 characters` });
+        return false;
+      }
+      if (value.includes("\0") || /[\r\n]/.test(value)) {
+        issues.push({ path, message: "must be a single-line relative path" });
+        return false;
+      }
+      if (value.startsWith("/")) {
+        issues.push({ path, message: "must be a relative path" });
+        return false;
+      }
+      const stack: string[] = [];
+      for (const part of value.split("/")) {
+        if (part === "" || part === ".") continue;
+        if (part === "..") {
+          if (stack.length === 0) {
+            issues.push({ path, message: "must stay inside the Worker folder" });
+            return false;
+          }
+          stack.pop();
+          continue;
+        }
+        stack.push(part);
+      }
+      if (stack.length === 0) {
+        issues.push({ path, message: "must name a file inside the Worker folder" });
+        return false;
+      }
+      return true;
+    },
+  };
+})();
+
+export const workerProgressFile = relativeProgressFile;
+export const workerProgressEverySeconds = integer({ min: 1, max: 300 });
+export const workerProgress = string({ max: WORKER_PROGRESS_MAX });
 const workerActivity = string({ max: 500 });
 const workerPlacement = string({ max: 2000 });
 const workerTmux = string({ min: 1, max: 256 });
@@ -1902,7 +1947,13 @@ export const worker = object(
   startedAt: timestamp,
   updatedAt: timestamp,
   },
-  { model: workerModel, account: id },
+  {
+    model: workerModel,
+    account: id,
+    command: workerCommand,
+    progressFile: workerProgressFile,
+    progressEverySeconds: workerProgressEverySeconds,
+  },
 );
 export type Worker = Infer<typeof worker>;
 

@@ -126,6 +126,25 @@ describe("the commands text", () => {
     }
   });
 
+  it("names command Workers in the commands text and the shell tool description", () => {
+    for (const text of [
+      "command Worker",
+      "classify worker start --kind command",
+      "$CLASSIFY_WORKER_PROGRESS",
+      "do not poll",
+      "finish wake",
+    ]) {
+      expect(MARU_COMMANDS_TEXT, text).toContain(text);
+    }
+    const shell = MODEL_TOOLS.find((tool) => tool.name === "shell");
+    expect(shell?.description).toBeDefined();
+    expect(shell?.description).not.toMatch(/nohup|ssh -f -n/);
+    expect(shell?.description).toContain("10 minutes");
+    expect(shell?.description).toContain("command Worker");
+    expect(shell?.description).toContain("classify worker start --kind command");
+    expect(shell?.description).toContain("do not detach background processes");
+  });
+
   it("lists five tools and keeps the $file rule in the skill", () => {
     expect(MODEL_TOOLS.map((tool) => tool.name)).toEqual(["read", "write", "edit", "search", "shell"]);
     expect(skill).toContain("{\"$file\":");
