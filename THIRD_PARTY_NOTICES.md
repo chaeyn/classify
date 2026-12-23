@@ -3874,7 +3874,7 @@ OTHER DEALINGS IN THE SOFTWARE.
 
 | Package | Version | License | Repository |
 | --- | --- | --- | --- |
-| `ws` | 8.23.3 | MIT | [https://github.com/websockets/ws](https://github.com/websockets/ws) |
+| `ws` | 8.23.4 | MIT | [https://github.com/websockets/ws](https://github.com/websockets/ws) |
 
 Copyright notices:
 
