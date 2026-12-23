@@ -46,7 +46,7 @@ export function configureBrowserPartition(deps: BrowserPartitionDeps): BrowserPa
 
   const chromeCompatPreloadPath =
     deps.chromeCompatPreloadPath ??
-    join(deps.app.getPath('userData'), 'maru-browser-chrome-compat-preload.js')
+    join(deps.app.getPath('userData'), 'classify-browser-chrome-compat-preload.js')
   writeFileSync(
     chromeCompatPreloadPath,
     chromeCompatPreloadSource(deps.chromeVersion, platform, arch),

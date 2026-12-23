@@ -33,7 +33,7 @@ export const microphoneCapture: VoiceCapture = {
     try {
       await context.audioWorklet.addModule(workletUrl)
       await context.resume()
-      const node = new AudioWorkletNode(context, 'maru-pcm', {
+      const node = new AudioWorkletNode(context, 'classify-pcm', {
         numberOfInputs: 1,
         numberOfOutputs: 1,
         channelCount: 1,

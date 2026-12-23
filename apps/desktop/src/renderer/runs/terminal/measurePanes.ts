@@ -7,7 +7,7 @@ import {
 import { acquireGuest, destroyGuest } from '../../browser/guestRegistry'
 import { TerminalWriteGate } from './writeGate'
 
-const HOST_ID = 'maru-measure-panes-host'
+const HOST_ID = 'classify-measure-panes-host'
 const BROWSER_IDS = ['measure-browser-1', 'measure-browser-2'] as const
 
 export async function runMeasurePanesFixture(lean: boolean): Promise<void> {

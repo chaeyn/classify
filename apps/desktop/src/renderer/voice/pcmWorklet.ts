@@ -34,4 +34,4 @@ class PcmProcessor extends AudioWorkletProcessor {
   }
 }
 
-registerProcessor('maru-pcm', PcmProcessor)
+registerProcessor('classify-pcm', PcmProcessor)
