@@ -1003,9 +1003,9 @@ async function retireOthers(accountId: string, configKey: string, keep: string):
 }
 
 async function scratchDirectory(base: string | undefined): Promise<string> {
-  if (base === undefined) return mkdtemp(join(tmpdir(), "classify-agent-"));
+  if (base === undefined) return mkdtemp(join(tmpdir(), "agent-"));
   await mkdir(base, { recursive: true, mode: 0o700 });
-  return mkdtemp(join(base, "classify-agent-"));
+  return mkdtemp(join(base, "agent-"));
 }
 
 async function startEntry(
