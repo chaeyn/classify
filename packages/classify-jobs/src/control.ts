@@ -56,6 +56,12 @@ export function defaultWorkerCapabilities(
     case "pr":
       caps.add("rerun");
       break;
+    case "command":
+      caps.add("rerun");
+      caps.add("stop");
+      caps.add("takeControl");
+      caps.add("release");
+      break;
     case "cron":
     case "other":
       if (options.stoppable) caps.add("stop");

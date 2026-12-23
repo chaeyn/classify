@@ -144,6 +144,19 @@ export const DEVICE_REQUEST_SAMPLES: DeviceRequestSamples = {
         events: [],
         deltas: [{ worker: "wrk-1", tmux: "acp-01234567-89ab-4cde-8fab-0123456789ab", text: "working" }],
       },
+      {
+        events: [
+          {
+            id: 4,
+            worker: "wrk-1",
+            tmux: "maru-w-wrk-1:20260102-0304-evaluate",
+            time: "2026-01-02T03:07:05.000Z",
+            run: "running",
+            turnEnded: false,
+            progress: "# Evaluation\n`[██████░░░░] 47%` step 470/1000, loss 0.41",
+          },
+        ],
+      },
     ],
   },
   "worker.events.ack": {

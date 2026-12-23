@@ -53,6 +53,26 @@ describe("device request registry", () => {
   });
 });
 
+describe("device request schemas", () => {
+  it("carries a 4000-character Worker progress report in worker.events", () => {
+    const result = {
+      events: [
+        {
+          id: 1,
+          worker: "wrk-1",
+          tmux: "maru-w-wrk-1:20260102-0304-train",
+          time: "2026-01-02T03:04:05.000Z",
+          run: "running",
+          turnEnded: false,
+          progress: "x".repeat(4000),
+        },
+      ],
+    };
+    expect(parse(DEVICE_REQUESTS["worker.events"].result, result).ok).toBe(true);
+    expect(parse(DEVICE_REQUESTS["worker.events"].result, { events: [{ ...result.events[0], progress: "x".repeat(4001) }] }).ok).toBe(false);
+  });
+});
+
 describe("frames from the primary", () => {
   it("parses an ask and a cancel", () => {
     const ask = { ask: 7, name: "device.ping", params: { count: 2 } };
