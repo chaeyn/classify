@@ -930,6 +930,12 @@ export const STATES = [
   },
   { id: "team-tagged-thread", scenario: "team", enter: ["team-tagged"] },
   {
+    id: "team-bot-mentions",
+    scenario: "team-bot-mentions",
+    enter: ["team-bot-mentions"],
+    reveal: ".message-addressee",
+  },
+  {
     id: "team-wide-answer-actions",
     scenario: "team",
     enter: ["team", "button[aria-label='Design review, 3 bots']"],
@@ -2245,6 +2251,10 @@ export const SCENARIOS = {
   team: { messages: 0, query: { fakeTeam: "1" } },
   "team-draft": { messages: 0, query: { fakeTeam: "1", fakeTeamDraft: "1" } },
   "team-origin": { messages: 0, query: { fakeTeam: "1", fakeTeamOrigin: "1" } },
+  "team-bot-mentions": {
+    messages: 0,
+    query: { fakeTeam: "1", fakeTeamBotMentions: "1" },
+  },
   "team-workers": {
     messages: 0,
     query: { fakeTeam: "1", fakeTeamWorkers: "1" },
@@ -3302,6 +3312,40 @@ export async function enterState(action, arg, mac) {
         ? true
         : null;
     }, "team seat thread with an approval and an ask card");
+  }
+  if (action === "team-bot-mentions") {
+    const button = await wait(
+      () =>
+        document.querySelector("button[aria-label='Design review, 3 bots']"),
+      "Design review team",
+    );
+    button.click();
+    return wait(() => {
+      const root = document.querySelector(".thread-scroll");
+      if (!root) return null;
+      const addressees = [
+        ...root.querySelectorAll(".message-addressee .mention-chip"),
+      ].map((chip) => [
+        chip.textContent?.trim(),
+        chip.getAttribute("data-agent-id"),
+      ]);
+      const text = root.textContent || "";
+      const existing = [...root.querySelectorAll(".message")].find((message) =>
+        (message.textContent || "").includes("I tightened the intro."),
+      );
+      return addressees.length === 2 &&
+        addressees[0]?.[0] === "@Writing" &&
+        addressees[0]?.[1] === "writing" &&
+        addressees[1]?.[0] === "@Research" &&
+        addressees[1]?.[1] === "research" &&
+        text.includes("Can you check the launch note length?") &&
+        text.includes("Writing, please confirm the final page count.") &&
+        existing?.querySelector(".message-addressee") === null &&
+        existing?.querySelector(".markdown .mention-chip")?.textContent ===
+          "@Research"
+        ? true
+        : null;
+    }, "team bot-to-bot messages with recipient mentions");
   }
   if (action === "team-tagged") {
     const button = await wait(
