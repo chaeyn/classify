@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Message, Run } from '../../shared/assistant'
@@ -140,7 +140,7 @@ function findInput(): HTMLInputElement {
   return screen.getByRole<HTMLInputElement>('searchbox', { name: 'Find in chat' })
 }
 
-function openFind(target: EventTarget = document.body, platform = 'linux') {
+function openFind(target: Document | Element | Node | Window = document.body, platform = 'linux') {
   fireEvent.keyDown(target, {
     key: 'f',
     code: 'KeyF',
@@ -245,7 +245,11 @@ describe('Chat find window and older history', () => {
         older: 'more' as OlderStatus,
         items: Array.from({ length: 100 }, (_, index) => {
           const id = index + 20
-          return bubble(`m${String(id)}`, index % 2 === 0 ? 'user' : 'assistant', `Message ${String(id)}`)
+          return bubble(
+            `m${String(id)}`,
+            index % 2 === 0 ? 'user' : 'assistant',
+            `Message ${String(id)}`,
+          )
         }),
       }))
       return tree({
@@ -592,10 +596,7 @@ describe('Chat find scrolling and progressive mounting', () => {
     box._scrollHeight = 3000
     view.rerender(
       tree({
-        items: [
-          bubble('u1', 'user', 'needle in old message'),
-          streaming('draft one two three'),
-        ],
+        items: [bubble('u1', 'user', 'needle in old message'), streaming('draft one two three')],
       }),
     )
     expect(box.scrollTop).toBe(2600)

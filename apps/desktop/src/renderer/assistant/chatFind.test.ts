@@ -64,13 +64,11 @@ describe('collectFindEntries', () => {
       streaming('Streaming draft'),
     ]
 
-    expect(collectFindEntries(items).map((entry) => [entry.id, entry.role, entry.text])).toEqual(
-      [
-        ['u1', 'user', 'First question'],
-        ['a1', 'assistant', 'First answer'],
-        ['run-run-1', 'assistant', 'Streaming draft'],
-      ],
-    )
+    expect(collectFindEntries(items).map((entry) => [entry.id, entry.role, entry.text])).toEqual([
+      ['u1', 'user', 'First question'],
+      ['a1', 'assistant', 'First answer'],
+      ['run-run-1', 'assistant', 'Streaming draft'],
+    ])
   })
 
   it('strips the team preamble from user bubbles and includes team replies', () => {
@@ -131,7 +129,14 @@ describe('findWindowMessages and buildFindMatches', () => {
 })
 
 describe('matchFindShortcut', () => {
-  const base = { key: 'f', code: 'KeyF', metaKey: false, ctrlKey: false, altKey: false, shiftKey: false }
+  const base = {
+    key: 'f',
+    code: 'KeyF',
+    metaKey: false,
+    ctrlKey: false,
+    altKey: false,
+    shiftKey: false,
+  }
 
   it('matches Cmd+F on macOS and Ctrl+F elsewhere', () => {
     expect(matchFindShortcut({ ...base, metaKey: true }, 'darwin')).toBe(true)

@@ -366,6 +366,9 @@
 | `--on-accent` | `var(--ink-dark)` | `var(--ink-light)` |
 | `--accent-text` | `color-mix(in srgb, var(--accent) 55%, #ffffff)` | `color-mix(in srgb, var(--accent) 50%, #000000)` |
 | `--chat-link-text` | `var(--accent-text)` | `oklch(from var(--accent) 0.53 c h)` |
+| `--chat-find-highlight-bg` | `color-mix(in srgb, var(--yellow-4) 35%, transparent)` | `color-mix(in srgb, var(--yellow-4) 35%, transparent)` |
+| `--chat-find-highlight-active-bg` | `var(--yellow-4)` | `var(--yellow-4)` |
+| `--chat-find-highlight-active-text` | `var(--ink-dark)` | `var(--ink-light)` |
 | `--syntax-keyword` | `#c792ea` | `#8b3fc4` |
 | `--syntax-string` | `#a5d6a7` | `#237a3b` |
 | `--syntax-number` | `#f5b97a` | `#b4570d` |
