@@ -39,7 +39,7 @@ export const notificationSettingsStore = {
     listeners.add(listener)
     return () => listeners.delete(listener)
   },
-  start(bridge: NotificationsApi | undefined = window.maru?.notifications): () => void {
+  start(bridge: NotificationsApi | undefined = window.classify?.notifications): () => void {
     if (bridge) api = bridge
     let live = true
     void api.get().then((settings) => {

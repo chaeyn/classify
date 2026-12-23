@@ -3,7 +3,7 @@ import { lstat, mkdir, readdir, readFile, realpath, rename, stat, writeFile } fr
 import { dirname, join, relative, sep } from "node:path";
 import { randomBytes } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { nfc } from "@chaeyn/maru-protocol";
+import { nfc } from "@chaeyn/classify-protocol";
 import { errorCode } from "../daemon/errors.js";
 import { contained } from "../permissions/paths.js";
 import { MethodError } from "../protocol/errors.js";

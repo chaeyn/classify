@@ -21,7 +21,7 @@ Node 24 or newer (`.nvmrc`) and the npm version in `packageManager` of `package.
 ```sh
 npm ci
 npm run check                          # the same checks as CI, fail-fast
-npm run dev -w @chaeyn/maru-desktop    # the desktop app with hot reload
+npm run dev -w @chaeyn/classify-desktop    # the desktop app with hot reload
 ```
 
 `npm test` runs the full test suite; `npm run check` runs only the tests your change affects (`npm run test:changed`). On Linux, if Electron stops with a `chrome-sandbox` error, make `node_modules/electron/dist/chrome-sandbox` owned by root with mode 4755. Background runs and lasting terminals need tmux on each runs location ([spec 0022](docs/specs/0022-required-tools-setup.md)).
@@ -116,7 +116,7 @@ shown as `YYYYMMDD.N`, with the date in Asia/Seoul and `N` counting that day's r
 Merging the release PR tags `vYYYYMMDD.N.0` and updates `CHANGELOG.md`.
 The same PR also bumps workspace `package.json` / `package-lock.json` versions
 (`apps/desktop`, `packages/memory-import`, `apps/server`, and the server's
-`@chaeyn/maru-memory-import` dependency) via
+`@chaeyn/classify-memory-import` dependency) via
 `extra-files` in `release-please-config.json`, so electron-builder asset names
 match the tag.
 
@@ -141,8 +141,8 @@ and [docs/specs/0045-shared-release.md](docs/specs/0045-shared-release.md).
 
 ### Desktop Mac packaging
 
-- **Dev / dogfood** (`npm run dist:mac:dev`, or the same script via `-w @chaeyn/maru-desktop`): always recompiles (deletes `apps/desktop/out/` first), Developer ID **sign only**, notarization off. Writes `apps/desktop/release/Classify-<version>-arm64-mac.zip`, `Classify-<version>-arm64.dmg`, and `apps/desktop/release/mac-arm64/Classify.app`. Installs via `curl | sh` carry no quarantine flag, so Gatekeeper does not require notarization; signing keeps a stable Keychain identity for `safeStorage` and device pairing. A non-notarized zip downloaded in a browser is blocked by Gatekeeper.
-- **Release / tagged** (`npm run dist:mac -w @chaeyn/maru-desktop` and CI `desktop-build`): always recompiles the same way, then **sign + notarize**. `desktop-build` fails if the Apple secrets are missing.
+- **Dev / dogfood** (`npm run dist:mac:dev`, or the same script via `-w @chaeyn/classify-desktop`): always recompiles (deletes `apps/desktop/out/` first), Developer ID **sign only**, notarization off. Writes `apps/desktop/release/Classify-<version>-arm64-mac.zip`, `Classify-<version>-arm64.dmg`, and `apps/desktop/release/mac-arm64/Classify.app`. Installs via `curl | sh` carry no quarantine flag, so Gatekeeper does not require notarization; signing keeps a stable Keychain identity for `safeStorage` and device pairing. A non-notarized zip downloaded in a browser is blocked by Gatekeeper.
+- **Release / tagged** (`npm run dist:mac -w @chaeyn/classify-desktop` and CI `desktop-build`): always recompiles the same way, then **sign + notarize**. `desktop-build` fails if the Apple secrets are missing.
 - **CI runners:** every workflow runs on a GitHub-hosted runner. `desktop-build` and `desktop-beta-build` package on `macos-15` (Apple Silicon); the other jobs run on `ubuntu-24.04`, and the arm64 desktop image on `ubuntu-24.04-arm`. Notes on signing: [docs/releasing.md](docs/releasing.md#ci-runners-and-signing).
 
 ## Code of Conduct

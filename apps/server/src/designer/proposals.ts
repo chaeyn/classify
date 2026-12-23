@@ -5,7 +5,7 @@ import type {
   DesignOrigin,
   DesignProposal,
   SignalProject,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import { readBot } from "../bots/bots.js";
 import { readSoulSnapshot } from "../bots/soul.js";
 import { BOT_TEMPLATES } from "../bots/templates.js";

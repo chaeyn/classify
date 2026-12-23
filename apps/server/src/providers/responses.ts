@@ -1,5 +1,5 @@
-import type { ModelInfo } from "@chaeyn/maru-protocol";
-import { isPlainObject } from "@chaeyn/maru-protocol";
+import type { ModelInfo } from "@chaeyn/classify-protocol";
+import { isPlainObject } from "@chaeyn/classify-protocol";
 import { classifyResponses } from "./classify.js";
 import { joinUrl, listModels, providerCall, redactSecret, streamBuilt, streamWire } from "./http.js";
 import { buildRequest, type BuiltRequest } from "./request.js";

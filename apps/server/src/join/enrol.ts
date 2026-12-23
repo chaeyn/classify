@@ -1,6 +1,6 @@
 import { sign, type KeyObject } from "node:crypto";
-import { helloSignedText, parseJson, PROTOCOL_VERSION, type KeyPairingLink } from "@chaeyn/maru-protocol";
-import { generateNoiseKeypair } from "@chaeyn/maru-protocol/connect";
+import { helloSignedText, parseJson, PROTOCOL_VERSION, type KeyPairingLink } from "@chaeyn/classify-protocol";
+import { generateNoiseKeypair } from "@chaeyn/classify-protocol/connect";
 import { existsSync } from "node:fs";
 import { mkdir, rename } from "node:fs/promises";
 import { hostname } from "node:os";

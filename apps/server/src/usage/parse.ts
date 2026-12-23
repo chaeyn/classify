@@ -1,4 +1,4 @@
-import type { UsageLimit } from "@chaeyn/maru-protocol";
+import type { UsageLimit } from "@chaeyn/classify-protocol";
 import { clampPercent, resetFromEpochSeconds } from "../providers/usage.js";
 
 const FIVE_HOURS = 300;

@@ -1,4 +1,4 @@
-import { FILTER_OPERATORS } from "@chaeyn/maru-protocol";
+import { FILTER_OPERATORS } from "@chaeyn/classify-protocol";
 import { UsageError } from "../daemon/errors.js";
 import { callMethod } from "./client.js";
 

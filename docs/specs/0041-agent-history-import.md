@@ -1,7 +1,7 @@
 # 0041. Import history from Grok Bot, Codex, and Claude Code
 
 - Status: draft (design only, nothing built)
-- Related: spec [0027](0027-maru-server.md) (§2.3 Workers and transcripts, §2.9 devices, §3.1 layout, §3.3 OpenClaw import), [0027 phase 4 import checklist](0027-phase4-import-checklist.md) (report shape), [0041 checklist](0041-agent-history-import-checklist.md) (the owner's real run), spec [0020](0020-memory-and-artifacts.md) (memory files), spec [0004](0004-memory-and-profile.md) and `packages/memory-import` (Grok Bot export), spec [0006](0006-maru-bots-and-skills.md) (Grok Bot to Maru Bot mapping), spec [0036](0036-skill-improvement-loop.md) (skills on disk), plan [0041 plan](0041-agent-history-import-plan.md)
+- Related: spec [0027](0027-classify-server.md) (§2.3 Workers and transcripts, §2.9 devices, §3.1 layout, §3.3 OpenClaw import), [0027 phase 4 import checklist](0027-phase4-import-checklist.md) (report shape), [0041 checklist](0041-agent-history-import-checklist.md) (the owner's real run), spec [0020](0020-memory-and-artifacts.md) (memory files), spec [0004](0004-memory-and-profile.md) and `packages/memory-import` (Grok Bot export), spec [0006](0006-classify-bots-and-skills.md) (Grok Bot to Maru Bot mapping), spec [0036](0036-skill-improvement-loop.md) (skills on disk), plan [0041 plan](0041-agent-history-import-plan.md)
 
 ## Goal
 

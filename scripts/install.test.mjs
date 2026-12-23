@@ -55,7 +55,7 @@ function writeExecutable(path, content) {
 function writeSource(root, version) {
   mkdirSync(join(root, 'apps', 'server'), { recursive: true })
   mkdirSync(join(root, 'node_modules', 'left-behind'), { recursive: true })
-  writeFileSync(join(root, 'apps', 'server', 'package.json'), '{"name":"@chaeyn/maru-server"}\n')
+  writeFileSync(join(root, 'apps', 'server', 'package.json'), '{"name":"@chaeyn/classify-server"}\n')
   writeFileSync(join(root, '.release-please-manifest.json'), `{\n  ".": "${version}"\n}\n`)
 }
 

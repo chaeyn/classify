@@ -12,7 +12,7 @@ import {
   MEDIA_QUERY_SIGNATURE,
   MEDIA_SIGNATURE_HEADER,
   mediaSignedText,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import { callMethod } from "../../cli/client.js";
 import { run } from "../../cli/run.js";
 import { DIRECTORY_MODE, FILE_MODE } from "../../daemon/paths.js";

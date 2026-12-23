@@ -11,8 +11,8 @@ import {
   sshTmux,
   type SshTarget,
   type Tmux,
-} from "@chaeyn/maru-runner";
-import { EXEC_OUTPUT_MAX } from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-runner";
+import { EXEC_OUTPUT_MAX } from "@chaeyn/classify-protocol";
 import { MethodError } from "../protocol/errors.js";
 import { exitOf } from "./output.js";
 

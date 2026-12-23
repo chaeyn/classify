@@ -5,7 +5,7 @@ import {
   USAGE_PERIOD_DAYS,
   type TeamPostUsageRow,
   type UsagePeriodDays,
-} from '@chaeyn/maru-protocol'
+} from '@chaeyn/classify-protocol'
 import { CSV, downloadText } from '../download'
 import { formatNumber, useT, type MessageKey } from '../i18n'
 import { UpdateNeeded } from '../update/UpdateNeeded'
@@ -375,7 +375,7 @@ function Figure({ value }: { value: string | null }) {
 function sourceFromWindow(now: () => number): TokenSource | null {
   const fake = readFakeTokens(window.location.search, now)
   if (fake) return fake
-  const usage = window.maru?.usage
+  const usage = window.classify?.usage
   if (!usage) return null
   return {
     async read(since) {

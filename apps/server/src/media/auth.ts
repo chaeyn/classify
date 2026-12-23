@@ -1,6 +1,6 @@
 import { verify } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { MEDIA_URL_TTL_SECONDS, mediaSignedText, type MediaSignedMethod } from "@chaeyn/maru-protocol";
+import { MEDIA_URL_TTL_SECONDS, mediaSignedText, type MediaSignedMethod } from "@chaeyn/classify-protocol";
 import { textOrNull } from "../db/rows.js";
 import { parsePublicKey } from "../devices/devices.js";
 import { MethodError } from "../protocol/errors.js";

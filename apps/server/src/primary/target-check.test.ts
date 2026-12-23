@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PROTOCOL_VERSION } from "@chaeyn/maru-protocol";
+import { PROTOCOL_VERSION } from "@chaeyn/classify-protocol";
 import { SCHEMA_VERSION } from "../db/schema.js";
 import {
   factBlockers,

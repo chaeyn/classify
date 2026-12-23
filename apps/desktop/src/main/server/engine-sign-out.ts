@@ -1,4 +1,4 @@
-import type { Agent } from '@chaeyn/maru-protocol'
+import type { Agent } from '@chaeyn/classify-protocol'
 import type { SubscriptionEngine } from '../../shared/subscriptions'
 
 export function engineSignOutParams(

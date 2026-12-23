@@ -12,14 +12,14 @@ import {
   type MethodName,
   type Params,
   type Result,
-} from '@chaeyn/maru-protocol'
+} from '@chaeyn/classify-protocol'
 import {
   describeChatGptSignInFailure,
   type CallbackResult,
   type ChatGptCredential,
-} from '@chaeyn/maru-sign-in'
+} from '@chaeyn/classify-sign-in'
 import { t } from '../../shared/i18n'
-import { isLoopbackUrl, maruServerReachUrl } from '../../shared/connection'
+import { isLoopbackUrl, classifyServerReachUrl } from '../../shared/connection'
 import { derivedAccountLabel } from '../../shared/provider-rows'
 import { engineRowVisibility, engineSignOutParams } from './engine-sign-out'
 import {
@@ -51,7 +51,7 @@ import {
   type SubscriptionRenameInput,
   type SubscriptionsSnapshot,
 } from '../../shared/subscriptions'
-import type { MaruServerService } from './service'
+import type { ClassifyServerService } from './service'
 
 export type ServerAccountSource = {
   readonly serverId: string
@@ -138,15 +138,15 @@ function deriveServerDeviceName(url: string | null, platform: string): string {
   }
 }
 
-export function maruServerAccountSource(
-  service: Pick<MaruServerService, 'view' | 'call' | 'onEvent' | 'onView'>,
+export function classifyServerAccountSource(
+  service: Pick<ClassifyServerService, 'view' | 'call' | 'onEvent' | 'onView'>,
   serverId = 'primary',
 ): ServerAccountSource {
   return {
     serverId,
     url: () => {
       const reach = service.view().reach
-      return reach ? maruServerReachUrl(reach) : null
+      return reach ? classifyServerReachUrl(reach) : null
     },
     isConnected: () => service.view().status.kind === 'connected',
     call: (method, params, answered) => service.call(method, params, answered),

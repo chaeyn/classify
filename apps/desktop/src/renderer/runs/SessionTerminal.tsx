@@ -122,7 +122,7 @@ export function SessionTerminal({
         setControl(result.kind === 'live' ? result.control : 'watching')
         const wanted = takePendingRunControl(sessionKey)
         if (result.kind === 'live' && wanted && wanted !== result.control) {
-          void window.maru.runs
+          void window.classify.runs
             .setControl(sessionKey, wanted)
             .then(setControl)
             .catch(() => undefined)
@@ -135,7 +135,7 @@ export function SessionTerminal({
   useEffect(
     () =>
       onRunControlRequest(sessionKey, (next) => {
-        void window.maru.runs
+        void window.classify.runs
           .setControl(sessionKey, next)
           .then(setControl)
           .catch(() => undefined)
@@ -212,7 +212,7 @@ export function SessionTerminal({
       {kind === 'run' && interactive && (
         <WatchingPill
           control={control}
-          request={(next) => window.maru.runs.setControl(sessionKey, next)}
+          request={(next) => window.classify.runs.setControl(sessionKey, next)}
           onChange={setControl}
         />
       )}

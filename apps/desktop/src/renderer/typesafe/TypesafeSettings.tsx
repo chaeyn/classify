@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type RefObject } from 'react'
-import type { FeatureMissing, TypesafeState } from '@chaeyn/maru-protocol'
+import type { FeatureMissing, TypesafeState } from '@chaeyn/classify-protocol'
 import type { TypesafeApi, TypesafeResult } from '../../shared/typesafe'
 import { useT } from '../i18n'
 import { UpdateNeeded } from '../update/UpdateNeeded'

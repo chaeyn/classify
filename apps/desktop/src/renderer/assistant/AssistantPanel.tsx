@@ -10,7 +10,7 @@ import {
 } from 'react'
 import { useFreshFileOpener } from '../artifacts/files/freshFiles'
 import type { AssistantApi } from '../../shared/assistant'
-import type { MaruBridge } from '../../shared/bridge'
+import type { ClassifyBridge } from '../../shared/bridge'
 import type { ConnectionApi, PairLinkRequest } from '../../shared/connection'
 import type { FeedbackApi, FeedbackDraft } from '../../shared/feedback'
 import type { WorkersApi } from '../../shared/jobs'
@@ -55,7 +55,7 @@ import {
   requestHelp,
 } from './settingsNav'
 import type { LastChatStore } from './lastChat'
-import { botConnection, useMaruServerView, useRelayLimitNotice } from './connection'
+import { botConnection, useClassifyServerView, useRelayLimitNotice } from './connection'
 import { useLegacyTeamsMigration } from './legacyTeams'
 import { useLegacyQueueFlush } from './legacyQueue'
 import { createAssistantStore, selectAgents, selectCurrentAgent } from './store'
@@ -112,7 +112,7 @@ type Overlay =
 function Panel() {
   const { store, platform, connection, workspaceLayout } = useAssistant()
   const state = useSteadyAssistantState()
-  const serverView = useMaruServerView(connection?.maruServer)
+  const serverView = useClassifyServerView(connection?.classifyServer)
   const link = botConnection(state.index, serverView)
   useRelayLimitNotice(serverView)
   const [collapsed, setCollapsed] = useState(false)
@@ -225,7 +225,8 @@ function Panel() {
     let stopPaneWindows = () => {}
     void startWorkspacePersistence(workspaceLayout).then(() => {
       if (cancelled) return
-      if (window.maru?.paneWindows) stopPaneWindows = startPaneWindows(window.maru.paneWindows)
+      if (window.classify?.paneWindows)
+        stopPaneWindows = startPaneWindows(window.classify.paneWindows)
     })
     const onHide = () => {
       void flushWorkspaceLayout()
@@ -244,8 +245,8 @@ function Panel() {
       void import('./Markdown')
       void import('./SettingsModal')
     }
-    window.addEventListener('maru:measure-memory-active', onMeasure)
-    return () => window.removeEventListener('maru:measure-memory-active', onMeasure)
+    window.addEventListener('classify:measure-memory-active', onMeasure)
+    return () => window.removeEventListener('classify:measure-memory-active', onMeasure)
   }, [store])
 
   useEffect(() => {
@@ -297,7 +298,7 @@ function Panel() {
     }
 
     window.addEventListener('keydown', onKeyDown)
-    const stopBrowser = window.maru?.browser?.onAppShortcut((shortcut) => {
+    const stopBrowser = window.classify?.browser?.onAppShortcut((shortcut) => {
       if (shortcut === 'palette') {
         togglePalette()
         return
@@ -310,7 +311,7 @@ function Panel() {
       if (bot) openBot(Number(bot[1]))
     })
 
-    const stopMenu = window.maru?.appMenu?.onAction((action) => {
+    const stopMenu = window.classify?.appMenu?.onAction((action) => {
       if (action === 'settings') openSettingsShortcut()
       if (action === 'sign-in-models') {
         setOverlay((current) =>
@@ -331,7 +332,7 @@ function Panel() {
   }, [store, platform])
 
   useEffect(() => {
-    const menu = window.maru?.appMenu
+    const menu = window.classify?.appMenu
     if (!menu) return
     let live = true
     const take = () => {
@@ -355,7 +356,7 @@ function Panel() {
 
   const openNewBot = () => setOverlay({ kind: 'new-bot' })
   const openDesigner = async () => {
-    const design = window.maru?.assistant?.designBots
+    const design = window.classify?.assistant?.designBots
     if (!design) return
     const result = await design()
     if (result.ok) {
@@ -546,7 +547,7 @@ function Panel() {
 type AppProps = {
   api: AssistantApi
   platform: string
-  versions: MaruBridge['versions'] | null
+  versions: ClassifyBridge['versions'] | null
   hasApprovals: boolean
   connection: ConnectionApi | null
   memory?: MemoryApi | null

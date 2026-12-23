@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { FeatureMissing } from '@chaeyn/maru-protocol'
+import type { FeatureMissing } from '@chaeyn/classify-protocol'
 import { useT } from '../i18n'
 import './update-needed.css'
 
@@ -13,7 +13,7 @@ export function UpdateNeeded({
   const t = useT()
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
-  const updater = window.maru?.updater
+  const updater = window.classify?.updater
   const text =
     missing.side === 'device'
       ? t('system.updateNeeded.device', { device: missing.deviceName })

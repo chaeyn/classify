@@ -1,4 +1,4 @@
-import type { FeatureMissing, TeamRoutingRule } from '@chaeyn/maru-protocol'
+import type { FeatureMissing, TeamRoutingRule } from '@chaeyn/classify-protocol'
 import { parseTeamMemoryTeam } from './teamMemory'
 
 export const TEAM_ROUTING_CHANNELS = {

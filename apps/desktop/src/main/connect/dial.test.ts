@@ -10,7 +10,7 @@ import {
   PATH_RANK,
   type ConnectIdentity,
   type ConnectStream,
-} from '@chaeyn/maru-protocol/connect'
+} from '@chaeyn/classify-protocol/connect'
 import { attachKeyRelay, dialKeyReach } from './dial'
 
 const SERVER_ID = 'aaaaaaaaaaaaaaaaaaaaaaaaaa'

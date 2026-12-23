@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parse, usageWindow, type UsageWindow } from "@chaeyn/maru-protocol";
+import { parse, usageWindow, type UsageWindow } from "@chaeyn/classify-protocol";
 import { ProviderError, responsesProvider, type FetchLike, type HttpAccount, type ModelEvent, type ModelRequest } from "./index.js";
 import { clampPercent, planUsageFromHeaders, resetFromEpochSeconds, windowLabel } from "./usage.js";
 

@@ -1,4 +1,4 @@
-import { FeatureMissingError } from '@chaeyn/maru-protocol'
+import { FeatureMissingError } from '@chaeyn/classify-protocol'
 import type { CatchUpApi, CatchUpResult } from '../../shared/catch-up'
 import { conversationSessionKey } from './roster'
 import type { ServerSettingsSource } from './settings'

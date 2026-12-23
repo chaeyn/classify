@@ -1,4 +1,4 @@
-import { shellQuote } from "@chaeyn/maru-runner";
+import { shellQuote } from "@chaeyn/classify-runner";
 import { remoteAgentPathPrelude } from "../engines/acp-transport.js";
 import type { SshScript } from "../agents/ssh.js";
 import { ANTIGRAVITY_QUOTA_URL, type UsageDeps } from "./read.js";

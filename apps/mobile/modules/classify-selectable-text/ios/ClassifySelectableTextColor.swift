@@ -1,6 +1,6 @@
 import UIKit
 
-enum MaruSelectableTextColor {
+enum ClassifySelectableTextColor {
   static func parse(_ value: String?) -> UIColor? {
     guard let raw = value?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
       return nil

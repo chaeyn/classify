@@ -28,7 +28,7 @@ const LEGACY_DIRS: readonly (readonly string[])[] = [
 
 const IDENTITY_FILES = [DEVICE_FILE, CONNECTION_FILE, ...LEGACY_SETTINGS_FILES, 'maru-server.json']
 
-const MARU_ENTRIES = [
+const CLASSIFY_ENTRIES = [
   ...IDENTITY_FILES,
   'runs-settings.json',
   'approvals-audit.jsonl',
@@ -37,7 +37,7 @@ const MARU_ENTRIES = [
 ]
 
 const COPY_ENTRIES = [
-  ...MARU_ENTRIES,
+  ...CLASSIFY_ENTRIES,
   'maru-server-prefs.json',
   'maru-server-handover.json',
   'language.json',
@@ -51,7 +51,7 @@ const COPY_ENTRIES = [
 ]
 
 const ACTIVITY_ENTRIES = [
-  ...MARU_ENTRIES,
+  ...CLASSIFY_ENTRIES,
   'workspace-layout.json',
   'browser-history.json',
   'logs/main.log',
@@ -93,8 +93,8 @@ function newestActivityMtime(dir: string): number | null {
   return newest
 }
 
-function shouldOverwriteTarget(from: string, isMaruDir: boolean, target: string): boolean {
-  if (!isMaruDir) return false
+function shouldOverwriteTarget(from: string, isLegacyAppDir: boolean, target: string): boolean {
+  if (!isLegacyAppDir) return false
   if (!DEVICE_FILES.some((file) => existsSync(join(target, file)))) return true
   const sourceMtime = newestActivityMtime(from)
   const targetMtime = newestActivityMtime(target)
@@ -113,13 +113,13 @@ export function migrateUserData(appData: string, target: string): Migration {
   const markerPath = join(target, MIGRATION_MARKER)
   if (existsSync(markerPath)) return done({ from: null, copied: [] })
 
-  const targetHasEntries = MARU_ENTRIES.some((entry) => existsSync(join(target, entry)))
+  const targetHasEntries = CLASSIFY_ENTRIES.some((entry) => existsSync(join(target, entry)))
 
   for (const parts of LEGACY_DIRS) {
     const from = join(appData, ...parts)
-    if (!MARU_ENTRIES.some((entry) => existsSync(join(from, entry)))) continue
-    const isMaruDir = parts.length === 1 && parts[0] === 'Maru'
-    if (targetHasEntries && !shouldOverwriteTarget(from, isMaruDir, target)) {
+    if (!CLASSIFY_ENTRIES.some((entry) => existsSync(join(from, entry)))) continue
+    const isLegacyAppDir = parts.length === 1 && parts[0] === 'Maru'
+    if (targetHasEntries && !shouldOverwriteTarget(from, isLegacyAppDir, target)) {
       writeMarker(markerPath, null)
       return done({ from: null, copied: [] })
     }

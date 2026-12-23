@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
-import type { Attempt, EventFrame } from "@chaeyn/maru-protocol";
+import type { Attempt, EventFrame } from "@chaeyn/classify-protocol";
 import { createBot, listBots, updateBot, updateConversationSettings } from "../bots/bots.js";
 import { callMethod } from "../cli/client.js";
 import { readConversationPage } from "../conversations/messages.js";

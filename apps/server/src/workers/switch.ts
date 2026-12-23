@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { copyFile, mkdir, stat } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import type { Params, Worker } from "@chaeyn/maru-protocol";
+import type { Params, Worker } from "@chaeyn/classify-protocol";
 import { flagSkippedAccount, usageLimitUntil } from "../accounts/accounts.js";
 import { claudeAccountEnv } from "../accounts/claude-homes.js";
 import { insertMessage } from "../conversations/messages.js";

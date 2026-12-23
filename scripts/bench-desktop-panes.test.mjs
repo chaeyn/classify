@@ -161,7 +161,7 @@ test("parseSmapsRollup reads PSS and private pages", () => {
 
 test("seedWorker adds a worker transcript conversation and a running Worker", async () => {
   const fakes = await loadServerFakes();
-  const server = await fakes.FakeMaruServer.start();
+  const server = await fakes.FakeClassifyServer.start();
   try {
     server.createBot("bench-long", "Long Thread");
     const seeded = await seedWorker(server, fakes.text, 5);

@@ -10,8 +10,8 @@ import {
   type SubscriptionsSnapshot,
 } from '../../shared/subscriptions'
 import { createServerControls, type ServerControls } from '../../main/server/controls'
-import { FakeMaruServer, SONNET, testApiAccount } from '../../main/server/fake-server'
-import { createMaruServerService } from '../../main/server/service'
+import { FakeClassifyServer, SONNET, testApiAccount } from '../../main/server/fake-server'
+import { createClassifyServerService } from '../../main/server/service'
 import { ModelControls } from './ChatControls'
 import type { BotConnection } from './connection'
 import { AssistantContext } from './context'
@@ -42,7 +42,7 @@ function identity() {
 }
 
 async function startServer() {
-  const server = await FakeMaruServer.start()
+  const server = await FakeClassifyServer.start()
   cleanups.push(() => server.close())
   server.createBot('scout', 'Scout')
   server.setAccount(testApiAccount('work', 'Work key'))
@@ -56,9 +56,9 @@ async function startServer() {
   return server
 }
 
-async function openDevice(server: FakeMaruServer): Promise<ServerControls> {
+async function openDevice(server: FakeClassifyServer): Promise<ServerControls> {
   let text: string | null = null
-  const connection = createMaruServerService({
+  const connection = createClassifyServerService({
     file: { read: () => text, write: (next) => (text = next) },
     identity: identity(),
     headers: () => undefined,
@@ -148,7 +148,7 @@ async function pick(view: ReturnType<typeof within>, name: RegExp, item: string)
   })
 }
 
-const settingsSent = (server: FakeMaruServer) =>
+const settingsSent = (server: FakeClassifyServer) =>
   server.requests.flatMap((request) =>
     request.method === 'conversation.settings' ? [request.params] : [],
   )

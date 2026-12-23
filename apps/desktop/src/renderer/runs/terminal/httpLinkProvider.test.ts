@@ -50,14 +50,14 @@ describe('terminal links', () => {
 
   beforeEach(() => {
     openExternal.mockClear()
-    Object.defineProperty(window, 'maru', {
+    Object.defineProperty(window, 'classify', {
       configurable: true,
       value: { browser: { openExternal } },
     })
   })
 
   afterEach(() => {
-    Reflect.deleteProperty(window, 'maru')
+    Reflect.deleteProperty(window, 'classify')
   })
 
   it('finds a URL on a single row', async () => {

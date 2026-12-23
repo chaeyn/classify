@@ -77,7 +77,7 @@ describe('server helper in the desktop bundle', () => {
     const plist = readFileSync(join(bundle, 'Contents', 'Info.plist'), 'utf8')
     expect(plist).toContain('<string>com.chaeyn.maru.server</string>')
     expect(plist).toBe(
-      readFileSync(join(__dirname, '../../../server/assets/maru-server-Info.plist'), 'utf8'),
+      readFileSync(join(__dirname, '../../../server/assets/classify-server-Info.plist'), 'utf8'),
     )
     expect(readFileSync(join(bundle, 'Contents', 'Resources', 'AppIcon.icns'), 'utf8')).toBe(
       'app-icon',

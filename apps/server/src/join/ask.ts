@@ -10,7 +10,7 @@ import {
   type DeviceRequestName,
   type DeviceResult,
   type ErrorCode,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import {
   decodeFileFrame,
   encodeFileFrame,
@@ -19,7 +19,7 @@ import {
   FILES_FRAME_PUSH,
   FILES_PIECE_BYTES,
   type FileFrame,
-} from "@chaeyn/maru-protocol/connect";
+} from "@chaeyn/classify-protocol/connect";
 import { readDevice } from "../devices/devices.js";
 import { MethodError } from "../protocol/errors.js";
 

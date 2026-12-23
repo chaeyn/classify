@@ -12,7 +12,7 @@ import process from "node:process";
 import { DatabaseSync } from "node:sqlite";
 import { clearTimeout, clearInterval, setInterval, setTimeout } from "node:timers";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { helloSignedText, PROTOCOL_VERSION } from "@chaeyn/maru-protocol";
+import { helloSignedText, PROTOCOL_VERSION } from "@chaeyn/classify-protocol";
 import { WebSocket } from "ws";
 import { startFakeModel } from "./fake-model.mjs";
 import { HUGE_BOT, MID_BOT, seedDatabase } from "./seed.mjs";
@@ -400,7 +400,7 @@ function printTable(title, rows) {
 
 async function main() {
   const options = parseArgs(process.argv.slice(2));
-  if (!existsSync(bin)) throw new Error(`missing ${bin}. Run: npm run build -w @chaeyn/maru-server`);
+  if (!existsSync(bin)) throw new Error(`missing ${bin}. Run: npm run build -w @chaeyn/classify-server`);
   const home = mkdtempSync(path.join(tmpdir(), "maru-bench-baselines-"));
   const dataDir = path.join(home, "maru");
   const credentials = mkdtempSync(path.join(tmpdir(), "maru-bench-baselines-cred-"));

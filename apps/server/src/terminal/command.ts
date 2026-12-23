@@ -1,5 +1,5 @@
-import { RUN_COMMAND_MAX } from "@chaeyn/maru-protocol";
-import { parseAbsolutePath, shellJoin } from "@chaeyn/maru-runner";
+import { RUN_COMMAND_MAX } from "@chaeyn/classify-protocol";
+import { parseAbsolutePath, shellJoin } from "@chaeyn/classify-runner";
 import { gainsPrivileges } from "../exec/privilege.js";
 
 const SHELL = /[|&;<>`$\\\r\n]/;

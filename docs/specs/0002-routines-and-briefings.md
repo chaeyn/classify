@@ -3,7 +3,7 @@
 - Status: draft
 - Milestone: M1 (replacing the previous assistant setup); routine cards inside bot conversations are M2 [0018](0018-bot-first-conversations.md)
 - Issue: #7, #71 (routine on/off and run-now in the panel), #73 (maru-brief skill), #89 (schedule editing), #157 (send mail after approval; read/send split), #166 (Briefings feed), #192 (agent-first conversations)
-- Related: [PRODUCT.md](../PRODUCT.md) §6, specs [0001](0001-assistant-panel.md)·[0003](0003-approvals-and-safety.md)·[0018](0018-bot-first-conversations.md)·[0027](0027-maru-server.md)
+- Related: [PRODUCT.md](../PRODUCT.md) §6, specs [0001](0001-assistant-panel.md)·[0003](0003-approvals-and-safety.md)·[0018](0018-bot-first-conversations.md)·[0027](0027-classify-server.md)
 - Updated 2026-11-22 for Maru Server (ADR 0013, spec 0027): Gateway mechanisms in this spec are replaced as noted in each section.
 - Updated 2026-11-24: Settings → Briefings is removed. Schedules are edited from Activity → Upcoming routines.
 

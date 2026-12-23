@@ -258,31 +258,31 @@ async function measureProbe(): Promise<Probe> {
       resolve: {
         alias: [
           {
-            find: '@chaeyn/maru-jobs',
-            replacement: join(desktopRoot, '../../packages/maru-jobs/src/index.ts'),
+            find: '@chaeyn/classify-jobs',
+            replacement: join(desktopRoot, '../../packages/classify-jobs/src/index.ts'),
           },
           {
-            find: '@chaeyn/maru-protocol/terminal-state',
+            find: '@chaeyn/classify-protocol/terminal-state',
             replacement: join(desktopRoot, '../../packages/protocol/src/terminal-state/index.ts'),
           },
           {
-            find: '@chaeyn/maru-protocol/connect',
+            find: '@chaeyn/classify-protocol/connect',
             replacement: join(desktopRoot, '../../packages/protocol/src/connect/index.ts'),
           },
           {
-            find: '@chaeyn/maru-protocol',
+            find: '@chaeyn/classify-protocol',
             replacement: join(desktopRoot, '../../packages/protocol/src/index.ts'),
           },
           {
-            find: '@chaeyn/maru-sign-in',
+            find: '@chaeyn/classify-sign-in',
             replacement: join(desktopRoot, '../../packages/sign-in/src/index.ts'),
           },
           {
-            find: '@chaeyn/maru-runner/model',
+            find: '@chaeyn/classify-runner/model',
             replacement: join(desktopRoot, '../../packages/runner/src/model.ts'),
           },
           {
-            find: '@chaeyn/maru-runner',
+            find: '@chaeyn/classify-runner',
             replacement: join(desktopRoot, '../../packages/runner/src/index.ts'),
           },
         ],

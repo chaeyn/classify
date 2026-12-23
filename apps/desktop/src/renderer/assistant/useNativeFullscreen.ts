@@ -4,8 +4,8 @@ export function useNativeFullscreen(): boolean {
   const [fullscreen, setFullscreen] = useState(false)
 
   useEffect(() => {
-    if (window.maru?.platform !== 'darwin') return
-    const source = window.maru.windowFullscreen
+    if (window.classify?.platform !== 'darwin') return
+    const source = window.classify.windowFullscreen
     if (!source) return
 
     let waitingForInitial = true

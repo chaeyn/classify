@@ -100,7 +100,7 @@ jobs:
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
         run: |
           set -euo pipefail
-          npm run dist:mac -w @chaeyn/maru-desktop
+          npm run dist:mac -w @chaeyn/classify-desktop
       - name: Verify on-device speech module
         run: |
           set -euo pipefail

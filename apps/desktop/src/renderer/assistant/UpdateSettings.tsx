@@ -1,4 +1,4 @@
-import { displayVersion } from '@chaeyn/maru-protocol'
+import { displayVersion } from '@chaeyn/classify-protocol'
 import * as RadioGroup from '@radix-ui/react-radio-group'
 import { useCallback, useEffect, useState } from 'react'
 import {
@@ -36,7 +36,7 @@ function UpdaterGroup() {
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
-    const api = window.maru?.updater
+    const api = window.classify?.updater
     if (!api) return
     let live = true
     void api.get().then((value) => {
@@ -53,30 +53,30 @@ function UpdaterGroup() {
 
   const save = useCallback(
     async (patch: Partial<UpdaterSettings>) => {
-      if (!snapshot || !window.maru?.updater) return
+      if (!snapshot || !window.classify?.updater) return
       const next = { ...snapshot.settings, ...patch }
       setSnapshot({ ...snapshot, settings: next })
       try {
-        const settings = await window.maru.updater.saveSettings(next)
+        const settings = await window.classify.updater.saveSettings(next)
         setSnapshot((current) => (current ? { ...current, settings } : current))
       } catch {
-        setSnapshot(await window.maru.updater.get())
+        setSnapshot(await window.classify.updater.get())
       }
     },
     [snapshot],
   )
 
   const check = useCallback(async () => {
-    if (!window.maru?.updater) return
+    if (!window.classify?.updater) return
     setBusy(true)
     try {
-      setSnapshot(await window.maru.updater.check())
+      setSnapshot(await window.classify.updater.check())
     } finally {
       setBusy(false)
     }
   }, [])
 
-  if (!window.maru?.updater) {
+  if (!window.classify?.updater) {
     return (
       <Group title={t('system.updates.title')}>
         <Row label={t('system.updates.desktop')} description={t('system.updates.needsPackaged')}>

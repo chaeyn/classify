@@ -1,5 +1,5 @@
 import type { ExportFile, GrokRoutine, Text } from "./export.js";
-import { cronToSchedule, type MaruSchedule } from "./cron.js";
+import { cronToSchedule, type ClassifySchedule } from "./cron.js";
 import { findSecrets, stringLeaves, type SecretKind } from "./secrets.js";
 
 type IsoDate = `${number}-${number}-${number}`;
@@ -16,7 +16,7 @@ export type Automation =
       cron: string;
       tz: string;
       disabled: boolean;
-      schedule: MaruSchedule | null;
+      schedule: ClassifySchedule | null;
       note: string | null;
     }
   | { kind: "one-shot"; when: string; at: string | null; disabled: boolean }

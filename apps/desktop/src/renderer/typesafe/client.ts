@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import { featureMissingText, type TypesafeState } from '@chaeyn/maru-protocol'
+import { featureMissingText, type TypesafeState } from '@chaeyn/classify-protocol'
 import type { TypesafeApi, TypesafeResult } from '../../shared/typesafe'
 import { isFake } from '../assistant/demoMode'
 
@@ -66,7 +66,7 @@ export function typesafeApi(): TypesafeApi | null {
   if (isFake(query.get('fake'))) {
     return (fake ??= createFakeTypesafe(variantOf(query.get('fakeTypesafe'))))
   }
-  return window.maru?.typesafe ?? null
+  return window.classify?.typesafe ?? null
 }
 
 type Known = TypesafeState['status'] | null

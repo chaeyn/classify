@@ -3,7 +3,7 @@
 - Status: draft (measurements for review; measured on 2026-11-22)
 - Milestone: Maru Server on a small home server (spec 0027 §2.9 placement, spec 0029 engines)
 - Issue: none (docs PR)
-- Related: spec [0027](0027-maru-server.md) (§2.9 placement), spec [0029](0029-subscription-engines.md) (vendor pages for each engine), `apps/server/src/engines/acp-engines.ts`, `apps/server/src/accounts/claude-login.ts`, `apps/server/src/accounts/codex-login.ts`, `apps/server/src/providers/agent/index.ts`, `apps/server/src/workers/launch.ts`, `apps/server/src/workers/place.ts`
+- Related: spec [0027](0027-classify-server.md) (§2.9 placement), spec [0029](0029-subscription-engines.md) (vendor pages for each engine), `apps/server/src/engines/acp-engines.ts`, `apps/server/src/accounts/claude-login.ts`, `apps/server/src/accounts/codex-login.ts`, `apps/server/src/providers/agent/index.ts`, `apps/server/src/workers/launch.ts`, `apps/server/src/workers/place.ts`
 
 ## Goal
 

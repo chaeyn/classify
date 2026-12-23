@@ -8,7 +8,7 @@ export function jumpDistancePx(clientHeight: number): number {
   return Math.max(JUMP_DISTANCE_PX, clientHeight / 2)
 }
 
-export const PANE_SHOWN_EVENT = 'maru:pane-shown'
+export const PANE_SHOWN_EVENT = 'classify:pane-shown'
 
 export type StickState = {
   following: boolean

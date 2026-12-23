@@ -61,7 +61,7 @@ import {
   sendMessage,
   stopTurn,
   uploadFile,
-  useMaru,
+  useClassify,
   type ChatState,
   type LocalFile,
 } from "../../lib/store";
@@ -131,12 +131,12 @@ export default function Chat() {
   const { t: tr } = useT();
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const conversation = useMaru((s) => s.conversations[id]);
-  const bots = useMaru((s) => s.bots);
-  const approvals = useMaru((s) => s.approvals);
-  const chats = useMaru((s) => s.chats);
+  const conversation = useClassify((s) => s.conversations[id]);
+  const bots = useClassify((s) => s.bots);
+  const approvals = useClassify((s) => s.approvals);
+  const chats = useClassify((s) => s.chats);
   const chat = chats[id];
-  const connected = useMaru((s) => s.connection?.kind === "connected");
+  const connected = useClassify((s) => s.connection?.kind === "connected");
   const bot = conversation ? bots[conversation.bot] : undefined;
   const isTeam = conversation?.kind === "team";
   const seats = conversation?.seats;

@@ -1,4 +1,4 @@
-import { TERMINAL_WORKER_STATUSES, type WorkerStatus, type WorkerTurn } from '@chaeyn/maru-jobs'
+import { TERMINAL_WORKER_STATUSES, type WorkerStatus, type WorkerTurn } from '@chaeyn/classify-jobs'
 import type { WorkerView } from '../../shared/jobs'
 import type { RunStep } from '../../shared/assistant'
 import type { RunsListing } from '../../shared/runs'

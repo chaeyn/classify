@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { APPROVAL_MINUTES_MAX, FeatureMissingError, HANDOFF_MODES, PERMISSION_MODES, TASK_TIERS, botApplyChanges, parse, type Appearance, type BotApplyChange, type HandoffMode, type PermissionMode, type TaskTierName } from "@chaeyn/maru-protocol";
+import { APPROVAL_MINUTES_MAX, FeatureMissingError, HANDOFF_MODES, PERMISSION_MODES, TASK_TIERS, botApplyChanges, parse, type Appearance, type BotApplyChange, type HandoffMode, type PermissionMode, type TaskTierName } from "@chaeyn/classify-protocol";
 import { formatBotMessageResult } from "../bots/exchange-cap-text.js";
 import { DaemonError, UsageError } from "../daemon/errors.js";
 import { callMethod } from "./client.js";

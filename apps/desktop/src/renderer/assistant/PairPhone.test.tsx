@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { formatAddressPairingLink, formatPairingLink } from '@chaeyn/maru-protocol'
+import { formatAddressPairingLink, formatPairingLink } from '@chaeyn/classify-protocol'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ServerDevicePairingResult } from '../../shared/server-devices'
@@ -7,7 +7,7 @@ import { PairPhone } from './PairPhone'
 
 afterEach(() => {
   cleanup()
-  delete (window as { maru?: unknown }).maru
+  delete (window as { classify?: unknown }).classify
   vi.useRealTimers()
 })
 
@@ -35,7 +35,7 @@ const KEY_LINK = formatPairingLink(
 describe('Pair a phone', () => {
   it('creates an address code for the prefilled address and shows a local SVG QR', async () => {
     const writeText = vi.fn(async () => undefined)
-    ;(window as { maru?: unknown }).maru = { clipboard: { writeText } }
+    ;(window as { classify?: unknown }).classify = { clipboard: { writeText } }
     const link = addressLink('ABCDE-FGHJK')
     const createPairing = vi.fn(async (): Promise<ServerDevicePairingResult> => ({
       ok: true,

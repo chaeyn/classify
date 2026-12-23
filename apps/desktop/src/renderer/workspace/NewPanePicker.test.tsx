@@ -35,7 +35,7 @@ function stubRuns(): RunsApi['openTerminal'] {
     ok: true as const,
     terminal: { key: TERM, location: LOCAL_LOCATION, name: 'shell-9', cwd: '~', persistent: true },
   })) as unknown as RunsApi['openTerminal']
-  Object.defineProperty(window, 'maru', {
+  Object.defineProperty(window, 'classify', {
     configurable: true,
     value: { runs: { openTerminal, list: vi.fn(async () => null) } },
   })

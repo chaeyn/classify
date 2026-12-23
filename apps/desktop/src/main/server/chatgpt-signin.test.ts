@@ -2,13 +2,13 @@ import { createSign, generateKeyPairSync } from 'node:crypto'
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { Account } from '@chaeyn/maru-protocol'
+import type { Account } from '@chaeyn/classify-protocol'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { MaruServerStatus } from '../../shared/connection'
+import type { ClassifyServerStatus } from '../../shared/connection'
 import { createServerAccountsService, type ServerAccountSource } from './accounts'
 import { desktopChatGptSignIn, SIGN_IN_HOST_ID_FILE } from './chatgpt-signin'
-import { connectMaruServer } from './client'
-import { FakeMaruServer } from './fake-server'
+import { connectClassifyServer } from './client'
+import { FakeClassifyServer } from './fake-server'
 import { testDevice } from './test-device'
 
 const ISSUER = 'https://issuer.example.test'
@@ -120,14 +120,14 @@ async function treeText(dir: string): Promise<string> {
 }
 
 async function setup(scope = SHARING, tokenAnswer?: () => Response) {
-  const server = await FakeMaruServer.start()
+  const server = await FakeClassifyServer.start()
   cleanups.push(() => server.close())
   const keys = testDevice()
   const device = server.addDevice(keys.publicKey)
-  const status: { current: MaruServerStatus } = { current: { kind: 'connecting' } }
+  const status: { current: ClassifyServerStatus } = { current: { kind: 'connecting' } }
   const statusListeners = new Set<() => void>()
   const eventListeners = new Set<Parameters<ServerAccountSource['onEvent']>[0]>()
-  const client = connectMaruServer({
+  const client = connectClassifyServer({
     url: server.url,
     device,
     sign: keys.sign,

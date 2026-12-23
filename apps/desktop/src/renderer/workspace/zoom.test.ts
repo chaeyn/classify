@@ -40,7 +40,7 @@ beforeEach(() => {
   windowZoom = 1
   set.mockClear()
   localStorage.clear()
-  vi.stubGlobal('maru', { zoom: { get: () => windowZoom, set } })
+  vi.stubGlobal('classify', { zoom: { get: () => windowZoom, set } })
   const chat = createPane('chat', 'agent:scout:main', 'chat-1')
   const tree = splitPane(
     chat,

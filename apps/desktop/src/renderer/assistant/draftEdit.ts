@@ -1,4 +1,4 @@
-import { isIdArgument, splitDraftRows } from '@chaeyn/maru-protocol'
+import { isIdArgument, splitDraftRows } from '@chaeyn/classify-protocol'
 import type { DraftCard } from '../../shared/assistant'
 
 const BODY_ARGUMENTS = new Set([

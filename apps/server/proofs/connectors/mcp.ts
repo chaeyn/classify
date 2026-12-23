@@ -74,7 +74,7 @@ export function annotationCounts(tools: readonly Tool[]): { readonly hints: Reco
   return { hints, none, other: [...other].sort() };
 }
 
-export async function callThroughMaru(
+export async function callThroughClassify(
   url: string,
   accessToken: string,
   tool: string,

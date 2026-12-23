@@ -1,4 +1,4 @@
-import type { ArtifactListEntry } from "@chaeyn/maru-protocol";
+import type { ArtifactListEntry } from "@chaeyn/classify-protocol";
 
 export type ArtifactLineDocument = {
   readonly id: string;

@@ -12,8 +12,8 @@ import type {
   TeamRoute,
   TeamRouteBackend,
   TeamTag,
-} from "@chaeyn/maru-protocol";
-import { CONVERSATION_KINDS, id, parse } from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
+import { CONVERSATION_KINDS, id, parse } from "@chaeyn/classify-protocol";
 import { providerAccountFor, renewRejectedChatGpt } from "../accounts/accounts.js";
 import { recordAccountUsage } from "../accounts/usage.js";
 import { denyAllPending, requestApproval } from "../approvals/store.js";

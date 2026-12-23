@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { Worker } from "@chaeyn/maru-protocol";
+import type { Worker } from "@chaeyn/classify-protocol";
 import { callMethod } from "../cli/client.js";
 import { run } from "../cli/run.js";
 import { runEnvOf } from "../daemon/run-env.js";

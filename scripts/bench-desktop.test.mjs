@@ -259,7 +259,7 @@ test("reportLines leaves out the thread rows on a startup-only run", () => {
 
 test("seedServer adds the bench bots and a long thread on the first", async () => {
   const fakes = await loadServerFakes();
-  const server = await fakes.FakeMaruServer.start();
+  const server = await fakes.FakeClassifyServer.start();
   try {
     const conversation = seedServer(server, 5, fakes.text);
     assert.deepEqual(
@@ -286,7 +286,7 @@ test("seedServer adds the bench bots and a long thread on the first", async () =
 
 test("streamReply streams the reply word by word and ends the turn", async () => {
   const fakes = await loadServerFakes();
-  const server = await fakes.FakeMaruServer.start();
+  const server = await fakes.FakeClassifyServer.start();
   try {
     const conversation = seedServer(server, 0, fakes.text);
     const turn = server.userMessage(conversation, "bench-send", "benchmark");

@@ -1,4 +1,4 @@
-import { WORKER_STATUSES } from "@chaeyn/maru-protocol";
+import { WORKER_STATUSES } from "@chaeyn/classify-protocol";
 
 export type RunFact = "running" | "succeeded" | "failed" | "stopped" | "interrupted" | "gone";
 

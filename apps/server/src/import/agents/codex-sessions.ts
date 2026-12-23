@@ -7,7 +7,7 @@ import { followLines, type TranscriptRow } from "../../engines/transcript.js";
 import { redactStoredText } from "../../tools/redact.js";
 import type { CountSkip, NamedCount } from "../model.js";
 import type { AgentReadInput } from "./registry.js";
-import { isMaruWorkerSession, MARU_WORKER_REASON, type ImportSessionPlan, type ImportSessionRow } from "./sessions.js";
+import { isClassifyWorkerSession, CLASSIFY_WORKER_REASON, type ImportSessionPlan, type ImportSessionRow } from "./sessions.js";
 
 const TITLE_MAX = 120;
 const PROMPT_MAX = 8000;
@@ -81,9 +81,9 @@ async function planRollout(
   const fed = followLines(followCodex, body);
   if (fed.lines.length !== fileLines.length) throw new Error(`codex session ${meta.id} line count does not match`);
   const firstUser = firstUserText(fed.state.rows);
-  if (isMaruWorkerSession(input.db, input.dataDir, firstUser)) {
+  if (isClassifyWorkerSession(input.db, input.dataDir, firstUser)) {
     seen.add(meta.id);
-    skipped.push({ kind: "session", item: meta.id, reason: MARU_WORKER_REASON });
+    skipped.push({ kind: "session", item: meta.id, reason: CLASSIFY_WORKER_REASON });
     return null;
   }
   seen.add(meta.id);

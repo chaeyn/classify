@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import type { ImportSourceName, Params } from "@chaeyn/maru-protocol";
+import type { ImportSourceName, Params } from "@chaeyn/classify-protocol";
 import { dataPaths } from "../daemon/paths.js";
 import { UsageError } from "../daemon/errors.js";
 import { callMethod } from "./client.js";

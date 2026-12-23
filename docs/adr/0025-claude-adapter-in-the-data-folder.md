@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-12-03
 - Issue: #1327
-- Related: spec [0027](../specs/0027-maru-server.md) (the `agent` wire, Accounts), [ADR 0020](0020-claude-account-folders.md) (one Claude Code folder per extra account)
+- Related: spec [0027](../specs/0027-classify-server.md) (the `agent` wire, Accounts), [ADR 0020](0020-claude-account-folders.md) (one Claude Code folder per extra account)
 
 ## Context
 

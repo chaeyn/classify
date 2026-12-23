@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ArtifactListEntry } from "@chaeyn/maru-protocol";
+import type { ArtifactListEntry } from "@chaeyn/classify-protocol";
 import { formatCombinedArtifactLines, selectArtifactDocuments, type ArtifactLineDocument } from "./artifact-lines.js";
 
 const file = (time: string): ArtifactListEntry => ({

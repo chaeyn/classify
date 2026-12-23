@@ -2,7 +2,7 @@
 
 - Status: proposed
 - Issue: #2044 (closes #2034 when Phase B lands)
-- Related: [docs/perf/2027-01.md](../perf/2027-01.md) (today's numbers), [ADR 0030](../adr/0030-claude-agent-sdk-for-api-key-accounts.md) (SDK for API-key accounts only), [ADR 0025](../adr/0025-claude-adapter-in-the-data-folder.md) (adapter in the data folder), spec [0027](0027-maru-server.md)
+- Related: [docs/perf/2027-01.md](../perf/2027-01.md) (today's numbers), [ADR 0030](../adr/0030-claude-agent-sdk-for-api-key-accounts.md) (SDK for API-key accounts only), [ADR 0025](../adr/0025-claude-adapter-in-the-data-folder.md) (adapter in the data folder), spec [0027](0027-classify-server.md)
 
 ## Goal
 
@@ -188,7 +188,7 @@ Each phase is one PR. A1, A2, B, C, D, E, F1 and G touch different files and can
 
 Two additions under `apps/server/bench/`, with their tests next to them (`*.test.mjs`, as `baselines.test.mjs` does):
 
-- **`procs.mjs`** (`npm run bench:procs -w @chaeyn/maru-server -- --conversations 3 --json <file>`):
+- **`procs.mjs`** (`npm run bench:procs -w @chaeyn/classify-server -- --conversations 3 --json <file>`):
   - Starts the built daemon with the fake model, `CLAUDE_CODE_OAUTH_TOKEN=bench-not-a-token` and `ANTHROPIC_BASE_URL` set as `ttft.mjs` does.
   - Adds one Claude subscription account, creates N bots, sends two turns to each, and waits 3 s.
   - Sums `VmRSS` and `Pss` of the daemon's process tree by category: daemon, adapter, Claude Code, `mcp-stdio`, other.

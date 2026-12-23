@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Issue: #1521
-- Related: specs [0029](0029-subscription-engines.md) (Antigravity over ACP), [0034](0034-account-usage.md) (usage limits), [0043](0043-task-models.md) (task models), [0027](0027-maru-server.md) (fallback chain)
+- Related: specs [0029](0029-subscription-engines.md) (Antigravity over ACP), [0034](0034-account-usage.md) (usage limits), [0043](0043-task-models.md) (task models), [0027](0027-classify-server.md) (fallback chain)
 
 ## Goal
 

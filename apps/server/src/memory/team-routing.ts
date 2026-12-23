@@ -14,7 +14,7 @@ import {
   type TeamRouteRoutingRule,
   type TeamRoutingRule,
   type TeamRoutingRuleRef,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import { APPROVAL_EXPIRED } from "../approvals/constants.js";
 import { requestApproval } from "../approvals/store.js";
 import { readMemoryText, writeMemoryText } from "../bots/files.js";

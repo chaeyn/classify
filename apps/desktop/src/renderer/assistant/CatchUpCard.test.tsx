@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { CatchUp } from '@chaeyn/maru-protocol'
+import type { CatchUp } from '@chaeyn/classify-protocol'
 import * as Tooltip from '@radix-ui/react-tooltip'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'

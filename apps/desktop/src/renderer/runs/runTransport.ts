@@ -18,7 +18,7 @@ export function chunkInput(data: string, size = INPUT_CHUNK_UNITS): string[] {
 const cells = (n: number) => Math.min(TERMINAL_SIZE.max, Math.max(TERMINAL_SIZE.min, n))
 
 export function sessionTransport(key: SessionKey): TerminalTransport {
-  const { runs } = window.maru
+  const { runs } = window.classify
   return {
     attach: (cols, rows) => runs.attach(key, cells(cols), cells(rows)),
     detach: () => runs.detach(key),
@@ -29,8 +29,8 @@ export function sessionTransport(key: SessionKey): TerminalTransport {
     scroll: (lines) => runs.scroll(key, lines),
     onData: (callback) => runs.onData(key, callback),
     onStatus: (callback) => runs.onStatus(key, callback),
-    copy: (text) => window.maru.clipboard.writeText(text),
-    readClipboard: () => window.maru.clipboard.readText(),
-    placeDrop: (input) => window.maru.runs.placeFiles({ kind: 'session', key }, input),
+    copy: (text) => window.classify.clipboard.writeText(text),
+    readClipboard: () => window.classify.clipboard.readText(),
+    placeDrop: (input) => window.classify.runs.placeFiles({ kind: 'session', key }, input),
   }
 }

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import type { ModelList } from "@chaeyn/maru-protocol";
+import type { ModelList } from "@chaeyn/classify-protocol";
 import { callMethod } from "../cli/client.js";
 import { run } from "../cli/run.js";
 import { DATABASE_FILENAME } from "../daemon/paths.js";

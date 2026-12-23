@@ -1,6 +1,6 @@
 # 0008. Gateway connection settings
 
-- Status: superseded by [spec 0027](0027-maru-server.md) §2.9 (devices) and §2.13 (what changes in the app); kept as the historical record
+- Status: superseded by [spec 0027](0027-classify-server.md) §2.9 (devices) and §2.13 (what changes in the app); kept as the historical record
 - Milestone: P (public alpha) / desktop
 - Issue: #51 (URL + token), #57 (Cloudflare Access), #60 (device pairing)
 - Related: PRODUCT.md §4 (security), §5.1 (external access), spec 0001 (assistant panel), spec 0003 (approvals), ADR 0006
@@ -123,7 +123,7 @@ On macOS, Electron's async `safeStorage` waits for the Keychain and never answer
 
 ### App identity and data folder
 
-`app.setName('Maru')` runs before ready, and `userData` is `<appData>/Maru` (`~/Library/Application Support/Maru` on macOS, `~/.config/Maru` on Linux). Menus, notifications, the Keychain prompt, and the folder all say "Maru". On the first launch with this folder, Maru copies its own files (`gateway-*.json`, `runs-settings.json`, `approvals-audit.jsonl`, `audit/`, `logs/`) from `@chaeyn/maru-desktop`, else `@maru/desktop`. It copies once, only while the new folder has none of them, and never changes or deletes the old folder. Sealed secrets that the new name's Keychain or keyring entry cannot open count as unreadable. Maru keeps the sealed connection fields and creates a new device identity, which the Gateway owner approves once more.
+`app.setName('Maru')` runs before ready, and `userData` is `<appData>/Maru` (`~/Library/Application Support/Maru` on macOS, `~/.config/Maru` on Linux). Menus, notifications, the Keychain prompt, and the folder all say "Maru". On the first launch with this folder, Maru copies its own files (`gateway-*.json`, `runs-settings.json`, `approvals-audit.jsonl`, `audit/`, `logs/`) from `@chaeyn/classify-desktop`, else `@maru/desktop`. It copies once, only while the new folder has none of them, and never changes or deletes the old folder. Sealed secrets that the new name's Keychain or keyring entry cannot open count as unreadable. Maru keeps the sealed connection fields and creates a new device identity, which the Gateway owner approves once more.
 
 ### Log and diagnostics
 

@@ -1,4 +1,4 @@
-import { maruServerUrlError, sshHostError } from './connection'
+import { classifyServerUrlError, sshHostError } from './connection'
 import { t } from './i18n'
 import type { GetStartedOutcome, GetStartedPrefs } from './get-started'
 import type { LocationId } from './runs'
@@ -99,7 +99,7 @@ export function placeError(place: ServerPlace): string | null {
   if (place.kind === 'ssh') return sshHostError(place.host)
   if (place.kind === 'address') {
     return (
-      maruServerUrlError(place.url) ??
+      classifyServerUrlError(place.url) ??
       (place.code === '' ? t('system.setup.pairingCodeEmpty') : null)
     )
   }

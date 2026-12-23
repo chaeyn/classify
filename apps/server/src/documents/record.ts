@@ -1,5 +1,5 @@
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
-import type { DocumentRecord } from "@chaeyn/maru-protocol";
+import type { DocumentRecord } from "@chaeyn/classify-protocol";
 import { int, text, textOrNull } from "../db/rows.js";
 
 export interface DocumentRow {

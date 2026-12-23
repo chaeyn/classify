@@ -1,4 +1,4 @@
-import { featureMissingText, type TeamRoutingRule } from '@chaeyn/maru-protocol'
+import { featureMissingText, type TeamRoutingRule } from '@chaeyn/classify-protocol'
 import type {
   TeamRoutingApi,
   TeamRoutingChangeResult,
@@ -185,5 +185,5 @@ export function getTeamRoutingApi(): TeamRoutingApi | null {
       return (fake ??= createFakeTeamRouting(variantOf(query.get('fakeTeamRouting'))))
     }
   }
-  return window.maru?.teamRouting ?? null
+  return window.classify?.teamRouting ?? null
 }

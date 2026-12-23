@@ -1,6 +1,6 @@
 import { searchMessages } from "../conversations/search.js";
 import type { DatabaseSync } from "node:sqlite";
-import { EVENT_NAMES, MIN_DESKTOP_VERSION, MODEL_ONLY_CHAIN_FEATURE, isAppDeviceRequest, type MethodName, type Params, type RequestFrame, type ResponseFrame, type Result } from "@chaeyn/maru-protocol";
+import { EVENT_NAMES, MIN_DESKTOP_VERSION, MODEL_ONLY_CHAIN_FEATURE, isAppDeviceRequest, type MethodName, type Params, type RequestFrame, type ResponseFrame, type Result } from "@chaeyn/classify-protocol";
 import { resumeQueuedUpdate, updateJoinedDevices } from "../devices/update.js";
 import { serverVersion } from "../release/version.js";
 import type { SelfUpdate } from "../release/update.js";

@@ -1,4 +1,4 @@
-import { compareReleaseVersions, type Result } from '@chaeyn/maru-protocol'
+import { compareReleaseVersions, type Result } from '@chaeyn/classify-protocol'
 import type { UpdateDevice, UpdateDeviceResult, UpdateRestart } from '../../shared/updater'
 
 export type DeviceOutcome = Result<'devices.update'>['devices'][number]

@@ -3,14 +3,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readClipboardText, writeClipboardImage, writeClipboardText } from './clipboard'
 
 afterEach(() => {
-  Reflect.deleteProperty(window, 'maru')
+  Reflect.deleteProperty(window, 'classify')
 })
 
 describe('clipboard bridge helpers', () => {
   it('writes and reads through the preload clipboard bridge', async () => {
     const writeText = vi.fn(async () => undefined)
     const readText = vi.fn(async () => 'from-main')
-    Object.defineProperty(window, 'maru', {
+    Object.defineProperty(window, 'classify', {
       configurable: true,
       value: { clipboard: { writeText, readText } },
     })
@@ -26,14 +26,14 @@ describe('clipboard bridge helpers', () => {
 
   it('writes images through the preload clipboard bridge', async () => {
     const writeImage = vi.fn(async () => undefined)
-    Object.defineProperty(window, 'maru', {
+    Object.defineProperty(window, 'classify', {
       configurable: true,
       value: { clipboard: { writeText: vi.fn(), readText: vi.fn(), writeImage } },
     })
     const bytes = new Uint8Array([1, 2, 3])
     await writeClipboardImage({ bytes })
     expect(writeImage).toHaveBeenCalledWith({ bytes })
-    Reflect.deleteProperty(window, 'maru')
+    Reflect.deleteProperty(window, 'classify')
     await expect(writeClipboardImage({ bytes })).rejects.toThrow('Clipboard is unavailable.')
   })
 })

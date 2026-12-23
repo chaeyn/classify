@@ -1,4 +1,4 @@
-import type { Connector } from "@chaeyn/maru-protocol";
+import type { Connector } from "@chaeyn/classify-protocol";
 import { describe, expect, it } from "vitest";
 import { GOOGLE_BODY_LIMIT, readableGoogleResult } from "./google-mail.js";
 

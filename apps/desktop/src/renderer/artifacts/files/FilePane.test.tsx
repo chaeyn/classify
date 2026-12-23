@@ -38,7 +38,7 @@ function bridge(
   const open = vi.fn(async () => ({ ok: true as const }))
   const save = vi.fn(async () => ({ ok: true as const }))
   const writeText = vi.fn(async (_text: string) => {})
-  Object.defineProperty(window, 'maru', {
+  Object.defineProperty(window, 'classify', {
     configurable: true,
     value: {
       artifacts: { readBytes, readDocText },
@@ -71,7 +71,7 @@ afterEach(() => {
   cleanup()
   objectUrls.made.length = 0
   objectUrls.revoked.length = 0
-  Reflect.deleteProperty(window, 'maru')
+  Reflect.deleteProperty(window, 'classify')
 })
 
 describe('FilePane', () => {

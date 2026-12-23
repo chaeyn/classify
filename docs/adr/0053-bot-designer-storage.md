@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-12-15
 - Issue: #1890
-- Related: spec [0085](../specs/0085-bot-designer.md), spec [0041](../specs/0041-agent-history-import.md), ADR [0013](0013-replace-openclaw-with-maru-server.md)
+- Related: spec [0085](../specs/0085-bot-designer.md), spec [0041](../specs/0041-agent-history-import.md), ADR [0013](0013-replace-openclaw-with-classify-server.md)
 
 ## Context
 

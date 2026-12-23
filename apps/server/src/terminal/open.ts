@@ -1,5 +1,5 @@
-import type { Params, Result } from "@chaeyn/maru-protocol";
-import { parseRunId, type TmuxTarget } from "@chaeyn/maru-runner";
+import type { Params, Result } from "@chaeyn/classify-protocol";
+import { parseRunId, type TmuxTarget } from "@chaeyn/classify-runner";
 import { readDevice } from "../devices/devices.js";
 import type { Caller, Services } from "../protocol/dispatch.js";
 import { MethodError } from "../protocol/errors.js";

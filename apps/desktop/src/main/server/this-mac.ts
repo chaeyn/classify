@@ -2,13 +2,13 @@ import { createPrivateKey } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import type { Device } from '@chaeyn/maru-protocol'
-import { isLoopbackUrl, type MaruServerReach } from '../../shared/connection'
+import type { Device } from '@chaeyn/classify-protocol'
+import { isLoopbackUrl, type ClassifyServerReach } from '../../shared/connection'
 import type { ServerThisMac } from '../../shared/server-connectors'
 
 export type ThisMacPlace = {
   platform: NodeJS.Platform
-  reach(): MaruServerReach | null
+  reach(): ClassifyServerReach | null
   joinedDevice(): Promise<string | null>
 }
 
@@ -30,11 +30,11 @@ export async function findThisMac(
 export type JoinRecordView = {
   readonly device: string
   readonly primary: string
-  readonly reach: MaruServerReach | null
+  readonly reach: ClassifyServerReach | null
   readonly keyMatches: boolean
 }
 
-function joinReach(raw: unknown): MaruServerReach | null {
+function joinReach(raw: unknown): ClassifyServerReach | null {
   if (typeof raw !== 'object' || raw === null) return null
   const { kind, url, host, port, server, publicKey, relays } = raw as Record<string, unknown>
   if (kind === 'address' && typeof url === 'string') return { kind, url }

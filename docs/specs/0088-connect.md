@@ -3,7 +3,7 @@
 - Status: proposed
 - Milestone: public alpha (first run with no setup, PRODUCT.md §14)
 - Issues: #1827 (terminal state sync), #1828 (key pairing and direct WebRTC), #1829 (encrypted relay), #1830 (measure, then move joined devices and files)
-- Related: [ADR 0052](../adr/0052-connect-key-reach.md), spec [0027](0027-maru-server.md) §2.9 devices and §2.10 remote access, spec [0038](0038-main-device.md) (reach record, move), spec [0048](0048-joint-update.md) (feature lists)
+- Related: [ADR 0052](../adr/0052-connect-key-reach.md), spec [0027](0027-classify-server.md) §2.9 devices and §2.10 remote access, spec [0038](0038-main-device.md) (reach record, move), spec [0048](0048-joint-update.md) (feature lists)
 
 ## Goal
 

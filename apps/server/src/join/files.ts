@@ -1,8 +1,8 @@
 import { createPrivateKey, generateKeyPairSync, type KeyObject } from "node:crypto";
 import { chmod, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { array, base64url, id, integer, nullable, object, parse, parseJson, reach, string, type ConnectInfo, type Infer, type Reach } from "@chaeyn/maru-protocol";
-import { fromBase64url, generateNoiseKeypair, noiseKeypairFromPrivate, type NoiseKeypair } from "@chaeyn/maru-protocol/connect";
+import { array, base64url, id, integer, nullable, object, parse, parseJson, reach, string, type ConnectInfo, type Infer, type Reach } from "@chaeyn/classify-protocol";
+import { fromBase64url, generateNoiseKeypair, noiseKeypairFromPrivate, type NoiseKeypair } from "@chaeyn/classify-protocol/connect";
 import { DaemonError, errorCode } from "../daemon/errors.js";
 import { parseJoinReach } from "./primary.js";
 import { FILE_MODE } from "../daemon/paths.js";

@@ -3,7 +3,7 @@
 - Status: accepted, amended 2026-12-09 for read aloud (#1626)
 - Date: 2026-12-09
 - Issue: #1603, #1626
-- Related: [ADR 0034](0034-voice-engines-on-maru-server.md), spec [0068](../specs/0068-voice.md), spec [0048](../specs/0048-joint-update.md)
+- Related: [ADR 0034](0034-voice-engines-on-classify-server.md), spec [0068](../specs/0068-voice.md), spec [0048](../specs/0048-joint-update.md)
 
 ## Context
 

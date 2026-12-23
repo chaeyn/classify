@@ -3,7 +3,7 @@
 - Status: accepted (with the implementation PRs)
 - Date: 2026-12-04
 - Issue: #1385, #1406, #1421
-- Related: spec [0027](0027-maru-server.md) (the daemon and `maru service install`), spec [0057](0057-mac-computer-use-connector.md).
+- Related: spec [0027](0027-classify-server.md) (the daemon and `maru service install`), spec [0057](0057-mac-computer-use-connector.md).
 
 ## Goal
 
@@ -37,7 +37,7 @@ The desktop bundle carries `Maru.app/Contents/Resources/Maru Server.app`:
 | Part               | Content                                                                                                                                                                                                                                                                                                                                 |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Executable         | The node pinned in `apps/desktop/build/server-helper-node.json` (version and SHA-256 per arch), downloaded from nodejs.org in `afterPack` and checked before use. It does not depend on the person's node or Homebrew                                                                                                                   |
-| `Info.plist`, icon | The same `apps/server/assets/maru-server-Info.plist` and icon as the ad hoc build                                                                                                                                                                                                                                                       |
+| `Info.plist`, icon | The same `apps/server/assets/classify-server-Info.plist` and icon as the ad hoc build                                                                                                                                                                                                                                                       |
 | Signature          | Developer ID, hardened runtime, signed in the `dist:mac` flow (`sign-mac-with-hash.cjs`) and notarized with the app. Files inside the helper get `build/entitlements.server-helper.plist` (node's stock set plus `disable-library-validation`, because the server loads `node-pty` and other addons that are not signed with this team) |
 
 The designated requirement is the Developer ID default for identifier `com.chaeyn.maru.server`. It names the team, not the code hash, so macOS keeps the grant across node bumps and app updates. CI runs `scripts/ci-mac-verify-helper.sh` after `dist:mac`: strict verify, the requirement, the same team as the app, the entitlement, and that the helper's node is the pinned version.

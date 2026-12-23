@@ -1,5 +1,5 @@
 import { isModelRef, parseSaveModelChainInput } from '../../shared/model-chains'
-import { FeatureMissingError, MODEL_ONLY_CHAIN_FEATURE } from '@chaeyn/maru-protocol'
+import { FeatureMissingError, MODEL_ONLY_CHAIN_FEATURE } from '@chaeyn/classify-protocol'
 import { app, ipcMain, Notification, powerMonitor, type BrowserWindow } from 'electron'
 import { serverHasFeature } from '../../shared/connection'
 import { broadcastToWindows } from '../broadcast'
@@ -28,7 +28,7 @@ import { currentLanguage, onLanguageChange } from '../../shared/i18n'
 import { createServerWorkers } from '../server/workers'
 import { serverIndex } from '../server/roster'
 import { createServerUnread } from '../server/unread'
-import type { MaruServerService } from '../server/service'
+import type { ClassifyServerService } from '../server/service'
 import type { ServerPrefsService } from '../server/prefs'
 import { parseControlsTarget, parseSettingsPatch } from './controls'
 import {
@@ -63,7 +63,7 @@ export function startAssistant(
     notificationSettings: NotificationSettingsStore
     dockBadge: DockBadge
     server: Pick<
-      MaruServerService,
+      ClassifyServerService,
       'roster' | 'onRoster' | 'onEvent' | 'call' | 'view' | 'onView' | 'target' | 'hello'
     >
     prefs?: Pick<ServerPrefsService, 'snapshot' | 'onChange'>

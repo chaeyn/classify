@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { JobView } from '@chaeyn/maru-jobs'
+import type { JobView } from '@chaeyn/classify-jobs'
 import { liveJobCards } from './jobEvents'
 import { rosterJobSubtitle } from './jobRoster'
 

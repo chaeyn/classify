@@ -11,7 +11,7 @@ export async function readFileBytes(
   maxBytes: number,
 ): Promise<ArtifactBytesResult> {
   if (documentsAreFake()) return fixtureBytes(mediaId)
-  const api = window.maru?.artifacts
+  const api = window.classify?.artifacts
   if (!api?.readBytes) return { ok: false, error: t('composer.appUnavailable') }
   try {
     return await api.readBytes(mediaId, maxBytes)
@@ -22,7 +22,7 @@ export async function readFileBytes(
 
 export async function readDocText(mediaId: string): Promise<ArtifactDocTextResult> {
   if (documentsAreFake()) return fixtureDocText(mediaId)
-  const api = window.maru?.artifacts
+  const api = window.classify?.artifacts
   if (!api?.readDocText) return { ok: false, error: t('composer.appUnavailable') }
   try {
     return await api.readDocText(mediaId)
@@ -38,7 +38,7 @@ export function openInDefaultApp(mediaId: string, name: string): void {
 
 export async function saveFileAs(mediaId: string, name: string): Promise<void> {
   if (documentsAreFake()) return
-  const files = window.maru?.localFiles
+  const files = window.classify?.localFiles
   if (!files) return
   const result = await files.save(serverMediaRef(mediaId), name)
   if (!result.ok) showToast(result.error, undefined, { tone: 'error' })

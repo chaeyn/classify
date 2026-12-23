@@ -148,9 +148,9 @@ function useUnreadBadgeCount(agentId: string, unread: number): number {
   return muted ? 0 : unread
 }
 
-const BOT_DRAG_MIME = 'application/x-maru-bot'
-const TEAM_DRAG_MIME = 'application/x-maru-team'
-const SIDEBAR_SECTION_DRAG_MIME = 'application/x-maru-sidebar-section'
+const BOT_DRAG_MIME = 'application/x-classify-bot'
+const TEAM_DRAG_MIME = 'application/x-classify-team'
+const SIDEBAR_SECTION_DRAG_MIME = 'application/x-classify-sidebar-section'
 const SIDEBAR_FIRST_SECTION_KEY = 'maru.sidebar-first-section'
 
 type BotSection = 'pinned' | 'unpinned' | 'hidden'
@@ -881,7 +881,7 @@ export function Sidebar({
   )
 
   useEffect(() => {
-    const menu = window.maru?.appMenu
+    const menu = window.classify?.appMenu
     if (!menu) return
     let live = true
     const take = () => {

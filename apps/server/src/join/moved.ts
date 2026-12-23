@@ -6,7 +6,7 @@ import {
   parseRequestFrame,
   PROTOCOL_VERSION,
   type MovedTo,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import { WebSocketServer } from "ws";
 import { parsePublicKey } from "../devices/devices.js";
 import type { MoveRecord } from "../primary/record.js";

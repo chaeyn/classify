@@ -1,14 +1,14 @@
 import { createHash } from 'node:crypto'
-import { id as protocolId, parse, type Bot, type Params } from '@chaeyn/maru-protocol'
+import { id as protocolId, parse, type Bot, type Params } from '@chaeyn/classify-protocol'
 import { avatarColor, type BotAppearanceMap } from '../../shared/bot-appearance'
 import type { LocalClientPrefs } from '../../shared/client-prefs'
-import { maruServerReachUrl } from '../../shared/connection'
+import { classifyServerReachUrl } from '../../shared/connection'
 import type { BotTeam } from '../../shared/teamModel'
 import { isServerTeam } from '../../shared/teams'
 import type { SettingsFile } from '../connection/config'
 import type { ServerRoster } from './client'
 import type { ServerPrefsSource } from './prefs'
-import type { MaruServerService } from './service'
+import type { ClassifyServerService } from './service'
 
 type ServerHandoverSource = ServerPrefsSource & {
   roster(): ServerRoster
@@ -40,16 +40,16 @@ type Item =
   | { ref: string; method: 'team.create'; params: Params<'team.create'> }
   | { ref: string; method: 'bot.update'; params: Omit<Params<'bot.update'>, 'key'> }
 
-export function maruServerHandoverSource(
+export function classifyServerHandoverSource(
   service: Pick<
-    MaruServerService,
+    ClassifyServerService,
     'view' | 'paired' | 'call' | 'onEvent' | 'onView' | 'roster' | 'onRoster'
   >,
 ): ServerHandoverSource {
   return {
     url: () => {
       const reach = service.view().reach
-      return reach ? maruServerReachUrl(reach) : null
+      return reach ? classifyServerReachUrl(reach) : null
     },
     serverKey: () => service.paired()?.device ?? null,
     isConnected: () => service.view().status.kind === 'connected',

@@ -2,7 +2,7 @@
 
 - Status: proposed
 - Date: 2026-11-15
-- Spec: [0006 Maru Bots and skills](../specs/0006-maru-bots-and-skills.md)
+- Spec: [0006 Maru Bots and skills](../specs/0006-classify-bots-and-skills.md)
 
 ## Context
 
@@ -47,7 +47,7 @@ Maru should support both without inventing new file formats. Established formats
 ## Consequences
 
 - Maru Bots work in the wider OpenClaw ecosystem, which helps adoption.
-- OpenClaw 2026.11.3 (pinned in a compatibility note that was removed when Maru Server replaced OpenClaw, [ADR 0013](0013-replace-openclaw-with-maru-server.md)) ships the `CLAW.md` role templates
+- OpenClaw 2026.11.3 (pinned in a compatibility note that was removed when Maru Server replaced OpenClaw, [ADR 0013](0013-replace-openclaw-with-classify-server.md)) ships the `CLAW.md` role templates
   but not the `openclaw templates` CLI or the `create-template` skill. Those are on upstream `main` behind the
   **Templates** Labs flag. Until a release includes them, Maru writes and checks packages itself against the
   published schema, then switches to the upstream commands after a Gateway upgrade.

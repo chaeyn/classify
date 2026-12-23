@@ -24,10 +24,10 @@ export async function saveArtifactDownload(
   fileName: string,
   zipName: string,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const folder = await window.maru?.artifacts.saveFolder?.(mediaId, zipName)
+  const folder = await window.classify?.artifacts.saveFolder?.(mediaId, zipName)
   if (folder?.ok) return { ok: true }
   if (folder && !folder.ok && 'error' in folder) return { ok: false, error: folder.error }
-  const saved = await window.maru?.localFiles?.save(serverMediaRef(mediaId), fileName)
+  const saved = await window.classify?.localFiles?.save(serverMediaRef(mediaId), fileName)
   if (!saved) return { ok: false, error: t('composer.appUnavailable') }
   if (!saved.ok) return { ok: false, error: saved.error }
   return { ok: true }

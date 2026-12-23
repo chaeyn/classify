@@ -5,7 +5,7 @@ import {
   type ServerConnector,
   type ServerConnectorResult,
 } from '../../shared/server-connectors'
-import { maruServerAccountSource } from './accounts'
+import { classifyServerAccountSource } from './accounts'
 import { connectorPage, desktopConnectorSignIn } from './connector-signin'
 import {
   createServerConnectorsService,
@@ -14,14 +14,14 @@ import {
 } from './connectors'
 import { registerServerConnectorsIpc } from './connectors-ipc'
 import {
-  FakeMaruServer,
+  FakeClassifyServer,
   testCatalogPlugin,
   testConnection,
   testConnector,
   testTool,
 } from './fake-server'
 import { FakeOAuthProvider } from './fake-provider'
-import { createMaruServerService, type MaruServerService } from './service'
+import { createClassifyServerService, type ClassifyServerService } from './service'
 
 const cleanups: (() => Promise<void> | void)[] = []
 afterEach(async () => {
@@ -47,14 +47,14 @@ const CREDENTIAL = {
   resource: 'https://notes.example.com/mcp',
 }
 
-type Client = { connection: MaruServerService; connectors: ServerConnectorsService }
+type Client = { connection: ClassifyServerService; connectors: ServerConnectorsService }
 
 function openClient(
   signIn: ConnectorSignIn = async () => ({ ok: true, credential: CREDENTIAL }),
   onSignInFinished?: () => void,
 ): Client {
   let text: string | null = null
-  const connection = createMaruServerService({
+  const connection = createClassifyServerService({
     file: { read: () => text, write: (next) => (text = next) },
     identity: identity(),
     headers: () => undefined,
@@ -64,7 +64,7 @@ function openClient(
     client: { delay: () => 5 },
   })
   const connectors = createServerConnectorsService({
-    source: maruServerAccountSource(connection),
+    source: classifyServerAccountSource(connection),
     signIn,
     ...(onSignInFinished === undefined ? {} : { onSignInFinished }),
   })
@@ -76,12 +76,12 @@ function openClient(
 }
 
 async function startServer() {
-  const server = await FakeMaruServer.start()
+  const server = await FakeClassifyServer.start()
   cleanups.push(() => server.close())
   return server
 }
 
-async function pair(server: FakeMaruServer, client: Client) {
+async function pair(server: FakeClassifyServer, client: Client) {
   const paired = await client.connection.pair({ url: server.url, code: server.issueCode() })
   expect(paired.ok).toBe(true)
   await vi.waitFor(() => expect(client.connectors.snapshot().state).toBe('ready'))

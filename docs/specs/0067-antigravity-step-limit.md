@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Issue: #1523
-- Related: specs [0027](0027-maru-server.md) (§2.2 step limit and fallback chain), [0029](0029-subscription-engines.md) (Antigravity over ACP), [0065](0065-antigravity-takeover.md) (Antigravity takeover)
+- Related: specs [0027](0027-classify-server.md) (§2.2 step limit and fallback chain), [0029](0029-subscription-engines.md) (Antigravity over ACP), [0065](0065-antigravity-takeover.md) (Antigravity takeover)
 
 ## Goal
 

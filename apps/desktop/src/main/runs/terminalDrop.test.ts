@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, stat, truncate, utimes, writeFile } from 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { ATTACHMENT_MAX_BYTES } from '@chaeyn/maru-protocol'
+import { ATTACHMENT_MAX_BYTES } from '@chaeyn/classify-protocol'
 import { PASTE_MAX_BYTES } from '../../shared/media-upload'
 import { placeTerminalDrop, remoteDropScript, type DropExecResult } from './terminalDrop'
 

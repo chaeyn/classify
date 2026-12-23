@@ -1,4 +1,4 @@
-import type { Params } from "@chaeyn/maru-protocol";
+import type { Params } from "@chaeyn/classify-protocol";
 import { REPORT_INTERVAL_MS } from "../devices/capacity.js";
 
 export type ReportTimer = (run: () => void, intervalMs: number) => () => void;

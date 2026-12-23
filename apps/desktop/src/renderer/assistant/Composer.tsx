@@ -11,7 +11,7 @@ import {
   type ReactNode,
   type Ref,
 } from 'react'
-import type { ReplySuggestion, SuggestionEvent } from '@chaeyn/maru-protocol'
+import type { ReplySuggestion, SuggestionEvent } from '@chaeyn/classify-protocol'
 import type { TeamMemberName } from '../../shared/teamRouting'
 import { limitLabel, type MediaUploadApi } from '../../shared/media-upload'
 import {
@@ -109,7 +109,7 @@ const NO_MENTIONS: readonly TeamMemberName[] = []
 
 function isWordModifier(event: KeyboardEvent<HTMLTextAreaElement>): boolean {
   if (event.metaKey) return false
-  return window.maru?.platform === 'darwin'
+  return window.classify?.platform === 'darwin'
     ? event.altKey && !event.ctrlKey
     : event.ctrlKey && !event.altKey
 }

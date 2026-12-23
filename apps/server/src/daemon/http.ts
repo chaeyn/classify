@@ -1,6 +1,6 @@
 import { createReadStream } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { MEDIA_UPLOADS_PATH, object, pairRequest, parse, parseJson, parseRequestFrame, PROTOCOL_VERSION, string, type ErrorCode } from "@chaeyn/maru-protocol";
+import { MEDIA_UPLOADS_PATH, object, pairRequest, parse, parseJson, parseRequestFrame, PROTOCOL_VERSION, string, type ErrorCode } from "@chaeyn/classify-protocol";
 import { callerFromToken, TURN_TOKEN_HEADER } from "../approvals/token.js";
 import { primaryWorkers } from "../devices/capacity.js";
 import { pairDevice, parsePublicKey } from "../devices/devices.js";

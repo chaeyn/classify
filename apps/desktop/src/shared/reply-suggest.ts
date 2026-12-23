@@ -1,4 +1,4 @@
-import type { FeatureMissing, ReplySuggestion, SuggestionEvent } from '@chaeyn/maru-protocol'
+import type { FeatureMissing, ReplySuggestion, SuggestionEvent } from '@chaeyn/classify-protocol'
 
 export const REPLY_SUGGEST_CHANNELS = {
   get: 'reply-suggest:get',

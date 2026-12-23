@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, renameSync } from 'node:fs'
 import { mkdir, readdir, readFile, rename, rm, stat } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
-import type { DocumentRecord } from '@chaeyn/maru-protocol'
+import type { DocumentRecord } from '@chaeyn/classify-protocol'
 import {
   documentSaveLevel,
   type DocumentSave,

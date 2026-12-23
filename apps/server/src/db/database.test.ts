@@ -14,7 +14,7 @@ import {
   PHASE_0_1_TABLES,
   type Migration,
 } from "../index.js";
-import { USAGE_KINDS } from "@chaeyn/maru-protocol";
+import { USAGE_KINDS } from "@chaeyn/classify-protocol";
 import { MODEL_USAGE_KINDS } from "./schema.js";
 import { removeTempDirs, tempDatabaseFile } from "./temp-database.test-util.js";
 

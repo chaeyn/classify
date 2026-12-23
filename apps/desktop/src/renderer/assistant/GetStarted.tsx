@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import type { MaruServerStatus } from '../../shared/connection'
+import type { ClassifyServerStatus } from '../../shared/connection'
 import { type GetStartedStep, type GetStartedStepId } from '../../shared/get-started'
 import {
   macServerActive,
@@ -31,7 +31,7 @@ type GetStartedAccountConnect = {
 
 type Props = {
   steps: readonly GetStartedStep[]
-  status: MaruServerStatus
+  status: ClassifyServerStatus
   placeApi: SetupPlaceApi | null
   mac?: MacServerStatus
   macApi?: MacServerApi | null

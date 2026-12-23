@@ -1,4 +1,4 @@
-import { FeatureMissingError } from '@chaeyn/maru-protocol'
+import { FeatureMissingError } from '@chaeyn/classify-protocol'
 import { describe, expect, it, vi } from 'vitest'
 import { createSoulService, type SoulSource } from './soul'
 

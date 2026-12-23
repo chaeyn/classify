@@ -15,11 +15,11 @@ afterEach(() => {
   resetCatalog()
   resetDocumentDocuments()
   setDocumentAlert(null)
-  delete (window as { maru?: unknown }).maru
+  delete (window as { classify?: unknown }).classify
 })
 
 beforeEach(() => {
-  Object.assign(window, { maru: { platform: 'darwin' } })
+  Object.assign(window, { classify: { platform: 'darwin' } })
 })
 
 function bodyOf(bytes: Uint8Array): string {

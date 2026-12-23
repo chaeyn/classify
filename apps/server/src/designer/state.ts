@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { Bot } from "@chaeyn/maru-protocol";
+import type { Bot } from "@chaeyn/classify-protocol";
 import { createBot, readBot } from "../bots/bots.js";
 import { provisionBotFolder } from "../bots/files.js";
 import { writeDesignedSoul } from "../bots/soul.js";

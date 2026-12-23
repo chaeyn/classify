@@ -3,7 +3,7 @@
 - Status: accepted (with first implementation)
 - Milestone: after M2
 - Issue: #779, #1614 (the result on the card and its delivery), #1810 (any program on the main device)
-- Related: spec [0027](0027-maru-server.md) (§2.3 turns, `conversation.post`), spec [0039](0039-choice-card.md) (the choice card and the turn that ends on the card), spec [0028](0028-connectors.md) (draft cards and approval rows)
+- Related: spec [0027](0027-classify-server.md) (§2.3 turns, `conversation.post`), spec [0039](0039-choice-card.md) (the choice card and the turn that ends on the card), spec [0028](0028-connectors.md) (draft cards and approval rows)
 
 ## Goal
 

@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { isPlainObject } from "@chaeyn/maru-protocol";
+import { isPlainObject } from "@chaeyn/classify-protocol";
 import { errorCode } from "../daemon/errors.js";
 import { memoryFolderName, OWNER_FILE } from "./memory.js";
 import { folderPath, MEMORY_FOLDER } from "./vault.js";

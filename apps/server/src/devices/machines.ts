@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { Machine, MachinePart } from "@chaeyn/maru-protocol";
+import type { Machine, MachinePart } from "@chaeyn/classify-protocol";
 import { appendEvent, withTransaction } from "../db/database.js";
 import { jsonOrNull, text, textOrNull, type Row } from "../db/rows.js";
 import { MethodError } from "../protocol/errors.js";

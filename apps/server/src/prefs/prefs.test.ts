@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { BotTeam } from "@chaeyn/maru-protocol";
+import type { BotTeam } from "@chaeyn/classify-protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { migrate, openDatabase, eventsAfter } from "../db/database.js";
 import { removeTempDirs, tempDatabaseFile } from "../db/temp-database.test-util.js";

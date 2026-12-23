@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-12-15
 - Issue: #1969
-- Related: spec [0024](0024-notifications-and-unread.md) (notices, unread, Dock badge), spec [0027](0027-maru-server.md) (client prefs), spec [0082](0082-push-notifications.md) (push badge), spec [0048](0048-joint-update.md) (feature lists)
+- Related: spec [0024](0024-notifications-and-unread.md) (notices, unread, Dock badge), spec [0027](0027-classify-server.md) (client prefs), spec [0082](0082-push-notifications.md) (push badge), spec [0048](0048-joint-update.md) (feature lists)
 
 ## Goal
 

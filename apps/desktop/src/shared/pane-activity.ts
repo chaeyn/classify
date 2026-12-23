@@ -22,7 +22,7 @@ export function resolvePaneActivity(input: PaneActivityInput): PaneActivity {
   return 'foreground'
 }
 
-export const DISABLE_PANE_LEAN_FLAG = '__MARU_DISABLE_PANE_LEAN__'
+export const DISABLE_PANE_LEAN_FLAG = '__CLASSIFY_DISABLE_PANE_LEAN__'
 
 function paneLeanDisabled(
   global: { readonly [DISABLE_PANE_LEAN_FLAG]?: boolean } = globalThis as {

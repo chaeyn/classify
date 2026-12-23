@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import type { FeatureMissing, TeamMemoryRule } from '@chaeyn/maru-protocol'
+import type { FeatureMissing, TeamMemoryRule } from '@chaeyn/classify-protocol'
 import type { TeamMemoryView } from '../../shared/teamMemory'
 import { UpdateNeeded } from '../update/UpdateNeeded'
 import { useServerFeature } from '../update/useServerFeature'

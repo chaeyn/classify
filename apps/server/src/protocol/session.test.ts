@@ -1,6 +1,6 @@
 import { sign } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { helloSignedText, PROTOCOL_VERSION, type EventFrame } from "@chaeyn/maru-protocol";
+import { helloSignedText, PROTOCOL_VERSION, type EventFrame } from "@chaeyn/classify-protocol";
 import { appendEvent, migrate, newestSeq, openDatabase } from "../db/database.js";
 import { removeTempDirs, tempDatabaseFile } from "../db/temp-database.test-util.js";
 import { pairDevice } from "../devices/devices.js";

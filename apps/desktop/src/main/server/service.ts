@@ -7,39 +7,39 @@ import {
   type MethodName,
   type Params,
   type Result,
-} from '@chaeyn/maru-protocol'
-import { type ConnectSession, type NoiseKeypair } from '@chaeyn/maru-protocol/connect'
+} from '@chaeyn/classify-protocol'
+import { type ConnectSession, type NoiseKeypair } from '@chaeyn/classify-protocol/connect'
 import type { KeyObject } from 'node:crypto'
 import { dialKeyReach } from '../connect/dial'
 import {
-  maruServerMovedText,
-  maruServerReachError,
-  maruServerReachLabel,
-  parseMaruServerReach,
+  classifyServerMovedText,
+  classifyServerReachError,
+  classifyServerReachLabel,
+  parseClassifyServerReach,
   sameReach,
-  type MaruServerPairInput,
-  type MaruServerPairResult,
-  type MaruServerReach,
-  type MaruServerView,
+  type ClassifyServerPairInput,
+  type ClassifyServerPairResult,
+  type ClassifyServerReach,
+  type ClassifyServerView,
 } from '../../shared/connection'
 import { parseHandover, type MainDeviceHandover } from '../../shared/server-devices'
 import type { SettingsFile } from '../connection/config'
 import {
   EMPTY_ROSTER,
-  MaruServerCallError,
-  type MaruServerClient,
-  type MaruServerClientOptions,
+  ClassifyServerCallError,
+  type ClassifyServerClient,
+  type ClassifyServerClientOptions,
   type ServerRoster,
 } from './client'
-import { startSshForward } from '@chaeyn/maru-runner'
+import { startSshForward } from '@chaeyn/classify-runner'
 import { openReachLink, type ReachLink, type ReachLinkOptions } from './link'
 import { pairWithServer, type PairInput } from './pair'
 
-type PairedServer = { reach: MaruServerReach; device: string }
+type PairedServer = { reach: ClassifyServerReach; device: string }
 
 export type StoredServer = PairedServer & {
-  reaches: readonly MaruServerReach[]
-  previous: MaruServerReach | null
+  reaches: readonly ClassifyServerReach[]
+  previous: ClassifyServerReach | null
   handover: MainDeviceHandover | null
 }
 
@@ -57,30 +57,30 @@ export function readPairedServer(file: SettingsFile): StoredServer | null {
     if (!server || !parse(id, server['device']).ok) return null
     const device = server['device'] as string
     if (stored.version === 1) {
-      const reach = parseMaruServerReach({ kind: 'address', url: server['url'] })
+      const reach = parseClassifyServerReach({ kind: 'address', url: server['url'] })
       return reach ? { reach, reaches: [reach], device, previous: null, handover: null } : null
     }
     if (stored.version === 3 && Array.isArray(server['reaches'])) {
       const reaches = server['reaches']
-        .map((entry) => parseMaruServerReach(entry))
-        .filter((entry): entry is MaruServerReach => entry !== null)
+        .map((entry) => parseClassifyServerReach(entry))
+        .filter((entry): entry is ClassifyServerReach => entry !== null)
       const first = reaches[0]
       if (first === undefined) return null
       return {
         reach: first,
         reaches,
         device,
-        previous: parseMaruServerReach(server['previous']),
+        previous: parseClassifyServerReach(server['previous']),
         handover: parseHandover(server['handover']),
       }
     }
-    const reach = parseMaruServerReach(server['reach'])
+    const reach = parseClassifyServerReach(server['reach'])
     return reach
       ? {
           reach,
           reaches: [reach],
           device,
-          previous: parseMaruServerReach(server['previous']),
+          previous: parseClassifyServerReach(server['previous']),
           handover: parseHandover(server['handover']),
         }
       : null
@@ -98,7 +98,7 @@ const REACH_CHECK_MS = 20_000
 
 type Verdict = { ok: true } | { ok: false; error: string }
 
-function verdictOf(link: ReachLink, reach: MaruServerReach): Verdict | null {
+function verdictOf(link: ReachLink, reach: ClassifyServerReach): Verdict | null {
   const status = link.status()
   switch (status.kind) {
     case 'connected':
@@ -106,12 +106,12 @@ function verdictOf(link: ReachLink, reach: MaruServerReach): Verdict | null {
     case 'refused':
       return { ok: false, error: status.reason }
     case 'moved':
-      return { ok: false, error: maruServerMovedText(status.moved) }
+      return { ok: false, error: classifyServerMovedText(status.moved) }
     case 'reconnecting':
       if (reach.kind === 'address' || reach.kind === 'key') {
         return {
           ok: false,
-          error: `Could not reach ${maruServerReachLabel(reach)}: ${status.reason}`,
+          error: `Could not reach ${classifyServerReachLabel(reach)}: ${status.reason}`,
         }
       }
       return link.client()
@@ -125,7 +125,7 @@ function verdictOf(link: ReachLink, reach: MaruServerReach): Verdict | null {
   }
 }
 
-function checkLink(link: ReachLink, reach: MaruServerReach, ms: number): Promise<Verdict> {
+function checkLink(link: ReachLink, reach: ClassifyServerReach, ms: number): Promise<Verdict> {
   const now = verdictOf(link, reach)
   if (now) return Promise.resolve(now)
   return new Promise((resolve) => {
@@ -133,7 +133,7 @@ function checkLink(link: ReachLink, reach: MaruServerReach, ms: number): Promise
       () =>
         resolve({
           ok: false,
-          error: `${maruServerReachLabel(reach)} did not answer within ${String(Math.round(ms / 1000))} s.`,
+          error: `${classifyServerReachLabel(reach)} did not answer within ${String(Math.round(ms / 1000))} s.`,
         }),
       ms,
     )
@@ -154,7 +154,7 @@ function checkLink(link: ReachLink, reach: MaruServerReach, ms: number): Promise
 type PairingWay = { ok: true; url: string; stop: () => void } | { ok: false; error: string }
 
 function pairingWay(
-  reach: MaruServerReach,
+  reach: ClassifyServerReach,
   forward: NonNullable<ReachLinkOptions['forward']>,
   ms: number,
 ): Promise<PairingWay> {
@@ -197,7 +197,7 @@ function pairingWay(
   })
 }
 
-type MaruServerServiceDeps = {
+type ClassifyServerServiceDeps = {
   file: SettingsFile
   identity: {
     publicKey: string
@@ -211,31 +211,34 @@ type MaruServerServiceDeps = {
   log: (message: string) => void
   logError?: (message: string) => void
   client?: Pick<
-    MaruServerClientOptions,
+    ClassifyServerClientOptions,
     'delay' | 'silenceMs' | 'appVersion' | 'minServer' | 'onAsk'
   >
-  onAsk?: MaruServerClientOptions['onAsk']
+  onAsk?: ClassifyServerClientOptions['onAsk']
   appVersion?: string
   forward?: ReachLinkOptions['forward']
   checkMs?: number
 }
 
-export type MaruServerService = {
-  view(): MaruServerView
+export type ClassifyServerService = {
+  view(): ClassifyServerView
   paired(): PairedServer | null
   target(): { url: string; device: string } | null
   roster(): ServerRoster
-  pair(input: MaruServerPairInput): Promise<MaruServerPairResult>
-  pairAt(reach: MaruServerReach, code: string): Promise<MaruServerPairResult>
-  pairLink(link: string): Promise<MaruServerPairResult>
+  pair(input: ClassifyServerPairInput): Promise<ClassifyServerPairResult>
+  pairAt(reach: ClassifyServerReach, code: string): Promise<ClassifyServerPairResult>
+  pairLink(link: string): Promise<ClassifyServerPairResult>
   stored(): StoredServer | null
-  remove(): MaruServerView
-  move(reach: MaruServerReach, handover?: MainDeviceHandover | null): Promise<MaruServerPairResult>
+  remove(): ClassifyServerView
+  move(
+    reach: ClassifyServerReach,
+    handover?: MainDeviceHandover | null,
+  ): Promise<ClassifyServerPairResult>
   forgetHandover(): void
   wake(): void
   stop(): void
   hello(): Result<'hello'> | null
-  onView(listener: (view: MaruServerView) => void): () => void
+  onView(listener: (view: ClassifyServerView) => void): () => void
   onRtt(listener: (rtt: number | null) => void): () => void
   onRoster(listener: (roster: ServerRoster) => void): () => void
   onEvent(listener: (frame: EventFrame) => void): () => void
@@ -246,15 +249,17 @@ export type MaruServerService = {
   ): Promise<Result<M>>
 }
 
-export function createMaruServerService(deps: MaruServerServiceDeps): MaruServerService {
+export function createClassifyServerService(
+  deps: ClassifyServerServiceDeps,
+): ClassifyServerService {
   let paired = readPairedServer(deps.file)
   let link: ReachLink | null = null
-  const viewListeners = new Set<(view: MaruServerView) => void>()
+  const viewListeners = new Set<(view: ClassifyServerView) => void>()
   const rttListeners = new Set<(rtt: number | null) => void>()
   const rosterListeners = new Set<(roster: ServerRoster) => void>()
   const eventListeners = new Set<(frame: EventFrame) => void>()
 
-  const view = (): MaruServerView => ({
+  const view = (): ClassifyServerView => ({
     reach: paired?.reach ?? null,
     status: link?.status() ?? { kind: 'off' },
     path: link?.path() ?? null,
@@ -280,7 +285,7 @@ export function createMaruServerService(deps: MaruServerServiceDeps): MaruServer
 
   const open = (server: PairedServer): ReachLink => {
     deps.log(
-      `connecting to ${maruServerReachLabel(server.reach)} as device ${server.device.slice(0, 8)}`,
+      `connecting to ${classifyServerReachLabel(server.reach)} as device ${server.device.slice(0, 8)}`,
     )
     const client: NonNullable<ReachLinkOptions['client']> = { ...deps.client }
     if (deps.onAsk !== undefined) client.onAsk = deps.onAsk
@@ -299,7 +304,7 @@ export function createMaruServerService(deps: MaruServerServiceDeps): MaruServer
     })
   }
 
-  const learnKeyReach = (client: MaruServerClient) => {
+  const learnKeyReach = (client: ClassifyServerClient) => {
     void client
       .call('connect.info', {})
       .then((info) => {
@@ -307,7 +312,7 @@ export function createMaruServerService(deps: MaruServerServiceDeps): MaruServer
         if (!current) return
         const reaches = current.reaches.length > 0 ? current.reaches : [current.reach]
         if (reaches.some((reach) => reach.kind === 'key' && reach.server === info.server)) return
-        const key: MaruServerReach = {
+        const key: ClassifyServerReach = {
           kind: 'key',
           server: info.server,
           publicKey: info.publicKey,
@@ -355,10 +360,13 @@ export function createMaruServerService(deps: MaruServerServiceDeps): MaruServer
     }
   }
 
-  const pairAt = async (input: MaruServerReach, rawCode: string): Promise<MaruServerPairResult> => {
-    const reach = parseMaruServerReach(input)
+  const pairAt = async (
+    input: ClassifyServerReach,
+    rawCode: string,
+  ): Promise<ClassifyServerPairResult> => {
+    const reach = parseClassifyServerReach(input)
     if (!reach) {
-      const error = maruServerReachError(input)
+      const error = classifyServerReachError(input)
       return { ok: false, error: error ?? 'Choose how this app reaches the server.' }
     }
     const code = rawCode.trim()
@@ -383,9 +391,9 @@ export function createMaruServerService(deps: MaruServerServiceDeps): MaruServer
   }
 
   const pairWithReach = async (
-    reach: MaruServerReach,
+    reach: ClassifyServerReach,
     device: string,
-  ): Promise<MaruServerPairResult> => {
+  ): Promise<ClassifyServerPairResult> => {
     const candidate = open({ reach, device })
     const verdict = await checkLink(candidate, reach, deps.checkMs ?? REACH_CHECK_MS)
     if (!verdict.ok) {
@@ -410,7 +418,7 @@ export function createMaruServerService(deps: MaruServerServiceDeps): MaruServer
     return { ok: true, view: view() }
   }
 
-  const pairLink = async (raw: string): Promise<MaruServerPairResult> => {
+  const pairLink = async (raw: string): Promise<ClassifyServerPairResult> => {
     const link = parsePairingLink(raw)
     if (link === null) return { ok: false, error: 'Paste a valid Classify pairing link.' }
     if (link.kind === 'address') return pairAt({ kind: 'address', url: link.address }, link.code)
@@ -503,9 +511,9 @@ export function createMaruServerService(deps: MaruServerServiceDeps): MaruServer
     async move(input, handover) {
       const current = paired
       if (!current) return { ok: false, error: 'Pair a Classify Server first.' }
-      const reach = parseMaruServerReach(input)
+      const reach = parseClassifyServerReach(input)
       if (!reach) {
-        const error = maruServerReachError(input)
+        const error = classifyServerReachError(input)
         return { ok: false, error: error ?? 'Choose how this app reaches the server.' }
       }
       if (sameReach(reach, current.reach) && view().status.kind !== 'moved') {
@@ -569,7 +577,7 @@ export function createMaruServerService(deps: MaruServerServiceDeps): MaruServer
       const client = link?.client()
       if (!client) {
         const message = link ? 'Classify Server is not connected' : 'No Classify Server is paired'
-        return Promise.reject(new MaruServerCallError('unavailable', message))
+        return Promise.reject(new ClassifyServerCallError('unavailable', message))
       }
       return client.call(method, params, answered)
     },

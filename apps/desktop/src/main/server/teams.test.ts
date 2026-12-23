@@ -4,8 +4,8 @@ import type { AssistantPush } from '../../shared/assistant'
 import { findTeamMention } from '../../shared/teamRouting'
 import { teamSessionKey } from '../../shared/teams'
 import { createServerAssistant, type ServerAssistant } from './assistant'
-import { connectMaruServer, type MaruServerClient } from './client'
-import { FakeMaruServer } from './fake-server'
+import { connectClassifyServer, type ClassifyServerClient } from './client'
+import { FakeClassifyServer } from './fake-server'
 import { serverIndex } from './roster'
 
 const TEAM = 'desk'
@@ -17,7 +17,7 @@ afterEach(async () => {
 })
 
 async function setup() {
-  const server = await FakeMaruServer.start()
+  const server = await FakeClassifyServer.start()
   cleanups.push(() => server.close())
   server.createBot('lead', 'Lead')
   server.createBot('scout', 'Scout')
@@ -28,7 +28,7 @@ async function setup() {
   const pushes: AssistantPush[] = []
   let ids = 0
   let chat: ServerAssistant | null = null
-  const client: MaruServerClient = connectMaruServer({
+  const client: ClassifyServerClient = connectClassifyServer({
     url: server.url,
     device,
     sign: keys.sign,

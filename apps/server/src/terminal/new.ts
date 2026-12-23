@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import type { Device, Params, Result } from "@chaeyn/maru-protocol";
-import { shellJoin, shellQuote } from "@chaeyn/maru-runner";
+import type { Device, Params, Result } from "@chaeyn/classify-protocol";
+import { shellJoin, shellQuote } from "@chaeyn/classify-runner";
 import { APPROVAL_EXPIRED } from "../approvals/constants.js";
 import { writeAudit } from "../approvals/audit.js";
 import { requestApproval } from "../approvals/store.js";

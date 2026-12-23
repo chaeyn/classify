@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { Attempt, ConcreteChainEntry } from "@chaeyn/maru-protocol";
+import type { Attempt, ConcreteChainEntry } from "@chaeyn/classify-protocol";
 import { clearExpiredUsageLimit, failureFlag, flagSkippedAccount } from "../accounts/accounts.js";
 import { readAccountUsage } from "../accounts/usage.js";
 import { strengthOf } from "../models/rank.js";

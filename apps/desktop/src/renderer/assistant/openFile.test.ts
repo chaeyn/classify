@@ -14,14 +14,14 @@ function install(platform: string, files: Partial<Files>) {
     saveToDownloads: vi.fn(async () => ({ ok: true as const })),
     ...files,
   }
-  Object.assign(window, { maru: { platform, localFiles: all } })
+  Object.assign(window, { classify: { platform, localFiles: all } })
   return all
 }
 
 beforeEach(() => resetToasts())
 
 afterEach(() => {
-  Reflect.deleteProperty(window, 'maru')
+  Reflect.deleteProperty(window, 'classify')
   resetToasts()
 })
 

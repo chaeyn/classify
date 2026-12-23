@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
-import { account as accountSchema, parse, type AccountUsage, type EventFrame, type UsageWindow } from "@chaeyn/maru-protocol";
+import { account as accountSchema, parse, type AccountUsage, type EventFrame, type UsageWindow } from "@chaeyn/classify-protocol";
 import { createBot, listBots } from "../bots/bots.js";
 import { migrate, openDatabase } from "../db/database.js";
 import { text } from "../db/rows.js";

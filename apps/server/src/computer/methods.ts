@@ -1,4 +1,4 @@
-import type { Params, Result } from "@chaeyn/maru-protocol";
+import type { Params, Result } from "@chaeyn/classify-protocol";
 import { readDepsStatus } from "../deps/background.js";
 import { readDevice, readPrimary } from "../devices/devices.js";
 import { deviceAsks } from "../join/ask.js";

@@ -17,7 +17,11 @@ import {
   shell,
   systemPreferences,
 } from 'electron'
-import { displayVersion, MODEL_ONLY_CHAIN_FEATURE, type DeviceParams } from '@chaeyn/maru-protocol'
+import {
+  displayVersion,
+  MODEL_ONLY_CHAIN_FEATURE,
+  type DeviceParams,
+} from '@chaeyn/classify-protocol'
 import { execFile } from 'node:child_process'
 import { writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
@@ -31,15 +35,15 @@ import { APP_ICON_CHANNEL, isAppIcon, type AppIcon } from '../shared/app-icon'
 import { LOCAL_ACCOUNT_NAME_CHANNEL } from '../shared/bridge'
 import {
   isLoopbackUrl,
-  maruServerReachLabel,
+  classifyServerReachLabel,
   serverHasFeature,
-  type MaruServerView,
+  type ClassifyServerView,
 } from '../shared/connection'
 import { WINDOW_FULLSCREEN_CHANNELS } from '../shared/window-fullscreen'
 import type { WindowMaterial } from '../shared/window-material'
 import { describeLayoutNotice } from '../shared/workspace-layout'
 import { registerCleanupIpc, startCleanupScheduler, createCleanupSettingsStore } from './cleanup'
-import { createLocalExec, createSshExec, createWorkspacesStore } from '@chaeyn/maru-runner'
+import { createLocalExec, createSshExec, createWorkspacesStore } from '@chaeyn/classify-runner'
 import { registerRuns } from './runs'
 import { askError, createTerminalNewHandler } from './runs/deviceTerminal'
 import { createSetupPrefsStore, installScriptPath, registerSetupIpc } from './setup'
@@ -68,11 +72,11 @@ import {
 } from './connection/config'
 import { loadDeviceRegistry, type DeviceRegistry } from './connection/device'
 import { registerConnectionIpc } from './connection/ipc'
-import { createServerAccountsService, maruServerAccountSource } from './server/accounts'
+import { createServerAccountsService, classifyServerAccountSource } from './server/accounts'
 import { registerSubscriptionsIpc } from './server/accounts-ipc'
-import { createServerPrefsService, maruServerPrefsSource } from './server/prefs'
+import { createServerPrefsService, classifyServerPrefsSource } from './server/prefs'
 import { registerClientPrefsIpc } from './server/prefs-ipc'
-import { createServerHandover, maruServerHandoverSource } from './server/handover'
+import { createServerHandover, classifyServerHandoverSource } from './server/handover'
 import { withServerBotAppearance } from './server/appearance'
 import { createServerSettingsService } from './server/settings'
 import { desktopChatGptSignIn, SIGN_IN_HOST_ID_FILE } from './server/chatgpt-signin'
@@ -87,7 +91,7 @@ import {
   createMacServerHost,
   loginCommandV,
   macServerSupported,
-  maruBinDir,
+  classifyBinDir,
   serverPort,
 } from './mac-server/host'
 import { registerMacServerIpc } from './mac-server/ipc'
@@ -142,7 +146,7 @@ import { registerArtifactListIpc } from './artifactListIpc'
 import { registerMediaSizeIpc } from './mediaSizeIpc'
 import { registerUsageIpc } from './usageIpc'
 import { serverMediaRef } from '../shared/local-files'
-import { createMaruServerService, type MaruServerService } from './server/service'
+import { createClassifyServerService, type ClassifyServerService } from './server/service'
 import { diagnosticsReport } from './diagnostics'
 import { createDockBadge } from './dock-badge'
 import { createDockIcon } from './dock-icon'
@@ -178,7 +182,7 @@ import {
   registerUpdaterIpc,
 } from './updater'
 import { readSupportManifest } from './updater/feed'
-import { maruServerPeer } from './updater/peer'
+import { classifyServerPeer } from './updater/peer'
 
 app.setName(APP_NAME)
 app.setAboutPanelOptions({
@@ -252,7 +256,7 @@ app.on('second-instance', (_event, argv) => {
   const url = returnUrlInArgv(argv)
   if (url !== null) signInReturn.open(url)
 })
-let maruServerService: MaruServerService | null = null
+let classifyServerService: ClassifyServerService | null = null
 let layoutStore: WorkspaceLayoutStore | null = null
 let paneWindows: PaneWindowManager | null = null
 let boundsTimer: ReturnType<typeof setTimeout> | null = null
@@ -414,16 +418,16 @@ async function createMainWindow(): Promise<void> {
       installScript: installScriptPath(app.isPackaged, process.resourcesPath, app.getAppPath()),
       deviceName: DEVICE_NAME,
       pairedServer: () => {
-        const reach = maruServerService?.paired()?.reach
-        return reach ? maruServerReachLabel(reach) : null
+        const reach = classifyServerService?.paired()?.reach
+        return reach ? classifyServerReachLabel(reach) : null
       },
       pair: async (input) =>
-        maruServerService
-          ? maruServerService.pair(input)
+        classifyServerService
+          ? classifyServerService.pair(input)
           : { ok: false, error: 'The Classify Server connection is not ready yet.' },
       pairAt: async (reach, code) =>
-        maruServerService
-          ? maruServerService.pairAt(reach, code)
+        classifyServerService
+          ? classifyServerService.pairAt(reach, code)
           : { ok: false, error: 'The Classify Server connection is not ready yet.' },
     },
   })
@@ -476,7 +480,7 @@ async function loadIdentity(): Promise<Identity> {
   return identity
 }
 
-function openMaruServer({ devices, access }: Identity): MaruServerService {
+function openClassifyServer({ devices, access }: Identity): ClassifyServerService {
   const terminalNew = createTerminalNewHandler({
     openTerminal: (input, command) =>
       runsController === null
@@ -484,7 +488,7 @@ function openMaruServer({ devices, access }: Identity): MaruServerService {
         : runsController.openTerminal(input, command),
     window: () => mainWindow,
   })
-  return createMaruServerService({
+  return createClassifyServerService({
     file: settingsFile(join(userData, 'maru-server.json')),
     identity: devices,
     headers: (url) => cloudflareAccessHeaders(url, access),
@@ -502,8 +506,8 @@ function openMaruServer({ devices, access }: Identity): MaruServerService {
   })
 }
 
-function settled(server: MaruServerService): Promise<MaruServerView> {
-  const done = (view: MaruServerView) =>
+function settled(server: ClassifyServerService): Promise<ClassifyServerView> {
+  const done = (view: ClassifyServerView) =>
     view.status.kind !== 'connecting' && view.status.kind !== 'reconnecting'
   if (done(server.view())) return Promise.resolve(server.view())
   return new Promise((resolve) => {
@@ -520,7 +524,7 @@ function settled(server: MaruServerService): Promise<MaruServerView> {
   })
 }
 
-function report({ devices, access }: Identity, server: MaruServerView): string {
+function report({ devices, access }: Identity, server: ClassifyServerView): string {
   return diagnosticsReport({
     app: {
       version: app.getVersion(),
@@ -565,7 +569,7 @@ async function runMeasureMemory(): Promise<void> {
 async function runDiag(): Promise<void> {
   app.dock?.hide()
   const loaded = await loadIdentity()
-  const server = openMaruServer(loaded)
+  const server = openClassifyServer(loaded)
   const view = await settled(server)
   server.stop()
   process.stdout.write(`${report(loaded, view)}\n`)
@@ -599,12 +603,12 @@ async function runApp(): Promise<void> {
   const launchUrl = returnUrlInArgv(process.argv)
   if (launchUrl !== null) signInReturn.open(launchUrl)
   const loaded = await loadIdentity()
-  const maruServer = openMaruServer(loaded)
-  maruServerService = maruServer
-  powerMonitor.on('resume', () => maruServer.wake())
-  app.on('will-quit', () => maruServer.stop())
+  const classifyServer = openClassifyServer(loaded)
+  classifyServerService = classifyServer
+  powerMonitor.on('resume', () => classifyServer.wake())
+  app.on('will-quit', () => classifyServer.stop())
   const serverAccounts = createServerAccountsService({
-    sources: [maruServerAccountSource(maruServer)],
+    sources: [classifyServerAccountSource(classifyServer)],
     platform: process.platform,
     log: (message) => log.warn('maru-server', message),
     chatgptSignIn: desktopChatGptSignIn({
@@ -630,12 +634,12 @@ async function runApp(): Promise<void> {
   })
   const stopConnectionIpc = registerConnectionIpc({
     ipc: ipcMain,
-    maruServer,
+    classifyServer,
     getWindow: () => mainWindow,
   })
   app.on('will-quit', stopConnectionIpc)
   const serverPrefs = createServerPrefsService({
-    source: maruServerPrefsSource(maruServer),
+    source: classifyServerPrefsSource(classifyServer),
     markers: settingsFile(join(userData, 'maru-server-prefs.json')),
     local: createBotAppearanceStore(
       join(userData, 'bot-appearance.json'),
@@ -644,7 +648,7 @@ async function runApp(): Promise<void> {
     log: (message) => log.warn('maru-server', message),
   })
   const serverHandover = createServerHandover({
-    source: maruServerHandoverSource(maruServer),
+    source: classifyServerHandoverSource(classifyServer),
     records: settingsFile(join(userData, 'maru-server-handover.json')),
     appearance: () => serverPrefs.appearance.load(),
     log: (message) => log.warn('maru-server', message),
@@ -657,8 +661,8 @@ async function runApp(): Promise<void> {
   })
   const botAppearance = withServerBotAppearance({
     store: serverPrefs.appearance,
-    roster: () => maruServer.roster(),
-    onRoster: (listener) => maruServer.onRoster(listener),
+    roster: () => classifyServer.roster(),
+    onRoster: (listener) => classifyServer.onRoster(listener),
     onAppearance: (listener) => serverPrefs.onAppearance(listener),
   })
   const stopAppearanceIpc = registerBotAppearanceIpc({
@@ -668,7 +672,7 @@ async function runApp(): Promise<void> {
     getWindow: () => mainWindow,
   })
   const serverSettings = createServerSettingsService({
-    source: maruServerAccountSource(maruServer),
+    source: classifyServerAccountSource(classifyServer),
     log: (message) => log.warn('maru-server', message),
   })
   const stopServerSettingsIpc = registerServerSettingsIpc({
@@ -677,10 +681,10 @@ async function runApp(): Promise<void> {
     getWindow: () => mainWindow,
   })
   const taskModels = createTaskModelsService({
-    source: maruServerAccountSource(maruServer),
+    source: classifyServerAccountSource(classifyServer),
     log: (message) => log.warn('maru-server', message),
     modelOnly: () => {
-      const status = maruServer.view().status
+      const status = classifyServer.view().status
       return serverHasFeature(status, MODEL_ONLY_CHAIN_FEATURE)
     },
   })
@@ -691,45 +695,45 @@ async function runApp(): Promise<void> {
   })
   const stopVaultIpc = registerVaultIpc({
     ipc: ipcMain,
-    service: createVaultService(maruServerAccountSource(maruServer)),
+    service: createVaultService(classifyServerAccountSource(classifyServer)),
   })
   const stopSoulIpc = registerSoulIpc({
     ipc: ipcMain,
-    service: createSoulService(maruServerAccountSource(maruServer)),
+    service: createSoulService(classifyServerAccountSource(classifyServer)),
   })
   const stopTeamMemoryIpc = registerTeamMemoryIpc({
     ipc: ipcMain,
-    service: createTeamMemoryService(maruServerAccountSource(maruServer)),
+    service: createTeamMemoryService(classifyServerAccountSource(classifyServer)),
   })
   const stopTeamRoutingIpc = registerTeamRoutingIpc({
     ipc: ipcMain,
-    service: createTeamRoutingService(maruServerAccountSource(maruServer)),
+    service: createTeamRoutingService(classifyServerAccountSource(classifyServer)),
   })
   const stopCatchUpIpc = registerCatchUpIpc({
     ipc: ipcMain,
     service: createCatchUpService({
-      ...maruServerAccountSource(maruServer),
-      roster: () => maruServer.roster(),
+      ...classifyServerAccountSource(classifyServer),
+      roster: () => classifyServer.roster(),
     }),
   })
   const stopReplySuggestIpc = registerReplySuggestIpc({
     ipc: ipcMain,
     service: createReplySuggestService({
-      ...maruServerAccountSource(maruServer),
-      roster: () => maruServer.roster(),
+      ...classifyServerAccountSource(classifyServer),
+      roster: () => classifyServer.roster(),
     }),
   })
   const stopWebSearchIpc = registerWebSearchIpc({
     ipc: ipcMain,
-    service: createWebSearchService(maruServerAccountSource(maruServer)),
+    service: createWebSearchService(classifyServerAccountSource(classifyServer)),
   })
   const stopTypesafeIpc = registerTypesafeIpc({
     ipc: ipcMain,
-    service: createTypesafeService(maruServerAccountSource(maruServer)),
+    service: createTypesafeService(classifyServerAccountSource(classifyServer)),
   })
   const stopVoiceIpc = registerVoiceIpc({
     ipc: ipcMain,
-    service: createVoiceService(maruServerAccountSource(maruServer), () =>
+    service: createVoiceService(classifyServerAccountSource(classifyServer), () =>
       askMicrophone(process.platform, systemPreferences),
     ),
     getWindow: () => mainWindow,
@@ -753,9 +757,9 @@ async function runApp(): Promise<void> {
   })
   const stopHandoffIpc = registerHandoffIpc({
     ipc: ipcMain,
-    service: createHandoffService(maruServerAccountSource(maruServer)),
+    service: createHandoffService(classifyServerAccountSource(classifyServer)),
   })
-  const quickService = createQuickService(maruServerAccountSource(maruServer))
+  const quickService = createQuickService(classifyServerAccountSource(classifyServer))
   const stopQuickIpc = registerQuickIpc({
     ipc: ipcMain,
     service: quickService,
@@ -763,7 +767,7 @@ async function runApp(): Promise<void> {
   })
   const stopSecretsIpc = registerSecretsIpc({
     ipc: ipcMain,
-    source: maruServerAccountSource(maruServer),
+    source: classifyServerAccountSource(classifyServer),
     getWindow: () => mainWindow,
   })
   app.on('will-quit', () => {
@@ -791,8 +795,8 @@ async function runApp(): Promise<void> {
     serverPrefs.stop()
   })
   const serverDevices = createServerDevicesService({
-    source: maruServerAccountSource(maruServer),
-    server: maruServer,
+    source: classifyServerAccountSource(classifyServer),
+    server: classifyServer,
     exec: (way) =>
       way.kind === 'local'
         ? createLocalExec(process.env, OLD_MAIN_TIMEOUT_MS)
@@ -824,9 +828,9 @@ async function runApp(): Promise<void> {
       supported: macServerSupported(process.platform, app.isPackaged, process.resourcesPath),
       host: macHost,
       prefs: settingsFile(join(userData, 'mac-server.json')),
-      link: macServerLink(maruServer),
+      link: macServerLink(classifyServer),
       cli: {
-        link: join(maruBinDir(process.env, home), 'classify'),
+        link: join(classifyBinDir(process.env, home), 'classify'),
         launcher: join(macHost.dir, 'bin', 'maru'),
         home,
         shell: process.env['SHELL'] || '/bin/zsh',
@@ -868,7 +872,7 @@ async function runApp(): Promise<void> {
     macServer?.stop()
   })
   const linuxDesktop = createLinuxDesktopService({
-    source: maruServerAccountSource(maruServer),
+    source: classifyServerAccountSource(classifyServer),
   })
   const stopLinuxDesktopIpc = registerLinuxDesktopIpc({
     ipc: ipcMain,
@@ -876,7 +880,7 @@ async function runApp(): Promise<void> {
   })
   app.on('will-quit', stopLinuxDesktopIpc)
   const macComputer = createMacComputerService({
-    source: maruServerAccountSource(maruServer),
+    source: classifyServerAccountSource(classifyServer),
   })
   const stopMacComputerIpc = registerMacComputerIpc({
     ipc: ipcMain,
@@ -884,7 +888,7 @@ async function runApp(): Promise<void> {
   })
   app.on('will-quit', stopMacComputerIpc)
   const serverConnectors = createServerConnectorsService({
-    source: maruServerAccountSource(maruServer),
+    source: classifyServerAccountSource(classifyServer),
     signIn: desktopConnectorSignIn({
       open: async (url) => {
         await shell.openExternal(url)
@@ -897,7 +901,7 @@ async function runApp(): Promise<void> {
     log: (message) => log.warn('maru-server', message),
     thisMac: {
       platform: process.platform,
-      reach: () => maruServer.stored()?.reach ?? null,
+      reach: () => classifyServer.stored()?.reach ?? null,
       joinedDevice: joinRecordDevice(process.env),
     },
   })
@@ -938,7 +942,7 @@ async function runApp(): Promise<void> {
   void removeLegacyMediaCache(userData).catch(() => undefined)
   const serverMedia = createServerMedia({
     cacheDir: mediaDir,
-    target: () => maruServer.target(),
+    target: () => classifyServer.target(),
     sign: (text) => loaded.devices.sign(text),
     headers: (url) => cloudflareAccessHeaders(url, loaded.access),
     fetch: (url, init) => fetch(url, init),
@@ -955,7 +959,7 @@ async function runApp(): Promise<void> {
         home: app.getPath('home'),
         platform: process.platform,
         serverIsLocal: () => {
-          const reach = maruServer.stored()?.reach
+          const reach = classifyServer.stored()?.reach
           return reach?.kind === 'address' && isLoopbackUrl(reach.url)
         },
       }),
@@ -964,9 +968,9 @@ async function runApp(): Promise<void> {
   const stopImportIpc = registerImportIpc({
     ipc: ipcMain,
     service: createImportService({
-      call: (method, params) => maruServer.call(method, params),
-      onEvent: (listener) => maruServer.onEvent(listener),
-      target: () => maruServer.target(),
+      call: (method, params) => classifyServer.call(method, params),
+      onEvent: (listener) => classifyServer.onEvent(listener),
+      target: () => classifyServer.target(),
       sign: (text) => loaded.devices.sign(text),
       headers: (url) => cloudflareAccessHeaders(url, loaded.access),
     }),
@@ -993,7 +997,7 @@ async function runApp(): Promise<void> {
   app.on('will-quit', stopImportIpc)
   const documentsSync = attachDocuments({
     root: documentsCacheRoot(userData),
-    server: maruServer,
+    server: classifyServer,
     upload: (source) => serverMedia.upload(source),
   })
   const stopDocumentsIpc = registerDocumentsIpc({
@@ -1055,22 +1059,22 @@ async function runApp(): Promise<void> {
   const stopArtifactListIpc = registerArtifactListIpc({
     ipc: ipcMain,
     getWindow: () => mainWindow,
-    call: (params) => maruServer.call('artifact.list', params),
-    roster: () => maruServer.roster(),
+    call: (params) => classifyServer.call('artifact.list', params),
+    roster: () => classifyServer.roster(),
   })
   app.on('will-quit', stopArtifactListIpc)
   const stopUsageIpc = registerUsageIpc({
     ipc: ipcMain,
     getWindow: () => mainWindow,
-    call: (refresh) => maruServer.call('usage.list', refresh ? { refresh: true } : {}),
-    tokens: (since) => maruServer.call('usage.tokens', { since }),
-    onEvent: (listener) => maruServer.onEvent(listener),
+    call: (refresh) => classifyServer.call('usage.list', refresh ? { refresh: true } : {}),
+    tokens: (since) => classifyServer.call('usage.tokens', { since }),
+    onEvent: (listener) => classifyServer.onEvent(listener),
   })
   app.on('will-quit', stopUsageIpc)
   const stopMediaSizeIpc = registerMediaSizeIpc({
     ipc: ipcMain,
     getWindow: () => mainWindow,
-    call: () => maruServer.call('media.size', {}),
+    call: () => classifyServer.call('media.size', {}),
   })
   app.on('will-quit', stopMediaSizeIpc)
   const notificationSettings = createNotificationSettingsStore(
@@ -1107,7 +1111,7 @@ async function runApp(): Promise<void> {
           settings: updaterSettings,
           createAutoUpdater: loadElectronAutoUpdater,
           readManifest: readSupportManifest,
-          peer: maruServerPeer(maruServer, app.getVersion()),
+          peer: classifyServerPeer(classifyServer, app.getVersion()),
           ownServer: {
             owns: () => macServer?.ownsServer() ?? false,
             daemon: () => macServer?.ownDaemon() ?? Promise.resolve(null),
@@ -1119,7 +1123,7 @@ async function runApp(): Promise<void> {
             return () => powerMonitor.off('resume', listener)
           },
           onDeviceChange: (listener) =>
-            maruServer.onEvent((frame) => {
+            classifyServer.onEvent((frame) => {
               if (frame.event === 'device') listener()
             }),
           log: (message, error) => log.warn('updater', message, error),
@@ -1127,7 +1131,7 @@ async function runApp(): Promise<void> {
             session.defaultSession.flushStorageData()
           },
         })
-  const stopServerVersion = maruServer.onView((view) => {
+  const stopServerVersion = classifyServer.onView((view) => {
     if (view.status.kind === 'connected') void updater.refreshServer()
   })
   const stopUpdaterIpc = registerUpdaterIpc({
@@ -1162,7 +1166,7 @@ async function runApp(): Promise<void> {
         redact: (text) =>
           redactFeedback(text, {
             secrets: secretsInUse(),
-            literals: feedbackLiterals(hostname(), maruServer.stored()?.reach ?? null),
+            literals: feedbackLiterals(hostname(), classifyServer.stored()?.reach ?? null),
             home: homedir(),
           }),
       }),
@@ -1284,7 +1288,7 @@ async function runApp(): Promise<void> {
     fallback: (options) => new Notification(options),
   })
   const notificationSenderName = (agentId: string): string =>
-    maruServer.roster().bots.find((bot) => bot.id === agentId)?.name ?? agentId
+    classifyServer.roster().bots.find((bot) => bot.id === agentId)?.name ?? agentId
   const discordPresence = await startDiscordPresence({
     userData,
     ipc: ipcMain,
@@ -1295,7 +1299,7 @@ async function runApp(): Promise<void> {
   startAssistant(() => mainWindow, {
     notificationSettings,
     dockBadge,
-    server: maruServer,
+    server: classifyServer,
     prefs: serverPrefs,
     headers: (url) => cloudflareAccessHeaders(url, loaded.access),
     warn: (message) => log.warn('maru-server', message),
@@ -1306,9 +1310,9 @@ async function runApp(): Promise<void> {
   const stopApprovals = startApprovals(
     () => BrowserWindow.getAllWindows()[0] ?? null,
     dockBadge,
-    maruServerAccountSource(maruServer),
+    classifyServerAccountSource(classifyServer),
     (conversationId) => {
-      const conversation = maruServer
+      const conversation = classifyServer
         .roster()
         .conversations.find((candidate) => candidate.id === conversationId)
       return conversation ? conversationSessionKey(conversation) : null

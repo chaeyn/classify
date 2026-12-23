@@ -1,4 +1,4 @@
-import { displayVersion } from "@chaeyn/maru-protocol";
+import { displayVersion } from "@chaeyn/classify-protocol";
 import { stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { serverVersion } from "../release/version.js";

@@ -88,7 +88,7 @@ export async function runMeasureMemory(options: MeasureMemoryOptions): Promise<v
 
   if (options.active && !options.panes) {
     await window.webContents.executeJavaScript(
-      `window.dispatchEvent(new Event('maru:measure-memory-active'))`,
+      `window.dispatchEvent(new Event('classify:measure-memory-active'))`,
     )
     await sleep(2500)
   }
@@ -136,7 +136,7 @@ async function samplePanes(window: BrowserWindow, leanEnabled: boolean) {
   await window.webContents.executeJavaScript(
     `(() => {
       window[${JSON.stringify(DISABLE_PANE_LEAN_FLAG)}] = ${leanEnabled ? 'false' : 'true'};
-      return window.dispatchEvent(new CustomEvent('maru:measure-memory-panes', {
+      return window.dispatchEvent(new CustomEvent('classify:measure-memory-panes', {
         detail: { lean: ${leanEnabled ? 'true' : 'false'} }
       }));
     })()`,
@@ -146,7 +146,7 @@ async function samplePanes(window: BrowserWindow, leanEnabled: boolean) {
   await sleep(3000)
   const idle = summarizeAppMemory()
   const fixture = await window.webContents.executeJavaScript(
-    `window.__MARU_MEASURE_PANES__ ?? null`,
+    `window.__CLASSIFY_MEASURE_PANES__ ?? null`,
   )
   return {
     duringBurst: during,

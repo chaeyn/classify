@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
-import { FeatureMissingError, featureMissingText, QUICK_LIFETIME_MS, supports, type Features, type Result } from "@chaeyn/maru-protocol";
+import { FeatureMissingError, featureMissingText, QUICK_LIFETIME_MS, supports, type Features, type Result } from "@chaeyn/classify-protocol";
 import { gateBot } from "../approvals/gate.js";
 import { backupData } from "../backup/backup.js";
 import { callMethod } from "../cli/client.js";

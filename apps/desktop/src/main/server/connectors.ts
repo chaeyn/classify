@@ -5,7 +5,7 @@ import type {
   EventFrame,
   OAuthCredential,
   ToolRule,
-} from '@chaeyn/maru-protocol'
+} from '@chaeyn/classify-protocol'
 import {
   ACCOUNT_LABEL_REQUIRED,
   canLeaveGoogleLabelBlank,

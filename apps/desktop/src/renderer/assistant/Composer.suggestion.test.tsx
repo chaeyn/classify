@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ReplySuggestion, SuggestionEvent } from '@chaeyn/maru-protocol'
+import type { ReplySuggestion, SuggestionEvent } from '@chaeyn/classify-protocol'
 import type { TeamMemberName } from '../../shared/teamRouting'
 import { Composer, type ComposerIntent } from './Composer'
 import { UiProvider } from './ui'

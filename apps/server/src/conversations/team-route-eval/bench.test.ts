@@ -18,7 +18,7 @@ import {
 import type { CaseResult } from "./run.test-util.js";
 import { THREADS, threadCases } from "./threads.test-util.js";
 
-const MARU = TEAMS.maru.members.map((member) => member.id);
+const TEAM_MEMBERS = TEAMS.maru.members.map((member) => member.id);
 
 function fakeCase(overrides: Partial<RouteCase>): RouteCase {
   return {
@@ -64,7 +64,7 @@ describe("team route benchmark counting", () => {
   it("counts turns and carried tokens per post with the shared tokenizer", () => {
     const post = "x".repeat(400);
     const routing = labelledRouting(fakeCase({ post, answer: ["pm"], workers: ["qa"], readers: ["arch"] }));
-    const count = countPost(routing, MARU);
+    const count = countPost(routing, TEAM_MEMBERS);
     const full = estimateTokens(post);
     const gist = estimateTokens(teamReadLine("person", post));
     expect(count.turns).toBe(2);
@@ -78,20 +78,20 @@ describe("team route benchmark counting", () => {
   it("counts broadcast as every member in full with a turn", () => {
     const post = "x".repeat(400);
     const item = fakeCase({ post, answer: ["jarvis"] });
-    const count = countBroadcast(item, MARU);
+    const count = countBroadcast(item, TEAM_MEMBERS);
     const full = estimateTokens(post);
-    expect(count.turns).toBe(MARU.length);
-    expect(count.fullTokens).toBe(MARU.length * full);
+    expect(count.turns).toBe(TEAM_MEMBERS.length);
+    expect(count.fullTokens).toBe(TEAM_MEMBERS.length * full);
     expect(count.gistTokens).toBe(0);
-    expect(count.carriedTokens).toBe(MARU.length * full);
-    expect(count.irrelevantTokens).toBe((MARU.length - 1) * full);
-    expect(totalOf([count]).pollution).toBeCloseTo((MARU.length - 1) / MARU.length);
+    expect(count.carriedTokens).toBe(TEAM_MEMBERS.length * full);
+    expect(count.irrelevantTokens).toBe((TEAM_MEMBERS.length - 1) * full);
+    expect(totalOf([count]).pollution).toBeCloseTo((TEAM_MEMBERS.length - 1) / TEAM_MEMBERS.length);
   });
 
   it("counts tokens delivered to the wrong member as pollution", () => {
     const item = fakeCase({ post: "x".repeat(400), answer: ["arch"] });
     const wrong = fakeResult(item, [{ bot: "pm", role: "answer" }]);
-    const count = countPost(liveRouting(wrong), MARU);
+    const count = countPost(liveRouting(wrong), TEAM_MEMBERS);
     const full = estimateTokens(item.post);
     expect(count.turns).toBe(1);
     expect(count.carriedTokens).toBe(full);
@@ -101,17 +101,17 @@ describe("team route benchmark counting", () => {
 
   it("reports pollution per member", () => {
     const item = fakeCase({ post: "x".repeat(400), answer: ["jarvis"] });
-    const perMember = memberPollution([countBroadcast(item, MARU)]);
+    const perMember = memberPollution([countBroadcast(item, TEAM_MEMBERS)]);
     expect(perMember.find((entry) => entry.bot === "jarvis")?.pollution).toBe(0);
     expect(perMember.find((entry) => entry.bot === "pm")?.pollution).toBe(1);
     expect(perMember.find((entry) => entry.bot === "pm")?.delivered).toBe(estimateTokens(item.post));
   });
 
   it("sums per-post counts into thread totals", () => {
-    const first = countPost(labelledRouting(fakeCase({ id: "a", post: "x".repeat(40), answer: ["pm"] })), MARU);
+    const first = countPost(labelledRouting(fakeCase({ id: "a", post: "x".repeat(40), answer: ["pm"] })), TEAM_MEMBERS);
     const second = countPost(
       labelledRouting(fakeCase({ id: "b", post: "y".repeat(80), answer: ["qa"], readers: ["arch"] })),
-      MARU,
+      TEAM_MEMBERS,
     );
     const total = totalOf([first, second]);
     expect(total.posts).toBe(2);
@@ -189,7 +189,7 @@ describe("team route benchmark counting", () => {
     const base = {
       date: "2026-12-14",
       commit: "abc1234",
-      evalRows: [{ id: item.id, broadcast: countBroadcast(item, MARU), maru: countPost(labelledRouting(item), MARU) }],
+      evalRows: [{ id: item.id, broadcast: countBroadcast(item, TEAM_MEMBERS), classify: countPost(labelledRouting(item), TEAM_MEMBERS) }],
       threadRows: [],
       set: { evalPosts: 1, threadPosts: 0, threads: 0 },
     };
@@ -201,17 +201,17 @@ describe("team route benchmark counting", () => {
     expect(markdown).toContain("## Method");
     expect(markdown).toContain("## Limits");
     expect(markdown).toContain("Broadcast (computed)");
-    expect(markdown).toContain("Maru (computed)");
-    expect(markdown).not.toContain("Maru (Jev live)");
+    expect(markdown).toContain("Classify (computed)");
+    expect(markdown).not.toContain("Classify (Jev live)");
     const live: BenchReport = {
       ...base,
       live: {
-        evalRows: [{ id: item.id, count: countPost(labelledRouting(item), MARU), result: fakeResult(item, [{ bot: "jarvis", role: "answer" }]) }],
+        evalRows: [{ id: item.id, count: countPost(labelledRouting(item), TEAM_MEMBERS), result: fakeResult(item, [{ bot: "jarvis", role: "answer" }]) }],
         threadRows: [],
       },
     };
     const liveMarkdown = renderMarkdown(live);
-    expect(liveMarkdown).toContain("Maru (Jev live)");
+    expect(liveMarkdown).toContain("Classify (Jev live)");
     expect(liveMarkdown).toContain("Answer accuracy");
   });
 });

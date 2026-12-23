@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Bot, Conversation, EventFrame, Turn } from '@chaeyn/maru-protocol'
+import type { Bot, Conversation, EventFrame, Turn } from '@chaeyn/classify-protocol'
 import type { AssistantPush } from '../../shared/assistant'
 import {
   conversationSessionKey,

@@ -1,4 +1,4 @@
-import type { Attachment } from '@chaeyn/maru-protocol'
+import type { Attachment } from '@chaeyn/classify-protocol'
 
 export const PASTE_MAX_BYTES = 20 * 1024 * 1024
 

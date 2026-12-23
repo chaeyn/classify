@@ -11,7 +11,7 @@ import { radius, useTheme } from '../../components/theme';
 import { useT, type MessageKey } from '../../i18n';
 import { initials } from '../../lib/initials';
 import { PUSH_SETTINGS } from '../../lib/push';
-import { useMaru } from '../../lib/store';
+import { useClassify } from '../../lib/store';
 
 export type Section = 'general' | 'notifications' | 'models' | 'usage' | 'memory' | 'websearch' | 'teamrouting' | 'voice' | 'connection' | 'devices' | 'connectors';
 
@@ -49,8 +49,8 @@ export default function Settings() {
   const { t: tr } = useT();
   const insets = useSafeAreaInsets();
   const top = useHeaderSpace();
-  const pairing = useMaru((s) => s.pairing);
-  const kind = useMaru((s) => s.connection?.kind);
+  const pairing = useClassify((s) => s.pairing);
+  const kind = useClassify((s) => s.connection?.kind);
   const dot = kind === 'connected' ? t.success : kind === 'refused' ? t.danger : t.warn;
   const version = Constants.expoConfig?.version ?? '';
 

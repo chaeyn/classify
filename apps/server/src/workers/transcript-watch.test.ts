@@ -1,7 +1,7 @@
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { Message, Worker } from "@chaeyn/maru-protocol";
+import type { Message, Worker } from "@chaeyn/classify-protocol";
 import { callMethod } from "../cli/client.js";
 import { launchWorker } from "./launch.js";
 import { bootTmuxWorld, closeTmuxWorlds, until, type TmuxWorld } from "./tmux-world.test-util.js";

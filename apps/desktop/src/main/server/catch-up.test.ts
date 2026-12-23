@@ -1,4 +1,4 @@
-import { FeatureMissingError, type CatchUp } from '@chaeyn/maru-protocol'
+import { FeatureMissingError, type CatchUp } from '@chaeyn/classify-protocol'
 import { describe, expect, it, vi } from 'vitest'
 import { CATCH_UP_CHANNELS, type CatchUpApi } from '../../shared/catch-up'
 import { createCatchUpService, type CatchUpSource } from './catch-up'

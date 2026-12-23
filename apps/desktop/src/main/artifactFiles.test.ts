@@ -1,4 +1,4 @@
-import type { Message } from '@chaeyn/maru-protocol'
+import type { Message } from '@chaeyn/classify-protocol'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ARTIFACT_MARKDOWN_PATH, artifactUrl } from '../shared/artifacts'
 import { artifactResponse } from './artifacts'

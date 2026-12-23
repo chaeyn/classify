@@ -164,7 +164,7 @@ export async function authorizeGet(request: Request, env: GatewayEnv): Promise<R
     resource: resourceFor(env, product),
     product,
     scope: product,
-    maruState: state,
+    classifyState: state,
   };
   await saveTxn(env, txnId, txn, TXN_TTL_SECONDS);
   const secure = new URL(request.url).protocol === "https:";
@@ -241,7 +241,7 @@ export async function handleCallback(request: Request, env: GatewayEnv): Promise
   const code = await issueCode(env, txn, props, CODE_TTL_SECONDS);
   const done = new URL(txn.redirectUri);
   done.searchParams.set("code", code);
-  done.searchParams.set("state", txn.maruState);
+  done.searchParams.set("state", txn.classifyState);
   done.searchParams.set("iss", env.issuer);
   return redirect(done.href, clear);
 }
@@ -332,7 +332,7 @@ function errorRedirect(env: GatewayEnv, txn: TxnRecord, error: string, descripti
   const url = new URL(txn.redirectUri);
   url.searchParams.set("error", error);
   if (description !== undefined) url.searchParams.set("error_description", description);
-  url.searchParams.set("state", txn.maruState);
+  url.searchParams.set("state", txn.classifyState);
   url.searchParams.set("iss", env.issuer);
   return url.href;
 }

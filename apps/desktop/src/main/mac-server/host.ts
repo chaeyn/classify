@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { MARU_SERVER_PORT } from '../../shared/connection'
+import { CLASSIFY_SERVER_PORT } from '../../shared/connection'
 import { lastLine, type MacServerHost, type RunResult, type ServerHealth } from './install'
 import { parseCommandV } from './cli-link'
 
@@ -27,7 +27,7 @@ function serverInstallDir(env: NodeJS.ProcessEnv, home: string): string {
   return join(data, 'maru-server')
 }
 
-export function maruBinDir(env: NodeJS.ProcessEnv, home: string): string {
+export function classifyBinDir(env: NodeJS.ProcessEnv, home: string): string {
   return env['MARU_BIN_DIR']?.trim().replace(/\/+$/, '') || join(home, '.local', 'bin')
 }
 
@@ -38,9 +38,9 @@ export function serverPort(env: NodeJS.ProcessEnv, home: string): number {
       .port
     return typeof port === 'number' && Number.isInteger(port) && port > 0 && port < 65536
       ? port
-      : MARU_SERVER_PORT
+      : CLASSIFY_SERVER_PORT
   } catch {
-    return MARU_SERVER_PORT
+    return CLASSIFY_SERVER_PORT
   }
 }
 

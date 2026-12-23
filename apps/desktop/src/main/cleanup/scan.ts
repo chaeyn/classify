@@ -3,7 +3,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { CleanupItem, CleanupPlan, CleanupSettings } from '../../shared/cleanup'
 import { parseRunId } from '../../shared/runs'
-import { computeRunState } from '@chaeyn/maru-runner'
+import { computeRunState } from '@chaeyn/classify-runner'
 import { ageDays, directoryBytes } from './size'
 import { refuseAge, refuseRun, refuseWorktree, type GitRunner } from './safety'
 

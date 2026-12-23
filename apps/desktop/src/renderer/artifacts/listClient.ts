@@ -153,13 +153,13 @@ function bridgeSource(api: ArtifactListApi): ArtifactListSource {
 function currentSource(): ArtifactListSource | null {
   if (override) return override
   if (isPreview()) return previewSource()
-  const api = window.maru?.artifactList
+  const api = window.classify?.artifactList
   return api ? bridgeSource(api) : null
 }
 
 function watchConnection(): void {
   if (watched || typeof window === 'undefined') return
-  const server = window.maru?.connection?.maruServer
+  const server = window.classify?.connection?.classifyServer
   if (!server?.onChange) return
   watched = true
   server.onChange((view) => {

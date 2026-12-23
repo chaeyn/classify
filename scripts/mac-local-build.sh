@@ -61,7 +61,7 @@ if [ "${UNSIGNED}" = true ]; then
 fi
 
 rm -rf "${RELEASE_DIR}"
-npm run dist:mac:dev -w @chaeyn/maru-desktop
+npm run dist:mac:dev -w @chaeyn/classify-desktop
 
 APP="${RELEASE_DIR}/mac-arm64/Maru.app"
 test -d "${APP}"

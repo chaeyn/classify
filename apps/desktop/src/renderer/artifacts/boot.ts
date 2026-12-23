@@ -22,7 +22,7 @@ type DocumentsAuditHook = {
 
 declare global {
   interface Window {
-    __maruDocuments?: DocumentsAuditHook
+    __classifyDocuments?: DocumentsAuditHook
   }
 }
 
@@ -34,7 +34,7 @@ export function bootDocuments(): void {
   startCatalog(getDocumentsApi())
   if (!documentsAreFake()) return
   const memory = getDocumentsMemory()
-  window.__maruDocuments = {
+  window.__classifyDocuments = {
     reset() {
       memory.reset()
     },

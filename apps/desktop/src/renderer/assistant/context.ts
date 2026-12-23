@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { Run } from '../../shared/assistant'
-import type { MaruBridge } from '../../shared/bridge'
+import type { ClassifyBridge } from '../../shared/bridge'
 import type { ConnectionApi } from '../../shared/connection'
 import type { WorkersApi } from '../../shared/jobs'
 import type { MemoryApi } from '../../shared/memory'
@@ -14,7 +14,7 @@ import { sameValue } from './stableItems'
 export type AssistantEnvironment = {
   store: AssistantStore
   platform: string
-  versions: MaruBridge['versions'] | null
+  versions: ClassifyBridge['versions'] | null
   hasApprovals: boolean
   connection: ConnectionApi | null
   memory: MemoryApi | null

@@ -1,5 +1,5 @@
 import { createServer } from 'node:http'
-import type { ConnectSession } from '@chaeyn/maru-protocol/connect'
+import type { ConnectSession } from '@chaeyn/classify-protocol/connect'
 import { WebSocketServer, type WsSocket } from './ws'
 
 export interface LocalBridge {

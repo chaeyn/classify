@@ -29,7 +29,7 @@ import {
   type BrowserHistoryEntry,
   type BrowserOpenUrlEvent,
 } from '../shared/browser'
-import { LOCAL_ACCOUNT_NAME_CHANNEL, type MaruBridge } from '../shared/bridge'
+import { LOCAL_ACCOUNT_NAME_CHANNEL, type ClassifyBridge } from '../shared/bridge'
 import {
   ARTIFACT_LIST_CHANNELS,
   type ArtifactListApi,
@@ -64,7 +64,11 @@ import { WINDOW_FULLSCREEN_CHANNELS } from '../shared/window-fullscreen'
 import { APP_ICON_CHANNEL } from '../shared/app-icon'
 import { NOTICE_AVATAR_CHANNELS } from '../shared/notice-avatar'
 import { APP_RELAUNCH_CHANNEL, WINDOW_MATERIAL_CHANNEL } from '../shared/window-material'
-import { MARU_SERVER_CHANNELS, type ConnectionApi, type MaruServerView } from '../shared/connection'
+import {
+  CLASSIFY_SERVER_CHANNELS,
+  type ConnectionApi,
+  type ClassifyServerView,
+} from '../shared/connection'
 import {
   LOCAL_FILE_CHANNELS,
   type LocalFileOpenResult,
@@ -285,24 +289,24 @@ const assistant: AssistantApi = {
 }
 
 const connection: ConnectionApi = {
-  maruServer: {
-    get: () => ipcRenderer.invoke(MARU_SERVER_CHANNELS.get),
-    pair: (input) => ipcRenderer.invoke(MARU_SERVER_CHANNELS.pair, input),
-    pairLink: (link) => ipcRenderer.invoke(MARU_SERVER_CHANNELS.pairLink, link),
-    remove: () => ipcRenderer.invoke(MARU_SERVER_CHANNELS.remove),
-    move: (reach) => ipcRenderer.invoke(MARU_SERVER_CHANNELS.move, reach),
+  classifyServer: {
+    get: () => ipcRenderer.invoke(CLASSIFY_SERVER_CHANNELS.get),
+    pair: (input) => ipcRenderer.invoke(CLASSIFY_SERVER_CHANNELS.pair, input),
+    pairLink: (link) => ipcRenderer.invoke(CLASSIFY_SERVER_CHANNELS.pairLink, link),
+    remove: () => ipcRenderer.invoke(CLASSIFY_SERVER_CHANNELS.remove),
+    move: (reach) => ipcRenderer.invoke(CLASSIFY_SERVER_CHANNELS.move, reach),
     onChange: (listener) => {
-      const forward = (_event: IpcRendererEvent, view: MaruServerView) => listener(view)
-      ipcRenderer.on(MARU_SERVER_CHANNELS.changed, forward)
+      const forward = (_event: IpcRendererEvent, view: ClassifyServerView) => listener(view)
+      ipcRenderer.on(CLASSIFY_SERVER_CHANNELS.changed, forward)
       return () => {
-        ipcRenderer.removeListener(MARU_SERVER_CHANNELS.changed, forward)
+        ipcRenderer.removeListener(CLASSIFY_SERVER_CHANNELS.changed, forward)
       }
     },
     onRtt: (listener) => {
       const forward = (_event: IpcRendererEvent, rtt: number | null) => listener(rtt)
-      ipcRenderer.on(MARU_SERVER_CHANNELS.rtt, forward)
+      ipcRenderer.on(CLASSIFY_SERVER_CHANNELS.rtt, forward)
       return () => {
-        ipcRenderer.removeListener(MARU_SERVER_CHANNELS.rtt, forward)
+        ipcRenderer.removeListener(CLASSIFY_SERVER_CHANNELS.rtt, forward)
       }
     },
   },
@@ -817,7 +821,7 @@ const quick: QuickApi = {
   },
 }
 
-const bridge: MaruBridge = {
+const bridge: ClassifyBridge = {
   platform: process.platform,
   localAccountName:
     process.platform === 'darwin'
@@ -914,4 +918,4 @@ const bridge: MaruBridge = {
   },
 }
 
-contextBridge.exposeInMainWorld('maru', bridge)
+contextBridge.exposeInMainWorld('classify', bridge)

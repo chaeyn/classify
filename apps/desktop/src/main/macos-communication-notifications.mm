@@ -87,10 +87,10 @@ bool hasEntitlement() {
 
 }
 
-@interface MaruCommunicationNotifications : NSObject <UNUserNotificationCenterDelegate>
+@interface ClassifyCommunicationNotifications : NSObject <UNUserNotificationCenterDelegate>
 @end
 
-@implementation MaruCommunicationNotifications
+@implementation ClassifyCommunicationNotifications
 
 - (void)userNotificationCenter:(UNUserNotificationCenter *)center
     didReceiveNotificationResponse:(UNNotificationResponse *)response
@@ -122,11 +122,11 @@ bool hasEntitlement() {
 
 namespace {
 
-MaruCommunicationNotifications *gDelegate = nil;
+ClassifyCommunicationNotifications *gDelegate = nil;
 
 void ensureDelegate() {
   if (gDelegate == nil) {
-    gDelegate = [MaruCommunicationNotifications new];
+    gDelegate = [ClassifyCommunicationNotifications new];
     [UNUserNotificationCenter currentNotificationCenter].delegate = gDelegate;
   }
 }
@@ -156,7 +156,7 @@ napi_value setClickHandler(napi_env env, napi_callback_info info) {
     gClickHandler = nullptr;
   }
   napi_value name;
-  napi_create_string_utf8(env, "maruCommunicationNotificationClick", NAPI_AUTO_LENGTH, &name);
+  napi_create_string_utf8(env, "classifyCommunicationNotificationClick", NAPI_AUTO_LENGTH, &name);
   if (napi_create_threadsafe_function(env, callback, nullptr, name, 0, 1, nullptr, nullptr, nullptr,
                                       callClick, &gClickHandler) != napi_ok) {
     napi_throw_error(env, nullptr, "Could not create the click handler");
@@ -241,7 +241,7 @@ napi_value post(napi_env env, napi_callback_info info) {
     [center addNotificationRequest:request
             withCompletionHandler:^(NSError *error) {
               if (error != nil) {
-                NSLog(@"Maru communication notification failed: %@", error);
+                NSLog(@"Classify communication notification failed: %@", error);
               }
             }];
     return boolValue(env, true);

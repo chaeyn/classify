@@ -1,4 +1,4 @@
-import type { WorkerView } from '@chaeyn/maru-jobs'
+import type { WorkerView } from '@chaeyn/classify-jobs'
 import { isLiveWorker } from './workerView'
 
 export type WorkerStopButton = 'hidden' | 'stop' | 'stopping'

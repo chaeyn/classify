@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { EventFrame } from "@chaeyn/maru-protocol";
+import type { EventFrame } from "@chaeyn/classify-protocol";
 import { callMethod } from "../cli/client.js";
 import { run } from "../cli/run.js";
 import { DATABASE_FILENAME } from "../daemon/paths.js";

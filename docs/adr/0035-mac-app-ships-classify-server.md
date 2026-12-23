@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-12-07
 - Issue: #1582
-- Related: spec [0071](../specs/0071-one-mac-install.md), spec [0058](../specs/0058-mac-server-helper-app.md), spec [0059](../specs/0059-one-row-per-machine.md), spec [0048](../specs/0048-joint-update.md), spec [0038](../specs/0038-main-device.md), [ADR 0013](0013-replace-openclaw-with-maru-server.md)
+- Related: spec [0071](../specs/0071-one-mac-install.md), spec [0058](../specs/0058-mac-server-helper-app.md), spec [0059](../specs/0059-one-row-per-machine.md), spec [0048](../specs/0048-joint-update.md), spec [0038](../specs/0038-main-device.md), [ADR 0013](0013-replace-openclaw-with-classify-server.md)
 
 ## Context
 

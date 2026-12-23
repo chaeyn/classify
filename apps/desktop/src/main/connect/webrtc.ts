@@ -9,7 +9,7 @@ import {
   type WebRtcLink,
   type WebRtcPeer,
   watchNetwork,
-} from '@chaeyn/maru-protocol/connect'
+} from '@chaeyn/classify-protocol/connect'
 import {
   loadNodeDataChannel,
   type NativeDataChannel,
@@ -229,7 +229,7 @@ export function startDirectPath(
   session: ConnectSession,
   options: DirectPathOptions = {},
 ): DirectPath {
-  const label = options.label ?? `maru-${session.id ?? 'client'}`
+  const label = options.label ?? `classify-${session.id ?? 'client'}`
   const createPeer =
     options.createPeer ??
     ((peerLabel: string) =>

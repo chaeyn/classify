@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Readable, Writable } from "node:stream";
-import { isPlainObject } from "@chaeyn/maru-protocol";
+import { isPlainObject } from "@chaeyn/classify-protocol";
 import type { McpServer, JsonSchemaType } from "@modelcontextprotocol/server";
 import { mcpServer, mcpServerStdio, type McpServerModule } from "../lazy/mcp.js";
 import { callMethod } from "../cli/client.js";

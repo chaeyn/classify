@@ -3,7 +3,7 @@
 - Status: accepted (with the implementation PR)
 - Date: 2026-12-05
 - Issue: #1381
-- Related: spec [0027](0027-maru-server.md) (§2.9 devices), spec [0038](0038-main-device.md) (the main device), spec [0048](0048-joint-update.md) (feature lists, device versions).
+- Related: spec [0027](0027-classify-server.md) (§2.9 devices), spec [0038](0038-main-device.md) (the main device), spec [0048](0048-joint-update.md) (feature lists, device versions).
 
 ## Goal
 

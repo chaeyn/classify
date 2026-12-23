@@ -1,4 +1,4 @@
-import { SOUL_HEADINGS, type SoulEvent } from '@chaeyn/maru-protocol'
+import { SOUL_HEADINGS, type SoulEvent } from '@chaeyn/classify-protocol'
 import { useState } from 'react'
 import { useT } from '../i18n'
 import { SoulDiffDialog } from './SoulDiffDialog'

@@ -1,6 +1,6 @@
-import { FeatureMissingError } from '@chaeyn/maru-protocol'
+import { FeatureMissingError } from '@chaeyn/classify-protocol'
 import { describe, expect, it, vi } from 'vitest'
-import { MaruServerCallError } from './client'
+import { ClassifyServerCallError } from './client'
 import { createVaultService, type VaultSource } from './vault'
 
 function source(answer: (method: string, params: unknown) => unknown, connected = true) {
@@ -42,7 +42,7 @@ describe('vault service', () => {
 
   it('passes the version on write and reports a stale write as a conflict', async () => {
     const { call, source: server } = source(() => {
-      throw new MaruServerCallError('conflict', 'the note Plan.md changed since you read it')
+      throw new ClassifyServerCallError('conflict', 'the note Plan.md changed since you read it')
     })
     const result = await createVaultService(server).write({
       path: 'Plan.md',

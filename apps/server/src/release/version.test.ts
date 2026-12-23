@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { compareReleaseVersions } from "@chaeyn/maru-protocol";
+import { compareReleaseVersions } from "@chaeyn/classify-protocol";
 import { describe, expect, it } from "vitest";
 import { serverVersion, versionFrom } from "./version.js";
 

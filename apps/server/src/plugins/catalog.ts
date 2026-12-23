@@ -1,7 +1,7 @@
 import { existsSync, lstatSync, readFileSync, type Stats } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { array, boolean, catalogParts, label, object, parse, pluginCategory, slug, string, type PluginCategory } from "@chaeyn/maru-protocol";
+import { array, boolean, catalogParts, label, object, parse, pluginCategory, slug, string, type PluginCategory } from "@chaeyn/classify-protocol";
 import { errorCode } from "../daemon/errors.js";
 import { MethodError } from "../protocol/errors.js";
 import { pluginIdentity } from "./read.js";

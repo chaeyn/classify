@@ -1,4 +1,4 @@
-import type { DocumentRecord } from '@chaeyn/maru-protocol'
+import type { DocumentRecord } from '@chaeyn/classify-protocol'
 import type { DocumentBacklinkAnswer, DocumentSearchHit } from './document-links'
 
 export type DocumentCreateInput = {

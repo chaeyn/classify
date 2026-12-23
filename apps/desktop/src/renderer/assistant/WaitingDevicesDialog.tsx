@@ -22,7 +22,7 @@ export function WaitingDevicesDialog({
 
   const remove = async (row: SidebarUpdateRow) => {
     const id = row.deviceId
-    const api = window.maru?.serverDevices
+    const api = window.classify?.serverDevices
     if (id === undefined || !api) return
     setBusy(id)
     const failed = () =>

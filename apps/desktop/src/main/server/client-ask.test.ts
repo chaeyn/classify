@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { EVENT_NAMES, type DeviceRequestName } from '@chaeyn/maru-protocol'
-import { connectMaruServer, type MaruServerClient } from './client'
-import { FakeMaruServer } from './fake-server'
+import { EVENT_NAMES, type DeviceRequestName } from '@chaeyn/classify-protocol'
+import { connectClassifyServer, type ClassifyServerClient } from './client'
+import { FakeClassifyServer } from './fake-server'
 import { testDevice } from './test-device'
 
-const servers: FakeMaruServer[] = []
-const clients: MaruServerClient[] = []
+const servers: FakeClassifyServer[] = []
+const clients: ClassifyServerClient[] = []
 
 afterEach(async () => {
   for (const client of clients.splice(0)) client.stop()
@@ -18,12 +18,12 @@ async function setup(
   onAsk?: (name: DeviceRequestName, params: unknown, signal: AbortSignal) => Promise<unknown>,
   features: readonly string[] = ['hello', 'app.version', 'features.report', 'terminal.new'],
 ) {
-  const server = await FakeMaruServer.start()
+  const server = await FakeClassifyServer.start()
   servers.push(server)
   server.features = features
   const keys = testDevice()
   const device = server.addDevice(keys.publicKey)
-  const client = connectMaruServer({
+  const client = connectClassifyServer({
     url: server.url,
     device,
     sign: (text) => keys.sign(text),

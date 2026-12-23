@@ -1,4 +1,4 @@
-import type { WorkerView } from '@chaeyn/maru-jobs'
+import type { WorkerView } from '@chaeyn/classify-jobs'
 import { describe, expect, it } from 'vitest'
 import { workerStopButton } from './workerStop'
 

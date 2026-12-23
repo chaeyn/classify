@@ -1,5 +1,5 @@
 import { basename } from "node:path";
-import type { ShellExec } from "@chaeyn/maru-runner";
+import type { ShellExec } from "@chaeyn/classify-runner";
 import { transcriptFollower, transcriptPlace, workerEngineName } from "../engines/followers.js";
 import { findRemoteTranscriptFile } from "./ssh-transcript.js";
 import { findTranscriptFile, ownsTranscript, transcriptMarker, type TranscriptRun } from "./transcript.js";

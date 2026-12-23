@@ -148,7 +148,7 @@ test('mapPairNetworkError and mapPairBodyError map unreachable and non-Classify 
     params: { message: 'Network request failed' },
   });
   assert.deepEqual(mapPairBodyError(200, 'text/html'), {
-    key: 'pair.error.notMaru',
+    key: 'pair.error.notClassify',
     params: { status: 200, type: 'text/html' },
   });
 });
@@ -171,7 +171,7 @@ test('mapped pairing failures have English and Korean copy', () => {
   }
   assert.match(String(en['pair.error.409']), /classify device revoke/);
   assert.match(String(en['pair.error.access']), /Cloudflare Access/);
-  assert.match(String(en['pair.error.notMaru']), /Classify Server/);
+  assert.match(String(en['pair.error.notClassify']), /Classify Server/);
   assert.match(String(en['pair.invalidLink']), /invalid or incomplete/);
   assert.match(String(en['pair.keyNeedsConnect']), /Connect/);
   assert.match(String(en['pair.keyNeedsConnect']), /address QR/);

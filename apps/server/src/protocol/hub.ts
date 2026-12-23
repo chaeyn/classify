@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { EventFrame } from "@chaeyn/maru-protocol";
+import type { EventFrame } from "@chaeyn/classify-protocol";
 import { eventsAfter, newestSeq } from "../db/database.js";
 import type { RunsContext } from "../runs/runs.js";
 import { REPLAY_LIMIT, renderEvent } from "./events.js";

@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it, vi } from 'vitest'
-import type { ConnectPathInfo, ConnectSession } from '@chaeyn/maru-protocol/connect'
+import type { ConnectPathInfo, ConnectSession } from '@chaeyn/classify-protocol/connect'
 import {
   loadNodeDataChannel,
   type NativeDataChannel,

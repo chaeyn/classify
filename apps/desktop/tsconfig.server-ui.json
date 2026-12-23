@@ -5,11 +5,11 @@
     "jsx": "react-jsx",
     "types": ["node", "vite/client"],
     "paths": {
-      "@chaeyn/maru-jobs": ["../../packages/maru-jobs/src/index.ts"],
-      "@chaeyn/maru-protocol": ["../../packages/protocol/src/index.ts"],
-      "@chaeyn/maru-sign-in": ["../../packages/sign-in/src/index.ts"],
-      "@chaeyn/maru-runner": ["../../packages/runner/src/index.ts"],
-      "@chaeyn/maru-runner/model": ["../../packages/runner/src/model.ts"]
+      "@chaeyn/classify-jobs": ["../../packages/classify-jobs/src/index.ts"],
+      "@chaeyn/classify-protocol": ["../../packages/protocol/src/index.ts"],
+      "@chaeyn/classify-sign-in": ["../../packages/sign-in/src/index.ts"],
+      "@chaeyn/classify-runner": ["../../packages/runner/src/index.ts"],
+      "@chaeyn/classify-runner/model": ["../../packages/runner/src/model.ts"]
     }
   },
   "include": [

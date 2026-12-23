@@ -8,7 +8,7 @@ import {
   type WorkerAdapter,
   type WorkerDefault,
   type WorkerLinks,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import { DaemonError, UsageError } from "../daemon/errors.js";
 import { deviceIdFor } from "./device-ref.js";
 import { callMethod } from "./client.js";

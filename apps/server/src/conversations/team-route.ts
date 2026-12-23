@@ -1,8 +1,8 @@
 import type { DatabaseSync } from "node:sqlite";
 import { choice, noul, type Questions } from "@typesafe-ai/sdk";
-import type { Params, Result, TeamPostRole, TeamRoute, TeamRouteLogRow, TeamRouteRouting } from "@chaeyn/maru-protocol";
+import type { Params, Result, TeamPostRole, TeamRoute, TeamRouteLogRow, TeamRouteRouting } from "@chaeyn/classify-protocol";
 import type { TeamPlanSeed, TeamPlanStepSeed } from "../loop/engine.js";
-import { parse, teamRoute } from "@chaeyn/maru-protocol";
+import { parse, teamRoute } from "@chaeyn/classify-protocol";
 import { providerAccountFor, type AccountLog } from "../accounts/accounts.js";
 import { readTurnSources } from "../bots/files.js";
 import { readSoulSnapshot, soulScope } from "../bots/soul.js";

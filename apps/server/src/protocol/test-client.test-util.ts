@@ -11,7 +11,7 @@ import {
   type EventFrame,
   type MethodName,
   type ResponseFrame,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import { WebSocket, type RawData } from "ws";
 
 export interface TestKey {

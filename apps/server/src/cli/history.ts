@@ -1,4 +1,4 @@
-import { featureMissingText } from "@chaeyn/maru-protocol";
+import { featureMissingText } from "@chaeyn/classify-protocol";
 import { DaemonError, UsageError } from "../daemon/errors.js";
 import { callMethod } from "./client.js";
 import { missingTurnToken } from "./turn-token.js";

@@ -30,7 +30,7 @@ export type TxnRecord = {
   readonly resource: string;
   readonly product: Product;
   readonly scope: string;
-  readonly maruState: string;
+  readonly classifyState: string;
 };
 
 type GrantRecord = {

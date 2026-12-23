@@ -3,17 +3,17 @@ import { generateKeyPairSync, sign } from 'node:crypto'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AssistantApi } from '../../shared/assistant'
-import type { Account } from '@chaeyn/maru-protocol'
-import type { ChatGptCredential } from '@chaeyn/maru-sign-in'
+import type { Account } from '@chaeyn/classify-protocol'
+import type { ChatGptCredential } from '@chaeyn/classify-sign-in'
 import type { SubscriptionsApi } from '../../shared/subscriptions'
 import {
   createServerAccountsService,
-  maruServerAccountSource,
+  classifyServerAccountSource,
   type ChatGptSignIn,
   type ServerAccountsService,
 } from '../../main/server/accounts'
-import { FakeMaruServer, testApiAccount } from '../../main/server/fake-server'
-import { createMaruServerService, type MaruServerService } from '../../main/server/service'
+import { FakeClassifyServer, testApiAccount } from '../../main/server/fake-server'
+import { createClassifyServerService, type ClassifyServerService } from '../../main/server/service'
 import { AssistantContext } from './context'
 import { createAssistantStore } from './store'
 import { SubscriptionsSettings } from './SubscriptionsSettings'
@@ -35,15 +35,15 @@ function identity() {
 }
 
 async function startServer() {
-  const server = await FakeMaruServer.start()
+  const server = await FakeClassifyServer.start()
   cleanups.push(() => server.close())
   server.createBot('scout', 'Scout')
   return server
 }
 
-async function pair(server: FakeMaruServer): Promise<MaruServerService> {
+async function pair(server: FakeClassifyServer): Promise<ClassifyServerService> {
   let text: string | null = null
-  const connection = createMaruServerService({
+  const connection = createClassifyServerService({
     file: { read: () => text, write: (next) => (text = next) },
     identity: identity(),
     headers: () => undefined,
@@ -119,7 +119,7 @@ describe('Settings → Account on Classify Server', () => {
     const server = await startServer()
     const connection = await pair(server)
     const accounts = createServerAccountsService({
-      sources: [maruServerAccountSource(connection)],
+      sources: [classifyServerAccountSource(connection)],
       platform: 'darwin',
     })
     cleanups.push(() => accounts.stop())
@@ -220,7 +220,7 @@ function browserSignIn() {
 }
 
 async function settings(
-  server: FakeMaruServer,
+  server: FakeClassifyServer,
   options: {
     chatgptSignIn?: ChatGptSignIn
     url?: string
@@ -230,7 +230,7 @@ async function settings(
   } = {},
 ) {
   const connection = await pair(server)
-  const source = maruServerAccountSource(connection)
+  const source = classifyServerAccountSource(connection)
   const openUrl = vi.fn(async (_url: string) => undefined)
   const accounts = createServerAccountsService({
     sources: [options.url ? { ...source, url: () => options.url ?? null } : source],
@@ -253,7 +253,7 @@ async function cardOf(view: ReturnType<typeof within>, label: string): Promise<H
   return card
 }
 
-const addsSent = (server: FakeMaruServer) =>
+const addsSent = (server: FakeClassifyServer) =>
   server.requests.flatMap((request) =>
     request.method === 'account.add' ? [request.params as Record<string, unknown>] : [],
   )
@@ -599,7 +599,7 @@ function fakeClock() {
   }
 }
 
-const sent = (server: FakeMaruServer, method: string) =>
+const sent = (server: FakeClassifyServer, method: string) =>
   server.requests.filter((request) => request.method === method).length
 
 const button = (card: HTMLElement, name: string) =>
@@ -782,8 +782,8 @@ describe('Claude sign-in when the server is slow', () => {
 
 function mockClipboard() {
   const written: string[] = []
-  const previous = Object.getOwnPropertyDescriptor(window, 'maru')
-  Object.defineProperty(window, 'maru', {
+  const previous = Object.getOwnPropertyDescriptor(window, 'classify')
+  Object.defineProperty(window, 'classify', {
     configurable: true,
     value: {
       clipboard: {
@@ -795,8 +795,8 @@ function mockClipboard() {
     },
   })
   cleanups.push(() => {
-    if (previous) Object.defineProperty(window, 'maru', previous)
-    else delete (window as { maru?: unknown }).maru
+    if (previous) Object.defineProperty(window, 'classify', previous)
+    else delete (window as { classify?: unknown }).classify
   })
   return written
 }

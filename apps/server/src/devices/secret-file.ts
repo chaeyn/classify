@@ -1,8 +1,8 @@
 import { open, rename, rm, stat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { randomUUID } from "node:crypto";
-import { shellQuote } from "@chaeyn/maru-runner";
-import type { DeviceParams } from "@chaeyn/maru-protocol";
+import { shellQuote } from "@chaeyn/classify-runner";
+import type { DeviceParams } from "@chaeyn/classify-protocol";
 import type { ExecHost } from "../exec/host.js";
 import { MethodError } from "../protocol/errors.js";
 import { insideHome, type TransferWorld } from "./transfer.js";

@@ -6,7 +6,7 @@ import {
   type TokenUsageRow,
   type UsageKind,
   type UsagePeriodDays,
-} from '@chaeyn/maru-protocol'
+} from '@chaeyn/classify-protocol'
 import { formatNumber, type MessageKey, type T } from '../i18n'
 
 export type TokenView = 'bot' | 'model' | 'kind'

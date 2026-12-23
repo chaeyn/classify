@@ -1,4 +1,4 @@
-import type { ErrorCode } from "@chaeyn/maru-protocol";
+import type { ErrorCode } from "@chaeyn/classify-protocol";
 
 export class MethodError extends Error {
   override name = "MethodError";

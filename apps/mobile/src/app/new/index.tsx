@@ -9,15 +9,15 @@ import { BotRow } from '../../components/FormUI';
 import { Card, Row } from '../../components/SettingsUI';
 import { useTheme } from '../../components/theme';
 import { useT } from '../../i18n';
-import { openQuickChat, useMaru } from '../../lib/store';
+import { openQuickChat, useClassify } from '../../lib/store';
 
 export default function NewChat() {
   const t = useTheme();
   const { t: tr } = useT();
   const insets = useSafeAreaInsets();
   const top = useHeaderSpace();
-  const bots = useMaru((s) => s.bots);
-  const pins = useMaru((s) => s.pins);
+  const bots = useClassify((s) => s.bots);
+  const pins = useClassify((s) => s.pins);
   const [opening, setOpening] = useState<string | null>(null);
   const [sheet, setSheet] = useState<Sheet | null>(null);
 

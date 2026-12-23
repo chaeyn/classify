@@ -18,7 +18,7 @@ test('user-visible mobile copy uses Classify and classifies the server as Classi
   for (const key of [
     'banner.moved',
     'pair.heading',
-    'pair.error.notMaru',
+    'pair.error.notClassify',
     'settings.version',
     'notifications.blocked',
     'notifications.blockedBody',
@@ -28,7 +28,7 @@ test('user-visible mobile copy uses Classify and classifies the server as Classi
       assert.match(text, /Classify/, key);
     }
   }
-  for (const key of ['pair.heading', 'pair.error.notMaru'] as const) {
+  for (const key of ['pair.heading', 'pair.error.notClassify'] as const) {
     for (const text of [...texts(en[key]), ...texts(ko[key])]) {
       assert.match(text, /Classify Server/, key);
     }

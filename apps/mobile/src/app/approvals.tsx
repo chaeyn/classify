@@ -7,15 +7,15 @@ import { FloatingHeader, useHeaderSpace } from '../components/FloatingHeader';
 import { Text } from '../components/Text';
 import { useTheme } from '../components/theme';
 import { useT } from '../i18n';
-import { useMaru } from '../lib/store';
+import { useClassify } from '../lib/store';
 
 export default function Approvals() {
   const t = useTheme();
   const { t: tr } = useT();
   const insets = useSafeAreaInsets();
   const top = useHeaderSpace();
-  const approvals = useMaru((s) => s.approvals);
-  const bots = useMaru((s) => s.bots);
+  const approvals = useClassify((s) => s.approvals);
+  const bots = useClassify((s) => s.bots);
   const rows = useMemo(
     () => Object.values(approvals).filter((a) => a.state === 'pending').sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
     [approvals],

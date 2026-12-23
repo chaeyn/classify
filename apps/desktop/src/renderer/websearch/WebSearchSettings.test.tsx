@@ -1,8 +1,8 @@
 /** @vitest-environment jsdom */
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { WebSearchProvider } from '@chaeyn/maru-protocol'
-import type { MaruServerApi, MaruServerView } from '../../shared/connection'
+import type { WebSearchProvider } from '@chaeyn/classify-protocol'
+import type { ClassifyServerApi, ClassifyServerView } from '../../shared/connection'
 import type { WebSearchApi } from '../../shared/websearch'
 import { UiProvider } from '../assistant/ui'
 import { WebSearchSettings } from './WebSearchSettings'
@@ -60,16 +60,16 @@ function fakeApi(
 }
 
 function serve(api: WebSearchApi, features?: readonly string[]) {
-  const view: MaruServerView = {
+  const view: ClassifyServerView = {
     reach: { kind: 'address', url: 'http://test-box.example.com:8787' },
     status: { kind: 'connected', ...(features ? { features } : {}) },
   }
-  const maruServer: Partial<MaruServerApi> = {
+  const classifyServer: Partial<ClassifyServerApi> = {
     get: async () => view,
     onChange: () => () => undefined,
   }
-  Object.defineProperty(window, 'maru', {
-    value: { connection: { maruServer }, websearch: api },
+  Object.defineProperty(window, 'classify', {
+    value: { connection: { classifyServer }, websearch: api },
     configurable: true,
     writable: true,
   })
@@ -92,7 +92,7 @@ function shownOrder(): string[] {
 
 afterEach(() => {
   cleanup()
-  delete (window as { maru?: unknown }).maru
+  delete (window as { classify?: unknown }).classify
 })
 
 describe('Web search settings', () => {

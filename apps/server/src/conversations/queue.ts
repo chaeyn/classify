@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { Params, QueuedItem, Result } from "@chaeyn/maru-protocol";
+import type { Params, QueuedItem, Result } from "@chaeyn/classify-protocol";
 import { appendEvent, withTransaction } from "../db/database.js";
 import { int, text, textOrNull } from "../db/rows.js";
 import { MethodError } from "../protocol/errors.js";

@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { Device, DeviceRequestName, Params, Result } from "@chaeyn/maru-protocol";
+import type { Device, DeviceRequestName, Params, Result } from "@chaeyn/classify-protocol";
 import { writeAudit } from "../approvals/audit.js";
 import { APPROVAL_EXPIRED } from "../approvals/constants.js";
 import { requestApproval } from "../approvals/store.js";

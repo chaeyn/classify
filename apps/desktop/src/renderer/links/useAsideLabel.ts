@@ -11,7 +11,7 @@ export function asideLabelFor(t: T, browserName: string | null): string {
 function loadBrowserName(): Promise<string> {
   if (cachedBrowserName !== null) return Promise.resolve(cachedBrowserName)
   if (inflight) return inflight
-  const api = typeof window !== 'undefined' ? window.maru?.browser : undefined
+  const api = typeof window !== 'undefined' ? window.classify?.browser : undefined
   if (!api?.defaultBrowserName) {
     cachedBrowserName = ''
     return Promise.resolve(cachedBrowserName)

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import type { Duplex } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
-import { isPlainObject, parseJson } from "@chaeyn/maru-protocol";
+import { isPlainObject, parseJson } from "@chaeyn/classify-protocol";
 import {
   createSshExec,
   createTmux,
@@ -17,7 +17,7 @@ import {
   type Pty,
   type SpawnPty,
   type Tmux,
-} from "@chaeyn/maru-runner";
+} from "@chaeyn/classify-runner";
 import { WebSocketServer, type RawData, type WebSocket } from "ws";
 import { openRemotePty, type SessionPty } from "./remote.js";
 import { createTerminalStateSession, type TerminalStateSession } from "./state.js";

@@ -3,7 +3,7 @@
 - Status: proposed
 - Date: 2026-12-15
 - Issues: #1827, #1828, #1829, #1830
-- Related: spec [0088](../specs/0088-connect.md) (Connect), spec [0027](../specs/0027-maru-server.md) §2.9 and §2.10, spec [0038](../specs/0038-main-device.md), spec [0048](../specs/0048-joint-update.md)
+- Related: spec [0088](../specs/0088-connect.md) (Connect), spec [0027](../specs/0027-classify-server.md) §2.9 and §2.10, spec [0038](../specs/0038-main-device.md), spec [0048](../specs/0048-joint-update.md)
 
 ## Context
 

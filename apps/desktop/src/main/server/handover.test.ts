@@ -1,20 +1,20 @@
 import { testDevice } from './test-device'
-import type { RequestFrame } from '@chaeyn/maru-protocol'
+import type { RequestFrame } from '@chaeyn/classify-protocol'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BotAppearanceMap } from '../../shared/bot-appearance'
 import { mainSessionKey } from '../../shared/assistant'
 import type { BotTeam } from '../../shared/teamModel'
 import { NOTIFICATION_DEFAULTS, withBotMuted, withTeamMuted } from '../../shared/notifications'
 import type { SettingsFile } from '../connection/config'
-import { FakeMaruServer } from './fake-server'
+import { FakeClassifyServer } from './fake-server'
 import {
   createServerHandover,
-  maruServerHandoverSource,
+  classifyServerHandoverSource,
   type ServerHandover,
   type ServerHandoverStatus,
 } from './handover'
 import { serverAgents, serverSessions, serverTeams } from './roster'
-import { createMaruServerService, type MaruServerService } from './service'
+import { createClassifyServerService, type ClassifyServerService } from './service'
 
 const cleanups: (() => Promise<void> | void)[] = []
 afterEach(async () => {
@@ -49,14 +49,14 @@ type Disk = {
   keys: ReturnType<typeof testDevice>
 }
 
-type Launch = { connection: MaruServerService; handover: ServerHandover }
+type Launch = { connection: ClassifyServerService; handover: ServerHandover }
 
 function disk(): Disk {
   return { file: memoryFile(), records: memoryFile(), keys: testDevice() }
 }
 
 function launch(on: Disk, local: { teams: BotTeam[]; appearance: BotAppearanceMap }): Launch {
-  const connection = createMaruServerService({
+  const connection = createClassifyServerService({
     file: on.file,
     identity: {
       publicKey: on.keys.publicKey,
@@ -69,7 +69,7 @@ function launch(on: Disk, local: { teams: BotTeam[]; appearance: BotAppearanceMa
     client: { delay: () => 5 },
   })
   const handover = createServerHandover({
-    source: maruServerHandoverSource(connection),
+    source: classifyServerHandoverSource(connection),
     records: on.records,
     appearance: async () => local.appearance,
   })
@@ -83,7 +83,7 @@ function launch(on: Disk, local: { teams: BotTeam[]; appearance: BotAppearanceMa
 }
 
 async function startServer() {
-  const server = await FakeMaruServer.start()
+  const server = await FakeClassifyServer.start()
   cleanups.push(() => server.close())
   for (const bot of ['main', 'helper', 'scout']) server.createBot(bot)
   server.importTeam(OPS.sessionKey, 'ops', 'main')
@@ -95,7 +95,7 @@ async function settled(app: Launch, ...states: ServerHandoverStatus[]) {
   await app.handover.idle()
 }
 
-function handoverCalls(server: FakeMaruServer): RequestFrame[] {
+function handoverCalls(server: FakeClassifyServer): RequestFrame[] {
   return server.requests.filter((request) =>
     ['team.create', 'team.update', 'bot.update'].includes(request.method),
   )

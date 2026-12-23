@@ -222,7 +222,7 @@ function report(rows) {
 
 async function main() {
   if (!existsSync(bin)) {
-    throw new Error(`missing ${bin}. Run: npm run build -w @chaeyn/maru-server`);
+    throw new Error(`missing ${bin}. Run: npm run build -w @chaeyn/classify-server`);
   }
 
   const home = tempDir("home");

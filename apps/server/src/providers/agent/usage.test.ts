@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parse, usageWindow, type UsageWindow } from "@chaeyn/maru-protocol";
+import { parse, usageWindow, type UsageWindow } from "@chaeyn/classify-protocol";
 import { claudeLimitFromRateLimit, claudeLimitFromUsage, claudeUsageFromLimits, claudeUsageFromRateLimit, claudeUsageLeft } from "./usage.js";
 
 const NOW = new Date("2026-01-02T03:04:05.000Z");

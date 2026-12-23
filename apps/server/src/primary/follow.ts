@@ -1,4 +1,4 @@
-import type { Reach } from "@chaeyn/maru-protocol";
+import type { Reach } from "@chaeyn/classify-protocol";
 import { DaemonError } from "../daemon/errors.js";
 import { readDeviceKey, readJoin, writeJoin } from "../join/files.js";
 import { reachText } from "../join/primary.js";

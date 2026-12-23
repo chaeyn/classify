@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { isPlainObject, type Connection, type Connector } from "@chaeyn/maru-protocol";
+import { isPlainObject, type Connection, type Connector } from "@chaeyn/classify-protocol";
 import {
   callConnection,
   connectionStateMessage,

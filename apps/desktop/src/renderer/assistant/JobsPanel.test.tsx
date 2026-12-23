@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { MaruServerStatus } from '../../shared/connection'
+import type { ClassifyServerStatus } from '../../shared/connection'
 import type { JobView, WorkersApi, WorkersGap, WorkersSnapshot } from '../../shared/jobs'
 import { AssistantContext, type AssistantEnvironment } from './context'
 import { JobsPanel } from './JobsPanel'
@@ -58,7 +58,7 @@ function renderPanel(
     start,
     startOptions,
   }: {
-    server?: MaruServerStatus
+    server?: ClassifyServerStatus
     error?: string
     dismiss?: WorkersApi['dismiss']
     start?: WorkersApi['start']

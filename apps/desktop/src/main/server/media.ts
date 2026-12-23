@@ -19,7 +19,7 @@ import {
   nfc,
   type Attachment,
   type MediaSignedMethod,
-} from '@chaeyn/maru-protocol'
+} from '@chaeyn/classify-protocol'
 import { t } from '../../shared/i18n'
 import { parseServerMediaRef } from '../../shared/local-files'
 import { limitLabel, type ServerMediaUpload, type UploadSource } from '../../shared/media-upload'

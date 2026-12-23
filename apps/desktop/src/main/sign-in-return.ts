@@ -1,4 +1,4 @@
-import { parsePairingLink } from '@chaeyn/maru-protocol'
+import { parsePairingLink } from '@chaeyn/classify-protocol'
 import { APP_MENU_CHANNELS, type AppMenuAction } from '../shared/app-menu'
 import { parseGatewayUrl } from '../shared/google-workspace'
 

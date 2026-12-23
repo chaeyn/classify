@@ -1,4 +1,4 @@
-import type { SecretCheck } from "@chaeyn/maru-protocol";
+import type { SecretCheck } from "@chaeyn/classify-protocol";
 import { Cancelled, defaultBaseUrl, providerFor, wireForProvider, type FetchLike } from "../providers/index.js";
 import { MethodError } from "../protocol/errors.js";
 import { checkProvider } from "../websearch/check.js";

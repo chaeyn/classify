@@ -1,4 +1,4 @@
-import { pickRosterWorker, type WorkerView } from '@chaeyn/maru-jobs'
+import { pickRosterWorker, type WorkerView } from '@chaeyn/classify-jobs'
 import { t } from '../i18n'
 import { liveJobCards } from './jobEvents'
 

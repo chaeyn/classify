@@ -1,4 +1,4 @@
-import type { ToolEffect } from "@chaeyn/maru-protocol";
+import type { ToolEffect } from "@chaeyn/classify-protocol";
 
 const SEND_WORDS: ReadonlySet<string> = new Set(["send", "post", "reply"]);
 const OUTBOUND_WORDS: ReadonlySet<string> = new Set(["publish", "share", "invite"]);

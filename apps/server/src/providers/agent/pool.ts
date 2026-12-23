@@ -17,7 +17,7 @@ import {
   resolveEngine,
   withBinDir,
 } from "../../engines/resolve.js";
-import type { PermissionMode, UsageWindow } from "@chaeyn/maru-protocol";
+import type { PermissionMode, UsageWindow } from "@chaeyn/classify-protocol";
 import { MODEL_TOOLS } from "../../tools/catalog.js";
 import { sameModelId } from "../../models/manifest.js";
 import { bindSessionToken, issueSessionToken, TURN_TOKEN_ENV } from "../../approvals/token.js";
@@ -371,7 +371,7 @@ export function permissionChoice(
   engine: ChatEngine = CHAT_ENGINES.claude,
   mode: PermissionMode = "full",
 ): PermissionChoice {
-  const allow = engine.maruTool(title) || (engine.allowOwnTools && mode === "full");
+  const allow = engine.classifyTool(title) || (engine.allowOwnTools && mode === "full");
   return pickPermission(options, allow);
 }
 
@@ -1003,9 +1003,9 @@ async function retireOthers(accountId: string, configKey: string, keep: string):
 }
 
 async function scratchDirectory(base: string | undefined): Promise<string> {
-  if (base === undefined) return mkdtemp(join(tmpdir(), "maru-agent-"));
+  if (base === undefined) return mkdtemp(join(tmpdir(), "agent-"));
   await mkdir(base, { recursive: true, mode: 0o700 });
-  return mkdtemp(join(base, "maru-agent-"));
+  return mkdtemp(join(base, "agent-"));
 }
 
 async function startEntry(
@@ -1623,7 +1623,7 @@ function answerPermission(engine: ChatEngine, method: string, params: unknown): 
   const sessionId = text(field(params, "sessionId"));
   const live = sessionId === undefined ? undefined : bySession.get(sessionId);
   const mode = live?.permissionMode ?? "full";
-  const own = engine.allowOwnTools && !engine.maruTool(title);
+  const own = engine.allowOwnTools && !engine.classifyTool(title);
   if (own && mode !== "full") {
     const approve = live?.approveOwnTool;
     if (mode === "guarded" && live !== undefined && approve !== undefined) {

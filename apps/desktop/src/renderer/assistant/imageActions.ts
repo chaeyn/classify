@@ -58,8 +58,8 @@ export async function copyImageToClipboard(image: PreviewImage): Promise<ImageCo
 }
 
 export function saveImageAs(image: PreviewImage): void {
-  if (image.localPath && window.maru?.localFiles?.save) {
-    void window.maru.localFiles.save(image.localPath, image.name)
+  if (image.localPath && window.classify?.localFiles?.save) {
+    void window.classify.localFiles.save(image.localPath, image.name)
     return
   }
   const anchor = document.createElement('a')
@@ -88,12 +88,12 @@ export function previewOpenTarget(image: PreviewImage): ImageOpenTarget {
 
 export async function openImageTarget(target: ImageOpenTarget, name?: string): Promise<void> {
   if (!target) return
-  if (target.kind === 'local' && window.maru?.localFiles) {
+  if (target.kind === 'local' && window.classify?.localFiles) {
     await openFile(target.path, name)
     return
   }
-  if (target.kind === 'http' && window.maru?.browser) {
-    await window.maru.browser.openExternal(target.url)
+  if (target.kind === 'http' && window.classify?.browser) {
+    await window.classify.browser.openExternal(target.url)
   }
 }
 
@@ -101,6 +101,6 @@ export async function revealLocalImage(
   path: string | null | undefined,
   name?: string,
 ): Promise<void> {
-  if (!path || !window.maru?.localFiles) return
-  await window.maru.localFiles.reveal(path, name)
+  if (!path || !window.classify?.localFiles) return
+  await window.classify.localFiles.reveal(path, name)
 }

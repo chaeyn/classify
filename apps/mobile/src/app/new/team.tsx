@@ -8,14 +8,14 @@ import { Text } from '../../components/Text';
 import { useTheme } from '../../components/theme';
 import { useT } from '../../i18n';
 import { openFresh } from '../../lib/nav';
-import { createTeam, TEAM_MAX, TEAM_MIN, useMaru } from '../../lib/store';
+import { createTeam, TEAM_MAX, TEAM_MIN, useClassify } from '../../lib/store';
 
 export default function NewTeam() {
   const t = useTheme();
   const { t: tr } = useT();
   const insets = useSafeAreaInsets();
   const top = useHeaderSpace();
-  const bots = useMaru((s) => s.bots);
+  const bots = useClassify((s) => s.bots);
   const [name, setName] = useState('');
   const [members, setMembers] = useState<readonly string[]>([]);
   const [chosenLead, setChosenLead] = useState<string | null>(null);

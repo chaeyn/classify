@@ -1,5 +1,5 @@
 import type { BrowserWindow } from 'electron'
-import type { DeviceParams, ErrorCode } from '@chaeyn/maru-protocol'
+import type { DeviceParams, ErrorCode } from '@chaeyn/classify-protocol'
 import {
   LOCAL_LOCATION,
   RUNS_CHANNEL,

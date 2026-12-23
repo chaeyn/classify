@@ -2,7 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import type { Device, Move } from "@chaeyn/maru-protocol";
+import type { Device, Move } from "@chaeyn/classify-protocol";
 import { DaemonError } from "../daemon/errors.js";
 import { FILE_MODE } from "../daemon/paths.js";
 import { readPrimary } from "../devices/devices.js";

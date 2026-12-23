@@ -2,7 +2,7 @@ import { generateKeyPairSync } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { DEVICE_CHUNK_BYTES, DEVICE_FILES_FEATURE } from "@chaeyn/maru-protocol";
+import { DEVICE_CHUNK_BYTES, DEVICE_FILES_FEATURE } from "@chaeyn/classify-protocol";
 import { startDaemon, type RunningDaemon } from "../daemon/serve.js";
 import { removeTempHomes, tempHome } from "../daemon/temp-home.test-util.js";
 import type { Services } from "../protocol/dispatch.js";
@@ -16,7 +16,7 @@ import {
   FILES_FRAME_PULL,
   FILES_FRAME_PUSH,
   FILES_PIECE_BYTES,
-} from "@chaeyn/maru-protocol/connect";
+} from "@chaeyn/classify-protocol/connect";
 
 const running: RunningDaemon[] = [];
 

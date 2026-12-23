@@ -5,7 +5,7 @@ import {
   type EventFrame,
   type Message as ServerMessage,
   type Turn,
-} from '@chaeyn/maru-protocol'
+} from '@chaeyn/classify-protocol'
 import type { Message, Run, RunAttempt, RunState, RunStep } from '../../shared/assistant'
 import type { QuickApi, QuickEvent, QuickResult, QuickSession } from '../../shared/quick'
 import { stepBodies } from '../../shared/step-fields'

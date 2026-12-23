@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import type { Message, SecretCard as SecretCardData, SecretOutcome } from '../../shared/assistant'
-import type { MaruBridge } from '../../shared/bridge'
+import type { ClassifyBridge } from '../../shared/bridge'
 import type { SecretAnswer } from '../../shared/secrets'
 import { formatCountdown } from '../approvals/countdown'
 import { StatusLine } from './connectorStatus'
@@ -25,7 +25,7 @@ const TARGET_LABEL = {
 } as const satisfies Record<string, MessageKey>
 
 function secretsApi() {
-  return (window as { maru?: Partial<MaruBridge> }).maru?.secrets
+  return (window as { classify?: Partial<ClassifyBridge> }).classify?.secrets
 }
 
 function shownOf(outcome: SecretOutcome | null, expiresAt: number, now: number): Shown {

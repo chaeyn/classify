@@ -103,7 +103,7 @@ export function linksIn(body: string, documents: readonly LinkTarget[]): ParsedB
       if (node.name !== "Link" && node.name !== "Image" && node.name !== "Autolink") return;
       const url = urlOf(body, node.from, node.to, node.node.firstChild);
       if (url === null) return false;
-      const parsed = parseMaru(url);
+      const parsed = parseManifest(url);
       if (parsed === null) return false;
       if (parsed.kind === "media") {
         if (!seen.has(parsed.id)) {
@@ -243,7 +243,7 @@ function urlOf(body: string, from: number, to: number, child: UrlChild | null): 
   return text.startsWith("maru://") ? text : null;
 }
 
-function parseMaru(url: string): { readonly kind: "document" | "media"; readonly id: string } | null {
+function parseManifest(url: string): { readonly kind: "document" | "media"; readonly id: string } | null {
   let value = url.trim();
   if (value.startsWith("<") && value.endsWith(">") && value.length >= 2) value = value.slice(1, -1);
   if (value.startsWith(DOCUMENT_URL)) {

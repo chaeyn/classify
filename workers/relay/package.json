@@ -1,5 +1,5 @@
 {
-  "name": "@chaeyn/maru-relay",
+  "name": "@chaeyn/classify-relay",
   "version": "0.1.0",
   "private": true,
   "description": "Maru Connect relay: one Durable Object per server id that forwards end-to-end encrypted frames.",
@@ -14,7 +14,7 @@
     "test": "vitest run"
   },
   "devDependencies": {
-    "@chaeyn/maru-protocol": "0.1.0",
+    "@chaeyn/classify-protocol": "0.1.0",
     "@cloudflare/workers-types": "5.20261216.1",
     "@types/node": "26.6.12",
     "typescript": "6.0.3",

@@ -1,6 +1,6 @@
 import { chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { array, object, parse, relayUrl } from "@chaeyn/maru-protocol";
+import { array, object, parse, relayUrl } from "@chaeyn/classify-protocol";
 import { DaemonError, errorCode } from "../daemon/errors.js";
 import { DIRECTORY_MODE, FILE_MODE } from "../daemon/paths.js";
 

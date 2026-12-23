@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
-import type { Hook } from "@chaeyn/maru-protocol";
+import type { Hook } from "@chaeyn/classify-protocol";
 import { postConversation } from "../approvals/post.js";
 import { createBot, deleteBot, listBots } from "../bots/bots.js";
 import { unavailableMcpClient } from "../connectors/connectors.js";

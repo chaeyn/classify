@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import type { EventFrame } from "@chaeyn/maru-protocol";
+import type { EventFrame } from "@chaeyn/classify-protocol";
 import { callMethod } from "./client.js";
 import { run } from "./run.js";
 import { newestSeq, openDatabase } from "../db/database.js";

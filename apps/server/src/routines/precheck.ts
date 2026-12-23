@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
-import { PRECHECK_SKIP_EXIT } from "@chaeyn/maru-protocol";
+import { PRECHECK_SKIP_EXIT } from "@chaeyn/classify-protocol";
 import { botFolder } from "../permissions/paths.js";
 
 const PRECHECK_TIMEOUT_MS = 30_000;

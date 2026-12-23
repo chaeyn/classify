@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { RunsSource } from '@chaeyn/maru-runner'
-import { createFakeTmux } from '@chaeyn/maru-runner/test-support'
+import type { RunsSource } from '@chaeyn/classify-runner'
+import { createFakeTmux } from '@chaeyn/classify-runner/test-support'
 import type { RemoteShell } from '../../shared/remote-shell'
 import type { SessionKey } from '../../shared/runs'
 import {

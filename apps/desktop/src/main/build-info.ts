@@ -1,3 +1,4 @@
-declare const __MARU_BUILD__: string | undefined
+declare const __CLASSIFY_BUILD__: string | undefined
 
-export const BUILD_COMMIT: string = typeof __MARU_BUILD__ === 'string' ? __MARU_BUILD__ : 'dev'
+export const BUILD_COMMIT: string =
+  typeof __CLASSIFY_BUILD__ === 'string' ? __CLASSIFY_BUILD__ : 'dev'

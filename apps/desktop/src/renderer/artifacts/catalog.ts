@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import type { DocumentRecord } from '@chaeyn/maru-protocol'
+import type { DocumentRecord } from '@chaeyn/classify-protocol'
 import type { DocumentsApi, DocumentsSnapshot } from '../../shared/documents'
 import { artifactPaneBranch, documentIdFromRef } from '../../shared/artifact-ref'
 import { filePreviewTargetFromRef } from '../../shared/file-preview'

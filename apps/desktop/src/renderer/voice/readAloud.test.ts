@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { VOICE_TTS_TEXT_MAX, type VoiceEngineState } from '@chaeyn/maru-protocol'
+import { VOICE_TTS_TEXT_MAX, type VoiceEngineState } from '@chaeyn/classify-protocol'
 import type { VoiceResult, VoiceSpeech } from '../../shared/voice'
 import { createReadAloud, type ReadAloudApi, type ReadAloudNotice } from './readAloud'
 import type { SpeechOutput } from './speaker'

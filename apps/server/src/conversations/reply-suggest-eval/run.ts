@@ -1,5 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
-import { SUGGESTION_KINDS, type SuggestionKind } from "@chaeyn/maru-protocol";
+import { SUGGESTION_KINDS, type SuggestionKind } from "@chaeyn/classify-protocol";
 import {
   backoffFromHistory,
   BASE_CONFIDENCE,

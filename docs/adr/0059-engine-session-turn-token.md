@@ -3,7 +3,7 @@
 - Status: proposed
 - Date: 2026-12-17
 - Issue: #2174
-- Related: spec [0027](../specs/0027-maru-server.md) §2.2 and §4
+- Related: spec [0027](../specs/0027-classify-server.md) §2.2 and §4
 
 ## Context
 

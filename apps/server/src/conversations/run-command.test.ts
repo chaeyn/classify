@@ -3,13 +3,13 @@ import { run } from "../cli/run.js";
 import {
   COMMAND_TOO_LONG,
   NEEDS_RUN,
-  NOT_MARU,
+  NOT_CLASSIFY,
   NOT_PROGRAM,
   ONE_LINE,
   RUN_OUTPUT_MAX,
   UNMATCHED_QUOTE,
   commandArgv,
-  isMaruCommand,
+  isClassifyCommand,
   presentOutput,
   prepareRun,
   runBindingOf,
@@ -34,13 +34,13 @@ describe("run command", () => {
     const prepared = prepareRun("crontab -l", "Show the scheduled jobs");
     expect(prepared.command).toBe("crontab -l");
     expect(prepared.binding).toBe(runBindingOf("crontab -l"));
-    expect(isMaruCommand(COMMAND)).toBe(true);
-    expect(isMaruCommand("classify profile write --text hi")).toBe(true);
-    expect(isMaruCommand("crontab -l")).toBe(false);
-    expect(isMaruCommand("maru")).toBe(false);
-    expect(isMaruCommand("classify")).toBe(false);
-    expect(isMaruCommand("maruish status")).toBe(false);
-    expect(isMaruCommand("classifish status")).toBe(false);
+    expect(isClassifyCommand(COMMAND)).toBe(true);
+    expect(isClassifyCommand("classify profile write --text hi")).toBe(true);
+    expect(isClassifyCommand("crontab -l")).toBe(false);
+    expect(isClassifyCommand("maru")).toBe(false);
+    expect(isClassifyCommand("classify")).toBe(false);
+    expect(isClassifyCommand("maruish status")).toBe(false);
+    expect(isClassifyCommand("classifish status")).toBe(false);
   });
 
   it("keeps the classify command name and arguments when posted on a card", () => {
@@ -53,7 +53,7 @@ describe("run command", () => {
   });
 
   it("refuses shell operators, an unmatched quote, and a non-maru command run in process", () => {
-    expect(() => commandArgv("echo hi")).toThrow(NOT_MARU);
+    expect(() => commandArgv("echo hi")).toThrow(NOT_CLASSIFY);
     expect(() => prepareRun("maru profile write --text hi; rm", "tidy")).toThrow(NOT_PROGRAM);
     expect(() => prepareRun("crontab -l | grep backup", "find it")).toThrow(NOT_PROGRAM);
     expect(() => prepareRun("echo $HOME", "show it")).toThrow(NOT_PROGRAM);

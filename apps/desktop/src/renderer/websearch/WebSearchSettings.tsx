@@ -13,7 +13,7 @@ import {
   type WebSearchProvider,
   type WebSearchProviderName,
   type WebSearchState,
-} from '@chaeyn/maru-protocol'
+} from '@chaeyn/classify-protocol'
 import {
   WEB_SEARCH_NAMES,
   type GoogleKeyAccount,

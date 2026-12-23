@@ -12,7 +12,7 @@ import {
   mediaUploadPath,
   nfc,
   type Attachment,
-} from '@chaeyn/maru-protocol'
+} from '@chaeyn/classify-protocol'
 import type { IpcMain } from 'electron'
 import { testDevice } from './test-device'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -22,8 +22,8 @@ import { zipStore } from '../artifactZip'
 import { readLocalImageBytes } from '../local-files/image-bytes'
 import { registerLocalFilesIpc } from '../local-files/ipc'
 import { createServerAssistant } from './assistant'
-import { connectMaruServer } from './client'
-import { FakeMaruServer } from './fake-server'
+import { connectClassifyServer } from './client'
+import { FakeClassifyServer } from './fake-server'
 import { createServerMedia, serverMediaUrl, type MediaFetch, type ServerMedia } from './media'
 
 const KEY = 'agent:scout:main'
@@ -59,13 +59,13 @@ async function setup(
   fetchImpl: MediaFetch = (url, init) => fetch(url, init),
   options: { partBytes?: number } = {},
 ) {
-  const server = await FakeMaruServer.start()
+  const server = await FakeClassifyServer.start()
   cleanups.push(() => server.close())
   server.createBot('scout', 'Scout')
   const keys = testDevice()
   const device = server.addDevice(keys.publicKey)
   const sign = (text: string) => keys.sign(text)
-  const client = connectMaruServer({
+  const client = connectClassifyServer({
     url: server.url,
     device,
     sign,

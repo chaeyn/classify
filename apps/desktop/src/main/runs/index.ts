@@ -16,7 +16,7 @@ import {
   type SpawnPty,
   type SshConnection,
   type WorkspacesStore,
-} from '@chaeyn/maru-runner'
+} from '@chaeyn/classify-runner'
 import { registerCandidatesIpc, spawnSsh } from './candidates-ipc'
 import { guardPty } from './guardedPty'
 import { registerRunsIpc, type RunsIpc } from './ipc'

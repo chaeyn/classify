@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { MaruServerApi, MaruServerReach, MaruServerView } from '../../shared/connection'
+import type {
+  ClassifyServerApi,
+  ClassifyServerReach,
+  ClassifyServerView,
+} from '../../shared/connection'
 import type {
   ServerDevice,
   ServerDevicesApi,
@@ -12,7 +16,7 @@ import { resetRelayLimitNotice } from './connection'
 import { resetToasts } from './toasts'
 import { ToastHost } from './ToastHost'
 
-const KEY_REACH: MaruServerReach = {
+const KEY_REACH: ClassifyServerReach = {
   kind: 'key',
   server: 'home',
   publicKey: 'test-key',
@@ -55,7 +59,7 @@ const api: ServerDevicesApi = {
   onChange: () => () => undefined,
 }
 
-function connection(view: MaruServerView): MaruServerApi {
+function connection(view: ClassifyServerView): ClassifyServerApi {
   return {
     get: async () => view,
     pair: vi.fn(),
@@ -69,12 +73,12 @@ afterEach(() => {
   cleanup()
   resetToasts()
   resetRelayLimitNotice()
-  delete (window as { maru?: unknown }).maru
+  delete (window as { classify?: unknown }).classify
 })
 
 describe('DevicesSettings path and relay limit', () => {
   it('shows the active path and RTT on the main device row', async () => {
-    const view: MaruServerView = {
+    const view: ClassifyServerView = {
       reach: KEY_REACH,
       status: { kind: 'connected' },
       path: { kind: 'direct', rtt: 12 },
@@ -85,8 +89,8 @@ describe('DevicesSettings path and relay limit', () => {
 
   it('shows the relay limit toast and copies the deploy command', async () => {
     const writeText = vi.fn()
-    ;(window as { maru?: unknown }).maru = { clipboard: { writeText } }
-    const view: MaruServerView = {
+    ;(window as { classify?: unknown }).classify = { clipboard: { writeText } }
+    const view: ClassifyServerView = {
       reach: KEY_REACH,
       status: {
         kind: 'reconnecting',

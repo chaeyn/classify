@@ -1,4 +1,4 @@
-import { APPROVAL_MINUTES_DEFAULT, APPROVAL_MINUTES_MAX } from "@chaeyn/maru-protocol";
+import { APPROVAL_MINUTES_DEFAULT, APPROVAL_MINUTES_MAX } from "@chaeyn/classify-protocol";
 
 export const TURN_TOKEN_ENV = "MARU_TURN_TOKEN";
 

@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { APIError, noul, TypeSafeClient, type JsonValue, type Questions } from "@typesafe-ai/sdk";
-import type { TypesafeState } from "@chaeyn/maru-protocol";
+import type { TypesafeState } from "@chaeyn/classify-protocol";
 import { lockedError, rethrowSeal } from "../accounts/accounts.js";
 import { textOrNull } from "../db/rows.js";
 import { MethodError } from "../protocol/errors.js";

@@ -1,4 +1,4 @@
-import type { Schedule } from "@chaeyn/maru-protocol";
+import type { Schedule } from "@chaeyn/classify-protocol";
 
 const OFFSETS = [-120, -90, -60, -30, 0, 30, 60, 90, 120] as const;
 

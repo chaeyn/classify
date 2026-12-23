@@ -10,7 +10,7 @@ import { DatabaseSync } from "node:sqlite";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(import.meta.url);
-const maruBin = path.join(root, "apps", "server", "dist", "cli", "bin.js");
+const classifyBin = path.join(root, "apps", "server", "dist", "cli", "bin.js");
 const wranglerBin = path.join(
   path.dirname(require.resolve("wrangler/package.json")),
   "bin",
@@ -110,7 +110,7 @@ function childEnv(home, dataDir) {
 }
 
 function startServer(dataDir, home, port, args = []) {
-  const child = spawn(process.execPath, [maruBin, "serve", "--port", String(port), ...args], {
+  const child = spawn(process.execPath, [classifyBin, "serve", "--port", String(port), ...args], {
     cwd: root,
     env: childEnv(home, dataDir),
     stdio: ["ignore", "pipe", "pipe"],
@@ -123,7 +123,7 @@ function startServer(dataDir, home, port, args = []) {
 }
 
 function runCli(args, dataDir, home) {
-  const result = spawnSync(process.execPath, [maruBin, ...args], {
+  const result = spawnSync(process.execPath, [classifyBin, ...args], {
     cwd: root,
     env: childEnv(home, dataDir),
     encoding: "utf8",
@@ -165,7 +165,7 @@ async function main() {
     children.push(server);
     await waitFor("server socket", () => existsSync(path.join(serverDir, "server.sock")));
     await waitFor("server status", () => {
-      const status = spawnSync(process.execPath, [maruBin, "status"], {
+      const status = spawnSync(process.execPath, [classifyBin, "status"], {
         env: childEnv(home, serverDir),
         encoding: "utf8",
       });
@@ -201,7 +201,7 @@ async function main() {
       }
     });
     await waitFor("joined device online", () => {
-      const found = spawnSync(process.execPath, [maruBin, "device", "find", deviceId, "~/no-match"], {
+      const found = spawnSync(process.execPath, [classifyBin, "device", "find", deviceId, "~/no-match"], {
         env: childEnv(home, serverDir),
         encoding: "utf8",
       });

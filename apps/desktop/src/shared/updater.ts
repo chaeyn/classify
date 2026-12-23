@@ -1,4 +1,4 @@
-import { compareReleaseVersions, displayVersion } from '@chaeyn/maru-protocol'
+import { compareReleaseVersions, displayVersion } from '@chaeyn/classify-protocol'
 import { t } from './i18n'
 
 export const UPDATER_CHANNELS = {

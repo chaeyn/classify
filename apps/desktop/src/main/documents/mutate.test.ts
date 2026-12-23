@@ -2,16 +2,16 @@ import { randomUUID } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { MaruServerClient } from '../server/client'
-import { connectMaruServer } from '../server/client'
-import { FakeMaruServer } from '../server/fake-server'
+import type { ClassifyServerClient } from '../server/client'
+import { connectClassifyServer } from '../server/client'
+import { FakeClassifyServer } from '../server/fake-server'
 import { testDevice } from '../server/test-device'
 import { afterEach, describe, expect, it } from 'vitest'
 import * as Y from 'yjs'
 import { createDocumentsSync, type DocumentsSync } from './sync'
 
-const servers: FakeMaruServer[] = []
-const clients: MaruServerClient[] = []
+const servers: FakeClassifyServer[] = []
+const clients: ClassifyServerClient[] = []
 const syncs: DocumentsSync[] = []
 const dirs: string[] = []
 
@@ -22,16 +22,16 @@ afterEach(async () => {
   await Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
 })
 
-async function pair(): Promise<{ client: MaruServerClient; sync: DocumentsSync }> {
-  const server = await FakeMaruServer.start()
+async function pair(): Promise<{ client: ClassifyServerClient; sync: DocumentsSync }> {
+  const server = await FakeClassifyServer.start()
   servers.push(server)
   const root = await mkdtemp(join(tmpdir(), 'maru-documents-mutate-'))
   dirs.push(root)
   const keys = testDevice()
   const device = server.addDevice(keys.publicKey)
   const hold: { sync: DocumentsSync | null } = { sync: null }
-  let client: MaruServerClient | null = null
-  client = connectMaruServer({
+  let client: ClassifyServerClient | null = null
+  client = connectClassifyServer({
     url: server.url,
     device,
     sign: keys.sign,

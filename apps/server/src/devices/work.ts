@@ -7,7 +7,7 @@ import {
   DEVICE_TEXT_MAX,
   type DeviceParams,
   type DeviceResult,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import { MethodError } from "../protocol/errors.js";
 import { redactDeviceText } from "./redact.js";
 

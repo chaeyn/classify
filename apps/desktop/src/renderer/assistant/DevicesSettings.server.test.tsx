@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
 import { generateKeyPairSync, sign } from 'node:crypto'
-import { parsePairingLink } from '@chaeyn/maru-protocol'
+import { parsePairingLink } from '@chaeyn/classify-protocol'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AssistantApi } from '../../shared/assistant'
 import type { ServerDevicesApi } from '../../shared/server-devices'
-import { maruServerAccountSource } from '../../main/server/accounts'
+import { classifyServerAccountSource } from '../../main/server/accounts'
 import { createServerDevicesService, type ServerDevicesService } from '../../main/server/devices'
-import { FakeMaruServer } from '../../main/server/fake-server'
-import { createMaruServerService } from '../../main/server/service'
+import { FakeClassifyServer } from '../../main/server/fake-server'
+import { createClassifyServerService } from '../../main/server/service'
 import { AssistantContext } from './context'
 import { DevicesSettings } from './DevicesSettings'
 import { SettingsModal } from './SettingsModal'
@@ -19,7 +19,7 @@ import { UiProvider } from './ui'
 const cleanups: (() => Promise<void> | void)[] = []
 afterEach(async () => {
   cleanup()
-  delete (window as { maru?: unknown }).maru
+  delete (window as { classify?: unknown }).classify
   for (const step of cleanups.splice(0).reverse()) await step()
 })
 
@@ -32,7 +32,7 @@ function identity() {
 }
 
 async function startServer() {
-  const server = await FakeMaruServer.start()
+  const server = await FakeClassifyServer.start()
   cleanups.push(() => server.close())
   server.setPrimaryDevice('home-server', 'primary')
   return server
@@ -40,9 +40,9 @@ async function startServer() {
 
 type Client = { devices: ServerDevicesService }
 
-async function openClient(server: FakeMaruServer): Promise<Client> {
+async function openClient(server: FakeClassifyServer): Promise<Client> {
   let text: string | null = null
-  const connection = createMaruServerService({
+  const connection = createClassifyServerService({
     file: { read: () => text, write: (next) => (text = next) },
     identity: identity(),
     headers: () => undefined,
@@ -51,7 +51,7 @@ async function openClient(server: FakeMaruServer): Promise<Client> {
     log: () => undefined,
     client: { delay: () => 5 },
   })
-  const source = maruServerAccountSource(connection)
+  const source = classifyServerAccountSource(connection)
   const devices = createServerDevicesService({
     source,
     server: connection,
@@ -93,7 +93,7 @@ const OFF: ServerDevicesApi = {
 }
 
 function setBridge(devices: ServerDevicesApi) {
-  ;(window as { maru?: unknown }).maru = { serverDevices: devices }
+  ;(window as { classify?: unknown }).classify = { serverDevices: devices }
 }
 
 function openWindow(children: React.ReactNode) {

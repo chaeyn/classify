@@ -1,4 +1,4 @@
-import { FeatureMissingError, type HandoffRoute } from '@chaeyn/maru-protocol'
+import { FeatureMissingError, type HandoffRoute } from '@chaeyn/classify-protocol'
 import { describe, expect, it, vi } from 'vitest'
 import { HANDOFF_CHANNELS, type HandoffApi } from '../../shared/handoff'
 import { createHandoffService, type HandoffSource } from './handoff'

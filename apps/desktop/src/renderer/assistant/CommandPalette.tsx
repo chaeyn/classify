@@ -1,7 +1,7 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import {
-  isHistoricalMaruChat,
+  isHistoricalClassifyChat,
   type Agent,
   type MessageSearchHit,
   type Session,
@@ -231,7 +231,7 @@ function buildRootSections(
       : [...state.index.sessions]
           .sort((a, b) => b.updatedAt - a.updatedAt)
           .filter((session) => {
-            if (isHistoricalMaruChat(session.key)) return false
+            if (isHistoricalClassifyChat(session.key)) return false
             if (!session.briefing && !session.key.endsWith(':main')) return false
             const agent = byId.get(session.agentId)
             const name = agent
@@ -570,8 +570,8 @@ export function CommandPalette({ onClose, onOpenSettings }: Props) {
       platform,
       store,
       openSettings: onOpenSettings,
-      browserHistoryClear: window.maru?.browser?.historyClear
-        ? () => window.maru.browser.historyClear()
+      browserHistoryClear: window.classify?.browser?.historyClear
+        ? () => window.classify.browser.historyClear()
         : null,
     }),
     [platform, store, onOpenSettings],

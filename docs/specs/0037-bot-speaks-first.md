@@ -3,7 +3,7 @@
 - Status: accepted (with first implementation)
 - Milestone: after M2
 - Issue: none yet
-- Related: spec [0027](0027-maru-server.md) (§2.3 turns and unread, §2.5 routines and the scheduler), spec [0002](0002-routines-and-briefings.md) (quiet runs), spec [0033](0033-bot-hooks.md) (a run started from outside), spec [0032](0032-get-started-and-bot-templates.md) (New bot)
+- Related: spec [0027](0027-classify-server.md) (§2.3 turns and unread, §2.5 routines and the scheduler), spec [0002](0002-routines-and-briefings.md) (quiet runs), spec [0033](0033-bot-hooks.md) (a run started from outside), spec [0032](0032-get-started-and-bot-templates.md) (New bot)
 
 ## Goal
 

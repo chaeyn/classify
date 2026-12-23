@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { Worker } from "@chaeyn/maru-protocol";
-import { targetTmuxArgs, windowArg, type RunsSource, type TmuxTarget } from "@chaeyn/maru-runner";
+import type { Worker } from "@chaeyn/classify-protocol";
+import { targetTmuxArgs, windowArg, type RunsSource, type TmuxTarget } from "@chaeyn/classify-runner";
 import { text } from "../db/rows.js";
 import type { LoopHost } from "../loop/engine.js";
 import { redactStoredText } from "../tools/redact.js";

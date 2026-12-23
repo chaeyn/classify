@@ -418,14 +418,14 @@ function SessionPaneBody({
   )
 
   async function endShellAndClose() {
-    const result = await window.maru.runs.closeTerminal(sessionKey)
+    const result = await window.classify.runs.closeTerminal(sessionKey)
     if (!result.ok) throw new Error(result.reason)
     refreshRuns()
     closePane()
   }
 
   function closeEndedShell() {
-    void window.maru.runs
+    void window.classify.runs
       .closeTerminal(sessionKey)
       .catch(() => undefined)
       .finally(refreshRuns)
@@ -435,7 +435,7 @@ function SessionPaneBody({
   async function restartShell() {
     setRestarting(true)
     setRestartFailure(null)
-    const result = await window.maru.runs
+    const result = await window.classify.runs
       .openTerminal({ location: sessionRef.location, folder: lastCwd })
       .catch(() => ({ ok: false as const, reason: t('runs.openTerminalFailed') }))
     setRestarting(false)
@@ -443,7 +443,7 @@ function SessionPaneBody({
       setRestartFailure(result.reason)
       return
     }
-    void window.maru.runs.closeTerminal(sessionKey).catch(() => undefined)
+    void window.classify.runs.closeTerminal(sessionKey).catch(() => undefined)
     sessionOpened(result.terminal.key)
     replacePaneSession(pane.id, result.terminal.key)
   }
@@ -494,7 +494,7 @@ function SessionPaneBody({
                 description={t('runs.stop.description')}
                 confirmLabel={t('runs.stop.confirm')}
                 failureReason={t('runs.stop.failed')}
-                run={() => window.maru.runs.stop(sessionKey)}
+                run={() => window.classify.runs.stop(sessionKey)}
               />
             ) : null}
             <IconButton
@@ -669,7 +669,7 @@ function UnavailableSessionPane({
   async function openNewTerminal() {
     setBusy(true)
     setFailure(null)
-    const result = await window.maru.runs
+    const result = await window.classify.runs
       .openTerminal({ location: sessionRef.location, folder })
       .catch(() => ({ ok: false as const, reason: t('runs.openTerminalFailed') }))
     setBusy(false)
@@ -745,7 +745,7 @@ function EndedTerminalPane({
   const location = sessionRef.location
 
   const onClose = () => {
-    void window.maru?.runs
+    void window.classify?.runs
       ?.closeTerminal(sessionKey)
       .catch(() => undefined)
       .finally(refreshRuns)
@@ -753,10 +753,10 @@ function EndedTerminalPane({
   }
 
   const restart = async () => {
-    if (!window.maru?.runs) return
+    if (!window.classify?.runs) return
     setBusy(true)
     setFailure(null)
-    const result = await window.maru.runs
+    const result = await window.classify.runs
       .openTerminal({ location, folder })
       .catch(() => ({ ok: false as const, reason: t('runs.openTerminalFailed') }))
     setBusy(false)
@@ -764,7 +764,7 @@ function EndedTerminalPane({
       setFailure(result.reason)
       return
     }
-    void window.maru.runs.closeTerminal(sessionKey).catch(() => undefined)
+    void window.classify.runs.closeTerminal(sessionKey).catch(() => undefined)
     sessionOpened(result.terminal.key)
     replacePaneSession(pane.id, result.terminal.key)
   }

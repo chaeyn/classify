@@ -1,4 +1,4 @@
-import type { Worker } from "@chaeyn/maru-protocol";
+import type { Worker } from "@chaeyn/classify-protocol";
 import type { LoopHost } from "../loop/engine.js";
 import { nextWorkerStatus, type RunFact } from "./status.js";
 import { readWorker, settleWorker } from "./workers.js";

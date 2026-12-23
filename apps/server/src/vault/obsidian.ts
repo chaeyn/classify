@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { isPlainObject } from "@chaeyn/maru-protocol";
+import { isPlainObject } from "@chaeyn/classify-protocol";
 import { formatDate } from "./moment.js";
 
 const LINK_FORMATS = ["shortest", "relative", "absolute"] as const;

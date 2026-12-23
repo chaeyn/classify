@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { id, isPlainObject, label, parse } from "@chaeyn/maru-protocol";
+import { id, isPlainObject, label, parse } from "@chaeyn/classify-protocol";
 import { errorCode } from "../daemon/errors.js";
 import { planOpenClawMcp } from "./mcp.js";
 import {

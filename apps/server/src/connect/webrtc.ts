@@ -9,7 +9,7 @@ import {
   type WebRtcLink,
   type WebRtcPeer,
   watchNetwork,
-} from "@chaeyn/maru-protocol/connect";
+} from "@chaeyn/classify-protocol/connect";
 import { loadNodeDataChannel, type NativeDataChannel, type NativePeerConnection } from "./datachannel.js";
 
 const CONNECT_ICE_SERVERS = [
@@ -179,7 +179,7 @@ export function startDirectPath(
     role: "offerer",
     createPeer: () =>
       createWebRtcPeer(
-        options.label ?? `maru-${session.id ?? "client"}`,
+        options.label ?? `classify-${session.id ?? "client"}`,
         options.iceServers ?? CONNECT_ICE_SERVERS,
       ),
     onStream: async (stream) => {

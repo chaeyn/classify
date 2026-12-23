@@ -24,7 +24,7 @@ import type {
 } from '../../shared/assistant'
 import type { ServerMediaUpload } from '../../shared/media-upload'
 import { t } from '../i18n'
-import type { MaruServerStatus } from '../../shared/connection'
+import type { ClassifyServerStatus } from '../../shared/connection'
 import { buildTeamSessionKey } from '../../shared/teamModel'
 import { withDirectTeamPreamble } from '../../shared/teamRouting'
 import { SERVER_TEAM, teamSessionKey, type ServerTeam } from '../../shared/teams'
@@ -2072,7 +2072,7 @@ type FakeAssistantOptions = {
   teamImageDir?: string
   teamImageCount?: number
   serverBot?: boolean
-  server?: MaruServerStatus
+  server?: ClassifyServerStatus
   workSteps?: boolean
   usageLimit?: boolean
   wideReply?: boolean
@@ -3310,7 +3310,7 @@ export function createFakeAssistant(options: FakeAssistantOptions = {}): Assista
         }
         setRun(base)
         later(sessionKey, 600, () => setRun({ ...base, progress: ROUTINE_PROGRESS[1] ?? null }))
-        const pace = (globalThis as { __maruRoutinePace?: string }).__maruRoutinePace
+        const pace = (globalThis as { __classifyRoutinePace?: string }).__classifyRoutinePace
         if (pace !== 'hang') {
           later(sessionKey, 1200, () => {
             append(

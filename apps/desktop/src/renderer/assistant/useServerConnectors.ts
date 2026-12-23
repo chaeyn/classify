@@ -5,7 +5,7 @@ import { useAssistant } from './context'
 export function useServerConnectorsApi(): ServerConnectorsApi | null {
   const { serverConnectors } = useAssistant()
   if (serverConnectors !== undefined) return serverConnectors
-  return (typeof window === 'undefined' ? undefined : window.maru?.serverConnectors) ?? null
+  return (typeof window === 'undefined' ? undefined : window.classify?.serverConnectors) ?? null
 }
 
 export function useServerConnectors(api: ServerConnectorsApi | null): ServerConnectorsSnapshot {

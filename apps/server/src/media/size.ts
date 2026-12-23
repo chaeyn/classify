@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { Result } from "@chaeyn/maru-protocol";
+import type { Result } from "@chaeyn/classify-protocol";
 import { int } from "../db/rows.js";
 
 export function mediaSize(db: DatabaseSync): Result<"media.size"> {

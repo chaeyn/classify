@@ -21,7 +21,7 @@ The choices are in [Decisions for chaeyn](#decisions-for-chaeyn).
 - **Harnesses.** `bench:desktop --runs 5 --messages 600` and `bench:desktop-panes`, five runs each. Tables give the median, with max minus min in parentheses.
 - **The host is shared.** Other jobs moved absolute times by up to 2x between hours: unchanged code streamed the Server reply in 3,421 ms in the first session and in 2,321 ms about four hours later. So no before/after pair compares two sessions unless the text says so. Each pair ran in turn (before, after, before, after), and each run waited until the kernel reported less than 40 ms of CPU pressure in 2 s.
 - **Prototypes.** Each fix was built as a throwaway patch behind a flag, all in one build, then measured alone and together. "Measured" means such a run. "Inferred" marks a value derived from measured parts. The patch is not in this PR.
-- **Columns.** "Gateway" is the bench's fake mode, which keeps all 600 rows in memory. The OpenClaw Gateway itself is gone ([ADR 0013](../adr/0013-replace-openclaw-with-maru-server.md)), so no user reaches that column. "Server" is a paired Maru Server bot, which pages 50 rows. It is what people use.
+- **Columns.** "Gateway" is the bench's fake mode, which keeps all 600 rows in memory. The OpenClaw Gateway itself is gone ([ADR 0013](../adr/0013-replace-openclaw-with-classify-server.md)), so no user reaches that column. "Server" is a paired Maru Server bot, which pages 50 rows. It is what people use.
 
 ## Baseline
 

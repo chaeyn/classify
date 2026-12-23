@@ -1118,7 +1118,8 @@ export function markPaneClosedFromPopout(paneId: string): void {
 
 function paneWindowsBridge(): PaneWindowsApi | null {
   return (
-    paneWindowsApi ?? (typeof window !== 'undefined' ? (window.maru?.paneWindows ?? null) : null)
+    paneWindowsApi ??
+    (typeof window !== 'undefined' ? (window.classify?.paneWindows ?? null) : null)
   )
 }
 

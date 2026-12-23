@@ -1,4 +1,4 @@
-import type { PairRequest } from "@chaeyn/maru-protocol";
+import type { PairRequest } from "@chaeyn/classify-protocol";
 import { pairDevice, parsePublicKey } from "../devices/devices.js";
 import { MethodError } from "../protocol/errors.js";
 import type { Services } from "../protocol/dispatch.js";

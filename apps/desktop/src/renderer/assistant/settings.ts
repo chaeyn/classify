@@ -81,14 +81,14 @@ function apply(appearance: Appearance): void {
 let builtMaterial: WindowMaterial | null = null
 
 async function syncWindowMaterial(material: WindowMaterial, theme: ResolvedTheme): Promise<void> {
-  const built = (await window.maru?.setWindowMaterial(material, theme)) ?? null
+  const built = (await window.classify?.setWindowMaterial(material, theme)) ?? null
   if (built === builtMaterial) return
   builtMaterial = built
   for (const listener of listeners) listener()
 }
 
 function applyAppIcon(icon: AppIcon): void {
-  if (window.maru?.platform === 'darwin') void window.maru.setAppIcon?.(icon)
+  if (window.classify?.platform === 'darwin') void window.classify.setAppIcon?.(icon)
 }
 
 let current: Appearance | null = null

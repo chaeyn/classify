@@ -1,4 +1,4 @@
-import { TERMINAL_JOB_STATUSES, type JobView } from '@chaeyn/maru-jobs'
+import { TERMINAL_JOB_STATUSES, type JobView } from '@chaeyn/classify-jobs'
 
 export function isRoutineWorker(job: JobView): boolean {
   return job.kind === 'cron'

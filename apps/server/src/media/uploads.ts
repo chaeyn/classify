@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { MEDIA_URL_TTL_SECONDS } from "@chaeyn/maru-protocol";
+import { MEDIA_URL_TTL_SECONDS } from "@chaeyn/classify-protocol";
 import {
   discardMediaTemp,
   finishMediaTemp,

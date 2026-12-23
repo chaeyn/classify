@@ -1,4 +1,4 @@
-import type { TokenUsage, UsageAgentName } from '@chaeyn/maru-protocol'
+import type { TokenUsage, UsageAgentName } from '@chaeyn/classify-protocol'
 
 export const USAGE_CHANNEL = 'usage:list'
 export const USAGE_EVENT_CHANNEL = 'usage:changed'

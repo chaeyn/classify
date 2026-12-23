@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { MethodName, ResponseFrame, Result, Worker } from "@chaeyn/maru-protocol";
+import type { MethodName, ResponseFrame, Result, Worker } from "@chaeyn/classify-protocol";
 import { run } from "../cli/run.js";
 import { DATABASE_FILENAME } from "../daemon/paths.js";
 import { openDatabase } from "../db/database.js";

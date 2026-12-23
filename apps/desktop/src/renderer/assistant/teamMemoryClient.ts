@@ -1,4 +1,4 @@
-import { featureMissingText, type TeamMemoryRule } from '@chaeyn/maru-protocol'
+import { featureMissingText, type TeamMemoryRule } from '@chaeyn/classify-protocol'
 import type {
   TeamMemoryApi,
   TeamMemoryChangeResult,
@@ -147,5 +147,5 @@ export function getTeamMemoryApi(): TeamMemoryApi | null {
       return (fake ??= createFakeTeamMemory(variantOf(query.get('fakeTeamMemory'))))
     }
   }
-  return window.maru?.teamMemory ?? null
+  return window.classify?.teamMemory ?? null
 }

@@ -19,7 +19,7 @@ function shownGate(snapshot: { readonly gate?: UpdateGate } | null): UpdateGate 
 function useUpdateGate(): UpdateGate {
   const [gate, setGate] = useState<UpdateGate>({ kind: 'hidden' })
   useEffect(() => {
-    const api = window.maru?.updater
+    const api = window.classify?.updater
     if (!api) return
     let live = true
     const apply = (snapshot: UpdaterSnapshot) => {
@@ -37,7 +37,7 @@ function useUpdateGate(): UpdateGate {
 
 async function workspaceRunning(): Promise<boolean> {
   try {
-    const listing = await window.maru?.runs.list()
+    const listing = await window.classify?.runs.list()
     return Boolean(listing?.runs.some((run) => run.state === 'running'))
   } catch {
     return false
@@ -51,7 +51,7 @@ function useReleaseInstall(state: AssistantState) {
 
   const go = useCallback(
     async (confirmed: boolean) => {
-      const api = window.maru?.updater
+      const api = window.classify?.updater
       if (!api) return
       setBusy(true)
       setProblem(null)

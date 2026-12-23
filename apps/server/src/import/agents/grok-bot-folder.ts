@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import type { Schedule } from "@chaeyn/maru-protocol";
+import type { Schedule } from "@chaeyn/classify-protocol";
 import {
   cronToSchedule,
   materialize,
@@ -12,10 +12,10 @@ import {
   ExportFormatError,
   type Automation,
   type ExportFile,
-  type MaruSchedule,
+  type ClassifySchedule,
   type Redaction,
   type RoutinePlan,
-} from "@chaeyn/maru-memory-import";
+} from "@chaeyn/classify-memory-import";
 import { text, textOrNull } from "../../db/rows.js";
 import { errorCode } from "../../daemon/errors.js";
 import { containsSecret } from "../../tools/redact.js";
@@ -459,7 +459,7 @@ function scheduleOf(automation: Automation): Schedule | null {
   return { kind: "weekly", days: schedule.days, times: schedule.times, tz: schedule.tz };
 }
 
-function recoveredSchedule(automation: Extract<Automation, { kind: "cron" }>): MaruSchedule | null {
+function recoveredSchedule(automation: Extract<Automation, { kind: "cron" }>): ClassifySchedule | null {
   if (automation.note !== "the export names no time zone") return null;
   if (automation.cron === WITHHELD || automation.cron.trim().length === 0) return null;
   const again = cronToSchedule(automation.cron, serverZone());

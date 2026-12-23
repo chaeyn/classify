@@ -1,4 +1,4 @@
-import { FeatureMissingError } from '@chaeyn/maru-protocol'
+import { FeatureMissingError } from '@chaeyn/classify-protocol'
 import { describe, expect, it, vi } from 'vitest'
 import { TEAM_ROUTING_CHANNELS, type TeamRoutingApi } from '../../shared/teamRoutingAdmin'
 import { createTeamRoutingService, type TeamRoutingSource } from './teamRouting'

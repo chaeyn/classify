@@ -2,7 +2,7 @@ import type {
   DesignAnswers,
   DesignProposal,
   SignalProject,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import { providerAccountFor } from "../accounts/accounts.js";
 import { listBots } from "../bots/bots.js";
 import { readSoulSnapshot } from "../bots/soul.js";

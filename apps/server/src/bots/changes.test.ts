@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
-import { FeatureMissingError, type Approval, type BotApplyChange, type Conversation } from "@chaeyn/maru-protocol";
+import { FeatureMissingError, type Approval, type BotApplyChange, type Conversation } from "@chaeyn/classify-protocol";
 import { gateBot } from "../approvals/gate.js";
 import { APPROVAL_EXPIRED } from "../approvals/constants.js";
 import { expireDue } from "../approvals/store.js";

@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { EventFrame } from "@chaeyn/maru-protocol";
+import type { EventFrame } from "@chaeyn/classify-protocol";
 import * as Y from "yjs";
 import { migrate, openDatabase, withTransaction } from "../db/database.js";
 import { removeTempDirs, tempDatabaseFile } from "../db/temp-database.test-util.js";

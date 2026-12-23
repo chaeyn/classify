@@ -13,7 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { stableJson, type Params } from "@chaeyn/maru-protocol";
+import { stableJson, type Params } from "@chaeyn/classify-protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { parseImportArgs } from "../../cli/import.js";
 import { run, USAGE } from "../../cli/run.js";

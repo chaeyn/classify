@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { ArtifactListEntry } from "@chaeyn/maru-protocol";
+import type { ArtifactListEntry } from "@chaeyn/classify-protocol";
 import { UsageError } from "../daemon/errors.js";
 import { formatCombinedArtifactLines, selectArtifactDocuments } from "./artifact-lines.js";
 import { callMethod } from "./client.js";

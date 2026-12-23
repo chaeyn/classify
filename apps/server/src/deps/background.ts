@@ -210,7 +210,7 @@ class Installer {
     await this.set({ id: "cua-driver", version: before.release, state: "installing", reason: null, command: CUA_DRIVER_INSTALL });
     const failed = (reason: string, version: string | null) =>
       this.settle({ id: "cua-driver", version, state: "failed", reason, command: CUA_DRIVER_INSTALL }, "failed", CUA_DRIVER_PIN);
-    const dir = await mkdtemp(join(await ensureScratchDir(this.options.dataDir, "deps"), "maru-cua-installer-"));
+    const dir = await mkdtemp(join(await ensureScratchDir(this.options.dataDir, "deps"), "classify-cua-installer-"));
     try {
       const rejected = await this.fetchPinnedInstaller(dir);
       if (rejected !== null) {

@@ -1,7 +1,7 @@
 import { lazy, Suspense, useRef, useState } from 'react'
 import type { ApprovalDecision, ResolveResult } from '../../shared/approvals'
 import type { RunCard as RunCardData, Message } from '../../shared/assistant'
-import type { MaruBridge } from '../../shared/bridge'
+import type { ClassifyBridge } from '../../shared/bridge'
 import { deviceNameIn, deviceTerminalHost } from '../../shared/server-devices'
 import './run-card.css'
 
@@ -18,7 +18,7 @@ const FAILURE: Record<Extract<ResolveResult, { ok: false }>['reason'], MessageKe
 }
 
 function approvalsApi() {
-  return (window as { maru?: Partial<MaruBridge> }).maru?.approvals
+  return (window as { classify?: Partial<ClassifyBridge> }).classify?.approvals
 }
 
 function stateOf(card: RunCardData): 'open' | 'running' | 'ran' | 'failed' | 'dismissed' {
@@ -75,7 +75,7 @@ export function RunCard({
   }
 
   const skip = () => {
-    const api = (window as { maru?: Partial<MaruBridge> }).maru?.workers
+    const api = (window as { classify?: Partial<ClassifyBridge> }).classify?.workers
     if (!card.exec || !api?.skipExec || skipOnce.current) return
     skipOnce.current = true
     setSkipping(true)

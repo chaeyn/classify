@@ -1,4 +1,4 @@
-import { FeatureMissingError } from '@chaeyn/maru-protocol'
+import { FeatureMissingError } from '@chaeyn/classify-protocol'
 import type { ReplySuggestApi, ReplySuggestResult } from '../../shared/reply-suggest'
 import { conversationSessionKey } from './roster'
 import type { ServerSettingsSource } from './settings'

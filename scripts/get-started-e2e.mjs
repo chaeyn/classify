@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 import { connect, launch } from "./bench-desktop.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const maruBin = path.join(root, "apps", "server", "dist", "cli", "bin.js");
+const classifyBin = path.join(root, "apps", "server", "dist", "cli", "bin.js");
 const rendererIndex = path.join(
   root,
   "apps",
@@ -40,7 +40,7 @@ const ARTIFACT_PAGE = [
   "fetch('https://example.com/').then(() => 'open', () => 'blocked')",
   "  .then((network) => { document.title = 'artifact ' + (1 + 1) + ' ' + network })",
   "document.getElementById('pick').addEventListener('click', () => {",
-  "  const send = window.maru && window.maru.sendPrompt",
+  "  const send = window.classify && window.classify.sendPrompt",
   "  if (typeof send !== 'function') { document.body.dataset.handed = 'missing'; return }",
   "  send('Option B').then(",
   "    () => { document.body.dataset.handed = 'yes' },",
@@ -315,9 +315,9 @@ function serverEnv(world) {
   };
 }
 
-function maru(world, args, input) {
+function classify(world, args, input) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [maruBin, ...args], {
+    const child = spawn(process.execPath, [classifyBin, ...args], {
       env: serverEnv(world),
       stdio: ["pipe", "pipe", "pipe"],
     });
@@ -345,7 +345,7 @@ async function startDaemon(world) {
   const port = await freePort();
   const child = spawn(
     process.execPath,
-    [maruBin, "serve", "--port", String(port)],
+    [classifyBin, "serve", "--port", String(port)],
     {
       env: serverEnv(world),
       stdio: ["ignore", "pipe", "pipe"],
@@ -436,12 +436,12 @@ function installedServer(world, daemon) {
   const env = Object.entries(serverEnv(world))
     .map(([name, value]) => `${name}=${JSON.stringify(value)}`)
     .join(" ");
-  const maruCommand = path.join(serverDir, "bin", "maru");
+  const classifyCommand = path.join(serverDir, "bin", "maru");
   writeFileSync(
-    maruCommand,
-    `#!/bin/sh\nexec env -i ${env} ${JSON.stringify(process.execPath)} ${JSON.stringify(maruBin)} "$@"\n`,
+    classifyCommand,
+    `#!/bin/sh\nexec env -i ${env} ${JSON.stringify(process.execPath)} ${JSON.stringify(classifyBin)} "$@"\n`,
   );
-  chmodSync(maruCommand, 0o755);
+  chmodSync(classifyCommand, 0o755);
   mkdirSync(path.join(world.appHome, ".maru"), { recursive: true });
   writeFileSync(
     path.join(world.appHome, ".maru", "config.json"),
@@ -793,10 +793,10 @@ async function firstRun(world, options, log, model, daemon) {
     );
     await shot(cdp, options, "5b-greeting");
 
-    const bots = (await maru(world, ["bot", "ls"])).trim().split("\n");
+    const bots = (await classify(world, ["bot", "ls"])).trim().split("\n");
     check(log, "the server has one bot", bots.length === 1, bots.join(" | "));
     const botId = bots[0].split(/\s+/)[0];
-    const instructions = await maru(world, [
+    const instructions = await classify(world, [
       "bot",
       "file",
       "read",
@@ -951,7 +951,7 @@ async function firstRun(world, options, log, model, daemon) {
     );
     await shot(cdp, options, "6-first-reply-done");
 
-    await maru(world, ["bot", "file", "write", botId, "page.html", "--text", ARTIFACT_PAGE]);
+    await classify(world, ["bot", "file", "write", botId, "page.html", "--text", ARTIFACT_PAGE]);
     model.useTool("shell", { command: "maru send --file page.html 'Here is the page.'" });
     await cdp.evaluate(typeInto, "Message Assistant", "Make me a page");
     await until("Send is clickable again", () => cdp.evaluate(clickButton, "Send"), Boolean);
@@ -1002,9 +1002,9 @@ async function firstRun(world, options, log, model, daemon) {
         10_000,
       );
       const bridge = await guestCdp.evaluate(() => ({
-        keys: window.maru ? Object.keys(window.maru) : null,
-        send: typeof window.maru?.sendPrompt,
-        clipboard: typeof window.maru?.clipboard,
+        keys: window.classify ? Object.keys(window.classify) : null,
+        send: typeof window.classify?.sendPrompt,
+        clipboard: typeof window.classify?.clipboard,
       }));
       check(
         log,
@@ -1018,7 +1018,7 @@ async function firstRun(world, options, log, model, daemon) {
       );
       const early = await guestCdp.evaluate(async () => {
         try {
-          await window.maru.sendPrompt("loaded");
+          await window.classify.sendPrompt("loaded");
           return "accepted";
         } catch (error) {
           return error instanceof Error ? error.message : "refused";
@@ -1085,9 +1085,9 @@ async function firstRun(world, options, log, model, daemon) {
     );
     await shot(cdp, options, "8-artifact-open");
 
-    await maru(world, ["bot", "file", "write", botId, "board/index.html", "--text", FOLDER_INDEX]);
-    await maru(world, ["bot", "file", "write", botId, "board/app.js", "--text", 'window.board = "js"']);
-    await maru(world, ["bot", "file", "write", botId, "board/data.json", "--text", '{"n":3}']);
+    await classify(world, ["bot", "file", "write", botId, "board/index.html", "--text", FOLDER_INDEX]);
+    await classify(world, ["bot", "file", "write", botId, "board/app.js", "--text", 'window.board = "js"']);
+    await classify(world, ["bot", "file", "write", botId, "board/data.json", "--text", '{"n":3}']);
     model.useTool("shell", { command: "maru send --file board 'Here is the folder.'" });
     await cdp.evaluate(typeInto, "Message Assistant", "Make me a folder");
     await until("Send is clickable for the folder", () => cdp.evaluate(clickButton, "Send"), Boolean);
@@ -1259,7 +1259,7 @@ async function designRun(world, options, log, model, daemon) {
     );
     await shot(cdp, options, "design-2-card");
 
-    const before = (await maru(world, ["bot", "ls"])).trim().split("\n").filter(Boolean);
+    const before = (await classify(world, ["bot", "ls"])).trim().split("\n").filter(Boolean);
     check(
       log,
       "the card exists before any bot is created, and Designer is the only bot",
@@ -1277,7 +1277,7 @@ async function designRun(world, options, log, model, daemon) {
     await cdp.evaluate(clickButton, "Create");
     const after = await until(
       "the proposal creates a bot",
-      async () => (await maru(world, ["bot", "ls"])).trim().split("\n").filter(Boolean),
+      async () => (await classify(world, ["bot", "ls"])).trim().split("\n").filter(Boolean),
       (list) => list.length === 2,
       30_000,
     );
@@ -1425,7 +1425,7 @@ function newWorld(base, name) {
     mkdirSync(dir, { recursive: true });
   writeFileSync(
     path.join(world.bin, "maru"),
-    `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(maruBin)} "$@"\n`,
+    `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(classifyBin)} "$@"\n`,
     { mode: 0o755 },
   );
   writeFileSync(
@@ -1437,8 +1437,8 @@ function newWorld(base, name) {
 
 export async function run(options) {
   for (const [file, hint] of [
-    [maruBin, "npm run build -w @chaeyn/maru-server"],
-    [rendererIndex, "npm run build -w @chaeyn/maru-desktop"],
+    [classifyBin, "npm run build -w @chaeyn/classify-server"],
+    [rendererIndex, "npm run build -w @chaeyn/classify-desktop"],
   ]) {
     if (!existsSync(file)) throw new Error(`${file} is missing; run ${hint}`);
   }

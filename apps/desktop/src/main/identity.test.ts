@@ -94,7 +94,7 @@ describe('migrateUserData', () => {
 
   it('copies desktop config files and migrates from a Maru folder that only has maru-server.json', () => {
     const root = appData()
-    const maru = join(root, 'Maru')
+    const legacy = join(root, 'Maru')
     const stamp = Date.UTC(2026, 11, 21, 10, 0, 0)
     const configs = [
       'maru-server.json',
@@ -108,10 +108,10 @@ describe('migrateUserData', () => {
       'browser-history.json',
       'setup-check.json',
     ]
-    for (const file of configs) put(join(maru, file), `{"file":"${file}"}`, stamp)
+    for (const file of configs) put(join(legacy, file), `{"file":"${file}"}`, stamp)
 
     const target = userDataDir(root)
-    expect(migrateUserData(root, target)).toEqual({ from: maru, copied: configs })
+    expect(migrateUserData(root, target)).toEqual({ from: legacy, copied: configs })
     for (const file of configs) {
       expect(readFileSync(join(target, file), 'utf8')).toBe(`{"file":"${file}"}`)
     }
@@ -129,15 +129,15 @@ describe('migrateUserData', () => {
     put(join(target, 'browser-history.json'), '[]', staleStamp)
     put(join(target, 'logs', 'main.log'), 'stale log\n', staleStamp)
 
-    const maru = join(root, 'Maru')
-    put(join(maru, 'device.json'), '{"device":"active"}', staleStamp)
-    put(join(maru, 'connection.json'), '{"url":"wss://active.example.com"}', staleStamp)
-    put(join(maru, 'workspace-layout.json'), '{"layout":"active"}', activityStamp)
-    put(join(maru, 'browser-history.json'), '[{"url":"https://example.com"}]', activityStamp)
-    put(join(maru, 'logs', 'main.log'), 'active log\n', activityStamp)
+    const legacy = join(root, 'Maru')
+    put(join(legacy, 'device.json'), '{"device":"active"}', staleStamp)
+    put(join(legacy, 'connection.json'), '{"url":"wss://active.example.com"}', staleStamp)
+    put(join(legacy, 'workspace-layout.json'), '{"layout":"active"}', activityStamp)
+    put(join(legacy, 'browser-history.json'), '[{"url":"https://example.com"}]', activityStamp)
+    put(join(legacy, 'logs', 'main.log'), 'active log\n', activityStamp)
 
     expect(migrateUserData(root, target)).toEqual({
-      from: maru,
+      from: legacy,
       copied: [
         'device.json',
         'connection.json',
@@ -150,7 +150,7 @@ describe('migrateUserData', () => {
     expect(readFileSync(join(target, 'workspace-layout.json'), 'utf8')).toBe('{"layout":"active"}')
     expect(readFileSync(join(target, 'logs', 'main.log'), 'utf8')).toBe('active log\n')
     expect(existsSync(join(target, MIGRATION_MARKER))).toBe(true)
-    expect(readFileSync(join(maru, 'device.json'), 'utf8')).toBe('{"device":"active"}')
+    expect(readFileSync(join(legacy, 'device.json'), 'utf8')).toBe('{"device":"active"}')
   })
 
   it('keeps the Classify folder when its activity is newer than Maru', () => {
@@ -161,9 +161,9 @@ describe('migrateUserData', () => {
     put(join(target, 'device.json'), '{"device":"classify"}', newStamp)
     put(join(target, 'workspace-layout.json'), '{"layout":"classify"}', newStamp)
 
-    const maru = join(root, 'Maru')
-    put(join(maru, 'device.json'), '{"device":"maru"}', oldStamp)
-    put(join(maru, 'workspace-layout.json'), '{"layout":"maru"}', oldStamp)
+    const legacy = join(root, 'Maru')
+    put(join(legacy, 'device.json'), '{"device":"maru"}', oldStamp)
+    put(join(legacy, 'workspace-layout.json'), '{"layout":"maru"}', oldStamp)
 
     expect(migrateUserData(root, target)).toEqual({ from: null, copied: [] })
     expect(readFileSync(join(target, 'device.json'), 'utf8')).toBe('{"device":"classify"}')
@@ -183,13 +183,13 @@ describe('migrateUserData', () => {
     put(join(target, 'runs-settings.json'), '{"stale":true}', staleStamp)
     put(join(target, 'Local Storage', 'leveldb', 'CURRENT'), 'STALE\n', staleStamp)
 
-    const maru = join(root, 'Maru')
-    put(join(maru, 'device.json'), '{"device":"active"}', activeStamp)
-    put(join(maru, 'connection.json'), '{"url":"wss://active.example.com"}', activeStamp)
-    put(join(maru, 'Local Storage', 'leveldb', 'CURRENT'), 'ACTIVE\n', activeStamp)
+    const legacy = join(root, 'Maru')
+    put(join(legacy, 'device.json'), '{"device":"active"}', activeStamp)
+    put(join(legacy, 'connection.json'), '{"url":"wss://active.example.com"}', activeStamp)
+    put(join(legacy, 'Local Storage', 'leveldb', 'CURRENT'), 'ACTIVE\n', activeStamp)
 
     expect(migrateUserData(root, target)).toEqual({
-      from: maru,
+      from: legacy,
       copied: ['device.json', 'connection.json', 'Local Storage'],
     })
     expect(readFileSync(join(target, 'device.json'), 'utf8')).toBe('{"device":"active"}')
@@ -201,20 +201,20 @@ describe('migrateUserData', () => {
       'ACTIVE\n',
     )
     expect(existsSync(join(target, MIGRATION_MARKER))).toBe(true)
-    expect(readFileSync(join(maru, 'device.json'), 'utf8')).toBe('{"device":"active"}')
+    expect(readFileSync(join(legacy, 'device.json'), 'utf8')).toBe('{"device":"active"}')
   })
 
   it('is a no-op on second launch after the marker exists and preserves newer Classify edits', () => {
     const root = appData()
-    const maru = join(root, 'Maru')
+    const legacy = join(root, 'Maru')
     const target = userDataDir(root)
-    put(join(maru, 'device.json'), '{"device":"maru"}')
-    expect(migrateUserData(root, target).from).toBe(maru)
+    put(join(legacy, 'device.json'), '{"device":"maru"}')
+    expect(migrateUserData(root, target).from).toBe(legacy)
 
     put(join(target, 'device.json'), '{"device":"classify-edited"}')
     expect(migrateUserData(root, target)).toEqual({ from: null, copied: [] })
     expect(readFileSync(join(target, 'device.json'), 'utf8')).toBe('{"device":"classify-edited"}')
-    expect(readFileSync(join(maru, 'device.json'), 'utf8')).toBe('{"device":"maru"}')
+    expect(readFileSync(join(legacy, 'device.json'), 'utf8')).toBe('{"device":"maru"}')
   })
 
   it('falls back to the older @chaeyn/maru-desktop and @maru/desktop folders', () => {

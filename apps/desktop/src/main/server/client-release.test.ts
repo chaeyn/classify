@@ -1,11 +1,15 @@
-import { EVENT_NAMES, type EventFrame } from '@chaeyn/maru-protocol'
+import { EVENT_NAMES, type EventFrame } from '@chaeyn/classify-protocol'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { connectMaruServer, type MaruServerClient, type MaruServerClientOptions } from './client'
-import { FakeMaruServer } from './fake-server'
+import {
+  connectClassifyServer,
+  type ClassifyServerClient,
+  type ClassifyServerClientOptions,
+} from './client'
+import { FakeClassifyServer } from './fake-server'
 import { testDevice } from './test-device'
 
-const servers: FakeMaruServer[] = []
-const clients: MaruServerClient[] = []
+const servers: FakeClassifyServer[] = []
+const clients: ClassifyServerClient[] = []
 
 afterEach(async () => {
   for (const client of clients.splice(0)) client.stop()
@@ -15,13 +19,13 @@ afterEach(async () => {
 const until = (check: () => boolean) => vi.waitFor(() => expect(check()).toBe(true))
 
 async function connect(
-  server: FakeMaruServer,
-  patch: Partial<MaruServerClientOptions> = {},
+  server: FakeClassifyServer,
+  patch: Partial<ClassifyServerClientOptions> = {},
   onEvent?: (frame: EventFrame) => void,
 ) {
   const keys = testDevice()
   const device = server.addDevice(keys.publicKey)
-  const client = connectMaruServer({
+  const client = connectClassifyServer({
     url: server.url,
     device,
     sign: (text) => keys.sign(text),
@@ -38,7 +42,7 @@ async function connect(
 
 describe('release check', () => {
   it('names the server when the server is below the desktop floor', async () => {
-    const server = await FakeMaruServer.start()
+    const server = await FakeClassifyServer.start()
     servers.push(server)
     server.peer = { version: '0.0.9', minDesktop: '0.1.0' }
     const client = await connect(server)
@@ -51,7 +55,7 @@ describe('release check', () => {
   })
 
   it('names the app when the desktop is below the server floor', async () => {
-    const server = await FakeMaruServer.start()
+    const server = await FakeClassifyServer.start()
     servers.push(server)
     server.peer = { version: '0.2.0', minDesktop: '0.2.0' }
     const client = await connect(server, { appVersion: '0.1.0' })
@@ -65,7 +69,7 @@ describe('release check', () => {
   })
 
   it('names the server when the server has no release method', async () => {
-    const server = await FakeMaruServer.start()
+    const server = await FakeClassifyServer.start()
     servers.push(server)
     server.peer = 'missing'
     const client = await connect(server)
@@ -77,7 +81,7 @@ describe('release check', () => {
   })
 
   it('applies an event that arrives while the release check is in flight', async () => {
-    const server = await FakeMaruServer.start()
+    const server = await FakeClassifyServer.start()
     servers.push(server)
     server.hold('app.version')
     const events: EventFrame[] = []
@@ -93,7 +97,7 @@ describe('release check', () => {
 
 describe('feature negotiation', () => {
   it('refuses a method the server does not list without sending it', async () => {
-    const server = await FakeMaruServer.start()
+    const server = await FakeClassifyServer.start()
     servers.push(server)
     server.features = ['hello', 'app.version', 'bot.list']
     const client = await connect(server)
@@ -107,7 +111,7 @@ describe('feature negotiation', () => {
   })
 
   it('maps unknown_method from a server that lists nothing to the same error', async () => {
-    const server = await FakeMaruServer.start()
+    const server = await FakeClassifyServer.start()
     servers.push(server)
     server.withoutMethods.add('vault.status')
     const client = await connect(server)
@@ -119,7 +123,7 @@ describe('feature negotiation', () => {
   })
 
   it('reports the event kinds it reads to a server that lists features.report', async () => {
-    const server = await FakeMaruServer.start()
+    const server = await FakeClassifyServer.start()
     servers.push(server)
     server.features = ['hello', 'app.version', 'features.report', 'bot.list']
     const client = await connect(server)
@@ -131,7 +135,7 @@ describe('feature negotiation', () => {
   })
 
   it('reports the machine id and its version to a server that lists machine.report', async () => {
-    const server = await FakeMaruServer.start()
+    const server = await FakeClassifyServer.start()
     servers.push(server)
     server.features = ['hello', 'app.version', 'machine.report']
     await connect(server, { appVersion: '1.4.0', readMachineId: async () => 'a'.repeat(64) })
@@ -146,7 +150,7 @@ describe('feature negotiation', () => {
       [['hello', 'app.version', 'features.report'], 'a'.repeat(64)],
       [['hello', 'app.version', 'machine.report'], null],
     ] as const) {
-      const server = await FakeMaruServer.start()
+      const server = await FakeClassifyServer.start()
       servers.push(server)
       server.features = features === null ? null : [...features]
       const client = await connect(server, { readMachineId: async () => id })
@@ -157,7 +161,7 @@ describe('feature negotiation', () => {
   })
 
   it('refuses the machine methods against a server that does not list them', async () => {
-    const server = await FakeMaruServer.start()
+    const server = await FakeClassifyServer.start()
     servers.push(server)
     server.features = ['hello', 'app.version', 'device.list']
     const client = await connect(server)
@@ -173,7 +177,7 @@ describe('feature negotiation', () => {
 
   it('reports nothing to a server that does not list features.report', async () => {
     for (const features of [null, ['hello', 'app.version', 'bot.list']]) {
-      const server = await FakeMaruServer.start()
+      const server = await FakeClassifyServer.start()
       servers.push(server)
       server.features = features
       const client = await connect(server)

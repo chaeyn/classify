@@ -10,7 +10,7 @@ import { Hub } from "../protocol/hub.js";
 import { decodeBase64Url, encodeBase64Url } from "./bytes.js";
 import { countDocumentUpdates, readDocumentRow } from "./record.js";
 import { listDocumentRevisions, storeDocumentRevision } from "./revisions.js";
-import { applyTextDiff } from "@chaeyn/maru-protocol";
+import { applyTextDiff } from "@chaeyn/classify-protocol";
 import { closeDocumentStore, documentStore } from "./store.js";
 
 const local = { kind: "local" as const };

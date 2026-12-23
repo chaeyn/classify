@@ -1,6 +1,6 @@
 import type { BotAppearanceApi } from '../../shared/bot-appearance'
 import type { AssistantApi } from '../../shared/assistant'
-import type { MaruBridge } from '../../shared/bridge'
+import type { ClassifyBridge } from '../../shared/bridge'
 import type { ConnectionApi } from '../../shared/connection'
 import type { WorkersApi } from '../../shared/jobs'
 import type { MemoryApi } from '../../shared/memory'
@@ -20,7 +20,7 @@ import { startClientPrefs } from './clientPrefs'
 export type ResolvedEnvironment = {
   api: AssistantApi
   platform: string
-  versions: MaruBridge['versions'] | null
+  versions: ClassifyBridge['versions'] | null
   hasApprovals: boolean
   connection: ConnectionApi | null
   memory: MemoryApi | null
@@ -78,7 +78,7 @@ function createFakeWorkspaceLayoutApi(layoutKind: string | null): WorkspaceLayou
 }
 
 export async function resolveEnvironment(): Promise<ResolvedEnvironment> {
-  const bridge = (window as { maru?: MaruBridge }).maru
+  const bridge = (window as { classify?: ClassifyBridge }).classify
   const query = new URLSearchParams(window.location.search)
   const fakeMode = query.get('fake')
   const demo = fakeMode === 'demo'

@@ -1,18 +1,18 @@
 // @vitest-environment jsdom
 import { testDevice } from '../../main/server/test-device'
-import type { EventFrame } from '@chaeyn/maru-protocol'
+import type { EventFrame } from '@chaeyn/classify-protocol'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AssistantApi, AssistantIndex, AssistantPush } from '../../shared/assistant'
 import type { ServerConnectorsApi } from '../../shared/server-connectors'
 import { createServerAssistant } from '../../main/server/assistant'
-import { connectMaruServer } from '../../main/server/client'
+import { connectClassifyServer } from '../../main/server/client'
 import { createServerControls } from '../../main/server/controls'
 import { desktopConnectorSignIn } from '../../main/server/connector-signin'
 import { createServerConnectorsService, type ConnectorSignIn } from '../../main/server/connectors'
 import { FakeOAuthProvider } from '../../main/server/fake-provider'
 import {
-  FakeMaruServer,
+  FakeClassifyServer,
   SONNET,
   testApiAccount,
   testCatalogPlugin,
@@ -72,7 +72,7 @@ const NO_SIGN_IN: ConnectorSignIn = async () => {
 }
 
 async function startServer() {
-  const server = await FakeMaruServer.start()
+  const server = await FakeClassifyServer.start()
   cleanups.push(() => server.close())
   server.createBot('scout', 'Scout')
   server.setAccount(testApiAccount('work', 'Work key'))
@@ -96,14 +96,14 @@ function browserSignIn(provider: FakeOAuthProvider): ConnectorSignIn {
   return desktopConnectorSignIn({ open: (url) => provider.browser(url), env: {}, timeoutMs: 5000 })
 }
 
-async function openPanel(server: FakeMaruServer, signIn: ConnectorSignIn = NO_SIGN_IN) {
+async function openPanel(server: FakeClassifyServer, signIn: ConnectorSignIn = NO_SIGN_IN) {
   const keys = testDevice()
   const device = server.addDevice(keys.publicKey)
   const pushes = new Set<(push: AssistantPush) => void>()
   const frames = new Set<(frame: EventFrame) => void>()
   const statuses = new Set<() => void>()
   let chat: ReturnType<typeof createServerAssistant> | null = null
-  const client = connectMaruServer({
+  const client = connectClassifyServer({
     url: server.url,
     device,
     sign: keys.sign,

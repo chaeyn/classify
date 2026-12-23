@@ -31,7 +31,7 @@ export function openLinkInBrowserPane(raw: string): void {
 export function openLinkInAside(raw: string): void {
   const url = raw.trim()
   if (!isExternalUrl(url)) return
-  void window.maru?.browser?.openExternal(url)
+  void window.classify?.browser?.openExternal(url)
 }
 
 export async function copyLink(raw: string): Promise<boolean> {

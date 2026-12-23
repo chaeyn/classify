@@ -5,7 +5,7 @@
 - Issue: #333
 - Related: spec 0009 (composer controls), spec 0019 (model accounts), PRODUCT.md §4 (approvals), OpenClaw agent model config (`model.primary`, `model.fallbacks`)
 
-> Note: this spec describes the earlier OpenClaw Gateway integration. Maru Server replaced it ([ADR 0013](../adr/0013-replace-openclaw-with-maru-server.md)); see [spec 0027](0027-maru-server.md) for the current design.
+> Note: this spec describes the earlier OpenClaw Gateway integration. Maru Server replaced it ([ADR 0013](../adr/0013-replace-openclaw-with-classify-server.md)); see [spec 0027](0027-classify-server.md) for the current design.
 
 ## Goal
 

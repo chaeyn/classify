@@ -1,4 +1,4 @@
-import type { ReplySuggestion, SuggestionEvent } from '@chaeyn/maru-protocol'
+import type { ReplySuggestion, SuggestionEvent } from '@chaeyn/classify-protocol'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReplySuggestApi } from '../../shared/reply-suggest'
 import { useServerFeature } from '../update/useServerFeature'
@@ -34,7 +34,7 @@ function replySuggestApi(): ReplySuggestApi | null {
     }
     return fake
   }
-  return window.maru?.replySuggest ?? null
+  return window.classify?.replySuggest ?? null
 }
 
 let keyCount = 0

@@ -1,4 +1,4 @@
-import type { DraftPreview as ProtocolDraftPreview } from '@chaeyn/maru-protocol'
+import type { DraftPreview as ProtocolDraftPreview } from '@chaeyn/classify-protocol'
 
 type ApprovalKind = 'exec' | 'plugin'
 

@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SECRETS_CHANNELS } from '../../shared/secrets'
 import { toMessage } from './assistant'
-import { connectMaruServer, MaruServerCallError } from './client'
-import { FakeMaruServer } from './fake-server'
+import { connectClassifyServer, ClassifyServerCallError } from './client'
+import { FakeClassifyServer } from './fake-server'
 import { registerSecretsIpc } from './secrets-ipc'
 import { testDevice } from './test-device'
 
@@ -52,7 +52,7 @@ describe('secrets ipc', () => {
 
   it('returns the server refusal as the message', async () => {
     const call = vi.fn(async () => {
-      throw new MaruServerCallError('invalid_params', 'That is not an Anthropic key.')
+      throw new ClassifyServerCallError('invalid_params', 'That is not an Anthropic key.')
     })
     const { answer } = setup(call)
     expect(await answer({ by: 'save', message: 'm-1', value: 'nope' })).toEqual({
@@ -73,12 +73,12 @@ describe('secrets ipc', () => {
   })
 
   it('stores the value on the server and keeps it out of every message', async () => {
-    const server = await FakeMaruServer.start()
+    const server = await FakeClassifyServer.start()
     cleanups.push(() => server.close())
     server.createBot('scout', 'Scout')
     const keys = testDevice()
     let connected = false
-    const client = connectMaruServer({
+    const client = connectClassifyServer({
       url: server.url,
       device: server.addDevice(keys.publicKey),
       sign: keys.sign,

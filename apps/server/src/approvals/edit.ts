@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { isPlainObject, type DraftPreview, type Params, type Result } from "@chaeyn/maru-protocol";
+import { isPlainObject, type DraftPreview, type Params, type Result } from "@chaeyn/classify-protocol";
 import { readBot } from "../bots/bots.js";
 import { callConnection, type McpClient } from "../connectors/connectors.js";
 import { appendEvent, withTransaction } from "../db/database.js";

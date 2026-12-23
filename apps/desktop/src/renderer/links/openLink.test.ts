@@ -28,7 +28,7 @@ describe('openLinkInBrowserPane / openLinkInAside', () => {
   beforeEach(() => {
     resetWorkspaceState()
     openExternal.mockClear()
-    Object.defineProperty(window, 'maru', {
+    Object.defineProperty(window, 'classify', {
       configurable: true,
       value: { browser: { openExternal } },
     })
@@ -36,7 +36,7 @@ describe('openLinkInBrowserPane / openLinkInAside', () => {
 
   afterEach(() => {
     resetWorkspaceState()
-    Reflect.deleteProperty(window, 'maru')
+    Reflect.deleteProperty(window, 'classify')
   })
 
   it('opens http(s) links in a browser pane', () => {

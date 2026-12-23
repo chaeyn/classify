@@ -3,7 +3,7 @@
 This folder holds the live run viewer from spec 0005 and the terminals that sit next to it.
 
 - Every run and terminal has a location: this computer or a configured ssh host. A `SessionKey` (`run/<location>/<id>` or `term/<location>/<id>`) names it everywhere.
-- `useRuns` polls `window.maru.runs.list()` while something that shows runs or terminals is mounted. The Runs list (`RunsSection`) and New run were removed on 2026-11-23 because Workers cover them.
+- `useRuns` polls `window.classify.runs.list()` while something that shows runs or terminals is mounted. The Runs list (`RunsSection`) and New run were removed on 2026-11-23 because Workers cover them.
 - Code that opens a terminal calls `sessionOpened(key)`, not only `refreshRuns()`. Until a listing read after the open arrives, the key is in `useRuns().opening` and its pane attaches instead of reading its absence from the older listing as "This terminal ended when Maru quit." A refresh asked for while a poll is out runs another poll after it.
 - The Workers rail (`../assistant/JobsPanel.tsx`) shows the open terminals (`TerminalsSection`). Opening one places it in a workspace pane.
 - `SessionTerminal` shows one session in a workspace pane. A live run opens watching (read-only); **Take control** re-attaches it so you can type and stop. An ended run shows its `tty.log` tail read-only. A terminal opens in control.

@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { ModelInfo } from "@chaeyn/maru-protocol";
+import type { ModelInfo } from "@chaeyn/classify-protocol";
 import type { Hub } from "../protocol/hub.js";
 import { MethodError } from "../protocol/errors.js";
 import { listAccountModels, providerAccountFor } from "../accounts/accounts.js";

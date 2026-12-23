@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     paths:
-      - images/maru-desktop/**
+      - images/classify-desktop/**
       - .github/workflows/desktop-image.yml
   workflow_dispatch:
 
@@ -33,4 +33,4 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Build maru-desktop
-        run: docker buildx build --platform "${{ matrix.platform }}" -f images/maru-desktop/Dockerfile images/maru-desktop
+        run: docker buildx build --platform "${{ matrix.platform }}" -f images/classify-desktop/Dockerfile images/classify-desktop

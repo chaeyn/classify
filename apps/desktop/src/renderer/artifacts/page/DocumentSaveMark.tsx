@@ -23,7 +23,7 @@ export function DocumentSaveMark({ documentId }: { documentId: string }) {
   const offline = snapshot.offline || save?.offline === true
   const header = documentHeader({
     place: savePlaceName(
-      typeof window === 'undefined' ? 'linux' : (window.maru?.platform ?? 'linux'),
+      typeof window === 'undefined' ? 'linux' : (window.classify?.platform ?? 'linux'),
     ),
     pending: save?.pending ?? 0,
     offline,

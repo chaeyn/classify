@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-12-05
 - Issue: #1434
-- Related: spec [0027](../specs/0027-maru-server.md) (the `agent` wire, Accounts), spec [0029](../specs/0029-subscription-engines.md) ([Claude routing by account kind](../specs/0029-subscription-engines.md#claude-routing-by-account-kind)), [ADR 0025](0025-claude-adapter-in-the-data-folder.md)
+- Related: spec [0027](../specs/0027-classify-server.md) (the `agent` wire, Accounts), spec [0029](../specs/0029-subscription-engines.md) ([Claude routing by account kind](../specs/0029-subscription-engines.md#claude-routing-by-account-kind)), [ADR 0025](0025-claude-adapter-in-the-data-folder.md)
 
 ## Context
 

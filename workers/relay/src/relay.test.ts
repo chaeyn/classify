@@ -6,13 +6,13 @@ import { connect as netConnect, createServer as createNetServer } from "node:net
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { serverIdFromDigest } from "@chaeyn/maru-protocol";
+import { serverIdFromDigest } from "@chaeyn/classify-protocol";
 import {
   ConnectSession,
   generateNoiseKeypair,
   type ConnectIdentity,
   type ConnectStream,
-} from "@chaeyn/maru-protocol/connect";
+} from "@chaeyn/classify-protocol/connect";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const require = createRequire(import.meta.url);

@@ -1,5 +1,5 @@
-import { engineName, type Params, type SignInEngineName, type Result } from "@chaeyn/maru-protocol";
-import type { SpawnPty } from "@chaeyn/maru-runner";
+import { engineName, type Params, type SignInEngineName, type Result } from "@chaeyn/classify-protocol";
+import type { SpawnPty } from "@chaeyn/classify-runner";
 import { refreshOwnAgents, type DetectHost } from "../agents/detect.js";
 import { newestSeq } from "../db/database.js";
 import { readDevice, readPrimary } from "../devices/devices.js";

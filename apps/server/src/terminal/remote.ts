@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import type { Pty, TermSize } from "@chaeyn/maru-runner";
+import type { Pty, TermSize } from "@chaeyn/classify-runner";
 import { deviceAsks } from "../join/ask.js";
 import type { TerminalGrant } from "./tickets.js";
 

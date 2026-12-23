@@ -4,7 +4,7 @@ import {
   type HandoffChoice,
   type HandoffMode,
   type HandoffRoute,
-} from '@chaeyn/maru-protocol'
+} from '@chaeyn/classify-protocol'
 
 export const HANDOFF_CHANNELS = {
   answer: 'handoff:answer',

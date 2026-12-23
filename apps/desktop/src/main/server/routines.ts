@@ -7,7 +7,7 @@ import type {
   Routine as ServerRoutine,
   RoutineRun,
   Schedule,
-} from '@chaeyn/maru-protocol'
+} from '@chaeyn/classify-protocol'
 import {
   mainSessionKey,
   type OpenRoutineResult,
@@ -18,7 +18,7 @@ import {
   type RoutineScheduleInput,
 } from '../../shared/assistant'
 import { describeEvery, describeOnce, humanSchedule } from '../../shared/routine-schedule'
-import { MaruServerCallError } from './client'
+import { ClassifyServerCallError } from './client'
 
 type ServerRoutinesDeps = {
   call<M extends MethodName>(method: M, params: Params<M>): Promise<Result<M>>
@@ -242,7 +242,7 @@ export function createServerRoutines(deps: ServerRoutinesDeps): ServerRoutines {
       try {
         await deps.call('routine.delete', { id, key: newId() })
       } catch (error) {
-        if (!(error instanceof MaruServerCallError && error.code === 'not_found')) {
+        if (!(error instanceof ClassifyServerCallError && error.code === 'not_found')) {
           return { ok: false, error: errorText(error) }
         }
       }

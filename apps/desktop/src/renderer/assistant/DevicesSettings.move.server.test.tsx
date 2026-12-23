@@ -2,12 +2,12 @@
 import { generateKeyPairSync, sign } from 'node:crypto'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { MaruServerApi } from '../../shared/connection'
+import type { ClassifyServerApi } from '../../shared/connection'
 import type { ServerDevicesApi } from '../../shared/server-devices'
-import { maruServerAccountSource } from '../../main/server/accounts'
+import { classifyServerAccountSource } from '../../main/server/accounts'
 import { createServerDevicesService, type ServerDevicesService } from '../../main/server/devices'
-import { FakeMaruServer } from '../../main/server/fake-server'
-import { createMaruServerService, type MaruServerService } from '../../main/server/service'
+import { FakeClassifyServer } from '../../main/server/fake-server'
+import { createClassifyServerService, type ClassifyServerService } from '../../main/server/service'
 import { DevicesSettings } from './DevicesSettings'
 import { UiProvider } from './ui'
 
@@ -20,8 +20,8 @@ afterEach(async () => {
 const AT = '2026-01-02T03:04:05.000Z'
 const KEEP = '2026-01-09T03:04:05.000Z'
 
-async function startServer(): Promise<FakeMaruServer> {
-  const server = await FakeMaruServer.start()
+async function startServer(): Promise<FakeClassifyServer> {
+  const server = await FakeClassifyServer.start()
   cleanups.push(() => server.close())
   return server
 }
@@ -53,12 +53,16 @@ function identity() {
   }
 }
 
-type Client = { connection: MaruServerService; devices: ServerDevicesService; publicKey: string }
+type Client = {
+  connection: ClassifyServerService
+  devices: ServerDevicesService
+  publicKey: string
+}
 
-async function openClient(server: FakeMaruServer): Promise<Client> {
+async function openClient(server: FakeClassifyServer): Promise<Client> {
   let text: string | null = null
   const key = identity()
-  const connection = createMaruServerService({
+  const connection = createClassifyServerService({
     file: { read: () => text, write: (next) => (text = next) },
     identity: key,
     headers: () => undefined,
@@ -68,7 +72,7 @@ async function openClient(server: FakeMaruServer): Promise<Client> {
     client: { delay: () => 5 },
   })
   const devices = createServerDevicesService({
-    source: maruServerAccountSource(connection),
+    source: classifyServerAccountSource(connection),
     server: connection,
     exec: () => {
       throw new Error('no shell in this test')
@@ -90,7 +94,7 @@ function devicesApi(service: ServerDevicesService): ServerDevicesApi {
   return { ...service, snapshot: async () => service.snapshot() }
 }
 
-function connectionApi(service: MaruServerService): MaruServerApi {
+function connectionApi(service: ClassifyServerService): ClassifyServerApi {
   return {
     get: async () => service.view(),
     pair: (input) => service.pair(input),

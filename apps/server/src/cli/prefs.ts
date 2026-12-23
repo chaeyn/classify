@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { botTeams, parse, type BotAppearance, type BotTeam, type ClientPrefs } from "@chaeyn/maru-protocol";
+import { botTeams, parse, type BotAppearance, type BotTeam, type ClientPrefs } from "@chaeyn/classify-protocol";
 import { UsageError } from "../daemon/errors.js";
 import { callMethod } from "./client.js";
 

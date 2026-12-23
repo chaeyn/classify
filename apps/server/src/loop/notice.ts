@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { EventData, Message } from "@chaeyn/maru-protocol";
+import type { EventData, Message } from "@chaeyn/classify-protocol";
 import { readBot } from "../bots/bots.js";
 import { readProtocolMessage, readProtocolTurn } from "../conversations/messages.js";
 import { appendEvent } from "../db/database.js";

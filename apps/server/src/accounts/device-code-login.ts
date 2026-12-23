@@ -1,4 +1,4 @@
-import { ptyEnv, type SpawnPty } from "@chaeyn/maru-runner";
+import { ptyEnv, type SpawnPty } from "@chaeyn/classify-runner";
 import { engineRunner, readSignIn, type WorkerEngine } from "../engines/worker.js";
 import { MethodError } from "../protocol/errors.js";
 import {

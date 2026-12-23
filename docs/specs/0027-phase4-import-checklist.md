@@ -1,6 +1,6 @@
 # Phase 4 import checklist
 
-The rehearsal in `apps/server/src/test/phase4-exit.test.ts` runs the import on a synthetic OpenClaw fixture. This list is for the real run, which the owner does on the owner's machine before phase 4 closes. Task 4.11s wrote it. See [spec 0027](0027-maru-server.md) and the [plan](0027-maru-server-plan.md).
+The rehearsal in `apps/server/src/test/phase4-exit.test.ts` runs the import on a synthetic OpenClaw fixture. This list is for the real run, which the owner does on the owner's machine before phase 4 closes. Task 4.11s wrote it. See [spec 0027](0027-classify-server.md) and the [plan](0027-classify-server-plan.md).
 
 ## Before the run
 

@@ -1,4 +1,4 @@
-import { ATTACHMENT_MAX_BYTES, type Attachment } from '@chaeyn/maru-protocol'
+import { ATTACHMENT_MAX_BYTES, type Attachment } from '@chaeyn/classify-protocol'
 import type { AttachmentInfo } from '../../shared/assistant'
 import type { FilePreviewTarget } from '../../shared/file-preview'
 import { PASTE_MAX_BYTES, type UploadSource } from '../../shared/media-upload'
@@ -235,7 +235,7 @@ export async function uploadSourceOf(
 
 export function electronFilePath(file: File): string | null {
   const api =
-    typeof window !== 'undefined' ? window.maru?.localFiles?.pathForFile?.(file) : undefined
+    typeof window !== 'undefined' ? window.classify?.localFiles?.pathForFile?.(file) : undefined
   if (api) return parseLocalFilePath(api)
   const path = (file as File & { path?: string }).path
   return typeof path === 'string' && path.length > 0 ? parseLocalFilePath(path) : null

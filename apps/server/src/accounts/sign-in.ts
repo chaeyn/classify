@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { EventData } from "@chaeyn/maru-protocol";
+import type { EventData } from "@chaeyn/classify-protocol";
 import { notInstalledDetail, resolveEngine, withBinDir, type EngineBinary } from "../engines/resolve.js";
 import { MethodError } from "../protocol/errors.js";
 

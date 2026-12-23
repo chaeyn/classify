@@ -28,7 +28,7 @@ A bot operates a full Linux desktop inside a Docker container on a device the us
 
 This section is the check the issue requires before the rest of the design. It was read from the agent-desktop Linux documentation (last updated 2026-11-13), the changelog through 1.3.1, issue vercel-labs/agent-desktop#460, and LibreOffice accessibility documentation. It is not a live walk of GTK, Qt, Chromium, LibreOffice, or Electron inside `maru-desktop`. No success rate is claimed from a running image.
 
-`images/maru-desktop/coverage.mjs` repeats the binary and environment checks when the image is running. It prints this same matrix. It does not invent a tree walk.
+`images/classify-desktop/coverage.mjs` repeats the binary and environment checks when the image is running. It prints this same matrix. It does not invent a tree walk.
 
 The pin is agent-desktop 1.3.1 (2026-11-13). Text commands accept `--stdin` since 1.2.0 (2026-11-05). Release 1.3.0 added `agent-desktop sandbox` for a macOS VM. This image does not use that sandbox. The changelog through 1.3.1 does not record a fix for issue #460.
 
@@ -62,7 +62,7 @@ Everything else in the table stays on agent-desktop.
 
 ### Container
 
-The image is `images/maru-desktop`. Ubuntu 24.04, `Xvfb`, XFCE (`xfwm4`, Thunar), `x11vnc` bound to localhost, noVNC via `websockify` on `127.0.0.1:6080`, `xdotool`, AT-SPI, Chromium launched with `--force-renderer-accessibility` and `--no-sandbox`, LibreOffice Writer with the gtk3 frontend, fonts-noto-cjk, and ibus-hangul. The user inside the image is `desktop` and is not root. If the apt `chromium` package is only a snap stub, the image build fails.
+The image is `images/classify-desktop`. Ubuntu 24.04, `Xvfb`, XFCE (`xfwm4`, Thunar), `x11vnc` bound to localhost, noVNC via `websockify` on `127.0.0.1:6080`, `xdotool`, AT-SPI, Chromium launched with `--force-renderer-accessibility` and `--no-sandbox`, LibreOffice Writer with the gtk3 frontend, fonts-noto-cjk, and ibus-hangul. The user inside the image is `desktop` and is not root. If the apt `chromium` package is only a snap stub, the image build fails.
 
 The host publishes `127.0.0.1:0:6080` only. No other port is published. Tool calls do not publish a port. The entrypoint listens on `127.0.0.1:47100` inside the container. The host reaches it with `docker exec -i <container> /opt/maru/desktop-call`, which posts the JSON body from stdin to that loopback port.
 

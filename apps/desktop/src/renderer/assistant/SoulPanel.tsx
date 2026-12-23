@@ -1,4 +1,4 @@
-import { SOUL_HEADINGS, SOUL_SECTIONS, type SoulChange } from '@chaeyn/maru-protocol'
+import { SOUL_HEADINGS, SOUL_SECTIONS, type SoulChange } from '@chaeyn/classify-protocol'
 import { useState } from 'react'
 import type { SoulDecision } from '../../shared/soul'
 import { UpdateNeeded } from '../update/UpdateNeeded'

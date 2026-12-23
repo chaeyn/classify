@@ -27,7 +27,7 @@ import {
   type Result,
   type Settings,
   type Turn,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import { PAGE_LIMIT } from "../conversations/messages.js";
 import { withTransaction } from "../db/database.js";
 import { json } from "../db/rows.js";

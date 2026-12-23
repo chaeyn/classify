@@ -3,7 +3,7 @@
 - Status: accepted (with the first implementation)
 - Date: 2026-12-10
 - Issue: #1639
-- Related: spec [0027](0027-maru-server.md) (pairing, the signed hello, event replay), spec [0018](0018-bot-first-conversations.md) (one main conversation per bot), spec [0024](0024-notifications-and-unread.md) (unread), spec [0082](0082-push-notifications.md) (push notifications)
+- Related: spec [0027](0027-classify-server.md) (pairing, the signed hello, event replay), spec [0018](0018-bot-first-conversations.md) (one main conversation per bot), spec [0024](0024-notifications-and-unread.md) (unread), spec [0082](0082-push-notifications.md) (push notifications)
 
 ## Goal
 
@@ -87,7 +87,7 @@ Choice cards (`message.choice` on an assistant message, spec [0039](0039-choice-
 
 ### Selectable text
 
-Message text, Markdown blocks, table cells, work files, and a bot's soul are selectable. `SelectableText` uses the iOS `MaruSelectableText` native view (a read-only `UITextView`) when the build includes it, so a long press selects partial text with native handles while Markdown links stay tappable. Android, Web, and Expo Go fall back to React Native's `<Text selectable>`.
+Message text, Markdown blocks, table cells, work files, and a bot's soul are selectable. `SelectableText` uses the iOS `ClassifySelectableText` native view (a read-only `UITextView`) when the build includes it, so a long press selects partial text with native handles while Markdown links stay tappable. Android, Web, and Expo Go fall back to React Native's `<Text selectable>`.
 
 ### Bot info and settings
 
@@ -127,7 +127,7 @@ On iOS the app registers its APNs token with Maru Server on every connect, repor
 
 ### Not checked yet
 
-Only the choice-card state helpers, the Markdown run conversion check, the message catalog copy check, and the pairing link helpers (`node --test`) have automated tests. Event handling (`message.delta`, replay after reconnect) is the first place for more. It has run on an iPhone through Expo Go and builds as an Android release APK; a full pass against a server is still to do. Native iOS selection needs a dev build with `modules/maru-selectable-text` and an iPhone pass. The QR scanner and deep-link pairing need the new iOS build with `expo-camera` and an iPhone pass.
+Only the choice-card state helpers, the Markdown run conversion check, the message catalog copy check, and the pairing link helpers (`node --test`) have automated tests. Event handling (`message.delta`, replay after reconnect) is the first place for more. It has run on an iPhone through Expo Go and builds as an Android release APK; a full pass against a server is still to do. Native iOS selection needs a dev build with `modules/classify-selectable-text` and an iPhone pass. The QR scanner and deep-link pairing need the new iOS build with `expo-camera` and an iPhone pass.
 
 ## Open questions
 

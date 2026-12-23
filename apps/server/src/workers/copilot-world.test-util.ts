@@ -1,7 +1,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { EventFrame } from "@chaeyn/maru-protocol";
+import type { EventFrame } from "@chaeyn/classify-protocol";
 import { pipePty, type PipePtyRecord } from "../accounts/pipe-pty.test-util.js";
 import { closeSignIns, setSignInSessionMs } from "../accounts/sign-in.js";
 import { callMethod } from "../cli/client.js";

@@ -1,4 +1,4 @@
-import type { Worker } from "@chaeyn/maru-protocol";
+import type { Worker } from "@chaeyn/classify-protocol";
 import type { RunFact } from "./status.js";
 
 export type ClaudeScreen = "working" | "idle" | "unknown";

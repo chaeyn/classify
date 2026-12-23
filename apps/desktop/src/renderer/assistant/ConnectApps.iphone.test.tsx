@@ -17,7 +17,7 @@ vi.stubGlobal(
 
 afterEach(() => {
   cleanup()
-  delete (globalThis as { __maruThisMac?: string }).__maruThisMac
+  delete (globalThis as { __classifyThisMac?: string }).__classifyThisMac
 })
 
 function mount(): ServerConnectInput[] {
@@ -70,7 +70,7 @@ describe('Connect apps, iPhone', () => {
   })
 
   it('asks to open Maru on the Mac when this computer cannot reach it', async () => {
-    ;(globalThis as { __maruThisMac?: string }).__maruThisMac = 'none'
+    ;(globalThis as { __classifyThisMac?: string }).__classifyThisMac = 'none'
     const connects = mount()
     await openIphone()
     expect(

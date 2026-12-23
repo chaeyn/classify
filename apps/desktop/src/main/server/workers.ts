@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { engineName } from '@chaeyn/maru-protocol'
+import { engineName } from '@chaeyn/classify-protocol'
 import type {
   Account,
   Device,
@@ -8,7 +8,7 @@ import type {
   Params,
   Result,
   Worker,
-} from '@chaeyn/maru-protocol'
+} from '@chaeyn/classify-protocol'
 import type {
   WorkerAccountOption,
   WorkerCapability,
@@ -30,7 +30,7 @@ import {
   type ServerWorkerTerminals,
   type WorkerTerminalSink,
 } from './worker-terminal'
-import { MaruServerCallError, type ServerRoster } from './client'
+import { ClassifyServerCallError, type ServerRoster } from './client'
 import { toServerMachine } from './devices'
 
 type ServerWorkersDeps = {
@@ -384,7 +384,7 @@ export function createServerWorkers(deps: ServerWorkersDeps): ServerWorkers {
         if (teamLoading.get(teamId) !== ticket) return
         teamLoading.delete(teamId)
         if (
-          error instanceof MaruServerCallError &&
+          error instanceof ClassifyServerCallError &&
           (error.code === 'invalid_params' || error.code === 'not_found')
         ) {
           for (const bot of memberIds) {

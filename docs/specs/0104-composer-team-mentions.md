@@ -3,7 +3,7 @@
 - Status: accepted (with the implementation PR)
 - Date: 2026-12-17
 - Issue: #2207
-- Related: spec [0018](0018-bot-first-conversations.md) (team chat), spec [0064](0064-team-chat-routing.md) (team routing), spec [0027](0027-maru-server.md) (Maru Server conversations)
+- Related: spec [0018](0018-bot-first-conversations.md) (team chat), spec [0064](0064-team-chat-routing.md) (team routing), spec [0027](0027-classify-server.md) (Maru Server conversations)
 
 ## Goal
 

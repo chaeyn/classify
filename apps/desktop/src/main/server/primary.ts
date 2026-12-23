@@ -1,5 +1,5 @@
-import type { ShellExec } from '@chaeyn/maru-runner'
-import type { Message, Turn } from '@chaeyn/maru-protocol'
+import type { ShellExec } from '@chaeyn/classify-runner'
+import type { Message, Turn } from '@chaeyn/classify-protocol'
 import {
   OLD_MAIN_COMMANDS,
   type MainDeviceOutcome,

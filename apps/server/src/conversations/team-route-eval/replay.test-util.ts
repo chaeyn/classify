@@ -4,8 +4,8 @@ import type {
   TeamRouteRouting,
   TeamRouteRoutingCorrection,
   TeamRouteRoutingRule,
-} from "@chaeyn/maru-protocol";
-import { parse, teamRouteLogRow } from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
+import { parse, teamRouteLogRow } from "@chaeyn/classify-protocol";
 import { estimateTokens } from "../../loop/tokens.js";
 import { aboutOf, contentWords, routingTerms, similarity, stripped } from "../../memory/routing-match.js";
 import { containsSecret } from "../../tools/redact.js";

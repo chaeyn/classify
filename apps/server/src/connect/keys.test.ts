@@ -3,8 +3,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { readFile, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { serverIdFromDigest } from "@chaeyn/maru-protocol";
-import { fromBase64url } from "@chaeyn/maru-protocol/connect";
+import { serverIdFromDigest } from "@chaeyn/classify-protocol";
+import { fromBase64url } from "@chaeyn/classify-protocol/connect";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { FILE_MODE, permissionBits } from "../daemon/paths.js";
 import {

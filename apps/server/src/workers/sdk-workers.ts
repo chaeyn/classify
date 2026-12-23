@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import type { Account, PermissionMode, Worker } from "@chaeyn/maru-protocol";
+import type { Account, PermissionMode, Worker } from "@chaeyn/classify-protocol";
 import { providerAccountFor, readAccount } from "../accounts/accounts.js";
 import { costDelta } from "../accounts/spend.js";
 import { recordModelUsage } from "../usage/model-usage.js";

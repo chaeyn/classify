@@ -4,7 +4,7 @@ import { chmod, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import type { ImportStage, Params, Result } from "@chaeyn/maru-protocol";
+import type { ImportStage, Params, Result } from "@chaeyn/classify-protocol";
 import { writeAudit } from "../../approvals/audit.js";
 import { newestSeq, withTransaction } from "../../db/database.js";
 import { text, textOrNull } from "../../db/rows.js";

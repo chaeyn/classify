@@ -1,6 +1,6 @@
 import * as RadioGroup from '@radix-ui/react-radio-group'
 import { useEffect, useRef, useState } from 'react'
-import type { WebSearchProvider } from '@chaeyn/maru-protocol'
+import type { WebSearchProvider } from '@chaeyn/classify-protocol'
 import type {
   UsageAgentName,
   UsageAgentView,
@@ -525,7 +525,7 @@ function UsageMeter({
 }
 
 function sourceFromWindow(): UsageSource | null {
-  const usage = window.maru?.usage
+  const usage = window.classify?.usage
   if (!usage) return null
   return {
     watch: (listener) => usage.onList(listener),

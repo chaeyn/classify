@@ -135,7 +135,7 @@ function stubSetup(initial: GetStartedPrefs) {
     },
     onChanged: () => () => undefined,
   }
-  ;(window as unknown as { maru?: unknown }).maru = { setup, runs }
+  ;(window as unknown as { classify?: unknown }).classify = { setup, runs }
   return setup
 }
 
@@ -158,9 +158,9 @@ function stubExtras() {
     snapshot: vi.fn(async () => ({ state: 'ready', connectors: [] })),
     onChange: vi.fn(() => () => undefined),
   } as unknown as ServerConnectorsApi
-  const maru = (window as unknown as { maru?: Record<string, unknown> }).maru ?? {}
-  Object.assign(maru, { websearch, typesafe, serverConnectors })
-  ;(window as unknown as { maru?: unknown }).maru = maru
+  const classify = (window as unknown as { classify?: Record<string, unknown> }).classify ?? {}
+  Object.assign(classify, { websearch, typesafe, serverConnectors })
+  ;(window as unknown as { classify?: unknown }).classify = classify
 }
 
 function renderConversation(
@@ -195,7 +195,7 @@ function renderConversation(
 describe('Conversation with Get started', () => {
   afterEach(() => {
     cleanup()
-    delete (window as unknown as { maru?: unknown }).maru
+    delete (window as unknown as { classify?: unknown }).classify
   })
 
   it('shows the steps on a new install and goes back to the empty state after Skip', async () => {

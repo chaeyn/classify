@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SUGGESTION_KINDS } from "@chaeyn/maru-protocol";
+import { SUGGESTION_KINDS } from "@chaeyn/classify-protocol";
 import { BASE_CONFIDENCE } from "../reply-learning.js";
 import { CASES } from "./cases.js";
 import {

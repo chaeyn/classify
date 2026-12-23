@@ -34,7 +34,7 @@ function useOfferedUpdate(fake: ReturnType<typeof fakeSidebarUpdate>) {
   })
   useEffect(() => {
     if (fake) return
-    const api = window.maru?.updater
+    const api = window.classify?.updater
     if (!api) return
     let active = true
     let receivedChange = false
@@ -114,7 +114,7 @@ function DownloadPercentage({ percent }: { percent: number }) {
 
 async function workspaceRunning(): Promise<boolean> {
   try {
-    const list = window.maru?.runs?.list
+    const list = window.classify?.runs?.list
     if (!list) return false
     const listing = await list()
     return Boolean(listing?.runs.some((run) => run.state === 'running'))
@@ -145,7 +145,7 @@ export function SidebarUpdateButton({ hintSide = 'top' }: { hintSide?: HintSide 
       setDialog(false)
       setProblem(null)
       setFailure(null)
-      const api = window.maru?.updater
+      const api = window.classify?.updater
       if (fake || !api || !target) return
       const waitingRows = sidebarUpdateWaiting(offeredUpdate)
       try {
@@ -228,7 +228,7 @@ export function SidebarUpdateButton({ hintSide = 'top' }: { hintSide?: HintSide 
                 type="button"
                 className="sidebar-update-hint-retry"
                 onClick={() => {
-                  if (line.retry !== null) void window.maru?.updater?.updateDevice(line.retry)
+                  if (line.retry !== null) void window.classify?.updater?.updateDevice(line.retry)
                 }}
               >
                 {translate('sidebar.update.retry')}

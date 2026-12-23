@@ -122,12 +122,12 @@ beforeEach(() => {
       },
     },
   }
-  Object.defineProperty(window, 'maru', { configurable: true, value: bridge })
+  Object.defineProperty(window, 'classify', { configurable: true, value: bridge })
 })
 
 afterEach(() => {
   cleanup()
-  Reflect.deleteProperty(window, 'maru')
+  Reflect.deleteProperty(window, 'classify')
   push = null
 })
 

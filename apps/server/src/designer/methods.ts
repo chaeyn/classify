@@ -1,4 +1,4 @@
-import type { Params, Result } from "@chaeyn/maru-protocol";
+import type { Params, Result } from "@chaeyn/classify-protocol";
 import type { Caller, Services } from "../protocol/dispatch.js";
 import { applyDesigner, dismissDesigner } from "./apply.js";
 import { recommendDesigner } from "./recommend.js";

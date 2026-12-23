@@ -1,4 +1,4 @@
-import type { Account } from '@chaeyn/maru-protocol'
+import type { Account } from '@chaeyn/classify-protocol'
 import { describe, expect, it } from 'vitest'
 import {
   SUBSCRIPTION_ENGINE_LIST,

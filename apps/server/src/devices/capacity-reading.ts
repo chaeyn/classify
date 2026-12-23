@@ -1,5 +1,5 @@
 import { availableParallelism, loadavg, totalmem } from "node:os";
-import type { DeviceCapacity } from "@chaeyn/maru-protocol";
+import type { DeviceCapacity } from "@chaeyn/classify-protocol";
 import { availableMemory } from "./available-memory.js";
 
 const BYTES_PER_GIGABYTE = 1024 ** 3;

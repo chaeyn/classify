@@ -43,7 +43,7 @@ export type ClientHandlers = {
   onReset: () => void;
 };
 
-export class MaruClient {
+export class ClassifyClient {
   private socket: WebSocket | null = null;
   private nextId = 1;
   private pending = new Map<number, Pending>();
@@ -278,7 +278,7 @@ export function checkAddress(pairing: Pairing, identity: Identity): Promise<stri
       probe.stop();
       resolve(failure);
     };
-    const probe = new MaruClient(pairing, identity, {
+    const probe = new ClassifyClient(pairing, identity, {
       onState: (state) => {
         if (state.kind === 'connected') finish(null);
         else if (state.kind === 'refused') finish(state.message);

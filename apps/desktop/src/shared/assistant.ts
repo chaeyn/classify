@@ -18,7 +18,7 @@ import type {
   TeamPlan,
   TeamRoute,
   WebSearchSuggestions,
-} from '@chaeyn/maru-protocol'
+} from '@chaeyn/classify-protocol'
 import { t } from './i18n'
 import type {
   ModelChainsView,
@@ -26,7 +26,7 @@ import type {
   SaveModelChainInput,
   SaveModelChainResult,
 } from './model-chains'
-import type { MaruServerStatus } from './connection'
+import type { ClassifyServerStatus } from './connection'
 import type { MediaUploadApi } from './media-upload'
 import type { RoutineScheduleKind } from './routine-schedule'
 import type { SaveTeamInput, ServerTeam, TeamResult } from './teams'
@@ -58,7 +58,7 @@ export function mainSessionKey(agentId: string): string {
   return `agent:${agentId}:main`
 }
 
-export function isHistoricalMaruChat(sessionKey: string): boolean {
+export function isHistoricalClassifyChat(sessionKey: string): boolean {
   return /^agent:[^:]+:maru-/.test(sessionKey)
 }
 
@@ -253,7 +253,7 @@ export type AssistantIndex = {
   routines: Routine[]
   serverPaired?: boolean
   serverTeams?: ServerTeam[]
-  server?: MaruServerStatus
+  server?: ClassifyServerStatus
   serverDataId?: string
 }
 

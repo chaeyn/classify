@@ -1,4 +1,4 @@
-import type { TypesafeState } from "@chaeyn/maru-protocol";
+import type { TypesafeState } from "@chaeyn/classify-protocol";
 import { UsageError } from "../daemon/errors.js";
 import { readApiKey } from "./account.js";
 import { callMethod } from "./client.js";

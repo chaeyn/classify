@@ -7,7 +7,7 @@ import {
   type TtsPiece,
   type VoiceInstallTarget,
   type VoiceStatus,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import type { AccountLog } from "../accounts/accounts.js";
 import { MethodError } from "../protocol/errors.js";
 import {

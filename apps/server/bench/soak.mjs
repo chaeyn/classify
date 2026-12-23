@@ -11,7 +11,7 @@ import process from "node:process";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { WebSocket, WebSocketServer } from "ws";
-import { ConnectSession, PATH_RANK, fromBase64url, generateNoiseKeypair } from "@chaeyn/maru-protocol/connect";
+import { ConnectSession, PATH_RANK, fromBase64url, generateNoiseKeypair } from "@chaeyn/classify-protocol/connect";
 import * as Y from "yjs";
 import { startFakeModel } from "./fake-model.mjs";
 
@@ -340,7 +340,7 @@ async function editDocument(socketPath, docs, botId, text) {
 
 async function main() {
   const options = parseArgs(process.argv.slice(2));
-  if (!existsSync(bin)) throw new Error(`missing ${bin}. Run: npm run build -w @chaeyn/maru-server`);
+  if (!existsSync(bin)) throw new Error(`missing ${bin}. Run: npm run build -w @chaeyn/classify-server`);
   const home = mkdtempSync(path.join(tmpdir(), "maru-bench-soak-"));
   const dataDir = path.join(home, "maru");
   const credentials = mkdtempSync(path.join(tmpdir(), "maru-bench-soak-cred-"));

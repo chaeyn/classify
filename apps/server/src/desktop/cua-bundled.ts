@@ -162,7 +162,7 @@ async function statusAsEmbedded(base: CommandRunner, route: CuaDriverRoute, path
 
 async function grantAsHost(base: CommandRunner, route: CuaDriverRoute): Promise<CommandResult> {
   const accessibility = await base("/usr/bin/osascript", ["-l", "JavaScript", "-e", AX_PROMPT]);
-  const dir = await mkdtemp(join(tmpdir(), "maru-cua-grant-"));
+  const dir = await mkdtemp(join(tmpdir(), "classify-cua-grant-"));
   try {
     await base("/usr/sbin/screencapture", ["-x", join(dir, "probe.png")]);
   } finally {

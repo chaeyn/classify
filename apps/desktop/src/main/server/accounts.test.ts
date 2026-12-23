@@ -1,15 +1,15 @@
 import { generateKeyPairSync, sign as signBytes } from 'node:crypto'
-import { FeatureMissingError, type Account } from '@chaeyn/maru-protocol'
+import { FeatureMissingError, type Account } from '@chaeyn/classify-protocol'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { MaruServerStatus } from '../../shared/connection'
+import type { ClassifyServerStatus } from '../../shared/connection'
 import {
   createServerAccountsService,
   freeAccountId,
   signInPhaseOf,
   type ServerAccountSource,
 } from './accounts'
-import { connectMaruServer, type MaruServerClient } from './client'
-import { FakeMaruServer } from './fake-server'
+import { connectClassifyServer, type ClassifyServerClient } from './client'
+import { FakeClassifyServer } from './fake-server'
 
 function testIdentity() {
   const { publicKey, privateKey } = generateKeyPairSync('ed25519')
@@ -25,8 +25,8 @@ function testIdentity() {
 function sourceForClient(
   serverId: string,
   url: string,
-  client: MaruServerClient,
-  statusRef: { current: MaruServerStatus },
+  client: ClassifyServerClient,
+  statusRef: { current: ClassifyServerStatus },
   onEventListeners: Set<
     (frame: Parameters<Parameters<ServerAccountSource['onEvent']>[0]>[0]) => void
   >,
@@ -49,8 +49,8 @@ function sourceForClient(
 }
 
 describe('createServerAccountsService', () => {
-  const servers: FakeMaruServer[] = []
-  const clients: MaruServerClient[] = []
+  const servers: FakeClassifyServer[] = []
+  const clients: ClassifyServerClient[] = []
 
   afterEach(async () => {
     for (const client of clients.splice(0)) client.stop()
@@ -58,17 +58,17 @@ describe('createServerAccountsService', () => {
   })
 
   async function connectServer(serverId: string, primaryName: string) {
-    const server = await FakeMaruServer.start()
+    const server = await FakeClassifyServer.start()
     servers.push(server)
     server.setPrimaryDevice(primaryName)
     const identity = testIdentity()
     const device = server.addDevice(identity.publicKey)
-    const statusRef: { current: MaruServerStatus } = { current: { kind: 'connecting' } }
+    const statusRef: { current: ClassifyServerStatus } = { current: { kind: 'connecting' } }
     const eventListeners = new Set<
       (frame: Parameters<Parameters<ServerAccountSource['onEvent']>[0]>[0]) => void
     >()
     const statusListeners = new Set<() => void>()
-    const client = connectMaruServer({
+    const client = connectClassifyServer({
       url: server.url,
       device,
       sign: identity.sign,

@@ -20,7 +20,7 @@ import {
   type MethodName,
   type ResponseFrame,
   type Result,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import { callMethod } from "../cli/client.js";
 import { run } from "../cli/run.js";
 import { DATABASE_FILENAME, FILE_MODE } from "../daemon/paths.js";

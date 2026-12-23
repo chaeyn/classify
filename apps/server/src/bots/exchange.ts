@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { exchange, parse, type Exchange } from "@chaeyn/maru-protocol";
+import { exchange, parse, type Exchange } from "@chaeyn/classify-protocol";
 import { text } from "../db/rows.js";
 
 ;

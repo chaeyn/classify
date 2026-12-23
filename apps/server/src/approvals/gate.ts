@@ -1,4 +1,4 @@
-import type { MethodName, Params } from "@chaeyn/maru-protocol";
+import type { MethodName, Params } from "@chaeyn/classify-protocol";
 import { deletedWithKey } from "../bots/bots.js";
 import {
   botApplyResult,

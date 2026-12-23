@@ -135,7 +135,7 @@ AsyncCall *createPromise(napi_env env, PromiseKind kind, napi_value *promise) {
     return nullptr;
   }
   napi_value name;
-  napi_create_string_utf8(env, "maruSpeech", NAPI_AUTO_LENGTH, &name);
+  napi_create_string_utf8(env, "classifySpeech", NAPI_AUTO_LENGTH, &name);
   if (napi_create_threadsafe_function(env, nullptr, nullptr, name, 0, 1, call, asyncFinalize, call,
                                       callAsyncJs, &call->tsfn) != napi_ok) {
     delete call;
@@ -232,7 +232,7 @@ void speechFinished(const char *text, const char *error, void *context) {
   std::unique_ptr<FinishContext> ctx(static_cast<FinishContext *>(context));
   forgetSession(ctx->entry);
   void *handle = ctx->entry->handle.exchange(nullptr);
-  if (handle != nullptr) maru_speech_release(handle);
+  if (handle != nullptr) classify_speech_release(handle);
   releasePartial(ctx->entry.get());
   auto *result = new AsyncResult();
   if (error != nullptr) {
@@ -253,7 +253,7 @@ void speechChecked(int supported, void *context) {
 }
 
 napi_value isSupported(napi_env env, napi_callback_info) {
-  return boolValue(env, maru_speech_supported() != 0);
+  return boolValue(env, classify_speech_supported() != 0);
 }
 
 napi_value localeSupported(napi_env env, napi_callback_info info) {
@@ -272,7 +272,7 @@ napi_value localeSupported(napi_env env, napi_callback_info info) {
   AsyncCall *call = createPromise(env, PromiseKind::CheckLocale, &promise);
   if (call == nullptr) return nullptr;
   auto *ctx = new CheckContext{call};
-  maru_speech_check_locale(locale.UTF8String, speechChecked, ctx);
+  classify_speech_check_locale(locale.UTF8String, speechChecked, ctx);
   return promise;
 }
 
@@ -296,7 +296,7 @@ napi_value start(napi_env env, napi_callback_info info) {
   auto entry = std::make_shared<SessionEntry>();
   entry->id = "native-" + std::to_string(++gNextSession);
   napi_value name;
-  napi_create_string_utf8(env, "maruSpeechPartial", NAPI_AUTO_LENGTH, &name);
+  napi_create_string_utf8(env, "classifySpeechPartial", NAPI_AUTO_LENGTH, &name);
   if (napi_create_threadsafe_function(env, args[1], nullptr, name, 0, 1, nullptr, nullptr, nullptr,
                                       callPartialJs, &entry->partialTsfn) != napi_ok) {
     auto *result = new AsyncResult();
@@ -312,7 +312,7 @@ napi_value start(napi_env env, napi_callback_info info) {
     gSessions.emplace(entry->id, entry);
   }
   auto *ctx = new StartContext{call, entry};
-  maru_speech_start(locale.UTF8String, speechPartial, entry.get(), speechStarted, ctx);
+  classify_speech_start(locale.UTF8String, speechPartial, entry.get(), speechStarted, ctx);
   return promise;
 }
 
@@ -364,7 +364,7 @@ napi_value push(napi_env env, napi_callback_info info) {
     napi_throw_error(env, nullptr, "No such speech session");
     return nullptr;
   }
-  maru_speech_push(handle, bytes, length);
+  classify_speech_push(handle, bytes, length);
   return nullptr;
 }
 
@@ -393,7 +393,7 @@ napi_value finish(napi_env env, napi_callback_info info) {
     return promise;
   }
   auto *ctx = new FinishContext{call, entry};
-  maru_speech_finish(handle, speechFinished, ctx);
+  classify_speech_finish(handle, speechFinished, ctx);
   return promise;
 }
 
@@ -408,7 +408,7 @@ napi_value cancel(napi_env env, napi_callback_info info) {
   auto entry = takeSession(std::string(session.UTF8String));
   if (entry) {
     void *handle = entry->handle.exchange(nullptr);
-    if (handle != nullptr) maru_speech_cancel(handle);
+    if (handle != nullptr) classify_speech_cancel(handle);
     releasePartial(entry.get());
   }
   return nullptr;

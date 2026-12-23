@@ -60,7 +60,7 @@ export type PairErrorKey =
   | 'pair.error.409'
   | 'pair.error.access'
   | 'pair.error.failed'
-  | 'pair.error.notMaru'
+  | 'pair.error.notClassify'
   | 'pair.error.unreachable';
 
 export type PairFailure = {
@@ -80,5 +80,5 @@ export function mapPairNetworkError(message: string): PairFailure {
 }
 
 export function mapPairBodyError(status: number, type: string): PairFailure {
-  return { key: 'pair.error.notMaru', params: { status, type } };
+  return { key: 'pair.error.notClassify', params: { status, type } };
 }

@@ -6,7 +6,7 @@ import {
   sign,
   type KeyObject,
 } from 'node:crypto'
-import { noiseKeypairFromPrivate, type NoiseKeypair } from '@chaeyn/maru-protocol/connect'
+import { noiseKeypairFromPrivate, type NoiseKeypair } from '@chaeyn/classify-protocol/connect'
 import type { SecretBox, SettingsFile } from './config'
 
 export type DeviceRegistry = {

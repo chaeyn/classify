@@ -1,4 +1,4 @@
-import { isPlainObject } from "@chaeyn/maru-protocol";
+import { isPlainObject } from "@chaeyn/classify-protocol";
 
 const CONFIRMATION_TOKEN = "confirmation token";
 

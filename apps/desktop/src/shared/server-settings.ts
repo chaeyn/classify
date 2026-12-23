@@ -1,4 +1,4 @@
-import type { HandoffDefault, ReplyStyle } from '@chaeyn/maru-protocol'
+import type { HandoffDefault, ReplyStyle } from '@chaeyn/classify-protocol'
 import {
   avatarColor,
   colorSlotOf,

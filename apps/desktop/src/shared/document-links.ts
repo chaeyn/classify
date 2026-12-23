@@ -1,9 +1,10 @@
-import type { DocumentRecord } from '@chaeyn/maru-protocol'
+import type { DocumentRecord } from '@chaeyn/classify-protocol'
 import { nfc } from './nfc'
 
 const DOCUMENT_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/
 const WIKI = /(!?)\[\[([^[\]\n]+)\]\]/g
-const MARU_LINK = /(!?)\[([^\]]*)\]\(maru:\/\/document\/([A-Za-z0-9][A-Za-z0-9._:-]*)(#[^)\s]*)?\)/g
+const DOCUMENT_LINK =
+  /(!?)\[([^\]]*)\]\(maru:\/\/document\/([A-Za-z0-9][A-Za-z0-9._:-]*)(#[^)\s]*)?\)/g
 
 export type LinkTarget = {
   readonly id: string
@@ -119,7 +120,7 @@ export type DrawnLink = {
 
 export function findDocumentLinks(body: string): DrawnLink[] {
   const found: DrawnLink[] = []
-  for (const match of body.matchAll(MARU_LINK)) {
+  for (const match of body.matchAll(DOCUMENT_LINK)) {
     const raw = match[0]
     const index = match.index
     if (index === undefined) continue
@@ -253,7 +254,7 @@ export function backlinksIn(
   const mentions: DocumentBacklink[] = []
   for (const document of documents) {
     if (document.id === id || document.trashed) continue
-    collectMaru(document, id, links)
+    collectDocumentLink(document, id, links)
     collectWiki(document, id, self, targets, links, mentions)
   }
   return { links, mentions }
@@ -314,8 +315,12 @@ function snippetOf(document: CachedDocument, words: readonly string[]): string {
   return document.title
 }
 
-function collectMaru(document: CachedDocument, id: string, links: DocumentBacklink[]): void {
-  for (const match of document.body.matchAll(MARU_LINK)) {
+function collectDocumentLink(
+  document: CachedDocument,
+  id: string,
+  links: DocumentBacklink[],
+): void {
+  for (const match of document.body.matchAll(DOCUMENT_LINK)) {
     if (match[3] !== id || !DOCUMENT_ID.test(id)) continue
     const embed = match[1] === '!'
     links.push({

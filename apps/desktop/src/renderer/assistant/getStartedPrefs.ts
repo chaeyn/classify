@@ -45,7 +45,7 @@ function getStartedApi(): GetStartedApi | null {
     fake ??= createFakeGetStarted(query.get('fakeEmpty') === '1')
     return fake
   }
-  const setup = window.maru?.setup
+  const setup = window.classify?.setup
   if (!setup?.getStarted || !setup.closeGetStarted || !setup.reopenGetStarted) return null
   return {
     get: () => setup.getStarted?.() ?? Promise.resolve(GET_STARTED_OPEN),

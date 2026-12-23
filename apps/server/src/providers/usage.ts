@@ -1,4 +1,4 @@
-import type { UsageWindow } from "@chaeyn/maru-protocol";
+import type { UsageWindow } from "@chaeyn/classify-protocol";
 
 const DECIMAL = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i;
 const WHOLE = /^\d{1,12}$/;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PERMISSION_MODES } from "@chaeyn/maru-protocol";
+import { PERMISSION_MODES } from "@chaeyn/classify-protocol";
 import { acceptKeys, ENGINES, launchArgs, modelArgs, screenMatch, screenPrompt, type EnginePrompt } from "./worker.js";
 
 const CLAUDE_TRUST = ` Accessing workspace:

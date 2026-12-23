@@ -1,4 +1,4 @@
-import { METHODS, parse, type FeatureMissing, type TypesafeState } from '@chaeyn/maru-protocol'
+import { METHODS, parse, type FeatureMissing, type TypesafeState } from '@chaeyn/classify-protocol'
 
 export const TYPESAFE_CHANNELS = {
   get: 'typesafe:get',

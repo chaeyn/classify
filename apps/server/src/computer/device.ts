@@ -1,4 +1,4 @@
-import type { DeviceResult } from "@chaeyn/maru-protocol";
+import type { DeviceResult } from "@chaeyn/classify-protocol";
 import { cuaFailure, parseCuaReply, refusalCode, type MacReply } from "../desktop/mac-reply.js";
 import { CUA_DRIVER_INSTALL, CUA_DRIVER_PIN, pinnedRelease } from "../desktop/mac-pin.js";
 import { parseGuide, parsePermissions, parsePermissionTarget } from "../desktop/mac-permissions.js";

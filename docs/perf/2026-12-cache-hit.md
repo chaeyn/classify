@@ -17,7 +17,7 @@ This half adds one check. After each scenario, the bench looks for Claude Code s
 Run it with:
 
 ```sh
-npm run build -w @chaeyn/maru-server
+npm run build -w @chaeyn/classify-server
 npm run bench:tokens -- --runs 3 --json after.json --compare before.json --dump <folder>
 ```
 
@@ -108,7 +108,7 @@ A resumed SDK session and a live Claude session hold whole results in any case, 
 `MARU_COMMANDS_TEXT` is 418 tokens shorter, 1,994 → 1,576. The rules that the bot follows without being asked are unchanged: the opening progress note, `maru send` with `--progress` and `--quiet`, `maru ask --option`, the SOUL and facts upkeep, and the approval rule. The text now says that `skill:maru` has the full syntax of every command. These details left the text. Each of them is in `skills/maru/SKILL.md`:
 
 - The contents of a self-contained `.html` file, and the folder with `index.html` that can be sent the same way.
-- The paragraph on `window.maru.sendPrompt(text)`.
+- The paragraph on `window.classify.sendPrompt(text)`.
 - The targets of `maru ask --secret`, the `--check` kinds, the web search key targets, and the "Saved or Cancelled" reply.
 - `--cwd` and `--timeout` of `maru device exec`, its examples (`gh secret set`, `wrangler login`), and the 3-minute wait.
 - "such as a mail attachment a connector saved" for `maru doc text`.

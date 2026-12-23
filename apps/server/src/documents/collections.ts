@@ -1,5 +1,5 @@
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
-import { stableJson, type Params, type Result } from "@chaeyn/maru-protocol";
+import { stableJson, type Params, type Result } from "@chaeyn/classify-protocol";
 import type * as Y from "yjs";
 import { appendEvent } from "../db/database.js";
 import { text, textOrNull, type Row } from "../db/rows.js";

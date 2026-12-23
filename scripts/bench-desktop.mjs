@@ -473,8 +473,8 @@ export function pageReady() {
   return new Promise((resolve, reject) => {
     const deadline = performance.now() + 30_000;
     const check = () => {
-      const thread = performance.getEntriesByName("maru:thread-ready")[0];
-      const render = performance.getEntriesByName("maru:app-render")[0];
+      const thread = performance.getEntriesByName("classify:thread-ready")[0];
+      const render = performance.getEntriesByName("classify:app-render")[0];
       const composer = document.querySelector(".composer-input");
       if (thread && render && composer) {
         const paint = performance
@@ -579,8 +579,8 @@ export function switchBot(slot, mac, expectThread) {
   return new Promise((resolve, reject) => {
     const count = (name) => performance.getEntriesByName(name).length;
     const before = {
-      ready: count("maru:thread-ready"),
-      complete: count("maru:thread-complete"),
+      ready: count("classify:thread-ready"),
+      complete: count("classify:thread-complete"),
     };
     const start = performance.now();
     window.dispatchEvent(
@@ -603,13 +603,13 @@ export function switchBot(slot, mac, expectThread) {
     }
     let ready = null;
     const check = () => {
-      if (ready === null && count("maru:thread-ready") > before.ready) {
+      if (ready === null && count("classify:thread-ready") > before.ready) {
         ready = -1;
         frames((elapsed) => {
           ready = elapsed;
         });
       }
-      if (ready > 0 && count("maru:thread-complete") > before.complete) {
+      if (ready > 0 && count("classify:thread-complete") > before.complete) {
         frames((complete) => resolve({ ready, complete }));
       } else if (performance.now() - start > 30_000) {
         reject(new Error(`bot ${slot} never opened`));
@@ -857,7 +857,7 @@ export function sendThroughBridge(sessionKey) {
   return async (cdp) => async () => {
     const result = await cdp.evaluate(
       (key) =>
-        window.maru.assistant.send({
+        window.classify.assistant.send({
           sessionKey: key,
           text: "benchmark",
           attachments: [],
@@ -991,11 +991,11 @@ async function measureLongThread(
 }
 
 export async function loadServerFakes() {
-  const [{ FakeMaruServer }, text] = await Promise.all([
+  const [{ FakeClassifyServer }, text] = await Promise.all([
     import(pathToFileURL(fakeServerModule).href),
     import(pathToFileURL(fakeTextModule).href),
   ]);
-  return { FakeMaruServer, text };
+  return { FakeClassifyServer, text };
 }
 
 export function seedServer(server, messages, text) {
@@ -1071,7 +1071,7 @@ export async function pairServer(server) {
     const app = await launch({ fake: false, home });
     try {
       const result = await app.cdp.evaluate(
-        (url, code) => window.maru.connection.maruServer.pair({ url, code }),
+        (url, code) => window.classify.connection.classifyServer.pair({ url, code }),
         server.url,
         server.issueCode("bench-box"),
       );
@@ -1097,7 +1097,7 @@ export function benchReplies(text) {
 }
 
 export async function withServer(fakes, messages, work, replies = null) {
-  const server = await fakes.FakeMaruServer.start();
+  const server = await fakes.FakeClassifyServer.start();
   let home = null;
   try {
     seedServer(server, messages, fakes.text);
@@ -1455,7 +1455,7 @@ async function main() {
     console.log("==> building apps/desktop");
     const build = spawnSync(
       "npm",
-      ["run", "build", "-w", "@chaeyn/maru-desktop"],
+      ["run", "build", "-w", "@chaeyn/classify-desktop"],
       {
         cwd: root,
         stdio: ["ignore", "ignore", "inherit"],

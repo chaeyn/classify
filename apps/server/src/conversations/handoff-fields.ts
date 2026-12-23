@@ -1,4 +1,4 @@
-import { handoffBrief, handoffLink, parse, type HandoffBrief, type HandoffLink } from "@chaeyn/maru-protocol";
+import { handoffBrief, handoffLink, parse, type HandoffBrief, type HandoffLink } from "@chaeyn/classify-protocol";
 
 ;
 

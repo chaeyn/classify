@@ -1,4 +1,4 @@
-import type { ReplySuggestion } from '@chaeyn/maru-protocol'
+import type { ReplySuggestion } from '@chaeyn/classify-protocol'
 import type { ReplySuggestApi } from '../../shared/reply-suggest'
 
 export type FakeReplySuggestKind = 'short' | 'long'

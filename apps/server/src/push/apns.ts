@@ -1,5 +1,5 @@
 import { connect, constants, type ClientHttp2Session } from "node:http2";
-import type { PushEnvironment } from "@chaeyn/maru-protocol";
+import type { PushEnvironment } from "@chaeyn/classify-protocol";
 
 export type ApnsOrigins = Readonly<Record<PushEnvironment, string>>;
 

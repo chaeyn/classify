@@ -3,7 +3,7 @@ import { chmod, mkdir, rm, statfs, writeFile } from "node:fs/promises";
 import { userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { PROTOCOL_VERSION } from "@chaeyn/maru-protocol";
+import { PROTOCOL_VERSION } from "@chaeyn/classify-protocol";
 import { errorCode } from "../daemon/errors.js";
 import {
   DATABASE_FILENAME,

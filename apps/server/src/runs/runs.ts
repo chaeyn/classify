@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { closeSync, openSync, readSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import type { Device, Params, Result, Run } from "@chaeyn/maru-protocol";
+import type { Device, Params, Result, Run } from "@chaeyn/classify-protocol";
 import {
   createLocalExec,
   createLocalSource,
@@ -24,7 +24,7 @@ import {
   type RunId,
   type RunRecord,
   type RunsSource,
-} from "@chaeyn/maru-runner";
+} from "@chaeyn/classify-runner";
 import { writeAudit } from "../approvals/audit.js";
 import { appendEvent, withTransaction } from "../db/database.js";
 import { listDevices, readDevice } from "../devices/devices.js";

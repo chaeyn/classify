@@ -16,7 +16,7 @@ import {
   textAfterRevert,
   trimDocumentRevisions,
 } from "./revisions.js";
-import { applyTextDiff } from "@chaeyn/maru-protocol";
+import { applyTextDiff } from "@chaeyn/classify-protocol";
 import { closeDocumentStore, forgetDocuments, documentStore } from "./store.js";
 
 const local = { kind: "local" as const };

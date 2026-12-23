@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { parse, wake as wakeSchema, type Params, type Wake } from "@chaeyn/maru-protocol";
+import { parse, wake as wakeSchema, type Params, type Wake } from "@chaeyn/classify-protocol";
 import { withTransaction } from "../db/database.js";
 import { int, text, textOrNull, type Row } from "../db/rows.js";
 import { startTurn, type LoopHost } from "../loop/engine.js";

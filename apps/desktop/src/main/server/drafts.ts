@@ -1,4 +1,4 @@
-import { isPlainObject, type Approval } from '@chaeyn/maru-protocol'
+import { isPlainObject, type Approval } from '@chaeyn/classify-protocol'
 import type { DraftCard, Message } from '../../shared/assistant'
 import { observedText, toDraftPreview } from '../../shared/draft'
 

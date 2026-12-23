@@ -1,7 +1,7 @@
-import type { MaruBridge } from '../../shared/bridge'
+import type { ClassifyBridge } from '../../shared/bridge'
 
 declare global {
   interface Window {
-    readonly maru: MaruBridge
+    readonly classify: ClassifyBridge
   }
 }

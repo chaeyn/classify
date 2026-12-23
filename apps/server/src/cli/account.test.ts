@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Account, UsageWindow } from "@chaeyn/maru-protocol";
+import type { Account, UsageWindow } from "@chaeyn/classify-protocol";
 import { UsageError } from "../daemon/errors.js";
 import { formatAccounts, parseAccountArgs, usagePhrase } from "./account.js";
 

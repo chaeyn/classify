@@ -1,10 +1,10 @@
-import type { ShellExec } from '@chaeyn/maru-runner'
+import type { ShellExec } from '@chaeyn/classify-runner'
 import { describe, expect, it, vi } from 'vitest'
 import {
   installFailureReason,
-  installMaruServer,
+  installClassifyServer,
   localInstallRun,
-  MARU_SERVER_LOCAL_URL,
+  CLASSIFY_SERVER_LOCAL_URL,
   parsePairCode,
   parseServerProbe,
   SERVER_INSTALL_ARGS,
@@ -51,11 +51,11 @@ function deps(overrides: Partial<ServerInstallDeps> & { installed?: boolean } = 
   return { deps: { ...base, ...overrides }, run, pair, lines }
 }
 
-describe('installMaruServer', () => {
+describe('installClassifyServer', () => {
   it('runs the shipped script with --server, streams its lines, and pairs over loopback', async () => {
     const t = deps()
-    const outcome = await installMaruServer(t.deps)
-    expect(outcome).toEqual({ kind: 'paired', url: MARU_SERVER_LOCAL_URL, installed: true })
+    const outcome = await installClassifyServer(t.deps)
+    expect(outcome).toEqual({ kind: 'paired', url: CLASSIFY_SERVER_LOCAL_URL, installed: true })
     expect(t.run).toHaveBeenCalledWith(
       SCRIPT,
       SERVER_INSTALL_ARGS,
@@ -64,7 +64,7 @@ describe('installMaruServer', () => {
     )
     expect(SERVER_INSTALL_ARGS).toContain('--server')
     expect(t.lines).toContain('maru install: done (server)')
-    expect(t.pair).toHaveBeenCalledWith({ url: MARU_SERVER_LOCAL_URL, code: 'test-code' })
+    expect(t.pair).toHaveBeenCalledWith({ url: CLASSIFY_SERVER_LOCAL_URL, code: 'test-code' })
   })
 
   it('shows the script error when the install fails', async () => {
@@ -74,7 +74,7 @@ describe('installMaruServer', () => {
         'maru install: target=server\nmaru install: Maru Server needs Node 24 or newer; /usr/bin/node is 20.1.0. Upgrade Node and re-run.\n',
     }))
     const t = deps()
-    const outcome = await installMaruServer({ ...t.deps, target: { ...t.deps.target, run } })
+    const outcome = await installClassifyServer({ ...t.deps, target: { ...t.deps.target, run } })
     expect(outcome).toEqual({
       kind: 'failed',
       reason:
@@ -85,15 +85,15 @@ describe('installMaruServer', () => {
 
   it('skips the script when Maru Server is already installed and still pairs', async () => {
     const t = deps({ installed: true })
-    const outcome = await installMaruServer(t.deps)
-    expect(outcome).toEqual({ kind: 'paired', url: MARU_SERVER_LOCAL_URL, installed: false })
+    const outcome = await installClassifyServer(t.deps)
+    expect(outcome).toEqual({ kind: 'paired', url: CLASSIFY_SERVER_LOCAL_URL, installed: false })
     expect(t.run).not.toHaveBeenCalled()
     expect(t.lines[0]).toBe('Classify Server is already installed on This Mac (release v0.9.0).')
   })
 
   it('does not pair again when this computer is already paired', async () => {
     const t = deps({ installed: true, paired: () => 'wss://maru.example.com' })
-    const outcome = await installMaruServer(t.deps)
+    const outcome = await installClassifyServer(t.deps)
     expect(outcome).toEqual({
       kind: 'already-paired',
       url: 'wss://maru.example.com',
@@ -109,7 +109,7 @@ describe('installMaruServer', () => {
       return { exitCode: 143, stderr: 'Terminated\n' }
     })
     const t = deps()
-    const outcome = await installMaruServer({
+    const outcome = await installClassifyServer({
       ...t.deps,
       signal: controller.signal,
       target: { ...t.deps.target, run },
@@ -120,7 +120,7 @@ describe('installMaruServer', () => {
 
   it('installs on an ssh host without pairing over its loopback', async () => {
     const t = deps()
-    const outcome = await installMaruServer({
+    const outcome = await installClassifyServer({
       ...t.deps,
       target: { ...t.deps.target, label: 'test-box', local: false },
     })
@@ -130,7 +130,7 @@ describe('installMaruServer', () => {
 
   it('fails without running anything when the build has no installer script', async () => {
     const t = deps({ script: async () => null })
-    const outcome = await installMaruServer(t.deps)
+    const outcome = await installClassifyServer(t.deps)
     expect(outcome).toEqual({
       kind: 'failed',
       reason: 'This build of Classify does not include the installer script.',
@@ -141,7 +141,7 @@ describe('installMaruServer', () => {
   it('names pairing as the failed step when the server does not give a code', async () => {
     const installed = { value: true }
     const t = deps({ installed: true })
-    const outcome = await installMaruServer({
+    const outcome = await installClassifyServer({
       ...t.deps,
       target: { ...t.deps.target, exec: exec(installed, 'error: daemon not running\n') },
     })

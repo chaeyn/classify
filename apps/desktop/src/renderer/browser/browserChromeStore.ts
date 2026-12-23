@@ -28,7 +28,7 @@ function emit(): void {
 function ensureStarted(): void {
   if (started) return
   started = true
-  const api = window.maru?.browser
+  const api = window.classify?.browser
   if (!api) return
   void api.historyList().then((history) => {
     snapshot = { ...snapshot, history }

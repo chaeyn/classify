@@ -8,7 +8,7 @@ import {
   parse,
   PROTOCOL_VERSION,
   type PairRequest,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import {
   ConnectSession,
   fromBase64url,
@@ -16,7 +16,7 @@ import {
   memoryStreamPair,
   PATH_RANK,
   type ConnectIdentity,
-} from "@chaeyn/maru-protocol/connect";
+} from "@chaeyn/classify-protocol/connect";
 import { startDaemon, type RunningDaemon } from "../daemon/serve.js";
 import { findDeviceByPublicKey, pairDevice } from "../devices/devices.js";
 import { removeTempHomes, tempHome } from "../daemon/temp-home.test-util.js";

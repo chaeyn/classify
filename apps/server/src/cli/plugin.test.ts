@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { CatalogPlugin } from "@chaeyn/maru-protocol";
+import type { CatalogPlugin } from "@chaeyn/classify-protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { formatPlugins, readInstalledPluginVersions } from "./plugin.js";
 

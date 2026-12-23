@@ -1,4 +1,9 @@
-import type { FeatureMissing, HandoffRoute, RoutePart, RoutePartState } from '@chaeyn/maru-protocol'
+import type {
+  FeatureMissing,
+  HandoffRoute,
+  RoutePart,
+  RoutePartState,
+} from '@chaeyn/classify-protocol'
 import { useEffect, useState } from 'react'
 import type { HandoffApi, HandoffResult } from '../../shared/handoff'
 import { UpdateNeeded } from '../update/UpdateNeeded'

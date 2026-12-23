@@ -1,5 +1,5 @@
 import { chmod, readFile, rename, writeFile } from "node:fs/promises";
-import { integer, object, parse } from "@chaeyn/maru-protocol";
+import { integer, object, parse } from "@chaeyn/classify-protocol";
 import { DaemonError, errorCode } from "./errors.js";
 import { DEFAULT_PORT, FILE_MODE } from "./paths.js";
 

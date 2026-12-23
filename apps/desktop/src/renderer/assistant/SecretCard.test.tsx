@@ -35,11 +35,11 @@ const card = (
 
 afterEach(() => {
   cleanup()
-  Reflect.deleteProperty(window, 'maru')
+  Reflect.deleteProperty(window, 'classify')
 })
 
 function install(answer: (request: SecretAnswer) => Promise<SecretAnswerResult>) {
-  Object.defineProperty(window, 'maru', { configurable: true, value: { secrets: { answer } } })
+  Object.defineProperty(window, 'classify', { configurable: true, value: { secrets: { answer } } })
 }
 
 function renderCard(data: SecretCardData) {

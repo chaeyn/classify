@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { LOCAL_LOCATION, parseLocationId, type LocationId } from '../../shared/runs'
-import type { TmuxResult } from '@chaeyn/maru-runner'
+import type { TmuxResult } from '@chaeyn/classify-runner'
 import { createTmuxVersionCache, type TmuxVersionSource } from './tmuxVersion'
 
 function source(id: LocationId, tmux: TmuxVersionSource['tmux']): TmuxVersionSource {

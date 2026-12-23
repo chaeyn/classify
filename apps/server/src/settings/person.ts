@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { parse, personName } from "@chaeyn/maru-protocol";
+import { parse, personName } from "@chaeyn/classify-protocol";
 import { text } from "../db/rows.js";
 
 const PERSON_NAME_KEY = "person.name";

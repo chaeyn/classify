@@ -59,7 +59,7 @@ interface LiveQuality {
 interface BenchRow {
   readonly id: string;
   readonly broadcast: PostCount;
-  readonly maru: PostCount;
+  readonly classify: PostCount;
 }
 
 interface LiveRow {
@@ -265,7 +265,7 @@ export function buildReport(args: {
   const rowFor = (item: RouteCase): BenchRow => ({
     id: item.id,
     broadcast: countBroadcast(item, membersOf(item)),
-    maru: countPost(labelledRouting(item), membersOf(item)),
+    classify: countPost(labelledRouting(item), membersOf(item)),
   });
   const liveRow = (item: RouteCase): LiveRow => {
     const result = args.liveResults?.get(item.id);
@@ -297,7 +297,7 @@ export function buildReport(args: {
 interface SummaryRow {
   readonly label: string;
   readonly broadcast: string;
-  readonly maru: string;
+  readonly classify: string;
   readonly live: string;
 }
 
@@ -319,54 +319,54 @@ function allPerPost(total: Totals): string {
     : ((total.routerTokens + total.carriedTokens) / total.posts).toFixed(1);
 }
 
-function summaryRows(broadcast: Totals, maru: Totals, live: Totals | null, quality: LiveQuality | null): SummaryRow[] {
+function summaryRows(broadcast: Totals, classify: Totals, live: Totals | null, quality: LiveQuality | null): SummaryRow[] {
   const rows: SummaryRow[] = [
     {
       label: "Posts",
       broadcast: String(broadcast.posts),
-      maru: String(maru.posts),
+      classify: String(classify.posts),
       live: live === null ? "n/a" : String(live.posts),
     },
     {
       label: "Turns/post",
       broadcast: perPost(broadcast, (total) => total.turns),
-      maru: perPost(maru, (total) => total.turns),
+      classify: perPost(classify, (total) => total.turns),
       live: live === null ? "n/a" : perPost(live, (total) => total.turns),
     },
     {
       label: "Full-text tokens/post",
       broadcast: perPost(broadcast, (total) => total.fullTokens),
-      maru: perPost(maru, (total) => total.fullTokens),
+      classify: perPost(classify, (total) => total.fullTokens),
       live: live === null ? "n/a" : perPost(live, (total) => total.fullTokens),
     },
     {
       label: "One-line read tokens/post",
       broadcast: perPost(broadcast, (total) => total.gistTokens),
-      maru: perPost(maru, (total) => total.gistTokens),
+      classify: perPost(classify, (total) => total.gistTokens),
       live: live === null ? "n/a" : perPost(live, (total) => total.gistTokens),
     },
     {
       label: "Carried tokens/post",
       broadcast: perPost(broadcast, (total) => total.carriedTokens),
-      maru: perPost(maru, (total) => total.carriedTokens),
+      classify: perPost(classify, (total) => total.carriedTokens),
       live: live === null ? "n/a" : perPost(live, (total) => total.carriedTokens),
     },
     {
       label: "Router tokens/post",
       broadcast: "0",
-      maru: "n/a",
+      classify: "n/a",
       live: live === null ? "n/a" : routerPerPost(live),
     },
     {
       label: "Router + carried tokens/post",
       broadcast: perPost(broadcast, (total) => total.carriedTokens),
-      maru: "n/a",
+      classify: "n/a",
       live: live === null ? "n/a" : allPerPost(live),
     },
     {
       label: "Context pollution",
       broadcast: percent(broadcast.pollution),
-      maru: percent(maru.pollution),
+      classify: percent(classify.pollution),
       live: live === null ? "n/a" : percent(live.pollution),
     },
   ];
@@ -375,7 +375,7 @@ function summaryRows(broadcast: Totals, maru: Totals, live: Totals | null, quali
       {
         label: "Answer accuracy",
         broadcast: "n/a",
-        maru: "n/a",
+        classify: "n/a",
         live:
           quality.posts === 0
             ? "n/a"
@@ -384,7 +384,7 @@ function summaryRows(broadcast: Totals, maru: Totals, live: Totals | null, quali
       {
         label: "Work recall",
         broadcast: "n/a",
-        maru: "n/a",
+        classify: "n/a",
         live:
           quality.workNeeded === 0
             ? "n/a"
@@ -393,13 +393,13 @@ function summaryRows(broadcast: Totals, maru: Totals, live: Totals | null, quali
       {
         label: "Routed by Jev",
         broadcast: "n/a",
-        maru: "n/a",
+        classify: "n/a",
         live: `${String(quality.byJev)}/${String(quality.posts)}`,
       },
       {
         label: "Latency p50 / p95",
         broadcast: "n/a",
-        maru: "n/a",
+        classify: "n/a",
         live: `${quality.p50Ms.toFixed(0)} / ${quality.p95Ms.toFixed(0)} ms`,
       },
     );
@@ -408,9 +408,9 @@ function summaryRows(broadcast: Totals, maru: Totals, live: Totals | null, quali
 }
 
 function summaryTable(rows: readonly SummaryRow[], withLive: boolean): string {
-  const header = ["Metric", "Broadcast (computed)", "Maru (computed)", ...(withLive ? ["Maru (Jev live)"] : [])];
+  const header = ["Metric", "Broadcast (computed)", "Classify (computed)", ...(withLive ? ["Classify (Jev live)"] : [])];
   const body = rows.map((row) =>
-    [row.label, row.broadcast, row.maru, ...(withLive ? [row.live] : [])].join(" | "),
+    [row.label, row.broadcast, row.classify, ...(withLive ? [row.live] : [])].join(" | "),
   );
   return [`| ${header.join(" | ")} |`, `| ${header.map(() => "---").join(" | ")} |`, ...body.map((line) => `| ${line} |`)].join(
     "\n",
@@ -439,11 +439,11 @@ function postTable(rows: readonly BenchRow[], liveRows: readonly LiveRow[] | nul
     return [
       row.id,
       String(row.broadcast.turns),
-      String(row.maru.turns),
+      String(row.classify.turns),
       String(row.broadcast.carriedTokens),
-      String(row.maru.carriedTokens),
+      String(row.classify.carriedTokens),
       percent(pollutionOf(row.broadcast)),
-      percent(pollutionOf(row.maru)),
+      percent(pollutionOf(row.classify)),
       ...(withLive ? [live === undefined ? "n/a" : String(live.count.turns), answer] : []),
     ].join(" | ");
   });
@@ -456,21 +456,21 @@ function postTable(rows: readonly BenchRow[], liveRows: readonly LiveRow[] | nul
 
 function memberTable(
   broadcastCounts: readonly PostCount[],
-  maruCounts: readonly PostCount[],
+  classifyCounts: readonly PostCount[],
   liveCounts: readonly PostCount[] | null,
   withLive: boolean,
 ): string {
   const broadcast = new Map(memberPollution(broadcastCounts).map((entry) => [entry.bot, entry] as const));
-  const maru = new Map(memberPollution(maruCounts).map((entry) => [entry.bot, entry] as const));
+  const classifyMap = new Map(memberPollution(classifyCounts).map((entry) => [entry.bot, entry] as const));
   const live = new Map((liveCounts === null ? [] : memberPollution(liveCounts)).map((entry) => [entry.bot, entry] as const));
-  const header = ["Member", "Broadcast pollution", "Maru pollution", ...(withLive ? ["Live pollution"] : [])];
+  const header = ["Member", "Broadcast pollution", "Classify pollution", ...(withLive ? ["Live pollution"] : [])];
   const lines = [...broadcast].map(([bot, entry]) => {
-    const maruEntry = maru.get(bot);
+    const classifyEntry = classifyMap.get(bot);
     const liveEntry = live.get(bot);
     return [
       bot,
       percent(entry.pollution),
-      maruEntry === undefined ? "n/a" : percent(maruEntry.pollution),
+      classifyEntry === undefined ? "n/a" : percent(classifyEntry.pollution),
       ...(withLive ? [liveEntry === undefined ? "n/a" : percent(liveEntry.pollution)] : []),
     ].join(" | ");
   });
@@ -484,7 +484,7 @@ function memberTable(
 const METHOD = [
   "- **Set.** The labelled team-route eval set (`apps/server/src/conversations/team-route-eval/cases.test-util.ts`) and the synthetic threads in `threads.test-util.ts`. Every thread is fake data.",
   "- **Broadcast baseline.** Every member gets every post in full and starts a turn. There is no router call, so router tokens are 0.",
-  "- **Maru (computed).** The routing is the labelled answer, work, readers, and attention. A member that answers, works, or gets a reader turn carries the full post; a passive reader carries one line, `[team] person: <gist>`; a skipped member carries nothing. Turns are answer + work + reader turns.",
+  "- **Classify (computed).** The routing is the labelled answer, work, readers, and attention. A member that answers, works, or gets a reader turn carries the full post; a passive reader carries one line, `[team] person: <gist>`; a skipped member carries nothing. Turns are answer + work + reader turns.",
   "- **Live columns.** With `TYPESAFE_API_KEY`, each post runs through `decideTeamRoute` with the real TypeSafe Jev client. Router tokens are the input + output tokens TypeSafe reports. Carried tokens are computed from the live roles with the same tokenizer. Answer accuracy and work recall compare live roles with the labels.",
   "- **Tokenizer.** `estimateTokens` (`apps/server/src/loop/tokens.ts`): `ceil(ascii/4) + non-ascii characters`. It is an estimate, not a provider tokenizer, and both sides use it.",
   "- **Context pollution.** For each member, tokens from posts where that member is not labelled answer, orAnswer, reader, or worker, divided by all team-post tokens delivered to that member. The table aggregates total irrelevant tokens over total delivered tokens. Labelled readers and workers count as relevant.",
@@ -496,7 +496,7 @@ function limits(report: BenchReport): string[] {
   return [
     `- One labelled set of ${String(report.set.evalPosts)} posts and ${String(report.set.threads)} synthetic threads (${String(report.set.threadPosts)} posts). This is not production traffic.`,
     "- Token counts use `estimateTokens`, not a provider tokenizer. Full text is the post text only: reply quote blocks, attachments, plan dependency results, report prompts, system prompts, and member memory are not counted.",
-    "- Computed Maru routing uses the labels as the routing decision, so it prices the intended routing, not the router's accuracy. The live columns show real Jev decisions on this set.",
+    "- Computed Classify routing uses the labels as the routing decision, so it prices the intended routing, not the router's accuracy. The live columns show real Jev decisions on this set.",
     "- Router tokens are reported by TypeSafe for the live run only. Offline, router tokens are `n/a` and carried tokens exclude the router call.",
     "- Broadcast is a model of a plain group chat, not a measured product. A plan is modelled as one turn per worker plus one report turn; extra leader planning calls are not in router tokens.",
     "- One run per post. There are no variance or confidence intervals. Latency is from this machine and this run only.",
@@ -506,10 +506,10 @@ function limits(report: BenchReport): string[] {
 export function renderMarkdown(report: BenchReport): string {
   const withLive = report.live !== null;
   const evalBroadcast = totalOf(report.evalRows.map((row) => row.broadcast));
-  const evalMaru = totalOf(report.evalRows.map((row) => row.maru));
+  const evalClassify = totalOf(report.evalRows.map((row) => row.classify));
   const evalLive = report.live === null ? null : totalOf(report.live.evalRows.map((row) => row.count));
   const threadBroadcast = totalOf(report.threadRows.flatMap((thread) => thread.rows.map((row) => row.broadcast)));
-  const threadMaru = totalOf(report.threadRows.flatMap((thread) => thread.rows.map((row) => row.maru)));
+  const threadClassify = totalOf(report.threadRows.flatMap((thread) => thread.rows.map((row) => row.classify)));
   const threadLive =
     report.live === null ? null : totalOf(report.live.threadRows.flatMap((thread) => thread.rows.map((row) => row.count)));
   const evalQuality = report.live === null ? null : qualityOf(report.live.evalRows.map((row) => row.result));
@@ -530,17 +530,17 @@ export function renderMarkdown(report: BenchReport): string {
     "",
     `### Labelled set (${String(report.set.evalPosts)} posts)`,
     "",
-    summaryTable(summaryRows(evalBroadcast, evalMaru, evalLive, evalQuality), withLive),
+    summaryTable(summaryRows(evalBroadcast, evalClassify, evalLive, evalQuality), withLive),
     "",
     `### Synthetic threads (${String(report.set.threads)} threads, ${String(report.set.threadPosts)} posts)`,
     "",
-    summaryTable(summaryRows(threadBroadcast, threadMaru, threadLive, threadQuality), withLive),
+    summaryTable(summaryRows(threadBroadcast, threadClassify, threadLive, threadQuality), withLive),
     "",
     "### Per member (labelled set)",
     "",
     memberTable(
       report.evalRows.map((row) => row.broadcast),
-      report.evalRows.map((row) => row.maru),
+      report.evalRows.map((row) => row.classify),
       report.live === null ? null : report.live.evalRows.map((row) => row.count),
       withLive,
     ),
@@ -549,7 +549,7 @@ export function renderMarkdown(report: BenchReport): string {
     "",
     memberTable(
       report.threadRows.flatMap((thread) => thread.rows.map((row) => row.broadcast)),
-      report.threadRows.flatMap((thread) => thread.rows.map((row) => row.maru)),
+      report.threadRows.flatMap((thread) => thread.rows.map((row) => row.classify)),
       report.live === null
         ? null
         : report.live.threadRows.flatMap((thread) => thread.rows.map((row) => row.count)),
@@ -562,13 +562,13 @@ export function renderMarkdown(report: BenchReport): string {
   for (const [index, thread] of report.threadRows.entries()) {
     const liveThread = report.live?.threadRows[index];
     const broadcast = totalOf(thread.rows.map((row) => row.broadcast));
-    const maru = totalOf(thread.rows.map((row) => row.maru));
+    const classify = totalOf(thread.rows.map((row) => row.classify));
     const live = liveThread === undefined ? null : totalOf(liveThread.rows.map((row) => row.count));
     const quality = liveThread === undefined ? null : qualityOf(liveThread.rows.map((row) => row.result));
     lines.push(
       `#### ${thread.id} (${String(thread.rows.length)} posts)`,
       "",
-      summaryTable(summaryRows(broadcast, maru, live, quality), withLive),
+      summaryTable(summaryRows(broadcast, classify, live, quality), withLive),
       "",
       postTable(thread.rows, liveThread?.rows ?? null, withLive),
       "",
@@ -577,7 +577,7 @@ export function renderMarkdown(report: BenchReport): string {
   lines.push(
     "### Per post (labelled set)",
     "",
-    "B is broadcast, M is Maru. Carried tokens are the team-post tokens in member prompts.",
+    "B is broadcast, M is Classify. Carried tokens are the team-post tokens in member prompts.",
     "",
     postTable(report.evalRows, report.live?.evalRows ?? null, withLive),
     "",
@@ -592,10 +592,10 @@ export function renderMarkdown(report: BenchReport): string {
 export function renderConsole(report: BenchReport): string {
   const withLive = report.live !== null;
   const evalBroadcast = totalOf(report.evalRows.map((row) => row.broadcast));
-  const evalMaru = totalOf(report.evalRows.map((row) => row.maru));
+  const evalClassify = totalOf(report.evalRows.map((row) => row.classify));
   const evalLive = report.live === null ? null : totalOf(report.live.evalRows.map((row) => row.count));
   const threadBroadcast = totalOf(report.threadRows.flatMap((thread) => thread.rows.map((row) => row.broadcast)));
-  const threadMaru = totalOf(report.threadRows.flatMap((thread) => thread.rows.map((row) => row.maru)));
+  const threadClassify = totalOf(report.threadRows.flatMap((thread) => thread.rows.map((row) => row.classify)));
   const threadLive =
     report.live === null ? null : totalOf(report.live.threadRows.flatMap((thread) => thread.rows.map((row) => row.count)));
   const evalQuality = report.live === null ? null : qualityOf(report.live.evalRows.map((row) => row.result));
@@ -609,23 +609,23 @@ export function renderConsole(report: BenchReport): string {
     `live Jev columns: ${withLive ? "yes" : "no (set TYPESAFE_API_KEY)"}`,
     "",
     "== labelled set ==",
-    summaryTable(summaryRows(evalBroadcast, evalMaru, evalLive, evalQuality), withLive),
+    summaryTable(summaryRows(evalBroadcast, evalClassify, evalLive, evalQuality), withLive),
     "",
     "== synthetic threads ==",
-    summaryTable(summaryRows(threadBroadcast, threadMaru, threadLive, threadQuality), withLive),
+    summaryTable(summaryRows(threadBroadcast, threadClassify, threadLive, threadQuality), withLive),
     "",
     "== per thread ==",
   ];
   for (const [index, thread] of report.threadRows.entries()) {
     const liveThread = report.live?.threadRows[index];
     const broadcast = totalOf(thread.rows.map((row) => row.broadcast));
-    const maru = totalOf(thread.rows.map((row) => row.maru));
+    const classify = totalOf(thread.rows.map((row) => row.classify));
     const live = liveThread === undefined ? null : totalOf(liveThread.rows.map((row) => row.count));
     const quality = liveThread === undefined ? null : qualityOf(liveThread.rows.map((row) => row.result));
     lines.push(
       "",
       `-- ${thread.id} (${String(thread.rows.length)} posts) --`,
-      summaryTable(summaryRows(broadcast, maru, live, quality), withLive),
+      summaryTable(summaryRows(broadcast, classify, live, quality), withLive),
       "",
       postTable(thread.rows, liveThread?.rows ?? null, withLive),
     );

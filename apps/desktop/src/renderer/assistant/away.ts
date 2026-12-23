@@ -1,4 +1,4 @@
-import { CATCH_UP_AWAY_MINUTES } from '@chaeyn/maru-protocol'
+import { CATCH_UP_AWAY_MINUTES } from '@chaeyn/classify-protocol'
 
 const MINUTE = 60_000
 const AWAY_MS = CATCH_UP_AWAY_MINUTES * MINUTE

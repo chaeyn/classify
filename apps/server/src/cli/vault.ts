@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { isAbsolute, resolve } from "node:path";
-import { FeatureMissingError, type VaultStatus } from "@chaeyn/maru-protocol";
+import { FeatureMissingError, type VaultStatus } from "@chaeyn/classify-protocol";
 import { DaemonError, UsageError } from "../daemon/errors.js";
 import { callMethod } from "./client.js";
 

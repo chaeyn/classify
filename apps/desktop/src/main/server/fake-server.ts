@@ -15,7 +15,7 @@ import {
   diffScreens,
   encodeFrame,
   type ScreenState,
-} from '@chaeyn/maru-protocol/terminal-state'
+} from '@chaeyn/classify-protocol/terminal-state'
 import {
   contentDispositionInline,
   decodeMediaName,
@@ -80,7 +80,7 @@ import {
   type WebSearchProvider,
   type WebSearchProviderName,
   type Worker,
-} from '@chaeyn/maru-protocol'
+} from '@chaeyn/classify-protocol'
 import { WebSocket, WebSocketServer } from 'ws'
 import { botDisplayName } from '../../shared/botDisplayName'
 import { observedText } from '../../shared/draft'
@@ -481,7 +481,7 @@ function nextRun(schedule: Schedule): string | null {
   return new Date(Date.parse(AT) + 3_600_000).toISOString()
 }
 
-export class FakeMaruServer {
+export class FakeClassifyServer {
   readonly url: string
   readonly hellos: { device: string; lastSeq: number | null }[] = []
   readonly upgradeHeaders: Record<string, string | undefined>[] = []
@@ -674,15 +674,15 @@ export class FakeMaruServer {
     this.#wss.on('connection', (socket, request) => this.#connected(socket, request))
   }
 
-  static async start(): Promise<FakeMaruServer> {
-    let server: FakeMaruServer | null = null
+  static async start(): Promise<FakeClassifyServer> {
+    let server: FakeClassifyServer | null = null
     const http = createServer((request, response) => {
       if (server) server.#serve(request, response).catch(() => response.destroy())
     })
     await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve))
     const address = http.address()
     if (address === null || typeof address === 'string') throw new Error('no port')
-    server = new FakeMaruServer(http, address.port)
+    server = new FakeClassifyServer(http, address.port)
     return server
   }
 

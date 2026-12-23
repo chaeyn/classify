@@ -1,7 +1,7 @@
 import { readFile, realpath, stat } from "node:fs/promises";
 import { isAbsolute, resolve } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { isPlainObject } from "@chaeyn/maru-protocol";
+import { isPlainObject } from "@chaeyn/classify-protocol";
 import { isMediaId, mediaPath, readMedia, sizeText } from "../media/store.js";
 import { contained } from "../permissions/paths.js";
 

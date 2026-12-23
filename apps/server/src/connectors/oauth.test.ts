@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 import type { DatabaseSync } from "node:sqlite";
-import { OAUTH_SCOPES_MAX, parseParams, parseResult } from "@chaeyn/maru-protocol";
+import { OAUTH_SCOPES_MAX, parseParams, parseResult } from "@chaeyn/classify-protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { eventsAfter, migrate, openDatabase } from "../db/database.js";
 import { removeTempDirs, tempDatabaseFile } from "../db/temp-database.test-util.js";

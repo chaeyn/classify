@@ -1,6 +1,6 @@
 import type { KeyObject } from "node:crypto";
-import type { MovedTo, Reach } from "@chaeyn/maru-protocol";
-import { startSshForward } from "@chaeyn/maru-runner";
+import type { MovedTo, Reach } from "@chaeyn/classify-protocol";
+import { startSshForward } from "@chaeyn/classify-runner";
 import { DaemonError } from "../daemon/errors.js";
 import { PrimaryLink } from "../join/link.js";
 

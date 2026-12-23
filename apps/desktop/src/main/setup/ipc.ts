@@ -19,9 +19,9 @@ import {
   type WorkspacesSettings,
 } from '../../shared/runs'
 import type {
-  MaruServerPairInput,
-  MaruServerPairResult,
-  MaruServerReach,
+  ClassifyServerPairInput,
+  ClassifyServerPairResult,
+  ClassifyServerReach,
 } from '../../shared/connection'
 import {
   closedGetStarted,
@@ -55,10 +55,10 @@ import {
   type ShellExec,
   type SshConnection,
   type WorkspacesStore,
-} from '@chaeyn/maru-runner'
+} from '@chaeyn/classify-runner'
 import type { SetupPrefs, SetupPrefsStore } from './prefs'
 import {
-  installMaruServer,
+  installClassifyServer,
   localInstallRun,
   parseServerProbe,
   SERVER_PROBE_SCRIPT,
@@ -80,8 +80,8 @@ interface SetupIpcDeps {
   readonly installScript: string | null
   readonly deviceName: string
   readonly pairedServer: () => string | null
-  readonly pair: (input: MaruServerPairInput) => Promise<MaruServerPairResult>
-  readonly pairAt: (reach: MaruServerReach, code: string) => Promise<MaruServerPairResult>
+  readonly pair: (input: ClassifyServerPairInput) => Promise<ClassifyServerPairResult>
+  readonly pairAt: (reach: ClassifyServerReach, code: string) => Promise<ClassifyServerPairResult>
 }
 
 function createSources(
@@ -230,7 +230,7 @@ export function registerSetupIpc({
       )
       const target = source ? serverTarget(settings, source) : null
       if (!target) return { kind: 'failed', reason: 'That location is not configured.' }
-      return await installMaruServer({
+      return await installClassifyServer({
         target,
         script: readScript,
         paired: deps.pairedServer,

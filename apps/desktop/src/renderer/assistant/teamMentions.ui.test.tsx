@@ -543,7 +543,7 @@ describe('Composer mention deletion', () => {
     })
 
     it('moves, selects, and deletes a mention as one word with Option on macOS', () => {
-      vi.stubGlobal('maru', { platform: 'darwin' })
+      vi.stubGlobal('classify', { platform: 'darwin' })
       const { input } = renderGroupComposer(ROSTER)
       input.focus()
       typeInto(input, 'hi @Maru PM there', 12)
@@ -571,7 +571,7 @@ describe('Composer mention deletion', () => {
     })
 
     it('widens a selection to whole mentions for Cmd+Backspace', () => {
-      vi.stubGlobal('maru', { platform: 'darwin' })
+      vi.stubGlobal('classify', { platform: 'darwin' })
       const { input } = renderGroupComposer(ROSTER)
       input.focus()
       typeInto(input, 'hi @Maru PM there')
@@ -581,7 +581,7 @@ describe('Composer mention deletion', () => {
     })
 
     it('uses Ctrl as the word key off macOS and leaves Option alone there', () => {
-      vi.stubGlobal('maru', { platform: 'linux' })
+      vi.stubGlobal('classify', { platform: 'linux' })
       const { input } = renderGroupComposer(ROSTER)
       input.focus()
       typeInto(input, 'hi @Maru PM there', 11)
@@ -591,7 +591,7 @@ describe('Composer mention deletion', () => {
     })
 
     it('ignores word keys while an IME is composing', () => {
-      vi.stubGlobal('maru', { platform: 'darwin' })
+      vi.stubGlobal('classify', { platform: 'darwin' })
       const { input } = renderGroupComposer(ROSTER)
       input.focus()
       typeInto(input, 'hi @Maru PM', 11)

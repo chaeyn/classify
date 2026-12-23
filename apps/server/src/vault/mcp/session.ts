@@ -1,4 +1,4 @@
-import type { VaultTool } from "@chaeyn/maru-protocol";
+import type { VaultTool } from "@chaeyn/classify-protocol";
 import { writeAudit } from "../../approvals/audit.js";
 import { callMethod } from "../../cli/client.js";
 import type { Services } from "../../protocol/dispatch.js";

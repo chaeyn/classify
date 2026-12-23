@@ -1,6 +1,6 @@
-import type { ShellExec } from '@chaeyn/maru-runner'
+import type { ShellExec } from '@chaeyn/classify-runner'
 import { describe, expect, it, vi } from 'vitest'
-import type { MaruServerReach } from '../../shared/connection'
+import type { ClassifyServerReach } from '../../shared/connection'
 import type { PlaceEvent } from '../../shared/setup'
 import {
   parsePlaceProbe,
@@ -53,7 +53,7 @@ function fakeHost(overrides: Partial<FakeHost> = {}) {
 
 function deps(host: ReturnType<typeof fakeHost> | null, pairOk = true) {
   const events: PlaceEvent[] = []
-  const pairAt = vi.fn(async (reach: MaruServerReach, _code: string) =>
+  const pairAt = vi.fn(async (reach: ClassifyServerReach, _code: string) =>
     pairOk
       ? { ok: true as const, view: { reach, status: { kind: 'connected' as const } } }
       : { ok: false as const, error: 'The pairing code is unknown, used, or expired.' },

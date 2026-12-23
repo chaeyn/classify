@@ -10,7 +10,7 @@ import {
   type MethodName,
   type Params,
   type Result,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import { APPROVAL_WAIT_MS, TURN_TOKEN_ENV, TURN_TOKEN_HEADER } from "../approvals/constants.js";
 import { JOIN_STATES, type DaemonStatus } from "../daemon/status.js";
 import { DaemonError } from "../daemon/errors.js";

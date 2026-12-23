@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { ShellExec } from '@chaeyn/maru-runner'
+import type { ShellExec } from '@chaeyn/classify-runner'
 import {
   FeatureMissingError,
   formatAddressPairingLink,
@@ -9,8 +9,8 @@ import {
   type Machine,
   type MachinePart,
   type Move,
-} from '@chaeyn/maru-protocol'
-import type { MaruServerReach } from '../../shared/connection'
+} from '@chaeyn/classify-protocol'
+import type { ClassifyServerReach } from '../../shared/connection'
 import {
   handoverOf,
   oldMainWay,
@@ -37,9 +37,9 @@ import {
   type ServerMachine,
   type ServerMachinePart,
 } from '../../shared/server-devices'
-import { MaruServerCallError } from './client'
+import { ClassifyServerCallError } from './client'
 import { readTally, runOldMain, sendTestMessage } from './primary'
-import type { MaruServerService } from './service'
+import type { ClassifyServerService } from './service'
 import type { ServerSettingsSource } from './settings'
 
 export type ServerDevicesService = {
@@ -52,7 +52,7 @@ export type ServerDevicesService = {
   stopDaemon(id: string): Promise<ServerDeviceResult>
   check(input: MainDeviceCheckInput): Promise<MainDeviceOutcome<{ check: MainDeviceCheck }>>
   move(input: MainDeviceMoveInput): Promise<MainDeviceOutcome<{ move: Move }>>
-  reconnect(input: { move: string; reach: MaruServerReach }): Promise<MainDeviceOutcome>
+  reconnect(input: { move: string; reach: ClassifyServerReach }): Promise<MainDeviceOutcome>
   tally(): Promise<MainDeviceOutcome<{ tally: MainDeviceTally }>>
   test(bot: string): Promise<MainDeviceOutcome<{ reply: string }>>
   oldMain(action: OldMainAction): Promise<OldMainResult>
@@ -64,7 +64,7 @@ export type ServerDevicesService = {
 
 type ServerDevicesServiceDeps = {
   source: ServerSettingsSource
-  server: Pick<MaruServerService, 'stored' | 'move' | 'forgetHandover'>
+  server: Pick<ClassifyServerService, 'stored' | 'move' | 'forgetHandover'>
   exec: (way: Exclude<OldMainWay, { kind: 'manual' }>) => ShellExec
   newId?: () => string
   now?: () => Date
@@ -317,7 +317,7 @@ export function createServerDevicesService(deps: ServerDevicesServiceDeps): Serv
         }
         return { ok: true }
       } catch (failed) {
-        if (failed instanceof MaruServerCallError && failed.code === 'unavailable') {
+        if (failed instanceof ClassifyServerCallError && failed.code === 'unavailable') {
           return { ok: false, ...probeFailure(failed.message) }
         }
         return failure(failed)

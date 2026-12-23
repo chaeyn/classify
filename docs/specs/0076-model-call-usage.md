@@ -3,7 +3,7 @@
 - Status: accepted (with the implementation PR)
 - Date: 2026-12-11
 - Issue: #1658
-- Related: spec [0064](0064-prompt-cache-hit.md) (per-turn usage records), spec [0034](0034-account-usage.md) (plan limits on the account card), spec [0027](0027-maru-server.md) (§2.14 the Usage tab), spec [0048](0048-joint-update.md) (feature lists), spec [0083](0083-team-routing-skip-by-default.md) (cost per team post), [ADR 0030](../adr/0030-claude-agent-sdk-for-api-key-accounts.md) (SDK spend), [ADR 0037](../adr/0037-meter-every-model-call.md), [ADR 0049](../adr/0049-team-post-usage-accounting.md) (per-post attribution)
+- Related: spec [0064](0064-prompt-cache-hit.md) (per-turn usage records), spec [0034](0034-account-usage.md) (plan limits on the account card), spec [0027](0027-classify-server.md) (§2.14 the Usage tab), spec [0048](0048-joint-update.md) (feature lists), spec [0083](0083-team-routing-skip-by-default.md) (cost per team post), [ADR 0030](../adr/0030-claude-agent-sdk-for-api-key-accounts.md) (SDK spend), [ADR 0037](../adr/0037-meter-every-model-call.md), [ADR 0049](../adr/0049-team-post-usage-accounting.md) (per-post attribution)
 
 ## Goal
 

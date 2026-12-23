@@ -105,7 +105,7 @@ export function useRemoteShell(key: SessionKey, enabled: boolean): RemoteShell |
 
   useEffect(() => {
     if (!enabled) return
-    const { runs } = window.maru
+    const { runs } = window.classify
     const scan = createOscScanner()
     const offData = runs.onData(key, (data) => {
       const events = scan(data)

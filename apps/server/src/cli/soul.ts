@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { SOUL_CAP, SOUL_HEADINGS, SOUL_SECTIONS, type SoulChange, type SoulSection } from "@chaeyn/maru-protocol";
+import { SOUL_CAP, SOUL_HEADINGS, SOUL_SECTIONS, type SoulChange, type SoulSection } from "@chaeyn/classify-protocol";
 import { UsageError } from "../daemon/errors.js";
 import { callMethod } from "./client.js";
 import type { CliResult, RunOptions } from "./run.js";

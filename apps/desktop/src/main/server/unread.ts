@@ -1,4 +1,4 @@
-import type { EventFrame, MethodName, Params, Result } from '@chaeyn/maru-protocol'
+import type { EventFrame, MethodName, Params, Result } from '@chaeyn/classify-protocol'
 import { mainSessionKey, type Message } from '../../shared/assistant'
 import type { NotificationSettings } from '../../shared/notifications'
 import {

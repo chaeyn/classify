@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { MAX_USAGE_WINDOWS, type AccountUsage, type UsageWindow } from "@chaeyn/maru-protocol";
+import { MAX_USAGE_WINDOWS, type AccountUsage, type UsageWindow } from "@chaeyn/classify-protocol";
 import { appendEvent, withTransaction } from "../db/database.js";
 
 export const UNDATED_WINDOW_MS = 24 * 60 * 60 * 1000;

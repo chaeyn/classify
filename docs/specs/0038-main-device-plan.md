@@ -57,7 +57,7 @@ Six issues that build spec 0038, in dependency order. Each one is one agent run 
 
 **Problem.** The Get started step "Connect Maru Server" sends the person to two settings screens and has no path for an always-on computer that they reach over ssh.
 
-**Proposal.** Replace the step with "Choose where Maru lives" (spec 0038, First run). Three cards, one dialog with the stages Check, Install, Start, and Connect, and the failure handling of the spec. The ssh choice reuses `installMaruServer` with the ssh target, gets the pairing code over ssh, and saves an `ssh` reach from issue 1.
+**Proposal.** Replace the step with "Choose where Maru lives" (spec 0038, First run). Three cards, one dialog with the stages Check, Install, Start, and Connect, and the failure handling of the spec. The ssh choice reuses `installClassifyServer` with the ssh target, gets the pairing code over ssh, and saves an `ssh` reach from issue 1.
 
 **Acceptance criteria.**
 
@@ -150,9 +150,9 @@ This is the largest issue. If it passes 90 minutes, land everything up to `maru 
 - [ ] `maru primary back` makes the old main device the primary again with its data and its secrets. `maru primary forget` and the passing of `keepUntil` delete the copy and the old sealing key, and `moved` still answers.
 - [ ] `primary.move`, `back`, and `forget` each write an audit row.
 - [ ] Live check: on one machine with two temporary homes and a dummy `ssh`, run `maru primary move`, then send a message with `maru` on the target. Pass when the bot replies and `maru device ls` there shows the old main device as joined and online.
-- [ ] `npx markdownlint-cli2 --config .markdownlint.jsonc docs/specs/0027-maru-server.md` reports no issue.
+- [ ] `npx markdownlint-cli2 --config .markdownlint.jsonc docs/specs/0027-classify-server.md` reports no issue.
 
-**Files likely touched.** `apps/server/src/primary/` (move, retire, moved, back), `apps/server/src/join/daemon.ts`, `apps/server/src/join/link.ts`, `apps/server/src/join/http.ts`, `apps/server/src/join/pair.ts`, `apps/server/src/daemon/websocket.ts`, `apps/server/src/service/install.ts`, `apps/server/src/cli/primary.ts`, `packages/protocol/src/frames.ts`, `packages/protocol/src/methods.ts`, `packages/protocol/src/device-requests.ts`, `docs/specs/0027-maru-server.md`.
+**Files likely touched.** `apps/server/src/primary/` (move, retire, moved, back), `apps/server/src/join/daemon.ts`, `apps/server/src/join/link.ts`, `apps/server/src/join/http.ts`, `apps/server/src/join/pair.ts`, `apps/server/src/daemon/websocket.ts`, `apps/server/src/service/install.ts`, `apps/server/src/cli/primary.ts`, `packages/protocol/src/frames.ts`, `packages/protocol/src/methods.ts`, `packages/protocol/src/device-requests.ts`, `docs/specs/0027-classify-server.md`.
 
 **Depends on.** Issues 1 and 4. It also edits the spec text of #676.
 

@@ -1,4 +1,4 @@
-import type { WebSearchProvider } from '@chaeyn/maru-protocol'
+import type { WebSearchProvider } from '@chaeyn/classify-protocol'
 import { nearLimit, type GoogleKeyAccount } from '../../shared/websearch'
 import { formatNumber, type T } from '../i18n'
 

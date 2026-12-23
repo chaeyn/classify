@@ -49,11 +49,11 @@ export async function openAttachment(
     return
   }
   const localPath = localPathOf(attachment)
-  if (localPath && window.maru?.localFiles) {
+  if (localPath && window.classify?.localFiles) {
     await openFile(localPath, attachment.name)
     return
   }
-  if (attachment.url && isHttpUrl(attachment.url) && window.maru?.browser) {
-    await window.maru.browser.openExternal(attachment.url)
+  if (attachment.url && isHttpUrl(attachment.url) && window.classify?.browser) {
+    await window.classify.browser.openExternal(attachment.url)
   }
 }

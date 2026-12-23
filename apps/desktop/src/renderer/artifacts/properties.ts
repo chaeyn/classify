@@ -1,4 +1,4 @@
-import type { DocumentRecord } from '@chaeyn/maru-protocol'
+import type { DocumentRecord } from '@chaeyn/classify-protocol'
 
 type SchemaField = {
   readonly key: string

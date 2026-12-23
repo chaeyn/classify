@@ -1,4 +1,4 @@
-import { HostIdError, readOrCreateHostId as readOrCreatePackageHostId } from "@chaeyn/maru-sign-in";
+import { HostIdError, readOrCreateHostId as readOrCreatePackageHostId } from "@chaeyn/classify-sign-in";
 import { DaemonError } from "./errors.js";
 
 export const HOST_ID_FILENAME = "host-id";

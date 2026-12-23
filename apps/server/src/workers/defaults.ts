@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { Params, WorkerDefault } from "@chaeyn/maru-protocol";
+import type { Params, WorkerDefault } from "@chaeyn/classify-protocol";
 import { readBot } from "../bots/bots.js";
 import { withTransaction } from "../db/database.js";
 import { text, textOrNull, type Row } from "../db/rows.js";

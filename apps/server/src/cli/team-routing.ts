@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { FeatureMissingError, type Params, type Result, type TeamRoutingRule } from "@chaeyn/maru-protocol";
+import { FeatureMissingError, type Params, type Result, type TeamRoutingRule } from "@chaeyn/classify-protocol";
 import { DaemonError, UsageError } from "../daemon/errors.js";
 import { callMethod } from "./client.js";
 

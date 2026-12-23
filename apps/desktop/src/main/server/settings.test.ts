@@ -2,10 +2,10 @@ import { testDevice } from './test-device'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ServerSettingsSnapshot } from '../../shared/server-settings'
 import type { SettingsFile } from '../connection/config'
-import { maruServerAccountSource } from './accounts'
+import { classifyServerAccountSource } from './accounts'
 import { overlayBotAppearance } from './appearance'
-import { FakeMaruServer, testBot } from './fake-server'
-import { createMaruServerService, type MaruServerService } from './service'
+import { FakeClassifyServer, testBot } from './fake-server'
+import { createClassifyServerService, type ClassifyServerService } from './service'
 import { createServerSettingsService, type ServerSettingsService } from './settings'
 
 const cleanups: (() => Promise<void> | void)[] = []
@@ -19,14 +19,14 @@ function memoryFile(): SettingsFile {
 }
 
 type Device = {
-  connection: MaruServerService
+  connection: ClassifyServerService
   settings: ServerSettingsService
   snapshots: ServerSettingsSnapshot[]
 }
 
 function openDevice(): Device {
   const keys = testDevice()
-  const connection = createMaruServerService({
+  const connection = createClassifyServerService({
     file: memoryFile(),
     identity: {
       publicKey: keys.publicKey,
@@ -38,7 +38,7 @@ function openDevice(): Device {
     log: () => undefined,
     client: { delay: () => 5 },
   })
-  const settings = createServerSettingsService({ source: maruServerAccountSource(connection) })
+  const settings = createServerSettingsService({ source: classifyServerAccountSource(connection) })
   const snapshots: ServerSettingsSnapshot[] = []
   settings.onChange((snapshot) => snapshots.push(snapshot))
   cleanups.push(() => {
@@ -49,12 +49,12 @@ function openDevice(): Device {
 }
 
 async function startServer() {
-  const server = await FakeMaruServer.start()
+  const server = await FakeClassifyServer.start()
   cleanups.push(() => server.close())
   return server
 }
 
-async function pair(server: FakeMaruServer, device: Device) {
+async function pair(server: FakeClassifyServer, device: Device) {
   const paired = await device.connection.pair({ url: server.url, code: server.issueCode() })
   expect(paired.ok).toBe(true)
   await vi.waitFor(() => expect(device.settings.snapshot().state).toBe('ready'))

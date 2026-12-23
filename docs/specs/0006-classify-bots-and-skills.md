@@ -2,12 +2,12 @@
 
 - Status: draft
 - Milestone: M1 (Grok import conversion), public alpha (sharing)
-- Decision: [ADR 0004](../adr/0004-skills-first-and-maru-bots.md)
-- Related: specs [0002](0002-routines-and-briefings.md)·[0003](0003-approvals-and-safety.md)·[0004](0004-memory-and-profile.md)·[0027](0027-maru-server.md)·[0036](0036-skill-improvement-loop.md)
+- Decision: [ADR 0004](../adr/0004-skills-first-and-classify-bots.md)
+- Related: specs [0002](0002-routines-and-briefings.md)·[0003](0003-approvals-and-safety.md)·[0004](0004-memory-and-profile.md)·[0027](0027-classify-server.md)·[0036](0036-skill-improvement-loop.md)
 - Updated 2026-11-22 for Maru Server (ADR 0013, spec 0027): Gateway mechanisms in this spec are replaced as noted in each section.
 - Updated 2026-11-23 for the skill improvement loop (spec [0036](0036-skill-improvement-loop.md)): two occurrences, provenance, and the cap.
 
-> Note: this spec describes the earlier OpenClaw Gateway integration. Maru Server replaced it ([ADR 0013](../adr/0013-replace-openclaw-with-maru-server.md)); see [spec 0027](0027-maru-server.md) for the current design.
+> Note: this spec describes the earlier OpenClaw Gateway integration. Maru Server replaced it ([ADR 0013](../adr/0013-replace-openclaw-with-classify-server.md)); see [spec 0027](0027-classify-server.md) for the current design.
 
 ## Goal
 

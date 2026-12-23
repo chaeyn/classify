@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import type { SpawnPty } from "@chaeyn/maru-runner";
+import type { SpawnPty } from "@chaeyn/classify-runner";
 
 export interface PipePtyRecord {
   readonly spawned: { readonly file: string; readonly args: readonly string[]; readonly env: Readonly<Record<string, string>> }[];

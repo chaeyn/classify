@@ -1,6 +1,6 @@
 import { lstat, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { ATTACHMENT_MAX_BYTES } from '@chaeyn/maru-protocol'
+import { ATTACHMENT_MAX_BYTES } from '@chaeyn/classify-protocol'
 import { PASTE_MAX_BYTES } from '../../shared/media-upload'
 import { quotePaths, shellQuote } from '../../shared/shell-quote'
 import {

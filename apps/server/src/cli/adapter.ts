@@ -1,4 +1,4 @@
-import { ADAPTER_NAMES, type AdapterName } from "@chaeyn/maru-protocol";
+import { ADAPTER_NAMES, type AdapterName } from "@chaeyn/classify-protocol";
 import { UsageError } from "../daemon/errors.js";
 import { readApiKey } from "./account.js";
 import { callMethod } from "./client.js";

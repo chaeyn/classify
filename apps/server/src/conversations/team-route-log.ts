@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { MAX_TEAM_ROUTE_LOG_ROWS, type TeamPostRole, type TeamRouteAttemptOutcome, type TeamRouteBackend, type TeamRouteLogAttempt, type TeamRouteLogContext, type TeamRouteLogCorrection, type TeamRouteLogRow } from "@chaeyn/maru-protocol";
+import { MAX_TEAM_ROUTE_LOG_ROWS, type TeamPostRole, type TeamRouteAttemptOutcome, type TeamRouteBackend, type TeamRouteLogAttempt, type TeamRouteLogContext, type TeamRouteLogCorrection, type TeamRouteLogRow } from "@chaeyn/classify-protocol";
 import { json, text, type Row } from "../db/rows.js";
 
 export interface RouteLogAttempt {

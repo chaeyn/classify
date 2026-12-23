@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import type { WorkerView } from '@chaeyn/maru-jobs'
-import type { TeamPlan } from '@chaeyn/maru-protocol'
+import type { WorkerView } from '@chaeyn/classify-jobs'
+import type { TeamPlan } from '@chaeyn/classify-protocol'
 import type { Agent, DraftCard, Message, Run, RunStep } from '../../shared/assistant'
 import type { Transcript } from './store'
 import {

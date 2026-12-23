@@ -13,7 +13,7 @@ The gateway's `GET https://apis.opengateway.ai/v1/models` returned two models on
 
 ## Method
 
-- **Machine.** AMD Ryzen 9 9900X (12 cores, 24 threads), Linux x86_64 7.0.0-48-generic, Node v24.24.0, Codex CLI 0.178.0. Maru Server was built from this worktree (`origin/main` at `0c4a030a`, which includes PR #2096) with `npm run build -w @chaeyn/maru-server`.
+- **Machine.** AMD Ryzen 9 9900X (12 cores, 24 threads), Linux x86_64 7.0.0-48-generic, Node v24.24.0, Codex CLI 0.178.0. Maru Server was built from this worktree (`origin/main` at `0c4a030a`, which includes PR #2096) with `npm run build -w @chaeyn/classify-server`.
 - **Gateway.** OpenGateway at `https://apis.opengateway.ai/v1`, wire `responses`. Model pricing came from `GET /v1/models` at measurement time: prompt `7e-8` USD per token, input cache read `2.1e-9` USD per token, completion `2.1e-7` USD per token (93% schedule discount; list prices are 14.29 times these). All runs finished before the pricing change at `2026-12-17T00:00:00Z`.
 - **Recording proxy.** Both clients sent requests to a local recording proxy that forwarded them unchanged to the gateway, so every request body, response usage, and first-token time was recorded per request. The payloads were not modified. `prompt_cache_key` and prefix hashes below come from those recorded request bodies.
 - **Codex CLI.** `CODEX_HOME` was `$HOME/.maru/runs/tmp-codexlive/codex`, with this `config.toml` (no key on disk; `OPENGATEWAY_API_KEY` was exported from the run shell only):

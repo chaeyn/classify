@@ -2,7 +2,7 @@ import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { Message, Worker } from "@chaeyn/maru-protocol";
+import type { Message, Worker } from "@chaeyn/classify-protocol";
 import { callMethod } from "../cli/client.js";
 import { followClaude, followCodex } from "../engines/index.js";
 import { launchWorker } from "./launch.js";

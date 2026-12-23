@@ -1,4 +1,4 @@
-import { attachment, parse, type Attachment } from '@chaeyn/maru-protocol'
+import { attachment, parse, type Attachment } from '@chaeyn/classify-protocol'
 import type { MessageSearchInput, QueueAction, ReactInput, SendInput } from '../../shared/assistant'
 
 type Raw = Record<string, unknown>

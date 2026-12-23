@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
-import type { Conversation, MethodName, ResponseFrame, Result } from "@chaeyn/maru-protocol";
+import type { Conversation, MethodName, ResponseFrame, Result } from "@chaeyn/classify-protocol";
 import { callMethod } from "../cli/client.js";
 import { run } from "../cli/run.js";
 import { DATABASE_FILENAME } from "../daemon/paths.js";

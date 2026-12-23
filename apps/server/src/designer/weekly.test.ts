@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
-import type { DesignCard, Schedule } from "@chaeyn/maru-protocol";
+import type { DesignCard, Schedule } from "@chaeyn/classify-protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { createBot } from "../bots/bots.js";
 import { readSoulSnapshot, writeDesignedSoul } from "../bots/soul.js";

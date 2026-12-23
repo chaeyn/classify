@@ -1,11 +1,11 @@
 export type Clock = { readonly hour: number; readonly minute: number };
 
-export type MaruSchedule =
+export type ClassifySchedule =
   | { readonly kind: "weekly"; readonly days: number[]; readonly times: Clock[]; readonly tz: string }
   | { readonly kind: "every"; readonly minutes: number };
 
 export type CronResult =
-  | { readonly ok: true; readonly schedule: MaruSchedule }
+  | { readonly ok: true; readonly schedule: ClassifySchedule }
   | { readonly ok: false; readonly reason: string };
 
 type Bounds = { readonly min: number; readonly max: number };

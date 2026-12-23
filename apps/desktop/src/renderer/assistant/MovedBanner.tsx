@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import {
-  maruServerMovedText,
-  type MaruServerApi,
-  type MaruServerMoved,
+  classifyServerMovedText,
+  type ClassifyServerApi,
+  type ClassifyServerMoved,
 } from '../../shared/connection'
 import { useT } from '../i18n'
 
@@ -11,8 +11,8 @@ export function MovedBanner({
   api,
   onChooseReach,
 }: {
-  moved: MaruServerMoved
-  api: MaruServerApi | null
+  moved: ClassifyServerMoved
+  api: ClassifyServerApi | null
   onChooseReach(): void
 }) {
   const t = useT()
@@ -30,8 +30,8 @@ export function MovedBanner({
   return (
     <div className="connection-banner moved-banner" role="status" data-kind="moved">
       <span className="connection-dot" aria-hidden="true" />
-      <span className="connection-text" title={maruServerMovedText(moved)}>
-        {maruServerMovedText(moved)}
+      <span className="connection-text" title={classifyServerMovedText(moved)}>
+        {classifyServerMovedText(moved)}
         {error && <span className="connection-action"> {error}</span>}
       </span>
       {address && api ? (

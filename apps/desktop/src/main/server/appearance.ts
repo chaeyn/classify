@@ -1,4 +1,4 @@
-import type { Bot } from '@chaeyn/maru-protocol'
+import type { Bot } from '@chaeyn/classify-protocol'
 import type { BotAppearanceMap } from '../../shared/bot-appearance'
 import { serverBotAppearance } from '../../shared/server-settings'
 import type { BotAppearanceStore } from '../bot-appearance/store'

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { parse, teamTag, type Result, type TeamTag } from "@chaeyn/maru-protocol";
+import { parse, teamTag, type Result, type TeamTag } from "@chaeyn/classify-protocol";
 import type { AccountLog } from "../accounts/accounts.js";
 import { botMessageName } from "./bot-name.js";
 import { readBot } from "../bots/bots.js";

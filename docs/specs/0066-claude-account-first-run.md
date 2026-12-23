@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Issue: #1504
-- Related: specs [0027](0027-maru-server.md) §2.6 (a CLI that waits on a person), [0003](0003-approvals-and-safety.md) (Workers start in `full`), [0034](0034-account-usage.md) (Claude account folders)
+- Related: specs [0027](0027-classify-server.md) §2.6 (a CLI that waits on a person), [0003](0003-approvals-and-safety.md) (Workers start in `full`), [0034](0034-account-usage.md) (Claude account folders)
 
 ## Goal
 

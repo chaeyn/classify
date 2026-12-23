@@ -24,7 +24,7 @@ export function conversationMarkdown(messages: readonly ExportMessage[]): string
 
 export async function exportConversationFile(name: string, markdown: string): Promise<boolean> {
   if (typeof window === 'undefined') return false
-  const documents = window.maru?.documents
+  const documents = window.classify?.documents
   if (!documents) return false
   return documents.exportMarkdown(name, markdown)
 }

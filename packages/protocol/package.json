@@ -1,5 +1,5 @@
 {
-  "name": "@chaeyn/maru-protocol",
+  "name": "@chaeyn/classify-protocol",
   "version": "0.1.0",
   "private": true,
   "description": "Maru Server client protocol: frames, error codes, and the types and validators of every method and event.",

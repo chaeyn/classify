@@ -60,7 +60,7 @@ const sentServerImage: AttachmentInfo = {
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
-  Reflect.deleteProperty(window, 'maru')
+  Reflect.deleteProperty(window, 'classify')
 })
 
 const png: AttachmentInfo = {
@@ -130,7 +130,7 @@ describe('AttachmentList', () => {
       width: 144,
       height: 90,
     }))
-    Object.defineProperty(window, 'maru', {
+    Object.defineProperty(window, 'classify', {
       configurable: true,
       value: { localFiles: { open: vi.fn(), reveal: vi.fn(), thumbnail, pathForFile: () => null } },
     })
@@ -155,7 +155,7 @@ describe('AttachmentList', () => {
       width: 144,
       height: 90,
     }))
-    Object.defineProperty(window, 'maru', {
+    Object.defineProperty(window, 'classify', {
       configurable: true,
       value: { localFiles: { open: vi.fn(), reveal: vi.fn(), thumbnail, pathForFile: () => null } },
     })
@@ -194,7 +194,7 @@ describe('AttachmentList', () => {
       width: 400,
       height: 225,
     }))
-    Object.defineProperty(window, 'maru', {
+    Object.defineProperty(window, 'classify', {
       configurable: true,
       value: { localFiles: { open: vi.fn(), reveal: vi.fn(), thumbnail, pathForFile: () => null } },
     })
@@ -240,7 +240,7 @@ describe('AttachmentList', () => {
       width: 400,
       height: 225,
     }))
-    Object.defineProperty(window, 'maru', {
+    Object.defineProperty(window, 'classify', {
       configurable: true,
       value: { localFiles: { open: vi.fn(), reveal: vi.fn(), thumbnail, pathForFile: () => null } },
     })
@@ -256,7 +256,7 @@ describe('AttachmentList', () => {
 
   it('keeps a sent Maru Server image as a chip when main cannot read it', async () => {
     const thumbnail = vi.fn(async () => ({ ok: false as const, error: 'File not found.' }))
-    Object.defineProperty(window, 'maru', {
+    Object.defineProperty(window, 'classify', {
       configurable: true,
       value: { localFiles: { open: vi.fn(), reveal: vi.fn(), thumbnail, pathForFile: () => null } },
     })
@@ -273,7 +273,7 @@ describe('AttachmentList', () => {
   it('opens a file the bot sent through Maru Server in a pane and offers Save', () => {
     const open = vi.fn(async () => ({ ok: true as const }))
     const save = vi.fn(async () => ({ ok: true as const }))
-    Object.defineProperty(window, 'maru', {
+    Object.defineProperty(window, 'classify', {
       configurable: true,
       value: {
         localFiles: { open, save, reveal: vi.fn(), thumbnail: vi.fn(), pathForFile: () => null },
@@ -312,7 +312,7 @@ describe('AttachmentList', () => {
       width: 144,
       height: 144,
     }))
-    Object.defineProperty(window, 'maru', {
+    Object.defineProperty(window, 'classify', {
       configurable: true,
       value: {
         localFiles: { open: vi.fn(), save, reveal: vi.fn(), thumbnail, pathForFile: () => null },
@@ -336,7 +336,7 @@ describe('AttachmentList', () => {
   it('opens local files through main and offers reveal in folder', async () => {
     const open = vi.fn(async () => ({ ok: true as const }))
     const reveal = vi.fn(async () => true)
-    Object.defineProperty(window, 'maru', {
+    Object.defineProperty(window, 'classify', {
       configurable: true,
       value: {
         localFiles: {
@@ -517,7 +517,7 @@ describe('AttachmentList', () => {
   it('offers Reveal file and Open in default app for local transcript images', () => {
     const open = vi.fn(async () => ({ ok: true as const }))
     const reveal = vi.fn(async () => true)
-    Object.defineProperty(window, 'maru', {
+    Object.defineProperty(window, 'classify', {
       configurable: true,
       value: {
         localFiles: {
@@ -547,7 +547,7 @@ describe('AttachmentList', () => {
   it('right-clicking the lightbox image offers Copy image and Save image as…', async () => {
     const writeImage = vi.fn(async (_source: unknown) => undefined)
     const writeText = vi.fn(async (_text: string) => undefined)
-    Object.defineProperty(window, 'maru', {
+    Object.defineProperty(window, 'classify', {
       configurable: true,
       value: { clipboard: { writeImage, writeText, readText: vi.fn() } },
     })
@@ -566,7 +566,7 @@ describe('AttachmentList', () => {
   it('copies the image, not the file name, from the lightbox context menu', async () => {
     const writeImage = vi.fn(async (_source: unknown) => undefined)
     const writeText = vi.fn(async (_text: string) => undefined)
-    Object.defineProperty(window, 'maru', {
+    Object.defineProperty(window, 'classify', {
       configurable: true,
       value: { clipboard: { writeImage, writeText, readText: vi.fn() } },
     })
@@ -583,7 +583,7 @@ describe('AttachmentList', () => {
   it('exposes Open and Show in folder in the lightbox context menu for local files', async () => {
     const open = vi.fn(async () => ({ ok: true as const }))
     const reveal = vi.fn(async () => true)
-    Object.defineProperty(window, 'maru', {
+    Object.defineProperty(window, 'classify', {
       configurable: true,
       value: {
         platform: 'linux',
@@ -792,7 +792,7 @@ describe('an SVG attachment', () => {
       width: 144,
       height: 144,
     }))
-    Object.defineProperty(window, 'maru', {
+    Object.defineProperty(window, 'classify', {
       configurable: true,
       value: { localFiles: { open: vi.fn(), reveal: vi.fn(), thumbnail, pathForFile: () => null } },
     })

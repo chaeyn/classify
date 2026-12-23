@@ -1,6 +1,6 @@
 import { createReadStream } from "node:fs";
 import { Readable } from "node:stream";
-import { isPlainObject, type UploadRoute } from "@chaeyn/maru-protocol";
+import { isPlainObject, type UploadRoute } from "@chaeyn/classify-protocol";
 import type { FetchLike } from "../providers/types.js";
 import { sizeText } from "../media/store.js";
 

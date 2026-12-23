@@ -12,7 +12,7 @@ import {
   parse,
   parseJson,
   type Infer,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import { DaemonError, errorCode } from "../daemon/errors.js";
 import { FILE_MODE } from "../daemon/paths.js";
 import type { SecretStore } from "../secrets/store.js";

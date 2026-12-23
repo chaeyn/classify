@@ -2,7 +2,7 @@
 
 - Status: proposed
 - Issue: #2236
-- Related: spec [0042](0042-run-card.md) (run cards), spec [0027](0027-maru-server.md) §2.9 (device exec), spec [0048](0048-joint-update.md) (feature lists), ADR [0061](../adr/0061-app-terminal-bridge.md)
+- Related: spec [0042](0042-run-card.md) (run cards), spec [0027](0027-classify-server.md) §2.9 (device exec), spec [0048](0048-joint-update.md) (feature lists), ADR [0061](../adr/0061-app-terminal-bridge.md)
 
 ## Goal
 

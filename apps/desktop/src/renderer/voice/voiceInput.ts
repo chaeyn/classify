@@ -2,7 +2,7 @@ import {
   VOICE_PUSH_MAX_BYTES,
   VOICE_SESSION_MAX_BYTES,
   type VoiceEngineState,
-} from '@chaeyn/maru-protocol'
+} from '@chaeyn/classify-protocol'
 import type { VoiceApi, VoiceDeviceApi, VoiceDeviceResult, VoiceResult } from '../../shared/voice'
 import { MicrophoneUnavailableError, type VoiceCapture, type VoiceRecording } from './capture'
 import {

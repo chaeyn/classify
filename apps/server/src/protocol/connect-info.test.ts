@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
-import { featureMissingText, supports } from "@chaeyn/maru-protocol";
+import { featureMissingText, supports } from "@chaeyn/classify-protocol";
 import { callMethod } from "../cli/client.js";
 import { loadOrCreateServerIdentity } from "../connect/keys.js";
 import { writeRelays } from "../connect/relays.js";

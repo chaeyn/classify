@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { StringDecoder } from 'node:string_decoder'
-import type { MethodName, Params, Result } from '@chaeyn/maru-protocol'
+import type { MethodName, Params, Result } from '@chaeyn/classify-protocol'
 import { WebSocket, type RawData } from 'ws'
 import type {
   WorkerTerminalAttachInput,

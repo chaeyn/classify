@@ -8,7 +8,7 @@ import {
   type ToolRule,
   type Worker,
   type WorkerLinks,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 
 export interface ImportAccount {
   readonly id: string;

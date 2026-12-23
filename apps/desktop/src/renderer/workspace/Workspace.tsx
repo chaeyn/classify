@@ -351,8 +351,8 @@ export function Workspace({
       const lean = (event as CustomEvent<{ lean?: boolean }>).detail?.lean !== false
       void import('../runs/terminal/measurePanes').then((mod) => mod.runMeasurePanesFixture(lean))
     }
-    window.addEventListener('maru:measure-memory-panes', onMeasurePanes)
-    return () => window.removeEventListener('maru:measure-memory-panes', onMeasurePanes)
+    window.addEventListener('classify:measure-memory-panes', onMeasurePanes)
+    return () => window.removeEventListener('classify:measure-memory-panes', onMeasurePanes)
   }, [])
 
   useEffect(() => {
@@ -385,7 +385,7 @@ export function Workspace({
   }, [workspace.hydrated, workspace.tree, assistant, panes, store, openKey])
 
   useEffect(() => {
-    const api = window.maru?.browser
+    const api = window.classify?.browser
     if (!api?.onOpenUrl) return
     return api.onOpenUrl((event) => {
       const from = listPanes(getWorkspaceState().tree).find(
@@ -397,7 +397,7 @@ export function Workspace({
   }, [])
 
   useEffect(() => {
-    const api = window.maru?.runs
+    const api = window.classify?.runs
     if (!api?.onRequestedTerminal) return
     return api.onRequestedTerminal((key) => {
       sessionOpened(key)

@@ -1,11 +1,11 @@
 import * as Collapsible from '@radix-ui/react-collapsible'
 import { useState } from 'react'
-import { splitDraftRows } from '@chaeyn/maru-protocol'
+import { splitDraftRows } from '@chaeyn/classify-protocol'
 import type { DraftDecision, DraftEditResult, ResolveResult } from '../../shared/approvals'
 import type { DraftCard as DraftCardData, DraftPreview, Message } from '../../shared/assistant'
 import { observedText, toDraftPreview } from '../../shared/draft'
 import { formatCountdown } from '../approvals/countdown'
-import type { MaruBridge } from '../../shared/bridge'
+import type { ClassifyBridge } from '../../shared/bridge'
 import { useServerFeature } from '../update/useServerFeature'
 import { StatusLine } from './connectorStatus'
 import type { Notice } from './connectorView'
@@ -81,7 +81,7 @@ function titleOf(card: DraftCardData): string {
 }
 
 function approvalsApi() {
-  return (window as { maru?: Partial<MaruBridge> }).maru?.approvals
+  return (window as { classify?: Partial<ClassifyBridge> }).classify?.approvals
 }
 
 type EditorProps = {

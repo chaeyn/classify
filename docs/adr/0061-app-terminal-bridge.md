@@ -3,7 +3,7 @@
 - Status: proposed
 - Date: 2026-12-18
 - Issue: #2236
-- Related: spec [0106](../specs/0106-terminal-tab.md), spec [0027](../specs/0027-maru-server.md), spec [0048](../specs/0048-joint-update.md)
+- Related: spec [0106](../specs/0106-terminal-tab.md), spec [0027](../specs/0027-classify-server.md), spec [0048](../specs/0048-joint-update.md)
 
 ## Context
 

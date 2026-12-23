@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { DEVICE_REQUESTS, parse, type ImportSourceName } from "@chaeyn/maru-protocol";
+import { DEVICE_REQUESTS, parse, type ImportSourceName } from "@chaeyn/classify-protocol";
 import { callMethod } from "../../cli/client.js";
 import { migrate, openDatabase } from "../../db/database.js";
 import { DATABASE_FILENAME } from "../../daemon/paths.js";

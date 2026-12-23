@@ -1,4 +1,4 @@
-import { VOICE_SAMPLE_RATE } from '@chaeyn/maru-protocol'
+import { VOICE_SAMPLE_RATE } from '@chaeyn/classify-protocol'
 import workletUrl from './pcmWorklet?worker&url'
 
 export type VoiceRecording = { stop(): Promise<void> }
@@ -33,7 +33,7 @@ export const microphoneCapture: VoiceCapture = {
     try {
       await context.audioWorklet.addModule(workletUrl)
       await context.resume()
-      const node = new AudioWorkletNode(context, 'maru-pcm', {
+      const node = new AudioWorkletNode(context, 'classify-pcm', {
         numberOfInputs: 1,
         numberOfOutputs: 1,
         channelCount: 1,

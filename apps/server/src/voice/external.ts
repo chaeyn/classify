@@ -1,4 +1,4 @@
-import { VOICE_SAMPLE_RATE } from "@chaeyn/maru-protocol";
+import { VOICE_SAMPLE_RATE } from "@chaeyn/classify-protocol";
 import type { FetchLike } from "../providers/types.js";
 import type { EngineCheck, SttChunk, SttEngine, TtsEngine } from "./registry.js";
 import { readWav, wavHeader } from "./wav.js";

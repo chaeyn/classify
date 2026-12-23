@@ -447,7 +447,7 @@ export async function seedWorker(server, text, rows = 50) {
 }
 
 async function withBenchServer(fakes, options, work) {
-  const server = await fakes.FakeMaruServer.start();
+  const server = await fakes.FakeClassifyServer.start();
   let home = null;
   try {
     seedServer(server, options.messages, fakes.text);
@@ -887,7 +887,7 @@ async function measureBlankRun() {
 }
 
 async function measureTerminalDiffs(runs) {
-  const terminalState = await import("@chaeyn/maru-protocol/terminal-state");
+  const terminalState = await import("@chaeyn/classify-protocol/terminal-state");
   const { TerminalStateClient } = await import(
     pathToFileURL(
       path.join(appDir, "src", "main", "server", "terminal-state.ts"),
@@ -1208,7 +1208,7 @@ function buildIfNeeded(options) {
     console.log("==> building apps/desktop");
     const build = spawnSync(
       "npm",
-      ["run", "build", "-w", "@chaeyn/maru-desktop"],
+      ["run", "build", "-w", "@chaeyn/classify-desktop"],
       {
         cwd: root,
         stdio: ["ignore", "ignore", "inherit"],

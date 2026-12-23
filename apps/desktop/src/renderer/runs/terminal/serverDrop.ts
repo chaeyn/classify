@@ -1,4 +1,4 @@
-import type { MaruServerReach } from '../../../shared/connection'
+import type { ClassifyServerReach } from '../../../shared/connection'
 import { isSshHost } from '../../../shared/runs'
 import type {
   TerminalDropInput,
@@ -17,7 +17,7 @@ function loopbackUrl(url: string): boolean {
 }
 
 export function serverDropTarget(
-  reach: MaruServerReach | null,
+  reach: ClassifyServerReach | null,
 ): TerminalDropTarget | { readonly error: string } {
   if (!reach) return { kind: 'here' }
   if (reach.kind === 'ssh') {
@@ -32,7 +32,7 @@ export function serverDropTarget(
 export async function placeOnServer(
   input: TerminalDropInput,
   io: {
-    reach(): Promise<MaruServerReach | null>
+    reach(): Promise<ClassifyServerReach | null>
     place(target: TerminalDropTarget, input: TerminalDropInput): Promise<TerminalDropResult>
   },
 ): Promise<TerminalDropResult> {
@@ -47,9 +47,9 @@ export async function placeOnServer(
 
 export function placeServerTerminalDrop(input: TerminalDropInput): Promise<TerminalDropResult> {
   return placeOnServer(input, {
-    reach: async () => (await window.maru?.connection.maruServer.get())?.reach ?? null,
+    reach: async () => (await window.classify?.connection.classifyServer.get())?.reach ?? null,
     place: (target, drop) =>
-      window.maru?.runs.placeFiles(target, drop) ??
+      window.classify?.runs.placeFiles(target, drop) ??
       Promise.resolve({ ok: false, reason: t('runs.drop.placeFailed') }),
   })
 }

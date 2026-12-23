@@ -1,4 +1,4 @@
-import { ICLOUD_SERVICES } from "@chaeyn/maru-protocol";
+import { ICLOUD_SERVICES } from "@chaeyn/classify-protocol";
 import type { McpToolList } from "../connectors/connectors.js";
 
 export { ICLOUD_SERVICES };

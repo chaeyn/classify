@@ -25,12 +25,12 @@
         {
           "type": "json",
           "path": "apps/server/package.json",
-          "jsonpath": "$.dependencies['@chaeyn/maru-memory-import']"
+          "jsonpath": "$.dependencies['@chaeyn/classify-memory-import']"
         },
         {
           "type": "json",
           "path": "package-lock.json",
-          "jsonpath": "$.packages['apps/server'].dependencies['@chaeyn/maru-memory-import']"
+          "jsonpath": "$.packages['apps/server'].dependencies['@chaeyn/classify-memory-import']"
         },
         {
           "type": "json",

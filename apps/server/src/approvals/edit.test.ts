@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
-import type { Approval, MethodName, ResponseFrame, Result } from "@chaeyn/maru-protocol";
+import type { Approval, MethodName, ResponseFrame, Result } from "@chaeyn/classify-protocol";
 import { callMethod } from "../cli/client.js";
 import { run } from "../cli/run.js";
 import type { McpClient } from "../connectors/connectors.js";

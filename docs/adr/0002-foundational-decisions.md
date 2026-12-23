@@ -1,6 +1,6 @@
 # 0002. Foundational decisions
 
-- Status: accepted; decision 2 superseded by [ADR 0013](0013-replace-openclaw-with-maru-server.md) (2026-11-18)
+- Status: accepted; decision 2 superseded by [ADR 0013](0013-replace-openclaw-with-classify-server.md) (2026-11-18)
 - Date: 2026-11-15
 
 ## Context

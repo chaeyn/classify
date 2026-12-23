@@ -1,4 +1,4 @@
-import { FeatureMissingError } from '@chaeyn/maru-protocol'
+import { FeatureMissingError } from '@chaeyn/classify-protocol'
 import { describe, expect, it, vi } from 'vitest'
 import { TEAM_MEMORY_CHANNELS, type TeamMemoryApi } from '../../shared/teamMemory'
 import { createTeamMemoryService, type TeamMemorySource } from './teamMemory'

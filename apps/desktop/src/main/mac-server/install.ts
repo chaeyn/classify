@@ -1,6 +1,6 @@
 import { chmod, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { shellQuote } from '@chaeyn/maru-runner'
+import { shellQuote } from '@chaeyn/classify-runner'
 import type { InstallStep, InstalledServer } from './plan'
 import { versionOfLine } from './plan'
 

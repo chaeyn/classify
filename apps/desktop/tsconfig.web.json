@@ -7,14 +7,14 @@
     "jsx": "react-jsx",
     "types": ["vite/client"],
     "paths": {
-      "@chaeyn/maru-jobs": ["../../packages/maru-jobs/src/index.ts"],
-      "@chaeyn/maru-runner/model": ["../../packages/runner/src/model.ts"]
+      "@chaeyn/classify-jobs": ["../../packages/classify-jobs/src/index.ts"],
+      "@chaeyn/classify-runner/model": ["../../packages/runner/src/model.ts"]
     }
   },
   "include": [
     "src/renderer",
     "src/shared",
-    "../../packages/maru-jobs/src/**/*.ts",
+    "../../packages/classify-jobs/src/**/*.ts",
     "../../packages/runner/src/model.ts",
     "../server/src/documents/import/page-file.ts"
   ],

@@ -25,7 +25,7 @@ export function useDecision(request: ApprovalRequest) {
     setConfirming(false)
     setSending(true)
     setError(null)
-    const result = await window.maru.approvals
+    const result = await window.classify.approvals
       .resolve(request.id, decision)
       .catch((cause: unknown): ResolveResult => ({
         ok: false,

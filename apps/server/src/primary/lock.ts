@@ -4,7 +4,7 @@ import {
   type Move,
   type MovePhase,
   type Reach,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import { MethodError } from "../protocol/errors.js";
 import { readArrival, writeArrival, type ArrivalRecord } from "./arrival.js";
 import {

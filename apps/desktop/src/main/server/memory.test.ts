@@ -3,8 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryApi } from '../../preload/memoryApi'
 import { ipcPair } from '../assistant/fakeIpc'
 import { registerMemoryIpc } from '../assistant/memoryIpc'
-import { connectMaruServer } from './client'
-import { FakeMaruServer } from './fake-server'
+import { connectClassifyServer } from './client'
+import { FakeClassifyServer } from './fake-server'
 import { createServerMemory } from './memory'
 
 const cleanups: (() => Promise<void> | void)[] = []
@@ -13,12 +13,12 @@ afterEach(async () => {
 })
 
 async function setup() {
-  const server = await FakeMaruServer.start()
+  const server = await FakeClassifyServer.start()
   cleanups.push(() => server.close())
   server.createBot('chief', 'Chief')
   const keys = testDevice()
   const device = server.addDevice(keys.publicKey)
-  const client = connectMaruServer({
+  const client = connectClassifyServer({
     url: server.url,
     device,
     sign: keys.sign,

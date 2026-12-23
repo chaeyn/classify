@@ -1,4 +1,4 @@
-import { nfc } from "@chaeyn/maru-protocol";
+import { nfc } from "@chaeyn/classify-protocol";
 
 export function deriveTitle(title: string): string {
   const split = /[\r\n]/.exec(title);

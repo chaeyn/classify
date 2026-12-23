@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Agent, Run } from '../../shared/assistant'
-import type { MaruServerApi, MaruServerView } from '../../shared/connection'
+import type { ClassifyServerApi, ClassifyServerView } from '../../shared/connection'
 import { setCurrentLanguage } from '../../shared/i18n'
 import type { QuickApi, QuickEvent } from '../../shared/quick'
 import { QuickChatPane } from './QuickChatPane'
@@ -21,16 +21,16 @@ const AGENT: Agent = {
 }
 
 function connectedTo(features: readonly string[]) {
-  const view: MaruServerView = {
+  const view: ClassifyServerView = {
     reach: { kind: 'address', url: 'http://test-box.example.com:8787' },
     status: { kind: 'connected', features },
   }
-  const maruServer: Partial<MaruServerApi> = {
+  const classifyServer: Partial<ClassifyServerApi> = {
     get: async () => view,
     onChange: () => () => undefined,
   }
-  Object.defineProperty(window, 'maru', {
-    value: { connection: { maruServer } },
+  Object.defineProperty(window, 'classify', {
+    value: { connection: { classifyServer } },
     configurable: true,
     writable: true,
   })
@@ -54,7 +54,7 @@ afterEach(() => {
   cleanup()
   setQuickApi(null)
   setCurrentLanguage('en')
-  Reflect.deleteProperty(window, 'maru')
+  Reflect.deleteProperty(window, 'classify')
 })
 
 describe('QuickChatPane', () => {

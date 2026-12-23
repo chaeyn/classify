@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { nfc, type ArtifactListEntry, type Params, type Result } from "@chaeyn/maru-protocol";
+import { nfc, type ArtifactListEntry, type Params, type Result } from "@chaeyn/classify-protocol";
 import { int, text, textOrNull, type Row } from "../db/rows.js";
 import { MethodError } from "../protocol/errors.js";
 

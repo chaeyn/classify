@@ -1,7 +1,7 @@
 import type { BrowserWindow, IpcMain } from 'electron'
 import { describe, expect, it } from 'vitest'
-import { MARU_SERVER_CHANNELS } from '../../shared/connection'
-import { createMaruServerService } from '../server/service'
+import { CLASSIFY_SERVER_CHANNELS } from '../../shared/connection'
+import { createClassifyServerService } from '../server/service'
 import type { SecretBox } from './config'
 import { loadDeviceRegistry } from './device'
 import { registerConnectionIpc } from './ipc'
@@ -30,7 +30,7 @@ async function setup(initialServer: string | null = null) {
   })
   let serverText: string | null = initialServer
   const pairRequests: string[] = []
-  const maruServer = createMaruServerService({
+  const classifyServer = createClassifyServerService({
     file: { read: () => serverText, write: (next) => (serverText = next) },
     identity: devices,
     headers: () => undefined,
@@ -41,11 +41,11 @@ async function setup(initialServer: string | null = null) {
     deviceName: 'Maru (desktop)',
     log: () => undefined,
   })
-  const dispose = registerConnectionIpc({ ipc, maruServer, getWindow: () => window })
+  const dispose = registerConnectionIpc({ ipc, classifyServer, getWindow: () => window })
   const fromWindow = { sender: webContents }
   const invoke = (channel: string, ...args: unknown[]) =>
     Promise.resolve(handlers.get(channel)?.(fromWindow, ...args))
-  return { handlers, invoke, dispose, serverText: () => serverText, pairRequests, maruServer }
+  return { handlers, invoke, dispose, serverText: () => serverText, pairRequests, classifyServer }
 }
 
 describe('connection IPC', () => {
@@ -53,33 +53,38 @@ describe('connection IPC', () => {
     const h = await setup()
     expect([...h.handlers.keys()].sort()).toEqual(
       [
-        MARU_SERVER_CHANNELS.get,
-        MARU_SERVER_CHANNELS.pair,
-        MARU_SERVER_CHANNELS.pairLink,
-        MARU_SERVER_CHANNELS.remove,
-        MARU_SERVER_CHANNELS.move,
+        CLASSIFY_SERVER_CHANNELS.get,
+        CLASSIFY_SERVER_CHANNELS.pair,
+        CLASSIFY_SERVER_CHANNELS.pairLink,
+        CLASSIFY_SERVER_CHANNELS.remove,
+        CLASSIFY_SERVER_CHANNELS.move,
       ].sort(),
     )
   })
 
   it('keeps Maru Server off until the app window pairs one', async () => {
     const h = await setup()
-    expect(await h.invoke(MARU_SERVER_CHANNELS.get)).toEqual({
+    expect(await h.invoke(CLASSIFY_SERVER_CHANNELS.get)).toEqual({
       reach: null,
       status: { kind: 'off' },
       path: null,
     })
-    const stranger = await h.handlers.get(MARU_SERVER_CHANNELS.pair)?.(
+    const stranger = await h.handlers.get(CLASSIFY_SERVER_CHANNELS.pair)?.(
       { sender: {} },
       { url: 'wss://maru.example.com', code: 'ABCDEF' },
     )
     expect(stranger).toEqual({ ok: false, error: 'Unknown sender.' })
-    expect(await h.invoke(MARU_SERVER_CHANNELS.pair, { url: 'wss://maru.example.com' })).toEqual({
+    expect(
+      await h.invoke(CLASSIFY_SERVER_CHANNELS.pair, { url: 'wss://maru.example.com' }),
+    ).toEqual({
       ok: false,
       error: 'Enter the server address and the pairing code.',
     })
     expect(
-      await h.invoke(MARU_SERVER_CHANNELS.pair, { url: 'wss://maru.example.com', code: 'ABCDEF' }),
+      await h.invoke(CLASSIFY_SERVER_CHANNELS.pair, {
+        url: 'wss://maru.example.com',
+        code: 'ABCDEF',
+      }),
     ).toMatchObject({ ok: false, error: expect.stringContaining('unknown, used, or expired') })
     expect(h.pairRequests).toEqual(['https://maru.example.com/pair'])
     expect(h.serverText()).toBeNull()
@@ -88,16 +93,18 @@ describe('connection IPC', () => {
   it('checks a new reach before it saves it and keeps the device', async () => {
     const address = (url: string) => ({ kind: 'address', url })
     const before = await setup()
-    expect(await before.invoke(MARU_SERVER_CHANNELS.move, address('ws://127.0.0.1:10'))).toEqual({
+    expect(
+      await before.invoke(CLASSIFY_SERVER_CHANNELS.move, address('ws://127.0.0.1:10')),
+    ).toEqual({
       ok: false,
       error: 'Pair a Classify Server first.',
     })
     const device = 'dev-test-0001'
     const saved = JSON.stringify({ version: 1, server: { url: 'ws://127.0.0.1:9', device } })
     const h = await setup(saved)
-    expect(h.maruServer.view().reach).toEqual(address('ws://127.0.0.1:9'))
+    expect(h.classifyServer.view().reach).toEqual(address('ws://127.0.0.1:9'))
     expect(
-      await h.handlers.get(MARU_SERVER_CHANNELS.move)?.(
+      await h.handlers.get(CLASSIFY_SERVER_CHANNELS.move)?.(
         { sender: {} },
         address('ws://127.0.0.1:10'),
       ),
@@ -108,18 +115,18 @@ describe('connection IPC', () => {
       { kind: 'ssh', host: '-oProxyCommand=x', port: 8787 },
       { kind: 'ssh', host: 'test-box', port: 70000 },
     ]) {
-      expect(await h.invoke(MARU_SERVER_CHANNELS.move, bad)).toEqual({
+      expect(await h.invoke(CLASSIFY_SERVER_CHANNELS.move, bad)).toEqual({
         ok: false,
         error: 'Enter a valid address or ssh host.',
       })
     }
-    expect(await h.invoke(MARU_SERVER_CHANNELS.move, address(' ws://127.0.0.1:10 '))).toEqual({
+    expect(await h.invoke(CLASSIFY_SERVER_CHANNELS.move, address(' ws://127.0.0.1:10 '))).toEqual({
       ok: false,
       error: expect.stringMatching(/^Could not reach ws:\/\/127\.0\.0\.1:10: /),
     })
     expect(h.serverText()).toBe(saved)
     expect(h.pairRequests).toEqual([])
-    h.maruServer.stop()
+    h.classifyServer.stop()
   })
 
   it('removes its handlers on dispose', async () => {

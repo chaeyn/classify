@@ -100,7 +100,7 @@ Mac numbers were not measured in this pass; do not compare the Linux software-re
 ```sh
 npm ci
 npm run build:deps
-npm run build -w @chaeyn/maru-desktop -- --sourcemap
+npm run build -w @chaeyn/classify-desktop -- --sourcemap
 npm run bench:desktop -- --skip-build --runs 5 --messages 600 --json desktop-mac.json
 npm run bench:desktop-panes -- --skip-build --runs 5 --messages 600 --transcript-rows 50 --worker-updates 10 --update-delay 150 --idle 10000 --json panes-mac.json
 npm run bench:profile -- --skip-build --scenario stream --messages 600 --top 30

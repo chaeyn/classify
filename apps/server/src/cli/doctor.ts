@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { stat } from "node:fs/promises";
 import { DatabaseSync } from "node:sqlite";
-import { PROTOCOL_VERSION, boolean, integer, object, parse, string } from "@chaeyn/maru-protocol";
+import { PROTOCOL_VERSION, boolean, integer, object, parse, string } from "@chaeyn/classify-protocol";
 import { SCHEMA_VERSION } from "../db/schema.js";
 import {
   ENGINES,

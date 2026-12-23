@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
-import { isPlainObject } from "@chaeyn/maru-protocol";
+import { isPlainObject } from "@chaeyn/classify-protocol";
 import { postConversation } from "../approvals/post.js";
 import { createBot, deleteBot, listBots, readBot, updateBot } from "../bots/bots.js";
 import { insertMessage } from "../conversations/messages.js";

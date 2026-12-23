@@ -1,8 +1,8 @@
 import type {
   ConnectionApi,
-  MaruServerReach,
-  MaruServerStatus,
-  MaruServerView,
+  ClassifyServerReach,
+  ClassifyServerStatus,
+  ClassifyServerView,
 } from '../../shared/connection'
 
 type FakeConnectionState =
@@ -21,14 +21,14 @@ type FakeConnectionState =
 const MOVED_AT = '2026-01-02T03:04:05.000Z'
 
 const REACH = { kind: 'address', url: 'wss://maru.example.com' } as const
-const KEY_REACH: MaruServerReach = {
+const KEY_REACH: ClassifyServerReach = {
   kind: 'key',
   server: 'home',
   publicKey: 'test-key',
   relays: ['https://relay.example.com'],
 }
 
-function initialView(state: FakeConnectionState): MaruServerView {
+function initialView(state: FakeConnectionState): ClassifyServerView {
   if (state === 'direct') {
     return {
       reach: KEY_REACH,
@@ -44,7 +44,7 @@ function initialView(state: FakeConnectionState): MaruServerView {
     }
   }
   if (state === 'tailscale') {
-    const reach: MaruServerReach = { kind: 'address', url: 'wss://100.101.102.103:8787' }
+    const reach: ClassifyServerReach = { kind: 'address', url: 'wss://100.101.102.103:8787' }
     return {
       reach,
       status: { kind: 'connected' },
@@ -98,14 +98,14 @@ function initialView(state: FakeConnectionState): MaruServerView {
 
 export function createFakeConnection(state: FakeConnectionState): ConnectionApi {
   let view = initialView(state)
-  const listeners = new Set<(next: MaruServerView) => void>()
-  const set = (next: MaruServerView) => {
+  const listeners = new Set<(next: ClassifyServerView) => void>()
+  const set = (next: ClassifyServerView) => {
     view = next
     for (const listener of listeners) listener(next)
     return next
   }
   return {
-    maruServer: {
+    classifyServer: {
       get: async () => view,
       pair: async ({ url }) =>
         state === 'pair-error'
@@ -130,7 +130,7 @@ export function createFakeConnection(state: FakeConnectionState): ConnectionApi 
   }
 }
 
-export function fakeServerStatus(query: URLSearchParams): MaruServerStatus {
+export function fakeServerStatus(query: URLSearchParams): ClassifyServerStatus {
   const wanted = query.get('fakeConnection')
   return wanted === 'off' ||
     wanted === 'refused' ||

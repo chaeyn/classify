@@ -1,16 +1,16 @@
 // @vitest-environment jsdom
 import { testDevice } from '../../main/server/test-device'
-import { METHOD_NAMES, type EventFrame } from '@chaeyn/maru-protocol'
+import { METHOD_NAMES, type EventFrame } from '@chaeyn/classify-protocol'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ApprovalsApi, ApprovalsSnapshot } from '../../shared/approvals'
-import type { MaruServerApi, MaruServerView } from '../../shared/connection'
+import type { ClassifyServerApi, ClassifyServerView } from '../../shared/connection'
 import type { AssistantApi, AssistantIndex, AssistantPush } from '../../shared/assistant'
 import { createServerApprovalsService } from '../../main/server/approvals'
 import { createServerAssistant } from '../../main/server/assistant'
-import { connectMaruServer } from '../../main/server/client'
+import { connectClassifyServer } from '../../main/server/client'
 import { createServerControls } from '../../main/server/controls'
-import { FakeMaruServer, SONNET, testApiAccount } from '../../main/server/fake-server'
+import { FakeClassifyServer, SONNET, testApiAccount } from '../../main/server/fake-server'
 import { SERVER_TEAM, seatSessionKey, teamSessionKey, type ServerTeam } from '../../shared/teams'
 import { AssistantApp } from './AssistantPanel'
 import { resetBotTeamsCache } from './teams'
@@ -26,7 +26,7 @@ beforeEach(async () => {
 })
 afterEach(async () => {
   cleanup()
-  Reflect.deleteProperty(window, 'maru')
+  Reflect.deleteProperty(window, 'classify')
   resetBotTeamsCache()
   for (const step of cleanups.splice(0).reverse()) await step()
 })
@@ -73,7 +73,7 @@ const MAPPED = {
 }
 
 async function startServer() {
-  const server = await FakeMaruServer.start()
+  const server = await FakeClassifyServer.start()
   cleanups.push(() => server.close())
   server.createBot('scout', 'Scout')
   server.setAccount(testApiAccount('work', 'Work key'))
@@ -89,7 +89,7 @@ async function startServer() {
 }
 
 async function openPanel(
-  server: FakeMaruServer,
+  server: FakeClassifyServer,
   options: { panelIndex?: AssistantIndex; bots?: number } = {},
 ) {
   const keys = testDevice()
@@ -98,7 +98,7 @@ async function openPanel(
   const frames = new Set<(frame: EventFrame) => void>()
   const statuses = new Set<() => void>()
   let chat: ReturnType<typeof createServerAssistant> | null = null
-  const client = connectMaruServer({
+  const client = connectClassifyServer({
     url: server.url,
     device,
     sign: keys.sign,
@@ -149,11 +149,11 @@ async function openPanel(
     resolve: (id, decision) => approvals.resolve(id, decision),
     edit: (id, arguments_) => approvals.edit(id, arguments_),
   }
-  const view = (): MaruServerView => ({
+  const view = (): ClassifyServerView => ({
     reach: { kind: 'address', url: server.url },
     status: client.status(),
   })
-  const maruServer: MaruServerApi = {
+  const classifyServer: ClassifyServerApi = {
     get: async () => view(),
     pair: async () => ({ ok: false, error: 'unused' }),
     remove: async () => view(),
@@ -197,17 +197,17 @@ async function openPanel(
     />,
   )
   const log = await screen.findByRole('log', { name: 'Conversation' })
-  Object.assign(window, { maru: { approvals: approvalApi, connection: { maruServer } } })
+  Object.assign(window, { classify: { approvals: approvalApi, connection: { classifyServer } } })
   return { log, approvals }
 }
 
-function editCalls(server: FakeMaruServer) {
+function editCalls(server: FakeClassifyServer) {
   return server.requests.flatMap((request) =>
     request.method === 'approval.edit' ? [request.params] : [],
   )
 }
 
-function resolveCalls(server: FakeMaruServer) {
+function resolveCalls(server: FakeClassifyServer) {
   return server.requests.flatMap((request) =>
     request.method === 'approval.resolve' ? [request.params] : [],
   )
@@ -819,7 +819,7 @@ describe('draft cards in a Maru Server conversation', () => {
 
 describe('draft cards in a team thread', () => {
   async function startTeam() {
-    const server = await FakeMaruServer.start()
+    const server = await FakeClassifyServer.start()
     cleanups.push(() => server.close())
     server.createBot('lead', 'Lead')
     server.createBot('scout', 'Scout')
@@ -838,7 +838,7 @@ describe('draft cards in a team thread', () => {
     return { server, team, seat }
   }
 
-  async function openTeam(server: FakeMaruServer, team: Parameters<typeof teamIndex>[0]) {
+  async function openTeam(server: FakeClassifyServer, team: Parameters<typeof teamIndex>[0]) {
     const { approvals } = await openPanel(server, { panelIndex: teamIndex(team), bots: 2 })
     await act(async () => {
       fireEvent.click(await screen.findByRole('button', { name: /^Release desk, 2 bots$/ }))

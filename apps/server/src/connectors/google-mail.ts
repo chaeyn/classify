@@ -1,4 +1,4 @@
-import { isPlainObject, type Connector } from "@chaeyn/maru-protocol";
+import { isPlainObject, type Connector } from "@chaeyn/classify-protocol";
 import type { AttachmentSaver } from "./mail-attachments.js";
 import { isWorkspaceUrl } from "./workspace-data.js";
 

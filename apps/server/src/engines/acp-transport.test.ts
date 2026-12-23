@@ -52,7 +52,7 @@ describe("sshAcpCommand", () => {
     expect(command).toContain("maru-acp: no-folder");
     expect(command).toContain("maru-acp: no-tmux");
     expect(command).toContain("-lc");
-    expect(command).toContain('printf "MARU_PATH:%s\\n" "$PATH"');
+    expect(command).toContain('printf "CLASSIFY_PATH:%s\\n" "$PATH"');
     expect(command).toContain("</dev/null");
     expect(command).toContain("$HOME/.grok/bin");
     expect(command).toContain("$HOME/.local/bin");
@@ -64,7 +64,7 @@ describe("sshAcpCommand", () => {
     expect(command).toContain("maru-acp: not-installed");
     expect(command).toContain("mkfifo");
     expect(command).toContain("SHELL=/bin/sh");
-    expect(command).toContain('printf \'%s\\n\' "$_maru_user_shell"');
+    expect(command).toContain('printf \'%s\\n\' "$_classify_user_shell"');
     expect(command).toContain("maru-runs");
     expect(command).toContain("acp-work");
     expect(command).toContain("from-agent");

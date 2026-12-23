@@ -3051,7 +3051,7 @@ export async function enterState(action, arg, mac) {
     );
   }
   if (action === "terminal-ended" || action === "terminal-ended-maximized") {
-    const before = await window.maru.runs.list();
+    const before = await window.classify.runs.list();
     const existing = new Set(before.terminals.map((terminal) => terminal.key));
     await enterState("terminal-tab", undefined, mac);
     if (action === "terminal-ended-maximized") {
@@ -3074,14 +3074,14 @@ export async function enterState(action, arg, mac) {
       );
       return state && state.textContent === "Live";
     }, "a live terminal");
-    const listing = await window.maru.runs.list();
+    const listing = await window.classify.runs.list();
     const terminal = listing.terminals.find(
       (candidate) => !existing.has(candidate.key),
     );
     if (!terminal) throw new Error("the new terminal was not listed");
     const command =
       "i=1; while [ $i -le 220 ]; do if [ $i -eq 210 ]; then printf 'long %0500d\\n' 0; else printf '%04d\\n' \"$i\"; fi; i=$((i+1)); done; exit";
-    window.maru.runs.input(terminal.key, command + "\r");
+    window.classify.runs.input(terminal.key, command + "\r");
     return wait(
       () => {
         const output = document.querySelector(".pane-terminal-output");
@@ -3563,7 +3563,7 @@ export async function enterState(action, arg, mac) {
     }, "conversation artifacts");
   }
   if (action === "palette-artifacts-mixed") {
-    const hook = window.__maruDocuments;
+    const hook = window.__classifyDocuments;
     if (!hook) throw new Error("documents audit hook is missing");
     hook.reset();
     hook.seed([
@@ -3592,7 +3592,7 @@ export async function enterState(action, arg, mac) {
     }, "mixed artifact list").then(() => true);
   }
   if (action === "chat-artifacts-mixed") {
-    const hook = window.__maruDocuments;
+    const hook = window.__classifyDocuments;
     if (!hook) throw new Error("documents audit hook is missing");
     hook.reset();
     hook.seed([
@@ -4965,7 +4965,7 @@ export async function enterState(action, arg, mac) {
     return true;
   }
   if (action === "open-file-toast") {
-    const files = window.maru && window.maru.localFiles;
+    const files = window.classify && window.classify.localFiles;
     if (!files) throw new Error("local files bridge is missing");
     files.open = async () => ({ ok: false, error: "x", reason: arg });
     const open = await wait(
@@ -5384,8 +5384,8 @@ export async function enterState(action, arg, mac) {
       "routine card and routine message",
     );
     if (action === "routine-run") {
-      if (arg === "running") globalThis.__maruRoutinePace = "hang";
-      else delete globalThis.__maruRoutinePace;
+      if (arg === "running") globalThis.__classifyRoutinePace = "hang";
+      else delete globalThis.__classifyRoutinePace;
       const before = document.querySelectorAll(
         ".thread-scroll .message-routine",
       ).length;
@@ -5952,7 +5952,7 @@ export async function enterState(action, arg, mac) {
       arg === "registration-refused" ||
       arg === "registration-refused-token"
     ) {
-      globalThis.__maruConnectPace = "registration-refused";
+      globalThis.__classifyConnectPace = "registration-refused";
       const card = await wait(
         () =>
           [...document.querySelectorAll(".connect-app-card")].find((item) =>
@@ -5981,7 +5981,7 @@ export async function enterState(action, arg, mac) {
           "Figma token field",
         );
       }
-      delete globalThis.__maruConnectPace;
+      delete globalThis.__classifyConnectPace;
     }
     const chip = { empty: "More", productivity: "Productivity" }[arg];
     if (chip !== undefined) {
@@ -6081,7 +6081,7 @@ export async function enterState(action, arg, mac) {
         "icloud-permissions",
       ].includes(arg)
     ) {
-      delete globalThis.__maruConnectPace;
+      delete globalThis.__classifyConnectPace;
       const row = await wait(
         () =>
           [...document.querySelectorAll(".connect-app-open")].find(
@@ -6150,7 +6150,7 @@ export async function enterState(action, arg, mac) {
       );
     }
     if (arg === "iphone" || arg === "iphone-ready") {
-      delete globalThis.__maruConnectPace;
+      delete globalThis.__classifyConnectPace;
       const row = await wait(
         () =>
           [...document.querySelectorAll(".connect-app-open")].find(
@@ -6176,10 +6176,10 @@ export async function enterState(action, arg, mac) {
         "iPhone access report",
       );
     }
-    if (arg === "connecting") globalThis.__maruConnectPace = "hang";
-    if (arg === "error") globalThis.__maruConnectPace = "fail";
-    if (arg === "toast") delete globalThis.__maruConnectPace;
-    if (arg === "needs-client") globalThis.__maruConnectPace = "needs-client";
+    if (arg === "connecting") globalThis.__classifyConnectPace = "hang";
+    if (arg === "error") globalThis.__classifyConnectPace = "fail";
+    if (arg === "toast") delete globalThis.__classifyConnectPace;
+    if (arg === "needs-client") globalThis.__classifyConnectPace = "needs-client";
     if (["connecting", "error", "toast", "needs-client"].includes(arg)) {
       const connect = await wait(
         () => document.querySelector("button[aria-label='Connect Gmail']"),
@@ -6204,7 +6204,7 @@ export async function enterState(action, arg, mac) {
         () => document.querySelector(".connect-apps .google-client-guide"),
         "Google client guide",
       );
-      delete globalThis.__maruConnectPace;
+      delete globalThis.__classifyConnectPace;
     }
     if (arg === "toast") {
       await wait(
@@ -6258,7 +6258,7 @@ export async function enterState(action, arg, mac) {
       );
     }
     if (arg === "add-account-waiting") {
-      globalThis.__maruConnectPace = "hang";
+      globalThis.__classifyConnectPace = "hang";
       const submit = await wait(
         () =>
           document.querySelector(
@@ -6277,7 +6277,7 @@ export async function enterState(action, arg, mac) {
           ),
         "waiting for browser",
       );
-      delete globalThis.__maruConnectPace;
+      delete globalThis.__classifyConnectPace;
     }
     if (arg === "permissions") {
       const toggle = await wait(
@@ -6751,7 +6751,7 @@ export async function enterState(action, arg, mac) {
     return true;
   }
   if (action === "notes") {
-    const hook = window.__maruNotes;
+    const hook = window.__classifyNotes;
     if (!hook) throw new Error("notes audit hook is missing");
     hook.reset();
     const type = (field, value) => {
@@ -6937,7 +6937,7 @@ export async function enterState(action, arg, mac) {
     return;
   }
   if (action === "file-pane") {
-    const hook = window.__maruDocuments;
+    const hook = window.__classifyDocuments;
     if (!hook) throw new Error("documents audit hook is missing");
     const kind = arg === "pdf-find" || arg === "pdf-wide" ? "pdf" : arg;
     await hook.openFile(kind);
@@ -7231,7 +7231,7 @@ export async function enterState(action, arg, mac) {
         document.activeElement.blur();
       return true;
     }
-    const hook = window.__maruDocuments;
+    const hook = window.__classifyDocuments;
     if (!hook) throw new Error("documents audit hook is missing");
     hook.reset();
     const collectionSeed = (type, withRows) => {
@@ -8437,7 +8437,7 @@ async function setSize(cdp, size) {
 async function resetRosterAuditState() {
   localStorage.setItem("maru.pinned-bots", "[]");
   localStorage.setItem("maru.hidden-bots", "[]");
-  const api = window.maru && window.maru.notifications;
+  const api = window.classify && window.classify.notifications;
   if (!api) return;
   const current = await api.get();
   if (!current.mutedBots || current.mutedBots.length === 0) return;
@@ -8448,7 +8448,7 @@ function emptyPageReady() {
   return new Promise((resolve, reject) => {
     const deadline = performance.now() + 30_000;
     const check = () => {
-      const render = performance.getEntriesByName("maru:app-render")[0];
+      const render = performance.getEntriesByName("classify:app-render")[0];
       const empty = document.querySelector(".conversation-empty");
       if (render && empty) {
         requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)));
@@ -8774,7 +8774,7 @@ async function main() {
   if (!options.skipBuild) {
     const build = spawnSync(
       "npm",
-      ["run", "build", "-w", "@chaeyn/maru-desktop"],
+      ["run", "build", "-w", "@chaeyn/classify-desktop"],
       {
         cwd: root,
         stdio: "inherit",

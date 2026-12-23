@@ -4,14 +4,14 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it, describe } from "vitest";
-import type { SpawnPty } from "@chaeyn/maru-runner";
+import type { SpawnPty } from "@chaeyn/classify-runner";
 import {
   applyFrame,
   createScreen,
   decodeFrame,
   encodeFrame,
   type ScreenState,
-} from "@chaeyn/maru-protocol/terminal-state";
+} from "@chaeyn/classify-protocol/terminal-state";
 import { WebSocket, type RawData } from "ws";
 import { openDatabase } from "../db/database.js";
 import { runEnvOf } from "../daemon/run-env.js";

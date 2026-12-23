@@ -17,7 +17,7 @@ export function DocumentStatus({ documentId }: { documentId: string }) {
   const [revision, setRevision] = useState<DocumentRevision | null>(null)
   const [now] = useState(() => Date.now())
   const place = savePlaceName(
-    typeof window === 'undefined' ? 'linux' : (window.maru?.platform ?? 'linux'),
+    typeof window === 'undefined' ? 'linux' : (window.classify?.platform ?? 'linux'),
   )
   const header = documentHeader({
     place,

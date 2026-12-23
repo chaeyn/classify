@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import type { FeatureMissing, TeamRoutingRule } from '@chaeyn/maru-protocol'
+import type { FeatureMissing, TeamRoutingRule } from '@chaeyn/classify-protocol'
 import type { TeamRoutingView } from '../../shared/teamRoutingAdmin'
 import { UpdateNeeded } from '../update/UpdateNeeded'
 import { useServerFeature } from '../update/useServerFeature'

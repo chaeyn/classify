@@ -19,7 +19,7 @@ import { useApprovals } from '../approvals/useApprovals'
 import { mainSessionKey, userBubbleName, type Agent, type Message } from '../../shared/assistant'
 import { findTeamMention, stripTeamPreamble, type TeamMemberName } from '../../shared/teamRouting'
 import type { OlderStatus } from './olderHistory'
-import type { MaruServerApi, MaruServerStatus } from '../../shared/connection'
+import type { ClassifyServerApi, ClassifyServerStatus } from '../../shared/connection'
 import { CatchUpCard } from './CatchUpCard'
 import { useCatchUp } from './catchUpClient'
 import { useReplySuggestion } from './replySuggestClient'
@@ -38,7 +38,7 @@ import { useChatControls } from './useChatControls'
 import {
   botConnection,
   serverOfflineSummary,
-  useMaruServerView,
+  useClassifyServerView,
   type BotConnection,
 } from './connection'
 import {
@@ -134,8 +134,8 @@ function ServerBanner({
   api,
   onOpenConnection,
 }: {
-  status: MaruServerStatus
-  api: MaruServerApi | null
+  status: ClassifyServerStatus
+  api: ClassifyServerApi | null
   onOpenConnection(): void
 }) {
   const t = useT()
@@ -163,7 +163,7 @@ function ServerBanner({
   )
 }
 
-function emptyServerStatus(status: MaruServerStatus): {
+function emptyServerStatus(status: ClassifyServerStatus): {
   tone: 'ok' | 'pending' | 'error'
   label: string
 } {
@@ -182,7 +182,7 @@ function emptyServerStatus(status: MaruServerStatus): {
 }
 
 function emptyCopy(
-  status: MaruServerStatus,
+  status: ClassifyServerStatus,
   hasBots: boolean,
 ): {
   title: string
@@ -232,7 +232,7 @@ function ServerEmptyState({
   onNewBot,
   onOpenAccount,
 }: {
-  status: MaruServerStatus
+  status: ClassifyServerStatus
   hasBots: boolean
   onOpenConnection(): void
   onNewBot?(): void
@@ -640,7 +640,7 @@ export function Conversation({
     serverSettings,
   } = useAssistant()
   const state = useSteadyAssistantState()
-  const serverView = useMaruServerView(connection?.maruServer)
+  const serverView = useClassifyServerView(connection?.classifyServer)
   const serverSettingsSnapshot = useServerSettings(serverSettings ?? null)
   const approvals = useApprovals()
   const now = useNow(true, 60_000)
@@ -1250,7 +1250,7 @@ export function Conversation({
         {view ? (
           <ServerBanner
             status={link.status}
-            api={connection?.maruServer ?? null}
+            api={connection?.classifyServer ?? null}
             onOpenConnection={onOpenConnection}
           />
         ) : null}

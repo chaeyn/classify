@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
-import type { EventFrame } from "@chaeyn/maru-protocol";
+import type { EventFrame } from "@chaeyn/classify-protocol";
 import { dispatch, type Caller, type Services } from "../protocol/dispatch.js";
 import { beginTurnToken, endTurnToken, TURN_TOKEN_ENV } from "./token.js";
 import { createBot, listBots, updateBot, updateConversationSettings } from "../bots/bots.js";

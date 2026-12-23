@@ -1,4 +1,4 @@
-import { isPlainObject, type WebSearchProviderName } from "@chaeyn/maru-protocol";
+import { isPlainObject, type WebSearchProviderName } from "@chaeyn/classify-protocol";
 
 export const SEARCH_COUNT_MAX = 10;
 export const SEARCH_RECENCIES = ["day", "week", "month", "year"] as const;

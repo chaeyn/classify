@@ -11,7 +11,7 @@ describe('DesktopLivePane', () => {
   it('takes over and hands the desktop back', async () => {
     const takeover = vi.fn(async () => ({ ok: true as const, url: '', paused: true }))
     const handback = vi.fn(async () => ({ ok: true as const, url: '', paused: false }))
-    Object.defineProperty(window, 'maru', {
+    Object.defineProperty(window, 'classify', {
       configurable: true,
       value: {
         linuxDesktop: {

@@ -1,4 +1,4 @@
-import { featureMissingText, QUICK_LIFETIME_MS } from '@chaeyn/maru-protocol'
+import { featureMissingText, QUICK_LIFETIME_MS } from '@chaeyn/classify-protocol'
 import type { Message, Run } from '../../shared/assistant'
 import type { QuickApi, QuickEvent, QuickSession } from '../../shared/quick'
 import { isFake } from './demoMode'
@@ -326,5 +326,5 @@ export function getQuickApi(): QuickApi | null {
     }
     return fake
   }
-  return window.maru?.quick ?? null
+  return window.classify?.quick ?? null
 }

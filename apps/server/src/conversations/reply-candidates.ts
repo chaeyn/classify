@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { SUGGESTION_TEXT_MAX, isPlainObject } from "@chaeyn/maru-protocol";
+import { SUGGESTION_TEXT_MAX, isPlainObject } from "@chaeyn/classify-protocol";
 import { int, text, textOrNull, type Row } from "../db/rows.js";
 
 const EXAMPLE_DAYS = 90;

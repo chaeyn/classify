@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process'
 import { rm } from 'node:fs/promises'
 import { promisify } from 'node:util'
 import type { CleanupApplyResult, CleanupItem, CleanupPlan } from '../../shared/cleanup'
-import { withTmuxSocket } from '@chaeyn/maru-runner'
+import { withTmuxSocket } from '@chaeyn/classify-runner'
 
 const execFileAsync = promisify(execFile)
 

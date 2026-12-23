@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { DeviceParams, DeviceResult } from "@chaeyn/maru-protocol";
-import { isEnvName, launch, workerSession, type RunId, type RunsSource, type TmuxTarget } from "@chaeyn/maru-runner";
+import type { DeviceParams, DeviceResult } from "@chaeyn/classify-protocol";
+import { isEnvName, launch, workerSession, type RunId, type RunsSource, type TmuxTarget } from "@chaeyn/classify-runner";
 import { MethodError } from "../protocol/errors.js";
 import { openLocalSource } from "../runs/runs.js";
 import { workerEngineName } from "../engines/followers.js";

@@ -237,11 +237,11 @@ ${envFileScript(plan)}cat > "$dir/prompt.txt" <<'${delimiter}'
 ${plan.prompt}
 ${delimiter}
 printf '\\n\\n---\\nMaru run folder: %s\\nWhen you finish, write a summary of at most 15 lines (what changed, how you verified it, open problems) to %s/result.md, then create %s/.done.\\n' "$dir" "$dir" "$dir" >> "$dir/prompt.txt"
-cat > "$dir/meta.txt" <<'MARU_META'
-${metaTxt(plan)}MARU_META
+cat > "$dir/meta.txt" <<'CLASSIFY_META'
+${metaTxt(plan)}CLASSIFY_META
 printf '%s:%s\\n' ${session} "$key" > "$dir/tmux_target"
-cat > "$dir/run.sh" <<'MARU_RUN_SH'
-${RUN_SH}MARU_RUN_SH
+cat > "$dir/run.sh" <<'CLASSIFY_RUN_SH'
+${RUN_SH}CLASSIFY_RUN_SH
 date -u +%Y-%m-%dT%H:%M:%SZ > "$dir/started_at"
 chan="maru-start-$key"
 cmd="${tmux} wait-for $chan; exec env PATH=$(q "$PATH") sh $(q "$dir/run.sh") $(q "$dir") $(q "$folder") $(q "$cli")${launchArgs(plan.args)}"
@@ -394,8 +394,8 @@ export async function listTerminals(
   const lines = result.stdout.split('\n').filter((line) => line !== '')
   const terminals: TerminalSummary[] = []
   for (const line of lines) {
-    const [maruId = '', name = '', path = '', dead = '', deadStatus = ''] = line.split('\t')
-    const id = parseRunId(maruId) ?? (name.startsWith(TERMINAL_PREFIX) ? parseRunId(name) : null)
+    const [runId = '', name = '', path = '', dead = '', deadStatus = ''] = line.split('\t')
+    const id = parseRunId(runId) ?? (name.startsWith(TERMINAL_PREFIX) ? parseRunId(name) : null)
     if (!id) continue
     const cwd = path || null
     let ended: TerminalSummary['ended']

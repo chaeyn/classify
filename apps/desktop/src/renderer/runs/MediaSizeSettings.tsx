@@ -12,7 +12,7 @@ export function MediaSizeSettings() {
 
   useEffect(() => {
     if (readFakeMediaSize(window.location.search)) return
-    const api = window.maru?.media
+    const api = window.classify?.media
     if (!api) return
     let live = true
     void api.size().then(

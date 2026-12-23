@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { SettingsFile } from '../connection/config'
-import type { MaruServerReach } from '../../shared/connection'
+import type { ClassifyServerReach } from '../../shared/connection'
 import type { MacServerStatus } from '../../shared/mac-server'
 import type { JoinRecordView } from '../server/this-mac'
 import type { MacServerHost, ServerHealth } from './install'
@@ -18,8 +18,8 @@ import {
 
 const B = '0.4.0'
 const BIN = ['apps', 'server', 'dist', 'cli', 'bin.js'] as const
-const LOOPBACK: MaruServerReach = { kind: 'address', url: 'ws://127.0.0.1:8787' }
-const OTHER: MaruServerReach = { kind: 'ssh', host: 'test-box', port: 8787 }
+const LOOPBACK: ClassifyServerReach = { kind: 'address', url: 'ws://127.0.0.1:8787' }
+const OTHER: ClassifyServerReach = { kind: 'ssh', host: 'test-box', port: 8787 }
 
 let root: string
 let dir: string
@@ -41,7 +41,7 @@ function memoryFile(text: string | null = null): SettingsFile {
 }
 
 type World = {
-  reach: MaruServerReach | null
+  reach: ClassifyServerReach | null
   connected: boolean
   health: ServerHealth | null
   join: JoinRecordView | null
@@ -409,7 +409,7 @@ describe('joinStateOf', () => {
     ...patch,
   })
 
-  it.each<[JoinRecordView | null, MaruServerReach | null, string]>([
+  it.each<[JoinRecordView | null, ClassifyServerReach | null, string]>([
     [null, OTHER, 'none'],
     [record({ reach: OTHER }), OTHER, 'this-primary'],
     [record({ reach: { kind: 'ssh', host: 'other-box', port: 8787 } }), OTHER, 'other-primary'],

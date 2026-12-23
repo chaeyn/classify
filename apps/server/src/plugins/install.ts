@@ -1,7 +1,7 @@
 import { lstatSync, mkdirSync, readdirSync, renameSync, rmSync, unlinkSync, copyFileSync, chmodSync, type Stats } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { parse, pluginRecord, type CatalogPlugin, type Params, type PluginRecord, type Result } from "@chaeyn/maru-protocol";
+import { parse, pluginRecord, type CatalogPlugin, type Params, type PluginRecord, type Result } from "@chaeyn/classify-protocol";
 import { writeAudit } from "../approvals/audit.js";
 import { removeConnector, type McpClient } from "../connectors/connectors.js";
 import { appendEvent, withTransaction } from "../db/database.js";

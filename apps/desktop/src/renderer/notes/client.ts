@@ -1,5 +1,5 @@
 import { NOTES_REF, notePathFromRef, notesRef } from '../../shared/artifact-ref'
-import { featureMissingText } from '@chaeyn/maru-protocol'
+import { featureMissingText } from '@chaeyn/classify-protocol'
 import type { VaultApi } from '../../shared/vault'
 import { createPane, listPanes } from '../workspace/splitTree'
 import {
@@ -22,7 +22,7 @@ type NotesAuditHook = {
 
 declare global {
   interface Window {
-    __maruNotes?: NotesAuditHook
+    __classifyNotes?: NotesAuditHook
   }
 }
 
@@ -67,8 +67,8 @@ export function setVaultApi(api: VaultApi | null): void {
 
 export function getVaultApi(): VaultApi {
   if (override) return override
-  if (typeof window === 'undefined' || fake() || !window.maru?.vault) return memoryVault()
-  return window.maru.vault
+  if (typeof window === 'undefined' || fake() || !window.classify?.vault) return memoryVault()
+  return window.classify.vault
 }
 
 export function openNotes(path: string | null = null): string {
@@ -85,7 +85,7 @@ export function openNotes(path: string | null = null): string {
 
 export function bootNotes(): void {
   if (!fake() || typeof window === 'undefined') return
-  window.__maruNotes = {
+  window.__classifyNotes = {
     reset: () => {
       setVaultApi(null)
       memoryVault().reset()

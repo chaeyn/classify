@@ -1,4 +1,4 @@
-import { FeatureMissingError, type EventFrame } from '@chaeyn/maru-protocol'
+import { FeatureMissingError, type EventFrame } from '@chaeyn/classify-protocol'
 import { describe, expect, it, vi } from 'vitest'
 import { QUICK_CHANNELS, type QuickEvent } from '../../shared/quick'
 import { createQuickService, type QuickSource } from './quick'

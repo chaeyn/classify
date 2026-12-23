@@ -1,4 +1,4 @@
-import type { ToolEffect } from "@chaeyn/maru-protocol";
+import type { ToolEffect } from "@chaeyn/classify-protocol";
 import type { ModelRequest } from "../providers/types.js";
 import { isPublishShareInvite } from "./effect.js";
 

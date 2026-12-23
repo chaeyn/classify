@@ -144,7 +144,7 @@ Node.js 24 이상이 필요해요 (`.nvmrc`).
 ```sh
 npm ci
 npm run check                          # CI와 같은 검사
-npm run dev -w @chaeyn/maru-desktop    # 핫 리로드되는 데스크톱 앱
+npm run dev -w @chaeyn/classify-desktop    # 핫 리로드되는 데스크톱 앱
 ```
 
 Linux에서 Electron이 `chrome-sandbox` 오류로 멈추면 `node_modules/electron/dist/chrome-sandbox`의 소유자를 root로, 모드를 4755로 바꿔요.

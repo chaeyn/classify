@@ -33,7 +33,7 @@ describe('openNewTerminal', () => {
     })
     let started = false
     Object.assign(window, {
-      maru: {
+      classify: {
         runs: {
           openTerminal: vi.fn(() => {
             started = preload.mock.calls.length > 0

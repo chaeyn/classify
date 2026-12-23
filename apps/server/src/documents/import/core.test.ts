@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
-import { stableJson, type Params } from "@chaeyn/maru-protocol";
+import { stableJson, type Params } from "@chaeyn/classify-protocol";
 import { migrate, openDatabase } from "../../db/database.js";
 import { text, textOrNull } from "../../db/rows.js";
 import { removeTempDirs, tempDatabaseFile } from "../../db/temp-database.test-util.js";

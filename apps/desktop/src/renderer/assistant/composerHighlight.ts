@@ -61,7 +61,7 @@ function addRule(doc: Document, name: string, color: string): void {
   let sheet = sheets.get(doc)
   if (!sheet) {
     const style = doc.createElement('style')
-    style.dataset.maruComposerHighlights = ''
+    style.dataset.classifyComposerHighlights = ''
     doc.head.append(style)
     sheet = { style, rules: new Map() }
     sheets.set(doc, sheet)
@@ -87,7 +87,7 @@ let ownerCount = 0
 
 export function nextMentionHighlightOwner(): string {
   ownerCount += 1
-  return `maru-composer-mention-${String(ownerCount)}`
+  return `classify-composer-mention-${String(ownerCount)}`
 }
 
 export function applyMentionHighlights(

@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { EventFrame, MethodName, Params, Result } from '@chaeyn/maru-protocol'
+import type { EventFrame, MethodName, Params, Result } from '@chaeyn/classify-protocol'
 import type { ImportRunRequest } from '../../shared/import.js'
 import { runComputerImport, type ComputerImportDeps } from './upload.js'
 

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { HTTP_PROVIDERS, WEB_SEARCH_KEY_PROVIDERS, type WebSearchKeyProvider, parse, type Device, id as idSchema, slug as slugSchema } from "@chaeyn/maru-protocol";
+import { HTTP_PROVIDERS, WEB_SEARCH_KEY_PROVIDERS, type WebSearchKeyProvider, parse, type Device, id as idSchema, slug as slugSchema } from "@chaeyn/classify-protocol";
 import { addAccount, lockedError, readAccount, rethrowSeal } from "../accounts/accounts.js";
 import { appendEvent } from "../db/database.js";
 import { addConnection, findConnection, readConnector, sealConnectionSecret } from "../connectors/connectors.js";

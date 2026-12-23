@@ -44,7 +44,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
-  for (const style of document.querySelectorAll('style[data-maru-composer-highlights]')) {
+  for (const style of document.querySelectorAll('style[data-classify-composer-highlights]')) {
     style.remove()
   }
 })
@@ -77,8 +77,8 @@ function renderComposer(
 
 function rules(): string {
   return (
-    document.querySelector<HTMLStyleElement>('style[data-maru-composer-highlights]')?.textContent ??
-    ''
+    document.querySelector<HTMLStyleElement>('style[data-classify-composer-highlights]')
+      ?.textContent ?? ''
   )
 }
 

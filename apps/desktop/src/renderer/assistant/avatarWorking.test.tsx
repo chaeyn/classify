@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { act, cleanup, render, screen } from '@testing-library/react'
-import type { WorkerView } from '@chaeyn/maru-jobs'
+import type { WorkerView } from '@chaeyn/classify-jobs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   Agent,

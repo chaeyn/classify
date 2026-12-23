@@ -1,8 +1,8 @@
 /** @vitest-environment jsdom */
-import type { TeamRoutingEvent, TeamRoutingOp } from '@chaeyn/maru-protocol'
+import type { TeamRoutingEvent, TeamRoutingOp } from '@chaeyn/classify-protocol'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { MaruServerApi, MaruServerView } from '../../shared/connection'
+import type { ClassifyServerApi, ClassifyServerView } from '../../shared/connection'
 import type { TeamRoutingApi, TeamRoutingChangeResult } from '../../shared/teamRoutingAdmin'
 import { TeamRoutingRow } from './TeamRoutingRow'
 import { setTeamRoutingApi } from './teamRoutingClient'
@@ -38,17 +38,17 @@ const TEXTS: readonly [TeamRoutingOp, string][] = [
 ]
 
 function connectedTo(features: readonly string[]) {
-  const view: MaruServerView = {
+  const view: ClassifyServerView = {
     reach: { kind: 'address', url: 'http://test-box.example.com:8787' },
     status: { kind: 'connected', features },
   }
   const get = vi.fn(async () => view)
-  const maruServer: Partial<MaruServerApi> = {
+  const classifyServer: Partial<ClassifyServerApi> = {
     get,
     onChange: () => () => undefined,
   }
-  Object.defineProperty(window, 'maru', {
-    value: { connection: { maruServer } },
+  Object.defineProperty(window, 'classify', {
+    value: { connection: { classifyServer } },
     configurable: true,
     writable: true,
   })
@@ -75,7 +75,7 @@ afterEach(() => {
   cleanup()
   setTeamRoutingApi(null)
   resetToasts()
-  Reflect.deleteProperty(window, 'maru')
+  Reflect.deleteProperty(window, 'classify')
 })
 
 describe('team routing thread row', () => {

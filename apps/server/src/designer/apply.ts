@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import type { DesignCard, DesignProposal, Params, Result } from "@chaeyn/maru-protocol";
+import type { DesignCard, DesignProposal, Params, Result } from "@chaeyn/classify-protocol";
 import { claudeHomePath } from "../accounts/claude-homes.js";
 import { writeAudit } from "../approvals/audit.js";
 import { createBot, listBots, readBot } from "../bots/bots.js";

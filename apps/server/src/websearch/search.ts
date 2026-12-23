@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { WEB_SEARCH_SUGGESTIONS_MAX } from "@chaeyn/maru-protocol";
+import { WEB_SEARCH_SUGGESTIONS_MAX } from "@chaeyn/classify-protocol";
 import type { FetchLike } from "../providers/types.js";
 import type { SecretStore } from "../secrets/store.js";
 import { wrapConnectorData } from "../tools/connector.js";

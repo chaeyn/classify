@@ -1,18 +1,23 @@
 import * as RadioGroup from '@radix-ui/react-radio-group'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import {
-  maruServerReachError,
-  maruServerUrlError,
+  classifyServerReachError,
+  classifyServerUrlError,
   pairingLinkError,
   sameReach,
   serverPortError,
   sshHostError,
   type ConnectionApi,
-  type MaruServerApi,
-  type MaruServerReach,
+  type ClassifyServerApi,
+  type ClassifyServerReach,
   type PairLinkRequest,
 } from '../../shared/connection'
-import { maruServerSummary, reachLabel, useMaruServerView, type Summary } from './connection'
+import {
+  classifyServerSummary,
+  reachLabel,
+  useClassifyServerView,
+  type Summary,
+} from './connection'
 import { draftOf, REACH_KINDS, reachOf, type ReachDraft } from './reachDraft'
 import { ProblemDetail } from './ProblemDetail'
 import { Group, Row } from './ui'
@@ -36,8 +41,8 @@ export function ChangeReach({
   current,
   onDone,
 }: {
-  api: MaruServerApi
-  current: MaruServerReach
+  api: ClassifyServerApi
+  current: ClassifyServerReach
   onDone: () => void
 }) {
   const t = useT()
@@ -45,7 +50,7 @@ export function ChangeReach({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const reach = reachOf(draft)
-  const reachError = maruServerReachError(reach)
+  const reachError = classifyServerReachError(reach)
   const edit = (change: Partial<ReachDraft>) => {
     setDraft({ ...draft, ...change })
     setError(null)
@@ -159,9 +164,9 @@ export function ChangeReach({
   )
 }
 
-function MaruServer({ api, pairLink }: { api: MaruServerApi; pairLink?: PairLinkRequest }) {
+function ClassifyServer({ api, pairLink }: { api: ClassifyServerApi; pairLink?: PairLinkRequest }) {
   const t = useT()
-  const view = useMaruServerView(api)
+  const view = useClassifyServerView(api)
   const [url, setUrl] = useState('')
   const [code, setCode] = useState('')
   const [link, setLink] = useState(pairLink?.link ?? '')
@@ -230,7 +235,7 @@ function MaruServer({ api, pairLink }: { api: MaruServerApi; pairLink?: PairLink
 
   if (!view) return <p className="settings-value">{t('common.loading')}</p>
 
-  const urlError = maruServerUrlError(url.trim())
+  const urlError = classifyServerUrlError(url.trim())
   const linkError = link.trim() === '' ? null : pairingLinkError(link)
 
   if (view.reach === null) {
@@ -344,7 +349,7 @@ function MaruServer({ api, pairLink }: { api: MaruServerApi; pairLink?: PairLink
         </div>
       </Row>
       <Row label={t('system.connection.live')} description={t('system.connection.liveDescription')}>
-        <StatusLine summary={maruServerSummary(view.status)} />
+        <StatusLine summary={classifyServerSummary(view.status)} />
       </Row>
     </Group>
   )
@@ -370,5 +375,5 @@ export function ConnectionSettings({
       </Group>
     )
   }
-  return <MaruServer api={api.maruServer} pairLink={pairLink} />
+  return <ClassifyServer api={api.classifyServer} pairLink={pairLink} />
 }

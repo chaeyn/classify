@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { join } from "node:path";
-import { VOICE_SAMPLE_RATE } from "@chaeyn/maru-protocol";
+import { VOICE_SAMPLE_RATE } from "@chaeyn/classify-protocol";
 import { voiceDir } from "./install.js";
 import { NANO_DIR, RUNTIME_DIR } from "./pinned.js";
 import type { SttEngine, SttWarm } from "./registry.js";

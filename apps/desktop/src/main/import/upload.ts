@@ -11,7 +11,7 @@ import {
   type MethodName,
   type Params,
   type Result,
-} from '@chaeyn/maru-protocol'
+} from '@chaeyn/classify-protocol'
 import {
   importNeedsBot,
   importProgressLine,

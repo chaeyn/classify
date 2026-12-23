@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "no
 import { delimiter, dirname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Worker } from "@chaeyn/maru-protocol";
+import type { Worker } from "@chaeyn/classify-protocol";
 import { applyAgentReport, connectAgent, disconnectAgent } from "../agents/agents.js";
 import { refreshOwnAgents } from "../agents/detect.js";
 import { callMethod } from "../cli/client.js";

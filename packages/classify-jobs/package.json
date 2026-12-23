@@ -1,5 +1,5 @@
 {
-  "name": "@chaeyn/maru-jobs",
+  "name": "@chaeyn/classify-jobs",
   "version": "0.4.0",
   "private": true,
   "description": "Orchestrated job record schema, validation, and native-source merge for Maru.",

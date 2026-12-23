@@ -1,5 +1,5 @@
 {
-  "name": "@chaeyn/maru-sign-in",
+  "name": "@chaeyn/classify-sign-in",
   "version": "0.1.0",
   "private": true,
   "description": "Shared loopback sign-in for Maru accounts and connectors.",

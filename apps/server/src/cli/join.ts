@@ -1,4 +1,4 @@
-import { parsePairingLink, type KeyPairingLink } from "@chaeyn/maru-protocol";
+import { parsePairingLink, type KeyPairingLink } from "@chaeyn/classify-protocol";
 import { UsageError } from "../daemon/errors.js";
 
 export const JOIN_USAGE = `  join <link|primary> [--code <c>]     join a main device by pairing link or URL and exit

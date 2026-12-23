@@ -1,4 +1,4 @@
-import type { ConnectorTarget } from "@chaeyn/maru-protocol";
+import type { ConnectorTarget } from "@chaeyn/classify-protocol";
 import { browserUrl, isBrowserTask } from "./mac-plan.js";
 import { mcpImage, mcpText, parseAsideReply, type MacReply } from "./mac-reply.js";
 

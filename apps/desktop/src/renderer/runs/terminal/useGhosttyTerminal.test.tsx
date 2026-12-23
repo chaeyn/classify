@@ -134,11 +134,11 @@ afterEach(() => {
   cleanup()
   resetToasts()
   vi.unstubAllGlobals()
-  delete (window as { maru?: unknown }).maru
+  delete (window as { classify?: unknown }).classify
 })
 
 async function liveContainer(transport: TerminalTransport): Promise<HTMLElement> {
-  ;(window as unknown as { maru: unknown }).maru = {
+  ;(window as unknown as { classify: unknown }).classify = {
     platform: 'darwin',
     localFiles: { pathForFile: () => null },
   }
@@ -153,7 +153,7 @@ async function liveContainer(transport: TerminalTransport): Promise<HTMLElement>
 
 describe('useGhosttyTerminal app shortcut deferral', () => {
   it('defers Cmd+W on macOS while attach is pending and after attach errors', async () => {
-    ;(window as unknown as { maru: unknown }).maru = { platform: 'darwin' }
+    ;(window as unknown as { classify: unknown }).classify = { platform: 'darwin' }
     let resolveAttach!: (value: { kind: 'error'; reason: string }) => void
     const pending = new Promise<{ kind: 'error'; reason: string }>((resolve) => {
       resolveAttach = resolve
@@ -183,7 +183,7 @@ describe('useGhosttyTerminal app shortcut deferral', () => {
   })
 
   it('defers Ctrl+Shift+W on Linux when attach fails', async () => {
-    ;(window as unknown as { maru: unknown }).maru = { platform: 'linux' }
+    ;(window as unknown as { classify: unknown }).classify = { platform: 'linux' }
     render(<Host transport={makeTransport(async () => ({ kind: 'error', reason: 'failed' }))} />)
 
     await act(async () => {
@@ -251,8 +251,8 @@ describe('useGhosttyTerminal file drop', () => {
       makeTransport(async () => ({ kind: 'live', control: 'control' }), placeDrop),
     )
     ;(
-      window as unknown as { maru: { localFiles: { pathForFile: () => string } } }
-    ).maru.localFiles = { pathForFile: () => '/srv/my file.txt' }
+      window as unknown as { classify: { localFiles: { pathForFile: () => string } } }
+    ).classify.localFiles = { pathForFile: () => '/srv/my file.txt' }
     const file = new File(['hello'], 'note.txt')
     await act(async () => {
       container.dispatchEvent(

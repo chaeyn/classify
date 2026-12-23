@@ -161,8 +161,8 @@ export function ServerWorkerTerminal({
         statusListenersRef.current.add(callback)
         return () => statusListenersRef.current.delete(callback)
       },
-      copy: (text) => window.maru?.clipboard?.writeText(text) ?? Promise.resolve(),
-      readClipboard: () => window.maru?.clipboard?.readText() ?? Promise.resolve(''),
+      copy: (text) => window.classify?.clipboard?.writeText(text) ?? Promise.resolve(),
+      readClipboard: () => window.classify?.clipboard?.readText() ?? Promise.resolve(''),
       placeDrop: (input) => placeServerTerminalDrop(input),
     }),
     [api, detachCurrent, openSession],

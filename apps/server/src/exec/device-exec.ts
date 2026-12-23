@@ -5,8 +5,8 @@ import {
   type Device,
   type ExecResult,
   type Params,
-} from "@chaeyn/maru-protocol";
-import { shellJoin } from "@chaeyn/maru-runner";
+} from "@chaeyn/classify-protocol";
+import { shellJoin } from "@chaeyn/classify-runner";
 import { writeAudit } from "../approvals/audit.js";
 import { APPROVAL_EXPIRED } from "../approvals/constants.js";
 import { requestApproval } from "../approvals/store.js";

@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { engineName, type Agent, type Device, type Params } from "@chaeyn/maru-protocol";
+import { engineName, type Agent, type Device, type Params } from "@chaeyn/classify-protocol";
 import { hasClaudeHome } from "../accounts/claude-homes.js";
 import { appendEvent, withTransaction } from "../db/database.js";
 import { int, text, textOrNull, type Row } from "../db/rows.js";

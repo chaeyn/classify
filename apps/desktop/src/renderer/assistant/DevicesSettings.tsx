@@ -1,12 +1,12 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import * as Switch from '@radix-ui/react-switch'
-import { displayVersion } from '@chaeyn/maru-protocol'
+import { displayVersion } from '@chaeyn/classify-protocol'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import {
   isoDay,
-  type MaruServerApi,
-  type MaruServerPath,
-  type MaruServerReach,
+  type ClassifyServerApi,
+  type ClassifyServerPath,
+  type ClassifyServerReach,
 } from '../../shared/connection'
 import { isSshHost } from '../../shared/runs'
 import {
@@ -34,8 +34,8 @@ import {
 import {
   pathLabel,
   reachLabel,
-  useMaruServerRtt,
-  useMaruServerView,
+  useClassifyServerRtt,
+  useClassifyServerView,
   useRelayLimitNotice,
 } from './connection'
 import { ChangeReach } from './ConnectionSettings'
@@ -197,7 +197,13 @@ function RevokeDialog({
   )
 }
 
-function ReachLine({ reach, onChange }: { reach: MaruServerReach; onChange: (() => void) | null }) {
+function ReachLine({
+  reach,
+  onChange,
+}: {
+  reach: ClassifyServerReach
+  onChange: (() => void) | null
+}) {
   const t = useT()
   const address = reach.kind === 'address' ? reach.url : null
   const overSsh =
@@ -374,8 +380,8 @@ function DeviceRow({
   device: ServerDevice
   api: ServerDevicesApi | null
   disabled: boolean
-  reach: MaruServerReach | null
-  path: MaruServerPath | null
+  reach: ClassifyServerReach | null
+  path: ClassifyServerPath | null
   handover: MainDeviceHandover | null
   onRename(name: string): Promise<boolean>
   onRevoke(): void
@@ -548,8 +554,8 @@ function MachineRow({
   mac: { view: MacServerView; api: MacServerApi } | null
   disabled: boolean
   canStopDaemon: boolean
-  reach: MaruServerReach | null
-  path: MaruServerPath | null
+  reach: ClassifyServerReach | null
+  path: ClassifyServerPath | null
   handover: MainDeviceHandover | null
   onRename(name: string): Promise<boolean>
   onRevoke(): void
@@ -993,7 +999,7 @@ export function DevicesSettings({
   macApi = macServerApi(),
 }: {
   api?: ServerDevicesApi | null
-  connection?: MaruServerApi | null
+  connection?: ClassifyServerApi | null
   macApi?: MacServerApi | null
 }) {
   const t = useT()
@@ -1001,10 +1007,10 @@ export function DevicesSettings({
   const macView = useMacServer(macApi)
   const mac =
     macApi && macView.status.kind !== 'unsupported' ? { view: macView, api: macApi } : null
-  const connectionView = useMaruServerView(connection)
+  const connectionView = useClassifyServerView(connection)
   useRelayLimitNotice(connectionView)
   const basePath = connectionView?.path ?? null
-  const rtt = useMaruServerRtt(connection, basePath?.rtt ?? null)
+  const rtt = useClassifyServerRtt(connection, basePath?.rtt ?? null)
   const path = basePath ? { ...basePath, rtt } : null
   const machineListFeature = useServerFeature('machine.list')
   const stopDaemonFeature = useServerFeature('machine.daemon.stop')

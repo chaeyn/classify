@@ -1,6 +1,6 @@
-import { FeatureMissingError } from '@chaeyn/maru-protocol'
+import { FeatureMissingError } from '@chaeyn/classify-protocol'
 import type { VoiceApi, VoiceResult } from '../../shared/voice'
-import { MaruServerCallError } from './client'
+import { ClassifyServerCallError } from './client'
 import type { ServerSettingsSource } from './settings'
 
 type VoiceSource = Pick<ServerSettingsSource, 'isConnected' | 'call'> & {
@@ -21,7 +21,7 @@ function failure(error: unknown): VoiceResult<never> {
 }
 
 function speechFailure(error: unknown): VoiceResult<never> {
-  return error instanceof MaruServerCallError && error.code === 'invalid_params'
+  return error instanceof ClassifyServerCallError && error.code === 'invalid_params'
     ? { ok: false, code: 'unspeakable', error: error.message }
     : failure(error)
 }

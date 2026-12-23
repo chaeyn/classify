@@ -14,7 +14,7 @@ import {
   timestamp,
   type Infer,
   type Move,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import { DaemonError, errorCode } from "../daemon/errors.js";
 import { FILE_MODE } from "../daemon/paths.js";
 

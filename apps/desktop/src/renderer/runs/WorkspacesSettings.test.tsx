@@ -53,7 +53,7 @@ async function renderSettings(initial: Settings = EMPTY) {
     testHost: vi.fn(async () => ({ ok: true as const, tmux: true })),
   }
   Object.assign(window, {
-    maru: {
+    classify: {
       runs,
       assistant: {
         snapshot: vi.fn(async () => ({
@@ -96,7 +96,7 @@ async function save() {
 
 afterEach(() => {
   cleanup()
-  Reflect.deleteProperty(window, 'maru')
+  Reflect.deleteProperty(window, 'classify')
 })
 
 describe('WorkspacesSettings', () => {

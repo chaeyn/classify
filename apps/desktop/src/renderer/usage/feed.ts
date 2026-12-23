@@ -12,7 +12,7 @@ export function publishUsage(list: UsageListView): void {
 }
 
 export function reloadUsageFeed(): void {
-  const usage = window.maru?.usage
+  const usage = window.classify?.usage
   if (!usage) return
   void usage.list(false).then(
     (result) => {
@@ -24,8 +24,8 @@ export function reloadUsageFeed(): void {
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener)
-  if (stopEvents === null && window.maru?.usage) {
-    stopEvents = window.maru.usage.onList(publishUsage)
+  if (stopEvents === null && window.classify?.usage) {
+    stopEvents = window.classify.usage.onList(publishUsage)
     reloadUsageFeed()
   }
   return () => {

@@ -19,7 +19,7 @@ import {
   type Turn,
 } from '../protocol';
 import { demoChoiceAnswers } from '../components/choiceCardState';
-import { checkAddress, MaruClient, RequestError, type ConnectionState } from './client';
+import { checkAddress, ClassifyClient, RequestError, type ConnectionState } from './client';
 import { clearIdentity, clearPairing, loadIdentity, loadPairing, savePairing, type Pairing } from './identity';
 import { DEMO, demoApprovals, demoBots, demoConversations, demoMessages, demoPins } from './demo';
 import { pairWithServer } from './pair';
@@ -68,14 +68,14 @@ let state: State = {
   chats: {},
 };
 const listeners = new Set<() => void>();
-let client: MaruClient | null = null;
+let client: ClassifyClient | null = null;
 
 function set(update: (s: State) => State): void {
   state = update(state);
   for (const listener of listeners) listener();
 }
 
-export function useMaru<T>(select: (s: State) => T): T {
+export function useClassify<T>(select: (s: State) => T): T {
   return useSyncExternalStore(
     (listener) => {
       listeners.add(listener);
@@ -85,7 +85,7 @@ export function useMaru<T>(select: (s: State) => T): T {
   );
 }
 
-export function getClient(): MaruClient {
+export function getClient(): ClassifyClient {
   if (!client) throw new Error('not paired');
   return client;
 }
@@ -185,7 +185,7 @@ export function reconnect(): void {
 async function connect(pairing: Pairing): Promise<void> {
   client?.stop();
   const identity = await loadIdentity();
-  const next: MaruClient = new MaruClient(pairing, identity, {
+  const next: ClassifyClient = new ClassifyClient(pairing, identity, {
     onState: (connection) => set((s) => ({ ...s, connection })),
     onConnected: ({ resumed }) => {
 

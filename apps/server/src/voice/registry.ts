@@ -1,4 +1,4 @@
-import type { VoiceEngineState, VoiceTtsVoice } from "@chaeyn/maru-protocol";
+import type { VoiceEngineState, VoiceTtsVoice } from "@chaeyn/classify-protocol";
 import type { AccountLog } from "../accounts/accounts.js";
 import { MethodError } from "../protocol/errors.js";
 import type { FetchLike } from "../providers/types.js";

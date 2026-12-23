@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
-import { PERMISSION_MODES, type MethodName } from "@chaeyn/maru-protocol";
+import { PERMISSION_MODES, type MethodName } from "@chaeyn/classify-protocol";
 import { applyAgentReport, disconnectAgent } from "../agents/agents.js";
 import { callMethod } from "../cli/client.js";
 import { DATABASE_FILENAME } from "../daemon/paths.js";

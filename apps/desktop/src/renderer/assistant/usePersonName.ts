@@ -29,7 +29,7 @@ export function usePersonName(): PersonName {
 export function useLocalAccountName(): string | null {
   const [name, setName] = useState<string | null>(null)
   useEffect(() => {
-    const lookup = window.maru?.localAccountName
+    const lookup = window.classify?.localAccountName
     if (!lookup) return
     let active = true
     void lookup()

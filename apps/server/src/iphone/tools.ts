@@ -1,4 +1,4 @@
-import type { ToolEffect } from "@chaeyn/maru-protocol";
+import type { ToolEffect } from "@chaeyn/classify-protocol";
 import type { McpToolList } from "../connectors/connectors.js";
 
 const SELECTOR_HELP =

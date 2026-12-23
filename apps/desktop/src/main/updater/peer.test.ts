@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { MaruServerService } from '../server/service'
-import { maruServerPeer } from './peer'
+import type { ClassifyServerService } from '../server/service'
+import { classifyServerPeer } from './peer'
 
 const listed = [
   { id: 'p', name: 'primary', kind: 'primary', revoked: false, state: 'online', version: '0.2.0' },
@@ -24,16 +24,16 @@ function server(kind: 'connected' | 'off') {
     return { from: '0.2.0', to: '0.3.0' }
   })
   const view = () => ({ reach: null, status: { kind } })
-  return { call, view } as unknown as Pick<MaruServerService, 'view' | 'call'> & {
+  return { call, view } as unknown as Pick<ClassifyServerService, 'view' | 'call'> & {
     call: typeof call
   }
 }
 
-describe('maruServerPeer', () => {
+describe('classifyServerPeer', () => {
   it('reads the version only from a connected server', async () => {
-    await expect(maruServerPeer(server('off'), '0.3.0').version()).resolves.toBeNull()
+    await expect(classifyServerPeer(server('off'), '0.3.0').version()).resolves.toBeNull()
     const live = server('connected')
-    await expect(maruServerPeer(live, '0.3.0').version()).resolves.toBe('0.2.0')
+    await expect(classifyServerPeer(live, '0.3.0').version()).resolves.toBe('0.2.0')
     expect(live.call).toHaveBeenCalledWith('app.version', {
       version: '0.3.0',
       minServer: expect.any(String),
@@ -41,8 +41,8 @@ describe('maruServerPeer', () => {
   })
 
   it('lists joined devices that report a version, offline ones included', async () => {
-    await expect(maruServerPeer(server('off'), '0.3.0').devices()).resolves.toEqual([])
-    await expect(maruServerPeer(server('connected'), '0.3.0').devices()).resolves.toEqual([
+    await expect(classifyServerPeer(server('off'), '0.3.0').devices()).resolves.toEqual([])
+    await expect(classifyServerPeer(server('connected'), '0.3.0').devices()).resolves.toEqual([
       {
         id: 'j1',
         name: 'Test Mac',
@@ -55,7 +55,7 @@ describe('maruServerPeer', () => {
 
   it('asks the server to update to a version', async () => {
     const live = server('connected')
-    await maruServerPeer(live, '0.3.0').update('0.3.0')
+    await classifyServerPeer(live, '0.3.0').update('0.3.0')
     expect(live.call).toHaveBeenCalledWith('server.update', { version: '0.3.0' })
   })
 })

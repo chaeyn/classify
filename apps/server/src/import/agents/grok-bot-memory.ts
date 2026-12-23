@@ -3,7 +3,7 @@ import { lstatSync, readFileSync } from "node:fs";
 import { chmod, lstat, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import type { Schedule } from "@chaeyn/maru-protocol";
+import type { Schedule } from "@chaeyn/classify-protocol";
 import { appendEvent, withTransaction } from "../../db/database.js";
 import { text } from "../../db/rows.js";
 import { errorCode } from "../../daemon/errors.js";

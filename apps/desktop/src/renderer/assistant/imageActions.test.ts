@@ -4,7 +4,7 @@ import type { AttachmentInfo } from '../../shared/assistant'
 import { imageOpenTarget, saveImageAs } from './imageActions'
 
 afterEach(() => {
-  Reflect.deleteProperty(window, 'maru')
+  Reflect.deleteProperty(window, 'classify')
   vi.restoreAllMocks()
 })
 
@@ -40,7 +40,7 @@ describe('imageActions', () => {
 
   it('saves a local image through main instead of the downscaled preview', () => {
     const save = vi.fn(async () => ({ ok: true as const }))
-    Object.defineProperty(window, 'maru', {
+    Object.defineProperty(window, 'classify', {
       configurable: true,
       value: { localFiles: { save } },
     })

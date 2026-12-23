@@ -69,7 +69,7 @@ import {
   type TerminalsRead,
   type TermSize,
   type WorkspacesStore,
-} from '@chaeyn/maru-runner'
+} from '@chaeyn/classify-runner'
 import type { MainLog } from '../log'
 import type { RemoteShell } from '../../shared/remote-shell'
 import { PASTE_MAX_BYTES } from '../../shared/media-upload'

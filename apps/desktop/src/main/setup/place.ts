@@ -1,8 +1,8 @@
-import type { ShellExec } from '@chaeyn/maru-runner'
+import type { ShellExec } from '@chaeyn/classify-runner'
 import {
-  MARU_SERVER_PORT,
-  type MaruServerPairResult,
-  type MaruServerReach,
+  CLASSIFY_SERVER_PORT,
+  type ClassifyServerPairResult,
+  type ClassifyServerReach,
 } from '../../shared/connection'
 import {
   placeError,
@@ -57,9 +57,9 @@ function configPort(json: string | undefined): number {
     const port = (JSON.parse(json ?? '') as { port?: unknown }).port
     return typeof port === 'number' && Number.isInteger(port) && port > 0 && port < 65536
       ? port
-      : MARU_SERVER_PORT
+      : CLASSIFY_SERVER_PORT
   } catch {
-    return MARU_SERVER_PORT
+    return CLASSIFY_SERVER_PORT
   }
 }
 
@@ -118,13 +118,13 @@ export interface PlaceHost {
   readonly label: string
   readonly exec: ShellExec
   readonly run: InstallRun
-  reach(port: number): MaruServerReach
+  reach(port: number): ClassifyServerReach
 }
 
 export interface PlaceDeps {
   readonly host: PlaceHost | null
   readonly script: () => Promise<string | null>
-  readonly pairAt: (reach: MaruServerReach, code: string) => Promise<MaruServerPairResult>
+  readonly pairAt: (reach: ClassifyServerReach, code: string) => Promise<ClassifyServerPairResult>
   readonly deviceName: string
   readonly emit: (event: PlaceEvent) => void
   readonly signal: AbortSignal

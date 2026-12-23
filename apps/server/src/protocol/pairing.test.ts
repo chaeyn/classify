@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { id, object, parse, PROTOCOL_VERSION, seq, type EventFrame, type ResponseFrame } from "@chaeyn/maru-protocol";
+import { id, object, parse, PROTOCOL_VERSION, seq, type EventFrame, type ResponseFrame } from "@chaeyn/classify-protocol";
 import { callMethod } from "../cli/client.js";
 import { run } from "../cli/run.js";
 import { startDaemon, type RunningDaemon } from "../daemon/serve.js";

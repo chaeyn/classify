@@ -1,6 +1,6 @@
 import UIKit
 
-enum MaruSelectableTextFont {
+enum ClassifySelectableTextFont {
   static func font(
     size: CGFloat,
     weight: String?,

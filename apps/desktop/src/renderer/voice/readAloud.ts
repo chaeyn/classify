@@ -1,4 +1,4 @@
-import { VOICE_TTS_TEXT_MAX } from '@chaeyn/maru-protocol'
+import { VOICE_TTS_TEXT_MAX } from '@chaeyn/classify-protocol'
 import type { VoiceApi, VoiceResult } from '../../shared/voice'
 import { pcmToSamples } from './pcm'
 import {

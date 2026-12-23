@@ -35,7 +35,7 @@ beforeEach(() => {
     },
   )
   Object.assign(window, {
-    maru: {
+    classify: {
       runs: {
         setControl: vi.fn(
           async (_sessionKey: SessionKey, control: 'watching' | 'control') => control,
@@ -61,7 +61,7 @@ function renderPill(paneWidth: number, control: 'watching' | 'control' = 'watchi
       <div data-testid="pane">
         <WatchingPill
           control={control}
-          request={(next) => window.maru.runs.setControl(key, next)}
+          request={(next) => window.classify.runs.setControl(key, next)}
           onChange={onChange}
         />
       </div>
@@ -96,7 +96,7 @@ describe('WatchingPill', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Take control' }))
     })
-    expect(window.maru.runs.setControl).toHaveBeenCalledWith(key, 'control')
+    expect(window.classify.runs.setControl).toHaveBeenCalledWith(key, 'control')
     expect(onChange).toHaveBeenCalledWith('control')
   })
 })

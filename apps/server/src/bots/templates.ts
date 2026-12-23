@@ -1,4 +1,4 @@
-import type { BotTemplate, Params } from "@chaeyn/maru-protocol";
+import type { BotTemplate, Params } from "@chaeyn/classify-protocol";
 import { MethodError } from "../protocol/errors.js";
 
 const NAME = "{{name}}";

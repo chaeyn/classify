@@ -1,4 +1,4 @@
-import type { CatchUp, FeatureMissing } from '@chaeyn/maru-protocol'
+import type { CatchUp, FeatureMissing } from '@chaeyn/classify-protocol'
 
 export const CATCH_UP_CHANNELS = {
   get: 'catch-up:get',

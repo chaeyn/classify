@@ -1,4 +1,4 @@
-import type { DraftPreview } from "@chaeyn/maru-protocol";
+import type { DraftPreview } from "@chaeyn/classify-protocol";
 
 const PREVIEW_LIMIT = 4_000;
 const NAME_LIMIT = 128;

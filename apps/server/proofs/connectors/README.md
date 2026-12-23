@@ -14,7 +14,7 @@ This proof checks remote MCP sign-in and calls end to end: discovery, each way M
 
 ## Against the fake
 
-`npm test -w @chaeyn/maru-server` runs `proof.test.ts`, which uses only the fake. `npm run proof:connectors -w @chaeyn/maru-server` prints the same checks against the fake. Neither needs the opt-in variable or a network.
+`npm test -w @chaeyn/classify-server` runs `proof.test.ts`, which uses only the fake. `npm run proof:connectors -w @chaeyn/classify-server` prints the same checks against the fake. Neither needs the opt-in variable or a network.
 
 ## Against real services (opt-in)
 
@@ -32,15 +32,15 @@ Nothing signs in to a real account unless `MARU_CONNECTOR_PROOF=1` is set. Witho
 Run each once with the browser and once with `--paste`:
 
 ```sh
-npm run proof:connectors -w @chaeyn/maru-server -- --target slack
+npm run proof:connectors -w @chaeyn/classify-server -- --target slack
 MARU_CONNECTOR_PROOF=1 MARU_CONNECTOR_PROOF_CLIENT_ID=… MARU_CONNECTOR_PROOF_CLIENT_SECRET=… \
-  npm run proof:connectors -w @chaeyn/maru-server -- --target slack
+  npm run proof:connectors -w @chaeyn/classify-server -- --target slack
 MARU_CONNECTOR_PROOF=1 MARU_CONNECTOR_PROOF_URL=… MARU_CONNECTOR_PROOF_CLIENT_ID=… MARU_CONNECTOR_PROOF_CLIENT_SECRET=… \
-  npm run proof:connectors -w @chaeyn/maru-server -- --target google-personal --paste
+  npm run proof:connectors -w @chaeyn/classify-server -- --target google-personal --paste
 MARU_CONNECTOR_PROOF=1 MARU_OAUTH_CLIENT_METADATA_URL=… \
-  npm run proof:connectors -w @chaeyn/maru-server -- --target figma
+  npm run proof:connectors -w @chaeyn/classify-server -- --target figma
 MARU_CONNECTOR_PROOF=1 MARU_CONNECTOR_PROOF_TOOL=flow_get_my_profile \
-  npm run proof:connectors -w @chaeyn/maru-server -- --target flow
+  npm run proof:connectors -w @chaeyn/classify-server -- --target flow
 ```
 
 | Target | Client | What it records |

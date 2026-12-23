@@ -12,7 +12,7 @@ import {
   type HandoffMode,
   type HandoffRoute,
   type Params,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import { benchMark } from "../bench-marks.js";
 import { readBot } from "../bots/bots.js";
 import { readBotInstructions } from "../bots/files.js";

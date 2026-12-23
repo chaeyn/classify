@@ -1,6 +1,6 @@
 import * as Y from 'yjs'
 import type { FilterDef, SortDef, ViewDef } from './model'
-import { isRecord } from '@chaeyn/maru-protocol'
+import { isRecord } from '@chaeyn/classify-protocol'
 import { replaceArray, replaceMap, setMapKey, toShared } from './yjson'
 
 let dragging: string | null = null

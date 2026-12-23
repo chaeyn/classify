@@ -2,11 +2,11 @@ import {
   RUNS_CHANNEL as RUNNER_CHANNEL,
   type RunsApi as RunnerApi,
   type SessionKey,
-} from '@chaeyn/maru-runner/model'
+} from '@chaeyn/classify-runner/model'
 import type { RemoteShell } from './remote-shell'
 import type { TerminalDropInput, TerminalDropResult, TerminalDropTarget } from './terminal-drop'
 
-export * from '@chaeyn/maru-runner/model'
+export * from '@chaeyn/classify-runner/model'
 
 export const RUNS_CHANNEL = {
   ...RUNNER_CHANNEL,

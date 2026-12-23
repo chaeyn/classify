@@ -1,4 +1,4 @@
-import type { VoiceBuiltinState, VoiceEngineState, VoiceTtsVoice } from '@chaeyn/maru-protocol'
+import type { VoiceBuiltinState, VoiceEngineState, VoiceTtsVoice } from '@chaeyn/classify-protocol'
 import type { VoiceApi, VoiceStatus } from '../../shared/voice'
 import { isFake } from '../assistant/demoMode'
 import { microphoneCapture, type VoiceCapture } from './capture'
@@ -138,14 +138,14 @@ let fake: VoiceApi | null = null
 function voiceApi(): VoiceApi | null {
   const variant = fakeVariant()
   if (variant) return (fake ??= createFakeVoice(variant))
-  return typeof window === 'undefined' ? null : (window.maru?.voice ?? null)
+  return typeof window === 'undefined' ? null : (window.classify?.voice ?? null)
 }
 
 export function voiceInputDeps(): VoiceInputDeps | null {
   const api = voiceApi()
   if (!api) return null
   const fake = fakeVariant()
-  const device = fake ? undefined : window.maru?.speech
+  const device = fake ? undefined : window.classify?.speech
   return {
     api,
     capture: fake ? fakeCapture : microphoneCapture,

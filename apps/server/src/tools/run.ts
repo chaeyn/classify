@@ -5,7 +5,7 @@ import { chmod, mkdir, open, readFile, readdir, realpath, stat, writeFile } from
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { isPlainObject } from "@chaeyn/maru-protocol";
+import { isPlainObject } from "@chaeyn/classify-protocol";
 import type { DraftSubject } from "../approvals/draft.js";
 import type { EditableCall } from "../approvals/edit.js";
 import { TURN_TOKEN_ENV, tokenForTurn } from "../approvals/token.js";

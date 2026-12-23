@@ -12,19 +12,19 @@ import {
   type BotTeam as ServerBotTeam,
   type ClientPrefs,
   type EventFrame,
-} from '@chaeyn/maru-protocol'
+} from '@chaeyn/classify-protocol'
 import {
   parseBotAppearanceOverride,
   type BotAppearanceMap,
   type BotAppearanceOverride,
 } from '../../shared/bot-appearance'
 import type { ClientPrefsSnapshot, LocalClientPrefs } from '../../shared/client-prefs'
-import { maruServerReachUrl } from '../../shared/connection'
+import { classifyServerReachUrl } from '../../shared/connection'
 import type { BotTeam } from '../../shared/teamModel'
 import type { BotAppearanceStore } from '../bot-appearance/store'
 import type { SettingsFile } from '../connection/config'
 import type { ServerAccountSource } from './accounts'
-import type { MaruServerService } from './service'
+import type { ClassifyServerService } from './service'
 
 export type ServerPrefsSource = Pick<
   ServerAccountSource,
@@ -65,13 +65,13 @@ type Markers = { version: 1; merged: string[]; hiddenMerged: string[] }
 
 type MergeResult = { prefs: ClientPrefs; hiddenSupported: boolean }
 
-export function maruServerPrefsSource(
-  service: Pick<MaruServerService, 'view' | 'paired' | 'call' | 'onEvent' | 'onView'>,
+export function classifyServerPrefsSource(
+  service: Pick<ClassifyServerService, 'view' | 'paired' | 'call' | 'onEvent' | 'onView'>,
 ): ServerPrefsSource {
   return {
     url: () => {
       const reach = service.view().reach
-      return reach ? maruServerReachUrl(reach) : null
+      return reach ? classifyServerReachUrl(reach) : null
     },
     serverKey: () => service.paired()?.device ?? null,
     isConnected: () => service.view().status.kind === 'connected',

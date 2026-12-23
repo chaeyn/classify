@@ -18,7 +18,7 @@ The bench and the machine are those of the [token use report](2026-12-tokens.md#
 Run it with:
 
 ```sh
-npm run build -w @chaeyn/maru-server
+npm run build -w @chaeyn/classify-server
 npm run bench:tokens -- --runs 3 --scenario chat,tools,chat-long,team-pattern --wire agent,chat,responses,subscription --json after.json
 ```
 

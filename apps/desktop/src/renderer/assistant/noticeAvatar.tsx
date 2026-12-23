@@ -88,8 +88,8 @@ export function createNoticeAvatarSync({
 export function useNoticeAvatars(agents: readonly Pick<Agent, 'id' | 'name'>[]): void {
   const appearances = useBotAppearanceMap()
   const bridge =
-    typeof window !== 'undefined' && window.maru?.platform === 'darwin'
-      ? window.maru.noticeAvatars
+    typeof window !== 'undefined' && window.classify?.platform === 'darwin'
+      ? window.classify.noticeAvatars
       : undefined
   const sync = useRef<NoticeAvatarSync | null>(null)
   useEffect(() => {

@@ -6,8 +6,8 @@ import { tmpdir } from "node:os";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, posix, relative, sep } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import type { ImportSourceName } from "@chaeyn/maru-protocol";
-import { describeSshFailure, shellJoin, shellQuote, sshOptions } from "@chaeyn/maru-runner";
+import type { ImportSourceName } from "@chaeyn/classify-protocol";
+import { describeSshFailure, shellJoin, shellQuote, sshOptions } from "@chaeyn/classify-runner";
 import { errorCode } from "../../daemon/errors.js";
 import { DIRECTORY_MODE, FILE_MODE, ensureScratchDir } from "../../daemon/paths.js";
 import { ASK_TIMEOUT_MS, deviceAsks } from "../../join/ask.js";
@@ -252,7 +252,7 @@ async function streamTar(
   emit: (chunk: Buffer) => void,
   scratch?: string,
 ): Promise<number> {
-  const list = join(scratch ?? tmpdir(), `maru-import-${randomUUID()}`);
+  const list = join(scratch ?? tmpdir(), `classify-import-${randomUUID()}`);
   await writeFile(list, Buffer.concat(files.map((file) => Buffer.from(`${file}\0`))), { mode: FILE_MODE });
   await chmod(list, FILE_MODE);
   try {

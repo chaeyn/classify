@@ -5,7 +5,7 @@ import {
   type WebSearchProvider,
   type WebSearchProviderName,
   type WebSearchState,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import { lockedError, readAccount, rethrowSeal } from "../accounts/accounts.js";
 import { withTransaction } from "../db/database.js";
 import { int, text, textOrNull } from "../db/rows.js";

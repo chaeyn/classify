@@ -1,7 +1,7 @@
 import { createReadStream, type Stats } from "node:fs";
 import { stat } from "node:fs/promises";
 import { basename, isAbsolute, resolve } from "node:path";
-import { ATTACHMENT_MAX_BYTES, CHOICE_KEYS, type Attachment, type Choice, type ChoiceRequest, type Params, type Result } from "@chaeyn/maru-protocol";
+import { ATTACHMENT_MAX_BYTES, CHOICE_KEYS, type Attachment, type Choice, type ChoiceRequest, type Params, type Result } from "@chaeyn/classify-protocol";
 import { choiceText } from "../conversations/choice.js";
 import { insertMessage } from "../conversations/messages.js";
 import { postSecret } from "../conversations/secret-card.js";

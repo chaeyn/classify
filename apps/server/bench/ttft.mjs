@@ -211,7 +211,7 @@ function parseArgs(argv) {
 
 async function main() {
   const options = parseArgs(process.argv.slice(2));
-  if (!existsSync(bin)) throw new Error(`missing ${bin}. Run: npm run build -w @chaeyn/maru-server`);
+  if (!existsSync(bin)) throw new Error(`missing ${bin}. Run: npm run build -w @chaeyn/classify-server`);
   const wires = options.wire === null ? WIRES : WIRES.filter((wire) => options.wire.includes(wire.id));
   const home = mkdtempSync(path.join(tmpdir(), "maru-bench-ttft-home-"));
   const credentials = mkdtempSync(path.join(tmpdir(), "maru-bench-ttft-cred-"));

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { posix } from "node:path";
-import { remotePath, type RunsSource } from "@chaeyn/maru-runner";
+import { remotePath, type RunsSource } from "@chaeyn/classify-runner";
 import { MethodError } from "../protocol/errors.js";
 
 export type WorktreeOutcome =

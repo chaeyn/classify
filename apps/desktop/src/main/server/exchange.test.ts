@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Bot, Message as ServerMessage } from '@chaeyn/maru-protocol'
+import type { Bot, Message as ServerMessage } from '@chaeyn/classify-protocol'
 import { fromBot, toMessage } from './assistant'
 
 const at = '2026-01-02T03:04:05.000Z'

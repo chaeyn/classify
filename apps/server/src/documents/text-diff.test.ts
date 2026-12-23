@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
-import { applyTextDiff } from "@chaeyn/maru-protocol";
+import { applyTextDiff } from "@chaeyn/classify-protocol";
 
 describe("applyTextDiff", () => {
   it("replaces only the span that changed", () => {

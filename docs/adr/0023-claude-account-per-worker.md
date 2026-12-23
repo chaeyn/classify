@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-12-01
 - Issue: #851
-- Related: [ADR 0020](0020-claude-account-folders.md) (one Claude Code folder per extra account), spec [0019](../specs/0019-model-accounts.md), spec [0027](../specs/0027-maru-server.md) (`worker.start`, `worker.switch`), spec [0043](../specs/0043-task-models.md) (task tiers)
+- Related: [ADR 0020](0020-claude-account-folders.md) (one Claude Code folder per extra account), spec [0019](../specs/0019-model-accounts.md), spec [0027](../specs/0027-classify-server.md) (`worker.start`, `worker.switch`), spec [0043](../specs/0043-task-models.md) (task tiers)
 
 ## Context
 

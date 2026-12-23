@@ -1,6 +1,6 @@
 import { isIP } from "node:net";
 import type { DatabaseSync } from "node:sqlite";
-import type { Connector, ConnectorTarget } from "@chaeyn/maru-protocol";
+import type { Connector, ConnectorTarget } from "@chaeyn/classify-protocol";
 import { appendEvent, withTransaction } from "../db/database.js";
 import { textOrNull } from "../db/rows.js";
 import type { FetchLike } from "../providers/types.js";

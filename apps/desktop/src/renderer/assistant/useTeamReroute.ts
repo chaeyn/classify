@@ -1,4 +1,4 @@
-import type { TeamRoute } from '@chaeyn/maru-protocol'
+import type { TeamRoute } from '@chaeyn/classify-protocol'
 import { useState } from 'react'
 import { useT } from '../i18n'
 import { useAssistant } from './context'

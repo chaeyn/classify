@@ -53,7 +53,7 @@ import type { ResolvedTheme, WindowMaterial } from './window-material'
 
 export const LOCAL_ACCOUNT_NAME_CHANNEL = 'local-account:name'
 
-export interface MaruBridge {
+export interface ClassifyBridge {
   readonly platform: string
   readonly localAccountName?: () => Promise<string | null>
   readonly versions: {

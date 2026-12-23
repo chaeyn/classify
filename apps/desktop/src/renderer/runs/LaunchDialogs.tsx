@@ -35,7 +35,7 @@ function useDestination(initial?: LocationId): [Destination, (location: Location
 
   useEffect(() => {
     let live = true
-    window.maru.runs.settings().then(
+    window.classify.runs.settings().then(
       (next) => live && setView(next),
       () => live && setView('failed'),
     )
@@ -54,7 +54,7 @@ function useDestination(initial?: LocationId): [Destination, (location: Location
   useEffect(() => {
     if (!location) return
     let live = true
-    window.maru.runs.capabilities(location).then(
+    window.classify.runs.capabilities(location).then(
       (next) => live && setCapabilities(next),
       () =>
         live &&

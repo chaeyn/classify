@@ -6,7 +6,7 @@ import {
   type TokenUsage,
   type TokenUsageRow,
   type UsageKind,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import { int, text, textOrNull, type Row } from "../db/rows.js";
 import { readSkippedCalls } from "./skipped.js";
 

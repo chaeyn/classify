@@ -6,7 +6,7 @@ import { findPane } from '../workspace/splitTree'
 import { resetWorkspaceState, useWorkspaceState } from '../workspace/workspaceStore'
 import { openNotes, setVaultApi } from './client'
 import { createMemoryVault, type MemoryVault } from './memory'
-import type { MaruServerApi, MaruServerView } from '../../shared/connection'
+import type { ClassifyServerApi, ClassifyServerView } from '../../shared/connection'
 
 let vault: MemoryVault
 
@@ -29,20 +29,20 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   setVaultApi(null)
-  delete (window as { maru?: unknown }).maru
+  delete (window as { classify?: unknown }).classify
 })
 
 function connectedTo(features: readonly string[]) {
-  const view: MaruServerView = {
+  const view: ClassifyServerView = {
     reach: { kind: 'address', url: 'http://test-box.example.com:8787' },
     status: { kind: 'connected', features },
   }
-  const maruServer: Partial<MaruServerApi> = {
+  const classifyServer: Partial<ClassifyServerApi> = {
     get: async () => view,
     onChange: () => () => undefined,
   }
-  Object.defineProperty(window, 'maru', {
-    value: { connection: { maruServer } },
+  Object.defineProperty(window, 'classify', {
+    value: { connection: { classifyServer } },
     configurable: true,
     writable: true,
   })

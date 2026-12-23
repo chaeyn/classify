@@ -1,13 +1,13 @@
-# @chaeyn/maru-memory-import
+# @chaeyn/classify-memory-import
 
 Converts a Grok Bot export into the Maru data-directory layout, as described in
-[spec 0004](../../docs/specs/0004-memory-and-profile.md) and [spec 0027](../../docs/specs/0027-maru-server.md) §3.1.
+[spec 0004](../../docs/specs/0004-memory-and-profile.md) and [spec 0027](../../docs/specs/0027-classify-server.md) §3.1.
 The package holds no user data. Run it on the server host into a private folder, review the result, then copy what you keep.
 
 ## Usage
 
 ```sh
-npm run build -w @chaeyn/maru-memory-import
+npm run build -w @chaeyn/classify-memory-import
 node packages/memory-import/dist/cli.js ~/private/grok-export --out ~/private/maru-import
 ```
 

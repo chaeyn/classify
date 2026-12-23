@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { Reach } from "@chaeyn/maru-protocol";
+import type { Reach } from "@chaeyn/classify-protocol";
 import { callMethod } from "../cli/client.js";
 import { runPrimary } from "../cli/primary.js";
 import { startDaemon, type RunningDaemon } from "../daemon/serve.js";

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { EventFrame, Settings } from '@chaeyn/maru-protocol'
+import type { EventFrame, Settings } from '@chaeyn/classify-protocol'
 import {
   serverBotAppearanceParams,
   type ServerBotEdit,

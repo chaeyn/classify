@@ -4,7 +4,7 @@
 - Date: 2026-12-13
 - Updated: 2026-12-14 for #1876 (no phone push while a desktop is active)
 - Issue: #1788
-- Related: spec [0072](0072-mobile-app.md) (the mobile app), spec [0024](0024-notifications-and-unread.md) (notices, unread, gating), spec [0081](0081-approvals-away.md) (approvals away from the Mac), spec [0053](0053-secret-card.md) (secret card), spec [0027](0027-maru-server.md) (pairing, methods), spec [0048](0048-joint-update.md) (feature lists), [ADR 0046](../adr/0046-apns-sender-and-key.md)
+- Related: spec [0072](0072-mobile-app.md) (the mobile app), spec [0024](0024-notifications-and-unread.md) (notices, unread, gating), spec [0081](0081-approvals-away.md) (approvals away from the Mac), spec [0053](0053-secret-card.md) (secret card), spec [0027](0027-classify-server.md) (pairing, methods), spec [0048](0048-joint-update.md) (feature lists), [ADR 0046](../adr/0046-apns-sender-and-key.md)
 
 ## Goal
 

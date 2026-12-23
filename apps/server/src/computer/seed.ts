@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { Connection } from "@chaeyn/maru-protocol";
+import type { Connection } from "@chaeyn/classify-protocol";
 import { addConnection, readConnection, readConnector, testConnection, type McpClient } from "../connectors/connectors.js";
 import { readDevice } from "../devices/devices.js";
 import { installPlugin } from "../plugins/install.js";

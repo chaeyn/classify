@@ -1,5 +1,5 @@
 {
-  "name": "@chaeyn/maru-desktop",
+  "name": "@chaeyn/classify-desktop",
   "version": "20261223.0.0",
   "private": true,
   "description": "Maru desktop app",
@@ -8,13 +8,13 @@
   "main": "./out/main/index.js",
   "scripts": {
     "postinstall": "node -e \"require(require.resolve('electron/install.js'))\"",
-    "predev": "npm run build -w @chaeyn/maru-jobs && node scripts/build-macos-window-glass.mjs && node scripts/build-macos-communication-notifications.mjs && node scripts/build-macos-speech.mjs",
+    "predev": "npm run build -w @chaeyn/classify-jobs && node scripts/build-macos-window-glass.mjs && node scripts/build-macos-communication-notifications.mjs && node scripts/build-macos-speech.mjs",
     "dev": "electron-vite dev",
-    "prebuild": "npm run build -w @chaeyn/maru-jobs",
+    "prebuild": "npm run build -w @chaeyn/classify-jobs",
     "build": "electron-vite build",
     "postbuild": "node scripts/build-macos-window-glass.mjs && node scripts/build-macos-communication-notifications.mjs && node scripts/build-macos-speech.mjs",
     "start": "electron-vite preview",
-    "pretypecheck": "npm run build -w @chaeyn/maru-jobs",
+    "pretypecheck": "npm run build -w @chaeyn/classify-jobs",
     "compile:package": "rm -rf out && npm run build",
     "dist": "npm run compile:package && electron-builder --config electron-builder.yml --publish never",
     "dist:mac": "npm run compile:package && electron-builder --config electron-builder.yml --mac --arm64 --publish never",
@@ -22,7 +22,7 @@
     "typecheck": "bun check -p tsconfig.node.json && bun check -p tsconfig.web.json && bun check -p tsconfig.server-ui.json",
     "lint": "oxlint --config .oxlintrc.json . && prettier --check .",
     "format": "prettier --write .",
-    "pretest": "npm run build -w @chaeyn/maru-jobs",
+    "pretest": "npm run build -w @chaeyn/classify-jobs",
     "test": "vitest run"
   },
   "dependencies": {

@@ -85,7 +85,7 @@ prerelease tags.
 
 ## Consequences
 
-- `@chaeyn/maru-desktop` depends on `electron-updater`; notices stay regenerated
+- `@chaeyn/classify-desktop` depends on `electron-updater`; notices stay regenerated
   in the same PR.
 - Public downloads and in-app updates no longer need a GitHub token.
 - First public install/update after a tag needs the R2 publish step to succeed;

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { MESSAGE_ATTACHMENTS_MAX } from "@chaeyn/maru-protocol";
+import { MESSAGE_ATTACHMENTS_MAX } from "@chaeyn/classify-protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { beginTurnToken, endTurnToken, TURN_TOKEN_ENV } from "../approvals/token.js";
 import { readConversationPage } from "../conversations/messages.js";

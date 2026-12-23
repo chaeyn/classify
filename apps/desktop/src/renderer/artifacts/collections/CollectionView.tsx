@@ -1,4 +1,4 @@
-import { isRecord, type DocumentRecord } from '@chaeyn/maru-protocol'
+import { isRecord, type DocumentRecord } from '@chaeyn/classify-protocol'
 import * as Tabs from '@radix-ui/react-tabs'
 import {
   useCallback,

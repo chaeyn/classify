@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import type { DatabaseSync } from "node:sqlite";
-import { applyTextDiff, nfc, type Attachment } from "@chaeyn/maru-protocol";
+import { applyTextDiff, nfc, type Attachment } from "@chaeyn/classify-protocol";
 import { loadYjs, yjs } from "../lazy/yjs.js";
 import { text } from "../db/rows.js";
 import { mediaPath } from "../media/store.js";

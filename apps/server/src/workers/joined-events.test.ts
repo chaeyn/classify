@@ -4,7 +4,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "n
 import { delimiter, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { DatabaseSync } from "node:sqlite";
-import type { Params } from "@chaeyn/maru-protocol";
+import type { Params } from "@chaeyn/classify-protocol";
 import { callMethod } from "../cli/client.js";
 import { openDatabase } from "../db/database.js";
 import { dataPaths } from "../daemon/paths.js";

@@ -1,4 +1,4 @@
-import type { ModelInfo } from "@chaeyn/maru-protocol";
+import type { ModelInfo } from "@chaeyn/classify-protocol";
 
 type ModelFacts = {
   readonly efforts: readonly string[];

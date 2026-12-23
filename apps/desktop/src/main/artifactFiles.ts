@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import type { ArtifactFile } from '@chaeyn/maru-protocol'
+import type { ArtifactFile } from '@chaeyn/classify-protocol'
 import {
   ARTIFACT_PATHS,
   artifactContentSecurityPolicy,

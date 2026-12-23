@@ -92,7 +92,7 @@ function main() {
     console.log("==> building apps/desktop with source maps");
     const build = spawnSync(
       "npm",
-      ["run", "build", "-w", "@chaeyn/maru-desktop", "--", "--sourcemap"],
+      ["run", "build", "-w", "@chaeyn/classify-desktop", "--", "--sourcemap"],
       { cwd: root, stdio: ["ignore", "ignore", "inherit"] },
     );
     if (build.status) process.exit(build.status);

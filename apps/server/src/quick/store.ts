@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { QUICK_LIFETIME_MS } from "@chaeyn/maru-protocol";
+import { QUICK_LIFETIME_MS } from "@chaeyn/classify-protocol";
 import { dropConversation } from "../conversations/drop.js";
 import { withTransaction } from "../db/database.js";
 import { text } from "../db/rows.js";

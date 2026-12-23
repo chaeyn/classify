@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { EventFrame, MethodName, Params, Result } from '@chaeyn/maru-protocol'
+import type { EventFrame, MethodName, Params, Result } from '@chaeyn/classify-protocol'
 import * as Y from 'yjs'
 import type {
   DocumentCreateInput,

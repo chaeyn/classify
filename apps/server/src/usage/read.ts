@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import type { UsageAgentName, UsageLimit } from "@chaeyn/maru-protocol";
+import type { UsageAgentName, UsageLimit } from "@chaeyn/classify-protocol";
 import { ensureScratchDir } from "../daemon/paths.js";
 import { resolveEngine, withBinDir } from "../engines/resolve.js";
 import {

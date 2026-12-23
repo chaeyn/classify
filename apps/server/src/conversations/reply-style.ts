@@ -5,7 +5,7 @@ import {
   parse,
   replyStyle as replyStyleSchema,
   type ReplyStyle,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import { askFast } from "../bots/soul-fast.js";
 import { appendEvent } from "../db/database.js";
 import { text } from "../db/rows.js";

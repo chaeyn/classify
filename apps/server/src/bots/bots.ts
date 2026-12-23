@@ -20,7 +20,7 @@ import {
   type TaskTierName,
   type TeamMember,
   type TeamSeat,
-} from "@chaeyn/maru-protocol";
+} from "@chaeyn/classify-protocol";
 import { appendEvent, withTransaction } from "../db/database.js";
 import { int, json, jsonOrNull, text, textOrNull, type Row } from "../db/rows.js";
 import { rememberChatModel } from "../models/tasks.js";
