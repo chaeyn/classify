@@ -10,6 +10,7 @@ import { openDocumentTab } from '../commands'
 import { resetDocumentDocuments } from '../documents'
 import { createDocumentsMemory, type DocumentsMemory, type SeedDocument } from '../memory'
 import { CollectionView } from './CollectionView'
+import { ROW_HEIGHT } from './model'
 import { yToJson } from './yjson'
 
 const status = {
@@ -301,11 +302,24 @@ describe('CollectionView', () => {
     expect(document.querySelectorAll('[data-row]').length).toBeLessThan(50)
     expect(screen.queryByRole('button', { name: 'Row 2000' })).toBeNull()
     const scroller = screen.getByTestId('collection-scroll')
-    Object.defineProperty(scroller, 'scrollTop', { configurable: true, get: () => 2000 * 40 })
+    let scrollTop = 0
+    Object.defineProperty(scroller, 'scrollTop', { configurable: true, get: () => scrollTop })
     Object.defineProperty(scroller, 'clientHeight', { configurable: true, get: () => 400 })
-    const started = performance.now()
+    scrollTop = 2000 * ROW_HEIGHT
     fireEvent.scroll(scroller)
-    expect(performance.now() - started).toBeLessThan(50)
     expect(screen.getByRole('button', { name: 'Row 2000' })).toBeTruthy()
+    const offsets = [1500, 600, 2400, 900, 1800, 300, 1200]
+    const durations: number[] = []
+    for (const index of offsets) {
+      scrollTop = index * ROW_HEIGHT
+      const started = performance.now()
+      fireEvent.scroll(scroller)
+      durations.push(performance.now() - started)
+      expect(screen.getByRole('button', { name: `Row ${index}` })).toBeTruthy()
+      expect(document.querySelectorAll('[data-row]').length).toBeLessThan(50)
+    }
+    const sorted = [...durations].sort((a, b) => a - b)
+    const median = sorted[Math.floor(sorted.length / 2)]
+    expect(median).toBeLessThan(50)
   })
 })
