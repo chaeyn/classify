@@ -33,9 +33,10 @@ A Worker is work the bot hands to another agent or system and then tracks. Nothi
 | A local agent CLI started through the `maru-jobs` launcher (Claude Code, Cursor, Antigravity, any `--bin`): a `local-agent` or `terminal` Worker | The bot's own `shell` tool calls, foreground or background (a step of its turn, spec 0027 §2.3) |
 | A cloud agent (Cursor Cloud and similar): a `cloud-agent` Worker | A routine run (shown from the routines table, spec 0027 §2.5) |
 | A delegated agent the server starts itself | The bot's own tool calls (poll, log, kill) on its background command |
+| A shell command the bot starts as a `command` Worker for long work (training, inference, evaluations, long builds), spec [0112](0112-command-workers.md) | A short command the bot runs in its own `shell` tool call |
 | A CI run or PR the bot tracks (`ci`, `pr`) | |
 
-The bot's own tool work shows in its turn, in the "Worked for" disclosure above its reply, one step per tool call like every other tool. The `workers` table has no `exec` kind, so a Worker of that kind fails validation.
+The bot's own tool work shows in its turn, in the "Worked for" disclosure above its reply, one step per tool call like every other tool. A plain command is a Worker only when it is started as a `command` Worker; a one-off `shell` tool call is never a Worker.
 
 ## User stories
 
