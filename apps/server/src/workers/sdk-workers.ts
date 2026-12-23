@@ -28,7 +28,7 @@ import type { WorkerHost, WorkerPlace } from "./launch.js";
 import { promptWithWorkerHint } from "./worker-hint.js";
 import { FINISHED_WORKER_STATUSES, readWorker, settleWorker, type WorkerPatch } from "./workers.js";
 
-const PROGRESS_MAX = 2000;
+const PROGRESS_MAX = 4000;
 const RUN_PREFIX = "sdk-";
 const FORCE_CLI_ENGINE = "claude-code";
 const SDK_RESUME_PROMPT = "Continue the task where you left off.";

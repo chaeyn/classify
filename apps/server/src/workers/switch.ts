@@ -20,7 +20,7 @@ import { ACCOUNT_ON_PRIMARY, claudeAccountFor, roomiestClaudeAccount, workerAcco
 import { ownedWorker, readWorker, remember, setWorkerAccount, settleWorker } from "./workers.js";
 
 const SESSION_SUFFIX = ".jsonl";
-const PROGRESS_MAX = 2000;
+const PROGRESS_MAX = 4000;
 const NO_SESSION = "Classify could not find this Worker's Claude session, so it keeps running on its account.";
 
 const switchKeys = new WeakMap<DatabaseSync, Map<string, string>>();
